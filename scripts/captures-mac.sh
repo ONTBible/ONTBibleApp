@@ -120,15 +120,31 @@ attendre_la_fenetre() {
     return 1
 }
 
+# **Le choix de l'app se dit en entier, pas par son nom de fichier.**
+#
+# Sans chemin passé en argument, on prend la plus récente — et toutes
+# s'appellent « La Bible ONT.app ». La trace disait donc le nom, qui est le
+# même pour toutes, et taisait le **dossier de build**, qui est la seule chose
+# qui les distingue. Deux `DerivedData` sur la machine, et la vitrine aurait
+# montré une compilation d'hier sans que rien ne l'indique.
+#
+# Même famille que le repéreur de fenêtre ci-dessus, et que le `sim.sh` du
+# site, trouvé le même soir : **l'instrument qui choisit la cible doit dire ce
+# qu'il a choisi**, sinon la vérification porte sur le geste et jamais sur la
+# désignation.
 APP="${1:-}"
 if [ -z "$APP" ]; then
   LISTE="$(ls -dt ~/Library/Developer/Xcode/DerivedData/ONT-*/Build/Products/Debug/*.app 2>/dev/null || true)"
   APP="${LISTE%%$'\n'*}"
+  AUTRES=$(printf '%s\n' "$LISTE" | grep -c . || true)
+  [ "${AUTRES:-0}" -gt 1 ] && printf '%s⚠ %s compilations candidates — on prend la plus récente%s\n' \
+    "$gris" "$AUTRES" "$fin" >&2
 fi
 [ -n "$APP" ] && [ -d "$APP" ] || echec "app introuvable — compiler ONTMac, ou passer un chemin"
 
 XCODE=$(xcodebuild -version)
-echo "${gris}→ ${XCODE%%$'\n'*}  ·  $(basename "$APP")  ·  fenêtre $TAILLE${fin}"
+echo "${gris}→ ${XCODE%%$'\n'*}  ·  fenêtre $TAILLE${fin}"
+echo "${gris}  $APP${fin}"
 
 pkill -f "La Bible ONT" 2>/dev/null || true
 sleep 2
