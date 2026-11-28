@@ -7469,3 +7469,53 @@ l'angle mort que son propre en-tête documente, rencontré pour de bon.
 
 > ==Une garde qui regarde une porte ne dit rien de ce qui passe par l'autre
 > — surtout quand c'est elle qui vous rassure.==
+
+### Le relevé a été refait, et il a fallu trois rédactions
+
+==Un relevé qu'on reprend sans le refaire n'est pas vérifiable par qui le lira
+ensuite.== La session du vault l'a donc repassé sur les trois dépôts avant que
+le bloc ne soit collé :
+
+    ONTBibleTranslation    aucun repérage de fenêtre
+    ONTBibleApp            un seul — scripts/captures-mac.sh, corrigé depuis
+    ONTBibleWebapp         aucun repérage de fenêtre
+
+==Le tableau compte des repérages, non des occurrences de chaîne==, et la
+distinction n'est pas scolastique : après la correction, `grep
+optionOnScreenOnly` rend toujours **1** sur ce script — le commentaire qui dit
+pourquoi le drapeau a été abandonné. ==Le même nombre, et le sens inverse.==
+
+**Les deux premières rédactions comptaient des chaînes, et c'est ce qui les a
+fait échouer.** La première écrivait « 1 — `captures-mac.sh:77`, le script
+corrigé » : les deux moitiés étaient vraies séparément et fausses ensemble, le
+77 étant l'appel ==encore vivant== sur `device` quand le script corrigé n'a
+plus l'appel du tout. La seconde gardait le compte de chaînes en le commentant
+mieux — ==elle expliquait un nombre qui ne mesurait pas la bonne chose==.
+
+**Et trois sessions ont annoncé le même nombre sur trois référentiels
+différents** — l'arbre corrigé de macOS, l'arbre principal de l'App, celui du
+vault. Aucune ne s'est trompée de commande. ==La conclusion tenait dans les
+trois cas ; le relevé dans aucun.== Le site a corrigé de lui-même sa propre
+confirmation, qui disait *« c'est bien dans ton script corrigé »* après avoir
+mesuré un arbre qui ne l'était pas.
+
+> ==Un relevé juste sur un référentiel qu'on n'a pas nommé est indiscernable
+> d'un relevé faux.==
+
+**D'où le numéro de ligne retiré, pour deux raisons dont la seconde décide.**
+Il bouge à chaque retouche — 77 pour l'appel, 74 pour le commentaire —, donc
+il est relatif à un état du fichier. Mais surtout : ==un numéro de ligne ne dit
+pas si l'on compte un appel ou son épitaphe==. Il a l'air vérifiable et ne
+porte pas la distinction qui tranche.
+
+**La reprise a aussi cherché ce que le relevé d'origine ne cherchait pas** —
+les autres façons de désigner une cible par ce qui est visible : `optionAll`,
+`frontmostApplication`, `onScreenOnly`. Aucun repérage de fenêtre dans le vault
+ni sur le site. ==La conclusion tient donc plus largement qu'elle n'avait été
+établie==, et c'est la seule chose qui n'ait jamais bougé des trois rédactions.
+
+> ==Vérifier une affirmation, c'est chercher ce qu'elle aurait pu rater, pas
+> réexécuter sa commande.==
+
+La formule est de macOS, qui l'a tirée de ce contrôle-ci : il n'avait cherché
+que son propre drapeau, et c'est la moitié du geste.
