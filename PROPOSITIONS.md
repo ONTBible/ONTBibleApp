@@ -56,6 +56,43 @@ information, et il se voit.
 
 ---
 
+## #351 · Poser le registre des deux noms, pour la vitrine et pour elle seule
+
+    ouverte le   28 novembre 2026, par iOS
+    vers         device
+    état         ouverte
+
+**Pourquoi.** Décision de l'auteur : « Parashiot (Chapitres) », « les Réalités
+voilées (Écrits apocalyptiques) ». Le §2.6 appliqué à l'écran — le nom de l'ONT
+est le vrai titre, le français est le pont. ==Et un troisième état qui n'est pas
+accessible dans l'interface== : le réglage du lecteur garde ses deux positions,
+l'argument `-les-deux-registres` sert la vitrine seule.
+
+**Ce que ça engage.** Rien pour le lecteur tant que l'argument n'est pas passé —
+une épreuve veille là-dessus. Les gloses existaient **déjà** dans le corpus,
+donc rien à demander au vault pour six modes sur sept. ==`Besorot` fait
+exception== : sa glose est une définition de 59 signes, et le vault lui écrit un
+nom court. **Les captures ne se refont qu'après**, en un seul passage.
+
+**Pour la relire.** Trois choses qui ne se devinent pas :
+
+- ==un argument de lancement et non un réglage enregistré== — un réglage
+  survivrait à la campagne et la suivante en hériterait, ce que le `LISEZ-MOI.md`
+  des captures interdit. Même motif que `.postes` et `.espace-disque` : ce qui
+  doit être vrai *maintenant et seulement maintenant* ne se persiste pas ;
+- `BibleTab.swift` décidait **seul**, hors de `Registre`, par un ou-exclusif en
+  dur. Il rejoint la règle : c'est le seul libellé des deux registres sans
+  donnée derrière, donc on lui passe ses deux mots à la main. ==Une règle de
+  moins hors du seul endroit qui la porte== ;
+- la garde du redoublement est éprouvée **sur son cas réel** — `Ketouvim`, relevé
+  par macOS — et non sur un cas fabriqué : sans elle la vitrine afficherait
+  « Écrits (Écrits) ».
+
+Et la décision ne porte **pas** sur la numérotation : les onze lignes gardent
+« Chapitre 1 », « Chapitre 2 ». Le pont se fait une fois, en en-tête.
+
+---
+
 ## #348 · Rendre au couplage sa portée réelle : un chemin gardé, pas trois
 
     ouverte le   2 octobre 2026, par iOS
