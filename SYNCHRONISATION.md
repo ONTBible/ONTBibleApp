@@ -7578,9 +7578,18 @@ Et la session iOS a mesuré la même forme chez elle, **pire d'un cran** : aucun
 apporte, et qu'il faut garder :
 
 ```text
-le site    détecte OUI   dit NON    → une garde muette, 186 fois
+le site    détecte OUI   dit NON    → une alerte muette, 186 fois — deux causes
 l'app      détecte NON   dit NON    → rien à lire, et rien à abonner
 ```
+
+**Et « une garde muette » serait le mot faux**, relevé par la session du vault :
+la garde n'a été muette que **167** fois. Sur les 19 autres elle a parlé — c'est
+l'étape qui est morte. Ce qui vaut 186 fois est l'**alerte**, pas la garde.
+
+Le mot porte tout le second défaut : si la garde avait été muette 186 fois, la
+corriger aurait suffi. C'est précisément parce qu'elle était *vraie* sur 19 que
+le premier correctif seul aurait été cosmétique.
+
 
 **Détecter et prévenir sont deux manques distincts**, et on peut avoir l'un sans
 l'autre. Le site n'a plus qu'un bug réparé ; l'app a une décision à prendre, et
