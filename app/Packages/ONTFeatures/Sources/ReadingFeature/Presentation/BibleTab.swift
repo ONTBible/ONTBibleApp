@@ -512,7 +512,23 @@ struct BookView: View {
             // à ce que les lignes en dessous appellent déjà « Chapitre 3 » ou
             // « Parashah 3 ». Trois mots pour une chose, sur un écran dont tout
             // le propos est de n'en enseigner qu'un.
-            Section(model.preferences.french ? "Chapitres" : "Parashiot") {
+            // **Le seul libellé des deux registres qui n'a pas de donnée
+            // derrière**, donc le seul que `Registre` ne pouvait pas servir :
+            // il n'y a ni `french` ni `glose` dans le corpus pour nommer la
+            // division elle-même. On lui passe les deux mots à la main, et il
+            // applique la même règle qu'au reste de l'écran.
+            //
+            // ==Les lignes en dessous, elles, ne changent pas== — « Chapitre 1 »,
+            // « Chapitre 2 ». Décision de l'auteur du 28 novembre 2026 : le
+            // pont se fait une fois, en en-tête, et la liste reste lisible.
+            // Chaque ligne porte déjà une pastille et un compteur ; une
+            // parenthèse de plus, onze fois, alourdirait sans rien apprendre.
+            Section(
+                Registre.second(
+                    french: "Chapitres", glose: "Parashiot",
+                    francaisRecu: model.preferences.french
+                ) ?? "Chapitres"
+            ) {
                 ForEach(Array(outline.chapters.enumerated()), id: \.element.id) { rang, chapter in
                     // **Deux gestes, deux intentions.**
                     //
