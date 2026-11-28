@@ -56,6 +56,41 @@ information, et il se voit.
 
 ---
 
+## #352 · Nommer Besorot pour la vitrine : un nom, et la garde qui l'exige
+
+    ouverte le   28 novembre 2026, par iOS
+    vers         device
+    état         ouverte
+
+**Pourquoi.** La glose de `besorot` était une **définition** de 47 signes avec
+un tiret cadratin — « les besorot — annonce royale d'un acte accompli » —
+écrite pour être lue seule. Accolée à son pont pour la vitrine de #351, elle
+faisait 59 signes et dépassait la largeur d'un iPhone. L'auteur a tranché :
+« l'annonce royale de l'accompli ».
+
+**Ce que ça engage.** ==macOS attend cette fusion== pour reprendre ses captures :
+son build porte l'ancienne glose, et la garde de fraîcheur ne le verrait pas —
+elle exclut `app/Resources/data` par construction. Le corpus est régénéré ici, et
+le vivier du widget a suivi tout seul (la copie réparée en #349 tient).
+
+**Pour la relire.** Trois choses :
+
+- ==la glose ne vivait pas dans le vault== mais dans `pipeline/src/config.rs`,
+  table `SECTIONS`. Mesuré avant d'attendre quoi que ce soit ;
+- le critère que six gloses suivaient sans qu'on l'eût écrit, trouvé par le
+  vault : ==chaque glose répare exactement ce que le pont français rate==.
+  « Évangiles » en rate deux — le registre du héraut, et le **temps** : une
+  *besorah* apporte ce qui a déjà eu lieu ;
+- le seuil de la garde (32 signes) ==vient de la mesure et non d'un chiffre
+  rond== : la plus longue paire qui tient est « les Réalités voilées (Écrits
+  apocalyptiques) », 44 signes dont 20 de glose.
+
+Et le défaut ne se voyait nulle part tant que les deux registres s'excluaient :
+chacun tenait seul. ==C'est l'arrivée d'un troisième usage qui a rendu visible
+ce qu'une colonne portait depuis le début.==
+
+---
+
 ## #351 · Poser le registre des deux noms, pour la vitrine et pour elle seule
 
     ouverte le   28 novembre 2026, par iOS
