@@ -7405,63 +7405,112 @@ C'est la forme de la semaine, encore une fois — une commande qui rend une
 réponse bien formée à une autre question que la sienne. Sauf qu'ici la réponse
 bien formée est le **silence** : rien n'indique qu'on n'est pas où l'on croit.
 
-### 28 novembre 2026 — le site servait sans pouvoir être redéployé
+### 28 novembre 2026 — un veilleur qui rougit toutes les six heures, et muet
 
-#158 a été fusionnée et déployée après deux mois d'attente, et l'étape du corpus
-est repassée. C'est `prononciation.json` qui bloquait : le pipeline refusait de
-publier un artefact que le site était déclaré lire sans le nommer nulle part.
+#158 a été fusionnée et déployée, après deux mois. C'est `prononciation.json`
+qui bloquait : le pipeline refusait de publier un artefact que le site était
+déclaré lire sans le nommer nulle part.
 
-**Le mot « rouge » était trop faible.** Le contrôle qui échouait vit dans
-`ONTBibleApp/pipeline/src/emissions.rs`, et `deployer.yml` du site lance ce même
-binaire à son étape « Le corpus ».
+**Les dates de la première version de cette entrée étaient fausses, et la
+session du vault l'a prise en défaut avant qu'elle ne fusionne.** Elle disait
+« du 22 septembre au 28 novembre ». Le 22 septembre est la date du **dernier
+commit de `main`** — je l'avais prise pour le début des échecs sans la mesurer.
+
+> ==Une date déduite d'un commit n'est pas une date d'incident.== Et l'erreur
+> était invisible de l'intérieur : les deux nombres sont vrais, c'est le lien
+> entre eux qui était inventé.
+
+Relevé depuis, sur les 298 exécutions de `veiller.yml` :
+
+```text
+dernier déploiement réussi      28 septembre  12:48
+dernière veille au vert         29 septembre  12:58
+première veille en échec        29 septembre  22:19
+                                              186 échecs d'affilée, 60 jours
+```
+
+Le blocage a donc commencé **le soir du 29 septembre**, quand la fusion du
+pipeline est arrivée sur `dev` — et non une semaine plus tôt. La production
+portait le build du 28 septembre, qui est **postérieur** au dernier commit du
+site : c'est ce que la session du vault a démontré par un autre chemin, en
+notant que l'accueil servait 161 entrées de lexique, compte impossible avant
+que *shalom* ne soit déclarée intraduisible le 28 septembre.
+
+#### Le site servait sans pouvoir être redéployé
+
+Le contrôle qui échouait vit dans `ONTBibleApp/pipeline/src/emissions.rs`, et
+`deployer.yml` du site lance ce même binaire à son étape « Le corpus ».
 
 > ==Le site servait sans pouvoir être redéployé.== S3, CloudFront et la Lambda
 > n'ont besoin d'aucun déploiement pour continuer de répondre. Vu du dehors,
 > rien ne distingue un site à jour d'un site figé.
 
-Et c'est le scénario que le commentaire de `deployer.yml` nommait déjà : « c'est
-**le seul chemin par lequel un texte atteint un lecteur**. L'app va chercher ses
-mises à jour de corpus sur `ontbible.com` : tant que ceci échoue, le vault a beau
-être juste et le pipeline avoir tourné, rien n'arrive à personne. »
+C'est le scénario que le commentaire de `deployer.yml` nommait déjà : « c'est
+**le seul chemin par lequel un texte atteint un lecteur** ».
 
-#### Ce que les deux mois ont caché : rien, et c'est mesuré
-
-C'était la question à poser au vault et à l'app, et elle se tranche en une
-mesure — les compteurs de l'accueil, qui viennent du `manifest.json` du pipeline
-et ne sont jamais écrits à la main :
+**Ce que les deux mois ont retenu, et la limite de ce qu'on en sait.** Les
+compteurs de l'accueil servis par la production, relevés de part et d'autre de
+la fusion — donc du build du 28 septembre et de celui d'aujourd'hui :
 
 ```text
-avant la fusion   5 / 70 livres · 42 unités · 938 versets · 161 entrées
-après             5 / 70 livres · 42 unités · 938 versets · 161 entrées
+5 / 70 livres · 42 unités · 938 versets · 161 entrées   avant
+5 / 70 livres · 42 unités · 938 versets · 161 entrées   après
 ```
 
-Identiques. Les commits du vault des 29 et 30 septembre ne touchaient pas aux
-textes servis. **Aucune correction de corpus n'a attendu derrière ce blocage** —
-mais c'est une chance, pas une propriété : la prochaine fois, le même blocage
-retiendrait un chapitre.
+Aucun de ces quatre comptes n'a bougé. **Ce n'est pas la même chose que « rien
+n'a attendu »** : un verset corrigé ne déplace aucun compteur. Ce qui est établi
+est borné à ces quatre nombres, et il faut le dire ainsi.
 
-#### Ce qui traverse, et ce qui ne traverse pas
+#### Le vrai défaut : l'alerte existait et n'a jamais tiré
 
-**Pour le vault et l'app : rien à changer.** Mais une chose à savoir, et elle ne
-se voit d'aucun des trois dépôts :
+La première version de cette entrée concluait « un garde-fou qui prévient sans
+destinataire ». **C'était encore faux, et d'un cran plus intéressant.**
 
-`veiller.yml` du site **a détecté la dérive le 22 septembre**, et il l'a
-redétectée à chaque passage pendant deux mois. Il a fait exactement son travail.
-Ce qui a manqué n'est pas le témoin, c'est quelqu'un qui le regarde.
+`veiller.yml` **ouvre une issue** — le mécanisme est là, avec déduplication et
+refermeture automatique, et son commentaire argumente déjà pourquoi une issue
+plutôt qu'un courriel. Il n'a pas manqué de destinataire. Il est resté **muet**.
 
-> ==Un garde-fou qui prévient dans le vide est un garde-fou qu'on croit avoir.==
-> Le contrôle existait, il a rougi au bon moment, il nommait la bonne cause — et
-> la panne a duré dix semaines.
+Sa garde était `if: failure() && steps.compiler.outcome == 'failure'`. L'échec
+se produisait **une étape plus tôt**, à « Le corpus » : le site n'était donc
+jamais compilé, `compiler` valait `skipped` et non `'failure'`, et la condition
+était fausse 186 fois de suite. Vérifié : le label `contrat-pipeline` n'existait
+ni en ouvert ni en fermé.
 
-C'est la même forme que le contrôle qui ne peut pas rougir, un cran plus loin :
-celui-ci rougissait, et personne n'était abonné à sa couleur. Le jour où l'on
-rouvre l'arbitrage de `veiller.yml` — son propre commentaire prévoit ce jour —
-la question n'est pas de détecter mieux, c'est de **prévenir quelqu'un**.
+> ==Une garde écrite pour un mode de panne devient muette dès qu'il en existe un
+> second, et son silence est indiscernable du bon fonctionnement.==
 
-**Pour le site, deux corrections**, toutes deux des mesures par code HTTP qui ne
-mesuraient pas ce qu'on croyait : un renvoi qui posait `location:
-/fr/liseuse/bible?` — un cas qu'aucun serveur local ne peut produire, API
-Gateway rendant une chaîne de requête vide mais présente — et trois pages
-« introuvable » qui répondaient `200`, là où `fiche.rs` posait déjà un 404 et
-racontait ce que son absence avait coûté. Le détail est au §8 terdecies du
-`CLAUDE.md` du site.
+Le fichier a été écrit en août pour le contrat de types. Le pipeline a appris
+depuis à refuser *avant* ça — et l'alerte ne surveillait plus la bonne porte.
+
+**Et la comparaison est dans le même dépôt, à un fichier près** :
+`deployer.yml` porte le même mécanisme, sous `if: failure()` nu — il fonctionne,
+et l'issue #162 était ouverte le jour même pour le déploiement tombé de #158. Un
+contrôle parle, l'autre se taisait, et toute la différence tenait dans une
+condition.
+
+Corrigé dans le même lot : `failure()` nu, la cause nommée dans le corps selon
+l'étape tombée, et le cas d'une veille qui ne s'exécute plus du tout — parce
+qu'une veille en panne d'outillage **cesse de veiller**, et c'est le même
+silence. ==Mieux vaut une issue de trop qu'un filtre qui ne peut pas rougir.==
+
+#### Ce qui traverse
+
+**Pour le vault et l'app : rien à changer.** Deux choses à savoir.
+
+Le contrôle qui a bloqué le site vit chez l'app, et son refus était **juste** :
+le lecteur manquait vraiment, #158 l'a écrit. Ce n'est pas le contrôle qu'il
+faut desserrer.
+
+Et la session iOS a mesuré la même forme chez elle, **pire d'un cran** : aucun
+`schedule:` dans ses workflows, donc zéro exécution entre le 2 octobre et le
+28 novembre. Pas un échec caché — pas une mesure. D'où la distinction qu'elle
+apporte, et qu'il faut garder :
+
+```text
+le site    détecte OUI   dit NON    → une garde muette, 186 fois
+l'app      détecte NON   dit NON    → rien à lire, et rien à abonner
+```
+
+**Détecter et prévenir sont deux manques distincts**, et on peut avoir l'un sans
+l'autre. Le site n'a plus qu'un bug réparé ; l'app a une décision à prendre, et
+elle appartient à l'auteur.
