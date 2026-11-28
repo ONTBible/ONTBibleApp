@@ -56,6 +56,100 @@ information, et il se voit.
 
 ---
 
+## #347 · Accorder la copie de l'association aux trois âges, et périmer une consigne
+
+    ouverte le   1er octobre 2026, par iOS
+    vers         device
+    état         ouverte
+
+**Pourquoi.** Le site sert deux liseuses depuis le 30 septembre au soir, et son
+fichier d'association déclare trois chemins — `/fr/liseuse/*`, `/fr/webapp/*`,
+`/fr/lire/*`. La copie du backend n'en portait que deux.
+
+**Ce que ça engage.** Rien d'immédiat : ==cette route est morte depuis la
+bascule des domaines du 13 août==, `ontbible.com` étant servi par la
+distribution du site (mesuré par un `/health` à 404 sur le domaine). Le vrai
+fichier est chez le site, et il est à jour. Android a le sien, dont le site est
+aussi la source.
+
+**Pour la relire.** Le commentaire de cette route annonçait déjà le risque —
+*« le jour où quelqu'un remet l'API sur la racine, une copie périmée casserait
+tous les liens universels sans qu'aucune erreur ne le dise »*. ==Le cas est
+arrivé deux jours après.== Une copie morte ne dérive pas moins vite qu'une
+vivante ; elle dérive sans témoin.
+
+Et une consigne d'ordonnancement y est périmée, avec sa raison : faire basculer
+`Router` sur `/fr/webapp` n'a plus de sens, puisque `/fr/lire/*` est déclaré
+définitivement — iOS ne relit ce fichier qu'à l'installation et Apple le met en
+cache. ==Une consigne d'ordonnancement n'a de sens que tant que l'un des deux
+états est transitoire== ; les trois sont devenus permanents.
+
+---
+
+## #346 · Dire que `brut/` a un second lecteur, et qu'il n'est pas dans ce dépôt
+
+    ouverte le   30 septembre 2026, par iOS
+    vers         device
+    état         ouverte
+
+**Pourquoi.** La session Webapp a signalé que `ontbible.com` affiche
+`app/Captures/brut/iphone-6.9/02.png` sur `/fr/l-app`. Ce dossier est ignoré
+par git et le `LISEZ-MOI` le classe « non, régénérable » — vrai tant que la
+vitrine d'Apple était seule à le lire, faux depuis qu'un second dépôt en dépend
+sans pouvoir le régénérer. Le supprimer casse `/fr/l-app` ==en silence, de
+l'autre côté d'un dépôt==.
+
+**Ce que ça engage.** Rien de technique : aucune image ne change, le site a
+déjà repris la sienne. Ce qui manquait était la **trace, à l'endroit où le
+geste dangereux se produit** — `recuperer-de-l-espace.py` a le droit de vider
+`brut/`, et rien ne l'avertissait.
+
+**Pour la relire.** La Webapp écartait une garde automatique à raison —
+==comparer deux images ne dit pas laquelle est juste==. Mais ce n'est pas la
+question utile : « quelque chose a-t-il bougé depuis ce jeu-là » se mesure aux
+octets, barre d'état exclue. Résultat contre le jeu du 18 septembre : **0 sur
+11 979 220**, malgré dix commits sur l'écran de lecture — tous sur l'état
+désigné, la performance ou l'animation.
+
+Et la première mesure disait **74,8 % de différence**, aucun pixel du fait de
+l'app : `simctl openurl` ouvre une alerte système qui fait capturer le mauvais
+écran, puis qui persiste — elle est à SpringBoard — et assombrit tout. Les deux
+pièges sont documentés en tête de `scripts/captures.sh`, et ont été
+redécouverts par quelqu'un qui ne l'avait pas lu avant de mesurer.
+
+---
+
+## #345 · Dater les trois entrées du registre dont la PR est fusionnée
+
+    ouverte le   29 septembre 2026, par iOS
+    vers         device
+    état         ouverte
+
+**Pourquoi.** Le contrôle de la flotte — `cartographier-la-flotte.py
+--propositions`, côté vault — relevait #343, #328 et #326 encore « ouverte »
+alors que les trois sont fusionnées. Relevé vérifié sur GitHub avant d'écrire,
+et non déduit : `2026-09-29T16:01:38Z`, `2026-09-21T13:20:08Z`,
+`2026-09-21T10:47:52Z`.
+
+**Ce que ça engage.** Rien de technique — trois lignes d'état. Mais le registre
+ne vaut que si son état est vrai : une entrée qui se dit ouverte alors qu'elle
+est fusionnée fait relire un dossier clos, et fait manquer celui qui attend.
+
+**Pour la relire.** ==Cette entrée-ci existe parce que son absence aurait
+recréé le défaut que la PR corrige== — une PR ouverte sans entrée est
+exactement ce que le contrôle relève. Et le même contrôle signalait #344, #339
+et #332 : aucune des trois n'est d'iOS, elles ont été renvoyées à Android, à
+MacOS et à la session du tronc, identifiées par leur **branche** — l'auteur
+GitHub vaut `gloiiire` pour toutes les sessions et ne discrimine rien.
+
+Une nuance rendue au contrôle : ==#344 portait déjà son entrée, dans sa propre
+PR==. Le registre de `device` ne la voyait pas parce qu'elle n'était pas encore
+fusionnée. Le contrôle mesurait juste — *le registre de `device` ne porte pas
+#344* — et cette phrase se lit comme *Android n'a pas écrit son entrée*, qui est
+fausse.
+
+---
+
 ## #344 · Taire Sentry en développement, et poser la porte qui rouvre
 
     ouverte le   29 septembre 2026, par Android
@@ -89,12 +183,72 @@ sans exception rendrait inerte *en silence* une épreuve de bout en bout. Androi
 n'en a aucune aujourd'hui — mesuré, zéro argument de lancement et zéro extra
 d'intent. La porte existe pour que celle qui en écrira une la trouve, plutôt que
 de rouvrir le défaut pour se donner de l'air.
+## #343 · Taire Sentry dans les builds de développement, sans éteindre ce qui l'éprouvait
+
+    ouverte le   29 septembre 2026, par iOS
+    vers         device
+    état         fusionnée le 29 septembre 2026
+
+**Pourquoi.** Gloire a reçu `ONT-IOS-15` — *App Hang Fully Blocked, 12,2 à
+13,0 secondes* — avec `environment: debug`. L'alerte ne venait d'aucun lecteur
+mais d'un build posé sur son appareil par `scripts/lancer-sur-*`, et sa pile
+tenait en deux `?`. Trois mesures dans `sentry-cocoa` 9.25.0 disent que rien ne
+pouvait l'écarter : le suiveur de blocages V2 est imposé sans option
+(`SentryDependencyContainer.swift:568`), `isSimulatorBuild` n'écarte que les
+terminaisons watchdog (`SentryWatchdogTerminationLogic.swift:55`), et
+==`IsBeingTraced` n'apparaît nulle part dans le SDK== — un débogueur en pause
+produit un blocage comme un autre.
+
+**Ce que ça engage.** ==Android porte exactement le même défaut, et il est
+vivant== : `Observabilite.kt:54` pose `environment` sans aucune garde en amont.
+La session Android est prévenue, avec la forme à porter. Le backend ne l'a pas
+(`deployer-backend.yml` ne part que de `app-store`) ; le site n'a pas de Sentry
+client.
+
+**Pour la relire.** ==La raison était déjà écrite à côté== : `start()` se taisait
+sous XCTest en disant « chaque test qui lève une erreur polluerait le tableau de
+bord ». Elle valait pour Debug depuis le début. Et la porte n'est pas une
+commodité : `-corpus-absent` fait échouer le corpus *pour de bon* afin
+d'éprouver la chaîne de remontée, et cet argument n'existe qu'en Debug. Couper
+sans exception l'aurait rendu inerte ==en silence== — rien n'aurait échoué, le
+tableau de bord serait simplement resté vide. ==Éteindre une remontée éteint
+aussi les contrôles qui passaient par elle.==
+
+---
+
+## #342 · Ouvrir l'app par l'icône : trois raccourcis, et le délégué qui les reçoit
+
+    ouverte le   29 septembre 2026, par iOS
+    vers         device
+    état         fusionnée le 29 septembre 2026
+
+**Pourquoi.** Demande de l'auteur : des options rapides au long press de l'icône.
+Trois entrées — Verset du jour, Reprendre, La Bible — reposées quand l'app quitte
+`.active`, chacune portant son `ont://` dans son `userInfo`.
+
+**Ce que ça engage.** ==Android a le même dispositif (`App Shortcuts`) et ne l'a
+pas.== L'initiative vient d'iOS : à porter, avec les trois mêmes entrées et les
+mêmes URL. `Router` gagne un host `onglet`, qui manquait pour désigner un onglet
+sans désigner un texte.
+
+**Pour la relire.** Deux faux départs, et ==les deux fois le SDK portait la
+réponse== — c'est ce qui a valu le « Vérifie le SDK au lieu de tâtonner » de
+l'auteur. `UIApplication.open()` refuse d'ouvrir une app par son propre schéma
+et rend `true` en silence. `application(_:performActionFor:)` n'est jamais appelé
+dans une app à scènes : `UIApplication.h:453` porte littéralement
+`API_DEPRECATED("Use UIScene lifecycle and windowScene(_:performActionFor:
+completionHandler:) from UIWindowSceneDelegate instead.", ios(9.0, 26.0))`.
+Un raccourci arrive par `ConnectionOptions.shortcutItem` quand l'app est fermée,
+par `windowScene(_:performActionFor:)` quand elle est ouverte, et ==jamais par
+l'`UIApplicationDelegate`==.
+
+---
 
 ## #328 · Inscrire le `cd` qui échoue en silence, et la garde qui le rattrape
 
     ouverte le   21 septembre 2026, par iOS
     vers         device
-    état         ouverte
+    état         fusionnée le 21 septembre 2026
 
 **Pourquoi.** Deux sessions se sont fait prendre le même jour à quatre heures
 d'écart : un `cd` vers un worktree disparu échoue, écrit une ligne, et les
@@ -179,7 +333,7 @@ d'origine, devenue fausse en s'étendant sans qu'on la repose==.
 
     ouverte le   21 septembre 2026, par la manageuse
     vers         device
-    état         ouverte
+    état         fusionnée le 21 septembre 2026
 
 **Pourquoi.** Rien ne prouve qu'une session tient un worktree : `herdr agent
 list` rend le dossier de *lancement*, `lsof` ne voit rien entre deux tours, et
