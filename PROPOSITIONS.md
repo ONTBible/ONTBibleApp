@@ -56,6 +56,42 @@ information, et il se voit.
 
 ---
 
+## #353 · Garder les lettres savantes dans la clé, avant que le het n'arrive
+
+    ouverte le   28 novembre 2026, par iOS
+    vers         device
+    état         ouverte
+
+**Pourquoi.** Décision de l'auteur : le het passe de `ch` à `ḥ`. `slugify`
+décompose en NFD et retire les marques — `ḥ` est U+1E25, donc ==le point tombe
+et le `h` reste==. Mesuré par simulation sur les 379 fiches : le het coûterait
+**+2** collisions (`ham`/`cham`, `haran`/`charan`), le shin **+1**. Chaque paire
+oppose un he à un het.
+
+**Ce que ça engage.** ==Le vault attend cette fusion pour convertir.== Dans
+l'autre ordre, trois fiches casseraient le jour même et le défaut serait
+invisible, `ḥ` étant devenu une graphie légitime. Effet nul sur les sorties
+d'aujourd'hui — prouvé par régénération identique à l'octet.
+
+**Pour la relire.** Trois choses :
+
+- l'effet est nul **non pas** parce que le corpus n'a pas de `ḥ` — il en a
+  huit — mais parce qu'==aucun `ḥ` n'atteint `slugify`== : les identifiants des
+  groupes du *Ḥurban* sont écrits à la main dans `config.rs:221`. La première
+  formulation était celle de la manageuse, et c'est une mesure exacte qui
+  répond à une autre question ;
+- la garde nomme des **lettres** et non des marques, et c'est forcé : `é` et
+  `ś` décomposent tous deux avec COMBINING ACUTE ACCENT. ==La même marque sert
+  au français qui doit tomber et au sin qui doit rester== ;
+- le shin et le sin y sont bien qu'absents du corpus — ==une liste qui n'attend
+  que ce qui est déjà là se refait à chaque graphie nouvelle.==
+
+Et **six collisions préexistent**, sans rapport avec le het — `lo-tahor`/`tahor`,
+`chozeh`/`roʿeh`, trois sur `ʾel`, `ʿarel`/`ʿorlah`. ==Relevées, pas corrigées== :
+les mélanger à ce dossier aurait rendu les deux illisibles.
+
+---
+
 ## #352 · Nommer Besorot pour la vitrine : un nom, et la garde qui l'exige
 
     ouverte le   28 novembre 2026, par iOS
