@@ -7423,18 +7423,39 @@ commit de `main`** — je l'avais prise pour le début des échecs sans la mesur
 Relevé depuis, sur les 298 exécutions de `veiller.yml` :
 
 ```text
-dernier déploiement réussi      28 septembre  12:48
-dernière veille au vert         29 septembre  12:58
-première veille en échec        29 septembre  22:19
-                                              186 échecs d'affilée, 60 jours
+#128 fusionnée au vault         2026-09-28T12:47:54Z
+dernier déploiement réussi      2026-09-28T12:48:07Z   ← treize secondes après
+dernière veille au vert         2026-09-29T12:58:13Z
+première veille de la série     2026-09-29T22:19:06Z
+dernière veille en échec        2026-11-28T07:55:22Z
+                                167 échecs consécutifs, 59 jours
 ```
 
+**Toutes ces heures sont en UTC, et il faut l'écrire.** La session du vault a
+dépensé une mesure à écarter la lecture « heure de Paris » : là, « 12:48 »
+tomberait *avant* la fusion de #128, et toute la chronologie s'effondrait.
+
+> ==Une heure sans son fuseau n'est pas une heure== — même famille qu'un compte
+> sans son outil et sa référence.
+
 Le blocage a donc commencé **le soir du 29 septembre**, quand la fusion du
-pipeline est arrivée sur `dev` — et non une semaine plus tôt. La production
-portait le build du 28 septembre, qui est **postérieur** au dernier commit du
-site : c'est ce que la session du vault a démontré par un autre chemin, en
-notant que l'accueil servait 161 entrées de lexique, compte impossible avant
-que *shalom* ne soit déclarée intraduisible le 28 septembre.
+pipeline est arrivée sur `dev` — et non une semaine plus tôt. Le déploiement du
+28 a été déclenché par la fusion du vault **treize secondes** plus tôt, et c'est
+lui qui a emporté *shalom* : d'où les 161 entrées de lexique servies, compte
+impossible avant cette date. Les deux chemins de mesure ne font pas que
+converger, ils se touchent.
+
+**Deux chiffres de la version précédente étaient encore faux**, relevés par la
+même session :
+
+- « 186 d'affilée » — 186 est le **total** des échecs sur 298 exécutions. La
+  série **consécutive** fait **167** ; les 19 autres sont antérieurs, du 30 août
+  au 16 septembre, séparés du reste par des succès ;
+- « 60 jours » — il y en a **59**.
+
+> ==« D'affilée » appliqué à un total est le même glissement qu'une date déduite
+> d'un commit== : deux nombres vrais, un lien inventé entre eux. Deux fois la
+> même faute dans la même entrée, et la seconde après l'avoir énoncée.
 
 #### Le site servait sans pouvoir être redéployé
 
@@ -7473,14 +7494,64 @@ plutôt qu'un courriel. Il n'a pas manqué de destinataire. Il est resté **muet
 Sa garde était `if: failure() && steps.compiler.outcome == 'failure'`. L'échec
 se produisait **une étape plus tôt**, à « Le corpus » : le site n'était donc
 jamais compilé, `compiler` valait `skipped` et non `'failure'`, et la condition
-était fausse 186 fois de suite. Vérifié : le label `contrat-pipeline` n'existait
-ni en ouvert ni en fermé.
+était fausse **167 fois** de suite.
+
+Vérifié, et la formulation compte : **le label `contrat-pipeline` existe depuis
+août** — `#B60205` — et **aucune issue ne l'a jamais porté**. Dire « le label
+n'existait ni en ouvert ni en fermé » se relit comme « le label n'existe pas »,
+ce qui est faux et affaiblit la démonstration : le destinataire était câblé,
+étiquette comprise.
 
 > ==Une garde écrite pour un mode de panne devient muette dès qu'il en existe un
 > second, et son silence est indiscernable du bon fonctionnement.==
 
 Le fichier a été écrit en août pour le contrat de types. Le pipeline a appris
 depuis à refuser *avant* ça — et l'alerte ne surveillait plus la bonne porte.
+
+**Et il y avait un second défaut, qui annule le premier correctif pris seul.**
+
+Sur les 19 échecs d'août et de septembre, la garde était **vraie** : l'étape
+s'est exécutée, et elle est en `failure` sur les trois runs encore listés. Les
+journaux sont expirés — 90 jours —, donc la cause a été trouvée par
+**reproduction** : le script extrait du YAML et lancé hors d'un dépôt git échoue
+à sa première ligne, `fatal: not a git repository`.
+
+C'est le défaut que `deployer.yml` **documente et corrige depuis août** :
+« `gh` devine le dépôt depuis le dossier courant […] cette étape tourne à la
+racine de l'espace de travail, qui n'est pas un dépôt git ». `veiller.yml` clone
+aussi ses trois dépôts dans des sous-dossiers, et ses deux étapes `gh` n'avaient
+pas de `GH_REPO`.
+
+L'alerte n'a donc **jamais** produit une issue, pas une seule fois depuis août :
+
+```text
+30 août → 16 sept    19 échecs    garde VRAIE   → l'étape meurt sur `gh`
+29 sept → 28 nov     167 échecs   garde FAUSSE  → l'étape est sautée
+```
+
+> ==Corriger la garde seule aurait rendu l'étape exécutée, et muette pour la
+> seconde raison.== Un défaut réparé devant un second défaut du même chemin ne
+> change rien d'observable — et l'on croit avoir réparé.
+
+C'est `fiche.rs` et ses trois sœurs rejoué le même jour, un étage plus haut :
+une correction écrite une fois, avec son récit, et jamais portée au fichier
+voisin qui en avait le même besoin.
+
+**Le même manque avait deux formes, et la silencieuse est la pire.** « Refermer
+si c'est réparé » n'avait pas `GH_REPO` non plus, et a pourtant **réussi** sur
+les 112 passages au vert — asymétrie de `set -e`, mesurée :
+
+```text
+X=$(false)           set -e sort — code 1
+for n in $(false)    set -e ne sort pas — code 0, zéro tour
+```
+
+L'ouverture appelait `gh` dans une affectation : elle mourait, dans un job déjà
+en échec, donc invisible. La refermeture l'appelle dans la liste d'un `for` : la
+boucle faisait zéro tour et l'étape rendait un succès.
+
+> ==La forme silencieuse du même défaut est la plus coûteuse : elle rend un
+> succès.==
 
 **Et la comparaison est dans le même dépôt, à un fichier près** :
 `deployer.yml` porte le même mécanisme, sous `if: failure()` nu — il fonctionne,
