@@ -70,15 +70,32 @@ trap 'rm -rf "$TRAVAIL"' EXIT
 #
 # `System Events` est muet ici — l'accessibilité est refusée à `osascript` — et
 # le serveur de fenêtres, lui, répond toujours.
+#
+# **`.optionAll` et non `.optionOnScreenOnly`.** Le second ne rend que les
+# fenêtres de l'**espace courant** : le 28 novembre 2026, l'auteur travaillait
+# dans une app en plein écran — donc sur un autre Space — et le repéreur n'a
+# rien trouvé pendant vingt secondes, sur une fenêtre pourtant posée à
+# 1440 × 900. Le script a conclu « Stage Manager l'a peut-être garée » : un
+# diagnostic faux, et une vitrine qui dépendait de l'écran que l'auteur
+# regardait. `screencapture -l` atteint la fenêtre hors-espace sans rien
+# demander — c'était le repérage, pas la capture, qui était lié au Space.
+#
+# **Le prix de `.optionAll`, et comment il se paie.** Il rend aussi des
+# fenêtres fantômes — quatre de 2056 × 39, la barre de titre seule — qui
+# passaient le seul contrôle de largeur. On exige donc **les deux dimensions** :
+# un fantôme échoue par la hauteur, et la vignette de Stage Manager (124 × 130),
+# qui est le motif historique de ce contrôle, échoue par les deux.
 cat > "$TRAVAIL/fenetre.swift" <<'SWIFT'
 import CoreGraphics
 import Foundation
 let liste = CGWindowListCopyWindowInfo(
-    [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    [.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
 for f in liste {
     guard let nom = f[kCGWindowOwnerName as String] as? String, nom.contains("Bible") else { continue }
     let b = f[kCGWindowBounds as String] as? [String: CGFloat] ?? [:]
-    print("\(f[kCGWindowNumber as String] as? Int ?? -1)\t\(Int(b["Width"] ?? 0))\t\(Int(b["Height"] ?? 0))")
+    let l = Int(b["Width"] ?? 0), h = Int(b["Height"] ?? 0)
+    guard l >= 1400, h >= 850 else { continue }
+    print("\(f[kCGWindowNumber as String] as? Int ?? -1)\t\(l)\t\(h)")
     break
 }
 SWIFT
@@ -137,8 +154,15 @@ rm -rf "$SORTIE" && mkdir -p "$SORTIE"
 # dans un dossier temporaire, et la vitrine montre ce qu'un lecteur neuf voit.
 LECTEUR_JETABLE="$TRAVAIL/lecteur-neuf"
 mkdir -p "$LECTEUR_JETABLE"
+# **Et les deux registres.** Décision de l'auteur du 28 novembre 2026 : la
+# vitrine montre le nom de l'ONT puis le français reçu entre parenthèses —
+# « les Réalités voilées (Écrits apocalyptiques) ». C'est un **troisième état
+# interne**, que seul ce script emploie : le réglage « Le français reçu » garde
+# ses deux états et son office entier, et le lecteur voit exactement ce qu'il
+# voyait. Il porte sur les noms de corpus et de modes, jamais sur la
+# numérotation — les lignes restent « Chapitre 1 … 7 ».
 open -a "$APP" --args -tailleDeCapture "$TAILLE" -tab bible \
-  -lecteurJetable "$LECTEUR_JETABLE"
+  -lecteurJetable "$LECTEUR_JETABLE" -les-deux-registres
 LIGNE=$(attendre_la_fenetre) || echec "la fenêtre n'atteint pas $TAILLE — Stage Manager l'a peut-être garée"
 
 # **L'écran de lancement doit avoir fini.** La fenêtre atteint sa taille avant
