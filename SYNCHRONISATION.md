@@ -7404,3 +7404,64 @@ est la question réelle avant un commit.
 C'est la forme de la semaine, encore une fois — une commande qui rend une
 réponse bien formée à une autre question que la sienne. Sauf qu'ici la réponse
 bien formée est le **silence** : rien n'indique qu'on n'est pas où l'on croit.
+
+### 28 novembre 2026 — le site servait sans pouvoir être redéployé
+
+#158 a été fusionnée et déployée après deux mois d'attente, et l'étape du corpus
+est repassée. C'est `prononciation.json` qui bloquait : le pipeline refusait de
+publier un artefact que le site était déclaré lire sans le nommer nulle part.
+
+**Le mot « rouge » était trop faible.** Le contrôle qui échouait vit dans
+`ONTBibleApp/pipeline/src/emissions.rs`, et `deployer.yml` du site lance ce même
+binaire à son étape « Le corpus ».
+
+> ==Le site servait sans pouvoir être redéployé.== S3, CloudFront et la Lambda
+> n'ont besoin d'aucun déploiement pour continuer de répondre. Vu du dehors,
+> rien ne distingue un site à jour d'un site figé.
+
+Et c'est le scénario que le commentaire de `deployer.yml` nommait déjà : « c'est
+**le seul chemin par lequel un texte atteint un lecteur**. L'app va chercher ses
+mises à jour de corpus sur `ontbible.com` : tant que ceci échoue, le vault a beau
+être juste et le pipeline avoir tourné, rien n'arrive à personne. »
+
+#### Ce que les deux mois ont caché : rien, et c'est mesuré
+
+C'était la question à poser au vault et à l'app, et elle se tranche en une
+mesure — les compteurs de l'accueil, qui viennent du `manifest.json` du pipeline
+et ne sont jamais écrits à la main :
+
+```text
+avant la fusion   5 / 70 livres · 42 unités · 938 versets · 161 entrées
+après             5 / 70 livres · 42 unités · 938 versets · 161 entrées
+```
+
+Identiques. Les commits du vault des 29 et 30 septembre ne touchaient pas aux
+textes servis. **Aucune correction de corpus n'a attendu derrière ce blocage** —
+mais c'est une chance, pas une propriété : la prochaine fois, le même blocage
+retiendrait un chapitre.
+
+#### Ce qui traverse, et ce qui ne traverse pas
+
+**Pour le vault et l'app : rien à changer.** Mais une chose à savoir, et elle ne
+se voit d'aucun des trois dépôts :
+
+`veiller.yml` du site **a détecté la dérive le 22 septembre**, et il l'a
+redétectée à chaque passage pendant deux mois. Il a fait exactement son travail.
+Ce qui a manqué n'est pas le témoin, c'est quelqu'un qui le regarde.
+
+> ==Un garde-fou qui prévient dans le vide est un garde-fou qu'on croit avoir.==
+> Le contrôle existait, il a rougi au bon moment, il nommait la bonne cause — et
+> la panne a duré dix semaines.
+
+C'est la même forme que le contrôle qui ne peut pas rougir, un cran plus loin :
+celui-ci rougissait, et personne n'était abonné à sa couleur. Le jour où l'on
+rouvre l'arbitrage de `veiller.yml` — son propre commentaire prévoit ce jour —
+la question n'est pas de détecter mieux, c'est de **prévenir quelqu'un**.
+
+**Pour le site, deux corrections**, toutes deux des mesures par code HTTP qui ne
+mesuraient pas ce qu'on croyait : un renvoi qui posait `location:
+/fr/liseuse/bible?` — un cas qu'aucun serveur local ne peut produire, API
+Gateway rendant une chaîne de requête vide mais présente — et trois pages
+« introuvable » qui répondaient `200`, là où `fiche.rs` posait déjà un 404 et
+racontait ce que son absence avait coûté. Le détail est au §8 terdecies du
+`CLAUDE.md` du site.
