@@ -20,6 +20,7 @@ import os
 import sys
 import types
 import unittest
+from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -407,3 +408,104 @@ class LeNumeroPublic(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class LeJetonSeRenouvelle(unittest.TestCase):
+    """Le jeton ne doit pas expirer pendant l'attente qu'il garde.
+
+    ## Le défaut, mesuré sur un run réel
+
+    Le jeton était forgé **une fois**, à la construction du client. Il vit vingt
+    minutes — le plafond d'Apple. `attendre_le_build` boucle soixante fois à
+    trente secondes, soit **trente minutes**.
+
+    Toute attente dépassant vingt minutes mourait donc en `401 Unauthorized`,
+    et le message prévu pour ce cas — « Le build n'était pas prêt après trente
+    minutes » — ne pouvait **jamais** s'afficher. Du code mort qui a la forme
+    d'une garde.
+
+    Run 46656397690, le 1er décembre 2026 : `soumettre (MAC_OS)` a tourné
+    vingt-deux minutes et s'est arrêté sur un `401` à `/v1/builds`, alors que
+    `soumettre (IOS)` avait réussi avec la même clé huit minutes plus tôt.
+    """
+
+    def setUp(self) -> None:
+        os.environ.setdefault("ASC_ISSUER_ID", "issuer-d-epreuve")
+        os.environ.setdefault("ASC_KEY_ID", "kid-d-epreuve")
+        # Une clé ES256 jetable, engendrée ici : l'épreuve ne doit dépendre
+        # d'aucun secret, et elle doit pouvoir tourner sur un poste.
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        cle = ec.generate_private_key(ec.SECP256R1())
+        os.environ["ASC_PRIVATE_KEY"] = cle.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).decode()
+
+    def test_la_vie_du_jeton_couvre_l_attente(self) -> None:
+        """La garde par l'énoncé : l'attente ne doit pas dépasser le jeton.
+
+        Celle-ci rougirait aussi le jour où quelqu'un allongerait la boucle
+        sans toucher au renouvellement — c'est le défaut d'origine, pris par
+        l'autre bout.
+        """
+        import inspect
+        import re
+
+        source = inspect.getsource(asc.attendre_le_build)
+        tours = int(re.search(r"range\((\d+)\)", source).group(1))
+        pause = int(re.search(r"time\.sleep\((\d+)\)", source).group(1))
+        attente = tours * pause
+
+        self.assertGreater(
+            attente,
+            asc.VIE_DU_JETON.total_seconds(),
+            "si l'attente tient dans la vie du jeton, cette épreuve ne mesure "
+            "plus rien — le renouvellement serait devenu inutile.",
+        )
+
+    def test_le_jeton_se_reforge_quand_l_echeance_approche(self) -> None:
+        """Le cœur du correctif, éprouvé sans réseau.
+
+        On recule l'échéance à la main plutôt que d'attendre vingt minutes :
+        ce qu'on mesure est la décision de reforger, pas l'horloge.
+        """
+        client = asc.Client.__new__(asc.Client)
+        client.session = types.SimpleNamespace(headers={})
+        client._forge()
+        premier = client.session.headers["Authorization"]
+
+        # Loin de l'échéance : rien ne bouge.
+        client.entetes()
+        self.assertEqual(premier, client.session.headers["Authorization"])
+
+        # L'échéance arrive : on reforge.
+        client._echeance = datetime.now(timezone.utc) + asc.MARGE / 2
+        with contextlib.redirect_stdout(io.StringIO()):
+            client.entetes()
+        self.assertNotEqual(
+            premier,
+            client.session.headers["Authorization"],
+            "le jeton n'a pas été reforgé : une attente de plus de vingt "
+            "minutes mourra en 401, et le message de fin restera inatteignable.",
+        )
+
+    def test_les_quatre_verbes_renouvellent(self) -> None:
+        """Un renouvellement qui ne couvrirait qu'une porte n'en couvre aucune.
+
+        `soumettre.py` enchaîne des `post` autant que des `get` ; ne garder que
+        la boucle d'attente laisserait les autres au même endroit. C'est la
+        forme « un drapeau qui tient à peu près » — il marche, il se mesure, et
+        il manque un cas.
+        """
+        import inspect
+
+        for verbe in ("get", "post", "patch", "delete"):
+            source = inspect.getsource(getattr(asc.Client, verbe))
+            self.assertIn(
+                "self.entetes()",
+                source,
+                f"`Client.{verbe}` ne renouvelle pas le jeton avant d'appeler Apple.",
+            )
