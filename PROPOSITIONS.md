@@ -56,6 +56,49 @@ information, et il se voit.
 
 ---
 
+## #354 · Lire le corpus du bundle quand la vitrine le demande
+
+    ouverte le   1er décembre 2026
+    par          la session macOS
+    vers         device
+
+**Le défaut, mesuré sur les deux plateformes le même jour.** Les deux vitrines
+ont affiché « les besorot — annonce royale d'un acte accompli » avec un bundle
+qui portait « l'annonce royale de l'accompli ». Le bon binaire, le bon bundle,
+et aucun fichier du bundle ne contenant l'ancienne chaîne.
+
+Le corpus du disque recouvre celui du bundle, et `purgerSiLeBundleEstPlusNeuf()`
+ne le rattrape que si l'**estampille** du bundle est postérieure. Or
+==l'estampille date le vault, pas la compilation== : la glose a changé dans
+`pipeline/src/config.rs`, l'estampille n'a pas bougé d'un jour, et le corpus
+téléchargé a continué de répondre.
+
+> ==Une métadonnée exacte qui répond à une autre question que celle qu'on lui
+> pose.== Elle dit quel contenu du vault est le plus récent ; on lui fait dire
+> quel corpus est le plus récent.
+
+**Ce que la session iOS a ajouté, et qui élargit la portée.** Son `corpus.json`
+du disque était daté du lancement même, sur un conteneur de septembre : l'app
+venait de l'écrire. Ce n'est donc pas un vieux corpus hérité qu'un effacement
+réglerait — ==un appareil fraîchement effacé le subit dès qu'il a le réseau==.
+
+**Ce que la PR fait.** `-corpusDuBundle` pointe les six dépôts de disque sur un
+dossier vide, donc le bundle répond. On ne purge pas le dossier réel : c'est
+celui du lecteur, partagé avec l'app installée.
+
+**Ce qu'elle engage chez les voisins.** Le drapeau vit dans `Composition.swift`
+parce que ==les deux vitrines en ont besoin== — iOS a refusé de le dupliquer
+chez elle, et elle a eu raison : deux écritures du même drapeau divergeraient.
+Elle attend cette fusion pour lancer ses captures. Android n'est pas concerné :
+pas de dépôt disque, le corpus vient des assets.
+
+**Ce qu'elle ne fait pas, et c'est le plus important.** ==Elle ne répare pas le
+défaut.== Un lecteur avec du réseau ne verra jamais une correction venue du
+pipeline — ni celle-ci, ni la suivante, puisque l'estampille ne bougera pas
+davantage. Silencieux et permanent. Le remède demande une métadonnée qui date
+le **corpus** et non le vault : arbitrage côté pipeline, remonté à la manageuse.
+
+
 ## #353 · Garder les lettres savantes dans la clé, avant que le het n'arrive
 
     ouverte le   28 novembre 2026, par iOS
