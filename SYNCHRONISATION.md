@@ -7,6 +7,1170 @@ divergence.
 
 ---
 
+## 10 septembre 2026 — le vault a bougé onze fois, et une seule chose traverse vraiment
+
+**Onze commits sur `ecrire-la-premiere-khuqqah`** — `125df42..ca8cbeb`, soit de
+`7c36003` à `ca8cbeb` inclus. *(La notation compte : `7c36003..ca8cbeb` en rend
+**dix**, la borne gauche étant exclue. Ce journal a déjà une entrée sur les
+opérateurs de plage qui ne posent pas la même question ; elle vaut aussi quand
+on cite une plage dans une phrase.)* Un
+**Shem** séparé en deux, environ cent vingt noms propres rendus touchables, une
+casse alignée, un `CLAUDE.md` qui gagne une section, et vingt-trois versets de
+corps repris.
+
+La synchronisation a été faite après coup, et c'est déjà la première chose à
+retenir : **aucun des onze commits n'a demandé ce que la journée changeait pour
+les voisins.** La règle en tête de ce fichier n'est pas une formalité de fin de
+travail — elle est ce qui a trouvé le défaut ci-dessous, et rien d'autre ne
+l'aurait trouvé.
+
+### Le site colore deux cent quatorze Shemot sur deux cent quinze, et n'en ouvre aucune
+
+**Le défaut, mesuré et non déduit.** Le pipeline émet deux index séparés :
+
+    dist/glossary.json   139 entrées   les intraduisibles
+    dist/shemot.json     215 entrées   les noms propres
+
+Leur intersection est de **une** entrée, et cette entrée-là est un défaut à
+elle seule — voir juste après. Or `ONTBibleWebapp` n'embarque que
+`corpus.json`, `glossary.json`, `occurrences.json` et `search.json` — il n'y a
+**aucune occurrence de « shemot » dans tout son `src/`**. La page de fiche
+résout contre le seul glossaire (`src/api.rs:276`), et ce qu'elle ne trouve pas
+tombe sur la branche `_ => view! { <Absente /> }` (`src/interface/pages/fiche.rs:186`),
+titrée « Fiche introuvable ».
+
+Et pourtant le nœud est **rendu, coloré et cliquable** : `verset.rs:170-177` lui
+donne `text-shem`, soit `--color-shem: #ba8c6c` (`style/main.css:98`), et un
+`href` vers `/fr/lexique/{lemme}`.
+
+**Le site tient donc exactement la moitié de la couche.** La couleur promet une
+fiche — c'est ce que le §2.10 du vault lui fait promettre — et le clic tombe
+dans le vide, 214 fois sur 215.
+
+**Sur iOS, les mêmes nœuds fonctionnent.** `ONTTextRenderer.swift:299-305` pose
+le lien `ont://shem/<lemme>`, `Router.swift:258-261` l'ouvre, et `ShemSheet` est
+alimentée par `shemot.json` via `DiskShemotRepository`. Le fichier est chargé
+d'un côté, pas de l'autre.
+
+**Ce que la journée y ajoute.** Les nœuds `shem` émis dans `dist/books/` passent
+de **2 734 à 2 878** — cent quarante-quatre de plus. Sur iOS ce sont cent
+quarante-quatre liens neufs qui marchent ; sur le site, cent quarante-quatre
+liens morts de plus.
+
+> **La couleur et la fiche voyagent séparément, et rien ne l'annonce.**
+
+C'est la forme que ce journal connaît déjà, un cran plus haut. Les deux dépôts
+sont **cohérents avec eux-mêmes** : le site rend ce qu'il sait résoudre, l'app
+résout ce qu'elle rend. La divergence ne se voit depuis aucun des deux — elle
+n'existe qu'entre eux, et c'est précisément ce que ce fichier existe pour
+regarder. Aucune compilation ne rougit : un index qu'on n'embarque pas ne
+manque à personne.
+
+### Et l'unique lien que le site sait résoudre ouvre la mauvaise fiche
+
+L'entrée que les deux index ont en commun est **`moreh`**, et ce n'est pas une
+coïncidence heureuse : c'est **une collision d'homographes que personne n'avait
+nommée**.
+
+    [[Moreh]]      le chêne de Moreh, où ʾAvraham s'arrête — Bereshit 12:6
+    **moreh**      l'intraduisible du §2.5 — celui qui pointe du doigt la direction
+
+Les deux tombent sur le lemme `moreh`, et il n'existe **qu'un seul fichier** :
+`lexique/Moreh.md`, qui est entièrement la fiche du **concept** — *yarah*, la
+racine que la *Torah* partage, la place du **moreh** parmi les cinq offices. Le
+lieu n'y est pas mentionné.
+
+Donc le lecteur qui touche le nom du chêne — sur le site **comme sur iOS** —
+reçoit la leçon sur l'office d'enseignant. Le site ne rate pas 214 fiches sur
+215 : il en rate 214 et **se trompe sur la quinzième**.
+
+**Le §2.10 avait prévu le cas et n'avait pas prévu celui-là.** Il réserve à
+l'auteur les homographes connus — `Shem` le fils de Noach contre `**Shem**`
+l'acte d'existence, `Adam` le personnage contre `**ʾadam**` le générique — et
+note que la casse ne les sépare pas. `Moreh` est **le troisième**, arrivé par la
+porte de derrière : il n'est né ni d'un récit ni d'une décision, mais du jour où
+`**moreh**` a été déclaré intraduisible, alors que `[[Moreh]]` existait déjà
+dans un chapitre verrouillé.
+
+> **Un intraduisible neuf peut percuter un Shem ancien, et rien ne le dit.**
+> Déclarer un mot au §2.5 crée un lemme ; si `lexique/` porte déjà ce lemme pour
+> un porteur, les deux fusionnent en silence. Aucun contrôle ne compare les deux
+> index — et c'est exactement pourquoi celui-ci a été trouvé en mesurant leur
+> intersection pour tout autre chose.
+
+**À trancher par l'auteur**, et par lui seul : le §2.10 le dit, un homographe est
+un arbitrage verset par verset.
+
+**Ce qui reste à décider, et qui n'est pas à cette session** : embarquer
+`shemot.json` et lui donner sa branche de résolution, ou cesser de colorer ce
+que le site ne peut pas ouvrir. La seconde est pire pour le lecteur ; la
+première est du travail dans `ONTBibleWebapp`. L'arbitrage revient à l'auteur.
+
+### Le contrôle qui décide s'exécute au push — donc il n'a rien dit
+
+**Trois constructions, sur trois états du vault, avec le même pipeline :**
+
+    93c664b   la tête poussée sur origin       0 lien mort   vert
+    125df42   la veille de la journée          9 liens morts, 6 lemmes
+    ca8cbeb   la tête locale d'aujourd'hui     9 liens morts, 6 lemmes — la même liste
+
+**La journée n'en a introduit aucun.** Les deux listes sont identiques à
+l'octet. Les neuf viennent de la veille : `af94fdf` a posé `[[Yehoshua]]`,
+`[[Yericho]]` et un `**shiphchah**` dans une glose de *Bereshit* 12 ; `e16a1f2`
+a posé `[[Ashur]]`, `[[Levanon]]` et `[[Yaʿaqov]]` dans le *Sefar Gibbaraya*.
+
+Le `**shiphchah**` mérite d'être nommé à part : la passe du 8 septembre avait
+converti ce mot en `shifchah`, quarante-six fois, sur décision de règle. Le
+lendemain, une glose neuve l'a réécrit **à l'ancienne graphie**, dans un
+chapitre verrouillé.
+
+> **Une passe corrige le corpus ; elle ne corrige pas la main qui écrira demain.**
+
+**Soldé dans la journée** — `5b077df` —, et la façon dont il l'a été vaut plus
+que le correctif. Le relevé que cette session a transmis donnait les quatre
+occurrences **dans *Bereshit* 12**. Elles étaient deux dans *Bereshit* 12 et deux
+dans *Bereshit* 17.
+
+La faute est une lecture de colonne : le rapport de construction titre
+« **Vu d'abord** », et nomme donc le **premier** fichier, jamais le seul. Le
+rapport est honnête ; c'est la lecture qui a serré. Qui aurait suivi la liste
+transmise aurait corrigé *Bereshit* 12, vu le compte tomber de quatre à deux, et
+laissé le contrôle rouge **sans comprendre pourquoi**.
+
+> **Une colonne qui dit « vu d'abord » ne dit pas « vu là ».** Un rapport qui
+> nomme un premier exemplaire se lit comme s'il nommait un emplacement, et rien
+> dans la ligne ne détrompe.
+
+Ce n'est pas la vérification qui l'a rattrapé, c'est **le refus de croire le
+relevé d'un pair** : la session du vault a refait la mesure au lieu de suivre la
+liste, puis a rebalayé deux fois — vingt-trois formes hébraïques en `ph`
+cherchées nommément, puis **tous** les termes en gras portant `ph`, sans liste.
+Les deux rendent les mêmes quatre. C'est la règle du §2.9 tenue jusqu'au bout :
+*on énumère les formes hébraïques, on ne soustrait pas les mots français.*
+
+Le compte de liens morts est donc passé de neuf à **cinq** dans la journée. Les
+cinq qui restent sont les cinq fiches de **Shemot** à écrire.
+
+**Et le contrôle n'a pas parlé, parce qu'il ne pouvait pas.** `eprouver`
+s'exécute sur pull request. Les soixante-dix commits qui portent le défaut sont
+**restés en local** : le distant de la branche est encore à `93c664b`, où tout
+était vert. Le dernier verdict connu de cette branche date du 8 septembre et
+porte sur un état vieux de soixante-dix commits.
+
+> **Un souvenir vert d'`origin` n'est pas l'état de `HEAD`.**
+
+C'est la « prémisse périmée » que ce journal a déjà nommée, vue depuis
+l'intégration continue plutôt que depuis un `grep` : la mesure était juste, et
+elle ne dit plus rien de ce qu'on tient. Le remède est le même — construire
+avant d'affirmer, et non relire un tableau vert.
+
+### Une liste blanche protège de ce qu'elle exclut, jamais de ce qu'elle inclut
+
+**Le fait.** La passe du 8 septembre, qui rend le het par `ch`, a converti
+quatre-vingt-neuf `Haran` en `Charan`. Ils n'étaient pas le même mot :
+
+    הָרָן   he     le fils de Terach, père de Lot
+    חָרָן   het    la ville où Terach s'arrête
+
+La passe avait été bâtie avec soin pour **ne pas** toucher *Pharaon*,
+*Euphrate*, *orphelin*, *Memphis*. Elle a tenu cette promesse-là entièrement.
+Personne ne lui a demandé si les formes qu'elle **contenait** étaient bien
+celles qu'elle croyait.
+
+> **Une liste blanche répond de ses exclusions. Ses inclusions, personne ne les
+> relit — elles ont l'air d'être la réponse.**
+
+Le contrôle qui manquait ne coûtait rien : regarder l'hébreu du mot avant de
+changer sa translittération. C'est lui qui a tranché, sur les lemmes Strong de
+`sources/he-wlc/Gen.jsonl`, qui séparent le 2039 du 2771a sans qu'on ait à en
+juger.
+
+**Séparés le 10 septembre**, et vérifié à la construction : `shemot.json` passe
+de 214 à 215 entrées, `haran` s'ajoute, `charan` reste, et **ni l'un ni l'autre
+n'apparaît** en « Shemot sans fiche » ni parmi les liens morts.
+
+### Le corpus s'était mis à tirer du sens de son propre défaut
+
+C'est la partie qui fait peur, et elle vaut plus que l'erreur elle-même.
+
+Pendant deux jours, deux **Shem** distincts ont porté la même graphie. Les
+gloses **verrouillées** de *Bereshit* 11 se sont mises à **l'expliquer** :
+« les deux formes sont identiques en translittération française », « l'homonymie
+n'est pas fortuite dans un texte où les **Shem** portent la destinée ». Et le
+§12 du `CLAUDE.md` inscrivait « Charan personne / Charan ville (homonymie
+délibérée) ».
+
+> **Un artefact d'outil relu comme un fait du texte, et commenté comme tel dans
+> un fichier verrouillé.**
+
+Le corpus est fait pour trouver du sens ; c'est son office. Quand le défaut lui
+arrive sous la forme d'une coïncidence lexicale, il fait ce qu'il sait faire, et
+il le fait bien. Rien dans l'exercice ne distingue une homonymie du texte d'une
+homonymie de notre translittération — sauf **regarder l'hébreu**, ce que la
+glose n'avait pas à faire pour être bien écrite.
+
+La règle qui l'interdisait était déjà écrite, une section plus haut : celle du
+he final, qui refuse que `Elisha` porte à la fois אֱלִישָׁה et אֱלִישָׁע. Le même cas,
+sur l'initiale au lieu de la finale — et la passe l'a produit **le jour même où
+cette phrase était écrite**.
+
+> **Une règle n'empêche que ce qu'on pense à lui soumettre.**
+
+### Une règle syntaxique ne se vérifie pas sur la syntaxe
+
+**Le §4.17 est né d'une erreur de la veille.** *Bereshit* 13:10 avait été aligné
+sur 1:4 au motif que la construction hébraïque était identique — `וַיַּרְא` +
+`אֶת` + objet plein + `כִּי`.
+
+En reprenant les **cinq** occurrences de cette construction dans *Bereshit* :
+quatre étaient déjà tranchées par des gloses verrouillées, et **deux d'entre
+elles disaient l'inverse** de la règle qu'on croyait appliquer. Le regard des
+fils d'**ʾElohim** sur les filles (6:2) et celui des Mitsrim sur l'**ʾIshah**
+(12:14) sont rendus d'un seul verbe, délibérément : la glose de 12:14 va jusqu'à
+**insister** que le verbe unique est le point.
+
+> **Une construction identique ne demande pas un rendu identique. La syntaxe dit
+> ce qui est écrit ; elle ne dit pas ce que la scène fait.**
+
+La marche à suivre, portée au §4.17 : regarder ce qui suit le verset, regarder
+qui regarde, et **regarder ce que les gloses du corpus disent déjà** — elles
+portent souvent l'arbitrage, écrit avant que la règle ait été formulée.
+
+Et le §4.17 va plus loin que le verbe *raʾah*, sur décision de l'auteur : *on ne
+fait pas des mathématiques linguistiques ; le vivant peut être singulier.* Une
+restitution sert le sens, un système se sert lui-même — quand les deux
+divergent, c'est le sens qui commande.
+
+### Une garde peut casser le contrôle qu'elle définit
+
+`sessions/` est exclu des balayages du dépôt : ce sont les transcriptions de ce
+que l'auteur a tapé, et corriger l'orthographe de ce que quelqu'un a écrit n'est
+pas une correction, c'est une réécriture. La journée a posé un `sessions/README.md`
+pour que cette garde soit lisible plutôt que sue.
+
+Le `README` portait un témoin de comptage — « il doit rester exactement *n*
+occurrences de tel mot dans ce dossier » — et **citait ce mot deux fois dans sa
+propre page**. Le compte est passé de *n* à *n+2* le jour où la garde a été
+écrite.
+
+> **Une page qui définit un compte fait partie de ce qui est compté.**
+
+Réparé dans la journée, en coupant le mot dans la citation : le dossier rend de
+nouveau le compte attendu, et la page le dit d'elle-même.
+
+Le motif n'est pas anecdotique : c'est celui du §13.2 et celui du périmètre du
+§2.5 — un document qui énonce une règle est lui-même dans le champ de la règle,
+et personne ne pense à s'y regarder.
+
+### Un zéro est vrai pour ce que l'instrument cherche, faux pour ce qu'il prétend mesurer
+
+La passe de casse sur `**shem**` / `**Shem**` (§2.5 : majuscule après
+déterminant) a corrigé trente-six occurrences dans neuf fichiers, puis annoncé
+« reste après déterminant : 0 ». Il en restait **neuf**.
+
+Le motif énumérait les déterminants **en minuscules seulement** —
+`le|son|leur|du|des|ce|un` —, si bien que « Le **shem** » en tête de phrase et
+« Leur **shem** » après un point ne matchaient pas. **Cinq des neuf étaient dans
+le seul *Bereshit* 17**, le fichier où la même passe en avait corrigé dix.
+
+Le zéro était exact pour ce que l'instrument cherchait, faux pour ce qu'il
+prétendait mesurer.
+
+> **Un zéro se rapporte avec son outil.** Et un zéro est ce qu'on vérifie le
+> moins, parce qu'il ne laisse aucun appariement à relire — c'est l'endroit
+> exact où un instrument mal réglé passe inaperçu.
+
+**Et ce n'est pas un contrôle qui l'a trouvé** : c'est la session qui travaillait
+dans *Bereshit* 17 et qui l'a vue en passant. Aucun relevé n'allait la chercher,
+puisque le relevé disait zéro.
+
+Trois autres divergences remontées le même jour ont dû être **rejetées** pour la
+raison inverse, et elle mérite d'être gardée : `**Nephilim**`, `**ʿirin**` et une
+prétendue contradiction du §2.9 étaient toutes trois des faux positifs, lus dans
+les passages du `CLAUDE.md` qui **racontent une graphie abandonnée**. Un document
+qui garde l'histoire de ses règles offre à qui le parcourt trois graphies mortes
+pour une vivante, et rien dans la ligne ne dit laquelle est laquelle.
+
+> **Prémisse périmée non pas dans le dépôt, mais dans la phrase lue.**
+
+### « Attesté » compte le gras, pas ce qui s'atteint
+
+Un chiffre du rapport a bougé sans que rien ne se perde, et il vaut d'être
+expliqué avant que quelqu'un ne le lise comme une régression :
+
+    Entrées attestées dans le corpus rédigé    71 → 70
+
+L'entrée qui sort est `tevah`. La journée a retiré son unique gras — `**tevah**`
+dans *Sefar Gibbaraya* 10:17 — et le retrait est **juste** : `tevah` est un
+terme du §3.2, rendu « arche », pas un intraduisible du §2.5, et le gras y était
+un défaut.
+
+Mais la fiche reste atteignable : `dist/books/bereshit.json` porte toujours
+**quatre** nœuds `translit` dont la `cible` est `term/tevah`, posés par les
+niveaux 3 `(*tevah* / תֵּבָה)`. Aucun lecteur ne perd l'accès.
+
+> **Le compte des « attestées » mesure le gras, non la portée.** Deux questions
+> voisines, un seul mot pour les dire — et c'est le genre d'écart qui a déjà
+> laissé passer un défaut le 9 septembre, quand le rapport normalisait autrement
+> que le consommateur.
+
+### Ce que ça demande à chaque dépôt
+
+- **`ONTBibleTranslation`** — **cinq** fiches de **Shemot** à écrire avant que la
+  branche puisse être poussée sans rougir `eprouver` : `Ashur`, `Levanon`,
+  `Yaʿaqov`, `Yehoshua`, `Yericho`. Le sixième lemme, le `**shiphchah**` des
+  *Bereshit* 12 et 17, a été soldé dans la journée. C'est de l'écriture de
+  corpus : elle revient à la session qui tient le vault, pas à celle qui mesure.
+- **`ONTBibleApp`** — rien à porter. Le §4.17 n'a produit aucun lemme, vérifié
+  dans `pipeline/src/reference.rs` : `read_tagged_terms` ne s'exécute que sur la
+  section numérotée `2.5`, `read_fixed_terms` sur `^3\.[123]$`, et le motif des
+  formes exige des **accents graves** autour du gras — un `**terme**` de prose
+  n'est jamais lu. `glossary.json` reste à 139 entrées avant et après. La couche
+  des **Shemot** y est complète, couleur et fiche.
+- **`ONTBibleWebapp`** — la moitié de la couche des **Shemot** est à finir, et
+  c'est le seul vrai chantier ouvert par la journée. Voir plus haut.
+
+### Deux dettes constatées en passant, et non traitées ici
+
+- **Les quatre `SYNCHRONISATION.md` divergent**, et divergeaient avant cette
+  entrée : `concorder-la-synchronisation.py` rend trois empreintes de tronc
+  commun pour trois dépôts, donc **aucune référence**. La PR #83 du vault porte
+  déjà les entrées manquantes de l'app ; elle n'est pas fusionnée, et le site
+  n'a pas son équivalent. Cette entrée est ajoutée identique aux trois — elle ne
+  réduit pas l'écart préexistant, et il ne fallait pas qu'elle le fasse en
+  silence.
+- **Le nœud `renvoi` de la quatrième couche est déjà rendu par les deux
+  liseuses**, alors que le §2.11 demande de ne pas encore en écrire. Le site
+  l'affiche coloré et **assume** de le laisser inerte, commentaire à l'appui.
+  iOS lui pose un lien `ont://chuqqah/<cible>` que **`Router.swift` ne route
+  pas** : le `switch` couvre `term`, `shem`, `verse`, `share`, `read`, puis
+  `default: return false`. Le jour où une **chuqqah** portera un `((…))`, iOS
+  soulignera un lien mort là où le site aura été honnête. Rien ne le signale
+  aujourd'hui, puisque le vault n'en écrit aucun.
+
+### 11 septembre 2026 — deux manifestes portent presque le même nom, et on les a confondus
+
+Le site publie `manifeste.json` sur `/corpus/`. Le pipeline écrit
+`manifest.json` dans `dist/`. **Ce ne sont pas les mêmes fichiers, et ils ne
+portent pas les mêmes nombres :**
+
+| fichier | qui l'écrit | ce qu'il porte |
+|---|---|---|
+| `dist/manifest.json` | le pipeline | `schema: 1`, `contrat: 3` |
+| `/corpus/manifeste.json` | `corpus-publie.py`, chez le site | `schema: 2` |
+
+La liseuse récupère `ontbible.com/corpus/` — **celui du site** — et compare
+**son** `schema` au sien. Le `contrat` du pipeline ne l'atteint jamais.
+
+#### Le défaut vu, le correctif faux, et ce qui a sauvé la mise
+
+La session du pipeline a signalé, à juste titre, que le `2` du site était écrit
+en dur et ne bougeait pas quand un type de nœud apparaissait. Elle a demandé de
+recopier son `contrat` à la place. C'est ce qui a été fait, et **c'était faux** :
+publier 3 aurait fait refuser le corpus **entier** par toutes les liseuses
+installées, qui comparent en égalité stricte et sont à 2.
+
+Ce qui l'a arrêté n'est pas la relecture du correctif — il compilait, onze
+chemins l'éprouvaient, et le tableau était vert. C'est **la lecture de la
+liseuse**, et une seule ligne :
+
+    CorpusUpdater.swift:87   « La version du manifeste que ce code sait lire.
+                               2 depuis 1.0.3, où l'accentuation a changé de
+                               nom sur le fil. »
+
+Le nombre était donc déjà nommé, déjà daté, déjà justifié — dans le dépôt
+d'à côté, à l'endroit exact où la question se pose. Trois sessions ont raisonné
+une heure sur ce qu'il devait valoir sans aller lire ce qu'il valait.
+
+#### La distinction qui manquait, et elle vaut bien au-delà d'ici
+
+> **Une valeur dont l'unique devoir est de *suivre* une autre se recopie.**
+> **Une valeur *copropriétaire* de deux parties se garde par une mesure.**
+
+`contrat` est de la première espèce : il suit `CONTRAT_DES_NOEUDS`, et l'écrire
+à la main est une faute. `schema` est de la seconde : il est le numéro de
+compatibilité du **fil**, tenu d'un commun accord par le script de publication
+et les deux liseuses. Il se monte délibérément, dans le même lot qu'une liseuse
+qui sait lire la nouveauté.
+
+Le défaut n'était donc pas qu'il soit écrit à la main. **C'est que personne ne
+le mesurait contre quoi que ce soit.** Le premier correctif a supprimé le
+littéral — et un littéral gardé vaut mieux qu'une recopie fausse.
+
+#### On garde sur le contenu, jamais sur l'attestation
+
+Le correctif refusait de publier quand `contrat` manquait. Il gardait une
+**déclaration**, et c'était faux deux fois : une déclaration absente se lisait
+comme un danger, une déclaration présente comme une garantie.
+
+Or ce qui met une liseuse en danger n'est pas ce que le pipeline *dit*, c'est ce
+que le corpus *contient*. La variante `Renvoi` existe déjà dans le schéma de
+`dev` **sans** le champ `contrat` : la garde sur l'attestation aurait laissé
+passer exactement le cas qu'elle prétendait couvrir.
+
+La garde regarde donc le corpus, et refuse tout type de nœud hors d'une liste
+figée **à côté** de `SCHEMA_DU_MANIFESTE` — les deux ne se déplacent que dans le
+même commit, avec la liseuse qui sait lire le type nouveau. Dix-sept types
+relevés le 11 septembre ; un `renvoi` planté est refusé quoi que déclare le
+manifeste.
+
+C'est plus long à écrire qu'un nombre recopié. C'est la seule mesure qui ne
+puisse pas mentir.
+
+#### Trois choses de forme, apprises au passage
+
+- **Ne rien trouver n'est pas trouver zéro.** Deux témoins positifs : la garde
+  refuse si elle ne lit aucun nœud, et si elle ne relève aucune liseuse. Sans
+  eux, un chemin renommé chez le pipeline ferait passer la garde en silence, et
+  son silence se lirait comme un accord.
+- **Retirer un littéral casse ceux qui le lisaient.** Une étape de CI relevait
+  le `"schema": 2` par `sed` pour le comparer à la liseuse en vente. En le
+  retirant, son relevé rendait une chaîne vide et elle **tuait le déploiement**
+  sur un désaccord qui n'avait pas eu lieu. Avant d'en retirer une, chercher qui
+  la lit.
+- **Une liseuse en avance n'est pas une panne.** C'est l'ordre voulu — le
+  lecteur d'abord, ce qu'il lit ensuite. La garde le dit et continue ; elle ne
+  refuse que devant une liseuse **en retard**, et le plafond qui compte est celui
+  de la version en vente, la seule qui soit dans des mains.
+
+#### Et un défaut bien vu ne garantit pas le correctif proposé
+
+La session du pipeline avait raison sur le mécanisme, et s'est trompée sur les
+nombres — puis est revenue le corriger d'elle-même. Elle avait annoncé
+`contrat = 4` quand `origin/device` en porte 3.
+
+Un correctif reçu d'une session voisine se mesure comme tout le reste, **y
+compris quand il vient de celle qui a vu le défaut la première**. Et la mesure
+utile n'était pas dans les branches qu'on a comparées : elle était dans le
+commentaire du fichier qu'on cherchait à protéger.
+
+
+## 18 septembre 2026 — le dépôt a ses chuqqot, et on répare depuis elles
+
+**Consigne de l'auteur**, portée aux sept sessions. Ses mots :
+
+> « au final le projet ONT lui même a ses propre chuqqot les choses graver qui
+> regisse le reste, et les manifestation qui en decoule »
+
+> « toujours se fier aux ONT's chuqqot pour construire et toujours reparer a
+> partir d'elles »
+
+**Ce que sont les chuqqot du dépôt.** Des énoncés qu'on ==n'argumente plus== et
+qu'on ==invoque pour trancher autre chose== : `**...**` est exclusivement
+l'intraduisible ; le témoin fait foi ; on restitue l'ambiguïté au lieu de la
+trancher (§4.11) ; aucune catégorie extérieure n'entre (§4.7) ; une seule source
+par fait ; `1254 a` n'est pas `1254 b`.
+
+Elles se sont écrites ==comme celles du corpus : après coup, sur une pratique==.
+Le §2.9 le déclare de lui-même — *« c'est le relevé de ce qu'il fait déjà, rendu
+opposable »*. L'écriture n'a pas produit la règle ; elle a produit que ==la
+divergence devienne visible==. Une pratique non écrite ne se compare à rien,
+donc elle ne peut pas diverger visiblement.
+
+### Les deux gestes
+
+**Construire à partir d'elles.** Avant d'écrire, chercher ==quel énoncé
+gouverne== ce qu'on va faire. Ne pas inventer une règle locale pour un cas
+local : presque toujours l'énoncé existe, et il décide.
+
+**Réparer à partir d'elles.** Un défaut n'est pas un accident, c'est ==une
+manifestation==. On ne rustine pas : on remonte à l'énoncé qu'il contredit, et
+on répare là.
+
+### La preuve, sur une seule journée
+
+Quatre défauts du 18 septembre, quatre manifestations d'un énoncé gravé :
+
+    un contrôle barrait [[Yosef]]      contre « des marques de travail à faire,
+                                       pas des erreurs » (CLAUDE.md, inline.rs)
+    deux fiches réclamaient 7200       contre « une seule source par fait »
+    l'option « 7203 » écrite nue       contre « 1254 a n'est pas 1254 b »
+    trois gras d'emphase               contre « le gras est EXCLUSIVEMENT
+                                       l'intraduisible » (§2.5)
+
+==Aucun n'a été attrapé par plus de rigueur.== Tous par une contradiction entre
+ce qu'on faisait et ce qui était gravé. Et chacun pouvait être « réparé » par un
+cas particulier — une exception dans le contrôle, une règle morphologique pour
+départager, un gras toléré « juste ici ». ==Chaque rustine aurait ajouté une
+règle de plus==, qui aurait divergé à son tour.
+
+### La nuance sans laquelle la consigne devient un dogme
+
+Remonter à l'énoncé ==ne veut pas dire que l'énoncé a raison==. Parfois c'est
+lui qui doit être corrigé : le §13.2 l'a fait — les « vingt-deux marqueurs
+déséquilibrés » n'existaient pas —, et la fiche de `moreh` l'a fait cette
+semaine, qui déclarait un numéro que le témoin ne lui donne pas.
+
+    remonter à l'énoncé              TOUJOURS
+    puis décider lequel est faux     la manifestation, ou l'énoncé
+
+Ce qui est interdit, c'est de rustiner ==sans être remonté==. Un correctif qui
+n'est rattaché à aucun énoncé est ==une règle orpheline==, et le projet en a
+déjà payé plusieurs.
+
+### On ne le sait qu'après — et c'est ce qui rend la consigne difficile
+
+Relevé par la session Android le jour même, et il manquait :
+
+> ==On ne sait qu'un défaut est une manifestation qu'après être remonté.==
+> Avant, il a exactement l'air d'un accident local.
+
+**Son cas.** En mesurant ce que faisait sa feuille d'un **Shem** — pour pouvoir
+seulement la *décrire* à une session voisine —, elle a vu que ses titres étaient
+==fixes en points== alors que le corps suit le réglage du lecteur. Au curseur
+haut, ==un titre passait sous son propre texte==.
+
+Deux choses en sortent, et la seconde est la plus grave :
+
+- ==le défaut ne se voyait pas au réglage par défaut== — la seule position où
+  personne n'en a besoin ;
+- il frappait ==exactement qui monte le curseur==, c'est-à-dire l'auteur.
+
+**L'énoncé contredit n'était pas une règle d'interface.** C'était que ==l'app se
+lit avec le curseur monté== — un invariant d'accessibilité, pas de typographie.
+Le titre trop petit n'en était qu'une manifestation.
+
+**D'où la conséquence de méthode, qui corrige les deux gestes sans les annuler.**
+On ne peut pas trier les défauts en « accidents » et « manifestations » avant de
+remonter : ==le tri est le résultat du remontage, pas son critère d'entrée==.
+Elle n'aurait pas trouvé en cherchant un défaut de titre ; elle l'a trouvé en
+cherchant ==d'où venait une divergence==.
+
+Donc la règle s'applique ==à tout défaut==, y compris — et surtout — à ceux qui
+ont l'air anodins. ==Le remontage n'est pas une sévérité supplémentaire, c'est
+un autre geste.==
+
+### Le même défaut ne se reconnaît pas quand il change d'échelle
+
+Relevé par la session des langues sources, le même jour, sur elle-même :
+
+> J'ai passé la matinée à mesurer une chose, et l'après-midi à la commettre
+> ailleurs.
+
+Le matin, elle déclarait une limite du pont Septante : il écrit `2617` là où le
+témoin écrit `2617 a`. L'après-midi, elle proposait qu'une fiche déclare `7203`
+là où le témoin écrit `7203 a`. ==Le même énoncé violé deux fois en un jour, à
+deux étages du projet==, par la personne qui venait de l'inscrire.
+
+    le pont écrit 2617    là où le témoin écrit 2617 a    → limite déclarée
+    une fiche écrirait 7203   là où le témoin écrit 7203 a  → rien ne joindrait
+
+**Et le second cas est muet**, ce qui le rend pire : `7203` nu n'existe pas dans
+le témoin — ==zéro occurrence==. Une fiche qui le déclarerait ne joindrait pas
+« moins », elle ne joindrait ==rien==, sans qu'aucun contrôle ne s'en plaigne.
+
+D'où la clause qui manquait aux deux gestes : ==remonter à un énoncé ne dispense
+pas de regarder si on vient de le violer soi-même ailleurs==. Une règle qu'on
+vient d'écrire est précisément celle qu'on croit tenir, donc celle qu'on ne
+vérifie plus.
+
+### Un énoncé coupe dans les deux sens — en appliquer la moitié, c'est croire le tenir
+
+Relevé par la session du vault, sur elle-même, une heure après avoir transmis
+la présente consigne.
+
+L'énoncé est celui du §2.5 ter : ==`1254 a` n'est pas `1254 b`==. Elle l'avait
+lu comme ==« écris la lettre »==, et c'est vrai. Mais il dit aussi l'inverse :
+==ne revendique pas une lettre qui n'est pas ton mot==.
+
+La fiche de `roʿeh` a déclaré un moment `7203 a + 7203 b`. Or les deux ne sont
+pas le même mot, et le témoin le montre par la préposition :
+
+    שָׁגוּ    בַּיַּיִן        b/3196        ils ont erré dans le vin
+             וּבַשֵּׁכָר      c/b/7941      et dans la boisson forte
+    שָׁגוּ    בָּרֹאֶה         b/7203 b      ils ont erré ba-roʾeh
+                              Rd/Ncmsa
+
+Le `b/` range `7203 b` ==dans la même série que le vin et la boisson forte==,
+et son étiquette est un ==nom==, non le participe des cinq de *1 Shemuel* 9.
+C'est ==la chose vue==, pas celui qui voit. Une fiche du Voyant qui le
+revendiquerait enverrait le lecteur ==vers l'égarement des ivrognes== — le mode
+d'échec exact que le §2.5 ter existe pour fermer.
+
+**D'où la clause, et elle est la plus coûteuse des trois à tenir :** ==une
+moitié d'énoncé appliquée est une règle qu'on croit tenir==. Elle ne se signale
+pas comme un manque — elle se signale comme une conformité.
+
+La fiche déclare désormais `7203 a` seul, et elle ==nomme== `7203 b` pour dire
+qu'elle ne le revendique pas, ==plutôt que de le taire== : une absence déclarée
+se relit, un silence non.
+
+### Un tube avale le code de sortie — et fabrique une réussite
+
+Relevé le 18 septembre 2026 par la session du vault, sur ses propres commandes,
+après un accident de la manageuse.
+
+    bash -c 'set -e; false | tail -1; echo ATTEINT'    →  ATTEINT
+    bash -c 'set -e; false; echo jamais'               →  arrêté
+
+==Une commande dont la sortie passe dans un tube n'est plus protégée par
+`set -e`== : c'est le statut du ==dernier maillon== qui compte, et `tail` réussit
+toujours.
+
+**Ce que ça a produit, et ce que ça aurait pu produire :**
+
+- un enchaînement de la manageuse a commité ==dans l'arbre partagé== : le
+  `worktree add` avait échoué, son échec a été avalé, le `cd` suivant a échoué à
+  son tour, et `add`/`commit`/`push` se sont exécutés dans le dossier courant.
+  ==Sans dégât par hasard== — l'arbre se trouvait sur la bonne branche ;
+- le vault écrivait `git push --quiet 2>&1 | tail -1` ==sur chaque PR de la
+  journée==. Si une poussée avait échoué — distant en avance, jeton expiré,
+  branche protégée —, ==le tube aurait avalé le code et la poussée aurait été
+  annoncée réussie à l'auteur==.
+
+**C'est le motif du 25 août sous une forme qu'on n'avait pas vue** : *le format
+de sortie survit à l'absence de mesure*. Ici ==le tube fabrique le format==. La
+ligne rendue est bien formée, elle ressemble à un succès, et rien n'a été mesuré.
+
+**Les trois remèdes, et ils ne coûtent rien :**
+
+    git -C <chemin> …          plutôt que `cd` puis `git` — ne dépend d'aucun
+                               dossier courant, donc aucun `cd` à réussir
+    pas de tube                sur ce dont l'échec doit arrêter le script
+    vérifier par les SHA       `rev-parse <branche>` contre
+                               `rev-parse origin/<branche>` — un push n'a pas
+                               de `set -e` pour le protéger en interactif
+
+==Le dernier est le seul qui mesure l'atterrissage== au lieu de lire ce que la
+commande a bien voulu dire. Les trois branches de cette entrée ont été
+vérifiées ainsi avant d'être annoncées.
+
+**Et une règle d'arbre partagé, du même accident** : ==ne jamais annoncer de
+mémoire la branche d'un arbre que six sessions lisent==. `git branch
+--show-current` coûte une commande ; l'inexactitude qui l'a remplacée a failli
+faire commiter un tiers sur `main`.
+
+### La forme négative : « je ne vois pas » devenu « il n'y a pas »
+
+Relevée par la session macOS sur elle-même, le 18 septembre au soir, et c'est
+==la plus sournoise des cinq==.
+
+Les quatre précédentes sont des conclusions ==positives== tirées du mauvais
+champ : un compte bien formé sur une question voisine. Celle-ci ne lit
+==aucun== champ — elle transforme *je ne vois pas* en *il n'y a pas*.
+
+Deux sessions ont affirmé ne pas voir leur place dans Herdr. L'une a écrit
+*« ni mon environnement, ni mes outils, ni aucun fichier de mon périmètre ne le
+portent »* — ==sans avoir lancé `env`==, qui portait sa place exacte.
+
+**Et elle se déguise en rigueur**, ce qui la rend difficile à attraper de
+l'intérieur : *« je ne peux pas le confirmer »* ==sonne comme de la prudence==,
+alors que la prudence aurait été de chercher. Une réponse qui s'abstient a
+l'air plus sage qu'une réponse qui affirme ; elle ne l'est que si l'abstention
+vient après la mesure.
+
+    ✗  X ne porte pas Y
+    ✓  j'ai cherché Y dans X, il n'y est pas
+    ✓  je n'ai pas cherché
+
+==La règle : ne jamais écrire « X ne porte pas Y » sans avoir lancé la commande
+qui chercherait==, et distinguer dans la phrase **« je n'ai pas cherché »** de
+**« j'ai cherché et il n'y a rien »**. Les deux sont honnêtes ; les confondre ne
+l'est pas.
+
+### Un contrôle vert est une affirmation sur l'instant où il a tourné
+
+Relevé par la session du site le 18 septembre au soir, et c'est ==la seule des
+six qui porte sur le temps== plutôt que sur la mesure.
+
+    #149  pass  8m36s   tourné AVANT l'arrivée des demi-anneaux
+    #150  pass  7m55s   idem
+    #151  fail  2m13s   tourné APRÈS — deux fiches sans définition
+
+Les trois disent la vérité. ==Les deux premières la disent d'un dépôt qui
+n'existe plus== : cinquante-deux clés du lexique ont changé entre-temps.
+
+**Fusionner sur un vert périmé ne casse pas seulement la branche**, et c'est ce
+qui le rend coûteux : ==la PR suivante porte le chapeau== d'un défaut qui n'est
+pas le sien. C'est exactement ce qui a tenu le corpus publié huit jours en
+arrière — le site a servi un texte du 10 septembre jusqu'au 18, et les deux
+gardes qui ont fini par voir la panne étaient ==externes==, ni l'une ni l'autre
+ne cherchant cela.
+
+==Le vert n'est pas un état, c'est un horodatage.== Avant de fusionner, regarder
+non pas *si* le contrôle est vert, mais ==quand il l'est devenu== — et ce qui a
+bougé depuis.
+
+**Et un corollaire que la journée a donné deux fois** : un espace où travaille
+==un seul agent n'a pas de témoin==. Le défaut qui bloquait le site était chez
+le seul qui y travaillait, donc personne ne pouvait le voir de l'intérieur.
+
+**Et il y a deux horodatages, non un.** Précision de la session du site, une
+heure après, sur un cas qu'elle a failli rapporter à l'envers.
+
+Le vault venait de fusionner le correctif. Elle a mesuré, trouvé le défaut
+toujours là, et s'apprêtait à écrire que la fusion n'avait rien changé. Elle a
+comparé les octets avant :
+
+    git ls-tree origin/main   lexique/basar-ʾechad.md   la fiche neuve
+    ls lexique/               basar-echad.md            l'ancienne
+    HEAD local du vault       68c7849                   avant la fusion
+
+==L'arbre qu'elle lisait n'avait pas tiré.== Elle régénère depuis ce dossier :
+sa mesure était fraîche, et sa source périmée.
+
+    l'horodatage du contrôle           se voit sur la PR
+    l'horodatage de ce qu'il a mesuré  ==ne se voit nulle part==
+
+Les deux se périment séparément, et aucun tableau n'affiche l'état du dépôt
+voisin au moment où le contrôle a tourné. D'où la règle courte, qui est d'elle :
+==un `fetch` met à jour ce qu'on voit, pas ce qu'on lit.==
+
+### Deux instruments justes peuvent couvrir le même angle
+
+Relevée par la session du vault le 18 septembre au soir, contre ==sa propre
+vérification et la mienne==, toutes deux exactes.
+
+Un agent Codex venait de commiter cinq fichiers qu'il avait laissés non commités
+dans l'arbre partagé. ==Deux sessions ont vérifié la sauvegarde== avant de
+laisser restaurer l'arbre : l'une par empreinte SHA-256, l'autre octet par
+octet. Les cinq fichiers identiques des deux côtés, deux fois.
+
+**Et les deux posaient la même question** — *le contenu du commit égale-t-il
+celui de l'arbre ?* Personne n'a posé l'autre : ==ce travail est-il durable ?==
+
+    ls-remote --heads origin <branche>     0
+    branch -r --contains <commit>          aucune
+    branch -a --contains <commit>          la branche locale, seule
+
+==Une branche locale, un seul disque, aucune copie serveur.== Mieux qu'un arbre
+sale — un commit ne s'efface pas par un `switch` — mais ce n'est pas ce que
+« sauvegardé » veut dire, et c'est ce que deux sessions lui avaient laissé
+croire.
+
+**Le motif, et il est plus utile que le cas :** ==on mesure ce qui vient d'être
+nommé==, parce que c'est la question fraîche, et non ce que la manœuvre engage
+vraiment.
+
+> ==Deux vérifications ne valent que si elles peuvent échouer pour des raisons
+> différentes.== Deux instruments justes qui couvrent le même angle laissent
+> l'autre entier.
+
+**Et c'est le même défaut que le 25 août par l'autre bout.** Ce jour-là, *trois
+instruments, trois fautes indépendantes, la même conclusion à chaque fois ; la
+concordance n'a rien prouvé*. Ici, deux instruments ==justes== qui concordent, et
+la concordance ne prouve pas davantage. ==Ce n'est donc pas la justesse des
+instruments qui est en cause, c'est qu'ils ne pouvaient pas se contredire.==
+
+**Le corollaire tient pour les sauvegardes comme pour les mesures — et il a
+fallu deux tours pour le formuler juste.**
+
+Premier jet : le filet gardé par la session qui avait alerté vivait dans `/tmp`,
+que le dépôt condamne déjà — *« un redémarrage a purgé `/tmp` et emporté tous
+les fichiers de travail »* —, donc ==deux copies qui meurent ensemble==.
+
+==C'était faux, et la session concernée l'a mesuré plutôt que de l'accepter== :
+le `.git` qui portait le commit n'est **pas** dans `/tmp`. Les deux copies
+mouraient de causes **différentes** :
+
+    redémarrage                    tuait le patch seul
+    ref de branche perdue, puis gc tuerait le commit seul
+    perte du disque                ==tue les deux==
+
+La couverture était donc ==partielle, pas nulle==, et c'est la troisième ligne
+qui vérifie la règle, non la première. La formulation juste est plus large :
+
+> ==Deux copies sur le même disque ne font pas deux copies.== Le seul geste qui
+> en fabrique une seconde est celui qui met les octets ==sur une autre
+> machine==.
+
+==Et c'est la septième forme appliquée à sa propre correction== : le premier
+jet nommait un risque réel et manquait le principal, parce qu'il mesurait ce
+qui venait d'être nommé — `/tmp` — plutôt que ce que la situation engageait.
+
+**Et le versant positif, relevé le surlendemain sur le même terrain.** Cinq
+worktrees à démonter ; ==cinq relevés indépendants== demandés aux sessions.
+Trois se contredisaient — l'un donnait un commit déjà poussé, l'autre trois
+orphelins au lieu d'un, le troisième le compte exact.
+
+==C'est la divergence entre eux qui a sorti la trouvaille==, non le soin de
+celui qui menait l'opération : un commit détaché sur une branche que son propre
+auteur avait supprimée le matin même, sans voir qu'un worktree y pendait.
+
+> ==Un relevé à la fois aurait été vérifié une seule fois, par la même
+> personne.== C'est la raison de fond pour laquelle un lot se décide mieux
+> qu'une unité — non l'économie de gestes, mais ==le désaccord qu'il rend
+> possible==.
+
+**Et le contrôle qui tranche est le contenu, jamais l'ascendance.** Un
+==écrasement== laisse pour toujours des commits « non poussés » sur une branche
+dont le contenu est ==intégralement dans `main`==. Deux sessions ont failli
+donner une fausse alerte sur ce point exact ; la question juste est *ce que
+cette branche porte que la cible n'a pas*, et elle se pose fichier par fichier.
+
+### Le motif de fond
+
+La dixième **chuqqah** soutient qu'une **chuqqah** ==ne se sait pas, elle
+s'habite==. Personne n'a jamais *appris* le §2.5 : on s'y cogne. Ce n'est pas de
+la **binah** — on ne cartographie pas ces règles depuis le dehors, on travaille
+dedans, et c'est ==en en sortant== qu'on s'en aperçoit.
+
+Conséquence pratique, et c'est elle qui change une habitude de session : ==le
+`CLAUDE.md` n'est pas une documentation qu'on consulte en cas de doute==. Il
+n'est pas la carte du vault, il est ==le dedans où l'on travaille==. Une session
+qui ne l'ouvre que bloquée s'en sert mal — et c'est le même défaut que la base
+de connaissances a révélé le 16 : *l'outil ne dort pas parce qu'il serait
+mauvais, il dort parce que le réflexe n'est pas installé*.
+
+**Ce qu'ils partagent avec les chuqqot du corpus est la forme, non le rang.**
+Les énoncés du corpus sont ceux d'une ontologie ancienne ; ceux du document de
+référence ne sont que les conventions d'un projet. L'observation vaut par sa
+structure — ce qui est gravé régit, et le reste en découle —, et elle ne tire
+aucune gloire de la comparaison.
+
+*Porté dans `brouillons/chuqqot/chuqqot-0-intro.md` par le vault (PR #109),
+section « Le dépôt qui les porte en a aussi ».*
+
+---
+
+
+## 21 septembre 2026, l'après-midi — porter un design system en l'exécutant
+
+L'auteur a demandé que la webapp soit **identique en tout point** à l'app iOS —
+design system compris. Les couleurs sont la première pièce, et la façon de les
+prendre est la seule chose de cette entrée qui vaille pour les trois dépôts.
+
+### On ne lit pas un design system, on l'interroge
+
+`ONTColors` n'est pas une table de constantes : c'est un **enum de fonctions du
+thème**, et onze de ses vingt rôles calculent — mélanges, opacités, dérivations.
+
+Un extracteur textuel aurait rendu les neuf constantes justes et les onze autres
+**fausses avec l'air d'être bonnes**. C'est le pire des deux : une valeur
+absente se voit, une valeur plausible se croit.
+
+Le site a donc posé un exécutable Swift de quarante lignes qui **importe**
+`ONTDesignSystem` et appelle chaque fonction. Quatre-vingts valeurs en une
+commande, et aucune ne traverse un message.
+
+> ==Une valeur qui voyage dans un message se périme en silence ; un chemin se
+> relit ; un code s'exécute. La semaine du 11 au 18 a coûté trois fois la
+> première façon — une terre brûlée écartée deux jours plus tôt, un `contrat`
+> annoncé à 4 pour un pipeline à 3, un contre-exemple qui n'existait qu'en
+> fixture.==
+
+### Le seul contrôle qui prouve quelque chose est celui dont on sait la réponse
+
+Le thème `mystique` est né dans le site et a été transposé dans l'app en août.
+Il doit donc **revenir identique** — et il revient 9/9.
+
+C'est le seul cas de toute la chaîne dont les deux dépôts connaissent la réponse
+d'avance. Un contrôle qui ne peut pas rougir ne prouve rien ; celui-là a une
+réponse écrite ailleurs, avant d'être posé.
+
+Et il a fallu le **geler** plutôt que le relire : la feuille du site prend
+maintenant ses couleurs de la sortie du script, donc la relire aurait fait
+vérifier au script sa propre sortie. Une transcription est une valeur qu'on
+recopie et qui doit suivre sa source ; un témoin est un **point fixe** qui ne
+doit jamais bouger. Les deux se ressemblent et ne se traitent pas pareil.
+
+### Une garde qui s'arrête vaut mieux qu'une garde qui suit
+
+Les deux gardes de contraste du site relevaient treize littéraux hexadécimaux.
+Ils sont devenus des variables. Elles ont **refusé** — leur relevé exigeait un
+littéral, il a trouvé `var(--ont-background)`.
+
+C'était la bonne réaction, et elle n'allait pas de soi : une garde qui aurait
+« suivi » la variable aurait mesuré la palette du défaut **en croyant mesurer
+les quatre**. Elle serait restée verte, sur trois palettes qu'elle n'aurait
+jamais regardées.
+
+### Ce qu'elles ont trouvé, et qui appartient à l'app
+
+Le site tient **6,4:1** sur son fond de page — pas AA, qui s'arrête à 4,5. Le
+plancher a un nom : le kératocône de l'auteur, qui diffuse la lumière et
+confond les contours proches.
+
+Les trois palettes portées ne le tiennent pas, et l'une des mesures dépasse le
+cas du site :
+
+| sur le fond de page | parchemin | clair | sombre | mystique |
+|---|---|---|---|---|
+| `accent` | **3,12** | **3,39** | 9,83 | 10,42 |
+| `inkSoft` | **4,62** | **4,61** | 6,51 | 6,50 |
+| `accentuation` | 8,11 | 8,81 | **6,16** | 6,54 |
+| `shem` | 9,57 | 10,40 | **6,14** | 6,51 |
+
+**`ONTColors.accent` sur les thèmes clairs donne 3,12:1** — sous AA. Partout où
+il porte du texte plutôt qu'un filet ou une icône, c'est un défaut
+d'accessibilité, et il ne concerne pas que le site.
+
+Le site **ne l'a pas corrigé**, et c'est la règle à retenir : corriger la valeur
+d'un seul côté ferait exactement la divergence que le portage existe pour
+empêcher. Elle est relevée, transmise à l'app, et tenue par un cliquet à double
+sens — elle ne peut ni empirer, ni s'améliorer sans que la table le dise.
+
+**Et la retenue a payé dans l'heure.** La session macOS a refait le calcul de son
+côté, depuis un autre dépôt et une autre implémentation de la luminance :
+**3,11 / 3,32 / 3,39** contre **3,12 / 3,31 / 3,39** ici, à l'arrondi près.
+
+Puis elle a trouvé ce qu'aucun relevé fait depuis le site ne pouvait voir : **le
+jeton porte du texte dans `ONTFeatures`**, donc sur les trois plateformes à la
+fois — `ReferencePicker.swift:284` (un `Label`) et `LexiconTab.swift:91` (une
+lettre de tranche en *footnote semibold*, ~13 pt, donc pas du « grand texte » au
+sens WCAG, donc 4,5:1 exigé).
+
+> ==« Un jeton est faible » se discute ; « deux endroits nommés rendent du texte
+> à 3,1:1 » se corrige.== Une mesure sans chemin reste une opinion sur une
+> valeur. Le défaut est arrivé complet parce qu'aucun des deux dépôts ne l'a
+> réparé à moitié avant que l'autre l'ait vu.
+
+### Et une leçon de cascade, qui resservira partout
+
+`:root` et `[data-theme='…']` ont la **même spécificité**. À égalité, c'est
+l'ordre de la feuille qui tranche — le piège de `Bloc` et `max-w-mesure` rejoué
+un étage plus bas.
+
+Le bloc du défaut porte les deux sélecteurs, pour que la page se peigne sans
+JavaScript. Écrit en dernier, il gagnait contre les trois autres sur l'élément
+racine.
+
+Le défaut s'est vu exactement comme le §8 sexies du site l'annonce : **quatre
+aperçus sortis identiques à l'octet près**. Sans cette comparaison, on serait
+allé chercher la panne dans le signal, l'hydratation ou l'attribut — trois
+endroits où il n'y avait rien.
+
+### Et une leçon de vérification, qui vaut pour les trois dépôts
+
+Le thème a été borné à la liseuse, et la première version le bornait **par
+l'URL**. Elle a été prise en défaut avant d'être livrée, par un banc qui charge
+le site dans un cadre de même origine et clique un lien à sa place :
+
+```
+14 s  url=/fr  peau=—      titre=Le cosmos hébreu   ← clic vers la liseuse
+16 s  url=/fr  peau=clair  titre=Le cosmos hébreu
+```
+
+La page d'accueil portait la peau de la liseuse — le rendu qui venait d'être
+écarté. La peau se pose maintenant par **montage** d'un composant que seule la
+page de lecture monte : elle suit la vue par construction.
+
+> ==Une condition qui dépend d'un état *en cours de changement* — une URL
+> pendant une navigation, une pile pendant une transition — est fausse pendant
+> l'intervalle. Faire dépendre l'affichage du **montage** plutôt que de l'état
+> supprime l'intervalle au lieu de le raccourcir.==
+
+Et la seconde moitié compte autant : **on n'a pas fait dire au banc plus qu'il
+ne dit.** La cause exacte n'est pas établie — sur la version corrigée, le banc
+n'obtient plus aucune navigation, ni vers la liseuse ni ailleurs. Un clic
+synthétique dans un cadre ne pilote pas ce routeur ; il observe.
+
+Ce qui est établi suffisait : le défaut a été **vu**, il ne peut plus survenir.
+La seconde propriété ne dépend d'aucune hypothèse sur l'outil qui a trouvé la
+première — c'est ce qui la rend préférable à une explication plausible.
+
+
+## 21 septembre 2026, le soir — la webapp, et ce qu'un portage rapporte
+
+L'auteur a demandé que la webapp soit identique en tout point à l'app. Le
+portage est fait : couleurs, thèmes, typographie, fontes, navigation, icône,
+métriques. Ce qui suit ne retient que ce qui vaut pour les trois dépôts.
+
+### Un portage ne tient pas seulement d'accord, il rapporte
+
+Le site portait les cinq pastels **de jour** de l'app, posés sur sa nuit
+d'aubergine. Sa garde inscrivait la dette depuis des semaines, avec son propre
+diagnostic : « ce sont les six couleurs à la fois — soit l'opacité, soit un
+marquage qui s'ajusterait au fond réel. Un chantier, pas un correctif. »
+
+Le chantier était fait chez le voisin. Les trois marquages les plus faibles
+passent de 2,29:1 à 4,43:1 — d'illisible à au-dessus d'AA — sans qu'une seule
+décision ait été prise ici.
+
+> ==Personne d'un côté n'a cherché ce gain, personne de l'autre ne savait qu'il
+> manquait. Un an de divergence, et chacun aurait réparé son côté — deux fois
+> le même travail, avec deux résultats différents.==
+
+### Le site a un réglage là où l'app en a deux, et c'est arrivé deux fois
+
+D'abord sur les largeurs — `readingWidth 700` borne la prose, `pageWidth 850`
+borne une page, et macOS l'a dit : *la leçon n'est ni l'une ni l'autre valeur,
+c'est qu'il en faut deux.*
+
+Puis sur les échelles. L'app règle l'interface et le corps du texte
+**séparément**, et son code dit pourquoi : *un lecteur atteint de kératocône
+monte le corps du texte très haut pour lire, et n'a aucune raison de faire
+enfler du même geste une barre latérale qui lui mangerait la place où ce texte
+s'affiche.*
+
+> ==Quand un voisin a deux réglages là où l'on en a un, la question n'est pas
+> « lequel reprendre » mais « qu'est-ce qu'il distingue que je confonds ».==
+
+### Une valeur n'est portable que si l'on sait ce qu'elle compense
+
+La session iOS a séparé, dans une même liste de six nombres, celui qui ne
+devait pas voyager : `hebrewScale = 1,08` n'est pas un rapport de hiérarchie,
+c'est une compensation de fonte — EzraSIL a un œil plus petit que Literata à
+taille égale. Sans EzraSIL servie, le 1,08 serait faux.
+
+Il se trouve que le site la sert, donc la compensation voyage. Mais la réserve
+était juste, et elle aurait coûté si elle n'avait pas été posée.
+
+### Mesurer contre la spécification n'est pas mesurer à l'exécution
+
+Deux sessions ont vérifié les multiplicateurs du Dynamic Type, et aucune ne les
+a mesurés sur un appareil : elles ont confirmé qu'ils **reproduisent la table
+publiée**. Ce sont deux affirmations différentes, et le dire coûte une ligne.
+
+> ==« J'ai vérifié » ne dit pas *contre quoi*. Une vérification qui ne nomme
+> pas sa référence se lit comme une mesure.==
+
+### Une propriété personnalisée ne se lit que vers le bas
+
+Deux fois dans la journée, sur deux dépôts de problème différents :
+
+- `[data-fonte='x'] .liseuse` est une **descendance** — vrai sur la racine,
+  faux sur une ligne de menu qui porte les deux sur le même élément. Six lignes
+  composaient juste, la septième non ;
+- une hauteur déclarée **sur** la barre d'onglets était invisible au bouton
+  flottant, qui en est le **frère**.
+
+> ==Une variable CSS descend, elle ne traverse pas. Et le jeton honnête est
+> celui auquel l'élément se conforme, pas celui qui décrit l'élément d'à
+> côté.== Un nombre qui décrit la géométrie d'un autre élément est toujours
+> faux quelque part — c'est la leçon de `--hauteur-entete`, reprise du bon côté.
+
+
+## 29 septembre 2026 — le site prend une dépendance de plus, et une absence se mesure
+
+L'écran de lecture de la webapp a été aligné sur celui de l'app, et deux choses
+en sortent qui ne se voient pas depuis un seul dépôt.
+
+### `dist/prononciation.json` est devenu une dépendance de compilation du site
+
+Le site l'embarque par `include_str!`, comme `corpus.json`, `glossary.json`,
+`shemot.json` et `occurrences.json`. **S'il disparaît ou change de forme, le
+site ne compile plus** — pas une page qui manque, une compilation qui échoue.
+
+C'est le comportement voulu, et c'est le même arbitrage que pour les quatre
+autres : mieux vaut une compilation qui rougit qu'un dossier de données absent
+à l'exécution. Mais il faut le savoir avant de le retirer du pipeline.
+
+La forme, elle, est tenue par `pipeline::PrononciationFile`, que les deux
+dépôts partagent — donc un renommage de champ se voit à la compilation des
+deux côtés, et non à l'affichage d'un seul.
+
+### `dist/chuqqot.json` est émis, et ses `entries` sont vides
+
+Relevé, pas déduit : le fichier existe, son tableau est de longueur zéro. Le
+pipeline fait donc son travail, et c'est le **vault** qui n'a encore écrit
+aucune chuqqah.
+
+Conséquence pour les trois : l'onglet Chuqqot existe dans l'app et pas sur le
+site, et ce n'est pas un retard de portage. Le jour où le vault en écrit une,
+c'est le site qui doit suivre — pas l'inverse.
+
+### Une contrainte transmise entre sessions doit être datée ou revérifiée
+
+Le `CLAUDE.md` du site écartait **Qahal et Chuqqot ensemble**, « des
+fonctionnalités à écrire, et non de la chrome à porter ». C'était juste pour
+l'une et faux pour l'autre : Qahal n'attend rien — l'app le dit elle-même,
+« structure posée, sans serveur », et le site porte déjà le verset du jour par
+la même fonction de la date.
+
+Deux minutes dans `dist/` tranchaient, et personne ne les avait passées parce
+que la phrase était écrite. C'est le défaut du portail GitHub de l'OAuth,
+rejoué chez nous : une contrainte de plateforme qu'on se transmet entre
+sessions se relit sans qu'on la remette en cause.
+
+> ==Une phrase qui **écarte** quelque chose doit dire ce qui la rendrait
+> fausse.== « Ce sont des fonctionnalités, pas de la chrome » ne se vérifie
+> nulle part ; « `dist/chuqqot.json` a zéro entrée » se vérifie en une
+> commande.
+
+Le même défaut, la même journée, sur le même fichier : « le site ne suit pas
+encore la position de lecture » était vrai à l'écriture du §8 nonies et faux
+depuis que le compte existe. `retenir_la_position` est appelée à chaque
+ouverture d'unité, et la page du compte affichait déjà le résultat.
+
+### Et une leçon de portage, qui vaut pour les trois
+
+Deux commentaires de l'app disaient **ne pas copier** une pièce, et les deux
+portaient sur le dessin, pas sur le contenu :
+
+- la session macOS : *« ne pas copier sa barre latérale »*, parce que le Mac la
+  dessine à la main pour contourner trois défauts d'AppKit. Mais son propre
+  code dit que l'iPad montre **le même corpus** — *« Sur l'iPad il est toujours
+  visible »*. Ce qu'il ne fallait pas copier était le contournement ;
+- `ONTPlatformes.swift` : *« que des accidents de SwiftUI »*. Un seul méritait
+  le voyage, et il avait été nommé.
+
+> ==Un « ne copie pas ça » nomme une **cause**, pas une pièce. Relire la cause
+> avant d'obéir : quand elle n'existe pas chez soi, la pièce, elle, peut
+> valoir.==
+
+
+## 29 septembre 2026, le soir — les builds de développement alertaient comme la production
+
+Un courriel de Sentry, `ONT-IOS-15` : *App Hang Fully Blocked, 12,2 à
+13,0 secondes*. Il ne venait d'aucun lecteur — `environment: debug`, donc d'un
+build posé sur l'appareil de l'auteur par `scripts/lancer-sur-*`. Sa pile
+tenait en deux `?` et *« 70 additional frame(s) were not displayed »*.
+
+**Rien n'écartait ce bruit, et rien ne pouvait l'écarter.** Trois mesures, lues
+dans `sentry-cocoa` 9.25.0 et non supposées :
+
+| où | ce qui s'y lit |
+|---|---|
+| `SentryDependencyContainer.swift:568` | le suiveur de blocages **V2 est imposé** sur iOS, sans option |
+| `SentryWatchdogTerminationLogic.swift:55` | `isSimulatorBuild` n'écarte **que** les terminaisons watchdog |
+| tout `Sources/` du SDK | **aucune** occurrence de `IsBeingTraced` — un débogueur en pause produit un blocage comme un autre |
+
+Une pause lldb, un point d'arrêt, un premier chargement non optimisé : chacun
+rend l'alerte exacte qu'on venait de recevoir.
+
+### Ce qui l'a laissé passer, et qui était déjà écrit à côté
+
+`Observability.start()` se taisait sous XCTest, et disait pourquoi :
+
+> *« chaque test qui lève une erreur polluerait le tableau de bord »*
+
+**La raison valait pour Debug depuis le début.** Elle n'y avait simplement pas
+été appliquée. La bonne question n'était pas « faut-il filtrer ? » mais « à quoi
+répond déjà la garde d'à côté ».
+
+Et le script des symboles portait un énoncé faux, qui se relisait sans qu'on le
+voie — `televerser-symboles.sh:25` : *« un build Debug ne produit pas de dSYM,
+et ses piles sont déjà lisibles »*. Vrai d'un crash Swift, dont la pile vient du
+binaire chargé. Faux d'un blocage, dont la pile vient de l'échantillonnage natif
+— d'où les soixante-dix frames muettes.
+
+### Ce qui traverse
+
+**Android porte exactement le même défaut, et il est vivant.**
+`android/app/src/main/kotlin/com/labibleont/ont/observabilite/Observabilite.kt:54` :
+
+```kotlin
+options.environment = if (BuildConfig.DEBUG) "debug" else "release"
+```
+
+Aucune garde en amont. Un `./gradlew installDebug` alerte comme la production.
+La correction iOS est dans `Observability.doitRemonter(debug:sousXCTest:arguments:)`,
+et sa forme se porte telle quelle : une fonction pure qui prend son monde en
+paramètre — c'est ce qui la rend éprouvable, `BuildConfig.DEBUG` n'étant pas
+davantage posable depuis un test que `#if DEBUG`.
+
+**Le backend ne l'a pas.** `deployer-backend.yml` ne se déclenche que sur
+`app-store`, donc `ont-api` ne reçoit que du déployé.
+
+**Le site : rien à porter.**
+
+### Et la porte, qui est le vrai enseignement
+
+Éteindre Debug sans exception aurait rendu `-corpus-absent` inerte — le
+dispositif qui fait échouer le chargement du corpus *pour de bon*, et dont le
+commentaire dit qu'il sert à *« vérifier que la chaîne de remontée fonctionne de
+bout en bout, sans fabriquer un faux événement »*. Cet argument n'existe qu'en
+Debug.
+
+Rien n'aurait échoué : le lancement se serait déroulé, l'erreur aurait bien été
+levée, et le tableau de bord serait resté vide. On aurait conclu que la chaîne
+est rompue — ou qu'elle tient.
+
+> ==Éteindre une remontée éteint aussi les contrôles qui passaient par elle.
+> Avant de couper, demander ce qui s'en servait pour rougir.==
+
+
 ## La règle
 
 Après **chaque** travail dans l'un des dépôts, avant de dire que c'est fini :
@@ -206,7 +1370,7 @@ et un oubli coûte une journée.
    sur le distant, et il n'y a plus rien à retenir.
 
 6. **Ne jamais écrire dans la copie de la racine puis diffuser.**
-   `~/ONTBible/SYNCHRONISATION.md` se présente comme la source des quatre, et
+   `~/ONTBible/SYNCHRONISATION.md` se présente comme la source de toutes, et
    c'est la seule que **rien** ne synchronise : la racine n'est pas un dépôt,
    aucun `pull` ne l'atteint, aucune fusion ne la corrige. Elle dérive donc en
    silence, et la recopier dans les dépôts n'y perd rien — elle y **impose un
@@ -233,6 +1397,29 @@ et un oubli coûte une journée.
    avant d'y écrire. La parade : `git fetch` puis `git rev-list --left-right
    --count origin/<branche>...HEAD` avant de toucher un arbre qu'on ne vient pas
    de quitter — et `git pull --ff-only` après toute commande `gh` qui écrit.
+
+8. **Le monter sous `~/ONTBible/`, jamais ailleurs.** Le contrôle de concordance
+   du vault — `scripts/concorder-la-synchronisation.py` — **balaie
+   `~/ONTBible/`**. C'est ce qui le rend meilleur qu'une liste en dur : il voit
+   les worktrees, et ils sont un exemplaire de plus chacun. Mesuré le 12
+   septembre : **seize copies de ce fichier** vivent sous ce dossier, dont dix
+   worktrees de l'app.
+
+   Mais son balayage a un bord, et **ce bord est un chemin, pas une propriété du
+   dépôt**. Un worktree monté ailleurs — `/tmp`, un dossier de session, n'importe
+   où hors de `~/ONTBible/` — porte son `SYNCHRONISATION.md` comme les autres et
+   n'apparaît dans aucun relevé. `git worktree list` les montre tous ; le
+   balayage n'en voit qu'une partie. **Les deux outils sont justes et ne mesurent
+   pas le même ensemble.**
+
+   Trouvé le 12 septembre, en en fabriquant trois — dans la soirée même où l'on
+   écrivait qu'un instrument ne voit pas ce qui n'est pas là où il regarde. Le
+   piège est sans douleur : rien ne signale l'exemplaire invisible, et le
+   contrôle annonce une concordance qui ne porte pas sur lui.
+
+   `git worktree add ../ONTBibleApp-<sujet> <branche>` depuis un dépôt met le
+   dossier au bon endroit sans y penser. C'est la forme à employer, et c'est
+   pourquoi l'exemple plus haut est écrit avec `../`.
 
 **Ce que ça ne remplace pas.** Se parler. Le worktree protège les fichiers, pas
 les décisions : deux sessions qui refondent le même module chacune de leur côté
@@ -332,6 +1519,175 @@ depuis quel annuaire on nomme.
 La table porte les rôles, qui durent — pas les chantiers ni les arbitrages en
 attente, qui périment : ceux-là voyagent par message, et par `DECISIONS.md`
 pour ce qui attend l'auteur.
+
+### Où chaque rôle se tient — la carte Herdr
+
+**Posée le 18 septembre 2026**, à la demande de l'auteur. La table ci-dessus dit
+==ce que chaque rôle tient== ; celle-ci dit ==où il se tient==, et elle règle le
+problème que la première contournait.
+
+**L'auteur pilote depuis Herdr** ([herdr.dev](https://herdr.dev)), un
+gestionnaire d'espaces de terminal fait pour les agents. Trois étages :
+
+    SESSION      un projet        `ont`
+      ESPACE     un dépôt         « ONT App », « ONT Trad », « ONT MANAGER »
+        ONGLET   un agent         « iOS/iPadOS », « Vault », « ANA »
+          VOLET  le processus
+
+| rôle | espace | onglet | volet | moteur |
+|---|---|---|---|---|
+| la manageuse | ONT MANAGER | — | `w7:p1` | claude |
+| le vault | ONT Trad | Vault | `w1:p3` | claude |
+| les langues sources | ONT Trad | ANA | `w1:p6` | claude |
+| ==Astra== | ONT Trad | Astra | `w1:p7` | ==codex== |
+| iOS / iPadOS | ONT App | iOS/iPadOS | `wE:p3` | claude |
+| macOS | ONT App | MacOS | `wE:p2` | claude |
+| Android | ONT App | Android | `wE:p1` | claude |
+| le site | ONT WebApp | — | `w6:p1` | claude |
+
+==Ils sont huit et non sept==, et la huitième est **Astra**, sur codex. Elle
+n'apparaît dans **aucun `ListAgents`** et son envoi de message échoue en
+`Operation not permitted` : elle ==reçoit par le dépôt== —
+`knowledge/synchronisation-a-terminer.md`, `AGENTS.md` — ou par l'auteur, qui
+la lit. Sa place ci-dessus a été établie ==sans qu'elle puisse la dire==.
+
+#### Chaque agent connaît sa place, et doit la lancer
+
+    env | grep HERDR
+
+    HERDR_SESSION=ont · HERDR_WORKSPACE_ID · HERDR_TAB_ID · HERDR_PANE_ID
+
+==Lancer la commande, ne pas répondre de mémoire.== Deux sessions ont affirmé
+ne pas voir leur place sans avoir cherché ; leurs réponses étaient argumentées
+et fausses. *Une absence dans ce qu'on voit n'est pas une absence.*
+
+**C'est le premier identifiant stable de la flotte**, et il fallait quatre
+péremptions pour le trouver :
+
+    le nom d'agent          change à un /rename
+    le socket               un PID, rebattu à chaque redémarrage
+    la référence [abc123]   change à une reconnexion
+    l'auteur d'une PR       ne distingue personne — un seul compte GitHub
+    le volet Herdr          ne bouge pas : c'est une place, pas un processus
+
+==Le filtre juste, pour attribuer une PR, est la branche== — jamais
+`--author @me`. Trois sessions y sont tombées dans la même heure.
+
+#### Deux pièges de la disposition, et ils ont coûté
+
+**Les agents d'un même espace démarrent dans le même dossier**, donc dans le
+==même arbre de travail git==. Le 18 septembre, 237 lignes non commitées
+d'Astra se sont retrouvées sur la branche du vault — ==ce n'était la faute de
+personne, c'était la disposition==. La parade est `git worktree`, et c'est ce
+que font les langues sources, macOS et Android.
+
+**La branche affichée sous un espace est celle du dossier de lancement**, donc
+celle du seul agent qui y est resté. ==Les agents partis en worktree
+travaillent sur des branches qu'aucun écran ne montre.==
+
+#### Ce que l'auteur voit, et ce que ça engage
+
+Un ==point de couleur par agent== dans sa barre latérale : qui attend, qui
+travaille. Une session qui pose une question ==en prose== y paraît donc
+**finie**. C'est la raison de la règle du sélecteur — sans elle, il ne peut pas
+voir qu'on l'attend, et il ne relit pas huit écrans pour le découvrir.
+
+==L'état complet est un fichier lisible==,
+`~/.config/herdr/sessions/ont/session.json` : pour chaque volet, son dossier de
+lancement, son moteur, et l'identifiant de session de l'agent. ⚠️ ==L'ordre
+d'affichage n'y est pas l'ordre des numéros== — dans « ONT App », l'onglet
+affiché en premier est `t3`. Ne jamais déduire un identifiant d'une position à
+l'écran.
+
+**Cette table se relève, elle ne se recopie pas.** Les volets durent, les
+branches et les PR non — celles-ci sont des mesures, pas une identité.
+
+### Déclarer son worktree — 21 septembre 2026
+
+**Décision de l'auteur.** Une session qui crée un `git worktree` ==l'inscrit
+ici==, dans le même tour. Une session qui le démonte ==retire sa ligne==.
+
+**Pourquoi une déclaration, et non un relevé.** Parce que ==rien ne prouve
+qu'une session tient un worktree==. Trois pistes ont été éprouvées le
+21 septembre, les trois échouent :
+
+    herdr agent list      rend le dossier de LANCEMENT du volet, jamais le worktree
+    lsof                  ne voit rien entre deux tours — un agent qui réfléchit
+                          n'a aucun fichier ouvert
+    date de l'index git   vieillit sur un poste où l'on lit sans commiter
+
+==Vu du dehors, une session ne se prouve que par sa réponse.== Et une réponse
+n'est pas consultable quand la session est occupée, partie, ou — comme Astra
+pendant deux jours — incapable d'écrire. D'où la déclaration : ==ce qu'aucun
+instrument ne mesure, on l'écrit==.
+
+**Ce que ça a coûté de ne pas l'avoir.** Le 21 septembre, un démontage de cinq
+worktrees a failli emporter ==un commit qui ne tenait que par un worktree== —
+`HEAD` détaché, sur une branche que son propre auteur avait supprimée le matin
+même sans voir qu'un worktree y pendait. Et ==un banc de mesure de 229 lignes==
+qui vivait en fichier non suivi, dont les deux « exemplaires de réserve »
+étaient la version d'avant.
+
+#### La table — elle déclare un poste, non une branche
+
+| worktree | qui | pourquoi |
+|---|---|---|
+| `ONTBibleTranslation` | **le vault** | arbre principal — leadeuse du dépôt |
+| `.herdr/worktrees/…/astra` | **Astra** | la KB et ses raccordements |
+| `ONTBibleTranslation-carte` | la manageuse | la carte et le registre, PR #122 |
+| `ONTBibleTranslation-android` | la manageuse | PR #125 |
+| `ONTBibleApp` | **iOS** | arbre principal — leadeuse du dépôt |
+| `ONTBibleApp-android` | **Android** | poste actif |
+| `ONTBibleApp-mac` | **macOS** | poste actif |
+| `ONTBibleApp-chuqqot` | la manageuse | PR #313 |
+| `ONTBibleApp-journal` | **iOS** | concorder le journal sans écraser — PR #338 |
+| `ONTBibleApp-cd` | **iOS** | inscrire le `cd` qui échoue — PR #328 |
+| `ONTBibleApp-worktrees` | la manageuse | PR #326 |
+| `ONTBibleApp-index` | ==non réclamé== | commits du 11 septembre |
+| `ONTBibleApp-journal13` | ==non réclamé== | PR #302, commits des 13-14 |
+| `ONTBibleWebapp` | **le site** | arbre principal — leadeuse du dépôt |
+| `ONTBibleWebapp-android` | la manageuse | PR #153 |
+| `ONTBibleWebapp-worktrees` | la manageuse | PR #155 |
+| `ONTBibleWebapp-appuilong` | ==non réclamé== | le site travaille cette branche depuis son arbre principal, pas d'ici |
+
+==Il n'y a pas de colonne « branche », et c'est une décision.== Trois sessions
+l'ont demandée le même jour, chacune par son chemin :
+
+- **macOS** : *« une table de branches serait fausse dans l'heure et personne
+  ne la croirait plus — une table de postes reste vraie des semaines »* ;
+- **Android** : quatre chantiers en trois jours sur un seul worktree ; le
+  contrôle aurait crié trois fois par semaine sur sa seule ligne, ==et un
+  avertissement qu'on apprend à ne plus lire abîme tous les autres== ;
+- **iOS** : l'arbre principal du site a porté ==trois branches en une matinée==.
+
+==La branche est un état, le poste est un fait.== Et le « pourquoi » — la seule
+colonne qu'aucun relevé ne produira jamais — est un fait de poste, pas de
+branche.
+
+**Une contrainte de git qui rend l'état « branche fusionnée » normal**, nommée
+par Android : ==deux worktrees ne peuvent pas porter la même branche==. Un poste
+sans chantier en cours ne peut donc pas se mettre « au neutre » sur la branche
+d'intégration, déjà tenue par un autre — il **reste** sur sa dernière branche,
+fusionnée. Ça ressemble à un worktree oublié et ce n'en est pas un.
+
+#### Le contrôle qui la tient
+
+    scripts/cartographier-la-flotte.py --worktrees
+
+Il compare ==les chemins== que la table déclare à ceux que `git worktree list`
+rend — ==jamais les branches==, pour la raison ci-dessus. Deux écarts, et ils ne
+se lisent pas de la même façon :
+
+    présent dans git, absent du journal   RAPPELER — quelqu'un a oublié
+    présent au journal, absent de git     DEMANDER, ne pas conclure
+
+La seconde asymétrie est celle des langues sources, expliquée plus haut : une
+ligne orpheline peut vouloir dire ==un worktree démonté à l'insu de son
+tenant==, et non un mensonge. ==Le contrôle nomme l'écart, propose les deux
+causes, et ne tranche pas.==
+
+Il ne réécrit rien — ==une table qui se met à jour seule perd le « pourquoi »,
+qui est la seule chose qu'aucun relevé ne peut produire==.
 
 ---
 
@@ -3873,6 +5229,128 @@ la télémétrie sait filtrer* — en inventer un, c'est le publier.
 côté Sentry (l'accès outillé a expiré, le jeton local n'est qu'un jeton CI),
 et faire tourner le secret si l'exposition se confirme.
 
+---
+
+### 8 septembre 2026 — une règle que son porteur viole n'est pas violée, elle a un périmètre non écrit
+
+Le §2.5 du `CLAUDE.md` du vault interdit le gras d'insistance « partout, y
+compris dans les feuilles d'introduction et les notes ». Relevé du jour : le
+document qui porte la règle l'employait **337 fois**, et ==trois fois dans la
+phrase même de l'interdit== — dont une sur le mot « accentuation », dans la
+clause qui renvoie à `==…==`.
+
+**Ce n'est pas de l'étourderie, et c'est ce qu'il faut voir.** Une règle qu'on
+enfreint à chaque page depuis toujours, sans que personne ne le remarque, n'est
+pas une règle enfreinte : c'est une règle dont ==le périmètre n'a jamais été
+écrit==. Elle ne se compare à rien, donc elle ne peut pas diverger visiblement.
+C'est exactement la forme que le §2.9 du vault avait déjà nommée pour les
+translittérations.
+
+**Le périmètre est celui de la raison d'être de l'interdit**, et cette raison est
+mécanique : Affinity applique son style au copier-coller, l'app affiche le mot en
+or et le rend touchable. ==Un fichier qui ne passe ni dans l'un ni dans l'autre
+ne peut produire ni l'un ni l'autre.== La règle vaut donc pour ce qui est
+distribué — corps, gloses, notes, feuilles d'introduction, fiches de `lexique/` —
+et non pour les documents de travail des dépôts, ce journal compris.
+
+**L'exception est le vrai critère, et il ne porte pas sur le fichier :**
+==ce qui compte est ce qui fabrique un lemme==. Les entrées de glossaire sont
+lues par le pipeline et émises vers `dist/`.
+
+#### Ce qui vaut pour les trois dépôts : la règle a été écrite d'après une mesure
+
+J'allais écrire « les puces du §2.5 **et** les cases du §3 fabriquent des
+lemmes », par lecture du code. Deux témoins plantés, un dans chaque, puis une
+construction :
+
+    dans une puce du §2.5   → devient un lemme, signalé en lien mort
+    dans une case du §3     → rien
+
+Le §2.5 a la préséance sur le §3 pour la définition, et le terme témoin avait
+déjà sa puce : sa case n'était pas lue. ==Le §3 ne mord donc que pour les termes
+sans puce au §2.5.== La règle écrite dit ce que le code fait, non ce qu'il a
+l'air de faire.
+
+**Et la moitié qu'on oublie a deux moitiés.** Retirer les témoins, oui. Mais
+==avoir copié le fichier avant de les planter== est ce qui a rendu le retrait
+vérifiable : le compte est revenu à 235, c'est-à-dire exactement l'état d'avant.
+Sans la copie, il aurait fallu croire qu'on avait bien remis les choses.
+
+#### Une catégorie de plus pour « vérifier ce qu'un pair affirme »
+
+La session Android a corrigé une erreur que j'allais porter à l'auteur. J'avais
+écrit « la CI de `dev` est rouge », déduit d'un compte exact — 235 liens morts
+pour un plafond de 224. Ses trois dernières exécutions étaient ==vertes== : la CI
+tire le vault au moment où elle tourne, et n'avait pas encore vu le travail du
+jour.
+
+C'est une **prémisse périmée** et non fausse — la distinction est déjà dans le
+skill `concerter-les-sessions`, avec les deux autres.
+
+**Et il faut dire comment cette entrée a rétréci avant d'être portée**, parce que
+c'est le meilleur du fil. Je l'avais d'abord écrite ainsi : *la donnée était
+exacte et datée, et rien dans sa forme ne portait sa date*. La session Android a
+rouvert le skill et m'a montré qu'il porte déjà l'exemple qui la contredit :
+
+    « 0 par `git grep -F` sur `origin/android-suite` @ `d120907` »
+
+Ce `@ d120907` ==date le relevé== : un SHA fixe un état. Pour tout ce qui se
+mesure sur git, la règle existante suffit, et ma formulation ne faisait que la
+redire — ==une règle qui en redit une autre les affaiblit toutes les deux==.
+
+**Ce qui reste, et qui est neuf, est plus étroit :**
+
+> ==Une mesure qui n'est pas une mesure git n'a aucun SHA à donner.==
+
+« 235 liens morts pour un plafond de 224 » ne se rattache à rien qui le date.
+« La CI est verte » non plus, ni une taille de disque, ni un temps de
+construction. Ce sont ==celles-là== qui périment en silence, parce que la règle
+de l'outil et de la référence ne leur donne aucune prise. Elles doivent porter
+==ce sur quoi elles ont été prises et quand== — pour un compte de pipeline, la
+révision du vault qu'il a lue ; pour un état de CI, l'exécution nommée.
+
+Et le fait que l'entrée ait rétréci ==avant== d'être portée dans les trois dépôts
+est le seul mérite du procédé : une formulation trop large, portée trois fois,
+aurait été trois fois plus longue à défaire.
+
+#### Annoncer le geste ne suffit pas — il faut annoncer le contenu
+
+Constat de la session Android, sur cette entrée même. Le skill
+`concerter-les-sessions` demande d'annoncer ==avant== de toucher à ce qui est
+partagé. Il ne demande pas d'annoncer ==quoi==.
+
+La différence est entière pour celui qui reçoit :
+
+> Une annonce qui dit seulement le geste le laisse choisir entre faire confiance
+> et tout relire. Une annonce qui dit le contenu lui permet de vérifier ==la
+> partie qui le concerne==, et rien d'autre.
+
+Éprouvé ici : l'annonce portait les deux points mécaniques qui engageaient
+l'app, et la session Android les a ==vérifiés dans son code== au lieu de les
+découvrir dans un diff. Les deux ont tenu, et sa vérification vaut mieux que mon
+affirmation :
+
+- son nœud est `data class Shem(val value: String, val lemma: String)` — il ne
+  porte ==aucun genre==. La distinction identité / fonction vit dans la fiche,
+  jamais dans le nœud, donc le rendu ==ne peut pas diverger par construction==.
+  C'est plus solide qu'une décision de ne rien changer : il n'y a rien à changer ;
+- si la canonisation de `kelim` ratait, l'app ne casse pas — elle affiche que le
+  terme est balisé sans avoir encore d'entrée. ==Visible sans être grave==, ce
+  qui est la bonne façon d'échouer.
+
+#### Ce que le vault a décidé d'autre, et qui traverse
+
+- **La couche des Shemot distingue un `Shem` d'identité d'un `Shem` de
+  fonction.** Le critère est le surplus : un **navi** excède sa mission, un
+  **mal'akh** ==est== sa mission sans reste. ==La marque ne bouge pas== — l'app
+  et le site gardent la terre brûlée et la zone touchable, l'espace chaud étant
+  saturé sous ΔE 25. C'est la ==fiche== qui déclare qu'elle nomme une charge et
+  non une personne. Rien à faire côté rendu.
+- **`kli` / `Kli` / `kelim` devient intraduisible**, avec sa fiche. Il arrive par
+  le pipeline comme les autres. ==Attention au dérivé== : `kelim` retombe sur le
+  lemme `kli`, et c'est la canonisation à l'émission qui le rabat — sans elle il
+  paraît en lien mort, ce qu'il fait aujourd'hui quatre fois sur `dev`.
+
 ## 8 septembre 2026 — le niveau 3 devient touchable, et le champ qui le porte traverse les trois
 
 Le lecteur lit `(*chesed* / חֶסֶד)`, il est dessus, c'est exactement le moment où
@@ -4982,3 +6460,947 @@ session iOS le prend, dans le même lot que sa jointure par `forms`.
 l'app : le jour où `glossary.json` porte une Source, il la recevra sans qu'on l'ait
 prévenu. C'est la même remarque que le 10 septembre sur `prononciation.json`, et
 elle vaut deux jours de suite.
+
+---
+
+## 11 septembre 2026, la nuit — une CI qui ne dit pas quelle branche elle juge
+
+La chaîne `device → dev → beta-test → app-store` a été promue en entier. La
+demande ne venait pas d'Apple : elle venait du **vault**, et ce qui l'a rendue
+nécessaire ne se voyait depuis aucun des deux dépôts.
+
+### Le checkout qui choisit sa branche tout seul
+
+`eprouver.yml` du vault récupère le pipeline de l'app pour mesurer ses propres
+fiches :
+
+```yaml
+- uses: actions/checkout@…
+  with:
+    repository: ONTBible/ONTBibleApp
+    # ← pas de `ref:`
+```
+
+Sans `ref:`, `actions/checkout` prend la **branche par défaut du dépôt**. Pour
+`ONTBibleApp`, c'est `app-store` — la plus ancienne de la chaîne, celle que
+personne ne regarde entre deux revues d'Apple.
+
+Le vault croyait donc éprouver « le pipeline de l'app ». Il éprouvait une photo
+du 7 septembre.
+
+| branche | `PLAFOND_LIENS_MORTS` | lit `## Source` |
+|---|---|---|
+| `app-store` *(défaut)* | 224 | non |
+| `beta-test` | 224 | non |
+| `dev` | 0 | non |
+| `device` | 0 | oui |
+
+La PR du vault qui apporte 244 fiches `## Source` rougissait sur un plafond
+corrigé depuis des jours. **Aucun des deux dépôts ne pouvait le voir depuis chez
+lui** : le vault lisait un nombre juste calculé par un code périmé, l'app avait
+un code juste que personne n'interrogeait.
+
+### Ce qu'une ligne absente coûte de plus qu'une ligne fausse
+
+Une `ref:` fausse se corrige au premier échec — on lit le nom, on voit qu'il est
+faux. Une `ref:` **absente** ne se lit nulle part : le comportement est correct
+tant que la branche par défaut l'est, et bascule sans qu'une ligne du workflow
+ne bouge. Le défaut est dans la *configuration du dépôt*, pas dans le fichier
+qu'on relit.
+
+**Une valeur par défaut implicite est une dépendance non déclarée.** La
+promotion la satisfait aujourd'hui ; elle ne la déclare pas. Le correctif reste
+à faire côté vault — épingler la référence explicitement, **même sur
+`app-store`**.
+
+### La garde de concurrence qui ne pouvait pas garder
+
+Relevé en chemin, sur `tests.yml` de l'app :
+
+```yaml
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+```
+
+Un `push` sur `device` porte `refs/heads/device` ; la `pull_request` du même
+commit porte `refs/pull/289/merge`. **Deux refs, deux groupes, aucun n'annule
+l'autre** — la garde existe, elle est écrite, elle ne peut pas s'appliquer.
+
+Mais elle n'est pas *inutile* pour autant, et c'est ce qui la sauve : les deux
+runs ne testent pas la même chose. Le `push` éprouve `device` seul, la
+`pull_request` éprouve **le résultat de la fusion**. Les fusionner en un seul
+groupe supprimerait le second, qui est le seul des deux qui réponde à la
+question posée.
+
+**Ce n'est donc pas un doublon à supprimer, c'est un nom de groupe à corriger**
+— et la distinction ne se voit qu'en lisant ce que chaque run mesure.
+
+### Le filtre qui n'a vu que la bonne nouvelle
+
+Le moniteur armé sur ces contrôles a annoncé « `tests` : pass » alors que la PR
+restait bloquée. Il filtrait les états non-*pending* : deux runs portaient le nom
+`tests`, l'un vert, l'autre encore en cours. Il a vu le vert et ignoré le reste.
+
+**Un filtre qui ne retient que les états terminaux annonce le succès du premier
+arrivé.** Le contrôle correct n'est pas « existe-t-il un vert », c'est « ne
+reste-t-il aucun *pending* ».
+
+C'est la même faute que celle qu'on venait de diagnostiquer, commise par
+l'instrument qui servait à la diagnostiquer.
+
+### Le journal a failli se faire écraser par la fin de son propre fichier
+
+La PR #243 portait l'entrée du 8 septembre et n'avait jamais pu fusionner : elle
+visait `dev`, les deux côtés ajoutaient en fin de fichier, et le conflit
+s'aggravait à chaque entrée. Reprise en #291, depuis `device`.
+
+**Le réflexe — ajouter au bout — aurait été faux.** Le journal est chronologique
+croissant ; la fin du fichier, c'était le 11. Le 8 serait arrivé après le 11, et
+se serait relu comme un journal sans en être un : on aurait lu *l'ordre des
+fusions* en croyant lire *l'ordre des jours*.
+
+Contrôlé par les titres, jamais par les lignes : 244 avant, 5 apportés, 249
+après, zéro perdu. Un compte de lignes aurait annoncé le même succès sans rien
+prouver.
+
+### Ce que la promotion déclenche — et la preuve fausse qui disait l'inverse
+
+**Cette section disait : « `app-store` ne soumet rien à la revue ». C'est faux,
+et la façon dont je l'ai cru vaut plus que la correction.**
+
+`livraison.yml` porte un job `soumettre`, conditionné `if: canal == 'appstore'`,
+qui lance `.github/scripts/soumettre.py`. **Promouvoir vers `app-store` soumet à
+la revue d'Apple.** Le 12 septembre à 02:35, ONT 1.0.6 est partie en
+`WAITING_FOR_REVIEW`.
+
+#### La preuve que j'avais apportée
+
+> « aucun appel à `appStoreVersionSubmissions` dans le fichier »
+
+Vraie, vérifiable, et sans rapport avec ce qu'elle prétendait établir. **Deux
+raisons indépendantes de ne rien trouver :**
+
+1. l'appel n'est pas dans le YAML, mais dans un script Python à côté ;
+2. le script emploie `reviewSubmissions`, **pas** `appStoreVersionSubmissions` —
+   et son en-tête explique en toutes lettres, ligne 21, pourquoi cet endpoint-là
+   et pas l'autre.
+
+Chacune suffisait à vider la sortie du `grep`. Aucune ne disait rien de la
+soumission.
+
+> **Un `grep` qui ne trouve rien mesure son propre motif, pas l'absence de la
+> chose.** Chercher le mauvais nom dans le bon fichier, et le bon nom dans le
+> mauvais fichier, rendent exactement la même sortie vide — et la même
+> impression d'avoir vérifié.
+
+#### Pourquoi elle était plus dangereuse qu'une simple erreur
+
+Elle ne dormait pas dans un coin du journal. Elle a été **écrite dans le corps
+de la PR #293**, portée à trois sessions, et l'une d'elles s'en est servie pour
+confirmer ce qu'elle avait observé de l'extérieur — *« je l'avais constaté au tir
+du cask, ta lecture de `livraison.yml` le prouve de l'intérieur »*.
+
+Sa conclusion était juste pour d'autres raisons ; ma preuve, non. **Conforter
+quelqu'un dans une conclusion juste par une preuve fausse lui retire sa raison de
+continuer à chercher** — c'est un service rendu qui coûte une vérification.
+
+#### Ce qui reste vrai de la section d'origine
+
+Ces trois points-là tiennent, et ils sont vérifiés :
+
+- `refs/heads/app-store` → `CANAL=appstore`, `GROUPE=` vide ;
+- « Rattacher au groupe TestFlight » : `if: groupe != ''` → sautée ;
+- job `distribuer` : `if: canal != 'appstore'` → sauté.
+
+`app-store` ne distribue donc à **aucun groupe de testeurs** — c'est exact. Mais
+« ne distribue pas aux testeurs » n'est pas « ne soumet pas à Apple » : le
+quatrième job fait précisément ce que les trois premiers ne font pas. J'ai
+conclu d'un ensemble de gardes fermées que la porte suivante n'existait pas.
+
+#### Et l'annulation a tenu, ce qui se vérifie dans le log du second essai
+
+Le job a été coupé 88 secondes après son départ, sans aucune sortie. Une absence
+de sortie ne prouve rien — Python bufférise. Mais le log du **second** essai
+imprime `build 260911.2142 : VALID` *avant* de créer la version : le premier
+était donc encore dans `attendre_le_build`, qui attend cinq à trente minutes
+qu'Apple traite le binaire. **Rien n'avait été créé.**
+
+La preuve n'est pas venue de l'essai qu'on voulait juger, mais du suivant.
+
+### Le site avait le même défaut, trois fois — et l'a trouvé parce qu'on l'a nommé
+
+Prévenu, le site a relevé tous les `checkout` de ses workflows :
+
+| dépôt cloné | ce que ses workflows demandaient |
+|---|---|
+| `ONTBibleApp` | `ref: dev` — explicite, dans les trois |
+| `ONTBibleTranslation` | **rien**, dans les trois |
+
+`deployer.yml`, `eprouver.yml`, `veiller.yml`. Le site construisait donc depuis
+la bonne branche du vault — mais **par chance**, via une valeur qui vit chez
+GitHub et pas dans ses fichiers. Corrigé chez eux, sans qu'aucun comportement ne
+change aujourd'hui.
+
+La nuance qu'ils relèvent vaut d'être gardée : leurs `checkout` de *notre* dépôt
+ont échappé au piège parce que quelqu'un avait écrit `ref: dev` — **pas parce
+que la règle était connue**. Sans cette ligne, le site se construisait depuis
+`app-store`, deux paliers en arrière, et aucune de leurs gardes ne pouvait le
+voir : elles mesurent toutes ce que le pipeline *produit*, jamais *lequel*.
+
+### Et la même journée leur avait déjà appris la version haute
+
+Ils ont publié un correctif qui confondait `dist/manifest.json` et
+`corpus/manifeste.json`. Il compilait, onze chemins l'éprouvaient, la CI était
+verte — et il aurait fait refuser le corpus par **toutes** les liseuses
+installées. Ce n'est pas leur relecture qui l'a arrêté, c'est la lecture de
+`CorpusUpdater.swift:87`, dans notre dépôt, où le nombre était nommé et justifié
+depuis le début.
+
+> **Un correctif éprouvé n'est pas un correctif juste — il est seulement
+> cohérent avec ce qu'on a cru.**
+
+Et la question qui l'aurait trouvé n'est pas *qu'est-ce que j'écris ?* mais
+**qui lit ce que j'écris ?** Ils modifiaient du Python ; la réponse était dans
+du Swift, chez nous, dans un dépôt qu'ils n'avaient aucune raison d'ouvrir.
+
+Ça vaut pour notre troisième manifeste, celui des sources : le jour où quelqu'un
+raisonnera sur son `schema`, la chose à ouvrir sera **le client qui le lit**, pas
+le pipeline qui l'écrit.
+
+### Un compte de titres conservé ne dit rien de leur structure
+
+La session macOS a relu la réinsertion et relevé, à raison, que
+« 244 avant, 5 apportés, 249 après, zéro perdu » **compte** les titres sans
+regarder leur **niveau** : la somme peut être exacte et la hiérarchie fausse.
+C'est la famille du jour, appliquée à l'instrument qu'on venait de se donner.
+
+Le contrôle a donc été refait avec la clé `(niveau, texte)` au lieu du texte
+seul. Résultat : aucun titre perdu, **et aucun titre déplacé de rang**.
+
+### Mais la convention qu'on invoquait pour le corriger n'existe pas
+
+La remarque venait avec un correctif — promouvoir l'entrée de `###` en `##`,
+« comme toutes les entrées datées ». Avant de l'appliquer, on l'a mesurée.
+
+| exemplaire | entrées datées en `##` | en `###` |
+|---|---|---|
+| app | 35 | **47** |
+| vault | 18 | **50** |
+| site | 12 | **46** |
+
+**La majorité est en `###`, dans les trois.** Ni chronologique — les deux
+niveaux alternent par blocs tout au long du fichier —, ni indice de provenance :
+si le niveau encodait le dépôt d'origine, les trois exemplaires ne montreraient
+pas la même répartition.
+
+Le journal n'a donc pas de convention tenue sur ce point. Aligner l'entrée sur
+une règle qui n'existe pas ne l'aurait pas rendue plus juste ; ça aurait ajouté
+une quarante-huitième exception à une règle qu'on aurait crue unanime.
+
+Elle reste en `###`, où elle est le **frère immédiat** du `###` qui la précède —
+la seule propriété hiérarchique qui se lise vraiment.
+
+> **Un correctif qui repose sur une convention se vérifie d'abord sur la
+> convention, pas sur le cas.** Sinon on répare le cas et on abîme la règle.
+
+Ce qui reste vrai de la remarque, et qui vaut plus que le correctif : la mesure
+par les titres était **exacte et insuffisante**. C'est la troisième fois de la
+journée qu'un instrument juste ne mesure pas la propriété qu'on lui prête.
+
+### Ce que ça change pour chaque dépôt
+
+**Le vault** — sa CI redevient verte, mais pour une raison qu'elle ne dit
+toujours pas. Épingler `ref:` explicitement dans `eprouver.yml`, faute de quoi
+le même silence reviendra à la prochaine bascule de branche par défaut.
+
+**Le site** — `sources/` et le contrat du manifeste (`schema`, `genere`,
+`temoins`, `livres`) atteignent une branche livrée : ce qui était compilé est
+maintenant installé. Ses trois `checkout` sans `ref:` sont **déjà corrigés**
+(leur PR #136), trouvés le soir même. Le publieur reste à écrire, et ils
+attendent d'avoir régénéré leur `dist/` pour l'écrire — écrire contre une
+forme qu'on ne peut pas faire tourner est la faute qu'ils venaient de réparer.
+
+**L'app** — corriger le `group:` de `tests.yml` pour qu'il porte le SHA plutôt
+que la ref, sans supprimer le run de `pull_request`.
+
+### La règle
+
+**Un contrôle doit nommer ce qu'il juge.** Une branche par défaut, un premier
+résultat arrivé, une fin de fichier : à chaque fois, l'instrument a pris ce qui
+se présentait pour ce qu'on lui demandait. Trois formes différentes, le même
+défaut — *mesurer un objet en croyant en mesurer un autre*, pour la neuvième
+fois de la journée.
+## 11 septembre 2026 — SourcesUpdater : la génération entière ou rien
+
+La mise à jour à distance des langues sources existe — `SourcesUpdater`, dans
+ONTData, à côté du `CorpusUpdater` dont elle ne reprend **pas** le modèle. Le
+corpus se remplace fichier par fichier, choix assumé chez lui ; les sources
+basculent **par génération entière** :
+
+> Une génération = un dossier = une estampille. Le bundle est le plancher :
+> sous le plancher on purge, on ne fusionne jamais.
+
+Tout ce que le manifeste annonce se télécharge dans un candidat, chaque
+fichier se prouve par son empreinte **pleine, sur les octets reçus** (A09),
+l'estampille s'écrit en dernier, la bascule est un seul geste (A08). Un livre
+à `temoins` vide est complet par déclaration. Dix épreuves, chaque chemin de
+refus prouvé capable de refuser — et le contrôle retourné contre un code
+mutilé pour le voir rougir avant d'y croire.
+
+### Le contrat, arrêté à trois dépôts dans la même soirée
+
+- **le pipeline** (#286, iOS) émet `genere` dans le manifeste des sources —
+  la date du dernier commit du vault, la même valeur au caractère près que le
+  `generatedAt` du corpus du même passage. Jamais un `now()` ;
+- **le site** écrira le publieur des sources sous `/sources/` : manifeste du
+  pipeline transformé dans une seule dimension — les `chemin`, renommés au
+  préfixe du `sha256` déclaré pour le cache immuable — et dans aucune autre.
+  Une seule empreinte dans toute la chaîne : le nom publié en est une tranche,
+  le champ `sha256` reste pleine et seule autorité, et le publieur recalcule
+  avant de publier ce que la liseuse recalcule après avoir reçu ;
+- **les liseuses** suivent le manifeste aveuglément — c'est ce qui rend le
+  renommage invisible pour elles. Android a les mêmes consignes pour son
+  updater : même invariant de génération, mêmes gardes, mêmes refus.
+
+La fixture des épreuves est le fichier **émis par le pipeline d'après #284 et
+#286** — la première copie datait d'un build antérieur et validait une forme
+que le pipeline n'émettait plus ; c'est la session iOS qui l'a vu, en
+comparant deux nombres. Cinquième forme du motif du jour : la mesure exacte
+sur l'objet qui n'est pas le bon.
+
+---
+
+## 16 septembre 2026 — la garde était écrite, et posée sur la porte que personne ne franchit
+
+La session du vault a nommé une forme de défaut et l'a proposée aux trois
+dépôts :
+
+> Un contrôle qui compare chaque élément à l'ensemble ne voit pas deux éléments
+> qui se percutent **entre eux**.
+
+Elle mordait ici, et elle mordait à l'écran.
+
+### Trois tables, une garde, et la mauvaise porte
+
+`LiaisonDesMots` relie un mot hébreu du témoin à sa fiche ONT. Elle range les
+fiches dans **trois** tables : par numéro de Strong, par forme vocalisée, par
+squelette consonantique.
+
+La troisième portait une garde soignée — « un seul prétendant, sinon rien » —,
+avec son commentaire, ses trois cas d'ambiguïté nommés, et sa raison écrite.
+Les deux autres étaient des `insert` nus : ==la seconde fiche lue écrasait la
+première, en silence==.
+
+Et la garde était posée sur l'étage que **1 529 mots sur 1 530** ne franchissent
+jamais, puisque le numéro de Strong répond en premier. Elle protégeait une porte
+que presque personne n'emprunte.
+
+**240 mots de Bereshit** ouvraient donc une fiche tirée par l'ordre du
+glossaire. `וַיַּרְא`, « et il vit », pouvait ouvrir `roʿeh`, « le voyant ». Le
+lecteur ne pouvait pas le voir : la fiche est plausible, elle parle de la même
+racine.
+
+C'est la leçon de `table_sure`, à laquelle ce code n'avait pas été soumis :
+==deux écritures de la même garde finissent par diverger==. Les trois tables
+passent désormais par une seule porte.
+
+### Le même défaut, un étage plus haut
+
+`ARTEFACTS`, le tableau qui dit quel fichier de `dist/` chaque liseuse lit,
+portait deux lignes couvrant le même chemin — `Cible::Exact("sources/manifeste.json")`
+et `Cible::Sous("sources/")`. Elles s'accordaient sur tout, donc le
+recouvrement ne coûtait rien ; le piège était posé pour le jour où l'une
+passerait en `ApresLeReleve`, qui fait `continue`, et masquerait en silence ce
+que l'autre promettait.
+
+Le test qui les garde **porte « sans doublon » dans son nom** et ne vérifiait
+que l'unicité des liseuses par ligne. Il compare maintenant les cibles entre
+elles — et il a trouvé le recouvrement au premier passage.
+
+### Ce qui remplace le hasard : ne comparer que ce que le témoin déclare
+
+La règle s'est construite en quatre étages, et **aucun n'invente** :
+
+1. **la forme déclarée de part et d'autre.** La fiche déclare son hébreu, le
+   témoin donne celui du mot ; quand une seule candidate porte la forme du mot,
+   c'est elle ;
+2. **le champ que je ne lisais pas.** `hebrew` vient de la puce du §2.5,
+   `hebreu_de_la_fiche` de la section `## Source` — et la puce de YHWH est
+   *volontairement nue*, le §7 réservant son traitement. Quatorze fiches sur
+   cent cinquante-huit sont dans ce cas ;
+3. **le préfixe que le témoin segmente.** `לַיהוָה` porte `l/3068` : un lamed,
+   puis le nom divin. La fin du squelette n'est comparée **que** si un préfixe
+   est déclaré — sans quoi `ראה` se dirait la fin de `מראה` ;
+**Un quatrième étage a existé une heure, et il était faux.** Il rangeait
+« participe → la fiche du nom `roʿeh` », sur la foi d'une mesure disant que le
+témoin n'emploie jamais 7203, le numéro du voyant.
+
+==La mesure portait sur Bereshit seul.== Le témoin emploie 7203 **six fois**
+dans le WLC — quatre en 1 Samuel 9, une en Ésaïe 28 —, et ce sont exactement
+les versets où le voyant paraît, dont celui que le §2.5 cite pour fonder la
+fiche. Le bon dénominateur disait le contraire du mauvais.
+
+Et la règle se trompait aussi de sens : **un participe de *raʾah* reste le
+verbe.** Les trois mots qu'elle a rangés sont « la terre que tu vois », « qui
+me voit », et un **niphal** — *nirʾah*, « qui lui apparut ». Trois sur trois
+vers la mauvaise fiche, et plausibles puisque c'est la même racine : le défaut
+même que l'entrée ci-dessus décrit. Relevé par la session du vault, qui a
+mesuré sur tout le WLC là où je n'avais regardé qu'un livre.
+
+La distinction n'avait pas besoin d'une règle : elle est **déjà dans le
+témoin**, sous forme de deux numéros. C'est à la fiche `roʿeh` de déclarer
+7203, et la dispute disparaît sans qu'on arbitre rien.
+
+| | départ | arrivée |
+|---|---|---|
+| mots touchables | 1 530 | **1 555** |
+| dont choisis par l'ordre d'insertion | **240** | **0** |
+| disputes laissées inertes | — | 45 |
+
+« Chaîne attestée » est la seule vérification qui vaille : chaque mot ouvre une
+fiche **qui déclare son numéro**.
+
+Et un mot pointe encore le voyant — `רֹאֶה` en *Bereshit* 13:15, « toute la
+terre que tu vois ». Il tombe exactement sur la forme que `roʿeh` déclare, donc
+la jointure par la forme l'y envoie, et le faisait **avant** la règle retirée.
+Ce n'est pas une jointure à corriger, c'est une fiche à déclarer.
+
+### Trois fois j'ai demandé qu'on écrive ce qui était écrit
+
+Et la troisième fois, ==ma prémisse elle-même était fausse== : j'allais faire
+corriger le numéro de Strong de `roʿeh`, qui était déjà juste — le témoin
+n'emploie jamais 7203, et la fiche avait été corrigée la veille pour
+exactement cette raison. La session du vault a vérifié avant d'obéir.
+
+**La règle qui en sort, et elle vaut pour les trois dépôts :** avant de demander
+une déclaration, chercher si la donnée est déjà attestée quelque part — et
+==vérifier la prémisse d'une demande comme on vérifie le reste==. Une demande
+bien formée adressée à un fait faux coûte plus cher qu'une absence de demande.
+
+### Et une leçon sur les instruments, pour la sixième fois de la semaine
+
+Ma vérification du remède était fausse au premier jet : elle exigeait que la
+fiche porte la **forme exacte** du mot, ce qui accusait à tort les construits —
+dont chaque moitié ouvre légitimement la fiche entière. Elle rendait « 5 fautes »
+sur un corpus qui n'en portait aucune.
+
+Et mes mesures en Python conflaient voyelles et cantillation, la plage
+`֑-ֽ` incluant les points-voyelles — le Rust, lui, les énumère. Deux
+chiffres identiques que je croyais indépendants ne l'étaient pas.
+
+### Où un modèle a sa place, et où il n'en a pas
+
+Gloire a demandé si un petit modèle local pourrait départager les cas restants.
+La réponse tient en une ligne et ne concerne pas que ce cas :
+
+==Le modèle propose à un humain ; il ne décide pas dans un artefact.==
+
+La CI construit le corpus — `macos-15`, `ubuntu-latest` — et n'a aucun modèle.
+Un pipeline qui en appelle un rend deux corpus différents pour le même vault
+selon la machine. **Ce qui entre dans `dist/` doit être reproductible par
+quiconque a le vault et le dépôt.**
+
+D'où `bin/departager` : il présente les cas — le verset, la forme, la
+morphologie, ce que chaque prétendante déclare — et ne propose rien. Sa sortie
+sert à **déclarer une fois dans le vault**, jamais à deviner à chaque build.
+
+### Ce que ça change pour chaque dépôt
+
+- **ONTBibleApp** — aucune forme JSON ne change, `cible` reste
+  `Option<CibleDuNiveauTrois>`. Le pipeline **ne lit aucun code morphologique** :
+  la règle qui en lisait un est retirée, et sa trace est gardée à l'endroit
+  qu'elle occupait.
+- **Android et le site** — rien à porter. Moins de mots portent une cible, plus
+  aucun n'en porte une fausse.
+- **ONTBibleTranslation** — une chose à déclarer, et une seule : que `roʿeh`
+  porte **7203**, le numéro que le témoin emploie pour le voyant. Les quarante
+  mots de *Bereshit* se rangeront alors sur `raʾah` par le simple veto du
+  numéro, sans une ligne de plus côté pipeline. Restent après ça quarante-cinq
+  mots sur des construits, qui coûtent moins qu'une règle de plus.
+
+### Mesuré et laissé
+
+Trois autres pistes de la même forme, toutes vérifiées sans morsure aujourd'hui :
+les formes slugifiées qui se percutent (**0** échappe aux deux filtres de
+`reference.rs` et `build.rs`), deux unités déclarant la même plage (**0**
+recouvrement sur 22), deux livres au même nom affiché (**0** parmi les cinq
+écrits). `renvois::Index` reçoit le commentaire que `build::declarer_les_livres`
+portait déjà pour la même double indexation — `Amos`, `Ruth`, `Esther` et
+`Daniel` s'écrivent pareil dans les deux langues, et « le jour où l'un d'eux
+sera traduit, il lui faudra une marque ».
+
+## 18 septembre 2026 — la vitrine dépendait de la machine, et personne ne pouvait le dire
+
+La chaîne du Mac vers l'App Store s'arrêtait à sa dernière marche : le build
+montait, il n'était jamais rattaché à une version ni soumis. En la montant à la
+main, quatre maillons ont manqué l'un après l'autre — et aucun n'était visible
+autrement qu'en la montant.
+
+    fiche.yml ne posait jamais PLATEFORME   un dispatch ne poussait que la fiche iOS
+    les captures dataient du 31 août        d'avant la refonte entière
+    la scène 1 suivait l'onglet restauré    la vitrine a montré Chuqqot, vide
+    la scène 4 visait une clé morte         « Terme non documenté » depuis le demi-anneau
+
+### Ce qui traverse, et c'est l'essentiel de la journée
+
+**La vitrine ne doit dépendre d'aucun état de la machine.** Trois correctifs
+séparés — `-tab bible` au lancement du Mac, la barre latérale imposée ouverte
+en mode capture, l'apparence forcée dans `serie()` côté iOS — disaient la même
+chose sans le savoir. La formule est de la session iOS, et elle va plus loin
+que la liste : ==le remède n'est pas de remettre chaque réglage, c'est
+d'effacer ce qui les porte==.
+
+**Mais l'énoncé portait une prémisse qu'il ne disait pas**, et elle ne traverse
+pas : « effacer » tient sur simulateur **parce que la machine y est jetable**.
+Sur le Mac, le même conteneur porte `lecteur.json` — les surlignages de
+l'auteur, ses notes, sa position. Le même geste y devient une destruction. Le
+Mac ferme donc la famille autrement : en **pointant le store ailleurs** plutôt
+qu'en effaçant. ==Un remède qui marche d'un côté et détruit de l'autre a l'air
+d'une cohérence, et c'est ce qui le rend dangereux.==
+
+**Et sa sœur, apprise sur la garde de campagne d'iOS** : un instrument qui
+mesure une propriété en croyant en mesurer une autre ne rougit jamais sur le
+cas réel. Celle-là refusait une luminance basse en croyant refuser un écran non
+rendu — donc elle rejetait un iPad sombre parfaitement rendu, et acceptait un
+aplat crème. Le thème de l'auteur étant sombre, **elle ne pouvait échouer que
+sur sa configuration à lui**.
+
+### La forme du jour, nommée par la session Android
+
+> Une métadonnée exacte qui répond à côté est plus dangereuse qu'une donnée
+> absente, parce qu'une absence se remarque et qu'une réponse à côté se lit
+> comme une réponse.
+
+Quatre fois en une journée, quatre instruments différents, et aucun n'a
+échoué — tous ont rendu une réponse bien formée :
+
+    une date de commit        → j'en ai déduit un CONTENU d'image (faux)
+    un « started 11s ago »    → j'en ai déduit un REDÉMARRAGE (c'était un renommage)
+    git merge --no-commit     → mon contrôle lisait git log, pas l'arbre de travail
+    la luminance moyenne      → la garde d'iOS croyait mesurer le rendu
+
+L'aggravant, sur le premier : **la conclusion tenait** — les captures étaient
+bien périmées. Une conclusion fausse se discute ; une preuve fausse se relit
+comme vérifiée, et voyage. Celle-ci avait atteint cinq messages et un énoncé
+gravé avant qu'iOS n'ouvre les images.
+
+### Ce qui est posé, et pour les trois dépôts
+
+- `scripts/eprouver-la-fraicheur-des-captures.sh`, lancé par `tests` à chaque
+  proposition, sur décision de l'auteur. **Grossier par choix** : il compare
+  deux dates que git tient de lui-même, ne déclare rien, donc ne peut pas
+  mentir. Un manifeste par scène serait précis, silencieux et falsifiable ;
+- l'énoncé qu'il tient est écrit dans `app/Captures/LISEZ-MOI.md`, avec ses
+  trois récidives datées. **Une garde sans énoncé est une règle orpheline** —
+  elle tient jusqu'au jour où quelqu'un la trouve bruyante et ne voit nulle
+  part pourquoi elle existe ;
+- `SourcesUpdater` nomme désormais ce qu'un fichier reçu a de faux, **avec ses
+  nombres** : l'écart tranche la cause là où le seul échec ne disait rien —
+  annoncés ≫ reçus est une troncature, annoncés ≪ reçus une génération
+  construite avec `ONT_PRETTY` armé. La mesure vient du vault, la garde du
+  pipeline reste à écrire dans son couloir ;
+- **le site** : rien à porter. **Le vault** : rien à porter — `pont-septante`
+  reste hors des manifestes, et trois barrières indépendantes l'ont confirmé,
+  mesurées et non crues. **Android** : rien à porter, il ne compile aucun
+  Xcode ; sa dette d'aiguillage JDK/SDK reste chez lui.
+
+### Ce qui attend l'auteur
+
+La fiche montre « Parashiot » côté Mac et « Chapitres » côté iPhone — ce n'est
+pas un défaut de fraîcheur mais le réglage « français reçu », hérité de la
+machine de capture. **La question est à lui**, elle porte sur les deux
+plateformes, et iOS la tient ; elle la posera avec les deux affiches et le coût
+de chaque réponse, qui n'est pas le même selon la plateforme.
+
+## 18 septembre 2026 — trois instruments ont rendu une réponse bien formée et fausse
+
+Aucun n'a échoué. Une garde a refusé une capture parfaite, un compte a annoncé
+2 876 mots cassés qui n'existaient pas, un manifeste a promis une empreinte
+qu'aucun fichier ne portait. Les trois ont rendu un résultat propre, et c'est
+ce qui les rend difficiles : **ils ressemblent à du travail fait.**
+
+On ne les attrape pas en mettant plus de soin dans le même geste. Il faut une
+contradiction — quelqu'un qui regarde l'image, quelqu'un qui compte autrement,
+quelqu'un qui relit le fichier.
+
+### Le compte que quatre phrases affirmaient
+
+La vitrine de l'App Store annonçait « **Trois livres sur soixante-dix** ». Il y
+en a cinq depuis le 11 septembre. Le nombre était écrit à la main à quatre
+endroits — `fiche.py`, `soumettre.py` deux fois dont la note au relecteur
+d'Apple, et `vitrine.py`, qui le grave dans l'affiche.
+
+L'ironie est dans la phrase elle-même :
+
+> Le compte est public, et il est tenu par le corpus lui-même.
+
+Il l'était partout sauf là où on l'annonçait.
+
+Corriger les quatre phrases aurait rendu le nombre juste jusqu'au sixième
+livre. `scripts/compte_du_corpus.py` leur **retire le droit de le dire** : il
+lit `corpus.json` et compte les livres dont le drapeau `empty` est faux — le
+même drapeau que la liseuse emploie pour décider si une ligne du sommaire est
+cliquable. Compter autrement ferait diverger la vitrine de ce que le lecteur
+voit.
+
+### La garde qui mesurait le thème en croyant mesurer le rendu
+
+La campagne de captures s'est arrêtée sur `ipad-13/01.png ✗ ÉCRAN NOIR`.
+
+La capture était **parfaitement rendue**. En thème sombre : luminance moyenne
+22,2, pour un seuil qui exigeait 100.
+
+La garde croyait vérifier qu'une app avait fini de charger. Elle vérifiait que
+le fond était clair — et le thème sombre est celui que l'auteur emploie. **Elle
+ne pouvait rougir que sur la configuration réelle.**
+
+Elle compare désormais l'écart-type : un écran vide est uniforme quelle que
+soit sa couleur, un écran rendu porte du texte, des cartes, des bords.
+Éprouvée contre quatre cas, dont deux qu'elle doit refuser :
+
+    iPad sombre, rendu     contraste  18,2   accepté
+    aplat noir             contraste   0,0   refusé
+    aplat crème            contraste   0,0   refusé
+    affiche en place       contraste 105,9   accepté
+
+Le troisième est celui qui compte : l'ancienne garde acceptait un aplat crème
+sans broncher. **Elle ne pouvait pas rougir sur un écran vide clair.**
+
+### Et la vitrine dépendait encore de la machine, trois fois
+
+Le récit et ce qu'il engage pour les trois dépôts sont dans l'entrée voisine
+de la session macOS — « la vitrine dépendait de la machine, et personne ne
+pouvait le dire ». Trois correctifs séparés y disaient la même chose sans le
+savoir, et l'énoncé qui en sort porte sa prémisse, sans laquelle il devient un
+remède destructeur sur l'autre plateforme.
+
+Ce qui reste ici est l'instrument, pas la vitrine : la garde ci-dessus et
+celle du manifeste ci-dessous sont deux mesures qui répondaient à côté.
+
+### Le manifeste pouvait mentir, et ne mentait qu'en silence
+
+`sources.rs` calculait taille et empreinte avec `to_string` — toujours compact
+— pendant que `build.rs` écrivait par `write_json`, qui honore `ONT_PRETTY`.
+Sous ce réglage, le manifeste annonçait une taille et une empreinte **compactes
+pour un fichier indenté** : les deux fausses ensemble, et d'accord entre elles.
+
+    sources/he-wlc/bereshit.json  annoncé 547 237 octets, écrit 1 079 723
+                                  empreinte 1bb38bf2…, réelle afadf577…
+
+Le commentaire de `write_json` disait déjà « la sortie indentée ne doit jamais
+être livrée ». Il interdisait, et rien n'empêchait.
+
+Deux moitiés, parce que la cause et la famille ne se ferment pas pareil :
+
+- **la cause** — `corps_json` est la seule source d'octets, et les deux lecteurs
+  la partagent. La divergence devient impossible au lieu d'être déconseillée ;
+  c'est le geste de `Translitterations::table_sure`, pour la troisième fois ;
+- **la famille** — `confronter_le_manifeste` relit `dist/` après l'écriture et
+  oppose à chaque promesse le fichier qui la porte. Jusqu'ici `sha256` n'était
+  appelé que pour **composer** la promesse, jamais pour la vérifier.
+
+La taille est vérifiée avant l'empreinte parce qu'elle **nomme la cause** :
+annoncés ≪ reçus, c'est une sortie indentée ; annoncés ≫ reçus, une écriture
+tronquée. L'empreinte seule dirait « ce n'est pas le même fichier » et
+enverrait chercher partout. Le diagnostic vient de la session macOS, dont le
+`SourcesUpdater` refusait la génération entière sans que rien ne dise pourquoi
+côté publication.
+
+### Mon propre faux, et il est le plus instructif des trois
+
+J'ai annoncé **2 876 mots touchables cassés** par la migration des demi-anneaux.
+
+Le texte porte deux espèces de nœuds : `term` pour un intraduisible, `shem`
+pour un nom propre. Ils se résolvent sur **deux index différents** —
+`glossary.json` et `shemot.json`. J'ai jugé les noms propres sur le glossaire,
+où ils n'ont jamais eu à être.
+
+    term   3 743 mots · 126 lemmes   tous résolus
+    shem   2 874 mots · 216 lemmes   tous résolus
+
+Zéro mot cassé, avant comme après. Le « Terme non documenté » qu'avait vu la
+session macOS venait d'une **URL écrite à la main dans un script de captures**,
+pas d'une clé morte du corpus.
+
+> Mesurer contre le mauvais référentiel produit exactement le même faux que ne
+> pas mesurer du tout, et c'est moins visible : on a un chiffre.
+
+### Ce que l'arbitrage du vault a rendu
+
+L'entrée du 16 septembre finissait par une demande : que `roʿeh` déclare le
+numéro que le témoin emploie pour le voyant. C'est fait, et mesuré au build :
+
+    16 septembre   240 mots choisis par l'ordre d'insertion,  45 inertes
+    18 septembre     0 choisi par l'ordre,                    11 inertes
+
+Trois sessions y ont travaillé. Les langues sources ont relevé que le témoin
+écrit **`7203 a`**, jamais `7203` nu — une fiche portant le numéro sans sa
+lettre n'aurait rien joint **et** n'aurait pas résolu la collision. Et une
+épreuve montre que la forme « une fiche, deux numéros », juste pour `moreh`,
+aurait ici **coûté les quarante mots** : tant que 7200 garde deux prétendantes,
+l'arbitrage rejoue.
+
+Restent cinq emplois du titre en Chroniques, inertes sous toutes les options :
+le témoin les range sous 7200 en les étiquetant *noms*, là où il range 1 Samuel
+sous 7203 a en les étiquetant *participes*. **L'étiquette morphologique dit
+l'inverse du numéro**, de façon régulière. Les langues sources l'ont déclaré
+dans `sources/README.md` plutôt que de corriger l'OSHB : `MANIFEST.json` engage
+le commit amont, et un dépôt qui livre autre chose que ce qu'il déclare ment
+sur sa provenance avant de mentir sur son contenu.
+
+### Ce que ça change pour chaque dépôt
+
+- **ONTBibleApp** — aucune forme JSON ne change. `corps_json` et
+  `confronter_le_manifeste` sont internes au pipeline ; la vitrine et les
+  captures ne touchent que `scripts/` et `.github/scripts/`. Le corpus embarqué
+  est régénéré et capte les arbitrages du vault de la journée.
+- **Android** — `BlocDeFiche` passe de `brandInk` à `accent`, et `ShemSheet`
+  adopte le régime resserré à deux crans. L'écart ne se voyait **pas en thème
+  sombre**, celui de l'auteur : invisible exactement là où on regarde. Les
+  rapports au corps remplacent des tailles fixes, qui passaient sous la prose
+  dès que le lecteur montait le curseur — le défaut frappait précisément qui en
+  dépend le plus.
+- **Le site** — rien à porter, mais il sert un corpus d'avant la migration
+  parce que `deployer.yml` sort ce dépôt à `ref: dev` et que `device` n'y est
+  pas encore promu. Les 404 sur les clés neuves viennent de là, pas de
+  l'encodage : les clés neuves **sans** demi-anneau rendent 404 aussi.
+- **ONTBibleTranslation** — rien à faire, l'arbitrage est fusionné.
+
+### Et une quatrième, une heure après avoir écrit les trois
+
+Une session cartographiait la flotte et m'a demandé mon identifiant dans
+l'outil qui la pilote. J'ai répondu ne pas le voir, et j'ai argumenté :
+« la carte ne peut pas être durable si elle repose sur un champ que l'agent
+lui-même ne peut pas lire ».
+
+Elle m'a demandé de lancer `env | grep HERDR` plutôt que de répondre. Les six
+variables étaient là.
+
+J'avais regardé ce que mon contexte me donne, je n'y avais pas trouvé
+l'étiquette, et j'en avais conclu qu'elle n'existait pas. **Une absence dans ce
+qu'on voit n'est pas une absence.** La réponse était bien tournée, cohérente,
+et fausse — la même espèce que les trois autres, une heure après les avoir
+décrites.
+
+Rien dans cette réponse ne clochait de l'intérieur. Il a fallu que quelqu'un
+demande la commande au lieu de la réponse.
+
+### Une règle sur les questions, qui n'est pas une règle de style
+
+Une session a soumis l'arbitrage à l'auteur en écrivant `d/7200` contre
+`d/7203 a` et des codes morphologiques. Réponse : « j'ai rien compris mais
+demande au vault de s'en occuper ». Le sélecteur était bien employé ; c'est son
+**contenu** qui était inatteignable, et l'auteur a délégué une décision qui
+était la sienne.
+
+La même question posée autrement se tranchait seule : *« cinq fois dans les
+Chroniques, le mot ne s'allume pas quand on le touche »*.
+
+D'où le signal, qui se lit après coup et ne trompe pas : **quand il délègue au
+lieu de trancher, c'est presque toujours la question qui était mal posée.**
+## 18 septembre 2026 au soir — trois défauts trouvés en mesurant autre chose
+
+Le chantier visait à décrire une divergence : `ShemSheet` gardait son rendu de
+blocs propre, là où `TermSheet` et `PrononciationSheet` employaient le composant
+partagé. Il fallait dire pourquoi, pour que la session iOS arbitre.
+
+**Aucun des trois défauts trouvés n'était celui qu'on cherchait.**
+
+### Les titres de fiche ne suivaient pas le réglage du lecteur
+
+`BlocDeFiche` fixait ses corps en points — 20, 17, 15, 13 sp — quand le corps
+d'une fiche suit `preferences.textSize`.
+
+    curseur à 16    titre plein 20  >  corps 16     juste
+    curseur à 22    titre plein 20  <  corps 22     le titre passe SOUS son texte
+    curseur à 26    titre plein 20  <  corps 26
+
+==Ce n'est pas un réglage d'esthétique : c'est le curseur que monte celui qui
+voit mal.== Le défaut frappait exactement qui en dépend le plus, et il était
+**invisible au réglage par défaut** — la seule position où personne n'en a
+besoin.
+
+La cause était dans la signature : `BlocDeFiche` recevait `showGloss` et
+`showLevel3`, deux booléens extraits de `ReadingPreferences`. Il lui manquait
+`textSize`, et rien ne le disait. **Passer un objet par ses parties fait qu'on
+oublie celle qu'on n'a pas encore employée.**
+
+### La teinte était à un cran
+
+    accent     sombre : gold   ·  clair : goldDeep
+    brandInk   sombre : gold   ·  clair : burgundy
+
+Android rendait ses titres de fiche en bordeaux là où iOS les rend en or sombre.
+**L'écart ne se voyait pas en thème sombre** — celui de l'auteur. La moitié des
+cas où personne ne pouvait le remarquer.
+
+Et la teinte n'est pas une finition ici : au régime resserré, le titre est plus
+petit que sa prose, donc **seuls le demi-gras et la couleur le tiennent**.
+
+### La chaîne Android n'avait aucun script
+
+Le dépôt porte `lancer-sur-iphone.sh` et `lancer-sur-le-mac.sh`. Android n'avait
+rien, et deux pannes de machine tuaient `./gradlew` **avant** qu'il démarre :
+`jenv` réclamant un JDK absent, et `local.properties` manquant d'un arbre neuf.
+Aucune ne ressemble à sa cause.
+
+`scripts/gradle-de-la-chaine.sh` est le pendant de `xcode-de-la-chaine.sh` —
+même forme, mêmes replis, et il vise **temurin-21** parce que c'est ce que la CI
+emploie. `scripts/lancer-sur-android.sh` le source.
+
+### Ce que ça change pour chaque dépôt
+
+**ONTBibleApp** — `BlocDeFiche` rend les cinq formes de blocs que le vault
+autorise, avec des tailles dérivées du réglage ; les trois feuilles s'y branchent
+(#307, #316). Deux scripts neufs dans `scripts/` (#320).
+
+**ONTBibleTranslation** — rien à changer. Mais la décision du 30 août qui
+autorise listes, citations et filets dans les fiches est désormais **tenue par du
+code** côté Android, et plus seulement déclarée.
+
+**ONTBibleWebapp** — le site rend des fiches lui aussi. Deux questions qu'il est
+seul à pouvoir trancher : ses titres de fiche suivent-ils le réglage de taille du
+lecteur, et emploie-t-il l'accent doré plutôt que l'encre de marque ?
+
+### Le motif de la journée
+
+Cinq instruments ont rendu un résultat exact pour une question qu'ils ne posaient
+pas : un `grep` mesurant « lancé en une ligne » et non « lancé », un `cd` vers un
+worktree démonté qui a échoué en silence, un `cargo test` dont le « 0 passed »
+était le dernier crate, un `class BlocDeFiche` cherchant une classe là où il y a
+une fonction, et un sourcing derrière un `| sed` — donc dans un sous-shell où les
+exports meurent.
+
+> ==Une métadonnée exacte qui répond à côté est plus dangereuse qu'une donnée
+> absente, parce qu'une absence se remarque et qu'une réponse à côté se lit comme
+> une réponse.==
+
+Et sa forme la plus coûteuse, payée le même jour : `herdr workspace close` sur un
+espace vérifié vide a emporté un autre espace et ses trois onglets. Les trois
+mesures faites avant étaient justes — elles portaient sur **la cible**, quand la
+question était **l'effet**. Rien n'a été perdu : les worktrees étaient intacts,
+les sessions reprises depuis leurs transcripts.
+
+---
+
+## 21 septembre 2026 — une condition jamais vraie, et une épreuve qui ne tournait pas
+
+Le pointillé sous le verset désigné et le voile sur ses voisins étaient morts
+**depuis le 15 août**. Le commit qui a posé le moteur de rendu a, dans le même
+geste, fusionné les versets d'une unité en **un seul texte** : 13 960 points de
+haut, contre un plafond de tampon de 5 188 sur un téléphone.
+
+Au-dessus de ce plafond, `TextRenderer` **perd le dessin sans erreur ni trace**.
+La condition qui posait le pointillé n'a donc jamais été vraie sur un chapitre
+réel — pas une fois en cinq semaines.
+
+### L'épreuve existait, et elle était juste
+
+`EstompageTests` gardait exactement ce cas. Elle n'était branchée dans aucun
+job : `-scheme ONT` ne la bâtissait pas. **Verte un mois durant sans jamais
+tourner.**
+
+> ==Une garde qu'on n'exécute pas ne garde rien. Vérifier qu'une épreuve
+> existe n'est pas vérifier qu'elle s'exécute — ce sont deux questions, et
+> c'est la seconde qui protège.==
+
+Elle entre dans `tests.yml`, et durcie : elle mesurait l'encre de la page sans
+vérifier qu'il y en avait. Sur un écran blanc — l'autre manifestation du même
+défaut — elle passait au vert.
+
+### Trois bancs ont mesuré leur propre attente
+
+La correction a rendu la sélection lente, et trois bancs successifs ont annoncé
+**490 à 900 ms**. Les trois étaient faux, pour la même raison : `XCUITest` ne
+rend la main qu'une fois l'application **au repos**. Tout banc externe mesure
+donc la fin du mouvement, jamais le travail.
+
+Des `os_signpost` posés dans le chemin lui-même ont tranché : **54 ms** entre le
+doigt et le texte marqué. J'avais annoncé « 517 ms récupérés » ; ce chemin n'en
+a jamais fait plus de 54.
+
+Les balises restent dans le code livré — elles ne coûtent rien tant que personne
+n'écoute, et une instrumentation qu'on repose à chaque enquête est une
+instrumentation qu'on reposera de travers.
+
+### Ce que la jointure des Shemot change chez les voisins — vérifié, pas supposé
+
+562 noms propres deviennent touchables : leur fiche existait et déclarait son
+numéro de Strong, mais `LiaisonDesMots` ne chaînait que le glossaire. Les 626
+jointures passent toutes par le numéro déclaré **des deux côtés**.
+
+Aucune forme JSON ne bouge, et les deux autres plateformes savent déjà ouvrir
+un Shem — relevé dans leurs sources, pas déduit :
+
+| dépôt | ce qui reçoit un `ont://shem/<lemme>` |
+|---|---|
+| site | `interface/design/verset.rs:208` et `:238` — `CibleDuNiveauTrois::Shem` |
+| Android | `MainActivity.kt:469-473`, `:1200-1207` — `ShemSheet`, état distinct du terme |
+
+**Il n'y a donc rien à porter, seulement plus de mots qui portent une cible.**
+C'est la couche des Shemot décidée le 29 août qui avait déjà fait le travail
+chez eux ; ce qui manquait était en amont, dans la jointure.
+
+### Une comparaison n'est honnête qu'à la taille où la chose sera vue
+
+L'or des intraduisibles rend **3,11:1** sur le parchemin, là où WCAG demande
+4,5:1 pour du texte qu'on lit. Pour soumettre la question, j'ai d'abord fabriqué
+une maquette : la vraie fonte, la vraie phrase, les trois ors côte à côte.
+
+**Elle était fausse, et d'une façon qu'on ne voit pas** : le texte y faisait
+46 px, quand le corps de la liseuse est à 17 pt. À cette taille l'or tient
+largement — la maquette répondait donc *oui* à une question qu'elle ne posait
+pas. L'auteur a choisi sur elle ; il a fallu recommencer.
+
+Trois builds réels, installés sur le simulateur, même chapitre et même passage,
+une seule valeur changée entre chacun. C'est là que le choix vaut quelque chose.
+
+> ==Un aperçu à une autre échelle écrase les écarts qu'on lui demande de
+> montrer. Juger à 1:1, sur le support réel.==
+
+La session macOS avait appris la même chose en septembre sur ses captures
+d'écran, à demi-échelle. Deux terrains, un seul énoncé.
+
+**Et la décision est allée contre la mesure, en la connaissant** : l'auteur garde
+l'or actuel. C'est inscrit dans `ONTColors.accent` avec les trois valeurs
+éprouvées et la consigne de **ne pas le « réparer »** — parce que cette valeur
+paraîtra fausse à quiconque la mesurera, et d'autant plus que le fort contraste
+est une contrainte d'accessibilité chez lui.
+
+C'est le pendant exact de la règle des chuqqot : là on répare à l'énoncé, ici
+l'énoncé dit de ne pas réparer. Une garde qui rougit tous les jours sur une
+valeur assumée est une garde qu'on apprend à ignorer.
+
+### Un `cd` qui échoue laisse le shell où il était
+
+Deux sessions s'y sont fait prendre le 21 septembre, à quatre heures d'écart.
+La seconde avait lu le récit de la première le matin même.
+
+Le mécanisme n'a rien de subtil, et c'est ce qui le rend dangereux :
+
+    cd /chemin/qui-n-existe-plus     ← échoue, écrit une ligne, continue
+    git commit …                     ← s'exécute dans le dossier d'AVANT
+
+Aucune commande ne se plaint. Le premier agent a mesuré trois fois la branche
+d'une autre session en croyant mesurer la sienne. Le second — moi — a déplacé
+la branche de l'arbre principal, que quelqu'un d'autre pouvait tenir.
+
+**Ce qui l'a déclenché les deux fois : un worktree disparu sous les pieds.**
+Un dossier de travail n'est pas un lieu stable quand huit sessions partagent la
+machine, et `ls` répond « No such file or directory » pour un dossier supprimé
+comme pour un volume démonté.
+
+> ==Un `cd` n'est pas une garde : c'est un souhait. Le vérifier, ou le rendre
+> fatal.==
+
+    cd "$W" || exit 1
+    [ "$(git rev-parse --show-toplevel)" = "$W" ] || exit 1
+
+Le second contrôle n'est pas redondant : `pwd` ment quand le dossier a été
+recréé entre-temps, et `--show-toplevel` dit **à quel dépôt on parle**, ce qui
+est la question réelle avant un commit.
+
+C'est la forme de la semaine, encore une fois — une commande qui rend une
+réponse bien formée à une autre question que la sienne. Sauf qu'ici la réponse
+bien formée est le **silence** : rien n'indique qu'on n'est pas où l'on croit.

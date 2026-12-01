@@ -39,6 +39,7 @@ public struct YouTab: View {
         return NavigationStack {
             List {
                 AccountSection()
+                .ontApparition(0)
 
                 // **Ce qui interrompt le lecteur est rangé à part.**
                 //
@@ -63,6 +64,7 @@ public struct YouTab: View {
                     }
                 }
                 .ontLigneDeCarte()
+                .ontApparition(1)
 
                 Section(header: Text("Lecture").font(ONTUI.enteteDeListe)) {
                     NavigationLink {
@@ -102,6 +104,7 @@ public struct YouTab: View {
                     }
                 }
                 .ontLigneDeCarte()
+                .ontApparition(2)
 
                 // **Le registre ouvre la section du corpus, et ne s'y confond pas.**
                 //
@@ -142,6 +145,7 @@ public struct YouTab: View {
                         .font(ONTUI.piedDeListe)
                 }
                 .ontLigneDeCarte()
+                .ontApparition(3)
 
                 Section {
                     LabeledContent("Slots rédigés") {
@@ -170,6 +174,7 @@ public struct YouTab: View {
                         .font(ONTUI.piedDeListe)
                 }
                 .ontLigneDeCarte()
+                .ontApparition(4)
 
                 #if DEBUG
                 Section {
@@ -201,6 +206,7 @@ public struct YouTab: View {
                         .font(ONTUI.piedDeListe)
                 }
                 .ontLigneDeCarte()
+                .ontApparition(5)
                 #endif
 
                 Section(header: Text("Crédits").font(ONTUI.enteteDeListe)) {
@@ -216,6 +222,7 @@ public struct YouTab: View {
                     LabeledContent("Titres", value: "Frank Ruhl Libre — OFL").ontCarteDeLigne()
                 }
                 .ontLigneDeCarte()
+                .ontApparition(6)
             }
             .ontListeDeCartes()
             .ontScreen()
@@ -283,7 +290,11 @@ private struct AccountSection: View {
                             // `onBrandAccent` et non `gold` : sur les thèmes
                             // sombres la capsule **est** l'or, et demander l'or
                             // dessus donnerait un bouton vide.
-                            Label("Continuer avec \(provider.label)", systemImage: icon(provider))
+                            Label {
+                                Text("Continuer avec \(provider.label)")
+                            } icon: {
+                                marqueDe(provider)
+                            }
                                 .foregroundStyle(ONTColors.onBrandAccent(theme.mode))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, spacing.m)
@@ -317,7 +328,7 @@ private struct AccountSection: View {
                             .foregroundStyle(theme.danger)
                             .padding(.horizontal, spacing.m)
                             .padding(.vertical, spacing.s)
-                            .background(theme.dangerSurface, in: .rect(cornerRadius: 8))
+                            .background(theme.dangerSurface, in: .rect(cornerRadius: ONTRadius.refus))
                     }
                     Text(
                         "La lecture, les surlignages et les notes fonctionnent entièrement "
@@ -418,11 +429,18 @@ private struct AccountSection: View {
         }
     }
 
-    private func icon(_ provider: AuthProvider) -> String {
-        switch provider {
-        case .apple: "apple.logo"
-        case .google: "g.circle.fill"
-        case .github: "chevron.left.forwardslash.chevron.right"
+    /// **La marque du fournisseur**, de la même main pour les trois.
+    ///
+    /// Les trois viennent d'Ionicons — voir `ONTLogoDeConnexion` pour ce que
+    /// chacune remplace et ce que l'écart engage.
+    @ViewBuilder
+    private func marqueDe(_ provider: AuthProvider) -> some View {
+        let teinte = ONTColors.onBrandAccent(theme.mode)
+        if let nom = ONTLogoDeConnexion.Nom(provider) {
+            ONTLogoDeConnexion.marque(nom, cote: ONTUI.points(20), teinte: teinte)
+        } else {
+            // Apple : le symbole du système, qui est ici le mark sanctionné.
+            Image(systemName: "apple.logo").foregroundStyle(teinte)
         }
     }
 }

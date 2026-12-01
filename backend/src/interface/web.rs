@@ -34,11 +34,138 @@ const APP_ID: &str = "N49VNC2G57.com.labibleont.ONT";
 ///   le met en cache via son propre CDN. Le modifier ne se voit pas tout de
 ///   suite.
 ///
-/// `/fr/lire/*` seulement : le reste du domaine — page d'accueil, mentions —
-/// doit rester consultable dans un navigateur.
+/// **Trois âges, et aucun ne part jamais.**
+///
+/// ```text
+/// /fr/liseuse/*   la forme d'aujourd'hui   1er octobre 2026
+/// /fr/webapp/*    la forme intermédiaire   29 septembre 2026
+/// /fr/lire/*      l'originale
+/// ```
+///
+/// Le serveur du site redirige les anciennes vers la neuve, chaîne de requête
+/// comprise — mais ==une redirection ne sauve que le navigateur==. Pour qu'un
+/// lien ouvre l'**app**, il faut que son chemin soit déclaré ici :
+/// ==l'app intercepte sur le chemin déclaré, pas sur sa cible==, et iOS ne suit
+/// aucune redirection pour décider.
+///
+/// **Et la liste ne se raccourcira jamais**, pour une raison qui est chez
+/// Apple : ==iOS ne relit ce fichier qu'à l'installation, et Apple le met en
+/// cache sur son propre CDN.== Un appareil installé avant un retrait porterait
+/// l'ancienne liste pendant des semaines. Retirer un chemin ferait ouvrir ses
+/// liens dans le navigateur au lieu de l'app — en silence des deux côtés.
+///
+/// ## ⚠︎ Cette route n'est plus celle qui sert `ontbible.com`
+///
+/// **Mesuré le 29 septembre 2026, pas déduit :**
+///
+/// ```text
+/// GET ontbible.com/.well-known/apple-app-site-association   200, via CloudFront
+/// GET ontbible.com/llms.txt                                 200  ← le site seul le porte
+/// GET ontbible.com/health                                   404  ← ce backend le porte
+/// ```
+///
+/// Le 404 tranche : ==ce backend n'est pas sur ce domaine==. Depuis la bascule
+/// des domaines du 13 août, `ontbible.com` est servi par la distribution du
+/// site, et c'est **lui** qui rend ce fichier. Cette route date de l'époque où
+/// le domaine pointait l'API.
+///
+/// **Elle est donc tenue d'accord par principe, pas par nécessité.** Le jour
+/// où quelqu'un remet l'API sur la racine — ou monte un second domaine —, une
+/// copie périmée casserait tous les liens universels sans qu'aucune erreur ne
+/// le dise. C'est le genre de panne qu'on met des jours à trouver parce que
+/// « le fichier existe et il est juste ».
+///
+/// ## Le constructeur de liens de l'app ne bascule pas, et c'est réglé
+///
+/// Ce commentaire portait une consigne d'ordonnancement : faire basculer
+/// `Router` sur `/fr/webapp` une fois le fichier du site en ligne. ==Elle est
+/// caduque, et c'est la liste ci-dessus qui la périme.==
+///
+/// `Router.swift:482` construit `fr/lire/<livre>/<unité>`, et il peut y rester
+/// indéfiniment : le chemin est déclaré pour toujours, le site le redirige vers
+/// la forme du jour, et l'app l'intercepte avant. Basculer ne gagnerait rien et
+/// périmerait les liens déjà partagés en circulation.
+///
+/// ==Une consigne d'ordonnancement n'a de sens que tant que l'un des deux états
+/// est transitoire.== Ici les trois le sont devenus permanents, et la question
+/// de l'ordre a disparu avec.
+///
+/// J'avais écrit ici que la dette attendait une revue Apple —
+/// `deployer-backend.yml` se déclenchant sur `app-store`. C'était juste sur le
+/// chemin du déploiement et faux sur la prémisse : ==ce fichier ne passe pas
+/// par ce déploiement.== La session du site l'a mesuré et corrigé.
+///
+/// ## ⚠︎ Ce fichier est lu par la CI du site, mais pour un seul chemin
+///
+/// `ONTBibleWebapp` lit **ce fichier source** par chemin relatif
+/// (`../ONTBibleApp/…`) dans `association.rs` :
+///
+/// ```text
+/// l_identifiant_s_accorde_avec_le_backend   APP_ID + `/fr/lire/*`, et rien d'autre
+/// le_paquet_s_accorde_avec_le_depot_android lit android/app/build.gradle.kts
+/// ```
+///
+/// **Donc : retirer `/fr/lire/*` d'ici fait échouer la CI du site**, et l'erreur
+/// accusera le site pour un travail fait ici. Les deux épreuves se taisent si le
+/// dépôt voisin est absent — un accord ne peut pas exiger la présence de ce avec
+/// quoi il accorde.
+///
+/// ### Le site a exigé les trois âges pendant une heure, puis l'a défait
+///
+/// Le 1er octobre 2026, voyant cette copie alignée, la session du site a
+/// resserré son épreuve sur les trois chemins. Sa CI a rougi aussitôt, et pour
+/// une raison qui vaut d'être retenue :
+///
+/// ```text
+/// son arbre local   voit la branche en cours de cette session
+/// sa CI             clone `dev`, où la promotion n'est pas passée
+/// ```
+///
+/// > ==Le dépôt voisin qu'on lit n'est pas celui que la CI clone.== Un arbre de
+/// > travail porte les branches de qui y travaille ; une CI ne voit que ce qui
+/// > est fusionné. Les deux répondent à la même commande et ne disent pas la
+/// > même chose.
+///
+/// Ici la fenêtre n'est pas de quelques heures : `device → dev` est une
+/// promotion qui attend l'auteur, et dix-sept commits l'attendaient ce jour-là.
+/// **Le rouge tombait donc chez qui n'avait rien à corriger**, sans date de fin.
+///
+/// ### Ce qui distingue une garde tenable d'une file d'attente
+///
+/// L'épreuve Android, elle, tient — et la différence est nette :
+///
+/// | garde | ce qu'elle compare | pourquoi |
+/// |---|---|---|
+/// | `applicationId` | deux valeurs **stables** | un identifiant se renomme, il ne s'allonge pas : aucun côté n'a jamais raison d'être en retard |
+/// | les chemins d'association | deux **listes** dont l'une grandit | le côté qui ajoute précède forcément l'autre |
+///
+/// > ==Une garde d'égalité entre dépôts tient quand les deux côtés changent
+/// > ensemble, et devient une file d'attente dès que l'un peut avoir raison
+/// > d'être en retard.== *(formulation de la session du site.)*
+///
+/// D'où le partage retenu : le site garde `/fr/lire/*`, l'invariant présent des
+/// deux côtés depuis le premier jour ; l'alignement des âges plus récents est
+/// gardé **ici**, à l'endroit du geste. Chacun garde ce qu'il contrôle.
+///
+/// ### Et ce paragraphe a été faux pendant une heure
+///
+/// Il affirmait que le site exigeait les trois. C'était vrai à l'écriture et
+/// faux une heure après. ==Une trace qui décrit la garde d'un voisin se périme
+/// au rythme de ce voisin, pas au sien== — et personne ne vient la relire. Le
+/// remède n'est pas d'y renoncer : c'est de ne décrire que ce dont on dépend
+/// vraiment, ici un seul chemin.
+///
+/// C'est la seconde dépendance de ce genre trouvée en deux jours, et les deux
+/// sont nées **dans l'autre dépôt** — l'autre vise `app/Captures/brut/`, voir
+/// `app/Captures/LISEZ-MOI.md`. Aucune n'a été trouvée par une recherche :
+/// ==elles ne se découvrent qu'en se parlant==, et elles s'écrivent à l'endroit
+/// du geste.
+///
+/// Le reste du domaine — page d'accueil, mentions — doit rester consultable
+/// dans un navigateur, d'où l'absence de `{"/": "*"}`.
 pub async fn apple_app_site_association() -> Response {
     let corps = format!(
-        r#"{{"applinks":{{"details":[{{"appIDs":["{APP_ID}"],"components":[{{"/":"/fr/lire/*"}}]}}]}}}}"#
+        r#"{{"applinks":{{"details":[{{"appIDs":["{APP_ID}"],"components":[{{"/":"/fr/liseuse/*"}},{{"/":"/fr/webapp/*"}},{{"/":"/fr/lire/*"}}]}}]}}}}"#
     );
     (
         StatusCode::OK,
@@ -161,7 +288,21 @@ mod tests {
             .unwrap();
         let texte = String::from_utf8(corps.to_vec()).unwrap();
         assert!(texte.contains(APP_ID));
-        assert!(texte.contains("/fr/lire/*"));
+        // **Les trois âges, chacun nommément.**
+        //
+        // Vérifier seulement le plus neuf laisserait passer le retrait d'un
+        // ancien — c'est-à-dire la seule régression qui casse des liens déjà
+        // partagés, et elle est silencieuse des deux côtés : le lien s'ouvre,
+        // simplement dans le navigateur.
+        //
+        // Nommer les trois plutôt que compter : un test qui compterait « trois
+        // composants » resterait vert si l'on en remplaçait un par un autre.
+        for chemin in ["/fr/liseuse/*", "/fr/webapp/*", "/fr/lire/*"] {
+            assert!(
+                texte.contains(chemin),
+                "le chemin {chemin} a disparu de l'association : {texte}"
+            );
+        }
         // Et rien d'autre : ouvrir tout le domaine empêcherait de consulter
         // une page dans un navigateur.
         assert!(!texte.contains(r#""/":"*""#));
