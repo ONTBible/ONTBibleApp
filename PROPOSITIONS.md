@@ -82,8 +82,13 @@ du disque était daté du lancement même, sur un conteneur de septembre : l'app
 venait de l'écrire. Ce n'est donc pas un vieux corpus hérité qu'un effacement
 réglerait — ==un appareil fraîchement effacé le subit dès qu'il a le réseau==.
 
-**Ce que la PR fait.** `-corpusDuBundle` pointe les six dépôts de disque sur un
-dossier vide, donc le bundle répond. On ne purge pas le dossier réel : c'est
+**Ce que la PR fait.** `-corpusDuBundle` pointe les **sept** dépôts de disque sur
+un dossier vide, donc le bundle répond. *Le premier jet en pointait cinq et
+l'annonçait six — les langues sources et la prononciation gardaient le dossier
+réel. La session iOS les a comptées en relisant la PR ; c'est son dépôt et
+c'était son rôle.* ==Un drapeau qui promet « le bundle répond » et ne le tient
+que pour cinq questions sur sept est pire qu'un drapeau absent : on cesse de
+vérifier.== On ne purge pas le dossier réel : c'est
 celui du lecteur, partagé avec l'app installée.
 
 **Ce qu'elle engage chez les voisins.** Le drapeau vit dans `Composition.swift`

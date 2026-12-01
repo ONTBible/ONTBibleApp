@@ -159,6 +159,13 @@ final class Composition {
         // l'app installée. On **pointe ailleurs** — un dossier vide, donc le
         // bundle répond.
         //
+        // **Les sept dépôts, pas cinq.** Le premier jet en pointait cinq et la
+        // PR en annonçait six : les langues sources et la prononciation
+        // gardaient le dossier réel, alors qu'elles acceptent le même
+        // paramètre. La session iOS les a comptées en relisant. Un drapeau qui
+        // promet « le bundle répond » et ne le tient que pour cinq questions
+        // sur sept est pire qu'un drapeau absent : on cesse de vérifier.
+        //
         // Ceci ne répare pas le défaut, qui reste entier pour les lecteurs :
         // il faudra une métadonnée qui date le corpus et non le vault.
         let dossierDuCorpus: URL =
@@ -189,7 +196,8 @@ final class Composition {
         // `source` et non `.main`, pour que `-corpus-absent` prive aussi les
         // langues sources — sinon la feuille répondrait encore sur une app
         // qu'on éprouve précisément sans corpus.
-        let sources = DiskSourcesRepository(socle: BundleSourcesRepository(bundle: source))
+        let sources = DiskSourcesRepository(
+            dossier: dossierDuCorpus, socle: BundleSourcesRepository(bundle: source))
         self.sourcesSurDisque = sources
         let store = FileReaderStore()
         // Un fichier à part : le profil se supprime avec le compte, les
@@ -205,7 +213,7 @@ final class Composition {
         )
         lexicon = LexiconModel(
             glossary: glossary, shemot: shemotSurDisque,
-            feuilles: DiskPrononciationRepository(bundle: source))
+            feuilles: DiskPrononciationRepository(dossier: dossierDuCorpus, bundle: source))
         search = SearchModel(index: index, glossary: glossary, corpus: corpus)
         chuqqot = ChuqqotModel(depot: chuqqotDuDisque)
         qahal = QahalModel(corpus: corpus, daily: daily)
