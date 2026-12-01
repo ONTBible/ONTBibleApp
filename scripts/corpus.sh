@@ -57,8 +57,67 @@ vert=$'\033[32m'; fin=$'\033[0m'
 # `%cI` ne convient pas : il rend l'offset du commit. Et `--date=format:` garde
 # l'heure **du commit** en y collant notre `Z` — une date fausse de deux heures,
 # parfaitement plausible. Il faut `format-local` avec `TZ=UTC`, qui convertit.
+# ## Deux sources, et l'estampille prend la plus récente
+#
+# Elle ne datait que le **vault**. C'est ce que `pipeline/src/config.rs:20` dit
+# vouloir — « la date de son contenu, pas de sa compilation » — et c'était juste
+# tant que seul le vault décidait du contenu.
+#
+# Il ne décide pas de tout. La glose de `Besorot` vit dans
+# `pipeline/src/config.rs`, table `SECTIONS` : la changer modifie les octets du
+# corpus **sans bouger l'estampille**. Les deux gardes se referment alors sur le
+# lecteur :
+#
+#     SourcesUpdater:327   if let estampille, !(estampille < plancher) { return }
+#                          une estampille égale garde le corpus du disque
+#     SourcesUpdater:220   publiee > plancher  &&  publiee > estampilleActive
+#                          un corpus republié à estampille égale est « rienDeNeuf »
+#
+# **Mesuré le 1er décembre 2026** : les deux vitrines, iOS et macOS, ont affiché
+# « les besorot — annonce royale d'un acte accompli » avec un bundle qui portait
+# « l'annonce royale de l'accompli ». Le corpus du disque, téléchargé pendant le
+# lancement même, répondait à sa place.
+#
+# > ==Une métadonnée exacte qui répond à une autre question que celle qu'on lui
+# > pose.== Elle dit « quel contenu du **vault** est le plus récent », et on lui
+# > fait dire « quel **corpus** est le plus récent ».
+#
+# Ce n'est pas « jamais » : dès que le vault bouge, l'estampille avance et le
+# corpus part. Mais ==une correction de pipeline seule est indélivrable==, et
+# elle voyage en passager du prochain commit du vault sans que personne fasse le
+# lien.
+#
+# **Le déterminisme est préservé**, et c'est ce qui interdisait un horodatage de
+# compilation : deux exécutions sur le même couple de checkouts rendent le même
+# octet, donc aucun retéléchargement inutile. On prend un **maximum de deux
+# dates de commit**, pas l'heure qu'il est.
 VAULT="${ONT_VAULT:-$(cd "$(dirname "$0")/../../ONTBibleTranslation" && pwd)}"
-ONT_GENERE="$(TZ=UTC git -C "$VAULT" log -1 \
+PIPELINE="$(cd "$(dirname "$0")/.." && pwd)"
+
+# On passe par l'**epoch** pour comparer : deux entiers se comparent sans
+# connaître de fuseau, là où deux chaînes formatées demandent de faire confiance
+# au formatage des deux côtés.
+EPOCH_VAULT="$(git -C "$VAULT" log -1 --format=%ct 2>/dev/null || true)"
+EPOCH_PIPELINE="$(git -C "$PIPELINE" log -1 --format=%ct 2>/dev/null || true)"
+EPOCH=""
+for e in "$EPOCH_VAULT" "$EPOCH_PIPELINE"; do
+  [ -n "$e" ] || continue
+  if [ -z "$EPOCH" ] || [ "$e" -gt "$EPOCH" ]; then EPOCH="$e"; fi
+done
+
+# Le dépôt qui porte la date retenue. C'est **lui** qui formate l'estampille,
+# par le chemin git — le témoin plus bas la recoupera par le chemin système.
+#
+# ==Les deux chemins doivent rester indépendants.== Formater des deux côtés
+# avec `date` rendrait le témoin identique par construction : un contrôle qui ne
+# peut plus rougir. C'est la faute qu'on a failli poser ici en passant par
+# l'epoch des deux côtés.
+if [ -n "$EPOCH_PIPELINE" ] && [ "$EPOCH" = "$EPOCH_PIPELINE" ]; then
+  DEPOT_DATANT="$PIPELINE"
+else
+  DEPOT_DATANT="$VAULT"
+fi
+ONT_GENERE="$(TZ=UTC git -C "$DEPOT_DATANT" log -1 \
   --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd 2>/dev/null || true)"
 
 # **Le recoupement, et il n'est pas décoratif.**
@@ -74,7 +133,13 @@ ONT_GENERE="$(TZ=UTC git -C "$VAULT" log -1 \
 # brut du commit — et on refuse si les deux ne concordent pas. Le défaut devient
 # impossible au lieu d'être évité par un commentaire.
 if [ -n "$ONT_GENERE" ]; then
-  EPOCH="$(git -C "$VAULT" log -1 --format=%ct)"
+  # **Le témoin recoupe le même epoch que l'estampille retenue**, et non plus
+  # celui du vault : depuis que la date peut venir du pipeline, recouper le
+  # vault ferait rougir la garde à chaque fois que le pipeline gagne — un
+  # contrôle qui refuse ce qu'il doit laisser passer.
+  #
+  # Il reste utile : il confronte deux chemins de formatage du **même** instant,
+  # et c'est le fuseau qu'il surveille, pas la source.
   # BSD et GNU ne prennent pas le même drapeau ; on essaie les deux.
   TEMOIN="$(date -u -r "$EPOCH" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
          || date -u -d "@$EPOCH" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
@@ -92,7 +157,12 @@ if [ -n "$ONT_GENERE" ]; then
 fi
 export ONT_GENERE
 if [ -n "$ONT_GENERE" ]; then
-  echo "→ le corpus — vault du $ONT_GENERE"
+  # **Nommer la source retenue**, pas « le vault » : depuis que l'estampille
+  # peut venir du pipeline, un message qui dit toujours « vault » est un texte
+  # qui ne décrit plus ce qu'il fait — et c'est précisément ce genre de phrase
+  # qu'on relit sans la voir.
+  if [ "$DEPOT_DATANT" = "$PIPELINE" ]; then QUI="pipeline"; else QUI="vault"; fi
+  echo "→ le corpus — $QUI du $ONT_GENERE"
 else
   echo "→ le corpus — sans estampille : la mise à jour à distance restera gelée"
 fi
@@ -146,6 +216,27 @@ mkdir -p app/Resources/data
 # que ces deux lignes décident de faire traverser.
 cp dist/*.json app/Resources/data/
 cp -R dist/books app/Resources/data/
+
+# **Le vivier du widget, qui est une copie et non un partage.**
+#
+# Une extension ne lit pas le bundle de l'app qui la contient : `project.yml`
+# recopie donc `daily.json` dans `Widget/Resources/` plutôt que de configurer
+# un groupe d'app. Le choix tient — 125 Ko contre une capacité de plus sur
+# l'App ID — mais **la recopie n'était faite nulle part**.
+#
+# Résultat, mesuré le 2 octobre 2026 : le fichier du widget datait du 12 août
+# à 01:47, jour de sa création, et portait **251** versets quand le vivier en
+# comptait **254**.
+#
+# Ce n'est pas un retard de contenu, c'est un autre verset. `DailySelection`
+# avance d'un pas premier avec la **taille** du vivier : trois entrées de plus
+# déplacent l'indice, et l'app comme le widget calculent juste — sur deux
+# viviers différents. Le lecteur voit deux versets du jour qui ne se
+# ressemblent que par hasard.
+#
+# `cp` du seul fichier, jamais `rm -rf` du dossier : il porte aussi les deux
+# coupes de Literata, qui ne viennent pas de `dist/`.
+cp dist/daily.json app/Widget/Resources/daily.json
 # L'hébreu seul — voir plus haut. `-R` sur le dossier nommé, jamais sur
 # `dist/sources/` entier : le jour où un témoin grec arrive, il ne doit pas
 # entrer dans le paquet parce que personne n'a relu cette ligne.
