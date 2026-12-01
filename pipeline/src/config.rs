@@ -334,7 +334,28 @@ pub const SECTIONS: [(&str, &str, Option<&str>); 7] = [
     (
         "besorot",
         "Évangiles",
-        Some("les besorot — annonce royale d'un acte accompli"),
+        // **Un nom, pas une définition.** Celle d'avant — « les besorot —
+        // annonce royale d'un acte accompli » — faisait cinquante-neuf signes
+        // et portait un tiret cadratin : écrite pour être lue seule, elle ne
+        // pouvait pas s'accoler à son pont. Décision de l'auteur, 28 novembre
+        // 2026, pour que la vitrine puisse rendre les deux registres.
+        //
+        // Le critère que les six autres suivaient sans qu'on l'eût écrit :
+        // **chaque glose répare exactement ce que le pont français rate.**
+        // « Loi » rate que la Torah institue ; « Prophète » dit un devin ;
+        // « apocalyptique » dit la catastrophe.
+        //
+        // « Évangiles » en rate deux : le registre du **héraut**, et surtout
+        // le **temps** — en français « bonne nouvelle » annonce couramment ce
+        // qui va venir, alors qu'une *besorah* apporte ce qui a **déjà eu
+        // lieu**. « l'annonce de l'accompli » répare la seconde ; celle-ci
+        // répare les deux, et la place existait.
+        //
+        // ⚠︎ Le §1 du `CLAUDE.md` du vault glose *Besorot* par « la
+        // Fondation ». C'est juste, et **inemployable ici** : la Torah occupe
+        // déjà ce mot sur le même écran. Qui le proposera aura raison sur le
+        // texte et tort sur l'écran.
+        Some("l'annonce royale de l'accompli"),
     ),
 ];
 
@@ -405,5 +426,53 @@ mod tests {
     fn le_reste_se_met_en_capitales() {
         assert_eq!(display_name("bereshit"), "Bereshit");
         assert_eq!(display_name("sefar-gibbaraya"), "Sefar Gibbaraya");
+    }
+
+    /// **Une glose est un nom, pas une définition.**
+    ///
+    /// Le 28 novembre 2026, `besorot` portait « les besorot — annonce royale
+    /// d'un acte accompli » : cinquante-neuf signes et un tiret cadratin. Juste
+    /// comme définition, inutilisable dès qu'on a voulu l'accoler à son pont
+    /// pour la vitrine — « glose (français) » dépassait la largeur d'un iPhone.
+    ///
+    /// Le défaut ne se voyait nulle part tant que les deux registres
+    /// s'excluaient : chacun tenait seul. ==C'est l'arrivée d'un troisième
+    /// usage qui a rendu visible ce qu'une colonne portait depuis le début.==
+    ///
+    /// Le seuil vient de la mesure et non d'un chiffre rond : la plus longue
+    /// paire qui tient à l'écran est « les Réalités voilées (Écrits
+    /// apocatalyptiques) », 44 signes, dont 20 de glose. On laisse de la marge
+    /// à 32 — assez pour un nom, trop peu pour une phrase.
+    #[test]
+    fn une_glose_est_un_nom_et_non_une_definition() {
+        const MAX: usize = 32;
+        for (id, francais, glose) in SECTIONS {
+            let Some(glose) = glose else { continue };
+            assert!(
+                glose.chars().count() <= MAX,
+                "la glose de `{id}` fait {} signes (max {MAX}) : « {glose} ». \
+                 Accolée à « {francais} », elle ne tiendra pas sur la vitrine.",
+                glose.chars().count()
+            );
+            assert!(
+                !glose.contains('—'),
+                "la glose de `{id}` porte un tiret cadratin : « {glose} ». \
+                 C'est la marque d'une définition, pas d'un nom."
+            );
+        }
+    }
+
+    /// La glose ne redit pas le pont — sinon la vitrine afficherait
+    /// « Écrits (Écrits) ». La garde existe aussi côté app, dans `Registre` ;
+    /// celle-ci refuse la donnée en amont, pour que le cas ne se pose pas.
+    #[test]
+    fn aucune_glose_ne_redit_son_pont() {
+        for (id, francais, glose) in SECTIONS {
+            let Some(glose) = glose else { continue };
+            assert!(
+                !glose.eq_ignore_ascii_case(francais),
+                "la glose de `{id}` redit son pont : « {glose} »"
+            );
+        }
     }
 }
