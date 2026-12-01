@@ -177,8 +177,12 @@ mkdir -p "$LECTEUR_JETABLE"
 # ses deux états et son office entier, et le lecteur voit exactement ce qu'il
 # voyait. Il porte sur les noms de corpus et de modes, jamais sur la
 # numérotation — les lignes restent « Chapitre 1 … 7 ».
+# **Et le corpus du bundle.** Le disque recouvre le bundle, et la garde
+# d'estampille ne le rattrape pas quand le changement vient du pipeline : le
+# 1er décembre 2026, la vitrine a montré l'ancienne glose de Besorot avec un
+# bundle qui portait la nouvelle. Voir `Composition.swift`.
 open -a "$APP" --args -tailleDeCapture "$TAILLE" -tab bible \
-  -lecteurJetable "$LECTEUR_JETABLE" -les-deux-registres
+  -lecteurJetable "$LECTEUR_JETABLE" -les-deux-registres -corpusDuBundle
 LIGNE=$(attendre_la_fenetre) || echec "la fenêtre n'atteint pas $TAILLE — Stage Manager l'a peut-être garée"
 
 # **L'écran de lancement doit avoir fini.** La fenêtre atteint sa taille avant
