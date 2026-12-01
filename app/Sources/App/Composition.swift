@@ -154,6 +154,12 @@ final class Composition {
         // On ne purge pas : ce dossier est celui du vrai lecteur, partagé avec
         // l'app installée. On **pointe ailleurs**, comme `-lecteurJetable` le
         // fait pour les surlignages — un dossier vide, donc le bundle répond.
+        //
+        // **Les sept dépôts, pas cinq.** Les langues sources et la
+        // prononciation gardaient le dossier réel dans le premier jet. La
+        // scène de fiche rend une prononciation : elle venait du disque
+        // pendant que tout le reste venait du bundle. Un drapeau qui tient
+        // cinq questions sur sept fait cesser de vérifier les deux autres.
         let dossierDuCorpus: URL =
             if ProcessInfo.processInfo.arguments.contains("-corpusDuBundle") {
                 URL(fileURLWithPath: NSTemporaryDirectory())
@@ -182,7 +188,8 @@ final class Composition {
         // `source` et non `.main`, pour que `-corpus-absent` prive aussi les
         // langues sources — sinon la feuille répondrait encore sur une app
         // qu'on éprouve précisément sans corpus.
-        let sources = DiskSourcesRepository(socle: BundleSourcesRepository(bundle: source))
+        let sources = DiskSourcesRepository(
+            dossier: dossierDuCorpus, socle: BundleSourcesRepository(bundle: source))
         self.sourcesSurDisque = sources
         // **En mode capture, le lecteur est neuf — et c'est le seul moyen.**
         //
@@ -231,7 +238,7 @@ final class Composition {
         )
         lexicon = LexiconModel(
             glossary: glossary, shemot: shemotSurDisque,
-            feuilles: DiskPrononciationRepository(bundle: source))
+            feuilles: DiskPrononciationRepository(dossier: dossierDuCorpus, bundle: source))
         search = SearchModel(index: index, glossary: glossary, corpus: corpus)
         chuqqot = ChuqqotModel(depot: chuqqotDuDisque)
         qahal = QahalModel(corpus: corpus, daily: daily)
