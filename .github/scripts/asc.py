@@ -31,6 +31,17 @@ VIE_DU_JETON = timedelta(minutes=20)
 #: l'échéance n'arrive pas après.
 MARGE = timedelta(minutes=2)
 
+#: L'attente d'un build chez Apple : soixante tours de trente secondes.
+#:
+#: **Nommées plutôt qu'écrites dans la boucle**, parce qu'une épreuve les
+#: compare à `VIE_DU_JETON` — l'attente doit la dépasser, sinon le
+#: renouvellement serait devenu inutile et l'épreuve cesserait de mesurer.
+#: Elle les lisait par expression régulière dans le source ; le premier
+#: remaniement de la boucle l'a cassée. ==Un contrôle qui lit du code au lieu
+#: d'une valeur mesure la façon d'écrire, pas ce qui est écrit.==
+TOURS = 60
+PAUSE = timedelta(seconds=30)
+
 
 def jeton() -> str:
     """Le jeton JWT qu'attend App Store Connect.
@@ -213,7 +224,19 @@ def attendre_le_build(
 
     `IOS` ou `MAC_OS`, les valeurs d'Apple.
     """
-    for _ in range(60):  # trente minutes, à trente secondes près
+    # **Un build nommé à la main ne s'attend pas.**
+    #
+    # Quand `BUILD` vient d'un `workflow_dispatch`, il désigne un build qu'on
+    # sait déjà chez Apple — on relance la soumission d'une livraison dont le
+    # téléversement a réussi. S'il est absent, c'est une faute de frappe ou le
+    # numéro d'un autre run, et ==attendre trente minutes pour l'apprendre est
+    # trente minutes pour rien==.
+    #
+    # Le cas vient du 1er décembre 2026 : le job `mac` relancé seul a produit
+    # `261201.2106` pendant que `soumettre` cherchait `261201.1327`. Vingt-trois
+    # minutes à répéter « pas encore reçu » sur un build qui n'existait pas.
+    tours = 1 if os.environ.get("BUILD_NOMME") else TOURS
+    for tour in range(tours):
         builds = client.get(
             "builds",
             **{
@@ -232,7 +255,21 @@ def attendre_le_build(
                 raise SystemExit(f"Apple a rejeté le build {numero} : {etat}")
         else:
             print(f"  build {numero} : pas encore reçu")
-        time.sleep(30)
+        # **Pas de pause après le dernier tour.** Elle était inoffensive tant
+        # que la boucle en faisait soixante — une demi-minute sur trente. Avec
+        # un seul tour, elle devient la totalité du temps : l'épreuve du build
+        # nommé a mis soixante secondes à constater une absence immédiate, et
+        # c'est sa **durée** qui l'a trahie, pas son verdict.
+        if tour + 1 < tours:
+            time.sleep(PAUSE.total_seconds())
+
+    if os.environ.get("BUILD_NOMME"):
+        raise SystemExit(
+            f"Le build {numero} n'existe pas chez Apple pour {plateforme}.\n"
+            "  Il a été nommé à la main : vérifier le numéro dans le job qui l'a "
+            "téléversé — il est daté AAMMJJ.hhmm, et relancer un seul job en "
+            "produit un neuf."
+        )
 
     raise SystemExit(
         f"Le build {numero} n'était pas prêt après trente minutes. "
