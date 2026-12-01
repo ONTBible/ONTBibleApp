@@ -136,16 +136,54 @@ final class Composition {
         // Ici et pas plus tard : après la construction, le dépôt aurait déjà
         // ouvert des fichiers qu'on s'apprête à retirer.
         CorpusUpdater.purgerSiLeBundleEstPlusNeuf()
-        let corpus = DiskCorpusRepository(socle: BundleCorpusRepository(bundle: source))
+
+        // **En mode capture, le corpus est celui du bundle — et il le faut.**
+        //
+        // Le disque recouvre le bundle, et `purgerSiLeBundleEstPlusNeuf()` ne
+        // le rattrape que si l'**estampille** du bundle est postérieure. Or
+        // l'estampille date le *vault*, pas la compilation : une glose
+        // retouchée dans le pipeline laisse l'estampille où elle était, et le
+        // corpus téléchargé continue de répondre.
+        //
+        // Mesuré le 1er décembre 2026, sur les deux plateformes : le bundle
+        // portait « l'annonce royale de l'accompli », la vitrine a montré
+        // « les besorot — annonce royale d'un acte accompli ». Le bon
+        // binaire, le bon bundle, et l'ancien libellé à l'écran.
+        //
+        // **Et un appareil fraîchement effacé n'y échappe pas** : la session
+        // iOS a relevé un `corpus.json` daté du lancement même. Ce n'est pas
+        // un vieux corpus hérité, c'est un corpus téléchargé à l'instant —
+        // seule l'absence de réseau protège.
+        //
+        // On ne purge pas : ce dossier est celui du vrai lecteur, partagé avec
+        // l'app installée. On **pointe ailleurs** — un dossier vide, donc le
+        // bundle répond.
+        //
+        // Ceci ne répare pas le défaut, qui reste entier pour les lecteurs :
+        // il faudra une métadonnée qui date le corpus et non le vault.
+        let dossierDuCorpus: URL =
+            if ProcessInfo.processInfo.arguments.contains("-corpusDuBundle") {
+                URL(fileURLWithPath: NSTemporaryDirectory())
+                    .appendingPathComponent("ont-vitrine-corpus-\(UUID().uuidString)",
+                                            isDirectory: true)
+            } else {
+                CorpusUpdater.dossierParDefaut()
+            }
+
+        let corpus = DiskCorpusRepository(
+            dossier: dossierDuCorpus, socle: BundleCorpusRepository(bundle: source))
         daily = BundleDailyVerseRepository()
-        let glossary = DiskGlossaryRepository()
+        let glossary = DiskGlossaryRepository(dossier: dossierDuCorpus)
         self.corpusSurDisque = corpus
         self.lexiqueSurDisque = glossary
-        let shemot = DiskShemotRepository(socle: BundleShemotRepository(bundle: source))
+        let shemot = DiskShemotRepository(
+            dossier: dossierDuCorpus, socle: BundleShemotRepository(bundle: source))
         self.shemotSurDisque = shemot
-        let index = DiskSearchIndex(socle: BundleSearchIndex(bundle: source))
+        let index = DiskSearchIndex(
+            dossier: dossierDuCorpus, socle: BundleSearchIndex(bundle: source))
         self.rechercheSurDisque = index
-        let chuqqotDuDisque = DiskChuqqotRepository(bundle: source)
+        let chuqqotDuDisque = DiskChuqqotRepository(
+            dossier: dossierDuCorpus, bundle: source)
         self.chuqqotSurDisque = chuqqotDuDisque
         // Le même montage que le corpus : le disque recouvre, le bundle porte.
         // `source` et non `.main`, pour que `-corpus-absent` prive aussi les
