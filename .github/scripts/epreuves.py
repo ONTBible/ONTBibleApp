@@ -20,7 +20,7 @@ import os
 import sys
 import types
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -29,6 +29,18 @@ import beta
 import fiche
 import soumettre
 import version_libre
+
+# **Le nom du fichier porte des tirets**, donc il ne s'importe pas par son nom.
+# On le charge par son chemin plutôt que de le renommer : `ramasser-les-
+# certificats.py` se lit dans une liste de scripts, `ramasser_les_certificats`
+# ne se lirait pas mieux et casserait l'appel du workflow.
+import importlib.util as _util
+
+_spec = _util.spec_from_file_location(
+    "ramasser", os.path.join(os.path.dirname(__file__), "ramasser-les-certificats.py")
+)
+ramasser = _util.module_from_spec(_spec)
+_spec.loader.exec_module(ramasser)
 
 
 class Reponse:
@@ -509,3 +521,106 @@ class LeJetonSeRenouvelle(unittest.TestCase):
                 source,
                 f"`Client.{verbe}` ne renouvelle pas le jeton avant d'appeler Apple.",
             )
+
+
+class LeRamassageDesCertificats(unittest.TestCase):
+    """Ne révoquer que ses propres déchets.
+
+    ## Le défaut, et pourquoi il ne pouvait pas se voir
+
+    Le ramassage révoquait tout certificat nommé `Apple Development: Created
+    via API`. Ce filtre porte sur **le compte**, pas sur le dépôt — et Pinkha
+    livre sous la même équipe Apple `N49VNC2G57`.
+
+    Le workflow se croyait protégé par son `concurrency: testflight`. Mais
+    ==un `concurrency` group ne sérialise qu'à l'intérieur de son dépôt== : il
+    n'a aucune prise sur un autre. Et la garde ne pouvait pas rougir, puisqu'un
+    `DELETE` qui réussit est un succès.
+
+    ## Le critère, mesuré et non supposé
+
+    L'API ne rend **pas** de date de création. Mais la validité d'un certificat
+    Apple Development est fixe — **365,000 jours**, vérifié sur trois
+    certificats réels du trousseau — donc la naissance se déduit de
+    l'expiration. L'objet porte son âge par l'autre bout.
+    """
+
+    @staticmethod
+    def _certificat(nom: str, age: "timedelta | None") -> dict:
+        from datetime import timedelta as td
+
+        attributs = {"name": nom}
+        if age is not None:
+            expiration = datetime.now(timezone.utc) - age + ramasser.VALIDITE
+            attributs["expirationDate"] = expiration.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        return {"id": "CERT1", "attributes": attributs}
+
+    def test_un_orphelin_ancien_se_revoque(self) -> None:
+        from datetime import timedelta as td
+
+        oui, motif = ramasser.a_ramasser(
+            self._certificat(ramasser.JETABLE, td(hours=5)), datetime.now(timezone.utc)
+        )
+        self.assertTrue(oui, motif)
+
+    def test_un_certificat_de_livraison_en_cours_est_epargne(self) -> None:
+        """**Le cas qui protège Pinkha**, et nous-mêmes.
+
+        Cinq minutes : la compilation et la signature durent de six à neuf
+        minutes sur les runs mesurés. Révoquer à cet âge casserait une
+        livraison en train de signer, dans ce dépôt ou dans un autre.
+        """
+        from datetime import timedelta as td
+
+        oui, motif = ramasser.a_ramasser(
+            self._certificat(ramasser.JETABLE, td(minutes=5)), datetime.now(timezone.utc)
+        )
+        self.assertFalse(oui, "un certificat de cinq minutes a été révoqué")
+        self.assertIn("en cours", motif)
+
+    def test_un_certificat_nominatif_n_est_jamais_touche(self) -> None:
+        from datetime import timedelta as td
+
+        oui, _ = ramasser.a_ramasser(
+            self._certificat("Apple Development: Yannis Bikouta", td(days=200)),
+            datetime.now(timezone.utc),
+        )
+        self.assertFalse(oui)
+
+    def test_une_date_illisible_garde_le_certificat(self) -> None:
+        """==Quand on ne sait pas, on ne révoque pas.==
+
+        Le coût d'un orphelin de plus est une place sur vingt ; celui d'une
+        révocation fautive est une livraison cassée chez quelqu'un qui ne
+        saura pas pourquoi.
+        """
+        for valeur in (None, "", "pas une date", "2026-13-45T99:99:99Z"):
+            certificat = {"id": "C", "attributes": {"name": ramasser.JETABLE}}
+            if valeur is not None:
+                certificat["attributes"]["expirationDate"] = valeur
+            oui, motif = ramasser.a_ramasser(certificat, datetime.now(timezone.utc))
+            self.assertFalse(oui, f"révoqué sur {valeur!r} : {motif}")
+
+    def test_la_naissance_se_deduit_a_la_seconde(self) -> None:
+        """La mesure sur laquelle tout repose, posée en clair."""
+        ne = ramasser.naissance("2027-06-22T12:11:05.000Z")
+        self.assertIsNotNone(ne)
+        self.assertEqual(ne.year, 2026)
+        self.assertEqual((ne.month, ne.day), (6, 22))
+        self.assertEqual(ne.tzinfo, timezone.utc)
+
+    def test_le_seuil_couvre_largement_une_signature(self) -> None:
+        """La garde par l'énoncé, comme pour le jeton.
+
+        Si quelqu'un abaisse `AGE_MINIMAL` sous la durée d'une signature, cette
+        épreuve rougit — sans quoi le défaut reviendrait sans que rien ne le
+        dise.
+        """
+        from datetime import timedelta as td
+
+        self.assertGreaterEqual(
+            ramasser.AGE_MINIMAL,
+            td(minutes=30),
+            "une signature prend jusqu'à quinze minutes ; sous trente, on "
+            "risque de révoquer un certificat en cours d'usage.",
+        )
