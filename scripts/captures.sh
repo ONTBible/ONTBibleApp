@@ -57,6 +57,65 @@ BUNDLE="com.labibleont.ONT"
 
 # L'unité montrée est **verrouillée**. Bereshit 1 porte « Brouillon — en attente
 # de validation » : honnête dans l'app, mal choisi pour une vitrine.
+# ## Les trois drapeaux d'une vitrine, et pourquoi aucun n'est optionnel
+#
+# Ils existaient tous les trois et **aucun n'était passé ici**. Chacun répond à
+# une question que le script ne peut pas poser autrement :
+#
+#   `-les-deux-registres`  la vitrine montre « Parashiot (Chapitres) », les
+#                          deux noms. Décision de l'auteur du 28 novembre 2026 :
+#                          le nom de l'ONT est le titre, le français est le
+#                          pont. Sans ce drapeau, l'affiche montre **un seul**
+#                          registre — celui du réglage du simulateur, c'est-à-
+#                          dire un état de machine.
+#
+#   `-corpusDuBundle`      le corpus vient du **bundle** qu'Apple recevra, et
+#                          non du corpus téléchargé. Les deux vitrines ont
+#                          affiché l'ancienne glose de Besorot avec un bundle
+#                          qui portait la nouvelle, le 1er décembre.
+#
+#   `-lecteurJetable`      aucune position de lecture, aucun surlignage. Une
+#                          capture de contrôle portait « Reprendre — Bereshit
+#                          3:1 » venue du conteneur du simulateur.
+#
+# ==Les trois disent la même chose sous trois formes : une vitrine ne dépend
+# d'aucun état de la machine.== C'est la règle du `LISEZ-MOI` de ce dossier, et
+# chacun de ces drapeaux est né d'une fois où elle a été enfreinte sans qu'on le
+# voie — la capture restait nette, et la taille juste.
+DRAPEAUX=(-les-deux-registres -corpusDuBundle -lecteurJetable)
+
+# ## Le Python qui regarde les images, et pourquoi il se déclare ici
+#
+# La garde de contenu — celle qui refuse une capture vide — emploie `numpy` et
+# `Pillow`. Le Python du système ne les a pas, et PEP 668 lui interdit de les
+# installer.
+#
+# ==Le script l'apprenait au milieu de la campagne== : le 3 décembre 2026, il
+# s'est arrêté sur `ModuleNotFoundError` **après** avoir pris la première
+# capture, laissant un jeu à moitié neuf et à moitié vieux de soixante-quinze
+# jours. Et il a rendu `exit 0` en le faisant.
+#
+# Une dépendance qui manque doit arrêter **avant** le premier geste, et dire
+# comment la poser. Le venv vit dans `/tmp` et se réutilise : les sept
+# `DerivedData` improvisés du 18 septembre ont assez coûté pour qu'on ne crée
+# pas un chemin de plus.
+PYTHON_IMAGES="/tmp/ont-captures-venv/bin/python"
+if [ ! -x "$PYTHON_IMAGES" ]; then
+  if python3 -c "import numpy, PIL" 2>/dev/null; then
+    PYTHON_IMAGES="python3"
+  else
+    printf '%s→%s numpy et Pillow manquent — on prépare %s\n' \
+      "${gris:-}" "${fin:-}" "/tmp/ont-captures-venv"
+    python3 -m venv /tmp/ont-captures-venv
+    /tmp/ont-captures-venv/bin/pip install --quiet numpy pillow || {
+      echo "✗ impossible d'installer numpy et Pillow." >&2
+      echo "  La garde de contenu en dépend : sans elle, une capture vide" >&2
+      echo "  partirait à la revue d'Apple sans que rien ne le dise." >&2
+      exit 1
+    }
+  fi
+fi
+
 ECRANS=(
   ""                                # le corpus, les 70 livres
   "ont://read/bereshit/bereshit-3"  # la lecture, les trois niveaux
@@ -171,9 +230,9 @@ serie() {
     xcrun simctl terminate "$sim" "$BUNDLE" >/dev/null 2>&1 || true
     sleep 2
     if [ -n "$cible" ]; then
-      xcrun simctl launch "$sim" "$BUNDLE" -ouvrir "$cible" >/dev/null
+      xcrun simctl launch "$sim" "$BUNDLE" "${DRAPEAUX[@]}" -ouvrir "$cible" >/dev/null
     else
-      xcrun simctl launch "$sim" "$BUNDLE" >/dev/null
+      xcrun simctl launch "$sim" "$BUNDLE" "${DRAPEAUX[@]}" >/dev/null
     fi
 
     # Quatorze secondes. L'app analyse le corpus au premier lancement, et une
@@ -186,7 +245,7 @@ serie() {
 
     # Une capture presque noire est une app qui n'avait pas fini de charger.
     # La laisser passer, c'est envoyer un écran vide à la revue d'Apple.
-    python3 - "$f" <<'PY'
+    "$PYTHON_IMAGES" - "$f" <<'PY'
 import sys
 import numpy as np
 from PIL import Image
