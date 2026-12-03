@@ -85,6 +85,36 @@ printf '%s✓%s appareil joignable — %s\n' "$vert" "$fin" "${nom:-$id}"
 # première fois, sans jamais dire qu'elle le faisait. Une compilation
 # incrémentale sans changement coûte quelques secondes ; installer une vieille
 # app en croyant tester la nouvelle coûte une soirée.
+# ── Les deux fichiers engendrés, AVANT de compiler
+#
+# `ONT.xcodeproj` et `Schema.swift` ne sont pas dans le dépôt, délibérément :
+# committer un fichier engendré, c'est garantir qu'il divergera de sa source le
+# jour où quelqu'un le corrigera à la main.
+#
+# Ce script les supposait pourtant déjà là. C'est vrai dans l'arbre principal,
+# où quelqu'un les a produits un jour et où ils sont restés — et faux dans tout
+# `git worktree` neuf, qui ne porte que ce qui est suivi par git.
+#
+#   Un script qui suppose un fichier engendré ne marche que là où quelqu'un
+#   l'a déjà engendré.
+#
+# La dépendance ne se voit pas tant qu'on reste au même endroit : elle est
+# satisfaite par l'histoire du dossier, pas par le dépôt. Le 3 décembre 2026
+# elle a mordu deux fois de suite dans un worktree — « ONT.xcodeproj does not
+# exist », puis cinq erreurs de compilation dans ONTData faute de `Schema.swift`.
+#
+# Les deux gestes sont **inconditionnels**, comme dans `corpus.sh` : aucun
+# déclencheur à écrire, donc aucun filtre de chemins à oublier de mettre à
+# jour, donc jamais périmés. `xcodegen` et le pipeline sont tous deux
+# incrémentaux — quelques secondes quand rien n'a changé.
+echo "→ le projet"
+(cd "$RACINE/app" && xcodegen generate >/dev/null)
+
+# `--release`, comme `corpus.sh`, pour partager son cache de compilation plutôt
+# que d'en entretenir un second en debug.
+echo "→ le schéma Swift"
+cargo run --manifest-path "$RACINE/pipeline/Cargo.toml" --bin engendrer --release --quiet
+
 echo "→ compilation"
 cd "$RACINE/app"
 xcodebuild -project ONT.xcodeproj -scheme ONT \
