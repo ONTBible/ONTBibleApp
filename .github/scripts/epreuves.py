@@ -451,17 +451,11 @@ class LeJetonSeRenouvelle(unittest.TestCase):
         sans toucher au renouvellement — c'est le défaut d'origine, pris par
         l'autre bout.
         """
-        import inspect
-        import re
-
-        source = inspect.getsource(asc.attendre_le_build)
-        tours = int(re.search(r"range\((\d+)\)", source).group(1))
-        pause = int(re.search(r"time\.sleep\((\d+)\)", source).group(1))
-        attente = tours * pause
+        attente = asc.TOURS * asc.PAUSE
 
         self.assertGreater(
             attente,
-            asc.VIE_DU_JETON.total_seconds(),
+            asc.VIE_DU_JETON,
             "si l'attente tient dans la vie du jeton, cette épreuve ne mesure "
             "plus rien — le renouvellement serait devenu inutile.",
         )
@@ -509,3 +503,113 @@ class LeJetonSeRenouvelle(unittest.TestCase):
                 source,
                 f"`Client.{verbe}` ne renouvelle pas le jeton avant d'appeler Apple.",
             )
+
+
+class UnBuildNommeNeSAttendPas(unittest.TestCase):
+    """Un numéro passé à la main désigne un build qui existe — ou une faute.
+
+    ## Le cas, du 1er décembre 2026
+
+    Le job `mac` annulé faute de runner a été relancé **seul**. Il a produit un
+    build neuf — `CFBundleVersion` est daté `AAMMJJ.hhmm` — pendant que
+    `soumettre` recevait toujours le numéro de `livrer`, un job non rejoué :
+
+        téléversé par le mac relancé    261201.2106
+        cherché par soumettre           261201.1327
+
+    Vingt-trois minutes à répéter « pas encore reçu » sur un build qui
+    n'existait pas. ==Attendre trente minutes pour apprendre qu'on s'est trompé
+    de numéro est trente minutes pour rien.==
+    """
+
+    def setUp(self) -> None:
+        self._garde = os.environ.get("BUILD_NOMME")
+        os.environ.pop("BUILD_NOMME", None)
+
+    def tearDown(self) -> None:
+        os.environ.pop("BUILD_NOMME", None)
+        if self._garde is not None:
+            os.environ["BUILD_NOMME"] = self._garde
+
+    class _ClientVide:
+        """Un Apple qui ne connaît aucun build."""
+
+        def __init__(self) -> None:
+            self.appels = 0
+
+        def get(self, chemin: str, **params) -> dict:
+            self.appels += 1
+            return {"data": []}
+
+    @staticmethod
+    def _sans_dormir():
+        """Neutralise la pause le temps d'une épreuve.
+
+        ==Une épreuve doit rougir vite.== Contre le code d'avant, celle-ci
+        mettait trente minutes à constater qu'il bouclait — elle rougissait
+        bien, mais par le temps, ce qui ne se lit dans aucun rapport et ne
+        tient dans aucune CI.
+        """
+        vrai = asc.time.sleep
+        asc.time.sleep = lambda _: None
+        return vrai
+
+    def test_un_build_nomme_echoue_au_premier_tour(self) -> None:
+        os.environ["BUILD_NOMME"] = "oui"
+        client = self._ClientVide()
+        vrai = self._sans_dormir()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit) as leve:
+                    asc.attendre_le_build(client, "APP", "261201.1327", "MAC_OS")
+        finally:
+            asc.time.sleep = vrai
+        self.assertEqual(client.appels, 1, "il a bouclé au lieu d'échouer tout de suite")
+        self.assertIn("n'existe pas", str(leve.exception))
+        self.assertIn("261201.1327", str(leve.exception))
+
+    def test_le_message_dit_la_cause_et_non_le_symptome(self) -> None:
+        """Le message doit mener au bon endroit.
+
+        Dire « pas prêt » enverrait attendre ; ce qu'il faut dire est que le
+        numéro est daté et qu'une relance partielle en produit un neuf.
+        """
+        os.environ["BUILD_NOMME"] = "oui"
+        vrai = self._sans_dormir()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit) as leve:
+                    asc.attendre_le_build(self._ClientVide(), "APP", "X", "MAC_OS")
+        finally:
+            asc.time.sleep = vrai
+        message = str(leve.exception)
+        self.assertIn("AAMMJJ.hhmm", message)
+        self.assertIn("relancer un seul job", message.lower())
+
+    def test_sans_build_nomme_l_attente_reste_entiere(self) -> None:
+        """La moitié qu'on oublierait : le cas ordinaire ne doit pas changer.
+
+        Une livraison normale attend bien son build — c'est ce que protège
+        l'attente de trente minutes, et la raccourcir coûterait une place de
+        quota Apple.
+        """
+        client = self._ClientVide()
+        dormi = []
+        vrai_sleep = asc.time.sleep
+        asc.time.sleep = dormi.append  # on ne dort pas, on compte
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    asc.attendre_le_build(client, "APP", "X", "IOS")
+        finally:
+            asc.time.sleep = vrai_sleep
+
+        self.assertEqual(
+            client.appels,
+            asc.TOURS,
+            "le cas ordinaire n'attend plus son build : une livraison normale "
+            "abandonnerait avant qu'Apple ait fini, et la place de quota serait "
+            "perdue.",
+        )
+        # Et pas de pause après le dernier tour.
+        self.assertEqual(len(dormi), asc.TOURS - 1)

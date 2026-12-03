@@ -736,7 +736,12 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          BUILD: ${{ needs.livrer.outputs.build }}
+          # Le numéro passé à la main l'emporte — voir l'entrée `build` en
+          # tête de fichier. Vide, on reprend celui de la livraison.
+          BUILD: ${{ inputs.build || needs.livrer.outputs.build }}
+          # Dit au script qu'il ne doit pas attendre : un numéro nommé à la
+          # main désigne un build qui existe déjà, ou une erreur de frappe.
+          BUILD_NOMME: ${{ inputs.build && 'oui' || '' }}
           PLATEFORME: ${{ matrix.plateforme }}
           ASC_CONTACT_EMAIL: ${{ secrets.ASC_CONTACT_EMAIL }}
           ASC_CONTACT_TELEPHONE: ${{ secrets.ASC_CONTACT_TELEPHONE }}
