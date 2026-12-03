@@ -199,7 +199,24 @@ rm -rf "$(dirname "$SONDE")"
 # l'autre, et l'ordre est garanti par le temps. Le plist du Mac est **suivi par
 # git** — on le restaure quoi qu'il arrive, sans quoi ce geste laisserait un
 # arbre sale derrière lui.
-BUILD="$(date -u +%y%m%d).$(date -u +%H%M)"
+# **Celui qu'on nous donne d'abord.** Le commentaire ci-dessous disait déjà que
+# « deux `date` séparés d'une minute ne rendent pas le même » — mais il ne le
+# tenait que dans un sens : le script publiait son numéro *vers* le job, et
+# personne ne lui donnait celui du job.
+#
+# Or `soumettre` attend `needs.livrer.outputs.build`, calculé par `livrer`. Le
+# 3 décembre 2026, `livrer` a dit 261203.1845 et ce script 261203.1846, à une
+# minute d'écart : Apple a reçu 1846, la soumission a attendu 1845, et trois
+# tentatives de trente minutes ont expiré sur un numéro qui n'existait pas.
+#
+# iOS n'a jamais eu ce défaut parce qu'il consomme le numéro de `livrer` au lieu
+# d'en fabriquer un second.
+#
+#   Une valeur calculée deux fois est deux valeurs. L'horloge n'est pas un
+#   identifiant partagé : c'est une source qui répond autrement à chaque lecture.
+#
+# Le calcul reste, en repli, pour que le script demeure lançable à la main.
+BUILD="${BUILD:-$(date -u +%y%m%d).$(date -u +%H%M)}"
 trap 'git checkout -- app/Info-Mac.plist 2>/dev/null || true' EXIT
 plutil -replace CFBundleVersion -string "$BUILD" app/Info-Mac.plist
 echo "→ build $BUILD"
