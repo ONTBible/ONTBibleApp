@@ -96,6 +96,30 @@ on:
         type: choice
         options: [interne, beta, appstore]
         default: interne
+      # **Le numéro d'un build déjà chez Apple.** Le job qui soumet le lit par
+      # `inputs.build`, et la PR qui a posé cette lecture renvoyait à « l'entrée
+      # `build` en tête de fichier » — laquelle n'a jamais été déclarée.
+      #
+      # Une entrée absente ne rougit pas : `inputs.build` valait simplement
+      # vide, et le repli prenait la main à chaque fois. La fonctionnalité
+      # existait dans le code, jamais à l'exécution.
+      #
+      #   Une référence à ce qui n'existe pas ne lève rien : elle vaut vide.
+      #
+      # Laissé vide, le numéro reste celui de la livraison du jour. C'est le cas
+      # ordinaire, et rien ne change pour qui ne touche pas à ce champ.
+      build:
+        description: "Numéro d'un build déjà téléversé (vide = celui du jour)"
+        type: string
+        default: ""
+      # **Une plateforme seule.** Quand l'une des deux a échoué et que l'autre
+      # est passée, relancer le job entier resoumettrait celle qui n'en a pas
+      # besoin — Apple compte les soumissions.
+      plateforme:
+        description: "Ne soumettre que celle-ci"
+        type: choice
+        options: ["les deux", IOS, MAC_OS]
+        default: "les deux"
 
 permissions:
   contents: read
@@ -809,7 +833,12 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        plateforme: [IOS, MAC_OS]
+        # **Les deux, sauf si l'on en nomme une.** `fromJSON` sur une chaîne
+        # construite ici : une matrice ne se filtre pas autrement dans Actions.
+        plateforme: >-
+          ${{ (inputs.plateforme == 'IOS' && fromJSON('["IOS"]'))
+              || (inputs.plateforme == 'MAC_OS' && fromJSON('["MAC_OS"]'))
+              || fromJSON('["IOS","MAC_OS"]') }}
     name: soumettre (${{ matrix.plateforme }})
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
