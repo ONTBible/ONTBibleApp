@@ -406,10 +406,6 @@ class LeNumeroPublic(unittest.TestCase):
 
         self.assertRegex(lue, r"^\d+\.\d+\.\d+$")
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
-
-
 class LeJetonSeRenouvelle(unittest.TestCase):
     """Le jeton ne doit pas expirer pendant l'attente qu'il garde.
 
@@ -613,3 +609,23 @@ class UnBuildNommeNeSAttendPas(unittest.TestCase):
         )
         # Et pas de pause après le dernier tour.
         self.assertEqual(len(dormi), asc.TOURS - 1)
+
+
+
+# ## Le bloc de lancement vit **à la fin**, et c'est une garde
+#
+# Il était au milieu du fichier. `unittest.main()` appelle `sys.exit()` :
+# lancé en script, Python n'atteignait jamais les classes définies après,
+# et le rapport annonçait ==22 épreuves, OK== — six de moins, sans le dire.
+#
+# La CI n'était pas touchée : `unittest discover` **importe** le module,
+# donc `__name__` ne vaut pas `"__main__"` et le fichier est lu en entier.
+# Mesuré : 28 en découverte, 22 en script.
+#
+# ==Le piège était donc invisible là où on regarde, et actif là où on
+# débogue== — quelqu'un lançant `python epreuves.py` à la main aurait vu
+# 22 verts et cru avoir tout passé.
+#
+# Relevé par la session Pinkha sur sa propre lecture de ce fichier.
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
