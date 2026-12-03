@@ -7404,3 +7404,193 @@ est la question réelle avant un commit.
 C'est la forme de la semaine, encore une fois — une commande qui rend une
 réponse bien formée à une autre question que la sienne. Sauf qu'ici la réponse
 bien formée est le **silence** : rien n'indique qu'on n'est pas où l'on croit.
+
+### 28 novembre 2026 — un veilleur qui rougit toutes les six heures, et muet
+
+#158 a été fusionnée et déployée, après deux mois. C'est `prononciation.json`
+qui bloquait : le pipeline refusait de publier un artefact que le site était
+déclaré lire sans le nommer nulle part.
+
+**Les dates de la première version de cette entrée étaient fausses, et la
+session du vault l'a prise en défaut avant qu'elle ne fusionne.** Elle disait
+« du 22 septembre au 28 novembre ». Le 22 septembre est la date du **dernier
+commit de `main`** — je l'avais prise pour le début des échecs sans la mesurer.
+
+> ==Une date déduite d'un commit n'est pas une date d'incident.== Et l'erreur
+> était invisible de l'intérieur : les deux nombres sont vrais, c'est le lien
+> entre eux qui était inventé.
+
+Relevé depuis, sur les 298 exécutions de `veiller.yml` :
+
+```text
+#128 fusionnée au vault         2026-09-28T12:47:54Z
+dernier déploiement réussi      2026-09-28T12:48:07Z   ← treize secondes après
+dernière veille au vert         2026-09-29T12:58:13Z
+première veille de la série     2026-09-29T22:19:06Z
+dernière veille en échec        2026-11-28T07:55:22Z
+                                167 échecs consécutifs, 59 jours
+```
+
+**Toutes ces heures sont en UTC, et il faut l'écrire.** La session du vault a
+dépensé une mesure à écarter la lecture « heure de Paris » : là, « 12:48 »
+tomberait *avant* la fusion de #128, et toute la chronologie s'effondrait.
+
+> ==Une heure sans son fuseau n'est pas une heure== — même famille qu'un compte
+> sans son outil et sa référence.
+
+Le blocage a donc commencé **le soir du 29 septembre**, quand la fusion du
+pipeline est arrivée sur `dev` — et non une semaine plus tôt. Le déploiement du
+28 a été déclenché par la fusion du vault **treize secondes** plus tôt, et c'est
+lui qui a emporté *shalom* : d'où les 161 entrées de lexique servies, compte
+impossible avant cette date. Les deux chemins de mesure ne font pas que
+converger, ils se touchent.
+
+**Deux chiffres de la version précédente étaient encore faux**, relevés par la
+même session :
+
+- « 186 d'affilée » — 186 est le **total** des échecs sur 298 exécutions. La
+  série **consécutive** fait **167** ; les 19 autres sont antérieurs, du 30 août
+  au 16 septembre, séparés du reste par des succès ;
+- « 60 jours » — il y en a **59**.
+
+> ==« D'affilée » appliqué à un total est le même glissement qu'une date déduite
+> d'un commit== : deux nombres vrais, un lien inventé entre eux. Deux fois la
+> même faute dans la même entrée, et la seconde après l'avoir énoncée.
+
+#### Le site servait sans pouvoir être redéployé
+
+Le contrôle qui échouait vit dans `ONTBibleApp/pipeline/src/emissions.rs`, et
+`deployer.yml` du site lance ce même binaire à son étape « Le corpus ».
+
+> ==Le site servait sans pouvoir être redéployé.== S3, CloudFront et la Lambda
+> n'ont besoin d'aucun déploiement pour continuer de répondre. Vu du dehors,
+> rien ne distingue un site à jour d'un site figé.
+
+C'est le scénario que le commentaire de `deployer.yml` nommait déjà : « c'est
+**le seul chemin par lequel un texte atteint un lecteur** ».
+
+**Ce que les deux mois ont retenu, et la limite de ce qu'on en sait.** Les
+compteurs de l'accueil servis par la production, relevés de part et d'autre de
+la fusion — donc du build du 28 septembre et de celui d'aujourd'hui :
+
+```text
+5 / 70 livres · 42 unités · 938 versets · 161 entrées   avant
+5 / 70 livres · 42 unités · 938 versets · 161 entrées   après
+```
+
+Aucun de ces quatre comptes n'a bougé. **Ce n'est pas la même chose que « rien
+n'a attendu »** : un verset corrigé ne déplace aucun compteur. Ce qui est établi
+est borné à ces quatre nombres, et il faut le dire ainsi.
+
+#### Le vrai défaut : l'alerte existait et n'a jamais tiré
+
+La première version de cette entrée concluait « un garde-fou qui prévient sans
+destinataire ». **C'était encore faux, et d'un cran plus intéressant.**
+
+`veiller.yml` **ouvre une issue** — le mécanisme est là, avec déduplication et
+refermeture automatique, et son commentaire argumente déjà pourquoi une issue
+plutôt qu'un courriel. Il n'a pas manqué de destinataire. Il est resté **muet**.
+
+Sa garde était `if: failure() && steps.compiler.outcome == 'failure'`. L'échec
+se produisait **une étape plus tôt**, à « Le corpus » : le site n'était donc
+jamais compilé, `compiler` valait `skipped` et non `'failure'`, et la condition
+était fausse **167 fois** de suite.
+
+Vérifié, et la formulation compte : **le label `contrat-pipeline` existe depuis
+août** — `#B60205` — et **aucune issue ne l'a jamais porté**. Dire « le label
+n'existait ni en ouvert ni en fermé » se relit comme « le label n'existe pas »,
+ce qui est faux et affaiblit la démonstration : le destinataire était câblé,
+étiquette comprise.
+
+> ==Une garde écrite pour un mode de panne devient muette dès qu'il en existe un
+> second, et son silence est indiscernable du bon fonctionnement.==
+
+Le fichier a été écrit en août pour le contrat de types. Le pipeline a appris
+depuis à refuser *avant* ça — et l'alerte ne surveillait plus la bonne porte.
+
+**Et il y avait un second défaut, qui annule le premier correctif pris seul.**
+
+Sur les 19 échecs d'août et de septembre, la garde était **vraie** : l'étape
+s'est exécutée, et elle est en `failure` sur les trois runs encore listés. Les
+journaux sont expirés — 90 jours —, donc la cause a été trouvée par
+**reproduction** : le script extrait du YAML et lancé hors d'un dépôt git échoue
+à sa première ligne, `fatal: not a git repository`.
+
+C'est le défaut que `deployer.yml` **documente et corrige depuis août** :
+« `gh` devine le dépôt depuis le dossier courant […] cette étape tourne à la
+racine de l'espace de travail, qui n'est pas un dépôt git ». `veiller.yml` clone
+aussi ses trois dépôts dans des sous-dossiers, et ses deux étapes `gh` n'avaient
+pas de `GH_REPO`.
+
+L'alerte n'a donc **jamais** produit une issue, pas une seule fois depuis août :
+
+```text
+30 août → 16 sept    19 échecs    garde VRAIE   → l'étape meurt sur `gh`
+29 sept → 28 nov     167 échecs   garde FAUSSE  → l'étape est sautée
+```
+
+> ==Corriger la garde seule aurait rendu l'étape exécutée, et muette pour la
+> seconde raison.== Un défaut réparé devant un second défaut du même chemin ne
+> change rien d'observable — et l'on croit avoir réparé.
+
+C'est `fiche.rs` et ses trois sœurs rejoué le même jour, un étage plus haut :
+une correction écrite une fois, avec son récit, et jamais portée au fichier
+voisin qui en avait le même besoin.
+
+**Le même manque avait deux formes, et la silencieuse est la pire.** « Refermer
+si c'est réparé » n'avait pas `GH_REPO` non plus, et a pourtant **réussi** sur
+les 112 passages au vert — asymétrie de `set -e`, mesurée :
+
+```text
+X=$(false)           set -e sort — code 1
+for n in $(false)    set -e ne sort pas — code 0, zéro tour
+```
+
+L'ouverture appelait `gh` dans une affectation : elle mourait, dans un job déjà
+en échec, donc invisible. La refermeture l'appelle dans la liste d'un `for` : la
+boucle faisait zéro tour et l'étape rendait un succès.
+
+> ==La forme silencieuse du même défaut est la plus coûteuse : elle rend un
+> succès.==
+
+**Et la comparaison est dans le même dépôt, à un fichier près** :
+`deployer.yml` porte le même mécanisme, sous `if: failure()` nu — il fonctionne,
+et l'issue #162 était ouverte le jour même pour le déploiement tombé de #158. Un
+contrôle parle, l'autre se taisait, et toute la différence tenait dans une
+condition.
+
+Corrigé dans le même lot : `failure()` nu, la cause nommée dans le corps selon
+l'étape tombée, et le cas d'une veille qui ne s'exécute plus du tout — parce
+qu'une veille en panne d'outillage **cesse de veiller**, et c'est le même
+silence. ==Mieux vaut une issue de trop qu'un filtre qui ne peut pas rougir.==
+
+#### Ce qui traverse
+
+**Pour le vault et l'app : rien à changer.** Deux choses à savoir.
+
+Le contrôle qui a bloqué le site vit chez l'app, et son refus était **juste** :
+le lecteur manquait vraiment, #158 l'a écrit. Ce n'est pas le contrôle qu'il
+faut desserrer.
+
+Et la session iOS a mesuré la même forme chez elle, **pire d'un cran** : aucun
+`schedule:` dans ses workflows, donc zéro exécution entre le 2 octobre et le
+28 novembre. Pas un échec caché — pas une mesure. D'où la distinction qu'elle
+apporte, et qu'il faut garder :
+
+```text
+le site    détecte OUI   dit NON    → une alerte muette, 186 fois — deux causes
+l'app      détecte NON   dit NON    → rien à lire, et rien à abonner
+```
+
+**Et « une garde muette » serait le mot faux**, relevé par la session du vault :
+la garde n'a été muette que **167** fois. Sur les 19 autres elle a parlé — c'est
+l'étape qui est morte. Ce qui vaut 186 fois est l'**alerte**, pas la garde.
+
+Le mot porte tout le second défaut : si la garde avait été muette 186 fois, la
+corriger aurait suffi. C'est précisément parce qu'elle était *vraie* sur 19 que
+le premier correctif seul aurait été cosmétique.
+
+
+**Détecter et prévenir sont deux manques distincts**, et on peut avoir l'un sans
+l'autre. Le site n'a plus qu'un bug réparé ; l'app a une décision à prendre, et
+elle appartient à l'auteur.
