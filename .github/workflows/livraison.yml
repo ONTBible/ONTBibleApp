@@ -81,7 +81,10 @@ on:
     #
     # `paths-ignore` ne saute que si **tous** les fichiers touchés y sont : un
     # changement mêlé à du code d'app livre toujours. Et `workflow_dispatch`
-    # reste là pour éprouver un changement de ce fichier même seul.
+    # reste là pour éprouver un changement de ce fichier même seul — **depuis
+    # une branche de livraison et d'elle seule**, voir la garde en tête de
+    # `livrer` : un dispatch vise n'importe quelle ref, et l'affirmation « ce
+    # fichier ne tourne jamais sur du code non relu » ne valait que du `push`.
     paths-ignore:
       - ".github/workflows/**"
       - "backend/**"
@@ -107,12 +110,70 @@ jobs:
   livrer:
     runs-on: macos-15
     timeout-minutes: 60
+    # **Un dispatch ne vise qu'une branche de livraison — par erreur.**
+    #
+    # L'en-tête de ce fichier affirme : « il ne tourne jamais sur du code non
+    # relu — ni `pull_request`, ni `pull_request_target` : uniquement `push`
+    # sur les trois branches de livraison ».
+    #
+    # ==C'était vrai du `push`, et muet sur le `workflow_dispatch`== qui est
+    # dans les déclencheurs depuis le début. Un dispatch vise **n'importe
+    # quelle** branche, secrets compris : GitHub ne les restreint pas à la
+    # branche par défaut sur un dépôt qui déclenche le sien.
+    #
+    # Quiconque peut pousser ici pouvait donc faire tourner les clés Apple sur
+    # son propre code, sans relecture. Relevé par la manageuse le 1er décembre
+    # 2026, en lisant cet en-tête pour décider si elle avait le droit de
+    # dispatcher depuis une branche non fusionnée. ==Elle a refusé de
+    # l'emprunter, et c'est en expliquant pourquoi qu'elle a vu que la porte
+    # était ouverte.==
+    #
+    # C'est la forme de la semaine entière : un raisonnement juste sur le
+    # chemin qu'on avait en tête, muet sur un second qui existe.
+    #
+    # ## Ce que cette garde NE tient pas, et il faut le dire ici
+    #
+    # ==Un `workflow_dispatch` exécute le fichier de workflow de la branche
+    # **visée**.== Quelqu'un qui peut pousser une branche peut donc y supprimer
+    # ces lignes, puis dispatcher dessus.
+    #
+    # Elle protège d'une **erreur** — livrer depuis une branche de travail,
+    # ce qu'on a failli faire le 1er décembre — et non d'un collaborateur
+    # malveillant. Le vrai périmètre reste **les comptes qui ont l'accès en
+    # écriture sur ce dépôt**.
+    #
+    # Relevé par la session Pinkha en portant la même garde chez elle, et
+    # écrit ici pour la raison qu'elle donne : ==pour que l'énoncé ne redevienne
+    # pas trop fort.== Le titre de ce bloc disait « ne **peut** viser » — une
+    # affirmation absolue, dans le correctif même d'un en-tête qui promettait
+    # plus qu'il ne tenait.
+    if: >-
+      github.event_name != 'workflow_dispatch'
+      || contains(fromJSON('["refs/heads/dev","refs/heads/beta-test","refs/heads/app-store"]'),
+                  github.ref)
     outputs:
       build: ${{ steps.numeros.outputs.build }}
       canal: ${{ steps.numeros.outputs.canal }}
       groupe: ${{ steps.numeros.outputs.groupe }}
 
     steps:
+      # ==Une étape qui échoue, et non un `if` qui saute.== Un job sauté
+      # rend `success` : le dispatch refusé passerait pour une réussite, et
+      # c'est exactement le genre de silence que ce dépôt passe sa semaine à
+      # ramasser. Ici le run rougit, et il dit pourquoi.
+      - name: Un dispatch ne vise qu'une branche de livraison
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          case "${{ github.ref }}" in
+            refs/heads/dev|refs/heads/beta-test|refs/heads/app-store) ;;
+            *)
+              echo "::error::ce workflow porte les clés Apple et ne tourne que sur du code relu."
+              echo "  branche visée : ${{ github.ref }}"
+              echo "  attendues     : dev, beta-test, app-store"
+              echo "  Fusionner d'abord, puis dispatcher depuis la branche de destination."
+              exit 1 ;;
+          esac
+
       - name: L'app
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
