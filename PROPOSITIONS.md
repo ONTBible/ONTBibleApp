@@ -56,6 +56,39 @@ information, et il se voit.
 
 ---
 
+## #365 · Livrer les captures macOS, et quatre états de machine qu'elles portaient
+
+    ouverte le   3 décembre 2026
+    par          la session macOS
+    vers         device
+    remplace     #339, fermée — elle pointait sur des commits d'avant rebasage
+
+**Pourquoi maintenant.** Le Mac paraît pour la première fois sur la 1.0.8. Les
+captures de `app-store` datent du **17 septembre** ; celles-ci du **1er
+décembre**. Sans cette PR, ==la première fiche du Mac montre une mise en page
+qui n'est plus la sienne==.
+
+**L'énoncé, et les quatre défauts qui s'y rattachaient.** *Une vitrine ne
+dépend d'aucun état de la machine.* Chacun laissait la capture nette, de la
+bonne taille, et fausse :
+
+    le lecteur    thème et « français reçu » de l'auteur   -lecteurJetable
+    le corpus     le disque recouvrait le bundle           -corpusDuBundle
+    le repérage   .optionOnScreenOnly ne voit qu'un Space  .optionAll + 2 dimensions
+    la trace      basename est le même pour toutes         le chemin entier
+
+**Ce qu'elle engage chez les voisins.** `-corpusDuBundle` vit dans
+`Composition.swift`, donc iOS l'emploie sans rien écrire. Android n'est pas
+concerné — pas de dépôt disque. Le journal du 28 novembre est inclus dans la
+version que le vault et le site ont adoptée, ==textes identiques vérifiés par
+empreinte dans les trois dépôts==.
+
+**Ce qui reste su et non mesuré.** Les sept libellés tiennent au cran
+d'interface **par défaut**. Le cran 1,5× — celui que l'auteur emploie — n'a pas
+pu être mesuré : `tailleDeLInterface` se lit par `object(forKey:) as? Int` et
+le domaine des arguments rend une chaîne, donc le cast échoue en silence.
+
+
 ## #353 · Garder les lettres savantes dans la clé, avant que le het n'arrive
 
     ouverte le   28 novembre 2026, par iOS
