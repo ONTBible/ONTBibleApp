@@ -449,6 +449,33 @@ CADRES = {
             ("droite", 0.176, 0.088),  # veille, et la commande d'appareil photo
         ],
     },
+    # **L'ecran de couverture du Duo est TRAPU**, et c'est ce qui le distingue.
+    #
+    #     iPhone 6,9   1320 x 2868   rapport 0,46
+    #     Duo externe  1398 x 2034   rapport 0,69
+    #
+    # Un rayon de coin exprime en fraction de la LARGEUR donnerait donc un
+    # arrondi beaucoup plus marque ici que sur un iPhone, pour un appareil qui
+    # ne l'est pas davantage. On le reduit a proportion.
+    #
+    # Les boutons sont ceux de la tranche quand l'appareil est ferme : pas de
+    # bouton Action sur cette face, et la veille plus haute qu'ailleurs.
+    "iphone-duo": {
+        # **Pas d'ile dynamique.** Je l'avais posee par analogie avec
+        # l'iPhone 6,9 ; la capture brute dit le contraire — « La Bible ONT »
+        # s'y lit entierement en haut a gauche, sans decoupe. L'ile dessinee
+        # par-dessus RECOUVRAIT le titre de l'app.
+        #
+        # Une analogie n'est pas une mesure.
+        "ile": False,
+        "bordure": 0.030,
+        "rayon": 0.098,
+        "boutons": [
+            ("gauche", 0.185, 0.080),  # volume +
+            ("gauche", 0.285, 0.080),  # volume −
+            ("droite", 0.195, 0.125),  # veille
+        ],
+    },
     # L'iPad ne se dessine pas comme un grand iPhone : lunette large et
     # symétrique — la dalle ne va pas au bord —, coins trois fois moins
     # arrondis, veille sur la tranche haute, volume sur la tranche droite, et
