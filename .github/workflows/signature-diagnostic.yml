@@ -5,7 +5,14 @@ on:
 
 jobs:
   diagnostic:
-    runs-on: macos-15
+    # **La machine de l'auteur.** Décision du 3 décembre 2026, après une
+    # septième livraison perdue le même jour sur la pénurie de runners macOS
+    # de GitHub — signature constante : `runner_name` vide, zéro étape,
+    # annulation à quinze minutes pile.
+    #
+    #   Un job qui n'obtient jamais de machine n'échoue pas : il n'a pas lieu.
+    #   Aucune relecture de code ne le corrige.
+    runs-on: [self-hosted, macOS, ARM64, mac-local]
     steps:
       # Le diagnostic appelle les scripts du dépôt : il lui faut le dépôt.
       - uses: actions/checkout@v4
