@@ -523,6 +523,22 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild archive \
+              # **Le DerivedData va dans `_work`, pas dans le dossier partagé.**
+              #
+              # Sans cette option, `xcodebuild` écrit dans
+              # `~/Library/Developer/Xcode/DerivedData` — celui de l'auteur, où
+              # compilent aussi ses sessions. Sur un runner **jeté** après chaque
+              # job, ça n'avait aucune conséquence ; sur un runner **persistant**,
+              # la CI et l'humain s'accumulent au même endroit, et plus personne
+              # ne sait à qui attribuer les gigaoctets.
+              #
+              #   Ce qui est partagé ne se mesure pas, et ce qui ne se mesure
+              #   pas ne se nettoie qu'en entier.
+              #
+              # `RUNNER_WORKSPACE` est `_work/<dépôt>` : à côté du checkout, donc
+              # `actions/checkout` ne l'efface pas, et le cache survit d'un job à
+              # l'autre — ce qui est l'intérêt même d'un runner à soi.
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -project ONT.xcodeproj \
             -scheme ONT \
             -destination 'generic/platform=iOS' \
@@ -570,6 +586,7 @@ jobs:
           PLIST
 
           xcodebuild -exportArchive \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -archivePath "$RUNNER_TEMP/ONT.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
             -allowProvisioningUpdates \
