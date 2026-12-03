@@ -39,7 +39,30 @@ MARGE = timedelta(minutes=2)
 #: Elle les lisait par expression régulière dans le source ; le premier
 #: remaniement de la boucle l'a cassée. ==Un contrôle qui lit du code au lieu
 #: d'une valeur mesure la façon d'écrire, pas ce qui est écrit.==
-TOURS = 60
+# **Quatre-vingt-dix minutes, et non trente.**
+#
+# Trente suffisaient tant que la chaine ne servait qu'iOS, dont les builds sont
+# traites en cinq a quinze minutes. Le 3 decembre 2026, la PREMIERE soumission
+# macOS du projet s'y est arretee : le build 261203.1845 etait televerse et
+# valide, Apple ne l'avait simplement pas fini de traiter.
+#
+# Apple ne promet aucun delai. Une premiere parution sur une plateforme neuve
+# demande davantage — validation des entitlements, de la signature, du bundle
+# entier — et sa file varie avec sa charge.
+#
+# > Un delai calibre sur le cas habituel echoue sur le cas inhabituel. Et le
+# > premier passage est toujours inhabituel.
+#
+# **Ce que l'attente coute, mesure :** `soumettre` tourne sur `ubuntu-latest`,
+# facture au coefficient 1 — contre 10 pour macOS. Attendre une heure de plus
+# y coute moins qu'une minute de compilation sur un Mac.
+#
+# **Le plafond reel n'est donc pas ici** : c'est `timeout-minutes` du job, dans
+# `livraison.yml`. Il est monte a 150 dans le meme changement — un delai
+# d'attente plus long que le job qui le porte mourrait d'une autre mort, et
+# moins claire. C'est exactement la forme du defaut corrige la veille, ou un
+# jeton de vingt minutes gardait une attente de trente.
+TOURS = 180
 PAUSE = timedelta(seconds=30)
 
 
@@ -272,6 +295,11 @@ def attendre_le_build(
         )
 
     raise SystemExit(
-        f"Le build {numero} n'était pas prêt après trente minutes. "
-        "Il n'est pas perdu : relancer ce workflow le reprendra."
+        f"Le build {numero} n'était pas prêt après "
+        f"{int(TOURS * PAUSE.total_seconds() / 60)} minutes.\n"
+        "  Il n'est pas perdu : il est chez Apple, téléversé. Relancer ce seul "
+        "job le reprendra — sans recompiler, et sans changer son numéro.\n"
+        "  Si l'attente se répète, regarder le courriel d'App Store Connect : "
+        "un binaire refusé au traitement n'apparaît jamais, et aucune attente "
+        "ne le fera venir."
     )
