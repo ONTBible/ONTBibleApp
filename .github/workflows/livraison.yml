@@ -578,6 +578,23 @@ jobs:
   # auto-hébergé a disparu avec ça : plus de machine qui écoute, plus de
   # trousseau à débloquer, plus de bêta refusée.
   mac:
+    # **Le numéro que ce job a réellement posé sur le binaire.**
+    #
+    # `soumettre` doit chercher chez Apple le build qu'on y a envoyé. Il lisait
+    # `needs.livrer.outputs.build` pour les deux plateformes — or `mac` ne
+    # dépend pas de `livrer` et calcule son propre numéro daté.
+    #
+    # Le 3 décembre 2026 les deux `date` sont tombés de part et d'autre d'une
+    # minute : `livrer` a dit 261203.1845, ce job 261203.1846. Apple a reçu
+    # 1846 ; la soumission a attendu 1845 pendant trois tentatives de trente
+    # minutes, sur un numéro qui n'a jamais existé.
+    #
+    #   Ce qu'on cherche doit être nommé par celui qui l'a posé.
+    #
+    # On ne fait donc pas dépendre `mac` de `livrer` — ils bâtissent deux
+    # plateformes et gagnent à rester parallèles. On publie le numéro.
+    outputs:
+      build: ${{ steps.livraison.outputs.build }}
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -775,8 +792,17 @@ jobs:
   # livraison iPhone — mais filtrer une liste ne protège pas d'une écriture
   # concurrente.
   soumettre:
-    needs: livrer
-    if: needs.livrer.outputs.canal == 'appstore'
+    # **Les deux builders, parce qu'on soumet les deux plateformes.**
+    #
+    # `always()` parce qu'ajouter `mac` aux `needs` ferait sauter *toute* la
+    # soumission si le Mac échouait — iOS compris, qui n'y est pour rien. On
+    # garde donc la condition sur `livrer` seul, et le Mac se garde plus bas,
+    # par palier.
+    needs: [livrer, mac]
+    if: >-
+      ${{ always()
+        && needs.livrer.result == 'success'
+        && needs.livrer.outputs.canal == 'appstore' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -792,14 +818,29 @@ jobs:
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+      # **La garde par palier.** `always()` plus haut laisse passer la jambe
+      # macOS même quand `mac` a échoué — et elle attendrait alors un binaire
+      # que personne n'a téléversé, trente minutes durant, pour rien.
+      #
+      #   Une attente n'a de sens que si ce qu'elle attend a été envoyé.
       - name: Soumettre à la revue
+        if: >-
+          ${{ matrix.plateforme != 'MAC_OS'
+                || needs.mac.result == 'success' }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           # Le numéro passé à la main l'emporte — voir l'entrée `build` en
           # tête de fichier. Vide, on reprend celui de la livraison.
-          BUILD: ${{ inputs.build || needs.livrer.outputs.build }}
+          # **Le numéro de celui qui a posé le binaire.** `livrer` bâtit iOS,
+          # `mac` bâtit macOS, et chacun date le sien : les confondre fait
+          # chercher chez Apple un build que personne n'y a mis.
+          BUILD: >-
+            ${{ inputs.build
+              || (matrix.plateforme == 'MAC_OS'
+                    && needs.mac.outputs.build
+                    || needs.livrer.outputs.build) }}
           # Dit au script qu'il ne doit pas attendre : un numéro nommé à la
           # main désigne un build qui existe déjà, ou une erreur de frappe.
           BUILD_NOMME: ${{ inputs.build && 'oui' || '' }}
