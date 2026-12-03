@@ -110,7 +110,7 @@ jobs:
   livrer:
     runs-on: macos-15
     timeout-minutes: 60
-    # **Un dispatch ne peut viser qu'une branche de livraison.**
+    # **Un dispatch ne vise qu'une branche de livraison — par erreur.**
     #
     # L'en-tête de ce fichier affirme : « il ne tourne jamais sur du code non
     # relu — ni `pull_request`, ni `pull_request_target` : uniquement `push`
@@ -130,6 +130,23 @@ jobs:
     #
     # C'est la forme de la semaine entière : un raisonnement juste sur le
     # chemin qu'on avait en tête, muet sur un second qui existe.
+    #
+    # ## Ce que cette garde NE tient pas, et il faut le dire ici
+    #
+    # ==Un `workflow_dispatch` exécute le fichier de workflow de la branche
+    # **visée**.== Quelqu'un qui peut pousser une branche peut donc y supprimer
+    # ces lignes, puis dispatcher dessus.
+    #
+    # Elle protège d'une **erreur** — livrer depuis une branche de travail,
+    # ce qu'on a failli faire le 1er décembre — et non d'un collaborateur
+    # malveillant. Le vrai périmètre reste **les comptes qui ont l'accès en
+    # écriture sur ce dépôt**.
+    #
+    # Relevé par la session Pinkha en portant la même garde chez elle, et
+    # écrit ici pour la raison qu'elle donne : ==pour que l'énoncé ne redevienne
+    # pas trop fort.== Le titre de ce bloc disait « ne **peut** viser » — une
+    # affirmation absolue, dans le correctif même d'un en-tête qui promettait
+    # plus qu'il ne tenait.
     if: >-
       github.event_name != 'workflow_dispatch'
       || contains(fromJSON('["refs/heads/dev","refs/heads/beta-test","refs/heads/app-store"]'),
