@@ -522,7 +522,27 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           set -o pipefail
+          # **Le DerivedData va dans `_work`, pas dans le dossier partagé.**
+          #
+          # Sans l'option ci-dessous, `xcodebuild` écrit dans
+          # `~/Library/Developer/Xcode/DerivedData` — celui de l'auteur, où
+          # compilent aussi ses sessions. Sur un runner **jeté** après chaque
+          # job, ça n'avait aucune conséquence ; sur un runner **persistant**,
+          # la CI et l'humain s'accumulent au même endroit.
+          #
+          #   Ce qui est partagé ne se mesure pas, et ce qui ne se mesure pas
+          #   ne se nettoie qu'en entier.
+          #
+          # **Et le commentaire se pose ICI, au-dessus.** Glissé entre la
+          # commande et ses arguments — après un `\` — il ne serait pas ignoré :
+          # le `#` avalerait la ligne jointe et la commande partirait sans ses
+          # options. C'est arrivé le 3 décembre 2026, `xcodebuild test` s'est
+          # plaint de ne pas avoir de `-scheme`.
+          #
+          #   Un commentaire ne se met pas à l'intérieur d'une commande à
+          #   continuation : il ne s'y ignore pas, il la tronque.
           xcodebuild archive \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -project ONT.xcodeproj \
             -scheme ONT \
             -destination 'generic/platform=iOS' \
@@ -570,6 +590,7 @@ jobs:
           PLIST
 
           xcodebuild -exportArchive \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -archivePath "$RUNNER_TEMP/ONT.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
             -allowProvisioningUpdates \
@@ -885,7 +906,18 @@ jobs:
         && needs.livrer.result == 'success'
         && needs.livrer.outputs.canal == 'appstore' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # **150, et non 60.** `attendre_le_build` patiente desormais quatre-vingt-dix
+    # minutes — le traitement d'un binaire chez Apple n'a aucun delai promis, et
+    # la premiere soumission macOS du 3 decembre 2026 a depasse les trente
+    # minutes d'alors.
+    #
+    # Le delai du JOB doit rester plus long que l'attente qu'il porte, sans quoi
+    # il la coupe et rend une mort moins claire que le message prevu. C'est la
+    # forme exacte du defaut corrige la veille : un jeton de vingt minutes qui
+    # gardait une attente de trente, et dont le `401` accusait la cle Apple.
+    #
+    # Le reste — soumission, captures, verifications — tient en dix minutes.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       max-parallel: 1

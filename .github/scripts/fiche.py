@@ -72,6 +72,12 @@ FORMATS = {
     "IOS": {
         "iphone-6.9": "APP_IPHONE_67",
         "ipad-13": "APP_IPAD_PRO_3GEN_129",
+        # **`APP_IPHONE_DUO` n'est PAS documentee par Apple** — ni dans la
+        # reference de l'API App Store Connect, ni dans la spec OpenAPI. Des
+        # mainteneurs d'outils tiers rapportent qu'elle est acceptee pour
+        # l'ecran externe ; on la pose donc en sachant que c'est un pari, et
+        # que la fiche se pousse a la main en secours si Apple la refuse.
+        "iphone-duo": "APP_IPHONE_DUO",
     },
     "MAC_OS": {
         "mac": "APP_DESKTOP",
