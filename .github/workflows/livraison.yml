@@ -404,9 +404,9 @@ jobs:
         env:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: |
-          mkdir -p ~/private_keys
-          echo "$ASC_PRIVATE_KEY" > ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
-          chmod 600 ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          echo "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          chmod 600 "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
 
       - name: sentry-cli
         # La phase de build « Symboles de débogage → Sentry » échoue si l'outil
@@ -548,7 +548,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/ONT.xcarchive" \
             -allowProvisioningUpdates \
-            -authenticationKeyPath ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 \
+            -authenticationKeyPath "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 \
             -authenticationKeyID ${{ secrets.ASC_KEY_ID }} \
             -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }} \
             | xcbeautify --renderer github-actions
@@ -594,7 +594,7 @@ jobs:
             -archivePath "$RUNNER_TEMP/ONT.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
             -allowProvisioningUpdates \
-            -authenticationKeyPath ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 \
+            -authenticationKeyPath "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 \
             -authenticationKeyID ${{ secrets.ASC_KEY_ID }} \
             -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }} \
             | xcbeautify --renderer github-actions
@@ -768,9 +768,9 @@ jobs:
         env:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: |
-          mkdir -p ~/private_keys
-          printf '%s' "$ASC_PRIVATE_KEY" > ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
-          chmod 600 ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          printf '%s' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          chmod 600 "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
 
       - name: La livraison
         id: livraison
@@ -829,7 +829,7 @@ jobs:
 
       - name: Reprendre la clé
         if: always()
-        run: rm -f ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+        run: rm -f "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
 
   distribuer:
     needs: livrer
