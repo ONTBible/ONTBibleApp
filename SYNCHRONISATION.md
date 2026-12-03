@@ -7404,3 +7404,118 @@ est la question réelle avant un commit.
 C'est la forme de la semaine, encore une fois — une commande qui rend une
 réponse bien formée à une autre question que la sienne. Sauf qu'ici la réponse
 bien formée est le **silence** : rien n'indique qu'on n'est pas où l'on croit.
+
+---
+
+## 28 novembre 2026 — l'instrument qui cherche, et celui qui fait
+
+### Une vitrine dépendait de l'écran que l'auteur regardait
+
+`scripts/captures-mac.sh` a échoué sur « la fenêtre n'atteint pas 1440×900 —
+Stage Manager l'a peut-être garée ». La fenêtre était pourtant posée, exacte,
+depuis deux secondes : mesuré, pas supposé — `.optionAll` la rendait à
+1440 × 900 avec son titre, tour après tour, pendant que le script attendait
+vingt secondes pour rien.
+
+Le repéreur employait `.optionOnScreenOnly`, qui ne rend que les fenêtres de
+l'**espace courant**. L'auteur travaillait dans une app en plein écran, donc
+sur un autre Space. C'est le même énoncé que le lecteur jetable, un cran plus
+loin :
+
+> ==Une vitrine ne dépend d'aucun état de la machine== — et le bureau affiché
+> en est un.
+
+**Mais le détail qui en fait une leçon est ailleurs.** `screencapture -l`
+atteignait cette fenêtre hors-espace sans rien demander, et rendait ses
+2880 × 1800. La capture n'était pas liée au Space ; **le repérage l'était.**
+
+> ==La panne était dans l'instrument qui cherche, pas dans celui qui fait.==
+
+C'est ce qui la rendait invisible : on éprouve volontiers le geste — la
+capture est-elle nette, de la bonne taille, du bon écran — et beaucoup moins
+ce qui a désigné sa cible. Un outil qui repère par *ce qui est à l'écran*
+hérite de ce que l'auteur fait de son écran, et ne le dit jamais.
+
+**Le prix du remède, et pourquoi il ne se paie pas en largeur seule.**
+`.optionAll` rend aussi quatre fenêtres fantômes de 2056 × 39 — la barre de
+titre sans son contenu. Elles passaient le contrôle existant, qui ne regardait
+que la largeur. On exige donc les **deux** dimensions : un fantôme échoue par
+la hauteur, et la vignette de Stage Manager (124 × 130), motif historique de
+ce contrôle, par les deux. Même famille que le reste de la journée — un
+contrôle à une seule dimension répond bien à une question plus étroite que la
+sienne.
+
+### Ce que ça change pour les voisins
+
+**Pour le vault et pour le site : rien de direct.** Aucun des deux ne repère
+de fenêtre ; j'ai cherché avant de l'écrire — `optionOnScreenOnly` n'apparaît
+qu'une fois dans les trois dépôts, et c'est dans le script corrigé. La session
+iOS a vérifié de son côté : ses scripts adressent un appareil par UDID via
+`simctl`, donc sans fenêtre à trouver.
+
+**Ce qui traverse est l'énoncé, pas le drapeau.** Tout outil qui désigne sa
+cible par ce qui est visible — une fenêtre au premier plan, un onglet actif,
+un appareil « connecté » — porte la même dépendance. Elle ne se voit pas dans
+le code ; elle se voit le jour où quelqu'un change d'écran.
+
+### Et une capture fraîche à la date, périmée au contenu
+
+Les quatre captures ont été reprises et **n'ont pas été livrées** : elles
+portent l'ancienne glose de Besorot, la nouvelle n'étant pas encore dans
+`device`. Committées, elles auraient été fraîches à la date et fausses au
+contenu — et `scripts/eprouver-la-fraicheur-des-captures.sh` ne pouvait pas
+les voir, puisqu'il exclut `app/Resources/data` par construction. C'est
+l'angle mort que son propre en-tête documente, rencontré pour de bon.
+
+> ==Une garde qui regarde une porte ne dit rien de ce qui passe par l'autre
+> — surtout quand c'est elle qui vous rassure.==
+
+### Le relevé a été refait, et il a fallu trois rédactions
+
+==Un relevé qu'on reprend sans le refaire n'est pas vérifiable par qui le lira
+ensuite.== La session du vault l'a donc repassé sur les trois dépôts avant que
+le bloc ne soit collé :
+
+    ONTBibleTranslation    aucun repérage de fenêtre
+    ONTBibleApp            un seul — scripts/captures-mac.sh, corrigé depuis
+    ONTBibleWebapp         aucun repérage de fenêtre
+
+==Le tableau compte des repérages, non des occurrences de chaîne==, et la
+distinction n'est pas scolastique : après la correction, `grep
+optionOnScreenOnly` rend toujours **1** sur ce script — le commentaire qui dit
+pourquoi le drapeau a été abandonné. ==Le même nombre, et le sens inverse.==
+
+**Les deux premières rédactions comptaient des chaînes, et c'est ce qui les a
+fait échouer.** La première écrivait « 1 — `captures-mac.sh:77`, le script
+corrigé » : les deux moitiés étaient vraies séparément et fausses ensemble, le
+77 étant l'appel ==encore vivant== sur `device` quand le script corrigé n'a
+plus l'appel du tout. La seconde gardait le compte de chaînes en le commentant
+mieux — ==elle expliquait un nombre qui ne mesurait pas la bonne chose==.
+
+**Et trois sessions ont annoncé le même nombre sur trois référentiels
+différents** — l'arbre corrigé de macOS, l'arbre principal de l'App, celui du
+vault. Aucune ne s'est trompée de commande. ==La conclusion tenait dans les
+trois cas ; le relevé dans aucun.== Le site a corrigé de lui-même sa propre
+confirmation, qui disait *« c'est bien dans ton script corrigé »* après avoir
+mesuré un arbre qui ne l'était pas.
+
+> ==Un relevé juste sur un référentiel qu'on n'a pas nommé est indiscernable
+> d'un relevé faux.==
+
+**D'où le numéro de ligne retiré, pour deux raisons dont la seconde décide.**
+Il bouge à chaque retouche — 77 pour l'appel, 74 pour le commentaire —, donc
+il est relatif à un état du fichier. Mais surtout : ==un numéro de ligne ne dit
+pas si l'on compte un appel ou son épitaphe==. Il a l'air vérifiable et ne
+porte pas la distinction qui tranche.
+
+**La reprise a aussi cherché ce que le relevé d'origine ne cherchait pas** —
+les autres façons de désigner une cible par ce qui est visible : `optionAll`,
+`frontmostApplication`, `onScreenOnly`. Aucun repérage de fenêtre dans le vault
+ni sur le site. ==La conclusion tient donc plus largement qu'elle n'avait été
+établie==, et c'est la seule chose qui n'ait jamais bougé des trois rédactions.
+
+> ==Vérifier une affirmation, c'est chercher ce qu'elle aurait pu rater, pas
+> réexécuter sa commande.==
+
+La formule est de macOS, qui l'a tirée de ce contrôle-ci : il n'avait cherché
+que son propre drapeau, et c'est la moitié du geste.

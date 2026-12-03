@@ -18,18 +18,43 @@ API = "https://api.appstoreconnect.apple.com/v1"
 BUNDLE = "com.labibleont.ONT"
 
 
+#: La durée de vie d'un jeton, **imposée par Apple** et non choisie.
+#:
+#: L'API refuse un `exp` à plus de vingt minutes. Ce n'est donc pas un réglage
+#: qu'on peut monter pour couvrir une attente plus longue — c'est le plafond.
+#: Le docstring disait « il n'y a aucune raison d'aller au maximum autorisé »
+#: tout en y allant : une phrase qui se contredit elle-même, et qui aurait
+#: envoyé le prochain lecteur chercher une marge qui n'existe pas.
+VIE_DU_JETON = timedelta(minutes=20)
+
+#: On reforge avec cette avance, pour qu'une requête partie juste avant
+#: l'échéance n'arrive pas après.
+MARGE = timedelta(minutes=2)
+
+#: L'attente d'un build chez Apple : soixante tours de trente secondes.
+#:
+#: **Nommées plutôt qu'écrites dans la boucle**, parce qu'une épreuve les
+#: compare à `VIE_DU_JETON` — l'attente doit la dépasser, sinon le
+#: renouvellement serait devenu inutile et l'épreuve cesserait de mesurer.
+#: Elle les lisait par expression régulière dans le source ; le premier
+#: remaniement de la boucle l'a cassée. ==Un contrôle qui lit du code au lieu
+#: d'une valeur mesure la façon d'écrire, pas ce qui est écrit.==
+TOURS = 60
+PAUSE = timedelta(seconds=30)
+
+
 def jeton() -> str:
     """Le jeton JWT qu'attend App Store Connect.
 
-    Vingt minutes de validité : Apple refuse au-delà, et il n'y a aucune raison
-    d'aller au maximum autorisé.
+    Vingt minutes de validité — le maximum qu'Apple accepte. Voir
+    `VIE_DU_JETON`, et `Client.entetes` pour ce que cette limite impose.
     """
     maintenant = datetime.now(timezone.utc)
     return jwt.encode(
         {
             "iss": os.environ["ASC_ISSUER_ID"],
             "iat": int(maintenant.timestamp()),
-            "exp": int((maintenant + timedelta(minutes=20)).timestamp()),
+            "exp": int((maintenant + VIE_DU_JETON).timestamp()),
             "aud": "appstoreconnect-v1",
         },
         os.environ["ASC_PRIVATE_KEY"],
@@ -58,11 +83,58 @@ def detailler(reponse) -> str:
 
 
 class Client:
+    """Le client d'App Store Connect, et son jeton qui se renouvelle.
+
+    ## Pourquoi il se renouvelle, et ce que ça répare
+
+    Le jeton était forgé **une fois**, à la construction. Toute attente plus
+    longue que sa vie — vingt minutes, le plafond d'Apple — mourait donc en
+    `401 Unauthorized`.
+
+    `attendre_le_build` boucle soixante fois à trente secondes : **trente
+    minutes**. Son message de fin — « Le build n'était pas prêt après trente
+    minutes » — ne pouvait donc **jamais** s'afficher. ==Du code mort qui a la
+    forme d'une garde.==
+
+    Mesuré le 1er décembre 2026, run 46656397690 : `soumettre (MAC_OS)` a tourné
+    vingt-deux minutes et s'est arrêté sur un `401` à `/v1/builds`.
+
+    ## Ce qui rend ce défaut cher n'est pas qu'il casse, c'est qui il accuse
+
+    Un `401` désigne les identifiants. Ils étaient valides — `soumettre (IOS)`
+    avait réussi avec la même clé huit minutes plus tôt. ==Celui qui déboguera
+    ça ira fouiller le secret ASC et ne trouvera rien.==
+
+    ## Pourquoi renouveler plutôt que raccourcir l'attente
+
+    Ramener la boucle sous vingt minutes aurait aussi fait taire le `401`, et
+    perdu ce que l'attente protège : Apple met parfois plus de vingt minutes à
+    traiter un build, et l'abandon coûte une place de quota. ==On répare
+    l'authentification, pas l'horloge qu'elle empêchait de tenir.==
+    """
+
     def __init__(self) -> None:
         self.session = requests.Session()
+        self._forge()
+
+    def _forge(self) -> None:
+        self._echeance = datetime.now(timezone.utc) + VIE_DU_JETON
         self.session.headers["Authorization"] = f"Bearer {jeton()}"
 
+    def entetes(self) -> None:
+        """Reforge le jeton si son échéance approche.
+
+        Appelée avant **chaque** requête, et non seulement dans la boucle
+        d'attente : `soumettre.py` enchaîne des `post` qui peuvent tomber de
+        l'autre côté de l'échéance, et un renouvellement qui ne couvrirait que
+        le cas connu laisserait les autres au même endroit.
+        """
+        if datetime.now(timezone.utc) + MARGE >= self._echeance:
+            print("  jeton renouvelé")
+            self._forge()
+
     def get(self, chemin: str, **params) -> dict:
+        self.entetes()
         r = self.session.get(f"{API}/{chemin}", params=params, timeout=30)
         r.raise_for_status()
         return r.json()
@@ -87,6 +159,7 @@ class Client:
         qui se résout tout seul, que « il manque une information de test », qui
         ne se résout jamais. Tolérer le code entier masquerait la seconde.
         """
+        self.entetes()
         r = self.session.post(f"{API}/{chemin}", json=corps, timeout=30)
         if r.status_code in tolerer:
             return {}
@@ -100,6 +173,7 @@ class Client:
         return r.json() if r.content else {}
 
     def patch(self, chemin: str, corps: dict) -> dict:
+        self.entetes()
         r = self.session.patch(f"{API}/{chemin}", json=corps, timeout=30)
         if r.status_code >= 400:
             raise SystemExit(f"{r.status_code} sur {chemin} :\n{detailler(r)}")
@@ -107,6 +181,7 @@ class Client:
 
     def delete(self, chemin: str) -> None:
         """404 est toléré : l'objet qu'on voulait absent l'est déjà."""
+        self.entetes()
         r = self.session.delete(f"{API}/{chemin}", timeout=30)
         if r.status_code == 404:
             return
@@ -149,7 +224,19 @@ def attendre_le_build(
 
     `IOS` ou `MAC_OS`, les valeurs d'Apple.
     """
-    for _ in range(60):  # trente minutes, à trente secondes près
+    # **Un build nommé à la main ne s'attend pas.**
+    #
+    # Quand `BUILD` vient d'un `workflow_dispatch`, il désigne un build qu'on
+    # sait déjà chez Apple — on relance la soumission d'une livraison dont le
+    # téléversement a réussi. S'il est absent, c'est une faute de frappe ou le
+    # numéro d'un autre run, et ==attendre trente minutes pour l'apprendre est
+    # trente minutes pour rien==.
+    #
+    # Le cas vient du 1er décembre 2026 : le job `mac` relancé seul a produit
+    # `261201.2106` pendant que `soumettre` cherchait `261201.1327`. Vingt-trois
+    # minutes à répéter « pas encore reçu » sur un build qui n'existait pas.
+    tours = 1 if os.environ.get("BUILD_NOMME") else TOURS
+    for tour in range(tours):
         builds = client.get(
             "builds",
             **{
@@ -168,7 +255,21 @@ def attendre_le_build(
                 raise SystemExit(f"Apple a rejeté le build {numero} : {etat}")
         else:
             print(f"  build {numero} : pas encore reçu")
-        time.sleep(30)
+        # **Pas de pause après le dernier tour.** Elle était inoffensive tant
+        # que la boucle en faisait soixante — une demi-minute sur trente. Avec
+        # un seul tour, elle devient la totalité du temps : l'épreuve du build
+        # nommé a mis soixante secondes à constater une absence immédiate, et
+        # c'est sa **durée** qui l'a trahie, pas son verdict.
+        if tour + 1 < tours:
+            time.sleep(PAUSE.total_seconds())
+
+    if os.environ.get("BUILD_NOMME"):
+        raise SystemExit(
+            f"Le build {numero} n'existe pas chez Apple pour {plateforme}.\n"
+            "  Il a été nommé à la main : vérifier le numéro dans le job qui l'a "
+            "téléversé — il est daté AAMMJJ.hhmm, et relancer un seul job en "
+            "produit un neuf."
+        )
 
     raise SystemExit(
         f"Le build {numero} n'était pas prêt après trente minutes. "

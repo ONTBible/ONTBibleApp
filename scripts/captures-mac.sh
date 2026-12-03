@@ -70,15 +70,32 @@ trap 'rm -rf "$TRAVAIL"' EXIT
 #
 # `System Events` est muet ici — l'accessibilité est refusée à `osascript` — et
 # le serveur de fenêtres, lui, répond toujours.
+#
+# **`.optionAll` et non `.optionOnScreenOnly`.** Le second ne rend que les
+# fenêtres de l'**espace courant** : le 28 novembre 2026, l'auteur travaillait
+# dans une app en plein écran — donc sur un autre Space — et le repéreur n'a
+# rien trouvé pendant vingt secondes, sur une fenêtre pourtant posée à
+# 1440 × 900. Le script a conclu « Stage Manager l'a peut-être garée » : un
+# diagnostic faux, et une vitrine qui dépendait de l'écran que l'auteur
+# regardait. `screencapture -l` atteint la fenêtre hors-espace sans rien
+# demander — c'était le repérage, pas la capture, qui était lié au Space.
+#
+# **Le prix de `.optionAll`, et comment il se paie.** Il rend aussi des
+# fenêtres fantômes — quatre de 2056 × 39, la barre de titre seule — qui
+# passaient le seul contrôle de largeur. On exige donc **les deux dimensions** :
+# un fantôme échoue par la hauteur, et la vignette de Stage Manager (124 × 130),
+# qui est le motif historique de ce contrôle, échoue par les deux.
 cat > "$TRAVAIL/fenetre.swift" <<'SWIFT'
 import CoreGraphics
 import Foundation
 let liste = CGWindowListCopyWindowInfo(
-    [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    [.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
 for f in liste {
     guard let nom = f[kCGWindowOwnerName as String] as? String, nom.contains("Bible") else { continue }
     let b = f[kCGWindowBounds as String] as? [String: CGFloat] ?? [:]
-    print("\(f[kCGWindowNumber as String] as? Int ?? -1)\t\(Int(b["Width"] ?? 0))\t\(Int(b["Height"] ?? 0))")
+    let l = Int(b["Width"] ?? 0), h = Int(b["Height"] ?? 0)
+    guard l >= 1400, h >= 850 else { continue }
+    print("\(f[kCGWindowNumber as String] as? Int ?? -1)\t\(l)\t\(h)")
     break
 }
 SWIFT
@@ -103,15 +120,31 @@ attendre_la_fenetre() {
     return 1
 }
 
+# **Le choix de l'app se dit en entier, pas par son nom de fichier.**
+#
+# Sans chemin passé en argument, on prend la plus récente — et toutes
+# s'appellent « La Bible ONT.app ». La trace disait donc le nom, qui est le
+# même pour toutes, et taisait le **dossier de build**, qui est la seule chose
+# qui les distingue. Deux `DerivedData` sur la machine, et la vitrine aurait
+# montré une compilation d'hier sans que rien ne l'indique.
+#
+# Même famille que le repéreur de fenêtre ci-dessus, et que le `sim.sh` du
+# site, trouvé le même soir : **l'instrument qui choisit la cible doit dire ce
+# qu'il a choisi**, sinon la vérification porte sur le geste et jamais sur la
+# désignation.
 APP="${1:-}"
 if [ -z "$APP" ]; then
   LISTE="$(ls -dt ~/Library/Developer/Xcode/DerivedData/ONT-*/Build/Products/Debug/*.app 2>/dev/null || true)"
   APP="${LISTE%%$'\n'*}"
+  AUTRES=$(printf '%s\n' "$LISTE" | grep -c . || true)
+  [ "${AUTRES:-0}" -gt 1 ] && printf '%s⚠ %s compilations candidates — on prend la plus récente%s\n' \
+    "$gris" "$AUTRES" "$fin" >&2
 fi
 [ -n "$APP" ] && [ -d "$APP" ] || echec "app introuvable — compiler ONTMac, ou passer un chemin"
 
 XCODE=$(xcodebuild -version)
-echo "${gris}→ ${XCODE%%$'\n'*}  ·  $(basename "$APP")  ·  fenêtre $TAILLE${fin}"
+echo "${gris}→ ${XCODE%%$'\n'*}  ·  fenêtre $TAILLE${fin}"
+echo "${gris}  $APP${fin}"
 
 pkill -f "La Bible ONT" 2>/dev/null || true
 sleep 2
@@ -126,7 +159,30 @@ rm -rf "$SORTIE" && mkdir -p "$SORTIE"
 # de travail. `UserDefaults.standard` lit les arguments de lancement comme
 # domaine prioritaire — le même mécanisme que `-tailleDeCapture` — donc la
 # clé se force ici, sans toucher ni au code ni aux préférences du bac à sable.
-open -a "$APP" --args -tailleDeCapture "$TAILLE" -tab bible
+# **Et le lecteur est neuf.** `-tab` ne suffisait pas : il vit dans
+# `UserDefaults`, que les arguments de lancement dominent — mais le thème, la
+# position et le réglage « français reçu » viennent de `lecteur.json`, qu'aucun
+# argument n'atteint. Mes affiches disaient donc « Parashiot » quand celles de
+# l'iPhone disaient « Chapitres » : elles portaient le réglage de la machine.
+#
+# On ne peut pas effacer ce conteneur — c'est le vrai lecteur de l'auteur, avec
+# ses surlignages. On **pointe ailleurs** : `-lecteurJetable` envoie le store
+# dans un dossier temporaire, et la vitrine montre ce qu'un lecteur neuf voit.
+LECTEUR_JETABLE="$TRAVAIL/lecteur-neuf"
+mkdir -p "$LECTEUR_JETABLE"
+# **Et les deux registres.** Décision de l'auteur du 28 novembre 2026 : la
+# vitrine montre le nom de l'ONT puis le français reçu entre parenthèses —
+# « les Réalités voilées (Écrits apocalyptiques) ». C'est un **troisième état
+# interne**, que seul ce script emploie : le réglage « Le français reçu » garde
+# ses deux états et son office entier, et le lecteur voit exactement ce qu'il
+# voyait. Il porte sur les noms de corpus et de modes, jamais sur la
+# numérotation — les lignes restent « Chapitre 1 … 7 ».
+# **Et le corpus du bundle.** Le disque recouvre le bundle, et la garde
+# d'estampille ne le rattrape pas quand le changement vient du pipeline : le
+# 1er décembre 2026, la vitrine a montré l'ancienne glose de Besorot avec un
+# bundle qui portait la nouvelle. Voir `Composition.swift`.
+open -a "$APP" --args -tailleDeCapture "$TAILLE" -tab bible \
+  -lecteurJetable "$LECTEUR_JETABLE" -les-deux-registres -corpusDuBundle
 LIGNE=$(attendre_la_fenetre) || echec "la fenêtre n'atteint pas $TAILLE — Stage Manager l'a peut-être garée"
 
 # **L'écran de lancement doit avoir fini.** La fenêtre atteint sa taille avant
