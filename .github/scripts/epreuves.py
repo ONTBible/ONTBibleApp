@@ -20,6 +20,7 @@ import os
 import sys
 import types
 import unittest
+from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -407,3 +408,208 @@ class LeNumeroPublic(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class LeJetonSeRenouvelle(unittest.TestCase):
+    """Le jeton ne doit pas expirer pendant l'attente qu'il garde.
+
+    ## Le défaut, mesuré sur un run réel
+
+    Le jeton était forgé **une fois**, à la construction du client. Il vit vingt
+    minutes — le plafond d'Apple. `attendre_le_build` boucle soixante fois à
+    trente secondes, soit **trente minutes**.
+
+    Toute attente dépassant vingt minutes mourait donc en `401 Unauthorized`,
+    et le message prévu pour ce cas — « Le build n'était pas prêt après trente
+    minutes » — ne pouvait **jamais** s'afficher. Du code mort qui a la forme
+    d'une garde.
+
+    Run 46656397690, le 1er décembre 2026 : `soumettre (MAC_OS)` a tourné
+    vingt-deux minutes et s'est arrêté sur un `401` à `/v1/builds`, alors que
+    `soumettre (IOS)` avait réussi avec la même clé huit minutes plus tôt.
+    """
+
+    def setUp(self) -> None:
+        os.environ.setdefault("ASC_ISSUER_ID", "issuer-d-epreuve")
+        os.environ.setdefault("ASC_KEY_ID", "kid-d-epreuve")
+        # Une clé ES256 jetable, engendrée ici : l'épreuve ne doit dépendre
+        # d'aucun secret, et elle doit pouvoir tourner sur un poste.
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        cle = ec.generate_private_key(ec.SECP256R1())
+        os.environ["ASC_PRIVATE_KEY"] = cle.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        ).decode()
+
+    def test_la_vie_du_jeton_couvre_l_attente(self) -> None:
+        """La garde par l'énoncé : l'attente ne doit pas dépasser le jeton.
+
+        Celle-ci rougirait aussi le jour où quelqu'un allongerait la boucle
+        sans toucher au renouvellement — c'est le défaut d'origine, pris par
+        l'autre bout.
+        """
+        attente = asc.TOURS * asc.PAUSE
+
+        self.assertGreater(
+            attente,
+            asc.VIE_DU_JETON,
+            "si l'attente tient dans la vie du jeton, cette épreuve ne mesure "
+            "plus rien — le renouvellement serait devenu inutile.",
+        )
+
+    def test_le_jeton_se_reforge_quand_l_echeance_approche(self) -> None:
+        """Le cœur du correctif, éprouvé sans réseau.
+
+        On recule l'échéance à la main plutôt que d'attendre vingt minutes :
+        ce qu'on mesure est la décision de reforger, pas l'horloge.
+        """
+        client = asc.Client.__new__(asc.Client)
+        client.session = types.SimpleNamespace(headers={})
+        client._forge()
+        premier = client.session.headers["Authorization"]
+
+        # Loin de l'échéance : rien ne bouge.
+        client.entetes()
+        self.assertEqual(premier, client.session.headers["Authorization"])
+
+        # L'échéance arrive : on reforge.
+        client._echeance = datetime.now(timezone.utc) + asc.MARGE / 2
+        with contextlib.redirect_stdout(io.StringIO()):
+            client.entetes()
+        self.assertNotEqual(
+            premier,
+            client.session.headers["Authorization"],
+            "le jeton n'a pas été reforgé : une attente de plus de vingt "
+            "minutes mourra en 401, et le message de fin restera inatteignable.",
+        )
+
+    def test_les_quatre_verbes_renouvellent(self) -> None:
+        """Un renouvellement qui ne couvrirait qu'une porte n'en couvre aucune.
+
+        `soumettre.py` enchaîne des `post` autant que des `get` ; ne garder que
+        la boucle d'attente laisserait les autres au même endroit. C'est la
+        forme « un drapeau qui tient à peu près » — il marche, il se mesure, et
+        il manque un cas.
+        """
+        import inspect
+
+        for verbe in ("get", "post", "patch", "delete"):
+            source = inspect.getsource(getattr(asc.Client, verbe))
+            self.assertIn(
+                "self.entetes()",
+                source,
+                f"`Client.{verbe}` ne renouvelle pas le jeton avant d'appeler Apple.",
+            )
+
+
+class UnBuildNommeNeSAttendPas(unittest.TestCase):
+    """Un numéro passé à la main désigne un build qui existe — ou une faute.
+
+    ## Le cas, du 1er décembre 2026
+
+    Le job `mac` annulé faute de runner a été relancé **seul**. Il a produit un
+    build neuf — `CFBundleVersion` est daté `AAMMJJ.hhmm` — pendant que
+    `soumettre` recevait toujours le numéro de `livrer`, un job non rejoué :
+
+        téléversé par le mac relancé    261201.2106
+        cherché par soumettre           261201.1327
+
+    Vingt-trois minutes à répéter « pas encore reçu » sur un build qui
+    n'existait pas. ==Attendre trente minutes pour apprendre qu'on s'est trompé
+    de numéro est trente minutes pour rien.==
+    """
+
+    def setUp(self) -> None:
+        self._garde = os.environ.get("BUILD_NOMME")
+        os.environ.pop("BUILD_NOMME", None)
+
+    def tearDown(self) -> None:
+        os.environ.pop("BUILD_NOMME", None)
+        if self._garde is not None:
+            os.environ["BUILD_NOMME"] = self._garde
+
+    class _ClientVide:
+        """Un Apple qui ne connaît aucun build."""
+
+        def __init__(self) -> None:
+            self.appels = 0
+
+        def get(self, chemin: str, **params) -> dict:
+            self.appels += 1
+            return {"data": []}
+
+    @staticmethod
+    def _sans_dormir():
+        """Neutralise la pause le temps d'une épreuve.
+
+        ==Une épreuve doit rougir vite.== Contre le code d'avant, celle-ci
+        mettait trente minutes à constater qu'il bouclait — elle rougissait
+        bien, mais par le temps, ce qui ne se lit dans aucun rapport et ne
+        tient dans aucune CI.
+        """
+        vrai = asc.time.sleep
+        asc.time.sleep = lambda _: None
+        return vrai
+
+    def test_un_build_nomme_echoue_au_premier_tour(self) -> None:
+        os.environ["BUILD_NOMME"] = "oui"
+        client = self._ClientVide()
+        vrai = self._sans_dormir()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit) as leve:
+                    asc.attendre_le_build(client, "APP", "261201.1327", "MAC_OS")
+        finally:
+            asc.time.sleep = vrai
+        self.assertEqual(client.appels, 1, "il a bouclé au lieu d'échouer tout de suite")
+        self.assertIn("n'existe pas", str(leve.exception))
+        self.assertIn("261201.1327", str(leve.exception))
+
+    def test_le_message_dit_la_cause_et_non_le_symptome(self) -> None:
+        """Le message doit mener au bon endroit.
+
+        Dire « pas prêt » enverrait attendre ; ce qu'il faut dire est que le
+        numéro est daté et qu'une relance partielle en produit un neuf.
+        """
+        os.environ["BUILD_NOMME"] = "oui"
+        vrai = self._sans_dormir()
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit) as leve:
+                    asc.attendre_le_build(self._ClientVide(), "APP", "X", "MAC_OS")
+        finally:
+            asc.time.sleep = vrai
+        message = str(leve.exception)
+        self.assertIn("AAMMJJ.hhmm", message)
+        self.assertIn("relancer un seul job", message.lower())
+
+    def test_sans_build_nomme_l_attente_reste_entiere(self) -> None:
+        """La moitié qu'on oublierait : le cas ordinaire ne doit pas changer.
+
+        Une livraison normale attend bien son build — c'est ce que protège
+        l'attente de trente minutes, et la raccourcir coûterait une place de
+        quota Apple.
+        """
+        client = self._ClientVide()
+        dormi = []
+        vrai_sleep = asc.time.sleep
+        asc.time.sleep = dormi.append  # on ne dort pas, on compte
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    asc.attendre_le_build(client, "APP", "X", "IOS")
+        finally:
+            asc.time.sleep = vrai_sleep
+
+        self.assertEqual(
+            client.appels,
+            asc.TOURS,
+            "le cas ordinaire n'attend plus son build : une livraison normale "
+            "abandonnerait avant qu'Apple ait fini, et la place de quota serait "
+            "perdue.",
+        )
+        # Et pas de pause après le dernier tour.
+        self.assertEqual(len(dormi), asc.TOURS - 1)
