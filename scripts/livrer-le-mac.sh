@@ -251,7 +251,19 @@ fi
 ARCHIVE=$(mktemp -d)/ONTMac.xcarchive
 
 echo "→ l'archive"
+  # **Le DerivedData va dans `_work` quand on est sous Actions.**
+  #
+  # Sans ça, `xcodebuild` écrit dans le `~/Library/Developer/Xcode/DerivedData`
+  # de l'auteur, partagé avec ses sessions. Sur un runner persistant, la CI et
+  # l'humain s'y accumulent ensemble et plus rien ne s'attribue.
+  #
+  # Hors Actions — le script lancé à la main — `RUNNER_WORKSPACE` est vide, et
+  # l'option disparaît : on retombe sur le comportement d'avant, qui est le bon
+  # pour quelqu'un qui compile chez lui.
+[ -n "${RUNNER_WORKSPACE:-}" ] && DD=(-derivedDataPath "$RUNNER_WORKSPACE/DerivedData") || DD=()
+
 xcodebuild archive \
+  "${DD[@]}" \
   -project app/ONT.xcodeproj \
   -scheme ONTMac \
   -destination 'generic/platform=macOS' \
@@ -312,6 +324,7 @@ cat > "$EXPORT" <<'PLIST'
 PLIST
 
 xcodebuild -exportArchive \
+  "${DD[@]}" \
   -archivePath "$ARCHIVE" \
   -exportOptionsPlist "$EXPORT" \
   -allowProvisioningUpdates \
