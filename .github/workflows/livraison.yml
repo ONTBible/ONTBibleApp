@@ -273,7 +273,17 @@ jobs:
         # l'autre, et `brew install` sur du déjà-installé peut rendre non-zéro
         # selon la version. On ne veut pas qu'une livraison échoue parce qu'un
         # outil était **déjà** présent.
-        run: brew install xcodegen xcbeautify || true
+        # **On n'installe que ce qui manque.** Sur un runner jeté, `brew
+        # install` sur du neuf réussissait toujours. Sur une machine qui reste,
+        # les outils sont là d'une fois sur l'autre.
+        #
+        # `|| true` marchait, mais il avale AUSSI une vraie panne — un réseau
+        # coupé, une formule retirée. Demander d'abord dit la même chose sans
+        # rendre la CI aveugle.
+        run: |
+          for o in xcodegen xcbeautify; do
+            brew list --formula "$o" >/dev/null 2>&1 || brew install "$o"
+          done
 
       # Le numéro de build vient du compteur d'exécutions du workflow.
       #
@@ -415,7 +425,16 @@ jobs:
         # Par l'installeur officiel plutôt que par brew : sur un runner macOS,
         # `brew install` met plusieurs minutes là où celui-ci prend quelques
         # secondes, pour le même binaire.
-        run: curl -sSf https://sentry.io/get-cli/ | sh
+        # **Idem pour `sentry-cli`, et c'est lui qui a mordu.**
+        #
+        # Son script d'installation rend `error: sentry-cli is already
+        # installed.` et sort en 1. Le 4 décembre 2026 à 00h41, il a fait
+        # échouer `livrer` deux minutes après le début — une livraison perdue
+        # parce qu'un outil était DÉJÀ là.
+        #
+        #   Sur une machine qui reste, « installer » n'est plus une opération
+        #   neutre : c'est une question qu'il faut poser avant d'agir.
+        run: command -v sentry-cli >/dev/null 2>&1 || curl -sSf https://sentry.io/get-cli/ | sh
 
       # Les certificats que la livraison précédente a laissés derrière elle.
       #
@@ -589,8 +608,16 @@ jobs:
           </plist>
           PLIST
 
+          # **Pas de `-derivedDataPath` sur `-exportArchive`.**
+          #
+          # `xcodebuild` le refuse : « The flag -scheme, -testProductsPath, or
+          # -xctestrun is required when specifying -derivedDataPath ». Un
+          # export ne compile rien — il lit une archive déjà faite, donc il n'a
+          # pas de DerivedData où écrire.
+          #
+          #   Une option n'est pas universelle parce qu'elle est utile. Posée
+          #   partout « au cas où », elle casse là où elle n'a pas de sens.
           xcodebuild -exportArchive \
-              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -archivePath "$RUNNER_TEMP/ONT.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
             -allowProvisioningUpdates \
@@ -729,7 +756,17 @@ jobs:
         # l'autre, et `brew install` sur du déjà-installé peut rendre non-zéro
         # selon la version. On ne veut pas qu'une livraison échoue parce qu'un
         # outil était **déjà** présent.
-        run: brew install xcodegen xcbeautify || true
+        # **On n'installe que ce qui manque.** Sur un runner jeté, `brew
+        # install` sur du neuf réussissait toujours. Sur une machine qui reste,
+        # les outils sont là d'une fois sur l'autre.
+        #
+        # `|| true` marchait, mais il avale AUSSI une vraie panne — un réseau
+        # coupé, une formule retirée. Demander d'abord dit la même chose sans
+        # rendre la CI aveugle.
+        run: |
+          for o in xcodegen xcbeautify; do
+            brew list --formula "$o" >/dev/null 2>&1 || brew install "$o"
+          done
 
       # **Avant de dépenser**, pas au téléversement.
       #

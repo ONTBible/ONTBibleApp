@@ -177,6 +177,26 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-scripts.sh
 
+      # ## La CI s'éprouve elle-même, avant de s'exécuter
+      #
+      # Dans la nuit du 3 au 4 décembre 2026, la bascule des cinq jobs macOS
+      # sur les runners de l'auteur a produit **cinq pannes de suite**, chacune
+      # découverte après quinze minutes d'attente, chacune d'une famille
+      # différente — et aucune visible à la relecture : `yaml.safe_load`
+      # passait, `bash -n` passait, l'éditeur colorait tout correctement.
+      #
+      #   Ce qui ne se voit qu'à l'exécution coûte un tour complet pour être
+      #   vu. Une garde mécanique le dit en une seconde.
+      #
+      # Elle tourne AVANT les compilations, exprès : c'est le contrôle le moins
+      # cher du fichier, et celui qui épargne le plus d'attente quand il rougit.
+      - name: La CI elle-même ne porte pas les cinq pièges de la nuit
+        working-directory: ONTBibleApp
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv-ci"
+          "$RUNNER_TEMP/venv-ci/bin/pip" install --quiet pyyaml
+          "$RUNNER_TEMP/venv-ci/bin/python" scripts/eprouver-la-ci.py
+
       # ## Les captures de la fiche montrent-elles encore l'app ?
       #
       # Trois récidives — 13 août, 19 août, 31 août — et le même mode d'échec à
@@ -239,7 +259,17 @@ jobs:
       # GitHub. Sans lui, une erreur de compilation se cherche dans dix mille
       # lignes de journal.
       - name: Les outils
-        run: brew install xcodegen xcbeautify || true
+        # **On n'installe que ce qui manque.** Sur un runner jeté, `brew
+        # install` sur du neuf réussissait toujours. Sur une machine qui reste,
+        # les outils sont là d'une fois sur l'autre.
+        #
+        # `|| true` marchait, mais il avale AUSSI une vraie panne — un réseau
+        # coupé, une formule retirée. Demander d'abord dit la même chose sans
+        # rendre la CI aveugle.
+        run: |
+          for o in xcodegen xcbeautify; do
+            brew list --formula "$o" >/dev/null 2>&1 || brew install "$o"
+          done
 
       # Le script fait les trois : le pipeline lit le vault et produit `dist/`,
       # le recopie dans les ressources de l'app, et `xcodegen` engendre le

@@ -339,8 +339,9 @@ cat > "$EXPORT" <<'PLIST'
 </plist>
 PLIST
 
+# **Pas de `-derivedDataPath` sur `-exportArchive`** : xcodebuild le
+# refuse, un export ne compile rien. Voir la note du workflow.
 xcodebuild -exportArchive \
-  "${DD[@]}" \
   -archivePath "$ARCHIVE" \
   -exportOptionsPlist "$EXPORT" \
   -allowProvisioningUpdates \
