@@ -201,6 +201,51 @@ def concurrence_cadree_sur_la_reference() -> list[str]:
             )
     return soucis
 
+
+def menage_qui_ne_ferme_pas_son_job() -> list[str]:
+    """Une étape de ménage en `if: always()` doit être la DERNIÈRE de son job.
+
+    `if: always()` ne dit pas **quand** une étape tourne, il dit **malgré
+    quoi** : elle s'exécute même si ce qui précède a échoué. C'est sa
+    position dans la liste qui décide du moment.
+
+    Le 4 décembre 2026, l'étape qui rend le simulateur était posée juste après
+    celle qui le crée. Elle l'a donc supprimé avant que les épreuves ne s'en
+    servent :
+
+        11:32:34  rendu : ONT SIM · m3max-ont
+        11:33:36  Unable to find a device matching the destination
+
+      Une étape qui rend une ressource ferme son job. Tout ce qui la suit
+      travaille sans elle.
+
+    On reconnaît le ménage à son verbe : rendre, nettoyer, supprimer, libérer.
+    """
+    try:
+        import yaml
+    except ModuleNotFoundError:
+        return []
+    VERBES = ("rendre", "nettoyer", "supprimer", "libérer", "liberer", "cleanup")
+    soucis = []
+    for p in WORKFLOWS:
+        d = yaml.safe_load(p.read_text(encoding="utf8"))
+        if not isinstance(d, dict):
+            continue
+        for nom, bloc in (d.get("jobs") or {}).items():
+            etapes = bloc.get("steps") or []
+            for i, e in enumerate(etapes):
+                titre = str(e.get("name", "")).lower()
+                if not any(v in titre for v in VERBES):
+                    continue
+                if "always()" not in str(e.get("if", "")):
+                    continue
+                if i != len(etapes) - 1:
+                    soucis.append(
+                        f"{p.name}:{nom} — « {e['name'][:34]} » est à l'étape "
+                        f"{i + 1}/{len(etapes)}, pas en dernier"
+                    )
+    return soucis
+
 GARDES = (
     ("un commentaire tronque une commande à continuation", commentaire_dans_une_continuation),
     ("-derivedDataPath sans -scheme", derived_data_sans_scheme),
@@ -210,6 +255,8 @@ GARDES = (
     ("un workflow YAML invalide", yaml_invalide),
     ("une concurrence cadrée sur la référence, non sur le commit",
      concurrence_cadree_sur_la_reference),
+    ("un ménage en always() qui ne ferme pas son job",
+     menage_qui_ne_ferme_pas_son_job),
 )
 
 

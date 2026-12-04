@@ -513,29 +513,6 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl list devices | grep -F "$UDID" || true
 
-      # **Et on le remet d'où il vient.**
-      #
-      # Mot de l'auteur, le 4 décembre 2026 : « je veux qu'il ne reste que
-      # ONT SIM, je ne veux pas polluer ma machine pour rien, mais c'est
-      # nécessaire de dupliquer et ce n'est pas grave — il faut seulement que
-      # ce soit bien géré ».
-      #
-      # `if: always()` : le ménage passe aussi quand les épreuves rougissent
-      # ou qu'on annule le job. Sans lui, un seul échec laisserait l'exemplaire
-      # derrière, et la machine se remplirait d'un simulateur par rouge.
-      #
-      # `|| true` partout : un ménage qui échoue ne doit pas teindre en rouge
-      # un job qui a réussi.
-      - name: Rendre le simulateur, quoi qu'il arrive
-        if: always()
-        run: |
-          [ -n "${RUNNER_NAME:-}" ] || exit 0
-          CIBLE="ONT SIM · $RUNNER_NAME"
-          xcrun simctl shutdown "$CIBLE" 2>/dev/null || true
-          xcrun simctl delete "$CIBLE" 2>/dev/null || true
-          echo "  rendu : $CIBLE"
-          echo "  il reste :"
-          xcrun simctl list devices 2>/dev/null | grep -E "ONT " || true
 
       - name: Les tests de l'app
         working-directory: ONTBibleApp/app
@@ -754,6 +731,42 @@ jobs:
   # des numéros de verset, le corpus vivant. Elles ne se contentent pas d'un
   # échantillon : c'est tout leur intérêt. Il faut donc le vault et le pipeline,
   # comme pour iOS.
+      # **Et on le remet d'où il vient — EN DERNIÈRE POSITION.**
+      #
+      # Le 4 décembre 2026 à 12h32, cette étape était posée juste après la
+      # sélection du simulateur. Elle a donc supprimé l'exemplaire **avant**
+      # que les épreuves ne s'en servent :
+      #
+      #     11:32:34  rendu : ONT SIM · m3max-ont
+      #     11:33:36  Unable to find a device matching the destination
+      #
+      #   `if: always()` ne dit pas QUAND une étape tourne, il dit MALGRÉ
+      #   QUOI. C'est sa position dans la liste qui décide du moment.
+      #
+      # Elle ferme donc le job, et rien ne s'ajoute après elle.
+      #
+      # Mot de l'auteur, le 4 décembre 2026 : « je veux qu'il ne reste que
+      # ONT SIM, je ne veux pas polluer ma machine pour rien, mais c'est
+      # nécessaire de dupliquer et ce n'est pas grave — il faut seulement que
+      # ce soit bien géré ».
+      #
+      # `if: always()` : le ménage passe aussi quand les épreuves rougissent
+      # ou qu'on annule le job. Sans lui, un seul échec laisserait l'exemplaire
+      # derrière, et la machine se remplirait d'un simulateur par rouge.
+      #
+      # `|| true` partout : un ménage qui échoue ne doit pas teindre en rouge
+      # un job qui a réussi.
+      - name: Rendre le simulateur, quoi qu'il arrive
+        if: always()
+        run: |
+          [ -n "${RUNNER_NAME:-}" ] || exit 0
+          CIBLE="ONT SIM · $RUNNER_NAME"
+          xcrun simctl shutdown "$CIBLE" 2>/dev/null || true
+          xcrun simctl delete "$CIBLE" 2>/dev/null || true
+          echo "  rendu : $CIBLE"
+          echo "  il reste :"
+          xcrun simctl list devices 2>/dev/null | grep -E "ONT " || true
+
   android:
     name: Android
     runs-on: ubuntu-latest
