@@ -89,12 +89,56 @@ etape() { printf '\n\033[1m── %s\033[0m\n' "$1"; }
 # mentir là où un nom de type d'appareil peut tromper. Et elle est prise
 # **avant** de rien construire : c'est la leçon des trois pannes précédentes,
 # ce qui n'est pas vérifié tôt se découvre tard et à l'aveugle.
+# L'UUID d'un ecran, trouve PAR SA TAILLE.
+#
+# **Les UUID d'ecran changent a chaque demarrage du simulateur.** Mesure le
+# 3 decembre 2026 sur l'iPhone Duo : l'ecran interne etait `21386CFC-…`, puis
+# `7ADABAC6-…` apres un simple redemarrage. Un script qui code l'UUID en dur
+# marche une fois et ment ensuite.
+#
+# On enumere donc a chaque appel, et on apparie sur la taille — qui, elle, ne
+# bouge pas. `Display class: 0` ecarte les ports de capture et de miroir, qui
+# annoncent des tailles fantaisistes (7680 x 4320, 720 x 480).
+ecran_par_taille() {
+  local sim="$1" l="$2" h="$3"
+  xcrun simctl io "$sim" enumerate 2>/dev/null | python3 -c "
+import sys, re
+L, H = sys.argv[1], sys.argv[2]
+for bloc in sys.stdin.read().split('Port:'):
+    u = re.search(r'UUID: ([0-9A-Fa-f-]+)', bloc)
+    w = re.search(r'Default width: (\\d+)', bloc)
+    t = re.search(r'Default height: (\\d+)', bloc)
+    c = re.search(r'Display class: (\\d+)', bloc)
+    if u and w and t and c and c.group(1) == '0' and w.group(1) == L and t.group(1) == H:
+        print(u.group(1)); break
+" "$l" "$h"
+}
+
 simulateur() {
   python3 "$(dirname "$0")/simulateur.py" "$1" "$2" "$3"
 }
 
 serie() {
-  local sim="$1" dossier="$2"
+  # Les troisieme et quatrieme arguments, facultatifs, sont la TAILLE de
+  # l'ecran a capturer — pas son UUID.
+  #
+  # **Et c'est tout l'objet de cette signature.** Un appareil a plusieurs
+  # ecrans doit etre vise explicitement : sans `--display`, `simctl` prend le
+  # premier, et sur l'iPhone Duo c'est l'ecran INTERNE, eteint quand
+  # l'appareil est ferme — une capture 2007 x 2853 entierement noire, que la
+  # garde a refusee le 3 decembre 2026.
+  #
+  # Mais on ne peut pas recevoir l'UUID tout fait : `serie` REDEMARRE le
+  # simulateur quelques lignes plus bas pour lui poser sa langue, et **les
+  # UUID d'ecran changent a chaque demarrage**. Un UUID calcule par l'appelant
+  # est donc perime avant d'etre employe — `simctl io screenshot` rend alors 22
+  # sans un mot. Mesure le meme jour, apres avoir ecrit la regle et l'avoir
+  # enfreinte dans la ligne suivante.
+  #
+  # La taille, elle, survit au redemarrage. On resout donc l'UUID au dernier
+  # moment, juste avant de capturer.
+  local sim="$1" dossier="$2" ecran_l="${3:-}" ecran_h="${4:-}"
+  local ecran=""
   mkdir -p "$SORTIE/$dossier"
 
   xcrun simctl bootstatus "$sim" -b >/dev/null 2>&1
@@ -181,15 +225,24 @@ serie() {
     # mise en page.
     sleep 14
 
+    # L'UUID se resout ICI, apres tous les redemarrages de `serie`.
+    if [ -n "$ecran_l" ] && [ -z "$ecran" ]; then
+      ecran=$(ecran_par_taille "$sim" "$ecran_l" "$ecran_h")
+      [ -n "$ecran" ] || { echo "  aucun ecran ${ecran_l}x${ecran_h} sur ce simulateur"; return 1; }
+    fi
+
     local f="$SORTIE/$dossier/$(printf '%02d' $i).png"
-    xcrun simctl io "$sim" screenshot "$f" >/dev/null 2>&1
+    if [ -n "$ecran" ]; then
+      xcrun simctl io "$sim" screenshot --display "$ecran" "$f" >/dev/null 2>&1
+    else
+      xcrun simctl io "$sim" screenshot "$f" >/dev/null 2>&1
+    fi
 
     # Une capture presque noire est une app qui n'avait pas fini de charger.
     # La laisser passer, c'est envoyer un écran vide à la revue d'Apple.
     python3 - "$f" <<'PY'
 import sys
-import numpy as np
-from PIL import Image
+from PIL import Image, ImageStat
 
 # **Ce qu'on cherche, c'est du contenu — pas de la lumière.**
 #
@@ -203,10 +256,15 @@ from PIL import Image
 # uniforme, quelle que soit sa couleur ; un écran rendu porte du texte, des
 # cartes, des bords. Un aplat noir et un aplat crème tombent tous les deux,
 # comme ils le doivent.
+# **`ImageStat` plutot que `numpy`.** La mesure est la meme — ecart-type des
+# niveaux de gris — et PIL la porte deja. `numpy` n'etait pas installe dans le
+# python du systeme, et la campagne du 3 decembre 2026 s'est arretee dessus
+# APRES avoir pris la premiere capture : une dependance manquante avait le
+# dernier mot sur une garde qui, elle, fonctionnait.
 im = Image.open(sys.argv[1])
-gris = np.asarray(im.convert("L"), dtype=float)
-contraste = gris.std()
-lum = gris.mean()
+stat = ImageStat.Stat(im.convert("L"))
+contraste = stat.stddev[0]
+lum = stat.mean[0]
 assez = contraste > 12
 etat = "✓" if assez else "✗ ÉCRAN VIDE"
 print(f"  {sys.argv[1]}  {im.size[0]}×{im.size[1]}  {etat}"
@@ -237,6 +295,28 @@ serie "$(simulateur 'ONT Pro Max' 1320 2868)" "iphone-6.9"
 
 etape "iPad 13″"
 serie "$(simulateur 'ONT iPadOS' 2064 2752)" "ipad-13"
+
+# **L'iPhone Duo — Apple l'exigera en avril 2027.** La regle vise les apps
+# baties au SDK iOS 27.1 ou plus recent, et c'est le notre : `xcrun --sdk
+# iphoneos --show-sdk-version` rend 27.1.
+#
+# 1398 x 2034 est l'ECRAN EXTERNE, celui que l'appareil montre ferme. L'ecran
+# interne fait 2007 x 2853 et n'est pas pris ici : le simulateur rend l'un ou
+# l'autre selon son etat, et on n'a pas encore eprouve comment le lui demander.
+# Mieux vaut un jeu juste qu'un jeu devine.
+etape "iPhone Duo"
+# **L'ECRAN EXTERNE, nomme explicitement.** Le Duo en porte deux :
+#
+#     1398 x 2034   l'externe, celui qu'on voit l'appareil ferme
+#     2007 x 2853   l'interne, eteint tant qu'il ne l'est pas
+#
+# Sans `--display`, `simctl` prend le premier — et c'est l'interne. La campagne
+# du 3 decembre l'a appris en rendant un ecran noir, que la garde a refuse.
+#
+# Apple accepte les deux tailles. On ne prend que l'externe pour l'instant :
+# faire s'ouvrir le simulateur n'a pas ete eprouve, et un jeu juste vaut mieux
+# qu'un jeu devine.
+serie "$(simulateur 'ONT Duo' 1398 2034)" "iphone-duo" 1398 2034
 
 # Ce qu'on téléverse n'est pas ce qu'on vient de prendre. Les captures brutes
 # restent dans `brut/` ; `vitrine.py` en fait les affiches. Enchaîné ici, et

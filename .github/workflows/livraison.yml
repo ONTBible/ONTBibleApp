@@ -81,7 +81,10 @@ on:
     #
     # `paths-ignore` ne saute que si **tous** les fichiers touchés y sont : un
     # changement mêlé à du code d'app livre toujours. Et `workflow_dispatch`
-    # reste là pour éprouver un changement de ce fichier même seul.
+    # reste là pour éprouver un changement de ce fichier même seul — **depuis
+    # une branche de livraison et d'elle seule**, voir la garde en tête de
+    # `livrer` : un dispatch vise n'importe quelle ref, et l'affirmation « ce
+    # fichier ne tourne jamais sur du code non relu » ne valait que du `push`.
     paths-ignore:
       - ".github/workflows/**"
       - "backend/**"
@@ -93,6 +96,30 @@ on:
         type: choice
         options: [interne, beta, appstore]
         default: interne
+      # **Le numéro d'un build déjà chez Apple.** Le job qui soumet le lit par
+      # `inputs.build`, et la PR qui a posé cette lecture renvoyait à « l'entrée
+      # `build` en tête de fichier » — laquelle n'a jamais été déclarée.
+      #
+      # Une entrée absente ne rougit pas : `inputs.build` valait simplement
+      # vide, et le repli prenait la main à chaque fois. La fonctionnalité
+      # existait dans le code, jamais à l'exécution.
+      #
+      #   Une référence à ce qui n'existe pas ne lève rien : elle vaut vide.
+      #
+      # Laissé vide, le numéro reste celui de la livraison du jour. C'est le cas
+      # ordinaire, et rien ne change pour qui ne touche pas à ce champ.
+      build:
+        description: "Numéro d'un build déjà téléversé (vide = celui du jour)"
+        type: string
+        default: ""
+      # **Une plateforme seule.** Quand l'une des deux a échoué et que l'autre
+      # est passée, relancer le job entier resoumettrait celle qui n'en a pas
+      # besoin — Apple compte les soumissions.
+      plateforme:
+        description: "Ne soumettre que celle-ci"
+        type: choice
+        options: ["les deux", IOS, MAC_OS]
+        default: "les deux"
 
 permissions:
   contents: read
@@ -105,14 +132,106 @@ concurrency:
 
 jobs:
   livrer:
-    runs-on: macos-15
+    # **La machine de l'auteur, et non une image GitHub.** Deux raisons, et la
+    # seconde pèse plus que la première.
+    #
+    # ## 1 · Le SDK
+    #
+    # `xcode-version: latest` ne veut pas dire « la dernière d'Apple » : il
+    # veut dire « la plus récente que porte l'image du runner », et les images
+    # macOS de GitHub traînent des mois derrière. Le 3 décembre 2026, Apple a
+    # répondu `ITMS-90725` sur le build 261203.2049 — construit avec le SDK iOS
+    # **26.2**, quand il faudra 27 ou plus à partir d'avril 2027.
+    #
+    #     la machine de l'auteur   Xcode 27.1   SDK iOS 27.1
+    #     l'image GitHub           « latest »   SDK iOS 26.2
+    #
+    # ## 2 · Les certificats, et c'est le vrai motif
+    #
+    # Le commentaire plus bas l'explique : un runner neuf a un trousseau vide,
+    # donc `xcodebuild archive -allowProvisioningUpdates` crée une clé privée
+    # **sur la machine**, enregistre le certificat chez Apple, puis le runner
+    # est détruit. La clé meurt avec lui ; le certificat reste, inutilisable à
+    # jamais. « Un déchet, par construction. »
+    #
+    # Apple plafonne à vingt. Chaque livraison en consommait une place.
+    #
+    #   On ne ramasse plus les déchets : on cesse d'en produire.
+    #
+    # Un runner à soi garde son trousseau d'une fois sur l'autre. Il crée une
+    # identité la première fois, et la réemploie ensuite.
+    #
+    # ## Ce que ça coûte
+    #
+    # La machine doit être allumée et le service en marche. Deux `Listener`
+    # tournent, donc deux jobs au plus en parallèle — `livrer` et `mac` s'y
+    # rangent, les autres restent sur GitHub.
+    runs-on: [self-hosted, macOS, ARM64, mac-local]
     timeout-minutes: 60
+    # **Un dispatch ne vise qu'une branche de livraison — par erreur.**
+    #
+    # L'en-tête de ce fichier affirme : « il ne tourne jamais sur du code non
+    # relu — ni `pull_request`, ni `pull_request_target` : uniquement `push`
+    # sur les trois branches de livraison ».
+    #
+    # ==C'était vrai du `push`, et muet sur le `workflow_dispatch`== qui est
+    # dans les déclencheurs depuis le début. Un dispatch vise **n'importe
+    # quelle** branche, secrets compris : GitHub ne les restreint pas à la
+    # branche par défaut sur un dépôt qui déclenche le sien.
+    #
+    # Quiconque peut pousser ici pouvait donc faire tourner les clés Apple sur
+    # son propre code, sans relecture. Relevé par la manageuse le 1er décembre
+    # 2026, en lisant cet en-tête pour décider si elle avait le droit de
+    # dispatcher depuis une branche non fusionnée. ==Elle a refusé de
+    # l'emprunter, et c'est en expliquant pourquoi qu'elle a vu que la porte
+    # était ouverte.==
+    #
+    # C'est la forme de la semaine entière : un raisonnement juste sur le
+    # chemin qu'on avait en tête, muet sur un second qui existe.
+    #
+    # ## Ce que cette garde NE tient pas, et il faut le dire ici
+    #
+    # ==Un `workflow_dispatch` exécute le fichier de workflow de la branche
+    # **visée**.== Quelqu'un qui peut pousser une branche peut donc y supprimer
+    # ces lignes, puis dispatcher dessus.
+    #
+    # Elle protège d'une **erreur** — livrer depuis une branche de travail,
+    # ce qu'on a failli faire le 1er décembre — et non d'un collaborateur
+    # malveillant. Le vrai périmètre reste **les comptes qui ont l'accès en
+    # écriture sur ce dépôt**.
+    #
+    # Relevé par la session Pinkha en portant la même garde chez elle, et
+    # écrit ici pour la raison qu'elle donne : ==pour que l'énoncé ne redevienne
+    # pas trop fort.== Le titre de ce bloc disait « ne **peut** viser » — une
+    # affirmation absolue, dans le correctif même d'un en-tête qui promettait
+    # plus qu'il ne tenait.
+    if: >-
+      github.event_name != 'workflow_dispatch'
+      || contains(fromJSON('["refs/heads/dev","refs/heads/beta-test","refs/heads/app-store"]'),
+                  github.ref)
     outputs:
       build: ${{ steps.numeros.outputs.build }}
       canal: ${{ steps.numeros.outputs.canal }}
       groupe: ${{ steps.numeros.outputs.groupe }}
 
     steps:
+      # ==Une étape qui échoue, et non un `if` qui saute.== Un job sauté
+      # rend `success` : le dispatch refusé passerait pour une réussite, et
+      # c'est exactement le genre de silence que ce dépôt passe sa semaine à
+      # ramasser. Ici le run rougit, et il dit pourquoi.
+      - name: Un dispatch ne vise qu'une branche de livraison
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          case "${{ github.ref }}" in
+            refs/heads/dev|refs/heads/beta-test|refs/heads/app-store) ;;
+            *)
+              echo "::error::ce workflow porte les clés Apple et ne tourne que sur du code relu."
+              echo "  branche visée : ${{ github.ref }}"
+              echo "  attendues     : dev, beta-test, app-store"
+              echo "  Fusionner d'abord, puis dispatcher depuis la branche de destination."
+              exit 1 ;;
+          esac
+
       - name: L'app
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -134,9 +253,13 @@ jobs:
           ref: main
           path: ONTBibleTranslation
 
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
-        with:
-          xcode-version: latest
+      # **Pas de `setup-xcode` ici.** Cette action bascule entre les Xcode qu'une
+      # image GitHub embarque ; sur la machine de l'auteur, il n'y en a qu'un —
+      # celui qu'elle emploie tous les jours, et c'est précisément lui qu'on
+      # veut. L'action échouerait à trouver une version qu'elle croit présente.
+      #
+      # C'est aussi ce qui ferme `ITMS-90725` : la sélection globale de cette
+      # machine est Xcode 27.1, donc SDK iOS 27.1.
 
       # Le journal doit dire avec quoi il a construit. Sans cette ligne, un
       # échec dû à une version d'Xcode se cherche à l'aveugle.
@@ -146,7 +269,21 @@ jobs:
           ls /Applications | grep -i '^Xcode' || true
 
       - name: Les outils
-        run: brew install xcodegen xcbeautify
+        # `|| true` : sur un runner à soi, les deux sont déjà là d'une fois sur
+        # l'autre, et `brew install` sur du déjà-installé peut rendre non-zéro
+        # selon la version. On ne veut pas qu'une livraison échoue parce qu'un
+        # outil était **déjà** présent.
+        # **On n'installe que ce qui manque.** Sur un runner jeté, `brew
+        # install` sur du neuf réussissait toujours. Sur une machine qui reste,
+        # les outils sont là d'une fois sur l'autre.
+        #
+        # `|| true` marchait, mais il avale AUSSI une vraie panne — un réseau
+        # coupé, une formule retirée. Demander d'abord dit la même chose sans
+        # rendre la CI aveugle.
+        run: |
+          for o in xcodegen xcbeautify; do
+            brew list --formula "$o" >/dev/null 2>&1 || brew install "$o"
+          done
 
       # Le numéro de build vient du compteur d'exécutions du workflow.
       #
@@ -277,9 +414,9 @@ jobs:
         env:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: |
-          mkdir -p ~/private_keys
-          echo "$ASC_PRIVATE_KEY" > ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
-          chmod 600 ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          echo "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          chmod 600 "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
 
       - name: sentry-cli
         # La phase de build « Symboles de débogage → Sentry » échoue si l'outil
@@ -288,7 +425,16 @@ jobs:
         # Par l'installeur officiel plutôt que par brew : sur un runner macOS,
         # `brew install` met plusieurs minutes là où celui-ci prend quelques
         # secondes, pour le même binaire.
-        run: curl -sSf https://sentry.io/get-cli/ | sh
+        # **Idem pour `sentry-cli`, et c'est lui qui a mordu.**
+        #
+        # Son script d'installation rend `error: sentry-cli is already
+        # installed.` et sort en 1. Le 4 décembre 2026 à 00h41, il a fait
+        # échouer `livrer` deux minutes après le début — une livraison perdue
+        # parce qu'un outil était DÉJÀ là.
+        #
+        #   Sur une machine qui reste, « installer » n'est plus une opération
+        #   neutre : c'est une question qu'il faut poser avant d'agir.
+        run: command -v sentry-cli >/dev/null 2>&1 || curl -sSf https://sentry.io/get-cli/ | sh
 
       # Les certificats que la livraison précédente a laissés derrière elle.
       #
@@ -395,13 +541,33 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           set -o pipefail
+          # **Le DerivedData va dans `_work`, pas dans le dossier partagé.**
+          #
+          # Sans l'option ci-dessous, `xcodebuild` écrit dans
+          # `~/Library/Developer/Xcode/DerivedData` — celui de l'auteur, où
+          # compilent aussi ses sessions. Sur un runner **jeté** après chaque
+          # job, ça n'avait aucune conséquence ; sur un runner **persistant**,
+          # la CI et l'humain s'accumulent au même endroit.
+          #
+          #   Ce qui est partagé ne se mesure pas, et ce qui ne se mesure pas
+          #   ne se nettoie qu'en entier.
+          #
+          # **Et le commentaire se pose ICI, au-dessus.** Glissé entre la
+          # commande et ses arguments — après un `\` — il ne serait pas ignoré :
+          # le `#` avalerait la ligne jointe et la commande partirait sans ses
+          # options. C'est arrivé le 3 décembre 2026, `xcodebuild test` s'est
+          # plaint de ne pas avoir de `-scheme`.
+          #
+          #   Un commentaire ne se met pas à l'intérieur d'une commande à
+          #   continuation : il ne s'y ignore pas, il la tronque.
           xcodebuild archive \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -project ONT.xcodeproj \
             -scheme ONT \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/ONT.xcarchive" \
             -allowProvisioningUpdates \
-            -authenticationKeyPath ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 \
+            -authenticationKeyPath "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 \
             -authenticationKeyID ${{ secrets.ASC_KEY_ID }} \
             -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }} \
             | xcbeautify --renderer github-actions
@@ -442,11 +608,20 @@ jobs:
           </plist>
           PLIST
 
+          # **Pas de `-derivedDataPath` sur `-exportArchive`.**
+          #
+          # `xcodebuild` le refuse : « The flag -scheme, -testProductsPath, or
+          # -xctestrun is required when specifying -derivedDataPath ». Un
+          # export ne compile rien — il lit une archive déjà faite, donc il n'a
+          # pas de DerivedData où écrire.
+          #
+          #   Une option n'est pas universelle parce qu'elle est utile. Posée
+          #   partout « au cas où », elle casse là où elle n'a pas de sens.
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/ONT.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
             -allowProvisioningUpdates \
-            -authenticationKeyPath ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 \
+            -authenticationKeyPath "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8 \
             -authenticationKeyID ${{ secrets.ASC_KEY_ID }} \
             -authenticationKeyIssuerID ${{ secrets.ASC_ISSUER_ID }} \
             | xcbeautify --renderer github-actions
@@ -478,11 +653,15 @@ jobs:
   # seul job suffit.
   # ── La liseuse macOS, sur la machine de l'auteur
   #
-  # **Pourquoi pas `macos-15` comme l'iPhone.** L'`actool` de l'image plante en
-  # composant `ONT.icon` pour macOS — un plantage sans diagnostic, mesuré en
-  # réactivant l'icône dans le job d'épreuves. Et l'image ne propose qu'Xcode
-  # 26.3 alors que le workflow demande déjà `latest` : il n'y a pas de version
-  # à monter.
+  # **Ce paragraphe nommait un choix entre deux images de GitHub** — `macos-15`
+  # contre `macos-latest`, et l'`actool` de l'une qui plantait sur `ONT.icon`.
+  # Les deux ont disparu le 3 décembre 2026 : plus aucun job macOS ne tourne
+  # chez GitHub, la question ne se pose plus.
+  #
+  # Gardé en mémoire plutôt qu'effacé : le défaut d'`actool` existait, et il
+  # reviendra le jour où quelqu'un voudra repasser sur une image. Ce qui l'a
+  # levé pour de bon est #189 — la cible macOS porte un `.appiconset` classique,
+  # gravé depuis le bundle.
   #
   # **Ce que le runner auto-hébergé engage, et ce qui le tient.** Ce dépôt est
   # public. Un runner auto-hébergé y laisserait une proposition venue d'un fork
@@ -517,7 +696,27 @@ jobs:
   # auto-hébergé a disparu avec ça : plus de machine qui écoute, plus de
   # trousseau à débloquer, plus de bêta refusée.
   mac:
-    runs-on: macos-latest
+    # Même machine que `livrer`, et pour les mêmes deux raisons — voir le
+    # commentaire en tête de ce job. Les deux `Listener` permettent qu'ils
+    # tournent de front.
+    # **Le numéro que ce job a réellement posé sur le binaire.**
+    #
+    # `soumettre` doit chercher chez Apple le build qu'on y a envoyé. Il lisait
+    # `needs.livrer.outputs.build` pour les deux plateformes — or `mac` ne
+    # dépend pas de `livrer` et calcule son propre numéro daté.
+    #
+    # Le 3 décembre 2026 les deux `date` sont tombés de part et d'autre d'une
+    # minute : `livrer` a dit 261203.1845, ce job 261203.1846. Apple a reçu
+    # 1846 ; la soumission a attendu 1845 pendant trois tentatives de trente
+    # minutes, sur un numéro qui n'a jamais existé.
+    #
+    #   Ce qu'on cherche doit être nommé par celui qui l'a posé.
+    #
+    # On ne fait donc pas dépendre `mac` de `livrer` — ils bâtissent deux
+    # plateformes et gagnent à rester parallèles. On publie le numéro.
+    outputs:
+      build: ${{ steps.livraison.outputs.build }}
+    runs-on: [self-hosted, macOS, ARM64, mac-local]
     timeout-minutes: 40
     steps:
       - name: L'app
@@ -541,15 +740,33 @@ jobs:
           ref: main
           path: ONTBibleTranslation
 
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
-        with:
-          xcode-version: latest
+      # **Pas de `setup-xcode` ici.** Cette action bascule entre les Xcode qu'une
+      # image GitHub embarque ; sur la machine de l'auteur, il n'y en a qu'un —
+      # celui qu'elle emploie tous les jours, et c'est précisément lui qu'on
+      # veut. L'action échouerait à trouver une version qu'elle croit présente.
+      #
+      # C'est aussi ce qui ferme `ITMS-90725` : la sélection globale de cette
+      # machine est Xcode 27.1, donc SDK iOS 27.1.
 
       - name: La version d'Xcode
         run: xcodebuild -version
 
       - name: Les outils
-        run: brew install xcodegen xcbeautify
+        # `|| true` : sur un runner à soi, les deux sont déjà là d'une fois sur
+        # l'autre, et `brew install` sur du déjà-installé peut rendre non-zéro
+        # selon la version. On ne veut pas qu'une livraison échoue parce qu'un
+        # outil était **déjà** présent.
+        # **On n'installe que ce qui manque.** Sur un runner jeté, `brew
+        # install` sur du neuf réussissait toujours. Sur une machine qui reste,
+        # les outils sont là d'une fois sur l'autre.
+        #
+        # `|| true` marchait, mais il avale AUSSI une vraie panne — un réseau
+        # coupé, une formule retirée. Demander d'abord dit la même chose sans
+        # rendre la CI aveugle.
+        run: |
+          for o in xcodegen xcbeautify; do
+            brew list --formula "$o" >/dev/null 2>&1 || brew install "$o"
+          done
 
       # **Avant de dépenser**, pas au téléversement.
       #
@@ -588,9 +805,9 @@ jobs:
         env:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: |
-          mkdir -p ~/private_keys
-          printf '%s' "$ASC_PRIVATE_KEY" > ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
-          chmod 600 ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          printf '%s' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          chmod 600 "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
 
       - name: La livraison
         id: livraison
@@ -649,7 +866,7 @@ jobs:
 
       - name: Reprendre la clé
         if: always()
-        run: rm -f ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+        run: rm -f "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
 
   distribuer:
     needs: livrer
@@ -714,15 +931,40 @@ jobs:
   # livraison iPhone — mais filtrer une liste ne protège pas d'une écriture
   # concurrente.
   soumettre:
-    needs: livrer
-    if: needs.livrer.outputs.canal == 'appstore'
+    # **Les deux builders, parce qu'on soumet les deux plateformes.**
+    #
+    # `always()` parce qu'ajouter `mac` aux `needs` ferait sauter *toute* la
+    # soumission si le Mac échouait — iOS compris, qui n'y est pour rien. On
+    # garde donc la condition sur `livrer` seul, et le Mac se garde plus bas,
+    # par palier.
+    needs: [livrer, mac]
+    if: >-
+      ${{ always()
+        && needs.livrer.result == 'success'
+        && needs.livrer.outputs.canal == 'appstore' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # **150, et non 60.** `attendre_le_build` patiente desormais quatre-vingt-dix
+    # minutes — le traitement d'un binaire chez Apple n'a aucun delai promis, et
+    # la premiere soumission macOS du 3 decembre 2026 a depasse les trente
+    # minutes d'alors.
+    #
+    # Le delai du JOB doit rester plus long que l'attente qu'il porte, sans quoi
+    # il la coupe et rend une mort moins claire que le message prevu. C'est la
+    # forme exacte du defaut corrige la veille : un jeton de vingt minutes qui
+    # gardait une attente de trente, et dont le `401` accusait la cle Apple.
+    #
+    # Le reste — soumission, captures, verifications — tient en dix minutes.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        plateforme: [IOS, MAC_OS]
+        # **Les deux, sauf si l'on en nomme une.** `fromJSON` sur une chaîne
+        # construite ici : une matrice ne se filtre pas autrement dans Actions.
+        plateforme: >-
+          ${{ (inputs.plateforme == 'IOS' && fromJSON('["IOS"]'))
+              || (inputs.plateforme == 'MAC_OS' && fromJSON('["MAC_OS"]'))
+              || fromJSON('["IOS","MAC_OS"]') }}
     name: soumettre (${{ matrix.plateforme }})
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -731,14 +973,29 @@ jobs:
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+      # **La garde par palier.** `always()` plus haut laisse passer la jambe
+      # macOS même quand `mac` a échoué — et elle attendrait alors un binaire
+      # que personne n'a téléversé, trente minutes durant, pour rien.
+      #
+      #   Une attente n'a de sens que si ce qu'elle attend a été envoyé.
       - name: Soumettre à la revue
+        if: >-
+          ${{ matrix.plateforme != 'MAC_OS'
+                || needs.mac.result == 'success' }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           # Le numéro passé à la main l'emporte — voir l'entrée `build` en
           # tête de fichier. Vide, on reprend celui de la livraison.
-          BUILD: ${{ inputs.build || needs.livrer.outputs.build }}
+          # **Le numéro de celui qui a posé le binaire.** `livrer` bâtit iOS,
+          # `mac` bâtit macOS, et chacun date le sien : les confondre fait
+          # chercher chez Apple un build que personne n'y a mis.
+          BUILD: >-
+            ${{ inputs.build
+              || (matrix.plateforme == 'MAC_OS'
+                    && needs.mac.outputs.build
+                    || needs.livrer.outputs.build) }}
           # Dit au script qu'il ne doit pas attendre : un numéro nommé à la
           # main désigne un build qui existe déjà, ou une erreur de frappe.
           BUILD_NOMME: ${{ inputs.build && 'oui' || '' }}

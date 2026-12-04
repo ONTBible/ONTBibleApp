@@ -35,7 +35,14 @@ concurrency:
 
 jobs:
   tests:
-    runs-on: macos-15
+    # **La machine de l'auteur.** Décision du 3 décembre 2026, après une
+    # septième livraison perdue le même jour sur la pénurie de runners macOS
+    # de GitHub — signature constante : `runner_name` vide, zéro étape,
+    # annulation à quinze minutes pile.
+    #
+    #   Un job qui n'obtient jamais de machine n'échoue pas : il n'a pas lieu.
+    #   Aucune relecture de code ne le corrige.
+    runs-on: [self-hosted, macOS, ARM64, mac-local]
     # **Le seul workflow qui n'en avait pas**, et le plus cher : un runner
     # macOS est facturé au décuple d'un runner Linux.
     #
@@ -170,6 +177,26 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-scripts.sh
 
+      # ## La CI s'éprouve elle-même, avant de s'exécuter
+      #
+      # Dans la nuit du 3 au 4 décembre 2026, la bascule des cinq jobs macOS
+      # sur les runners de l'auteur a produit **cinq pannes de suite**, chacune
+      # découverte après quinze minutes d'attente, chacune d'une famille
+      # différente — et aucune visible à la relecture : `yaml.safe_load`
+      # passait, `bash -n` passait, l'éditeur colorait tout correctement.
+      #
+      #   Ce qui ne se voit qu'à l'exécution coûte un tour complet pour être
+      #   vu. Une garde mécanique le dit en une seconde.
+      #
+      # Elle tourne AVANT les compilations, exprès : c'est le contrôle le moins
+      # cher du fichier, et celui qui épargne le plus d'attente quand il rougit.
+      - name: La CI elle-même ne porte pas les cinq pièges de la nuit
+        working-directory: ONTBibleApp
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv-ci"
+          "$RUNNER_TEMP/venv-ci/bin/pip" install --quiet pyyaml
+          "$RUNNER_TEMP/venv-ci/bin/python" scripts/eprouver-la-ci.py
+
       # ## Les captures de la fiche montrent-elles encore l'app ?
       #
       # Trois récidives — 13 août, 19 août, 31 août — et le même mode d'échec à
@@ -217,9 +244,8 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-feuilles.sh
 
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
-        with:
-          xcode-version: latest
+      # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
+      # celui de tous les jours, et c'est celui qu'on veut.
 
       # Le journal doit dire avec quoi il a construit. Sans cette ligne, un
       # échec dû à une version d'Xcode se cherche à l'aveugle.
@@ -233,7 +259,17 @@ jobs:
       # GitHub. Sans lui, une erreur de compilation se cherche dans dix mille
       # lignes de journal.
       - name: Les outils
-        run: brew install xcodegen xcbeautify
+        # **On n'installe que ce qui manque.** Sur un runner jeté, `brew
+        # install` sur du neuf réussissait toujours. Sur une machine qui reste,
+        # les outils sont là d'une fois sur l'autre.
+        #
+        # `|| true` marchait, mais il avale AUSSI une vraie panne — un réseau
+        # coupé, une formule retirée. Demander d'abord dit la même chose sans
+        # rendre la CI aveugle.
+        run: |
+          for o in xcodegen xcbeautify; do
+            brew list --formula "$o" >/dev/null 2>&1 || brew install "$o"
+          done
 
       # Le script fait les trois : le pipeline lit le vault et produit `dist/`,
       # le recopie dans les ressources de l'app, et `xcodegen` engendre le
@@ -366,7 +402,27 @@ jobs:
         working-directory: ONTBibleApp/app
         run: |
           set -o pipefail
+          # **Le DerivedData va dans `_work`, pas dans le dossier partagé.**
+          #
+          # Sans l'option ci-dessous, `xcodebuild` écrit dans
+          # `~/Library/Developer/Xcode/DerivedData` — celui de l'auteur, où
+          # compilent aussi ses sessions. Sur un runner **jeté** après chaque
+          # job, ça n'avait aucune conséquence ; sur un runner **persistant**,
+          # la CI et l'humain s'accumulent au même endroit.
+          #
+          #   Ce qui est partagé ne se mesure pas, et ce qui ne se mesure pas
+          #   ne se nettoie qu'en entier.
+          #
+          # **Et le commentaire se pose ICI, au-dessus.** Glissé entre la
+          # commande et ses arguments — après un `\` — il ne serait pas ignoré :
+          # le `#` avalerait la ligne jointe et la commande partirait sans ses
+          # options. C'est arrivé le 3 décembre 2026, `xcodebuild test` s'est
+          # plaint de ne pas avoir de `-scheme`.
+          #
+          #   Un commentaire ne se met pas à l'intérieur d'une commande à
+          #   continuation : il ne s'y ignore pas, il la tronque.
           xcodebuild test \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -project ONT.xcodeproj \
             -scheme ONT \
             -destination "id=${{ steps.simulateur.outputs.udid }}" \
@@ -404,6 +460,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -project ONT.xcodeproj \
             -scheme ONTUITests \
             -only-testing:ONTUITests/EstompageTests \
@@ -463,6 +520,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -project ONT.xcodeproj \
             -scheme ONTMac \
             -destination "platform=macOS" \
