@@ -155,15 +155,50 @@ def version_a_remplir(c: Client, app: str, plateforme: str) -> str:
         v for v in c.get(f"apps/{app}/appStoreVersions", limit=50)["data"]
         if v["attributes"].get("platform", plateforme) == plateforme
     ]
-    for v in toutes:
-        if v["attributes"]["appStoreState"] in MODIFIABLES:
-            print(
-                f"  version {v['attributes']['versionString']} reprise "
-                f"({v['attributes']['appStoreState']})"
-            )
-            return v["id"]
-
     numero = numero_du_projet()
+
+    # **On ne reprend une version que si elle porte LE BON NUMÉRO.**
+    #
+    # La version précédente reprenait n'importe quelle version modifiable, sans
+    # regarder son `versionString`. Le 4 décembre 2026 à 02h27, la fiche macOS
+    # traînait un brouillon `1.0.8` jamais soumis ; le binaire disait `1.0.9`.
+    # Le build s'est attaché à la mauvaise version, et Apple a répondu :
+    #
+    #     409 sur reviewSubmissionItems
+    #     · appStoreVersions with id '…' is not in valid state.
+    #       This resource cannot be reviewed.
+    #
+    # Le message ne nomme pas le numéro. On cherche donc l'erreur partout
+    # ailleurs — c'est ce qui a coûté la fin de cette nuit-là.
+    #
+    #   Reprendre une fiche sans vérifier son numéro, c'est poser un binaire
+    #   dans la mauvaise boîte. Apple refuse sans dire laquelle.
+    #
+    # **On renomme plutôt que de créer.** Un brouillon modifiable accepte un
+    # nouveau `versionString`, et c'est ce qu'un humain fait dans l'interface.
+    # Créer à côté laisserait deux brouillons pour la même plateforme — et le
+    # prochain passage reprendrait l'un des deux, au hasard de l'ordre rendu.
+    for v in toutes:
+        if v["attributes"]["appStoreState"] not in MODIFIABLES:
+            continue
+        actuel = v["attributes"]["versionString"]
+        etat = v["attributes"]["appStoreState"]
+        if actuel == numero:
+            print(f"  version {actuel} reprise ({etat})")
+            return v["id"]
+        c.patch(
+            f"appStoreVersions/{v['id']}",
+            {
+                "data": {
+                    "type": "appStoreVersions",
+                    "id": v["id"],
+                    "attributes": {"versionString": numero},
+                }
+            },
+        )
+        print(f"  version {actuel} → {numero}, reprise et renumérotée ({etat})")
+        return v["id"]
+
     cree = c.post(
         "appStoreVersions",
         {
