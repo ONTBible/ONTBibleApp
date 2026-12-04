@@ -120,3 +120,26 @@ jobs:
           set -euo pipefail
           cd .github/scripts
           "$RUNNER_TEMP/venv/bin/python" bibliotheque.py
+
+      # ## L'étiquette d'accessibilité
+      #
+      # Les neuf cases qu'Apple montre depuis le 5 octobre 2026. Trois sont
+      # tenues et mesurées — le détail est dans `ACCESSIBILITE.md`, à côté du
+      # script.
+      #
+      #   « users must be able to complete ALL of the app's primary tasks
+      #   with that feature » — Apple
+      #
+      # Elle part avec la fiche : les deux disent la même chose au même
+      # moment, et une déclaration qui retarde sur le code est une
+      # déclaration fausse.
+      - name: Déclarer l'accessibilité
+        if: ${{ inputs.vitrine }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          cd .github/scripts
+          "$RUNNER_TEMP/venv/bin/python" accessibilite.py
