@@ -264,7 +264,7 @@ pub(crate) fn decomposer_public(input: &str) -> String {
 /// ==une liste qui n'attend que ce qui est déjà là se refait à chaque graphie
 /// nouvelle==. Les autres y sont parce qu'elles ne coûtent rien et qu'elles
 /// ferment le mode d'échec plutôt qu'un de ses cas.
-const LETTRES_SAVANTES: [(char, char); 12] = [
+const LETTRES_SAVANTES: [(char, char); 14] = [
     ('ḥ', '\u{F8F0}'), // het    U+1E25  h + point souscrit
     ('Ḥ', '\u{F8F1}'),
     ('ṭ', '\u{F8F2}'), // tet    U+1E6D  t + point souscrit
@@ -277,6 +277,23 @@ const LETTRES_SAVANTES: [(char, char); 12] = [
     ('Š', '\u{F8F9}'),
     ('ś', '\u{F8FA}'), // sin    U+015B  s + accent aigu
     ('Ś', '\u{F8FB}'),
+    // **Le bet spirant**, U+1E07 — `b` + macron **souscrit**, une marque de
+    // plus que le point des précédentes et qui tombe exactement pareil.
+    //
+    // Décision de l'auteur du 3 décembre 2026, et sa raison tient en une
+    // phrase : *« je veux pouvoir le lire et le savoir, et je ne parle pas
+    // encore hébreu pour pouvoir le lire en hébreu »*. La graphie porte ce
+    // que l'alphabet latin seul efface.
+    //
+    // ==La passe du vault était bloquée par ce fichier== : sans ces deux
+    // lignes, `daḇar` rendrait la clé `dabar` et la lettre savante serait
+    // effacée de la clé — le défaut que #353 a réparé pour le het, repris à
+    // l'identique. Le §2.9 du vault interdit la conversion avant.
+    //
+    // Elle porte sur **2393 occurrences et 52 fiches**, dont `davar`,
+    // `kavod`, `tov` et `naviʾ`.
+    ('ḇ', '\u{F8FC}'), // bet spirant U+1E07  b + macron souscrit
+    ('Ḇ', '\u{F8FD}'),
 ];
 
 /// Vrai si le caractère est une lettre savante gardée dans la clé.
@@ -1272,6 +1289,20 @@ mod tests {
     ///
     /// Mesuré : son arrivée coûterait une collision de plus. ==Une liste qui
     /// n'attend que ce qui est déjà là se refait à chaque graphie nouvelle.==
+    /// **Le bet spirant ne se fond pas dans le bet occlusif.**
+    ///
+    /// `ḇ` est U+1E07 — `b` + macron **souscrit**. Même mode d'échec que le
+    /// het : la marque tombe, la lettre reste, et `daḇar` rendrait `dabar`.
+    ///
+    /// Décision de l'auteur du 3 décembre 2026, et la passe du vault était
+    /// bloquée par cette liste : 2393 occurrences, 52 fiches.
+    #[test]
+    fn le_bet_spirant_ne_se_confond_pas_avec_l_occlusif() {
+        assert_ne!(slugify("daḇar"), slugify("dabar"));
+        assert_eq!(slugify("daḇar"), "daḇar");
+        assert_eq!(slugify("Ḇereshit"), "ḇereshit");
+    }
+
     #[test]
     fn le_shin_et_le_sin_ne_se_confondent_pas_avec_le_samekh() {
         assert_ne!(slugify("šalom"), slugify("salom"));
