@@ -557,6 +557,59 @@ public enum ONTColors {
         }
     }
 
+    /// La **forme** d'une couleur de surlignage — ce qui la distingue sans
+    /// qu'on perçoive sa teinte.
+    ///
+    /// ## Pourquoi une forme, et pas seulement une couleur
+    ///
+    /// Le commentaire de `highlight(_:_:)` dit, en toute justesse :
+    ///
+    ///   « La saturation est conservée : c'est elle qui fait qu'on reconnaît
+    ///   « le bleu » et « le rose » l'un de l'autre à travers cinq
+    ///   surlignages. »
+    ///
+    /// C'est vrai — et c'est exactement la dépendance que la catégorie
+    /// **Differentiate Without Color** d'Apple demande de retirer. Un lecteur
+    /// qui ne sépare pas les teintes ne sépare pas ses cinq marquages : il
+    /// voit cinq voiles identiques sur son propre travail de lecture.
+    ///
+    ///   Une information portée par la seule couleur n'est pas portée pour
+    ///   tout le monde.
+    ///
+    /// ## Cinq silhouettes, choisies pour leur contour
+    ///
+    /// Pas pour leur sens — aucune n'évoque sa teinte, et c'est voulu : une
+    /// association arbitraire s'apprend en trois lectures, une association
+    /// boiteuse se devine mal pour toujours. Ce qu'on cherche, c'est que les
+    /// cinq soient **reconnaissables en silhouette**, à 12 points, en
+    /// monochrome.
+    ///
+    ///     gold    cercle      un contour sans angle
+    ///     olive   carré       quatre angles droits
+    ///     sky     triangle    trois angles, une pointe en haut
+    ///     rose    losange     quatre angles, pointes aux axes
+    ///     violet  hexagone    six côtés, proche du cercle mais facetté
+    ///
+    /// Le losange et le carré sont le couple le plus proche ; leur rotation
+    /// de 45° les sépare nettement à cette taille.
+    ///
+    /// ## Pourquoi ici, et pas dans `HighlightColor`
+    ///
+    /// Le domaine ne connaît que le nom de la teinte — c'est la règle écrite
+    /// dans `Reader.swift`, et la forme est une décision de présentation au
+    /// même titre que la valeur RVB. La poser à côté de `highlight(_:_:)`
+    /// évite surtout qu'une couleur ajoutée un jour reçoive sa teinte sans
+    /// recevoir sa forme.
+    public static func highlightSymbole(_ color: HighlightColor) -> String {
+        switch color {
+        case .gold: "circle.fill"
+        case .olive: "square.fill"
+        case .sky: "triangle.fill"
+        case .rose: "diamond.fill"
+        case .violet: "hexagon.fill"
+        }
+    }
+
     /// L'opacité d'un surlignage — assez pour se voir, assez peu pour que le
     /// texte reste au premier plan.
     public static let highlightOpacity: Double = 0.38

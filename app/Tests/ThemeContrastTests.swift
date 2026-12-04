@@ -364,3 +364,48 @@ struct ThemeContrastTests {
 
     private func arrondi(_ v: Double) -> String { String(format: "%.2f", v) }
 }
+
+// MARK: - Differentiate Without Color
+
+/// Les cinq surlignages se distinguent **sans** qu'on perçoive leur teinte.
+///
+/// `highlight(_:_:)` dit lui-même que « la saturation est ce qui fait qu'on
+/// reconnaît le bleu et le rose l'un de l'autre ». C'est exactement la
+/// dépendance que la catégorie **Differentiate Without Color** d'Apple
+/// demande de retirer.
+///
+///   Une information portée par la seule couleur n'est pas portée pour tout
+///   le monde.
+@Suite("Les surlignages se séparent sans la couleur")
+struct SurlignagesSansCouleurTests {
+
+    @Test("Chaque couleur a sa forme", arguments: HighlightColor.allCases)
+    func chaqueCouleurAUneForme(_ couleur: HighlightColor) {
+        let symbole = ONTColors.highlightSymbole(couleur)
+        #expect(!symbole.isEmpty, "\(couleur) n'a pas de symbole")
+    }
+
+    /// **Deux couleurs qui partagent une forme ne se distinguent pas.**
+    ///
+    /// C'est le cas qui mord quand une sixième teinte arrive : on lui donne sa
+    /// valeur RVB, on oublie sa silhouette, et elle hérite de celle d'une
+    /// autre par recopie.
+    @Test("Aucune forme n'est partagée")
+    func aucuneFormeNEstPartagee() {
+        let formes = HighlightColor.allCases.map(ONTColors.highlightSymbole)
+        #expect(
+            Set(formes).count == formes.count,
+            "deux couleurs partagent une forme : \(formes)"
+        )
+    }
+
+    /// Les cinq silhouettes doivent être lisibles **en monochrome**, donc
+    /// pleines : un contour fin à 9 points disparaît.
+    @Test("Les formes sont pleines", arguments: HighlightColor.allCases)
+    func lesFormesSontPleines(_ couleur: HighlightColor) {
+        #expect(
+            ONTColors.highlightSymbole(couleur).hasSuffix(".fill"),
+            "\(couleur) emploie un contour, illisible à 9 points"
+        )
+    }
+}

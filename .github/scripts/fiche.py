@@ -109,10 +109,76 @@ FICHE = {
         "Le texte est dans l'app. Il se met à jour tout seul quand une "
         "correction paraît, et il se lit sans réseau."
     ),
+    # **Le seul champ qui se change sans repasser en revue.** Apple le met à
+    # jour sur la fiche en vente, le jour même, sans build ni soumission —
+    # c'est le seul. Tout le reste attend la prochaine version.
+    #
+    #   Un champ qui change sans revue est un champ qu'on peut corriger le
+    #   jour où l'on voit qu'il ne va pas. Les autres, non.
+    #
+    # Il s'affiche en tête de la description, au-dessus de « plus ».
+    "promotionalText": (
+        "Un chantier ouvert, relu unité par unité. "
+        "Ce qui est verrouillé a été validé ; ce qui ne l'est pas le dit."
+    ),
     "keywords": "bible,hébreu,traduction,torah,araméen,exégèse,ONT,corpus,lexique",
     "supportUrl": "https://ontbible.com/fr/assistance",
     "marketingUrl": "https://ontbible.com",
 }
+
+# Les nouveautés, qui ne sont pas de la fiche mais de la **version**.
+#
+# Apple l'exige dès la deuxième version : une mise à jour sans note est
+# refusée. Elle était posée à la main jusqu'ici, et une note posée à la main
+# est une note qu'on oublie le soir où l'on soumet à 23 h.
+#
+#   La fiche décrit l'app ; les nouveautés décrivent ce qui a bougé. Les
+#   mélanger ferait raconter la même chose à chaque version.
+#
+# Une version absente de ce tableau reçoit la ligne de repli — qui est vraie,
+# et qui ne ment pas, plutôt qu'un texte inventé pour remplir.
+NOUVEAUTES = {
+    "1.0.8": (
+        "Le corpus suit les corrections du chantier.\n"
+        "Correctifs d'affichage sur les trois niveaux."
+    ),
+    "1.0.9": (
+        "La Bible ONT arrive sur Mac.\n\n"
+        "Le même corpus, la même lecture à trois niveaux, hors ligne.\n"
+        "Les surlignages et la position de lecture suivent le compte, "
+        "d'un appareil à l'autre."
+    ),
+}
+
+REPLI = "Corrections du corpus et de l'affichage."
+
+# Les longueurs qu'Apple impose, par champ.
+#
+# **Un dépassement est refusé sans être expliqué.** L'API rend un 409 dont le
+# message ne nomme ni le champ ni la limite, et l'on cherche alors dans six
+# textes lequel a grossi. On mesure donc avant d'envoyer.
+#
+#   Mieux vaut un refus qui nomme le champ qu'un refus d'Apple qui ne nomme
+#   rien.
+LIMITES = {
+    "subtitle": 30,
+    "promotionalText": 170,
+    "keywords": 100,
+    "description": 4000,
+    "whatsNew": 4000,
+}
+
+
+def mesurer(textes: dict) -> None:
+    """Refuser un texte trop long, en nommant le champ et l'excédent."""
+    trop = [
+        f"{champ} : {len(textes[champ])} caractères pour {limite} permis "
+        f"(+{len(textes[champ]) - limite})"
+        for champ, limite in LIMITES.items()
+        if champ in textes and len(textes[champ]) > limite
+    ]
+    if trop:
+        raise SystemExit("Texte trop long :\n  " + "\n  ".join(trop))
 
 
 def numero_du_projet() -> str:
@@ -155,15 +221,50 @@ def version_a_remplir(c: Client, app: str, plateforme: str) -> str:
         v for v in c.get(f"apps/{app}/appStoreVersions", limit=50)["data"]
         if v["attributes"].get("platform", plateforme) == plateforme
     ]
-    for v in toutes:
-        if v["attributes"]["appStoreState"] in MODIFIABLES:
-            print(
-                f"  version {v['attributes']['versionString']} reprise "
-                f"({v['attributes']['appStoreState']})"
-            )
-            return v["id"]
-
     numero = numero_du_projet()
+
+    # **On ne reprend une version que si elle porte LE BON NUMÉRO.**
+    #
+    # La version précédente reprenait n'importe quelle version modifiable, sans
+    # regarder son `versionString`. Le 4 décembre 2026 à 02h27, la fiche macOS
+    # traînait un brouillon `1.0.8` jamais soumis ; le binaire disait `1.0.9`.
+    # Le build s'est attaché à la mauvaise version, et Apple a répondu :
+    #
+    #     409 sur reviewSubmissionItems
+    #     · appStoreVersions with id '…' is not in valid state.
+    #       This resource cannot be reviewed.
+    #
+    # Le message ne nomme pas le numéro. On cherche donc l'erreur partout
+    # ailleurs — c'est ce qui a coûté la fin de cette nuit-là.
+    #
+    #   Reprendre une fiche sans vérifier son numéro, c'est poser un binaire
+    #   dans la mauvaise boîte. Apple refuse sans dire laquelle.
+    #
+    # **On renomme plutôt que de créer.** Un brouillon modifiable accepte un
+    # nouveau `versionString`, et c'est ce qu'un humain fait dans l'interface.
+    # Créer à côté laisserait deux brouillons pour la même plateforme — et le
+    # prochain passage reprendrait l'un des deux, au hasard de l'ordre rendu.
+    for v in toutes:
+        if v["attributes"]["appStoreState"] not in MODIFIABLES:
+            continue
+        actuel = v["attributes"]["versionString"]
+        etat = v["attributes"]["appStoreState"]
+        if actuel == numero:
+            print(f"  version {actuel} reprise ({etat})")
+            return v["id"]
+        c.patch(
+            f"appStoreVersions/{v['id']}",
+            {
+                "data": {
+                    "type": "appStoreVersions",
+                    "id": v["id"],
+                    "attributes": {"versionString": numero},
+                }
+            },
+        )
+        print(f"  version {actuel} → {numero}, reprise et renumérotée ({etat})")
+        return v["id"]
+
     cree = c.post(
         "appStoreVersions",
         {
@@ -295,6 +396,18 @@ def main() -> None:
     # Le texte, sur la localisation française de la version en préparation.
     version = version_a_remplir(c, app, plateforme)
 
+    # Les nouveautés de CETTE version, et non celles de la dernière écrite.
+    numero = numero_du_projet()
+    nouveautes = NOUVEAUTES.get(numero, REPLI)
+    if numero not in NOUVEAUTES:
+        print(f"  nouveautés : {numero} n'est pas au tableau, repli employé")
+
+    sur_la_version = {k: v for k, v in FICHE.items() if k != "subtitle"}
+    sur_la_version["whatsNew"] = nouveautes
+
+    # **Avant d'envoyer, pas après.** Un refus d'Apple ne nomme pas le champ.
+    mesurer({**sur_la_version, "subtitle": FICHE["subtitle"]})
+
     loc = c.get(f"appStoreVersions/{version}/appStoreVersionLocalizations")["data"][0]
     c.patch(
         f"appStoreVersionLocalizations/{loc['id']}",
@@ -302,13 +415,12 @@ def main() -> None:
             "data": {
                 "type": "appStoreVersionLocalizations",
                 "id": loc["id"],
-                "attributes": {
-                    k: v for k, v in FICHE.items() if k != "subtitle"
-                },
+                "attributes": sur_la_version,
             }
         },
     )
-    print("  description, mots-clés et adresses posés")
+    print("  description, mots-clés, adresses, texte promotionnel "
+          "et nouveautés posés")
 
     # Le sous-titre vit sur `appInfoLocalizations`, pas sur la version : il ne
     # change pas d'une version à l'autre.

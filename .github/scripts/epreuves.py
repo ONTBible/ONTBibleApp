@@ -230,8 +230,45 @@ class LeChoixDUneVersionDeLaFiche(unittest.TestCase):
         self.assertEqual(corps["data"]["attributes"]["platform"], "IOS")
 
     def test_une_livraison_mac_reprend_bien_la_sienne(self):
-        texte, _ = self.executer(FICHE_A_DEUX_PLATEFORMES, "MAC_OS")
-        self.assertIn("version 1.0 reprise", texte)
+        """Elle reprend celle du Mac — et la renumérote, puisqu'elle diffère.
+
+        Cette épreuve affirmait « version 1.0 reprise », c'est-à-dire le
+        comportement qui a cassé la soumission macOS du 4 décembre 2026. Son
+        intention restait juste — une livraison Mac prend la version Mac — mais
+        son attente encodait le défaut.
+        """
+        texte, client = self.executer(FICHE_A_DEUX_PLATEFORMES, "MAC_OS")
+
+        # Celle du Mac, et non celle d'iOS.
+        self.assertIn("1.0 →", texte)
+        # Renumérotée au numéro du binaire, et non reprise telle quelle.
+        self.assertIn("1.0.5", texte)
+        # Et aucune version n'a été créée : on renomme, on n'empile pas.
+        creees = [c for c, _ in client.envois if c == "appStoreVersions"]
+        self.assertEqual(creees, [], "aucune version ne devait être créée")
+
+    def test_une_version_au_mauvais_numero_est_renumerotee(self):
+        """Le défaut du 4 décembre 2026, et la raison de ce correctif.
+
+        La fiche macOS traînait un brouillon `1.0` jamais soumis ; le binaire
+        disait `1.0.5`. La version précédente l'attachait à ce brouillon, et
+        Apple répondait :
+
+            409 · appStoreVersions … is not in valid state
+
+        Le message ne nomme pas le numéro — l'erreur la plus coûteuse à
+        chercher est celle qui ne se nomme pas.
+        """
+        _, client = self.executer(FICHE_A_DEUX_PLATEFORMES, "MAC_OS")
+
+        patchs = [
+            (c, b) for c, b in client.envois
+            if c.startswith("appStoreVersions/")
+            and b.get("data", {}).get("attributes", {}).get("versionString")
+        ]
+        self.assertTrue(patchs, "la version devait être renumérotée")
+        self.assertEqual(
+            patchs[0][1]["data"]["attributes"]["versionString"], "1.0.5")
 
     def test_la_soumission_de_revue_porte_la_plateforme(self):
         _, client = self.executer(FICHE_A_DEUX_PLATEFORMES, "MAC_OS")
@@ -278,6 +315,48 @@ class LesCapturesAvantDeSoumettre(unittest.TestCase):
             "appScreenshotSets/jeu-1/appScreenshots": {
                 "data": [{"id": f"cap-{i}"} for i in range(captures_par_jeu)]},
         })
+
+    def test_aucun_texte_ne_depasse_la_limite_d_apple(self):
+        """Les textes tiennent dans ce qu'Apple accepte.
+
+        **Un dépassement est refusé sans être expliqué.** L'API rend un 409
+        dont le message ne nomme ni le champ ni la limite ; on cherche alors
+        dans six textes lequel a grossi, un soir de soumission.
+
+        Cette épreuve le dit à la pull request, pas à Apple.
+        """
+        textes = {**fiche.FICHE, **{"whatsNew": max(fiche.NOUVEAUTES.values(), key=len)}}
+        for champ, limite in fiche.LIMITES.items():
+            if champ not in textes:
+                continue
+            with self.subTest(champ=champ):
+                self.assertLessEqual(
+                    len(textes[champ]), limite,
+                    f"{champ} fait {len(textes[champ])} caractères pour "
+                    f"{limite} permis",
+                )
+
+    def test_mesurer_nomme_le_champ_et_l_excedent(self):
+        """Le refus dit lequel, et de combien — sinon il ne sert à rien."""
+        with self.assertRaises(SystemExit) as pris:
+            fiche.mesurer({"subtitle": "x" * 40})
+        message = str(pris.exception)
+        self.assertIn("subtitle", message)
+        self.assertIn("+10", message)
+
+    def test_la_version_du_projet_a_ses_nouveautes(self):
+        """La version qu'on soumet ne part pas avec le texte de repli.
+
+        Le repli existe pour ne pas bloquer une livraison, pas pour servir de
+        norme : une version qui l'emploie raconte la même chose que la
+        précédente, et le lecteur ne sait plus ce qui a bougé.
+        """
+        numero = fiche.numero_du_projet()
+        self.assertIn(
+            numero, fiche.NOUVEAUTES,
+            f"La version {numero} n'a pas de nouveautés. Les écrire dans "
+            "NOUVEAUTES avant de soumettre.",
+        )
 
     def test_une_fiche_garnie_laisse_passer(self):
         self.assertEqual(soumettre.compter_les_captures(self._client(4), "v-1"), 4)

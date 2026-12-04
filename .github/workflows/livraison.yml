@@ -263,6 +263,26 @@ jobs:
 
       # Le journal doit dire avec quoi il a construit. Sans cette ligne, un
       # échec dû à une version d'Xcode se cherche à l'aveugle.
+      # ## L'Xcode qui bâtit doit être une version PUBLIÉE
+      #
+      # Le 3 décembre 2026, la bascule sur les runners de l'auteur a fait
+      # bâtir avec son Xcode 27.1 **bêta**. Apple a refusé les binaires des
+      # deux plateformes — et ne l'a dit qu'à la toute fin, après la
+      # compilation, le téléversement et le traitement.
+      #
+      # La version était dans le journal de chaque run depuis le début, juste
+      # au-dessus de cette étape.
+      #
+      #   Journaliser n'est pas garder. Un journal ne se lit qu'après ; une
+      #   garde parle avant.
+      #
+      # Elle interroge `xcodereleases.com` plutôt que de deviner : `licenseType`
+      # vaut « GM » même sur une bêta, et le suffixe en minuscule ne dit rien —
+      # `27A266a` est publiée, `27A9269` est une bêta sans suffixe.
+      - name: L'Xcode est-il une version publiée
+        working-directory: ONTBibleApp
+        run: python3 scripts/eprouver-l-xcode.py
+
       - name: La version d'Xcode
         run: |
           xcodebuild -version
@@ -747,6 +767,26 @@ jobs:
       #
       # C'est aussi ce qui ferme `ITMS-90725` : la sélection globale de cette
       # machine est Xcode 27.1, donc SDK iOS 27.1.
+
+      # ## L'Xcode qui bâtit doit être une version PUBLIÉE
+      #
+      # Le 3 décembre 2026, la bascule sur les runners de l'auteur a fait
+      # bâtir avec son Xcode 27.1 **bêta**. Apple a refusé les binaires des
+      # deux plateformes — et ne l'a dit qu'à la toute fin, après la
+      # compilation, le téléversement et le traitement.
+      #
+      # La version était dans le journal de chaque run depuis le début, juste
+      # au-dessus de cette étape.
+      #
+      #   Journaliser n'est pas garder. Un journal ne se lit qu'après ; une
+      #   garde parle avant.
+      #
+      # Elle interroge `xcodereleases.com` plutôt que de deviner : `licenseType`
+      # vaut « GM » même sur une bêta, et le suffixe en minuscule ne dit rien —
+      # `27A266a` est publiée, `27A9269` est une bêta sans suffixe.
+      - name: L'Xcode est-il une version publiée
+        working-directory: ONTBibleApp
+        run: python3 scripts/eprouver-l-xcode.py
 
       - name: La version d'Xcode
         run: xcodebuild -version
