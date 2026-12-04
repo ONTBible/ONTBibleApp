@@ -54,7 +54,14 @@ permissions:
 
 jobs:
   publier:
-    runs-on: macos-latest
+    # **La machine de l'auteur.** Décision du 3 décembre 2026, après une
+    # septième livraison perdue le même jour sur la pénurie de runners macOS
+    # de GitHub — signature constante : `runner_name` vide, zéro étape,
+    # annulation à quinze minutes pile.
+    #
+    #   Un job qui n'obtient jamais de machine n'échoue pas : il n'a pas lieu.
+    #   Aucune relecture de code ne le corrige.
+    runs-on: [self-hosted, macOS, ARM64, mac-local]
     timeout-minutes: 40
     steps:
       # Bruyant et tôt — le motif de cocker : sans ça, l'échec était un 401
@@ -104,12 +111,21 @@ jobs:
           ref: main
           path: ONTBibleTranslation
 
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
-        with:
-          xcode-version: latest
+      # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
+      # celui de tous les jours, et c'est celui qu'on veut.
 
       - name: Les outils
-        run: brew install xcodegen
+        # **On n'installe que ce qui manque.** Sur un runner jeté, `brew
+        # install` sur du neuf réussissait toujours. Sur une machine qui reste,
+        # les outils sont là d'une fois sur l'autre.
+        #
+        # `|| true` marchait, mais il avale AUSSI une vraie panne — un réseau
+        # coupé, une formule retirée. Demander d'abord dit la même chose sans
+        # rendre la CI aveugle.
+        run: |
+          for o in xcodegen; do
+            brew list --formula "$o" >/dev/null 2>&1 || brew install "$o"
+          done
 
       - name: Le corpus et le projet
         working-directory: ONTBibleApp
@@ -132,9 +148,9 @@ jobs:
         env:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: |
-          mkdir -p ~/private_keys
-          printf '%s' "$ASC_PRIVATE_KEY" > ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
-          chmod 600 ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          printf '%s' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          chmod 600 "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
 
       - name: Construire, signer, notariser
         id: paquet
