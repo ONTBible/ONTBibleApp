@@ -362,15 +362,46 @@ jobs:
               chiffres = [int(n) for n in nom.replace("-", ".").split(".") if n.isdigit()]
               return tuple(chiffres) or (0,)
 
-          # Ce qui est déjà là.
+          # **`ONT SIM` d'abord, et par son NOM.**
+          #
+          # La version précédente prenait `max()` sur `(version, udid)`. À
+          # égalité de version — et tous les simulateurs de cette machine sont
+          # en 27.2 — `max` départage sur l'UUID, comparé comme une chaîne.
+          #
+          #   Un identifiant qui dépend d'un tri arbitraire n'est pas un
+          #   choix : c'est un tirage au sort, et il se rejoue à chaque
+          #   recréation de simulateur.
+          #
+          # Le 4 décembre 2026, la recréation des simulateurs en iOS 27.2 a
+          # changé le tirage : `iPhone Duo` est sorti. Un appareil à DEUX
+          # dalles, où `ImageRenderer` ne rend pas comme ailleurs — et
+          # `LargeursTests.chaqueSujetRendDeLEncre` a rougi sur des sujets
+          # muets qui ne l'étaient nulle part ailleurs.
+          #
+          # `ONT SIM` est le simulateur de l'auteur, un iPhone 17 Pro à une
+          # seule dalle. C'est celui sur lequel il regarde l'app, donc celui
+          # sur lequel les épreuves doivent tomber.
+          PREFERE = "ONT SIM"
+
           par_execution = simctl("list", "devices", "available")["devices"]
           candidats = []
+          nomme = []
           for execution, appareils in par_execution.items():
               if "iOS" not in execution:
                   continue
               for a in appareils:
-                  if a.get("isAvailable") and "iPhone" in a["name"]:
+                  if not a.get("isAvailable"):
+                      continue
+                  if a["name"] == PREFERE:
+                      nomme.append((version(execution), a["udid"]))
+                  elif "iPhone" in a["name"] and "Duo" not in a["name"]:
+                      # **Le Duo est écarté du repli.** Deux dalles changent ce
+                      # qu'un rendu hors écran produit ; ses captures ont leur
+                      # propre chemin dans `captures.sh`.
                       candidats.append((version(execution), a["udid"]))
+          if nomme:
+              print(max(nomme)[1])
+              raise SystemExit
           if candidats:
               print(max(candidats)[1])
               raise SystemExit
