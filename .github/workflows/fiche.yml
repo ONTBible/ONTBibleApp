@@ -33,6 +33,10 @@ on:
         description: "Téléverser aussi les captures"
         type: boolean
         default: true
+      vitrine:
+        description: "Poser aussi les images de vitrine (Asset Library)"
+        type: boolean
+        default: false
       # **Sans elle, la fiche du Mac était impossible à pousser d'ici.**
       # `fiche.py` lit `PLATEFORME` et retombe sur `IOS` — ce workflow ne la
       # posait jamais, donc un dispatch ne remplissait que la fiche iOS, et
@@ -82,3 +86,28 @@ jobs:
           else
             "$RUNNER_TEMP/venv/bin/python" fiche.py
           fi
+
+      # ## La vitrine, qui n'est pas les captures
+      #
+      # Depuis le 5 octobre 2026, une fiche porte des images au-delà de ses
+      # captures — en-tête de page produit, résultat de recherche, universelle.
+      # Elles vivent dans l'**Asset Library**, qui est une autre API.
+      #
+      #   Commiter une image dans le dépôt ne la met pas chez Apple. La PR 379
+      #   les a mises à l'abri, pas en ligne.
+      #
+      # **Elle ne part que si on la demande**, comme les captures : l'API est
+      # récente, et l'on ne pousse pas des images de marque par surprise.
+      #
+      # Le script rend toujours zéro — une vitrine manquante est une ligne de
+      # journal, pas un binaire refusé. Voir son en-tête.
+      - name: Poser la vitrine
+        if: ${{ inputs.vitrine }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          cd .github/scripts
+          "$RUNNER_TEMP/venv/bin/python" bibliotheque.py
