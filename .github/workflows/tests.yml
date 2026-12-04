@@ -29,9 +29,28 @@ on:
 permissions:
   contents: read
 
+# **Le groupe suit le COMMIT, et non la référence.**
+#
+# `push` sur `device` et `pull_request` vers `dev` portent le même commit mais
+# des références différentes — `refs/heads/device` et `refs/pull/390/merge`.
+# Groupés par référence, ils ne se voyaient pas et partaient ensemble.
+#
+# Le 4 décembre 2026 à 12h04, les deux ont tourné sur `fbd85220` et se sont
+# disputé le simulateur `ONT SIM` — l'un l'a réinitialisé pendant que l'autre
+# testait, et `LargeursTests` est mort sur `signal term`.
+#
+#   Deux jobs qui testent le même commit ne se complètent pas : l'un des deux
+#   est du travail perdu, et sur une machine qui n'a qu'un simulateur du bon
+#   nom, c'est du travail perdu QUI CASSE l'autre.
+#
+# La contention n'était que le symptôme. La duplication était la cause.
+#
+# **`cancel-in-progress` reste à `false`**, et c'est délibéré : à `true`, le
+# plus ancien est annulé — et un contrôle exigé *annulé* bloque une PR aussi
+# sûrement qu'un rouge. On les sérialise, on ne les tue pas.
 concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  group: tests-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
 
 jobs:
   tests:
@@ -362,15 +381,111 @@ jobs:
               chiffres = [int(n) for n in nom.replace("-", ".").split(".") if n.isdigit()]
               return tuple(chiffres) or (0,)
 
-          # Ce qui est déjà là.
+          # **`ONT SIM` d'abord, et par son NOM.**
+          #
+          # La version précédente prenait `max()` sur `(version, udid)`. À
+          # égalité de version — et tous les simulateurs de cette machine sont
+          # en 27.2 — `max` départage sur l'UUID, comparé comme une chaîne.
+          #
+          #   Un identifiant qui dépend d'un tri arbitraire n'est pas un
+          #   choix : c'est un tirage au sort, et il se rejoue à chaque
+          #   recréation de simulateur.
+          #
+          # Le 4 décembre 2026, la recréation des simulateurs en iOS 27.2 a
+          # changé le tirage : `iPhone Duo` est sorti. Un appareil à DEUX
+          # dalles, où `ImageRenderer` ne rend pas comme ailleurs — et
+          # `LargeursTests.chaqueSujetRendDeLEncre` a rougi sur des sujets
+          # muets qui ne l'étaient nulle part ailleurs.
+          #
+          # `ONT SIM` est le simulateur de l'auteur, un iPhone 17 Pro à une
+          # seule dalle. C'est celui sur lequel il regarde l'app, donc celui
+          # sur lequel les épreuves doivent tomber.
+          # **Et un exemplaire PAR RUNNER.**
+          #
+          # Nommer un simulateur unique le rend partagé. Le 4 décembre 2026 à
+          # 12h22, deux commits différents — donc deux groupes de concurrence
+          # légitimes — ont pris le même `ONT SIM`. Le second l'a réinitialisé
+          # pendant que le premier s'y connectait :
+          #
+          #     ONTUITests-Runner encountered an error
+          #     (Test crashed with signal kill before establishing connection.)
+          #
+          #   Nommer une ressource unique la rend partagée. Sur une machine
+          #   jetable, « le simulateur » était à soi ; sur une machine qui
+          #   reste, avec deux runners, il est à deux.
+          #
+          # C'est la même leçon que `$HOME` pour la clé de signature et que le
+          # DerivedData : ce qui était propre devient commun.
+          #
+          # **`ONT SIM` reste à l'auteur.** La CI prend `ONT SIM · <runner>`,
+          # du même modèle et du même runtime — pour qu'il puisse regarder
+          # l'app pendant qu'elle tourne.
+          import os
+
+          BASE = "ONT SIM"
+          runner = os.environ.get("RUNNER_NAME", "").strip()
+          PREFERE = f"{BASE} · {runner}" if runner else BASE
+
+          # **On nettoie en ENTRANT autant qu'en sortant.**
+          #
+          # Le ménage de sortie s'écrit en `if: always()`, et il tient pour un
+          # job qui échoue ou qu'on annule. Il ne tient pas pour un job tué net
+          # — coupure, machine qui redémarre, runner arrêté en plein vol.
+          #
+          #   Le ménage de sortie peut ne pas avoir lieu ; celui d'entrée a
+          #   toujours lieu. Les deux, donc, et le second est le filet.
+          #
+          # Et repartir d'un exemplaire neuf vaut mieux que de reprendre celui
+          # d'hier : un simulateur garde son état, et un état qu'on n'a pas
+          # voulu est une variable de plus dans une épreuve.
+          if runner:
+              for _ex, _apps in simctl("list", "devices")["devices"].items():
+                  for _a in _apps:
+                      if _a["name"] == PREFERE:
+                          subprocess.run(["xcrun", "simctl", "delete", _a["udid"]],
+                                         capture_output=True, check=False)
+
           par_execution = simctl("list", "devices", "available")["devices"]
           candidats = []
+          nomme = []
           for execution, appareils in par_execution.items():
               if "iOS" not in execution:
                   continue
               for a in appareils:
-                  if a.get("isAvailable") and "iPhone" in a["name"]:
+                  if not a.get("isAvailable"):
+                      continue
+                  if a["name"] == PREFERE:
+                      nomme.append((version(execution), a["udid"]))
+                  elif "iPhone" in a["name"] and "Duo" not in a["name"]:
+                      # **Le Duo est écarté du repli.** Deux dalles changent ce
+                      # qu'un rendu hors écran produit ; ses captures ont leur
+                      # propre chemin dans `captures.sh`.
                       candidats.append((version(execution), a["udid"]))
+          if nomme and not runner:
+              print(max(nomme)[1])
+              raise SystemExit
+
+          # **Le cloner depuis `ONT SIM`, et non d'un modèle deviné.**
+          #
+          # Le modèle et le runtime viennent de l'original : si l'auteur change
+          # son simulateur de référence, les exemplaires de la CI suivent au
+          # passage suivant. Deviner « le plus récent » les ferait diverger
+          # sans que personne ne le remarque.
+          if runner:
+              for execution, appareils in par_execution.items():
+                  if "iOS" not in execution:
+                      continue
+                  for a in appareils:
+                      if a["name"] != BASE or not a.get("isAvailable"):
+                          continue
+                      modele = a.get("deviceTypeIdentifier")
+                      if not modele:
+                          continue
+                      print(subprocess.run(
+                          ["xcrun", "simctl", "create", PREFERE, modele, execution],
+                          capture_output=True, text=True, check=True).stdout.strip())
+                      raise SystemExit
+
           if candidats:
               print(max(candidats)[1])
               raise SystemExit
@@ -397,6 +512,7 @@ jobs:
           )
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl list devices | grep -F "$UDID" || true
+
 
       - name: Les tests de l'app
         working-directory: ONTBibleApp/app
@@ -615,6 +731,42 @@ jobs:
   # des numéros de verset, le corpus vivant. Elles ne se contentent pas d'un
   # échantillon : c'est tout leur intérêt. Il faut donc le vault et le pipeline,
   # comme pour iOS.
+      # **Et on le remet d'où il vient — EN DERNIÈRE POSITION.**
+      #
+      # Le 4 décembre 2026 à 12h32, cette étape était posée juste après la
+      # sélection du simulateur. Elle a donc supprimé l'exemplaire **avant**
+      # que les épreuves ne s'en servent :
+      #
+      #     11:32:34  rendu : ONT SIM · m3max-ont
+      #     11:33:36  Unable to find a device matching the destination
+      #
+      #   `if: always()` ne dit pas QUAND une étape tourne, il dit MALGRÉ
+      #   QUOI. C'est sa position dans la liste qui décide du moment.
+      #
+      # Elle ferme donc le job, et rien ne s'ajoute après elle.
+      #
+      # Mot de l'auteur, le 4 décembre 2026 : « je veux qu'il ne reste que
+      # ONT SIM, je ne veux pas polluer ma machine pour rien, mais c'est
+      # nécessaire de dupliquer et ce n'est pas grave — il faut seulement que
+      # ce soit bien géré ».
+      #
+      # `if: always()` : le ménage passe aussi quand les épreuves rougissent
+      # ou qu'on annule le job. Sans lui, un seul échec laisserait l'exemplaire
+      # derrière, et la machine se remplirait d'un simulateur par rouge.
+      #
+      # `|| true` partout : un ménage qui échoue ne doit pas teindre en rouge
+      # un job qui a réussi.
+      - name: Rendre le simulateur, quoi qu'il arrive
+        if: always()
+        run: |
+          [ -n "${RUNNER_NAME:-}" ] || exit 0
+          CIBLE="ONT SIM · $RUNNER_NAME"
+          xcrun simctl shutdown "$CIBLE" 2>/dev/null || true
+          xcrun simctl delete "$CIBLE" 2>/dev/null || true
+          echo "  rendu : $CIBLE"
+          echo "  il reste :"
+          xcrun simctl list devices 2>/dev/null | grep -E "ONT " || true
+
   android:
     name: Android
     runs-on: ubuntu-latest
