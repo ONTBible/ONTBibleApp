@@ -131,10 +131,20 @@ private struct LigneDeSurlignage: View {
             // Le filet. `Capsule` et non `Rectangle` : ses bouts arrondis le
             // rapprochent du trait d'un marqueur, et l'éloignent d'une bordure
             // de tableau.
-            Capsule()
-                .fill(ONTColors.highlight(situe.surlignage.color, theme.mode))
-                .frame(width: 4)
-                .accessibilityHidden(true)
+            // Le filet, et la forme qui le double.
+            //
+            // Le filet seul ne dit la couleur qu'a qui la percoit. Dans une
+            // liste ou cinq marquages se suivent, c'est precisement la
+            // distinction qu'on vient y chercher.
+            VStack(spacing: 4) {
+                Image(systemName: ONTColors.highlightSymbole(situe.surlignage.color))
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(ONTColors.highlight(situe.surlignage.color, theme.mode))
+                Capsule()
+                    .fill(ONTColors.highlight(situe.surlignage.color, theme.mode))
+                    .frame(width: 4)
+            }
+            .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {

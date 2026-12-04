@@ -1048,6 +1048,16 @@ private struct VerseActionBar: View {
                         .fill(ONTColors.highlight(color, theme.mode))
                         .frame(width: 34, height: 34)
                         .overlay {
+                            // La forme, pour qui ne separe pas les teintes.
+                            // Voir `ONTColors.highlightSymbole` : cinq voiles
+                            // qui ne different que par la couleur ne sont pas
+                            // cinq marquages pour tout le monde.
+                            Image(systemName: ONTColors.highlightSymbole(color))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(theme.ink.opacity(0.55))
+                                .accessibilityHidden(true)
+                        }
+                        .overlay {
                             RoundedRectangle(cornerRadius: ONTRadius.pastilleDeCouleur, style: .continuous)
                                 .strokeBorder(theme.ink.opacity(0.10))
                         }
