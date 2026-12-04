@@ -19,6 +19,10 @@ import SwiftUI
 /// pour celui qui l'est. VoiceOver annonce donc « Dans le texte, sélectionné »
 /// comme il le ferait du contrôle d'Apple.
 public struct ONTSegments<Valeur: Hashable>: View {
+    /// Voir `ONTMouvement.avec` : ce qui bouge se tait quand le système
+    /// le demande.
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
+
     @Environment(\.ontTheme) private var theme
     @Namespace private var glissiere
     private var spacing = ONTSpacing()
@@ -107,7 +111,9 @@ public struct ONTSegments<Valeur: Hashable>: View {
                     // Le ressort de la maison : la capsule du choisi glisse et
                     // se pose avec le rebond, comme tout ce qui bouge ici.
                     ONTHaptique.cran()
-                    withAnimation(ONTMouvement.ressort) { selection = segment.valeur }
+                    ONTMouvement.avec(reduireLeMouvement, ONTMouvement.ressort) {
+                        selection = segment.valeur
+                    }
                 } label: {
                     Text(segment.libelle)
                         .font(ONTUI.subheadline.weight(choisi ? .semibold : .regular))

@@ -36,7 +36,16 @@ on:
       vitrine:
         description: "Poser aussi les images de vitrine (Asset Library)"
         type: boolean
-        default: false
+        # **À `true`, comme les captures.** Posé à `false` à son arrivée par
+        # prudence sur une API de deux mois — une prudence qui ne tenait pas :
+        #
+        #   le script ne peut pas échouer       il rend toujours zéro
+        #   il ne pose jamais deux fois         il lit la bibliothèque d'abord
+        #
+        # Une case à décocher est un oubli qui attend. La fiche et la vitrine
+        # racontent la même chose au même moment ; les séparer par défaut fait
+        # diverger l'une de l'autre sans que rien ne le dise.
+        default: true
       # **Sans elle, la fiche du Mac était impossible à pousser d'ici.**
       # `fiche.py` lit `PLATEFORME` et retombe sur `IOS` — ce workflow ne la
       # posait jamais, donc un dispatch ne remplissait que la fiche iOS, et
@@ -111,3 +120,26 @@ jobs:
           set -euo pipefail
           cd .github/scripts
           "$RUNNER_TEMP/venv/bin/python" bibliotheque.py
+
+      # ## L'étiquette d'accessibilité
+      #
+      # Les neuf cases qu'Apple montre depuis le 5 octobre 2026. Trois sont
+      # tenues et mesurées — le détail est dans `ACCESSIBILITE.md`, à côté du
+      # script.
+      #
+      #   « users must be able to complete ALL of the app's primary tasks
+      #   with that feature » — Apple
+      #
+      # Elle part avec la fiche : les deux disent la même chose au même
+      # moment, et une déclaration qui retarde sur le code est une
+      # déclaration fausse.
+      - name: Déclarer l'accessibilité
+        if: ${{ inputs.vitrine }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          cd .github/scripts
+          "$RUNNER_TEMP/venv/bin/python" accessibilite.py
