@@ -115,7 +115,17 @@ jobs:
       # celui de tous les jours, et c'est celui qu'on veut.
 
       - name: Les outils
-        run: brew install xcodegen
+        # **On n'installe que ce qui manque.** Sur un runner jeté, `brew
+        # install` sur du neuf réussissait toujours. Sur une machine qui reste,
+        # les outils sont là d'une fois sur l'autre.
+        #
+        # `|| true` marchait, mais il avale AUSSI une vraie panne — un réseau
+        # coupé, une formule retirée. Demander d'abord dit la même chose sans
+        # rendre la CI aveugle.
+        run: |
+          for o in xcodegen; do
+            brew list --formula "$o" >/dev/null 2>&1 || brew install "$o"
+          done
 
       - name: Le corpus et le projet
         working-directory: ONTBibleApp
@@ -138,9 +148,9 @@ jobs:
         env:
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: |
-          mkdir -p ~/private_keys
-          printf '%s' "$ASC_PRIVATE_KEY" > ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
-          chmod 600 ~/private_keys/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          printf '%s' "$ASC_PRIVATE_KEY" > "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
+          chmod 600 "$RUNNER_TEMP/private_keys"/AuthKey_${{ secrets.ASC_KEY_ID }}.p8
 
       - name: Construire, signer, notariser
         id: paquet

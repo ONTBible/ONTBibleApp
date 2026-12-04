@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Éprouver la CI elle-même, avant qu'elle ne s'exécute.
+
+## Pourquoi ce fichier existe
+
+Dans la nuit du 3 au 4 décembre 2026, la bascule des cinq jobs macOS sur les
+runners de l'auteur a produit **cinq pannes de suite**, chacune découverte
+après quinze minutes d'attente, chacune d'une famille différente :
+
+    un commentaire au milieu d'une commande à continuation
+    `cargo` absent d'un PATH posé dans le `.env` du runner
+    la clé de signature partagée entre deux jobs simultanés
+    `sentry-cli is already installed` sur une machine qui reste
+    `-derivedDataPath` posé sur un `-exportArchive`, qui le refuse
+
+Aucune n'était visible à la relecture. `yaml.safe_load` passait, `bash -n`
+passait, l'éditeur colorait tout correctement.
+
+  Ce qui ne se voit qu'à l'exécution coûte un tour complet pour être vu.
+  Une garde mécanique le dit en une seconde.
+
+## Ce que chaque famille a en commun
+
+Les cinq viennent de la même bascule, et de la même hypothèse tacite : **un
+runner jeté après chaque job n'a pas de voisin.** Ce qui s'écrivait « en
+privé » dans `$HOME`, ce qui s'installait « sur du neuf », ce qui remplissait
+un DerivedData promis à la destruction — tout cela devient commun sur une
+machine qui reste.
+
+Employé par `tests.yml`, donc à chaque proposition.
+"""
+
+import pathlib
+import re
+import subprocess
+import sys
+
+RACINE = pathlib.Path(__file__).resolve().parent.parent
+WORKFLOWS = sorted((RACINE / ".github" / "workflows").glob("*.yml"))
+SCRIPTS = sorted((RACINE / "scripts").glob("*.sh")) + sorted(
+    (RACINE / ".github" / "scripts").glob("*.sh")
+)
+
+
+def commande_entiere(lignes: list[str], i: int) -> tuple[str, int]:
+    """Recolle une commande et ses continuations. Rend le texte et la dernière ligne."""
+    bloc, j = [lignes[i]], i
+    while lignes[j].rstrip().endswith("\\") and j + 1 < len(lignes):
+        j += 1
+        bloc.append(lignes[j])
+    return " ".join(b.strip().rstrip("\\") for b in bloc), j
+
+
+def commentaire_dans_une_continuation() -> list[str]:
+    """Un `#` après un `\\` n'est pas ignoré : il avale les arguments.
+
+    Le shell JOINT la ligne suivante. `xcodebuild test \\` suivi d'un
+    commentaire part donc sans aucun argument, et les lignes d'après
+    deviennent des commandes séparées. Ni YAML ni `bash -n` ne le voient :
+    ce n'est pas une erreur de syntaxe, c'est une commande amputée.
+    """
+    soucis = []
+    for p in WORKFLOWS + SCRIPTS:
+        lignes = p.read_text(encoding="utf8").split("\n")
+        for i in range(len(lignes) - 1):
+            if lignes[i].rstrip().endswith("\\") and lignes[i + 1].strip().startswith("#"):
+                soucis.append(f"{p.name}:{i + 2} — le commentaire tronque la commande")
+    return soucis
+
+
+def derived_data_sans_scheme() -> list[str]:
+    """`-derivedDataPath` exige `-scheme`, `-xctestrun` ou `-testProductsPath`.
+
+    Un `-exportArchive` ne compile rien : il lit une archive déjà faite, donc
+    il n'a pas de DerivedData où écrire, et xcodebuild le refuse en clair.
+    """
+    soucis = []
+    for p in WORKFLOWS + SCRIPTS:
+        lignes = p.read_text(encoding="utf8").split("\n")
+        i = 0
+        while i < len(lignes):
+            if "xcodebuild" in lignes[i] and not lignes[i].strip().startswith("#"):
+                cmd, fin = commande_entiere(lignes, i)
+                pose = "-derivedDataPath" in cmd or "DD[@]" in cmd
+                cible = any(
+                    k in cmd for k in ("-scheme", "-xctestrun", "-testProductsPath")
+                )
+                if pose and not cible:
+                    soucis.append(f"{p.name}:{i + 1} — -derivedDataPath sans -scheme")
+                i = fin
+            i += 1
+    return soucis
+
+
+def chemin_partage_entre_jobs() -> list[str]:
+    """Sur un runner persistant, `$HOME` est commun aux jobs simultanés.
+
+    `livrer` et `mac` partent ensemble sur la même machine. Une clé écrite
+    dans `~/private_keys` par l'un est lue — et effacée — par l'autre.
+    `$RUNNER_TEMP` est au job, et le runner le vide lui-même.
+    """
+    soucis = []
+    for p in WORKFLOWS:
+        texte = p.read_text(encoding="utf8")
+        if "self-hosted" not in texte:
+            continue
+        for i, ligne in enumerate(texte.split("\n")):
+            if ligne.strip().startswith("#"):
+                continue
+            if re.search(r'(?<![\w/"])~/|\$HOME/', ligne):
+                soucis.append(f"{p.name}:{i + 1} — chemin dans $HOME, employer $RUNNER_TEMP")
+    return soucis
+
+
+def installation_non_idempotente() -> list[str]:
+    """Sur une machine qui reste, les outils sont là d'une fois sur l'autre.
+
+    `sentry-cli` rend « already installed » et sort en 1 ; `brew install`
+    avertit. On demande donc avant d'agir, plutôt que d'avaler toute panne
+    par un `|| true` qui rendrait la CI aveugle à une vraie coupure.
+    """
+    soucis = []
+    for p in WORKFLOWS:
+        texte = p.read_text(encoding="utf8")
+        if "self-hosted" not in texte:
+            continue
+        for i, ligne in enumerate(texte.split("\n")):
+            if ligne.strip().startswith("#") or "--notes" in ligne:
+                continue
+            installe = re.search(
+                r"^\s*(run:\s*)?(brew install|curl .*\| sh|gem install)", ligne
+            )
+            garde = re.search(r"(\|\||command -v|brew list)", ligne)
+            if installe and not garde:
+                soucis.append(f"{p.name}:{i + 1} — installation sans garde")
+    return soucis
+
+
+def shell_invalide() -> list[str]:
+    return [
+        f"{p.name} — `bash -n` échoue"
+        for p in SCRIPTS
+        if subprocess.run(["bash", "-n", str(p)], capture_output=True).returncode
+    ]
+
+
+def yaml_invalide() -> list[str]:
+    try:
+        import yaml
+    except ModuleNotFoundError:
+        return ["pyyaml absent — `uv run --with pyyaml` pour cette garde"]
+    soucis = []
+    for p in WORKFLOWS:
+        try:
+            yaml.safe_load(p.read_text(encoding="utf8"))
+        except Exception as e:  # noqa: BLE001 — on rapporte, on ne traite pas
+            soucis.append(f"{p.name} — {str(e)[:60]}")
+    return soucis
+
+
+GARDES = (
+    ("un commentaire tronque une commande à continuation", commentaire_dans_une_continuation),
+    ("-derivedDataPath sans -scheme", derived_data_sans_scheme),
+    ("un chemin partagé entre jobs simultanés", chemin_partage_entre_jobs),
+    ("une installation non idempotente", installation_non_idempotente),
+    ("un script shell qui ne parse pas", shell_invalide),
+    ("un workflow YAML invalide", yaml_invalide),
+)
+
+
+def main() -> int:
+    total = 0
+    for titre, garde in GARDES:
+        soucis = garde()
+        total += len(soucis)
+        marque = "✓" if not soucis else "✗"
+        print(f"  {marque} {titre}")
+        for s in soucis:
+            print(f"      {s}")
+    if total:
+        print(f"\n{total} problème(s) — la CI casserait à l'exécution.")
+        return 1
+    print(f"\n  {len(WORKFLOWS)} workflows, {len(SCRIPTS)} scripts : rien à signaler.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
