@@ -109,10 +109,76 @@ FICHE = {
         "Le texte est dans l'app. Il se met à jour tout seul quand une "
         "correction paraît, et il se lit sans réseau."
     ),
+    # **Le seul champ qui se change sans repasser en revue.** Apple le met à
+    # jour sur la fiche en vente, le jour même, sans build ni soumission —
+    # c'est le seul. Tout le reste attend la prochaine version.
+    #
+    #   Un champ qui change sans revue est un champ qu'on peut corriger le
+    #   jour où l'on voit qu'il ne va pas. Les autres, non.
+    #
+    # Il s'affiche en tête de la description, au-dessus de « plus ».
+    "promotionalText": (
+        "Un chantier ouvert, relu unité par unité. "
+        "Ce qui est verrouillé a été validé ; ce qui ne l'est pas le dit."
+    ),
     "keywords": "bible,hébreu,traduction,torah,araméen,exégèse,ONT,corpus,lexique",
     "supportUrl": "https://ontbible.com/fr/assistance",
     "marketingUrl": "https://ontbible.com",
 }
+
+# Les nouveautés, qui ne sont pas de la fiche mais de la **version**.
+#
+# Apple l'exige dès la deuxième version : une mise à jour sans note est
+# refusée. Elle était posée à la main jusqu'ici, et une note posée à la main
+# est une note qu'on oublie le soir où l'on soumet à 23 h.
+#
+#   La fiche décrit l'app ; les nouveautés décrivent ce qui a bougé. Les
+#   mélanger ferait raconter la même chose à chaque version.
+#
+# Une version absente de ce tableau reçoit la ligne de repli — qui est vraie,
+# et qui ne ment pas, plutôt qu'un texte inventé pour remplir.
+NOUVEAUTES = {
+    "1.0.8": (
+        "Le corpus suit les corrections du chantier.\n"
+        "Correctifs d'affichage sur les trois niveaux."
+    ),
+    "1.0.9": (
+        "La Bible ONT arrive sur Mac.\n\n"
+        "Le même corpus, la même lecture à trois niveaux, hors ligne.\n"
+        "Les surlignages et la position de lecture suivent le compte, "
+        "d'un appareil à l'autre."
+    ),
+}
+
+REPLI = "Corrections du corpus et de l'affichage."
+
+# Les longueurs qu'Apple impose, par champ.
+#
+# **Un dépassement est refusé sans être expliqué.** L'API rend un 409 dont le
+# message ne nomme ni le champ ni la limite, et l'on cherche alors dans six
+# textes lequel a grossi. On mesure donc avant d'envoyer.
+#
+#   Mieux vaut un refus qui nomme le champ qu'un refus d'Apple qui ne nomme
+#   rien.
+LIMITES = {
+    "subtitle": 30,
+    "promotionalText": 170,
+    "keywords": 100,
+    "description": 4000,
+    "whatsNew": 4000,
+}
+
+
+def mesurer(textes: dict) -> None:
+    """Refuser un texte trop long, en nommant le champ et l'excédent."""
+    trop = [
+        f"{champ} : {len(textes[champ])} caractères pour {limite} permis "
+        f"(+{len(textes[champ]) - limite})"
+        for champ, limite in LIMITES.items()
+        if champ in textes and len(textes[champ]) > limite
+    ]
+    if trop:
+        raise SystemExit("Texte trop long :\n  " + "\n  ".join(trop))
 
 
 def numero_du_projet() -> str:
@@ -330,6 +396,18 @@ def main() -> None:
     # Le texte, sur la localisation française de la version en préparation.
     version = version_a_remplir(c, app, plateforme)
 
+    # Les nouveautés de CETTE version, et non celles de la dernière écrite.
+    numero = numero_du_projet()
+    nouveautes = NOUVEAUTES.get(numero, REPLI)
+    if numero not in NOUVEAUTES:
+        print(f"  nouveautés : {numero} n'est pas au tableau, repli employé")
+
+    sur_la_version = {k: v for k, v in FICHE.items() if k != "subtitle"}
+    sur_la_version["whatsNew"] = nouveautes
+
+    # **Avant d'envoyer, pas après.** Un refus d'Apple ne nomme pas le champ.
+    mesurer({**sur_la_version, "subtitle": FICHE["subtitle"]})
+
     loc = c.get(f"appStoreVersions/{version}/appStoreVersionLocalizations")["data"][0]
     c.patch(
         f"appStoreVersionLocalizations/{loc['id']}",
@@ -337,13 +415,12 @@ def main() -> None:
             "data": {
                 "type": "appStoreVersionLocalizations",
                 "id": loc["id"],
-                "attributes": {
-                    k: v for k, v in FICHE.items() if k != "subtitle"
-                },
+                "attributes": sur_la_version,
             }
         },
     )
-    print("  description, mots-clés et adresses posés")
+    print("  description, mots-clés, adresses, texte promotionnel "
+          "et nouveautés posés")
 
     # Le sous-titre vit sur `appInfoLocalizations`, pas sur la version : il ne
     # change pas d'une version à l'autre.

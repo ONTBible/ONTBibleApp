@@ -316,6 +316,48 @@ class LesCapturesAvantDeSoumettre(unittest.TestCase):
                 "data": [{"id": f"cap-{i}"} for i in range(captures_par_jeu)]},
         })
 
+    def test_aucun_texte_ne_depasse_la_limite_d_apple(self):
+        """Les textes tiennent dans ce qu'Apple accepte.
+
+        **Un dépassement est refusé sans être expliqué.** L'API rend un 409
+        dont le message ne nomme ni le champ ni la limite ; on cherche alors
+        dans six textes lequel a grossi, un soir de soumission.
+
+        Cette épreuve le dit à la pull request, pas à Apple.
+        """
+        textes = {**fiche.FICHE, **{"whatsNew": max(fiche.NOUVEAUTES.values(), key=len)}}
+        for champ, limite in fiche.LIMITES.items():
+            if champ not in textes:
+                continue
+            with self.subTest(champ=champ):
+                self.assertLessEqual(
+                    len(textes[champ]), limite,
+                    f"{champ} fait {len(textes[champ])} caractères pour "
+                    f"{limite} permis",
+                )
+
+    def test_mesurer_nomme_le_champ_et_l_excedent(self):
+        """Le refus dit lequel, et de combien — sinon il ne sert à rien."""
+        with self.assertRaises(SystemExit) as pris:
+            fiche.mesurer({"subtitle": "x" * 40})
+        message = str(pris.exception)
+        self.assertIn("subtitle", message)
+        self.assertIn("+10", message)
+
+    def test_la_version_du_projet_a_ses_nouveautes(self):
+        """La version qu'on soumet ne part pas avec le texte de repli.
+
+        Le repli existe pour ne pas bloquer une livraison, pas pour servir de
+        norme : une version qui l'emploie raconte la même chose que la
+        précédente, et le lecteur ne sait plus ce qui a bougé.
+        """
+        numero = fiche.numero_du_projet()
+        self.assertIn(
+            numero, fiche.NOUVEAUTES,
+            f"La version {numero} n'a pas de nouveautés. Les écrire dans "
+            "NOUVEAUTES avant de soumettre.",
+        )
+
     def test_une_fiche_garnie_laisse_passer(self):
         self.assertEqual(soumettre.compter_les_captures(self._client(4), "v-1"), 4)
 
