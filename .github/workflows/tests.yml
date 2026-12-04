@@ -29,9 +29,28 @@ on:
 permissions:
   contents: read
 
+# **Le groupe suit le COMMIT, et non la référence.**
+#
+# `push` sur `device` et `pull_request` vers `dev` portent le même commit mais
+# des références différentes — `refs/heads/device` et `refs/pull/390/merge`.
+# Groupés par référence, ils ne se voyaient pas et partaient ensemble.
+#
+# Le 4 décembre 2026 à 12h04, les deux ont tourné sur `fbd85220` et se sont
+# disputé le simulateur `ONT SIM` — l'un l'a réinitialisé pendant que l'autre
+# testait, et `LargeursTests` est mort sur `signal term`.
+#
+#   Deux jobs qui testent le même commit ne se complètent pas : l'un des deux
+#   est du travail perdu, et sur une machine qui n'a qu'un simulateur du bon
+#   nom, c'est du travail perdu QUI CASSE l'autre.
+#
+# La contention n'était que le symptôme. La duplication était la cause.
+#
+# **`cancel-in-progress` reste à `false`**, et c'est délibéré : à `true`, le
+# plus ancien est annulé — et un contrôle exigé *annulé* bloque une PR aussi
+# sûrement qu'un rouge. On les sérialise, on ne les tue pas.
 concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  group: tests-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
 
 jobs:
   tests:
