@@ -98,4 +98,52 @@ public enum ONTMouvement {
     public static func cascade(_ indice: Int, base: Animation = pop) -> Animation {
         base.delay(Double(min(indice, 12)) * 0.028)
     }
+
+    /// Animer, **ou ne pas animer** — selon ce que le système demande.
+    ///
+    /// ## Pourquoi une primitive, et pas un `if` à chaque appel
+    ///
+    /// `withAnimation` est une fonction globale : rien ne rappelle, au moment
+    /// où on l'écrit, qu'un réglage système peut la contredire. L'app en
+    /// comptait quinze appels, et **deux** consultaient
+    /// `accessibilityReduceMotion`.
+    ///
+    ///   Une règle qu'il faut se rappeler à chaque appel n'est pas une règle,
+    ///   c'est un pari répété.
+    ///
+    /// Ici le paramètre est obligatoire : l'oubli devient une erreur de
+    /// compilation plutôt qu'une animation de trop.
+    ///
+    /// ## Ce que « mouvement réduit » veut dire
+    ///
+    /// Pas « pas d'animation » : **pas de mouvement**. Apple sépare les deux —
+    /// un fondu ou un changement d'opacité restent permis, parce qu'ils ne
+    /// déplacent rien dans le champ visuel. Ce qui gêne, c'est ce qui bouge :
+    /// un glissement, un zoom, un rebond.
+    ///
+    /// Qui l'active le fait souvent pour une raison vestibulaire — nausée,
+    /// vertige, migraine déclenchée par le défilement. Ce n'est pas un goût.
+    ///
+    /// ## Comment elle s'y prend
+    ///
+    /// `withAnimation(nil) { … }` exécute le corps **sans** animation :
+    /// l'état change d'un coup, et SwiftUI ne crée aucune transition. C'est la
+    /// façon documentée par Apple de désactiver, pas une astuce.
+    ///
+    ///     ONTMouvement.avec(reduireLeMouvement, .ressort) { ouvert.toggle() }
+    ///
+    /// ## Et sur le Mac
+    ///
+    /// Le réglage existe des deux côtés — `Réglages → Accessibilité →
+    /// Affichage → Réduire les animations` — et `accessibilityReduceMotion` le
+    /// lit partout. Contrairement à `dynamicTypeSize`, qui est inerte sur
+    /// macOS, celui-ci fonctionne.
+    @inlinable
+    public static func avec<R>(
+        _ reduit: Bool,
+        _ animation: Animation? = nil,
+        _ corps: () throws -> R
+    ) rethrows -> R {
+        try withAnimation(reduit ? nil : animation, corps)
+    }
 }

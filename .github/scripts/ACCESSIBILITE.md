@@ -65,20 +65,78 @@ Insuffisant pour affirmer que **les quatre tâches principales** passent sans
 l'écran. À tenir : étendre les étiquettes, puis **tester VoiceOver allumé**,
 et consigner le résultat ici.
 
-### ⚠️ Reduced Motion
+### ⚠️ Reduced Motion — en cours
 
-    @Environment(\.accessibilityReduceMotion)    2
+`ONTMouvement.avec(reduit:_:_:)` existe désormais : `withAnimation` qui
+s'efface quand le système le demande.
 
-Seulement `ONTSplash` et `AvecOuverture`. Toute animation qui ne le consulte
-pas rend la déclaration fausse.
+> **Une règle qu'il faut se rappeler à chaque appel n'est pas une règle,
+> c'est un pari répété.** Le paramètre est obligatoire, donc l'oubli devient
+> une erreur de compilation.
 
-### ❌ Differentiate Without Color
+**Câblés** (compilation vérifiée) :
 
-    accessibilityDifferentiateWithoutColor       0
+| fichier | appels |
+|---|---|
+| `ONTSplash` | déjà conforme |
+| `AvecOuverture` | déjà conforme |
+| `ONTInteraction` → `ONTApparition` | 1 |
+| `ONTSegments` | 1 |
 
-**Les cinq couleurs de surlignage ne se distinguent que par leur teinte.** Qui
-ne les perçoit pas ne peut pas les séparer. À tenir : une forme, un motif ou
-un liseré par couleur.
+**Restent 12 appels**, dans des paquets que la session n'a pas pu compiler
+seule :
+
+| fichier | paquet | appels |
+|---|---|---|
+| `FeuilleDuVersetSource` | ONTFeatures | 6 |
+| `ChapterSwipe` | ONTFeatures | 3 |
+| `BibleTab` | ONTFeatures | 1 |
+| `ChapterView` | ONTFeatures | 1 |
+| `BarreLateraleONT` | app/Sources | 1 |
+
+Le geste est mécanique : ajouter
+`@Environment(\.accessibilityReduceMotion) private var reduireLeMouvement`
+à la `View`, puis remplacer `withAnimation(X) {` par
+`ONTMouvement.avec(reduireLeMouvement, X) {`.
+
+**La catégorie reste non déclarée tant que les douze ne sont pas faits** —
+une animation oubliée rend la déclaration fausse.
+
+### ✅ Differentiate Without Color — corrigé
+
+`ONTColors.highlight(_:_:)` disait lui-même le problème :
+
+> *« La saturation est conservée : c'est elle qui fait qu'on reconnaît « le
+> bleu » et « le rose » l'un de l'autre à travers cinq surlignages. »*
+
+C'était exactement la dépendance que la catégorie demande de retirer.
+
+`ONTColors.highlightSymbole(_:)` donne à chaque teinte une **silhouette** :
+
+| couleur | forme | contour |
+|---|---|---|
+| `gold` | `circle.fill` | sans angle |
+| `olive` | `square.fill` | quatre angles droits |
+| `sky` | `triangle.fill` | trois angles, pointe en haut |
+| `rose` | `diamond.fill` | quatre angles, pointes aux axes |
+| `violet` | `hexagon.fill` | six côtés, facetté |
+
+Posée partout où il faut les **séparer** :
+
+    le sélecteur de couleur     ChapterView, sur chaque pastille
+    « Mes surlignages »         au-dessus du filet de chaque ligne
+
+Trois épreuves le tiennent (`ThemeContrastTests`) : chaque couleur a sa
+forme, aucune forme n'est partagée, et toutes sont pleines — un contour fin à
+9 points disparaît.
+
+> **Une information portée par la seule couleur n'est pas portée pour tout
+> le monde.**
+
+⚠️ **La catégorie n'est pas déclarée pour autant** : le voile sur le verset
+lui-même reste une teinte seule. Cinq surlignages dans un même chapitre ne se
+séparent donc pas encore à la lecture — seulement dans le sélecteur et dans
+la liste.
 
 ### ❓ Voice Control
 
