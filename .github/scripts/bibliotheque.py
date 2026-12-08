@@ -355,7 +355,22 @@ def main() -> int:
                 placer(c, fiche["id"], type_de_place)
                 print(f"  {nom} → {type_de_place}")
             except BaseException as e:  # noqa: BLE001
-                print(f"  {nom} : placement non posé ({str(e)[:70]})")
+                # **En entier, et sur ses propres lignes.**
+                #
+                # Ce message était tronqué à 70 caractères, et la coupe tombait
+                # juste avant le nom du champ manquant :
+                #
+                #     placement non posé (409 sur appAsset
+                #     · The provided entity is missing)
+                #
+                # Toute la journée du 8 décembre 2026 a tourné autour du fait
+                # qu'Apple nomme mieux que sa documentation. Tronquer sa
+                # réponse, c'est bâillonner la seule source qui restait.
+                #
+                #   Un message d'erreur qu'on coupe est une mesure qu'on jette.
+                print(f"  {nom} : placement non posé")
+                for ligne in str(e).splitlines():
+                    print(f"      {ligne}")
 
         # ── 3. Envoyer en revue ce qui ne l'est pas encore
         #
