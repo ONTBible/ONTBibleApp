@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import accessibilite
 import asc
 import beta
 import fiche
@@ -487,6 +488,90 @@ class LeNumeroPublic(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class LAdresseDAccessibilite(unittest.TestCase):
+    """Le champ que la fiche App Store affiche publiquement.
+
+    **Ce qui est mesuré ici est un refus**, pas une pose. Le danger de ce
+    champ n'est pas qu'il reste vide : c'est qu'il mène à une page absente,
+    sous les yeux de qui vérifie si l'app lui est utilisable.
+
+    Le cas s'est présenté le 8 décembre 2026 : la page était fusionnée et pas
+    encore déployée — `ontbible.com/fr/accessibilite` rendait `404` pendant
+    que son adresse était connue.
+    """
+
+    def _sans_reseau(self, code):
+        """`requests.head` remplacé, pour ne rien demander au vrai site."""
+        return lambda *a, **k: types.SimpleNamespace(status_code=code)
+
+    def _client(self, adresse=None):
+        return FauxClient({"apps/app-1": {
+            "data": {"id": "app-1", "attributes": {"accessibilityUrl": adresse}}
+        }})
+
+    def test_une_page_morte_n_est_jamais_publiee(self):
+        client = self._client()
+        avant = accessibilite.requests.head
+        accessibilite.requests.head = self._sans_reseau(404)
+        try:
+            dit = taire(lambda: accessibilite.poser_l_adresse(client, "app-1"))
+        finally:
+            accessibilite.requests.head = avant
+
+        self.assertEqual(client.envois, [],
+                         "une adresse en 404 a été posée sur la fiche")
+        self.assertIn("404", dit)
+
+    def test_une_page_vivante_se_pose(self):
+        client = self._client()
+        avant = accessibilite.requests.head
+        accessibilite.requests.head = self._sans_reseau(200)
+        try:
+            taire(lambda: accessibilite.poser_l_adresse(client, "app-1"))
+        finally:
+            accessibilite.requests.head = avant
+
+        self.assertEqual(len(client.envois), 1)
+        chemin, corps = client.envois[0]
+        self.assertEqual(chemin, "apps/app-1")
+        self.assertEqual(corps["data"]["attributes"]["accessibilityUrl"],
+                         accessibilite.ADRESSE)
+        self.assertEqual(corps["data"]["type"], "apps",
+                         "l'adresse vit sur l'app, pas sur la déclaration")
+
+    def test_une_adresse_deja_posee_ne_se_repose_pas(self):
+        client = self._client(adresse=accessibilite.ADRESSE)
+        appele = []
+        avant = accessibilite.requests.head
+        accessibilite.requests.head = lambda *a, **k: appele.append(1)
+        try:
+            dit = taire(lambda: accessibilite.poser_l_adresse(client, "app-1"))
+        finally:
+            accessibilite.requests.head = avant
+
+        self.assertEqual(client.envois, [])
+        self.assertEqual(appele, [],
+                         "le site a été sollicité alors que rien ne changeait")
+        self.assertIn("déjà posée", dit)
+
+    def test_un_site_injoignable_ne_pose_rien(self):
+        client = self._client()
+
+        def tombe(*a, **k):
+            raise OSError("nom de domaine introuvable")
+
+        avant = accessibilite.requests.head
+        accessibilite.requests.head = tombe
+        try:
+            dit = taire(lambda: accessibilite.poser_l_adresse(client, "app-1"))
+        finally:
+            accessibilite.requests.head = avant
+
+        self.assertEqual(client.envois, [])
+        self.assertIn("injoignable", dit)
+
 
 
 class LeJetonSeRenouvelle(unittest.TestCase):

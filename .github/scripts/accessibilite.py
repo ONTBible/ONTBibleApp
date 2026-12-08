@@ -54,11 +54,28 @@ existe.
 import pathlib
 import sys
 
+import requests
+
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from asc import Client, application  # noqa: E402
 
 # Ce qu'on déclare, dit en mots. La correspondance avec les vrais noms se fait
 # plus bas, sur ce qu'Apple rend — pas sur ce qu'on suppose.
+#: L'adresse que la fiche App Store affichera, et le seul endroit où elle vit.
+#:
+#: **Ce n'est ni un champ de la déclaration, ni un champ d'une localisation.**
+#: La spec OpenAPI 4.6.1 d'Apple la pose sur l'app elle-même —
+#: `components.schemas.App.attributes.accessibilityUrl`, `{"type": "string",
+#: "format": "uri"}` —, aux côtés de `bundleId` et de `primaryLocale`.
+#:
+#: Deux conséquences qu'on ne devine pas :
+#:
+#:   * **une seule adresse pour toutes les plateformes.** iOS et macOS la
+#:     partagent ; il n'y a pas de variante par famille d'appareils à tenir ;
+#:   * **elle se pose sans revue**, comme `promotionalText`. Elle peut donc
+#:     changer le jour où la page change, sans attendre une version.
+ADRESSE = "https://ontbible.com/fr/accessibilite"
+
 TENUES = {
     "darkinterface": "Dark Interface — aucune couleur en dur, rien ne force le clair",
     "largertext": "Larger Text — @ScaledMetric(relativeTo: .body) dans tout le DS",
@@ -76,12 +93,86 @@ def normaliser(nom: str) -> str:
     return "".join(c for c in sans.lower() if c.isalnum())
 
 
+def poser_l_adresse(c: Client, app: str) -> None:
+    """Poser l'`accessibilityUrl` — mais jamais vers une page qui ne répond pas.
+
+    **Le refus est le cœur de cette fonction, pas sa précaution.** Ce champ
+    s'affiche *publiquement* sur la fiche App Store. Un lien mort y mène
+    exactement les gens qui vérifient si l'app leur est utilisable, à
+    l'instant où ils le vérifient — c'est pire qu'un champ vide, qui au moins
+    ne promet rien.
+
+    Et le cas n'est pas théorique : la page est née le soir même, dans un
+    autre dépôt. Entre la fusion et le déploiement il existe une fenêtre où
+    l'URL est connue et la page absente.
+
+      On ne publie pas une adresse qu'on n'a pas su atteindre.
+    """
+    try:
+        actuelle = c.get(f"apps/{app}")["data"]["attributes"].get(
+            "accessibilityUrl"
+        )
+    except BaseException as e:  # noqa: BLE001 — `Client` lève `SystemExit`
+        print(f"  adresse : état illisible — {str(e)[:120]}")
+        return
+
+    if actuelle == ADRESSE:
+        print(f"  adresse : déjà posée ({ADRESSE})")
+        return
+
+    try:
+        reponse = requests.head(ADRESSE, timeout=10, allow_redirects=True)
+        code = reponse.status_code
+    except BaseException as e:  # noqa: BLE001
+        print(f"  adresse : {ADRESSE} injoignable — {type(e).__name__}")
+        print("    rien posé — un lien mort sur la fiche est pire qu'un vide")
+        return
+
+    if code != 200:
+        print(f"  adresse : {ADRESSE} répond {code}, pas 200")
+        print("    rien posé — un lien mort sur la fiche est pire qu'un vide")
+        return
+
+    try:
+        c.patch(
+            f"apps/{app}",
+            {
+                "data": {
+                    "type": "apps",
+                    "id": app,
+                    "attributes": {"accessibilityUrl": ADRESSE},
+                }
+            },
+        )
+    except BaseException as e:  # noqa: BLE001
+        print(f"  adresse : refus d'Apple — {str(e)[:150]}")
+        return
+
+    ancienne = f" (était {actuelle})" if actuelle else ""
+    print(f"  adresse posée : {ADRESSE}{ancienne}")
+
+
 def main() -> int:
+    # **`BaseException`, et non `Exception`.** `asc.Client` signale ses refus
+    # par `SystemExit`, qui hérite de `BaseException` : un `except Exception`
+    # ne l'attrape pas, et le script mourrait là où il croit se rattraper.
     try:
         c = Client()
         app = application(c)
+    except BaseException as e:  # noqa: BLE001
+        print(f"::warning::Accessibilité : App Store Connect injoignable — "
+              f"{str(e)[:150]}")
+        return 0
+
+    # **L'adresse d'abord, et séparément.** Elle vit sur l'app, non sur les
+    # déclarations : un échec de lecture des secondes n'a aucune raison
+    # d'emporter la première. C'est le défaut corrigé plus tôt dans `fiche.py`,
+    # une étape facultative qui emportait celles qui la suivaient.
+    poser_l_adresse(c, app)
+
+    try:
         decls = c.get(f"apps/{app}/accessibilityDeclarations")["data"]
-    except Exception as e:  # noqa: BLE001 — on rapporte, on ne traite pas
+    except BaseException as e:  # noqa: BLE001 — on rapporte, on ne traite pas
         print(f"::warning::Étiquette d'accessibilité non posée : {str(e)[:180]}")
         print("  Elle se remplit à la main : App Store Connect → App "
               "Accessibility.")
