@@ -105,13 +105,30 @@ def poser(c: Client, lib: str, chemin: pathlib.Path) -> bool:
         {
             "data": {
                 "type": "appAssetLibraryImages",
+                # **`category` et `assetLibrary`, et c'est Apple qui les a
+                # nommés.** Ce fichier est parti avec `assetCategory` et
+                # `appAssetLibrary`, devinés d'après des sources tierces. Le
+                # 8 décembre 2026, le serveur a répondu :
+                #
+                #     · 'assetCategory' is not an attribute on the resource
+                #       'appAssetLibraryImages'
+                #     · You must provide a value for the attribute 'category'
+                #     · 'appAssetLibrary' is not a relationship
+                #     · You must provide a value for the relationship
+                #       'assetLibrary'
+                #
+                # C'est le seul endroit où ces noms sont écrits : la référence
+                # d'Apple ne les porte pas, la spec OpenAPI non plus.
+                #
+                #   Un serveur qui refuse nomme souvent mieux que sa
+                #   documentation. Le 409 est la source, pas l'échec.
                 "attributes": {
                     "fileName": chemin.name,
                     "fileSize": len(octets),
-                    "assetCategory": "CREATIVE_ASSETS",
+                    "category": "CREATIVE_ASSETS",
                 },
                 "relationships": {
-                    "appAssetLibrary": {
+                    "assetLibrary": {
                         "data": {"type": "appAssetLibraries", "id": lib}
                     }
                 },
@@ -185,7 +202,18 @@ def main() -> int:
                 print(f"  {chemin.name} déjà dans la bibliothèque")
                 continue
             poser(c, lib, chemin)
-    except Exception as e:  # noqa: BLE001
+    except BaseException as e:  # noqa: BLE001
+        # **`BaseException` et non `Exception`, et ce n'est pas de la
+        # paranoïa.** `asc.Client` lève `SystemExit` sur une réponse d'erreur,
+        # et `SystemExit` hérite de `BaseException` — pas d'`Exception`.
+        #
+        # Le 8 décembre 2026, le 409 sur les noms de champs a donc traversé ce
+        # `except` et fait tomber le job, alors que ce fichier promet en
+        # en-tête de toujours rendre zéro.
+        #
+        #   Un filet qui ne retient pas ce qu'on lui jette n'est pas un filet.
+        #   Et celui-ci avait l'air d'en être un.
+        #
         # **On n'échoue jamais.** Voir l'en-tête : une vitrine manquante est
         # une ligne de journal, pas un binaire refusé.
         print(f"\n::warning::Vitrine non posée : {str(e)[:200]}")
