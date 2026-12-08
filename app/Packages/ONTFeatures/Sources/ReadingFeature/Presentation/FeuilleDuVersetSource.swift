@@ -123,6 +123,7 @@ public struct FeuilleDuVersetSource: View {
     @Environment(\.ontTheme) private var theme
     private let spacing = ONTSpacing()
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
 
     let titreDeLUnite: String
     let temoins: [TemoinAffiche]
@@ -289,7 +290,7 @@ public struct FeuilleDuVersetSource: View {
             // Une animation courte : le lecteur suit son doigt du haut vers le
             // bas, et une transition lente lui ferait perdre le lien entre le
             // mot qu'il touche et la carte qui répond.
-            withAnimation(ONTMouvement.ressortVif) { mot = index }
+            ONTMouvement.avec(reduireLeMouvement, ONTMouvement.ressortVif) { mot = index }
         }
         .environment(\.layoutDirection, .rightToLeft)
     }
@@ -350,7 +351,7 @@ public struct FeuilleDuVersetSource: View {
     private func changerDeVerset(_ pas: Int, parDerriere: Bool = false) {
         let vise = position + pas
         guard versets.indices.contains(vise) else { return }
-        withAnimation(ONTMouvement.arrivee) {
+        ONTMouvement.avec(reduireLeMouvement, ONTMouvement.arrivee) {
             position = vise
             // **Le mot ne se conserve jamais d'un verset à l'autre** : garder
             // l'index désignerait un mot sans rapport, au hasard de deux
@@ -444,12 +445,12 @@ extension FeuilleDuVersetSource {
                 )
             )
             .onChange(of: mot) { _, n in
-                withAnimation(ONTMouvement.ressortVif) { proxy.scrollTo(n, anchor: .leading) }
+                ONTMouvement.avec(reduireLeMouvement, ONTMouvement.ressortVif) { proxy.scrollTo(n, anchor: .leading) }
             }
             // Le changement de largeur déplace la carte choisie : on la
             // remet sous l'œil dans le même mouvement.
             .onChange(of: agrandie) { _, _ in
-                withAnimation(ONTMouvement.arrivee) { proxy.scrollTo(mot, anchor: .leading) }
+                ONTMouvement.avec(reduireLeMouvement, ONTMouvement.arrivee) { proxy.scrollTo(mot, anchor: .leading) }
             }
             .id(v.id)
         }
@@ -478,6 +479,7 @@ extension FeuilleDuVersetSource {
 /// Une carte : le mot, sa morphologie, et **ce que l'ONT en dit**.
 private struct CarteDuMot: View {
     @Environment(\.ontTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
     private let spacing = ONTSpacing()
 
     let mot: MotAffiche
@@ -530,7 +532,7 @@ private struct CarteDuMot: View {
             // verset se replie, la carte s'étend, et `withAnimation` interpole
             // la même vue d'une place à l'autre.
             Button {
-                withAnimation(ONTMouvement.arrivee) { agrandie.toggle() }
+                ONTMouvement.avec(reduireLeMouvement, ONTMouvement.arrivee) { agrandie.toggle() }
             } label: {
                 Image(
                     systemName: agrandie

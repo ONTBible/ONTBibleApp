@@ -65,42 +65,76 @@ Insuffisant pour affirmer que **les quatre tâches principales** passent sans
 l'écran. À tenir : étendre les étiquettes, puis **tester VoiceOver allumé**,
 et consigner le résultat ici.
 
-### ⚠️ Reduced Motion — en cours
+### ✅ Reduced Motion — les douze sont câblés
 
-`ONTMouvement.avec(reduit:_:_:)` existe désormais : `withAnimation` qui
-s'efface quand le système le demande.
+`ONTMouvement.avec(reduit:_:_:)` remplace `withAnimation` partout : l'animation
+s'efface quand le système la refuse.
 
 > **Une règle qu'il faut se rappeler à chaque appel n'est pas une règle,
 > c'est un pari répété.** Le paramètre est obligatoire, donc l'oubli devient
 > une erreur de compilation.
 
-**Câblés** (compilation vérifiée) :
-
-| fichier | appels |
-|---|---|
-| `ONTSplash` | déjà conforme |
-| `AvecOuverture` | déjà conforme |
-| `ONTInteraction` → `ONTApparition` | 1 |
-| `ONTSegments` | 1 |
-
-**Restent 12 appels**, dans des paquets que la session n'a pas pu compiler
-seule :
+**L'état, mesuré le 8 décembre 2026** — plus aucun `withAnimation` nu dans
+`app/Sources`, `app/MacSources` ni `app/Packages`, hors la primitive elle-même :
 
 | fichier | paquet | appels |
 |---|---|---|
-| `FeuilleDuVersetSource` | ONTFeatures | 6 |
+| `FeuilleDuVersetSource` + `CarteDuMot` | ONTFeatures | 5 |
 | `ChapterSwipe` | ONTFeatures | 3 |
+| `ChapterView` → `VerseActionBar` | ONTFeatures | 1 |
 | `BibleTab` | ONTFeatures | 1 |
-| `ChapterView` | ONTFeatures | 1 |
 | `BarreLateraleONT` | app/Sources | 1 |
+| `AvecOuverture` | app/Sources | 1 |
+| `ONTInteraction` → `ONTApparition` | ONTDesignSystem | 1 |
+| `ONTSegments` | ONTDesignSystem | 1 |
 
-Le geste est mécanique : ajouter
-`@Environment(\.accessibilityReduceMotion) private var reduireLeMouvement`
-à la `View`, puis remplacer `withAnimation(X) {` par
-`ONTMouvement.avec(reduireLeMouvement, X) {`.
+Compilé **pour les deux plateformes** : `ONTMac` sur macOS, `ONT` sur iOS
+Simulator, à neuf dans un worktree propre.
 
-**La catégorie reste non déclarée tant que les douze ne sont pas faits** —
-une animation oubliée rend la déclaration fausse.
+#### Trois corrections au relevé précédent
+
+**`FeuilleDuVersetSource` en comptait 5, pas 6.** La sixième occurrence est un
+**commentaire** qui cite `withAnimation` en prose, ligne 530. ==Un compte de
+chaînes attrape ce qui parle du code autant que le code.==
+
+**`AvecOuverture` n'était pas « déjà conforme ».** La vue lit bien
+`accessibilityReduceMotion` — mais pour **raccourcir l'attente** de l'écran
+d'ouverture, pas pour éteindre son animation :
+
+    duree = reduireLeMouvement ? 1.2 : total                    ← le réglage sert ici
+    withAnimation(ONTMouvement.fermetureDeLOuverture) { … }     ← et pas ici
+
+C'est le piège que les chuqqot du dépôt nomment : ==écrire la justification
+donne le sentiment d'avoir fini==. La vue consultait le réglage, donc le sujet
+paraissait clos — et la seule chose qui bougeait ne le consultait pas. C'était
+le pire endroit possible : `fermetureDeLOuverture` dure 0,45 s, c'est **le seul
+mouvement long de l'app**, et il joue **à chaque lancement**.
+
+**Le geste n'était pas mécanique.** SwiftUI a **deux** `withAnimation`, et le
+pli de `ChapterSwipe` emploie celui qui porte une clôture de fin
+(`completion:`). D'où une seconde surcharge, `avec(_:_:_:completion:)`.
+
+Elle ne se contente pas de passer `nil` : en mode réduit elle exécute le corps
+et **appelle la clôture elle-même**. La raison tient en une phrase — ==ce qui
+est en jeu là n'est pas du décor, c'est la remise d'un verrou==. Si la clôture
+ne se déclenchait pas, `enTransition` resterait vrai et le glissement serait
+mort pour le reste de la séance ; **uniquement** chez les gens qui ont activé
+le réglage, et sur un chemin qu'aucune épreuve ne parcourt par défaut.
+
+#### Ce qui reste avant de déclarer la catégorie
+
+La compilation prouve que **plus aucun appel n'échappe au réglage**. Elle ne
+prouve pas que l'app *paraît* immobile : restent les transitions implicites —
+`.animation(_:value:)`, `.transition(_:)`, les changements animés par défaut
+d'une `List` ou d'une `NavigationStack`.
+
+> ==Un contrôle qui ne peut regarder qu'un seul mécanisme ne dit rien des
+> autres.== Le câblage ferme la porte des `withAnimation` ; il ne dit pas
+> combien il y a de portes.
+
+À tenir avant de cocher la case : relever les `.animation(` et `.transition(`,
+puis **allumer « Réduire les animations » et parcourir les quatre tâches
+principales** — c'est la seule mesure qui porte sur ce que l'on voit.
 
 ### ✅ Differentiate Without Color — corrigé
 

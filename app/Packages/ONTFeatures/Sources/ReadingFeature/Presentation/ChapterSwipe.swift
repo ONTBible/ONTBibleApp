@@ -46,6 +46,7 @@ import SwiftUI
 struct ChapterSwipe: View {
     @Environment(ReadingModel.self) private var model
     @Environment(\.ontTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
 
     let depart: Chapter
 
@@ -468,7 +469,7 @@ struct ChapterSwipe: View {
                 ? ecart >= seuil - Self.jeuDeDesarmement
                 : ecart >= seuil
             if arme != devrait {
-                withAnimation(ONTMouvement.armementDuPli) { arme = devrait }
+                ONTMouvement.avec(reduireLeMouvement, ONTMouvement.armementDuPli) { arme = devrait }
             }
     }
 
@@ -482,7 +483,7 @@ struct ChapterSwipe: View {
             let assez = abs(dx) >= seuilDuGeste(largeur) || abs(lance) > largeur * 0.5
 
             guard assez, let cible = entrant ?? voisine(suivante: dx < 0) else {
-                withAnimation(ONTMouvement.renoncementDuPli) {
+                ONTMouvement.avec(reduireLeMouvement, ONTMouvement.renoncementDuPli) {
                     glisse = 0
                     creux = 0
                 }
@@ -546,7 +547,7 @@ struct ChapterSwipe: View {
         // de la largeur.
         glisse = -sens * largeur * Self.entree
 
-        withAnimation(ONTMouvement.entreeDePage) {
+        ONTMouvement.avec(reduireLeMouvement, ONTMouvement.entreeDePage) {
             glisse = 0
         } completion: {
             sens = 0
