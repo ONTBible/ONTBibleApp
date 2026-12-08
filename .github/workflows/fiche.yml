@@ -111,7 +111,19 @@ jobs:
       # Le script rend toujours zéro — une vitrine manquante est une ligne de
       # journal, pas un binaire refusé. Voir son en-tête.
       - name: Poser la vitrine
-        if: ${{ inputs.vitrine }}
+        # **`always()` parce qu'elle ne dépend d'aucune version.**
+        #
+        # L'Asset Library et l'étiquette d'accessibilité vivent au niveau de
+        # l'APP ; la fiche, elle, vit sur la version. Le 8 décembre 2026,
+        # `Pousser la fiche` est tombée sur un 409 — 1.0.9 était en vente,
+        # donc plus modifiable — et a emporté ces deux étapes avec elle,
+        # alors qu'elles auraient très bien pu partir.
+        #
+        #   Une étape facultative ne doit pas emporter celles qui la suivent.
+        #
+        # C'est la phrase que `fiche.py` porte déjà pour le sous-titre. Elle
+        # valait aussi un cran plus haut, entre les étapes du job.
+        if: ${{ always() && inputs.vitrine }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -134,7 +146,19 @@ jobs:
       # moment, et une déclaration qui retarde sur le code est une
       # déclaration fausse.
       - name: Déclarer l'accessibilité
-        if: ${{ inputs.vitrine }}
+        # **`always()` parce qu'elle ne dépend d'aucune version.**
+        #
+        # L'Asset Library et l'étiquette d'accessibilité vivent au niveau de
+        # l'APP ; la fiche, elle, vit sur la version. Le 8 décembre 2026,
+        # `Pousser la fiche` est tombée sur un 409 — 1.0.9 était en vente,
+        # donc plus modifiable — et a emporté ces deux étapes avec elle,
+        # alors qu'elles auraient très bien pu partir.
+        #
+        #   Une étape facultative ne doit pas emporter celles qui la suivent.
+        #
+        # C'est la phrase que `fiche.py` porte déjà pour le sous-titre. Elle
+        # valait aussi un cran plus haut, entre les étapes du job.
+        if: ${{ always() && inputs.vitrine }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
