@@ -211,11 +211,53 @@ def poser(c: Client, lib: str, chemin: pathlib.Path) -> str | None:
     return None
 
 
-def placer(c: Client, image_id: str, type_de_place: str) -> None:
-    """Dire où une image se pose sur la fiche.
+def ou_poser(c: Client, app: str) -> str | None:
+    """La localisation française d'une version en préparation, s'il y en a une.
 
-    `POST appAssetLibraryPlacements` avec `placementType` et la relation
-    `image`. Les deux noms viennent de la spec officielle 4.6.1.
+    **Un placement a besoin de deux choses, pas d'une.** Le schéma
+    `AppAssetLibraryPlacementCreateRequest` n'impose rien explicitement, mais
+    ses relations se lisent en deux colonnes :
+
+        ce qu'on place      image · video
+        OÙ on le place      appStoreVersionLocalization
+                            appCustomProductPageLocalization
+                            appEventLocalization · …
+
+    Envoyer l'image seule fait répondre à Apple :
+
+        · The provided entity is missing a required combination of fields.
+          — This request requires one of the following combinations of
+            fields to be present.
+
+    Le message ne liste pas les combinaisons. La liste des relations, si.
+
+      Un en-tête de page produit n'est pas une propriété de l'app : c'est une
+      propriété d'une VERSION, dans une LANGUE. Il n'y a donc nulle part où le
+      poser tant qu'aucune version n'est en préparation.
+
+    C'est ce que l'interface dit à sa façon : « Browse approved assets to
+    select a header asset » s'affiche sur la page d'une version, pas sur celle
+    de l'app.
+    """
+    MODIFIABLES = ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED")
+    versions = [
+        v for v in c.get(f"apps/{app}/appStoreVersions", limit=50)["data"]
+        if v["attributes"].get("platform") == "IOS"
+        and v["attributes"].get("appStoreState") in MODIFIABLES
+    ]
+    if not versions:
+        return None
+    locs = c.get(
+        f"appStoreVersions/{versions[0]['id']}/appStoreVersionLocalizations"
+    )["data"]
+    return locs[0]["id"] if locs else None
+
+
+def placer(c: Client, image_id: str, type_de_place: str, loc: str) -> None:
+    """Dire où une image se pose : son type, et la localisation qui la porte.
+
+    `POST appAssetLibraryPlacements`. Les noms viennent de la spec officielle
+    4.6.1, relevés et non devinés.
     """
     c.post(
         "appAssetLibraryPlacements",
@@ -226,7 +268,13 @@ def placer(c: Client, image_id: str, type_de_place: str) -> None:
                 "relationships": {
                     "image": {
                         "data": {"type": "appAssetLibraryImages", "id": image_id}
-                    }
+                    },
+                    "appStoreVersionLocalization": {
+                        "data": {
+                            "type": "appStoreVersionLocalizations",
+                            "id": loc,
+                        }
+                    },
                 },
             }
         },
@@ -347,12 +395,18 @@ def main() -> int:
         # les placements existants pour autant : la liste se lit image par
         # image, ce qui coûte un appel par fichier à chaque livraison. On tente
         # et l'on dit, ce qui est moins cher et aussi sûr.
+        loc = ou_poser(c, app)
+        if loc is None:
+            print("  placements : aucune version en préparation, remis à plus "
+                  "tard")
+            print("    (un en-tête se pose sur la localisation d'une VERSION ; "
+                  "ouvrir la suivante les posera)")
         for nom, type_de_place in PLACEMENTS.items():
             fiche = connues.get(nom)
-            if not fiche:
+            if not fiche or loc is None:
                 continue
             try:
-                placer(c, fiche["id"], type_de_place)
+                placer(c, fiche["id"], type_de_place, loc)
                 print(f"  {nom} → {type_de_place}")
             except BaseException as e:  # noqa: BLE001
                 # **En entier, et sur ses propres lignes.**
