@@ -102,6 +102,26 @@ def main() -> int:
 
         # **Les noms viennent du serveur, jamais d'ici.**
         drapeaux = {k: v for k, v in attributs.items() if isinstance(v, bool)}
+
+        # **On imprime ce qu'Apple rend, toujours — même quand rien ne bouge.**
+        #
+        # Ces neuf noms ne sont documentés nulle part : ni dans la référence
+        # d'Apple, ni dans la spec OpenAPI 4.6.1. Cette réponse-ci est la seule
+        # source au monde qui les porte. Or ils ne se lisaient que lorsqu'un
+        # PATCH partait — une déclaration **déjà conforme** les emportait donc
+        # avec elle, et le jour où tout est juste est précisément le jour où
+        # l'on n'apprend plus rien.
+        #
+        #   Un diagnostic qui ne parle qu'en cas d'écart se tait quand il a
+        #   raison, et c'est là qu'il aurait le plus à dire.
+        print(f"    {len(drapeaux)} drapeaux : {', '.join(sorted(drapeaux))}")
+        autres = {k: v for k, v in attributs.items()
+                  if not isinstance(v, bool)
+                  and k not in ("deviceFamily", "state")}
+        if autres:
+            rendu = ", ".join(f"{k}={v!r}" for k, v in sorted(autres.items()))
+            print(f"    hors drapeaux : {rendu}")
+
         if not drapeaux:
             print("    aucun attribut booléen rendu — rien à poser")
             continue
