@@ -70,6 +70,30 @@ VITRINE = RACINE / "app" / "Captures" / "vitrine-app-store"
 ATTENDUES = ("en-tete-3840x1646.png", "recherche-3840x2560.png",
              "universelle-5244x2950.png")
 
+# Où chaque image se pose sur la fiche.
+#
+# **Téléverser ne suffit pas.** Une image montée sans placement reste dans la
+# bibliothèque, approuvée, et Apple ne sait pas quoi en faire — c'est ce que
+# l'interface dit en toutes lettres : « Browse approved assets to select a
+# header asset ».
+#
+#   Une image dans la bibliothèque n'est pas une image sur la fiche. Il faut
+#   dire OÙ.
+#
+# Les valeurs viennent de `AppAssetLibraryPlacementType`, relevées dans la
+# spec OpenAPI officielle d'Apple (4.6.1) — pas devinées. L'énumération
+# complète en porte dix ; deux concernent la vitrine.
+PLACEMENTS = {
+    "en-tete-3840x1646.png": "PRODUCT_PAGE_HEADER_ASSET",
+    "recherche-3840x2560.png": "APP_STORE_SEARCH_RESULTS_ASSET",
+    # **`universelle` n'a pas de type évident**, et on ne lui en invente pas.
+    # Aucune entrée de l'énumération ne correspond à une image « bonne
+    # partout » ; les candidates restantes sont publicitaires
+    # (`SEARCH_RESULTS_ADS_ASSET`, `TODAY_TAB_ADS_ASSET`) et engagent autre
+    # chose. Elle reste donc en bibliothèque, réutilisable le jour où l'on
+    # saura.
+}
+
 TOURS = 20
 PAUSE = 6
 
@@ -83,22 +107,32 @@ def bibliotheque(c: Client, app: str) -> str | None:
         return None
 
 
-def deja_posees(c: Client, lib: str) -> set[str]:
-    """Les noms de fichier déjà dans la bibliothèque.
+def inventaire(c: Client, lib: str) -> dict[str, dict]:
+    """Ce que la bibliothèque contient déjà, par nom de fichier.
 
     **L'idempotence est à ce prix.** Une image reposée à chaque livraison
     s'empilerait en double, et Apple servirait l'une des deux sans dire
     laquelle.
+
+    On garde l'identifiant **et** l'état : le premier sert à poser le
+    placement et à déposer en revue, le second à ne pas resoumettre ce qui est
+    déjà parti.
     """
     try:
         d = c.get(f"appAssetLibraries/{lib}/images", limit=200)["data"]
-        return {i["attributes"].get("fileName", "") for i in d}
-    except Exception as e:  # noqa: BLE001
+        return {
+            i["attributes"].get("fileName", ""): {
+                "id": i["id"],
+                "etat": i["attributes"].get("state", "?"),
+            }
+            for i in d
+        }
+    except BaseException as e:  # noqa: BLE001
         print(f"  contenu illisible, on suppose vide : {str(e)[:90]}")
-        return set()
+        return {}
 
 
-def poser(c: Client, lib: str, chemin: pathlib.Path) -> bool:
+def poser(c: Client, lib: str, chemin: pathlib.Path) -> str | None:
     octets = chemin.read_bytes()
     reserve = c.post(
         "appAssetLibraryImages",
@@ -170,11 +204,109 @@ def poser(c: Client, lib: str, chemin: pathlib.Path) -> bool:
         )
         if etat not in ("UPLOAD_COMPLETE", "AWAITING_UPLOAD"):
             print(f"  {chemin.name} → {etat}")
-            return True
+            return reserve["id"]
         time.sleep(PAUSE)
     print(f"  {chemin.name} : reste en UPLOAD_COMPLETE après "
           f"{TOURS * PAUSE} s — à regarder dans l'Asset Library")
-    return False
+    return None
+
+
+def placer(c: Client, image_id: str, type_de_place: str) -> None:
+    """Dire où une image se pose sur la fiche.
+
+    `POST appAssetLibraryPlacements` avec `placementType` et la relation
+    `image`. Les deux noms viennent de la spec officielle 4.6.1.
+    """
+    c.post(
+        "appAssetLibraryPlacements",
+        {
+            "data": {
+                "type": "appAssetLibraryPlacements",
+                "attributes": {"placementType": type_de_place},
+                "relationships": {
+                    "image": {
+                        "data": {"type": "appAssetLibraryImages", "id": image_id}
+                    }
+                },
+            }
+        },
+    )
+
+
+def soumettre(c: Client, app: str, images: list[str]) -> None:
+    """Déposer les images dans une soumission, et l'envoyer.
+
+    **Même motif que `soumettre.py` pour une version**, à ceci près que la
+    relation s'appelle `appAssetLibraryImage` (singulier) et non
+    `appStoreVersion`. Les dix-sept relations possibles d'un
+    `reviewSubmissionItem` sont dans la spec ; une seule vaut ici.
+
+    On reprend une soumission ouverte plutôt que d'en créer une seconde :
+    Apple n'en accepte qu'une à la fois par plateforme, et la seconde est
+    refusée sans dire que la première existe.
+    """
+    ouvertes = [
+        s for s in c.get(f"apps/{app}/reviewSubmissions", limit=50)["data"]
+        if s["attributes"].get("state") == "READY_FOR_REVIEW"
+        and s["attributes"].get("platform") == "IOS"
+    ]
+    if ouvertes:
+        soumission = ouvertes[0]["id"]
+        print("  soumission déjà ouverte, reprise")
+    else:
+        soumission = c.post(
+            "reviewSubmissions",
+            {
+                "data": {
+                    "type": "reviewSubmissions",
+                    "attributes": {"platform": "IOS"},
+                    "relationships": {"app": {"data": {"type": "apps", "id": app}}},
+                }
+            },
+        )["data"]["id"]
+        print("  soumission ouverte")
+
+    # Ce qui y est déjà, pour ne pas déposer deux fois la même image.
+    deja = {
+        (i.get("relationships", {}).get("appAssetLibraryImage", {}).get("data") or {})
+        .get("id")
+        for i in c.get(f"reviewSubmissions/{soumission}/items")["data"]
+    }
+
+    pose = 0
+    for image_id in images:
+        if image_id in deja:
+            continue
+        c.post(
+            "reviewSubmissionItems",
+            {
+                "data": {
+                    "type": "reviewSubmissionItems",
+                    "relationships": {
+                        "reviewSubmission": {
+                            "data": {"type": "reviewSubmissions", "id": soumission}
+                        },
+                        "appAssetLibraryImage": {
+                            "data": {"type": "appAssetLibraryImages", "id": image_id}
+                        },
+                    },
+                }
+            },
+        )
+        pose += 1
+    print(f"  {pose} image(s) déposée(s) dans la soumission")
+
+    etat = c.patch(
+        f"reviewSubmissions/{soumission}",
+        {
+            "data": {
+                "type": "reviewSubmissions",
+                "id": soumission,
+                "attributes": {"submitted": True},
+            }
+        },
+    )
+    print(f"  envoyé à Apple — {etat['data']['attributes']['state']}")
 
 
 def main() -> int:
@@ -196,12 +328,50 @@ def main() -> int:
             print("  l'Asset Library n'a pas répondu — les poser à la main.")
             return 0
 
-        presentes = deja_posees(c, lib)
+        presentes = inventaire(c, lib)
+
+        # ── 1. Téléverser ce qui manque
+        connues: dict[str, dict] = {}
         for chemin in images:
             if chemin.name in presentes:
-                print(f"  {chemin.name} déjà dans la bibliothèque")
+                connues[chemin.name] = presentes[chemin.name]
+                print(f"  {chemin.name} déjà là ({presentes[chemin.name]['etat']})")
                 continue
-            poser(c, lib, chemin)
+            neuf = poser(c, lib, chemin)
+            if neuf:
+                connues[chemin.name] = {"id": neuf, "etat": "PREPARE_FOR_SUBMISSION"}
+
+        # ── 2. Dire où chaque image se pose
+        #
+        # Un placement déjà posé fait répondre 409 à Apple. On ne relit pas
+        # les placements existants pour autant : la liste se lit image par
+        # image, ce qui coûte un appel par fichier à chaque livraison. On tente
+        # et l'on dit, ce qui est moins cher et aussi sûr.
+        for nom, type_de_place in PLACEMENTS.items():
+            fiche = connues.get(nom)
+            if not fiche:
+                continue
+            try:
+                placer(c, fiche["id"], type_de_place)
+                print(f"  {nom} → {type_de_place}")
+            except BaseException as e:  # noqa: BLE001
+                print(f"  {nom} : placement non posé ({str(e)[:70]})")
+
+        # ── 3. Envoyer en revue ce qui ne l'est pas encore
+        #
+        # Une image déjà passée en revue ne se redépose pas : ses états
+        # d'arrivée sont `ACCEPTED` et `APPROVED`, et ceux de transit
+        # `READY_FOR_REVIEW`, `WAITING_FOR_REVIEW`, `IN_REVIEW`. Les douze
+        # valeurs sont dans `AppAssetLibraryAssetState`.
+        PARTIES = {"READY_FOR_REVIEW", "WAITING_FOR_REVIEW", "IN_REVIEW",
+                   "ACCEPTED", "APPROVED", "ARCHIVED"}
+        a_soumettre = [
+            f["id"] for f in connues.values() if f["etat"] not in PARTIES
+        ]
+        if a_soumettre:
+            soumettre(c, app, a_soumettre)
+        else:
+            print("  revue : rien de neuf à envoyer")
     except BaseException as e:  # noqa: BLE001
         # **`BaseException` et non `Exception`, et ce n'est pas de la
         # paranoïa.** `asc.Client` lève `SystemExit` sur une réponse d'erreur,
