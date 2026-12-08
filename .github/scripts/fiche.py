@@ -197,7 +197,7 @@ def numero_du_projet() -> str:
     return trouve.group(1)
 
 
-def version_a_remplir(c: Client, app: str, plateforme: str) -> str:
+def version_a_remplir(c: Client, app: str, plateforme: str) -> str | None:
     """La version en préparation — reprise si elle existe, créée sinon.
 
     Une version déjà en vente n'est plus modifiable. Tant que la suivante
@@ -264,6 +264,33 @@ def version_a_remplir(c: Client, app: str, plateforme: str) -> str:
         )
         print(f"  version {actuel} → {numero}, reprise et renumérotée ({etat})")
         return v["id"]
+
+    # **Aucune version modifiable, et le numéro du projet est déjà pris.**
+    #
+    # C'est l'état normal juste après une mise en vente : 1.0.9 est partie
+    # chez Apple, elle est `READY_FOR_SALE`, et le projet porte toujours
+    # 1.0.9 parce que personne n'a encore ouvert la suivante.
+    #
+    # Le script créait alors une version qui existe, et Apple répondait :
+    #
+    #     409 sur appStoreVersions
+    #     · The provided entity includes an attribute with a value that has
+    #       already been used
+    #
+    # Le message ne nomme ni le champ ni la valeur. Le 8 décembre 2026, ça a
+    # tué le job — et emporté avec lui la vitrine et l'étiquette
+    # d'accessibilité, qui ne dépendent pourtant d'aucune version.
+    #
+    #   Une fiche qui n'a nulle part où se poser n'est pas une erreur, c'est
+    #   un état. On le dit, et on rend la main.
+    deja = next((v for v in toutes
+                 if v["attributes"]["versionString"] == numero), None)
+    if deja is not None:
+        print(f"  version {numero} existe déjà et n'est pas modifiable "
+              f"({deja['attributes']['appStoreState']})")
+        print("  rien à poser sur la version — bump le numéro dans "
+              "app/project.yml pour ouvrir la suivante")
+        return None
 
     cree = c.post(
         "appStoreVersions",
@@ -396,31 +423,37 @@ def main() -> None:
     # Le texte, sur la localisation française de la version en préparation.
     version = version_a_remplir(c, app, plateforme)
 
-    # Les nouveautés de CETTE version, et non celles de la dernière écrite.
-    numero = numero_du_projet()
-    nouveautes = NOUVEAUTES.get(numero, REPLI)
-    if numero not in NOUVEAUTES:
-        print(f"  nouveautés : {numero} n'est pas au tableau, repli employé")
+    # **Le texte et les captures n'existent que s'il y a une version.**
+    # Le sous-titre, plus bas, vit sur `appInfoLocalizations` — au niveau
+    # de l'app — et continue donc même sans elle.
+    if version is None:
+        print("  texte et captures : sautés, aucune version en préparation")
+    else:
+        # Les nouveautés de CETTE version, et non celles de la dernière écrite.
+        numero = numero_du_projet()
+        nouveautes = NOUVEAUTES.get(numero, REPLI)
+        if numero not in NOUVEAUTES:
+            print(f"  nouveautés : {numero} n'est pas au tableau, repli employé")
 
-    sur_la_version = {k: v for k, v in FICHE.items() if k != "subtitle"}
-    sur_la_version["whatsNew"] = nouveautes
+        sur_la_version = {k: v for k, v in FICHE.items() if k != "subtitle"}
+        sur_la_version["whatsNew"] = nouveautes
 
-    # **Avant d'envoyer, pas après.** Un refus d'Apple ne nomme pas le champ.
-    mesurer({**sur_la_version, "subtitle": FICHE["subtitle"]})
+        # **Avant d'envoyer, pas après.** Un refus d'Apple ne nomme pas le champ.
+        mesurer({**sur_la_version, "subtitle": FICHE["subtitle"]})
 
-    loc = c.get(f"appStoreVersions/{version}/appStoreVersionLocalizations")["data"][0]
-    c.patch(
-        f"appStoreVersionLocalizations/{loc['id']}",
-        {
-            "data": {
-                "type": "appStoreVersionLocalizations",
-                "id": loc["id"],
-                "attributes": sur_la_version,
-            }
-        },
-    )
-    print("  description, mots-clés, adresses, texte promotionnel "
-          "et nouveautés posés")
+        loc = c.get(f"appStoreVersions/{version}/appStoreVersionLocalizations")["data"][0]
+        c.patch(
+            f"appStoreVersionLocalizations/{loc['id']}",
+            {
+                "data": {
+                    "type": "appStoreVersionLocalizations",
+                    "id": loc["id"],
+                    "attributes": sur_la_version,
+                }
+            },
+        )
+        print("  description, mots-clés, adresses, texte promotionnel "
+              "et nouveautés posés")
 
     # Le sous-titre vit sur `appInfoLocalizations`, pas sur la version : il ne
     # change pas d'une version à l'autre.
@@ -471,8 +504,13 @@ def main() -> None:
     )
     print("  droits sur le contenu déclarés")
 
-    if options.captures:
+    # Les captures vivent sur la VERSION : sans elle, il n'y a nulle part où
+    # les poser. On le dit plutôt que de passer `None` à une fonction qui
+    # construirait une URL avec « None » dedans et recevrait un 404 opaque.
+    if options.captures and version is not None:
         televerser_captures(c, version, plateforme)
+    elif options.captures:
+        print("  captures : sautées, aucune version en préparation")
 
     print(
         "\n  Restent à faire à la main, l'API d'Apple ne les expose pas :\n"
