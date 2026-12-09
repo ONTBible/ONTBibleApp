@@ -87,7 +87,37 @@ public final class AccountModel {
     /// rien. C'est court, mais c'est exactement l'instant où l'app peut être
     /// tuée par le système.
     private func fusionnerLeProfil(_ recu: ProfilEnVol?) {
-        guard let recu, recu.updatedAt > profil.updatedAt else { return }
+        guard let recu else { return }
+
+        // ## Un profil vide ne gagne aucun arbitrage
+        //
+        // `updatedAt` départage deux **écritures**. Mais un profil qu'on n'a
+        // jamais écrit porte quand même une date : celle de sa création,
+        // `Date()` dans l'initialiseur — c'est-à-dire **maintenant**, au
+        // premier lancement sur un appareil neuf.
+        //
+        // Il se présente donc à l'arbitrage comme s'il venait d'être saisi, et
+        // il bat le vrai profil, qui date d'il y a quinze jours.
+        //
+        // > ==Un profil qu'on n'a jamais écrit ne doit pas se présenter comme
+        // > écrit à l'instant.== Il ne porte aucune information ; il n'a rien à
+        // > gagner.
+        //
+        // **Mesuré le 9 décembre 2026** : le Mac de l'auteur affichait
+        // « Ajouter votre nom » devant un profil du 30 novembre portant son
+        // nom, sa bio et son portrait. L'app était connectée, la
+        // synchronisation branchée, le réseau bon — et le vide gagnait.
+        //
+        // Je l'avais même **rencontré dans une épreuve** une heure plus tôt :
+        // mon profil distant daté de 1970 se faisait rejeter par un local créé
+        // à l'instant. J'ai corrigé la date de l'épreuve et poursuivi, au lieu
+        // de voir que l'arbitrage laissait un vide l'emporter.
+        //
+        // Le sens inverse n'a pas besoin de garde : `synchronise` n'envoie un
+        // profil que s'il porte quelque chose, donc un distant vide ne vient
+        // jamais d'un appareil — seulement d'un compte neuf, où le local l'est
+        // aussi.
+        guard recu.updatedAt > profil.updatedAt || profil.estVide else { return }
 
         var nomDuFichier = profil.portrait
         if let octets = recu.portrait {

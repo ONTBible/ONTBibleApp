@@ -65,7 +65,7 @@ struct ComptesLiesAtteignableTests {
             let nu = $0.trimmingCharacters(in: .whitespaces)
             return nu.contains("ComptesLies()") && !nu.hasPrefix("//")
         }) else {
-            Issue.record("ComptesLies() ne paraît plus dans YouTab")
+            Issue.record("EntreeDesComptesLies() ne paraît plus dans YouTab")
             return
         }
 
@@ -116,13 +116,15 @@ struct ComptesLiesAtteignableTests {
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
 
-        let inline = code.components(separatedBy: "ComptesLies()").count - 1
-        let raccourci = code.components(separatedBy: "EntreeDesComptesLies()").count - 1
+        let lien = code.components(separatedBy: "EntreeDesComptesLies()").count - 1
+        let total = code.components(separatedBy: "ComptesLies()").count - 1
+        let deplie = total - lien
+
+        #expect(lien == 1, "\(lien) lignes « Comptes liés » au lieu d'une")
         #expect(
-            inline - raccourci == 1,
-            "l'écran est rendu \(inline - raccourci) fois au lieu d'une"
+            deplie == 0,
+            "l'écran est aussi déplié dans la liste — c'est le doublon que l'auteur a vu"
         )
-        #expect(raccourci == 0, "un raccourci de navigation double l'écran rendu inline")
     }
 
     /// Le témoin négatif : le fichier porte bien un `#if DEBUG` quelque part.

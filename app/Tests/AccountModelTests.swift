@@ -644,6 +644,80 @@ extension AccountModelTests {
         #expect(model.profil.prenom == "Gloire", "le profil n'est pas descendu")
     }
 
+    /// **Un profil vide ne bat pas un profil plein, même daté d'avant.**
+    ///
+    /// ## Le défaut que ça ferme
+    ///
+    /// `updatedAt` départage deux **écritures**. Mais un profil qu'on n'a
+    /// jamais écrit porte quand même une date : celle de sa création, `Date()`
+    /// dans l'initialiseur — c'est-à-dire **maintenant**, au premier lancement
+    /// sur un appareil neuf.
+    ///
+    /// Il se présentait donc à l'arbitrage comme s'il venait d'être saisi, et
+    /// battait le vrai profil, vieux de quinze jours.
+    ///
+    /// > ==Un profil qu'on n'a jamais écrit ne doit pas se présenter comme
+    /// > écrit à l'instant.== Il ne porte aucune information ; il n'a rien à
+    /// > gagner.
+    ///
+    /// **Mesuré le 9 décembre 2026** : le Mac de l'auteur affichait « Ajouter
+    /// votre nom » devant un profil du 30 novembre portant son nom, sa bio et
+    /// son portrait. L'app était connectée, la synchronisation branchée, le
+    /// réseau bon — et le vide gagnait.
+    ///
+    /// Je l'avais **rencontré dans une épreuve** une heure plus tôt : mon
+    /// profil distant daté de 1970 se faisait rejeter par un local créé à
+    /// l'instant. J'ai corrigé la date de l'épreuve et poursuivi, au lieu de
+    /// voir que l'arbitrage laissait un vide l'emporter.
+    @Test("un profil vide accepte un profil distant plus ancien")
+    func unProfilVideAccepteUnDistantPlusAncien() async {
+        let (model, sync, _) = makeModel()
+
+        // Le cas réel : le local vient de naître, le distant date d'avant.
+        var distant = Profil()
+        distant.prenom = "Gloire"
+        distant.nomDUsage = "gloiiire_"
+        distant.updatedAt = Date().addingTimeInterval(-15 * 86_400)
+        sync.remote = SyncPayload(highlights: [], position: nil,
+                                  profil: ProfilEnVol(distant, portrait: nil))
+
+        #expect(model.profil.estVide, "le profil local n'est pas vide au départ")
+        #expect(
+            model.profil.updatedAt > distant.updatedAt,
+            "le local n'est pas plus récent — l'épreuve ne mesure pas l'arbitrage"
+        )
+
+        await model.synchronise()
+
+        #expect(
+            model.profil.prenom == "Gloire",
+            "un profil vide a battu un profil plein"
+        )
+    }
+
+    /// **Et un profil rempli garde la main sur un distant plus ancien.**
+    ///
+    /// Le témoin inverse, sans lequel le précédent passerait aussi si l'on
+    /// acceptait *tout* profil distant. L'arbitrage doit rester un arbitrage.
+    @Test("un profil rempli ne se fait pas écraser par un distant plus ancien")
+    func unProfilRempliResisteAUnDistantPlusAncien() async {
+        let (model, sync, _) = makeModel()
+        model.profil.prenom = "Gloire"  // `toucher()` le date de maintenant
+
+        var distant = Profil()
+        distant.prenom = "Quelqu'un d'autre"
+        distant.updatedAt = Date().addingTimeInterval(-3600)
+        sync.remote = SyncPayload(highlights: [], position: nil,
+                                  profil: ProfilEnVol(distant, portrait: nil))
+
+        await model.synchronise()
+
+        #expect(
+            model.profil.prenom == "Gloire",
+            "une écriture récente a été écrasée par un profil plus ancien"
+        )
+    }
+
     /// **Sans consentement, l'automatique n'envoie rien.**
     ///
     /// C'est la garde qui compte le plus : rendre une synchronisation

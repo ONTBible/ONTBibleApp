@@ -377,21 +377,27 @@ private struct AccountSection: View {
                 EnTeteDuProfil()
                     .ontCarteDeLigne()
 
-                // **Pas d'entrée vers les comptes liés ici.**
+                // ── Les comptes liés, sous le profil ────────────────────────
                 //
-                // J'en avais posé une le 9 décembre 2026, croyant l'écran
-                // invisible en production : `EntreeDesComptesLies` vivait
-                // derrière un `#if DEBUG`. C'était vrai de ce **lien**, et
-                // faux de l'écran — `ComptesLies()` est rendu **inline** plus
-                // bas dans cette même liste, hors de tout bloc.
+                // **Une ligne qui mène à l'écran, et non l'écran déplié.**
+                // Choix de l'auteur, le 9 décembre 2026, après avoir vu les
+                // deux formes côte à côte sur sa capture.
                 //
-                // L'auteur l'a vu avant moi, sur sa capture : deux lignes
-                // « Comptes liés », l'une au-dessus de l'autre.
+                // La liste dépliée — Apple, Google, GitHub en trois lignes —
+                // occupait le milieu des réglages pour une chose qu'on fait
+                // une fois. Repliée ici, elle dit *qui est ce compte* juste
+                // sous le visage et le nom, c'est-à-dire au seul endroit où
+                // l'on se pose la question.
                 //
-                // > ==J'ai mesuré la porte et conclu sur la pièce.== Le lien
-                // > manquait ; la fonctionnalité, non. Ce qui vivait en DEBUG
-                // > était un raccourci de développeur, et le confondre avec ce
-                // > vers quoi il mène m'a fait ajouter une entrée de trop.
+                // Je l'avais d'abord posée **en plus** de la liste, croyant
+                // l'écran invisible en production : `EntreeDesComptesLies`
+                // vivait derrière un `#if DEBUG`. C'était vrai de ce **lien**,
+                // et faux de l'écran, qui était déplié vingt lignes plus bas.
+                //
+                // > ==J'ai mesuré la porte et conclu sur la pièce.== Puis j'ai
+                // > retiré la mauvaise des deux : la forme que l'auteur
+                // > voulait garder.
+                EntreeDesComptesLies()
             }
             .ontLigneDeCarte()
 
@@ -444,12 +450,10 @@ private struct AccountSection: View {
             }
             .ontLigneDeCarte()
 
-            // Les comptes rattachés — Apple, Google, GitHub.
-            //
-            // Posé juste avant l'identifiant : les deux disent « qui est ce
-            // compte », l'un par ses portes d'entrée, l'autre par son nom
-            // interne. Les séparer par le reste des réglages ferait chercher.
-            ComptesLies()
+            // `ComptesLies()` était déplié ici, entre les réglages. Il vit
+            // désormais derrière une ligne posée sous l'en-tête du profil —
+            // voir plus haut. Son voisin d'alors, l'identifiant du compte, est
+            // parti avec `@nom`.
 
             // ── Plus d'UUID à l'écran ───────────────────────────────────────
             //
