@@ -44,6 +44,7 @@ pub fn router(app: App) -> Router {
         .route("/droits", get(droits))
         .route("/atelier", get(atelier))
         .route("/atelier/manifeste", get(atelier_manifeste))
+        .route("/identites", get(identites))
         .route("/identites/{provider}", post(lier))
         // Les appareils à joindre. **Sans compte, et c'est le point** : un
         // iPhone qui vient d'installer l'app doit pouvoir s'enregistrer, et
@@ -579,6 +580,49 @@ async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response,
         .into_response())
 }
 
+/// Les fournisseurs rattachés à ce compte.
+///
+/// ## Pourquoi l'app en a besoin
+///
+/// L'écran des comptes liés montre les trois fournisseurs installés et dit
+/// lesquels sont rattachés. Sans cette route il devrait les deviner — et la
+/// seule chose qu'il saurait est **par lequel on s'est connecté cette fois**,
+/// ce qui ne dit rien des autres.
+///
+/// ## Elle rend des noms de fournisseur, jamais les sujets
+///
+/// Le `sub` d'Apple ou de Google n'a aucun usage côté client, et c'est une
+/// donnée d'identité : la rendre serait l'exposer à qui lit le trafic d'une
+/// app, pour rien. L'app affiche « Apple · lié », pas l'identifiant.
+async fn identites(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    let cles = app.users.identities(&user).await?;
+
+    // `IDP#apple#001234.abcd` → `apple`.
+    //
+    // Le découpage est fait ici plutôt que par le dépôt : la forme de la clé
+    // est une affaire de stockage, et la rendre telle quelle au client ferait
+    // du schéma DynamoDB un contrat d'API.
+    let mut fournisseurs: Vec<&'static str> = cles
+        .iter()
+        .filter_map(|cle| cle.split('#').nth(1))
+        .filter_map(Provider::parse)
+        .map(Provider::as_str)
+        .collect();
+    fournisseurs.sort_unstable();
+    fournisseurs.dedup();
+
+    #[derive(serde::Serialize)]
+    struct Corps {
+        identites: Vec<&'static str>,
+    }
+
+    Ok(Json(Corps {
+        identites: fournisseurs,
+    })
+    .into_response())
+}
+
 /// Ce que le serveur sait de l'atelier **sans l'envoyer**.
 ///
 /// ## Pourquoi cette route existe à côté de l'autre
@@ -1083,6 +1127,90 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Un backend dont les trois fournisseurs rendent trois identités.
+    ///
+    /// **Nécessaire, et le piège m'a repris une seconde fois.** `app_offrant`
+    /// monte `FakeProvider`, qui rend une identité **fixe** quel que soit le
+    /// fournisseur demandé : deux liaisons successives portent alors la même
+    /// identité, la seconde rend `DejaAuMien`, et la liste n'a qu'un nom.
+    ///
+    /// `FakeProviders` existe depuis PRO-178 pour exactement cette raison, et
+    /// sa documentation le dit. Je l'ai réécrit sans le relire.
+    fn app_multi_droits(declaration: &str) -> App {
+        let mut app = app_avec_droits(declaration);
+        app.identity = std::sync::Arc::new(crate::application::tests::FakeProviders);
+        app
+    }
+
+    /// Les fournisseurs rattachés, pour l'écran des comptes liés.
+    #[tokio::test]
+    async fn les_identites_se_listent_par_fournisseur() {
+        let app = app_multi_droits("");
+        let jeton = jeton_de(&app, "u-1");
+
+        // Un compte neuf n'a aucune identité dans la doublure : la liste est
+        // vide, et c'est une réponse, non une panne.
+        let vu = corps(app.clone(), "/identites", &jeton).await;
+        assert_eq!(vu["identites"], serde_json::json!([]));
+
+        // Après deux liaisons, les deux fournisseurs y sont — triés, pour que
+        // la réponse soit comparable d'un appel à l'autre.
+        for provider in [Provider::Apple, Provider::Google] {
+            app.lier_une_identite(
+                &crate::domain::token::UserId("u-1".into()),
+                provider,
+                Origine::App,
+                "code",
+                "ont://r",
+                None,
+            )
+            .await
+            .expect("la liaison");
+        }
+        let vu = corps(app, "/identites", &jeton).await;
+        assert_eq!(vu["identites"], serde_json::json!(["apple", "google"]));
+    }
+
+    /// **La liste ne rend jamais les sujets.**
+    ///
+    /// Le `sub` d'Apple ou de Google n'a aucun usage côté client, et c'est une
+    /// donnée d'identité : la rendre l'exposerait à qui lit le trafic d'une
+    /// app, pour rien. Et la forme de la clé — `IDP#apple#001234.abcd` — est
+    /// une affaire de stockage ; la rendre telle quelle ferait du schéma
+    /// DynamoDB un contrat d'API.
+    #[tokio::test]
+    async fn les_identites_ne_rendent_ni_sujet_ni_cle_de_stockage() {
+        let app = app_multi_droits("");
+        let jeton = jeton_de(&app, "u-1");
+        app.lier_une_identite(
+            &crate::domain::token::UserId("u-1".into()),
+            Provider::Apple,
+            Origine::App,
+            "code",
+            "ont://r",
+            None,
+        )
+        .await
+        .expect("la liaison");
+
+        let texte = corps(app, "/identites", &jeton).await.to_string();
+        assert!(
+            !texte.contains("IDP#"),
+            "la clé de stockage a fuité : {texte}"
+        );
+        assert!(!texte.contains("sujet-chez-"), "le sujet a fuité : {texte}");
+        assert!(texte.contains("apple"), "{texte}");
+    }
+
+    #[tokio::test]
+    async fn les_identites_demandent_un_jeton() {
+        let app = app_avec_droits("");
+        assert_eq!(
+            statut(app, "/identites", None).await,
+            StatusCode::UNAUTHORIZED
+        );
     }
 
     #[tokio::test]

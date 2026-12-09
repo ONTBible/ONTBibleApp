@@ -195,6 +195,7 @@ public struct YouTab: View {
                         Label("Profil", systemImage: "person.crop.circle")
                             .ontCarteDeLigne()
                     }
+                    EntreeDesComptesLies()
                 } header: {
                     Text("Développement")
                         .font(ONTUI.enteteDeListe)
@@ -410,6 +411,13 @@ private struct AccountSection: View {
                     .font(ONTUI.piedDeListe)
             }
             .ontLigneDeCarte()
+
+            // Les comptes rattachés — Apple, Google, GitHub.
+            //
+            // Posé juste avant l'identifiant : les deux disent « qui est ce
+            // compte », l'un par ses portes d'entrée, l'autre par son nom
+            // interne. Les séparer par le reste des réglages ferait chercher.
+            ComptesLies()
 
             // ── L'identifiant du compte, pour s'accorder un droit ────────────
             //

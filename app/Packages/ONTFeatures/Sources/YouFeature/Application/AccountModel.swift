@@ -147,6 +147,65 @@ public final class AccountModel {
 
     // MARK: - Connexion
 
+    /// Ce qu'une demande de liaison a produit.
+    public enum Liaison: Sendable, Equatable {
+        /// L'identité est rattachée — neuve, ou déjà à ce compte.
+        case lie
+        /// Elle appartient à **un autre** compte ONT, et n'a pas été déplacée.
+        case dejaAilleurs
+        case echec(String)
+    }
+
+    /// Les fournisseurs rattachés à ce compte, ou `nil` si on ne sait pas.
+    ///
+    /// `nil` plutôt qu'une liste vide quand la demande échoue : les confondre
+    /// ferait afficher « non lié » sur des comptes qui le sont, et le lecteur
+    /// relierait ce qui l'est déjà.
+    public func identitesLiees() async -> Set<AuthProvider>? {
+        guard let session = store.session else { return nil }
+        guard let liees = try? await auth.identitesLiees(session) else { return nil }
+        return Set(liees)
+    }
+
+    /// Rattache un fournisseur au compte courant.
+    ///
+    /// ## L'échange a lieu **avant** la liaison, comme à la connexion
+    ///
+    /// Le même `flow.grant` que `signIn` : le lecteur voit la feuille du
+    /// fournisseur, autorise, et c'est le code reçu qui part. Lier sur autre
+    /// chose qu'un échange frais laisserait rattacher une identité qu'on n'a
+    /// pas prouvé posséder.
+    ///
+    /// ## Le profil n'est **pas** réamorcé
+    ///
+    /// `amorcerLeProfil` ne s'exécute qu'à la création, pour la raison écrite
+    /// plus bas : le lecteur verrait le nom qu'il a corrigé chez nous remplacé
+    /// par celui de son compte GitHub. Lier n'est pas créer.
+    public func lier(_ provider: AuthProvider) async -> Liaison {
+        guard let session = store.session else { return .echec("Aucune session.") }
+        do {
+            let grant = try await flow.grant(for: provider)
+            _ = try await auth.lier(
+                provider: provider,
+                code: grant.code,
+                redirectURI: grant.redirectURI,
+                verifier: grant.verifier,
+                session: session
+            )
+            return .lie
+        } catch AccountError.cancelled {
+            // Annuler n'est pas une erreur — la même règle qu'à la connexion.
+            return .echec("")
+        } catch AccountError.identiteDejaLiee {
+            return .dejaAilleurs
+        } catch {
+            reporter.report(error, context: "liaison \(provider.rawValue)")
+            return .echec(
+                (error as? LocalizedError)?.errorDescription
+                    ?? "La liaison n'a pas abouti.")
+        }
+    }
+
     public func signIn(with provider: AuthProvider) async {
         state = .working
         do {
