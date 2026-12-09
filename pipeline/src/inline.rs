@@ -99,9 +99,14 @@ pub fn slugify(input: &str) -> String {
     // Décomposition canonique, puis retrait des marques : c'est ce que fait
     // `normalize('NFD')` en JavaScript. Sans dépendance ICU, on se contente de
     // décomposer les latins accentués, seul cas qui se présente dans le vault.
-    let decompose = decomposer(input);
+    // **Les lettres savantes ne descendent pas dans la décomposition.**
+    //
+    // Voir `LETTRES_SAVANTES` : elles sont mises à l'abri avant le NFD, parce
+    // qu'une fois décomposées elles sont indiscernables d'un accent français.
+    let protege = proteger_les_savantes(input);
+    let decompose = decomposer(&protege);
     let sans_marques = COMBINING_MARK.replace_all(&decompose, "");
-    let minuscules = sans_marques.to_lowercase();
+    let minuscules = rendre_les_savantes(&sans_marques).to_lowercase();
 
     let mut out = String::with_capacity(minuscules.len());
     let mut tiret_en_attente = false;
@@ -163,6 +168,19 @@ pub fn slugify(input: &str) -> String {
                 tiret_en_attente = false;
                 out.push(c);
             }
+            // **Les lettres savantes, traitées exactement comme une lettre.**
+            //
+            // Sans cette branche elles tomberaient dans le `_` ci-dessous et
+            // deviendraient un tiret : `naḥash` rendrait `na-ash`, ce qui est
+            // pire que la fusion qu'on corrige — une clé qui ne ressemble plus
+            // à rien, et qu'aucune fiche ne retrouverait.
+            c if est_savante(c) => {
+                if tiret_en_attente && !out.is_empty() {
+                    out.push('-');
+                }
+                tiret_en_attente = false;
+                out.push(c);
+            }
             c if c.is_ascii_alphanumeric() => {
                 if tiret_en_attente && !out.is_empty() {
                     out.push('-');
@@ -196,6 +214,121 @@ pub fn slugify(input: &str) -> String {
 /// exactement ceux qui posent problème.
 pub(crate) fn decomposer_public(input: &str) -> String {
     decomposer(input)
+}
+
+/// Les lettres de la translittération savante dont la marque **distingue une
+/// consonne de l'hébreu**, et qui doivent donc survivre au slug.
+///
+/// ## Pourquoi une liste de lettres et non une liste de marques
+///
+/// C'est la question qu'on se pose d'abord, et la réponse est mesurée :
+///
+/// ```text
+/// é  →  'e' + COMBINING ACUTE ACCENT     français, doit tomber
+/// ś  →  's' + COMBINING ACUTE ACCENT     le sin, doit rester
+/// ```
+///
+/// ==La même marque sert aux deux.== Garder « l'accent aigu » garderait les
+/// accents français ; les jeter tous jetterait le sin. Seule la **lettre
+/// composée** porte l'information, et c'est donc elle qu'on nomme.
+///
+/// ## Ce que leur chute coûterait, mesuré sur les 379 fiches
+///
+/// `slugify` décompose en NFD puis retire les marques combinantes. `ḥ` est
+/// U+1E25, qui décompose en `h` + U+0323 : ==le point tombe, le `h` reste==.
+///
+/// En simulant chaque graphie savante sur les formes publiées :
+///
+/// ```text
+///                              collisions   dont nouvelles
+/// aujourd'hui                       6            —
+/// het    ch → ḥ   point souscrit    8           +2   ham/cham, haran/charan
+/// shin   sh → š   caron             7           +1
+/// tet, tsade, qof, voyelles longues 6            0
+/// ```
+///
+/// **Chaque paire nouvelle oppose un he à un het** — exactement ce que la
+/// graphie sépare. Et `Haran` et `Charan` ont *déjà* été fondus le 8 septembre
+/// 2026 : deux Shem sous une clé pendant deux jours, et les gloses verrouillées
+/// de *Bereshit* 11 se sont mises à expliquer une homonymie qui n'existait pas.
+/// ==Un artefact d'outil relu comme un fait du texte.==
+///
+/// ## Le précédent, et pourquoi la liste est plus large que le besoin
+///
+/// Les demi-anneaux `ʾ` et `ʿ` sont gardés depuis le 12 septembre 2026, pour
+/// la même raison et après la même mesure — `malʾakh` et `malakh` tombaient sur
+/// une clé. Ils n'ont pas besoin d'être ici : ils ne se décomposent pas.
+///
+/// Le shin n'est pas dans le corpus aujourd'hui, et il y est quand même : la
+/// mesure dit qu'il coûterait une collision le jour où il arriverait, et
+/// ==une liste qui n'attend que ce qui est déjà là se refait à chaque graphie
+/// nouvelle==. Les autres y sont parce qu'elles ne coûtent rien et qu'elles
+/// ferment le mode d'échec plutôt qu'un de ses cas.
+const LETTRES_SAVANTES: [(char, char); 14] = [
+    ('ḥ', '\u{F8F0}'), // het    U+1E25  h + point souscrit
+    ('Ḥ', '\u{F8F1}'),
+    ('ṭ', '\u{F8F2}'), // tet    U+1E6D  t + point souscrit
+    ('Ṭ', '\u{F8F3}'),
+    ('ṣ', '\u{F8F4}'), // tsade  U+1E63  s + point souscrit
+    ('Ṣ', '\u{F8F5}'),
+    ('ḳ', '\u{F8F6}'), // qof    U+1E33  k + point souscrit
+    ('Ḳ', '\u{F8F7}'),
+    ('š', '\u{F8F8}'), // shin   U+0161  s + caron
+    ('Š', '\u{F8F9}'),
+    ('ś', '\u{F8FA}'), // sin    U+015B  s + accent aigu
+    ('Ś', '\u{F8FB}'),
+    // **Le bet spirant**, U+1E07 — `b` + macron **souscrit**, une marque de
+    // plus que le point des précédentes et qui tombe exactement pareil.
+    //
+    // Décision de l'auteur du 3 décembre 2026, et sa raison tient en une
+    // phrase : *« je veux pouvoir le lire et le savoir, et je ne parle pas
+    // encore hébreu pour pouvoir le lire en hébreu »*. La graphie porte ce
+    // que l'alphabet latin seul efface.
+    //
+    // ==La passe du vault était bloquée par ce fichier== : sans ces deux
+    // lignes, `daḇar` rendrait la clé `dabar` et la lettre savante serait
+    // effacée de la clé — le défaut que #353 a réparé pour le het, repris à
+    // l'identique. Le §2.9 du vault interdit la conversion avant.
+    //
+    // Elle porte sur **2393 occurrences et 52 fiches**, dont `davar`,
+    // `kavod`, `tov` et `naviʾ`.
+    ('ḇ', '\u{F8FC}'), // bet spirant U+1E07  b + macron souscrit
+    ('Ḇ', '\u{F8FD}'),
+];
+
+/// Vrai si le caractère est une lettre savante gardée dans la clé.
+///
+/// Comparée en minuscule : la boucle de `slugify` reçoit déjà le texte abaissé,
+/// mais la liste porte les deux casses pour la mise à l'abri.
+fn est_savante(c: char) -> bool {
+    LETTRES_SAVANTES
+        .iter()
+        .any(|(lettre, _)| *lettre == c || lettre.to_lowercase().next() == Some(c))
+}
+
+/// Met les lettres savantes à l'abri du NFD, dans la zone à usage privé.
+///
+/// Un substitut de cette zone ne se décompose pas et n'est pas une marque
+/// combinante : il traverse la normalisation intact, et `rendre_les_savantes`
+/// le remet ensuite à sa place.
+fn proteger_les_savantes(input: &str) -> String {
+    let mut out = input.to_string();
+    for (lettre, abri) in LETTRES_SAVANTES {
+        if out.contains(lettre) {
+            out = out.replace(lettre, &abri.to_string());
+        }
+    }
+    out
+}
+
+fn rendre_les_savantes(input: &str) -> String {
+    let mut out = input.to_string();
+    for (lettre, abri) in LETTRES_SAVANTES {
+        if out.contains(abri) {
+            out = out.replace(abri, &lettre.to_string());
+        }
+    }
+    out
 }
 
 fn decomposer(input: &str) -> String {
@@ -1120,6 +1253,85 @@ mod tests {
         assert_eq!(slugify("El Elyon"), "el-elyon");
         assert_eq!(slugify("ha-satan"), "ha-satan");
         assert_eq!(slugify("Elohim"), slugify("elohim"));
+    }
+
+    /// **Le het ne se fond pas dans le he.**
+    ///
+    /// Les trois paires que la conversion `ch` → `ḥ` ferait entrer en
+    /// collision, mesurées sur les 379 fiches publiées. Chacune oppose un
+    /// **he** à un **het** — exactement ce que la graphie sépare.
+    ///
+    /// `Haran` et `Charan` l'ont déjà vécu le 8 septembre 2026 : deux Shem
+    /// sous une seule clé pendant deux jours, et les gloses verrouillées de
+    /// *Bereshit* 11 se sont mises à expliquer une homonymie qui n'existait
+    /// pas. ==Un artefact d'outil relu comme un fait du texte.==
+    ///
+    /// Cette épreuve échoue contre le code d'avant : le point souscrit y
+    /// tombait avec les autres marques, et les deux membres de chaque paire
+    /// rendaient la même clé.
+    #[test]
+    fn le_het_ne_se_confond_pas_avec_le_he() {
+        for (he, het) in [
+            ("Haran", "Ḥaran"), // 2039 le fils de Teraḥ · 2771a la ville
+            ("Ham", "Ḥam"),     // 1990 · 2526 le fils de Noaḥ
+            ("hayah", "ḥayah"), // 1961 être · 2416a les bêtes sauvages
+        ] {
+            assert_ne!(
+                slugify(he),
+                slugify(het),
+                "`{he}` et `{het}` tombent sur la même clé : le point souscrit \
+                 du het a été retiré, et deux fiches se percutent."
+            );
+        }
+    }
+
+    /// Le shin non plus, et il n'est pas encore dans le corpus.
+    ///
+    /// Mesuré : son arrivée coûterait une collision de plus. ==Une liste qui
+    /// n'attend que ce qui est déjà là se refait à chaque graphie nouvelle.==
+    /// **Le bet spirant ne se fond pas dans le bet occlusif.**
+    ///
+    /// `ḇ` est U+1E07 — `b` + macron **souscrit**. Même mode d'échec que le
+    /// het : la marque tombe, la lettre reste, et `daḇar` rendrait `dabar`.
+    ///
+    /// Décision de l'auteur du 3 décembre 2026, et la passe du vault était
+    /// bloquée par cette liste : 2393 occurrences, 52 fiches.
+    #[test]
+    fn le_bet_spirant_ne_se_confond_pas_avec_l_occlusif() {
+        assert_ne!(slugify("daḇar"), slugify("dabar"));
+        assert_eq!(slugify("daḇar"), "daḇar");
+        assert_eq!(slugify("Ḇereshit"), "ḇereshit");
+    }
+
+    #[test]
+    fn le_shin_et_le_sin_ne_se_confondent_pas_avec_le_samekh() {
+        assert_ne!(slugify("šalom"), slugify("salom"));
+        assert_ne!(slugify("śameaḥ"), slugify("sameah"));
+    }
+
+    /// **Un accent français tombe, le sin reste** — et les deux portent la
+    /// même marque combinante.
+    ///
+    /// C'est la raison pour laquelle la garde nomme des **lettres** et non des
+    /// marques : `é` et `ś` décomposent tous deux avec COMBINING ACUTE ACCENT.
+    /// Une règle par marque ne saurait pas les séparer.
+    #[test]
+    fn la_garde_nomme_des_lettres_et_non_des_marques() {
+        assert_eq!(slugify("hébreu"), "hebreu");
+        assert_eq!(slugify("naïve"), "naive");
+        assert_eq!(slugify("śin"), "śin");
+    }
+
+    /// Une lettre savante est **une lettre**, pas un séparateur.
+    ///
+    /// Sans sa branche dans la boucle, elle tomberait dans le cas général et
+    /// deviendrait un tiret : `naḥash` rendrait `na-ash` — pire que la fusion
+    /// qu'on corrige, parce qu'aucune fiche ne retrouverait cette clé.
+    #[test]
+    fn une_lettre_savante_ne_coupe_pas_le_mot() {
+        assert_eq!(slugify("naḥash"), "naḥash");
+        assert_eq!(slugify("Ḥurban"), "ḥurban");
+        assert_eq!(slugify("eretz ḥadashah"), "eretz-ḥadashah");
     }
 
     /// **Le demi-anneau est une consonne, pas un ornement.**

@@ -110,6 +110,10 @@ extension View {
 /// Relevé par l'auteur le 22 septembre 2026 : « je le trouve vraiment pas mal,
 /// ajoute-le à toutes les tabs et à chaque atterrissage ».
 public struct ONTApparition: ViewModifier {
+    /// Voir `ONTMouvement.avec` : ce qui bouge se tait quand le système
+    /// le demande.
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
+
     let indice: Int
 
     @Environment(\.ontArrivee) private var arrivee
@@ -124,7 +128,9 @@ public struct ONTApparition: ViewModifier {
     }
 
     private func jouer() {
-        withAnimation(ONTMouvement.cascade(indice)) { visible = true }
+        ONTMouvement.avec(reduireLeMouvement, ONTMouvement.cascade(indice)) {
+            visible = true
+        }
     }
 
     /// Redescendre, puis remonter — **en deux passes de rendu**.

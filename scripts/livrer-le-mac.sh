@@ -33,7 +33,8 @@
 #
 # ## Ce qu'il faut avant
 #
-#   - la clé App Store Connect en `~/private_keys/AuthKey_<ID>.p8`, et les deux
+#   - la clé App Store Connect en `$RUNNER_TEMP/private_keys/` sous Actions,
+#     `~/private_keys/` sinon — voir la note à sa lecture. Et les deux
 #     identifiants en variables d'environnement — voir plus bas.
 set -euo pipefail
 
@@ -104,7 +105,22 @@ esac
 if [ "$A_BLANC" -eq 0 ]; then
   [ -n "${ASC_KEY_ID:-}" ] || echec "exporter ASC_KEY_ID — identifiant de la clé App Store Connect"
   [ -n "${ASC_ISSUER_ID:-}" ] || echec "exporter ASC_ISSUER_ID — identifiant de emetteur"
-  CLE="$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+  # **`RUNNER_TEMP` sous Actions, `$HOME` sinon.**
+  #
+  # Sur un runner jete apres chaque job, `$HOME` n'etait a personne d'autre.
+  # Sur la machine de l'auteur, `livrer` et `mac` tournent EN PARALLELE et
+  # partagent le meme `$HOME` : l'un ecrit la cle, l'autre la lit, un
+  # troisieme l'efface en fin de job.
+  #
+  #   Un runner persistant partage `$HOME` entre ses jobs simultanes. Ce qui
+  #   s'y ecrivait « en prive » devient commun sans que rien ne le dise.
+  #
+  # Le 4 decembre 2026 a 00h20, les deux jobs ont echoue a la meme seconde sur
+  # « The -authenticationKeyPath flag must be an absolute path to an existing
+  # file » -- la signature d'une course, pas d'un defaut de configuration.
+  #
+  # Lance a la main, `RUNNER_TEMP` est vide et l'on retombe sur `$HOME`.
+  CLE="${RUNNER_TEMP:-$HOME}/private_keys/AuthKey_${ASC_KEY_ID}.p8"
   [ -f "$CLE" ] || echec "clé absente : $CLE"
 else
   CLE="(aucune — à blanc)"
@@ -199,7 +215,24 @@ rm -rf "$(dirname "$SONDE")"
 # l'autre, et l'ordre est garanti par le temps. Le plist du Mac est **suivi par
 # git** — on le restaure quoi qu'il arrive, sans quoi ce geste laisserait un
 # arbre sale derrière lui.
-BUILD="$(date -u +%y%m%d).$(date -u +%H%M)"
+# **Celui qu'on nous donne d'abord.** Le commentaire ci-dessous disait déjà que
+# « deux `date` séparés d'une minute ne rendent pas le même » — mais il ne le
+# tenait que dans un sens : le script publiait son numéro *vers* le job, et
+# personne ne lui donnait celui du job.
+#
+# Or `soumettre` attend `needs.livrer.outputs.build`, calculé par `livrer`. Le
+# 3 décembre 2026, `livrer` a dit 261203.1845 et ce script 261203.1846, à une
+# minute d'écart : Apple a reçu 1846, la soumission a attendu 1845, et trois
+# tentatives de trente minutes ont expiré sur un numéro qui n'existait pas.
+#
+# iOS n'a jamais eu ce défaut parce qu'il consomme le numéro de `livrer` au lieu
+# d'en fabriquer un second.
+#
+#   Une valeur calculée deux fois est deux valeurs. L'horloge n'est pas un
+#   identifiant partagé : c'est une source qui répond autrement à chaque lecture.
+#
+# Le calcul reste, en repli, pour que le script demeure lançable à la main.
+BUILD="${BUILD:-$(date -u +%y%m%d).$(date -u +%H%M)}"
 trap 'git checkout -- app/Info-Mac.plist 2>/dev/null || true' EXIT
 plutil -replace CFBundleVersion -string "$BUILD" app/Info-Mac.plist
 echo "→ build $BUILD"
@@ -234,7 +267,19 @@ fi
 ARCHIVE=$(mktemp -d)/ONTMac.xcarchive
 
 echo "→ l'archive"
+  # **Le DerivedData va dans `_work` quand on est sous Actions.**
+  #
+  # Sans ça, `xcodebuild` écrit dans le `~/Library/Developer/Xcode/DerivedData`
+  # de l'auteur, partagé avec ses sessions. Sur un runner persistant, la CI et
+  # l'humain s'y accumulent ensemble et plus rien ne s'attribue.
+  #
+  # Hors Actions — le script lancé à la main — `RUNNER_WORKSPACE` est vide, et
+  # l'option disparaît : on retombe sur le comportement d'avant, qui est le bon
+  # pour quelqu'un qui compile chez lui.
+[ -n "${RUNNER_WORKSPACE:-}" ] && DD=(-derivedDataPath "$RUNNER_WORKSPACE/DerivedData") || DD=()
+
 xcodebuild archive \
+  "${DD[@]}" \
   -project app/ONT.xcodeproj \
   -scheme ONTMac \
   -destination 'generic/platform=macOS' \
@@ -294,6 +339,8 @@ cat > "$EXPORT" <<'PLIST'
 </plist>
 PLIST
 
+# **Pas de `-derivedDataPath` sur `-exportArchive`** : xcodebuild le
+# refuse, un export ne compile rien. Voir la note du workflow.
 xcodebuild -exportArchive \
   -archivePath "$ARCHIVE" \
   -exportOptionsPlist "$EXPORT" \

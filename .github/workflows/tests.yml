@@ -29,13 +29,39 @@ on:
 permissions:
   contents: read
 
+# **Le groupe suit le COMMIT, et non la référence.**
+#
+# `push` sur `device` et `pull_request` vers `dev` portent le même commit mais
+# des références différentes — `refs/heads/device` et `refs/pull/390/merge`.
+# Groupés par référence, ils ne se voyaient pas et partaient ensemble.
+#
+# Le 4 décembre 2026 à 12h04, les deux ont tourné sur `fbd85220` et se sont
+# disputé le simulateur `ONT SIM` — l'un l'a réinitialisé pendant que l'autre
+# testait, et `LargeursTests` est mort sur `signal term`.
+#
+#   Deux jobs qui testent le même commit ne se complètent pas : l'un des deux
+#   est du travail perdu, et sur une machine qui n'a qu'un simulateur du bon
+#   nom, c'est du travail perdu QUI CASSE l'autre.
+#
+# La contention n'était que le symptôme. La duplication était la cause.
+#
+# **`cancel-in-progress` reste à `false`**, et c'est délibéré : à `true`, le
+# plus ancien est annulé — et un contrôle exigé *annulé* bloque une PR aussi
+# sûrement qu'un rouge. On les sérialise, on ne les tue pas.
 concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  group: tests-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: false
 
 jobs:
   tests:
-    runs-on: macos-15
+    # **La machine de l'auteur.** Décision du 3 décembre 2026, après une
+    # septième livraison perdue le même jour sur la pénurie de runners macOS
+    # de GitHub — signature constante : `runner_name` vide, zéro étape,
+    # annulation à quinze minutes pile.
+    #
+    #   Un job qui n'obtient jamais de machine n'échoue pas : il n'a pas lieu.
+    #   Aucune relecture de code ne le corrige.
+    runs-on: [self-hosted, macOS, ARM64, mac-local]
     # **Le seul workflow qui n'en avait pas**, et le plus cher : un runner
     # macOS est facturé au décuple d'un runner Linux.
     #
@@ -170,6 +196,26 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-scripts.sh
 
+      # ## La CI s'éprouve elle-même, avant de s'exécuter
+      #
+      # Dans la nuit du 3 au 4 décembre 2026, la bascule des cinq jobs macOS
+      # sur les runners de l'auteur a produit **cinq pannes de suite**, chacune
+      # découverte après quinze minutes d'attente, chacune d'une famille
+      # différente — et aucune visible à la relecture : `yaml.safe_load`
+      # passait, `bash -n` passait, l'éditeur colorait tout correctement.
+      #
+      #   Ce qui ne se voit qu'à l'exécution coûte un tour complet pour être
+      #   vu. Une garde mécanique le dit en une seconde.
+      #
+      # Elle tourne AVANT les compilations, exprès : c'est le contrôle le moins
+      # cher du fichier, et celui qui épargne le plus d'attente quand il rougit.
+      - name: La CI elle-même ne porte pas les cinq pièges de la nuit
+        working-directory: ONTBibleApp
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv-ci"
+          "$RUNNER_TEMP/venv-ci/bin/pip" install --quiet pyyaml
+          "$RUNNER_TEMP/venv-ci/bin/python" scripts/eprouver-la-ci.py
+
       # ## Les captures de la fiche montrent-elles encore l'app ?
       #
       # Trois récidives — 13 août, 19 août, 31 août — et le même mode d'échec à
@@ -189,6 +235,16 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-la-fraicheur-des-captures.sh
 
+      # ## L'estampille suit ses deux sources
+      #
+      # Le défaut qu'elle garde est **invisible par construction** : rien ne
+      # rougit, le corpus sort, l'app démarre, et une correction faite dans le
+      # pipeline seul n'atteint simplement jamais un lecteur. Sans cette
+      # épreuve il se réinstalle au premier refactor de `corpus.sh`.
+      - name: L'estampille du corpus suit le vault ET le pipeline
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-l-estampille.sh
+
       # ## Une feuille passe par le système de design, jamais par `.sheet` nu
       #
       # Le 8 septembre 2026, la feuille de prononciation s'ouvrait plein écran
@@ -207,9 +263,29 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-feuilles.sh
 
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
-        with:
-          xcode-version: latest
+      # Un statut se demande, il ne se compare pas.
+      #
+      # `Status` a gagné `atelier` le 9 décembre 2026. Les deux `switch` de
+      # `SchemaMapping` ont rougi, comme voulu — mais quatre comparaisons
+      # `== .brouillon` n'ont rien dit, et rendaient `false` : une unité non
+      # relue s'affichait sans son avertissement.
+      #
+      # **Ce contrôle ne porte pas la sûreté.** Elle est portée par les
+      # propriétés exhaustives de `Status` — `faitReference`,
+      # `porteUnAvertissement`, `avertissement`, `publiable` — que le
+      # compilateur garde. Celui-ci tient la convention de passer par elles, et
+      # il ne devient légitime que parce que l'alternative existe.
+      #
+      # Comme les trois contrôles au-dessus, il ne connaît qu'une **forme** : une
+      # variable intermédiaire ou un `if case` lui échappent. Il réduit la
+      # surface, il ne la ferme pas — et c'est pourquoi il vient après le
+      # `switch`, non à sa place.
+      - name: Un statut se demande, il ne se compare pas
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-les-statuts.sh
+
+      # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
+      # celui de tous les jours, et c'est celui qu'on veut.
 
       # Le journal doit dire avec quoi il a construit. Sans cette ligne, un
       # échec dû à une version d'Xcode se cherche à l'aveugle.
@@ -223,7 +299,17 @@ jobs:
       # GitHub. Sans lui, une erreur de compilation se cherche dans dix mille
       # lignes de journal.
       - name: Les outils
-        run: brew install xcodegen xcbeautify
+        # **On n'installe que ce qui manque.** Sur un runner jeté, `brew
+        # install` sur du neuf réussissait toujours. Sur une machine qui reste,
+        # les outils sont là d'une fois sur l'autre.
+        #
+        # `|| true` marchait, mais il avale AUSSI une vraie panne — un réseau
+        # coupé, une formule retirée. Demander d'abord dit la même chose sans
+        # rendre la CI aveugle.
+        run: |
+          for o in xcodegen xcbeautify; do
+            brew list --formula "$o" >/dev/null 2>&1 || brew install "$o"
+          done
 
       # Le script fait les trois : le pipeline lit le vault et produit `dist/`,
       # le recopie dans les ressources de l'app, et `xcodegen` engendre le
@@ -316,15 +402,111 @@ jobs:
               chiffres = [int(n) for n in nom.replace("-", ".").split(".") if n.isdigit()]
               return tuple(chiffres) or (0,)
 
-          # Ce qui est déjà là.
+          # **`ONT SIM` d'abord, et par son NOM.**
+          #
+          # La version précédente prenait `max()` sur `(version, udid)`. À
+          # égalité de version — et tous les simulateurs de cette machine sont
+          # en 27.2 — `max` départage sur l'UUID, comparé comme une chaîne.
+          #
+          #   Un identifiant qui dépend d'un tri arbitraire n'est pas un
+          #   choix : c'est un tirage au sort, et il se rejoue à chaque
+          #   recréation de simulateur.
+          #
+          # Le 4 décembre 2026, la recréation des simulateurs en iOS 27.2 a
+          # changé le tirage : `iPhone Duo` est sorti. Un appareil à DEUX
+          # dalles, où `ImageRenderer` ne rend pas comme ailleurs — et
+          # `LargeursTests.chaqueSujetRendDeLEncre` a rougi sur des sujets
+          # muets qui ne l'étaient nulle part ailleurs.
+          #
+          # `ONT SIM` est le simulateur de l'auteur, un iPhone 17 Pro à une
+          # seule dalle. C'est celui sur lequel il regarde l'app, donc celui
+          # sur lequel les épreuves doivent tomber.
+          # **Et un exemplaire PAR RUNNER.**
+          #
+          # Nommer un simulateur unique le rend partagé. Le 4 décembre 2026 à
+          # 12h22, deux commits différents — donc deux groupes de concurrence
+          # légitimes — ont pris le même `ONT SIM`. Le second l'a réinitialisé
+          # pendant que le premier s'y connectait :
+          #
+          #     ONTUITests-Runner encountered an error
+          #     (Test crashed with signal kill before establishing connection.)
+          #
+          #   Nommer une ressource unique la rend partagée. Sur une machine
+          #   jetable, « le simulateur » était à soi ; sur une machine qui
+          #   reste, avec deux runners, il est à deux.
+          #
+          # C'est la même leçon que `$HOME` pour la clé de signature et que le
+          # DerivedData : ce qui était propre devient commun.
+          #
+          # **`ONT SIM` reste à l'auteur.** La CI prend `ONT SIM · <runner>`,
+          # du même modèle et du même runtime — pour qu'il puisse regarder
+          # l'app pendant qu'elle tourne.
+          import os
+
+          BASE = "ONT SIM"
+          runner = os.environ.get("RUNNER_NAME", "").strip()
+          PREFERE = f"{BASE} · {runner}" if runner else BASE
+
+          # **On nettoie en ENTRANT autant qu'en sortant.**
+          #
+          # Le ménage de sortie s'écrit en `if: always()`, et il tient pour un
+          # job qui échoue ou qu'on annule. Il ne tient pas pour un job tué net
+          # — coupure, machine qui redémarre, runner arrêté en plein vol.
+          #
+          #   Le ménage de sortie peut ne pas avoir lieu ; celui d'entrée a
+          #   toujours lieu. Les deux, donc, et le second est le filet.
+          #
+          # Et repartir d'un exemplaire neuf vaut mieux que de reprendre celui
+          # d'hier : un simulateur garde son état, et un état qu'on n'a pas
+          # voulu est une variable de plus dans une épreuve.
+          if runner:
+              for _ex, _apps in simctl("list", "devices")["devices"].items():
+                  for _a in _apps:
+                      if _a["name"] == PREFERE:
+                          subprocess.run(["xcrun", "simctl", "delete", _a["udid"]],
+                                         capture_output=True, check=False)
+
           par_execution = simctl("list", "devices", "available")["devices"]
           candidats = []
+          nomme = []
           for execution, appareils in par_execution.items():
               if "iOS" not in execution:
                   continue
               for a in appareils:
-                  if a.get("isAvailable") and "iPhone" in a["name"]:
+                  if not a.get("isAvailable"):
+                      continue
+                  if a["name"] == PREFERE:
+                      nomme.append((version(execution), a["udid"]))
+                  elif "iPhone" in a["name"] and "Duo" not in a["name"]:
+                      # **Le Duo est écarté du repli.** Deux dalles changent ce
+                      # qu'un rendu hors écran produit ; ses captures ont leur
+                      # propre chemin dans `captures.sh`.
                       candidats.append((version(execution), a["udid"]))
+          if nomme and not runner:
+              print(max(nomme)[1])
+              raise SystemExit
+
+          # **Le cloner depuis `ONT SIM`, et non d'un modèle deviné.**
+          #
+          # Le modèle et le runtime viennent de l'original : si l'auteur change
+          # son simulateur de référence, les exemplaires de la CI suivent au
+          # passage suivant. Deviner « le plus récent » les ferait diverger
+          # sans que personne ne le remarque.
+          if runner:
+              for execution, appareils in par_execution.items():
+                  if "iOS" not in execution:
+                      continue
+                  for a in appareils:
+                      if a["name"] != BASE or not a.get("isAvailable"):
+                          continue
+                      modele = a.get("deviceTypeIdentifier")
+                      if not modele:
+                          continue
+                      print(subprocess.run(
+                          ["xcrun", "simctl", "create", PREFERE, modele, execution],
+                          capture_output=True, text=True, check=True).stdout.strip())
+                      raise SystemExit
+
           if candidats:
               print(max(candidats)[1])
               raise SystemExit
@@ -352,11 +534,32 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl list devices | grep -F "$UDID" || true
 
+
       - name: Les tests de l'app
         working-directory: ONTBibleApp/app
         run: |
           set -o pipefail
+          # **Le DerivedData va dans `_work`, pas dans le dossier partagé.**
+          #
+          # Sans l'option ci-dessous, `xcodebuild` écrit dans
+          # `~/Library/Developer/Xcode/DerivedData` — celui de l'auteur, où
+          # compilent aussi ses sessions. Sur un runner **jeté** après chaque
+          # job, ça n'avait aucune conséquence ; sur un runner **persistant**,
+          # la CI et l'humain s'accumulent au même endroit.
+          #
+          #   Ce qui est partagé ne se mesure pas, et ce qui ne se mesure pas
+          #   ne se nettoie qu'en entier.
+          #
+          # **Et le commentaire se pose ICI, au-dessus.** Glissé entre la
+          # commande et ses arguments — après un `\` — il ne serait pas ignoré :
+          # le `#` avalerait la ligne jointe et la commande partirait sans ses
+          # options. C'est arrivé le 3 décembre 2026, `xcodebuild test` s'est
+          # plaint de ne pas avoir de `-scheme`.
+          #
+          #   Un commentaire ne se met pas à l'intérieur d'une commande à
+          #   continuation : il ne s'y ignore pas, il la tronque.
           xcodebuild test \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -project ONT.xcodeproj \
             -scheme ONT \
             -destination "id=${{ steps.simulateur.outputs.udid }}" \
@@ -394,6 +597,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -project ONT.xcodeproj \
             -scheme ONTUITests \
             -only-testing:ONTUITests/EstompageTests \
@@ -453,6 +657,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -project ONT.xcodeproj \
             -scheme ONTMac \
             -destination "platform=macOS" \
@@ -547,6 +752,85 @@ jobs:
   # des numéros de verset, le corpus vivant. Elles ne se contentent pas d'un
   # échantillon : c'est tout leur intérêt. Il faut donc le vault et le pipeline,
   # comme pour iOS.
+      # **Et on le remet d'où il vient — EN DERNIÈRE POSITION.**
+      #
+      # Le 4 décembre 2026 à 12h32, cette étape était posée juste après la
+      # sélection du simulateur. Elle a donc supprimé l'exemplaire **avant**
+      # que les épreuves ne s'en servent :
+      #
+      #     11:32:34  rendu : ONT SIM · m3max-ont
+      #     11:33:36  Unable to find a device matching the destination
+      #
+      #   `if: always()` ne dit pas QUAND une étape tourne, il dit MALGRÉ
+      #   QUOI. C'est sa position dans la liste qui décide du moment.
+      #
+      # Elle ferme donc le job, et rien ne s'ajoute après elle.
+      #
+      # Mot de l'auteur, le 4 décembre 2026 : « je veux qu'il ne reste que
+      # ONT SIM, je ne veux pas polluer ma machine pour rien, mais c'est
+      # nécessaire de dupliquer et ce n'est pas grave — il faut seulement que
+      # ce soit bien géré ».
+      #
+      # `if: always()` : le ménage passe aussi quand les épreuves rougissent
+      # ou qu'on annule le job. Sans lui, un seul échec laisserait l'exemplaire
+      # derrière, et la machine se remplirait d'un simulateur par rouge.
+      #
+      # `|| true` partout : un ménage qui échoue ne doit pas teindre en rouge
+      # un job qui a réussi.
+      # ## Par l'UDID, parce que le nom a menti
+      #
+      # Cette étape supprimait `ONT SIM · $RUNNER_NAME`. L'étape de création,
+      # elle, fait un `ONT-CI`. **Deux noms différents** : le ménage effaçait
+      # un appareil qui n'existe pas, et laissait celui qu'il venait de créer.
+      #
+      # Le `|| true` avalait l'échec, l'`echo` annonçait « rendu », et le
+      # `grep -E "ONT "` — avec son espace — ne trouvait pas `ONT-CI` non plus.
+      # Trois instruments regardaient le mauvais nom, et les trois disaient que
+      # tout allait bien.
+      #
+      # > ==Un ménage qui annonce ce qu'il n'a pas fait est pire qu'un ménage
+      # > absent : on cesse de regarder le placard.==
+      #
+      # **Mesuré le 9 décembre 2026**, sur le Mac de l'auteur — qui *est* le
+      # runner, `runs-on: [self-hosted, …, mac-local]`. Quatre `ONT-CI` y
+      # dormaient, un par job de l'après-midi, et le premier pesait 2,6 Go à
+      # lui seul : la totalité du magasin de simulateurs.
+      #
+      # L'UDID vient de l'étape qui a créé l'appareil. Il ne dépend d'aucune
+      # convention de nom, donc aucun renommage futur ne peut le désaccorder —
+      # c'est la même règle que `scripts/simulateur-jetable.sh`, qui l'avait
+      # apprise avant ce fichier.
+      - name: Rendre le simulateur, quoi qu'il arrive
+        if: always()
+        run: |
+          UDID="${{ steps.simulateur.outputs.udid }}"
+          if [ -z "$UDID" ]; then
+            echo "  aucun simulateur à rendre — la création n'a pas abouti"
+            exit 0
+          fi
+
+          xcrun simctl shutdown "$UDID" 2>/dev/null || true
+
+          # **Le résultat est lu, non supposé.** C'est ce qui manquait : la
+          # suppression pouvait échouer sans que rien ne le dise.
+          if xcrun simctl delete "$UDID" 2>/dev/null; then
+            echo "  rendu : $UDID"
+          else
+            echo "  ::warning::le simulateur $UDID n'a pas pu être supprimé"
+          fi
+
+          # Et l'on dit ce qui reste **sous le vrai nom**, pour qu'une
+          # accumulation se voie dès le job suivant plutôt qu'au bout de
+          # quatre. Le motif couvre les deux écritures : celle d'aujourd'hui
+          # et celle que l'étape de création employait avant.
+          restants="$(xcrun simctl list devices 2>/dev/null | grep -cE "ONT[- ]CI" || true)"
+          if [ "${restants:-0}" -gt 0 ]; then
+            echo "  ::warning::$restants simulateur(s) ONT-CI subsistent sur ce runner"
+            xcrun simctl list devices 2>/dev/null | grep -E "ONT[- ]CI" || true
+          else
+            echo "  il ne reste aucun ONT-CI."
+          fi
+
   android:
     name: Android
     runs-on: ubuntu-latest
@@ -623,9 +907,24 @@ jobs:
           # `format-local` et non `format` : le second rendrait l'heure **du
           # commit** avec un `Z` collé dessus — vingt signes, forme valide, deux
           # heures de faux. Le recoupement par l'horodatage brut le refuse.
-          ONT_GENERE="$(TZ=UTC git -C "$ONT_VAULT" log -1 \
+          # ## La plus récente des deux dates, vault ET pipeline
+          #
+          # Elle ne datait que le vault. Une correction faite dans le pipeline
+          # — la glose de `Besorot` vit dans `config.rs` — change les octets du
+          # corpus sans bouger l'estampille, et les gardes de `SourcesUpdater`
+          # refusent alors le corpus neuf. Décision de l'auteur du
+          # 1er décembre 2026 ; le raisonnement est en tête de `corpus.sh`.
+          EPOCH_VAULT="$(git -C "$ONT_VAULT" log -1 --format=%ct)"
+          EPOCH_PIPELINE="$(git log -1 --format=%ct)"
+          EPOCH="$EPOCH_VAULT"
+          if [ "$EPOCH_PIPELINE" -gt "$EPOCH" ]; then
+            EPOCH="$EPOCH_PIPELINE"
+            DEPOT_DATANT="."
+          else
+            DEPOT_DATANT="$ONT_VAULT"
+          fi
+          ONT_GENERE="$(TZ=UTC git -C "$DEPOT_DATANT" log -1 \
             --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
-          EPOCH="$(git -C "$ONT_VAULT" log -1 --format=%ct)"
           TEMOIN="$(date -u -d "@$EPOCH" +%Y-%m-%dT%H:%M:%SZ)"
           if [ "$ONT_GENERE" != "$TEMOIN" ]; then
             echo "::error::l'estampille ne concorde pas — calculée $ONT_GENERE, attendue $TEMOIN"

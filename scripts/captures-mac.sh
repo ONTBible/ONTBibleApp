@@ -2,7 +2,44 @@
 #
 # Les captures d'écran du Mac, pour l'App Store.
 #
-#     ./scripts/captures-mac.sh
+#     ./scripts/captures-mac.sh                    [chemin/vers/La Bible ONT.app]
+#     ./scripts/captures-mac.sh --vm [--voir]      [chemin/vers/La Bible ONT.app]
+#
+# ## `--vm` : capturer sans prendre l'écran de l'auteur
+#
+# Sans option, chaque scène passe par `open -a`, qui **active** l'app : elle
+# passe devant, prend le focus, et l'auteur perd la main pendant toute la
+# série. L'iPhone n'a pas ce défaut — `simctl` capture un appareil qui n'est
+# pas son écran.
+#
+# `--vm` rend la même chose au Mac : tout se joue dans une machine virtuelle
+# Tart, sans fenêtre (`--no-graphics`). Le focus est volé… dans la VM.
+# **Le focus appartient à un écran ; deux écrans, deux focus.**
+#
+# `--voir` ouvre en plus le Partage d'écran sur la VM, pour regarder la série
+# se faire. Sans lui, le script dit seulement la commande : on regarde si l'on
+# veut, et fermer la fenêtre n'interrompt rien — la capture se prend dans la
+# VM, pas dans la fenêtre qui la montre.
+#
+# Les pièges, levés le 9 décembre 2026, et chacun a sa ligne plus bas :
+#
+#   - **aucun `osascript` dans la VM.** Il y ouvre une alerte d'autorisation
+#     (« contrôler System Events ») que personne ne voit, et la commande pend ;
+#   - **l'écran se règle de l'intérieur, à chaque fois.** `tart set --display`
+#     laisse l'invité en 1024 × 768, où une fenêtre de 1440 × 900 ne tient pas ;
+#     et le Partage d'écran en « résolution dynamique » le redimensionne.
+#     `displayplacer` le repose en 1920 × 1200 HiDPI, d'où les 2880 × 1800 ;
+#   - **la build `Apple Development` refuse d'y démarrer** — `amfid : No
+#     matching profile found`, la VM n'est pas un appareil du profil. On
+#     re-signe **la copie de la VM** en ad-hoc. La build de l'hôte, le
+#     certificat et le compte développeur ne sont pas touchés ; ce qui manque
+#     alors (trousseau, connexion Apple) ne sert pas à un lecteur jetable.
+#
+# La VM vient de `brew install openai/tools/tart` et vit sur le SSD :
+#
+#     TART_HOME=/Volumes/Workspace/VMs/tart     ONT_VM=mac-premier-lancement
+#
+# Si elle est éteinte, le script l'allume, et l'éteint en partant.
 #
 # ## Pourquoi il n'y a pas de simulateur ici
 #
@@ -38,6 +75,23 @@ cd "$(dirname "$0")/.."
 vert=$'\033[32m'; rouge=$'\033[31m'; gris=$'\033[90m'; fin=$'\033[0m'
 echec() { printf '%s✗%s %s\n' "$rouge" "$fin" "$1" >&2; exit 1; }
 
+MODE=hote; VOIR=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --vm)   MODE=vm; shift ;;
+    --voir) VOIR=1; shift ;;
+    *)      break ;;
+  esac
+done
+[ "$VOIR" = 1 ] && [ "$MODE" != vm ] && echec "--voir n'a de sens qu'avec --vm"
+
+export TART_HOME="${TART_HOME:-/Volumes/Workspace/VMs/tart}"
+VM="${ONT_VM:-mac-premier-lancement}"
+# Le dossier de travail **dans** la VM. Un seul, réutilisé : la VM est jetable,
+# mais pas au point d'y empiler une app par série.
+ICI_VM="/tmp/ont-captures"
+dans_la_vm() { tart exec "$VM" "$@"; }
+
 SORTIE="app/Captures/brut/mac"
 TAILLE="1440x900"
 ATTENDU_L=2880
@@ -70,19 +124,60 @@ trap 'rm -rf "$TRAVAIL"' EXIT
 #
 # `System Events` est muet ici — l'accessibilité est refusée à `osascript` — et
 # le serveur de fenêtres, lui, répond toujours.
+#
+# **`.optionAll` et non `.optionOnScreenOnly`.** Le second ne rend que les
+# fenêtres de l'**espace courant** : le 28 novembre 2026, l'auteur travaillait
+# dans une app en plein écran — donc sur un autre Space — et le repéreur n'a
+# rien trouvé pendant vingt secondes, sur une fenêtre pourtant posée à
+# 1440 × 900. Le script a conclu « Stage Manager l'a peut-être garée » : un
+# diagnostic faux, et une vitrine qui dépendait de l'écran que l'auteur
+# regardait. `screencapture -l` atteint la fenêtre hors-espace sans rien
+# demander — c'était le repérage, pas la capture, qui était lié au Space.
+#
+# **Le prix de `.optionAll`, et comment il se paie.** Il rend aussi des
+# fenêtres fantômes — quatre de 2056 × 39, la barre de titre seule — qui
+# passaient le seul contrôle de largeur. On exige donc **les deux dimensions** :
+# un fantôme échoue par la hauteur, et la vignette de Stage Manager (124 × 130),
+# qui est le motif historique de ce contrôle, échoue par les deux.
 cat > "$TRAVAIL/fenetre.swift" <<'SWIFT'
 import CoreGraphics
 import Foundation
 let liste = CGWindowListCopyWindowInfo(
-    [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    [.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
 for f in liste {
     guard let nom = f[kCGWindowOwnerName as String] as? String, nom.contains("Bible") else { continue }
     let b = f[kCGWindowBounds as String] as? [String: CGFloat] ?? [:]
-    print("\(f[kCGWindowNumber as String] as? Int ?? -1)\t\(Int(b["Width"] ?? 0))\t\(Int(b["Height"] ?? 0))")
+    let l = Int(b["Width"] ?? 0), h = Int(b["Height"] ?? 0)
+    guard l >= 1400, h >= 850 else { continue }
+    print("\(f[kCGWindowNumber as String] as? Int ?? -1)\t\(l)\t\(h)")
     break
 }
 SWIFT
-swiftc -O "$TRAVAIL/fenetre.swift" -o "$TRAVAIL/fenetre" 2>/dev/null || echec "le repéreur ne compile pas"
+# **`-target … macos15` : le repéreur doit tourner dans la VM.** Compilé sans
+# cible, il vise la version de l'hôte — une bêta plus récente que l'invité — et
+# l'invité refuse de le charger. 15 est aussi le plancher d'ONTMac.
+swiftc -O -target arm64-apple-macos15 "$TRAVAIL/fenetre.swift" -o "$TRAVAIL/fenetre" 2>/dev/null \
+  || echec "le repéreur ne compile pas"
+
+# Les trois gestes qui touchent un écran, et l'écran qu'ils touchent.
+reperer() {
+  if [ "$MODE" = vm ]; then dans_la_vm "$ICI_VM/fenetre"; else "$TRAVAIL/fenetre"; fi
+}
+ouvrir() {
+  if [ "$MODE" = vm ]; then dans_la_vm open -a "$APP_LANCEE" "$@"; else open -a "$APP_LANCEE" "$@"; fi
+}
+fermer_l_app() {
+  if [ "$MODE" = vm ]; then dans_la_vm pkill -f "La Bible ONT" 2>/dev/null || true
+  else pkill -f "La Bible ONT" 2>/dev/null || true; fi
+}
+capturer() {  # $1 = identifiant de fenêtre, $2 = fichier de l'hôte
+  if [ "$MODE" = vm ]; then
+    dans_la_vm screencapture -o -x -l "$1" "$ICI_VM/capture.png" \
+      && dans_la_vm cat "$ICI_VM/capture.png" > "$2"
+  else
+    screencapture -o -x -l "$1" "$2"
+  fi
+}
 
 # **On attend une géométrie plausible, on ne dort pas un temps fixe.**
 #
@@ -94,7 +189,7 @@ attendre_la_fenetre() {
     local i ligne largeur
     for i in $(seq 1 20); do
         sleep 1
-        ligne=$("$TRAVAIL/fenetre" 2>/dev/null || true)
+        ligne=$(reperer 2>/dev/null || true)
         largeur=$(printf '%s' "$ligne" | cut -f2)
         if [ -n "$largeur" ] && [ "$largeur" -ge 1400 ]; then
             printf '%s' "$ligne"; return 0
@@ -103,17 +198,88 @@ attendre_la_fenetre() {
     return 1
 }
 
+# **Le choix de l'app se dit en entier, pas par son nom de fichier.**
+#
+# Sans chemin passé en argument, on prend la plus récente — et toutes
+# s'appellent « La Bible ONT.app ». La trace disait donc le nom, qui est le
+# même pour toutes, et taisait le **dossier de build**, qui est la seule chose
+# qui les distingue. Deux `DerivedData` sur la machine, et la vitrine aurait
+# montré une compilation d'hier sans que rien ne l'indique.
+#
+# Même famille que le repéreur de fenêtre ci-dessus, et que le `sim.sh` du
+# site, trouvé le même soir : **l'instrument qui choisit la cible doit dire ce
+# qu'il a choisi**, sinon la vérification porte sur le geste et jamais sur la
+# désignation.
 APP="${1:-}"
 if [ -z "$APP" ]; then
-  LISTE="$(ls -dt ~/Library/Developer/Xcode/DerivedData/ONT-*/Build/Products/Debug/*.app 2>/dev/null || true)"
+  # `dd-ont-mac` est le dossier de `lancer-sur-le-mac.sh`. Il manquait ici : le
+  # 9 décembre 2026, la seule ONTMac compilée de la machine y était, et ce
+  # script répondait « app introuvable ».
+  LISTE="$(ls -dt ~/Library/Developer/Xcode/DerivedData/ONT-*/Build/Products/Debug/*.app \
+    "${TMPDIR:-/tmp}"/dd-ont-mac/Build/Products/Debug/*.app 2>/dev/null || true)"
   APP="${LISTE%%$'\n'*}"
+  AUTRES=$(printf '%s\n' "$LISTE" | grep -c . || true)
+  [ "${AUTRES:-0}" -gt 1 ] && printf '%s⚠ %s compilations candidates — on prend la plus récente%s\n' \
+    "$gris" "$AUTRES" "$fin" >&2
 fi
 [ -n "$APP" ] && [ -d "$APP" ] || echec "app introuvable — compiler ONTMac, ou passer un chemin"
 
 XCODE=$(xcodebuild -version)
-echo "${gris}→ ${XCODE%%$'\n'*}  ·  $(basename "$APP")  ·  fenêtre $TAILLE${fin}"
+echo "${gris}→ ${XCODE%%$'\n'*}  ·  fenêtre $TAILLE${fin}"
+echo "${gris}  $APP${fin}"
 
-pkill -f "La Bible ONT" 2>/dev/null || true
+APP_LANCEE="$APP"
+ALLUMEE_ICI=0
+if [ "$MODE" = vm ]; then
+  command -v tart >/dev/null || echec "tart absent — brew trust openai/tools && brew install openai/tools/tart"
+  # Le SSD débranché ressemble à une VM effacée : le dire, ne rien recréer.
+  [ -d "$TART_HOME" ] || echec "$TART_HOME introuvable — le SSD Workspace est-il branché ?"
+  tart get "$VM" >/dev/null 2>&1 || echec "VM « $VM » introuvable dans $TART_HOME"
+
+  if ! dans_la_vm true 2>/dev/null; then
+    echo "${gris}  la VM s'allume, sans fenêtre…${fin}"
+    tart run "$VM" --no-graphics >/dev/null 2>&1 &
+    ALLUMEE_ICI=1
+    for _ in $(seq 1 60); do dans_la_vm true 2>/dev/null && break; sleep 3; done
+    dans_la_vm true 2>/dev/null || echec "la VM ne répond pas après trois minutes"
+  fi
+  # Ce que le script a allumé, il l'éteint — et seulement ça : une VM trouvée
+  # allumée est celle de quelqu'un, peut-être de l'auteur qui la regarde.
+  trap 'rm -rf "$TRAVAIL"; [ "$ALLUMEE_ICI" = 1 ] && tart stop "$VM" >/dev/null 2>&1; true' EXIT
+
+  # L'écran, reposé à chaque série : voir l'en-tête. `res:… scaling:on` choisit
+  # le mode HiDPI, celui où un point vaut deux pixels.
+  DP=/opt/homebrew/bin/displayplacer
+  dans_la_vm test -x "$DP" || dans_la_vm /opt/homebrew/bin/brew install -q displayplacer >/dev/null \
+    || echec "displayplacer ne s'installe pas dans la VM"
+  ECRAN=$(dans_la_vm "$DP" list | awk '/^Persistent screen id:/ {print $4; exit}')
+  dans_la_vm "$DP" "id:$ECRAN res:1920x1200 scaling:on" >/dev/null 2>&1 || true
+  dans_la_vm mkdir -p "$ICI_VM"
+  dans_la_vm screencapture -x "$ICI_VM/ecran.png"
+  LARGEUR_ECRAN=$(dans_la_vm sips -g pixelWidth "$ICI_VM/ecran.png" | tail -1 | awk '{print $2}')
+  [ "$LARGEUR_ECRAN" = 3840 ] || echec "l'écran de la VM fait ${LARGEUR_ECRAN} px de large, attendu 3840 (1920 pt HiDPI)"
+
+  # L'app, copiée puis re-signée en ad-hoc — voir l'en-tête. `tar` par le
+  # canal de l'agent : pas de dossier partagé, donc pas de redémarrage.
+  fermer_l_app
+  dans_la_vm rm -rf "$ICI_VM/La Bible ONT.app"
+  tar -C "$(dirname "$APP")" -cf - "$(basename "$APP")" \
+    | tart exec -i "$VM" tar -xf - -C "$ICI_VM" || echec "copie de l'app dans la VM impossible"
+  APP_LANCEE="$ICI_VM/$(basename "$APP")"
+  dans_la_vm rm -f "$APP_LANCEE/Contents/embedded.provisionprofile"
+  dans_la_vm codesign --force --deep --sign - "$APP_LANCEE" 2>/dev/null \
+    || echec "la re-signature ad-hoc a échoué dans la VM"
+  tart exec -i "$VM" sh -c "cat > '$ICI_VM/fenetre' && chmod +x '$ICI_VM/fenetre'" < "$TRAVAIL/fenetre"
+
+  IP=$(tart ip "$VM" 2>/dev/null || true)
+  if [ "$VOIR" = 1 ] && [ -n "$IP" ]; then
+    open "vnc://admin:admin@$IP"
+  elif [ -n "$IP" ]; then
+    echo "${gris}  pour regarder : open vnc://admin:admin@$IP  (sans « résolution dynamique »)${fin}"
+  fi
+fi
+
+fermer_l_app
 sleep 2
 rm -rf "$SORTIE" && mkdir -p "$SORTIE"
 
@@ -126,7 +292,37 @@ rm -rf "$SORTIE" && mkdir -p "$SORTIE"
 # de travail. `UserDefaults.standard` lit les arguments de lancement comme
 # domaine prioritaire — le même mécanisme que `-tailleDeCapture` — donc la
 # clé se force ici, sans toucher ni au code ni aux préférences du bac à sable.
-open -a "$APP" --args -tailleDeCapture "$TAILLE" -tab bible
+# **Et le lecteur est neuf.** `-tab` ne suffisait pas : il vit dans
+# `UserDefaults`, que les arguments de lancement dominent — mais le thème, la
+# position et le réglage « français reçu » viennent de `lecteur.json`, qu'aucun
+# argument n'atteint. Mes affiches disaient donc « Parashiot » quand celles de
+# l'iPhone disaient « Chapitres » : elles portaient le réglage de la machine.
+#
+# On ne peut pas effacer ce conteneur — c'est le vrai lecteur de l'auteur, avec
+# ses surlignages. On **pointe ailleurs** : `-lecteurJetable` envoie le store
+# dans un dossier temporaire, et la vitrine montre ce qu'un lecteur neuf voit.
+LECTEUR_JETABLE="$TRAVAIL/lecteur-neuf"
+mkdir -p "$LECTEUR_JETABLE"
+# Dans la VM, le lecteur jetable est un dossier de la VM — l'app n'y voit pas
+# le disque de l'hôte. Vidé à chaque série, pour rester neuf.
+if [ "$MODE" = vm ]; then
+  LECTEUR_JETABLE="$ICI_VM/lecteur-neuf"
+  dans_la_vm rm -rf "$LECTEUR_JETABLE"
+  dans_la_vm mkdir -p "$LECTEUR_JETABLE"
+fi
+# **Et les deux registres.** Décision de l'auteur du 28 novembre 2026 : la
+# vitrine montre le nom de l'ONT puis le français reçu entre parenthèses —
+# « les Réalités voilées (Écrits apocalyptiques) ». C'est un **troisième état
+# interne**, que seul ce script emploie : le réglage « Le français reçu » garde
+# ses deux états et son office entier, et le lecteur voit exactement ce qu'il
+# voyait. Il porte sur les noms de corpus et de modes, jamais sur la
+# numérotation — les lignes restent « Chapitre 1 … 7 ».
+# **Et le corpus du bundle.** Le disque recouvre le bundle, et la garde
+# d'estampille ne le rattrape pas quand le changement vient du pipeline : le
+# 1er décembre 2026, la vitrine a montré l'ancienne glose de Besorot avec un
+# bundle qui portait la nouvelle. Voir `Composition.swift`.
+ouvrir --args -tailleDeCapture "$TAILLE" -tab bible \
+  -lecteurJetable "$LECTEUR_JETABLE" -les-deux-registres -corpusDuBundle
 LIGNE=$(attendre_la_fenetre) || echec "la fenêtre n'atteint pas $TAILLE — Stage Manager l'a peut-être garée"
 
 # **L'écran de lancement doit avoir fini.** La fenêtre atteint sa taille avant
@@ -140,9 +336,9 @@ i=0
 for cible in "${ECRANS[@]}"; do
   i=$((i + 1))
   if [ -n "$cible" ]; then
-    open -a "$APP" "$cible"
+    ouvrir "$cible"
   else
-    open -a "$APP"
+    ouvrir
   fi
   LIGNE=$(attendre_la_fenetre) || echec "fenêtre perdue avant la capture $i"
   ID=$(printf '%s' "$LIGNE" | cut -f1)
@@ -151,7 +347,7 @@ for cible in "${ECRANS[@]}"; do
   sleep 2
 
   F="$SORTIE/$(printf '%02d' $i).png"
-  screencapture -o -x -l "$ID" "$F" || echec "capture $i impossible"
+  capturer "$ID" "$F" || echec "capture $i impossible"
 
   L=$(sips -g pixelWidth "$F" | tail -1 | awk '{print $2}')
   H=$(sips -g pixelHeight "$F" | tail -1 | awk '{print $2}')
@@ -162,7 +358,7 @@ for cible in "${ECRANS[@]}"; do
   printf '  %s  %s×%s  %s\n' "$(basename "$F")" "$L" "$H" "${cible:-le corpus}"
 done
 
-pkill -f "La Bible ONT" 2>/dev/null || true
+fermer_l_app
 
 printf '%s✓%s %s captures brutes dans %s\n' "$vert" "$fin" "$i" "$SORTIE"
 

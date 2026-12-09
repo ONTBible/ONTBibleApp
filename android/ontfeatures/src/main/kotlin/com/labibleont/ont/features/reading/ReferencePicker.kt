@@ -361,7 +361,9 @@ private fun Case(unite: ChapterStub, courant: Boolean, onClick: () -> Unit) {
             color = if (courant) ONTColors.accent(theme) else ONTColors.ink(theme),
             textAlign = TextAlign.Center,
         )
-        if (unite.status == Status.BROUILLON) {
+        // La question plutôt que `== Status.BROUILLON` : la comparaison rendait
+        // `false` pour tout statut neuf, et l'unité perdait son point.
+        if (unite.status.porteUnAvertissement) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)

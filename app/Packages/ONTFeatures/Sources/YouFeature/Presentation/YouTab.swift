@@ -195,6 +195,12 @@ public struct YouTab: View {
                         Label("Profil", systemImage: "person.crop.circle")
                             .ontCarteDeLigne()
                     }
+                    // `EntreeDesComptesLies` était ici, et seulement ici.
+                    // Elle vit désormais dans la section « Compte », visible
+                    // en production. La laisser aux deux endroits ferait deux
+                    // portes vers le même écran, dont une seule existe selon
+                    // la configuration — et personne ne saurait laquelle il
+                    // vient d'emprunter.
                 } header: {
                     Text("Développement")
                         .font(ONTUI.enteteDeListe)
@@ -252,6 +258,10 @@ private struct AccountSection: View {
     var spacing = ONTSpacing()
 
     @State private var confirmingErasure = false
+    /// A-t-on copié l'identifiant ? Le bouton le dit, une fois copié.
+    ///
+    /// Un retour est nécessaire : copier ne produit aucun effet visible, et
+    /// sans lui on appuie trois fois en doutant que ça ait marché.
 
     var body: some View {
         @Bindable var account = account
@@ -366,6 +376,28 @@ private struct AccountSection: View {
             Section {
                 EnTeteDuProfil()
                     .ontCarteDeLigne()
+
+                // ── Les comptes liés, sous le profil ────────────────────────
+                //
+                // **Une ligne qui mène à l'écran, et non l'écran déplié.**
+                // Choix de l'auteur, le 9 décembre 2026, après avoir vu les
+                // deux formes côte à côte sur sa capture.
+                //
+                // La liste dépliée — Apple, Google, GitHub en trois lignes —
+                // occupait le milieu des réglages pour une chose qu'on fait
+                // une fois. Repliée ici, elle dit *qui est ce compte* juste
+                // sous le visage et le nom, c'est-à-dire au seul endroit où
+                // l'on se pose la question.
+                //
+                // Je l'avais d'abord posée **en plus** de la liste, croyant
+                // l'écran invisible en production : `EntreeDesComptesLies`
+                // vivait derrière un `#if DEBUG`. C'était vrai de ce **lien**,
+                // et faux de l'écran, qui était déplié vingt lignes plus bas.
+                //
+                // > ==J'ai mesuré la porte et conclu sur la pièce.== Puis j'ai
+                // > retiré la mauvaise des deux : la forme que l'auteur
+                // > voulait garder.
+                EntreeDesComptesLies()
             }
             .ontLigneDeCarte()
 
@@ -397,14 +429,61 @@ private struct AccountSection: View {
                 Text("Compte")
                     .font(ONTUI.enteteDeListe)
             } footer: {
+                // **La phrase dit maintenant ce que l'interrupteur ne retient
+                // pas**, et c'est la moitié qui manquait.
+                //
+                // Elle nommait les surlignages ; il retenait aussi le profil,
+                // dans les deux sens. Un Mac connecté affichait « Ajouter
+                // votre nom » devant un profil qui attendait sur le serveur.
+                //
+                // Dire ce qu'on garde ne suffit pas : il faut dire ce qu'on
+                // laisse passer, sinon le lecteur suppose — et il suppose au
+                // pire, parce que c'est ce qu'un réglage de confidentialité
+                // lui apprend à faire.
                 Text(
                     "Vos surlignages et vos notes disent ce que vous lisez et ce qui vous "
                         + "arrête. Tant que cet interrupteur est éteint, ils ne quittent pas "
-                        + "cet appareil."
+                        + "cet appareil. Votre nom et votre portrait, eux, suivent votre "
+                        + "compte sur tous vos appareils."
                 )
                     .font(ONTUI.piedDeListe)
             }
             .ontLigneDeCarte()
+
+            // `ComptesLies()` était déplié ici, entre les réglages. Il vit
+            // désormais derrière une ligne posée sous l'en-tête du profil —
+            // voir plus haut. Son voisin d'alors, l'identifiant du compte, est
+            // parti avec `@nom`.
+
+            // ── Plus d'UUID à l'écran ───────────────────────────────────────
+            //
+            // Cette section montrait l'identifiant interne du compte, avec un
+            // bouton « Copier ». Elle existait pour une raison réelle : un
+            // droit s'accordait par `ONT_DROITS`, qui ne connaissait que cet
+            // identifiant — et on ne peut pas s'accorder un droit sur un
+            // nombre qu'on n'a aucun moyen de voir.
+            //
+            // **Depuis PRO-188, un droit s'accorde par le nom d'usage :**
+            //
+            //     ONT_DROITS="@gloiiire_=atelier"
+            //
+            // L'UUID n'a donc plus de raison de paraître. L'auteur l'a dit le
+            // 9 décembre 2026 : « enlève aussi l'UUID qui est dans l'app, c'est
+            // vraiment pas UX de faire ça — en plus maintenant ça marche avec
+            // l'username ».
+            //
+            // > ==Une affordance posée pour contourner un manque doit partir
+            // > avec le manque.== Sinon elle reste, et chacun suppose qu'elle
+            // > sert encore à quelque chose — personne n'ose retirer ce qu'on
+            // > ne comprend plus.
+            //
+            // Le nom d'usage est déjà à l'écran, en tête de ce même onglet,
+            // dans l'en-tête du profil. Il n'y a rien à remettre à la place :
+            // la fonctionnalité a cessé d'avoir besoin d'une ligne à elle.
+            //
+            // `IdentifiantDuCompte` reste dans ONTKit, avec ses épreuves : il
+            // lit le `sub` d'un jeton, ce qui sert ailleurs et resservira. Ce
+            // qui part est son affichage.
 
             Section {
                 Button("Se déconnecter") { account.signOut() }

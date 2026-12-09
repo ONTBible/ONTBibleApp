@@ -138,6 +138,16 @@ public enum AccountError: LocalizedError, Equatable, Sendable {
     /// possède pas les identifiants, et aucune patience n'y changera rien. Lui
     /// dire d'attendre serait l'envoyer buter contre le même mur.
     case providerNotConfigured(AuthProvider)
+    /// L'identité appartient **à un autre compte**, et n'a pas été déplacée.
+    ///
+    /// Distincte d'un refus du fournisseur : ici l'échange a réussi, et c'est
+    /// notre serveur qui refuse. Les confondre ferait dire au lecteur « réessaie »
+    /// pour une chose qui ne marchera jamais.
+    ///
+    /// La déplacer volerait l'identité d'un autre lecteur, par un chemin que
+    /// personne ne regarde — une connexion ordinaire — et les droits suivraient
+    /// le compte.
+    case identiteDejaLiee(AuthProvider)
     case unauthorized
     case offline
     case server(Int)
@@ -158,6 +168,9 @@ public enum AccountError: LocalizedError, Equatable, Sendable {
         case .providerNotConfigured(let provider):
             "La connexion avec \(provider.label) n’est pas disponible. "
                 + "Essayez un autre moyen de connexion."
+        case .identiteDejaLiee(let provider):
+            "Ce compte \(provider.label) est déjà rattaché à un autre compte ONT. "
+                + "Il n’a pas été déplacé."
         case .unauthorized: "Session expirée — reconnectez-vous."
         case .offline: "Pas de connexion. Vos annotations restent sur cet appareil."
         case .server(let code): "Le serveur a répondu \(code)."
@@ -214,6 +227,27 @@ public protocol AuthService: Sendable {
     /// qu'elle remplace : le serveur ne les renvoie pas au rafraîchissement, et
     /// les perdre effacerait le logo du compte au bout d'une heure.
     func refresh(_ precedente: Session) async throws -> Session
+
+    /// Les fournisseurs rattachés à ce compte.
+    ///
+    /// Demandé au serveur plutôt que déduit de la session : celle-ci ne sait
+    /// que **par lequel on s'est connecté cette fois**, ce qui ne dit rien des
+    /// autres. Un écran qui l'en déduirait montrerait « non lié » sur un compte
+    /// rattaché depuis un autre appareil.
+    func identitesLiees(_ session: Session) async throws -> [AuthProvider]
+
+    /// Rattache un fournisseur au compte courant.
+    ///
+    /// Rend `false` quand l'identité était **déjà** rattachée à ce compte —
+    /// l'opération est idempotente, et l'app n'a rien de neuf à annoncer.
+    /// Lève `AccountError.identiteDejaLiee` quand elle appartient à un autre.
+    func lier(
+        provider: AuthProvider,
+        code: String,
+        redirectURI: String,
+        verifier: String?,
+        session: Session
+    ) async throws -> Bool
 }
 
 /// La synchronisation de ce que le lecteur produit.

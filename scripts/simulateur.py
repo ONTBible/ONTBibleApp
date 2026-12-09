@@ -29,6 +29,7 @@ qu'Apple accepterait déformerait la vitrine sans que rien ne le signale.
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,36 @@ def simctl(*args):
 
 def appareils():
     return json.loads(simctl("list", "devices", "-j").stdout)["devices"]
+
+
+def dalles(udid: str) -> list[list[int]]:
+    """Toutes les dalles de l'appareil, et non la seule que `screenshot` rend.
+
+    **Un appareil peut en avoir plusieurs.** L'iPhone Duo en porte deux :
+
+        1398 × 2034   l'écran externe, visible l'appareil fermé
+        2007 × 2853   l'écran interne
+
+    `simctl io screenshot` sans `--display` prend le **premier**, et sur le Duo
+    c'est l'interne — éteint tant que l'appareil ne s'ouvre pas. La campagne du
+    3 décembre 2026 a ainsi mesuré 2007 × 2853 sur un écran entièrement noir,
+    puis refusé le simulateur pour une taille qu'il porte pourtant.
+
+    `Display class: 0` écarte les ports de capture et de miroir, qui annoncent
+    des tailles fantaisistes — 7680 × 4320 et 720 × 480 sur le même appareil.
+    """
+    sortie = subprocess.run(
+        ["xcrun", "simctl", "io", udid, "enumerate"],
+        capture_output=True, text=True,
+    ).stdout
+    trouvees = []
+    for bloc in sortie.split("Port:"):
+        classe = re.search(r"Display class: (\d+)", bloc)
+        largeur = re.search(r"Default width: (\d+)", bloc)
+        hauteur = re.search(r"Default height: (\d+)", bloc)
+        if classe and largeur and hauteur and classe.group(1) == "0":
+            trouvees.append([int(largeur.group(1)), int(hauteur.group(1))])
+    return trouvees
 
 
 def mesurer(udid: str) -> list[int]:
@@ -113,6 +144,15 @@ def main() -> None:
         simctl("shutdown", udid)
         demarrer(udid)
         vus = mesurer(udid)
+
+    # **Une dalle parmi plusieurs suffit.** On n'exige plus que la capture par
+    # défaut tombe juste : on demande que l'appareil PORTE la taille voulue.
+    # `captures.sh` vise ensuite le bon écran par `--display`.
+    if vus != [largeur, hauteur] and [largeur, hauteur] in dalles(udid):
+        print(f"  « {nom} » porte plusieurs dalles — {largeur} × {hauteur} "
+              f"retenue, la capture par défaut rend {vus[0]} × {vus[1]}",
+              file=sys.stderr)
+        vus = [largeur, hauteur]
 
     if vus != [largeur, hauteur]:
         sys.exit(

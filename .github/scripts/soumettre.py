@@ -202,16 +202,47 @@ def main() -> None:
     modifiables = [v for v in toutes
                    if v["attributes"]["appStoreState"] in MODIFIABLES]
 
+    # **Et son NUMÉRO doit être celui du binaire.**
+    #
+    # Le filtre ci-dessus garde la bonne plateforme. Il ne regardait pas le
+    # `versionString`. Le 4 décembre 2026 à 02h27, la fiche macOS traînait un
+    # brouillon `1.0.8` jamais soumis ; le binaire disait `1.0.9`. Apple a
+    # répondu « appStoreVersions … is not in valid state », sans nommer le
+    # numéro — l'erreur la plus coûteuse à chercher est celle qui ne se nomme
+    # pas.
+    #
+    #   Une version modifiable n'est pas la bonne version. Reprendre sans
+    #   vérifier le numéro pose le binaire dans la mauvaise boîte.
+    #
+    # On renomme plutôt que de créer : un brouillon accepte un nouveau
+    # `versionString`, et deux brouillons pour une même plateforme feraient
+    # reprendre l'un des deux au hasard de l'ordre rendu.
+    attendu = numero_de_version(client, build)
+
     if modifiables:
-        version = modifiables[0]["id"]
-        print(f"  version {modifiables[0]['attributes']['versionString']} reprise "
-              f"({modifiables[0]['attributes']['appStoreState']})")
+        v = modifiables[0]
+        version = v["id"]
+        actuel = v["attributes"]["versionString"]
+        etat = v["attributes"]["appStoreState"]
+        if actuel == attendu:
+            print(f"  version {actuel} reprise ({etat})")
+        else:
+            client.patch(
+                f"appStoreVersions/{version}",
+                {
+                    "data": {
+                        "type": "appStoreVersions",
+                        "id": version,
+                        "attributes": {"versionString": attendu},
+                    }
+                },
+            )
+            print(f"  version {actuel} → {attendu}, reprise et renumérotée ({etat})")
     else:
         # Aucune version n'attend : la précédente est en vente. On crée la
         # suivante avec le numéro que porte le binaire, plutôt que d'arrêter la
         # chaîne sur un message qui demande d'aller cliquer.
-        version = creer_la_version(
-            client, app, numero_de_version(client, build), plateforme)
+        version = creer_la_version(client, app, attendu, plateforme)
 
     # Est-ce la toute première version de l'app ? La question se pose sur les
     # **autres** versions, et non sur leur nombre : celle qu'on vient de créer

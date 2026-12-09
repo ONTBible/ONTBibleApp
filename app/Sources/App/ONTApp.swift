@@ -141,6 +141,25 @@ struct ONTApp: App {
                     // `.inactive` et non `.background` : c'est la phase qui
                     // arrive **avant** que la vignette soit capturée, donc
                     // celle qui laisse le temps d'écrire.
+                    // ── Les surlignages montent tout seuls ─────────────────
+                    //
+                    // `synchronise()` n'était appelée que par le bouton
+                    // « Synchroniser maintenant » de l'onglet Vous. Rien ne
+                    // partait au lancement, rien au départ de l'app.
+                    //
+                    // Mesuré par la session du site le 9 décembre 2026 :
+                    // **aucune ligne de surlignage dans toute la table**, pour
+                    // personne. L'auteur surligne sur son iPhone depuis des
+                    // mois ; rien n'était jamais monté. Et le site promettait
+                    // en toutes lettres : « Vos surlignages suivent entre ce
+                    // site et l'application. »
+                    //
+                    // > ==Une synchronisation qui attend un geste n'est pas
+                    // > lente : elle n'existe pas.==
+                    //
+                    // **Au lancement**, pour recevoir ce qu'un autre appareil
+                    // a posé — c'est ce que le lecteur voit en premier.
+                    .task { await composition.account.synchroniseSiPossible() }
                     .onChange(of: phase) { _, nouvelle in
                         guard nouvelle != .active else { return }
                         RaccourcisDeLIcone.poser(
@@ -148,6 +167,18 @@ struct ONTApp: App {
                             versetDuJour: DailySelection.verse(
                                 for: Date(), in: composition.dailyPool)
                         )
+
+                        // **Et au départ**, pour envoyer ce qu'il vient
+                        // d'écrire. C'est le moment où la session est le plus
+                        // sûrement finie — un surlignage posé puis corrigé
+                        // trois secondes plus tard ne monte qu'une fois.
+                        //
+                        // Pas de `Task.detached` : la tâche doit mourir avec
+                        // la scène. Une synchronisation qui survivrait à la
+                        // mise en veille se ferait tuer par le système au
+                        // milieu de son écriture, et le serveur garderait une
+                        // moisson partielle sans savoir qu'elle l'est.
+                        Task { await composition.account.synchroniseSiPossible() }
                     }
             }
                 .environment(composition.router)

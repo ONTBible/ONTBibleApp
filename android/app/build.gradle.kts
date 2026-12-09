@@ -479,3 +479,26 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }
+
+/**
+ * Le manifeste est une **entrée** des épreuves unitaires.
+ *
+ * `LiensQueLAppReclameTest` le lit comme du texte : il éprouve ce que le
+ * filtre d'App Link déclare, et pas seulement ce que le Kotlin fait. Or Gradle
+ * ne le sait pas — un fichier lu à l'exécution par un test n'est pas une
+ * dépendance déclarée.
+ *
+ * Constaté le 9 décembre 2026 en éprouvant le contrôle : le manifeste remis
+ * dans son ancien état, `:app:testDebugUnitTest` a rendu **BUILD SUCCESSFUL**
+ * sans rien relancer. Il a fallu `--rerun-tasks` pour voir le rouge.
+ *
+ * > ==Une épreuve qu'un changement ne réveille pas ne garde rien entre deux
+ * > compilations propres.== La CI partait d'un arbre neuf et ne l'aurait
+ * > jamais montré ; c'est en local que la régression serait passée.
+ */
+tasks.withType<Test>().configureEach {
+    inputs
+        .file("src/main/AndroidManifest.xml")
+        .withPropertyName("manifesteDeLApp")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

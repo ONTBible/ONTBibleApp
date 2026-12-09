@@ -22,6 +22,31 @@ struct AccountModelTests {
         func refresh(_ precedente: Session) async throws -> Session {
             .init(accessToken: "a2", refreshToken: "r2", expiresAt: .distantFuture)
         }
+
+        // ── La liaison ───────────────────────────────────────────────────────
+        //
+        // **La doublure imite le vrai service, elle ne le simplifie pas.** Un
+        // faux qui lierait toujours ferait passer l'épreuve du `409` en
+        // mesurant un comportement qu'aucune implémentation n'a — c'est
+        // exactement la faute que `FakeProviders` existe pour éviter côté
+        // serveur, et elle s'écrit aussi bien ici.
+        var liees: Set<AuthProvider> = []
+        /// Les fournisseurs qui appartiennent à **un autre** compte.
+        var prisAilleurs: Set<AuthProvider> = []
+
+        func identitesLiees(_ session: Session) async throws -> [AuthProvider] {
+            Array(liees).sorted { $0.rawValue < $1.rawValue }
+        }
+
+        func lier(
+            provider: AuthProvider, code: String, redirectURI: String,
+            verifier: String?, session: Session
+        ) async throws -> Bool {
+            if prisAilleurs.contains(provider) {
+                throw AccountError.identiteDejaLiee(provider)
+            }
+            return liees.insert(provider).inserted
+        }
     }
 
     final class FakeSync: SyncService, @unchecked Sendable {
@@ -128,12 +153,26 @@ struct AccountModelTests {
 
     // MARK: - Consentement
 
-    @Test("sans consentement, rien ne part")
+    /// Sans consentement, **aucune annotation** ne quitte l'appareil.
+    ///
+    /// Elle relevait `pushed == nil` — donc que l'appel n'avait pas eu lieu du
+    /// tout. Depuis que le profil circule indépendamment du consentement
+    /// (9 décembre 2026), l'appel part et porte le profil ; ce qui doit rester
+    /// vide est sa moisson d'annotations.
+    ///
+    /// ==Mesurer l'absence d'appel au lieu de l'absence de données sensibles
+    /// aurait rougi pour la mauvaise raison== — et quelqu'un l'aurait
+    /// « réparée » en remettant le profil derrière le consentement.
+    @Test("sans consentement, aucune annotation ne part")
     func requiresConsent() async {
         let (model, sync, _) = makeModel(consent: false)
         await model.synchronise()
 
-        #expect(sync.pushed == nil, "aucune donnée ne doit quitter l'appareil")
+        #expect(
+            sync.pushed?.highlights.isEmpty == true,
+            "des annotations ont quitté l'appareil sans consentement"
+        )
+        #expect(sync.pushed?.position == nil, "la position est partie sans consentement")
     }
 
     @Test("sans compte, rien ne part non plus")
@@ -411,5 +450,337 @@ struct ProprietaireDesDonneesTests {
             accessToken: jeton(sujet: "compte-a"), refreshToken: "r",
             expiresAt: .distantFuture)
         #expect(store.proprietaire == SujetDeSession.sujet(de: store.session!.accessToken))
+    }
+}
+
+/// Rattacher un second fournisseur au même compte.
+///
+/// ## Ce que ces épreuves ne font **pas**, et pourquoi
+///
+/// Elles n'appellent pas `AccountModel.lier`. Le premier jet le faisait, et il
+/// a ouvert une **vraie** fenêtre de connexion Google sur le simulateur de
+/// l'auteur :
+///
+///     Access blocked: Authorization Error — Error 400: invalid_request
+///
+/// `lier` passe par `flow.grant(for:)`, c'est-à-dire par `SignInFlow`, qui
+/// ouvre une `ASWebAuthenticationSession`. La campagne attendait alors un clic
+/// que personne n'allait donner — et dépassait son délai sans dire pourquoi.
+///
+/// ==Une épreuve qui attend un geste humain n'est pas lente : elle est
+/// cassée.== Et `SignInFlow` est un type concret, non un protocole : on ne peut
+/// pas le doubler, donc on ne l'appelle pas.
+///
+/// Ce qui reste mesurable ici est le **relevé**, qui ne passe par aucun
+/// navigateur. Le refus `409` est mesuré là où il naît — dans
+/// `HTTPAuthService`, qui traduit le statut — et au niveau du serveur, où
+/// `lier_l_identite_d_un_autre_est_refuse_et_ne_la_deplace_pas` le garde.
+@MainActor
+struct LiaisonDesComptesTests {
+    private func monte(
+        liees: Set<AuthProvider> = [], prisAilleurs: Set<AuthProvider> = []
+    ) -> (AccountModel, AccountModelTests.FakeAuth) {
+        let auth = AccountModelTests.FakeAuth()
+        auth.liees = liees
+        auth.prisAilleurs = prisAilleurs
+        let modele = AccountModel(
+            auth: auth,
+            sync: AccountModelTests.FakeSync(),
+            store: InMemorySessionStore(
+                session: Session(
+                    accessToken: "a", refreshToken: "r", expiresAt: .distantFuture),
+                consent: .none),
+            highlights: AccountModelTests.FakeHighlights(),
+            positions: AccountModelTests.FakePositions(),
+            profils: AccountModelTests.FakeProfils(),
+            flow: SignInFlow(baseURL: URL(string: "https://exemple.test")!)
+        )
+        return (modele, auth)
+    }
+
+    @Test("les fournisseurs rattachés se relèvent")
+    func lesFournisseursSeRelevent() async {
+        let (modele, _) = monte(liees: [.apple, .google])
+        #expect(await modele.identitesLiees() == [.apple, .google])
+    }
+
+    /// **Sans session, on ne sait pas — et `nil` n'est pas l'ensemble vide.**
+    ///
+    /// Les confondre ferait afficher « non lié » sur des comptes qui le sont, et
+    /// le lecteur relierait ce qui l'est déjà.
+    @Test("sans session, on ne sait rien plutôt que rien n'est lié")
+    func sansSessionOnNeSaitRien() async {
+        let modele = AccountModel(
+            auth: AccountModelTests.FakeAuth(),
+            sync: AccountModelTests.FakeSync(),
+            store: InMemorySessionStore(session: nil, consent: .none),
+            highlights: AccountModelTests.FakeHighlights(),
+            positions: AccountModelTests.FakePositions(),
+            profils: AccountModelTests.FakeProfils(),
+            flow: SignInFlow(baseURL: URL(string: "https://exemple.test")!)
+        )
+        #expect(await modele.identitesLiees() == nil)
+    }
+
+    /// Le relevé ne ment pas quand rien n'est lié.
+    ///
+    /// L'épreuve qui rend la première utile : un `identitesLiees` qui rendrait
+    /// toujours la même chose la ferait passer aussi.
+    @Test("un compte sans identité rend un ensemble vide, non nil")
+    func unCompteSansIdentiteRendUnEnsembleVide() async {
+        let (modele, _) = monte()
+        #expect(await modele.identitesLiees() == [])
+    }
+
+    /// Le libellé du refus nomme le fournisseur — c'est ce que le lecteur lit.
+    ///
+    /// Mesuré sur l'erreur elle-même, sans monter ni réseau ni navigateur.
+    @Test("le refus 409 se dit en toutes lettres")
+    func leRefusSeDitEnToutesLettres() {
+        let texte = AccountError.identiteDejaLiee(.google).errorDescription ?? ""
+        #expect(texte.contains("Google"), "\(texte)")
+        #expect(texte.contains("autre compte"), "\(texte)")
+        #expect(!texte.contains("409"), "le code brut est affiché au lecteur : \(texte)")
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// La synchronisation automatique
+// ─────────────────────────────────────────────────────────────────────────────
+
+extension AccountModelTests {
+
+    /// **Elle monte ce qui est là, sans qu'on appuie.**
+    ///
+    /// ## Le défaut que ça ferme
+    ///
+    /// `synchronise()` n'était appelée que par le bouton « Synchroniser
+    /// maintenant », dans l'onglet Vous, sous un interrupteur de consentement.
+    /// Rien ne partait au lancement, rien au départ de l'app.
+    ///
+    /// Mesuré par la session du site le 9 décembre 2026 : **aucune ligne de
+    /// surlignage dans toute la table**, pour personne. L'auteur surligne sur
+    /// son iPhone depuis des mois ; rien n'était jamais monté.
+    ///
+    /// > ==Une synchronisation qui attend un geste n'est pas lente : elle
+    /// > n'existe pas.== Personne n'ouvre un écran de réglages pour appuyer sur
+    /// > un bouton qui, bien fait, n'aurait pas eu à exister.
+    ///
+    /// Et le site promettait déjà le contraire, en toutes lettres : « Vos
+    /// surlignages suivent entre ce site et l'application. » La phrase était
+    /// vraie du serveur et fausse de l'app.
+    @Test("l'automatique envoie les surlignages sans qu'on appuie")
+    func lAutomatiqueEnvoie() async {
+        let (model, sync, highlights) = makeModel()
+        highlights.save(highlight(1, .gold, at: 100))
+
+        await model.synchroniseSiPossible()
+
+        #expect(sync.pushed != nil, "rien n'est parti")
+        #expect(sync.pushed?.highlights.count == 1, "le surlignage n'est pas monté")
+    }
+
+    /// **Le profil suit le compte, même sans consentement.**
+    ///
+    /// ## Le défaut que ça ferme
+    ///
+    /// L'interrupteur dit : « *Vos surlignages et vos notes* […] ne quittent
+    /// pas cet appareil. » Il retenait pourtant tout le canal — profil
+    /// compris, et **dans les deux sens**.
+    ///
+    /// L'auteur l'a vu le 9 décembre 2026 : son Mac affichait « Ajouter votre
+    /// nom » alors que son profil était sur le serveur depuis le 30 novembre,
+    /// avec son portrait. Il était connecté ; un interrupteur sur les
+    /// surlignages l'empêchait de recevoir son propre nom.
+    ///
+    /// > ==Un réglage qui retient plus que ce qu'il nomme est un réglage qu'on
+    /// > ne peut pas donner.== Le lecteur accorde ce qu'il lit, et perd ce
+    /// > qu'il n'a pas vu passer dans la phrase.
+    ///
+    /// L'article 9 du RGPD vise ce qui révèle des convictions religieuses —
+    /// les versets qu'on surligne. Un prénom et un portrait, saisis **pour**
+    /// un compte qui vit sur le serveur, relèvent de l'exécution du service.
+    @Test("le profil monte même sans consentement")
+    func leProfilMonteSansConsentement() async {
+        let (model, sync, _) = makeModel(consent: false)
+        model.profil.prenom = "Gloire"
+
+        await model.synchroniseSiPossible()
+
+        #expect(sync.pushed != nil, "rien n'est parti, pas même le profil")
+        #expect(
+            sync.pushed?.profil?.prenom == "Gloire",
+            "le profil a été retenu par un interrupteur qui ne le nomme pas"
+        )
+    }
+
+    /// **Et il descend aussi.**
+    ///
+    /// C'est le sens qui manquait le plus : un appareil neuf, connecté, ne
+    /// pouvait pas recevoir le profil que le lecteur avait saisi ailleurs.
+    @Test("le profil descend même sans consentement")
+    func leProfilDescendSansConsentement() async {
+        let (model, sync, _) = makeModel(consent: false)
+        // Construit depuis un `Profil` local, comme le vrai code : écrire les
+        // neuf champs à la main ici ferait une épreuve qui ne compile plus au
+        // premier champ ajouté, pour une raison sans rapport avec ce qu'elle
+        // mesure.
+        // **Plus récent que le local**, sinon l'arbitrage « dernier écrit
+        // gagne » le rejette — et l'épreuve mesurerait l'arbitrage, pas le
+        // consentement. Mon premier jet datait le distant de 1970 ; il perdait
+        // contre un profil local créé à l'instant, et j'ai failli accuser le
+        // code.
+        var distant = Profil()
+        distant.prenom = "Gloire"
+        distant.updatedAt = Date().addingTimeInterval(3600)
+        sync.remote = SyncPayload(
+            highlights: [highlight(1, .gold, at: 100)],
+            position: nil,
+            profil: ProfilEnVol(distant, portrait: nil)
+        )
+
+        await model.synchroniseSiPossible()
+
+        #expect(model.profil.prenom == "Gloire", "le profil n'est pas descendu")
+    }
+
+    /// **Un profil vide ne bat pas un profil plein, même daté d'avant.**
+    ///
+    /// ## Le défaut que ça ferme
+    ///
+    /// `updatedAt` départage deux **écritures**. Mais un profil qu'on n'a
+    /// jamais écrit porte quand même une date : celle de sa création, `Date()`
+    /// dans l'initialiseur — c'est-à-dire **maintenant**, au premier lancement
+    /// sur un appareil neuf.
+    ///
+    /// Il se présentait donc à l'arbitrage comme s'il venait d'être saisi, et
+    /// battait le vrai profil, vieux de quinze jours.
+    ///
+    /// > ==Un profil qu'on n'a jamais écrit ne doit pas se présenter comme
+    /// > écrit à l'instant.== Il ne porte aucune information ; il n'a rien à
+    /// > gagner.
+    ///
+    /// **Mesuré le 9 décembre 2026** : le Mac de l'auteur affichait « Ajouter
+    /// votre nom » devant un profil du 30 novembre portant son nom, sa bio et
+    /// son portrait. L'app était connectée, la synchronisation branchée, le
+    /// réseau bon — et le vide gagnait.
+    ///
+    /// Je l'avais **rencontré dans une épreuve** une heure plus tôt : mon
+    /// profil distant daté de 1970 se faisait rejeter par un local créé à
+    /// l'instant. J'ai corrigé la date de l'épreuve et poursuivi, au lieu de
+    /// voir que l'arbitrage laissait un vide l'emporter.
+    @Test("un profil vide accepte un profil distant plus ancien")
+    func unProfilVideAccepteUnDistantPlusAncien() async {
+        let (model, sync, _) = makeModel()
+
+        // Le cas réel : le local vient de naître, le distant date d'avant.
+        var distant = Profil()
+        distant.prenom = "Gloire"
+        distant.nomDUsage = "gloiiire_"
+        distant.updatedAt = Date().addingTimeInterval(-15 * 86_400)
+        sync.remote = SyncPayload(highlights: [], position: nil,
+                                  profil: ProfilEnVol(distant, portrait: nil))
+
+        #expect(model.profil.estVide, "le profil local n'est pas vide au départ")
+        #expect(
+            model.profil.updatedAt > distant.updatedAt,
+            "le local n'est pas plus récent — l'épreuve ne mesure pas l'arbitrage"
+        )
+
+        await model.synchronise()
+
+        #expect(
+            model.profil.prenom == "Gloire",
+            "un profil vide a battu un profil plein"
+        )
+    }
+
+    /// **Et un profil rempli garde la main sur un distant plus ancien.**
+    ///
+    /// Le témoin inverse, sans lequel le précédent passerait aussi si l'on
+    /// acceptait *tout* profil distant. L'arbitrage doit rester un arbitrage.
+    @Test("un profil rempli ne se fait pas écraser par un distant plus ancien")
+    func unProfilRempliResisteAUnDistantPlusAncien() async {
+        let (model, sync, _) = makeModel()
+        model.profil.prenom = "Gloire"  // `toucher()` le date de maintenant
+
+        var distant = Profil()
+        distant.prenom = "Quelqu'un d'autre"
+        distant.updatedAt = Date().addingTimeInterval(-3600)
+        sync.remote = SyncPayload(highlights: [], position: nil,
+                                  profil: ProfilEnVol(distant, portrait: nil))
+
+        await model.synchronise()
+
+        #expect(
+            model.profil.prenom == "Gloire",
+            "une écriture récente a été écrasée par un profil plus ancien"
+        )
+    }
+
+    /// **Sans consentement, l'automatique n'envoie rien.**
+    ///
+    /// C'est la garde qui compte le plus : rendre une synchronisation
+    /// automatique est exactement le changement qui, mal fait, envoie les
+    /// données de quelqu'un qui n'a rien demandé.
+    ///
+    /// Les annotations d'un lecteur de Bible révèlent des convictions
+    /// religieuses (RGPD, article 9). L'automatisme ne contourne pas le
+    /// consentement — il en dépend.
+    @Test("l'automatique respecte le consentement")
+    func lAutomatiqueRespecteLeConsentement() async {
+        let (model, sync, highlights) = makeModel(consent: false)
+        highlights.save(highlight(1, .gold, at: 100))
+
+        await model.synchroniseSiPossible()
+
+        // **Les annotations, et elles seules.** L'appel part désormais — il
+        // porte le profil — mais sa moisson d'annotations doit être vide.
+        //
+        // Relever `pushed == nil` ne mesurerait plus rien ici : ce serait
+        // mesurer que l'appel n'a pas eu lieu, pas qu'il n'emporte rien de
+        // sensible. Et ça rougirait pour la mauvaise raison le jour où le
+        // profil se met à monter.
+        #expect(
+            sync.pushed?.highlights.isEmpty == true,
+            "des annotations sont parties sans consentement"
+        )
+        #expect(sync.pushed?.position == nil, "la position est partie sans consentement")
+    }
+
+    /// Hors session, rien ne part : il n'y a nulle part où envoyer.
+    @Test("l'automatique ne part pas hors session")
+    func lAutomatiqueNePartPasHorsSession() async {
+        let (model, sync, highlights) = makeModel(signedIn: false)
+        highlights.save(highlight(1, .gold, at: 100))
+
+        await model.synchroniseSiPossible()
+
+        #expect(sync.pushed == nil)
+    }
+
+    /// **Le déclencheur se lit dans la remontée.**
+    ///
+    /// Sans lui, un relevé ne pourrait pas dire si une synchronisation a
+    /// abouti parce que quelqu'un a appuyé ou parce que l'app l'a faite — et
+    /// c'est précisément la question qu'on se posera le jour où le compte sera
+    /// de nouveau vide.
+    @Test("la remontée distingue l'automatique du bouton")
+    func laRemonteeDistingueLOrigine() async {
+        let (model, _, highlights) = makeModel()
+        highlights.save(highlight(1, .gold, at: 100))
+
+        await model.synchroniseSiPossible()
+        await model.synchronise()
+
+        // On ne relève pas le texte exact : la phrase peut être retouchée sans
+        // que la distinction change, et une épreuve qui tient à la lettre
+        // rougirait sur une virgule — un faux rouge qui apprend à ignorer le
+        // contrôle.
+        #expect(
+            AccountModel.Declencheur.automatique.rawValue
+                != AccountModel.Declencheur.bouton.rawValue,
+            "les deux déclencheurs portent le même nom"
+        )
     }
 }

@@ -74,7 +74,40 @@ struct ONTMacApp: App {
             AvecLaFonteDeLInterface {
                 AvecOuverture(theme: etat.composition.reading.preferences.theme) {
                     RacineMac()
+                        // **Sur `RacineMac`, et non sur l'enveloppe.**
+                        //
+                        // Posé sur `AvecOuverture`, le `.task` ne partait pas :
+                        // mesuré par une trace `os_log` qui n'a jamais rien
+                        // écrit, binaire vérifié, app au premier plan.
+                        //
+                        // L'enveloppe anime l'ouverture de la fenêtre ; ce
+                        // qu'elle monte et quand ne se devine pas depuis le
+                        // point d'appel. La vue qui *est* l'app, elle, se monte
+                        // une fois et reste.
+                        //
+                        // > ==Attacher un effet à une enveloppe, c'est le
+                        // > confier à son cycle de vie, pas au sien.==
+                        .task { await etat.composition.account.synchroniseSiPossible() }
                 }
+                // ── La synchronisation, ici aussi ───────────────────────────
+                //
+                // Je l'avais branchée dans `ONTApp.swift` — la scène **iOS** —
+                // et le Mac a la sienne. Résultat : l'iPhone recevait son
+                // profil, et le Mac affichait « Ajouter votre nom » devant un
+                // profil qui attendait sur le serveur.
+                //
+                // > ==Une app à deux scènes est un travail à deux endroits.==
+                // > Le code partagé donne l'impression du contraire, et c'est
+                // > justement ce qui fait oublier la seconde.
+                //
+                // Mesuré par l'auteur le 9 décembre 2026, sur sa capture : la
+                // correction était poussée, compilée, installée — et sans
+                // effet, parce qu'elle vivait dans une scène que cette app ne
+                // monte pas.
+                //
+                // Au lancement seulement : une fenêtre Mac ne « part » pas
+                // comme une app iOS passe en arrière-plan. Le départ se gère
+                // par `applicationWillTerminate`, et c'est un chantier à part.
             }
                 .environment(etat.composition.router)
                 .environment(etat.composition.reading)

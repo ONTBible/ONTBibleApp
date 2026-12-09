@@ -712,8 +712,14 @@ struct ChapterView: View {
                 .foregroundStyle(theme.ink.opacity(0.6))
             }
 
-            if chapter.status == .brouillon {
-                Label("Brouillon — en attente de validation", systemImage: "pencil.line")
+            // Le libellé vient du statut, et non d'une chaîne écrite ici.
+            //
+            // Écrit ici, il disait « Brouillon » pour **tout** ce qui n'est pas
+            // verrouillé — ou, avec la comparaison d'avant, ne s'affichait pas
+            // du tout. Une unité d'atelier passait donc sans rien, ou se
+            // présentait comme un brouillon relu. Les deux sont faux.
+            if let avertissement = chapter.status.avertissement {
+                Label(avertissement, systemImage: "pencil.line")
                     .font(ONTUI.caption)
                     .foregroundStyle(ONTColors.accent(theme.mode))
                     .padding(.top, spacing.xs)
@@ -1047,6 +1053,16 @@ private struct VerseActionBar: View {
                     RoundedRectangle(cornerRadius: ONTRadius.pastilleDeCouleur, style: .continuous)
                         .fill(ONTColors.highlight(color, theme.mode))
                         .frame(width: 34, height: 34)
+                        .overlay {
+                            // La forme, pour qui ne separe pas les teintes.
+                            // Voir `ONTColors.highlightSymbole` : cinq voiles
+                            // qui ne different que par la couleur ne sont pas
+                            // cinq marquages pour tout le monde.
+                            Image(systemName: ONTColors.highlightSymbole(color))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(theme.ink.opacity(0.55))
+                                .accessibilityHidden(true)
+                        }
                         .overlay {
                             RoundedRectangle(cornerRadius: ONTRadius.pastilleDeCouleur, style: .continuous)
                                 .strokeBorder(theme.ink.opacity(0.10))

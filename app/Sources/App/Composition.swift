@@ -27,6 +27,8 @@ final class Composition {
     let qahal: QahalModel
     let you: YouModel
     let account: AccountModel
+    /// Ce que l'app a à dire de l'atelier — le bandeau, et la génération lue.
+    let atelier: AtelierModel
 
     /// Le vivier du verset du jour, pour la programmation des rappels.
     private let daily: any DailyVerseRepository
@@ -136,24 +138,129 @@ final class Composition {
         // Ici et pas plus tard : après la construction, le dépôt aurait déjà
         // ouvert des fichiers qu'on s'apprête à retirer.
         CorpusUpdater.purgerSiLeBundleEstPlusNeuf()
-        let corpus = DiskCorpusRepository(socle: BundleCorpusRepository(bundle: source))
+
+        // **En mode capture, le corpus est celui du bundle — et il le faut.**
+        //
+        // Le disque recouvre le bundle, et `purgerSiLeBundleEstPlusNeuf()` ne
+        // le rattrape que si l'**estampille** du bundle est postérieure. Or
+        // l'estampille date le *vault*, pas la compilation : une glose
+        // retouchée dans le pipeline laisse l'estampille où elle était, et le
+        // corpus téléchargé continue de répondre.
+        //
+        // Mesuré le 1er décembre 2026 : le bundle portait « l'annonce royale
+        // de l'accompli », la vitrine a montré « les besorot — annonce royale
+        // d'un acte accompli ». Le bon binaire, le bon bundle, et l'ancien
+        // libellé à l'écran — parce que la question que pose l'estampille
+        // n'est pas celle qu'on croit lui poser.
+        //
+        // On ne purge pas : ce dossier est celui du vrai lecteur, partagé avec
+        // l'app installée. On **pointe ailleurs**, comme `-lecteurJetable` le
+        // fait pour les surlignages — un dossier vide, donc le bundle répond.
+        //
+        // **Les sept dépôts, pas cinq.** Les langues sources et la
+        // prononciation gardaient le dossier réel dans le premier jet. La
+        // scène de fiche rend une prononciation : elle venait du disque
+        // pendant que tout le reste venait du bundle. Un drapeau qui tient
+        // cinq questions sur sept fait cesser de vérifier les deux autres.
+        // ## L'atelier recouvre le corpus publié, quand il est là
+        //
+        // Mesuré le 9 décembre 2026 : l'auteur a **225 chapitres et 5 873
+        // versets** là où la liseuse en montre 42 et 938. Les 183 unités
+        // manquantes vivent sous `in-writing/` du vault et n'arrivent que par
+        // `GET /atelier`, servi au seul compte portant le droit.
+        //
+        // ### Le choix a lieu **ici**, une fois, et c'est ce qui fait le bandeau
+        //
+        // Ce dossier est passé à sept lecteurs de disque, construits juste en
+        // dessous. Basculer à chaud demanderait de les reconstruire tous, de
+        // vider l'index de recherche et de rafraîchir chaque vue ouverte — pour
+        // une donnée qui change au plus quelques fois par jour.
+        //
+        // Et le risque serait celui qu'on ne voit pas : un écran gardant une
+        // référence vers l'ancien corpus pendant qu'un autre lit le neuf, donc
+        // deux versions d'un même verset affichées en même temps.
+        //
+        // **Un état qu'on ne recharge qu'au démarrage est un état qu'on ne peut
+        // pas trouver à moitié rechargé.** D'où « actif à la prochaine
+        // ouverture » dans le bandeau : ce n'est pas une excuse, c'est la
+        // propriété qu'on a choisie.
+        //
+        // ### L'atelier est un dossier **à côté**, jamais par-dessus
+        //
+        // `Application Support/atelier` et `…/corpus` coexistent. Écrire l'un
+        // dans l'autre serait irréversible sans retéléchargement : l'auteur qui
+        // voudrait revoir ce que le public voit n'aurait plus de public à voir.
+        let atelierPose = AtelierUpdater.manifestePose()
+        let dossierDuCorpus: URL =
+            if ProcessInfo.processInfo.arguments.contains("-corpusDuBundle") {
+                URL(fileURLWithPath: NSTemporaryDirectory())
+                    .appendingPathComponent("ont-vitrine-corpus-\(UUID().uuidString)",
+                                            isDirectory: true)
+            } else if atelierPose != nil,
+                !ProcessInfo.processInfo.arguments.contains("-sansAtelier")
+            {
+                AtelierUpdater.dossierParDefaut()
+                    .appendingPathComponent("actif", isDirectory: true)
+            } else {
+                CorpusUpdater.dossierParDefaut()
+            }
+
+        let corpus = DiskCorpusRepository(
+            dossier: dossierDuCorpus, socle: BundleCorpusRepository(bundle: source))
         daily = BundleDailyVerseRepository()
-        let glossary = DiskGlossaryRepository()
+        let glossary = DiskGlossaryRepository(dossier: dossierDuCorpus)
         self.corpusSurDisque = corpus
         self.lexiqueSurDisque = glossary
-        let shemot = DiskShemotRepository(socle: BundleShemotRepository(bundle: source))
+        let shemot = DiskShemotRepository(
+            dossier: dossierDuCorpus, socle: BundleShemotRepository(bundle: source))
         self.shemotSurDisque = shemot
-        let index = DiskSearchIndex(socle: BundleSearchIndex(bundle: source))
+        let index = DiskSearchIndex(
+            dossier: dossierDuCorpus, socle: BundleSearchIndex(bundle: source))
         self.rechercheSurDisque = index
-        let chuqqotDuDisque = DiskChuqqotRepository(bundle: source)
+        let chuqqotDuDisque = DiskChuqqotRepository(
+            dossier: dossierDuCorpus, bundle: source)
         self.chuqqotSurDisque = chuqqotDuDisque
         // Le même montage que le corpus : le disque recouvre, le bundle porte.
         // `source` et non `.main`, pour que `-corpus-absent` prive aussi les
         // langues sources — sinon la feuille répondrait encore sur une app
         // qu'on éprouve précisément sans corpus.
-        let sources = DiskSourcesRepository(socle: BundleSourcesRepository(bundle: source))
+        let sources = DiskSourcesRepository(
+            dossier: dossierDuCorpus, socle: BundleSourcesRepository(bundle: source))
         self.sourcesSurDisque = sources
-        let store = FileReaderStore()
+        // **En mode capture, le lecteur est neuf — et c'est le seul moyen.**
+        //
+        // Une vitrine ne doit dépendre d'aucun état de la machine : ni de
+        // l'onglet quitté, ni de la barre repliée, ni du thème de la dernière
+        // séance. Sur simulateur, la session iOS ferme la famille entière d'un
+        // geste — elle désinstalle avant d'installer, et le conteneur repart
+        // vide.
+        //
+        // **Ce remède ne traverse pas.** Le conteneur du Mac est le *vrai*
+        // lecteur de l'auteur : `lecteur.json` y tient ses surlignages, ses
+        // notes, sa position et ses réglages. L'effacer pour une campagne de
+        // captures détruirait son travail. Et le domaine des arguments de
+        // lancement — qui porte déjà `-tailleDeCapture` et `-tab` — ne
+        // l'atteint pas : ces réglages-ci viennent d'un JSON, pas de
+        // `UserDefaults`.
+        //
+        // D'où ce geste, qui est l'autre moitié du même énoncé : **pointer
+        // ailleurs plutôt qu'effacer.** Le store part dans un dossier jetable,
+        // l'auteur garde tout, et la vitrine montre ce qu'un lecteur neuf voit
+        // — c'est-à-dire les valeurs par défaut, qui sont la seule référence
+        // qu'une vitrine puisse avoir.
+        //
+        // Le défaut que ça ferme, mesuré le 19 septembre : mes affiches
+        // disaient « Parashiot » quand celles de l'iPhone disaient
+        // « Chapitres ». Ni l'une ni l'autre n'était fausse — la mienne portait
+        // le réglage « français reçu » de la machine de l'auteur, l'autre le
+        // défaut d'un conteneur neuf. La fiche montrait donc l'app dans deux
+        // langues, et aucun contrôle ne pouvait le dire.
+        let store: FileReaderStore =
+            if let jetable = UserDefaults.standard.string(forKey: "lecteurJetable") {
+                FileReaderStore(directory: URL(fileURLWithPath: jetable))
+            } else {
+                FileReaderStore()
+            }
         // Un fichier à part : le profil se supprime avec le compte, les
         // réglages de lecture survivent à une déconnexion.
         let profils = FileProfilStore()
@@ -167,7 +274,7 @@ final class Composition {
         )
         lexicon = LexiconModel(
             glossary: glossary, shemot: shemotSurDisque,
-            feuilles: DiskPrononciationRepository(bundle: source))
+            feuilles: DiskPrononciationRepository(dossier: dossierDuCorpus, bundle: source))
         search = SearchModel(index: index, glossary: glossary, corpus: corpus)
         chuqqot = ChuqqotModel(depot: chuqqotDuDisque)
         qahal = QahalModel(corpus: corpus, daily: daily)
@@ -269,7 +376,42 @@ final class Composition {
             // Ce que **ce serveur-là** sait faire. Sans session : l'app doit
             // pouvoir le demander avant de savoir si la connexion est possible.
             capacites: HTTPCapacitesService(baseURL: baseURL),
-            reporter: reporter
+            reporter: reporter,
+            // ## La disponibilité du nom d'usage
+            //
+            // Le jeton vient d'`APIClient.jetonValide()`, comme l'atelier et
+            // pour la même raison : un second chemin de rafraîchissement aurait
+            // ses propres courses, et le `refreshTask` qui en garde une seule à
+            // la fois ne protégerait plus que la moitié des appels.
+            //
+            // Le service rend `.silence` sur toute panne — réseau coupé, jeton
+            // expiré, corps illisible. Jamais un refus : **le client guide, le
+            // serveur garde**, et c'est le serveur qui réserve les noms.
+            disponibiliteDuNom: { [api] nom in
+                await NomsService(
+                    origine: baseURL,
+                    jeton: { try? await api.jetonValide() }
+                ).disponibilite(de: nom)
+            }
+        )
+
+        // ## L'atelier, et son bandeau
+        //
+        // Le jeton vient d'`APIClient.jetonValide()`, qui renouvelle s'il a
+        // expiré. Un second chemin de rafraîchissement aurait ses propres
+        // courses, et le `refreshTask` qui en garde une seule à la fois ne
+        // protégerait plus que la moitié des appels.
+        //
+        // `lu:` porte le manifeste relevé **avant** le montage des lecteurs —
+        // c'est la génération réellement affichée. Celle que `synchroniser`
+        // posera ensuite n'est active qu'au prochain lancement, et les
+        // confondre ferait annoncer comme actif un corpus que personne ne lit.
+        atelier = AtelierModel(
+            updater: AtelierUpdater(
+                origine: baseURL,
+                jeton: { [api] in try? await api.jetonValide() }
+            ),
+            lu: atelierPose
         )
 
         // Le corpus est embarqué : s'il ne se charge pas, c'est un défaut de
