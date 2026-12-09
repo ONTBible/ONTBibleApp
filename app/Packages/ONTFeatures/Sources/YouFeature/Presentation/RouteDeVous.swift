@@ -46,4 +46,27 @@ enum RouteDeVous: Hashable {
     /// configuration donne deux types différents à compiler, et chaque `switch`
     /// doit alors porter le même `#if`.
     case catalogue
+
+    /// Le titre de l'écran.
+    ///
+    /// Il vit ici et non dans la destination parce que, sur le Mac, la pile
+    /// est à nous : `navigationTitle` n'y a personne à qui parler. Les
+    /// destinations le posent quand même — il sert sur iOS, et il ne coûte
+    /// rien là où il est inerte.
+    ///
+    /// Les libellés sont **ceux des lignes qui y mènent**. Un écran qui ne
+    /// s'appelle pas comme la porte qu'on vient de pousser se lit comme un
+    /// égarement.
+    var titre: String {
+        switch self {
+        case .versetDuJour: "Verset du jour"
+        case .parutions: "Parutions"
+        case .reglagesDeLecture: "Réglages de lecture"
+        case .optionsDePartage: "Options de partage"
+        case .surlignages: "Surlignages"
+        case .comptesLies: "Comptes liés"
+        case .profil: "Profil"
+        case .catalogue: "Design system"
+        }
+    }
 }

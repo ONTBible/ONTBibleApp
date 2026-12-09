@@ -298,7 +298,7 @@ public struct EntreeDesComptesLies: View {
     public var body: some View {
         // Une **valeur**, et non la vue : c'est ce qui rend la poussée
         // animable sur le Mac. Voir `RouteDeVous`.
-        NavigationLink(value: RouteDeVous.comptesLies) {
+        ONTLienDePile(RouteDeVous.comptesLies) {
             Label("Comptes liés", systemImage: "link")
                 .ontCarteDeLigne()
         }
