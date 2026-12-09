@@ -130,8 +130,26 @@ android {
         //
         // Un numéro que le lecteur voit et qui ne distingue pas deux binaires
         // ne renseigne personne : il ressemble à une version sans en être une.
+        //
+        // ## Le même numéro public que l'iPhone et le Mac
+        //
+        // Décision de l'auteur, le 9 décembre 2026, en portant les trois
+        // cibles Apple à 1.0.10 : « aligne Android aussi ».
+        //
+        // `versionName` est libre côté Play — rien ne l'oblige à suivre
+        // `CFBundleShortVersionString`. C'est précisément pourquoi il peut
+        // le suivre : deux numéros publics pour un même corpus, une même
+        // lecture et un même compte ne distinguent rien pour le lecteur,
+        // et obligent à demander « laquelle des deux » à qui signale un
+        // défaut. Un seul numéro répond une fois pour les trois.
+        //
+        // Il reste écrit à la main, et c'est voulu : `versionCode` se
+        // calcule parce que Play exige qu'il monte, `versionName` se décide
+        // parce qu'il dit au lecteur ce qu'il tient. Le tenir à jour est le
+        // même geste que le bump d'`app/project.yml` — l'un ne se fait pas
+        // sans l'autre.
         versionCode = numeroDeVersion()
-        versionName = "0.1.1"
+        versionName = "1.0.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
