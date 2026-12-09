@@ -89,7 +89,86 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="ontbible.com" />
+                <!--
+                  **On énumère ce que l'app ouvre ; tout le reste du site
+                  revient au navigateur.**
+
+                  Ce filtre n'a longtemps porté aucun chemin. Un filtre sans
+                  chemin matche *tous* les chemins de l'hôte — donc l'app
+                  réclamait `ontbible.com` en entier, une vingtaine de pages
+                  publiques comprises. Elle ne sait en ouvrir qu'une seule
+                  forme : `LienProfond.web()` exige un segment `lire` ou
+                  `read`, et rend `null` sinon. `MainActivity` sur `null` ne
+                  fait rien. Le lecteur voyait donc l'app s'ouvrir sur l'écran
+                  d'avant, à la place de la page qu'il avait touchée.
+
+                  `/fr/compte/retour` est le seul où c'était **nuisible** et
+                  non seulement décevant : il porte le code d'autorisation du
+                  fournisseur, et le navigateur qui l'attend n'a plus rien.
+                  Il ne nous sert jamais — notre retour arrive par le schéma
+                  privé, `ont://auth/callback` (`RetourDAutorisation`).
+
+                  ## Pourquoi énumérer, et pas exclure
+
+                  Le site a pu poser trois exclusions dans
+                  `apple-app-site-association`, où l'ordre des composants fait
+                  la règle. `assetlinks.json` n'a pas d'équivalent :
+                  `handle_all_urls` accorde le domaine entier, sans champ de
+                  chemins. Et `<data>` n'a **que** des matchers positifs —
+                  `path`, `pathPrefix`, `pathPattern`, `pathSuffix`,
+                  `pathAdvancedPattern` —, aucune forme négative, et pas de
+                  lookahead dans `pathAdvancedPattern`.
+
+                  Le geste d'Apple ne se transpose donc pas. On réécrit la
+                  portée au lieu d'y ajouter des refus.
+
+                  ## La barre oblique finale n'est pas cosmétique
+
+                  `pathPrefix="/fr/lire/"` refuse `/fr/lirelesnotes/bereshit`,
+                  que `pathPrefix="/fr/lire"` laisserait passer. C'est le même
+                  défaut que celui du site, retourné : ==un préfixe est donné à
+                  tout ce qui finira dessous==, y compris à ce qui n'existe pas
+                  encore. La barre oblique borne le segment.
+
+                  `/fr/lire` tout court — la table de lecture, sans livre —
+                  prend donc son `path` exact, qui ne préfixe rien.
+
+                  ## `pathPattern` a été écarté
+
+                  `/.*/ lire/.*` aurait évité d'écrire la langue. Mais le
+                  moteur d'Android est glouton **sans retour arrière** : `.*`
+                  avale la chaîne entière puis échoue à retrouver `/lire/`.
+                  `pathAdvancedPattern` le ferait, et n'existe qu'à partir
+                  d'API 31 — notre `minSdk` vaut 26, donc la moitié du parc
+                  cesserait d'ouvrir le moindre lien.
+
+                  ## Ce que coûte la langue écrite ici
+
+                  `LienProfond` ignore délibérément le segment de langue, pour
+                  épargner une migration le jour d'une édition anglaise. Le
+                  manifeste, lui, ne peut pas l'ignorer. `/en/lire/` est donc
+                  déclaré d'avance : il ne sert à rien aujourd'hui — le site
+                  mesure 444 adresses, toutes sous `/fr` — et évite une version
+                  sur le Play Store le jour où il servira.
+
+                  Relevé le 9 décembre 2026, PRO-238.
+                -->
+                <data
+                    android:scheme="https"
+                    android:host="ontbible.com"
+                    android:pathPrefix="/fr/lire/" />
+                <data
+                    android:scheme="https"
+                    android:host="ontbible.com"
+                    android:pathPrefix="/en/lire/" />
+                <data
+                    android:scheme="https"
+                    android:host="ontbible.com"
+                    android:path="/fr/lire" />
+                <data
+                    android:scheme="https"
+                    android:host="ontbible.com"
+                    android:path="/en/lire" />
                 <!--
                   `www` n'est **pas** déclaré, et c'est délibéré.
 
