@@ -1247,6 +1247,77 @@ Chacune est une divergence en attente. Les toucher d'un côté oblige à l'autre
 
 ---
 
+## Ce qui consomme ces dépôts du dehors
+
+**Posé le 9 décembre 2026.** Les sections précédentes décrivent ce qui circule
+*entre* les trois dépôts. Celle-ci décrit ce qui part **vers l'extérieur** — et
+qui, jusqu'ici, n'était écrit nulle part.
+
+`ONTBibleApp/.github/scripts/` — neuf fichiers, 3 233 lignes, **tous important
+`asc.py`** — est devenu une bibliothèque sans l'avoir décidé. Elle a maintenant
+deux lecteurs qui ne vivent pas sous `~/ONTBible/` :
+
+| qui lit | où il vit | ce qu'il en a pris |
+|---|---|---|
+| [`pinkha-app/pinkha`](https://github.com/pinkha-app/pinkha) | branche `app-store`, `.github/scripts/` | **huit fichiers portés** — `asc.py`, `bibliotheque.py`, `epreuves.py`, `fiche.py`, `soumettre.py`, `beta.py`, `version_libre.py`, `exigences.txt` |
+| `pommier` | `/Volumes/Workspace/Projectground/Doneground/pommier` | un binaire Rust qui réécrit `asc.py` en typé — `src/asc/{client,token}.rs` |
+
+Relevé le même jour, et c'est le fait qui compte : **aucun des deux n'est
+visible depuis l'app, et l'app n'est pas visible depuis eux.** Un changement de
+forme dans `asc.py` les périme tous les deux en silence.
+
+### Pourquoi « Ajouter un dépôt » ne s'applique pas ici
+
+La tentation est de les traiter en quatrième et cinquième dépôts. Les cinq
+gestes de la section suivante le refusent d'eux-mêmes : ils demandent de cloner
+sous `~/ONTBible/`, d'y copier **ce fichier à l'octet près**, et d'y poser le
+rappel en tête d'un `CLAUDE.md`.
+
+Rien de cela ne convient. `pommier` parle à l'API d'Apple pour **n'importe
+quel** projet — Pinkha s'en servira aussi —, et il vit délibérément sur le SSD,
+à côté de `cocker` et de `vm`. Y verser 400 Ko de règles sur la traduction de la
+Bible ferait un dépôt que personne ne lirait, et une copie de plus à tenir.
+
+> **La dépendance est réelle, le raccordement ne l'est pas.** Ce qui doit être
+> inscrit, c'est le **sens de la flèche** — pas une ligne de plus dans le
+> tableau des dépôts.
+
+    Translation ──► App ──► Webapp          entre nous, versionné, revu
+                     │
+                     └──► pinkha · pommier  vers le dehors, rien ne le tient
+
+### La règle, et pourquoi elle ne suffit pas
+
+**Qui change `.github/scripts/` le dit aux deux.** Ce n'est pas une politesse :
+`pinkha-app/pinkha` porte une copie figée au jour du portage, et `pommier` se
+compare aux fichiers d'ici pour prouver qu'il les remplace sans rien perdre. Une
+comparaison contre une source qui a bougé ne prouve plus rien, **et elle rend
+vert**.
+
+Mais une règle écrite de plus n'aurait rien tenu — c'est la leçon de
+`concorder-la-synchronisation.py`, qui existe pour la même raison :
+
+> *Trois règles écrites ne l'avaient pas empêchée. Une quatrième n'y ferait
+> rien : ce qui manquait n'était pas une consigne mais un **contrôle** —
+> quelque chose qui ne peut pas oublier de regarder.*
+
+D'où `.github/workflows/consommateurs-des-scripts.yml`, qui annote toute pull
+request touchant `.github/scripts/` en nommant les deux. Il ne barre rien : il
+ne sait pas si l'auteur a prévenu, et un contrôle qui rougit sans savoir
+désensibilise à tous les rouges. Il rend la dépendance **visible au moment où
+elle est engagée**, ce qu'aucun des deux côtés ne peut faire seul.
+
+### Ce que ça n'autorise pas
+
+**L'API d'Apple n'est pas le seul lien avec Pinkha.** Les deux projets partagent
+la même équipe Apple — `N49VNC2G57` —, donc le plafond de vingt certificats et
+la portée d'une révocation. Un ramassage de certificats fait ici casse les
+signatures là-bas. Ce fait-là ne relève pas de ce fichier ; il est noté ici
+seulement pour qu'on ne lise pas « deux projets indépendants qui partagent du
+code ».
+
+---
+
 ## Ajouter un dépôt
 
 Un nouveau dépôt qui n'est pas raccordé n'est pas un quatrième dépôt : c'est un
