@@ -65,11 +65,30 @@ extension View {
     /// volet, la même seconde, la transaction en moins. Sans ces témoins, la
     /// première ligne seule aurait fait croire que le geste suffit.
     ///
+    /// ## Et pourquoi ce geste ne suffit pas ici
+    ///
+    /// Il suffirait si la pile était la racine de sa fenêtre. Elle ne l'est
+    /// pas : sur le Mac, `RacineMac` monte une `NavigationSplitView`, et la
+    /// pile de chaque onglet vit **dans son détail**. Mesuré en deux
+    /// lancements comparés, même seconde, courbe ralentie à trois secondes :
+    ///
+    /// | la pile est… | `withAnimation` | `transaction(_:)` | sans rien |
+    /// |---|---|---|---|
+    /// | racine de la fenêtre | glisse | glisse | bascule |
+    /// | dans un détail de split view | **bascule** | **bascule** | bascule |
+    ///
+    ///   Le conteneur ne transmet pas la demande. Ce n'est pas qu'on demande
+    ///   mal.
+    ///
+    /// Ce geste reste posé parce qu'il est juste et qu'il redeviendra utile le
+    /// jour où Apple ouvre cette prise, ou si une pile de l'app redevient
+    /// racine. Il ne fait **rien aujourd'hui** sur les écrans du Mac — c'est
+    /// `ontEntreeDeVue()`, plus bas, qui donne le mouvement visible.
+    ///
     /// ## Ce qui n'est pas mesuré
     ///
-    /// Le **dépilage**. La sonde qui devait le filmer a manqué sa fenêtre et
-    /// n'a rien rendu ; je ne sais donc pas si le retour glisse aussi, ni ce
-    /// que fait le chevron que le système dessine. À regarder à l'écran.
+    /// Le **dépilage**, et ce que fait le chevron de retour que le système
+    /// dessine.
     ///
     /// ## Ce que ça coûte, et qu'il faut savoir
     ///
@@ -107,6 +126,78 @@ private struct ONTNavigationAnimee: ViewModifier {
             guard !reduireLeMouvement else { return }
             transaction.animation = ONTMouvement.navigation
         }
+        #else
+        content
+        #endif
+    }
+}
+
+
+extension View {
+    /// Fait **entrer** une vue poussée, là où la pile refuse d'animer.
+
+    ///
+    /// ## Pourquoi un second geste
+    ///
+    /// `ontNavigationAnimee()` demande à la pile de glisser. Dans le détail
+    /// d'une `NavigationSplitView`, elle n'écoute pas — c'est mesuré, et c'est
+    /// le cas de tous les écrans du Mac.
+    ///
+    /// Celui-ci ne demande rien à la pile. Il s'applique à la vue **qui
+    /// arrive**, et c'est elle qui se déplace : un décalage et une opacité,
+    /// ramenés à zéro dès qu'elle paraît. Un changement d'état ordinaire, dans
+    /// une vue ordinaire — rien que le conteneur puisse intercepter.
+    ///
+    ///   Quand l'enveloppe refuse d'animer, c'est au contenu de bouger.
+    ///
+    /// ## Ce qu'il donne, et ce qu'il ne donne pas
+    ///
+    /// | | |
+    /// |---|---|
+    /// | ouverture | la vue entre en glissant depuis la droite, en fondu |
+    /// | fermeture | **rien** — la vue sortante n'existe plus quand on voudrait l'animer |
+    ///
+    /// La fermeture demande de tenir soi-même les deux vues en même temps,
+    /// donc un conteneur de navigation à nous. C'est un autre chantier.
+    ///
+    /// ## Le décalage est petit, délibérément
+    ///
+    /// 28 points, pas une largeur d'écran. Un glissement de pleine largeur
+    /// serait une imitation d'iOS, où il a un sens : le doigt a poussé la vue
+    /// depuis le bord. Sur un bureau, rien n'est venu du bord — le mouvement
+    /// n'y dit que « ceci est neuf », et il doit donc être bref.
+    ///
+    /// ## Mouvement réduit
+    ///
+    /// La vue paraît **à sa place et opaque**, sans transition. Pas un fondu
+    /// non plus : un fondu serait permis — il ne déplace rien —, mais il
+    /// n'apporte ici aucune information que l'arrivée de la vue ne porte déjà.
+    ///
+    /// Sans effet sur iOS, dont la pile glisse déjà.
+    public func ontEntreeDeVue() -> some View {
+        modifier(ONTEntreeDeVue())
+    }
+}
+
+private struct ONTEntreeDeVue: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
+
+    /// Faux au premier rendu, vrai juste après : c'est cet écart qui anime.
+    @State private var arrivee = false
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        // `pose` vaut vrai dès le premier rendu quand le mouvement est réduit :
+        // la vue n'est alors jamais décalée ni transparente, pas même une image.
+        let pose = arrivee || reduireLeMouvement
+        content
+            .offset(x: pose ? 0 : 28)
+            .opacity(pose ? 1 : 0)
+            .onAppear {
+                ONTMouvement.avec(reduireLeMouvement, ONTMouvement.navigation) {
+                    arrivee = true
+                }
+            }
         #else
         content
         #endif

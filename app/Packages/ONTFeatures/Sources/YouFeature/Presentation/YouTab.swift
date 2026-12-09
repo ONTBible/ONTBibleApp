@@ -226,7 +226,9 @@ public struct YouTab: View {
             // `.task` et non `.onAppear` : il s'annule si le lecteur repart
             // avant la réponse, et il ne relance pas à chaque retour.
             .navigationDestination(for: RouteDeVous.self) { route in
-                destination(route)
+                // Posé ici et non sur chaque destination : neuf écrans, un
+                // seul endroit où le mouvement se décide.
+                destination(route).ontEntreeDeVue()
             }
             .task { await account.negocier() }
         }
