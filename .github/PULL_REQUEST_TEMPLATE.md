@@ -1,9 +1,20 @@
 <!--
-Le titre et ce corps sont ce que Linear lit. Un `PRO-nnn` écrit ici suffit à
-lier la pull request à son issue, et à la fermer quand la PR est fusionnée.
+⚠️ L'identifiant va DANS LE TITRE de la pull request, pas seulement ici.
 
-Relevé le 9 décembre 2026 : 7 pull requests sur 60 nommaient leur issue. Les
-53 autres ont bien été faites — Linear n'en a simplement rien su.
+Mesuré le 9 décembre 2026 : les trois pull requests que Linear a liées —
+#414 → PRO-180, #411 → PRO-177/178, #416 → PRO-237 — portaient toutes leur
+identifiant dans le TITRE. Aucun cas observé ne montre un lien fait depuis le
+corps seul. Écrire le titre ainsi :
+
+    Dater le profil à l'écriture, pour qu'il cesse d'être jeté — PRO-175
+
+(La réserve honnête : le seul cas négatif observé citait une issue déjà
+`Done`, et Linear n'y attache peut-être rien de toute façon. Le corps n'est
+donc pas démontré inutile — il est seulement non démontré suffisant. Le titre
+l'est.)
+
+Relevé le même jour : 7 pull requests sur 60 nommaient leur issue. Les 53
+autres ont bien été faites — Linear n'en a simplement rien su.
 -->
 
 PRO-

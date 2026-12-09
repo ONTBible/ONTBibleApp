@@ -101,12 +101,39 @@ jobs:
           # `grep -E` sur l'entrée standard : le texte n'est jamais relu par le
           # shell. `-o` et `sort -u` pour que le résumé nomme chaque issue une
           # fois, même citée dix fois dans le corps.
-          TROUVES=$(printf '%s\n%s\n' "$TITRE" "$CORPS" \
-                    | grep -Eo 'PRO-[0-9]+' | sort -u | tr '\n' ' ')
+          #
+          # **Le titre et le corps sont pesés séparément, et c'est le point.**
+          # Mesuré le 9 décembre 2026 : les trois PR que Linear a liées — #414,
+          # #411, #416 — portaient leur identifiant dans le TITRE. Aucun cas
+          # observé ne montre un lien fait depuis le corps seul.
+          #
+          # La réserve est inscrite parce qu'elle compte : le seul cas négatif
+          # relevé citait une issue déjà `Done`, à laquelle Linear n'attache
+          # peut-être rien de toute façon. Le corps n'est donc pas démontré
+          # inutile — il est non démontré suffisant. On ne confond pas les deux.
+          DANS_TITRE=$(printf '%s\n' "$TITRE" | grep -Eo 'PRO-[0-9]+' | sort -u | tr '\n' ' ')
+          DANS_CORPS=$(printf '%s\n' "$CORPS" | grep -Eo 'PRO-[0-9]+' | sort -u | tr '\n' ' ')
 
-          if [ -n "${TROUVES// /}" ]; then
-              echo "::notice::Issue nommée : $TROUVES"
-              echo "✅ Linear liera cette PR à : $TROUVES" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "${DANS_TITRE// /}" ]; then
+              echo "::notice::Issue nommée : $DANS_TITRE"
+              echo "✅ Linear liera cette PR à : $DANS_TITRE" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+          fi
+
+          if [ -n "${DANS_CORPS// /}" ]; then
+              echo "::warning::$DANS_CORPS est dans le corps, pas dans le titre — le lien n'est pas assuré."
+              {
+                echo "### L'issue est nommée, mais dans le corps"
+                echo
+                echo "Trouvé : \`$DANS_CORPS\`, dans le corps seulement."
+                echo
+                echo "Les trois PR que Linear a effectivement liées portaient leur"
+                echo "identifiant **dans le titre**. Aucun cas observé ne montre un"
+                echo "lien fait depuis le corps seul — ce qui ne prouve pas que ça"
+                echo "échoue, seulement que ça n'est pas assuré."
+                echo
+                echo "Le mettre dans le titre coûte une seconde et lève le doute."
+              } >> "$GITHUB_STEP_SUMMARY"
               exit 0
           fi
 
