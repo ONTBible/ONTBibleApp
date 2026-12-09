@@ -141,6 +141,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // Dérivée de la configuration, jamais écrite en dur : une capacité
         // disparaît de la liste dès que ce qui la sert disparaît.
         capacites: ont_backend::domain::capacites::offertes(&config),
+        droits: config.droits.clone(),
     };
 
     // Les couches Sentry enveloppent chaque requête : une transaction par

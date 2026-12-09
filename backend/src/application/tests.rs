@@ -38,6 +38,36 @@ impl IdentityProvider for FakeProvider {
     }
 }
 
+/// Un fournisseur qui rend **une identité distincte par fournisseur**.
+///
+/// `FakeProvider` porte une identité fixe, qu'il rend quel que soit le
+/// fournisseur demandé. Il ne peut donc pas servir ici : lier Google à un
+/// compte Apple exige deux identités distinctes, et un faux qui rendrait la
+/// même ferait passer la liaison pour idempotente — l'épreuve du compte unique
+/// mesurerait alors son propre montage.
+pub(crate) struct FakeProviders;
+
+#[async_trait::async_trait]
+impl IdentityProvider for FakeProviders {
+    async fn exchange(
+        &self,
+        provider: Provider,
+        _origine: Origine,
+        _code: &str,
+        _redirect_uri: &str,
+        _verifier: Option<&str>,
+    ) -> Result<ExternalIdentity, DomainError> {
+        Ok(ExternalIdentity {
+            provider,
+            subject: format!("sujet-chez-{}", provider.as_str()),
+            email: None,
+            prenom: None,
+            nom: None,
+            bio: None,
+        })
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct FakeUsers {
     identities: Mutex<HashMap<String, UserId>>,
@@ -68,6 +98,40 @@ impl UserRepository for FakeUsers {
         Ok(user)
     }
 
+    /// Le faux dépôt doit rendre **les trois** réponses, et pas seulement la
+    /// facile.
+    ///
+    /// Un faux qui lierait toujours sans regarder rendrait vertes les épreuves
+    /// du vol d'identité et de l'idempotence, en mesurant un comportement
+    /// qu'aucune implémentation réelle n'a. Il réimplémente donc la règle :
+    /// libre → `Neuf`, à moi → `DejaAuMien`, à un autre → refus.
+    async fn link_identity(
+        &self,
+        user: &UserId,
+        identity: &ExternalIdentity,
+    ) -> Result<LienDIdentite, DomainError> {
+        let mut identites = self.identities.lock().unwrap();
+        match identites.get(&identity.key()) {
+            Some(proprietaire) if proprietaire.0 == user.0 => Ok(LienDIdentite::DejaAuMien),
+            Some(_) => Err(DomainError::IdentiteDejaLiee),
+            None => {
+                identites.insert(identity.key(), user.clone());
+                Ok(LienDIdentite::Neuf)
+            }
+        }
+    }
+
+    async fn identities(&self, user: &UserId) -> Result<Vec<String>, DomainError> {
+        Ok(self
+            .identities
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, proprietaire)| proprietaire.0 == user.0)
+            .map(|(cle, _)| cle.clone())
+            .collect())
+    }
+
     async fn store_refresh(
         &self,
         user: &UserId,
@@ -89,7 +153,22 @@ impl UserRepository for FakeUsers {
             .ok_or(DomainError::SessionInvalid)
     }
 
+    /// **Et l'effacement emporte les liens d'identité**, comme chez DynamoDB.
+    ///
+    /// La doublure ne le faisait pas — elle n'enregistrait que le compte effacé.
+    /// L'épreuve du jeton qui ne survit pas à l'effacement passait donc sans
+    /// jamais mesurer la suppression du lien, et une reconnexion par le même
+    /// fournisseur aurait retrouvé un compte censé effacé sans rien faire
+    /// rougir.
+    ///
+    /// Le vrai dépôt réunit deux sources — les miroirs `IDENTITY#…` et
+    /// l'attribut `idp` du profil. Ici, une seule table porte les deux rôles :
+    /// retirer toutes les entrées de ce compte équivaut aux deux.
     async fn erase(&self, user: &UserId) -> Result<(), DomainError> {
+        self.identities
+            .lock()
+            .unwrap()
+            .retain(|_, proprietaire| proprietaire.0 != user.0);
         self.erased.lock().unwrap().push(user.clone());
         Ok(())
     }
@@ -204,6 +283,7 @@ fn app_avec(identite: ExternalIdentity, accept: bool) -> (App, Arc<FakeUsers>, A
     let sync = Arc::new(FakeSync::default());
 
     let app = App {
+        droits: Default::default(),
         // La diffusion n'est pas branchée dans ces tests : ils portent sur
         // l'authentification et la synchronisation, où un appareil n'a rien à
         // faire. `None` est ici l'état correct, pas un raccourci.
@@ -226,6 +306,43 @@ fn app_avec(identite: ExternalIdentity, accept: bool) -> (App, Arc<FakeUsers>, A
             .collect(),
     };
     (app, users, sync)
+}
+
+/// Un backend dont les trois fournisseurs rendent trois identités distinctes.
+fn app_multi() -> (App, Arc<FakeUsers>) {
+    let users = Arc::new(FakeUsers::default());
+    let app = App {
+        droits: Default::default(),
+        appareils: None,
+        notificateur: None,
+        secret_diffusion: None,
+        identity: Arc::new(FakeProviders),
+        users: users.clone(),
+        sync: Arc::new(FakeSync::default()),
+        tokens: TokenIssuer::new("secret-de-test"),
+        clock: Arc::new(FixedClock(OffsetDateTime::now_utc())),
+        capacites: crate::domain::capacites::Capacite::CONNUES
+            .into_iter()
+            .collect(),
+    };
+    (app, users)
+}
+
+/// Une connexion par ce fournisseur, et le compte qu'elle ouvre.
+async fn connexion(app: &App, provider: Provider) -> UserId {
+    let session = app
+        .sign_in(provider, Origine::App, "code", "ont://retour", None)
+        .await
+        .expect("une session");
+    app.tokens
+        .verify(&session.access_token)
+        .expect("un jeton lisible")
+}
+
+/// Lier ce fournisseur au compte que porte ce jeton.
+async fn lier(app: &App, user: &UserId, provider: Provider) -> Result<LienDIdentite, DomainError> {
+    app.lier_une_identite(user, provider, Origine::App, "code", "ont://retour", None)
+        .await
 }
 
 fn highlight(verse: u32, color: &str, updated_at: i64) -> Highlight {
@@ -621,6 +738,7 @@ pub(crate) fn app_de_test(
     capacites: std::collections::BTreeSet<crate::domain::capacites::Capacite>,
 ) -> App {
     App {
+        droits: Default::default(),
         appareils: None,
         notificateur: None,
         secret_diffusion: None,
@@ -633,5 +751,183 @@ pub(crate) fn app_de_test(
         tokens: TokenIssuer::new("secret-de-test"),
         clock: Arc::new(FixedClock(OffsetDateTime::now_utc())),
         capacites,
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Lier une seconde identité
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// **Le défaut, mesuré avant le correctif.**
+///
+/// `find_by_identity` cherche par `IDP#<fournisseur>#<sujet>`. Sans liaison, se
+/// connecter par Google après Apple ne retrouve rien, et `sign_in` fabrique un
+/// second compte : autres annotations, autre position, autres droits.
+///
+/// Cette épreuve fixe le comportement **non corrigé**, pour qu'on sache ce qui
+/// se passe quand on ne lie pas — et pour que celle d'après mesure un vrai écart.
+#[tokio::test]
+async fn sans_liaison_deux_fournisseurs_font_deux_comptes() {
+    let (app, _) = app_multi();
+
+    let par_apple = connexion(&app, Provider::Apple).await;
+    let par_google = connexion(&app, Provider::Google).await;
+
+    assert_ne!(
+        par_apple.0, par_google.0,
+        "les deux fournisseurs ont rendu le même compte sans qu'on ait rien lié"
+    );
+}
+
+/// **L'épreuve qui compte.** Après liaison, le second fournisseur ouvre **le
+/// même** compte.
+///
+/// C'est tout l'objet de la liaison : un lecteur, un compte, quelle que soit la
+/// porte. Si elle rougissait, l'auteur devrait s'accorder un droit par
+/// fournisseur, et ses annotations vivraient dans trois comptes séparés.
+#[tokio::test]
+async fn apres_liaison_le_second_fournisseur_ouvre_le_meme_compte() {
+    let (app, _) = app_multi();
+
+    let compte = connexion(&app, Provider::Apple).await;
+    assert_eq!(
+        lier(&app, &compte, Provider::Google)
+            .await
+            .expect("la liaison"),
+        LienDIdentite::Neuf
+    );
+
+    let retour = connexion(&app, Provider::Google).await;
+    assert_eq!(
+        retour.0, compte.0,
+        "le second fournisseur a ouvert un autre compte malgré la liaison"
+    );
+}
+
+/// Lier deux fois est sans effet, et le dit.
+///
+/// `DejaAuMien` plutôt que `Neuf` : l'app montre « ton compte Google est
+/// maintenant lié » sur `Neuf`, et les confondre ferait annoncer une nouveauté
+/// à chaque reconnexion.
+#[tokio::test]
+async fn lier_deux_fois_est_idempotent_et_le_dit() {
+    let (app, _) = app_multi();
+    let compte = connexion(&app, Provider::Apple).await;
+
+    assert_eq!(
+        lier(&app, &compte, Provider::Google).await.expect("la 1re"),
+        LienDIdentite::Neuf
+    );
+    assert_eq!(
+        lier(&app, &compte, Provider::Google).await.expect("la 2de"),
+        LienDIdentite::DejaAuMien
+    );
+}
+
+/// Lier l'identité dont on est **déjà** le propriétaire est aussi idempotent.
+///
+/// Le cas se produit en vrai : l'app propose « lier Apple » à un compte créé
+/// par Apple, parce qu'elle ne sait pas encore quelles identités il porte.
+#[tokio::test]
+async fn lier_sa_propre_identite_d_origine_ne_change_rien() {
+    let (app, _) = app_multi();
+    let compte = connexion(&app, Provider::Apple).await;
+
+    assert_eq!(
+        lier(&app, &compte, Provider::Apple)
+            .await
+            .expect("la liaison"),
+        LienDIdentite::DejaAuMien
+    );
+    assert_eq!(connexion(&app, Provider::Apple).await.0, compte.0);
+}
+
+/// **Le refus qui protège un autre lecteur.**
+///
+/// Une identité rattachée à un autre compte n'est **jamais** déplacée. La
+/// déplacer la volerait, par un chemin que personne ne regarde — une connexion
+/// ordinaire — et les droits suivraient le compte.
+#[tokio::test]
+async fn lier_l_identite_d_un_autre_est_refuse_et_ne_la_deplace_pas() {
+    let (app, _) = app_multi();
+
+    let premier = connexion(&app, Provider::Google).await;
+    let second = connexion(&app, Provider::Apple).await;
+
+    let refus = lier(&app, &second, Provider::Google).await;
+    assert!(
+        matches!(refus, Err(DomainError::IdentiteDejaLiee)),
+        "attendu IdentiteDejaLiee, reçu {refus:?}"
+    );
+
+    // Et surtout : le lien n'a pas bougé.
+    assert_eq!(
+        connexion(&app, Provider::Google).await.0,
+        premier.0,
+        "le lien a été déplacé malgré le refus"
+    );
+}
+
+/// Un code refusé par le fournisseur ne lie rien.
+///
+/// L'échange a lieu **avant** la liaison, et c'est la seule garantie qui compte :
+/// l'identité liée est celle que le fournisseur vient de confirmer, et non celle
+/// que la requête affirme.
+#[tokio::test]
+async fn un_code_refuse_ne_lie_rien() {
+    let (app, _, _) = app(false); // le fournisseur refuse
+    let compte = UserId("u-1".into());
+
+    let refus = app
+        .lier_une_identite(
+            &compte,
+            Provider::Google,
+            Origine::App,
+            "code",
+            "ont://r",
+            None,
+        )
+        .await;
+    assert!(matches!(refus, Err(DomainError::ProviderRejected)));
+}
+
+/// **L'effacement emporte toutes les identités, pas la première.**
+///
+/// C'est le défaut que la liaison réintroduisait en silence : `erase` ne
+/// connaissait qu'un seul lien — celui que `create` recopie dans l'attribut
+/// `idp` du profil — et les autres survivaient à un compte vidé. Une
+/// reconnexion par Google aurait retrouvé un compte censé effacé, et
+/// l'effacement répond `204` dans les deux cas.
+#[tokio::test]
+async fn l_effacement_emporte_toutes_les_identites_liees() {
+    let (app, users) = app_multi();
+
+    let compte = connexion(&app, Provider::Apple).await;
+    lier(&app, &compte, Provider::Google)
+        .await
+        .expect("la liaison");
+    lier(&app, &compte, Provider::Github)
+        .await
+        .expect("la liaison");
+    assert_eq!(
+        users
+            .identities(&compte)
+            .await
+            .expect("les identités")
+            .len(),
+        3
+    );
+
+    app.erase(&compte).await.expect("l'effacement");
+
+    // Chacune des trois portes doit ouvrir un compte **neuf**.
+    for provider in [Provider::Apple, Provider::Google, Provider::Github] {
+        let apres = connexion(&app, provider).await;
+        assert_ne!(
+            apres.0,
+            compte.0,
+            "{} a retrouvé un compte effacé",
+            provider.as_str()
+        );
     }
 }

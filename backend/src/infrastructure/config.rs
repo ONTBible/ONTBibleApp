@@ -4,6 +4,7 @@
 //! c'est toute la raison d'être de ce proxy. Un `.ipa` se désassemble en
 //! quelques minutes ; une variable d'environnement Lambda, non.
 
+use crate::domain::droits::Registre;
 use crate::domain::DomainError;
 
 #[derive(Clone)]
@@ -56,6 +57,13 @@ pub struct Config {
     pub apns: Option<ApnsCredentials>,
     /// Le secret que le déploiement présente pour déclencher une diffusion.
     pub secret_diffusion: Option<String>,
+    /// Qui porte quels droits — `ONT_DROITS`, au format `sujet=droit,droit;…`.
+    ///
+    /// Vide est l'état normal : presque aucun déploiement n'accorde de droit, et
+    /// un backend qui refuserait de démarrer sans cette variable ferait d'un
+    /// réglage facultatif une panne. Voir `domain/droits.rs` pour la raison
+    /// d'écrire les droits ici plutôt que dans la table.
+    pub droits: Registre,
 }
 
 /// La clé APNs.
@@ -86,6 +94,8 @@ pub struct ApnsCredentials {
 impl Config {
     pub fn from_env() -> Result<Self, DomainError> {
         let var = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+
+        let droits = Self::lire_les_droits(var("ONT_DROITS"));
 
         let jwt_secret = var("JWT_SECRET").ok_or_else(|| {
             tracing::error!("JWT_SECRET absent — impossible d'émettre des sessions");
@@ -159,7 +169,33 @@ impl Config {
             github_web: pair("GITHUB_WEB_CLIENT_ID", "GITHUB_WEB_CLIENT_SECRET"),
             apns,
             secret_diffusion: var("SECRET_DIFFUSION"),
+            droits,
         })
+    }
+
+    /// Lit `ONT_DROITS` et **trace ce qu'elle n'a pas comprise**.
+    ///
+    /// Les anomalies partent en `warn!` plutôt qu'en erreur fatale : un droit mal
+    /// orthographié ne doit pas empêcher un déploiement de servir ceux qui
+    /// n'en demandent aucun — c'est-à-dire presque tout le monde.
+    ///
+    /// Mais il faut qu'elles sortent. Sans cette trace, une clé au pluriel rend
+    /// un registre vide, la route répond `403`, et **rien ne distingue ce cas
+    /// d'un compte légitimement sans droit**. On chercherait dans le jeton, dans
+    /// la route, dans l'app — et le défaut serait dans un `s`.
+    fn lire_les_droits(declaration: Option<String>) -> Registre {
+        let (registre, anomalies) = Registre::lire(declaration.as_deref().unwrap_or_default());
+
+        for anomalie in &anomalies {
+            tracing::warn!(%anomalie, "ONT_DROITS : entrée ignorée");
+        }
+        tracing::info!(
+            comptes = registre.comptes(),
+            anomalies = anomalies.len(),
+            "droits chargés"
+        );
+
+        registre
     }
 }
 
