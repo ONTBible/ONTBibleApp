@@ -22,7 +22,8 @@
 //! | règle | ce qu'elle écarte |
 //! |---|---|
 //! | 3 à 30 signes | un nom d'un caractère n'identifie rien ; au-delà de 30 il ne se lit plus dans une ligne de liste |
-//! | lettres, chiffres, `.` et `_` | tout le reste casse une URL, une mention, ou se confond à l'œil |
+//! | `a-z`, `A-Z`, `0-9`, `.` et `_` | tout le reste casse une URL, une mention, ou se confond à l'œil |
+//! | ni accent, ni écriture non latine | `@rené` et `@rene` désigneraient la même personne sans qu'on l'ait dit |
 //! | ne commence ni ne finit par `.` | `.gloire` se cache dans un listing de fichiers, `gloire.` se confond avec une phrase |
 //! | pas deux `.` de suite | `a..b` et `a.b` se ressemblent trop pour qu'on les distingue en lisant |
 //!
@@ -37,6 +38,20 @@
 //!
 //! La **clé** est donc en minuscules ; l'**affichage** garde ce que le lecteur a
 //! écrit. C'est le même partage qu'une adresse de courriel.
+//!
+//! # Et c'est pourquoi l'accent est refusé, lui
+//!
+//! La casse a une **réduction évidente** que tout le monde attend. L'accent n'en
+//! a aucune : le replier fusionne deux personnes, le garder en laisse une se
+//! faire passer pour l'autre.
+//!
+//! > **On accepte ce qui se normalise ; on refuse ce qui ne se normalise pas.**
+//!
+//! L'app, elle, replie **à la frappe** — le lecteur voit son nom devenir
+//! minuscule sous ses doigts, et comprend la règle sans qu'on l'énonce. Le
+//! serveur ne peut rien replier : il reçoit un nom déjà écrit. Il accepte donc
+//! les majuscules et les normalise, pour que le site ne se fasse pas refuser un
+//! nom que l'app aurait corrigé en silence.
 
 use serde::{Deserialize, Serialize};
 
@@ -74,7 +89,7 @@ impl NomRefuse {
         match self {
             Self::TropCourt => "Trois signes au moins.",
             Self::TropLong => "Trente signes au plus.",
-            Self::SigneInterdit => "Lettres, chiffres, point et tiret bas seulement.",
+            Self::SigneInterdit => "Lettres sans accent, chiffres, point et tiret bas.",
             Self::PointAuBord => "Ne peut pas commencer ni finir par un point.",
             Self::PointsDoubles => "Pas deux points de suite.",
         }
@@ -120,9 +135,31 @@ impl NomDUsage {
             return Err(NomRefuse::TropLong);
         }
 
+        // **ASCII seulement — ni accents, ni écritures non latines.**
+        //
+        // `is_alphanumeric()` acceptait `é`, `ß`, l'hébreu, le cyrillique.
+        // C'est l'app qui a vu le défaut avant le serveur, et son commentaire
+        // le dit mieux que je ne le ferais :
+        //
+        // > « Un accent replié en sa lettre nue ferait qu'`@rené` et `@rene`
+        // >   désigneraient la même personne sans qu'on l'ait dit. »
+        //
+        // ## La casse se normalise, l'accent ne peut pas
+        //
+        // C'est la distinction qui décide. `Gloire` et `gloire` ont une
+        // **réduction évidente** — les minuscules — que tout le monde attend
+        // d'une adresse de courriel. `rené` et `rene` n'en ont aucune : replier
+        // l'accent fusionne deux personnes, le garder en laisse une se faire
+        // passer pour l'autre. On accepte donc ce qui se normalise, et l'on
+        // refuse ce qui ne se normalise pas.
+        //
+        // ==Le backend était plus permissif que l'app.== Un nom venu d'ailleurs
+        // — le site, un appel direct — aurait créé la confusion que l'app évite
+        // chez elle. C'est la forme de défaut qu'un contrat partagé existe pour
+        // fermer, et il ne l'était que d'un côté.
         if !affiche
             .chars()
-            .all(|c| c.is_alphanumeric() || c == '.' || c == '_')
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_')
         {
             return Err(NomRefuse::SigneInterdit);
         }
@@ -210,16 +247,21 @@ mod tests {
         );
     }
 
-    /// **Compté en signes, non en octets.**
+    /// **Compté en signes, non en octets** — et le contrôle de longueur passe
+    /// **avant** celui des signes.
     ///
-    /// `é` pèse deux octets. Borner sur `len()` refuserait un nom de quinze
-    /// lettres accentuées, et le lecteur ne comprendrait pas pourquoi.
+    /// L'ordre se mesure sur un nom accentué de quatorze lettres : vingt-huit
+    /// octets, quatorze signes. Il doit être refusé pour son accent, jamais
+    /// pour sa longueur — sinon `len()` a été pris pour un compte de signes, et
+    /// le lecteur lirait « trente signes au plus » devant un nom de quatorze.
     #[test]
     fn la_longueur_se_compte_en_signes() {
         let accentue = "éééééééééééééé"; // 14 signes, 28 octets
         assert_eq!(accentue.len(), 28);
-        assert!(
-            NomDUsage::lire(accentue).is_ok(),
+        assert_eq!(accentue.chars().count(), 14);
+        assert_eq!(
+            NomDUsage::lire(accentue),
+            Err(NomRefuse::SigneInterdit),
             "28 octets ont été pris pour 28 signes"
         );
 
@@ -248,6 +290,11 @@ mod tests {
     }
 
     /// Les formes qui doivent passer, et qu'on refuserait par excès de zèle.
+    ///
+    /// `Bikouta` en fait partie : le serveur **accepte** les majuscules et les
+    /// normalise. L'app les replie à la frappe et n'en enverra jamais, mais le
+    /// site peut — et un nom que l'app aurait corrigé en silence ne doit pas se
+    /// faire refuser ailleurs.
     #[test]
     fn ce_qui_doit_passer_passe() {
         for bon in [
@@ -257,9 +304,55 @@ mod tests {
             "g_l_o",
             "ont2026",
             "Bikouta",
-            "ברא",
+            "a_1.b",
         ] {
             assert!(NomDUsage::lire(bon).is_ok(), "refusé à tort : {bon}");
+        }
+    }
+
+    /// **Ni accents, ni écritures non latines.**
+    ///
+    /// L'app l'avait vu avant le serveur : « un accent replié en sa lettre nue
+    /// ferait qu'`@rené` et `@rene` désigneraient la même personne sans qu'on
+    /// l'ait dit ».
+    ///
+    /// Le problème n'a pas de bonne issue une fois le nom accepté : replier les
+    /// accents fusionne deux personnes, les garder distincts en laisse une se
+    /// faire passer pour l'autre. On refuse donc à l'entrée — et c'est ce qui
+    /// sépare l'accent de la casse, qui a une réduction que tout le monde
+    /// attend.
+    #[test]
+    fn ni_accents_ni_ecritures_non_latines() {
+        for refuse in ["rené", "gloïre", "ברא", "Привет", "straße", "日本語の名"] {
+            assert_eq!(
+                NomDUsage::lire(refuse),
+                Err(NomRefuse::SigneInterdit),
+                "accepté à tort : {refuse}"
+            );
+        }
+    }
+
+    /// **Les règles concordent avec celles de l'app, là où ça compte.**
+    ///
+    /// Deux jeux de règles qui divergent, c'est un nom accepté à l'écran et
+    /// refusé au serveur — ou l'inverse, plus grave : un nom que le serveur
+    /// accepte et que l'app n'aurait jamais laissé taper.
+    ///
+    /// Les bornes et le jeu de signes sont donc fixés ici en clair, pour qu'un
+    /// changement d'un côté fasse rougir l'autre. `ONTKit/NomDUsage.swift`
+    /// porte les mêmes, et son `replier` les applique à la frappe.
+    #[test]
+    fn les_regles_concordent_avec_celles_de_l_app() {
+        assert_eq!(MINIMUM, 3, "ONTKit/NomDUsage.swift dit 3");
+        assert_eq!(MAXIMUM, 30, "ONTKit/NomDUsage.swift dit 30");
+
+        // Le jeu de signes de `replier` : a-z, 0-9, `_`, et `.` ni au bord ni
+        // doublé. Tout ce qu'il laisse passer doit passer ici aussi.
+        for frappe in ["abc", "a0_", "a.b", "a_0.b_1"] {
+            assert!(
+                NomDUsage::lire(frappe).is_ok(),
+                "l'app laisse taper {frappe}, le serveur le refuse"
+            );
         }
     }
 
