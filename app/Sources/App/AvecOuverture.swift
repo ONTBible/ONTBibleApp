@@ -85,6 +85,6 @@ struct AvecOuverture<Contenu: View>: View {
 
     private func fermer() {
         guard ouverte else { return }
-        withAnimation(ONTMouvement.fermetureDeLOuverture) { ouverte = false }
+        ONTMouvement.avec(reduireLeMouvement, ONTMouvement.fermetureDeLOuverture) { ouverte = false }
     }
 }

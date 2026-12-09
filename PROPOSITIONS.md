@@ -56,6 +56,48 @@ information, et il se voit.
 
 ---
 
+## #407 · Câbler les douze dernières animations au mouvement réduit
+
+    ouverte le   8 décembre 2026
+    par          la session macOS
+    vers         device
+
+**Pourquoi elle a changé de main.** La session qui a posé
+`ONTMouvement.avec` n'a pas pu compiler `ONTFeatures` — c'est écrit dans son
+propre document. Les douze appels restants attendaient quelqu'un qui compile
+les deux plateformes.
+
+**Trois corrections au relevé qu'elle portait**, et aucune n'est cosmétique :
+
+- `FeuilleDuVersetSource` en comptait **5**, pas 6 — la sixième était un
+  **commentaire** citant `withAnimation`. ==Un compte de chaînes attrape ce
+  qui parle du code autant que le code== ;
+- `AvecOuverture` était dite « déjà conforme ». Elle lit le réglage, mais
+  **pour raccourcir l'attente**, pas pour éteindre son animation. C'est la
+  chuqqah mot pour mot : ==écrire la justification donne le sentiment d'avoir
+  fini==. Et c'était le pire endroit — 0,45 s, le seul mouvement long de
+  l'app, joué **à chaque lancement** ;
+- le geste n'était pas « mécanique » : SwiftUI a **deux** `withAnimation`, et
+  le pli de `ChapterSwipe` emploie celui qui porte un `completion:`.
+
+**Ce que la seconde surcharge évite.** En mode réduit elle exécute le corps et
+appelle la clôture **elle-même**, au lieu d'envelopper `withAnimation(nil, …)`.
+==Ce qui s'y joue n'est pas du décor, c'est la remise d'un verrou== : sans
+clôture, `enTransition` resterait vrai et le glissement serait mort pour la
+séance — uniquement chez qui a activé le réglage, sur un chemin qu'aucune
+épreuve ne parcourt.
+
+**Ce qu'elle engage chez les voisins.** Six fichiers sur huit sont dans
+`ONTFeatures` et `ONTDesignSystem`, donc partagés iOS / macOS. Android ne
+partage pas ces paquets. Aucun conflit avec #406, qui ne touche que
+`accessibilite.py`.
+
+**Ce qu'elle ne permet toujours pas de déclarer.** La compilation prouve
+qu'aucun `withAnimation` n'échappe au réglage, pas que l'app **paraît**
+immobile : restent `.animation(_:value:)`, `.transition(_:)` et les animations
+par défaut des conteneurs. ==Un contrôle qui ne regarde qu'un mécanisme ne dit
+rien des autres.==
+
 ## #365 · Livrer les captures macOS, et quatre états de machine qu'elles portaient
 
     ouverte le   3 décembre 2026

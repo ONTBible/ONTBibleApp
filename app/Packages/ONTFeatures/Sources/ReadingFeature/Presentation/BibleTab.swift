@@ -41,6 +41,7 @@ public struct BibleTab: View {
     @Environment(\.ontTheme) private var theme
     @Environment(ReadingModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
 
     var spacing = ONTSpacing()
 
@@ -168,7 +169,7 @@ public struct BibleTab: View {
                                 ouvert: rayonsOuverts.contains(situe.id)
                             ) {
                                 ONTHaptique.cran()
-                                withAnimation(ONTMouvement.ressort) {
+                                ONTMouvement.avec(reduireLeMouvement, ONTMouvement.ressort) {
                                     if rayonsOuverts.contains(situe.id) {
                                         rayonsOuverts.remove(situe.id)
                                     } else {

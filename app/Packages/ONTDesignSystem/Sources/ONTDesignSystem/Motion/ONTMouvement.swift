@@ -146,4 +146,40 @@ public enum ONTMouvement {
     ) rethrows -> R {
         try withAnimation(reduit ? nil : animation, corps)
     }
+
+    /// La même chose, **avec une clôture de fin**.
+    ///
+    /// SwiftUI a deux `withAnimation` et non un : celui-ci prend un
+    /// `completion:` qui se déclenche quand l'animation s'achève. Le pli de
+    /// `ChapterSwipe` s'en sert pour rendre la main — `enTransition = false`.
+    ///
+    /// ## Pourquoi on n'appelle pas `withAnimation(nil, …)` en mode réduit
+    ///
+    /// On pourrait croire qu'il suffit de passer `nil` comme au-dessus. Mais
+    /// ==ce qui est en jeu ici n'est pas du décor : c'est la remise d'un
+    /// verrou.== Si la clôture ne se déclenchait pas — parce qu'une animation
+    /// absente n'a rien à achever —, `enTransition` resterait vrai et le
+    /// glissement serait mort pour le reste de la séance.
+    ///
+    /// Et il le serait **uniquement** chez les gens qui ont activé le
+    /// réglage, c'est-à-dire ceux qu'on cherchait à ménager, et sur un chemin
+    /// qu'aucune épreuve ne parcourt par défaut.
+    ///
+    /// On ne parie donc pas sur le comportement d'une animation nulle : en
+    /// mode réduit, on exécute le corps et on appelle la clôture
+    /// nous-mêmes. Le résultat est le même, et il ne dépend de rien.
+    @inlinable
+    public static func avec(
+        _ reduit: Bool,
+        _ animation: Animation? = nil,
+        _ corps: () -> Void,
+        completion: @escaping () -> Void
+    ) {
+        if reduit {
+            corps()
+            completion()
+        } else {
+            withAnimation(animation, corps, completion: completion)
+        }
+    }
 }

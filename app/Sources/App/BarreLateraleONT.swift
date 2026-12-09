@@ -18,6 +18,7 @@ struct BarreLateraleONT: View {
     @Environment(ReadingModel.self) private var reading
     @Environment(AccountModel.self) private var compte
     @Environment(\.ontTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
     private var espace = ONTSpacing()
 
     var body: some View {
@@ -180,7 +181,7 @@ struct BarreLateraleONT: View {
         ONTHaptique.cran()
         // Le ressort et non la rampe : le pli d'une section est le geste le
         // plus visible de la barre, c'est lui qui donne le tempérament.
-        withAnimation(ONTMouvement.ressort) {
+        ONTMouvement.avec(reduireLeMouvement, ONTMouvement.ressort) {
             if repliés.contains(corpus.id) {
                 repliés.remove(corpus.id)
             } else {
