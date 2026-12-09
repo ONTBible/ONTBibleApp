@@ -566,28 +566,6 @@ jobs:
             -resultBundlePath ../resultats.xcresult \
             | xcbeautify --renderer github-actions
 
-      # ── Les clones que la campagne laisse derrière elle ──────────────────
-      #
-      # `xcodebuild test` clone le simulateur de destination, et les clones
-      # **survivent** à la campagne. Le 9 décembre 2026 l'auteur les a vus
-      # avant nous, dans son Device Hub : « ça a lancé ONT SIM · m3max-ont-2
-      # alors que ONT SIM est libre ».
-      #
-      # `parallelizable = "NO"` est pourtant dans le scheme depuis toujours :
-      # ce n'est donc pas la parallélisation qui les crée, mais le clonage que
-      # Xcode fait par défaut pour isoler l'exécution.
-      #
-      # **Ici on relève sans ranger.** Le runner est jeté après le job, donc
-      # rien n'a besoin d'être nettoyé — mais un clone laissé signale que la
-      # campagne ne s'est pas terminée comme prévu, et `CI` étant posé, le
-      # script rougit. Sur une machine qui dure, `--ranger` les retire.
-      #
-      # > Le défaut n'est pas que les clones naissent, c'est qu'ils restent.
-      - name: Aucun clone de simulateur ne survit à la campagne
-        if: always()
-        working-directory: ONTBibleApp
-        run: ./scripts/ranger-les-clones-de-test.sh
-
       # **Et les épreuves d'interface, qui ne tournaient nulle part.**
       #
       # `-scheme ONT` ne bâtit pas `ONTUITests`. Ces épreuves n'ont donc jamais

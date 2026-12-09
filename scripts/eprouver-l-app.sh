@@ -109,11 +109,10 @@ echo "→ épreuves sur « $NOM » (${UDID:0:8})"
 ranger() {
   local code=$?
   echo
+  # On ne rend que ce qu'on a pris. Un simulateur nommé en argument est celui
+  # de l'auteur ou d'un job voisin : on n'y touche pas.
   if $JETABLE; then
-    # Rend le simulateur **et** les clones que la campagne a faits de lui.
     "$RACINE/scripts/simulateur-jetable.sh" --rendre || true
-  else
-    "$RACINE/scripts/ranger-les-clones-de-test.sh" --ranger || true
   fi
   exit $code
 }

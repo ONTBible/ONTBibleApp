@@ -113,9 +113,29 @@ rendre() {
     echo "::warning::« $NOM » (${udid:0:8}) n'a pas pu être rendu" >&2
   fi
 
-  # Et les clones que `xcodebuild test` a faits de lui, qui portent son nom
-  # suivi de l'hôte. Ils ne sont pas dans la marque, et pèsent 1,9 Go pièce.
-  "$RACINE/scripts/ranger-les-clones-de-test.sh" --ranger || true
+  # **Et rien d'autre.**
+  #
+  # Un premier jet rangeait aussi tout appareil nommé « <base> · <hôte> », les
+  # prenant pour des clones de `xcodebuild`. C'était une méprise, signalée par
+  # Pinkha et confirmée par la manageuse sur trois sources : `tests.yml` crée
+  # délibérément un exemplaire **par runner**, sous ce nom-là.
+  #
+  #     tests.yml : « Nommer un simulateur unique le rend partagé. »
+  #
+  # Le 4 décembre 2026 à 12h22, deux commits ont pris le même `ONT SIM` et le
+  # second l'a réinitialisé pendant que le premier s'y connectait. Le suffixe
+  # `· <runner>` **est le correctif** ; mon script le prenait pour la fuite, et
+  # l'aurait supprimé en plein job.
+  #
+  # Et aucun motif de nom ne peut les séparer : le runner s'appelle
+  # littéralement `m3max-ont-2`, donc son nom finit par `-2` comme finirait un
+  # clone.
+  #
+  # > **Ce qui sépare les deux n'est pas une forme, c'est une origine.**
+  #
+  # D'où la seule règle sûre : ne supprimer que l'UDID qu'on a soi-même écrit
+  # dans la marque. Elle ne dépend d'aucune convention de nom, et vaut quel que
+  # soit le runner qui travaille à côté.
 }
 
 case "${1:-}" in
