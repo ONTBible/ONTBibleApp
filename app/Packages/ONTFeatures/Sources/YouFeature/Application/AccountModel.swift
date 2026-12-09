@@ -540,27 +540,69 @@ public final class AccountModel {
     }
 
     public func synchronise(declenchee: Declencheur) async {
-        // `donneesDUnAutreCompte` en tête des refus : c'est le seul qui
-        // protège quelqu'un d'autre que le lecteur courant.
-        guard state == .signedIn, !donneesDUnAutreCompte, consent, !syncing else { return }
+        // ## Le consentement porte sur les annotations, pas sur le profil
+        //
+        // Son texte le dit en toutes lettres : « **Vos surlignages et vos
+        // notes** disent ce que vous lisez et ce qui vous arrête. Tant que cet
+        // interrupteur est éteint, ils ne quittent pas cet appareil. »
+        //
+        // Il retenait pourtant tout le canal — profil compris, et **dans les
+        // deux sens**. L'auteur l'a vu le 9 décembre 2026 : son Mac affichait
+        // « Ajouter votre nom » alors que son profil était sur le serveur
+        // depuis le 30 novembre, avec son portrait. Il était connecté ; un
+        // interrupteur sur les surlignages l'empêchait de recevoir son propre
+        // nom.
+        //
+        // > ==Un réglage qui retient plus que ce qu'il nomme est un réglage
+        // > qu'on ne peut pas donner.== Le lecteur accorde ce qu'il lit, et
+        // > perd ce qu'il n'a pas vu passer dans la phrase.
+        //
+        // **Pourquoi le profil peut circuler sans ce consentement-là.**
+        // L'article 9 du RGPD vise les données qui révèlent des convictions
+        // religieuses — ce que montrent les versets qu'on surligne. Un prénom,
+        // une bio et un portrait, saisis **pour** un compte qui vit sur le
+        // serveur, n'en relèvent pas : c'est l'exécution du service demandé.
+        //
+        // Et recevoir ce qu'on a soi-même écrit ne demande rien à personne.
+        //
+        // `donneesDUnAutreCompte` reste en tête des refus : c'est le seul qui
+        // protège quelqu'un d'autre que le lecteur courant, et il vaut pour
+        // tout — profil compris.
+        guard state == .signedIn, !donneesDUnAutreCompte, !syncing else { return }
         syncing = true
         defer { syncing = false }
 
         do {
             let remote = try await sync.pull(since: nil)
-            merge(remote)
+
+            // **La descente est filtrée, pas refusée.** Sans consentement, on
+            // prend le profil et l'on jette les annotations — plutôt que de ne
+            // rien demander du tout. Le serveur n'apprend rien de plus : il
+            // répondait déjà la même chose, c'est l'app qui ne l'appelait pas.
+            merge(consent ? remote : SyncPayload(
+                highlights: [],
+                position: nil,
+                profil: remote.profil
+            ))
 
             reporter.breadcrumb(
-                "fusion \(declenchee.rawValue) : \(remote.highlights.count) surlignages reçus, "
-                    + "\(highlights.allForSync().count) envoyés"
+                "fusion \(declenchee.rawValue) : "
+                    + "\(consent ? remote.highlights.count : 0) surlignages reçus, "
+                    + "\(consent ? highlights.allForSync().count : 0) envoyés, "
+                    + "profil \(remote.profil == nil ? "absent" : "reçu")"
             )
 
             try await sync.push(
-                // `allForSync` et non `all` : le second masque les pierres
-                // tombales, et un envoi sans elles perdrait les suppressions.
                 SyncPayload(
-                    highlights: highlights.allForSync(),
-                    position: positions.position,
+                    // **Les annotations, elles, attendent le consentement.**
+                    // C'est ce que l'interrupteur promet, et c'est tout ce
+                    // qu'il doit tenir.
+                    //
+                    // `allForSync` et non `all` : le second masque les pierres
+                    // tombales, et un envoi sans elles perdrait les
+                    // suppressions.
+                    highlights: consent ? highlights.allForSync() : [],
+                    position: consent ? positions.position : nil,
                     // **Le profil ne monte que s'il porte quelque chose.**
                     // Envoyer un profil vide écraserait celui d'un autre
                     // appareil si son horodatage était plus récent — et il le

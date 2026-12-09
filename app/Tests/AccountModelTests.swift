@@ -153,12 +153,26 @@ struct AccountModelTests {
 
     // MARK: - Consentement
 
-    @Test("sans consentement, rien ne part")
+    /// Sans consentement, **aucune annotation** ne quitte l'appareil.
+    ///
+    /// Elle relevait `pushed == nil` — donc que l'appel n'avait pas eu lieu du
+    /// tout. Depuis que le profil circule indépendamment du consentement
+    /// (9 décembre 2026), l'appel part et porte le profil ; ce qui doit rester
+    /// vide est sa moisson d'annotations.
+    ///
+    /// ==Mesurer l'absence d'appel au lieu de l'absence de données sensibles
+    /// aurait rougi pour la mauvaise raison== — et quelqu'un l'aurait
+    /// « réparée » en remettant le profil derrière le consentement.
+    @Test("sans consentement, aucune annotation ne part")
     func requiresConsent() async {
         let (model, sync, _) = makeModel(consent: false)
         await model.synchronise()
 
-        #expect(sync.pushed == nil, "aucune donnée ne doit quitter l'appareil")
+        #expect(
+            sync.pushed?.highlights.isEmpty == true,
+            "des annotations ont quitté l'appareil sans consentement"
+        )
+        #expect(sync.pushed?.position == nil, "la position est partie sans consentement")
     }
 
     @Test("sans compte, rien ne part non plus")
@@ -566,6 +580,70 @@ extension AccountModelTests {
         #expect(sync.pushed?.highlights.count == 1, "le surlignage n'est pas monté")
     }
 
+    /// **Le profil suit le compte, même sans consentement.**
+    ///
+    /// ## Le défaut que ça ferme
+    ///
+    /// L'interrupteur dit : « *Vos surlignages et vos notes* […] ne quittent
+    /// pas cet appareil. » Il retenait pourtant tout le canal — profil
+    /// compris, et **dans les deux sens**.
+    ///
+    /// L'auteur l'a vu le 9 décembre 2026 : son Mac affichait « Ajouter votre
+    /// nom » alors que son profil était sur le serveur depuis le 30 novembre,
+    /// avec son portrait. Il était connecté ; un interrupteur sur les
+    /// surlignages l'empêchait de recevoir son propre nom.
+    ///
+    /// > ==Un réglage qui retient plus que ce qu'il nomme est un réglage qu'on
+    /// > ne peut pas donner.== Le lecteur accorde ce qu'il lit, et perd ce
+    /// > qu'il n'a pas vu passer dans la phrase.
+    ///
+    /// L'article 9 du RGPD vise ce qui révèle des convictions religieuses —
+    /// les versets qu'on surligne. Un prénom et un portrait, saisis **pour**
+    /// un compte qui vit sur le serveur, relèvent de l'exécution du service.
+    @Test("le profil monte même sans consentement")
+    func leProfilMonteSansConsentement() async {
+        let (model, sync, _) = makeModel(consent: false)
+        model.profil.prenom = "Gloire"
+
+        await model.synchroniseSiPossible()
+
+        #expect(sync.pushed != nil, "rien n'est parti, pas même le profil")
+        #expect(
+            sync.pushed?.profil?.prenom == "Gloire",
+            "le profil a été retenu par un interrupteur qui ne le nomme pas"
+        )
+    }
+
+    /// **Et il descend aussi.**
+    ///
+    /// C'est le sens qui manquait le plus : un appareil neuf, connecté, ne
+    /// pouvait pas recevoir le profil que le lecteur avait saisi ailleurs.
+    @Test("le profil descend même sans consentement")
+    func leProfilDescendSansConsentement() async {
+        let (model, sync, _) = makeModel(consent: false)
+        // Construit depuis un `Profil` local, comme le vrai code : écrire les
+        // neuf champs à la main ici ferait une épreuve qui ne compile plus au
+        // premier champ ajouté, pour une raison sans rapport avec ce qu'elle
+        // mesure.
+        // **Plus récent que le local**, sinon l'arbitrage « dernier écrit
+        // gagne » le rejette — et l'épreuve mesurerait l'arbitrage, pas le
+        // consentement. Mon premier jet datait le distant de 1970 ; il perdait
+        // contre un profil local créé à l'instant, et j'ai failli accuser le
+        // code.
+        var distant = Profil()
+        distant.prenom = "Gloire"
+        distant.updatedAt = Date().addingTimeInterval(3600)
+        sync.remote = SyncPayload(
+            highlights: [highlight(1, .gold, at: 100)],
+            position: nil,
+            profil: ProfilEnVol(distant, portrait: nil)
+        )
+
+        await model.synchroniseSiPossible()
+
+        #expect(model.profil.prenom == "Gloire", "le profil n'est pas descendu")
+    }
+
     /// **Sans consentement, l'automatique n'envoie rien.**
     ///
     /// C'est la garde qui compte le plus : rendre une synchronisation
@@ -582,7 +660,18 @@ extension AccountModelTests {
 
         await model.synchroniseSiPossible()
 
-        #expect(sync.pushed == nil, "des annotations sont parties sans consentement")
+        // **Les annotations, et elles seules.** L'appel part désormais — il
+        // porte le profil — mais sa moisson d'annotations doit être vide.
+        //
+        // Relever `pushed == nil` ne mesurerait plus rien ici : ce serait
+        // mesurer que l'appel n'a pas eu lieu, pas qu'il n'emporte rien de
+        // sensible. Et ça rougirait pour la mauvaise raison le jour où le
+        // profil se met à monter.
+        #expect(
+            sync.pushed?.highlights.isEmpty == true,
+            "des annotations sont parties sans consentement"
+        )
+        #expect(sync.pushed?.position == nil, "la position est partie sans consentement")
     }
 
     /// Hors session, rien ne part : il n'y a nulle part où envoyer.

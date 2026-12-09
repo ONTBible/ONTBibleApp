@@ -430,10 +430,22 @@ private struct AccountSection: View {
                 Text("Compte")
                     .font(ONTUI.enteteDeListe)
             } footer: {
+                // **La phrase dit maintenant ce que l'interrupteur ne retient
+                // pas**, et c'est la moitié qui manquait.
+                //
+                // Elle nommait les surlignages ; il retenait aussi le profil,
+                // dans les deux sens. Un Mac connecté affichait « Ajouter
+                // votre nom » devant un profil qui attendait sur le serveur.
+                //
+                // Dire ce qu'on garde ne suffit pas : il faut dire ce qu'on
+                // laisse passer, sinon le lecteur suppose — et il suppose au
+                // pire, parce que c'est ce qu'un réglage de confidentialité
+                // lui apprend à faire.
                 Text(
                     "Vos surlignages et vos notes disent ce que vous lisez et ce qui vous "
                         + "arrête. Tant que cet interrupteur est éteint, ils ne quittent pas "
-                        + "cet appareil."
+                        + "cet appareil. Votre nom et votre portrait, eux, suivent votre "
+                        + "compte sur tous vos appareils."
                 )
                     .font(ONTUI.piedDeListe)
             }
