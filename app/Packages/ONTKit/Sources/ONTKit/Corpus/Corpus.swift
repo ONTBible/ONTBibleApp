@@ -1,11 +1,94 @@
 import Foundation
 
 /// L'état d'une unité dans le flux de validation (CLAUDE.md §12).
-public enum Status: String, Sendable {
-    /// Fait référence. Seules ces unités voyagent dans la distribution.
+public enum Status: String, CaseIterable, Sendable {
+    /// Fait référence.
     case locked
     /// Rédigée, en attente de la relecture de l'auteur.
     case brouillon
+    /// Encore dans `in-writing/`. **Ne voyage pas dans la distribution** — elle
+    /// n'arrive que par le corpus d'atelier, servi contre un droit.
+    case atelier
+}
+
+/// **Ce qu'un statut implique, demandé plutôt que déduit.**
+///
+/// ## Le défaut que ceci répare
+///
+/// Avant, trois endroits comparaient directement :
+///
+/// ```swift
+/// if stub.status == .brouillon { … }     // BibleTab
+/// if chapter.status == .brouillon { … }  // ChapterView
+/// brouillon: unite.status == .brouillon  // ReferencePicker
+/// ```
+///
+/// À l'arrivée de `.atelier`, les trois rendent `false` — et une unité non
+/// relue s'affiche **sans aucun avertissement**. Le compilateur reste muet,
+/// parce que comparer deux statuts est légitime en soi.
+///
+/// ## Pourquoi on ne peut pas interdire la comparaison
+///
+/// Un `enum` Swift sans valeur associée est **implicitement** `Equatable` : ce
+/// n'est pas déclaré, donc pas retirable. `==` ne peut pas être rendu
+/// impossible. Il peut en revanche être rendu **inutile**.
+///
+/// ## Ce que chaque question garantit
+///
+/// Chacune est un `switch` exhaustif. Un statut neuf **ne compile pas** tant
+/// qu'on n'a pas dit ce qu'il implique — et la réponse est écrite une fois, là
+/// où le compilateur la garde, au lieu d'être reposée à chaque écran.
+///
+/// Un contrôle de dépôt interdit la comparaison brute hors de ce fichier. Il ne
+/// porte pas la sûreté — le `switch` la porte ; il tient la convention, et il ne
+/// devient légitime que parce que l'alternative existe.
+extension Status {
+    /// Le texte fait-il référence ?
+    ///
+    /// Le seul `true` est `locked`. C'est la définition du §12, et le bon sens
+    /// du doute : un statut neuf ne fait pas référence tant que personne ne l'a
+    /// dit.
+    public var faitReference: Bool {
+        switch self {
+        case .locked: true
+        case .brouillon, .atelier: false
+        }
+    }
+
+    /// Le lecteur doit-il être averti que ce texte n'est pas arrêté ?
+    ///
+    /// La question que les trois comparaisons posaient mal. Elle vaut pour le
+    /// brouillon **et** pour l'atelier, et la poser ainsi rend impossible d'en
+    /// oublier un.
+    public var porteUnAvertissement: Bool {
+        !faitReference
+    }
+
+    /// Ce que l'avertissement dit, ou `nil` quand il n'y en a pas.
+    ///
+    /// Deux libellés distincts, et la distinction compte pour l'auteur : un
+    /// brouillon est rédigé et attend sa relecture ; une unité d'atelier est
+    /// **en cours d'écriture**, et peut changer sous ses yeux. Les confondre
+    /// lui ferait prendre un chantier pour un texte fini.
+    public var avertissement: String? {
+        switch self {
+        case .locked: nil
+        case .brouillon: "Brouillon — en attente de validation"
+        case .atelier: "Atelier — en cours d'écriture"
+        }
+    }
+
+    /// Ce texte peut-il être servi au public ?
+    ///
+    /// Posée pour que la réponse existe en Swift aussi, et non seulement dans
+    /// `scripts/corpus.sh`. Une liseuse qui recevrait de l'atelier dans le
+    /// corpus public saurait le dire, au lieu de l'afficher comme le reste.
+    public var publiable: Bool {
+        switch self {
+        case .locked, .brouillon: true
+        case .atelier: false
+        }
+    }
 }
 
 /// Le sous-titre de référence — `*(Genèse / בְּרֵאשִׁית 18:1-33)*`.

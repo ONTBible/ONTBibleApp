@@ -177,7 +177,20 @@ struct PortraitTouchable: View {
                     ProgressView().tint(.white)
                 }
             }
-            .frame(height: 154, alignment: .top)
+            // **La largeur est bornée autant que la hauteur.**
+            //
+            // Elle ne l'était pas, et sur iOS ça ne se voyait pas : `Menu` y
+            // rend son contenu tel quel, donc le `frame(width:height:)` du
+            // `Portrait` suffisait.
+            //
+            // Sur macOS, `.menuStyle(.borderlessButton)` laisse le label
+            // s'étendre à la largeur offerte — et le portrait a pris toute la
+            // colonne, carré et géant, le 9 décembre 2026.
+            //
+            // > ==Une contrainte qui tient par la grâce d'un conteneur n'est
+            // > pas une contrainte.== Celle-ci tenait parce qu'iOS serrait ;
+            // > elle a lâché dès qu'un autre conteneur a desserré.
+            .frame(width: 144, height: 154, alignment: .top)
             .contentShape(.circle)
     }
 }
@@ -318,6 +331,23 @@ struct EditeurDuProfil: View {
                                 charge: chargeLaPhoto
                             )
                         }
+                        // ── Le Menu ne doit pas habiller le portrait ────────
+                        //
+                        // Sur macOS, `Menu` rend un **bouton de menu** : un
+                        // cadre, un fond, et un chevron à droite. Son contenu
+                        // est contraint à la hauteur d'un contrôle, donc le
+                        // portrait de 154 points s'y trouvait rogné par le
+                        // haut — l'auteur l'a vu le 9 décembre 2026, le visage
+                        // coupé dans une bande pleine largeur.
+                        //
+                        // Sur iOS, `Menu` n'habille rien : il prend la vue
+                        // telle quelle. Le défaut n'existait donc que là où
+                        // personne ne regardait.
+                        //
+                        // > ==Un conteneur qui se comporte différemment selon
+                        // > la plateforme casse ce qu'on lui confie, pas ce
+                        // > qu'on lui demande.==
+                        .ontMenuSansHabillage()
                         .accessibilityLabel("Changer la photo de profil")
 
                         if let refus {
@@ -355,6 +385,7 @@ struct EditeurDuProfil: View {
                         .accessibilityHidden(true)
                         .font(ONTUI.ligneDeListe)
                     TextField("nomdusage", text: $account.profil.nomDUsage)
+                        .ontChampDeFormulaire()
                         .ontSansCapitaleAutomatique()
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("profil.nomDUsage")
@@ -366,16 +397,53 @@ struct EditeurDuProfil: View {
                             // moment où il s'écrit fait sentir la règle sans
                             // jamais l'énoncer.
                             let replie = NomDUsage.replier(saisie)
-                            if replie != saisie { account.profil.nomDUsage = replie }
+                            if replie != saisie {
+                                account.profil.nomDUsage = replie
+                            } else {
+                                // Le nom est stable — on peut demander au
+                                // serveur s'il est libre. Pas sur la saisie
+                                // brute : un nom qu'on vient de replier va
+                                // changer au tour suivant, et l'interroger
+                                // deux fois pour une frappe.
+                                account.verifierLeNom(replie)
+                            }
                         }
+
+                    // ── L'état, à droite du champ ───────────────────────────
+                    //
+                    // **À droite, et non sous le champ.** Instagram le met là
+                    // parce que c'est le seul endroit qui ne déplace rien : une
+                    // marque qui apparaît sous le champ pousse tout ce qui
+                    // suit, et le lecteur perd sa place à chaque frappe.
+                    //
+                    // > Un repère qui bouge n'est pas un repère.
+                    MarqueDeDisponibilite(etat: account.disponibiliteDuNom)
                 }
             } header: {
                 Text("Nom d'usage")
                     .font(ONTUI.enteteDeListe)
             } footer: {
-                // Le reproche ne paraît que s'il y a quelque chose à reprocher,
-                // et il nomme ce qui manque — jamais la règle entière.
-                if let reproche = NomDUsage.reproche(account.profil.nomDUsage) {
+                // ## Qui parle sous le champ, et dans quel ordre
+                //
+                // Trois sources peuvent avoir quelque chose à dire, et elles ne
+                // valent pas pareil :
+                //
+                // | source | ce qu'elle sait |
+                // |---|---|
+                // | l'état du serveur | la forme **et** la disponibilité |
+                // | le reproche local | la forme seule |
+                // | l'aide | rien, c'est le repos |
+                //
+                // L'état passe donc en premier quand il a une phrase. Le
+                // reproche local reste derrière lui comme **repli** : il
+                // répond pendant les quatre cents millisecondes où le serveur
+                // n'a pas encore été interrogé, et quand il ne l'est pas du
+                // tout — un lecteur hors ligne garde ainsi sa règle de forme.
+                if let dit = account.disponibiliteDuNom.phrase {
+                    Text(dit)
+                        .foregroundStyle(couleurDuRegistre(account.disponibiliteDuNom.registre, theme: theme))
+                        .font(ONTUI.piedDeListe)
+                } else if let reproche = NomDUsage.reproche(account.profil.nomDUsage) {
                     Text(reproche).foregroundStyle(ONTColors.danger(theme.mode))
                         .font(ONTUI.piedDeListe)
                 } else {
@@ -393,9 +461,13 @@ struct EditeurDuProfil: View {
                 // ce qui a fait échouer le test d'interface, et ça vaudrait
                 // pour n'importe quel outil d'automatisation.
                 TextField("Prénom", text: $account.profil.prenom)
+                        .ontChampDeFormulaire()
+                        .ontEtiquetteDeChamp("Prénom")
                     .textContentType(.givenName)
                     .accessibilityIdentifier("profil.prenom")
                 TextField("Nom", text: $account.profil.nom)
+                        .ontChampDeFormulaire()
+                        .ontEtiquetteDeChamp("Nom")
                     .textContentType(.familyName)
                     .accessibilityIdentifier("profil.nom")
             }
@@ -403,6 +475,7 @@ struct EditeurDuProfil: View {
 
             Section {
                 TextField("vous@exemple.com", text: $account.profil.courriel)
+                    .ontChampDeFormulaire()
                     .ontChampDeCourriel()
                     .accessibilityIdentifier("profil.courriel")
             } header: {
@@ -462,6 +535,7 @@ struct EditeurDuProfil: View {
 
             Section {
                 TextField("Quelques mots sur vous", text: $account.profil.bio, axis: .vertical)
+                    .ontChampDeFormulaire()
                     .lineLimit(3...6)
                     .accessibilityIdentifier("profil.bio")
                     .onChange(of: account.profil.bio) { _, nouvelle in
@@ -502,6 +576,7 @@ struct EditeurDuProfil: View {
             .ontRow()
         }
         .ontFormulaire()
+        .ontRetourAuBalayage()
         .navigationTitle("Profil")
         .ontTitreCompact()
         .ontScreen()

@@ -365,10 +365,31 @@ resource "aws_lambda_function" "api" {
       APNS_SANDBOX_PRIVATE_KEY = var.apns_sandbox_private_key
       SECRET_DIFFUSION         = var.secret_diffusion
       RUST_LOG                 = "info,ont_backend=info"
+
+      # Qui porte quels droits — `sujet=droit,droit;…`, et `@nom` pour un nom
+      # d'usage. Voir `backend/src/domain/droits.rs`.
+      #
+      # **Écrit ici plutôt que dans la table**, et c'est délibéré : il n'existe
+      # aucune route, aucun écran, aucune écriture qui accorde un droit à
+      # l'exécution. Changer un droit demande un déploiement — ce qui est le
+      # bon prix pour une chose dont le seul usage connu est d'ouvrir le texte
+      # non relu de l'auteur.
+      #
+      # Vide par défaut : presque aucun déploiement n'accorde de droit, et un
+      # backend qui refuserait de démarrer sans cette variable ferait d'un
+      # réglage facultatif une panne.
+      ONT_DROITS = var.ont_droits
     }
   }
 
   depends_on = [aws_cloudwatch_log_group.lambda]
+}
+
+variable "ont_droits" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "Qui porte quels droits — sujet=droit,droit;… ; @nom pour un nom d'usage."
 }
 
 variable "package_path" {

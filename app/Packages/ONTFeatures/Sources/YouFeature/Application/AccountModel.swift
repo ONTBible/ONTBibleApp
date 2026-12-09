@@ -34,6 +34,31 @@ public final class AccountModel {
     private let capacitesService: (any CapacitesService)?
     private let reporter: any Reporter
 
+    // ── Le nom d'usage, vérifié pendant la saisie ───────────────────────────
+    //
+    // Demande de l'auteur, le 9 décembre 2026 : « que le choix de l'username
+    // soit aussi important que sur Instagram ».
+    //
+    // Deux pièces, et leur séparation est le sujet :
+    //
+    // | pièce | ce qu'elle tient |
+    // |---|---|
+    // | `verificateurDeNom` | le **rythme** — quand demander, quoi ignorer |
+    // | `demanderLaDisponibilite` | le **transport** — l'URL, le jeton |
+    //
+    // Facultatif : une app montée sans service de noms — les épreuves
+    // d'interface, un aperçu SwiftUI — garde un champ qui marche, simplement
+    // sans verdict de disponibilité. Le rendre obligatoire ferait planter des
+    // écrans qui n'ont rien à voir avec les noms.
+    private let verificateurDeNom: VerificateurDeNom?
+
+    /// Ce que l'écran affiche à droite du champ, et sous lui.
+    ///
+    /// `.vide` au repos : un profil qu'on ouvre sans rien taper n'a aucun
+    /// verdict à montrer, et le bouton doit rester actif pour qui ne modifie
+    /// que sa bio.
+    public private(set) var disponibiliteDuNom: DisponibiliteDuNom = .vide
+
     /// Ce que le serveur annonce savoir faire.
     ///
     /// Inconnue tant qu'on n'a pas pu demander — et **inconnue ne retire
@@ -62,7 +87,37 @@ public final class AccountModel {
     /// rien. C'est court, mais c'est exactement l'instant où l'app peut être
     /// tuée par le système.
     private func fusionnerLeProfil(_ recu: ProfilEnVol?) {
-        guard let recu, recu.updatedAt > profil.updatedAt else { return }
+        guard let recu else { return }
+
+        // ## Un profil vide ne gagne aucun arbitrage
+        //
+        // `updatedAt` départage deux **écritures**. Mais un profil qu'on n'a
+        // jamais écrit porte quand même une date : celle de sa création,
+        // `Date()` dans l'initialiseur — c'est-à-dire **maintenant**, au
+        // premier lancement sur un appareil neuf.
+        //
+        // Il se présente donc à l'arbitrage comme s'il venait d'être saisi, et
+        // il bat le vrai profil, qui date d'il y a quinze jours.
+        //
+        // > ==Un profil qu'on n'a jamais écrit ne doit pas se présenter comme
+        // > écrit à l'instant.== Il ne porte aucune information ; il n'a rien à
+        // > gagner.
+        //
+        // **Mesuré le 9 décembre 2026** : le Mac de l'auteur affichait
+        // « Ajouter votre nom » devant un profil du 30 novembre portant son
+        // nom, sa bio et son portrait. L'app était connectée, la
+        // synchronisation branchée, le réseau bon — et le vide gagnait.
+        //
+        // Je l'avais même **rencontré dans une épreuve** une heure plus tôt :
+        // mon profil distant daté de 1970 se faisait rejeter par un local créé
+        // à l'instant. J'ai corrigé la date de l'épreuve et poursuivi, au lieu
+        // de voir que l'arbitrage laissait un vide l'emporter.
+        //
+        // Le sens inverse n'a pas besoin de garde : `synchronise` n'envoie un
+        // profil que s'il porte quelque chose, donc un distant vide ne vient
+        // jamais d'un appareil — seulement d'un compte neuf, où le local l'est
+        // aussi.
+        guard recu.updatedAt > profil.updatedAt || profil.estVide else { return }
 
         var nomDuFichier = profil.portrait
         if let octets = recu.portrait {
@@ -114,7 +169,16 @@ public final class AccountModel {
         profils: any ProfilRepository,
         flow: SignInFlow,
         capacites capacitesService: (any CapacitesService)? = nil,
-        reporter: any Reporter = SilentReporter()
+        reporter: any Reporter = SilentReporter(),
+        /// Ce qui demande au serveur si un nom est libre.
+        ///
+        /// Injecté plutôt qu'écrit ici : ONTFeatures ne connaît pas
+        /// `URLSession`, et une épreuve peut alors mesurer le rythme sans
+        /// réseau — c'est la seule façon de vérifier qu'une requête **n'a
+        /// pas** eu lieu.
+        disponibiliteDuNom demanderLaDisponibilite: (
+            @Sendable (String) async -> DisponibiliteDuNom
+        )? = nil
     ) {
         self.auth = auth
         self.sync = sync
@@ -125,8 +189,57 @@ public final class AccountModel {
         self.flow = flow
         self.capacitesService = capacitesService
         self.reporter = reporter
+        verificateurDeNom = demanderLaDisponibilite.map(VerificateurDeNom.init(demander:))
         profil = profils.profil
         state = store.session == nil ? .signedOut : .signedIn
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Le nom d'usage
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// Le lecteur a changé son nom d'usage.
+    ///
+    /// Appelé à **chaque frappe** — c'est `VerificateurDeNom` qui décide de ne
+    /// pas interroger le serveur à chaque fois. Lui confier ce choix plutôt que
+    /// de le faire ici garde la règle en un seul endroit, éprouvable sans
+    /// réseau.
+    ///
+    /// ## Sans service, le champ marche quand même
+    ///
+    /// L'état retombe sur ce que le client sait seul : la **forme**. Un lecteur
+    /// hors ligne, ou une app montée sans service de noms, garde donc son
+    /// reproche de forme — il perd seulement le verdict de disponibilité.
+    public func verifierLeNom(_ saisie: String) {
+        guard let verificateurDeNom else {
+            let nom = saisie.trimmingCharacters(in: .whitespaces)
+            disponibiliteDuNom =
+                nom.isEmpty
+                ? .vide
+                : NomDUsage.reproche(nom).map(DisponibiliteDuNom.malForme) ?? .silence
+            return
+        }
+
+        Task {
+            await verificateurDeNom.nomAChange(saisie) { [weak self] etat in
+                // **Au fil principal**, parce que ça peint.
+                //
+                // `VerificateurDeNom` est un `actor` : son rappel arrive sur
+                // l'exécuteur de l'acteur, pas sur `MainActor`. Écrire un
+                // `@Observable` depuis là ferait un accès concurrent à l'état
+                // de l'interface — ce que Swift 6 refuse de compiler, et ce qui
+                // plantait avant qu'il le refuse.
+                await MainActor.run { self?.disponibiliteDuNom = etat }
+            }
+        }
+    }
+
+    /// Le bouton d'enregistrement peut-il s'activer ?
+    ///
+    /// Posé ici plutôt que dans la vue : la vue devrait sinon connaître tous
+    /// les états, et en oublierait un au prochain ajout.
+    public var peutEnregistrerLeProfil: Bool {
+        disponibiliteDuNom.permetDEnregistrer
     }
 
     /// Demander au serveur ce qu'il sait faire.
@@ -146,6 +259,65 @@ public final class AccountModel {
     }
 
     // MARK: - Connexion
+
+    /// Ce qu'une demande de liaison a produit.
+    public enum Liaison: Sendable, Equatable {
+        /// L'identité est rattachée — neuve, ou déjà à ce compte.
+        case lie
+        /// Elle appartient à **un autre** compte ONT, et n'a pas été déplacée.
+        case dejaAilleurs
+        case echec(String)
+    }
+
+    /// Les fournisseurs rattachés à ce compte, ou `nil` si on ne sait pas.
+    ///
+    /// `nil` plutôt qu'une liste vide quand la demande échoue : les confondre
+    /// ferait afficher « non lié » sur des comptes qui le sont, et le lecteur
+    /// relierait ce qui l'est déjà.
+    public func identitesLiees() async -> Set<AuthProvider>? {
+        guard let session = store.session else { return nil }
+        guard let liees = try? await auth.identitesLiees(session) else { return nil }
+        return Set(liees)
+    }
+
+    /// Rattache un fournisseur au compte courant.
+    ///
+    /// ## L'échange a lieu **avant** la liaison, comme à la connexion
+    ///
+    /// Le même `flow.grant` que `signIn` : le lecteur voit la feuille du
+    /// fournisseur, autorise, et c'est le code reçu qui part. Lier sur autre
+    /// chose qu'un échange frais laisserait rattacher une identité qu'on n'a
+    /// pas prouvé posséder.
+    ///
+    /// ## Le profil n'est **pas** réamorcé
+    ///
+    /// `amorcerLeProfil` ne s'exécute qu'à la création, pour la raison écrite
+    /// plus bas : le lecteur verrait le nom qu'il a corrigé chez nous remplacé
+    /// par celui de son compte GitHub. Lier n'est pas créer.
+    public func lier(_ provider: AuthProvider) async -> Liaison {
+        guard let session = store.session else { return .echec("Aucune session.") }
+        do {
+            let grant = try await flow.grant(for: provider)
+            _ = try await auth.lier(
+                provider: provider,
+                code: grant.code,
+                redirectURI: grant.redirectURI,
+                verifier: grant.verifier,
+                session: session
+            )
+            return .lie
+        } catch AccountError.cancelled {
+            // Annuler n'est pas une erreur — la même règle qu'à la connexion.
+            return .echec("")
+        } catch AccountError.identiteDejaLiee {
+            return .dejaAilleurs
+        } catch {
+            reporter.report(error, context: "liaison \(provider.rawValue)")
+            return .echec(
+                (error as? LocalizedError)?.errorDescription
+                    ?? "La liaison n'a pas abouti.")
+        }
+    }
 
     public func signIn(with provider: AuthProvider) async {
         state = .working
@@ -325,25 +497,142 @@ public final class AccountModel {
     /// La fusion est **dernier écrit gagné**, arbitrée verset par verset — la
     /// même règle que côté serveur, appliquée des deux bords pour qu'un
     /// appareil resté longtemps hors ligne n'écrase rien en bloc.
+    /// Synchroniser **sans qu'on le demande**, quand l'occasion s'y prête.
+    ///
+    /// ## Le défaut que ça ferme
+    ///
+    /// `synchronise()` n'était appelée que par le bouton « Synchroniser
+    /// maintenant », dans l'onglet Vous, sous un interrupteur de consentement.
+    /// Rien ne partait au lancement, rien au départ de l'app, rien après un
+    /// surlignage.
+    ///
+    /// Mesuré par la session du site le 9 décembre 2026 : **aucune ligne de
+    /// surlignage dans toute la table**, pour personne. L'auteur surligne sur
+    /// son iPhone depuis des mois ; rien n'était jamais monté.
+    ///
+    /// > ==Une synchronisation qui attend un geste n'est pas lente : elle
+    /// > n'existe pas.== Personne n'ouvre un écran de réglages pour appuyer sur
+    /// > un bouton qui, bien fait, n'aurait pas eu à exister.
+    ///
+    /// Et le site promettait déjà le contraire, en toutes lettres : « Vos
+    /// surlignages suivent entre ce site et l'application. » La phrase était
+    /// vraie du serveur et fausse de l'app.
+    ///
+    /// ## Les gardes restent entières
+    ///
+    /// Le consentement n'est pas contourné — il est **la condition**. Les
+    /// annotations d'un lecteur de Bible révèlent des convictions religieuses
+    /// (RGPD, article 9), et rien ne part sans qu'il l'ait dit.
+    ///
+    /// Ce qui change est seulement **qui appuie** : l'app plutôt que le
+    /// lecteur, aux moments où il ne regarde pas.
+    ///
+    /// ## Pourquoi un appel distinct du bouton
+    ///
+    /// Les deux font le même travail, mais pas le même bruit. Le bouton doit
+    /// montrer son tourniquet et sa date ; l'automatique doit être invisible et
+    /// ne jamais faire paraître une erreur — un lecteur qui ouvre l'app dans le
+    /// métro n'a pas à voir « hors ligne ».
+    ///
+    /// La distinction se lit dans `declenchee`, que les remontées portent : un
+    /// relevé pourra dire lesquelles aboutissent sans qu'on ait à deviner si
+    /// quelqu'un a appuyé.
+    public func synchroniseSiPossible() async {
+        // **Aucune garde ici, et c'est délibéré.**
+        //
+        // Mon premier jet répétait `guard state == .signedIn, consent, …`.
+        // Je l'ai retirée pour voir, et l'épreuve du consentement est restée
+        // verte : `synchronise(declenchee:)` porte déjà la même, et c'est le
+        // seul chemin vers l'envoi.
+        //
+        // ==Une protection dupliquée fait croire à deux verrous là où il n'y en
+        // a qu'un — et le second ne peut pas rougir, donc personne ne saura
+        // jamais s'il tient.== Le jour où quelqu'un corrige l'un des deux, il
+        // croira avoir corrigé la règle.
+        //
+        // La garde vit donc en un seul endroit, éprouvable, et cette méthode
+        // ne fait que nommer d'où vient l'appel.
+        await synchronise(declenchee: .automatique)
+    }
+
+    /// D'où vient une synchronisation.
+    ///
+    /// Nommé plutôt que passé en booléen : `synchronise(auto: true)` au point
+    /// d'appel ne dit pas ce que `true` veut dire, et il faut aller lire la
+    /// signature pour le savoir.
+    public enum Declencheur: String, Sendable {
+        case bouton
+        case automatique
+    }
+
     public func synchronise() async {
-        // `donneesDUnAutreCompte` en tête des refus : c'est le seul qui
-        // protège quelqu'un d'autre que le lecteur courant.
-        guard state == .signedIn, !donneesDUnAutreCompte, consent, !syncing else { return }
+        await synchronise(declenchee: .bouton)
+    }
+
+    public func synchronise(declenchee: Declencheur) async {
+        // ## Le consentement porte sur les annotations, pas sur le profil
+        //
+        // Son texte le dit en toutes lettres : « **Vos surlignages et vos
+        // notes** disent ce que vous lisez et ce qui vous arrête. Tant que cet
+        // interrupteur est éteint, ils ne quittent pas cet appareil. »
+        //
+        // Il retenait pourtant tout le canal — profil compris, et **dans les
+        // deux sens**. L'auteur l'a vu le 9 décembre 2026 : son Mac affichait
+        // « Ajouter votre nom » alors que son profil était sur le serveur
+        // depuis le 30 novembre, avec son portrait. Il était connecté ; un
+        // interrupteur sur les surlignages l'empêchait de recevoir son propre
+        // nom.
+        //
+        // > ==Un réglage qui retient plus que ce qu'il nomme est un réglage
+        // > qu'on ne peut pas donner.== Le lecteur accorde ce qu'il lit, et
+        // > perd ce qu'il n'a pas vu passer dans la phrase.
+        //
+        // **Pourquoi le profil peut circuler sans ce consentement-là.**
+        // L'article 9 du RGPD vise les données qui révèlent des convictions
+        // religieuses — ce que montrent les versets qu'on surligne. Un prénom,
+        // une bio et un portrait, saisis **pour** un compte qui vit sur le
+        // serveur, n'en relèvent pas : c'est l'exécution du service demandé.
+        //
+        // Et recevoir ce qu'on a soi-même écrit ne demande rien à personne.
+        //
+        // `donneesDUnAutreCompte` reste en tête des refus : c'est le seul qui
+        // protège quelqu'un d'autre que le lecteur courant, et il vaut pour
+        // tout — profil compris.
+        guard state == .signedIn, !donneesDUnAutreCompte, !syncing else { return }
         syncing = true
         defer { syncing = false }
 
         do {
             let remote = try await sync.pull(since: nil)
-            merge(remote)
 
-            reporter.breadcrumb("fusion : \(remote.highlights.count) surlignages reçus")
+            // **La descente est filtrée, pas refusée.** Sans consentement, on
+            // prend le profil et l'on jette les annotations — plutôt que de ne
+            // rien demander du tout. Le serveur n'apprend rien de plus : il
+            // répondait déjà la même chose, c'est l'app qui ne l'appelait pas.
+            merge(consent ? remote : SyncPayload(
+                highlights: [],
+                position: nil,
+                profil: remote.profil
+            ))
+
+            reporter.breadcrumb(
+                "fusion \(declenchee.rawValue) : "
+                    + "\(consent ? remote.highlights.count : 0) surlignages reçus, "
+                    + "\(consent ? highlights.allForSync().count : 0) envoyés, "
+                    + "profil \(remote.profil == nil ? "absent" : "reçu")"
+            )
 
             try await sync.push(
-                // `allForSync` et non `all` : le second masque les pierres
-                // tombales, et un envoi sans elles perdrait les suppressions.
                 SyncPayload(
-                    highlights: highlights.allForSync(),
-                    position: positions.position,
+                    // **Les annotations, elles, attendent le consentement.**
+                    // C'est ce que l'interrupteur promet, et c'est tout ce
+                    // qu'il doit tenir.
+                    //
+                    // `allForSync` et non `all` : le second masque les pierres
+                    // tombales, et un envoi sans elles perdrait les
+                    // suppressions.
+                    highlights: consent ? highlights.allForSync() : [],
+                    position: consent ? positions.position : nil,
                     // **Le profil ne monte que s'il porte quelque chose.**
                     // Envoyer un profil vide écraserait celui d'un autre
                     // appareil si son horodatage était plus récent — et il le

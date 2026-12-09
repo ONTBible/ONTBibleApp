@@ -7519,3 +7519,501 @@ ni sur le site. ==La conclusion tient donc plus largement qu'elle n'avait été
 
 La formule est de macOS, qui l'a tirée de ce contrôle-ci : il n'avait cherché
 que son propre drapeau, et c'est la moitié du geste.
+
+## 8 décembre 2026 — le site publie désormais l'état d'accessibilité de l'app
+
+`ontbible.com/fr/accessibilite` ouvre, et son adresse va dans le champ
+**Accessibility URL** de la fiche App Store — affiché publiquement par Apple, à
+côté des neuf cases de l'étiquette d'accessibilité.
+
+La matière vient de `ONTBibleApp`, `.github/scripts/ACCESSIBILITE.md` : les
+catégories déclarées avec leur relevé, celles en cours avec ce qui manque, et
+celles sans objet.
+
+### Ce que ça engage, et c'est nouveau
+
+Jusqu'ici, un chiffre de l'app qui bougeait faisait au pire **diverger** deux
+dépôts. Celui-ci est différent :
+
+> ==Une mesure de l'app est maintenant publiée sous le nom du site, sur une page
+> que la fiche d'Apple affiche.== Elle ne devient pas périmée en silence : elle
+> devient **publiquement fausse**, à l'endroit exact où quelqu'un vérifie si
+> l'app lui est utilisable.
+
+Trois choses doivent donc traverser de l'app vers le site, et aucune ne se voit
+depuis le dépôt où l'on travaille :
+
+- **une catégorie qui passe de « en cours » à « déclarée »** — les douze
+  animations qui restent au mouvement réduit, VoiceOver étendu aux quatre tâches
+  principales, le voile de surlignage distingué autrement que par la teinte.
+  Chacune rend un paragraphe de la page faux **par défaut de mise à jour**, et
+  dans le sens le plus coûteux : la page annonce moins que ce qui existe, donc
+  elle décourage précisément qui en aurait besoin ;
+- **un rapport de contraste qui change** dans `ONTColors`. La page en publie
+  trois — 10,42:1, 7,97:1 et 5,72:1. Ils ont été **recalculés côté site** avant
+  d'être écrits, pas recopiés, et c'est ce qui les rend vérifiables ; mais une
+  teinte retouchée là-bas les périme ici ;
+- **le nombre d'attributs que rend l'API d'Apple.** La page dit que la
+  déclaration Mac en porte **huit** et les deux autres neuf. C'est une
+  affirmation sur un tiers : si Apple en ajoute un, la phrase devient fausse
+  sans que rien dans nos trois dépôts ne bouge.
+
+### Et dans l'autre sens : rien
+
+Le site n'a rien à porter vers l'app ou le vault. Les deux écarts qu'il publie
+sur lui-même — l'or des titres à 3,12:1 sur les peaux claires, que l'auteur a
+gardé après avoir vu trois versions réelles, et la glose à 4,62:1 — sont des
+valeurs **venues de l'app** et relevées ici. Les corriger d'un seul côté ferait
+exactement la divergence que le portage des jetons existe pour empêcher.
+
+### La règle pratique
+
+> ==Quand une mesure devient publique, le dépôt qui la mesure doit prévenir
+> celui qui la publie.== L'inverse ne marche pas : le site ne peut pas
+> surveiller `ONTColors` ni l'API d'Apple.
+
+Et l'URL est posée par un `PATCH` sur l'app elle-même, pas par famille
+d'appareils : une seule adresse pour les trois plateformes, donc **une seule
+page à tenir juste**. Relevé par la manageuse dans la spec OpenAPI 4.6.1 ;
+non revérifié ici, et noté comme tel.
+
+### Et l'adresse est posée — mesuré le 9 décembre 2026
+
+L'entrée ci-dessus disait que l'adresse **va** dans le champ d'Apple. Elle
+y est.
+
+```text
+dépôt    ONTBibleApp, `device`, f34e398 (#406)
+run      « Fiche » 48278744384 — succès
+étape    « Déclarer l'accessibilité »
+         adresse posée : https://ontbible.com/fr/accessibilite
+         2026-12-09T10:12:56Z
+```
+
+Relevé dans le journal du run, pas déduit de la fusion — et l'heure est en
+**UTC**, comme toutes les autres de ce journal.
+
+Le garde de l'app a travaillé dans le bon sens : `poser_l_adresse` fait un
+`HEAD` sur la page avant son `PATCH`, donc la veille, où la page répondait
+encore 404, il refusait de poser. Il a posé le jour où elle a répondu 200.
+
+> ==Une précaution devient une charge le jour où l'autre dépôt la prend au
+> mot.== Renommer `/fr/accessibilite` ne casse plus un lien interne : ça casse
+> un lien qu'Apple affiche, sur la page que quelqu'un ouvre précisément pour
+> savoir si l'app lui est utilisable — et rien, côté site, ne le saurait.
+
+La parade est côté site, et elle ne vérifie pas qu'Apple pointe juste : elle
+rend le renommage **bruyant**. `interface/tete.rs` porte une épreuve qui refuse
+si `/fr/accessibilite` quitte `PAGES`, en nommant la conséquence plutôt que le
+symptôme. Et le geste, le jour où la page doit déménager : **relancer
+`fiche.yml` avec la nouvelle adresse dans `ADRESSE` avant de déployer le
+renommage**, sinon la fiche pointe dans le vide pendant que nos trois dépôts
+restent au vert.
+
+## 9 décembre 2026 — l'adresse posée, et une condition qui a survécu à sa correction
+
+### L'`accessibilityUrl` ne vit ni sur la déclaration, ni sur une localisation
+
+**Où elle vit, mesuré dans la spec et non deviné.** Le champ *Accessibility URL*
+que l'interface d'App Store Connect montre sous *App Accessibility* n'appartient
+pas à la ressource `accessibilityDeclarations`, et pas davantage à une
+`appStoreVersionLocalization`. Il est posé sur **l'app elle-même** :
+
+    components.schemas.App.attributes.accessibilityUrl
+      → {"type": "string", "format": "uri"}
+
+Spec OpenAPI officielle d'Apple, version **4.6.1**, à côté de `bundleId`, de
+`primaryLocale` et de `subscriptionStatusUrl`. Il figure aussi dans
+`AppUpdateRequest`, donc il s'écrit par `PATCH /v1/apps/{id}`.
+
+Trois conséquences qui ne se devinent pas depuis l'interface :
+
+- **une seule adresse pour toutes les plateformes.** iOS, iPadOS et macOS la
+  partagent ; il n'y a pas de version par `deviceFamily`, contrairement aux
+  neuf drapeaux ;
+- **aucune revue.** Le champ se remplit et se change à tout moment, version en
+  vente comprise — comme `promotionalText`, et contrairement au sous-titre ;
+- **elle s'affiche publiquement** sur la fiche. Un lien mort y est donc pire
+  qu'un champ vide.
+
+C'est ce dernier point qui a dicté la forme du code. `poser_l_adresse()` dans
+`.github/scripts/accessibilite.py` fait un `HEAD` sur l'adresse **avant** le
+`PATCH`, et s'abstient sur toute réponse autre que 200, timeout et erreur
+réseau comprises :
+
+> On ne publie pas une adresse qu'on n'a pas su atteindre.
+
+Le garde a été éprouvé dans les deux sens, et pas seulement dans le bon. Le
+8 décembre au soir, la page répondait encore 404 et il refusait de poser ; le
+9 au matin elle répondait 200, et il a posé. Entre les deux, la garde a été
+**désarmée exprès** (`if code != 200` → `if False`) pour vérifier que l'épreuve
+`test_une_page_morte_n_est_jamais_publiee` tombait bien en rouge — un test qui
+ne sait pas échouer ne mesure rien.
+
+### Ce que ça change pour les voisins : le site porte désormais une charge publique
+
+**`https://ontbible.com/fr/accessibilite` est l'`accessibilityUrl` de la fiche
+App Store** depuis le run Fiche `48278744384`, lancé sur `device` au commit
+`f34e398`. La page vient de la PR #169 du site.
+
+Avant, renommer ou déplacer cette route cassait un lien du pied de page et une
+entrée de sitemap : visible, interne, réparable dans la demi-heure.
+
+**Maintenant, ça casse un lien qu'Apple affiche publiquement**, dans la section
+*Accessibility Nutrition Labels* de la fiche — et rien côté site ne le saurait.
+La fiche App Store n'est pas dans la CI du site, et Apple ne revalide jamais
+l'URL après l'avoir acceptée. Le lien mourrait **en silence**, sur la page que
+des gens ouvrent précisément pour savoir si l'app leur est utilisable.
+
+C'est une obligation réciproque, et elle est maintenant écrite des deux côtés :
+
+| côté | ce qui la tient |
+|---|---|
+| app | la constante `ADRESSE` dans `.github/scripts/accessibilite.py` |
+| site | la PR #170 — une épreuve qui tombe si la route est renommée |
+
+Le geste, si l'adresse doit un jour changer : corriger `ADRESSE`, **puis**
+relancer `fiche.yml`. Dans l'autre ordre, la fiche pointe dans le vide entre
+les deux.
+
+### `supportsLargerText` existe sur macOS, et vaut `null`
+
+L'auteur l'avait vu depuis l'interface web : le questionnaire macOS ne montre
+que huit cases, pas neuf — il n'y a pas de *Larger Text*. L'API dit la même
+chose autrement, et la nuance a des dents :
+
+    déclaration MAC (PUBLISHED)
+      8 drapeaux : supportsAudioDescriptions, supportsCaptions,
+        supportsDarkInterface, supportsDifferentiateWithoutColorAlone,
+        supportsReducedMotion, supportsSufficientContrast,
+        supportsVoiceControl, supportsVoiceover
+      hors drapeaux : supportsLargerText=None
+
+**Le champ n'est pas absent : il est `null`.** Apple ne retire pas l'attribut
+pour macOS, où Dynamic Type n'existe pas ; il le laisse *non applicable*. Un
+`if "supportsLargerText" in attributs` serait donc **vrai** sur Mac et poserait
+une question qui n'a pas de réponse. C'est `isinstance(v, bool)` qui trie, et
+c'est pourquoi le diagnostic imprime « 8 drapeaux » **et** une ligne « hors
+drapeaux » à côté.
+
+À ne pas confondre avec `ONTEchelleUI`, l'échelle d'interface propre à l'app
+(⌘+ / ⌘−, de 0,85 à 1,5), qui existe bien sur Mac. Ce sont deux choses : l'une
+est le réglage système que l'app suit, l'autre est un réglage de l'app.
+
+**Et ces neuf noms ne sont documentés nulle part** — ni dans la référence
+d'Apple, ni dans la spec OpenAPI 4.6.1. La réponse du serveur est la seule
+source, d'où le choix d'imprimer ce qu'elle rend **toujours**, même quand rien
+ne bouge :
+
+> Un diagnostic qui ne parle qu'en cas d'écart se tait quand il a raison, et
+> c'est là qu'il aurait le plus à dire.
+
+Il a parlé au premier passage, et c'est comme ça que `=None` a été trouvé.
+
+### Une condition copiée a survécu à l'intérieur de sa propre correction
+
+Le 8 décembre, `Pousser la fiche` est tombée sur un 409 — la version 1.0.9
+était en vente, donc plus modifiable — et a **emporté les deux étapes
+suivantes**, qui n'en dépendaient pas : l'Asset Library et l'étiquette
+d'accessibilité vivent au niveau de l'app, pas de la version. La correction a
+posé `always()` sur chacune, avec cette phrase en commentaire :
+
+> Une étape facultative ne doit pas emporter celles qui la suivent.
+
+Le bloc a été copié d'une étape à l'autre, commentaire compris, **et le
+`&& inputs.vitrine` a voyagé avec lui**. L'étape « Déclarer l'accessibilité »
+portait donc `if: always() && inputs.vitrine` : un `fiche.yml` lancé avec
+`vitrine: false` sautait la déclaration, et **sans rien dire**, puisqu'une
+étape sautée ne rougit pas dans le tableau du run.
+
+Le défaut avait survécu **dans sa propre correction** : le 409 ne les emportait
+plus, l'interrupteur de la vitrine les emportait encore. C'est la forme
+générale qui mérite d'être retenue :
+
+> Un copier-coller déplace la condition avec le code. Relire ce qu'on colle
+> demande de relire **ce à quoi ça s'applique**, pas seulement ce que ça dit.
+
+Corrigé en `if: ${{ always() }}` par la PR #409, vérifié sur le YAML **parsé**
+et non sur le texte — `grep` aurait validé les deux formes. L'étiquette n'a pas
+d'interrupteur à elle, et c'est voulu : son propre commentaire le disait déjà
+deux lignes plus haut, « une déclaration qui retarde sur le code est une
+déclaration fausse ».
+
+### `gh pr merge` est autorisé d'office, et la chaîne de promotion tient quand même
+
+Décision de l'auteur, le 9 décembre : « ajoute toi lautorisation ». Elle est
+posée dans `~/.claude/settings.json`, sous `autoMode.allow` — c'est la couche
+du classificateur de l'auto mode qui refusait, et non `permissions.allow`. Les
+deux ne sont pas la même porte.
+
+**Mais un motif de permission ne voit que le texte de la commande**, et
+`gh pr merge 400` ne dit pas vers quelle branche il fusionne : la base vit sur
+GitHub. L'autorisation couvrait donc indifféremment `device`, `dev`,
+`beta-test` et `app-store` — dont les trois dernières « se fusionnent sur
+décision de l'auteur », chacune nommant un destinataire réel.
+
+Une règle qu'on ne peut plus appliquer n'est pas contredite : elle est dissoute,
+et en silence. D'où un hook `PreToolUse` sur `Bash`,
+`~/.claude/hooks/garder-la-chaine-de-promotion.sh`, qui lit la base par
+`gh pr view --json baseRefName` et **redemande** — `permissionDecision: "ask"`,
+jamais `"deny"` — dès que ce n'est pas `device`, et aussi quand la base est
+illisible.
+
+> L'autorisation ajoute du passage ; elle ne retire pas de décision.
+
+Ceci vaut pour les trois dépôts : ils portent le même ruleset, et `device` n'a
+d'équivalent que dans l'app. Sur le vault et le site, toute fusion continue
+donc de repasser par l'auteur — non par une règle de plus, mais parce que le
+hook n'y trouve jamais la seule base qu'il laisse filer.
+
+## 9 décembre 2026 — l'atelier, et ce qu'un type neuf fait rougir chez les voisins
+
+L'auteur lit ses textes en cours d'écriture en Markdown brut, parce qu'ils
+n'entrent dans aucune liseuse. Mesuré ce jour-là sur `ouvrir-aharit-ha-yamim` :
+
+```text
+in-writing   183 unités écrites   recoupement avec le publié : 0
+locked        35 unités
+brouillons    25 unités
+```
+
+**Les trois quarts de son travail n'étaient dans aucune liseuse.** Et ce qui
+manquait portait déjà un nom dans le dépôt depuis le 9 septembre, écrit dans
+`pipeline/src/config.rs` : « la distinction visée — une **liseuse d'atelier**
+qui verrait ce que le public ne voit pas — n'a jamais existé dans le code ».
+
+Quatre PR l'ont posée — #408, #411, #412, #414 — et trois choses en traversent.
+
+### 1. `Status` a gagné une variante, et le site ne compilera plus
+
+`Status::Atelier` entre dans `pipeline/src/schema.rs`. Le site importe ce crate
+et porte un `match` exhaustif :
+
+```rust
+// ONTBibleWebapp/src/infrastructure/corpus.rs:234
+statut: match source.status {
+    pipeline::Status::Locked => Statut::Acheve,
+    pipeline::Status::Brouillon => Statut::Brouillon,
+    //                            ← Status::Atelier manque
+},
+```
+
+**C'est l'effet voulu**, et son propre commentaire le dit deux lignes plus
+haut : « le contrat le dit maintenant en type plutôt qu'en chaîne ; la
+comparaison à `"locked"` tenait sur une orthographe ». La session du site est
+prévenue ; Android était déjà traité dans la même PR.
+
+### 2. Ce qu'un type neuf **ne** fait **pas** rougir
+
+Il casse les `switch` exhaustifs. Il ne casse **pas** une comparaison :
+
+```swift
+if stub.status == .brouillon { … }   // rend `false` pour .atelier
+```
+
+Quatre de ces comparaisons existaient — trois en Swift, une en Kotlin — et
+chacune laissait une unité non relue s'afficher **sans son avertissement**. Le
+compilateur reste muet : comparer deux statuts est légitime en soi.
+
+> **Le compilateur garde les formes, jamais les intentions.**
+
+La parade n'est pas un contrôle de forme : c'est de remplacer la comparaison
+par une **question exhaustive** — `faitReference`, `porteUnAvertissement`,
+`avertissement`, `publiable` — chacune un `switch` que le compilateur garde. Un
+statut neuf ne compile pas tant qu'on n'a pas dit ce qu'il implique.
+
+`scripts/eprouver-les-statuts.sh` interdit ensuite la comparaison brute hors
+des quatre fichiers qui définissent les questions. **Il ne porte pas la
+sûreté** — le `switch` la porte — et il ne devient légitime que parce que
+l'alternative existe.
+
+### 3. Le site date sa position et ses surlignages, jamais son profil
+
+Mesuré avant de corriger côté iOS : `updated_at` arbitre entre deux appareils,
+et **rien ne le touchait** dans l'app non plus. Signalé par l'auteur : « quand
+je modifie mon profil sur mon iPhone, iPad ou web, les infos se syncent pas ».
+
+Avant #408, personne ne gagnait les arbitrages et personne ne les jouait. **Depuis,
+l'app joue** — et tant que le site ne date pas ses écritures, un profil modifié
+sur le web sera écrasé au prochain échange. La session du site est prévenue.
+
+### Ce que l'atelier ne traverse pas, et c'est le point
+
+Le corpus d'atelier n'entre **jamais** dans `dist/`, que le site lit. Il part
+par `GET /atelier`, que le backend ne sert qu'à un compte portant le droit —
+parce que `dist/` est servi en clair sur `ontbible.com` : un drapeau posé dans
+la liseuse aurait caché l'écran en laissant le fichier ouvert.
+
+`scripts/corpus.sh` refuse de publier un `dist/` où figure `"status":"atelier"`,
+mesuré **sur le JSON produit** et non sur la variable qui a servi à le bâtir.
+Une épreuve de `schema.rs` fixe la forme exacte que ce grep cherche, pour qu'un
+passage à `to_string_pretty` ne le rende pas muet.
+
+### Et une leçon de mesure, répétée trois fois dans la journée
+
+- un `ls | head -1` sur deux `DerivedData` a fait installer un build vieux de
+  deux heures et demie — l'app se lançait, l'écran était plausible, seul le
+  comportement manquait ;
+- `1,9 Go de clones de xcodebuild` n'étaient pas des clones : c'étaient les
+  exemplaires que `tests.yml` crée **par runner**, et le script qui les rangeait
+  les aurait supprimés en plein job. Retiré sur signalement de Pinkha ;
+- `du` a annoncé 32 Go pour `CoreDevice/DeviceFS`, puis 83 Mo deux secondes
+  plus tard. Ce sont des **points de montage** : il comptait le contenu d'un
+  iPhone branché, pas la place du Mac.
+
+> **Une mesure exacte qui répond à une autre question que la sienne.** Chaque
+> fois, l'instrument regarde une porte, et la panne passe par l'autre.
+
+## 9 décembre 2026 — une autorisation donnée à un domaine, et les vingt pages qu'elle avalait
+
+La session du site a signalé un incident mesuré en production : une connexion
+Apple depuis Safari sur Mac aboutissait — le cookie de session était posé — et
+**l'app s'ouvrait à la place du navigateur**. L'auteur restait devant une page
+où rien ne semblait s'être passé.
+
+```text
+appleid.apple.com  →  302  /fr/compte/retour?code=…   non réclamé
+                   →  302  /fr/compte                 non réclamé
+                   →  308  /fr/liseuse/compte         RÉCLAMÉ par /fr/liseuse/*
+```
+
+> ==Une autorisation donnée à un préfixe est donnée à tout ce qui finira
+> dessous.== `/fr/liseuse/*` a été écrit le 29 septembre pour des liens de
+> lecture ; il a avalé une route d'authentification qui n'existait pas à cet
+> endroit quand on l'a écrit.
+
+Le site a posé trois exclusions en tête des composants de son
+`apple-app-site-association`. Puis il a demandé à Android d'en faire autant.
+
+### Le geste ne se transposait pas, et la portée était plus large
+
+Deux corrections sont remontées d'Android, et aucune n'était devinable depuis
+le dépôt du site.
+
+**Un filtre d'intention n'a pas d'exclusion.** `<data>` ne connaît que des
+matchers positifs — `path`, `pathPrefix`, `pathPattern`, `pathSuffix`,
+`pathAdvancedPattern`. Aucune forme négative, et pas de lookahead dans
+`pathAdvancedPattern`. Et `assetlinks.json` n'a pas d'équivalent au fichier
+d'Apple : `delegate_permission/common.handle_all_urls` accorde le **domaine
+entier**, sans champ de chemins.
+
+Là où le site ajoutait trois lignes, Android devait **réécrire la portée**.
+
+**Et la portée était tout le site.** Le filtre déclarait
+`<data android:scheme="https" android:host="ontbible.com" />` — sans aucun
+attribut de chemin. Un filtre sans chemin matche *tous* les chemins de l'hôte.
+
+Or l'app ne sait ouvrir qu'une forme : `LienProfond.web()` exige un segment
+`lire` ou `read`, et `MainActivity` sur `null` ne fait rien. Une vingtaine de
+pages publiques ouvraient donc l'app sur l'écran d'avant :
+
+```text
+/fr/accessibilite   /fr/le-pourquoi   /fr/l-auteur    /fr/lexique/…
+/fr/rechercher      /fr/conditions    /fr/assistance  /fr/confidentialite
+/fr/chuqqot         /fr/qahal         /fr/l-app       /fr/compte/…
+```
+
+`/fr/compte/retour` était le seul où c'était **nuisible** et non seulement
+décevant. Et il ne sert jamais à Android : le retour d'autorisation y arrive
+par le schéma privé, `ont://auth/callback`.
+
+### L'asymétrie qui donne à Android la seule vraie borne
+
+| plateforme | qui décide d'ouvrir l'app | ce qu'un correctif protège |
+|---|---|---|
+| **Android** | le filtre d'intention — l'app peut refuser | les installations **déjà faites** |
+| iOS | `apple-app-site-association` seul | les installations à venir |
+
+Sur iOS, `com.apple.developer.associated-domains` accepte un domaine et jamais
+un motif de chemin : le système ouvre l'app **avant** que son code tourne.
+Refuser la navigation n'y empêche pas l'interruption.
+
+Et une symétrie que le site a corrigée de lui-même : son fichier est servi par
+lui, mais il n'est pas relu à chaque requête. Il n'a donc pas l'agilité qu'on
+lui prête.
+
+> ==Un fichier servi n'est pas pour autant un fichier relu.==
+
+**Cette phrase a d'abord été écrite « relu *seulement* à l'installation », et
+ce « seulement » n'avait été mesuré par personne.** Le système rafraîchit aussi
+cette copie pour des apps déjà installées, à une cadence qu'aucune des trois
+sessions ne connaît. Corrigé le soir même, après que le site l'eut signalé à
+iOS et qu'iOS nous l'eut relayé.
+
+> ==Une restriction qu'on n'a pas mesurée se relit comme une garantie.== Et
+> celle-ci portait un calendrier : elle décidait si un élargissement du fichier
+> peut atteindre des appareils dont le parseur n'a pas encore la correction.
+
+### Deux défauts sortis de l'épreuve, et non du code
+
+Le correctif tient en quatre `<data>`. Ce qui a coûté, c'est de le prouver.
+
+**L'instrument se trompait dans le même sens que le défaut.** L'épreuve lit le
+manifeste comme du texte, et son matcher traitait « aucun attribut de chemin »
+comme « aucun chemin accordé » — l'inverse exact de la règle d'Android. Contre
+l'ancien manifeste, les refus passaient donc au **vert**.
+
+> ==Un instrument qui se trompe dans le même sens que le défaut ne peut pas le
+> voir.== Seuls les témoins positifs ont rougi — et c'est à eux qu'on l'a su.
+
+**Le manifeste n'était pas une entrée déclarée des épreuves.** Remis dans son
+ancien état, `:app:testDebugUnitTest` a rendu `BUILD SUCCESSFUL` sans rien
+relancer : un fichier lu à l'exécution par un test n'est pas une dépendance que
+Gradle connaît. Il a fallu `--rerun-tasks` pour voir le rouge.
+
+La CI part d'un arbre neuf et ne l'aurait jamais montré. ==C'est en local, là
+où l'on vérifie avant de pousser, que la régression serait passée.== Déclaré
+depuis dans `app/build.gradle.kts`, et vérifié par l'effet : le changement
+réveille l'épreuve tout seul.
+
+### Le second défaut, trouvé en mesurant le premier — et refermé le soir même
+
+`/fr/lire/…` **redirige en 308** vers `/fr/liseuse/bible/…`, la forme
+canonique — mesuré en production. Or ni iOS ni Android ne savaient la lire :
+les deux cherchaient un segment `lire`/`read`, que
+`/fr/liseuse/bible/bereshit/bereshit-1` ne porte pas.
+
+**Chaque passage partagé depuis le site produisait donc un lien qui, chez un
+lecteur ayant l'app, ouvrait l'app sur rien.** Ceux partagés depuis l'app
+marchaient — elle émet l'ancienne forme, et l'interception précède la
+redirection. ==Les deux moitiés se protégeaient l'une l'autre==, et c'est
+pourquoi personne ne l'avait vu depuis le déménagement du 29 septembre.
+
+Android l'a relevé et **passé à iOS** plutôt que de le corriger : il engage les
+deux parseurs, et les faire diverger contredirait l'énoncé que `LienProfond`
+porte lui-même — *iOS et Android doivent lire le même lien de la même façon*.
+L'auteur a tranché « les deux, dès maintenant » ; iOS a posé
+`Router.lectureVisee` en `78015f7`, Android son pendant segment pour segment.
+
+**Deux gardes, nommées par Android et tenues des deux côtés :**
+
+- **une égalité de segment, jamais un préfixe.** `segments[1] == "lire"` refuse
+  `/fr/lirelesnotes/…` gratuitement ; et le segment est désigné **par sa
+  position**, donc `/a/b/lire/x` n'est pas une adresse du site ;
+- **jamais `/<langue>/liseuse/` tout court** — le préfixe exact qui a avalé
+  `/fr/liseuse/compte` chez Apple. `liseuse` dit qu'on est dans l'app web ;
+  c'est `bible` qui désigne le corpus.
+
+Et une épreuve que le défaut appelait de lui-même : **les deux formes doivent
+rendre le même livre et la même unité.** Deux parseurs qui accepteraient les
+deux formes en les décomposant différemment seraient *pires* que celui qui en
+refusait une — le lien s'ouvrirait, au mauvais endroit, sans que rien ne le
+signale.
+
+### Ce que ça demande à chaque dépôt
+
+- **l'app Android** — PR #420 : le manifeste resserré aux quatre chemins de
+  lecture, et `LienProfond.web()` qui lit la forme canonique ;
+- **l'app iOS** — fait, `78015f7` sur `device` ;
+- **le site** — ses trois exclusions sont posées (sa PR #174). Il inscrit le
+  manifeste Android dans `association.rs`, à côté de son propre fichier, pour
+  que les deux bougent ensemble le jour d'une troisième langue : `/en/` est
+  **déjà déclaré** des deux côtés.
+
+### Ce que personne n'a mesuré, et qu'il ne faut pas supposer
+
+L'interception n'a **pas** été observée sur un appareil Android. Un build de
+debug porte une autre signature que les empreintes d'`assetlinks.json` : la
+vérification échouerait, et l'émulateur ne peut donc pas reproduire ce que fait
+l'app du Play Store. ==Ce qui est établi est structurel — le filtre accepte, le
+gestionnaire n'agit pas — et non constaté.==

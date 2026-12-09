@@ -263,6 +263,27 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-feuilles.sh
 
+      # Un statut se demande, il ne se compare pas.
+      #
+      # `Status` a gagné `atelier` le 9 décembre 2026. Les deux `switch` de
+      # `SchemaMapping` ont rougi, comme voulu — mais quatre comparaisons
+      # `== .brouillon` n'ont rien dit, et rendaient `false` : une unité non
+      # relue s'affichait sans son avertissement.
+      #
+      # **Ce contrôle ne porte pas la sûreté.** Elle est portée par les
+      # propriétés exhaustives de `Status` — `faitReference`,
+      # `porteUnAvertissement`, `avertissement`, `publiable` — que le
+      # compilateur garde. Celui-ci tient la convention de passer par elles, et
+      # il ne devient légitime que parce que l'alternative existe.
+      #
+      # Comme les trois contrôles au-dessus, il ne connaît qu'une **forme** : une
+      # variable intermédiaire ou un `if case` lui échappent. Il réduit la
+      # surface, il ne la ferme pas — et c'est pourquoi il vient après le
+      # `switch`, non à sa place.
+      - name: Un statut se demande, il ne se compare pas
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-les-statuts.sh
+
       # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
       # celui de tous les jours, et c'est celui qu'on veut.
 
@@ -756,16 +777,59 @@ jobs:
       #
       # `|| true` partout : un ménage qui échoue ne doit pas teindre en rouge
       # un job qui a réussi.
+      # ## Par l'UDID, parce que le nom a menti
+      #
+      # Cette étape supprimait `ONT SIM · $RUNNER_NAME`. L'étape de création,
+      # elle, fait un `ONT-CI`. **Deux noms différents** : le ménage effaçait
+      # un appareil qui n'existe pas, et laissait celui qu'il venait de créer.
+      #
+      # Le `|| true` avalait l'échec, l'`echo` annonçait « rendu », et le
+      # `grep -E "ONT "` — avec son espace — ne trouvait pas `ONT-CI` non plus.
+      # Trois instruments regardaient le mauvais nom, et les trois disaient que
+      # tout allait bien.
+      #
+      # > ==Un ménage qui annonce ce qu'il n'a pas fait est pire qu'un ménage
+      # > absent : on cesse de regarder le placard.==
+      #
+      # **Mesuré le 9 décembre 2026**, sur le Mac de l'auteur — qui *est* le
+      # runner, `runs-on: [self-hosted, …, mac-local]`. Quatre `ONT-CI` y
+      # dormaient, un par job de l'après-midi, et le premier pesait 2,6 Go à
+      # lui seul : la totalité du magasin de simulateurs.
+      #
+      # L'UDID vient de l'étape qui a créé l'appareil. Il ne dépend d'aucune
+      # convention de nom, donc aucun renommage futur ne peut le désaccorder —
+      # c'est la même règle que `scripts/simulateur-jetable.sh`, qui l'avait
+      # apprise avant ce fichier.
       - name: Rendre le simulateur, quoi qu'il arrive
         if: always()
         run: |
-          [ -n "${RUNNER_NAME:-}" ] || exit 0
-          CIBLE="ONT SIM · $RUNNER_NAME"
-          xcrun simctl shutdown "$CIBLE" 2>/dev/null || true
-          xcrun simctl delete "$CIBLE" 2>/dev/null || true
-          echo "  rendu : $CIBLE"
-          echo "  il reste :"
-          xcrun simctl list devices 2>/dev/null | grep -E "ONT " || true
+          UDID="${{ steps.simulateur.outputs.udid }}"
+          if [ -z "$UDID" ]; then
+            echo "  aucun simulateur à rendre — la création n'a pas abouti"
+            exit 0
+          fi
+
+          xcrun simctl shutdown "$UDID" 2>/dev/null || true
+
+          # **Le résultat est lu, non supposé.** C'est ce qui manquait : la
+          # suppression pouvait échouer sans que rien ne le dise.
+          if xcrun simctl delete "$UDID" 2>/dev/null; then
+            echo "  rendu : $UDID"
+          else
+            echo "  ::warning::le simulateur $UDID n'a pas pu être supprimé"
+          fi
+
+          # Et l'on dit ce qui reste **sous le vrai nom**, pour qu'une
+          # accumulation se voie dès le job suivant plutôt qu'au bout de
+          # quatre. Le motif couvre les deux écritures : celle d'aujourd'hui
+          # et celle que l'étape de création employait avant.
+          restants="$(xcrun simctl list devices 2>/dev/null | grep -cE "ONT[- ]CI" || true)"
+          if [ "${restants:-0}" -gt 0 ]; then
+            echo "  ::warning::$restants simulateur(s) ONT-CI subsistent sur ce runner"
+            xcrun simctl list devices 2>/dev/null | grep -E "ONT[- ]CI" || true
+          else
+            echo "  il ne reste aucun ONT-CI."
+          fi
 
   android:
     name: Android
