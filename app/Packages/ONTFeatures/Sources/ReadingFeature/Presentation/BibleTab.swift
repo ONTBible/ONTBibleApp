@@ -57,38 +57,78 @@ public struct BibleTab: View {
     public var body: some View {
         @Bindable var router = router
 
-        NavigationStack(path: $router.biblePath) {
-            sommaire
-                .ontScreen()
-            .navigationTitle("La Bible ONT")
+        // La racine du sommaire, identique des deux côtés.
+        let sommaireMonte = sommaire
+            .ontScreen()
+            .ontTitreDEcran("La Bible ONT")
             .toolbar {
                 ToolbarItem(placement: ONTPlacement.principale) {
                     Button("Rechercher", systemImage: "magnifyingglass") { searching = true }
                 }
             }
             .ontFeuille(presentee: $searching, titre: "Rechercher") { search() }
-            .navigationDestination(for: Router.Destination.self) { destination in
-                switch destination {
-                case .book(let id):
-                    BookView(bookId: id)
-                case .chapter(let book, let chapter):
-                    ChapterLoader(bookId: book, chapterId: chapter)
-                case .verses(let book, let chapter):
-                    // **Le lecteur choisit où commencer avant d'ouvrir.**
-                    //
-                    // La sortie courte — « Tout le chapitre » — est en tête de
-                    // cet écran, donc lire de bout en bout coûte un geste de
-                    // plus qu'avant. C'est le prix demandé, et il achète la
-                    // chose que le sommaire ne savait pas faire : arriver à un
-                    // verset précis sans traverser la page pour le trouver.
-                    ChoixDuVerset(book: book, chapter: chapter) { verse in
-                        router.open(book: book, chapter: chapter, verse: verse)
+
+        #if os(macOS)
+            // La pile du Mac est à nous : SwiftUI n'anime pas une
+            // `NavigationStack` logée dans un détail de `NavigationSplitView`,
+            // et toute la racine macOS en est une. Voir `ONTPileAnimee`.
+            return ONTPileAnimee(
+                chemin: $router.biblePath,
+                titreRacine: "La Bible ONT",
+                // Repli seul : chaque écran annonce son titre par
+                // `ontTitreDEcran`, et la lecture en veut un **vide** la
+                // plupart du temps. Une table le remplirait à tort.
+                titre: { _ in "" }
+            ) {
+                sommaireMonte
+            } destination: { destination in
+                ecran(destination)
+            }
+            .environment(
+                \.ontPousser,
+                ONTPoussee { valeur in
+                    guard let cible = valeur as? Router.Destination else { return }
+                    ONTMouvement.avec(reduireLeMouvement, ONTMouvement.navigation) {
+                        router.biblePath.append(cible)
                     }
-                }
+                })
+            .ontColumn(bornee: !enLecture)
+        #else
+            return NavigationStack(path: $router.biblePath) {
+                sommaireMonte
+                    .navigationDestination(for: Router.Destination.self) { destination in
+                        ecran(destination)
+                    }
+            }
+            .ontColumn(bornee: !enLecture)
+        #endif
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
+
+    /// L'écran qu'une destination désigne — en un seul endroit, pour que les
+    /// deux plateformes montrent exactement la même chose.
+    @ViewBuilder
+    private func ecran(_ destination: Router.Destination) -> some View {
+        switch destination {
+        case .book(let id):
+            BookView(bookId: id)
+        case .chapter(let book, let chapter):
+            ChapterLoader(bookId: book, chapterId: chapter)
+        case .verses(let book, let chapter):
+            // **Le lecteur choisit où commencer avant d'ouvrir.**
+            //
+            // La sortie courte — « Tout le chapitre » — est en tête de cet
+            // écran, donc lire de bout en bout coûte un geste de plus
+            // qu'avant. C'est le prix demandé, et il achète la chose que le
+            // sommaire ne savait pas faire : arriver à un verset précis sans
+            // traverser la page pour le trouver.
+            ChoixDuVerset(book: book, chapter: chapter) { verse in
+                router.open(book: book, chapter: chapter, verse: verse)
             }
         }
-        .ontColumn(bornee: !enLecture)
     }
+
 
     /// Vrai quand c'est une unité qui est ouverte — donc quand la pile doit
     /// prendre toute la largeur.
@@ -427,7 +467,7 @@ private struct BookRow: View {
                 title
             }
         } else {
-            NavigationLink(value: Router.Destination.book(book.id)) {
+            ONTLienDePile(Router.Destination.book(book.id)) {
                 LabeledContent {
                     Text("\(book.verseCount) v.")
                         .font(ONTUI.caption.monospacedDigit())
@@ -495,8 +535,8 @@ struct BookView: View {
         List {
             if let intro = outline.intro {
                 Section(header: Text("Introduction").font(ONTUI.enteteDeListe)) {
-                    NavigationLink(
-                        value: Router.Destination.chapter(book: outline.id, chapter: intro.id)
+                    ONTLienDePile(
+                        Router.Destination.chapter(book: outline.id, chapter: intro.id)
                     ) {
                         Label(intro.title, systemImage: "text.book.closed")
                             .ontCarteDeLigne()
@@ -544,8 +584,8 @@ struct BookView: View {
                     // `.borderless` n'est pas cosmétique : dans une liste, un
                     // bouton de style ordinaire laisse la ligne entière capter
                     // le toucher, et le nombre ne répondrait jamais.
-                    NavigationLink(
-                        value: Router.Destination.verses(book: outline.id, chapter: chapter.id)
+                    ONTLienDePile(
+                        Router.Destination.verses(book: outline.id, chapter: chapter.id)
                     ) {
                         ChapterRow(stub: chapter) {
                             versetsDe = VersetsAChoisir(book: outline.id, chapter: chapter.id)
@@ -559,7 +599,7 @@ struct BookView: View {
         }
         .ontListeDeCartes()
         .ontScreen()
-        .navigationTitle(outline.title)
+        .ontTitreDEcran(outline.title)
         // Le sous-titre de barre est arrivé avec iOS 26. En dessous, on n'a
         // rien à mettre à la place : le nom français figure déjà dans la ligne
         // du livre qu'on vient de toucher, et l'inventer ailleurs — un

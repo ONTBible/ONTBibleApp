@@ -92,9 +92,17 @@ public struct ONTPileAnimee<Route: Hashable, Racine: View, Destination: View>: V
     /// emploie alors ce que l'appelant a fourni.
     @State private var titreAnnonce: String?
 
+    /// Ce que la racine annonce, pour les piles dont le titre est **variable**
+    /// — `BookTab` en porte un par livre. `titreRacine:` ne sert plus alors
+    /// que de repli, le temps qu'un écran adopte `ontTitreDEcran(_:)`.
+    @State private var titreRacineAnnonce: String?
+
     public var body: some View {
         ZStack {
             racine()
+                .onPreferenceChange(ONTTitreDePile.self) { annonce in
+                    titreRacineAnnonce = annonce
+                }
                 // Montée mais inerte quand quelque chose la couvre : sans ça,
                 // un clic traverserait la vue poussée, et le lecteur de
                 // VoiceOver parcourrait deux écrans superposés.
@@ -132,7 +140,7 @@ public struct ONTPileAnimee<Route: Hashable, Racine: View, Destination: View>: V
         //
         // Posé ici, au-dessus des deux, il tranche : c'est le conteneur qui
         // sait lequel est devant.
-        .navigationTitle(chemin.isEmpty ? titreRacine : (titreAnnonce ?? titre(chemin[chemin.count - 1])))
+        .navigationTitle(titreCourant)
         .toolbar {
             // Le chevron vit dans la barre de la fenêtre, et non dans une
             // rangée que l'app dessinerait en dessous : deux barres
@@ -149,6 +157,18 @@ public struct ONTPileAnimee<Route: Hashable, Racine: View, Destination: View>: V
                 }
             }
         }
+    }
+
+    /// Le titre que la fenêtre doit porter — celui de ce qui est devant.
+    ///
+    /// L'annonce de l'écran passe avant ce que l'appelant a fourni : c'est
+    /// l'écran qui sait comment il s'appelle, et lui seul sait quand il ne
+    /// veut **pas** de titre. `ChapterView` en est le cas : il déclare une
+    /// chaîne vide la plupart du temps, et ne porte la référence que pendant
+    /// une sélection de versets.
+    private var titreCourant: String {
+        guard let haut = chemin.last else { return titreRacineAnnonce ?? titreRacine }
+        return titreAnnonce ?? titre(haut)
     }
 
     /// Oublie ce que l'écran précédent avait annoncé.
@@ -197,8 +217,21 @@ extension View {
     /// Remplace `navigationTitle` sur tout écran qui peut être poussé. Les deux
     /// déclarations partent du même argument : elles ne peuvent pas diverger.
     public func ontTitreDEcran(_ titre: String) -> some View {
-        navigationTitle(titre)
-            .preference(key: ONTTitreDePile.self, value: titre)
+        #if os(macOS)
+            // **Pas de `navigationTitle` ici.** La racine et la vue poussée
+            // sont des sœurs dans la pile : celle qui déclare un titre
+            // l'emporte sur le conteneur, quelle que soit celle qui est
+            // devant. La fenêtre gardait « Vous » au-dessus de
+            // « Aucun surlignage ». Un seul déclarant, donc : la pile.
+            preference(key: ONTTitreDePile.self, value: titre)
+        #else
+            // iOS garde sa pile, et `navigationTitle` y fait exactement ce
+            // qu'il faut. La préférence est posée quand même : elle ne coûte
+            // rien, et elle garde les deux plateformes sur une seule
+            // déclaration.
+            navigationTitle(titre)
+                .preference(key: ONTTitreDePile.self, value: titre)
+        #endif
     }
 }
 
