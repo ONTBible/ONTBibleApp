@@ -34,6 +34,31 @@ public final class AccountModel {
     private let capacitesService: (any CapacitesService)?
     private let reporter: any Reporter
 
+    // ── Le nom d'usage, vérifié pendant la saisie ───────────────────────────
+    //
+    // Demande de l'auteur, le 9 décembre 2026 : « que le choix de l'username
+    // soit aussi important que sur Instagram ».
+    //
+    // Deux pièces, et leur séparation est le sujet :
+    //
+    // | pièce | ce qu'elle tient |
+    // |---|---|
+    // | `verificateurDeNom` | le **rythme** — quand demander, quoi ignorer |
+    // | `demanderLaDisponibilite` | le **transport** — l'URL, le jeton |
+    //
+    // Facultatif : une app montée sans service de noms — les épreuves
+    // d'interface, un aperçu SwiftUI — garde un champ qui marche, simplement
+    // sans verdict de disponibilité. Le rendre obligatoire ferait planter des
+    // écrans qui n'ont rien à voir avec les noms.
+    private let verificateurDeNom: VerificateurDeNom?
+
+    /// Ce que l'écran affiche à droite du champ, et sous lui.
+    ///
+    /// `.vide` au repos : un profil qu'on ouvre sans rien taper n'a aucun
+    /// verdict à montrer, et le bouton doit rester actif pour qui ne modifie
+    /// que sa bio.
+    public private(set) var disponibiliteDuNom: DisponibiliteDuNom = .vide
+
     /// Ce que le serveur annonce savoir faire.
     ///
     /// Inconnue tant qu'on n'a pas pu demander — et **inconnue ne retire
@@ -114,7 +139,16 @@ public final class AccountModel {
         profils: any ProfilRepository,
         flow: SignInFlow,
         capacites capacitesService: (any CapacitesService)? = nil,
-        reporter: any Reporter = SilentReporter()
+        reporter: any Reporter = SilentReporter(),
+        /// Ce qui demande au serveur si un nom est libre.
+        ///
+        /// Injecté plutôt qu'écrit ici : ONTFeatures ne connaît pas
+        /// `URLSession`, et une épreuve peut alors mesurer le rythme sans
+        /// réseau — c'est la seule façon de vérifier qu'une requête **n'a
+        /// pas** eu lieu.
+        disponibiliteDuNom demanderLaDisponibilite: (
+            @Sendable (String) async -> DisponibiliteDuNom
+        )? = nil
     ) {
         self.auth = auth
         self.sync = sync
@@ -125,8 +159,57 @@ public final class AccountModel {
         self.flow = flow
         self.capacitesService = capacitesService
         self.reporter = reporter
+        verificateurDeNom = demanderLaDisponibilite.map(VerificateurDeNom.init(demander:))
         profil = profils.profil
         state = store.session == nil ? .signedOut : .signedIn
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Le nom d'usage
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// Le lecteur a changé son nom d'usage.
+    ///
+    /// Appelé à **chaque frappe** — c'est `VerificateurDeNom` qui décide de ne
+    /// pas interroger le serveur à chaque fois. Lui confier ce choix plutôt que
+    /// de le faire ici garde la règle en un seul endroit, éprouvable sans
+    /// réseau.
+    ///
+    /// ## Sans service, le champ marche quand même
+    ///
+    /// L'état retombe sur ce que le client sait seul : la **forme**. Un lecteur
+    /// hors ligne, ou une app montée sans service de noms, garde donc son
+    /// reproche de forme — il perd seulement le verdict de disponibilité.
+    public func verifierLeNom(_ saisie: String) {
+        guard let verificateurDeNom else {
+            let nom = saisie.trimmingCharacters(in: .whitespaces)
+            disponibiliteDuNom =
+                nom.isEmpty
+                ? .vide
+                : NomDUsage.reproche(nom).map(DisponibiliteDuNom.malForme) ?? .silence
+            return
+        }
+
+        Task {
+            await verificateurDeNom.nomAChange(saisie) { [weak self] etat in
+                // **Au fil principal**, parce que ça peint.
+                //
+                // `VerificateurDeNom` est un `actor` : son rappel arrive sur
+                // l'exécuteur de l'acteur, pas sur `MainActor`. Écrire un
+                // `@Observable` depuis là ferait un accès concurrent à l'état
+                // de l'interface — ce que Swift 6 refuse de compiler, et ce qui
+                // plantait avant qu'il le refuse.
+                await MainActor.run { self?.disponibiliteDuNom = etat }
+            }
+        }
+    }
+
+    /// Le bouton d'enregistrement peut-il s'activer ?
+    ///
+    /// Posé ici plutôt que dans la vue : la vue devrait sinon connaître tous
+    /// les états, et en oublierait un au prochain ajout.
+    public var peutEnregistrerLeProfil: Bool {
+        disponibiliteDuNom.permetDEnregistrer
     }
 
     /// Demander au serveur ce qu'il sait faire.

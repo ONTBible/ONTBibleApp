@@ -4,6 +4,7 @@ pub mod atelier;
 pub mod capacites;
 pub mod diffusion;
 pub mod droits;
+pub mod nom_d_usage;
 pub mod ports;
 pub mod sync;
 pub mod token;
@@ -181,6 +182,19 @@ pub enum DomainError {
     /// distinct, qui devra demander au lecteur ce qu'il veut garder.
     #[error("cette identité est déjà rattachée à un autre compte")]
     IdentiteDejaLiee,
+    /// Le nom d'usage appartient **à un autre compte**.
+    ///
+    /// Distincte d'un refus de forme : le nom est valide, il est simplement
+    /// déjà porté. Les confondre ferait chercher une faute d'orthographe dans
+    /// un nom qui n'en a pas.
+    #[error("ce nom d'usage est déjà pris")]
+    NomDejaPris,
+    /// Le nom d'usage n'a pas la forme attendue.
+    ///
+    /// Porte le refus précis plutôt qu'un « invalide » : c'est lui que le
+    /// lecteur lit pendant qu'il tape.
+    #[error("nom d'usage refusé : {}", .0.phrase())]
+    NomRefuse(crate::domain::nom_d_usage::NomRefuse),
     #[error("erreur de stockage")]
     Storage,
     /// Le portrait dépasse ce qu'un élément peut porter.

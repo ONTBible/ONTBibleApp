@@ -8,6 +8,7 @@ use time::OffsetDateTime;
 use crate::domain::atelier::Atelier;
 use crate::domain::capacites::Capacite;
 use crate::domain::droits::Registre;
+use crate::domain::nom_d_usage::{NomDUsage, Reservation};
 use crate::domain::ports::{
     AppareilRepository, Clock, IdentityProvider, Notificateur, SyncRepository, UserRepository,
 };
@@ -149,6 +150,48 @@ impl App {
         self.users.link_identity(user, &identity).await
     }
 
+    /// Réserve le nom d'usage d'un profil entrant, s'il en porte un.
+    ///
+    /// ## Un profil sans nom passe
+    ///
+    /// Le champ est facultatif — un compte sans nom d'usage est un compte
+    /// valide, et c'est celui de tous jusqu'à ce qu'on en choisisse un. Exiger
+    /// un nom ici bloquerait la synchronisation de tout lecteur qui n'a jamais
+    /// ouvert son profil.
+    ///
+    /// ## Et un nom inchangé ne se re-réserve pas pour rien
+    ///
+    /// Si le nom entrant est le même que celui déjà enregistré — casse
+    /// comprise — il n'y a rien à faire. Le cas est le plus fréquent de tous :
+    /// chaque synchronisation renvoie le profil entier, nom inclus.
+    async fn reserver_le_nom_du_profil(
+        &self,
+        user: &UserId,
+        entrant: &ProfilLecteur,
+        serveur: Option<&ProfilLecteur>,
+    ) -> Result<(), DomainError> {
+        let brut = entrant.nom_dusage.trim();
+        if brut.is_empty() {
+            return Ok(());
+        }
+
+        let ancien = serveur
+            .map(|p| p.nom_dusage.trim())
+            .filter(|n| !n.is_empty());
+        if ancien.is_some_and(|a| a == brut) {
+            return Ok(());
+        }
+
+        let nom = NomDUsage::lire(brut).map_err(DomainError::NomRefuse)?;
+        match self.users.reserver_le_nom(user, &nom, ancien).await? {
+            Reservation::Prise => {
+                tracing::info!(nom = nom.affiche(), "nom d'usage réservé");
+            }
+            Reservation::DejaAMoi => {}
+        }
+        Ok(())
+    }
+
     /// Pose ce que le fournisseur sait du lecteur, **à la création seulement**.
     ///
     /// ## Pourquoi seulement à la création
@@ -281,11 +324,25 @@ impl App {
                 );
                 return Err(DomainError::PortraitTropGrand);
             }
-            let accepte = match self.sync.profil(user).await? {
+            let serveur = self.sync.profil(user).await?;
+            let accepte = match &serveur {
                 Some(serveur) => entrant.updated_at > serveur.updated_at,
                 None => true,
             };
             if accepte {
+                // ── Le nom se réserve **avant** que le profil s'écrive ────────
+                //
+                // L'ordre est toute la garantie. Écrire d'abord et réserver
+                // ensuite laisserait, entre les deux, un profil portant un nom
+                // qui appartient à quelqu'un d'autre — et si la réservation
+                // échoue, il y resterait.
+                //
+                // Un nom refusé fait donc **échouer la synchronisation
+                // entière**. C'est volontaire : un profil à moitié accepté —
+                // la bio oui, le nom non — serait pire, parce que le lecteur
+                // verrait sa bio changer et croirait que tout est passé.
+                self.reserver_le_nom_du_profil(user, entrant, serveur.as_ref())
+                    .await?;
                 self.sync.set_profil(user, entrant).await?;
             }
         }
