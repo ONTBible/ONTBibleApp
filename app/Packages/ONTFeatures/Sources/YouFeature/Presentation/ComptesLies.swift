@@ -65,7 +65,18 @@ public struct ComptesLies: View {
     /// pour la même raison écrite là-bas.
     private let demonstration: Set<AuthProvider>?
 
-    public init(demonstration: Set<AuthProvider>? = nil) {
+    /// Sans en-tête, pour un écran qui porte déjà ce titre.
+    ///
+    /// L'écran dédié s'appelle « Comptes liés » dans sa barre de navigation ;
+    /// un en-tête de section du même nom, juste en dessous, fait lire deux fois
+    /// le même mot — dont une pour rien.
+    ///
+    /// Le pied de page, lui, reste : il dit ce que lier veut dire, et cette
+    /// phrase-là n'est écrite nulle part ailleurs.
+    private let sansEntete: Bool
+
+    public init(demonstration: Set<AuthProvider>? = nil, sansEntete: Bool = false) {
+        self.sansEntete = sansEntete
         self.demonstration = demonstration
     }
 
@@ -75,8 +86,10 @@ public struct ComptesLies: View {
                 ligne(fournisseur)
             }
         } header: {
-            Text("Comptes liés")
-                .font(ONTUI.enteteDeListe)
+            if !sansEntete {
+                Text("Comptes liés")
+                    .font(ONTUI.enteteDeListe)
+            }
         } footer: {
             Text(piedDePage)
                 .font(ONTUI.piedDeListe)
@@ -240,22 +253,68 @@ public struct ComptesLies: View {
     /// Ce n'est pas qu'un contournement. Une section de réglages qui grossit
     /// jusqu'à ce que le compilateur renonce est une section qui a cessé d'être
     /// lisible bien avant, et la découper rend les deux services à la fois.
-    struct EntreeDesComptesLies: View {
+    struct ApercuDesComptesLies: View {
         var body: some View {
-            NavigationLink {
-                ecran
-            } label: {
-                Label("Comptes liés", systemImage: "link")
-                    .ontCarteDeLigne()
-            }
-        }
-
-        private var ecran: some View {
             List {
                 ComptesLies(demonstration: [.apple])
             }
             .ontListeDeCartes()
+            .ontScreen()
             .navigationTitle("Comptes liés")
         }
     }
 #endif
+
+/// La ligne qui mène aux comptes liés, depuis l'onglet Vous.
+///
+/// # Trois défauts qu'elle portait, et que l'auteur a vus à l'écran
+///
+/// ## 1. Elle vivait dans `#if DEBUG`
+///
+/// Toute la structure — ligne **et** écran — était dans le bloc de
+/// démonstration. En Debug elle compile et paraît ; **en Release elle
+/// n'existe pas**, et `YouTab` qui l'appelle ne compilerait pas.
+///
+/// ## 2. Elle montrait une maquette
+///
+/// `ComptesLies(demonstration: [.apple])` : Apple marqué « Lié » **en dur**,
+/// quel que soit l'état réel du compte. Le lecteur lisait un décor.
+///
+/// > ==Une démonstration qui atteint la production ment avec l'autorité d'une
+/// > mesure.== Rien ne la distingue, à l'écran, de la chose qu'elle imite.
+///
+/// ## 3. Elle n'appliquait pas `ontScreen()`
+///
+/// Le fond restait celui que `List` dessine — noir pur sur iOS sombre, au lieu
+/// de la peau de l'app. `ONTScreen` porte la règle en toutes lettres : *« Tout
+/// écran de premier niveau doit l'appliquer. C'est la règle qui garantit que
+/// l'app a une seule couleur de peau. »*
+///
+/// Elle était écrite, et personne ne la faisait respecter. `EcransQuiPortentLaPeau`
+/// s'en charge désormais.
+public struct EntreeDesComptesLies: View {
+    public init() {}
+
+    public var body: some View {
+        NavigationLink {
+            ecran
+        } label: {
+            Label("Comptes liés", systemImage: "link")
+                .ontCarteDeLigne()
+        }
+    }
+
+    /// L'écran réel — `ComptesLies()` sans argument, qui lit le compte.
+    ///
+    /// **Pas de titre de section.** L'écran s'appelle déjà « Comptes liés » par
+    /// sa barre de navigation ; le répéter juste en dessous faisait lire deux
+    /// fois le même mot, dont une pour rien.
+    private var ecran: some View {
+        List {
+            ComptesLies(sansEntete: true)
+        }
+        .ontListeDeCartes()
+        .ontScreen()
+        .navigationTitle("Comptes liés")
+    }
+}

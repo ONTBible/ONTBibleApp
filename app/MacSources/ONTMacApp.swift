@@ -74,6 +74,20 @@ struct ONTMacApp: App {
             AvecLaFonteDeLInterface {
                 AvecOuverture(theme: etat.composition.reading.preferences.theme) {
                     RacineMac()
+                        // **Sur `RacineMac`, et non sur l'enveloppe.**
+                        //
+                        // Posé sur `AvecOuverture`, le `.task` ne partait pas :
+                        // mesuré par une trace `os_log` qui n'a jamais rien
+                        // écrit, binaire vérifié, app au premier plan.
+                        //
+                        // L'enveloppe anime l'ouverture de la fenêtre ; ce
+                        // qu'elle monte et quand ne se devine pas depuis le
+                        // point d'appel. La vue qui *est* l'app, elle, se monte
+                        // une fois et reste.
+                        //
+                        // > ==Attacher un effet à une enveloppe, c'est le
+                        // > confier à son cycle de vie, pas au sien.==
+                        .task { await etat.composition.account.synchroniseSiPossible() }
                 }
                 // ── La synchronisation, ici aussi ───────────────────────────
                 //
@@ -94,7 +108,6 @@ struct ONTMacApp: App {
                 // Au lancement seulement : une fenêtre Mac ne « part » pas
                 // comme une app iOS passe en arrière-plan. Le départ se gère
                 // par `applicationWillTerminate`, et c'est un chantier à part.
-                .task { await etat.composition.account.synchroniseSiPossible() }
             }
                 .environment(etat.composition.router)
                 .environment(etat.composition.reading)
