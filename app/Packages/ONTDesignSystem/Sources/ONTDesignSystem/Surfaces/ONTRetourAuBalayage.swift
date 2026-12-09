@@ -48,6 +48,26 @@ import SwiftUI
 /// instant : un balayage franc fait plusieurs dizaines d'événements, et juger
 /// sur le premier déclencherait au moindre frôlement.
 public struct ONTRetourAuBalayage: ViewModifier {
+    /// Comment la présentation veut être refermée.
+    ///
+    /// ## Pourquoi `dismiss` ne suffit pas
+    ///
+    /// `dismiss` parle à ce que **SwiftUI** a poussé. Dès qu'une pile est
+    /// tenue par l'app — une feuille du Mac, `ONTPileAnimee` depuis PR #422 —
+    /// il n'a personne à qui parler et reste muet.
+    ///
+    /// Signalé par la session macOS le 9 décembre 2026 : sa pile animée a
+    /// remplacé la `NavigationStack` de l'onglet Vous, et mon balayage a cessé
+    /// de refermer quoi que ce soit. Elle l'a dit **au lieu de me laisser le
+    /// découvrir le lendemain** — le geste compilait toujours, et seul l'essai
+    /// à la main l'aurait montré.
+    ///
+    /// > ==Un geste qui s'adresse au système cesse de fonctionner le jour où
+    /// > l'app prend le relais, sans qu'une seule ligne de ce geste change.==
+    ///
+    /// C'est la convention du dépôt, et `ChapterView:2030` la portait déjà
+    /// pour l'éditeur de note : `if let fermer { fermer() } else { dismiss() }`.
+    @Environment(\.ontFermer) private var fermer
     @Environment(\.dismiss) private var dismiss
 
     /// Le mouvement horizontal cumulé, en points, qui vaut un retour.
@@ -61,7 +81,10 @@ public struct ONTRetourAuBalayage: ViewModifier {
 
     public func body(content: Content) -> some View {
         #if os(macOS)
-            content.modifier(EcouteDuBalayage(dismiss: dismiss))
+            // La fermeture de l'app d'abord, celle du système en repli.
+            content.modifier(
+                EcouteDuBalayage(fermer: { if let fermer { fermer() } else { dismiss() } })
+            )
         #else
             // iOS pose déjà le geste depuis le bord. En ajouter un second
             // ferait deux retours pour un mouvement, et le système gagnerait
@@ -74,7 +97,9 @@ public struct ONTRetourAuBalayage: ViewModifier {
 #if os(macOS)
     /// L'écoute elle-même, isolée pour que son cycle de vie soit lisible.
     private struct EcouteDuBalayage: ViewModifier {
-        let dismiss: DismissAction
+        /// Ce qu'il faut appeler pour refermer — résolu par l'appelant, qui
+        /// seul voit l'environnement.
+        let fermer: () -> Void
 
         @State private var moniteur: Any?
         @State private var cumul: CGFloat = 0
@@ -128,7 +153,7 @@ public struct ONTRetourAuBalayage: ViewModifier {
                 cumul += event.scrollingDeltaX
                 if cumul > Self.seuilLocal {
                     declenche = true
-                    dismiss()
+                    fermer()
                 }
             case .ended, .cancelled:
                 cumul = 0
