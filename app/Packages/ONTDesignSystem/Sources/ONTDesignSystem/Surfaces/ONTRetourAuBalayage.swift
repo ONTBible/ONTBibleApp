@@ -99,7 +99,25 @@ public struct ONTRetourAuBalayage: ViewModifier {
     private struct EcouteDuBalayage: ViewModifier {
         /// Ce qu'il faut appeler pour refermer — résolu par l'appelant, qui
         /// seul voit l'environnement.
-        let fermer: () -> Void
+        ///
+        /// **`@MainActor`, bien que rien ne l'exige aujourd'hui.** La
+        /// fermeture est construite dans le `body` d'une vue, donc déjà isolée
+        /// au fil principal, et le compilateur ne demande rien.
+        ///
+        /// L'annotation ne corrige donc pas un défaut : elle **écrit
+        /// l'invariant**. Refermer un écran touche l'interface, et une
+        /// fermeture construite un jour depuis un acteur — une tâche de
+        /// synchronisation, un rappel de réseau — franchirait la frontière
+        /// sans que rien ne le dise.
+        ///
+        /// > ==Une annotation qui ne change rien aujourd'hui garde ce qui
+        /// > changera demain.== Son coût est nul ; son absence se paie à
+        /// > l'endroit où personne ne la cherchera.
+        ///
+        /// Signalée par la session macOS, qui l'avait écrite de son côté : nos
+        /// deux correctifs étaient identiques aux mots près, et c'est le seul
+        /// endroit où ils différaient.
+        let fermer: @MainActor () -> Void
 
         @State private var moniteur: Any?
         @State private var cumul: CGFloat = 0
