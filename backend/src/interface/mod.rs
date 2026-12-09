@@ -24,6 +24,7 @@ use serde::Deserialize;
 
 use crate::application::App;
 use crate::domain::diffusion::{Annonce, Appareil, Environnement};
+use crate::domain::droits::Droit;
 use crate::domain::sync::PushRequest;
 use crate::domain::token::UserId;
 use crate::domain::Origine;
@@ -40,6 +41,9 @@ pub fn router(app: App) -> Router {
         .route("/auth/{provider}/callback", get(oauth_callback))
         .route("/sync", get(pull).put(push))
         .route("/me", delete(erase))
+        .route("/droits", get(droits))
+        .route("/atelier", get(atelier))
+        .route("/identites/{provider}", post(lier))
         // Les appareils à joindre. **Sans compte, et c'est le point** : un
         // iPhone qui vient d'installer l'app doit pouvoir s'enregistrer, et
         // rien ici ne relie un jeton à une personne.
@@ -312,6 +316,68 @@ async fn sign_in(
     Ok(Json(session).into_response())
 }
 
+/// Rattache une seconde identité au compte déjà connecté.
+///
+/// ## Deux choses doivent être vraies en même temps
+///
+/// Le jeton `Authorization` dit **à quel compte** rattacher ; le code
+/// d'autorisation dans le corps dit **quelle identité**. Les deux sont
+/// vérifiés, et aucun ne remplace l'autre :
+///
+/// ```text
+/// jeton absent / compte effacé  →  401
+/// code refusé par le fournisseur →  401   (ProviderRejected)
+/// identité déjà à un autre compte → 409
+/// identité libre, ou déjà au mien →  200
+/// ```
+///
+/// ## Le `409`, qui est le fond de cette route
+///
+/// Une identité déjà rattachée à un autre compte **n'est pas déplacée**. La
+/// déplacer volerait l'identité d'un autre lecteur, par un chemin que personne
+/// ne regarde — une connexion ordinaire — et les droits suivraient le compte.
+///
+/// Fusionner deux comptes existants est une autre opération : il faudrait
+/// arbitrer entre deux jeux d'annotations, et un arbitrage déclenché par
+/// accident au moment d'une connexion est le pire endroit pour décider lequel
+/// perd. C'est un chantier distinct, qui devra le demander au lecteur.
+async fn lier(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(provider): Path<String>,
+    Json(body): Json<SignInBody>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    let provider = Provider::parse(&provider).ok_or(ApiError::UnknownProvider)?;
+
+    let lien = app
+        .lier_une_identite(
+            &user,
+            provider,
+            body.origine,
+            &body.code,
+            &body.redirect_uri,
+            body.code_verifier.as_deref(),
+        )
+        .await?;
+
+    #[derive(serde::Serialize)]
+    struct Corps {
+        /// Vrai quand l'identité vient d'être rattachée ; faux quand elle
+        /// l'était déjà à ce compte.
+        ///
+        /// La distinction sert l'app : `true` mérite d'être montré — « ton
+        /// compte Google est maintenant lié » —, `false` non. Les confondre
+        /// ferait annoncer une nouveauté à chaque reconnexion.
+        nouveau: bool,
+    }
+
+    Ok(Json(Corps {
+        nouveau: lien == crate::domain::LienDIdentite::Neuf,
+    })
+    .into_response())
+}
+
 #[derive(Deserialize)]
 struct RefreshBody {
     refresh_token: String,
@@ -413,10 +479,123 @@ async fn authentifier(app: &App, headers: &HeaderMap) -> Result<UserId, ApiError
     Ok(user)
 }
 
+/// Authentifie, **puis** vérifie le droit.
+///
+/// ## L'ordre n'est pas interchangeable
+///
+/// `authentifier` d'abord : sans jeton valide il n'y a pas de compte à qui
+/// demander un droit, et répondre `403` à un inconnu lui apprendrait que la
+/// route existe et que seul un droit lui manque.
+///
+/// ## Ce que cette fonction porte, et que les routes ne doivent pas reposer
+///
+/// La vérification vit **ici, en un seul endroit**, et les routes la demandent
+/// par leur première ligne. Une route qui vérifierait elle-même serait une route
+/// qui peut oublier — et l'oubli serait muet : elle servirait l'atelier à tous,
+/// avec une réponse `200` parfaitement normale.
+///
+/// C'est la même forme que la datation du profil réparée dans PRO-175 : la règle
+/// se pose sur le passage obligé, pas sur chacun de ceux qui l'empruntent.
+async fn autoriser(app: &App, headers: &HeaderMap, droit: Droit) -> Result<UserId, ApiError> {
+    let user = authentifier(app, headers).await?;
+    if !app.droits.porte(&user, droit) {
+        tracing::info!(droit = droit.cle(), "droit refusé");
+        return Err(ApiError::Forbidden);
+    }
+    Ok(user)
+}
+
+/// Le corpus d'atelier — les unités que `dist/` ne porte pas.
+///
+/// ## L'ordre des trois réponses, qui est le fond de cette route
+///
+/// ```text
+/// jeton absent ou invalide  →  401   « recommence avec un jeton »
+/// compte sans le droit      →  403   « ton jeton est bon, et ça ne suffit pas »
+/// droit présent, corpus absent → 503 « le droit est bon, le serveur n'a rien »
+/// ```
+///
+/// **Le `503` vient en dernier, et c'est délibéré.** Le rendre avant la garde
+/// apprendrait à un inconnu que cette route existe et que seul le corpus manque
+/// — un renseignement qu'il n'a pas à obtenir. Une épreuve fixe cet ordre, car
+/// rien dans le type de retour ne l'impose : les trois branches compilent dans
+/// n'importe quel ordre.
+///
+/// ## Pourquoi `503` plutôt que `404`
+///
+/// Le patron est celui de la diffusion, déjà dans `App` : « `None` tant que la
+/// clé APNs n'est pas fournie : les routes répondent alors `503`, et le reste du
+/// backend fonctionne ». `503` dit « ce déploiement-ci ne sert pas encore ça » ;
+/// `404` dirait « cette route n'existe pas », et l'app en conclurait qu'il faut
+/// cesser de demander.
+///
+/// Le corpus d'atelier n'est pas encore porté par le backend — c'est le morceau
+/// suivant du chantier. La garde, elle, est complète et éprouvée dès maintenant :
+/// aucune donnée d'atelier ne pourra être servie par une route sans droit, parce
+/// que la route existe déjà avec sa garde.
+async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
+    let _ = autoriser(&app, &headers, Droit::LireLAtelier).await?;
+
+    Ok((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "le corpus d'atelier n'est pas installé sur ce déploiement",
+    )
+        .into_response())
+}
+
+/// Ce que **ce compte** a le droit de voir, et l'identifiant qui le désigne.
+///
+/// Authentifiée, contrairement à `/capacites` : une capacité est une propriété
+/// du déploiement, que l'écran de connexion montre déjà ; un droit est une
+/// propriété d'un compte, et nul n'a à connaître ceux d'un autre.
+///
+/// ## Pourquoi elle rend aussi l'identifiant
+///
+/// Un droit s'accorde par `ONT_DROITS`, qui désigne un compte par son
+/// identifiant interne — un UUID engendré par `UserId::new()`, et non le `sub`
+/// du fournisseur. **Sans cette route, l'auteur n'aurait aucun moyen de lire le
+/// sien**, donc aucun moyen de se l'accorder : le mécanisme existerait sans
+/// chemin pour s'en servir.
+///
+/// Elle ne divulgue rien : un JWT est signé, pas chiffré, et le porteur peut
+/// déjà lire son propre `sub` en décodant le jeton qu'il détient.
+///
+/// ## Et un compte sans aucun droit reçoit `200`, pas `403`
+///
+/// La question « qu'ai-je le droit de voir » est légitime pour tout lecteur, et
+/// sa réponse pour presque tous est « rien ». Une liste vide est cette réponse ;
+/// un `403` serait un refus de répondre, et l'app ne saurait pas distinguer
+/// « aucun droit » de « serveur trop ancien pour connaître la route ».
+async fn droits(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+
+    #[derive(serde::Serialize)]
+    struct Corps {
+        compte: String,
+        droits: Vec<&'static str>,
+    }
+
+    Ok(Json(Corps {
+        droits: app.droits.de(&user).iter().map(|d| d.cle()).collect(),
+        compte: user.0,
+    })
+    .into_response())
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 pub enum ApiError {
     Unauthorized,
+    /// Authentifié, mais sans le droit demandé.
+    ///
+    /// **Distinct de `Unauthorized`, et la distinction n'est pas cosmétique.**
+    /// `401` dit « recommence avec un jeton » : l'app rafraîchit et réessaie.
+    /// `403` dit « ton jeton est bon, et ça ne suffit pas » : réessayer ne
+    /// servira à rien, et l'app doit cesser plutôt que boucler.
+    ///
+    /// Rendre `401` à la place ferait tourner le client indéfiniment sur un
+    /// rafraîchissement qui réussit à chaque fois et ne change rien.
+    Forbidden,
     UnknownProvider,
     Domain(DomainError),
 }
@@ -434,6 +613,11 @@ impl IntoResponse for ApiError {
         // cherche à la contourner. Le détail part dans les traces.
         let (status, message) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "authentification requise"),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "droit requis"),
+            Self::Domain(DomainError::IdentiteDejaLiee) => (
+                StatusCode::CONFLICT,
+                "cette identité est déjà rattachée à un autre compte",
+            ),
             Self::UnknownProvider => (StatusCode::BAD_REQUEST, "fournisseur inconnu"),
             Self::Domain(DomainError::ProviderRejected) => {
                 (StatusCode::UNAUTHORIZED, "connexion refusée")
@@ -521,6 +705,182 @@ mod tests {
             capacites_annoncees(app_offrant(BTreeSet::from([Capacite::Synchronisation]))).await;
 
         assert!(!annoncees.iter().any(|c| c.starts_with("auth.")));
+    }
+
+    // ── Les droits ──────────────────────────────────────────────────────────
+
+    /// Un backend dont `ONT_DROITS` porte cette déclaration.
+    fn app_avec_droits(declaration: &str) -> App {
+        let mut app = app_offrant(BTreeSet::from([Capacite::Synchronisation]));
+        let (registre, anomalies) = crate::domain::droits::Registre::lire(declaration);
+        assert!(
+            anomalies.is_empty(),
+            "déclaration de test fautive : {anomalies:?}"
+        );
+        app.droits = registre;
+        app
+    }
+
+    fn jeton_de(app: &App, compte: &str) -> String {
+        app.tokens
+            .issue(
+                &crate::domain::token::UserId(compte.into()),
+                time::OffsetDateTime::now_utc(),
+            )
+            .expect("un jeton d'accès")
+    }
+
+    /// Le statut rendu par une route, avec ou sans jeton.
+    async fn statut(app: App, chemin: &str, jeton: Option<&str>) -> StatusCode {
+        let mut requete = Request::builder().uri(chemin);
+        if let Some(jeton) = jeton {
+            requete = requete.header("authorization", format!("Bearer {jeton}"));
+        }
+        router(app)
+            .oneshot(requete.body(Body::empty()).unwrap())
+            .await
+            .expect("une réponse")
+            .status()
+    }
+
+    async fn corps(app: App, chemin: &str, jeton: &str) -> serde_json::Value {
+        let reponse = router(app)
+            .oneshot(
+                Request::builder()
+                    .uri(chemin)
+                    .header("authorization", format!("Bearer {jeton}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .expect("une réponse");
+        let octets = axum::body::to_bytes(reponse.into_body(), usize::MAX)
+            .await
+            .expect("un corps");
+        serde_json::from_slice(&octets).expect("du JSON")
+    }
+
+    /// Sans jeton, la route d'atelier ne dit **rien** — pas même qu'elle attend
+    /// un droit.
+    #[tokio::test]
+    async fn l_atelier_refuse_qui_n_est_pas_authentifie() {
+        let app = app_avec_droits("u-1=atelier");
+        assert_eq!(
+            statut(app, "/atelier", None).await,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+
+    /// **L'épreuve qui compte.** Un compte authentifié, et sans le droit.
+    ///
+    /// Si elle rougissait, tout lecteur connecté lirait le texte non relu de
+    /// l'auteur — et la réponse serait un `200` parfaitement normal, que rien
+    /// dans les traces ne distinguerait d'un accès légitime.
+    #[tokio::test]
+    async fn l_atelier_refuse_un_compte_sans_le_droit() {
+        let app = app_avec_droits("quelqu-un-d-autre=atelier");
+        let jeton = jeton_de(&app, "u-1");
+
+        let vu = statut(app, "/atelier", Some(&jeton)).await;
+        assert_eq!(
+            vu,
+            StatusCode::FORBIDDEN,
+            "un compte sans droit a reçu {vu}"
+        );
+    }
+
+    /// Un registre vide — l'état de tout déploiement non configuré — ne doit pas
+    /// ouvrir l'atelier. C'est l'invariant « le défaut est rien », vu depuis la
+    /// route plutôt que depuis le registre.
+    #[tokio::test]
+    async fn un_deploiement_sans_droits_n_ouvre_pas_l_atelier() {
+        let app = app_avec_droits("");
+        let jeton = jeton_de(&app, "u-1");
+        assert_eq!(
+            statut(app, "/atelier", Some(&jeton)).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    /// ## L'ordre des réponses, qu'aucun type n'impose
+    ///
+    /// Le `503` dit « le corpus n'est pas installé ». Le rendre avant la garde
+    /// apprendrait à un inconnu que la route existe et que seul le corpus manque.
+    ///
+    /// Les trois branches compilent dans n'importe quel ordre : **rien d'autre
+    /// que cette épreuve ne tient celui-ci.**
+    #[tokio::test]
+    async fn le_corpus_absent_ne_s_annonce_qu_a_qui_a_le_droit() {
+        let app = app_avec_droits("u-1=atelier");
+
+        // Sans droit, et sans jeton : jamais le 503.
+        let sans_droit = jeton_de(&app, "u-2");
+        for vu in [
+            statut(app.clone(), "/atelier", None).await,
+            statut(app.clone(), "/atelier", Some(&sans_droit)).await,
+        ] {
+            assert_ne!(
+                vu,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "l'absence de corpus s'est annoncée avant la garde"
+            );
+        }
+
+        // Avec le droit : la garde est passée, et le serveur dit ce qu'il n'a pas.
+        let avec_droit = jeton_de(&app, "u-1");
+        assert_eq!(
+            statut(app, "/atelier", Some(&avec_droit)).await,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "le droit était bon et la garde a refusé"
+        );
+    }
+
+    #[tokio::test]
+    async fn la_liste_des_droits_demande_un_jeton() {
+        let app = app_avec_droits("u-1=atelier");
+        assert_eq!(statut(app, "/droits", None).await, StatusCode::UNAUTHORIZED);
+    }
+
+    /// **Un compte sans droit reçoit `200` et une liste vide**, pas `403`.
+    ///
+    /// Un `403` serait un refus de répondre, et l'app ne saurait pas distinguer
+    /// « aucun droit » de « serveur trop ancien pour connaître la route ».
+    #[tokio::test]
+    async fn un_compte_sans_droit_recoit_une_liste_vide() {
+        let app = app_avec_droits("quelqu-un-d-autre=atelier");
+        let jeton = jeton_de(&app, "u-1");
+
+        assert_eq!(
+            statut(app.clone(), "/droits", Some(&jeton)).await,
+            StatusCode::OK
+        );
+        let vu = corps(app, "/droits", &jeton).await;
+        assert_eq!(vu["droits"].as_array().expect("un tableau").len(), 0);
+    }
+
+    #[tokio::test]
+    async fn la_liste_nomme_le_droit_accorde() {
+        let app = app_avec_droits("u-1=atelier");
+        let jeton = jeton_de(&app, "u-1");
+        let vu = corps(app, "/droits", &jeton).await;
+        assert_eq!(vu["droits"], serde_json::json!(["atelier"]));
+    }
+
+    /// ## Sans ceci, le mécanisme serait inutilisable
+    ///
+    /// `ONT_DROITS` désigne un compte par son identifiant interne — un UUID
+    /// engendré par `UserId::new()`, et non le `sub` du fournisseur. **Rien
+    /// d'autre ne le rend lisible à son propriétaire** : l'auteur ne pourrait
+    /// pas s'accorder un droit sur un identifiant qu'il n'a aucun moyen de lire.
+    #[tokio::test]
+    async fn la_liste_rend_l_identifiant_du_compte() {
+        let app = app_avec_droits("");
+        let jeton = jeton_de(&app, "u-1");
+        let vu = corps(app, "/droits", &jeton).await;
+        assert_eq!(
+            vu["compte"], "u-1",
+            "le compte ne peut pas lire son propre identifiant"
+        );
     }
 
     /// **Un jeton survit à son compte, et c'est le défaut qu'on ferme.**

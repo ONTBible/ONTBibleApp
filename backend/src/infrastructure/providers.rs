@@ -476,6 +476,7 @@ mod tests {
     /// Un déploiement nu : ni Apple, ni Google, ni GitHub.
     fn sans_identifiants() -> Config {
         Config {
+            droits: Default::default(),
             table: "ont".into(),
             jwt_secret: "secret-d-epreuve".into(),
             sentry_dsn: String::new(),
@@ -531,6 +532,7 @@ mod tests {
     /// autre identité.
     fn seulement_l_app() -> Config {
         Config {
+            droits: Default::default(),
             apple: Some(crate::infrastructure::config::AppleCredentials {
                 client_id: "com.labibleont.ONT".into(),
                 services_id: None,

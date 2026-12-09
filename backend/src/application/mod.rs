@@ -6,12 +6,13 @@ use std::sync::Arc;
 use time::OffsetDateTime;
 
 use crate::domain::capacites::Capacite;
+use crate::domain::droits::Registre;
 use crate::domain::ports::{
     AppareilRepository, Clock, IdentityProvider, Notificateur, SyncRepository, UserRepository,
 };
 use crate::domain::sync::{resolve, ProfilLecteur, PullResponse, PushRequest};
 use crate::domain::token::{RefreshToken, TokenIssuer, UserId, REFRESH_TTL};
-use crate::domain::{DomainError, ExternalIdentity, Origine, Provider};
+use crate::domain::{DomainError, ExternalIdentity, LienDIdentite, Origine, Provider};
 
 /// Ce qu'une connexion réussie rend au client.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -56,6 +57,14 @@ pub struct App {
     /// pas pendant la vie du processus, et une valeur figée est une valeur
     /// qu'on peut comparer d'un appel à l'autre.
     pub capacites: BTreeSet<Capacite>,
+    /// Qui porte quels droits — lu une fois au démarrage, comme `capacites`.
+    ///
+    /// Ici plutôt que relu à chaque requête, et pour la même raison : la
+    /// configuration ne change pas pendant la vie du processus. Mais la
+    /// conséquence est plus forte que pour les capacités — **il n'existe aucun
+    /// chemin par lequel un droit s'obtiendrait à l'exécution.** Ni route, ni
+    /// écran, ni écriture en table. Accorder un droit demande un déploiement.
+    pub droits: Registre,
 }
 
 impl App {
@@ -88,6 +97,49 @@ impl App {
         }
 
         self.open_session(user, created, identity.email).await
+    }
+
+    /// Rattache une seconde identité à un compte déjà connecté.
+    ///
+    /// ## Le défaut que ça répare
+    ///
+    /// `find_by_identity` cherche par `IDP#<fournisseur>#<sujet>`. Se connecter
+    /// par Google après s'être créé un compte par Apple ne retrouvait rien, et
+    /// `sign_in` fabriquait **un second compte** : autres annotations, autre
+    /// position de lecture, autres droits. Trois fournisseurs installés, jusqu'à
+    /// trois comptes pour une seule personne — et rien ne le disait.
+    ///
+    /// ## L'échange a lieu **avant** la liaison, et il est entier
+    ///
+    /// Le code d'autorisation passe par `exchange`, comme à la connexion. Lier
+    /// sur un `sub` reçu du client, sans l'échanger, laisserait n'importe qui
+    /// rattacher à son compte l'identité d'un autre en devinant un identifiant
+    /// — et les droits suivraient le compte.
+    ///
+    /// **C'est la seule garantie qui compte ici :** l'identité liée est celle que
+    /// le fournisseur vient de confirmer, et non celle que la requête affirme.
+    ///
+    /// ## Ce qui n'est pas fait, et pourquoi
+    ///
+    /// Le profil **n'est pas réamorcé**. `amorcer_le_profil` ne s'exécute qu'à la
+    /// création, pour la raison écrite plus bas : le lecteur verrait le nom qu'il
+    /// a corrigé chez nous remplacé par celui de son compte GitHub. Lier une
+    /// identité n'est pas une création, et ne doit pas en avoir les effets.
+    pub async fn lier_une_identite(
+        &self,
+        user: &UserId,
+        provider: Provider,
+        origine: Origine,
+        code: &str,
+        redirect_uri: &str,
+        verifier: Option<&str>,
+    ) -> Result<LienDIdentite, DomainError> {
+        let identity = self
+            .identity
+            .exchange(provider, origine, code, redirect_uri, verifier)
+            .await?;
+
+        self.users.link_identity(user, &identity).await
     }
 
     /// Pose ce que le fournisseur sait du lecteur, **à la création seulement**.
