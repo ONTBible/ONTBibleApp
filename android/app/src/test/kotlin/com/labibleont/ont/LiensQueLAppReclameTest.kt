@@ -5,6 +5,7 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -219,6 +220,11 @@ class LiensQueLAppReclameTest {
             "https://ontbible.com/fr/lexique/bara",
             "https://ontbible.com/fr/liseuse/rechercher",
             "https://ontbible.com/fr/liseuse/chuqqot",
+            "https://ontbible.com/fr/liseuse/lexique/bara",
+            // Les tables nues : le parseur les refuse, donc on ne les réclame
+            // pas. Réclamer ce qu'on ne sait pas lire est le défaut même.
+            "https://ontbible.com/fr/lire",
+            "https://ontbible.com/fr/liseuse/bible",
         )
         for (adresse in refusees) {
             assertFalse("l'app réclame $adresse, qu'elle ne sait pas ouvrir", reclamee(adresse))
@@ -266,10 +272,12 @@ class LiensQueLAppReclameTest {
     @Test
     fun `les liens de lecture sont reclames et lisibles`() {
         val acceptees = listOf(
-            "https://ontbible.com/fr/lire",
             "https://ontbible.com/fr/lire/bereshit",
             "https://ontbible.com/fr/lire/bereshit/bereshit-1",
             "https://ontbible.com/fr/lire/bereshit/bereshit-1?v=1-3",
+            "https://ontbible.com/fr/liseuse/bible/bereshit",
+            "https://ontbible.com/fr/liseuse/bible/bereshit/bereshit-1",
+            "https://ontbible.com/fr/liseuse/bible/bereshit/bereshit-1?v=1-3",
         )
         for (adresse in acceptees) {
             assertTrue("l'app refuse $adresse — le resserrement est trop large", reclamee(adresse))
@@ -299,5 +307,60 @@ class LiensQueLAppReclameTest {
             LienProfond.Unite("bereshit", "bereshit-1"),
             LienProfond.lire("https://ontbible.com/en/lire/bereshit/bereshit-1"),
         )
+    }
+
+    /**
+     * **Les deux formes désignent le même passage.**
+     *
+     * C'est l'invariant que le portage doit tenir : *iOS et Android doivent
+     * lire le même lien de la même façon, sinon un passage partagé depuis un
+     * téléphone n'ouvre pas le même endroit sur l'autre.*
+     *
+     * Deux parseurs qui accepteraient les deux formes en les décomposant
+     * différemment seraient **pires** que celui qui en refusait une : le lien
+     * s'ouvrirait, au mauvais endroit, sans que rien ne le signale.
+     *
+     * La décomposition est celle que `Router.lectureVisee` d'iOS a posée en
+     * `78015f7` :
+     *
+     * | forme | livre | unité |
+     * |---|---|---|
+     * | `/<l>/lire/<livre>/<unité>` | `segments[2]` | `segments[3]` |
+     * | `/<l>/liseuse/bible/<livre>/<unité>` | `segments[3]` | `segments[4]` |
+     */
+    @Test
+    fun `les deux formes ouvrent le meme passage`() {
+        val attendu = LienProfond.Unite("bereshit", "bereshit-1", setOf(1, 2, 3))
+        assertEquals(
+            attendu,
+            LienProfond.lire("https://ontbible.com/fr/lire/bereshit/bereshit-1?v=1-3"),
+        )
+        assertEquals(
+            attendu,
+            LienProfond.lire("https://ontbible.com/fr/liseuse/bible/bereshit/bereshit-1?v=1-3"),
+        )
+
+        // Et le livre seul, des deux côtés.
+        assertEquals(
+            LienProfond.Livre("bereshit"),
+            LienProfond.lire("https://ontbible.com/fr/lire/bereshit"),
+        )
+        assertEquals(
+            LienProfond.Livre("bereshit"),
+            LienProfond.lire("https://ontbible.com/fr/liseuse/bible/bereshit"),
+        )
+    }
+
+    /**
+     * **`liseuse` seul ne désigne pas le corpus.**
+     *
+     * Le témoin négatif de la seconde garde : sans l'égalité sur `bible`,
+     * `/fr/liseuse/compte` se lirait comme un livre nommé « compte ».
+     */
+    @Test
+    fun `liseuse sans bible n ouvre rien`() {
+        assertNull(LienProfond.lire("https://ontbible.com/fr/liseuse/compte"))
+        assertNull(LienProfond.lire("https://ontbible.com/fr/liseuse/compte/profil"))
+        assertNull(LienProfond.lire("https://ontbible.com/fr/liseuse/lexique/bara"))
     }
 }

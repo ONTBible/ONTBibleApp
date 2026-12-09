@@ -130,8 +130,25 @@
                   tout ce qui finira dessous==, y compris à ce qui n'existe pas
                   encore. La barre oblique borne le segment.
 
-                  `/fr/lire` tout court — la table de lecture, sans livre —
-                  prend donc son `path` exact, qui ne préfixe rien.
+                  ## Et `bible`, parce que `liseuse` ne suffit pas
+
+                  `/fr/liseuse/bible/…` est l'adresse **canonique** d'un
+                  passage depuis le déménagement du 29 septembre : `/fr/lire/…`
+                  n'est qu'une redirection `308` vers elle. C'est donc la forme
+                  que porte un lien copié d'une barre d'adresse, un résultat de
+                  moteur, un aperçu de messagerie — et l'app ne la lisait pas.
+
+                  Mais on ne réclame **jamais** `/fr/liseuse/` tout court :
+                  c'est exactement le préfixe qui a avalé `/fr/liseuse/compte`
+                  chez Apple. `liseuse` dit qu'on est dans l'app web ; c'est
+                  `bible` qui désigne le corpus. Les deux segments, donc, et
+                  `compte`, `lexique`, `rechercher`, `qahal` et `chuqqot`
+                  restent dehors.
+
+                  `/fr/lire` et `/fr/liseuse/bible` **nus** — les tables, sans
+                  livre — ne sont pas réclamés : le parseur les refuse, et
+                  réclamer ce qu'on ne sait pas lire est le défaut même qu'on
+                  referme. Le navigateur les sert très bien.
 
                   ## `pathPattern` a été écarté
 
@@ -164,11 +181,11 @@
                 <data
                     android:scheme="https"
                     android:host="ontbible.com"
-                    android:path="/fr/lire" />
+                    android:pathPrefix="/fr/liseuse/bible/" />
                 <data
                     android:scheme="https"
                     android:host="ontbible.com"
-                    android:path="/en/lire" />
+                    android:pathPrefix="/en/liseuse/bible/" />
                 <!--
                   `www` n'est **pas** déclaré, et c'est délibéré.
 

@@ -80,10 +80,13 @@ Mais deux choses traversent :
   fichier d'association d'Apple.** `/en/lire/` est déclaré d'avance pour
   pré-payer ce délai ; la session du site a proposé d'inscrire le manifeste
   Android dans la liste de ce que ce changement engage, côté `association.rs` ;
-- **un défaut commun aux deux plateformes reste ouvert**, et il appartient à
-  iOS : `/fr/lire/…` redirige en 308 vers `/fr/liseuse/bible/…`, la forme
-  canonique, que ni iOS ni Android ne savent lire. Un lien partagé **depuis le
-  site** n'ouvre donc l'app sur aucune des deux.
+- **un second défaut, trouvé en mesurant le premier, est refermé ici aussi.**
+  `/fr/lire/…` redirige en 308 vers `/fr/liseuse/bible/…`, la forme canonique,
+  que ni iOS ni Android ne savaient lire : chaque passage partagé **depuis le
+  site** ouvrait l'app sur rien. Passé à iOS plutôt que corrigé seul ; l'auteur
+  a tranché, iOS a posé `Router.lectureVisee` en `78015f7`, et cette PR porte
+  son pendant Android — segment pour segment, avec une épreuve qui relève que
+  les deux formes rendent le **même** livre et la même unité.
 
 **Pour la relire.** La barre oblique finale de `/fr/lire/` n'est pas
 cosmétique : sans elle `/fr/lirelesnotes/…` passerait. Et deux choses sont

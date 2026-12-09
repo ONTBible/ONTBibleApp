@@ -7929,10 +7929,20 @@ un motif de chemin : le système ouvre l'app **avant** que son code tourne.
 Refuser la navigation n'y empêche pas l'interruption.
 
 Et une symétrie que le site a corrigée de lui-même : son fichier est servi par
-lui, mais **relu seulement à l'installation**. Il n'a donc pas l'agilité qu'on
+lui, mais il n'est pas relu à chaque requête. Il n'a donc pas l'agilité qu'on
 lui prête.
 
 > ==Un fichier servi n'est pas pour autant un fichier relu.==
+
+**Cette phrase a d'abord été écrite « relu *seulement* à l'installation », et
+ce « seulement » n'avait été mesuré par personne.** Le système rafraîchit aussi
+cette copie pour des apps déjà installées, à une cadence qu'aucune des trois
+sessions ne connaît. Corrigé le soir même, après que le site l'eut signalé à
+iOS et qu'iOS nous l'eut relayé.
+
+> ==Une restriction qu'on n'a pas mesurée se relit comme une garantie.== Et
+> celle-ci portait un calendrier : elle décidait si un élargissement du fichier
+> peut atteindre des appareils dont le parseur n'a pas encore la correction.
 
 ### Deux défauts sortis de l'épreuve, et non du code
 
@@ -7956,23 +7966,54 @@ où l'on vérifie avant de pousser, que la régression serait passée.== Déclar
 depuis dans `app/build.gradle.kts`, et vérifié par l'effet : le changement
 réveille l'épreuve tout seul.
 
-### Ce qui reste ouvert, et appartient à iOS
+### Le second défaut, trouvé en mesurant le premier — et refermé le soir même
 
 `/fr/lire/…` **redirige en 308** vers `/fr/liseuse/bible/…`, la forme
-canonique — mesuré en production. Or ni iOS ni Android ne savent la lire : les
-deux cherchent un segment `lire`/`read`, que
+canonique — mesuré en production. Or ni iOS ni Android ne savaient la lire :
+les deux cherchaient un segment `lire`/`read`, que
 `/fr/liseuse/bible/bereshit/bereshit-1` ne porte pas.
 
-**Un lien partagé depuis le site n'ouvre donc l'app sur aucune des deux
-plateformes.** Ceux partagés depuis l'app marchent — `LienPublic` émet
-l'ancienne forme, et l'interception précède la redirection. Les deux moitiés se
-protégeaient l'une l'autre, et c'est pourquoi personne ne l'avait vu.
+**Chaque passage partagé depuis le site produisait donc un lien qui, chez un
+lecteur ayant l'app, ouvrait l'app sur rien.** Ceux partagés depuis l'app
+marchaient — elle émet l'ancienne forme, et l'interception précède la
+redirection. ==Les deux moitiés se protégeaient l'une l'autre==, et c'est
+pourquoi personne ne l'avait vu depuis le déménagement du 29 septembre.
+
+Android l'a relevé et **passé à iOS** plutôt que de le corriger : il engage les
+deux parseurs, et les faire diverger contredirait l'énoncé que `LienProfond`
+porte lui-même — *iOS et Android doivent lire le même lien de la même façon*.
+L'auteur a tranché « les deux, dès maintenant » ; iOS a posé
+`Router.lectureVisee` en `78015f7`, Android son pendant segment pour segment.
+
+**Deux gardes, nommées par Android et tenues des deux côtés :**
+
+- **une égalité de segment, jamais un préfixe.** `segments[1] == "lire"` refuse
+  `/fr/lirelesnotes/…` gratuitement ; et le segment est désigné **par sa
+  position**, donc `/a/b/lire/x` n'est pas une adresse du site ;
+- **jamais `/<langue>/liseuse/` tout court** — le préfixe exact qui a avalé
+  `/fr/liseuse/compte` chez Apple. `liseuse` dit qu'on est dans l'app web ;
+  c'est `bible` qui désigne le corpus.
+
+Et une épreuve que le défaut appelait de lui-même : **les deux formes doivent
+rendre le même livre et la même unité.** Deux parseurs qui accepteraient les
+deux formes en les décomposant différemment seraient *pires* que celui qui en
+refusait une — le lien s'ouvrirait, au mauvais endroit, sans que rien ne le
+signale.
 
 ### Ce que ça demande à chaque dépôt
 
-- **l'app Android** — PR #420, fusionnée ou non à la lecture de cette ligne ;
-- **le site** — rien à faire ; ses trois exclusions sont posées (sa PR #174).
-  Il a proposé d'inscrire le manifeste Android dans la liste de ce qu'un
-  changement de langue engage, à côté de son `association.rs` ;
-- **l'app iOS** — le défaut de la forme canonique est à elle. Il touche
-  `Router.open`, et son pendant Android `LienProfond.web()` suivra.
+- **l'app Android** — PR #420 : le manifeste resserré aux quatre chemins de
+  lecture, et `LienProfond.web()` qui lit la forme canonique ;
+- **l'app iOS** — fait, `78015f7` sur `device` ;
+- **le site** — ses trois exclusions sont posées (sa PR #174). Il inscrit le
+  manifeste Android dans `association.rs`, à côté de son propre fichier, pour
+  que les deux bougent ensemble le jour d'une troisième langue : `/en/` est
+  **déjà déclaré** des deux côtés.
+
+### Ce que personne n'a mesuré, et qu'il ne faut pas supposer
+
+L'interception n'a **pas** été observée sur un appareil Android. Un build de
+debug porte une autre signature que les empreintes d'`assetlinks.json` : la
+vérification échouerait, et l'émulateur ne peut donc pas reproduire ce que fait
+l'app du Play Store. ==Ce qui est établi est structurel — le filtre accepte, le
+gestionnaire n'agit pas — et non constaté.==
