@@ -37,8 +37,8 @@
 
 use std::path::Path;
 
-use crate::schema::{Block, Chuqqah};
 use crate::schema::Status;
+use crate::schema::{Block, Chuqqah};
 
 /// Ce que la lecture rend : ce qui sort, et ce qui attend.
 #[derive(Debug, Default)]
@@ -205,8 +205,10 @@ mod tests {
         racine
     }
 
-    const ARBRES: [(Status, &str); 2] =
-        [(Status::Locked, "locked"), (Status::Brouillon, "brouillons")];
+    const ARBRES: [(Status, &str); 2] = [
+        (Status::Locked, "locked"),
+        (Status::Brouillon, "brouillons"),
+    ];
 
     /// Les trois arbres, pour éprouver que l'atelier reste en attente.
     const AVEC_ATELIER: [(Status, &str); 3] = [

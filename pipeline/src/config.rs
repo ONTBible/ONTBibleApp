@@ -1,7 +1,7 @@
 //! Les chemins et les quelques noms qui ne se déduisent pas.
 
-use std::path::PathBuf;
 use crate::schema::Status;
+use std::path::PathBuf;
 
 /// La racine du vault — le dépôt de la traduction.
 ///

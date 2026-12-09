@@ -1282,8 +1282,8 @@ mod tests_du_statut {
             (Status::Locked, r#""status":"locked""#),
             (Status::Brouillon, r#""status":"brouillon""#),
         ] {
-            let json = serde_json::to_string(&Porteur { status: statut })
-                .expect("un statut se sérialise");
+            let json =
+                serde_json::to_string(&Porteur { status: statut }).expect("un statut se sérialise");
             assert!(
                 json.contains(attendu),
                 "la garde de corpus.sh cherche {attendu}, serde écrit {json}"
