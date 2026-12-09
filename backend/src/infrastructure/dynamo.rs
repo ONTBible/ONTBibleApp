@@ -30,7 +30,7 @@
 //! élément expiré peut rester lisible plusieurs jours. `consume_refresh`
 //! vérifie donc l'échéance lui-même.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use async_trait::async_trait;
 use aws_sdk_dynamodb::types::{AttributeValue, Put, TransactWriteItem};
@@ -40,7 +40,7 @@ use crate::domain::diffusion::{Appareil, Environnement};
 use crate::domain::ports::{AppareilRepository, SyncRepository, UserRepository};
 use crate::domain::sync::{Highlight, Position, ProfilLecteur};
 use crate::domain::token::UserId;
-use crate::domain::{DomainError, ExternalIdentity};
+use crate::domain::{DomainError, ExternalIdentity, LienDIdentite};
 use time::OffsetDateTime;
 
 #[derive(Clone)]
@@ -312,7 +312,164 @@ impl UserRepository for Dynamo {
             return Err(DomainError::Storage);
         }
 
+        // Le miroir de l'identité d'origine, dans la partition du lecteur.
+        //
+        // Pour qu'un compte neuf n'ait pas **deux formes** selon qu'il a lié une
+        // identité ou non : sans ceci, `erase` lirait l'identité d'origine dans
+        // l'attribut `idp` du profil et les suivantes dans les miroirs, et deux
+        // chemins distincts porteraient la même information.
+        //
+        // Son échec ne fait pas échouer la connexion : `idp` porte encore cette
+        // identité-là, et l'effacement la retrouvera par là. C'est la seule des
+        // deux sources qui peut manquer sans conséquence.
+        let mut miroir = Self::key(
+            &Self::user_key(&user),
+            &format!("IDENTITY#{}", identity.key()),
+        );
+        miroir.insert("idp".into(), AttributeValue::S(identity.key()));
+        miroir.insert(
+            "provider".into(),
+            AttributeValue::S(identity.provider.as_str().to_string()),
+        );
+        if let Err(error) = self
+            .client
+            .put_item()
+            .table_name(&self.table)
+            .set_item(Some(miroir))
+            .send()
+            .await
+        {
+            tracing::warn!(?error, "miroir d'identité non posé — `idp` reste la source");
+        }
+
         Ok(user)
+    }
+
+    async fn link_identity(
+        &self,
+        user: &UserId,
+        identity: &ExternalIdentity,
+    ) -> Result<LienDIdentite, DomainError> {
+        let cle = identity.key();
+        let mut lien = Self::key(&cle, "LINK");
+        lien.insert("user".into(), AttributeValue::S(user.0.clone()));
+
+        // **Conditionnée, et c'est ce qui rend la liaison atomique.**
+        //
+        // Lire le lien puis l'écrire laisserait une fenêtre où deux appareils
+        // le posent tous les deux : le second écraserait le premier sans
+        // erreur, et un lecteur verrait l'identité d'un autre rattachée à son
+        // compte. Ici, une seule écriture voit la ligne absente.
+        let pose = self
+            .client
+            .put_item()
+            .table_name(&self.table)
+            .set_item(Some(lien))
+            .condition_expression("attribute_not_exists(pk)")
+            .send()
+            .await;
+
+        match pose {
+            Ok(_) => {}
+            Err(_) => {
+                // La condition a échoué — ou le stockage est en panne. On
+                // tranche en lisant : c'est la lecture qui dit **à qui** le
+                // lien appartient, et donc si l'appel est idempotent ou un vol.
+                let deja = self
+                    .client
+                    .get_item()
+                    .table_name(&self.table)
+                    .set_key(Some(Self::key(&cle, "LINK")))
+                    .send()
+                    .await
+                    .map_err(|error| {
+                        tracing::error!(?error, "lecture du lien d'identité");
+                        DomainError::Storage
+                    })?;
+
+                let proprietaire = deja.item().and_then(|item| string(item, "user"));
+                return match proprietaire {
+                    Some(autre) if autre == user.0 => Ok(LienDIdentite::DejaAuMien),
+                    Some(_) => Err(DomainError::IdentiteDejaLiee),
+                    // La condition a échoué et le lien n'est pas là : ce n'était
+                    // pas la condition. Ne pas conclure « libre » — ce serait
+                    // rendre un succès sur une écriture qui n'a pas eu lieu.
+                    None => {
+                        tracing::error!(%cle, "écriture du lien refusée sans lien existant");
+                        Err(DomainError::Storage)
+                    }
+                };
+            }
+        }
+
+        // Le miroir, **dans la partition du lecteur**.
+        //
+        // C'est lui qui rend l'effacement complet : `erase` balaie déjà cette
+        // partition, et y voit donc tous les liens sans qu'on ait à les tenir
+        // ailleurs. L'attribut `idp` du profil n'en portait qu'un, et ne
+        // pouvait pas en porter deux.
+        //
+        // Posé **après** le lien : si cette écriture échoue, le lien existe
+        // sans son miroir, et l'effacement le manquera — c'est le même défaut
+        // qu'avant, et il est tracé. L'ordre inverse serait pire : un miroir
+        // sans lien ferait supprimer, à l'effacement, un lien qui appartient
+        // peut-être à quelqu'un d'autre.
+        self.client
+            .put_item()
+            .table_name(&self.table)
+            .set_item(Some({
+                let mut miroir = Self::key(&Self::user_key(user), &format!("IDENTITY#{cle}"));
+                miroir.insert("idp".into(), AttributeValue::S(cle.clone()));
+                miroir.insert(
+                    "provider".into(),
+                    AttributeValue::S(identity.provider.as_str().to_string()),
+                );
+                miroir
+            }))
+            .send()
+            .await
+            .map_err(|error| {
+                tracing::error!(?error, %cle, "miroir du lien non posé — l'effacement le manquera");
+                DomainError::Storage
+            })?;
+
+        Ok(LienDIdentite::Neuf)
+    }
+
+    async fn identities(&self, user: &UserId) -> Result<Vec<String>, DomainError> {
+        let partition = Self::user_key(user);
+        let mut cles = Vec::new();
+        let mut depuis = None;
+
+        // Paginé, comme l'effacement et les surlignages : au-delà d'un
+        // mégaoctet DynamoDB s'arrête et le dit par une clé de reprise. Sans la
+        // suivre, un compte aux nombreuses annotations rendrait une liste
+        // tronquée — et l'effacement laisserait les liens de la seconde page.
+        loop {
+            let page = self
+                .client
+                .query()
+                .table_name(&self.table)
+                .key_condition_expression("pk = :pk AND begins_with(sk, :prefixe)")
+                .expression_attribute_values(":pk", AttributeValue::S(partition.clone()))
+                .expression_attribute_values(":prefixe", AttributeValue::S("IDENTITY#".into()))
+                .set_exclusive_start_key(depuis)
+                .send()
+                .await
+                .map_err(|error| {
+                    tracing::error!(?error, "lecture des identités");
+                    DomainError::Storage
+                })?;
+
+            cles.extend(page.items().iter().filter_map(|item| string(item, "idp")));
+
+            depuis = page.last_evaluated_key().cloned();
+            if depuis.is_none() {
+                break;
+            }
+        }
+
+        Ok(cles)
     }
 
     async fn store_refresh(
@@ -460,25 +617,47 @@ impl UserRepository for Dynamo {
             .await
             .map_err(|_| DomainError::Storage)?;
 
-        if let Some(idp) = profil.item().and_then(|item| string(item, "idp")) {
+        // **Toutes** les identités, et non la seule que le profil recopiait.
+        //
+        // Depuis que `link_identity` existe, un compte peut en porter plusieurs
+        // — Apple, Google, GitHub. L'attribut `idp` du profil n'en porte qu'une,
+        // et n'en portera jamais deux : supprimer celle-là seule laisserait les
+        // autres rattachées à un compte vidé, et une reconnexion par Google
+        // retrouverait un compte censé effacé.
+        //
+        // C'est exactement le défaut que `idp` avait corrigé pour un lien
+        // unique. Le réintroduire en ajoutant la liaison aurait été silencieux :
+        // l'effacement répond `204` dans les deux cas.
+        //
+        // Les deux sources sont réunies : les miroirs `IDENTITY#…` pour les
+        // comptes récents, l'attribut `idp` pour ceux d'avant. Un compte créé
+        // avant `link_identity` n'a pas de miroir, et c'est le seul endroit
+        // d'où son lien se lit encore.
+        let mut liens: BTreeSet<String> = self.identities(user).await?.into_iter().collect();
+        if let Some(ancien) = profil.item().and_then(|item| string(item, "idp")) {
+            liens.insert(ancien);
+        }
+
+        if liens.is_empty() {
+            // Ni miroir ni `idp` : le compte sera vidé, son identité externe
+            // restera, et personne ne le verra autrement que dans ce journal.
+            tracing::error!(
+                user = %user.0,
+                "aucune identité connue — le lien IDP survivra à l'effacement"
+            );
+        }
+
+        for lien in &liens {
             self.client
                 .delete_item()
                 .table_name(&self.table)
-                .set_key(Some(Self::key(&idp, "LINK")))
+                .set_key(Some(Self::key(lien, "LINK")))
                 .send()
                 .await
                 .map_err(|error| {
-                    tracing::error!(?error, "effacement du lien d'identité");
+                    tracing::error!(?error, %lien, "effacement du lien d'identité");
                     DomainError::Storage
                 })?;
-        } else {
-            // Un profil sans `idp` vient d'avant ce correctif. On le dit fort :
-            // le compte sera vidé, mais son identité externe restera, et
-            // personne ne le verra autrement que dans ce journal.
-            tracing::error!(
-                user = %user.0,
-                "profil sans clé d'identité — le lien IDP survivra à l'effacement"
-            );
         }
 
         // Puis la partition du lecteur, page par page.

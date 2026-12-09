@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use super::diffusion::{Annonce, Appareil};
 use super::sync::{Highlight, Position, ProfilLecteur};
 use super::token::UserId;
-use super::{DomainError, ExternalIdentity, Origine, Provider};
+use super::{DomainError, ExternalIdentity, LienDIdentite, Origine, Provider};
 
 /// Échange un code d'autorisation contre une identité.
 ///
@@ -39,6 +39,48 @@ pub trait UserRepository: Send + Sync {
 
     /// Crée le compte et le lie à l'identité externe.
     async fn create(&self, identity: &ExternalIdentity) -> Result<UserId, DomainError>;
+
+    /// Rattache une identité externe à un compte **qui existe déjà**.
+    ///
+    /// ## Ce que ça répare
+    ///
+    /// `find_by_identity` cherche par `IDP#<fournisseur>#<sujet>`. Se connecter
+    /// par Google après s'être créé un compte par Apple ne retrouvait donc rien,
+    /// et `create` fabriquait **un second compte** — autre `UserId`, autres
+    /// annotations, autres droits. Trois fournisseurs installés, jusqu'à trois
+    /// comptes pour une seule personne, sans que rien ne le dise.
+    ///
+    /// ## Les trois réponses, et pourquoi la troisième est un refus
+    ///
+    /// | l'identité est… | la réponse |
+    /// |---|---|
+    /// | libre | [`LienDIdentite::Neuf`] |
+    /// | déjà à ce compte | [`LienDIdentite::DejaAuMien`] — idempotent |
+    /// | déjà à un autre | [`DomainError::IdentiteDejaLiee`] |
+    ///
+    /// Le troisième cas ne doit **jamais** déplacer un lien. Le faire volerait
+    /// l'identité d'un autre lecteur, et le volerait par un chemin que personne
+    /// ne regarde : une connexion ordinaire.
+    ///
+    /// ## L'implémentation doit être atomique
+    ///
+    /// Deux appareils qui lient la même identité au même instant ne doivent pas
+    /// poser deux liens. Une lecture suivie d'une écriture laisse cette fenêtre
+    /// ouverte ; l'écriture doit être **conditionnée** à l'absence du lien, et
+    /// le cas « déjà posé » déduit de l'échec de la condition.
+    async fn link_identity(
+        &self,
+        user: &UserId,
+        identity: &ExternalIdentity,
+    ) -> Result<LienDIdentite, DomainError>;
+
+    /// Les identités rattachées à ce compte, par leur clé `IDP#…`.
+    ///
+    /// Sert à l'effacement : sans cette liste, `erase` ne connaîtrait qu'un seul
+    /// lien — celui que `create` a recopié sur le profil — et les autres
+    /// survivraient au compte. C'est exactement le défaut que l'attribut `idp`
+    /// avait déjà corrigé pour un lien unique.
+    async fn identities(&self, user: &UserId) -> Result<Vec<String>, DomainError>;
 
     /// Enregistre l'empreinte d'un jeton de rafraîchissement.
     async fn store_refresh(

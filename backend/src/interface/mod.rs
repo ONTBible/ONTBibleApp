@@ -43,6 +43,7 @@ pub fn router(app: App) -> Router {
         .route("/me", delete(erase))
         .route("/droits", get(droits))
         .route("/atelier", get(atelier))
+        .route("/identites/{provider}", post(lier))
         // Les appareils à joindre. **Sans compte, et c'est le point** : un
         // iPhone qui vient d'installer l'app doit pouvoir s'enregistrer, et
         // rien ici ne relie un jeton à une personne.
@@ -315,6 +316,68 @@ async fn sign_in(
     Ok(Json(session).into_response())
 }
 
+/// Rattache une seconde identité au compte déjà connecté.
+///
+/// ## Deux choses doivent être vraies en même temps
+///
+/// Le jeton `Authorization` dit **à quel compte** rattacher ; le code
+/// d'autorisation dans le corps dit **quelle identité**. Les deux sont
+/// vérifiés, et aucun ne remplace l'autre :
+///
+/// ```text
+/// jeton absent / compte effacé  →  401
+/// code refusé par le fournisseur →  401   (ProviderRejected)
+/// identité déjà à un autre compte → 409
+/// identité libre, ou déjà au mien →  200
+/// ```
+///
+/// ## Le `409`, qui est le fond de cette route
+///
+/// Une identité déjà rattachée à un autre compte **n'est pas déplacée**. La
+/// déplacer volerait l'identité d'un autre lecteur, par un chemin que personne
+/// ne regarde — une connexion ordinaire — et les droits suivraient le compte.
+///
+/// Fusionner deux comptes existants est une autre opération : il faudrait
+/// arbitrer entre deux jeux d'annotations, et un arbitrage déclenché par
+/// accident au moment d'une connexion est le pire endroit pour décider lequel
+/// perd. C'est un chantier distinct, qui devra le demander au lecteur.
+async fn lier(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(provider): Path<String>,
+    Json(body): Json<SignInBody>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    let provider = Provider::parse(&provider).ok_or(ApiError::UnknownProvider)?;
+
+    let lien = app
+        .lier_une_identite(
+            &user,
+            provider,
+            body.origine,
+            &body.code,
+            &body.redirect_uri,
+            body.code_verifier.as_deref(),
+        )
+        .await?;
+
+    #[derive(serde::Serialize)]
+    struct Corps {
+        /// Vrai quand l'identité vient d'être rattachée ; faux quand elle
+        /// l'était déjà à ce compte.
+        ///
+        /// La distinction sert l'app : `true` mérite d'être montré — « ton
+        /// compte Google est maintenant lié » —, `false` non. Les confondre
+        /// ferait annoncer une nouveauté à chaque reconnexion.
+        nouveau: bool,
+    }
+
+    Ok(Json(Corps {
+        nouveau: lien == crate::domain::LienDIdentite::Neuf,
+    })
+    .into_response())
+}
+
 #[derive(Deserialize)]
 struct RefreshBody {
     refresh_token: String,
@@ -551,6 +614,10 @@ impl IntoResponse for ApiError {
         let (status, message) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "authentification requise"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "droit requis"),
+            Self::Domain(DomainError::IdentiteDejaLiee) => (
+                StatusCode::CONFLICT,
+                "cette identité est déjà rattachée à un autre compte",
+            ),
             Self::UnknownProvider => (StatusCode::BAD_REQUEST, "fournisseur inconnu"),
             Self::Domain(DomainError::ProviderRejected) => {
                 (StatusCode::UNAUTHORIZED, "connexion refusée")

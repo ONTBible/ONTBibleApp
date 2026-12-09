@@ -124,6 +124,19 @@ pub struct ExternalIdentity {
     pub bio: Option<String>,
 }
 
+/// Ce qu'une demande de liaison a produit.
+///
+/// Deux cas distincts, et la distinction sert le client : `Neuf` mérite d'être
+/// montré au lecteur — « ton compte Google est maintenant lié » —, `DejaAuMien`
+/// non. Les confondre ferait annoncer une nouveauté à chaque reconnexion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LienDIdentite {
+    /// L'identité était libre ; elle est désormais rattachée à ce compte.
+    Neuf,
+    /// Elle était déjà rattachée à **ce** compte. L'opération est idempotente.
+    DejaAuMien,
+}
+
 impl ExternalIdentity {
     /// La clé de recherche « ce fournisseur, cette personne ».
     pub fn key(&self) -> String {
@@ -153,6 +166,20 @@ pub enum DomainError {
     ProviderUnreachable,
     #[error("session inconnue ou révoquée")]
     SessionInvalid,
+    /// L'identité externe est déjà rattachée à **un autre** compte.
+    ///
+    /// ## Pourquoi un refus, et non une fusion
+    ///
+    /// Fusionner deux comptes existants n'est pas la même opération que lier une
+    /// identité libre : il faudrait arbitrer entre deux jeux d'annotations, deux
+    /// positions de lecture, deux profils — et un arbitrage qui se déclenche
+    /// **par accident, au moment d'une connexion**, est le pire endroit pour
+    /// décider lequel perd.
+    ///
+    /// Lier reste donc réservé à une identité libre. La fusion est un chantier
+    /// distinct, qui devra demander au lecteur ce qu'il veut garder.
+    #[error("cette identité est déjà rattachée à un autre compte")]
+    IdentiteDejaLiee,
     #[error("erreur de stockage")]
     Storage,
     /// Le portrait dépasse ce qu'un élément peut porter.
