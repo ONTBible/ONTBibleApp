@@ -50,12 +50,35 @@ cd "$RACINE" || { echo "::error::impossible d'entrer dans $RACINE" >&2; exit 1; 
 
 NOM="${1:-ONT SIM}"
 
+# ── Le simulateur est **jetable** par défaut ────────────────────────────────
+#
+# Mot de l'auteur, le 9 décembre 2026 : « je ne les utilise jamais moi-même les
+# sim, donc il peut très bien en rester zéro dès que les jobs sont terminés ».
+#
+# Mesuré le même jour : un simulateur neuf pèse **348 Mo**, et `ONT SIM` après
+# des mois d'usage en pèse **4,4 Go**. Le créer coûte 0,4 s, l'amorcer 17,5 s.
+# Une vingtaine de secondes par campagne contre quatre gigaoctets rendus — et
+# il ne restait ce jour-là que 16 Gi libres sur 460.
+#
+# `ONT_SIM_GARDER=1` le garde, pour qui enchaîne plusieurs campagnes et ne veut
+# pas payer l'amorçage à chaque fois.
+JETABLE=true
+[ -n "${ONT_SIM_GARDER:-}" ] && JETABLE=false
+# Un nom donné en argument désigne un simulateur qu'on veut **précis** — celui
+# de l'auteur, le Duo, l'iPad. On ne le crée pas, et on ne le supprime pas.
+[ $# -gt 0 ] && JETABLE=false
+
+if $JETABLE; then
+  eval "$("$RACINE/scripts/simulateur-jetable.sh" --prendre)"
+fi
+
 # ── Le simulateur, résolu par son nom ───────────────────────────────────────
 #
 # Jamais par « le premier trouvé » : c'est cette commodité qui a amorcé un
 # *iPhone Air* le 25 août 2026, à côté du simulateur déjà ouvert. Et jamais par
 # UDID écrit en dur — il change si l'appareil est recréé.
-UDID="$(xcrun simctl list devices available -j | python3 -c "
+UDID="${SIM_UDID:-}"
+[ -n "$UDID" ] || UDID="$(xcrun simctl list devices available -j | python3 -c "
 import json, sys
 nom = '''$NOM'''
 trouve = [d for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'] == nom]
@@ -86,7 +109,12 @@ echo "→ épreuves sur « $NOM » (${UDID:0:8})"
 ranger() {
   local code=$?
   echo
-  "$RACINE/scripts/ranger-les-clones-de-test.sh" --ranger || true
+  if $JETABLE; then
+    # Rend le simulateur **et** les clones que la campagne a faits de lui.
+    "$RACINE/scripts/simulateur-jetable.sh" --rendre || true
+  else
+    "$RACINE/scripts/ranger-les-clones-de-test.sh" --ranger || true
+  fi
   exit $code
 }
 trap ranger EXIT INT TERM
