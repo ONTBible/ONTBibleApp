@@ -316,5 +316,6 @@ public struct EntreeDesComptesLies: View {
         .ontListeDeCartes()
         .ontScreen()
         .navigationTitle("Comptes liés")
+        .ontRetourAuBalayage()
     }
 }

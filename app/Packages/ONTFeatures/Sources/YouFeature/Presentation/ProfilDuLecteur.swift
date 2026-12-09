@@ -177,7 +177,20 @@ struct PortraitTouchable: View {
                     ProgressView().tint(.white)
                 }
             }
-            .frame(height: 154, alignment: .top)
+            // **La largeur est bornée autant que la hauteur.**
+            //
+            // Elle ne l'était pas, et sur iOS ça ne se voyait pas : `Menu` y
+            // rend son contenu tel quel, donc le `frame(width:height:)` du
+            // `Portrait` suffisait.
+            //
+            // Sur macOS, `.menuStyle(.borderlessButton)` laisse le label
+            // s'étendre à la largeur offerte — et le portrait a pris toute la
+            // colonne, carré et géant, le 9 décembre 2026.
+            //
+            // > ==Une contrainte qui tient par la grâce d'un conteneur n'est
+            // > pas une contrainte.== Celle-ci tenait parce qu'iOS serrait ;
+            // > elle a lâché dès qu'un autre conteneur a desserré.
+            .frame(width: 144, height: 154, alignment: .top)
             .contentShape(.circle)
     }
 }
@@ -318,6 +331,23 @@ struct EditeurDuProfil: View {
                                 charge: chargeLaPhoto
                             )
                         }
+                        // ── Le Menu ne doit pas habiller le portrait ────────
+                        //
+                        // Sur macOS, `Menu` rend un **bouton de menu** : un
+                        // cadre, un fond, et un chevron à droite. Son contenu
+                        // est contraint à la hauteur d'un contrôle, donc le
+                        // portrait de 154 points s'y trouvait rogné par le
+                        // haut — l'auteur l'a vu le 9 décembre 2026, le visage
+                        // coupé dans une bande pleine largeur.
+                        //
+                        // Sur iOS, `Menu` n'habille rien : il prend la vue
+                        // telle quelle. Le défaut n'existait donc que là où
+                        // personne ne regardait.
+                        //
+                        // > ==Un conteneur qui se comporte différemment selon
+                        // > la plateforme casse ce qu'on lui confie, pas ce
+                        // > qu'on lui demande.==
+                        .ontMenuSansHabillage()
                         .accessibilityLabel("Changer la photo de profil")
 
                         if let refus {
@@ -355,6 +385,7 @@ struct EditeurDuProfil: View {
                         .accessibilityHidden(true)
                         .font(ONTUI.ligneDeListe)
                     TextField("nomdusage", text: $account.profil.nomDUsage)
+                        .ontChampDeFormulaire()
                         .ontSansCapitaleAutomatique()
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("profil.nomDUsage")
@@ -430,9 +461,13 @@ struct EditeurDuProfil: View {
                 // ce qui a fait échouer le test d'interface, et ça vaudrait
                 // pour n'importe quel outil d'automatisation.
                 TextField("Prénom", text: $account.profil.prenom)
+                        .ontChampDeFormulaire()
+                        .ontEtiquetteDeChamp("Prénom")
                     .textContentType(.givenName)
                     .accessibilityIdentifier("profil.prenom")
                 TextField("Nom", text: $account.profil.nom)
+                        .ontChampDeFormulaire()
+                        .ontEtiquetteDeChamp("Nom")
                     .textContentType(.familyName)
                     .accessibilityIdentifier("profil.nom")
             }
@@ -440,6 +475,7 @@ struct EditeurDuProfil: View {
 
             Section {
                 TextField("vous@exemple.com", text: $account.profil.courriel)
+                    .ontChampDeFormulaire()
                     .ontChampDeCourriel()
                     .accessibilityIdentifier("profil.courriel")
             } header: {
@@ -499,6 +535,7 @@ struct EditeurDuProfil: View {
 
             Section {
                 TextField("Quelques mots sur vous", text: $account.profil.bio, axis: .vertical)
+                    .ontChampDeFormulaire()
                     .lineLimit(3...6)
                     .accessibilityIdentifier("profil.bio")
                     .onChange(of: account.profil.bio) { _, nouvelle in
@@ -539,6 +576,7 @@ struct EditeurDuProfil: View {
             .ontRow()
         }
         .ontFormulaire()
+        .ontRetourAuBalayage()
         .navigationTitle("Profil")
         .ontTitreCompact()
         .ontScreen()

@@ -203,3 +203,100 @@ public enum ONTPlacement {
         #endif
     }
 }
+
+extension View {
+    /// Rend un champ de formulaire lisible **sur les deux plateformes**.
+    ///
+    /// # Le défaut que ça répare
+    ///
+    /// Dans un `Form`, macOS place l'invite d'un `TextField` **à gauche**, en
+    /// étiquette, et pousse la valeur **à droite** sans cadre. C'est son style
+    /// natif pour un réglage court — « Volume : 50 % » — et il est juste là.
+    ///
+    /// Il ne l'est plus dès que la valeur est du texte libre. Mesuré le
+    /// 9 décembre 2026 sur l'écran de profil : « Prénom » à gauche, `Gloire`
+    /// collé à droite, et une bio de trois lignes **alignée à droite**,
+    /// illisible. L'auteur : *« l'UI est horrible par contre »*.
+    ///
+    /// > ==Un style natif n'est juste que pour ce qu'il a été pensé.== Celui-ci
+    /// > suppose une valeur courte et un libellé qui la nomme ; une bio n'est
+    /// > ni l'un ni l'autre.
+    ///
+    /// # Ce que ça fait
+    ///
+    /// Sur macOS, l'étiquette est **cachée** — elle passe au-dessus, posée par
+    /// l'appelant — et le champ prend un cadre pour qu'on voie où écrire.
+    /// L'écran retrouve alors la forme qu'il a sur iPhone, qui est celle que
+    /// l'auteur a dessinée.
+    ///
+    /// Aucun effet sur iOS, dont les `TextField` de `Form` sont déjà en pleine
+    /// largeur : l'appel est sûr partout.
+    ///
+    /// # Pourquoi pas `LabeledContent`
+    ///
+    /// Il garde le même partage gauche/droite, avec les mêmes conséquences sur
+    /// un texte long. Il résout la sémantique, pas la mise en page.
+    public func ontChampDeFormulaire() -> some View {
+        #if os(macOS)
+            return labelsHidden().textFieldStyle(.roundedBorder)
+        #else
+            return self
+        #endif
+    }
+
+    /// L'étiquette d'un champ, posée **au-dessus** de lui.
+    ///
+    /// Le pendant d'`ontChampDeFormulaire` : ce que macOS mettait à gauche doit
+    /// bien se lire quelque part, et c'est là — comme sur iOS, comme dans tous
+    /// les formulaires web, et comme l'auteur l'a dessiné.
+    ///
+    /// Sur iOS elle ne paraît pas : l'invite du champ suffit, et une étiquette
+    /// de plus ferait lire deux fois le même mot.
+    @ViewBuilder
+    public func ontEtiquetteDeChamp(_ texte: String) -> some View {
+        #if os(macOS)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(texte)
+                    .font(ONTUI.piedDeListe)
+                    .foregroundStyle(.secondary)
+                self
+            }
+        #else
+            self
+        #endif
+    }
+}
+
+extension View {
+    /// Un menu qui ne dessine rien autour de ce qu'on lui confie.
+    ///
+    /// # Le défaut que ça répare
+    ///
+    /// Sur macOS, `Menu` rend un **bouton de menu** : un cadre, un fond, un
+    /// chevron à droite, et un contenu contraint à la hauteur d'un contrôle.
+    /// C'est juste pour un libellé — « Trier par ▾ » — et faux pour une vue.
+    ///
+    /// Mesuré le 9 décembre 2026 : le portrait de profil, 154 points de haut,
+    /// s'y trouvait rogné par le haut dans une bande pleine largeur, avec un
+    /// chevron posé à côté du visage.
+    ///
+    /// Sur iOS, `Menu` n'habille rien. ==Le défaut n'existait donc que là où
+    /// personne ne regardait== — et c'est ce qui le rend durable : l'écran
+    /// qu'on ouvre tous les jours est celui qui va bien.
+    ///
+    /// # Pourquoi `.borderlessButton` et non `.button`
+    ///
+    /// `.button` garde le cadre. `.borderlessButton` ne pose rien et laisse la
+    /// vue parler — c'est le style d'un menu déclenché par une image, et c'est
+    /// exactement ce cas.
+    ///
+    /// L'indicateur est caché à part : le style le garde, et un chevron à côté
+    /// d'un portrait rond ne désigne rien.
+    public func ontMenuSansHabillage() -> some View {
+        #if os(macOS)
+            return menuStyle(.borderlessButton).menuIndicator(.hidden)
+        #else
+            return self
+        #endif
+    }
+}
