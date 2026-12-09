@@ -219,7 +219,13 @@ public struct YouTab: View {
         }
         .ontListeDeCartes()
         .ontScreen()
-        .navigationTitle("Vous")
+        // **Pas de `navigationTitle` ici sur le Mac.** La pile le pose, et
+        // un titre déclaré par la racine serait plus profond que le sien :
+        // il l'emporterait, et la fenêtre garderait « Vous » pendant qu'on
+        // lit « Surlignages ». Mesuré à l'écran, pas déduit.
+        #if os(iOS)
+            .navigationTitle("Vous")
+        #endif
         // Demander à l'ouverture de l'onglet, pas au lancement de l'app :
         // c'est le seul écran qui s'en sert, et un lecteur qui n'y vient
         // jamais n'a pas à payer un appel réseau.
@@ -231,7 +237,7 @@ public struct YouTab: View {
         #if os(macOS)
             // La pile du Mac est à nous : SwiftUI n'anime pas une
             // `NavigationStack` logée dans un détail de `NavigationSplitView`.
-            return ONTPileAnimee(chemin: $chemin, titre: \.titre) {
+            return ONTPileAnimee(chemin: $chemin, titreRacine: "Vous", titre: \.titre) {
                 contenu
             } destination: { route in
                 destination(route)
