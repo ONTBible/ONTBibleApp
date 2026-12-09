@@ -7863,3 +7863,157 @@ passage à `to_string_pretty` ne le rende pas muet.
 
 > **Une mesure exacte qui répond à une autre question que la sienne.** Chaque
 > fois, l'instrument regarde une porte, et la panne passe par l'autre.
+
+## 9 décembre 2026 — une autorisation donnée à un domaine, et les vingt pages qu'elle avalait
+
+La session du site a signalé un incident mesuré en production : une connexion
+Apple depuis Safari sur Mac aboutissait — le cookie de session était posé — et
+**l'app s'ouvrait à la place du navigateur**. L'auteur restait devant une page
+où rien ne semblait s'être passé.
+
+```text
+appleid.apple.com  →  302  /fr/compte/retour?code=…   non réclamé
+                   →  302  /fr/compte                 non réclamé
+                   →  308  /fr/liseuse/compte         RÉCLAMÉ par /fr/liseuse/*
+```
+
+> ==Une autorisation donnée à un préfixe est donnée à tout ce qui finira
+> dessous.== `/fr/liseuse/*` a été écrit le 29 septembre pour des liens de
+> lecture ; il a avalé une route d'authentification qui n'existait pas à cet
+> endroit quand on l'a écrit.
+
+Le site a posé trois exclusions en tête des composants de son
+`apple-app-site-association`. Puis il a demandé à Android d'en faire autant.
+
+### Le geste ne se transposait pas, et la portée était plus large
+
+Deux corrections sont remontées d'Android, et aucune n'était devinable depuis
+le dépôt du site.
+
+**Un filtre d'intention n'a pas d'exclusion.** `<data>` ne connaît que des
+matchers positifs — `path`, `pathPrefix`, `pathPattern`, `pathSuffix`,
+`pathAdvancedPattern`. Aucune forme négative, et pas de lookahead dans
+`pathAdvancedPattern`. Et `assetlinks.json` n'a pas d'équivalent au fichier
+d'Apple : `delegate_permission/common.handle_all_urls` accorde le **domaine
+entier**, sans champ de chemins.
+
+Là où le site ajoutait trois lignes, Android devait **réécrire la portée**.
+
+**Et la portée était tout le site.** Le filtre déclarait
+`<data android:scheme="https" android:host="ontbible.com" />` — sans aucun
+attribut de chemin. Un filtre sans chemin matche *tous* les chemins de l'hôte.
+
+Or l'app ne sait ouvrir qu'une forme : `LienProfond.web()` exige un segment
+`lire` ou `read`, et `MainActivity` sur `null` ne fait rien. Une vingtaine de
+pages publiques ouvraient donc l'app sur l'écran d'avant :
+
+```text
+/fr/accessibilite   /fr/le-pourquoi   /fr/l-auteur    /fr/lexique/…
+/fr/rechercher      /fr/conditions    /fr/assistance  /fr/confidentialite
+/fr/chuqqot         /fr/qahal         /fr/l-app       /fr/compte/…
+```
+
+`/fr/compte/retour` était le seul où c'était **nuisible** et non seulement
+décevant. Et il ne sert jamais à Android : le retour d'autorisation y arrive
+par le schéma privé, `ont://auth/callback`.
+
+### L'asymétrie qui donne à Android la seule vraie borne
+
+| plateforme | qui décide d'ouvrir l'app | ce qu'un correctif protège |
+|---|---|---|
+| **Android** | le filtre d'intention — l'app peut refuser | les installations **déjà faites** |
+| iOS | `apple-app-site-association` seul | les installations à venir |
+
+Sur iOS, `com.apple.developer.associated-domains` accepte un domaine et jamais
+un motif de chemin : le système ouvre l'app **avant** que son code tourne.
+Refuser la navigation n'y empêche pas l'interruption.
+
+Et une symétrie que le site a corrigée de lui-même : son fichier est servi par
+lui, mais il n'est pas relu à chaque requête. Il n'a donc pas l'agilité qu'on
+lui prête.
+
+> ==Un fichier servi n'est pas pour autant un fichier relu.==
+
+**Cette phrase a d'abord été écrite « relu *seulement* à l'installation », et
+ce « seulement » n'avait été mesuré par personne.** Le système rafraîchit aussi
+cette copie pour des apps déjà installées, à une cadence qu'aucune des trois
+sessions ne connaît. Corrigé le soir même, après que le site l'eut signalé à
+iOS et qu'iOS nous l'eut relayé.
+
+> ==Une restriction qu'on n'a pas mesurée se relit comme une garantie.== Et
+> celle-ci portait un calendrier : elle décidait si un élargissement du fichier
+> peut atteindre des appareils dont le parseur n'a pas encore la correction.
+
+### Deux défauts sortis de l'épreuve, et non du code
+
+Le correctif tient en quatre `<data>`. Ce qui a coûté, c'est de le prouver.
+
+**L'instrument se trompait dans le même sens que le défaut.** L'épreuve lit le
+manifeste comme du texte, et son matcher traitait « aucun attribut de chemin »
+comme « aucun chemin accordé » — l'inverse exact de la règle d'Android. Contre
+l'ancien manifeste, les refus passaient donc au **vert**.
+
+> ==Un instrument qui se trompe dans le même sens que le défaut ne peut pas le
+> voir.== Seuls les témoins positifs ont rougi — et c'est à eux qu'on l'a su.
+
+**Le manifeste n'était pas une entrée déclarée des épreuves.** Remis dans son
+ancien état, `:app:testDebugUnitTest` a rendu `BUILD SUCCESSFUL` sans rien
+relancer : un fichier lu à l'exécution par un test n'est pas une dépendance que
+Gradle connaît. Il a fallu `--rerun-tasks` pour voir le rouge.
+
+La CI part d'un arbre neuf et ne l'aurait jamais montré. ==C'est en local, là
+où l'on vérifie avant de pousser, que la régression serait passée.== Déclaré
+depuis dans `app/build.gradle.kts`, et vérifié par l'effet : le changement
+réveille l'épreuve tout seul.
+
+### Le second défaut, trouvé en mesurant le premier — et refermé le soir même
+
+`/fr/lire/…` **redirige en 308** vers `/fr/liseuse/bible/…`, la forme
+canonique — mesuré en production. Or ni iOS ni Android ne savaient la lire :
+les deux cherchaient un segment `lire`/`read`, que
+`/fr/liseuse/bible/bereshit/bereshit-1` ne porte pas.
+
+**Chaque passage partagé depuis le site produisait donc un lien qui, chez un
+lecteur ayant l'app, ouvrait l'app sur rien.** Ceux partagés depuis l'app
+marchaient — elle émet l'ancienne forme, et l'interception précède la
+redirection. ==Les deux moitiés se protégeaient l'une l'autre==, et c'est
+pourquoi personne ne l'avait vu depuis le déménagement du 29 septembre.
+
+Android l'a relevé et **passé à iOS** plutôt que de le corriger : il engage les
+deux parseurs, et les faire diverger contredirait l'énoncé que `LienProfond`
+porte lui-même — *iOS et Android doivent lire le même lien de la même façon*.
+L'auteur a tranché « les deux, dès maintenant » ; iOS a posé
+`Router.lectureVisee` en `78015f7`, Android son pendant segment pour segment.
+
+**Deux gardes, nommées par Android et tenues des deux côtés :**
+
+- **une égalité de segment, jamais un préfixe.** `segments[1] == "lire"` refuse
+  `/fr/lirelesnotes/…` gratuitement ; et le segment est désigné **par sa
+  position**, donc `/a/b/lire/x` n'est pas une adresse du site ;
+- **jamais `/<langue>/liseuse/` tout court** — le préfixe exact qui a avalé
+  `/fr/liseuse/compte` chez Apple. `liseuse` dit qu'on est dans l'app web ;
+  c'est `bible` qui désigne le corpus.
+
+Et une épreuve que le défaut appelait de lui-même : **les deux formes doivent
+rendre le même livre et la même unité.** Deux parseurs qui accepteraient les
+deux formes en les décomposant différemment seraient *pires* que celui qui en
+refusait une — le lien s'ouvrirait, au mauvais endroit, sans que rien ne le
+signale.
+
+### Ce que ça demande à chaque dépôt
+
+- **l'app Android** — PR #420 : le manifeste resserré aux quatre chemins de
+  lecture, et `LienProfond.web()` qui lit la forme canonique ;
+- **l'app iOS** — fait, `78015f7` sur `device` ;
+- **le site** — ses trois exclusions sont posées (sa PR #174). Il inscrit le
+  manifeste Android dans `association.rs`, à côté de son propre fichier, pour
+  que les deux bougent ensemble le jour d'une troisième langue : `/en/` est
+  **déjà déclaré** des deux côtés.
+
+### Ce que personne n'a mesuré, et qu'il ne faut pas supposer
+
+L'interception n'a **pas** été observée sur un appareil Android. Un build de
+debug porte une autre signature que les empreintes d'`assetlinks.json` : la
+vérification échouerait, et l'émulateur ne peut donc pas reproduire ce que fait
+l'app du Play Store. ==Ce qui est établi est structurel — le filtre accepte, le
+gestionnaire n'agit pas — et non constaté.==
