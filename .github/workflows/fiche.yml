@@ -146,19 +146,30 @@ jobs:
       # moment, et une déclaration qui retarde sur le code est une
       # déclaration fausse.
       - name: Déclarer l'accessibilité
-        # **`always()` parce qu'elle ne dépend d'aucune version.**
+        # **`always()`, et rien d'autre.**
         #
-        # L'Asset Library et l'étiquette d'accessibilité vivent au niveau de
-        # l'APP ; la fiche, elle, vit sur la version. Le 8 décembre 2026,
-        # `Pousser la fiche` est tombée sur un 409 — 1.0.9 était en vente,
-        # donc plus modifiable — et a emporté ces deux étapes avec elle,
-        # alors qu'elles auraient très bien pu partir.
+        # L'étiquette vit au niveau de l'APP, pas de la version. Elle ne
+        # dépend donc d'aucune version, et le 409 du 8 décembre 2026 sur
+        # `Pousser la fiche` n'avait aucune raison de l'emporter :
         #
         #   Une étape facultative ne doit pas emporter celles qui la suivent.
         #
-        # C'est la phrase que `fiche.py` porte déjà pour le sous-titre. Elle
-        # valait aussi un cran plus haut, entre les étapes du job.
-        if: ${{ always() && inputs.vitrine }}
+        # **Mais `inputs.vitrine` n'avait rien à faire ici.** La condition est
+        # arrivée copiée de l'étape du dessus, commentaire compris, et elle
+        # attachait la déclaration à un interrupteur qui ne la nomme pas :
+        # lancer le workflow sans la vitrine laissait l'étiquette en arrière
+        # **sans rien dire**, puisqu'une étape sautée ne rougit pas. Le défaut
+        # du 8 décembre d'un cran plus bas — une étape qui en emporte d'autres
+        # — avait donc survécu sous une autre forme, dans sa propre
+        # correction.
+        #
+        # Et l'étiquette n'a pas d'interrupteur à elle, à dessein. Son
+        # commentaire juste au-dessus dit pourquoi : « une déclaration qui
+        # retarde sur le code est une déclaration fausse ». Une capture en
+        # retard se voit et se refait ; une fausse déclaration
+        # d'accessibilité est une promesse faite à des gens qui s'y fient
+        # pour savoir si l'app leur est utilisable.
+        if: ${{ always() }}
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
