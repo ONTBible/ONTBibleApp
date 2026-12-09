@@ -51,6 +51,25 @@ if [ -z "$VERSION" ]; then
     exit 2
 fi
 
+# Le dépôt sur lequel `gh` agit.
+#
+# **Il était employé onze fois et défini nulle part.** Le script vient d'une
+# copie de `/tmp` où `D` tombait de l'environnement ; sorti de là, `set -u`
+# l'arrête à la première ligne qui s'en sert — après avoir annoncé la chaîne,
+# donc en ayant l'air d'avoir commencé.
+#
+#   Une variable héritée d'un contexte qu'on a quitté est une variable
+#   absente qui porte encore son nom.
+#
+# Lu plutôt qu'écrit en dur : le script vit dans le dépôt qu'il promeut, et
+# `gh` sait le nommer. `ONT_DEPOT` reste là pour l'éprouver ailleurs.
+D="${ONT_DEPOT:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
+if [ -z "$D" ]; then
+    echo "Impossible de nommer le dépôt : gh repo view n'a rien rendu." >&2
+    echo "Lancer depuis le dépôt, ou poser ONT_DEPOT." >&2
+    exit 2
+fi
+
 # Les paliers, dans l'ordre. On ne saute pas : `branch-policy.yml` le tient
 # de toute façon, et un saut rendrait la file incohérente plutôt que rapide.
 PALIERS=(device dev beta-test app-store)
