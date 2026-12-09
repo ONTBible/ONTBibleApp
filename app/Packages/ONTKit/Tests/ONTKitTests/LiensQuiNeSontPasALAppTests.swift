@@ -118,6 +118,65 @@ struct LiensQuiNeSontPasALAppTests {
         #expect(!ouvre("https://ontbible.com.exemple.test/fr/lire/bereshit/1"))
     }
 
+    /// **La forme canonique ouvre l'app.**
+    ///
+    /// C'est l'adresse réelle de la page depuis le déménagement du
+    /// 29 septembre 2026 : celle qu'on copie d'une barre d'adresse, celle d'un
+    /// résultat de moteur, celle d'un aperçu de messagerie.
+    ///
+    /// Mesuré par la session du site le 9 décembre 2026 : chaque verset
+    /// partagé depuis le site produisait un lien qui, chez un lecteur ayant
+    /// l'app, **ouvrait l'app sur rien**.
+    @Test("La forme canonique du site ouvre l'app", arguments: [
+        "https://ontbible.com/fr/liseuse/bible/bereshit",
+        "https://ontbible.com/fr/liseuse/bible/bereshit/bereshit-1",
+        "https://ontbible.com/fr/liseuse/bible/bereshit/bereshit-1?v=1-3",
+        "https://ontbible.com/en/liseuse/bible/bereshit/bereshit-1",
+    ])
+    func laFormeCanoniqueOuvreLApp(adresse: String) {
+        #expect(ouvre(adresse), "l'app a refusé \(adresse) — la forme canonique du site")
+    }
+
+    /// **Et `/fr/liseuse/` tout court n'ouvre rien.**
+    ///
+    /// C'est exactement le préfixe qui a avalé `/fr/liseuse/compte` dans le
+    /// fichier d'association, et qui a fait s'ouvrir l'app au milieu d'une
+    /// connexion web.
+    ///
+    /// > ==Une autorisation donnée à un préfixe est donnée à tout ce qui
+    /// > finira dessous.==
+    ///
+    /// Le témoin qui compte : sans lui, « accepter `liseuse` » passerait aussi
+    /// bien que « accepter `liseuse/bible` », et la correction serait une
+    /// régression.
+    @Test("Les autres branches de /liseuse/ restent dehors", arguments: [
+        "https://ontbible.com/fr/liseuse/compte",
+        "https://ontbible.com/fr/liseuse/lexique/bara",
+        "https://ontbible.com/fr/liseuse/rechercher?q=bereshit",
+        "https://ontbible.com/fr/liseuse/qahal",
+        "https://ontbible.com/fr/liseuse/chuqqot",
+    ])
+    func lesAutresBranchesDeLiseuseRestentDehors(adresse: String) {
+        #expect(!ouvre(adresse), "l'app a pris \(adresse) — ce n'est pas de la lecture")
+    }
+
+    /// Les deux formes mènent **au même endroit**.
+    ///
+    /// C'est l'invariant que les trois plateformes partagent : un passage
+    /// partagé depuis un téléphone doit ouvrir le même endroit sur l'autre.
+    /// Deux parseurs qui acceptent les deux formes mais les lisent différemment
+    /// seraient pires que celui qui en refusait une.
+    @Test("Les deux formes désignent le même passage")
+    func lesDeuxFormesDesignentLeMemePassage() {
+        let ancienne = Router.lectureVisee(["fr", "lire", "bereshit", "bereshit-1"])
+        let canonique = Router.lectureVisee(["fr", "liseuse", "bible", "bereshit", "bereshit-1"])
+
+        #expect(ancienne?.livre == canonique?.livre)
+        #expect(ancienne?.unite == canonique?.unite)
+        #expect(ancienne?.livre == "bereshit")
+        #expect(ancienne?.unite == "bereshit-1")
+    }
+
     /// Un chemin qui **commence** comme un lien de lecture sans en être un.
     ///
     /// C'est la même forme de défaut que celle du site, retournée : un contrôle
