@@ -59,7 +59,7 @@ import time
 import requests
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from asc import Client, application  # noqa: E402
+from asc import Client, application, localisation  # noqa: E402
 
 RACINE = pathlib.Path(__file__).resolve().parents[2]
 VITRINE = RACINE / "app" / "Captures" / "vitrine-app-store"
@@ -212,7 +212,11 @@ def poser(c: Client, lib: str, chemin: pathlib.Path) -> str | None:
 
 
 def ou_poser(c: Client, app: str) -> str | None:
-    """La localisation française d'une version en préparation, s'il y en a une.
+    """La localisation qui fait foi, sur une version en préparation.
+
+    Le choix de la langue n'est pas ici : il est dans `asc.localisation`, qui
+    la nomme au lieu de prendre la première du tableau. Cette fonction-ci ne
+    répond plus qu'à « y a-t-il une version où poser ».
 
     **Un placement a besoin de deux choses, pas d'une.** Le schéma
     `AppAssetLibraryPlacementCreateRequest` n'impose rien explicitement, mais
@@ -247,10 +251,16 @@ def ou_poser(c: Client, app: str) -> str | None:
     ]
     if not versions:
         return None
-    locs = c.get(
-        f"appStoreVersions/{versions[0]['id']}/appStoreVersionLocalizations"
-    )["data"]
-    return locs[0]["id"] if locs else None
+    # `versions[0]` sans tri : Apple ne garantit pas l'ordre non plus. Tant
+    # qu'une seule version est modifiable à la fois, prendre la première est
+    # juste — mais c'est à dire, pas à supposer, donc on la nomme.
+    version = versions[0]
+    numero = version["attributes"].get("versionString", "?")
+    if len(versions) > 1:
+        print(f"  ⚠ {len(versions)} versions modifiables — on prend {numero}")
+    else:
+        print(f"  version : {numero}")
+    return localisation(c, version["id"])
 
 
 def placer(c: Client, image_id: str, type_de_place: str, loc: str) -> None:

@@ -223,6 +223,88 @@ def application(client: Client) -> str:
     return apps[0]["id"]
 
 
+# La langue dont la fiche fait foi, et son nom de variable pour en changer.
+#
+# **Lue a l'appel, pas au chargement du module.** Une constante calculee a
+# l'import fige la valeur qu'avait l'environnement quand Python a lu le
+# fichier : la CI, qui pose ses variables avant de lancer le processus, n'y
+# verrait rien — mais une epreuve qui pose `ONT_LOCALE` autour d'un appel
+# n'aurait aucun effet, et l'on croirait tenir un reglage qu'on ne peut pas
+# eprouver. Un reglage qu'aucune epreuve ne peut atteindre n'est pas un
+# reglage, c'est une valeur en dur avec un nom de variable.
+LANGUE_PAR_DEFAUT = "fr-FR"
+
+
+def langue() -> str:
+    """La langue qui fait foi : `ONT_LOCALE`, sinon le francais."""
+    return os.environ.get("ONT_LOCALE") or LANGUE_PAR_DEFAUT
+
+
+def localisation(client: Client, version: str) -> str:
+    """La localisation de `version` dans la langue qui fait foi.
+
+    ## Le defaut que cette fonction existe pour supprimer
+
+    Deux endroits ecrivaient, chacun de son cote :
+
+        locs = client.get(f"appStoreVersions/{version}/appStoreVersionLocalizations")
+        return locs["data"][0]["id"]
+
+    et tous deux portaient au-dessus un commentaire qui nommait le francais.
+
+        ce que le commentaire promettait     fr-FR
+        ce que le code prenait               l'element 0 du tableau d'Apple
+
+    **Apple ne garantit aucun ordre.** Tant que la fiche n'a qu'une langue,
+    les deux coincident et personne ne voit rien ; le jour d'une seconde, un
+    en-tete se pose sur la mauvaise page **et le run reste vert**, puisque
+    poser a reussi. C'est la silhouette exacte de « ca fait trois versions
+    que je relance et je ne vois rien arriver ».
+
+      Un commentaire qui nomme une langue que le code ne selectionne pas se
+      relit sans qu'on le remarque.
+
+    Trouve par la session Pinkha depuis son depot — ou le defaut ne mord pas,
+    sa fiche n'ayant qu'une langue — et confirme ici le 9 decembre 2026.
+
+    ## Pourquoi on refuse plutot que de retomber sur le premier
+
+    Un repli silencieux (`par_code.get(LANGUE) or locs[0]`) reintroduit
+    exactement ce qu'on retire : le code choisirait encore une langue que
+    personne n'a nommee. **Nommer un index ne suffit pas ; il faut decider ce
+    qu'on fait quand la langue manque.** Ici : on s'arrete, et l'on dit
+    laquelle on cherchait et lesquelles existent — avec le remede dans la
+    phrase, puisque `ONT_LOCALE` le repare sans toucher au code.
+
+    ## Et l'on imprime toujours ce qu'on a trouve
+
+    Au moment ou cette fonction est ecrite, **personne ne sait combien de
+    langues porte la fiche** : aucune cle d'API n'est sur la machine, et les
+    runs passes n'ont rien dit de ce qu'ils choisissaient. La ligne
+    `localisations : …` coute un `print` et ferme cette question au premier
+    passage — pour ce run-ci comme pour celui de l'annee prochaine.
+    """
+    attendue = langue()
+    locs = client.get(
+        f"appStoreVersions/{version}/appStoreVersionLocalizations"
+    )["data"]
+    codes = {
+        l["attributes"].get("locale"): l["id"]
+        for l in locs
+        if l["attributes"].get("locale")
+    }
+    print(f"  localisations : {', '.join(sorted(codes)) or 'aucune'}")
+    if attendue in codes:
+        return codes[attendue]
+    raise SystemExit(
+        f"Aucune localisation {attendue} sur cette version. "
+        f"Elle en porte {len(codes)} : {', '.join(sorted(codes)) or 'aucune'}. "
+        "Ajouter la langue dans App Store Connect, ou poser ONT_LOCALE sur "
+        "celle qui fait foi — et surtout ne pas prendre la premiere venue : "
+        "c'est le defaut que cette fonction remplace."
+    )
+
+
 def attendre_le_build(
     client: Client, app: str, numero: str, plateforme: str = "IOS"
 ) -> str:
