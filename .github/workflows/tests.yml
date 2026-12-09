@@ -514,6 +514,45 @@ jobs:
           xcrun simctl list devices | grep -F "$UDID" || true
 
 
+      # **Un paquet ne doit pas exister à la fois en framework et en module
+      # autonome.** C'est l'invariant que #415 répare, et il se vérifie ici
+      # plutôt qu'il ne se raconte.
+      #
+      # Un paquet bâti en vrai framework dynamique — nom sans
+      # `_PackageProduct` — garde son `.swiftmodule` DANS le framework. Un
+      # module du même nom au premier niveau des produits est donc un
+      # **intrus** : il vient d'un autre schéma, et rien ne l'invalide, parce
+      # qu'il n'appartient à aucun produit de celui qui le lit.
+      #
+      # Les paquets à suffixe `_PackageProduct` en ont un légitimement : c'est
+      # le schéma `ONT` qui le produit, donc il le tient à jour.
+      #
+      #   Un contrat que personne ne possède ne vieillit pas : il périme en
+      #   silence et la compilation reste verte.
+      - name: Aucun contrat en double dans les produits
+        run: |
+          P="$RUNNER_WORKSPACE/DerivedData/Build/Products/Debug-iphonesimulator"
+          if [ ! -d "$P/PackageFrameworks" ]; then
+            echo "  pas encore de produits : rien à vérifier"
+            exit 0
+          fi
+          intrus=0
+          for f in "$P/PackageFrameworks"/*.framework; do
+            [ -e "$f" ] || continue
+            n=$(basename "$f" .framework)
+            case "$n" in *_PackageProduct) continue ;; esac
+            if [ -e "$P/$n.swiftmodule" ]; then
+              echo "::error::$n existe en framework ET en module autonome — un schéma a déposé son contrat ici"
+              intrus=1
+            fi
+          done
+          if [ "$intrus" = 0 ]; then
+            echo "  aucun contrat en double."
+          else
+            echo "  Supprimer les modules autonomes en trop, et chercher quel schéma les dépose."
+          fi
+          exit "$intrus"
+
       - name: Les tests de l'app
         working-directory: ONTBibleApp/app
         run: |
@@ -537,6 +576,47 @@ jobs:
           #
           #   Un commentaire ne se met pas à l'intérieur d'une commande à
           #   continuation : il ne s'y ignore pas, il la tronque.
+          #
+          # **Et `ONTUITests` a son propre chemin, depuis le 9 décembre 2026.**
+          #
+          # `ONT` et `ONTUITests` bâtissent les mêmes paquets locaux de deux
+          # façons, et partageaient ce dossier :
+          #
+          #     -scheme ONT         PackageFrameworks/ReadingFeature.framework
+          #     -scheme ONTUITests  ReadingFeature.o + ReadingFeature.swiftmodule
+          #
+          # Le second déposait quatorze `.swiftmodule` au premier niveau des
+          # produits. `ONT` ne les produit pas — mais il les **lit**, et rien
+          # ne les invalide, parce qu'ils n'appartiennent à aucun de ses
+          # produits. Au run suivant, l'app se compilait donc contre un
+          # **contrat périmé** tout en se liant au framework **neuf**.
+          #
+          # Les paquets n'ont pas de library evolution — c'est le bon choix —
+          # donc la position des champs est gravée chez l'appelant. Ajouter un
+          # champ stocké à une struct publique suffisait : l'app lisait
+          # `search` à son ancien décalage, `swift_retain` tombait sur une
+          # constante du binaire, SIGBUS. Trois runs, trois plantages, la même
+          # adresse à l'octet — 0x1c15ba208 — et une pile qui accusait le code
+          # de l'auteur.
+          #
+          #   Un cache partagé par deux schémas n'est pas un cache : c'est un
+          #   canal entre eux. Le build compile juste et court faux, et rien
+          #   ne peut le dire — le compilateur ne lit que le contrat, le
+          #   processus n'exécute que le code.
+          #
+          # **Pourquoi `ONT` garde ce chemin, lui.** Un paquet bâti en vrai
+          # framework dynamique garde son contrat DANS le framework —
+          # `ReadingFeature.framework/Modules/ReadingFeature.swiftmodule`. Le
+          # schéma `ONT` n'en dépose jamais au premier niveau ; `ONTMac` bâtit
+          # dans `Debug/`. Une fois `ONTUITests` écarté, plus personne ne peut
+          # donc poser d'intrus ici — et l'étape qui précède le vérifie, au
+          # lieu de le supposer.
+          #
+          # Un chemin par schéma marcherait aussi, et coûterait **+7,3 Go par
+          # runner** — mesuré : trois arbres de ~4 Go au lieu d'un, les
+          # intermédiaires n'étant plus partagés. Sur une machine tombée deux
+          # fois à zéro, ça compte plus que la robustesse d'un cas qui ne
+          # s'est pas présenté.
           xcodebuild test \
               -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -project ONT.xcodeproj \
@@ -576,7 +656,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test \
-              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData-ONTUITests" \
             -project ONT.xcodeproj \
             -scheme ONTUITests \
             -only-testing:ONTUITests/EstompageTests \

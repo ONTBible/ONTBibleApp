@@ -56,6 +56,95 @@ information, et il se voit.
 
 ---
 
+## #415 · Séparer les caches de build par schéma, parce qu'un contrat périmé faisait planter l'app
+
+    ouverte le   9 décembre 2026
+    par          la session macOS
+    vers         device
+    débloque     #407, rouge trois fois pour cette seule raison
+
+**Pourquoi.** `ONT` et `ONTUITests` partageaient un DerivedData, et bâtissent
+les mêmes paquets de deux façons : le premier en framework dynamique, le second
+en module statique. `ONTUITests` déposait quatorze `.swiftmodule` au premier
+niveau des produits ; `ONT` ne les produit pas — il les **lit**, et ==rien ne
+les invalide, puisqu'ils n'appartiennent à aucun de ses produits.==
+
+Au run suivant, le module de l'app se compilait donc contre un **contrat
+périmé** en se liant au framework **neuf**. Les paquets n'ont pas de library
+evolution — le bon choix — donc la position des champs est gravée chez
+l'appelant :
+
+    SIGBUS  KERN_PROTECTION_FAILURE at 0x00000001c15ba208
+      swift_retain
+      outlined init with copy of BibleTab
+
+**Ajouter un champ stocké à une struct publique suffisait.** Trois runs, trois
+rapports de plantage, la même adresse à l'octet, sur les deux runners — et
+==zéro reproduction en local==, parce qu'une session ne lance pas
+`-scheme ONTUITests` à la main.
+
+**Ce que ça engage chez les voisins.** Rien dans le code des trois dépôts : le
+diff est de deux lignes dans `tests.yml`. Mais ça engage **toute session qui
+touche la forme d'une struct publique d'un paquet local** — et le piège ne
+rendait pas un échec de build, il rendait ==une pile qui accuse le code de qui
+passait là.==
+
+**Le correctif a changé de forme en cours de route, et pour une mesure.**
+D'abord un chemin par schéma : mesuré après un cycle complet, ça coûte
+**+7,3 Go par runner** — trois arbres de ~4 Go au lieu d'un, les intermédiaires
+n'étant plus partagés. Sur une machine à 95 % de capacité, tombée deux fois à
+zéro, ==ce n'est pas une note de bas de page==.
+
+Forme retenue : **`ONTUITests` seul reçoit son chemin** (+4,0 Go), et
+l'invariant qui restait implicite devient une **garde qui rougit** :
+
+    Aucun contrat en double dans les produits        ← étape neuve, avant la 18
+
+Un paquet bâti en vrai framework dynamique garde son contrat **dans** le
+framework — `ReadingFeature.framework/Modules/ReadingFeature.swiftmodule`. Un
+module du même nom au premier niveau est donc un intrus. Les paquets à suffixe
+`_PackageProduct` en ont un légitimement : c'est `ONT` qui le produit, donc il
+le tient à jour.
+
+Éprouvée sur quatre cas, dont un témoin positif fabriqué : produits absents → 0,
+état sain → 0, **intrus → 1**, état réel du runner → 0.
+
+**Ce qui est mesuré, et comment.** Quatre empreintes sur un DerivedData neuf,
+un schéma à la fois :
+
+    A1  -scheme ONT         framework f4d1b1a9   module ABSENT       vert
+    A2  -scheme ONTUITests  framework f4d1b1a9   module 89c5091f ←   vert
+    A3  -scheme ONTMac      framework f4d1b1a9   module 89c5091f     vert
+    B1  -scheme ONT +champ  framework c25174ec   module 89c5091f ←   ROUGE
+
+En B1 le framework **est** relié à neuf : Xcode fait son travail. Preuve par le
+plus petit geste : ce seul dossier de module supprimé, rien d'autre touché, le
+même build passe — et `-scheme ONT` ne le recrée pas.
+
+**`ONTMac` garde le chemin partagé**, délibérément : il bâtit dans `Debug/`, pas
+`Debug-iphonesimulator/`, et les empreintes sont identiques de part et d'autre
+de A3. ==On ne corrige pas ce qui n'est pas en cause.==
+
+**Et trois de mes raisonnements ont été réfutés par la mesure avant celui-là.**
+La course entre runs simultanés : réfutée par deux verts qui se recouvrent. La
+disposition périmée reproduite en local : réfutée par un escalier à deux états
+qui passe. Et les deux premiers A/B du correctif : ==contaminés==, les runs
+atterrissant sur des runners différents, donc sur un cache né vide. Le verdict
+retenu est une transition **4 → 3 champs sur cache chaud** — `48311831007`,
+vert, aucun plantage.
+
+  Un A/B dont le témoin a été contaminé par l'essai ne mesure rien.
+
+**Les 9,4 Go d'orphelins n'existent plus** : la session « stockage handler » a
+vidé `_work` des deux runners vers 14h30, une minute après que mon verdict fut
+déposé. Rien à demander à l'auteur de ce côté.
+
+**Et une lecture de disque à corriger, la mienne.** J'ai annoncé « 38 Gi
+libres » en lisant `df -h /` — le volume **système scellé**. Le volume de
+données est `/System/Volumes/Data` : ==24 Gi libres sur 460, 95 % de capacité==.
+Le gisement n'est pas là de toute façon : `DeviceFS` pèse **141,4 Go**, dix fois
+`_work`.
+
 ## #365 · Livrer les captures macOS, et quatre états de machine qu'elles portaient
 
     ouverte le   3 décembre 2026
