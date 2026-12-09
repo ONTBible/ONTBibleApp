@@ -514,6 +514,45 @@ jobs:
           xcrun simctl list devices | grep -F "$UDID" || true
 
 
+      # **Un paquet ne doit pas exister à la fois en framework et en module
+      # autonome.** C'est l'invariant que #415 répare, et il se vérifie ici
+      # plutôt qu'il ne se raconte.
+      #
+      # Un paquet bâti en vrai framework dynamique — nom sans
+      # `_PackageProduct` — garde son `.swiftmodule` DANS le framework. Un
+      # module du même nom au premier niveau des produits est donc un
+      # **intrus** : il vient d'un autre schéma, et rien ne l'invalide, parce
+      # qu'il n'appartient à aucun produit de celui qui le lit.
+      #
+      # Les paquets à suffixe `_PackageProduct` en ont un légitimement : c'est
+      # le schéma `ONT` qui le produit, donc il le tient à jour.
+      #
+      #   Un contrat que personne ne possède ne vieillit pas : il périme en
+      #   silence et la compilation reste verte.
+      - name: Aucun contrat en double dans les produits
+        run: |
+          P="$RUNNER_WORKSPACE/DerivedData/Build/Products/Debug-iphonesimulator"
+          if [ ! -d "$P/PackageFrameworks" ]; then
+            echo "  pas encore de produits : rien à vérifier"
+            exit 0
+          fi
+          intrus=0
+          for f in "$P/PackageFrameworks"/*.framework; do
+            [ -e "$f" ] || continue
+            n=$(basename "$f" .framework)
+            case "$n" in *_PackageProduct) continue ;; esac
+            if [ -e "$P/$n.swiftmodule" ]; then
+              echo "::error::$n existe en framework ET en module autonome — un schéma a déposé son contrat ici"
+              intrus=1
+            fi
+          done
+          if [ "$intrus" = 0 ]; then
+            echo "  aucun contrat en double."
+          else
+            echo "  Supprimer les modules autonomes en trop, et chercher quel schéma les dépose."
+          fi
+          exit "$intrus"
+
       - name: Les tests de l'app
         working-directory: ONTBibleApp/app
         run: |
@@ -538,7 +577,7 @@ jobs:
           #   Un commentaire ne se met pas à l'intérieur d'une commande à
           #   continuation : il ne s'y ignore pas, il la tronque.
           #
-          # **Et UN CHEMIN PAR SCHÉMA, depuis le 9 décembre 2026.**
+          # **Et `ONTUITests` a son propre chemin, depuis le 9 décembre 2026.**
           #
           # `ONT` et `ONTUITests` bâtissent les mêmes paquets locaux de deux
           # façons, et partageaient ce dossier :
@@ -565,13 +604,21 @@ jobs:
           #   ne peut le dire — le compilateur ne lit que le contrat, le
           #   processus n'exécute que le code.
           #
-          # Les deux caches restent chauds : le remède ne coûte pas de temps,
-          # seulement de l'espace. Et l'ancien `DerivedData` partagé n'est plus
-          # lu que par `ONTMac` — qui bâtit dans `Debug/`, pas dans
-          # `Debug-iphonesimulator/`, et n'a donc jamais pu empoisonner
-          # personne.
+          # **Pourquoi `ONT` garde ce chemin, lui.** Un paquet bâti en vrai
+          # framework dynamique garde son contrat DANS le framework —
+          # `ReadingFeature.framework/Modules/ReadingFeature.swiftmodule`. Le
+          # schéma `ONT` n'en dépose jamais au premier niveau ; `ONTMac` bâtit
+          # dans `Debug/`. Une fois `ONTUITests` écarté, plus personne ne peut
+          # donc poser d'intrus ici — et l'étape qui précède le vérifie, au
+          # lieu de le supposer.
+          #
+          # Un chemin par schéma marcherait aussi, et coûterait **+7,3 Go par
+          # runner** — mesuré : trois arbres de ~4 Go au lieu d'un, les
+          # intermédiaires n'étant plus partagés. Sur une machine tombée deux
+          # fois à zéro, ça compte plus que la robustesse d'un cas qui ne
+          # s'est pas présenté.
           xcodebuild test \
-              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData-ONT" \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
             -project ONT.xcodeproj \
             -scheme ONT \
             -destination "id=${{ steps.simulateur.outputs.udid }}" \

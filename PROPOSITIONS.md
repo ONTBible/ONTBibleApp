@@ -89,6 +89,26 @@ touche la forme d'une struct publique d'un paquet local** — et le piège ne
 rendait pas un échec de build, il rendait ==une pile qui accuse le code de qui
 passait là.==
 
+**Le correctif a changé de forme en cours de route, et pour une mesure.**
+D'abord un chemin par schéma : mesuré après un cycle complet, ça coûte
+**+7,3 Go par runner** — trois arbres de ~4 Go au lieu d'un, les intermédiaires
+n'étant plus partagés. Sur une machine à 95 % de capacité, tombée deux fois à
+zéro, ==ce n'est pas une note de bas de page==.
+
+Forme retenue : **`ONTUITests` seul reçoit son chemin** (+4,0 Go), et
+l'invariant qui restait implicite devient une **garde qui rougit** :
+
+    Aucun contrat en double dans les produits        ← étape neuve, avant la 18
+
+Un paquet bâti en vrai framework dynamique garde son contrat **dans** le
+framework — `ReadingFeature.framework/Modules/ReadingFeature.swiftmodule`. Un
+module du même nom au premier niveau est donc un intrus. Les paquets à suffixe
+`_PackageProduct` en ont un légitimement : c'est `ONT` qui le produit, donc il
+le tient à jour.
+
+Éprouvée sur quatre cas, dont un témoin positif fabriqué : produits absents → 0,
+état sain → 0, **intrus → 1**, état réel du runner → 0.
+
 **Ce qui est mesuré, et comment.** Quatre empreintes sur un DerivedData neuf,
 un schéma à la fois :
 
@@ -115,9 +135,15 @@ vert, aucun plantage.
 
   Un A/B dont le témoin a été contaminé par l'essai ne mesure rien.
 
-**Après fusion, 9,4 Go d'orphelins.** Les artefacts iOS de l'ancien
-`DerivedData` ne seront plus lus que par `ONTMac`. Ils se suppriment sans rien
-casser, sur les deux runners — geste de l'auteur, pas de la CI.
+**Les 9,4 Go d'orphelins n'existent plus** : la session « stockage handler » a
+vidé `_work` des deux runners vers 14h30, une minute après que mon verdict fut
+déposé. Rien à demander à l'auteur de ce côté.
+
+**Et une lecture de disque à corriger, la mienne.** J'ai annoncé « 38 Gi
+libres » en lisant `df -h /` — le volume **système scellé**. Le volume de
+données est `/System/Volumes/Data` : ==24 Gi libres sur 460, 95 % de capacité==.
+Le gisement n'est pas là de toute façon : `DeviceFS` pèse **141,4 Go**, dix fois
+`_work`.
 
 ## #365 · Livrer les captures macOS, et quatre états de machine qu'elles portaient
 
