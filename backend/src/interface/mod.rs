@@ -500,11 +500,54 @@ async fn authentifier(app: &App, headers: &HeaderMap) -> Result<UserId, ApiError
 /// se pose sur le passage obligé, pas sur chacun de ceux qui l'empruntent.
 async fn autoriser(app: &App, headers: &HeaderMap, droit: Droit) -> Result<UserId, ApiError> {
     let user = authentifier(app, headers).await?;
-    if !app.droits.porte(&user, droit) {
+    let nom = nom_d_usage_si_utile(app, &user).await;
+
+    if !app.droits.porte(&user, nom.as_deref(), droit) {
         tracing::info!(droit = droit.cle(), "droit refusé");
         return Err(ApiError::Forbidden);
     }
     Ok(user)
+}
+
+/// Le nom d'usage du compte, **et seulement quand il peut servir**.
+///
+/// ## Pourquoi cette condition, et non une lecture systématique
+///
+/// Lire le profil coûte un aller-retour à la table, à chaque requête gardée.
+/// Un déploiement qui n'accorde ses droits que par identifiant — le cas de
+/// tous, sauf si quelqu'un écrit un `@nom` — n'en a jamais besoin : la réponse
+/// ne changerait pas d'un octet.
+///
+/// `designe_par_nom()` est calculé une fois au démarrage, sur une déclaration
+/// qui ne bouge plus. La condition ne coûte donc rien à l'exécution.
+///
+/// ## Et un profil illisible ne refuse pas le droit
+///
+/// Si la lecture échoue — table indisponible, profil absent — on rend `None`,
+/// et seuls les droits accordés par identifiant comptent. L'inverse ferait
+/// qu'une panne de stockage **retire** un accès au lieu de le laisser : un
+/// compte désigné par son UUID perdrait son droit parce qu'un champ qui ne le
+/// concerne pas n'a pas pu être lu.
+async fn nom_d_usage_si_utile(app: &App, user: &UserId) -> Option<String> {
+    if !app.droits.designe_par_nom() {
+        return None;
+    }
+    match app.sync.profil(user).await {
+        // `nom_dusage` est une `String` et non une option : un profil sans nom
+        // porte la chaîne vide. On la filtre ici plutôt que de la laisser
+        // descendre — un `@` suivi de rien ne doit jamais rencontrer un compte
+        // sans nom, qui n'a rien demandé.
+        Ok(profil) => profil
+            .map(|p| p.nom_dusage)
+            .filter(|n| !n.trim().is_empty()),
+        Err(error) => {
+            tracing::warn!(
+                ?error,
+                "profil illisible — seuls les droits par identifiant comptent"
+            );
+            None
+        }
+    }
 }
 
 /// Le corpus d'atelier — les unités que `dist/` ne porte pas.
@@ -688,7 +731,12 @@ async fn droits(State(app): State<App>, headers: HeaderMap) -> Result<Response, 
     }
 
     Ok(Json(Corps {
-        droits: app.droits.de(&user).iter().map(|d| d.cle()).collect(),
+        droits: app
+            .droits
+            .de(&user, nom_d_usage_si_utile(&app, &user).await.as_deref())
+            .iter()
+            .map(|d| d.cle())
+            .collect(),
         compte: user.0,
     })
     .into_response())

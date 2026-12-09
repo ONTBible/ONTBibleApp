@@ -94,13 +94,71 @@ impl Droit {
     }
 }
 
+/// Comment une déclaration désigne un compte.
+///
+/// ## Pourquoi deux façons plutôt qu'une
+///
+/// L'identifiant interne est sûr et **illisible** : un UUID que son
+/// propriétaire doit aller chercher dans un écran de réglages, copier, et
+/// recopier sans faute. Demande de l'auteur, le 9 décembre 2026 :
+///
+/// > « ce qui serait intéressant, c'est de pouvoir utiliser le username unique
+/// >   que l'user doit mettre dans son profil — comme ça c'est beaucoup plus
+/// >   pratique »
+///
+/// Il a raison sur l'usage. Mais les deux clés n'ont pas la même nature, et
+/// c'est écrit ici pour que personne ne l'oublie :
+///
+/// | | ce que c'est | ce qui peut arriver |
+/// |---|---|---|
+/// | [`Sujet::Identifiant`] | une **clé de jointure** — engendrée, immuable | rien |
+/// | [`Sujet::NomDUsage`] | une **clé de recherche** — choisie, modifiable | deux comptes peuvent la porter |
+///
+/// > **Une clé de recherche peut collider. Une clé de jointure ne peut pas.**
+///
+/// Rien ne garantit aujourd'hui l'unicité du nom d'usage : aucune réservation,
+/// aucune écriture conditionnelle. Deux comptes qui choisiraient le même nom
+/// recevraient donc tous deux le droit — et le second l'obtiendrait **sans que
+/// personne l'ait voulu**.
+///
+/// La forme est néanmoins offerte, parce que le risque est borné et connu :
+/// un droit accordé à un nom ne vaut que pour qui porte ce nom **au moment où
+/// il demande**, et la trace le dit. Le rendre sûr demande une réservation de
+/// nom côté stockage — le patron du lien d'identité, conditionné par
+/// `attribute_not_exists` — et c'est un chantier distinct.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Sujet {
+    /// L'identifiant interne du compte, tel que `UserId::new()` l'a engendré.
+    Identifiant(String),
+    /// Le nom d'usage, écrit `@nom` dans la déclaration.
+    ///
+    /// L'arobase n'est pas décorative : sans elle, rien ne distinguerait un nom
+    /// d'usage d'un identifiant mal recopié, et un UUID tronqué serait traité
+    /// comme un pseudonyme — donc comparé au profil, donc jamais trouvé, et le
+    /// droit manquerait sans dire pourquoi.
+    NomDUsage(String),
+}
+
+impl Sujet {
+    /// Lit un sujet de déclaration — `@nom` ou un identifiant.
+    pub fn lire(brut: &str) -> Option<Self> {
+        let brut = brut.trim();
+        if let Some(nom) = brut.strip_prefix('@') {
+            let nom = nom.trim();
+            (!nom.is_empty()).then(|| Self::NomDUsage(nom.to_owned()))
+        } else {
+            (!brut.is_empty()).then(|| Self::Identifiant(brut.to_owned()))
+        }
+    }
+}
+
 /// Qui porte quoi — lu une fois au démarrage, puis seulement consulté.
 ///
 /// Un compte **absent du registre n'a aucun droit**, et c'est l'invariant central :
 /// le défaut est « rien », jamais « tout ». Une erreur de configuration retire
 /// donc un accès au lieu d'en ouvrir un.
 #[derive(Debug, Clone, Default)]
-pub struct Registre(BTreeMap<String, BTreeSet<Droit>>);
+pub struct Registre(BTreeMap<Sujet, BTreeSet<Droit>>);
 
 impl Registre {
     /// Lit la déclaration `sujet=droit,droit;sujet=droit`.
@@ -115,7 +173,7 @@ impl Registre {
     /// message ne sort. Une clé au pluriel — `ateliers` — coûterait alors une
     /// heure de recherche sur un comportement correct.
     pub fn lire(declaration: &str) -> (Self, Vec<String>) {
-        let mut table: BTreeMap<String, BTreeSet<Droit>> = BTreeMap::new();
+        let mut table: BTreeMap<Sujet, BTreeSet<Droit>> = BTreeMap::new();
         let mut anomalies = Vec::new();
 
         for entree in declaration
@@ -128,16 +186,15 @@ impl Registre {
                 continue;
             };
 
-            let sujet = sujet.trim();
-            if sujet.is_empty() {
+            let Some(sujet) = Sujet::lire(sujet) else {
                 anomalies.push(format!("sujet vide : {entree:?}"));
                 continue;
-            }
+            };
 
             for cle in cles.split(',').map(str::trim).filter(|c| !c.is_empty()) {
                 match Droit::depuis_la_cle(cle) {
                     Some(droit) => {
-                        table.entry(sujet.to_owned()).or_default().insert(droit);
+                        table.entry(sujet.clone()).or_default().insert(droit);
                     }
                     None => anomalies.push(format!("droit inconnu : {cle:?} (sujet {sujet:?})")),
                 }
@@ -147,14 +204,44 @@ impl Registre {
         (Self(table), anomalies)
     }
 
-    /// Les droits de ce compte — l'ensemble vide s'il n'en porte aucun.
-    pub fn de(&self, user: &UserId) -> BTreeSet<Droit> {
-        self.0.get(&user.0).cloned().unwrap_or_default()
+    /// Les droits de ce compte, identifiant **et** nom d'usage pris ensemble.
+    ///
+    /// Le nom est `None` quand on ne l'a pas sous la main — au démarrage, ou
+    /// pour un appel qui n'a pas lu le profil. On rend alors seulement ce que
+    /// l'identifiant accorde, jamais plus.
+    ///
+    /// ## L'union, et non l'un ou l'autre
+    ///
+    /// Un compte désigné des deux façons dans la déclaration porte la réunion
+    /// de ses droits. Choisir l'une et ignorer l'autre ferait disparaître un
+    /// droit selon l'ordre d'écriture — et personne ne verrait pourquoi.
+    pub fn de(&self, user: &UserId, nom_d_usage: Option<&str>) -> BTreeSet<Droit> {
+        let mut droits = self
+            .0
+            .get(&Sujet::Identifiant(user.0.clone()))
+            .cloned()
+            .unwrap_or_default();
+
+        if let Some(nom) = nom_d_usage.map(str::trim).filter(|n| !n.is_empty()) {
+            if let Some(par_nom) = self.0.get(&Sujet::NomDUsage(nom.to_owned())) {
+                droits.extend(par_nom.iter().copied());
+            }
+        }
+        droits
     }
 
     /// Ce compte porte-t-il ce droit ?
-    pub fn porte(&self, user: &UserId, droit: Droit) -> bool {
-        self.0.get(&user.0).is_some_and(|d| d.contains(&droit))
+    pub fn porte(&self, user: &UserId, nom_d_usage: Option<&str>, droit: Droit) -> bool {
+        self.de(user, nom_d_usage).contains(&droit)
+    }
+
+    /// La déclaration désigne-t-elle au moins un compte par son nom d'usage ?
+    ///
+    /// Sert à la trace de démarrage : un déploiement qui n'accorde que par
+    /// identifiant n'a jamais besoin de lire un profil, et le dire évite de
+    /// chercher pourquoi une requête en lit un.
+    pub fn designe_par_nom(&self) -> bool {
+        self.0.keys().any(|s| matches!(s, Sujet::NomDUsage(_)))
     }
 
     /// Combien de comptes portent au moins un droit — pour la trace de démarrage.
@@ -174,11 +261,122 @@ mod tests {
         UserId(sujet.to_owned())
     }
 
+    // ── La désignation par nom d'usage ──────────────────────────────────
+
+    /// **La forme que l'auteur a demandée.** `@nom` plutôt qu'un UUID.
+    ///
+    /// Un identifiant interne est sûr et illisible : il faut aller le chercher
+    /// dans un écran, le copier, le recoller sans faute. Le nom d'usage se
+    /// tape.
+    #[test]
+    fn un_nom_d_usage_accorde_le_droit() {
+        let (registre, anomalies) = Registre::lire("@gloiiire=atelier");
+        assert!(anomalies.is_empty(), "{anomalies:?}");
+        assert!(registre.porte(&qui("peu-importe"), Some("gloiiire"), Droit::LireLAtelier));
+    }
+
+    /// **L'arobase n'est pas décorative.**
+    ///
+    /// Sans elle, rien ne distinguerait un nom d'usage d'un identifiant mal
+    /// recopié — et un UUID tronqué serait comparé au profil, donc jamais
+    /// trouvé, et le droit manquerait sans dire pourquoi.
+    #[test]
+    fn un_nom_sans_arobase_est_un_identifiant() {
+        let (registre, _) = Registre::lire("gloiiire=atelier");
+        assert!(
+            !registre.porte(&qui("autre"), Some("gloiiire"), Droit::LireLAtelier),
+            "un sujet sans arobase a été comparé au nom d'usage"
+        );
+        assert!(registre.porte(&qui("gloiiire"), None, Droit::LireLAtelier));
+    }
+
+    /// Un compte sans nom ne rencontre jamais un `@`, et **les espaces ne
+    /// changent rien**.
+    ///
+    /// ## Ce que mesurait mon premier jet, et qui ne mesurait rien
+    ///
+    /// L'épreuve ne cherchait que le nom vide. Mais `Sujet::lire` refuse déjà
+    /// `@` seul : le registre **ne peut pas** porter un nom vide, et retirer le
+    /// `is_empty()` de la comparaison ne faisait rougir personne.
+    ///
+    /// ==Un garde-fou qui ne garde rien est pire que son absence : on cesse de
+    /// vérifier.== Le `trim`, lui, garde quelque chose de réel — un profil dont
+    /// le nom porte des espaces doit rencontrer sa déclaration.
+    #[test]
+    fn les_espaces_du_nom_ne_changent_rien() {
+        let (registre, anomalies) = Registre::lire("@gloiiire=atelier");
+        assert!(anomalies.is_empty(), "{anomalies:?}");
+
+        // Un nom entouré d'espaces reconnaît sa déclaration.
+        for espace in ["  gloiiire", "gloiiire  ", "  gloiiire  "] {
+            assert!(
+                registre.porte(&qui("u-1"), Some(espace), Droit::LireLAtelier),
+                "un nom entouré d'espaces n'a pas été reconnu : {espace:?}"
+            );
+        }
+
+        // Et un profil vide ne rencontre rien.
+        for absent in [None, Some(""), Some("   ")] {
+            assert!(
+                !registre.porte(&qui("u-1"), absent, Droit::LireLAtelier),
+                "un nom vide a reçu le droit : {absent:?}"
+            );
+        }
+    }
+
+    /// Un `@` seul n'est pas un sujet.
+    #[test]
+    fn une_arobase_seule_est_refusee() {
+        let (registre, anomalies) = Registre::lire("@=atelier");
+        assert_eq!(registre.comptes(), 0);
+        assert_eq!(anomalies.len(), 1, "{anomalies:?}");
+    }
+
+    /// **L'union, et non l'un ou l'autre.**
+    ///
+    /// Un compte désigné des deux façons porte la réunion de ses droits.
+    /// Choisir l'une et ignorer l'autre ferait disparaître un droit selon
+    /// l'ordre d'écriture.
+    #[test]
+    fn les_deux_designations_s_additionnent() {
+        let (registre, _) = Registre::lire("u-1=atelier; @gloiiire=atelier");
+        // Par l'identifiant seul.
+        assert!(registre.porte(&qui("u-1"), None, Droit::LireLAtelier));
+        // Par le nom seul.
+        assert!(registre.porte(&qui("u-2"), Some("gloiiire"), Droit::LireLAtelier));
+        // Par les deux.
+        assert!(registre.porte(&qui("u-1"), Some("gloiiire"), Droit::LireLAtelier));
+    }
+
+    /// **Le défaut reste « rien », même avec un nom.**
+    ///
+    /// L'invariant central ne doit pas s'affaiblir en gagnant une forme.
+    #[test]
+    fn un_nom_etranger_ne_porte_aucun_droit() {
+        let (registre, _) = Registre::lire("@gloiiire=atelier");
+        assert!(!registre.porte(&qui("u-1"), Some("quelqu-un-d-autre"), Droit::LireLAtelier));
+        assert!(registre.de(&qui("u-1"), Some("autre")).is_empty());
+    }
+
+    /// `designe_par_nom` dit s'il faut lire un profil.
+    ///
+    /// Sert à ne pas payer un aller-retour à la table sur tout déploiement qui
+    /// n'accorde que par identifiant — c'est-à-dire presque tous.
+    #[test]
+    fn on_ne_lit_un_profil_que_si_un_nom_est_declare() {
+        assert!(!Registre::lire("u-1=atelier").0.designe_par_nom());
+        assert!(!Registre::lire("").0.designe_par_nom());
+        assert!(Registre::lire("@gloiiire=atelier").0.designe_par_nom());
+        assert!(Registre::lire("u-1=atelier; @g=atelier")
+            .0
+            .designe_par_nom());
+    }
+
     #[test]
     fn une_declaration_accorde_le_droit_nomme() {
         let (registre, anomalies) = Registre::lire("gloire=atelier");
         assert!(anomalies.is_empty(), "{anomalies:?}");
-        assert!(registre.porte(&qui("gloire"), Droit::LireLAtelier));
+        assert!(registre.porte(&qui("gloire"), None, Droit::LireLAtelier));
     }
 
     /// **L'invariant central.** Le défaut est « rien », jamais « tout ».
@@ -191,12 +389,12 @@ mod tests {
         let (registre, _) = Registre::lire("gloire=atelier");
         let etranger = qui("quelqu-un-d-autre");
 
-        assert!(!registre.porte(&etranger, Droit::LireLAtelier));
-        assert!(registre.de(&etranger).is_empty());
+        assert!(!registre.porte(&etranger, None, Droit::LireLAtelier));
+        assert!(registre.de(&etranger, None).is_empty());
 
         for droit in Droit::CONNUS {
             assert!(
-                !registre.porte(&etranger, droit),
+                !registre.porte(&etranger, None, droit),
                 "un inconnu porte {} — le défaut n'est plus « rien »",
                 droit.cle()
             );
@@ -209,7 +407,7 @@ mod tests {
         let (registre, anomalies) = Registre::lire("");
         assert_eq!(registre.comptes(), 0);
         assert!(anomalies.is_empty(), "{anomalies:?}");
-        assert!(!registre.porte(&qui("gloire"), Droit::LireLAtelier));
+        assert!(!registre.porte(&qui("gloire"), None, Droit::LireLAtelier));
     }
 
     /// ## Ce que le silence coûterait
@@ -242,7 +440,7 @@ mod tests {
         let (registre, anomalies) = Registre::lire("=atelier");
         assert_eq!(registre.comptes(), 0);
         assert_eq!(anomalies.len(), 1, "{anomalies:?}");
-        assert!(!registre.porte(&qui(""), Droit::LireLAtelier));
+        assert!(!registre.porte(&qui(""), None, Droit::LireLAtelier));
     }
 
     /// Une anomalie n'annule pas ce qui était valide dans la même déclaration.
@@ -253,15 +451,19 @@ mod tests {
     fn une_anomalie_ne_jette_pas_les_entrees_valides() {
         let (registre, anomalies) = Registre::lire("gloire=atelier; cassee ; autre=atelier");
         assert_eq!(anomalies.len(), 1, "{anomalies:?}");
-        assert!(registre.porte(&qui("gloire"), Droit::LireLAtelier));
-        assert!(registre.porte(&qui("autre"), Droit::LireLAtelier));
+        assert!(registre.porte(&qui("gloire"), None, Droit::LireLAtelier));
+        assert!(registre.porte(&qui("autre"), None, Droit::LireLAtelier));
     }
 
     #[test]
     fn les_espaces_et_les_separateurs_ne_changent_rien() {
         let (registre, anomalies) = Registre::lire("  gloire = atelier , atelier ;  ");
         assert!(anomalies.is_empty(), "{anomalies:?}");
-        assert_eq!(registre.de(&qui("gloire")).len(), 1, "doublon non réduit");
+        assert_eq!(
+            registre.de(&qui("gloire"), None).len(),
+            1,
+            "doublon non réduit"
+        );
     }
 
     /// Deux droits ne doivent pas partager une clé : la clé est le contrat, et
