@@ -1637,7 +1637,7 @@ qui vivait en fichier non suivi, dont les deux « exemplaires de réserve »
 | `ONTBibleTranslation-carte` | la manageuse | la carte et le registre, PR #122 |
 | `ONTBibleTranslation-android` | la manageuse | PR #125 |
 | `ONTBibleApp` | **iOS** | arbre principal — leadeuse du dépôt |
-| `ONTBibleApp-android` | **Android** | poste actif |
+| `ONTBibleApp-android` | **Android** | le portage — `ontkit`, `ontdata`, `ontdesignsystem`, `ontfeatures`, `app`. Le démonter coupe la seule session qui compile du Kotlin |
 | `ONTBibleApp-mac` | **macOS** | poste actif |
 | `ONTBibleApp-chuqqot` | la manageuse | PR #313 |
 | `ONTBibleApp-journal` | **iOS** | concorder le journal sans écraser — PR #338 |
@@ -7405,6 +7405,78 @@ C'est la forme de la semaine, encore une fois — une commande qui rend une
 réponse bien formée à une autre question que la sienne. Sauf qu'ici la réponse
 bien formée est le **silence** : rien n'indique qu'on n'est pas où l'on croit.
 
+## 29 septembre 2026 — Android aussi alertait depuis les builds de développement
+
+*(Le pendant Android de l'entrée du même soir, plus haut dans ce journal : iOS
+a relevé le défaut chez elle, puis l'a mesuré ici. Deux plateformes, le même
+défaut, trouvé une seule fois — et deux récits, parce que les remèdes ne vivent
+pas dans le même code.)*
+
+Un `./gradlew installDebug` remontait à Sentry au même projet que l'app des
+lecteurs. Et cinq fois plus fort : `tracesSampleRate` valait `1.0` en debug
+contre `0.2` en release.
+
+La seule garde de `Observabilite.demarrer` portait sur le DSN vide. Tout build
+posé par un script de lancement alertait donc, mêlé aux erreurs réelles.
+
+### Ce qui l'a révélé, et ce qui ne l'aurait jamais fait
+
+Un courriel Sentry reçu par l'auteur — un blocage de douze secondes qui ne venait
+d'aucun lecteur. C'était son propre appareil.
+
+**Aucun contrôle n'aurait pu le dire.** Le défaut ne produit ni erreur ni
+avertissement : il produit des alertes **qui ressemblent à des alertes**, et le
+tableau de bord ne distingue pas celles qui viennent d'un développeur. Il ne se
+voit que du dehors, quand quelqu'un se demande d'où sort une erreur sur un
+appareil qu'il tient en main.
+
+C'est la session iOS qui l'a relevé chez elle, puis mesuré chez moi. Deux
+plateformes, le même défaut, trouvé une seule fois.
+
+### Une garde qui prend son monde en paramètre
+
+    doitRemonter(debug, sousTest, porteOuverte)
+
+`BuildConfig.DEBUG` ne se pose pas depuis un test JVM, pas plus que `#if DEBUG`
+depuis XCTest. Une garde qui le lirait elle-même serait **invérifiable** — et
+==une garde invérifiable est exactement ce qui a laissé passer le défaut==.
+
+La forme vient d'iOS et les deux plateformes la partagent maintenant. Une
+divergence future se verra en comparant les deux signatures.
+
+### Une porte posée avant d'en avoir besoin
+
+    ./gradlew installDebug -PsentryEnDebug=1
+
+Couper sans exception rendrait inerte **en silence** toute épreuve vérifiant que
+la chaîne de remontée marche de bout en bout : rien n'échouerait, le tableau de
+bord resterait vide, et l'on chercherait le défaut dans la chaîne plutôt que dans
+la coupure.
+
+Android n'a aujourd'hui aucune épreuve de ce genre — mesuré : zéro argument de
+lancement, zéro extra d'intent. La porte existe pour que celle qui en écrira une
+la trouve, plutôt que de rouvrir le défaut pour se donner de l'air.
+
+Une propriété Gradle et non un extra d'intent : `demarrer` est appelée depuis
+`Application.onCreate`, qui n'a pas d'intent.
+
+### Le cas des tests prime, et l'ordre ne se relit pas
+
+Un test **instrumenté** instancie l'`Application` pour de vrai : `BuildConfig.DEBUG`
+ne le distingue pas d'un lancement ordinaire. `sousTest` est donc la première
+branche du `when`, et un test l'exige — c'est l'ordre qui le décide, et un ordre
+ne se voit pas à la relecture.
+
+### Ce que ça change pour chaque dépôt
+
+**ONTBibleApp** — `Observabilite.doitRemonter` et la porte `SENTRY_EN_DEBUG`
+(#344). La correction iOS vit de son côté ; les deux tiennent la même règle par
+le même découpage.
+
+**ONTBibleTranslation** — rien.
+
+**ONTBibleWebapp** — rien : le site n'envoie rien à Sentry. Vérifié avant de
+l'écrire.
 ---
 
 ## 28 novembre 2026 — l'instrument qui cherche, et celui qui fait
@@ -8017,3 +8089,235 @@ debug porte une autre signature que les empreintes d'`assetlinks.json` : la
 vérification échouerait, et l'émulateur ne peut donc pas reproduire ce que fait
 l'app du Play Store. ==Ce qui est établi est structurel — le filtre accepte, le
 gestionnaire n'agit pas — et non constaté.==
+
+## 9 décembre 2026, la nuit — un écran qui regarde le registre, sans pouvoir l'écrire
+
+L'auteur : « recupere les info a la session ios sur ladmin view je vais le
+faire avec toi ». Puis, sur le périmètre : **lecture seule pour le premier
+jet.**
+
+Le dépôt portait une phrase qui disait pourquoi les droits ne sont pas en
+table, et elle commence à dater du jour même :
+
+> « Pas dans la table, et c'est délibéré : il n'y a ni écran d'administration
+> ni route qui accorde un droit, donc **aucun chemin par lequel un droit
+> s'obtiendrait à l'exécution**. »
+
+Cette entrée raconte l'arrivée du premier écran d'administration — et
+pourquoi la phrase reste vraie malgré lui.
+
+### Pourquoi `/droits` ne pouvait pas servir
+
+`GET /droits` appelle `app.droits.de(&user, …)`. Elle rend les droits **du
+porteur du jeton**, et c'est son contrat : « nul n'a à connaître ceux d'un
+autre ». Un écran d'administration pose la question inverse — qui porte quoi.
+
+> ==Aucun aménagement d'une route ne lui fait répondre à la question qu'elle
+> refuse par construction.== On en écrit une autre, ou on casse la première.
+
+D'où `GET /administration/droits` dans l'app, gardée par un droit neuf.
+
+### `LireLAdministration`, et pas `Administrer`
+
+Le nom dit ce que le droit ouvre, et il n'ouvre que la lecture. `Administrer`
+promettrait d'accorder et de retirer : aucune route ne le fait, et aucune ne
+le fera tant que l'auteur ne l'aura pas décidé.
+
+C'est la règle du dépôt appliquée à un nom — on répare un texte qui promet
+trop par la fonctionnalité, jamais par la phrase. Alors on ne l'écrit pas
+d'abord.
+
+Et il est **distinct** de `LireLAtelier`, parce que les deux n'exposent pas la
+même nature de chose :
+
+| | ce qui est exposé | à qui ça appartient |
+|---|---|---|
+| `LireLAtelier` | le texte non relu | **à l'auteur** |
+| `LireLAdministration` | qui porte quel droit | **à d'autres lecteurs** |
+
+Les réunir ferait qu'ouvrir son propre brouillon à quelqu'un lui ouvrirait du
+même geste la liste des comptes. Une épreuve tient la séparation, côté
+registre **et** côté câblage de la route : rien d'autre n'empêcherait de
+garder la route neuve par `LireLAtelier` au moment de l'écrire, et ça
+compilerait.
+
+### La colonne que seul un écran peut porter
+
+`designe` dit si un sujet déclaré correspond à un compte réel. C'est la seule
+façon de voir une faute que rien d'autre ne peut attraper :
+
+> `@gloiiire=atelier` n'est pas une anomalie. C'est syntaxiquement parfait, ça
+> entre dans le registre, et la trace de démarrage dira `comptes=1,
+> anomalies=0`.
+
+Le `warn!` de `lire_les_droits` garde la **forme** d'une déclaration, jamais
+sa **référence**. Et aucun contrôle de démarrage ne le pourrait : le registre
+est lu avant qu'aucun profil n'existe, et un nom d'usage peut être choisi des
+mois plus tard.
+
+> ==Seule une lecture à l'exécution peut dire si une déclaration désigne
+> quelqu'un.==
+
+Trois états, et le troisième porte le sens : `null` quand la table n'a pas
+répondu. Replier ce cas sur « non » ferait d'une panne une accusation, et
+enverrait chercher une faute de frappe qui n'existe pas.
+
+### Ce que la réservation des noms a fermé, et ce qu'elle n'a pas fermé
+
+Le commentaire de `Sujet` disait « aucune réservation, aucune écriture
+conditionnelle ». Vrai le matin du 9 décembre, faux le soir : `nom_d_usage` a
+fusionné dans la journée.
+
+Mais en le corrigeant, un écart est apparu que personne n'avait relevé. La
+réservation ferme **la collision**, pas **la succession** :
+
+| | fermé ? | par quoi |
+|---|---|---|
+| deux comptes portent le même nom au même instant | **oui** | l'écriture conditionnée de `reserver_le_nom` |
+| un nom libéré est repris par un autre compte | **non** | la libération est *voulue* |
+
+Garder les anciens noms ferait de chaque compte un collectionneur : chaque
+renommage retirerait un nom du monde sans que personne ne le porte. La
+libération est donc juste — et elle a une conséquence :
+
+> ==Un droit accordé à `@nom` suit le nom, pas la personne.== Si son porteur
+> se renomme, le droit attend au même endroit celui qui reprendra l'ancien.
+
+L'auteur a libéré `gloiiire` ce soir même en devenant `gloiiire_`. Rien n'est
+en jeu aujourd'hui — `ONT_DROITS` est vide — mais la recommandation est
+écrite dans le module : **un droit qui expose d'autres comptes se donne à un
+identifiant, jamais à un `@nom`.**
+
+### Ce que ça change pour les voisins : rien, et c'est mesuré
+
+Un droit neuf voyage en JSON jusqu'aux trois liseuses par `GET /droits`. La
+question est donc : une liseuse peut-elle s'étrangler sur une clé qu'elle ne
+connaît pas ?
+
+| | ce qu'elle lit | risque |
+|---|---|---|
+| iOS | son identifiant, **depuis le JWT** — `IdentifiantDuCompte.swift` | aucun |
+| Android | rien des droits | aucun |
+
+Relevé, et non supposé : aucune des deux ne décode la liste des droits en
+énumération fermée. `Droit::CONNUS` passe de 1 à 2 sans qu'une liseuse ait à
+bouger.
+
+### `/admin`, à la racine — et ce que ça évite par construction
+
+Toutes les autres routes du site vivent sous `fr` ou `en`, parce qu'elles
+portent du contenu traduit. Celle-ci n'en porte pas : un préfixe de langue
+promettrait un `/en/admin` qui n'existera jamais.
+
+Conséquence voulue : vivant hors des arbres, la page **n'a pas de sélecteur de
+thème**, donc elle rend toujours en `mystique` — où l'or de la marque est à
+10,42:1 au lieu de 3,12:1 sur fond clair, c'est-à-dire sous AA.
+
+> ==Une dette évitée par construction ne redemande pas de vigilance.==
+
+Et `noindex` sur la page, **jamais** un `Disallow` dans `robots.txt` : ce
+fichier est public, et y inscrire l'adresse la publie à qui le lit.
+
+> ==Ce qui protège cette page n'est ni le plan de site ni `robots.txt` : c'est
+> `session_valide()`.== Les deux autres décident seulement si on la trouve.
+
+Mesuré sur le serveur local : `cache-control: no-store`, et rien
+d'identifiant dans le premier octet servi sans session.
+
+### Les deux refus ne se replient pas l'un sur l'autre
+
+Le backend sépare `401` et `403` à dessein. Le site devait garder la
+distinction jusqu'au dernier mètre, d'où un `ErreurDAdministration` plutôt que
+l'`ErreurDeCompte` partagée, qui n'a pas de cas « authentifié mais sans le
+droit ».
+
+Dire « reconnectez-vous » à quelqu'un dont la session est parfaite l'enverrait
+se reconnecter, réussir, et retomber sur le même refus. La page dit donc, pour
+un `403` : « se reconnecter n'y changera rien ».
+
+La fonction serveur rend un `Result` dans un `Result`. Le `ServerFnError`
+extérieur reste pour ce qui ne devrait pas arriver ; un compte sans droit est
+l'état normal de presque tous les comptes.
+
+> ==Un refus prévu n'est pas une panne.==
+
+### Le site ne compile plus en local, et ce n'est pas ce chantier
+
+`cargo check --features ssr` échoue **sans aucune modification** — mesuré par
+`git stash` :
+
+```text
+error[E0004]: non-exhaustive patterns: `Status::Atelier` not covered
+  --> src/infrastructure/corpus.rs:261
+```
+
+Relevé des quatre branches de l'app :
+
+| branche | `Atelier` dans `schema.rs` |
+|---|---|
+| `dev`, `beta-test`, `app-store` | **0** — toutes au 4 décembre |
+| `device` | **5** |
+
+La CI reste verte parce qu'elle clone `dev`. Le local est cassé parce que
+`../ONTBibleApp` est l'arbre principal, qui est sur `device`.
+
+**Et ça ne se répare pas côté site.** `corpus.rs:250` porte déjà la ligne à
+écrire, avec « l'arbitrage est pris » — mais l'écrire casserait la CI, la
+variante n'existant pas sur `dev`.
+
+> ==Un défaut bloqué dans les deux sens n'attend pas un correctif : il attend
+> une promotion.== Il se lèvera quand `device` montera vers `dev`, et c'est
+> une décision de l'auteur, pas un travail de code.
+
+Contourné par `~/ONTBible/admin/ONTBibleApp` : un arbre de l'app en **HEAD
+détaché** sur `origin/dev`, qui ne prend donc aucune branche et n'empêche
+personne d'en sortir une. Déclaré dans `.postes`, démontable dès que `dev`
+aura `Atelier`.
+
+### Deux pièges d'outillage, payés ce soir
+
+**`build.rs` fige son chemin.** `env!("CARGO_MANIFEST_DIR")` est résolu à la
+compilation du script. Après un `git worktree move`, il cherche depuis un
+dossier disparu et annonce :
+
+```text
+dist/manifest.json introuvable — le dépôt ONTBibleApp doit être à côté
+```
+
+…alors qu'il **y est**. `cargo clean -p ontbible` règle la chose en une
+seconde, à condition de ne pas croire le message.
+
+> ==Un message d'erreur exact sur son symptôme peut accuser le mauvais
+> coupable.==
+
+**Un drapeau qui change la gravité d'un relevé.** Un premier compte-rendu
+annonçait « 13 erreurs clippy sur le dépôt ». C'était faux : `-D warnings`
+promeut chaque avertissement en erreur, donc l'instrument fabriquait ce qu'il
+prétendait relever. Sans lui, le dépôt sort à 0.
+
+Le comparatif, lui, tenait — même compte avant et après, donc rien d'ajouté.
+Il disait la bonne chose avec le mauvais mot.
+
+> ==Vérifier qu'un nombre n'a pas bougé ne dit pas ce que ce nombre compte.==
+
+### Ce que le jet 1 ne montre pas, et pourquoi c'est écrit
+
+La maquette dessinait trois sections. Deux ne peuvent pas être servies :
+
+| section | ce qui manque |
+|---|---|
+| l'atelier | `/atelier/manifeste` exige `LireLAtelier`, qu'un administrateur n'a pas forcément |
+| les identités | `GET /identites` ne rend que celles **du porteur du jeton** |
+
+Les dessiner vides aurait promis ce qui n'existe pas.
+
+### Ce qui reste ouvert
+
+- la route backend doit traverser `device → dev → beta-test → app-store`
+  avant d'exister en production — le site l'appellera dans le vide jusque-là ;
+- `ONT_DROITS` est **vide** sur la Lambda (`var.ont_droits` a `default = ""`).
+  Le geste appartient à l'auteur, et il n'aura à le faire qu'une fois les deux
+  droits connus du déploiement ;
+- la vue **autorisée** de `/admin` n'est vue par aucun automate :
+  `verifier-composition.py` tourne sans session, donc il ne contrôle que la
+  vue de refus. C'est précisément la moitié qui porte des données de lecteurs.

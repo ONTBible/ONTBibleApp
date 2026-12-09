@@ -51,6 +51,25 @@ if [ -z "$VERSION" ]; then
     exit 2
 fi
 
+# Le dépôt sur lequel `gh` agit.
+#
+# **Il était employé onze fois et défini nulle part.** Le script vient d'une
+# copie de `/tmp` où `D` tombait de l'environnement ; sorti de là, `set -u`
+# l'arrête à la première ligne qui s'en sert — après avoir annoncé la chaîne,
+# donc en ayant l'air d'avoir commencé.
+#
+#   Une variable héritée d'un contexte qu'on a quitté est une variable
+#   absente qui porte encore son nom.
+#
+# Lu plutôt qu'écrit en dur : le script vit dans le dépôt qu'il promeut, et
+# `gh` sait le nommer. `ONT_DEPOT` reste là pour l'éprouver ailleurs.
+D="${ONT_DEPOT:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
+if [ -z "$D" ]; then
+    echo "Impossible de nommer le dépôt : gh repo view n'a rien rendu." >&2
+    echo "Lancer depuis le dépôt, ou poser ONT_DEPOT." >&2
+    exit 2
+fi
+
 # Les paliers, dans l'ordre. On ne saute pas : `branch-policy.yml` le tient
 # de toute façon, et un saut rendrait la file incohérente plutôt que rapide.
 PALIERS=(device dev beta-test app-store)
@@ -203,7 +222,12 @@ print(', '.join(rouges))
 #   On ne saute pas un palier, et l'on n'ouvre pas le suivant avant que la
 #   livraison du précédent soit verte. Un palier franchi sans livraison, c'est
 #   un binaire qui manque là où on le croira posé.
-dire "═══ chaîne $VERSION — $DEPART → ${PALIERS[-1]} ═══"
+# `${PALIERS[-1]}` serait plus lisible, et ne marche pas ici : macOS livre
+# bash **3.2**, et l'index négatif n'arrive qu'en 4.3. Avec `set -u`, ce n'est
+# pas une dégradation mais un arrêt sec — « bad array subscript », avant la
+# première fusion. Le script ne pouvait donc pas tourner par son shebang.
+DERNIER="${PALIERS[$((${#PALIERS[@]} - 1))]}"
+dire "═══ chaîne $VERSION — $DEPART → $DERNIER ═══"
 
 for ((i = DEBUT; i < ${#PALIERS[@]} - 1; i++)); do
     promouvoir "${PALIERS[$((i + 1))]}" "${PALIERS[$i]}"
