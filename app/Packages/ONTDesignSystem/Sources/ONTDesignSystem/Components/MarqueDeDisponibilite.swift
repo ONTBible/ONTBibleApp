@@ -18,15 +18,16 @@ import SwiftUI
 /// La vue occupe donc une largeur **constante**, verdict ou pas. Rien ne se
 /// déplace quand l'état change : seul le contenu de cette case-là varie.
 ///
-/// ## Et ça compte doublement ici
+/// ## Et ce n'est pas une finition
 ///
-/// L'auteur a un kératocône bilatéral sévère — moins d'un dixième d'acuité
-/// corrigée. Un élément qui saute pendant la frappe lui coûte bien plus qu'un
-/// instant de recherche : il doit relocaliser son point de lecture.
+/// Le projet tient la stabilité de mise en page pour une exigence
+/// d'accessibilité : un élément qui saute pendant la frappe oblige à
+/// relocaliser son point de lecture, et ce coût est bien plus lourd pour une
+/// basse vision que pour quelqu'un qui balaie l'écran d'un regard.
 ///
-/// C'est aussi pourquoi le verdict a **deux signes à la fois** — un symbole
-/// *et* une couleur. La couleur seule exclut le daltonisme ; le symbole seul se
-/// perd à cette acuité. Les deux ensemble se lisent.
+/// C'est aussi pourquoi le verdict porte **deux signes à la fois** — un
+/// symbole *et* une couleur. La couleur seule exclut le daltonisme ; le
+/// symbole seul se perd dès que l'acuité baisse. Les deux ensemble se lisent.
 public struct MarqueDeDisponibilite: View {
     // `\.ontTheme`, comme tout le reste de l'app : il porte le thème de
     // lecture **et** la taille de texte mise à l'échelle. Une vue qui prendrait
