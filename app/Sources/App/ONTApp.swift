@@ -160,6 +160,12 @@ struct ONTApp: App {
                 .environment(composition.account)
                 .environment(composition)
                 .task { openLaunchArgumentURL() }
+                // Le bandeau de l'atelier, et le passage qui l'alimente.
+                //
+                // Dans sa propre vue : le modificateur d'animation doit lire
+                // `accessibilityReduceMotion`, et l'environnement se lit dans
+                // une `View`, pas dans une `App`.
+                .modifier(BandeauDeLAtelier(modele: composition.atelier))
                 // Les rappels sont reposés à chaque ouverture : l'horizon de
                 // quatorze jours se recomplète, et un changement d'heure du
                 // système est pris en compte sans que le lecteur ait à
