@@ -620,10 +620,15 @@ private struct ChapterRow: View {
                 }
             }
             Spacer()
-            if stub.status == .brouillon {
-                // Le §12 est explicite : un brouillon ne fait pas référence.
-                // Le lecteur doit le savoir avant de citer.
-                StatusPill("brouillon")
+            if stub.status.porteUnAvertissement {
+                // Le §12 est explicite : ce qui n'est pas verrouillé ne fait pas
+                // référence. Le lecteur doit le savoir avant de citer.
+                //
+                // La question plutôt que `== .brouillon` : la comparaison
+                // rendait `false` pour tout statut neuf, et l'unité passait sans
+                // pastille. `porteUnAvertissement` est un `switch` exhaustif —
+                // un statut qu'on n'a pas classé ne compile pas.
+                StatusPill(stub.status.rawValue)
             }
             // Le nombre de versets **devient une porte**.
             //

@@ -24,7 +24,9 @@ use serde::Serialize;
 
 use crate::chapter::{parse_chapter, ChapterSource};
 use crate::chuqqot;
-use crate::config::{display_name, glose, groupe, out, section, vault, REFERENCE, SKELETON, TREES};
+use crate::config::{
+    arbres, display_name, glose, groupe, out, section, vault, REFERENCE, SKELETON,
+};
 use crate::controles;
 use crate::emissions;
 use crate::inline::{collect_terms, plain_text, tidy, PlainOptions};
@@ -208,13 +210,10 @@ fn read_chapters(racine: &Path) -> ReadChapters {
     let mut issues = Vec::new();
     let mut superseded = Vec::new();
 
-    for (etat, arbre) in TREES {
-        let status = if etat == "locked" {
-            Status::Locked
-        } else {
-            Status::Brouillon
-        };
-
+    // Le statut vient de la **table**, non d'une comparaison sur le nom du
+    // dossier. Avant, un `if etat == "locked" { … } else { Brouillon }` faisait
+    // tomber tout arbre inconnu dans `Brouillon` — donc dans ce qui se publie.
+    for (status, arbre) in arbres() {
         for book in read_tree(&racine.join(arbre)) {
             for file in &book.files {
                 let absolu = book.dir.join(file);
@@ -1181,7 +1180,7 @@ pub fn build() -> Result<BuildResult, String> {
     // jamais dans la valeur publiée, donc aucun chemin d'écriture ne peut le
     // reprendre par mégarde. Voir l'en-tête du module pour la décision de
     // l'auteur et sa raison.
-    let chuqqot = chuqqot::lire(&racine, &TREES);
+    let chuqqot = chuqqot::lire(&racine, &arbres());
 
     let indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index);
 
