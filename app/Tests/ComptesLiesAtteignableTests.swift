@@ -62,9 +62,10 @@ struct ComptesLiesAtteignableTests {
         let lignes = source.components(separatedBy: .newlines)
 
         guard let indexEntree = lignes.firstIndex(where: {
-            $0.contains("EntreeDesComptesLies()")
+            let nu = $0.trimmingCharacters(in: .whitespaces)
+            return nu.contains("ComptesLies()") && !nu.hasPrefix("//")
         }) else {
-            Issue.record("EntreeDesComptesLies() ne paraît plus dans YouTab")
+            Issue.record("ComptesLies() ne paraît plus dans YouTab")
             return
         }
 
@@ -93,8 +94,35 @@ struct ComptesLiesAtteignableTests {
     @Test("Il n'y a qu'une entrée vers les comptes liés")
     func uneSeuleEntree() throws {
         let source = try youTab
-        let appels = source.components(separatedBy: "EntreeDesComptesLies()").count - 1
-        #expect(appels == 1, "\(appels) entrées vers le même écran")
+        // On compte l'écran lui-même, non le raccourci de navigation.
+        //
+        // Ma première version comptait `EntreeDesComptesLies()` et ne voyait
+        // donc pas `ComptesLies()`, rendu inline vingt lignes plus bas. Elle a
+        // validé un doublon : deux lignes « Comptes liés » l'une au-dessus de
+        // l'autre, que l'auteur a vues avant moi.
+        //
+        // > ==Compter une chose et conclure sur une autre.== Le relevé était
+        // > exact ; il ne portait pas sur ce que l'épreuve prétendait garder.
+        // **Les commentaires sont écartés d'abord.**
+        //
+        // Mon premier compte les incluait — et mon propre commentaire, qui
+        // nomme `ComptesLies()` pour expliquer le doublon, faisait rougir
+        // l'épreuve qui gardait ce doublon. Une épreuve qui lit la source lit
+        // aussi ce qu'on écrit *sur* la source.
+        //
+        // > Ce qui est écrit à propos du code n'est pas le code.
+        let code = source
+            .components(separatedBy: .newlines)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+
+        let inline = code.components(separatedBy: "ComptesLies()").count - 1
+        let raccourci = code.components(separatedBy: "EntreeDesComptesLies()").count - 1
+        #expect(
+            inline - raccourci == 1,
+            "l'écran est rendu \(inline - raccourci) fois au lieu d'une"
+        )
+        #expect(raccourci == 0, "un raccourci de navigation double l'écran rendu inline")
     }
 
     /// Le témoin négatif : le fichier porte bien un `#if DEBUG` quelque part.

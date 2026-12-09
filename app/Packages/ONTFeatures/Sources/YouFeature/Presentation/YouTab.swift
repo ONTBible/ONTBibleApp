@@ -262,7 +262,6 @@ private struct AccountSection: View {
     ///
     /// Un retour est nécessaire : copier ne produit aucun effet visible, et
     /// sans lui on appuie trois fois en doutant que ça ait marché.
-    @State private var identifiantCopie = false
 
     var body: some View {
         @Bindable var account = account
@@ -378,27 +377,21 @@ private struct AccountSection: View {
                 EnTeteDuProfil()
                     .ontCarteDeLigne()
 
-                // ── Les comptes liés, hors du `#if DEBUG` ───────────────────
+                // **Pas d'entrée vers les comptes liés ici.**
                 //
-                // L'entrée vivait dans la section « Développement », donc
-                // **n'existait pas dans un build de production**. Le backend
-                // sait rattacher une identité depuis le matin du 9 décembre
-                // 2026 (#411), et aucune porte n'y menait.
+                // J'en avais posé une le 9 décembre 2026, croyant l'écran
+                // invisible en production : `EntreeDesComptesLies` vivait
+                // derrière un `#if DEBUG`. C'était vrai de ce **lien**, et
+                // faux de l'écran — `ComptesLies()` est rendu **inline** plus
+                // bas dans cette même liste, hors de tout bloc.
                 //
-                // Le défaut s'est vu par son effet : la session du site a
-                // mesuré un compte web **vide** pendant que l'iPhone avait
-                // tout — deux `sub` Apple pour un seul lecteur. Le remède
-                // existait, hors d'atteinte.
+                // L'auteur l'a vu avant moi, sur sa capture : deux lignes
+                // « Comptes liés », l'une au-dessus de l'autre.
                 //
-                // > ==Une fonctionnalité qu'aucun écran n'ouvre n'est pas une
-                // > fonctionnalité, c'est une intention.== Le code la rend
-                // > vraie pour le serveur, pas pour le lecteur.
-                //
-                // **Et seulement connecté** : rattacher suppose un compte à
-                // qui rattacher. Hors session, les trois boutons de connexion
-                // disent déjà quoi faire, et une seconde entrée vers la même
-                // chose ferait hésiter.
-                EntreeDesComptesLies()
+                // > ==J'ai mesuré la porte et conclu sur la pièce.== Le lien
+                // > manquait ; la fonctionnalité, non. Ce qui vivait en DEBUG
+                // > était un raccourci de développeur, et le confondre avec ce
+                // > vers quoi il mène m'a fait ajouter une entrée de trop.
             }
             .ontLigneDeCarte()
 
@@ -458,65 +451,35 @@ private struct AccountSection: View {
             // interne. Les séparer par le reste des réglages ferait chercher.
             ComptesLies()
 
-            // ── L'identifiant du compte, pour s'accorder un droit ────────────
+            // ── Plus d'UUID à l'écran ───────────────────────────────────────
             //
-            // Un droit s'accorde sur le déploiement par `ONT_DROITS`, qui
-            // désigne un compte par son identifiant interne — un UUID engendré
-            // par le backend, et non le `sub` du fournisseur.
+            // Cette section montrait l'identifiant interne du compte, avec un
+            // bouton « Copier ». Elle existait pour une raison réelle : un
+            // droit s'accordait par `ONT_DROITS`, qui ne connaissait que cet
+            // identifiant — et on ne peut pas s'accorder un droit sur un
+            // nombre qu'on n'a aucun moyen de voir.
             //
-            // **Sans cette ligne, le mécanisme serait inutilisable** : on ne
-            // peut pas s'accorder un droit sur un identifiant qu'on n'a aucun
-            // moyen de voir. C'est le dernier maillon de la chaîne des droits,
-            // et le plus facile à oublier — tout le reste compile sans lui.
+            // **Depuis PRO-188, un droit s'accorde par le nom d'usage :**
             //
-            // Lu dans le jeton, sans réseau : un JWT est signé et non chiffré,
-            // et son porteur peut lire sa propre charge utile. Voir
-            // `IdentifiantDuCompte` — ceci lit une donnée, ça ne vérifie rien.
-            if let jeton = account.session?.accessToken,
-                let identifiant = IdentifiantDuCompte.depuis(jeton)
-            {
-                Section {
-                    // Copiable d'un geste : un UUID se recopie mal à la main,
-                    // et une faute de frappe rend un `403` que rien ne
-                    // distingue d'un droit non accordé.
-                    Button {
-                        #if canImport(UIKit)
-                            UIPasteboard.general.string = identifiant
-                        #endif
-                        identifiantCopie = true
-                    } label: {
-                        LabeledContent("Identifiant du compte") {
-                            Text(identifiantCopie ? "Copié" : "Copier")
-                                .font(ONTUI.ligneDeListe)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .ontCarteDeLigne()
-
-                    // L'identifiant lui-même, en chiffres à largeur fixe.
-                    //
-                    // `monospaced` parce qu'un UUID se relit caractère par
-                    // caractère pour le vérifier, et qu'une police
-                    // proportionnelle fait se ressembler `l`, `1` et `I`.
-                    Text(identifiant)
-                        .font(ONTUI.ligneDeListe)
-                        .monospaced()
-                        .textSelection(.enabled)
-                        .foregroundStyle(.secondary)
-                        .ontCarteDeLigne()
-                } header: {
-                    Text("Atelier")
-                        .font(ONTUI.enteteDeListe)
-                } footer: {
-                    Text(
-                        "Cet identifiant désigne ce compte sur le serveur. "
-                            + "Il sert à lui accorder l'accès aux textes en cours "
-                            + "d'écriture, qui ne sont pas publiés."
-                    )
-                    .font(ONTUI.piedDeListe)
-                }
-                .ontLigneDeCarte()
-            }
+            //     ONT_DROITS="@gloiiire_=atelier"
+            //
+            // L'UUID n'a donc plus de raison de paraître. L'auteur l'a dit le
+            // 9 décembre 2026 : « enlève aussi l'UUID qui est dans l'app, c'est
+            // vraiment pas UX de faire ça — en plus maintenant ça marche avec
+            // l'username ».
+            //
+            // > ==Une affordance posée pour contourner un manque doit partir
+            // > avec le manque.== Sinon elle reste, et chacun suppose qu'elle
+            // > sert encore à quelque chose — personne n'ose retirer ce qu'on
+            // > ne comprend plus.
+            //
+            // Le nom d'usage est déjà à l'écran, en tête de ce même onglet,
+            // dans l'en-tête du profil. Il n'y a rien à remettre à la place :
+            // la fonctionnalité a cessé d'avoir besoin d'une ligne à elle.
+            //
+            // `IdentifiantDuCompte` reste dans ONTKit, avec ses épreuves : il
+            // lit le `sub` d'un jeton, ce qui sert ailleurs et resservira. Ce
+            // qui part est son affichage.
 
             Section {
                 Button("Se déconnecter") { account.signOut() }

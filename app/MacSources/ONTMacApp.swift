@@ -75,6 +75,26 @@ struct ONTMacApp: App {
                 AvecOuverture(theme: etat.composition.reading.preferences.theme) {
                     RacineMac()
                 }
+                // ── La synchronisation, ici aussi ───────────────────────────
+                //
+                // Je l'avais branchée dans `ONTApp.swift` — la scène **iOS** —
+                // et le Mac a la sienne. Résultat : l'iPhone recevait son
+                // profil, et le Mac affichait « Ajouter votre nom » devant un
+                // profil qui attendait sur le serveur.
+                //
+                // > ==Une app à deux scènes est un travail à deux endroits.==
+                // > Le code partagé donne l'impression du contraire, et c'est
+                // > justement ce qui fait oublier la seconde.
+                //
+                // Mesuré par l'auteur le 9 décembre 2026, sur sa capture : la
+                // correction était poussée, compilée, installée — et sans
+                // effet, parce qu'elle vivait dans une scène que cette app ne
+                // monte pas.
+                //
+                // Au lancement seulement : une fenêtre Mac ne « part » pas
+                // comme une app iOS passe en arrière-plan. Le départ se gère
+                // par `applicationWillTerminate`, et c'est un chantier à part.
+                .task { await etat.composition.account.synchroniseSiPossible() }
             }
                 .environment(etat.composition.router)
                 .environment(etat.composition.reading)
