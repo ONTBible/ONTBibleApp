@@ -959,13 +959,47 @@ mod tests {
         app
     }
 
-    fn jeton_de(app: &App, compte: &str) -> String {
+    /// Un jeton d'accès **pour un compte qui existe**.
+    ///
+    /// ## Pourquoi la fonction pose aussi le compte
+    ///
+    /// Elle ne forgeait que le jeton. Les épreuves relevaient donc des routes
+    /// avec un jeton valide désignant un compte que le dépôt ne connaît pas —
+    /// un état que la vraie vie ne produit jamais, puisqu'un jeton n'est émis
+    /// qu'à la connexion, après `create`.
+    ///
+    /// Tant qu'`exists` relevait « pas effacé », l'écart était invisible. Il a
+    /// paru le jour où `exists` a cherché la **ligne de compte** : trois
+    /// épreuves d'atelier ont reçu `401` au lieu de `403`, pour une raison qui
+    /// n'avait rien à voir avec ce qu'elles mesurent.
+    ///
+    /// > ==Une épreuve qui part d'un état impossible mesure autre chose que ce
+    /// > qu'elle croit.== Ici elle aurait pu masquer durablement l'ordre des
+    /// > refus — 401 avant 403 — qui est précisément l'invariant d'`autoriser`.
+    async fn jeton_de(app: &App, compte: &str) -> String {
+        let user = crate::domain::token::UserId(compte.into());
+        app.users
+            .reposer_la_ligne_de_compte(&user, &identite_de_test())
+            .await
+            .expect("la ligne de compte");
         app.tokens
-            .issue(
-                &crate::domain::token::UserId(compte.into()),
-                time::OffsetDateTime::now_utc(),
-            )
+            .issue(&user, time::OffsetDateTime::now_utc())
             .expect("un jeton d'accès")
+    }
+
+    /// Une identité de fournisseur quelconque, pour poser un compte.
+    ///
+    /// Son contenu n'importe pas : `reposer_la_ligne_de_compte` n'en garde que
+    /// la clé et le courriel, et aucune épreuve de ce module ne les relève.
+    fn identite_de_test() -> crate::domain::ExternalIdentity {
+        crate::domain::ExternalIdentity {
+            provider: crate::domain::Provider::Apple,
+            subject: "sujet-de-test".into(),
+            email: None,
+            prenom: None,
+            nom: None,
+            bio: None,
+        }
     }
 
     /// Le statut rendu par une route, avec ou sans jeton.
@@ -1017,7 +1051,7 @@ mod tests {
     #[tokio::test]
     async fn l_atelier_refuse_un_compte_sans_le_droit() {
         let app = app_avec_droits("quelqu-un-d-autre=atelier");
-        let jeton = jeton_de(&app, "u-1");
+        let jeton = jeton_de(&app, "u-1").await;
 
         let vu = statut(app, "/atelier", Some(&jeton)).await;
         assert_eq!(
@@ -1033,7 +1067,7 @@ mod tests {
     #[tokio::test]
     async fn un_deploiement_sans_droits_n_ouvre_pas_l_atelier() {
         let app = app_avec_droits("");
-        let jeton = jeton_de(&app, "u-1");
+        let jeton = jeton_de(&app, "u-1").await;
         assert_eq!(
             statut(app, "/atelier", Some(&jeton)).await,
             StatusCode::FORBIDDEN
@@ -1052,7 +1086,7 @@ mod tests {
         let app = app_avec_droits("u-1=atelier");
 
         // Sans droit, et sans jeton : jamais le 503.
-        let sans_droit = jeton_de(&app, "u-2");
+        let sans_droit = jeton_de(&app, "u-2").await;
         for vu in [
             statut(app.clone(), "/atelier", None).await,
             statut(app.clone(), "/atelier", Some(&sans_droit)).await,
@@ -1065,7 +1099,7 @@ mod tests {
         }
 
         // Avec le droit : la garde est passée, et le serveur dit ce qu'il n'a pas.
-        let avec_droit = jeton_de(&app, "u-1");
+        let avec_droit = jeton_de(&app, "u-1").await;
         assert_eq!(
             statut(app, "/atelier", Some(&avec_droit)).await,
             StatusCode::SERVICE_UNAVAILABLE,
@@ -1122,7 +1156,7 @@ mod tests {
     #[tokio::test]
     async fn l_atelier_sert_ses_octets_a_qui_a_le_droit() {
         let app = app_avec_atelier("u-1=atelier", b"des-octets-gzippes");
-        let jeton = jeton_de(&app, "u-1");
+        let jeton = jeton_de(&app, "u-1").await;
 
         let vue = reponse(app, "/atelier", Some(&jeton), None).await;
         assert_eq!(vue.status(), StatusCode::OK);
@@ -1148,7 +1182,7 @@ mod tests {
     #[tokio::test]
     async fn l_atelier_present_reste_ferme_a_qui_n_a_pas_le_droit() {
         let app = app_avec_atelier("quelqu-un-d-autre=atelier", b"des-octets-gzippes");
-        let sans_droit = jeton_de(&app, "u-1");
+        let sans_droit = jeton_de(&app, "u-1").await;
 
         assert_eq!(
             reponse(app.clone(), "/atelier", Some(&sans_droit), None)
@@ -1176,7 +1210,7 @@ mod tests {
     #[tokio::test]
     async fn un_etag_connu_rend_304_et_aucun_octet() {
         let app = app_avec_atelier("u-1=atelier", b"des-octets-gzippes");
-        let jeton = jeton_de(&app, "u-1");
+        let jeton = jeton_de(&app, "u-1").await;
 
         let etag = reponse(app.clone(), "/atelier", Some(&jeton), None)
             .await
@@ -1206,7 +1240,7 @@ mod tests {
     #[tokio::test]
     async fn un_etag_etranger_rend_bien_les_octets() {
         let app = app_avec_atelier("u-1=atelier", b"des-octets-gzippes");
-        let jeton = jeton_de(&app, "u-1");
+        let jeton = jeton_de(&app, "u-1").await;
 
         let vue = reponse(app, "/atelier", Some(&jeton), Some("\"d-un-autre-corpus\"")).await;
         assert_eq!(vue.status(), StatusCode::OK);
@@ -1216,7 +1250,7 @@ mod tests {
     #[tokio::test]
     async fn le_manifeste_dit_la_date_et_le_compte() {
         let app = app_avec_atelier("u-1=atelier", b"des-octets-gzippes");
-        let jeton = jeton_de(&app, "u-1");
+        let jeton = jeton_de(&app, "u-1").await;
 
         let vu = corps(app, "/atelier/manifeste", &jeton).await;
         assert_eq!(vu["unites"], 225);
@@ -1237,8 +1271,8 @@ mod tests {
     #[tokio::test]
     async fn sans_corpus_le_503_reste_derriere_la_garde() {
         let app = app_avec_droits("u-1=atelier"); // sans atelier
-        let avec_droit = jeton_de(&app, "u-1");
-        let sans_droit = jeton_de(&app, "u-2");
+        let avec_droit = jeton_de(&app, "u-1").await;
+        let sans_droit = jeton_de(&app, "u-2").await;
 
         for (jeton, attendu) in [
             (None, StatusCode::UNAUTHORIZED),
@@ -1274,7 +1308,7 @@ mod tests {
     #[tokio::test]
     async fn les_identites_se_listent_par_fournisseur() {
         let app = app_multi_droits("");
-        let jeton = jeton_de(&app, "u-1");
+        let jeton = jeton_de(&app, "u-1").await;
 
         // Un compte neuf n'a aucune identité dans la doublure : la liste est
         // vide, et c'est une réponse, non une panne.
@@ -1309,7 +1343,7 @@ mod tests {
     #[tokio::test]
     async fn les_identites_ne_rendent_ni_sujet_ni_cle_de_stockage() {
         let app = app_multi_droits("");
-        let jeton = jeton_de(&app, "u-1");
+        let jeton = jeton_de(&app, "u-1").await;
         app.lier_une_identite(
             &crate::domain::token::UserId("u-1".into()),
             Provider::Apple,
@@ -1352,7 +1386,7 @@ mod tests {
     #[tokio::test]
     async fn un_compte_sans_droit_recoit_une_liste_vide() {
         let app = app_avec_droits("quelqu-un-d-autre=atelier");
-        let jeton = jeton_de(&app, "u-1");
+        let jeton = jeton_de(&app, "u-1").await;
 
         assert_eq!(
             statut(app.clone(), "/droits", Some(&jeton)).await,
@@ -1365,7 +1399,7 @@ mod tests {
     #[tokio::test]
     async fn la_liste_nomme_le_droit_accorde() {
         let app = app_avec_droits("u-1=atelier");
-        let jeton = jeton_de(&app, "u-1");
+        let jeton = jeton_de(&app, "u-1").await;
         let vu = corps(app, "/droits", &jeton).await;
         assert_eq!(vu["droits"], serde_json::json!(["atelier"]));
     }
@@ -1379,7 +1413,7 @@ mod tests {
     #[tokio::test]
     async fn la_liste_rend_l_identifiant_du_compte() {
         let app = app_avec_droits("");
-        let jeton = jeton_de(&app, "u-1");
+        let jeton = jeton_de(&app, "u-1").await;
         let vu = corps(app, "/droits", &jeton).await;
         assert_eq!(
             vu["compte"], "u-1",
@@ -1399,13 +1433,10 @@ mod tests {
     #[tokio::test]
     async fn un_jeton_ne_survit_pas_a_l_effacement_de_son_compte() {
         let app = app_offrant(BTreeSet::from([Capacite::Synchronisation]));
-        let jeton = app
-            .tokens
-            .issue(
-                &crate::domain::token::UserId("u-1".into()),
-                time::OffsetDateTime::now_utc(),
-            )
-            .expect("un jeton d'accès");
+        // `jeton_de` pose la ligne de compte avec le jeton : sans elle, la
+        // route refuserait **avant** l'effacement, et l'épreuve passerait au
+        // vert sur un `401` qui ne dit rien de ce qu'elle mesure.
+        let jeton = jeton_de(&app, "u-1").await;
 
         // Avant l'effacement, la route répond.
         assert_ne!(

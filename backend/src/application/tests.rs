@@ -76,6 +76,32 @@ pub(crate) struct FakeUsers {
     noms: Mutex<HashMap<String, UserId>>,
     refresh: Mutex<HashMap<String, UserId>>,
     erased: Mutex<Vec<UserId>>,
+    /// Les comptes dont la **ligne de compte** existe.
+    ///
+    /// ## Pourquoi ce n'est pas « pas effacé »
+    ///
+    /// `exists` relevait `!erased.contains(user)`. La doublure ne pouvait donc
+    /// pas représenter l'état qu'on a mesuré en production le 9 décembre 2026 :
+    /// un compte **vivant**, avec son profil, sa position et ses jetons, dont
+    /// la ligne de compte manque.
+    ///
+    /// Une doublure qui ne sait pas dire l'incohérence rend l'épreuve de sa
+    /// réparation impossible — elle serait verte par construction.
+    ///
+    /// > ==Une doublure modélise ce qui peut arriver, pas ce qu'on souhaite.==
+    comptes: Mutex<std::collections::HashSet<String>>,
+}
+
+impl FakeUsers {
+    /// Pour les épreuves : retirer la ligne de compte **sans rien d'autre**.
+    ///
+    /// C'est l'état mesuré en production le 9 décembre 2026 — un compte
+    /// vivant, avec son profil et ses jetons, privé de la seule ligne que
+    /// `exists` relève. Aucun chemin du domaine ne le produit, et c'est bien
+    /// le problème : il a existé quand même.
+    pub(crate) fn oublier_la_ligne_de_compte(&self, user: &UserId) {
+        self.comptes.lock().unwrap().remove(&user.0);
+    }
 }
 
 #[async_trait::async_trait]
@@ -98,6 +124,9 @@ impl UserRepository for FakeUsers {
             .lock()
             .unwrap()
             .insert(identity.key(), user.clone());
+        // La ligne de compte naît avec le compte, comme la transaction de
+        // `create` le fait en vrai.
+        self.comptes.lock().unwrap().insert(user.0.clone());
         Ok(user)
     }
 
@@ -132,6 +161,15 @@ impl UserRepository for FakeUsers {
     ///
     /// Trois réponses, donc : libre, déjà à moi, à un autre. Et l'ancien nom
     /// se libère, parce que le vrai le fait.
+    async fn reposer_la_ligne_de_compte(
+        &self,
+        user: &UserId,
+        _identity: &ExternalIdentity,
+    ) -> Result<(), DomainError> {
+        self.comptes.lock().unwrap().insert(user.0.clone());
+        Ok(())
+    }
+
     async fn reserver_le_nom(
         &self,
         user: &UserId,
@@ -216,6 +254,8 @@ impl UserRepository for FakeUsers {
             .lock()
             .unwrap()
             .retain(|_, proprietaire| proprietaire.0 != user.0);
+        // `erase` supprime toute la partition, ligne de compte comprise.
+        self.comptes.lock().unwrap().remove(&user.0);
         self.erased.lock().unwrap().push(user.clone());
         Ok(())
     }
@@ -226,7 +266,8 @@ impl UserRepository for FakeUsers {
     /// rendrait vertes des épreuves qui ne mesurent rien — c'est exactement ce
     /// qui laisse un trou d'authentification passer.
     async fn exists(&self, user: &UserId) -> Result<bool, DomainError> {
-        Ok(!self.erased.lock().unwrap().contains(user))
+        Ok(self.comptes.lock().unwrap().contains(&user.0)
+            && !self.erased.lock().unwrap().contains(user))
     }
 }
 
@@ -1229,5 +1270,141 @@ mod noms_reserves {
             assert!(n.meme_nom(autre), "{autre} n'a pas été reconnu");
         }
         assert!(!n.meme_nom("gloire"));
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// La ligne de compte, reposée à la connexion
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Un compte qui a perdu sa ligne de compte la retrouve en se connectant.
+///
+/// # Le défaut, mesuré en production le 9 décembre 2026
+///
+/// Le compte de l'auteur portait **31 lignes** — son profil du 30 novembre, sa
+/// position, 29 jetons de rafraîchissement — et pas celle que `exists` lit :
+///
+/// ```text
+/// pk = USER#edcd7cb1-…   sk = PROFILE     ← absente
+/// ```
+///
+/// `authentifier` la relève à chaque requête, et rend `401` quand elle manque.
+/// Donc `/sync` refusait un jeton que `/auth/refresh` venait d'émettre **1,2
+/// seconde plus tôt** — relevé par la session du site, avec ses quatre nombres.
+///
+/// > Ce décalage entre deux routes est ce qui a écarté l'expiration, le secret
+/// > et la forme de l'en-tête. Aucune des trois n'explique qu'une route accepte
+/// > ce que l'autre refuse dans la même requête.
+///
+/// # Pourquoi reposer la ligne est sûr
+///
+/// `erase` supprime **toute** la partition, lien d'identité compris. Après une
+/// suppression de compte, `find_by_identity` ne trouve donc rien et `create`
+/// refait tout.
+///
+/// ==Il n'existe aucun état légitime où le lien existe sans sa ligne de
+/// compte.== La reposer ne ressuscite rien ; elle rend cohérent ce qui ne
+/// pouvait pas l'être.
+mod ligne_de_compte {
+    use super::*;
+
+    /// **Le cœur.** Un compte amputé de sa ligne la retrouve à la connexion.
+    #[tokio::test]
+    async fn la_connexion_repose_la_ligne_manquante() {
+        let (app, users) = app_multi();
+
+        let session = app
+            .sign_in(Provider::Google, Origine::App, "code", "app://retour", None)
+            .await
+            .expect("la première connexion");
+        let user = app
+            .tokens
+            .verify(&session.access_token)
+            .expect("un jeton lisible");
+        assert!(
+            users.exists(&user).await.expect("lu"),
+            "le compte neuf n'existe pas"
+        );
+
+        // On ampute : la ligne de compte disparaît, tout le reste demeure.
+        users.oublier_la_ligne_de_compte(&user);
+        assert!(
+            !users.exists(&user).await.expect("lu"),
+            "l'amputation n'a pas pris"
+        );
+
+        // La reconnexion la repose.
+        app.sign_in(Provider::Google, Origine::App, "code", "app://retour", None)
+            .await
+            .expect("la reconnexion");
+
+        assert!(
+            users.exists(&user).await.expect("lu"),
+            "la ligne de compte n'a pas été reposée — /sync rendra 401"
+        );
+    }
+
+    /// **Et un compte effacé ne revient pas.**
+    ///
+    /// Le témoin qui compte le plus : sans lui, la réparation ci-dessus
+    /// pourrait être « reposer la ligne à chaque connexion », ce qui
+    /// ressusciterait un compte que le lecteur a demandé à supprimer.
+    ///
+    /// Ce qui l'en empêche n'est pas une garde de plus, c'est `erase` : il
+    /// supprime le **lien d'identité**, donc la connexion suivante ne retrouve
+    /// pas le compte et en crée un neuf.
+    #[tokio::test]
+    async fn un_compte_efface_ne_ressuscite_pas() {
+        let (app, users) = app_multi();
+
+        let session = app
+            .sign_in(Provider::Google, Origine::App, "code", "app://retour", None)
+            .await
+            .expect("la connexion");
+        let ancien = app
+            .tokens
+            .verify(&session.access_token)
+            .expect("un jeton lisible");
+
+        app.erase(&ancien).await.expect("l'effacement");
+        assert!(!users.exists(&ancien).await.expect("lu"));
+
+        let neuve = app
+            .sign_in(Provider::Google, Origine::App, "code", "app://retour", None)
+            .await
+            .expect("la connexion suivante");
+        let nouveau = app
+            .tokens
+            .verify(&neuve.access_token)
+            .expect("un jeton lisible");
+
+        assert_ne!(nouveau.0, ancien.0, "le compte effacé a été rendu tel quel");
+        assert!(
+            !users.exists(&ancien).await.expect("lu"),
+            "l'ancien compte est revenu à la vie"
+        );
+    }
+
+    /// Reposer deux fois ne change rien.
+    ///
+    /// Le chemin est traversé à chaque connexion : une écriture
+    /// inconditionnelle remplacerait la date d'inscription à chaque ouverture
+    /// de session, et un compte de novembre paraîtrait né aujourd'hui.
+    #[tokio::test]
+    async fn reposer_est_idempotent() {
+        let (_app, users) = app_multi();
+        let user = UserId("u-1".into());
+        let identite = identity();
+
+        users
+            .reposer_la_ligne_de_compte(&user, &identite)
+            .await
+            .expect("la première");
+        users
+            .reposer_la_ligne_de_compte(&user, &identite)
+            .await
+            .expect("la seconde");
+
+        assert!(users.exists(&user).await.expect("lu"));
     }
 }

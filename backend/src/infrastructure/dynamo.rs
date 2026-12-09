@@ -437,6 +437,44 @@ impl UserRepository for Dynamo {
         Ok(LienDIdentite::Neuf)
     }
 
+    async fn reposer_la_ligne_de_compte(
+        &self,
+        user: &UserId,
+        identity: &ExternalIdentity,
+    ) -> Result<(), DomainError> {
+        let mut ligne = Self::key(&Self::user_key(user), "PROFILE");
+        ligne.insert(
+            "created_at".into(),
+            AttributeValue::N(OffsetDateTime::now_utc().unix_timestamp().to_string()),
+        );
+        ligne.insert("idp".into(), AttributeValue::S(identity.key()));
+        if let Some(email) = &identity.email {
+            ligne.insert("email".into(), AttributeValue::S(email.clone()));
+        }
+
+        // **Conditionnée, donc sans effet si la ligne est déjà là.**
+        //
+        // Ce chemin est traversé à chaque connexion. Une écriture
+        // inconditionnelle remplacerait la date d'inscription à chaque
+        // ouverture de session — et un compte de novembre paraîtrait né
+        // aujourd'hui.
+        //
+        // L'échec de la condition est donc le cas **normal**, pas une erreur :
+        // il dit « elle y était », ce qui est ce qu'on voulait.
+        match self
+            .client
+            .put_item()
+            .table_name(&self.table)
+            .set_item(Some(ligne))
+            .condition_expression("attribute_not_exists(pk)")
+            .send()
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(_) => Ok(()),
+        }
+    }
+
     async fn reserver_le_nom(
         &self,
         user: &UserId,

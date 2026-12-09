@@ -100,6 +100,53 @@ impl App {
             None => (self.users.create(&identity).await?, true),
         };
 
+        // ── La ligne de compte doit exister, et on le vérifie ici ────────────
+        //
+        // ## Le défaut, mesuré le 9 décembre 2026
+        //
+        // Le compte de l'auteur portait 31 lignes — son profil du 30 novembre,
+        // sa position, 29 jetons de rafraîchissement — et **pas la ligne
+        // `PROFILE`**, celle qui dit « ce compte existe ».
+        //
+        // `authentifier` la lit à chaque requête :
+        //
+        // ```rust
+        // if !app.users.exists(&user).await? { return Err(Unauthorized) }
+        // ```
+        //
+        // Donc `/sync` rendait `401` sur un jeton que `/auth/refresh` venait
+        // d'émettre **1,2 seconde plus tôt**. La session du site l'a relevé avec
+        // ses quatre nombres, et ce décalage entre deux routes est ce qui a
+        // écarté l'expiration, le secret et la forme de l'en-tête.
+        //
+        // ## Pourquoi c'est sûr de la reposer
+        //
+        // `erase` supprime **toute** la partition, lien d'identité compris.
+        // Après une suppression de compte, `find_by_identity` ne trouve donc
+        // rien et `create` refait tout. Il n'existe aucun état légitime où le
+        // lien existe sans sa ligne de compte.
+        //
+        // > ==Un lien qui désigne un compte sans ligne de compte est une
+        // > incohérence, pas un état.== La reposer ne ressuscite rien ; elle
+        // > rend cohérent ce qui ne pouvait pas l'être.
+        //
+        // ## Et pourquoi ici plutôt qu'au premier `401`
+        //
+        // Réparer à la lecture ferait d'`authentifier` un écrivain — une route
+        // de lecture qui modifie la table sous la charge, et une garde qui se
+        // désarme elle-même. Ici, c'est le point où l'on sait **qui** se
+        // connecte et par quelle identité, et il est traversé une fois par
+        // session, non à chaque requête.
+        if !created && !self.users.exists(&user).await? {
+            tracing::warn!(
+                user = %user.0,
+                "compte sans ligne de compte — reposée à la connexion"
+            );
+            self.users
+                .reposer_la_ligne_de_compte(&user, &identity)
+                .await?;
+        }
+
         if created {
             self.amorcer_le_profil(&user, &identity).await;
         }

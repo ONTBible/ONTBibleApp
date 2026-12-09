@@ -75,6 +75,29 @@ pub trait UserRepository: Send + Sync {
         identity: &ExternalIdentity,
     ) -> Result<LienDIdentite, DomainError>;
 
+    /// Repose la ligne de compte d'un compte qui l'a perdue.
+    ///
+    /// ## Quand ça sert
+    ///
+    /// `exists` lit une ligne précise — celle que `create` écrit à
+    /// l'inscription. Un compte qui l'a perdue garde tout le reste (profil,
+    /// position, jetons) et se fait pourtant refuser par `authentifier`, qui
+    /// rend `401` sur un jeton parfaitement valide.
+    ///
+    /// Mesuré le 9 décembre 2026 sur le compte de l'auteur : 31 lignes, et pas
+    /// celle-là.
+    ///
+    /// ## Idempotent, et sans rien écraser
+    ///
+    /// Si la ligne est déjà là, l'implémentation ne doit rien changer : la
+    /// connexion passe par ce chemin à chaque fois, et un écrasement
+    /// remplacerait la date d'inscription à chaque ouverture de session.
+    async fn reposer_la_ligne_de_compte(
+        &self,
+        user: &UserId,
+        identity: &ExternalIdentity,
+    ) -> Result<(), DomainError>;
+
     /// Réserve un nom d'usage pour ce compte.
     ///
     /// ## Ce que ça ferme
