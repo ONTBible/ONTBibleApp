@@ -2,7 +2,9 @@
 
 Apple montre depuis le 5 octobre 2026 une **Accessibility Nutrition Label** :
 neuf cases sur la fiche, qui disent si l'on peut se servir de l'app avec
-VoiceOver, en gros texte, à fort contraste, et le reste.
+VoiceOver, en gros texte, à fort contraste, et le reste. **Neuf sur iPhone et
+iPad, huit sur Mac** — le détail est sous `Larger Text`, et il n'est pas de
+notre fait.
 
 Sa barre n'est pas « l'app en a un peu » :
 
@@ -39,6 +41,38 @@ l'échelle du curseur système.
 ⚠️ `dynamicTypeSize` est **inerte sur macOS** — ce n'est pas un oubli, et
 `ONTNavigationChrome` le documente. `@ScaledMetric(relativeTo: .body)` est ce
 qui marche des deux côtés.
+
+#### La case n'existe pas sur Mac — et le champ, lui, existe
+
+**Mesuré le 9 décembre 2026**, run Fiche `48278744384` sur `device` @ `f34e398`,
+après que #406 eut fait imprimer ce qu'Apple rend. Il rend **une déclaration par
+famille d'appareils**, et elles n'ont pas le même nombre de drapeaux :
+
+| famille | drapeaux booléens | `supportsLargerText` |
+|---|---|---|
+| `IPHONE` | 9 | `true` |
+| `IPAD` | 9 | `true` |
+| `MAC` | **8** | **`None`** |
+
+Le champ **est bien là** dans la ressource `accessibilityDeclarations` du Mac ;
+c'est sa **valeur** qui est nulle. Apple ne retire pas l'attribut, il le laisse
+**non applicable** — Dynamic Type n'existant pas sur macOS.
+
+> **« Absent » et « non applicable » ne se répondent pas de la même façon.**
+> Un `if "supportsLargerText" in attributs` serait **vrai** sur Mac et poserait
+> une question qui n'a pas de réponse. C'est `isinstance(v, bool)` qui trie — et
+> c'est pourquoi le script dit « 8 drapeaux » puis « hors drapeaux » à côté.
+
+Ce qui tient lieu de curseur sur le Mac est l'échelle d'interface de l'app
+elle-même — `ONTEchelleUI`, ⌘+ / ⌘−, sept crans de **0,85 à 1,5**
+(`TaillesAuClavier.interface`). Elle est **distincte** du corps du texte
+biblique (⌘⇧=), et ni l'une ni l'autre n'est Dynamic Type : les trois réglages
+ne se confondent pas. La formulation « macOS n'a pas la case Larger Text » était
+juste côté interface web, et incomplète côté API.
+
+**Reste à mesurer** : les libellés composés du Mac au dernier cran, 1,5×. La
+marge est de 1,66× au cran par défaut ; l'estimation donne ~1,11× à 1,5×, et
+elle est optimiste, `ONTSpacing` grandissant du même facteur.
 
 ### ✅ Sufficient Contrast
 
@@ -195,6 +229,13 @@ parlent de « tous les `supports*` » sans les lister.
 Le script demande la déclaration existante, lit les noms qu'Apple rend, et
 n'écrit que ceux qu'il reconnaît. Ce qu'il ne reconnaît pas, il le nomme à
 l'écran.
+
+**Et il trie sur le type, pas sur la présence** — `isinstance(v, bool)`. Un
+attribut peut être rendu avec la valeur `None`, ce qui se lit « cette famille
+d'appareils ne connaît pas cette fonctionnalité » et non « on ne l'a pas
+déclarée ». Le Mac est exactement ce cas pour `supportsLargerText`. Un tri sur
+`in attributs` l'aurait pris pour une case à cocher, et un `PATCH` à `true`
+aurait affirmé du Mac ce qu'Apple n'y mesure pas.
 
 **Il ne crée pas la première déclaration.** Il en faut une par famille
 d'appareils, et leurs valeurs ne sont pas documentées non plus. La première se
