@@ -6,6 +6,7 @@ use std::sync::Arc;
 use time::OffsetDateTime;
 
 use crate::domain::capacites::Capacite;
+use crate::domain::droits::Registre;
 use crate::domain::ports::{
     AppareilRepository, Clock, IdentityProvider, Notificateur, SyncRepository, UserRepository,
 };
@@ -56,6 +57,14 @@ pub struct App {
     /// pas pendant la vie du processus, et une valeur figée est une valeur
     /// qu'on peut comparer d'un appel à l'autre.
     pub capacites: BTreeSet<Capacite>,
+    /// Qui porte quels droits — lu une fois au démarrage, comme `capacites`.
+    ///
+    /// Ici plutôt que relu à chaque requête, et pour la même raison : la
+    /// configuration ne change pas pendant la vie du processus. Mais la
+    /// conséquence est plus forte que pour les capacités — **il n'existe aucun
+    /// chemin par lequel un droit s'obtiendrait à l'exécution.** Ni route, ni
+    /// écran, ni écriture en table. Accorder un droit demande un déploiement.
+    pub droits: Registre,
 }
 
 impl App {

@@ -204,6 +204,7 @@ fn app_avec(identite: ExternalIdentity, accept: bool) -> (App, Arc<FakeUsers>, A
     let sync = Arc::new(FakeSync::default());
 
     let app = App {
+        droits: Default::default(),
         // La diffusion n'est pas branchée dans ces tests : ils portent sur
         // l'authentification et la synchronisation, où un appareil n'a rien à
         // faire. `None` est ici l'état correct, pas un raccourci.
@@ -621,6 +622,7 @@ pub(crate) fn app_de_test(
     capacites: std::collections::BTreeSet<crate::domain::capacites::Capacite>,
 ) -> App {
     App {
+        droits: Default::default(),
         appareils: None,
         notificateur: None,
         secret_diffusion: None,

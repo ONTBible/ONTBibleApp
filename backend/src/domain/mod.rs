@@ -2,6 +2,7 @@
 
 pub mod capacites;
 pub mod diffusion;
+pub mod droits;
 pub mod ports;
 pub mod sync;
 pub mod token;
