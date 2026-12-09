@@ -410,12 +410,37 @@ pub enum Block {
 
 /// L'état d'un texte dans le flux de validation (§12).
 ///
-/// `Locked` fait référence ; `Brouillon` attend la relecture de l'auteur.
+/// `Locked` fait référence ; `Brouillon` attend la relecture de l'auteur ;
+/// `Atelier` n'a pas encore quitté `in-writing/`.
+///
+/// # Pourquoi `Atelier` est une variante et non un drapeau à côté
+///
+/// Un champ `atelier: bool` posé auprès du statut rendrait exprimable un état
+/// qui n'existe pas — `status: locked, atelier: true`. Une variante le rend
+/// **inexprimable**, et c'est le seul moyen de ne pas avoir à le garder.
+///
+/// # Ce que la variante fait rougir, et ce qu'elle ne fait pas
+///
+/// Elle casse tout `match`/`switch` exhaustif dans les trois liseuses, ce qui
+/// est l'effet voulu. Mais elle **ne casse pas** une comparaison du genre
+/// `status == .brouillon` : celle-ci continue de compiler et rend `false`, donc
+/// une unité d'atelier passerait sans le bandeau qui la marque.
+///
+/// Les comparaisons se cherchent donc à la main. Le compilateur garde les
+/// formes, jamais les intentions.
+///
+/// # Elle ne sort jamais dans `dist/`
+///
+/// Le corpus publié ne porte que `Locked` et `Brouillon`. `scripts/corpus.sh`
+/// le **mesure sur le JSON produit** avant de publier, plutôt que de se fier à
+/// la variable qui a servi à le bâtir : un contrôle qui lit l'intention ne dit
+/// rien de ce qui est écrit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
     Locked,
     Brouillon,
+    Atelier,
 }
 
 /// Le sous-titre de référence — `*(Genèse / בְּרֵאשִׁית 18:1-33)*`.
@@ -1226,5 +1251,69 @@ mod contrat {
             NOEUDS, 12,
             "le compte des nœuds a bougé — montez le contrat"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests_du_statut {
+    use super::*;
+
+    /// **La forme exacte que la garde de publication cherche.**
+    ///
+    /// `scripts/corpus.sh` refuse de publier un `dist/` où figure
+    /// `"status":"atelier"` — sans espace, parce que c'est ce que `serde` écrit.
+    ///
+    /// Un passage à `to_string_pretty`, un `rename`, un `serde(rename_all)`
+    /// retouché : chacun rendrait ce `grep` **muet**. Et un contrôle muet rend
+    /// exactement la même sortie qu'un contrôle qui a regardé — le corpus
+    /// partirait, avec l'atelier dedans, et la ligne verte dirait que tout va
+    /// bien.
+    ///
+    /// Cette épreuve est donc la seule chose qui relie la garde au sérialiseur.
+    #[test]
+    fn la_forme_que_la_garde_de_publication_cherche() {
+        #[derive(Serialize)]
+        struct Porteur {
+            status: Status,
+        }
+
+        for (statut, attendu) in [
+            (Status::Atelier, r#""status":"atelier""#),
+            (Status::Locked, r#""status":"locked""#),
+            (Status::Brouillon, r#""status":"brouillon""#),
+        ] {
+            let json = serde_json::to_string(&Porteur { status: statut })
+                .expect("un statut se sérialise");
+            assert!(
+                json.contains(attendu),
+                "la garde de corpus.sh cherche {attendu}, serde écrit {json}"
+            );
+        }
+    }
+
+    /// Les trois clés sont distinctes et se relisent.
+    ///
+    /// Deux statuts derrière la même clé rendraient l'un indistinguable de
+    /// l'autre dans le corpus produit — et la garde de publication, qui ne lit
+    /// que la clé, cesserait de pouvoir nommer ce qu'elle a trouvé.
+    #[test]
+    fn les_trois_statuts_se_relisent() {
+        for statut in [Status::Locked, Status::Brouillon, Status::Atelier] {
+            let json = serde_json::to_string(&statut).expect("sérialisable");
+            let relu: Status = serde_json::from_str(&json).expect("relisible");
+            assert_eq!(relu, statut, "{json} ne se relit pas en lui-même");
+        }
+    }
+
+    /// Un statut inconnu est **refusé**, et non replié sur un défaut.
+    ///
+    /// Si `serde` repliait sur `Locked`, un corpus d'atelier lu par une liseuse
+    /// trop ancienne pour connaître la variante afficherait son texte comme
+    /// faisant référence. Le refus la fait tomber visiblement — ce qui est le
+    /// bon comportement : mieux vaut ne rien lire que lire faux.
+    #[test]
+    fn un_statut_inconnu_est_refuse() {
+        assert!(serde_json::from_str::<Status>(r#""en-cours""#).is_err());
+        assert!(serde_json::from_str::<Status>(r#""ATELIER""#).is_err());
     }
 }

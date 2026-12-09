@@ -38,6 +38,7 @@
 use std::path::Path;
 
 use crate::schema::{Block, Chuqqah};
+use crate::schema::Status;
 
 /// Ce que la lecture rend : ce qui sort, et ce qui attend.
 #[derive(Debug, Default)]
@@ -56,10 +57,10 @@ pub struct Lecture {
 ///
 /// `racine` est le vault ; `arbres` la table de `config::TREES`, dont l'ordre
 /// n'importe pas ici — c'est le nom de l'état qui décide, jamais la position.
-pub fn lire(racine: &Path, arbres: &[(&str, &str)]) -> Lecture {
+pub fn lire(racine: &Path, arbres: &[(Status, &str)]) -> Lecture {
     let mut lecture = Lecture::default();
 
-    for (etat, dossier) in arbres {
+    for (status, dossier) in arbres {
         let chemin = racine.join(dossier).join(crate::config::CHUQQOT);
         let Ok(entrees) = std::fs::read_dir(&chemin) else {
             continue;
@@ -84,11 +85,20 @@ pub fn lire(racine: &Path, arbres: &[(&str, &str)]) -> Lecture {
                 .unwrap_or_default();
             let titre = titre_de(&texte).unwrap_or_else(|| nom.clone());
 
-            // **Le brouillon s'arrête ici.** Il ne devient jamais un `Chuqqah`,
-            // donc aucun chemin d'écriture ne peut le reprendre par mégarde.
-            if *etat != "locked" {
-                lecture.en_attente.push(titre);
-                continue;
+            // **Seul `Locked` devient un `Chuqqah`.** Le brouillon et l'atelier
+            // s'arrêtent ici, donc aucun chemin d'écriture ne peut les reprendre
+            // par mégarde.
+            //
+            // Un `match` et non un `!=` : la comparaison traitait tout ce qui
+            // n'est pas `locked` comme un brouillon, et un statut neuf s'y
+            // rangeait sans rien faire rougir. Ici, en ajouter un ne compile pas
+            // avant qu'on ait dit ce qu'il devient.
+            match status {
+                Status::Locked => {}
+                Status::Brouillon | Status::Atelier => {
+                    lecture.en_attente.push(titre);
+                    continue;
+                }
             }
 
             lecture.publiees.push(Chuqqah {
@@ -195,7 +205,59 @@ mod tests {
         racine
     }
 
-    const ARBRES: [(&str, &str); 2] = [("locked", "locked"), ("brouillon", "brouillons")];
+    const ARBRES: [(Status, &str); 2] =
+        [(Status::Locked, "locked"), (Status::Brouillon, "brouillons")];
+
+    /// Les trois arbres, pour éprouver que l'atelier reste en attente.
+    const AVEC_ATELIER: [(Status, &str); 3] = [
+        (Status::Locked, "locked"),
+        (Status::Brouillon, "brouillons"),
+        (Status::Atelier, "in-writing"),
+    ];
+
+    /// Un vault de papier qui porte aussi un atelier.
+    fn vault_avec_atelier(atelier: &[(&str, &str)]) -> Dossier {
+        let racine = vault(&[], &[]);
+        let dossier = racine.path().join("in-writing").join("chuqqot");
+        std::fs::create_dir_all(&dossier).expect("le dossier");
+        for (nom, contenu) in atelier {
+            std::fs::write(dossier.join(format!("{nom}.md")), contenu).expect("le fichier");
+        }
+        racine
+    }
+
+    /// **Une chuqqah d'atelier ne sort pas davantage qu'un brouillon.**
+    ///
+    /// La garde reposait sur `*etat != "locked"`, qui rangeait tout statut neuf
+    /// du bon côté par accident. Le `match` l'y range par décision — mais une
+    /// décision ne se vérifie pas en la lisant.
+    #[test]
+    fn une_chuqqah_d_atelier_ne_sort_pas() {
+        let v = vault_avec_atelier(&[("en-cours", "# En cours\n\nPas encore.\n")]);
+        let lu = lire(v.path(), &AVEC_ATELIER);
+
+        assert!(lu.publiees.is_empty(), "{:?}", lu.publiees);
+        assert_eq!(lu.en_attente, ["En cours"]);
+    }
+
+    /// Et l'atelier n'est **pas même lu** quand on ne le demande pas.
+    ///
+    /// Distinct de l'épreuve précédente : celle-là dit « lu, et refusé » ; celle-ci
+    /// dit « pas dans la liste, donc jamais ouvert ». Les deux comptent, parce
+    /// qu'elles tombent pour des raisons différentes — l'une si le `match`
+    /// change, l'autre si `arbres()` se met à inclure l'atelier par défaut.
+    #[test]
+    fn sans_l_atelier_dans_la_liste_il_n_est_pas_lu() {
+        let v = vault_avec_atelier(&[("en-cours", "# En cours\n\nPas encore.\n")]);
+        let lu = lire(v.path(), &ARBRES);
+
+        assert!(lu.publiees.is_empty(), "{:?}", lu.publiees);
+        assert!(
+            lu.en_attente.is_empty(),
+            "l'atelier a été lu alors qu'il n'était pas demandé : {:?}",
+            lu.en_attente
+        );
+    }
 
     /// **Le cœur de la garde.** Une chuqqah en brouillon ne devient jamais un
     /// `Chuqqah` : il n'y a rien à filtrer plus loin, donc rien à oublier de

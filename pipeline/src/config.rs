@@ -1,6 +1,7 @@
 //! Les chemins et les quelques noms qui ne se déduisent pas.
 
 use std::path::PathBuf;
+use crate::schema::Status;
 
 /// La racine du vault — le dépôt de la traduction.
 ///
@@ -170,7 +171,92 @@ pub fn out() -> PathBuf {
 /// La phrase a été répétée comme une garantie — « rien ne partira avant
 /// validation » — sur un sujet où c'est le texte de l'auteur qui est en jeu.
 /// Un commentaire faux ne se contente pas d'être inexact : il se cite.
-pub const TREES: [(&str, &str); 2] = [("locked", "locked"), ("brouillon", "brouillons")];
+pub const TREES: [(Status, &str); 2] = [
+    (Status::Locked, "locked"),
+    (Status::Brouillon, "brouillons"),
+];
+
+/// Le troisième arbre — le travail en cours, qui ne sort pas.
+///
+/// ## Pourquoi il est nommé ici et non dans `TREES`
+///
+/// `TREES` est **ce qui part dans `dist/`**. Y ajouter `in-writing` publierait
+/// 183 unités non relues sur `ontbible.com`, où le corpus est servi en clair,
+/// sans jeton — `SourcesUpdater.swift` le tire d'une simple URL.
+///
+/// Il est donc à côté, et ne s'ajoute que sur demande explicite : voir
+/// [`arbres`].
+///
+/// ## Et le statut est dans la table, non déduit du nom
+///
+/// Avant, `read_chapters` écrivait :
+///
+/// ```ignore
+/// let status = if etat == "locked" { Status::Locked } else { Status::Brouillon };
+/// ```
+///
+/// Un troisième arbre serait tombé dans le `else` — **marqué brouillon, donc
+/// publiable** — sans que rien ne le dise. L'erreur n'aurait pas été de mal
+/// écrire la condition : elle aurait été d'écrire une condition là où une table
+/// suffit. Porter le statut dans la table rend l'oubli impossible plutôt
+/// qu'improbable.
+pub const ATELIER: (Status, &str) = (Status::Atelier, SKELETON);
+
+/// Les arbres à lire — `TREES`, plus l'atelier quand on le demande.
+///
+/// ## Le drapeau est une variable d'environnement, et il est explicite
+///
+/// `ONT_ATELIER=1`. Pas un défaut, pas une déduction : bâtir le corpus
+/// d'atelier doit être un geste qu'on a voulu, puisque ce qu'il contient ne
+/// doit jamais atteindre `dist/`.
+///
+/// ## Et ce n'est pas la garde
+///
+/// Cette fonction dit ce qu'on a **demandé**. Elle ne protège rien : un
+/// `ONT_ATELIER=1` posé par mégarde avant une publication passerait ici sans
+/// rien déclencher.
+///
+/// La garde est ailleurs, et elle mesure **le JSON produit** : `scripts/corpus.sh`
+/// refuse de publier un corpus où figure un statut `atelier`. Un contrôle qui
+/// lit l'intention ne dit rien de ce qui est écrit.
+pub fn arbres() -> Vec<(Status, &'static str)> {
+    arbres_avec(atelier_demande())
+}
+
+/// L'atelier est-il demandé ?
+pub fn atelier_demande() -> bool {
+    atelier_demande_depuis(std::env::var("ONT_ATELIER").ok().as_deref())
+}
+
+/// La liste, décidée à partir d'un booléen plutôt que de l'environnement.
+///
+/// Séparée de [`arbres`] pour être éprouvable : les variables d'environnement
+/// sont un état **global au processus**, et les épreuves de Rust tournent en
+/// parallèle dans le même. Deux épreuves qui en posent une se piétineraient, et
+/// l'échec serait intermittent — le genre qu'on finit par relancer jusqu'à ce
+/// qu'il passe.
+pub fn arbres_avec(atelier: bool) -> Vec<(Status, &'static str)> {
+    let mut arbres = TREES.to_vec();
+    if atelier {
+        arbres.push(ATELIER);
+    }
+    arbres
+}
+
+/// Ce que vaut une valeur de `ONT_ATELIER`.
+///
+/// Tout ce qui n'est ni absent, ni vide, ni `0` vaut oui. Délibérément
+/// permissif : qui écrit `ONT_ATELIER=true` ou `ONT_ATELIER=oui` veut
+/// l'atelier, et un refus silencieux le laisserait croire qu'il l'a demandé —
+/// puis chercher longtemps pourquoi ses 183 unités manquent.
+///
+/// Le sens du doute n'est pas symétrique : accorder l'atelier à qui ne l'a pas
+/// demandé serait grave, le refuser à qui l'a demandé n'est qu'ennuyeux. Mais
+/// `ONT_ATELIER` n'est demandé par personne d'autre que celui qui l'écrit, et
+/// la garde de publication est ailleurs.
+pub fn atelier_demande_depuis(valeur: Option<&str>) -> bool {
+    matches!(valeur, Some(v) if !v.is_empty() && v != "0")
+}
 
 /// Le dossier des chuqqot, dans chacun des deux arbres.
 ///
@@ -474,5 +560,89 @@ mod tests {
                 "la glose de `{id}` redit son pont : « {glose} »"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests_de_l_atelier {
+    use super::*;
+
+    /// **L'invariant qui protège le texte non relu.**
+    ///
+    /// Sans demande explicite, les arbres sont ceux qui se publient — et l'atelier
+    /// n'y est pas. Si cette épreuve rougissait, le prochain `corpus.sh` pousserait
+    /// 183 unités non relues sur `ontbible.com`, servies en clair.
+    #[test]
+    fn sans_demande_l_atelier_n_est_pas_dans_la_liste() {
+        let liste = arbres_avec(false);
+        assert_eq!(liste.len(), TREES.len());
+        assert!(
+            !liste.iter().any(|(s, _)| *s == Status::Atelier),
+            "l'atelier est dans la liste sans avoir été demandé : {liste:?}"
+        );
+        assert!(!liste.iter().any(|(_, d)| *d == SKELETON));
+    }
+
+    /// Et l'épreuve qui rend la précédente utile : demandé, il y est.
+    ///
+    /// Sans celle-ci, une `arbres_avec` qui ne rendrait **jamais** l'atelier
+    /// passerait aussi — et le corpus d'atelier serait identique au public, sans
+    /// que rien ne le dise.
+    #[test]
+    fn demande_l_atelier_est_dans_la_liste() {
+        let liste = arbres_avec(true);
+        assert_eq!(liste.len(), TREES.len() + 1);
+        assert_eq!(liste.last(), Some(&ATELIER));
+        assert_eq!(ATELIER.1, SKELETON);
+    }
+
+    /// L'atelier vient **après** les deux autres, et l'ordre n'est pas cosmétique.
+    ///
+    /// `read_chapters` garde la première unité rencontrée pour une clé donnée, sauf
+    /// à remplacer un `Locked` par un `Brouillon`. Mettre l'atelier en tête lui
+    /// ferait masquer une unité validée portant le même identifiant — on lirait la
+    /// version d'atelier d'un texte déjà verrouillé, sans le savoir.
+    #[test]
+    fn l_atelier_vient_apres_le_publie() {
+        let liste = arbres_avec(true);
+        let position = |s: Status| liste.iter().position(|(st, _)| *st == s);
+        assert!(position(Status::Atelier) > position(Status::Locked));
+        assert!(position(Status::Atelier) > position(Status::Brouillon));
+    }
+
+    #[test]
+    fn ce_que_vaut_ont_atelier() {
+        for refuse in [None, Some(""), Some("0")] {
+            assert!(
+                !atelier_demande_depuis(refuse),
+                "{refuse:?} a demandé l'atelier"
+            );
+        }
+        for accepte in ["1", "true", "oui", "yes", "atelier"] {
+            assert!(
+                atelier_demande_depuis(Some(accepte)),
+                "{accepte:?} n'a pas demandé l'atelier"
+            );
+        }
+    }
+
+    /// Chaque arbre a son statut, et deux arbres ne partagent pas le même.
+    ///
+    /// C'est ce qui remplace le `if etat == "locked" { … } else { … }` : la table
+    /// est la source, et une table où deux dossiers porteraient le même statut
+    /// rendrait l'un des deux indistinguable de l'autre dans le corpus produit.
+    #[test]
+    fn chaque_arbre_a_son_propre_statut() {
+        let liste = arbres_avec(true);
+        let mut statuts: Vec<Status> = liste.iter().map(|(s, _)| *s).collect();
+        let avant = statuts.len();
+        statuts.dedup();
+        assert_eq!(statuts.len(), avant, "deux arbres partagent un statut");
+
+        let mut dossiers: Vec<&str> = liste.iter().map(|(_, d)| *d).collect();
+        dossiers.sort_unstable();
+        let avant = dossiers.len();
+        dossiers.dedup();
+        assert_eq!(dossiers.len(), avant, "deux statuts partagent un dossier");
     }
 }

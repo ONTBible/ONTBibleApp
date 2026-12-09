@@ -263,6 +263,27 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-feuilles.sh
 
+      # Un statut se demande, il ne se compare pas.
+      #
+      # `Status` a gagné `atelier` le 9 décembre 2026. Les deux `switch` de
+      # `SchemaMapping` ont rougi, comme voulu — mais quatre comparaisons
+      # `== .brouillon` n'ont rien dit, et rendaient `false` : une unité non
+      # relue s'affichait sans son avertissement.
+      #
+      # **Ce contrôle ne porte pas la sûreté.** Elle est portée par les
+      # propriétés exhaustives de `Status` — `faitReference`,
+      # `porteUnAvertissement`, `avertissement`, `publiable` — que le
+      # compilateur garde. Celui-ci tient la convention de passer par elles, et
+      # il ne devient légitime que parce que l'alternative existe.
+      #
+      # Comme les trois contrôles au-dessus, il ne connaît qu'une **forme** : une
+      # variable intermédiaire ou un `if case` lui échappent. Il réduit la
+      # surface, il ne la ferme pas — et c'est pourquoi il vient après le
+      # `switch`, non à sa place.
+      - name: Un statut se demande, il ne se compare pas
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-les-statuts.sh
+
       # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
       # celui de tous les jours, et c'est celui qu'on veut.
 
