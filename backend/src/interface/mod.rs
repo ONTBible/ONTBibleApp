@@ -45,6 +45,7 @@ pub fn router(app: App) -> Router {
         .route("/atelier", get(atelier))
         .route("/atelier/manifeste", get(atelier_manifeste))
         .route("/identites", get(identites))
+        .route("/noms/{nom}", get(nom_disponible))
         .route("/identites/{provider}", post(lier))
         // Les appareils à joindre. **Sans compte, et c'est le point** : un
         // iPhone qui vient d'installer l'app doit pouvoir s'enregistrer, et
@@ -623,6 +624,73 @@ async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response,
         .into_response())
 }
 
+/// Ce nom d'usage est-il libre ?
+///
+/// ## Pourquoi une route, et pas seulement un refus à l'envoi
+///
+/// Sans elle, le lecteur choisit un nom, remplit le reste, valide — et apprend
+/// alors qu'il faut recommencer. C'est ce qu'Instagram a résolu en vérifiant
+/// **pendant** la saisie, et l'auteur a demandé la même chose.
+///
+/// ## Elle répond par un état, jamais par un propriétaire
+///
+/// « pris » ne dit pas **par qui**. Une route qui le dirait laisserait
+/// énumérer les comptes : on tape des noms, et on apprend lesquels existent.
+/// Elle ne rend donc qu'un booléen, et le cas « c'est le vôtre » est distingué
+/// séparément — parce que celui-là, le lecteur a le droit de le savoir : sinon
+/// son propre nom lui paraîtrait pris.
+///
+/// ## Authentifiée, bien qu'elle ne révèle presque rien
+///
+/// Un nom pris est une information publique dès qu'on le mentionne. Mais une
+/// route ouverte se balaie : on essaie dix mille noms et on obtient la liste
+/// de ceux qui existent. Le jeton ne l'empêche pas — il rend seulement
+/// l'énumération traçable, et c'est tout ce qu'on peut demander ici.
+async fn nom_disponible(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(brut): Path<String>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+
+    #[derive(serde::Serialize)]
+    struct Corps {
+        /// Le nom peut-il être pris par **ce** compte ?
+        disponible: bool,
+        /// `true` quand il est déjà le sien — un changement de casse.
+        le_mien: bool,
+        /// La clé du refus de forme, ou `null` si la forme est bonne.
+        ///
+        /// Une clé et non la phrase : les trois liseuses nomment le même refus,
+        /// et chacune l'écrit dans sa langue.
+        refuse: Option<&'static str>,
+    }
+
+    let nom = match crate::domain::nom_d_usage::NomDUsage::lire(&brut) {
+        Ok(nom) => nom,
+        Err(refus) => {
+            return Ok(Json(Corps {
+                disponible: false,
+                le_mien: false,
+                refuse: Some(refus.cle()),
+            })
+            .into_response())
+        }
+    };
+
+    let porteur = app.users.qui_porte_le_nom(nom.cle()).await?;
+    let le_mien = porteur.as_ref().is_some_and(|p| p.0 == user.0);
+
+    Ok(Json(Corps {
+        // Libre, **ou déjà le sien**. Les séparer ferait voir son propre nom
+        // comme indisponible, et personne ne comprendrait pourquoi.
+        disponible: porteur.is_none() || le_mien,
+        le_mien,
+        refuse: None,
+    })
+    .into_response())
+}
+
 /// Les fournisseurs rattachés à ce compte.
 ///
 /// ## Pourquoi l'app en a besoin
@@ -774,6 +842,16 @@ impl IntoResponse for ApiError {
         let (status, message) = match self {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "authentification requise"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "droit requis"),
+            // `409` : le nom est valide, il est simplement déjà porté.
+            Self::Domain(DomainError::NomDejaPris) => {
+                (StatusCode::CONFLICT, "ce nom d'usage est déjà pris")
+            }
+            // `422` et non `400` : la requête est bien formée, c'est son
+            // contenu qui ne passe pas une règle du domaine. La distinction
+            // dit au client que réessayer à l'identique ne servira à rien.
+            Self::Domain(DomainError::NomRefuse(refus)) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, refus.phrase())
+            }
             Self::Domain(DomainError::IdentiteDejaLiee) => (
                 StatusCode::CONFLICT,
                 "cette identité est déjà rattachée à un autre compte",

@@ -37,6 +37,7 @@ use aws_sdk_dynamodb::types::{AttributeValue, Put, TransactWriteItem};
 use aws_sdk_dynamodb::Client;
 
 use crate::domain::diffusion::{Appareil, Environnement};
+use crate::domain::nom_d_usage::{NomDUsage, Reservation};
 use crate::domain::ports::{AppareilRepository, SyncRepository, UserRepository};
 use crate::domain::sync::{Highlight, Position, ProfilLecteur};
 use crate::domain::token::UserId;
@@ -434,6 +435,127 @@ impl UserRepository for Dynamo {
             })?;
 
         Ok(LienDIdentite::Neuf)
+    }
+
+    async fn reserver_le_nom(
+        &self,
+        user: &UserId,
+        nom: &NomDUsage,
+        ancien: Option<&str>,
+    ) -> Result<Reservation, DomainError> {
+        let cle = format!("NAME#{}", nom.cle());
+
+        // **Conditionnée, et c'est toute la réservation.**
+        //
+        // Lire puis écrire laisserait deux comptes obtenir le même nom au même
+        // instant : le second écraserait le premier sans erreur, et deux
+        // personnes porteraient un nom que le système croit unique. C'est la
+        // course que `link_identity` ferme de la même façon.
+        let mut ligne = Self::key(&cle, "OWNER");
+        ligne.insert("user".into(), AttributeValue::S(user.0.clone()));
+        ligne.insert(
+            "affiche".into(),
+            AttributeValue::S(nom.affiche().to_owned()),
+        );
+
+        let pose = self
+            .client
+            .put_item()
+            .table_name(&self.table)
+            .set_item(Some(ligne))
+            .condition_expression("attribute_not_exists(pk)")
+            .send()
+            .await;
+
+        if pose.is_err() {
+            // La condition a échoué — ou le stockage est en panne. C'est la
+            // lecture qui tranche, parce qu'elle seule dit **à qui** le nom
+            // appartient.
+            let deja = self
+                .client
+                .get_item()
+                .table_name(&self.table)
+                .set_key(Some(Self::key(&cle, "OWNER")))
+                .send()
+                .await
+                .map_err(|error| {
+                    tracing::error!(?error, "lecture du nom réservé");
+                    DomainError::Storage
+                })?;
+
+            return match deja.item().and_then(|i| string(i, "user")) {
+                Some(autre) if autre == user.0 => {
+                    // Déjà le nôtre. On réécrit tout de même l'affichage : le
+                    // lecteur peut avoir changé la casse, qui ne change pas la
+                    // clé mais change ce qu'on montre.
+                    let mut maj = Self::key(&cle, "OWNER");
+                    maj.insert("user".into(), AttributeValue::S(user.0.clone()));
+                    maj.insert(
+                        "affiche".into(),
+                        AttributeValue::S(nom.affiche().to_owned()),
+                    );
+                    let _ = self
+                        .client
+                        .put_item()
+                        .table_name(&self.table)
+                        .set_item(Some(maj))
+                        .send()
+                        .await;
+                    Ok(Reservation::DejaAMoi)
+                }
+                Some(_) => Err(DomainError::NomDejaPris),
+                // La condition a échoué et rien n'est là : ce n'était pas la
+                // condition. Ne pas conclure « libre » — ce serait rendre un
+                // succès sur une écriture qui n'a pas eu lieu.
+                None => {
+                    tracing::error!(%cle, "réservation refusée sans nom existant");
+                    Err(DomainError::Storage)
+                }
+            };
+        }
+
+        // ── L'ancien nom se libère ───────────────────────────────────────────
+        //
+        // **Après** la prise du neuf, jamais avant : libérer d'abord puis
+        // échouer à prendre laisserait le compte sans nom du tout, et son
+        // ancien nom à la merci du premier venu.
+        //
+        // La suppression est conditionnée au propriétaire : sans cette
+        // condition, un ancien nom déjà repris par quelqu'un d'autre — cas
+        // impossible aujourd'hui, mais c'est le genre d'impossible qui change —
+        // serait retiré à son nouveau porteur.
+        if let Some(ancien) = ancien.filter(|a| !nom.meme_nom(a)) {
+            if let Ok(ancien) = NomDUsage::lire(ancien) {
+                let _ = self
+                    .client
+                    .delete_item()
+                    .table_name(&self.table)
+                    .set_key(Some(Self::key(&format!("NAME#{}", ancien.cle()), "OWNER")))
+                    .condition_expression("#u = :u")
+                    .expression_attribute_names("#u", "user")
+                    .expression_attribute_values(":u", AttributeValue::S(user.0.clone()))
+                    .send()
+                    .await;
+            }
+        }
+
+        Ok(Reservation::Prise)
+    }
+
+    async fn qui_porte_le_nom(&self, cle: &str) -> Result<Option<UserId>, DomainError> {
+        let reponse = self
+            .client
+            .get_item()
+            .table_name(&self.table)
+            .set_key(Some(Self::key(&format!("NAME#{cle}"), "OWNER")))
+            .send()
+            .await
+            .map_err(|error| {
+                tracing::error!(?error, "lecture d'un nom d'usage");
+                DomainError::Storage
+            })?;
+
+        Ok(reponse.item().and_then(|i| string(i, "user")).map(UserId))
     }
 
     async fn identities(&self, user: &UserId) -> Result<Vec<String>, DomainError> {

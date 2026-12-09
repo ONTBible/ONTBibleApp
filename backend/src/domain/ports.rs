@@ -8,6 +8,7 @@
 use async_trait::async_trait;
 
 use super::diffusion::{Annonce, Appareil};
+use super::nom_d_usage::{NomDUsage, Reservation};
 use super::sync::{Highlight, Position, ProfilLecteur};
 use super::token::UserId;
 use super::{DomainError, ExternalIdentity, LienDIdentite, Origine, Provider};
@@ -73,6 +74,48 @@ pub trait UserRepository: Send + Sync {
         user: &UserId,
         identity: &ExternalIdentity,
     ) -> Result<LienDIdentite, DomainError>;
+
+    /// Réserve un nom d'usage pour ce compte.
+    ///
+    /// ## Ce que ça ferme
+    ///
+    /// Avant, le nom était un champ du profil : chacun écrivait le sien, et
+    /// rien n'empêchait deux comptes de porter le même. Un droit accordé par
+    /// `@nom` suivait alors **le nom**, non la personne — et quelqu'un qui
+    /// reprenait un nom libéré héritait de ce droit.
+    ///
+    /// ## Les trois réponses
+    ///
+    /// | le nom est… | la réponse |
+    /// |---|---|
+    /// | libre | [`Reservation::Prise`] |
+    /// | déjà à ce compte | [`Reservation::DejaAMoi`] — changement de casse |
+    /// | à un autre | [`DomainError::NomDejaPris`] |
+    ///
+    /// ## L'écriture doit être conditionnée
+    ///
+    /// Deux comptes qui demandent le même nom au même instant ne doivent pas
+    /// l'obtenir tous les deux. Une lecture suivie d'une écriture laisse cette
+    /// fenêtre ouverte — c'est exactement la course que `link_identity` ferme
+    /// par `attribute_not_exists`, et la même parade vaut ici.
+    ///
+    /// ## Et l'ancien nom se libère
+    ///
+    /// Changer de nom rend le précédent. Le garder ferait d'un compte un
+    /// collectionneur : chaque renommage retirerait un nom du monde sans que
+    /// personne ne le porte.
+    async fn reserver_le_nom(
+        &self,
+        user: &UserId,
+        nom: &NomDUsage,
+        ancien: Option<&str>,
+    ) -> Result<Reservation, DomainError>;
+
+    /// À qui appartient ce nom, s'il est pris.
+    ///
+    /// Sert à la vérification en direct pendant la saisie : l'app demande, et
+    /// répond « libre » ou « pris » avant que le lecteur ait validé.
+    async fn qui_porte_le_nom(&self, cle: &str) -> Result<Option<UserId>, DomainError>;
 
     /// Les identités rattachées à ce compte, par leur clé `IDP#…`.
     ///

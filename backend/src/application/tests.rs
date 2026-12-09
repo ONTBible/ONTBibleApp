@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use super::*;
+use crate::domain::nom_d_usage::{NomDUsage, Reservation};
 use crate::domain::sync::{Highlight, Position, ProfilLecteur};
 use crate::domain::ExternalIdentity;
 
@@ -71,6 +72,8 @@ impl IdentityProvider for FakeProviders {
 #[derive(Default)]
 pub(crate) struct FakeUsers {
     identities: Mutex<HashMap<String, UserId>>,
+    /// Les noms d'usage réservés, par leur clé en minuscules.
+    noms: Mutex<HashMap<String, UserId>>,
     refresh: Mutex<HashMap<String, UserId>>,
     erased: Mutex<Vec<UserId>>,
 }
@@ -121,6 +124,44 @@ impl UserRepository for FakeUsers {
         }
     }
 
+    /// **La doublure imite le vrai dépôt, elle ne le simplifie pas.**
+    ///
+    /// Un faux qui réserverait toujours ferait passer l'épreuve du nom pris en
+    /// mesurant un comportement qu'aucune implémentation n'a — la faute que
+    /// `FakeProviders` existe pour éviter, et qui s'écrit aussi bien ici.
+    ///
+    /// Trois réponses, donc : libre, déjà à moi, à un autre. Et l'ancien nom
+    /// se libère, parce que le vrai le fait.
+    async fn reserver_le_nom(
+        &self,
+        user: &UserId,
+        nom: &NomDUsage,
+        ancien: Option<&str>,
+    ) -> Result<Reservation, DomainError> {
+        let mut noms = self.noms.lock().unwrap();
+        match noms.get(nom.cle()) {
+            Some(porteur) if porteur.0 == user.0 => Ok(Reservation::DejaAMoi),
+            Some(_) => Err(DomainError::NomDejaPris),
+            None => {
+                noms.insert(nom.cle().to_owned(), user.clone());
+                if let Some(ancien) = ancien.filter(|a| !nom.meme_nom(a)) {
+                    if let Ok(ancien) = NomDUsage::lire(ancien) {
+                        // Conditionné au propriétaire, comme le vrai : on ne
+                        // retire pas à autrui un nom qu'il porterait.
+                        if noms.get(ancien.cle()).is_some_and(|p| p.0 == user.0) {
+                            noms.remove(ancien.cle());
+                        }
+                    }
+                }
+                Ok(Reservation::Prise)
+            }
+        }
+    }
+
+    async fn qui_porte_le_nom(&self, cle: &str) -> Result<Option<UserId>, DomainError> {
+        Ok(self.noms.lock().unwrap().get(cle).cloned())
+    }
+
     async fn identities(&self, user: &UserId) -> Result<Vec<String>, DomainError> {
         Ok(self
             .identities
@@ -169,6 +210,12 @@ impl UserRepository for FakeUsers {
             .lock()
             .unwrap()
             .retain(|_, proprietaire| proprietaire.0 != user.0);
+        // Et le nom d'usage, qui redevient libre. Le garder ferait d'un compte
+        // effacé un propriétaire perpétuel.
+        self.noms
+            .lock()
+            .unwrap()
+            .retain(|_, proprietaire| proprietaire.0 != user.0);
         self.erased.lock().unwrap().push(user.clone());
         Ok(())
     }
@@ -187,7 +234,37 @@ impl UserRepository for FakeUsers {
 pub(crate) struct FakeSync {
     highlights: Mutex<Vec<Highlight>>,
     position: Mutex<Option<Position>>,
-    profil: Mutex<Option<ProfilLecteur>>,
+    /// **Un profil par compte**, comme chez DynamoDB.
+    ///
+    /// La doublure n'en portait qu'un seul et ignorait son `user`. Deux
+    /// comptes partageaient donc le même profil — et une épreuve qui en
+    /// poussait un chez l'un le lisait chez l'autre.
+    ///
+    /// Le défaut s'est vu en écrivant la réservation du nom d'usage : le
+    /// second compte se heurtait à l'arbitrage d'horodatage **du premier**, et
+    /// son profil n'était jamais accepté. L'épreuve mesurait donc l'arbitrage,
+    /// pas la réservation — et elle serait restée verte si la réservation
+    /// n'avait jamais été appelée.
+    profils: Mutex<HashMap<String, ProfilLecteur>>,
+}
+
+impl FakeSync {
+    /// Le seul profil écrit, quand il n'y en a qu'un.
+    ///
+    /// Les épreuves de connexion ne connaissent pas l'identifiant engendré par
+    /// `sign_in` : il naît dans le dépôt. Elles demandent « qu'est-ce qui a été
+    /// écrit », pas « qu'est-ce que porte le compte `x` » — et c'est cette
+    /// question-là qu'il faut leur laisser poser.
+    ///
+    /// Rend `None` s'il y en a zéro **ou plusieurs** : au-delà d'un, « le seul »
+    /// n'a plus de sens, et rendre le premier venu ferait passer une épreuve
+    /// sur un profil qui n'est pas celui qu'elle vise.
+    pub(crate) fn le_seul_profil(&self) -> Option<ProfilLecteur> {
+        let profils = self.profils.lock().unwrap();
+        (profils.len() == 1)
+            .then(|| profils.values().next().cloned())
+            .flatten()
+    }
 }
 
 #[async_trait::async_trait]
@@ -208,12 +285,15 @@ impl SyncRepository for FakeSync {
         Ok(self.position.lock().unwrap().clone())
     }
 
-    async fn profil(&self, _user: &UserId) -> Result<Option<ProfilLecteur>, DomainError> {
-        Ok(self.profil.lock().unwrap().clone())
+    async fn profil(&self, user: &UserId) -> Result<Option<ProfilLecteur>, DomainError> {
+        Ok(self.profils.lock().unwrap().get(&user.0).cloned())
     }
 
-    async fn set_profil(&self, _user: &UserId, profil: &ProfilLecteur) -> Result<(), DomainError> {
-        *self.profil.lock().unwrap() = Some(profil.clone());
+    async fn set_profil(&self, user: &UserId, profil: &ProfilLecteur) -> Result<(), DomainError> {
+        self.profils
+            .lock()
+            .unwrap()
+            .insert(user.0.clone(), profil.clone());
         Ok(())
     }
 
@@ -652,11 +732,7 @@ async fn un_compte_neuf_porte_le_nom_du_fournisseur() {
         .expect("la connexion aboutit");
     assert!(session.created, "le compte est neuf");
 
-    let profil = sync
-        .profil(&UserId("peu-importe".into()))
-        .await
-        .unwrap()
-        .expect("le profil a été amorcé");
+    let profil = sync.le_seul_profil().expect("le profil a été amorcé");
     assert_eq!(profil.prenom, "Gloire");
     assert_eq!(profil.nom, "Bikouta");
 }
@@ -675,7 +751,7 @@ async fn le_nom_d_usage_reste_au_lecteur() {
         .await
         .unwrap();
 
-    let profil = sync.profil(&UserId("x".into())).await.unwrap().unwrap();
+    let profil = sync.le_seul_profil().expect("un profil écrit");
     assert!(profil.nom_dusage.is_empty());
 }
 
@@ -694,7 +770,7 @@ async fn une_identite_sans_nom_n_ecrit_aucun_profil() {
         .unwrap();
 
     assert!(
-        sync.profil(&UserId("x".into())).await.unwrap().is_none(),
+        sync.le_seul_profil().is_none(),
         "aucun profil ne doit être écrit quand le fournisseur ne dit rien"
     );
 }
@@ -709,16 +785,24 @@ async fn une_identite_sans_nom_n_ecrit_aucun_profil() {
 async fn une_reconnexion_laisse_le_profil_tel_quel() {
     let (app, _, sync) = app_avec(identite_nommee(), true);
 
-    app.sign_in(Provider::Google, Origine::App, "code", "app://retour", None)
+    let premiere = app
+        .sign_in(Provider::Google, Origine::App, "code", "app://retour", None)
         .await
         .unwrap();
 
     // Le lecteur corrige son nom.
-    let mut corrige = sync.profil(&UserId("x".into())).await.unwrap().unwrap();
+    //
+    // L'écriture vise le **vrai** compte, tiré du jeton : la doublure porte
+    // désormais un profil par compte, comme le dépôt réel, et écrire sous un
+    // identifiant inventé en créerait un second — « le seul profil » n'aurait
+    // plus de sens, et l'épreuve lirait celui qu'elle n'a pas écrit.
+    let compte = app
+        .tokens
+        .verify(&premiere.access_token)
+        .expect("un jeton lisible");
+    let mut corrige = sync.le_seul_profil().expect("un profil écrit");
     corrige.prenom = "Sha'eliel".into();
-    sync.set_profil(&UserId("x".into()), &corrige)
-        .await
-        .unwrap();
+    sync.set_profil(&compte, &corrige).await.unwrap();
 
     let session = app
         .sign_in(Provider::Google, Origine::App, "code", "app://retour", None)
@@ -726,7 +810,7 @@ async fn une_reconnexion_laisse_le_profil_tel_quel() {
         .unwrap();
     assert!(!session.created, "le compte existait déjà");
 
-    let apres = sync.profil(&UserId("x".into())).await.unwrap().unwrap();
+    let apres = sync.le_seul_profil().expect("un profil écrit");
     assert_eq!(apres.prenom, "Sha'eliel", "la correction du lecteur a tenu");
 }
 
@@ -932,5 +1016,218 @@ async fn l_effacement_emporte_toutes_les_identites_liees() {
             "{} a retrouvé un compte effacé",
             provider.as_str()
         );
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Le nom d'usage, réservé
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Un nom appartient à un seul compte, et le choix est définitif comme sur
+/// Instagram.
+///
+/// ## Ce que ces épreuves ferment
+///
+/// Avant, le nom était un champ du profil : chacun écrivait le sien, et rien
+/// n'empêchait deux comptes de porter le même. Un droit accordé par `@nom`
+/// suivait alors **le nom**, non la personne — et quelqu'un qui reprenait un
+/// nom libéré héritait du droit de lire le texte non relu de l'auteur.
+///
+/// > Une clé de recherche peut collider. Une clé de jointure ne peut pas.
+mod noms_reserves {
+    use super::*;
+    use crate::domain::nom_d_usage::NomDUsage;
+
+    fn profil_nomme(nom: &str, quand: i64) -> ProfilLecteur {
+        // Les huit champs nommés : `ProfilLecteur` ne dérive pas `Default`,
+        // et c'est délibéré côté domaine — un profil vide n'est pas une valeur
+        // par défaut, c'est un état qu'on choisit.
+        ProfilLecteur {
+            nom_dusage: nom.to_owned(),
+            prenom: String::new(),
+            nom: String::new(),
+            bio: String::new(),
+            courriel: String::new(),
+            courriels_consentis: None,
+            portrait: None,
+            updated_at: quand,
+        }
+    }
+
+    async fn pousser(app: &App, user: &str, nom: &str, quand: i64) -> Result<(), DomainError> {
+        // `PushRequest` ne dérive pas `Default` — ses trois champs sont
+        // nommés ici, ce qui dit aussi que seule le profil nous intéresse.
+        app.push(
+            &UserId(user.into()),
+            PushRequest {
+                highlights: Vec::new(),
+                position: None,
+                profil: Some(profil_nomme(nom, quand)),
+            },
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn un_nom_libre_se_prend() {
+        let (app, users) = app_multi();
+        pousser(&app, "u-1", "gloiiire_", 10)
+            .await
+            .expect("accepté");
+
+        let porteur = users.qui_porte_le_nom("gloiiire_").await.expect("lu");
+        assert_eq!(porteur.map(|p| p.0), Some("u-1".to_owned()));
+    }
+
+    /// **Le cœur.** Un second compte ne peut pas prendre le même nom.
+    ///
+    /// Si cette épreuve rougissait, deux personnes porteraient un nom que le
+    /// système croit unique — et un droit accordé par `@nom` irait aux deux.
+    #[tokio::test]
+    async fn un_nom_pris_est_refuse_au_suivant() {
+        let (app, users) = app_multi();
+        pousser(&app, "u-1", "gloiiire_", 10)
+            .await
+            .expect("le premier");
+
+        let refus = pousser(&app, "u-2", "gloiiire_", 10).await;
+        assert!(
+            matches!(refus, Err(DomainError::NomDejaPris)),
+            "attendu NomDejaPris, reçu {refus:?}"
+        );
+
+        // Et le nom n'a pas changé de main.
+        assert_eq!(
+            users
+                .qui_porte_le_nom("gloiiire_")
+                .await
+                .expect("lu")
+                .map(|p| p.0),
+            Some("u-1".to_owned()),
+            "le nom a été volé malgré le refus"
+        );
+    }
+
+    /// **La casse ne libère pas un nom.**
+    ///
+    /// `Gloiiire_` et `gloiiire_` sont le même nom. Sinon la réservation ne
+    /// servirait à rien : il suffirait d'une majuscule pour contourner.
+    #[tokio::test]
+    async fn la_casse_ne_contourne_pas_la_reservation() {
+        let (app, _) = app_multi();
+        pousser(&app, "u-1", "gloiiire_", 10)
+            .await
+            .expect("le premier");
+
+        for variante in ["Gloiiire_", "GLOIIIRE_", "GloIIIre_"] {
+            let refus = pousser(&app, "u-2", variante, 10).await;
+            assert!(
+                matches!(refus, Err(DomainError::NomDejaPris)),
+                "{variante} a contourné la réservation"
+            );
+        }
+    }
+
+    /// Changer la casse de **son propre** nom passe.
+    ///
+    /// C'est le cas qui arrive en vrai : on corrige une majuscule. Se heurter
+    /// à sa propre réservation serait incompréhensible.
+    #[tokio::test]
+    async fn changer_la_casse_de_son_nom_passe() {
+        let (app, users) = app_multi();
+        pousser(&app, "u-1", "gloiiire_", 10)
+            .await
+            .expect("d'abord");
+        pousser(&app, "u-1", "Gloiiire_", 20)
+            .await
+            .expect("ensuite");
+
+        assert_eq!(
+            users
+                .qui_porte_le_nom("gloiiire_")
+                .await
+                .expect("lu")
+                .map(|p| p.0),
+            Some("u-1".to_owned())
+        );
+    }
+
+    /// **L'ancien nom se libère**, et un autre peut le prendre.
+    ///
+    /// Le garder ferait d'un compte un collectionneur : chaque renommage
+    /// retirerait un nom du monde sans que personne ne le porte.
+    #[tokio::test]
+    async fn changer_de_nom_libere_l_ancien() {
+        let (app, users) = app_multi();
+        pousser(&app, "u-1", "gloire", 10).await.expect("d'abord");
+        pousser(&app, "u-1", "gloiiire_", 20)
+            .await
+            .expect("ensuite");
+
+        assert!(
+            users
+                .qui_porte_le_nom("gloire")
+                .await
+                .expect("lu")
+                .is_none(),
+            "l'ancien nom est resté pris"
+        );
+        pousser(&app, "u-2", "gloire", 10)
+            .await
+            .expect("libre pour un autre");
+    }
+
+    /// Un profil **sans** nom passe — c'est l'état de tout compte neuf.
+    #[tokio::test]
+    async fn un_profil_sans_nom_passe() {
+        let (app, _) = app_multi();
+        pousser(&app, "u-1", "", 10).await.expect("accepté");
+        pousser(&app, "u-1", "   ", 20)
+            .await
+            .expect("accepté aussi");
+    }
+
+    /// Un nom mal formé est refusé **avec sa raison**, non par un « invalide ».
+    #[tokio::test]
+    async fn un_nom_mal_forme_dit_pourquoi() {
+        let (app, _) = app_multi();
+        let refus = pousser(&app, "u-1", "ab", 10).await;
+        assert!(
+            matches!(refus, Err(DomainError::NomRefuse(_))),
+            "attendu NomRefuse, reçu {refus:?}"
+        );
+    }
+
+    /// **Le profil ne s'écrit pas si le nom est refusé.**
+    ///
+    /// L'ordre est toute la garantie : écrire d'abord laisserait un profil
+    /// portant un nom qui appartient à quelqu'un d'autre.
+    #[tokio::test]
+    async fn un_nom_refuse_n_ecrit_pas_le_profil() {
+        let (app, _) = app_multi();
+        pousser(&app, "u-1", "gloiiire_", 10)
+            .await
+            .expect("le premier");
+
+        let avant = app.sync.profil(&UserId("u-2".into())).await.expect("lu");
+        let _ = pousser(&app, "u-2", "gloiiire_", 10).await;
+        let apres = app.sync.profil(&UserId("u-2".into())).await.expect("lu");
+
+        assert_eq!(
+            avant.map(|p| p.nom_dusage),
+            apres.map(|p| p.nom_dusage),
+            "le profil a été écrit malgré le refus du nom"
+        );
+    }
+
+    /// `NomDUsage::meme_nom` sert au cas de la casse ; on le fixe ici aussi,
+    /// parce que c'est lui qui décide si l'ancien nom se libère.
+    #[test]
+    fn meme_nom_ignore_la_casse_et_les_espaces() {
+        let n = NomDUsage::lire("Gloiiire_").expect("valide");
+        for autre in ["gloiiire_", "GLOIIIRE_", "  gloiiire_  "] {
+            assert!(n.meme_nom(autre), "{autre} n'a pas été reconnu");
+        }
+        assert!(!n.meme_nom("gloire"));
     }
 }
