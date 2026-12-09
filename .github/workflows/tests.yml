@@ -537,8 +537,41 @@ jobs:
           #
           #   Un commentaire ne se met pas à l'intérieur d'une commande à
           #   continuation : il ne s'y ignore pas, il la tronque.
+          #
+          # **Et UN CHEMIN PAR SCHÉMA, depuis le 9 décembre 2026.**
+          #
+          # `ONT` et `ONTUITests` bâtissent les mêmes paquets locaux de deux
+          # façons, et partageaient ce dossier :
+          #
+          #     -scheme ONT         PackageFrameworks/ReadingFeature.framework
+          #     -scheme ONTUITests  ReadingFeature.o + ReadingFeature.swiftmodule
+          #
+          # Le second déposait quatorze `.swiftmodule` au premier niveau des
+          # produits. `ONT` ne les produit pas — mais il les **lit**, et rien
+          # ne les invalide, parce qu'ils n'appartiennent à aucun de ses
+          # produits. Au run suivant, l'app se compilait donc contre un
+          # **contrat périmé** tout en se liant au framework **neuf**.
+          #
+          # Les paquets n'ont pas de library evolution — c'est le bon choix —
+          # donc la position des champs est gravée chez l'appelant. Ajouter un
+          # champ stocké à une struct publique suffisait : l'app lisait
+          # `search` à son ancien décalage, `swift_retain` tombait sur une
+          # constante du binaire, SIGBUS. Trois runs, trois plantages, la même
+          # adresse à l'octet — 0x1c15ba208 — et une pile qui accusait le code
+          # de l'auteur.
+          #
+          #   Un cache partagé par deux schémas n'est pas un cache : c'est un
+          #   canal entre eux. Le build compile juste et court faux, et rien
+          #   ne peut le dire — le compilateur ne lit que le contrat, le
+          #   processus n'exécute que le code.
+          #
+          # Les deux caches restent chauds : le remède ne coûte pas de temps,
+          # seulement de l'espace. Et l'ancien `DerivedData` partagé n'est plus
+          # lu que par `ONTMac` — qui bâtit dans `Debug/`, pas dans
+          # `Debug-iphonesimulator/`, et n'a donc jamais pu empoisonner
+          # personne.
           xcodebuild test \
-              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData-ONT" \
             -project ONT.xcodeproj \
             -scheme ONT \
             -destination "id=${{ steps.simulateur.outputs.udid }}" \
@@ -576,7 +609,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test \
-              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData-ONTUITests" \
             -project ONT.xcodeproj \
             -scheme ONTUITests \
             -only-testing:ONTUITests/EstompageTests \
