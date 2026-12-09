@@ -1259,12 +1259,24 @@ deux lecteurs qui ne vivent pas sous `~/ONTBible/` :
 
 | qui lit | où il vit | ce qu'il en a pris |
 |---|---|---|
-| [`pinkha-app/pinkha`](https://github.com/pinkha-app/pinkha) | branche `app-store`, `.github/scripts/` | **huit fichiers portés** — `asc.py`, `bibliotheque.py`, `epreuves.py`, `fiche.py`, `soumettre.py`, `beta.py`, `version_libre.py`, `exigences.txt` |
+| [`pinkha-app/pinkha`](https://github.com/pinkha-app/pinkha) | branche `app-store`, `.github/scripts/` | **huit fichiers, portés le 1ᵉʳ décembre 2026** (pinkha #278) — **divergents depuis, sans aucun suivi automatique** |
 | `pommier` | `/Volumes/Workspace/Projectground/Doneground/pommier` | un binaire Rust qui réécrit `asc.py` en typé — `src/asc/{client,token}.rs` |
 
 Relevé le même jour, et c'est le fait qui compte : **aucun des deux n'est
 visible depuis l'app, et l'app n'est pas visible depuis eux.** Un changement de
 forme dans `asc.py` les périme tous les deux en silence.
+
+**Et « copie » serait déjà faux.** Pinkha a ses propres écarts, qu'elle a
+nommés elle-même : la clé en base 64 et le jeton renouvelé dans `asc.py`, la
+catégorie, l'âge et le prix dans `fiche.py`, les contacts de revue dans
+`soumettre.py`, la relance sur le 404 de propagation dans `beta.py`, et une
+`bibliotheque.py` qui ne soumet pas seule. Deux fichiers d'ici n'y sont pas :
+`accessibilite.py`, arrivé le 4 décembre — **après** le portage, donc jamais
+oublié —, et `revue.py`, présent ici depuis le 16 août, dont personne ne sait
+aujourd'hui si son absence fut un choix.
+
+    Ce n'est pas une copie qui prend du retard, ce sont deux versions d'un
+    même ancêtre. Un portage sans suivi ne vieillit pas, il bifurque.
 
 ### Pourquoi « Ajouter un dépôt » ne s'applique pas ici
 

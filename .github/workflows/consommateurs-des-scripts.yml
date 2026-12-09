@@ -6,7 +6,8 @@
 # est une bibliothèque qui ne s'est jamais nommée comme telle. Deux projets la
 # lisent depuis le dehors, et **aucun des deux ne vit sous `~/ONTBible/`** :
 #
-#   pinkha-app/pinkha   branche `app-store` : huit des neuf fichiers, portés
+#   pinkha-app/pinkha   branche `app-store` : huit fichiers portés le 1er
+#                       décembre 2026, divergents depuis — pas une copie
 #   pommier             un binaire Rust qui réécrit `asc.py` en typé
 #
 # Relevé le 9 décembre 2026. `SYNCHRONISATION.md` ne connaissait ni l'un ni
@@ -112,7 +113,7 @@ jobs:
             echo
             echo "| qui lit | où | ce qu'il en a |"
             echo "|---|---|---|"
-            echo "| \`pinkha-app/pinkha\` | branche \`app-store\` | huit des neuf fichiers, **portés** — une copie figée au jour du portage |"
+            echo "| \`pinkha-app/pinkha\` | branche \`app-store\` | huit fichiers, portés le 1er décembre 2026 — **divergents depuis**, sans suivi automatique |"
             echo "| \`pommier\` | \`Projectground/Doneground/pommier\` | un binaire Rust qui **se compare** à ces fichiers pour prouver qu'il les remplace |"
             echo
             echo "Ni l'un ni l'autre ne vit sous \`~/ONTBible/\`, donc rien ici ne"
