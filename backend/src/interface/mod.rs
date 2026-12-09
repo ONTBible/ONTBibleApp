@@ -1310,10 +1310,26 @@ mod tests {
         let app = app_multi_droits("");
         let jeton = jeton_de(&app, "u-1").await;
 
-        // Un compte neuf n'a aucune identité dans la doublure : la liste est
-        // vide, et c'est une réponse, non une panne.
+        // **Un compte porte l'identité par laquelle il s'est inscrit.**
+        //
+        // Cette ligne relevait une liste **vide**, et c'était l'état réel tant
+        // que seul `link_identity` posait un miroir : l'identité d'inscription
+        // n'y figurait pas.
+        //
+        // Mesuré chez l'auteur le 9 décembre 2026 : zéro miroir, et l'écran
+        // « Comptes liés » affichant « Lier » devant le fournisseur par lequel
+        // il venait d'ouvrir sa session.
+        //
+        // > ==Une épreuve qui fixe l'état observé fixe aussi le défaut qu'il
+        // > contient.== Celle-ci gardait un écran vierge comme s'il était la
+        // > réponse juste.
         let vu = corps(app.clone(), "/identites", &jeton).await;
-        assert_eq!(vu["identites"], serde_json::json!([]));
+        let liste = vu["identites"].as_array().expect("une liste");
+        assert_eq!(
+            liste.len(),
+            1,
+            "l'identité d'inscription manque : {liste:?}"
+        );
 
         // Après deux liaisons, les deux fournisseurs y sont — triés, pour que
         // la réponse soit comparable d'un appel à l'autre.

@@ -137,11 +137,26 @@ impl App {
         // désarme elle-même. Ici, c'est le point où l'on sait **qui** se
         // connecte et par quelle identité, et il est traversé une fois par
         // session, non à chaque requête.
-        if !created && !self.users.exists(&user).await? {
-            tracing::warn!(
-                user = %user.0,
-                "compte sans ligne de compte — reposée à la connexion"
-            );
+        //
+        // ## Appelé à **chaque** connexion, et non seulement quand la ligne
+        // ## manque
+        //
+        // Mon premier jet le conditionnait à `!exists()`. Il reposait donc la
+        // ligne de compte, et **jamais le miroir d'identité** — puisque dès que
+        // la ligne revient, la condition cesse d'être vraie.
+        //
+        // Mesuré une heure plus tard chez l'auteur : ligne de compte revenue,
+        // zéro miroir, et son écran « Comptes liés » affichant « Lier » devant
+        // le fournisseur par lequel il venait d'ouvrir sa session.
+        //
+        // > ==Une réparation conditionnée par un seul de ses symptômes ne
+        // > répare que celui-là.== La condition mesurait l'un des deux états,
+        // > et je l'ai écrite comme si elle les mesurait tous.
+        //
+        // Les deux écritures sont conditionnées par `attribute_not_exists` :
+        // les appeler à chaque fois ne coûte que deux refus de condition, et ne
+        // remplace jamais ce qui est déjà là.
+        if !created {
             self.users
                 .reposer_la_ligne_de_compte(&user, &identity)
                 .await?;

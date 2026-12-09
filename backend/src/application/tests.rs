@@ -76,6 +76,24 @@ pub(crate) struct FakeUsers {
     noms: Mutex<HashMap<String, UserId>>,
     refresh: Mutex<HashMap<String, UserId>>,
     erased: Mutex<Vec<UserId>>,
+    /// Les miroirs d'identité, par (compte, clé d'identité).
+    ///
+    /// ## Pourquoi ils ne sont pas les liens
+    ///
+    /// `identities()` lisait `self.identities` — l'index des **liens**, celui
+    /// que `find_by_identity` emploie. La doublure ne pouvait donc pas
+    /// représenter l'état mesuré en production : un compte parfaitement
+    /// authentifiable, dont l'écran « Comptes liés » paraît vierge.
+    ///
+    /// En vrai ce sont deux écritures distinctes : le lien est dans la
+    /// transaction de `create`, le miroir est posé après et son échec est
+    /// toléré. C'est précisément cet écart qui a laissé le compte de l'auteur
+    /// sans miroir.
+    ///
+    /// > ==Une doublure qui fusionne deux écritures ne peut pas dire laquelle
+    /// > a manqué.== Troisième fois aujourd'hui qu'une doublure trop simple
+    /// > rend une épreuve verte par construction.
+    miroirs: Mutex<std::collections::HashSet<(String, String)>>,
     /// Les comptes dont la **ligne de compte** existe.
     ///
     /// ## Pourquoi ce n'est pas « pas effacé »
@@ -102,6 +120,16 @@ impl FakeUsers {
     pub(crate) fn oublier_la_ligne_de_compte(&self, user: &UserId) {
         self.comptes.lock().unwrap().remove(&user.0);
     }
+
+    /// Pour les épreuves : retirer les miroirs d'identité **en laissant la
+    /// ligne de compte**.
+    ///
+    /// C'est l'autre moitié de l'état mesuré en production, et celle que ma
+    /// première garde ne voyait pas : un compte parfaitement authentifiable
+    /// dont l'écran « Comptes liés » paraît vierge.
+    pub(crate) fn oublier_les_miroirs(&self, user: &UserId) {
+        self.miroirs.lock().unwrap().retain(|(u, _)| *u != user.0);
+    }
 }
 
 #[async_trait::async_trait]
@@ -127,6 +155,11 @@ impl UserRepository for FakeUsers {
         // La ligne de compte naît avec le compte, comme la transaction de
         // `create` le fait en vrai.
         self.comptes.lock().unwrap().insert(user.0.clone());
+        // Et le miroir est posé **après**, hors transaction — comme en vrai.
+        self.miroirs
+            .lock()
+            .unwrap()
+            .insert((user.0.clone(), identity.key()));
         Ok(user)
     }
 
@@ -148,6 +181,12 @@ impl UserRepository for FakeUsers {
             Some(_) => Err(DomainError::IdentiteDejaLiee),
             None => {
                 identites.insert(identity.key(), user.clone());
+                // Le miroir va avec le lien, comme en vrai — c'est lui que
+                // l'écran « Comptes liés » lit.
+                self.miroirs
+                    .lock()
+                    .unwrap()
+                    .insert((user.0.clone(), identity.key()));
                 Ok(LienDIdentite::Neuf)
             }
         }
@@ -164,9 +203,13 @@ impl UserRepository for FakeUsers {
     async fn reposer_la_ligne_de_compte(
         &self,
         user: &UserId,
-        _identity: &ExternalIdentity,
+        identity: &ExternalIdentity,
     ) -> Result<(), DomainError> {
         self.comptes.lock().unwrap().insert(user.0.clone());
+        self.miroirs
+            .lock()
+            .unwrap()
+            .insert((user.0.clone(), identity.key()));
         Ok(())
     }
 
@@ -202,12 +245,12 @@ impl UserRepository for FakeUsers {
 
     async fn identities(&self, user: &UserId) -> Result<Vec<String>, DomainError> {
         Ok(self
-            .identities
+            .miroirs
             .lock()
             .unwrap()
             .iter()
-            .filter(|(_, proprietaire)| proprietaire.0 == user.0)
-            .map(|(cle, _)| cle.clone())
+            .filter(|(proprietaire, _)| proprietaire == &user.0)
+            .map(|(_, cle)| cle.clone())
             .collect())
     }
 
@@ -254,8 +297,10 @@ impl UserRepository for FakeUsers {
             .lock()
             .unwrap()
             .retain(|_, proprietaire| proprietaire.0 != user.0);
-        // `erase` supprime toute la partition, ligne de compte comprise.
+        // `erase` supprime toute la partition, ligne de compte et miroirs
+        // compris.
         self.comptes.lock().unwrap().remove(&user.0);
+        self.miroirs.lock().unwrap().retain(|(u, _)| *u != user.0);
         self.erased.lock().unwrap().push(user.clone());
         Ok(())
     }
@@ -1341,6 +1386,67 @@ mod ligne_de_compte {
         assert!(
             users.exists(&user).await.expect("lu"),
             "la ligne de compte n'a pas été reposée — /sync rendra 401"
+        );
+    }
+
+    /// **Le miroir d'identité revient aussi.**
+    ///
+    /// ## Le défaut que ça ferme, et qui est né de ma première réparation
+    ///
+    /// `identities` lit les lignes `IDENTITY#…` ; c'est ce que montre l'écran
+    /// « Comptes liés ». `create` les écrit **hors de la transaction**, et son
+    /// commentaire l'assume : « son échec ne fait pas échouer la connexion ».
+    ///
+    /// Mesuré chez l'auteur le 9 décembre 2026 : **zéro miroir**, alors qu'il
+    /// est connecté par Apple depuis des semaines. L'écran affichait « Lier »
+    /// devant le fournisseur par lequel il venait d'ouvrir sa session.
+    ///
+    /// > ==Une écriture dont l'échec est toléré est une écriture qui manquera
+    /// > un jour.== Le commentaire avait raison sur les conséquences —
+    /// > l'effacement retrouve l'identité par `idp` — et tort sur ce qu'on
+    /// > verrait : un compte sans miroir n'a pas l'air cassé, il a l'air
+    /// > vierge.
+    ///
+    /// ## Et ma garde ne l'aurait jamais reposé
+    ///
+    /// Elle était conditionnée à `!exists()`. Dès que la ligne de compte
+    /// revient, la condition cesse d'être vraie — donc le miroir restait
+    /// absent, pour toujours.
+    ///
+    /// ==Une réparation conditionnée par un seul de ses symptômes ne répare
+    /// que celui-là.==
+    #[tokio::test]
+    async fn la_connexion_repose_le_miroir_d_identite() {
+        let (app, users) = app_multi();
+
+        let session = app
+            .sign_in(Provider::Google, Origine::App, "code", "app://retour", None)
+            .await
+            .expect("la première connexion");
+        let user = app
+            .tokens
+            .verify(&session.access_token)
+            .expect("un jeton lisible");
+
+        // On ampute le miroir **en laissant la ligne de compte** : c'est l'état
+        // mesuré, et c'est celui que ma première garde ne voyait pas.
+        users.oublier_les_miroirs(&user);
+        assert!(
+            users.exists(&user).await.expect("lu"),
+            "la ligne doit rester"
+        );
+        assert!(
+            users.identities(&user).await.expect("lu").is_empty(),
+            "l'amputation n'a pas pris"
+        );
+
+        app.sign_in(Provider::Google, Origine::App, "code", "app://retour", None)
+            .await
+            .expect("la reconnexion");
+
+        assert!(
+            !users.identities(&user).await.expect("lu").is_empty(),
+            "le miroir n'a pas été reposé — l'écran dira « Lier » sur un compte lié"
         );
     }
 

@@ -461,18 +461,55 @@ impl UserRepository for Dynamo {
         //
         // L'échec de la condition est donc le cas **normal**, pas une erreur :
         // il dit « elle y était », ce qui est ce qu'on voulait.
-        match self
+        let _ = self
             .client
             .put_item()
             .table_name(&self.table)
             .set_item(Some(ligne))
             .condition_expression("attribute_not_exists(pk)")
             .send()
-            .await
-        {
-            Ok(_) => Ok(()),
-            Err(_) => Ok(()),
-        }
+            .await;
+
+        // ── Le miroir d'identité, du même âge et du même oubli ──────────────
+        //
+        // `identities` lit les lignes `IDENTITY#…` de la partition ; c'est ce
+        // que montre l'écran « Comptes liés ». `create` l'écrit depuis qu'il
+        // existe — mais **hors de la transaction**, et son commentaire le dit :
+        // « son échec ne fait pas échouer la connexion ».
+        //
+        // Mesuré le 9 décembre 2026 sur le compte de l'auteur : **zéro
+        // miroir**, alors qu'il est connecté par Apple depuis des semaines.
+        // L'écran affichait donc « Lier » devant le fournisseur par lequel il
+        // venait d'ouvrir sa session.
+        //
+        // > ==Une écriture dont l'échec est toléré est une écriture qui
+        // > manquera un jour.== Le commentaire avait raison sur les
+        // > conséquences — l'effacement retrouve l'identité par `idp` — et
+        // > tort sur ce qu'on verrait : un compte sans miroir n'a pas l'air
+        // > cassé, il a l'air vierge.
+        //
+        // Reposé ici pour la même raison et au même moment que la ligne de
+        // compte : la connexion est le seul endroit qui sait **par quelle
+        // identité** on arrive.
+        let mut miroir = Self::key(
+            &Self::user_key(user),
+            &format!("IDENTITY#{}", identity.key()),
+        );
+        miroir.insert("idp".into(), AttributeValue::S(identity.key()));
+        miroir.insert(
+            "provider".into(),
+            AttributeValue::S(identity.provider.as_str().to_string()),
+        );
+        let _ = self
+            .client
+            .put_item()
+            .table_name(&self.table)
+            .set_item(Some(miroir))
+            .condition_expression("attribute_not_exists(pk)")
+            .send()
+            .await;
+
+        Ok(())
     }
 
     async fn reserver_le_nom(
