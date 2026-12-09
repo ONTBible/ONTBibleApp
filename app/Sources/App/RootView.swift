@@ -33,6 +33,27 @@ struct RootView: View {
     var body: some View {
         @Bindable var router = router
 
+        VStack(spacing: 0) {
+            // ## Le bandeau est **dans** la pile, et non en `safeAreaInset`
+            //
+            // Posé de l'extérieur par `safeAreaInset`, il ne s'affichait pas :
+            // un `TabView` gère ses propres marges de sécurité et absorbe
+            // l'inset d'un parent.
+            //
+            // Mesuré **à la capture, et seulement là** : la compilation passait,
+            // les épreuves passaient, et l'écran était vide. Un bandeau qui ne
+            // s'affiche pas ne fait rougir aucun contrôle — il n'y a rien à
+            // mesurer dans une vue absente.
+            BandeauDeLAtelier(modele: composition.atelier)
+
+            tabs
+        }
+    }
+
+    @ViewBuilder
+    private var tabs: some View {
+        @Bindable var router = router
+
         TabView(selection: $router.tab) {
             OngletsFixes(
                 enBarreLaterale: largeur == .regular,

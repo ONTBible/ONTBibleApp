@@ -162,3 +162,57 @@ struct AtelierModelTests {
             "le contretemps commence comme l'annonce — VoiceOver dirait presque la même phrase")
     }
 }
+
+/// Le drapeau de vitrine, qui montre le bandeau sans backend.
+///
+/// ## Ce que la capture a révélé, et que neuf épreuves avaient manqué
+///
+/// Le bandeau n'apparaissait pas à l'écran alors que tout compilait. Deux
+/// causes empilées, et aucune ne se voyait sans regarder :
+///
+/// - `synchroniser()` remettait l'annonce à `nil` juste après que
+///   l'initialisation l'avait posée — sans jeton, le passage rend
+///   `pasConcerne` ;
+/// - l'argument lui-même devait être lu correctement.
+///
+/// ==Un drapeau de vitrine ne se vérifie qu'en regardant.== Ces épreuves
+/// couvrent la moitié qui peut l'être sans écran.
+@MainActor
+struct DrapeauDuBandeauTests {
+    @Test("sans argument, aucune annonce forcée")
+    func sansArgumentRien() {
+        #expect(AtelierModel.annonceForcee(["ONT"]) == nil)
+        #expect(AtelierModel.annonceForcee([]) == nil)
+    }
+
+    @Test("l'argument seul force une annonce")
+    func largumentForceUneAnnonce() {
+        let vu = AtelierModel.annonceForcee(["ONT", "-bandeauDeLAtelier"])
+        #expect(vu == .posee(unites: 225, genere: "2026-12-09T12:12:37Z"))
+    }
+
+    @Test("l'argument suivi de « contretemps » force l'autre registre")
+    func largumentForceLeContretemps() {
+        let vu = AtelierModel.annonceForcee(["ONT", "-bandeauDeLAtelier", "contretemps"])
+        if case .contretemps = vu {} else {
+            Issue.record("attendu un contretemps, reçu \(String(describing: vu))")
+        }
+    }
+
+    /// L'argument en **dernière** position, sans valeur qui suive.
+    ///
+    /// Le cas réel de `simctl launch <sim> <bundle> -bandeauDeLAtelier`. Lire
+    /// `arguments[i + 1]` sans vérifier l'index ferait tomber l'app au
+    /// lancement — et un drapeau de vitrine qui fait tomber l'app est pire que
+    /// pas de drapeau.
+    @Test("l'argument en dernière position ne fait pas tomber")
+    func largumentEnDernierePosition() {
+        #expect(AtelierModel.annonceForcee(["ONT", "-bandeauDeLAtelier"]) != nil)
+    }
+
+    /// Le nom exact du drapeau, qui est le contrat avec la ligne de commande.
+    @Test("le nom du drapeau est celui qu'on tape")
+    func leNomDuDrapeau() {
+        #expect(AtelierModel.argumentDuBandeau == "-bandeauDeLAtelier")
+    }
+}

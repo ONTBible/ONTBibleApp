@@ -1,5 +1,6 @@
 import Foundation
 import ONTData
+import OSLog
 import SwiftUI
 
 /// Ce que l'app a à dire de l'atelier, et quand.
@@ -64,6 +65,46 @@ public final class AtelierModel {
     public init(updater: AtelierUpdater, lu: AtelierUpdater.Manifeste? = nil) {
         self.updater = updater
         self.lu = lu ?? AtelierUpdater.manifestePose()
+        if let force = Self.annonceForcee() {
+            annonce = force
+            Logger(subsystem: "com.labibleont.ONT", category: "atelier")
+                .info("bandeau forcé par argument de lancement")
+        }
+    }
+
+    /// L'argument de lancement qui montre le bandeau sans backend.
+    ///
+    /// ## Pourquoi il existe
+    ///
+    /// Le bandeau n'apparaît qu'après une synchronisation réussie — donc
+    /// derrière un déploiement portant le droit **et** le corpus. Le regarder
+    /// demanderait de monter toute la chaîne, et personne ne le ferait pour
+    /// vérifier un alignement.
+    ///
+    /// C'est le patron des trois drapeaux de la vitrine — `-les-deux-registres`,
+    /// `-corpusDuBundle`, `-lecteurJetable` — et pour la même raison : ==ce
+    /// qu'on ne peut pas regarder sans tout monter ne se regarde jamais.==
+    ///
+    ///     xcrun simctl launch <sim> com.labibleont.ONT -bandeauDeLAtelier
+    ///     xcrun simctl launch <sim> com.labibleont.ONT -bandeauDeLAtelier contretemps
+    ///
+    /// ## Il ne force **que** l'affichage
+    ///
+    /// Aucun corpus n'est posé, aucun dossier n'est choisi, `lu` n'est pas
+    /// touché. Un drapeau qui changerait aussi la donnée ferait regarder un
+    /// écran que l'app ne produit pas — et c'est exactement ce qu'une vitrine
+    /// doit éviter.
+    public static let argumentDuBandeau = "-bandeauDeLAtelier"
+
+    static func annonceForcee(
+        _ arguments: [String] = ProcessInfo.processInfo.arguments
+    ) -> Annonce? {
+        guard let i = arguments.firstIndex(of: argumentDuBandeau) else { return nil }
+        let suivant = arguments.indices.contains(i + 1) ? arguments[i + 1] : ""
+        if suivant == "contretemps" {
+            return .contretemps("Le réseau n'a pas répondu.")
+        }
+        return .posee(unites: 225, genere: "2026-12-09T12:12:37Z")
     }
 
     /// Un passage, et ce qu'il faut en dire.
@@ -76,6 +117,18 @@ public final class AtelierModel {
     /// - `dejaAJour` — le cas normal de tous les lancements suivants. Un bandeau
     ///   « rien n'a changé » à chaque ouverture ferait cesser de les lire.
     public func synchroniser() async {
+        // **Le drapeau fige l'affichage.**
+        //
+        // Sans ceci, l'annonce posée à l'initialisation est effacée trois
+        // lignes plus bas : sans jeton, le passage rend `pasConcerne`, qui
+        // remet `annonce` à `nil`. Le bandeau apparaissait et disparaissait
+        // dans le même lancement.
+        //
+        // Mesuré à la capture, et **seulement** à la capture : la compilation
+        // passait, les neuf épreuves passaient, et l'écran était vide. Un
+        // drapeau de vitrine ne se vérifie qu'en regardant.
+        guard Self.annonceForcee() == nil else { return }
+
         do {
             switch try await updater.synchroniser() {
             case .pasConcerne, .dejaAJour:
