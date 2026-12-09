@@ -198,7 +198,36 @@ public final class Router {
     public var pendingShare = false
 
     public init() {
-        let stored = UserDefaults.standard.string(forKey: "tab") ?? ""
+        // ── Un onglet imposé au lancement, pour l'outillage ─────────────────
+        //
+        // `-ongletInitial vous` ouvre l'app sur cet onglet-là, quel que soit
+        // l'endroit où le lecteur l'avait laissée. Il n'écrit rien : le
+        // `didSet` ne se déclenche pas dans un initialiseur, donc la place
+        // réelle du lecteur est intacte au lancement suivant.
+        //
+        // ## Pourquoi il a fallu l'ajouter
+        //
+        // La skill du projet montrait un écran précis par `ont://…`. Sur
+        // iOS 27, `simctl openurl` fait paraître une confirmation système
+        // — « Open in "La Bible ONT"? » — et `simctl` **ne sait pas toucher
+        // l'écran**. Le seul chemin programmatique vers un écran s'est donc
+        // refermé, app éteinte comprise.
+        //
+        // > ==Un outil peut cesser de marcher sans que rien de ce qu'il
+        // > pilote n'ait changé.== L'app allait bien ; c'est la porte qui
+        // > s'était fermée.
+        //
+        // **Les arguments plutôt qu'un réglage**, parce qu'ils ne survivent
+        // pas au lancement : un `UserDefaults` posé pour une vérification
+        // resterait, et le lecteur rouvrirait un jour sur un onglet qu'il n'a
+        // pas choisi — sans aucun moyen de savoir pourquoi.
+        let arguments = ProcessInfo.processInfo.arguments
+        let impose = arguments.firstIndex(of: "-ongletInitial")
+            .map { $0 + 1 }
+            .flatMap { arguments.indices.contains($0) ? arguments[$0] : nil }
+            .flatMap(TabID.init(rawValue:))
+
+        let stored = impose?.rawValue ?? UserDefaults.standard.string(forKey: "tab") ?? ""
         tab = TabID(rawValue: stored) ?? .bible
     }
 
