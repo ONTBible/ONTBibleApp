@@ -44,6 +44,20 @@ command -v sentry-cli >/dev/null || { ko "sentry-cli introuvable — brew instal
 
 CIBLE="$RACINE/backend/target/lambda/ont-backend"
 
+# La fonction et sa région, nommées ici et non à l'endroit où l'on pousse.
+#
+# `eprouver-le-backend.sh` porte déjà les mêmes valeurs par défaut : deux
+# endroits, et c'est volontaire — ce script-là se lance aussi tout seul, sur
+# une fonction qu'on nomme en argument. Ce qui compte est qu'ils s'accordent,
+# et l'épreuve qui suit le déploiement interroge précisément ce qu'on vient de
+# pousser.
+#
+# **La région est explicite.** Un `aws` sans `--region` prend celle du profil,
+# et le 9 décembre 2026 un `us-east-1` par défaut a rendu une erreur que j'ai
+# affichée comme un succès.
+FONCTION="${ONT_LAMBDA:-ont-api}"
+REGION="${AWS_REGION:-eu-west-3}"
+
 # ── 1. Construction, symboles compris ────────────────────────────────────────
 titre "Construction"
 cd "$RACINE/backend"
@@ -193,6 +207,66 @@ export TF_VAR_github_web_client_id="${GITHUB_WEB_CLIENT_ID:-}"
 export TF_VAR_github_web_client_secret="${GITHUB_WEB_CLIENT_SECRET:-}"
 
 terraform apply -auto-approve -no-color | tail -3
+
+# ── Le code, que Terraform ne pousse pas ────────────────────────────────────
+#
+# `main.tf` porte `ignore_changes = [filename, source_code_hash]`, et c'est
+# délibéré : un `apply` lancé d'un poste pour ajouter une variable remettrait
+# en production le zip qui traîne localement — une version d'il y a trois
+# semaines, sans qu'aucune commande n'ait parlé de code.
+#
+# Le partage est donc « Terraform décrit la forme, la CI livre le code ». Mais
+# **la CI livre sur `main`**, et tout le travail se fait sur `device`. Entre
+# les deux, personne ne livre.
+#
+# ## Ce que ça a coûté, deux fois le 9 décembre 2026
+#
+# Le matin : j'ai cru avoir déployé, et le backend a servi du code du **30
+# août** pendant que je vérifiais des routes qui n'existaient pas encore.
+#
+# Le soir : l'auteur lance ce script pour un correctif attendu, le script
+# annonce « déployé », et le binaire ne bouge pas. Les variables, elles,
+# étaient bien posées — donc tout avait l'air d'avoir marché.
+#
+# > ==Un script qui s'appelle « déployer le backend » et qui ne déploie pas le
+# > backend est un piège, pas un outil.== Son nom est une promesse, et c'est
+# > elle qu'on croit quand il rend `0`.
+#
+# ## Pourquoi c'est sûr de le faire ici
+#
+# Le danger qu'`ignore_changes` écarte est un `apply` qui pousse un zip
+# **périmé**, trouvé par hasard. Ici l'archive vient d'être construite trente
+# lignes plus haut, depuis la source du dossier courant. Il n'y a pas de zip
+# qui traîne : il y a celui qu'on vient de faire.
+echo
+printf '\033[1m── Le code ──\033[0m\n'
+AVANT="$(aws lambda get-function-configuration \
+  --function-name "$FONCTION" --region "$REGION" \
+  --query CodeSha256 --output text 2>/dev/null || echo "?")"
+
+aws lambda update-function-code \
+  --function-name "$FONCTION" --region "$REGION" \
+  --zip-file "fileb://$CIBLE/bootstrap.zip" \
+  --output text --query 'LastModified' >/dev/null
+
+# **On attend que la mise à jour prenne.** `update-function-code` rend la main
+# avant qu'AWS ait fini : une épreuve lancée tout de suite interrogerait encore
+# l'ancien code, et rendrait un vert qui ne dit rien.
+aws lambda wait function-updated \
+  --function-name "$FONCTION" --region "$REGION" 2>/dev/null || true
+
+APRES="$(aws lambda get-function-configuration \
+  --function-name "$FONCTION" --region "$REGION" \
+  --query CodeSha256 --output text 2>/dev/null || echo "?")"
+
+# **L'empreinte est relue, pas supposée.** C'est tout ce qui sépare « j'ai
+# lancé la commande » de « le code est en ligne », et c'est la distinction qui
+# a manqué les deux fois.
+if [ "$AVANT" = "$APRES" ]; then
+  echo "  (empreinte inchangée — le binaire était déjà celui-là)"
+else
+  ok "code poussé — ${APRES:0:12}…"
+fi
 
 # **Vérifier l'arrivée, pas seulement le départ.**
 #
