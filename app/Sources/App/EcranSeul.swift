@@ -39,7 +39,19 @@
                     // Pas de `navigationTitle` : la section porte déjà son
                     // en-tête, et le poser ici afficherait « Comptes liés »
                     // deux fois — ce que la capture a montré.
-                    .navigationBarTitleDisplayMode(.inline)
+                    //
+                    // Et `navigationBarTitleDisplayMode` **n'existe pas sur
+                    // macOS** : il n'y a pas de barre de navigation à régler.
+                    // Ce fichier est compilé par les deux cibles, et la CI l'a
+                    // dit avant moi — `0 réussis / 0` côté Mac, parce que rien
+                    // n'avait pu être bâti.
+                    //
+                    // Un `#if os(iOS)` plutôt qu'un modificateur qui s'ignore :
+                    // ce qui n'existe pas sur une plateforme doit **ne pas être
+                    // écrit** pour elle, et non y être écrit en espérant.
+                    #if os(iOS)
+                        .navigationBarTitleDisplayMode(.inline)
+                    #endif
                 }
             default:
                 EmptyView()
