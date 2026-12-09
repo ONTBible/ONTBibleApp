@@ -7765,3 +7765,101 @@ Ceci vaut pour les trois dépôts : ils portent le même ruleset, et `device` n'
 d'équivalent que dans l'app. Sur le vault et le site, toute fusion continue
 donc de repasser par l'auteur — non par une règle de plus, mais parce que le
 hook n'y trouve jamais la seule base qu'il laisse filer.
+
+## 9 décembre 2026 — l'atelier, et ce qu'un type neuf fait rougir chez les voisins
+
+L'auteur lit ses textes en cours d'écriture en Markdown brut, parce qu'ils
+n'entrent dans aucune liseuse. Mesuré ce jour-là sur `ouvrir-aharit-ha-yamim` :
+
+```text
+in-writing   183 unités écrites   recoupement avec le publié : 0
+locked        35 unités
+brouillons    25 unités
+```
+
+**Les trois quarts de son travail n'étaient dans aucune liseuse.** Et ce qui
+manquait portait déjà un nom dans le dépôt depuis le 9 septembre, écrit dans
+`pipeline/src/config.rs` : « la distinction visée — une **liseuse d'atelier**
+qui verrait ce que le public ne voit pas — n'a jamais existé dans le code ».
+
+Quatre PR l'ont posée — #408, #411, #412, #414 — et trois choses en traversent.
+
+### 1. `Status` a gagné une variante, et le site ne compilera plus
+
+`Status::Atelier` entre dans `pipeline/src/schema.rs`. Le site importe ce crate
+et porte un `match` exhaustif :
+
+```rust
+// ONTBibleWebapp/src/infrastructure/corpus.rs:234
+statut: match source.status {
+    pipeline::Status::Locked => Statut::Acheve,
+    pipeline::Status::Brouillon => Statut::Brouillon,
+    //                            ← Status::Atelier manque
+},
+```
+
+**C'est l'effet voulu**, et son propre commentaire le dit deux lignes plus
+haut : « le contrat le dit maintenant en type plutôt qu'en chaîne ; la
+comparaison à `"locked"` tenait sur une orthographe ». La session du site est
+prévenue ; Android était déjà traité dans la même PR.
+
+### 2. Ce qu'un type neuf **ne** fait **pas** rougir
+
+Il casse les `switch` exhaustifs. Il ne casse **pas** une comparaison :
+
+```swift
+if stub.status == .brouillon { … }   // rend `false` pour .atelier
+```
+
+Quatre de ces comparaisons existaient — trois en Swift, une en Kotlin — et
+chacune laissait une unité non relue s'afficher **sans son avertissement**. Le
+compilateur reste muet : comparer deux statuts est légitime en soi.
+
+> **Le compilateur garde les formes, jamais les intentions.**
+
+La parade n'est pas un contrôle de forme : c'est de remplacer la comparaison
+par une **question exhaustive** — `faitReference`, `porteUnAvertissement`,
+`avertissement`, `publiable` — chacune un `switch` que le compilateur garde. Un
+statut neuf ne compile pas tant qu'on n'a pas dit ce qu'il implique.
+
+`scripts/eprouver-les-statuts.sh` interdit ensuite la comparaison brute hors
+des quatre fichiers qui définissent les questions. **Il ne porte pas la
+sûreté** — le `switch` la porte — et il ne devient légitime que parce que
+l'alternative existe.
+
+### 3. Le site date sa position et ses surlignages, jamais son profil
+
+Mesuré avant de corriger côté iOS : `updated_at` arbitre entre deux appareils,
+et **rien ne le touchait** dans l'app non plus. Signalé par l'auteur : « quand
+je modifie mon profil sur mon iPhone, iPad ou web, les infos se syncent pas ».
+
+Avant #408, personne ne gagnait les arbitrages et personne ne les jouait. **Depuis,
+l'app joue** — et tant que le site ne date pas ses écritures, un profil modifié
+sur le web sera écrasé au prochain échange. La session du site est prévenue.
+
+### Ce que l'atelier ne traverse pas, et c'est le point
+
+Le corpus d'atelier n'entre **jamais** dans `dist/`, que le site lit. Il part
+par `GET /atelier`, que le backend ne sert qu'à un compte portant le droit —
+parce que `dist/` est servi en clair sur `ontbible.com` : un drapeau posé dans
+la liseuse aurait caché l'écran en laissant le fichier ouvert.
+
+`scripts/corpus.sh` refuse de publier un `dist/` où figure `"status":"atelier"`,
+mesuré **sur le JSON produit** et non sur la variable qui a servi à le bâtir.
+Une épreuve de `schema.rs` fixe la forme exacte que ce grep cherche, pour qu'un
+passage à `to_string_pretty` ne le rende pas muet.
+
+### Et une leçon de mesure, répétée trois fois dans la journée
+
+- un `ls | head -1` sur deux `DerivedData` a fait installer un build vieux de
+  deux heures et demie — l'app se lançait, l'écran était plausible, seul le
+  comportement manquait ;
+- `1,9 Go de clones de xcodebuild` n'étaient pas des clones : c'étaient les
+  exemplaires que `tests.yml` crée **par runner**, et le script qui les rangeait
+  les aurait supprimés en plein job. Retiré sur signalement de Pinkha ;
+- `du` a annoncé 32 Go pour `CoreDevice/DeviceFS`, puis 83 Mo deux secondes
+  plus tard. Ce sont des **points de montage** : il comptait le contenu d'un
+  iPhone branché, pas la place du Mac.
+
+> **Une mesure exacte qui répond à une autre question que la sienne.** Chaque
+> fois, l'instrument regarde une porte, et la panne passe par l'autre.
