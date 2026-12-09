@@ -203,7 +203,12 @@ print(', '.join(rouges))
 #   On ne saute pas un palier, et l'on n'ouvre pas le suivant avant que la
 #   livraison du précédent soit verte. Un palier franchi sans livraison, c'est
 #   un binaire qui manque là où on le croira posé.
-dire "═══ chaîne $VERSION — $DEPART → ${PALIERS[-1]} ═══"
+# `${PALIERS[-1]}` serait plus lisible, et ne marche pas ici : macOS livre
+# bash **3.2**, et l'index négatif n'arrive qu'en 4.3. Avec `set -u`, ce n'est
+# pas une dégradation mais un arrêt sec — « bad array subscript », avant la
+# première fusion. Le script ne pouvait donc pas tourner par son shebang.
+DERNIER="${PALIERS[$((${#PALIERS[@]} - 1))]}"
+dire "═══ chaîne $VERSION — $DEPART → $DERNIER ═══"
 
 for ((i = DEBUT; i < ${#PALIERS[@]} - 1; i++)); do
     promouvoir "${PALIERS[$((i + 1))]}" "${PALIERS[$i]}"
