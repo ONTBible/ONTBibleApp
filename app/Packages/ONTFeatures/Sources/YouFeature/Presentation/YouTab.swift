@@ -36,7 +36,7 @@ public struct YouTab: View {
     public var body: some View {
         @Bindable var reading = reading
 
-        return NavigationStack {
+        return NavigationStack(path: $chemin) {
             List {
                 AccountSection()
                 .ontApparition(0)
@@ -50,15 +50,11 @@ public struct YouTab: View {
                 // typographie. Le verset du jour y était mal rangé aussi : il
                 // interrompt, il ne se lit pas.
                 Section(header: Text("Notifications").font(ONTUI.enteteDeListe)) {
-                    NavigationLink {
-                        DailyVerseSettings(onChange: onDailyChange)
-                    } label: {
+                    NavigationLink(value: RouteDeVous.versetDuJour) {
                         Label("Verset du jour", systemImage: "sun.horizon")
                             .ontCarteDeLigne()
                     }
-                    NavigationLink {
-                        ParutionsSettings(onParutions: onParutions)
-                    } label: {
+                    NavigationLink(value: RouteDeVous.parutions) {
                         Label("Parutions", systemImage: "book.closed")
                             .ontCarteDeLigne()
                     }
@@ -67,9 +63,7 @@ public struct YouTab: View {
                 .ontApparition(1)
 
                 Section(header: Text("Lecture").font(ONTUI.enteteDeListe)) {
-                    NavigationLink {
-                        ReadingSettingsSheet()
-                    } label: {
+                    NavigationLink(value: RouteDeVous.reglagesDeLecture) {
                         Label("Réglages de lecture", systemImage: "textformat.size")
                             .ontCarteDeLigne()
                     }
@@ -85,15 +79,11 @@ public struct YouTab: View {
                     // une cinquième pour un écran qu'on ouvre trois fois dans
                     // sa vie coûterait la place de celles qu'on touche tous les
                     // jours.
-                    NavigationLink {
-                        OptionsDePartage()
-                    } label: {
+                    NavigationLink(value: RouteDeVous.optionsDePartage) {
                         Label("Options de partage", systemImage: "square.and.arrow.up")
                             .ontCarteDeLigne()
                     }
-                    NavigationLink {
-                        MesSurlignages()
-                    } label: {
+                    NavigationLink(value: RouteDeVous.surlignages) {
                         LabeledContent {
                             Text("\(nombreDeSurlignages)").monospacedDigit()
                                 .font(ONTUI.ligneDeListe)
@@ -178,9 +168,7 @@ public struct YouTab: View {
 
                 #if DEBUG
                 Section {
-                    NavigationLink {
-                        DSCatalog()
-                    } label: {
+                    NavigationLink(value: RouteDeVous.catalogue) {
                         Label("Design system", systemImage: "paintpalette")
                             .ontCarteDeLigne()
                     }
@@ -189,9 +177,7 @@ public struct YouTab: View {
                     // aller-retour réseau. Cette entrée le rend visible sans
                     // rien simuler : le profil est **local**, il se remplit et
                     // se relit à l'identique.
-                    NavigationLink {
-                        EditeurDuProfil()
-                    } label: {
+                    NavigationLink(value: RouteDeVous.profil) {
                         Label("Profil", systemImage: "person.crop.circle")
                             .ontCarteDeLigne()
                     }
@@ -239,9 +225,44 @@ public struct YouTab: View {
             //
             // `.task` et non `.onAppear` : il s'annule si le lecteur repart
             // avant la réponse, et il ne relance pas à chaque retour.
+            .navigationDestination(for: RouteDeVous.self) { route in
+                destination(route)
+            }
             .task { await account.negocier() }
         }
+        // Le Mac bascule au lieu de glisser — et cet onglet est celui où l'on
+        // pousse le plus : profil, comptes liés, sept écrans de réglages.
+        .ontNavigationAnimee()
         .ontColumn()
+    }
+
+    /// Ce que l'onglet a poussé. Il appartient à l'app, et c'est tout
+    /// l'enjeu : une poussée devient un changement d'état, donc une chose
+    /// qu'on peut animer — voir `RouteDeVous` et `ontNavigationAnimee()`.
+    @State private var chemin: [RouteDeVous] = []
+
+    /// L'écran que chaque route désigne — en un seul endroit, pour qu'on
+    /// puisse lire d'un coup tout ce que cet onglet ouvre.
+    @ViewBuilder
+    private func destination(_ route: RouteDeVous) -> some View {
+        switch route {
+        case .versetDuJour: DailyVerseSettings(onChange: onDailyChange)
+        case .parutions: ParutionsSettings(onParutions: onParutions)
+        case .reglagesDeLecture: ReadingSettingsSheet()
+        case .optionsDePartage: OptionsDePartage()
+        case .surlignages: MesSurlignages()
+        case .comptesLies: EcranDesComptesLies()
+        case .profil: EditeurDuProfil()
+        case .catalogue:
+            // Le cas existe toujours ; seule la vue dépend de la
+            // configuration. Sans la branche `#else`, le `switch` ne rendrait
+            // rien en Release et ne compilerait pas.
+            #if DEBUG
+                DSCatalog()
+            #else
+                EmptyView()
+            #endif
+        }
     }
 
     private var totalVerses: Int { model.verses }

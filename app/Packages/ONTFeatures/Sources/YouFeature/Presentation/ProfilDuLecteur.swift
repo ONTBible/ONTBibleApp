@@ -19,9 +19,7 @@ struct EnTeteDuProfil: View {
     @Environment(\.ontTheme) private var theme
 
     var body: some View {
-        NavigationLink {
-            EditeurDuProfil()
-        } label: {
+        NavigationLink(value: RouteDeVous.profil) {
             HStack(spacing: 14) {
                 Portrait(profil: account.profil, octets: account.portrait())
 
