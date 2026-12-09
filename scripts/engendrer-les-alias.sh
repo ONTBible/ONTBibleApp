@@ -77,19 +77,48 @@ ENTETE
     local n=0
     while IFS= read -r chemin; do
       [ -x "$chemin" ] || continue
-      local nom
+      local nom lanceur
       nom="$(basename "$chemin")"
       nom="${nom%.sh}"
       nom="${nom%.py}"
 
       # Un script Python se lance par `python3` : il n'est pas toujours
       # exécutable, et son shebang peut viser un interpréteur absent. Le shell
-      # s'appelle par son chemin, qui porte déjà son shebang.
-      if [[ "$chemin" == *.py ]]; then
-        printf "alias %s-%s='python3 \"%s\"'\n" "$prefixe" "$nom" "$chemin"
-      else
-        printf "alias %s-%s='\"%s\"'\n" "$prefixe" "$nom" "$chemin"
-      fi
+      # s'appelle par son chemin, qui porte déjà le sien.
+      lanceur=""
+      [[ "$chemin" == *.py ]] && lanceur="python3 "
+
+      # Une **fonction**, et non un alias à chemin absolu.
+      #
+      # Un alias figé sur l'arbre principal lancerait ce script-là même depuis
+      # un worktree — et `RACINE="$(cd "$(dirname "$0")/.." && pwd)"`, qu'on
+      # trouve dans **19 scripts**, résoudrait alors tout sur l'arbre principal.
+      #
+      # Ce n'est pas un cas limite : le `CLAUDE.md` de la racine impose le
+      # worktree à toute session non-leadeuse. Six sessions sur sept.
+      #
+      # Deux dégâts, et le second a déjà coûté deux journées :
+      #
+      #   - qui modifie un script dans son worktree et le lance par l'alias
+      #     **éprouve l'ancienne version** — une mesure exacte qui porte sur
+      #     autre chose ;
+      #   - un script qui écrit dans son dépôt dépose ses fichiers **dans
+      #     l'arbre d'une autre session**. C'est le 21 août, et le 18 septembre.
+      #
+      # D'où : le dépôt où l'on **est** d'abord, l'arbre principal sinon. Hors
+      # de tout dépôt, rien ne change.
+      local relatif="${chemin#$base/}"
+      cat <<FONCTION
+$prefixe-$nom() {
+  local ici
+  ici="\$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  if [ -n "\$ici" ] && [ -x "\$ici/$relatif" ]; then
+    ${lanceur}"\$ici/$relatif" "\$@"
+  else
+    ${lanceur}"$chemin" "\$@"
+  fi
+}
+FONCTION
       n=$((n + 1))
     done < <(find "$base/scripts" "$base/.github/scripts" -maxdepth 1 -type f \
                \( -name '*.sh' -o -name '*.py' \) 2>/dev/null | sort)
@@ -127,8 +156,8 @@ if [ "${1:-}" = "--dire" ]; then
 fi
 
 engendrer > "$SORTIE"
-n="$(grep -c '^alias ' "$SORTIE")"
-echo "✓ $SORTIE — $n alias"
+n="$(grep -cE '^(alias |[a-z-]+\(\) \{)' "$SORTIE")"
+echo "✓ $SORTIE — $n commandes"
 
 # ── La ligne du .zshrc, posée une seule fois ────────────────────────────────
 #
