@@ -56,6 +56,51 @@ information, et il se voit.
 
 ---
 
+## #420 · Borner les liens que l'app réclame — PRO-238
+
+    ouverte le   9 décembre 2026, par Android
+    vers         device
+    état         ouverte
+
+**Pourquoi.** Le filtre d'App Link ne portait aucun attribut de chemin, et un
+filtre sans chemin matche ==tous== les chemins de l'hôte. L'app réclamait donc
+`ontbible.com` en entier — une vingtaine de pages publiques comprises — alors
+qu'elle ne sait en ouvrir qu'une forme. `/fr/compte/retour` est le seul où
+c'était **nuisible** et non seulement décevant : il porte le code
+d'autorisation du fournisseur, et le navigateur qui l'attend n'a plus rien.
+
+Signalé par la session du site après l'incident Safari du 9 décembre.
+`assetlinks.json` répond `200` avec `handle_all_urls` : le grant était en
+vigueur.
+
+**Ce que ça engage.** Rien chez les voisins — le manifeste est à nous seuls.
+Mais deux choses traversent :
+
+- **le jour d'une seconde langue, ce manifeste bouge en même temps que le
+  fichier d'association d'Apple.** `/en/lire/` est déclaré d'avance pour
+  pré-payer ce délai ; la session du site a proposé d'inscrire le manifeste
+  Android dans la liste de ce que ce changement engage, côté `association.rs` ;
+- **un défaut commun aux deux plateformes reste ouvert**, et il appartient à
+  iOS : `/fr/lire/…` redirige en 308 vers `/fr/liseuse/bible/…`, la forme
+  canonique, que ni iOS ni Android ne savent lire. Un lien partagé **depuis le
+  site** n'ouvre donc l'app sur aucune des deux.
+
+**Pour la relire.** La barre oblique finale de `/fr/lire/` n'est pas
+cosmétique : sans elle `/fr/lirelesnotes/…` passerait. Et deux choses sont
+sorties de l'épreuve plutôt que du code :
+
+- ==l'instrument se trompait dans le même sens que le défaut== — il lisait
+  « aucun attribut de chemin » comme « aucun chemin accordé », ce qui rendait
+  l'ancien manifeste vert sur les refus ;
+- ==le manifeste n'était pas une entrée déclarée des épreuves== — remis dans
+  son ancien état, `:app:testDebugUnitTest` rendait `BUILD SUCCESSFUL` sans
+  rien relancer.
+
+Contre l'ancien manifeste, quatre des sept épreuves rougissent. L'interception
+n'a **pas** été observée sur un appareil : un build de debug porte une autre
+signature que les empreintes d'`assetlinks.json`, donc l'émulateur ne peut pas
+la reproduire.
+
 ## #365 · Livrer les captures macOS, et quatre états de machine qu'elles portaient
 
     ouverte le   3 décembre 2026
