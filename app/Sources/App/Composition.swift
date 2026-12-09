@@ -376,7 +376,23 @@ final class Composition {
             // Ce que **ce serveur-là** sait faire. Sans session : l'app doit
             // pouvoir le demander avant de savoir si la connexion est possible.
             capacites: HTTPCapacitesService(baseURL: baseURL),
-            reporter: reporter
+            reporter: reporter,
+            // ## La disponibilité du nom d'usage
+            //
+            // Le jeton vient d'`APIClient.jetonValide()`, comme l'atelier et
+            // pour la même raison : un second chemin de rafraîchissement aurait
+            // ses propres courses, et le `refreshTask` qui en garde une seule à
+            // la fois ne protégerait plus que la moitié des appels.
+            //
+            // Le service rend `.silence` sur toute panne — réseau coupé, jeton
+            // expiré, corps illisible. Jamais un refus : **le client guide, le
+            // serveur garde**, et c'est le serveur qui réserve les noms.
+            disponibiliteDuNom: { [api] nom in
+                await NomsService(
+                    origine: baseURL,
+                    jeton: { try? await api.jetonValide() }
+                ).disponibilite(de: nom)
+            }
         )
 
         // ## L'atelier, et son bandeau
