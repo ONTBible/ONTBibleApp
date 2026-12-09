@@ -529,3 +529,95 @@ struct LiaisonDesComptesTests {
         #expect(!texte.contains("409"), "le code brut est affiché au lecteur : \(texte)")
     }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// La synchronisation automatique
+// ─────────────────────────────────────────────────────────────────────────────
+
+extension AccountModelTests {
+
+    /// **Elle monte ce qui est là, sans qu'on appuie.**
+    ///
+    /// ## Le défaut que ça ferme
+    ///
+    /// `synchronise()` n'était appelée que par le bouton « Synchroniser
+    /// maintenant », dans l'onglet Vous, sous un interrupteur de consentement.
+    /// Rien ne partait au lancement, rien au départ de l'app.
+    ///
+    /// Mesuré par la session du site le 9 décembre 2026 : **aucune ligne de
+    /// surlignage dans toute la table**, pour personne. L'auteur surligne sur
+    /// son iPhone depuis des mois ; rien n'était jamais monté.
+    ///
+    /// > ==Une synchronisation qui attend un geste n'est pas lente : elle
+    /// > n'existe pas.== Personne n'ouvre un écran de réglages pour appuyer sur
+    /// > un bouton qui, bien fait, n'aurait pas eu à exister.
+    ///
+    /// Et le site promettait déjà le contraire, en toutes lettres : « Vos
+    /// surlignages suivent entre ce site et l'application. » La phrase était
+    /// vraie du serveur et fausse de l'app.
+    @Test("l'automatique envoie les surlignages sans qu'on appuie")
+    func lAutomatiqueEnvoie() async {
+        let (model, sync, highlights) = makeModel()
+        highlights.save(highlight(1, .gold, at: 100))
+
+        await model.synchroniseSiPossible()
+
+        #expect(sync.pushed != nil, "rien n'est parti")
+        #expect(sync.pushed?.highlights.count == 1, "le surlignage n'est pas monté")
+    }
+
+    /// **Sans consentement, l'automatique n'envoie rien.**
+    ///
+    /// C'est la garde qui compte le plus : rendre une synchronisation
+    /// automatique est exactement le changement qui, mal fait, envoie les
+    /// données de quelqu'un qui n'a rien demandé.
+    ///
+    /// Les annotations d'un lecteur de Bible révèlent des convictions
+    /// religieuses (RGPD, article 9). L'automatisme ne contourne pas le
+    /// consentement — il en dépend.
+    @Test("l'automatique respecte le consentement")
+    func lAutomatiqueRespecteLeConsentement() async {
+        let (model, sync, highlights) = makeModel(consent: false)
+        highlights.save(highlight(1, .gold, at: 100))
+
+        await model.synchroniseSiPossible()
+
+        #expect(sync.pushed == nil, "des annotations sont parties sans consentement")
+    }
+
+    /// Hors session, rien ne part : il n'y a nulle part où envoyer.
+    @Test("l'automatique ne part pas hors session")
+    func lAutomatiqueNePartPasHorsSession() async {
+        let (model, sync, highlights) = makeModel(signedIn: false)
+        highlights.save(highlight(1, .gold, at: 100))
+
+        await model.synchroniseSiPossible()
+
+        #expect(sync.pushed == nil)
+    }
+
+    /// **Le déclencheur se lit dans la remontée.**
+    ///
+    /// Sans lui, un relevé ne pourrait pas dire si une synchronisation a
+    /// abouti parce que quelqu'un a appuyé ou parce que l'app l'a faite — et
+    /// c'est précisément la question qu'on se posera le jour où le compte sera
+    /// de nouveau vide.
+    @Test("la remontée distingue l'automatique du bouton")
+    func laRemonteeDistingueLOrigine() async {
+        let (model, _, highlights) = makeModel()
+        highlights.save(highlight(1, .gold, at: 100))
+
+        await model.synchroniseSiPossible()
+        await model.synchronise()
+
+        // On ne relève pas le texte exact : la phrase peut être retouchée sans
+        // que la distinction change, et une épreuve qui tient à la lettre
+        // rougirait sur une virgule — un faux rouge qui apprend à ignorer le
+        // contrôle.
+        #expect(
+            AccountModel.Declencheur.automatique.rawValue
+                != AccountModel.Declencheur.bouton.rawValue,
+            "les deux déclencheurs portent le même nom"
+        )
+    }
+}

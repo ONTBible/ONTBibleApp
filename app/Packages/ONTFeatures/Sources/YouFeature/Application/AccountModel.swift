@@ -467,7 +467,79 @@ public final class AccountModel {
     /// La fusion est **dernier écrit gagné**, arbitrée verset par verset — la
     /// même règle que côté serveur, appliquée des deux bords pour qu'un
     /// appareil resté longtemps hors ligne n'écrase rien en bloc.
+    /// Synchroniser **sans qu'on le demande**, quand l'occasion s'y prête.
+    ///
+    /// ## Le défaut que ça ferme
+    ///
+    /// `synchronise()` n'était appelée que par le bouton « Synchroniser
+    /// maintenant », dans l'onglet Vous, sous un interrupteur de consentement.
+    /// Rien ne partait au lancement, rien au départ de l'app, rien après un
+    /// surlignage.
+    ///
+    /// Mesuré par la session du site le 9 décembre 2026 : **aucune ligne de
+    /// surlignage dans toute la table**, pour personne. L'auteur surligne sur
+    /// son iPhone depuis des mois ; rien n'était jamais monté.
+    ///
+    /// > ==Une synchronisation qui attend un geste n'est pas lente : elle
+    /// > n'existe pas.== Personne n'ouvre un écran de réglages pour appuyer sur
+    /// > un bouton qui, bien fait, n'aurait pas eu à exister.
+    ///
+    /// Et le site promettait déjà le contraire, en toutes lettres : « Vos
+    /// surlignages suivent entre ce site et l'application. » La phrase était
+    /// vraie du serveur et fausse de l'app.
+    ///
+    /// ## Les gardes restent entières
+    ///
+    /// Le consentement n'est pas contourné — il est **la condition**. Les
+    /// annotations d'un lecteur de Bible révèlent des convictions religieuses
+    /// (RGPD, article 9), et rien ne part sans qu'il l'ait dit.
+    ///
+    /// Ce qui change est seulement **qui appuie** : l'app plutôt que le
+    /// lecteur, aux moments où il ne regarde pas.
+    ///
+    /// ## Pourquoi un appel distinct du bouton
+    ///
+    /// Les deux font le même travail, mais pas le même bruit. Le bouton doit
+    /// montrer son tourniquet et sa date ; l'automatique doit être invisible et
+    /// ne jamais faire paraître une erreur — un lecteur qui ouvre l'app dans le
+    /// métro n'a pas à voir « hors ligne ».
+    ///
+    /// La distinction se lit dans `declenchee`, que les remontées portent : un
+    /// relevé pourra dire lesquelles aboutissent sans qu'on ait à deviner si
+    /// quelqu'un a appuyé.
+    public func synchroniseSiPossible() async {
+        // **Aucune garde ici, et c'est délibéré.**
+        //
+        // Mon premier jet répétait `guard state == .signedIn, consent, …`.
+        // Je l'ai retirée pour voir, et l'épreuve du consentement est restée
+        // verte : `synchronise(declenchee:)` porte déjà la même, et c'est le
+        // seul chemin vers l'envoi.
+        //
+        // ==Une protection dupliquée fait croire à deux verrous là où il n'y en
+        // a qu'un — et le second ne peut pas rougir, donc personne ne saura
+        // jamais s'il tient.== Le jour où quelqu'un corrige l'un des deux, il
+        // croira avoir corrigé la règle.
+        //
+        // La garde vit donc en un seul endroit, éprouvable, et cette méthode
+        // ne fait que nommer d'où vient l'appel.
+        await synchronise(declenchee: .automatique)
+    }
+
+    /// D'où vient une synchronisation.
+    ///
+    /// Nommé plutôt que passé en booléen : `synchronise(auto: true)` au point
+    /// d'appel ne dit pas ce que `true` veut dire, et il faut aller lire la
+    /// signature pour le savoir.
+    public enum Declencheur: String, Sendable {
+        case bouton
+        case automatique
+    }
+
     public func synchronise() async {
+        await synchronise(declenchee: .bouton)
+    }
+
+    public func synchronise(declenchee: Declencheur) async {
         // `donneesDUnAutreCompte` en tête des refus : c'est le seul qui
         // protège quelqu'un d'autre que le lecteur courant.
         guard state == .signedIn, !donneesDUnAutreCompte, consent, !syncing else { return }
@@ -478,7 +550,10 @@ public final class AccountModel {
             let remote = try await sync.pull(since: nil)
             merge(remote)
 
-            reporter.breadcrumb("fusion : \(remote.highlights.count) surlignages reçus")
+            reporter.breadcrumb(
+                "fusion \(declenchee.rawValue) : \(remote.highlights.count) surlignages reçus, "
+                    + "\(highlights.allForSync().count) envoyés"
+            )
 
             try await sync.push(
                 // `allForSync` et non `all` : le second masque les pierres
