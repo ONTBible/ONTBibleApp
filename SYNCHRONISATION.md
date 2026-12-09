@@ -7609,3 +7609,159 @@ symptôme. Et le geste, le jour où la page doit déménager : **relancer
 `fiche.yml` avec la nouvelle adresse dans `ADRESSE` avant de déployer le
 renommage**, sinon la fiche pointe dans le vide pendant que nos trois dépôts
 restent au vert.
+
+## 9 décembre 2026 — l'adresse posée, et une condition qui a survécu à sa correction
+
+### L'`accessibilityUrl` ne vit ni sur la déclaration, ni sur une localisation
+
+**Où elle vit, mesuré dans la spec et non deviné.** Le champ *Accessibility URL*
+que l'interface d'App Store Connect montre sous *App Accessibility* n'appartient
+pas à la ressource `accessibilityDeclarations`, et pas davantage à une
+`appStoreVersionLocalization`. Il est posé sur **l'app elle-même** :
+
+    components.schemas.App.attributes.accessibilityUrl
+      → {"type": "string", "format": "uri"}
+
+Spec OpenAPI officielle d'Apple, version **4.6.1**, à côté de `bundleId`, de
+`primaryLocale` et de `subscriptionStatusUrl`. Il figure aussi dans
+`AppUpdateRequest`, donc il s'écrit par `PATCH /v1/apps/{id}`.
+
+Trois conséquences qui ne se devinent pas depuis l'interface :
+
+- **une seule adresse pour toutes les plateformes.** iOS, iPadOS et macOS la
+  partagent ; il n'y a pas de version par `deviceFamily`, contrairement aux
+  neuf drapeaux ;
+- **aucune revue.** Le champ se remplit et se change à tout moment, version en
+  vente comprise — comme `promotionalText`, et contrairement au sous-titre ;
+- **elle s'affiche publiquement** sur la fiche. Un lien mort y est donc pire
+  qu'un champ vide.
+
+C'est ce dernier point qui a dicté la forme du code. `poser_l_adresse()` dans
+`.github/scripts/accessibilite.py` fait un `HEAD` sur l'adresse **avant** le
+`PATCH`, et s'abstient sur toute réponse autre que 200, timeout et erreur
+réseau comprises :
+
+> On ne publie pas une adresse qu'on n'a pas su atteindre.
+
+Le garde a été éprouvé dans les deux sens, et pas seulement dans le bon. Le
+8 décembre au soir, la page répondait encore 404 et il refusait de poser ; le
+9 au matin elle répondait 200, et il a posé. Entre les deux, la garde a été
+**désarmée exprès** (`if code != 200` → `if False`) pour vérifier que l'épreuve
+`test_une_page_morte_n_est_jamais_publiee` tombait bien en rouge — un test qui
+ne sait pas échouer ne mesure rien.
+
+### Ce que ça change pour les voisins : le site porte désormais une charge publique
+
+**`https://ontbible.com/fr/accessibilite` est l'`accessibilityUrl` de la fiche
+App Store** depuis le run Fiche `48278744384`, lancé sur `device` au commit
+`f34e398`. La page vient de la PR #169 du site.
+
+Avant, renommer ou déplacer cette route cassait un lien du pied de page et une
+entrée de sitemap : visible, interne, réparable dans la demi-heure.
+
+**Maintenant, ça casse un lien qu'Apple affiche publiquement**, dans la section
+*Accessibility Nutrition Labels* de la fiche — et rien côté site ne le saurait.
+La fiche App Store n'est pas dans la CI du site, et Apple ne revalide jamais
+l'URL après l'avoir acceptée. Le lien mourrait **en silence**, sur la page que
+des gens ouvrent précisément pour savoir si l'app leur est utilisable.
+
+C'est une obligation réciproque, et elle est maintenant écrite des deux côtés :
+
+| côté | ce qui la tient |
+|---|---|
+| app | la constante `ADRESSE` dans `.github/scripts/accessibilite.py` |
+| site | la PR #170 — une épreuve qui tombe si la route est renommée |
+
+Le geste, si l'adresse doit un jour changer : corriger `ADRESSE`, **puis**
+relancer `fiche.yml`. Dans l'autre ordre, la fiche pointe dans le vide entre
+les deux.
+
+### `supportsLargerText` existe sur macOS, et vaut `null`
+
+L'auteur l'avait vu depuis l'interface web : le questionnaire macOS ne montre
+que huit cases, pas neuf — il n'y a pas de *Larger Text*. L'API dit la même
+chose autrement, et la nuance a des dents :
+
+    déclaration MAC (PUBLISHED)
+      8 drapeaux : supportsAudioDescriptions, supportsCaptions,
+        supportsDarkInterface, supportsDifferentiateWithoutColorAlone,
+        supportsReducedMotion, supportsSufficientContrast,
+        supportsVoiceControl, supportsVoiceover
+      hors drapeaux : supportsLargerText=None
+
+**Le champ n'est pas absent : il est `null`.** Apple ne retire pas l'attribut
+pour macOS, où Dynamic Type n'existe pas ; il le laisse *non applicable*. Un
+`if "supportsLargerText" in attributs` serait donc **vrai** sur Mac et poserait
+une question qui n'a pas de réponse. C'est `isinstance(v, bool)` qui trie, et
+c'est pourquoi le diagnostic imprime « 8 drapeaux » **et** une ligne « hors
+drapeaux » à côté.
+
+À ne pas confondre avec `ONTEchelleUI`, l'échelle d'interface propre à l'app
+(⌘+ / ⌘−, de 0,85 à 1,5), qui existe bien sur Mac. Ce sont deux choses : l'une
+est le réglage système que l'app suit, l'autre est un réglage de l'app.
+
+**Et ces neuf noms ne sont documentés nulle part** — ni dans la référence
+d'Apple, ni dans la spec OpenAPI 4.6.1. La réponse du serveur est la seule
+source, d'où le choix d'imprimer ce qu'elle rend **toujours**, même quand rien
+ne bouge :
+
+> Un diagnostic qui ne parle qu'en cas d'écart se tait quand il a raison, et
+> c'est là qu'il aurait le plus à dire.
+
+Il a parlé au premier passage, et c'est comme ça que `=None` a été trouvé.
+
+### Une condition copiée a survécu à l'intérieur de sa propre correction
+
+Le 8 décembre, `Pousser la fiche` est tombée sur un 409 — la version 1.0.9
+était en vente, donc plus modifiable — et a **emporté les deux étapes
+suivantes**, qui n'en dépendaient pas : l'Asset Library et l'étiquette
+d'accessibilité vivent au niveau de l'app, pas de la version. La correction a
+posé `always()` sur chacune, avec cette phrase en commentaire :
+
+> Une étape facultative ne doit pas emporter celles qui la suivent.
+
+Le bloc a été copié d'une étape à l'autre, commentaire compris, **et le
+`&& inputs.vitrine` a voyagé avec lui**. L'étape « Déclarer l'accessibilité »
+portait donc `if: always() && inputs.vitrine` : un `fiche.yml` lancé avec
+`vitrine: false` sautait la déclaration, et **sans rien dire**, puisqu'une
+étape sautée ne rougit pas dans le tableau du run.
+
+Le défaut avait survécu **dans sa propre correction** : le 409 ne les emportait
+plus, l'interrupteur de la vitrine les emportait encore. C'est la forme
+générale qui mérite d'être retenue :
+
+> Un copier-coller déplace la condition avec le code. Relire ce qu'on colle
+> demande de relire **ce à quoi ça s'applique**, pas seulement ce que ça dit.
+
+Corrigé en `if: ${{ always() }}` par la PR #409, vérifié sur le YAML **parsé**
+et non sur le texte — `grep` aurait validé les deux formes. L'étiquette n'a pas
+d'interrupteur à elle, et c'est voulu : son propre commentaire le disait déjà
+deux lignes plus haut, « une déclaration qui retarde sur le code est une
+déclaration fausse ».
+
+### `gh pr merge` est autorisé d'office, et la chaîne de promotion tient quand même
+
+Décision de l'auteur, le 9 décembre : « ajoute toi lautorisation ». Elle est
+posée dans `~/.claude/settings.json`, sous `autoMode.allow` — c'est la couche
+du classificateur de l'auto mode qui refusait, et non `permissions.allow`. Les
+deux ne sont pas la même porte.
+
+**Mais un motif de permission ne voit que le texte de la commande**, et
+`gh pr merge 400` ne dit pas vers quelle branche il fusionne : la base vit sur
+GitHub. L'autorisation couvrait donc indifféremment `device`, `dev`,
+`beta-test` et `app-store` — dont les trois dernières « se fusionnent sur
+décision de l'auteur », chacune nommant un destinataire réel.
+
+Une règle qu'on ne peut plus appliquer n'est pas contredite : elle est dissoute,
+et en silence. D'où un hook `PreToolUse` sur `Bash`,
+`~/.claude/hooks/garder-la-chaine-de-promotion.sh`, qui lit la base par
+`gh pr view --json baseRefName` et **redemande** — `permissionDecision: "ask"`,
+jamais `"deny"` — dès que ce n'est pas `device`, et aussi quand la base est
+illisible.
+
+> L'autorisation ajoute du passage ; elle ne retire pas de décision.
+
+Ceci vaut pour les trois dépôts : ils portent le même ruleset, et `device` n'a
+d'équivalent que dans l'app. Sur le vault et le site, toute fusion continue
+donc de repasser par l'auteur — non par une règle de plus, mais parce que le
+hook n'y trouve jamais la seule base qu'il laisse filer.
