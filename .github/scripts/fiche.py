@@ -148,6 +148,12 @@ NOUVEAUTES = {
         "Les surlignages et la position de lecture suivent le compte, "
         "d'un appareil à l'autre."
     ),
+    "1.0.10": (
+        "Choisissez votre nom d'usage.\n\n"
+        "Un @ à vous, vérifié pendant que vous l'écrivez, et qui vous "
+        "identifie partout — sur l'iPhone, sur le Mac, sur le site.\n"
+        "Votre profil suit désormais le compte d'un appareil à l'autre."
+    ),
 }
 
 REPLI = "Corrections du corpus et de l'affichage."
