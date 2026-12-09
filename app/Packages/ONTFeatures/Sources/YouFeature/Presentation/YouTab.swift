@@ -195,7 +195,12 @@ public struct YouTab: View {
                         Label("Profil", systemImage: "person.crop.circle")
                             .ontCarteDeLigne()
                     }
-                    EntreeDesComptesLies()
+                    // `EntreeDesComptesLies` était ici, et seulement ici.
+                    // Elle vit désormais dans la section « Compte », visible
+                    // en production. La laisser aux deux endroits ferait deux
+                    // portes vers le même écran, dont une seule existe selon
+                    // la configuration — et personne ne saurait laquelle il
+                    // vient d'emprunter.
                 } header: {
                     Text("Développement")
                         .font(ONTUI.enteteDeListe)
@@ -372,6 +377,28 @@ private struct AccountSection: View {
             Section {
                 EnTeteDuProfil()
                     .ontCarteDeLigne()
+
+                // ── Les comptes liés, hors du `#if DEBUG` ───────────────────
+                //
+                // L'entrée vivait dans la section « Développement », donc
+                // **n'existait pas dans un build de production**. Le backend
+                // sait rattacher une identité depuis le matin du 9 décembre
+                // 2026 (#411), et aucune porte n'y menait.
+                //
+                // Le défaut s'est vu par son effet : la session du site a
+                // mesuré un compte web **vide** pendant que l'iPhone avait
+                // tout — deux `sub` Apple pour un seul lecteur. Le remède
+                // existait, hors d'atteinte.
+                //
+                // > ==Une fonctionnalité qu'aucun écran n'ouvre n'est pas une
+                // > fonctionnalité, c'est une intention.== Le code la rend
+                // > vraie pour le serveur, pas pour le lecteur.
+                //
+                // **Et seulement connecté** : rattacher suppose un compte à
+                // qui rattacher. Hors session, les trois boutons de connexion
+                // disent déjà quoi faire, et une seconde entrée vers la même
+                // chose ferait hésiter.
+                EntreeDesComptesLies()
             }
             .ontLigneDeCarte()
 
