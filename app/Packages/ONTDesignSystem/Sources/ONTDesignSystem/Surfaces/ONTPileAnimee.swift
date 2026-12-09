@@ -140,6 +140,22 @@ public struct ONTPileAnimee<Route: Hashable, Racine: View, Destination: View>: V
         //
         // Posé ici, au-dessus des deux, il tranche : c'est le conteneur qui
         // sait lequel est devant.
+        // **L'animation suit le chemin, pas celui qui le change.**
+        //
+        // Exiger un `withAnimation` à chaque site de poussée marche tant qu'on
+        // les connaît tous. On ne les connaît pas : l'onglet Bible est aussi
+        // piloté par le routeur — `ont://read/<livre>` arrive du système et
+        // écrit dans `biblePath` sans passer par `ontPousser`. Une pile qui
+        // n'anime que ses propres gestes laisserait ces poussées-là sèches,
+        // et personne ne s'en apercevrait avant de les essayer.
+        //
+        //   Une règle qu'il faut se rappeler à chaque appel n'est pas une
+        //   règle, c'est un pari répété.
+        //
+        // C'est le mot de `ONTMouvement.avec(_:_:)`, appliqué d'un cran plus
+        // haut : ici le chemin **est** l'état, et tout ce qui le change hérite
+        // de la courbe — le chevron, le balayage, le routeur, l'app.
+        .animation(reduireLeMouvement ? nil : ONTMouvement.navigation, value: chemin)
         .navigationTitle(titreCourant)
         .toolbar {
             // Le chevron vit dans la barre de la fenêtre, et non dans une
