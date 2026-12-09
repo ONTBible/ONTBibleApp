@@ -195,6 +195,7 @@ public struct YouTab: View {
                         Label("Profil", systemImage: "person.crop.circle")
                             .ontCarteDeLigne()
                     }
+                    EntreeDesComptesLies()
                 } header: {
                     Text("Développement")
                         .font(ONTUI.enteteDeListe)
@@ -252,6 +253,11 @@ private struct AccountSection: View {
     var spacing = ONTSpacing()
 
     @State private var confirmingErasure = false
+    /// A-t-on copié l'identifiant ? Le bouton le dit, une fois copié.
+    ///
+    /// Un retour est nécessaire : copier ne produit aucun effet visible, et
+    /// sans lui on appuie trois fois en doutant que ça ait marché.
+    @State private var identifiantCopie = false
 
     var body: some View {
         @Bindable var account = account
@@ -405,6 +411,73 @@ private struct AccountSection: View {
                     .font(ONTUI.piedDeListe)
             }
             .ontLigneDeCarte()
+
+            // Les comptes rattachés — Apple, Google, GitHub.
+            //
+            // Posé juste avant l'identifiant : les deux disent « qui est ce
+            // compte », l'un par ses portes d'entrée, l'autre par son nom
+            // interne. Les séparer par le reste des réglages ferait chercher.
+            ComptesLies()
+
+            // ── L'identifiant du compte, pour s'accorder un droit ────────────
+            //
+            // Un droit s'accorde sur le déploiement par `ONT_DROITS`, qui
+            // désigne un compte par son identifiant interne — un UUID engendré
+            // par le backend, et non le `sub` du fournisseur.
+            //
+            // **Sans cette ligne, le mécanisme serait inutilisable** : on ne
+            // peut pas s'accorder un droit sur un identifiant qu'on n'a aucun
+            // moyen de voir. C'est le dernier maillon de la chaîne des droits,
+            // et le plus facile à oublier — tout le reste compile sans lui.
+            //
+            // Lu dans le jeton, sans réseau : un JWT est signé et non chiffré,
+            // et son porteur peut lire sa propre charge utile. Voir
+            // `IdentifiantDuCompte` — ceci lit une donnée, ça ne vérifie rien.
+            if let jeton = account.session?.accessToken,
+                let identifiant = IdentifiantDuCompte.depuis(jeton)
+            {
+                Section {
+                    // Copiable d'un geste : un UUID se recopie mal à la main,
+                    // et une faute de frappe rend un `403` que rien ne
+                    // distingue d'un droit non accordé.
+                    Button {
+                        #if canImport(UIKit)
+                            UIPasteboard.general.string = identifiant
+                        #endif
+                        identifiantCopie = true
+                    } label: {
+                        LabeledContent("Identifiant du compte") {
+                            Text(identifiantCopie ? "Copié" : "Copier")
+                                .font(ONTUI.ligneDeListe)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .ontCarteDeLigne()
+
+                    // L'identifiant lui-même, en chiffres à largeur fixe.
+                    //
+                    // `monospaced` parce qu'un UUID se relit caractère par
+                    // caractère pour le vérifier, et qu'une police
+                    // proportionnelle fait se ressembler `l`, `1` et `I`.
+                    Text(identifiant)
+                        .font(ONTUI.ligneDeListe)
+                        .monospaced()
+                        .textSelection(.enabled)
+                        .foregroundStyle(.secondary)
+                        .ontCarteDeLigne()
+                } header: {
+                    Text("Atelier")
+                        .font(ONTUI.enteteDeListe)
+                } footer: {
+                    Text(
+                        "Cet identifiant désigne ce compte sur le serveur. "
+                            + "Il sert à lui accorder l'accès aux textes en cours "
+                            + "d'écriture, qui ne sont pas publiés."
+                    )
+                    .font(ONTUI.piedDeListe)
+                }
+                .ontLigneDeCarte()
+            }
 
             Section {
                 Button("Se déconnecter") { account.signOut() }

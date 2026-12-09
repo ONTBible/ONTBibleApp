@@ -119,6 +119,22 @@ public actor APIClient {
     // MARK: - Jetons
 
     /// Le jeton d'accès courant, renouvelé s'il a expiré.
+    ///
+    /// **Publique depuis le 9 décembre 2026**, pour `AtelierUpdater`.
+    ///
+    /// Celui-ci porte sa propre logique d'`ETag`, qu'`APIClient` ne connaît pas,
+    /// et ne peut donc pas passer par `send`. Mais il n'a aucune raison de
+    /// refaire une chaîne de jetons en parallèle : un second chemin de
+    /// rafraîchissement aurait ses propres courses, et le `refreshTask` qui en
+    /// garde une seule à la fois ne protégerait plus que la moitié des appels.
+    ///
+    /// Un jeton expiré traité comme une absence de droit serait d'ailleurs le
+    /// pire des deux mondes : l'atelier cesserait d'arriver après une heure, et
+    /// l'app conclurait « pas concerné » — donc sans rien dire.
+    public func jetonValide() async throws -> String? {
+        try await validAccessToken()
+    }
+
     private func validAccessToken() async throws -> String? {
         guard let current = store.session else { return nil }
         guard current.isExpired() else { return current.accessToken }

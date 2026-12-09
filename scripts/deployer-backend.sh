@@ -88,7 +88,38 @@ BOITE="$(mktemp -d)"
 trap 'rm -rf "$BOITE"' EXIT
 cp "$CIBLE/bootstrap.strip" "$BOITE/bootstrap"
 chmod +x "$BOITE/bootstrap"
-( cd "$BOITE" && zip -q -9 bootstrap.zip bootstrap )
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Le corpus d'atelier, s'il a été empaqueté
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Deux fichiers à côté de `bootstrap` — c'est là que `dossier_de_l_atelier()`
+# les cherche, puisqu'une Lambda démarre dans `/` et non dans son archive.
+#
+#     ./scripts/empaqueter-l-atelier.sh   les produit
+#
+# **Facultatif, et c'est le point.** Un déploiement sans eux démarre et sert
+# tout le reste ; `GET /atelier` répond `503`, après la garde du droit. C'est le
+# patron de la diffusion : lire ne dépend pas de savoir servir l'atelier.
+#
+# Mesuré le 9 décembre 2026 : 2,6 Mo gzippés, soit 56 % de marge sous les 6 Mo
+# d'une réponse Lambda — et 2,6 Mo sur les 50 Mo d'une archive téléversée
+# directement.
+ATELIER="${ONT_ATELIER_PAQUET:-$RACINE/dist-atelier}"
+if [ -f "$ATELIER/atelier.json.gz" ] && [ -f "$ATELIER/atelier-manifeste.json" ]; then
+  cp "$ATELIER/atelier.json.gz" "$ATELIER/atelier-manifeste.json" "$BOITE/"
+  POIDS="$(python3 -c "
+import os
+print(f\"{os.path.getsize('$ATELIER/atelier.json.gz')/1048576:.1f}\")" 2>/dev/null || echo "?")"
+  ok "corpus d'atelier embarqué — ${POIDS} Mo gzippés"
+else
+  # `info` et non `warn` : l'absence est l'état normal d'un déploiement qui ne
+  # sert pas l'atelier, et un avertissement à chaque fois apprendrait à ne plus
+  # le lire.
+  echo "  (pas de corpus d'atelier en $ATELIER — GET /atelier répondra 503)"
+fi
+
+( cd "$BOITE" && zip -q -9 -r bootstrap.zip . )
 mv "$BOITE/bootstrap.zip" "$CIBLE/bootstrap.zip"
 rm -f "$CIBLE/bootstrap.strip"
 ok "archive prête"

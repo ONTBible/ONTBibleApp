@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use ont_backend::application::App;
+use ont_backend::domain::atelier::Atelier;
 use ont_backend::domain::diffusion::Environnement;
 use ont_backend::domain::ports::{AppareilRepository, Notificateur, SystemClock};
 use ont_backend::domain::token::TokenIssuer;
@@ -41,6 +42,25 @@ async fn vider_sentry(
         .await;
     }
     response
+}
+
+/// Où chercher le corpus d'atelier.
+///
+/// `ONT_ATELIER_DIR` quand elle est posée, sinon le dossier du binaire — c'est
+/// là que l'archive de la Lambda dépose ses fichiers, à côté de `bootstrap`.
+///
+/// Pas le répertoire courant : une Lambda démarre dans `/`, et le corpus serait
+/// introuvable sans que rien ne dise pourquoi.
+fn dossier_de_l_atelier() -> std::path::PathBuf {
+    if let Ok(dossier) = std::env::var("ONT_ATELIER_DIR") {
+        if !dossier.is_empty() {
+            return std::path::PathBuf::from(dossier);
+        }
+    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
 }
 
 #[tokio::main]
@@ -142,6 +162,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // disparaît de la liste dès que ce qui la sert disparaît.
         capacites: ont_backend::domain::capacites::offertes(&config),
         droits: config.droits.clone(),
+        // Chargé **une fois**, comme les capacités et les droits : le corpus ne
+        // change pas pendant la vie du processus, et une valeur figée est une
+        // valeur qu'on peut comparer d'un appel à l'autre.
+        //
+        // À côté du binaire, et non dans le binaire. `include_bytes!` aurait
+        // lié la compilation du backend à la présence du corpus — un backend
+        // qui ne compile plus faute de texte serait un couplage absurde.
+        atelier: Atelier::charger(&dossier_de_l_atelier()).map(std::sync::Arc::new),
     };
 
     // Les couches Sentry enveloppent chaque requête : une transaction par

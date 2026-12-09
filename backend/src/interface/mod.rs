@@ -16,7 +16,7 @@
 //! ```
 
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
@@ -43,6 +43,8 @@ pub fn router(app: App) -> Router {
         .route("/me", delete(erase))
         .route("/droits", get(droits))
         .route("/atelier", get(atelier))
+        .route("/atelier/manifeste", get(atelier_manifeste))
+        .route("/identites", get(identites))
         .route("/identites/{provider}", post(lier))
         // Les appareils à joindre. **Sans compte, et c'est le point** : un
         // iPhone qui vient d'installer l'app doit pouvoir s'enregistrer, et
@@ -536,11 +538,121 @@ async fn autoriser(app: &App, headers: &HeaderMap, droit: Droit) -> Result<UserI
 async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
     let _ = autoriser(&app, &headers, Droit::LireLAtelier).await?;
 
+    let Some(atelier) = app.atelier.as_ref() else {
+        return Ok((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "le corpus d'atelier n'est pas installé sur ce déploiement",
+        )
+            .into_response());
+    };
+
+    let presente = headers.get("if-none-match").and_then(|v| v.to_str().ok());
+
+    // **`304` plutôt que 2,7 Mo.** L'app demande l'atelier à chaque lancement
+    // pour savoir s'il a changé ; sans cette branche, elle retéléchargerait le
+    // même corpus chaque fois — sur réseau mobile, pour rien.
+    if atelier.deja_vu(presente) {
+        return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, atelier.etag())]).into_response());
+    }
+
+    // Les octets partent **tels quels** : ils sont gzippés depuis la
+    // construction, et comprimer à chaque requête coûterait du processeur sur
+    // une fonction à 256 Mo pour un résultat identique à chaque fois.
+    //
+    // `Content-Encoding: gzip` avec `Content-Type: application/json` dit ce
+    // qu'ils sont : du JSON, transporté comprimé. L'inverse —
+    // `Content-Type: application/gzip` — ferait traiter l'archive comme la
+    // donnée, et le client devrait savoir de lui-même qu'il y a du JSON dedans.
     Ok((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "le corpus d'atelier n'est pas installé sur ce déploiement",
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, "application/json".to_owned()),
+            (header::CONTENT_ENCODING, "gzip".to_owned()),
+            (header::ETAG, atelier.etag()),
+            // Le corpus ne change qu'au déploiement, mais l'`ETag` suffit à le
+            // dire. `no-cache` force la revalidation sans interdire le cache :
+            // le client garde ses octets et demande seulement s'ils valent
+            // encore.
+            (header::CACHE_CONTROL, "no-cache".to_owned()),
+        ],
+        atelier.octets.clone(),
     )
         .into_response())
+}
+
+/// Les fournisseurs rattachés à ce compte.
+///
+/// ## Pourquoi l'app en a besoin
+///
+/// L'écran des comptes liés montre les trois fournisseurs installés et dit
+/// lesquels sont rattachés. Sans cette route il devrait les deviner — et la
+/// seule chose qu'il saurait est **par lequel on s'est connecté cette fois**,
+/// ce qui ne dit rien des autres.
+///
+/// ## Elle rend des noms de fournisseur, jamais les sujets
+///
+/// Le `sub` d'Apple ou de Google n'a aucun usage côté client, et c'est une
+/// donnée d'identité : la rendre serait l'exposer à qui lit le trafic d'une
+/// app, pour rien. L'app affiche « Apple · lié », pas l'identifiant.
+async fn identites(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    let cles = app.users.identities(&user).await?;
+
+    // `IDP#apple#001234.abcd` → `apple`.
+    //
+    // Le découpage est fait ici plutôt que par le dépôt : la forme de la clé
+    // est une affaire de stockage, et la rendre telle quelle au client ferait
+    // du schéma DynamoDB un contrat d'API.
+    let mut fournisseurs: Vec<&'static str> = cles
+        .iter()
+        .filter_map(|cle| cle.split('#').nth(1))
+        .filter_map(Provider::parse)
+        .map(Provider::as_str)
+        .collect();
+    fournisseurs.sort_unstable();
+    fournisseurs.dedup();
+
+    #[derive(serde::Serialize)]
+    struct Corps {
+        identites: Vec<&'static str>,
+    }
+
+    Ok(Json(Corps {
+        identites: fournisseurs,
+    })
+    .into_response())
+}
+
+/// Ce que le serveur sait de l'atelier **sans l'envoyer**.
+///
+/// ## Pourquoi cette route existe à côté de l'autre
+///
+/// Pour afficher « 225 chapitres · 2026-12-09 » dans l'app, il faut la date et
+/// le compte — pas les 2,7 Mo. Et pour décider s'il faut télécharger, il faut
+/// l'empreinte. Les trois tiennent en deux cents octets.
+///
+/// Sans elle, l'app devrait demander le corpus entier pour apprendre qu'il n'a
+/// pas changé. L'`ETag` d'`/atelier` le dit aussi, mais seulement à qui accepte
+/// de poser la requête complète — et une tâche d'arrière-plan iOS a un budget
+/// réseau qu'elle ne veut pas dépenser pour une question.
+///
+/// C'est le patron de `SourcesUpdater` côté app — un manifeste, puis les
+/// fichiers — repris ici pour que les deux chemins se ressemblent.
+async fn atelier_manifeste(
+    State(app): State<App>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let _ = autoriser(&app, &headers, Droit::LireLAtelier).await?;
+
+    let Some(atelier) = app.atelier.as_ref() else {
+        return Ok((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "le corpus d'atelier n'est pas installé sur ce déploiement",
+        )
+            .into_response());
+    };
+
+    Ok(Json(&atelier.manifeste).into_response())
 }
 
 /// Ce que **ce compte** a le droit de voir, et l'identifiant qui le désigne.
@@ -832,6 +944,272 @@ mod tests {
             statut(app, "/atelier", Some(&avec_droit)).await,
             StatusCode::SERVICE_UNAVAILABLE,
             "le droit était bon et la garde a refusé"
+        );
+    }
+
+    /// Un backend qui porte un corpus d'atelier.
+    fn app_avec_atelier(declaration: &str, octets: &[u8]) -> App {
+        let mut app = app_avec_droits(declaration);
+        app.atelier = Some(std::sync::Arc::new(atelier_de_test(octets)));
+        app
+    }
+
+    /// Un `Atelier` monté à la main, sans passer par le disque.
+    ///
+    /// L'épreuve porte sur **les routes** — l'ordre des réponses, l'`ETag`, les
+    /// en-têtes. Faire un vrai dossier à chaque cas mesurerait le chargement,
+    /// qui a ses propres épreuves dans `domain/atelier.rs`.
+    fn atelier_de_test(octets: &[u8]) -> crate::domain::atelier::Atelier {
+        use sha2::{Digest, Sha256};
+        let empreinte = Sha256::new()
+            .chain_update(octets)
+            .finalize()
+            .iter()
+            .map(|o| format!("{o:02x}"))
+            .collect::<String>();
+        crate::domain::atelier::Atelier {
+            octets: octets.to_vec(),
+            manifeste: crate::domain::atelier::Manifeste {
+                genere: "2026-12-09T11:55:00Z".into(),
+                unites: 225,
+                empreinte,
+                octets: octets.len(),
+            },
+        }
+    }
+
+    async fn reponse(app: App, chemin: &str, jeton: Option<&str>, inm: Option<&str>) -> Response {
+        let mut requete = Request::builder().uri(chemin);
+        if let Some(jeton) = jeton {
+            requete = requete.header("authorization", format!("Bearer {jeton}"));
+        }
+        if let Some(inm) = inm {
+            requete = requete.header("if-none-match", inm);
+        }
+        router(app)
+            .oneshot(requete.body(Body::empty()).unwrap())
+            .await
+            .expect("une réponse")
+    }
+
+    /// Avec le droit et un corpus, les octets partent — gzippés et étiquetés.
+    #[tokio::test]
+    async fn l_atelier_sert_ses_octets_a_qui_a_le_droit() {
+        let app = app_avec_atelier("u-1=atelier", b"des-octets-gzippes");
+        let jeton = jeton_de(&app, "u-1");
+
+        let vue = reponse(app, "/atelier", Some(&jeton), None).await;
+        assert_eq!(vue.status(), StatusCode::OK);
+        assert_eq!(vue.headers()["content-encoding"], "gzip");
+        assert_eq!(vue.headers()["content-type"], "application/json");
+        assert!(
+            vue.headers().contains_key("etag"),
+            "pas d'ETag — pas de 304 possible"
+        );
+
+        let corps = axum::body::to_bytes(vue.into_body(), usize::MAX)
+            .await
+            .expect("un corps");
+        assert_eq!(&corps[..], b"des-octets-gzippes");
+    }
+
+    /// **Le corpus présent ne change rien pour qui n'a pas le droit.**
+    ///
+    /// L'épreuve qui compte le plus de ce fichier : la garde de `#411` était
+    /// éprouvée sur une route qui n'avait rien à servir. Maintenant qu'elle a
+    /// 2,7 Mo derrière elle, il faut remesurer — une garde qui tenait sur le
+    /// vide n'a pas prouvé qu'elle tient sur le plein.
+    #[tokio::test]
+    async fn l_atelier_present_reste_ferme_a_qui_n_a_pas_le_droit() {
+        let app = app_avec_atelier("quelqu-un-d-autre=atelier", b"des-octets-gzippes");
+        let sans_droit = jeton_de(&app, "u-1");
+
+        assert_eq!(
+            reponse(app.clone(), "/atelier", Some(&sans_droit), None)
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            reponse(app.clone(), "/atelier", None, None).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            reponse(app, "/atelier/manifeste", Some(&sans_droit), None)
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    /// **`304` plutôt que 2,7 Mo.**
+    ///
+    /// L'app demande l'atelier à chaque lancement pour savoir s'il a changé.
+    /// Sans cette branche, elle retéléchargerait le même corpus chaque fois —
+    /// sur réseau mobile, pour rien, et sans que rien ne paraisse cassé.
+    #[tokio::test]
+    async fn un_etag_connu_rend_304_et_aucun_octet() {
+        let app = app_avec_atelier("u-1=atelier", b"des-octets-gzippes");
+        let jeton = jeton_de(&app, "u-1");
+
+        let etag = reponse(app.clone(), "/atelier", Some(&jeton), None)
+            .await
+            .headers()["etag"]
+            .to_str()
+            .expect("un ETag lisible")
+            .to_owned();
+
+        let vue = reponse(app, "/atelier", Some(&jeton), Some(&etag)).await;
+        assert_eq!(vue.status(), StatusCode::NOT_MODIFIED);
+
+        let corps = axum::body::to_bytes(vue.into_body(), usize::MAX)
+            .await
+            .expect("un corps");
+        assert!(
+            corps.is_empty(),
+            "un 304 a transporté {} octets",
+            corps.len()
+        );
+    }
+
+    /// Et un `ETag` étranger rend bien les octets.
+    ///
+    /// Sans cette épreuve, un `deja_vu` qui rendrait toujours `true` passerait :
+    /// l'app recevrait `304` pour toujours et n'aurait **jamais** le corpus,
+    /// sans aucune erreur visible.
+    #[tokio::test]
+    async fn un_etag_etranger_rend_bien_les_octets() {
+        let app = app_avec_atelier("u-1=atelier", b"des-octets-gzippes");
+        let jeton = jeton_de(&app, "u-1");
+
+        let vue = reponse(app, "/atelier", Some(&jeton), Some("\"d-un-autre-corpus\"")).await;
+        assert_eq!(vue.status(), StatusCode::OK);
+    }
+
+    /// Le manifeste dit ce qu'il faut pour le bandeau, sans les octets.
+    #[tokio::test]
+    async fn le_manifeste_dit_la_date_et_le_compte() {
+        let app = app_avec_atelier("u-1=atelier", b"des-octets-gzippes");
+        let jeton = jeton_de(&app, "u-1");
+
+        let vu = corps(app, "/atelier/manifeste", &jeton).await;
+        assert_eq!(vu["unites"], 225);
+        assert_eq!(vu["genere"], "2026-12-09T11:55:00Z");
+        assert_eq!(vu["octets"], b"des-octets-gzippes".len());
+        assert!(
+            vu["empreinte"].as_str().is_some_and(|e| e.len() == 64),
+            "l'empreinte n'est pas un SHA-256 hexadécimal : {:?}",
+            vu["empreinte"]
+        );
+    }
+
+    /// **Le `503` vient après la garde, même maintenant qu'un corpus existe.**
+    ///
+    /// Déjà éprouvé dans #411 sur une route vide. Remesuré ici parce que la
+    /// route a changé : elle a désormais deux branches d'absence — le droit, et
+    /// le corpus — et rien dans le type de retour n'en impose l'ordre.
+    #[tokio::test]
+    async fn sans_corpus_le_503_reste_derriere_la_garde() {
+        let app = app_avec_droits("u-1=atelier"); // sans atelier
+        let avec_droit = jeton_de(&app, "u-1");
+        let sans_droit = jeton_de(&app, "u-2");
+
+        for (jeton, attendu) in [
+            (None, StatusCode::UNAUTHORIZED),
+            (Some(sans_droit.as_str()), StatusCode::FORBIDDEN),
+            (Some(avec_droit.as_str()), StatusCode::SERVICE_UNAVAILABLE),
+        ] {
+            for chemin in ["/atelier", "/atelier/manifeste"] {
+                assert_eq!(
+                    reponse(app.clone(), chemin, jeton, None).await.status(),
+                    attendu,
+                    "{chemin} avec jeton {jeton:?}"
+                );
+            }
+        }
+    }
+
+    /// Un backend dont les trois fournisseurs rendent trois identités.
+    ///
+    /// **Nécessaire, et le piège m'a repris une seconde fois.** `app_offrant`
+    /// monte `FakeProvider`, qui rend une identité **fixe** quel que soit le
+    /// fournisseur demandé : deux liaisons successives portent alors la même
+    /// identité, la seconde rend `DejaAuMien`, et la liste n'a qu'un nom.
+    ///
+    /// `FakeProviders` existe depuis PRO-178 pour exactement cette raison, et
+    /// sa documentation le dit. Je l'ai réécrit sans le relire.
+    fn app_multi_droits(declaration: &str) -> App {
+        let mut app = app_avec_droits(declaration);
+        app.identity = std::sync::Arc::new(crate::application::tests::FakeProviders);
+        app
+    }
+
+    /// Les fournisseurs rattachés, pour l'écran des comptes liés.
+    #[tokio::test]
+    async fn les_identites_se_listent_par_fournisseur() {
+        let app = app_multi_droits("");
+        let jeton = jeton_de(&app, "u-1");
+
+        // Un compte neuf n'a aucune identité dans la doublure : la liste est
+        // vide, et c'est une réponse, non une panne.
+        let vu = corps(app.clone(), "/identites", &jeton).await;
+        assert_eq!(vu["identites"], serde_json::json!([]));
+
+        // Après deux liaisons, les deux fournisseurs y sont — triés, pour que
+        // la réponse soit comparable d'un appel à l'autre.
+        for provider in [Provider::Apple, Provider::Google] {
+            app.lier_une_identite(
+                &crate::domain::token::UserId("u-1".into()),
+                provider,
+                Origine::App,
+                "code",
+                "ont://r",
+                None,
+            )
+            .await
+            .expect("la liaison");
+        }
+        let vu = corps(app, "/identites", &jeton).await;
+        assert_eq!(vu["identites"], serde_json::json!(["apple", "google"]));
+    }
+
+    /// **La liste ne rend jamais les sujets.**
+    ///
+    /// Le `sub` d'Apple ou de Google n'a aucun usage côté client, et c'est une
+    /// donnée d'identité : la rendre l'exposerait à qui lit le trafic d'une
+    /// app, pour rien. Et la forme de la clé — `IDP#apple#001234.abcd` — est
+    /// une affaire de stockage ; la rendre telle quelle ferait du schéma
+    /// DynamoDB un contrat d'API.
+    #[tokio::test]
+    async fn les_identites_ne_rendent_ni_sujet_ni_cle_de_stockage() {
+        let app = app_multi_droits("");
+        let jeton = jeton_de(&app, "u-1");
+        app.lier_une_identite(
+            &crate::domain::token::UserId("u-1".into()),
+            Provider::Apple,
+            Origine::App,
+            "code",
+            "ont://r",
+            None,
+        )
+        .await
+        .expect("la liaison");
+
+        let texte = corps(app, "/identites", &jeton).await.to_string();
+        assert!(
+            !texte.contains("IDP#"),
+            "la clé de stockage a fuité : {texte}"
+        );
+        assert!(!texte.contains("sujet-chez-"), "le sujet a fuité : {texte}");
+        assert!(texte.contains("apple"), "{texte}");
+    }
+
+    #[tokio::test]
+    async fn les_identites_demandent_un_jeton() {
+        let app = app_avec_droits("");
+        assert_eq!(
+            statut(app, "/identites", None).await,
+            StatusCode::UNAUTHORIZED
         );
     }
 

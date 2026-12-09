@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use time::OffsetDateTime;
 
+use crate::domain::atelier::Atelier;
 use crate::domain::capacites::Capacite;
 use crate::domain::droits::Registre;
 use crate::domain::ports::{
@@ -65,6 +66,12 @@ pub struct App {
     /// chemin par lequel un droit s'obtiendrait à l'exécution.** Ni route, ni
     /// écran, ni écriture en table. Accorder un droit demande un déploiement.
     pub droits: Registre,
+    /// Le corpus d'atelier, chargé une fois au démarrage.
+    ///
+    /// `None` est un état valide — le patron d'`appareils`, et pour la même
+    /// raison : lire le corpus public ne dépend pas de savoir servir l'atelier.
+    /// `GET /atelier` répond alors `503`, **après** la garde du droit.
+    pub atelier: Option<Arc<Atelier>>,
 }
 
 impl App {

@@ -22,6 +22,31 @@ struct AccountModelTests {
         func refresh(_ precedente: Session) async throws -> Session {
             .init(accessToken: "a2", refreshToken: "r2", expiresAt: .distantFuture)
         }
+
+        // ── La liaison ───────────────────────────────────────────────────────
+        //
+        // **La doublure imite le vrai service, elle ne le simplifie pas.** Un
+        // faux qui lierait toujours ferait passer l'épreuve du `409` en
+        // mesurant un comportement qu'aucune implémentation n'a — c'est
+        // exactement la faute que `FakeProviders` existe pour éviter côté
+        // serveur, et elle s'écrit aussi bien ici.
+        var liees: Set<AuthProvider> = []
+        /// Les fournisseurs qui appartiennent à **un autre** compte.
+        var prisAilleurs: Set<AuthProvider> = []
+
+        func identitesLiees(_ session: Session) async throws -> [AuthProvider] {
+            Array(liees).sorted { $0.rawValue < $1.rawValue }
+        }
+
+        func lier(
+            provider: AuthProvider, code: String, redirectURI: String,
+            verifier: String?, session: Session
+        ) async throws -> Bool {
+            if prisAilleurs.contains(provider) {
+                throw AccountError.identiteDejaLiee(provider)
+            }
+            return liees.insert(provider).inserted
+        }
     }
 
     final class FakeSync: SyncService, @unchecked Sendable {
@@ -411,5 +436,96 @@ struct ProprietaireDesDonneesTests {
             accessToken: jeton(sujet: "compte-a"), refreshToken: "r",
             expiresAt: .distantFuture)
         #expect(store.proprietaire == SujetDeSession.sujet(de: store.session!.accessToken))
+    }
+}
+
+/// Rattacher un second fournisseur au même compte.
+///
+/// ## Ce que ces épreuves ne font **pas**, et pourquoi
+///
+/// Elles n'appellent pas `AccountModel.lier`. Le premier jet le faisait, et il
+/// a ouvert une **vraie** fenêtre de connexion Google sur le simulateur de
+/// l'auteur :
+///
+///     Access blocked: Authorization Error — Error 400: invalid_request
+///
+/// `lier` passe par `flow.grant(for:)`, c'est-à-dire par `SignInFlow`, qui
+/// ouvre une `ASWebAuthenticationSession`. La campagne attendait alors un clic
+/// que personne n'allait donner — et dépassait son délai sans dire pourquoi.
+///
+/// ==Une épreuve qui attend un geste humain n'est pas lente : elle est
+/// cassée.== Et `SignInFlow` est un type concret, non un protocole : on ne peut
+/// pas le doubler, donc on ne l'appelle pas.
+///
+/// Ce qui reste mesurable ici est le **relevé**, qui ne passe par aucun
+/// navigateur. Le refus `409` est mesuré là où il naît — dans
+/// `HTTPAuthService`, qui traduit le statut — et au niveau du serveur, où
+/// `lier_l_identite_d_un_autre_est_refuse_et_ne_la_deplace_pas` le garde.
+@MainActor
+struct LiaisonDesComptesTests {
+    private func monte(
+        liees: Set<AuthProvider> = [], prisAilleurs: Set<AuthProvider> = []
+    ) -> (AccountModel, AccountModelTests.FakeAuth) {
+        let auth = AccountModelTests.FakeAuth()
+        auth.liees = liees
+        auth.prisAilleurs = prisAilleurs
+        let modele = AccountModel(
+            auth: auth,
+            sync: AccountModelTests.FakeSync(),
+            store: InMemorySessionStore(
+                session: Session(
+                    accessToken: "a", refreshToken: "r", expiresAt: .distantFuture),
+                consent: .none),
+            highlights: AccountModelTests.FakeHighlights(),
+            positions: AccountModelTests.FakePositions(),
+            profils: AccountModelTests.FakeProfils(),
+            flow: SignInFlow(baseURL: URL(string: "https://exemple.test")!)
+        )
+        return (modele, auth)
+    }
+
+    @Test("les fournisseurs rattachés se relèvent")
+    func lesFournisseursSeRelevent() async {
+        let (modele, _) = monte(liees: [.apple, .google])
+        #expect(await modele.identitesLiees() == [.apple, .google])
+    }
+
+    /// **Sans session, on ne sait pas — et `nil` n'est pas l'ensemble vide.**
+    ///
+    /// Les confondre ferait afficher « non lié » sur des comptes qui le sont, et
+    /// le lecteur relierait ce qui l'est déjà.
+    @Test("sans session, on ne sait rien plutôt que rien n'est lié")
+    func sansSessionOnNeSaitRien() async {
+        let modele = AccountModel(
+            auth: AccountModelTests.FakeAuth(),
+            sync: AccountModelTests.FakeSync(),
+            store: InMemorySessionStore(session: nil, consent: .none),
+            highlights: AccountModelTests.FakeHighlights(),
+            positions: AccountModelTests.FakePositions(),
+            profils: AccountModelTests.FakeProfils(),
+            flow: SignInFlow(baseURL: URL(string: "https://exemple.test")!)
+        )
+        #expect(await modele.identitesLiees() == nil)
+    }
+
+    /// Le relevé ne ment pas quand rien n'est lié.
+    ///
+    /// L'épreuve qui rend la première utile : un `identitesLiees` qui rendrait
+    /// toujours la même chose la ferait passer aussi.
+    @Test("un compte sans identité rend un ensemble vide, non nil")
+    func unCompteSansIdentiteRendUnEnsembleVide() async {
+        let (modele, _) = monte()
+        #expect(await modele.identitesLiees() == [])
+    }
+
+    /// Le libellé du refus nomme le fournisseur — c'est ce que le lecteur lit.
+    ///
+    /// Mesuré sur l'erreur elle-même, sans monter ni réseau ni navigateur.
+    @Test("le refus 409 se dit en toutes lettres")
+    func leRefusSeDitEnToutesLettres() {
+        let texte = AccountError.identiteDejaLiee(.google).errorDescription ?? ""
+        #expect(texte.contains("Google"), "\(texte)")
+        #expect(texte.contains("autre compte"), "\(texte)")
+        #expect(!texte.contains("409"), "le code brut est affiché au lecteur : \(texte)")
     }
 }
