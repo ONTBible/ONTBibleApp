@@ -26,20 +26,20 @@
 # absent de la bibliothèque standard et absent du dépôt, le fichier doit porter
 # un bloc PEP 723 (`# /// script`) qui déclare le paquet correspondant.
 #
-# ## Les deux exemptions, nommées et non devinées
+# ## Aucune exemption
 #
-# `.github/scripts/` déclare **ensemble**, dans `exigences.txt`, avec des
-# versions épinglées, et cinq workflows installent depuis ce fichier. Ce n'est
-# pas le même défaut : ces trois paquets manipulent la clé privée Apple, et une
-# version flottante y serait pire qu'une déclaration dispersée. PR #431 les
-# remplace de toute façon par `pommier`.
+# `.github/scripts/` en a eu une : il déclarait **ensemble**, dans
+# `exigences.txt`, des versions épinglées pour les trois paquets qui
+# manipulaient la clé privée Apple. Le contrôle vérifiait que ce fichier
+# existait encore, pour que l'exemption ne survive pas à son motif.
+#
+# PR #431 a remplacé ces scripts par `pommier`, un binaire Rust : le dossier
+# ne porte plus aucun `.py`, et `exigences.txt` est parti avec eux. Le motif
+# ayant disparu, l'exemption est partie dans la même PR — c'est ce que le
+# contrôle demandait en échouant.
 #
 #   Une règle juste par sa valeur et fausse par son motif se tient jusqu'au jour
 #   où le motif compte.
-#
-# Un motif de chemin aurait exempté ce dossier « parce qu'il est spécial ». Il
-# est exempté parce qu'un fichier nommé porte ses déclarations — et le contrôle
-# vérifie que ce fichier existe encore.
 #
 # ## Sa limite, écrite ici plutôt que découverte
 #
@@ -49,17 +49,6 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
-
-# Le dossier qui déclare ailleurs, et le fichier où il le fait.
-readonly DOSSIER_GROUPE=".github/scripts"
-readonly EXIGENCES="$DOSSIER_GROUPE/exigences.txt"
-
-if [[ -d "$DOSSIER_GROUPE" && ! -f "$EXIGENCES" ]]; then
-  echo "::error::$DOSSIER_GROUPE existe sans $EXIGENCES." >&2
-  echo "  Son exemption tenait à ce fichier. Sans lui, ses scripts ne déclarent" >&2
-  echo "  plus rien — ou le dossier a disparu et cette exemption doit partir." >&2
-  exit 1
-fi
 
 # La correspondance module importé → paquet à déclarer. Nommée : `PIL` ne se
 # devine pas depuis `pillow`, ni `yaml` depuis `pyyaml`.
@@ -76,8 +65,6 @@ paquet_de() {
 
 fautes=0
 while IFS= read -r fichier; do
-  [[ "$fichier" == "$DOSSIER_GROUPE/"* ]] && continue
-
   # Les imports de tête, hors de toute indentation : un import indenté est
   # conditionnel, et le script a prévu son absence.
   modules="$(grep -oE '^(import|from) [A-Za-z_][A-Za-z0-9_]*' "$fichier" 2>/dev/null \

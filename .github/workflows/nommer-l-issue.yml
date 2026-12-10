@@ -111,8 +111,18 @@ jobs:
           # relevé citait une issue déjà `Done`, à laquelle Linear n'attache
           # peut-être rien de toute façon. Le corps n'est donc pas démontré
           # inutile — il est non démontré suffisant. On ne confond pas les deux.
-          DANS_TITRE=$(printf '%s\n' "$TITRE" | grep -Eo 'PRO-[0-9]+' | sort -u | tr '\n' ' ')
-          DANS_CORPS=$(printf '%s\n' "$CORPS" | grep -Eo 'PRO-[0-9]+' | sort -u | tr '\n' ' ')
+          #
+          # **Le `|| true` est porteur, pas décoratif.** GitHub lance `run:` par
+          # `bash --noprofile --norc -eo pipefail` : le `-e` y est, et le
+          # `set -uo pipefail` d'ici ne l'ôte pas. Un `grep` qui ne trouve rien
+          # sort à 1, `pipefail` le remonte, et `-e` tuait le script sur
+          # l'affectation — avant le moindre `if`. Trois cas sur quatre
+          # rougissaient, dont celui que ce contrôle recommande (le titre
+          # seul). Relevé par ONT Androïd le 10 décembre 2026 ; la PR qui
+          # l'avait posé (#416) portait l'issue aux deux endroits, et n'a donc
+          # jamais vu le défaut.
+          DANS_TITRE=$(printf '%s\n' "$TITRE" | grep -Eo 'PRO-[0-9]+' | sort -u | tr '\n' ' ') || true
+          DANS_CORPS=$(printf '%s\n' "$CORPS" | grep -Eo 'PRO-[0-9]+' | sort -u | tr '\n' ' ') || true
 
           if [ -n "${DANS_TITRE// /}" ]; then
               echo "::notice::Issue nommée : $DANS_TITRE"
