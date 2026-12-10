@@ -151,6 +151,21 @@ public final class ReadingModel {
         allBooks.first { $0.id == bookId }
     }
 
+    /// Le titre d'une unité tel qu'on l'affiche — « Bereshit 2 », ou « Genèse 2 »
+    /// quand le français reçu est en titre (voir `Registre.titre`).
+    ///
+    /// Une position **enregistre** son titre en texte, au moment où on la pose :
+    /// le relire tel quel figerait le registre du jour de la lecture. On le
+    /// recompose donc ici. Une introduction, ou une unité que le corpus ne
+    /// porte plus, garde le titre enregistré.
+    public func titreDUnite(livre bookId: String, unite chapterId: String, enregistre: String) -> String {
+        guard let livre = outline(bookId),
+            let unite = livre.chapters.first(where: { $0.id == chapterId }), unite.n > 0
+        else { return enregistre }
+        let titre = Registre.titre(ont: livre.title, french: livre.french, francaisRecu: preferences.french)
+        return "\(titre) \(unite.n)"
+    }
+
     public func book(_ bookId: String) -> Book? {
         _ = corpusRevision
         return try? corpus.book(bookId)

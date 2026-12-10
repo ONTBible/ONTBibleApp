@@ -504,14 +504,14 @@ private struct LivreLigne: View {
                 .frame(width: 24, alignment: .trailing)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(livre.title)
+                Text(Registre.titre(ont: livre.title, french: livre.french, francaisRecu: model.preferences.french))
                     .font(.custom(ONTFonts.display, size: ONTUI.points(16)))
                     .foregroundStyle(livre.empty ? theme.ink.opacity(0.35) : theme.ink)
                 // Le second nom suit le registre, comme dans la liste de la
                 // Bible. Sans ça, le sélecteur restait en français même quand
                 // le reste de l'app était passé à la glose.
-                if let second = Registre.second(
-                    french: livre.french, glose: livre.glose,
+                if let second = Registre.sousTitre(
+                    ont: livre.title, french: livre.french, glose: livre.glose,
                     francaisRecu: model.preferences.french
                 ) {
                     Text(second)

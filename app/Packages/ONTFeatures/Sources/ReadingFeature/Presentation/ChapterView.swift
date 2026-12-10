@@ -130,7 +130,9 @@ struct ChapterView: View {
     /// Une introduction garde son titre : elle n'a pas de rang à traduire.
     private var pastille: String {
         guard chapter.n > 0 else { return chapter.title }
-        let livre = model.outline(chapter.bookId)?.title ?? chapter.bookId
+        let livre = model.outline(chapter.bookId).map {
+            Registre.titre(ont: $0.title, french: $0.french, francaisRecu: model.preferences.french)
+        } ?? chapter.bookId
         let situe = "\(livre) · \(LibelleDUnite.rangCourt(chapter.n))"
         // **Ce que le lecteur a désigné passe devant le nom de la division.**
         //

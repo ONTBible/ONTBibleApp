@@ -309,6 +309,7 @@ public struct BibleTab: View {
 #if os(macOS)
     /// La carte « Reprendre » — de bord à bord, elle se lève et s'enfonce.
     private struct CarteDeReprise: View {
+        @Environment(ReadingModel.self) private var model
         let position: ReadingPosition
         let open: () -> Void
         private var spacing = ONTSpacing()
@@ -333,7 +334,7 @@ public struct BibleTab: View {
         var body: some View {
             ONTHero(
                 "Reprendre",
-                sousTitre: "\(position.chapterTitle):\(position.verse)",
+                sousTitre: "\(model.titreDUnite(livre: position.bookId, unite: position.chapterId, enregistre: position.chapterTitle)):\(position.verse)",
                 icone: "arrow.turn.down.right",
                 action: open
             )
@@ -411,6 +412,7 @@ public struct BibleTab: View {
 #endif
 
 private struct ResumeRow: View {
+    @Environment(ReadingModel.self) private var model
     let position: ReadingPosition
     let open: () -> Void
 
@@ -428,7 +430,7 @@ private struct ResumeRow: View {
     var body: some View {
         ONTHero(
             "Reprendre",
-            sousTitre: "\(position.chapterTitle):\(position.verse)",
+            sousTitre: "\(model.titreDUnite(livre: position.bookId, unite: position.chapterId, enregistre: position.chapterTitle)):\(position.verse)",
             icone: "arrow.turn.down.right",
             action: open
         )
@@ -486,9 +488,13 @@ private struct BookRow: View {
                     .font(ONTUI.caption2.monospacedDigit())
                     .foregroundStyle(.tertiary)
                     .frame(minWidth: 20, alignment: .trailing)
-                // Le nom hébreu translittéré est le vrai titre du livre (§2.6).
-                Text(book.title)
-                    .font(ONTUI.body.italic())
+                // Le titre suit le registre — voir `Registre.titre` : allumé,
+                // le français reçu passe en titre (décision du 10 décembre
+                // 2026, exception assumée à la §2.6). L'italique reste à la
+                // translittération.
+                Text(Registre.titre(ont: book.title, french: book.french, francaisRecu: model.preferences.french))
+                    .font(ONTUI.body)
+                    .italic(!Registre.francaisEnTitre(french: book.french, francaisRecu: model.preferences.french))
                     .foregroundStyle(book.empty ? .secondary : .primary)
             }
             // Le second nom, dans le registre choisi. Le français n'est qu'un
@@ -500,8 +506,9 @@ private struct BookRow: View {
             // livres en soixante-dix, et ce sont eux qu'on parcourt. Registre
             // éteint, la liste disait encore « Actes des Apôtres » là où le
             // site disait « les gevurot de YHWH par ses neviim ».
-            if let second = Registre.second(french: book.french, glose: book.glose, francaisRecu: model.preferences.french) {
+            if let second = Registre.sousTitre(ont: book.title, french: book.french, glose: book.glose, francaisRecu: model.preferences.french) {
                 Text(second)
+                    .italic(Registre.francaisEnTitre(french: book.french, francaisRecu: model.preferences.french))
                     .font(ONTUI.caption)
                     .foregroundStyle(.tertiary)
                     .padding(.leading, 28)
@@ -599,7 +606,7 @@ struct BookView: View {
         }
         .ontListeDeCartes()
         .ontScreen()
-        .ontTitreDEcran(outline.title)
+        .ontTitreDEcran(Registre.titre(ont: outline.title, french: outline.french, francaisRecu: model.preferences.french))
         // Le sous-titre de barre est arrivé avec iOS 26. En dessous, on n'a
         // rien à mettre à la place : le nom français figure déjà dans la ligne
         // du livre qu'on vient de toucher, et l'inventer ailleurs — un
@@ -608,7 +615,7 @@ struct BookView: View {
         // pas un renseignement.
         .modifier(
             SousTitreDeBarre(
-                texte: Registre.second(french: outline.french, glose: outline.glose, francaisRecu: model.preferences.french)
+                texte: Registre.sousTitre(ont: outline.title, french: outline.french, glose: outline.glose, francaisRecu: model.preferences.french)
                     ?? outline.french
             )
         )

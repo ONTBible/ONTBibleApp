@@ -83,6 +83,44 @@ public enum Registre {
         return "\(dit) (\(pont))"
     }
 
+    /// **Le titre d'un livre**, selon le registre du lecteur.
+    ///
+    /// « Le français reçu » allumé met le nom français **en titre**, et
+    /// l'hébreu passe dessous. Décision de Gloire du 10 décembre 2026, prise au
+    /// sélecteur : il trouvait que le réglage « ne met pas le nom des livres en
+    /// fr ». C'est une **exception assumée** à la §2.6 de la charte du vault —
+    /// « le nom hébreu translittéré est le vrai titre du livre » — pour qui
+    /// allume le réglage. Éteint, rien ne change.
+    ///
+    /// La vitrine garde l'hébreu en titre : ses captures montrent les deux
+    /// registres dessous, et un titre français les ferait mentir.
+    public static func titre(
+        ont: String, french: String?, francaisRecu: Bool, lesDeux: Bool = vitrine
+    ) -> String {
+        francaisEnTitre(french: french, francaisRecu: francaisRecu, lesDeux: lesDeux)
+            ? (vide(french) ?? ont) : ont
+    }
+
+    /// Le nom sous le titre : l'hébreu quand le français est en titre, sinon le
+    /// second nom du registre choisi (`second`).
+    public static func sousTitre(
+        ont: String, french: String?, glose: String?, francaisRecu: Bool,
+        lesDeux: Bool = vitrine
+    ) -> String? {
+        if francaisEnTitre(french: french, francaisRecu: francaisRecu, lesDeux: lesDeux) {
+            return ont
+        }
+        return second(french: french, glose: glose, francaisRecu: francaisRecu, lesDeux: lesDeux)
+    }
+
+    /// Vrai quand le titre affiché est le nom français — qui ne prend donc pas
+    /// l'italique de la translittération.
+    public static func francaisEnTitre(
+        french: String?, francaisRecu: Bool, lesDeux: Bool = vitrine
+    ) -> Bool {
+        francaisRecu && !lesDeux && vide(french) != nil
+    }
+
     private static func vide(_ texte: String?) -> String? {
         guard let texte, !texte.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return texte
