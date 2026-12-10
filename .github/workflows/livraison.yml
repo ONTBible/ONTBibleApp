@@ -501,56 +501,22 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        # ## Pourquoi un fichier et non un script en ligne
+        #
+        # Il était ici, en ligne. Un script inline n'est ni éprouvé ni relu :
+        # celui-ci a révoqué pendant des mois des certificats d'un autre dépôt
+        # — Pinkha livre sous la même équipe Apple — sans que rien ne le dise,
+        # parce qu'un `DELETE` qui réussit est un succès.
+        #
+        # Sorti dans `.github/scripts/`, il est couvert par `epreuves.py`, que
+        # `tests.yml` lance sur chaque PR. Son en-tête porte le raisonnement.
         run: |
           set -euo pipefail
           # PEP 668 : le Python du runner refuse une installation globale.
           python3 -m venv "$RUNNER_TEMP/venv-certs"
           "$RUNNER_TEMP/venv-certs/bin/pip" install --quiet pyjwt cryptography
-          "$RUNNER_TEMP/venv-certs/bin/python" - <<'PY'
-          import json, os, sys, time, urllib.error, urllib.request
-
-          import jwt
-
-          JETABLE = "Apple Development: Created via API"
-
-          jeton = jwt.encode(
-              {"iss": os.environ["ASC_ISSUER_ID"],
-               "exp": int(time.time()) + 600,
-               "aud": "appstoreconnect-v1"},
-              os.environ["ASC_PRIVATE_KEY"],
-              algorithm="ES256",
-              headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"},
-          )
-          entetes = {"Authorization": f"Bearer {jeton}"}
-          racine = "https://api.appstoreconnect.apple.com/v1"
-
-          requete = urllib.request.Request(
-              f"{racine}/certificates?filter[certificateType]=DEVELOPMENT&limit=200",
-              headers=entetes)
-          try:
-              with urllib.request.urlopen(requete) as r:
-                  corps = json.load(r)
-          except urllib.error.HTTPError as e:
-              # On n'arrête pas la livraison pour un ménage : le plafond n'est
-              # peut-être pas atteint, et l'archive dira elle-même s'il l'est.
-              print(f"::warning::lecture des certificats impossible (HTTP {e.code}) — on continue")
-              sys.exit(0)
-
-          orphelins = [c for c in corps.get("data", [])
-                       if c.get("attributes", {}).get("name") == JETABLE]
-          gardes = len(corps.get("data", [])) - len(orphelins)
-          print(f"{len(orphelins)} orphelin(s) à révoquer, {gardes} certificat(s) nominatif(s) gardé(s)")
-
-          for certificat in orphelins:
-              identifiant = certificat["id"]
-              suppression = urllib.request.Request(
-                  f"{racine}/certificates/{identifiant}", headers=entetes, method="DELETE")
-              try:
-                  urllib.request.urlopen(suppression)
-                  print(f"  révoqué {identifiant}")
-              except urllib.error.HTTPError as e:
-                  print(f"::warning::  {identifiant} non révoqué (HTTP {e.code})")
-          PY
+          "$RUNNER_TEMP/venv-certs/bin/python" \
+            ONTBibleApp/.github/scripts/ramasser-les-certificats.py
 
       - name: L'archive
         working-directory: ONTBibleApp/app
