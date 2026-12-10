@@ -24,7 +24,12 @@ android {
     namespace = "com.labibleont.ont.features"
     compileSdk = 36
 
-    defaultConfig { minSdk = 26 }
+    defaultConfig {
+        minSdk = 26
+        // Pour les épreuves instrumentées de l'écran (`src/androidTest`) — la
+        // première est celle du registre des droits, le 10 décembre 2026.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
 
     buildFeatures { compose = true }
 

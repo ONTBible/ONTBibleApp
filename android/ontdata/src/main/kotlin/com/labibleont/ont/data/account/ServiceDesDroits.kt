@@ -1,8 +1,10 @@
 package com.labibleont.ont.data.account
 
+import com.labibleont.ont.kit.account.ChangementDeDroits
 import com.labibleont.ont.kit.account.EchecDeDroits
 import com.labibleont.ont.kit.account.EntreeDuRegistre
 import com.labibleont.ont.kit.account.ErreurDeDroits
+import com.labibleont.ont.kit.account.ResultatDAccord
 import com.labibleont.ont.kit.account.RightsRepository
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -59,6 +61,53 @@ internal data class SujetDto(
     val designe: Boolean? = null,
     /** Additif, et facultatif : un serveur d'avant ne l'écrit pas. */
     @SerialName("nom_actuel") val nomActuel: String? = null,
+    /**
+     * Additifs depuis #453 — lus en **facultatifs**, et non en listes vides
+     * par défaut : `null` dit « serveur d'avant », une liste vide dirait
+     * « rien d'accordé », et l'écran proposerait alors des interrupteurs qu'il
+     * ne peut pas tenir.
+     */
+    val socle: List<String>? = null,
+    val accordes: List<String>? = null,
+)
+
+/** Le corps de `PUT /administration/droits`. */
+@Serializable
+internal data class DemandeDeDroitsDto(
+    val sujet: String,
+    val droits: List<String>,
+)
+
+/** La réponse de `PUT /administration/droits`, telle que le backend l'écrit. */
+@Serializable
+internal data class AccordDto(
+    val sujet: String,
+    val nature: String,
+    val avant: List<String>,
+    val accordes: List<String>,
+    val socle: List<String>,
+)
+
+/** `GET /administration/journal`. */
+@Serializable
+internal data class JournalDto(
+    val entrees: List<EntreeDuJournalDto>,
+)
+
+@Serializable
+internal data class EntreeDuJournalDto(
+    val quand: String,
+    val par: String,
+    val sujet: String,
+    val nature: String,
+    val avant: List<String>,
+    val apres: List<String>,
+)
+
+/** Le corps d'une erreur du backend : `{"error": "sujet refusé"}`. */
+@Serializable
+internal data class ErreurDto(
+    val error: String = "",
 )
 
 /**
@@ -97,17 +146,32 @@ public class ServiceDesDroits(
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun droitsPropres(): Set<String> =
-        obtenir<DroitsPropresDto>("/droits").droits.toSet()
+        requete<DroitsPropresDto>("GET", "/droits").droits.toSet()
 
     override suspend fun registre(): List<EntreeDuRegistre> =
-        obtenir<RegistreDto>("/administration/droits").sujets.map {
+        requete<RegistreDto>("GET", "/administration/droits").sujets.map {
             EntreeDuRegistre(
                 sujet = it.sujet,
                 natureBrute = it.nature,
                 droits = it.droits,
                 designe = it.designe,
                 nomActuel = it.nomActuel,
+                socle = it.socle,
+                accordes = it.accordes,
             )
+        }
+
+    override suspend fun accorder(sujet: String, droits: Set<String>): ResultatDAccord {
+        // Trié : l'ordre d'un ensemble n'est pas garanti, et un corps stable
+        // se relit et s'éprouve mieux. Le serveur, lui, n'en dépend pas.
+        val corps = json.encodeToString(DemandeDeDroitsDto(sujet.trim(), droits.sorted()))
+        val dto = requete<AccordDto>("PUT", "/administration/droits", corps)
+        return ResultatDAccord(dto.sujet, dto.nature, dto.avant, dto.accordes, dto.socle)
+    }
+
+    override suspend fun journal(): List<ChangementDeDroits> =
+        requete<JournalDto>("GET", "/administration/journal").entrees.map {
+            ChangementDeDroits(it.quand, it.par, it.sujet, it.nature, it.avant, it.apres)
         }
 
     /**
@@ -121,7 +185,7 @@ public class ServiceDesDroits(
      * section : ne rien montrer est vrai, inventer une liste vide le serait
      * moins.
      */
-    private inline fun <reified T> obtenir(chemin: String): T {
+    private inline fun <reified T> requete(methode: String, chemin: String, corps: String? = null): T {
         // ## La table des issues du jeton — la même qu'iOS (#442)
         //
         // | le jeton | le registre |
@@ -140,17 +204,28 @@ public class ServiceDesDroits(
 
         val connexion = try {
             (URL(racine + chemin).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
+                requestMethod = methode
                 connectTimeout = 15_000
                 readTimeout = 15_000
                 setRequestProperty("Authorization", "Bearer $jwt")
                 setRequestProperty("Accept", "application/json")
+                if (corps != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
             }
         } catch (_: IOException) {
             throw ErreurDeDroits(EchecDeDroits.Injoignable)
         }
 
         try {
+            if (corps != null) {
+                try {
+                    connexion.outputStream.use { it.write(corps.toByteArray()) }
+                } catch (_: IOException) {
+                    throw ErreurDeDroits(EchecDeDroits.Injoignable)
+                }
+            }
             val statut = try {
                 connexion.responseCode
             } catch (_: IOException) {
@@ -169,6 +244,15 @@ public class ServiceDesDroits(
                 }
                 401 -> throw ErreurDeDroits(EchecDeDroits.NonConnecte)
                 403 -> throw ErreurDeDroits(EchecDeDroits.Refuse)
+                // **Rien n'a été écrit** — le serveur lit toutes les clés avant
+                // d'écrire. Son message s'affiche tel quel sous le champ.
+                422 -> {
+                    val message = runCatching {
+                        connexion.errorStream?.use { it.readBytes().decodeToString() }
+                            ?.let { json.decodeFromString<ErreurDto>(it).error }
+                    }.getOrNull().orEmpty()
+                    throw ErreurDeDroits(EchecDeDroits.Invalide(message))
+                }
                 else -> throw ErreurDeDroits(EchecDeDroits.Serveur(statut))
             }
         } finally {
