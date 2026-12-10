@@ -110,7 +110,10 @@ TARGET_LANGUAGES: tuple[str, ...] = ("en", "ja", "de", "es", "he", "zh-Hans")
 # y ajoute le sien, dans son diff : le contrôle mord dès la première, et ne
 # peut plus régresser sur ce qui est fait. Quand la liste couvrira tout, elle
 # disparaîtra au profit de « partout ».
-ENFORCED_PACKAGES: frozenset[str] = frozenset({"App", "Widget", "YouFeature", "ReadingFeature"})
+ENFORCED_PACKAGES: frozenset[str] = frozenset({
+    "App", "Widget", "YouFeature", "ReadingFeature", "LexiconFeature", "QahalFeature",
+    "ChuqqotFeature", "SearchFeature", "ONTDesignSystem", "MacSources", "ONTKit", "ONTData",
+})
 
 
 # ── Ce que les API SwiftUI traduisent d'elles-mêmes ──────────────────────────

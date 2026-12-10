@@ -49,7 +49,7 @@ public final class FileProfilStore: ProfilRepository {
         // Un nom neuf à chaque fois. Réécrire le même ferait garder à l'app la
         // vieille image en cache — `UIImage` retient par URL — et le lecteur
         // verrait son ancienne photo jusqu'au prochain lancement.
-        let nom = "portrait-\(UUID().uuidString).jpg"
+        let nom = "portrait-\(UUID().uuidString).jpg"  // ne se traduit pas : chemin de fichier
         try donnees.write(to: dossier.appending(path: nom), options: .atomic)
         return nom
     }

@@ -360,7 +360,7 @@ public enum ONTTextRenderer {
         verses
             // Les **nœuds**, et non `compose(verse:)` : celui-là préfixe déjà
             // le numéro en exposant, et on l'entendrait deux fois.
-            .map { "Verset \($0.n). " + String(compose($0.nodes, theme: theme).characters) }
+            .map { String(localized: "Verset \($0.n). ") + String(compose($0.nodes, theme: theme).characters) }
             .joined(separator: " ")
     }
 
