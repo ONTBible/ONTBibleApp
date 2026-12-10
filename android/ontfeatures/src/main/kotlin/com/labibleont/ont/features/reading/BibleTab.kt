@@ -85,18 +85,20 @@ public fun BibleTab(
             // Le nom de l'app, dans la langue de l'appareil — voir values/nom.xml.
             ONTLargeTitle(stringResource(R.string.app_name))
 
-            position?.let { CarteReprendre(it, onOuvrir) }
+            position?.let {
+                CarteReprendre(it, model.unitTitle(it.bookId, it.chapterId, it.chapterTitle), onOuvrir)
+            }
 
             for (corpus in model.corpora.sortedBy { it.order }) {
                 Spacer(Modifier.height(espace.xl))
                 SectionCaption(
-                    corpus.title,
+                    Registre.title(corpus.title, corpus.french, model.preferences.french),
                     teinte = ONTColors.brandInk(LocalReadingTheme.current),
                 )
                 // Le second nom, dans le registre choisi. Rien ne s'affiche
                 // quand il n'y a rien à dire — une section dont la glose
                 // redirait le pont n'en porte pas.
-                Registre.second(corpus.french, corpus.glose, model.preferences.french)?.let {
+                Registre.subtitle(corpus.title, corpus.french, corpus.glose, model.preferences.french)?.let {
                     Text(
                         it,
                         fontSize = 12.sp,
@@ -135,7 +137,7 @@ public fun BibleTab(
  * entrées serait lui demander de refaire chaque jour le chemin qu'il connaît.
  */
 @Composable
-private fun CarteReprendre(position: ReadingPosition, onOuvrir: (String, String?) -> Unit) {
+private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onOuvrir: (String, String?) -> Unit) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
 
@@ -151,7 +153,7 @@ private fun CarteReprendre(position: ReadingPosition, onOuvrir: (String, String?
         Column(modifier = Modifier.weight(1f)) {
             Text("Reprendre", color = ONTColors.ink(theme), fontSize = 16.sp)
             Text(
-                "${position.chapterTitle}:${position.verse}",
+                "$unitTitle:${position.verse}",
                 color = ONTColors.inkSoft(theme),
                 fontSize = 13.sp,
             )
@@ -194,12 +196,12 @@ private fun SectionDeMode(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    mode.title,
+                    Registre.title(mode.title, mode.french, francaisRecu),
                     fontFamily = ONTFonts.display,
                     fontSize = 18.sp,
                     color = ONTColors.ink(theme),
                 )
-                Registre.second(mode.french, mode.glose, francaisRecu)?.let {
+                Registre.subtitle(mode.title, mode.french, mode.glose, francaisRecu)?.let {
                     Text(it, fontSize = 12.sp, color = ONTColors.inkSoft(theme))
                 }
             }
@@ -270,10 +272,12 @@ private fun LigneDeLivre(
             modifier = Modifier.padding(end = espace.m),
         )
         Column(modifier = Modifier.weight(1f)) {
+            // L'italique reste à la translittération : un pont en titre est du
+            // français, il se lit droit.
             Text(
-                livre.title,
+                Registre.title(livre.title, livre.french, francaisRecu),
                 fontFamily = ONTFonts.family(ReadingFont.LITERATA),
-                fontStyle = FontStyle.Italic,
+                fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Normal else FontStyle.Italic,
                 fontSize = 17.sp,
                 // Un livre à venir s'efface, mais reste lisible : il dit
                 // l'architecture, il ne doit pas être un fantôme.
@@ -285,8 +289,13 @@ private fun LigneDeLivre(
             // reçu voyait « Actes des Apôtres » là où le site dit « les gevurot
             // de YHWH par ses neviim ». Le corpus porte la glose sur
             // vingt-quatre livres ; l'app la jetait.
-            Registre.second(livre.french, livre.glose, francaisRecu)?.let {
-                Text(it, fontSize = 13.sp, color = ONTColors.inkSoft(theme))
+            Registre.subtitle(livre.title, livre.french, livre.glose, francaisRecu)?.let {
+                Text(
+                    it,
+                    fontSize = 13.sp,
+                    fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Italic else FontStyle.Normal,
+                    color = ONTColors.inkSoft(theme),
+                )
             }
         }
         Text(
@@ -370,8 +379,8 @@ private fun EnteteDeConteneur(conteneur: Conteneur, francaisRecu: Boolean) {
                 modifier = Modifier.padding(top = espace.xs, bottom = espace.s),
             )
         }
-        SectionCaption(conteneur.title)
-        Registre.second(conteneur.french, conteneur.glose, francaisRecu)?.let {
+        SectionCaption(Registre.title(conteneur.title, conteneur.french, francaisRecu))
+        Registre.subtitle(conteneur.title, conteneur.french, conteneur.glose, francaisRecu)?.let {
             Text(it, fontSize = 11.sp, color = ONTColors.inkSoft(theme))
         }
     }

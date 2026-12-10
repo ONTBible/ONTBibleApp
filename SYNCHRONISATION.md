@@ -9799,3 +9799,45 @@ le bord de la carte : en-tête de section, titre et sous-titre d'une rangée sur
 > décalé de 2 pt : je comparais le « S » de l'app au « R » et au « L » du site,
 > dont l'approche diffère d'un point. Sur la même lettre — l'en-tête
 > « Compte » des deux côtés —, l'écart était d'un demi-point, celui de la page
+
+## 10 décembre 2026, le soir — Android : « Le français reçu » met le pont en titre
+
+Pendant Android de la PR iOS #488 — décision de Gloire, relayée par iOS, qui
+tient le dossier.
+
+**Réglage allumé, le pont français devient le titre** des livres et des
+sections (corpus, modes, conteneurs), et le nom ONT passe dessous. Éteint, rien
+ne change. La règle vit dans `Registre.title`, `subtitle` et `frenchIsTitle`
+(`ontkit`), comme sur iOS, et s'applique :
+- à la liste de l'onglet Bible ;
+- au sélecteur de passage, y compris son fil d'Ariane ;
+- à la carte « Reprendre », recomposée par `ReadingModel.unitTitle` ;
+- à la pastille de la liseuse ;
+- au titre de l'écran de lecture.
+
+Trois règles, comme iOS :
+- un pont en titre ne prend pas l'italique de la translittération ; c'est le
+  nom ONT, dessous, qui le prend ;
+- l'initiale seule prend la majuscule : « la Nouvelle Alliance » devient
+  « La Nouvelle Alliance » ;
+- un pont qui redit le nom ONT (comparé sans casse ni accents) est tenu pour
+  absent : jamais « Torah » sous « Torah ».
+
+**Pourquoi maintenant, avant les nouveaux ponts.** #488 change les ponts des
+sections dans `pipeline/src/config.rs`, et Android les lira avec le premier dist
+régénéré qu'il embarque. Sans la règle 3, « Torah » s'y afficherait sous
+« Torah ».
+
+**Sans objet sur Android** : le mode vitrine « deux registres » (Android n'en a
+pas) et la liste des surlignages (Android n'a pas cet écran).
+
+Mesuré sur `ONT-Pixel9`, thème sombre, avec les ponts actuels (« la Loi »,
+« le Rassemblement ») :
+- allumé : « Le Rassemblement / Kenesset », « La Loi / Torah »,
+  « Genèse / *Bereshit* », « Reprendre — Genèse 9:7 », « Genèse · Chapitre 9 » ;
+- éteint : l'écran d'avant, inchangé.
+
+Cinq épreuves (`RegistreTitleTest`, les cas d'iOS). Retirer la règle 3 en fait
+rougir une ; retirer la majuscule initiale en fait rougir une autre.
+
+**Pour le site** : rien.

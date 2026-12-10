@@ -747,7 +747,7 @@ private fun Racine(
     }
 
     val titreDeLEcran = when (val e = ecran) {
-        Ecran.Lecture -> lecture.livre?.title.orEmpty()
+        Ecran.Lecture -> lecture.livre?.let(lecture::bookTitle).orEmpty()
         Ecran.Recherche -> "Rechercher"
         is Ecran.Selecteur -> "Aller à"
         is Ecran.Reglage -> when (e.ou) {
@@ -842,14 +842,14 @@ private fun Racine(
                                 renvoi = lecture.chapitre?.let { u ->
                                     if (u.n > 0) {
                                         LibelleDUnite.situe(
-                                            lecture.livre?.title.orEmpty(),
+                                            lecture.livre?.let(lecture::bookTitle).orEmpty(),
                                             u.n,
                                             lecture.preferences.french,
                                         )
                                     } else {
                                         u.title
                                     }
-                                } ?: lecture.livre?.title.orEmpty(),
+                                } ?: lecture.livre?.let(lecture::bookTitle).orEmpty(),
                                 onClick = { ecran = Ecran.Selecteur() },
                             )
                         } else {

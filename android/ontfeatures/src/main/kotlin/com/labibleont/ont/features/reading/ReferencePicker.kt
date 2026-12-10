@@ -126,6 +126,7 @@ public fun ReferencePicker(
 
         is Etape.Unites -> EtapeDesUnites(
             livre = model.esquisse(e.livre),
+            francaisRecu = model.preferences.french,
             uniteCourante = uniteCourante,
             onRetour = { etape = Etape.Livres },
             onUnite = { unite -> etape = Etape.Versets(e.livre, unite) },
@@ -190,7 +191,10 @@ private fun EtapeDesLivres(
                 if (livres.isEmpty()) continue
 
                 Spacer(Modifier.height(espace.m))
-                SectionCaption(corpus.title, teinte = ONTColors.brandInk(theme))
+                SectionCaption(
+                    Registre.title(corpus.title, corpus.french, model.preferences.french),
+                    teinte = ONTColors.brandInk(theme),
+                )
                 ONTGroup {
                     livres.forEachIndexed { i, livre ->
                         if (i > 0) ONTGroupDivider()
@@ -256,9 +260,9 @@ private fun LigneDuSelecteur(
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                livre.title,
+                Registre.title(livre.title, livre.french, francaisRecu),
                 fontFamily = ONTFonts.family(ReadingFont.LITERATA),
-                fontStyle = FontStyle.Italic,
+                fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Normal else FontStyle.Italic,
                 fontSize = 17.sp,
                 fontWeight = if (courant) FontWeight.SemiBold else FontWeight.Normal,
                 color = when {
@@ -272,8 +276,13 @@ private fun LigneDuSelecteur(
             // qu'iOS a trouvé chez lui — une règle de trois lignes recopiée
             // dans les vues est une règle qu'un écran finit par ne pas
             // appliquer.
-            Registre.second(livre.french, livre.glose, francaisRecu)?.let {
-                Text(it, fontSize = 13.sp, color = ONTColors.inkSoft(theme))
+            Registre.subtitle(livre.title, livre.french, livre.glose, francaisRecu)?.let {
+                Text(
+                    it,
+                    fontSize = 13.sp,
+                    fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Italic else FontStyle.Normal,
+                    color = ONTColors.inkSoft(theme),
+                )
             }
         }
         if (!lisible) {
@@ -287,6 +296,7 @@ private fun LigneDuSelecteur(
 @Composable
 private fun EtapeDesUnites(
     livre: BookOutline?,
+    francaisRecu: Boolean,
     uniteCourante: String?,
     onRetour: () -> Unit,
     onUnite: (String) -> Unit,
@@ -297,7 +307,7 @@ private fun EtapeDesUnites(
     val espace = ontSpacing
 
     Column(modifier = modifier.fillMaxWidth()) {
-        FilDAriane(livre?.title ?: "", onRetour = onRetour)
+        FilDAriane(livre?.let { Registre.title(it.title, it.french, francaisRecu) } ?: "", onRetour = onRetour)
 
         if (livre == null || livre.empty) {
             Indisponible("Ce livre n'est pas encore rédigé.")
