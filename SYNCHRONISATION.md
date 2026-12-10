@@ -9487,3 +9487,46 @@ autant de littéraux, fichier par fichier**, ou le contrôle échoue.
 
 Ce qui ne se traduit jamais : le corpus, les termes hébreux et ONT, les clés de
 contrat (`atelier`, `administration`), les identifiants, les noms d'usage.
+
+## 10 décembre 2026, le soir — Android accorde et retire des droits, et trois règles qu'iOS tenait
+
+#460, PRO-278 : le pendant Android de l'écran iOS (#461). Une seule vue —
+une ligne par droit connu, le socle verrouillé, un interrupteur pour le reste,
+l'ajout et le journal dans la même liste —, sur les choix de Gloire validés au
+sélecteur.
+
+### Le contrat, lu dans le backend et non attendu d'un client
+
+`droits` d'une ligne du registre est l'**effectif** (`socle ∪ accordes`) :
+l'interrupteur se lit sur `accordes`. `par`, au journal, est un **identifiant**.
+Le journal arrive du plus récent au plus ancien — contrat du port `journal`.
+`socle` et `accordes` absents se lisent en `null`, pas en `[]` : une liste vide
+ferait proposer des interrupteurs à un serveur qui n'a pas le `PUT`. Les deux
+décodeurs concordent.
+
+### Deux règles d'iOS qui fermaient deux défauts de #460, avant la fusion
+
+| règle | sans elle |
+|---|---|
+| l'ajout envoie `cochés ∪ accordés existants`, sujet sans la casse | ajouter l'administration à qui avait l'atelier le lui retirait — la route pose un état |
+| une requête à la fois **par personne** | deux bascules en vol partaient du même `accordes` ; la seconde effaçait la première |
+
+La fusion automatique était armée quand iOS les a envoyées : arrêtée d'abord,
+alignée ensuite, chaque règle éprouvée par un témoin qui rougit sans elle.
+
+### Une requête « en vol » ne se voit que si l'épreuve la retient
+
+La règle 2 ne s'éprouve pas avec un serveur imité qui répond aussitôt : la
+fenêtre où deux bascules se croisent n'existe jamais. L'épreuve instrumentée
+retient la réponse (`CompletableDeferred`) et vérifie, pendant ce temps, que
+l'autre interrupteur est grisé. iOS a repris la méthode (`HeldRights`,
+`CheckedContinuation`) — sa PR affirmait la règle éprouvée en CI sans qu'aucune
+épreuve la tienne.
+
+> Une règle de concurrence éprouvée par un double qui répond tout de suite
+> n'est pas éprouvée : la course a besoin du temps que le double supprime.
+
+Première épreuve instrumentée de `ontfeatures`. **La CI ne la lance pas** — la
+commande est en tête du fichier. Ses captures en Mystique ont montré deux
+choses : un fond blanc qui venait du banc d'essai et non de l'écran, et un
+« Ajouter » qui avait l'air actif sans rien faire, atténué depuis.
