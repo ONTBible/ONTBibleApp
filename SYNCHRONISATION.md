@@ -8594,3 +8594,26 @@ Some(n)` la seconde.
 vers `app-store` ; la chaîne `dev → beta-test → app-store` appartient à la
 session iOS et attend la décision de l'auteur. Le site ne doit donc pas promettre
 le champ à l'écran avant cette promotion.
+
+### Ce que le site en a fait — et la section « Administrer »
+
+**#199** lit `nom_actuel` en `Option<String>` avec `#[serde(default)]`, et
+l'affiche sous l'identifiant : « aujourd'hui @nom ». La ligne `@nom` n'est pas
+recollée à l'autre — après un renommage, elle garde son « désigne un compte :
+non », qui dit vrai. Tant que le backend ne sert pas le champ, rien ne change à
+l'écran.
+
+**#200**, demandée dans la même heure : une section « Administrer » juste
+au-dessus de « Compte », dans la page Vous de la webapp, **seulement** pour un
+compte qui porte la clé `administration`. Le site lit `GET /droits` par son
+serveur, jeton dans le cookie `HttpOnly`.
+
+Elle rend `false` sur toute panne — l'inverse du registre, et pour une raison :
+
+> ==On ne vient pas chercher une section qu'on ne voit pas ; son absence n'a pas
+> à se justifier.== Une erreur sur la page de presque tous les comptes, pour une
+> entrée que presque aucun ne verra, serait une panne fabriquée.
+
+Ce n'est pas une garde : `/admin` revérifie le droit chez le backend à chaque
+chargement. La section de l'app est demandée à la session iOS, et c'est l'app
+qui fixe les libellés.
