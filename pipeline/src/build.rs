@@ -25,8 +25,8 @@ use serde::Serialize;
 use crate::chapter::{parse_chapter, ChapterSource};
 use crate::chuqqot;
 use crate::config::{
-    arbres, corpus_labels, display_name, glose, groupe, out, section, vault, DeclaredSection,
-    REFERENCE, SKELETON,
+    arbres, corpus_labels, corpus_root, display_name, glose, groupe, out, section, vault,
+    DeclaredSection, REFERENCE, SKELETON,
 };
 use crate::controles;
 use crate::emissions;
@@ -647,12 +647,15 @@ pub struct BuildResult {
 pub fn build() -> Result<BuildResult, String> {
     let racine = vault();
     let sortie = out();
+    // Les arbres du corpus — `corpus/` ou la racine, voir `corpus_root`. Tout
+    // le reste du vault se lit depuis `racine`.
+    let corpus = corpus_root(&racine)?;
 
-    let skeleton = read_tree(&racine.join(SKELETON));
+    let skeleton = read_tree(&corpus.join(SKELETON));
     if skeleton.is_empty() {
         return Err(format!(
             "Aucun slot trouvé sous {}. Vérifier ONT_VAULT.",
-            racine.join(SKELETON).display()
+            corpus.join(SKELETON).display()
         ));
     }
 
@@ -842,7 +845,7 @@ pub fn build() -> Result<BuildResult, String> {
         .map(|e| e.title.clone())
         .collect();
 
-    let lu = read_chapters(&racine);
+    let lu = read_chapters(&corpus);
     // Les libellés des sections que la table publique ne connaît pas — celles
     // de l'atelier —, lus dans le vault qu'on construit. Voir
     // `config::read_declared_sections`.
@@ -1186,7 +1189,7 @@ pub fn build() -> Result<BuildResult, String> {
     // jamais dans la valeur publiée, donc aucun chemin d'écriture ne peut le
     // reprendre par mégarde. Voir l'en-tête du module pour la décision de
     // l'auteur et sa raison.
-    let chuqqot = chuqqot::lire(&racine, &arbres());
+    let chuqqot = chuqqot::lire(&corpus, &arbres());
 
     let indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index);
 
