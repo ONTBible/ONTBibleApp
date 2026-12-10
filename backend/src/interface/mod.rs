@@ -865,6 +865,49 @@ async fn droits(State(app): State<App>, headers: HeaderMap) -> Result<Response, 
 /// `ONT_DROITS` par qui l'a configuré ; résoudre un nom vers l'UUID de son
 /// porteur divulguerait en revanche une donnée que le lecteur n'avait pas.
 /// Le booléen suffit à l'usage, et il ne coûte rien à personne.
+///
+/// # `nom_actuel`, et pourquoi il ne défait pas le paragraphe ci-dessus
+///
+/// Demande de l'auteur, le 10 décembre 2026 : « je veux que le nom soit changé
+/// dynamiquement si la personne change de nom ».
+///
+/// **Son droit, lui, suit déjà la personne** — et c'est le point qu'il faut
+/// avoir en tête avant de lire la suite. `Registre::de` fait l'**union** des
+/// deux désignations, et sa ligne `Sujet::Identifiant` est résolue par le `sub`
+/// du jeton, qui ne bouge jamais. Se renommer ne retire donc aucun droit.
+///
+/// Ce qui se dégrade au renommage est l'**écran**, pas l'accès :
+///
+/// | la ligne | après un renommage |
+/// |---|---|
+/// | `edcd7cb1-…=atelier,administration` | intacte — mais sous un UUID illisible |
+/// | `@ancien-nom=atelier,administration` | `designe: false`, sur une ligne qui *était* la sienne |
+///
+/// D'où ce champ, et **ce qu'il ne fait pas** : il ne résout aucun nom vers un
+/// UUID. Il va dans l'autre sens — du sujet déjà écrit dans `ONT_DROITS` vers
+/// le nom que son compte porte aujourd'hui. Aucune donnée nouvelle n'apparaît
+/// pour une ligne `NomDUsage` : elle rend toujours `null`, parce que la réponse
+/// y serait le sujet lui-même.
+///
+/// > ==Un `null` ici veut dire « rien à montrer », jamais « pas de nom ».== Un
+/// > profil illisible rend `null` exactement comme un profil sans nom, pour la
+/// > raison qui gouverne tout ce module : une indisponibilité ne doit pas se
+/// > présenter comme une affirmation. C'est `designe` qui porte la nuance pour
+/// > ce qui en a besoin, avec ses trois états.
+///
+/// ## Ce qui a été écarté, et pourquoi
+///
+/// La session du site proposait d'**épingler** la liaison `@nom → compte` à sa
+/// première résolution, pour que le droit tienne au renommage. Écarté, pour
+/// trois raisons qui valent d'être écrites une fois :
+///
+/// 1. **inutile** — l'union ci-dessus fait déjà tenir le droit ;
+/// 2. **ça fige une erreur transitoire** : une seule requête pendant qu'un nom
+///    est porté par le mauvais compte souderait le droit à lui pour toujours,
+///    sans que `ONT_DROITS` en montre rien ;
+/// 3. **ça ouvre le chemin que [`crate::domain::droits`] ferme en
+///    raison** : choisir le *porteur* d'un droit à l'exécution, par une course
+///    plutôt que par un déploiement.
 async fn administration_droits(
     State(app): State<App>,
     headers: HeaderMap,
@@ -877,6 +920,9 @@ async fn administration_droits(
         nature: &'static str,
         droits: Vec<&'static str>,
         designe: Option<bool>,
+        /// Le nom d'usage que porte **aujourd'hui** le compte que ce sujet
+        /// désigne — voir la raison en tête de route.
+        nom_actuel: Option<String>,
     }
 
     #[derive(serde::Serialize)]
@@ -909,11 +955,36 @@ async fn administration_droits(
             Sujet::Identifiant(id) => app.users.exists(&UserId(id.clone())).await.ok(),
         };
 
+        let nom_actuel = match sujet {
+            // Tautologique, et donc muet : `qui_porte_le_nom` ne résout que par le
+            // nom courant, donc le sujet **est** déjà le nom actuel de son
+            // porteur. Le rendre recopierait la colonne d'à côté, et laisserait
+            // croire que le droit passe par le nom.
+            Sujet::NomDUsage(_) => None,
+            // Une lecture de profil par ligne `Identifiant`. Le registre en
+            // porte deux aujourd'hui, et cette route n'est ouverte que par
+            // `administration` : le coût est connu et borné par la déclaration,
+            // pas par le trafic.
+            Sujet::Identifiant(id) => app
+                .sync
+                .profil(&UserId(id.clone()))
+                .await
+                .ok()
+                .flatten()
+                .map(|p| p.nom_dusage)
+                // Un profil sans nom porte la chaîne vide, pas une option —
+                // même filtre que `nom_d_usage_si_utile`, et pour la même
+                // raison : rendre `""` ferait afficher un nom vide là où il n'y
+                // a pas de nom.
+                .filter(|n| !n.trim().is_empty()),
+        };
+
         sujets.push(Ligne {
             sujet: sujet.valeur().to_owned(),
             nature: sujet.nature(),
             droits: droits.iter().map(|d| d.cle()).collect(),
             designe,
+            nom_actuel,
         });
     }
 
@@ -1273,6 +1344,156 @@ mod tests {
             designe("jamais-choisi"),
             serde_json::json!(false),
             "un nom que personne ne porte a été donné pour attribué"
+        );
+    }
+
+    /// Un profil ne portant qu'un nom d'usage.
+    ///
+    /// Les huit champs sont nommés : `ProfilLecteur` ne dérive pas `Default`,
+    /// et c'est délibéré côté domaine — un profil vide n'est pas une valeur par
+    /// défaut, c'est un état qu'on choisit.
+    fn profil_nomme(nom: &str) -> crate::domain::sync::ProfilLecteur {
+        crate::domain::sync::ProfilLecteur {
+            nom_dusage: nom.to_owned(),
+            prenom: String::new(),
+            nom: String::new(),
+            bio: String::new(),
+            courriel: String::new(),
+            courriels_consentis: None,
+            portrait: None,
+            updated_at: 0,
+        }
+    }
+
+    /// **Le scénario que l'auteur a demandé, mesuré de bout en bout.**
+    ///
+    /// Il porte deux lignes : son identifiant, et son ancien `@nom`. Il se
+    /// renomme. L'épreuve fixe les deux moitiés de la réponse :
+    ///
+    /// | | ce qui doit tenir |
+    /// |---|---|
+    /// | son droit | **intact** — par la ligne `Identifiant`, que le renommage n'atteint pas |
+    /// | l'écran | il lit son **nom du jour** sur cette ligne, et voit l'autre morte |
+    ///
+    /// ## Pourquoi elle ne mesure pas seulement `nom_actuel`
+    ///
+    /// Si elle ne relevait que le champ, elle laisserait passer la régression
+    /// qui compte : qu'on « répare » un jour le renommage en déplaçant le droit
+    /// vers le nom. D'où l'assertion sur `droits`, qui n'a l'air de rien et qui
+    /// est la raison d'être de l'épreuve — ==le champ nouveau est la
+    /// conséquence, l'union est l'invariant==.
+    #[tokio::test]
+    async fn un_renommage_ne_retire_pas_le_droit_et_l_ecran_le_montre() {
+        // **Tiret bas et non tiret.** `NomDUsage::lire` refuse le tiret
+        // (`SigneInterdit`), et `designe` rend `Some(false)` pour un nom
+        // *invalide* exactement comme pour un nom *libre*. Avec `@ancien-nom`
+        // l'épreuve passait au vert sans rien mesurer — le nom ne pouvait pas
+        // être porté, donc l'assertion ne disait plus « il s'est renommé »,
+        // elle disait « ce nom n'existe pas ».
+        let app = app_avec_droits("u-1=administration; @ancien_nom=administration");
+        let jeton = jeton_de(&app, "u-1").await;
+
+        // Il s'est renommé : son profil ne porte plus `ancien-nom`.
+        app.sync
+            .set_profil(
+                &crate::domain::token::UserId("u-1".into()),
+                &profil_nomme("nouveau_nom"),
+            )
+            .await
+            .expect("poser le profil");
+
+        let corps = corps(app, "/administration/droits", &jeton).await;
+        let sujets = corps["sujets"].as_array().expect("un tableau");
+        let ligne = |nom: &str| {
+            sujets
+                .iter()
+                .find(|l| l["sujet"] == nom)
+                .unwrap_or_else(|| panic!("sujet absent : {nom}"))
+        };
+
+        // L'invariant : la requête a abouti, donc `autoriser` a reconnu le
+        // droit par l'identifiant malgré un nom qui ne correspond plus.
+        assert_eq!(
+            ligne("u-1")["droits"],
+            serde_json::json!(["administration"]),
+            "le droit ne tient plus par l'identifiant"
+        );
+
+        // La conséquence : l'écran peut nommer la ligne au lieu de l'UUID.
+        assert_eq!(ligne("u-1")["nom_actuel"], serde_json::json!("nouveau_nom"));
+        assert_eq!(ligne("u-1")["designe"], serde_json::json!(true));
+
+        // Et l'ancienne ligne dit vrai : elle ne désigne plus personne.
+        assert_eq!(ligne("ancien_nom")["designe"], serde_json::json!(false));
+        assert_eq!(
+            ligne("ancien_nom")["nom_actuel"],
+            serde_json::Value::Null,
+            "une ligne @nom a rendu un nom actuel"
+        );
+    }
+
+    /// **Le contrôle négatif**, et il porte sur les deux façons de rendre `null`
+    /// à tort.
+    ///
+    /// 1. Un compte **sans** nom d'usage doit rendre `null`, pas `""` : une
+    ///    chaîne vide ferait afficher un nom vide là où il n'y a pas de nom, et
+    ///    l'écran montrerait une colonne qui semble remplie.
+    /// 2. Une ligne `NomDUsage` qui désigne **bel et bien** quelqu'un doit
+    ///    rendre `null` quand même. Sans cette moitié, l'épreuve passerait aussi
+    ///    sur une implémentation qui recopie le sujet dans le champ — et on
+    ///    croirait tenir « le nom du jour » là où on tiendrait le sujet.
+    #[tokio::test]
+    async fn un_nom_actuel_absent_se_distingue_d_un_nom_vide() {
+        let app = app_avec_droits("u-1=administration; @porte_par_u2=atelier");
+        let jeton = jeton_de(&app, "u-1").await;
+
+        // `u-1` existe et n'a aucun profil. `u-2` porte le nom déclaré.
+        let u2 = jeton_de(&app, "u-2").await;
+        let _ = u2;
+        app.users
+            .reserver_le_nom(
+                &crate::domain::token::UserId("u-2".into()),
+                &NomDUsage::lire("porte_par_u2").expect("un nom valide"),
+                // Aucun nom précédent : c'est une première réservation.
+                None,
+            )
+            .await
+            .expect("réserver le nom");
+        app.sync
+            .set_profil(
+                &crate::domain::token::UserId("u-2".into()),
+                &profil_nomme("porte_par_u2"),
+            )
+            .await
+            .expect("poser le profil");
+
+        let corps = corps(app, "/administration/droits", &jeton).await;
+        let sujets = corps["sujets"].as_array().expect("un tableau");
+        let ligne = |nom: &str| {
+            sujets
+                .iter()
+                .find(|l| l["sujet"] == nom)
+                .unwrap_or_else(|| panic!("sujet absent : {nom}"))
+        };
+
+        // (1) Un compte réel, sans nom d'usage.
+        assert_eq!(ligne("u-1")["designe"], serde_json::json!(true));
+        assert_eq!(
+            ligne("u-1")["nom_actuel"],
+            serde_json::Value::Null,
+            "un profil sans nom a rendu autre chose que null"
+        );
+
+        // (2) Une ligne @nom qui désigne vraiment quelqu'un — et qui se tait.
+        assert_eq!(
+            ligne("porte_par_u2")["designe"],
+            serde_json::json!(true),
+            "le nom réservé n'a pas été reconnu : l'épreuve mesurerait à côté"
+        );
+        assert_eq!(
+            ligne("porte_par_u2")["nom_actuel"],
+            serde_json::Value::Null,
+            "le sujet a été recopié dans nom_actuel"
         );
     }
 

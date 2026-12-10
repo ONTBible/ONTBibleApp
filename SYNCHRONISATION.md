@@ -9059,3 +9059,124 @@ s'il veut une exception ; rien ne l'y oblige.
 Et le glossaire de `moreh` est dans les `unusedEntries` du manifeste : aucune
 occurrence balisée. Le recouvrement était **inerte d'un côté**, ce qui explique
 qu'il ait tenu sans que personne le voie.
+## 10 décembre 2026 — un droit qui suivait déjà la personne, et l'écran qui disait le contraire
+
+**Demande de l'auteur, mot pour mot :** « je veux que le nom soit changé
+dynamiquement si la personne change de nom ». Il venait de voir `/admin` en
+production, connecté, avec ses deux lignes :
+
+    edcd7cb1-… = atelier,administration     désigne un compte : oui
+    @gloiiire_ = atelier,administration     désigne un compte : oui
+
+La session du site a proposé un mécanisme pour que le droit tienne au
+renommage : **épingler** la liaison `@nom → compte` à sa première résolution,
+en écriture conditionnelle, et lire ensuite la liaison au lieu du porteur.
+
+**La proposition reposait sur une prémisse fausse, et la mesure l'a dit :**
+« Gloire se renomme → il perd le droit ». Il ne le perd pas. `Registre::de`
+(`backend/src/domain/droits.rs`) fait l'**union** des deux désignations, et sa
+ligne `Sujet::Identifiant` est résolue par le `sub` du jeton, qui ne bouge
+jamais. Deux épreuves le tenaient déjà — `les_deux_designations_s_additionnent`
+et `un_nom_etranger_ne_porte_aucun_droit`.
+
+> ==Un défaut d'affichage et un défaut d'autorisation se racontent avec la même
+> phrase.== « Il perd son droit en se renommant » décrivait exactement ce que
+> l'écran montrait, et exactement l'inverse de ce que le code faisait.
+
+### Ce que le renommage dégrade vraiment
+
+| la ligne | après un renommage |
+|---|---|
+| `edcd7cb1-…` | droit **intact** — mais sous un UUID illisible |
+| `@gloiiire_` | `designe: false`, sur une ligne qui *était* la sienne |
+
+Rien n'est cassé ; tout est simplement devenu indéchiffrable. D'où un champ
+additif, et rien de plus : `nom_actuel`, le nom d'usage que porte **aujourd'hui**
+le compte que ce sujet désigne — le `nom_dusage` du profil pour une ligne
+`Identifiant`, et **toujours `null`** pour une ligne `NomDUsage`, où la réponse
+serait le sujet lui-même.
+
+L'écran peut alors lire `edcd7cb1-… @yannis` sur la ligne vivante, et laisser la
+seconde dire vrai : elle ne désigne plus personne, elle est du poids mort à
+retirer au prochain `terraform apply`.
+
+### Pourquoi l'épinglage a été écarté
+
+1. **Inutile** — l'union ci-dessus fait déjà tenir le droit.
+2. **Il fige une erreur transitoire.** Aujourd'hui, un nom porté un instant par
+   le mauvais compte donne un droit faux *pendant* qu'il le porte, et juste de
+   nouveau après. Épinglé, une seule requête dans cette fenêtre le soude pour
+   toujours — et `ONT_DROITS` continue d'afficher `@gloiiire_`, donc **rien ne
+   montre à qui le droit est réellement allé**.
+3. **Il ouvre le chemin que `droits.rs` ferme en raison** : « aucun chemin par
+   lequel un droit s'obtiendrait à l'exécution ». L'épinglage n'accorde aucun
+   droit neuf, mais il choisit son **porteur** à l'exécution — par une course
+   plutôt que par un déploiement.
+4. **Il met une écriture sur le chemin d'autorisation.** `porte()` est pure et
+   synchrone sur une valeur lue une fois au démarrage ; `autoriser()` l'appelle
+   à chaque requête gardée. Le pin serait payé par un `/sync` ordinaire.
+
+> ==Figer la bonne réponse et figer la mauvaise coûtent le même geste.== Un
+> mécanisme qui rend un état permanent doit se juger sur l'état qu'on ne voulait
+> pas, pas sur celui qu'on visait.
+
+Et l'épinglage **au démarrage** ne sauve pas la proposition : `interface/mod.rs`
+l'écrit déjà — « le registre est lu avant qu'aucun profil n'existe, et un nom
+d'usage peut être choisi des mois plus tard ».
+
+Le champ `compte` demandé par le site a été refusé pour la même raison d'origine,
+écrite sur la route : résoudre un `@nom` vers l'UUID de son porteur divulguerait
+une donnée que le lecteur n'avait pas. Pour une ligne `Identifiant`, l'UUID *est*
+le sujet — le site l'a déjà.
+
+### Mon épreuve passait au vert sans rien mesurer
+
+Elle déclarait `@ancien-nom`. Or `NomDUsage::lire` **refuse le tiret**
+(`SigneInterdit`), et `designe` rend `Some(false)` pour un nom *invalide*
+exactement comme pour un nom *libre*. L'assertion ne disait donc plus « il s'est
+renommé », elle disait « ce nom ne peut pas exister ».
+
+> ==Deux causes qui rendent la même valeur rendent l'épreuve muette sur celle
+> qu'elle visait.== C'est la forme de `designe` à trois états, retournée contre
+> qui l'écrit : le `null` y a été séparé du `false` pour cette raison même, et
+> le `false` garde encore deux sens.
+
+Corrigé en `@ancien_nom`. Les deux épreuves ont ensuite été **retournées contre
+un code muté** : `Identifiant => None` fait rougir la première, `NomDUsage(n) =>
+Some(n)` la seconde.
+
+### Ce qui traverse, et à qui
+
+| dépôt | ce qui le concerne |
+|---|---|
+| `ONTBibleApp` | le champ, ses épreuves, et le refus écrit en tête de route |
+| `ONTBibleWebapp` | `nom_actuel` en `Option<String>`, `#[serde(default)]` — additif, le site déployé continue de lire |
+| `ONTBibleTranslation` | rien |
+
+**Et rien de tout ça n'est en ligne.** Le backend ne se déploie que sur un push
+vers `app-store` ; la chaîne `dev → beta-test → app-store` appartient à la
+session iOS et attend la décision de l'auteur. Le site ne doit donc pas promettre
+le champ à l'écran avant cette promotion.
+
+### Ce que le site en a fait — et la section « Administrer »
+
+**#199** lit `nom_actuel` en `Option<String>` avec `#[serde(default)]`, et
+l'affiche sous l'identifiant : « aujourd'hui @nom ». La ligne `@nom` n'est pas
+recollée à l'autre — après un renommage, elle garde son « désigne un compte :
+non », qui dit vrai. Tant que le backend ne sert pas le champ, rien ne change à
+l'écran.
+
+**#200**, demandée dans la même heure : une section « Administrer » juste
+au-dessus de « Compte », dans la page Vous de la webapp, **seulement** pour un
+compte qui porte la clé `administration`. Le site lit `GET /droits` par son
+serveur, jeton dans le cookie `HttpOnly`.
+
+Elle rend `false` sur toute panne — l'inverse du registre, et pour une raison :
+
+> ==On ne vient pas chercher une section qu'on ne voit pas ; son absence n'a pas
+> à se justifier.== Une erreur sur la page de presque tous les comptes, pour une
+> entrée que presque aucun ne verra, serait une panne fabriquée.
+
+Ce n'est pas une garde : `/admin` revérifie le droit chez le backend à chaque
+chargement. La section de l'app est demandée à la session iOS, et c'est l'app
+qui fixe les libellés.
