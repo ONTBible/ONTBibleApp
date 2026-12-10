@@ -438,6 +438,31 @@ jobs:
           cargo check --no-default-features
           cargo test
 
+      # **Même vault, même octet** — l'invariant de `config.rs` qui fait qu'une
+      # publication sans changement ne fait rien retélécharger aux lecteurs.
+      #
+      # Il était cassé sans que rien ne rougisse : une forme que deux fiches
+      # déclaraient ouvrait l'une ou l'autre selon l'ordre d'une `HashMap`, qui
+      # change à chaque processus. Le même vault donnait deux `dist/`, une fois
+      # sur deux. Relevé le 10 décembre 2026 en construisant quatre fois le
+      # vault privé.
+      #
+      # Deux processus, donc deux graines de hachage : un ordre de `HashMap`
+      # qui fuirait dans la sortie a une chance sur deux de se voir à chaque
+      # litige, et une seconde par construction. Le rapport est comparé aussi —
+      # le chemin du vault y est le même des deux côtés.
+      - name: Même vault, même octet
+        working-directory: ONTBibleApp/pipeline
+        env:
+          ONT_VAULT: ${{ github.workspace }}/ONTBibleTranslation
+          ONT_GENERE: "2026-01-01T00:00:00Z"
+        run: |
+          set -o pipefail
+          for passe in un deux; do
+            ONT_OUT="$RUNNER_TEMP/dist-$passe" cargo run --quiet --bin ont-pipeline >/dev/null
+          done
+          diff -r "$RUNNER_TEMP/dist-un" "$RUNNER_TEMP/dist-deux"
+
       - name: Le backend
         working-directory: ONTBibleApp/backend
         # Le backend n'était pas éprouvé du tout. Il pouvait casser sans
