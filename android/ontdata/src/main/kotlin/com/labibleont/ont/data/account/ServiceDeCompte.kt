@@ -56,6 +56,22 @@ internal data class DemandeDeRafraichissement(
 public class ErreurDeCompte(public val motif: EchecDeConnexion) : Exception(motif.toString())
 
 /**
+ * Le jeton n'a pas pu être renouvelé, **et rien ne l'a refusé**.
+ *
+ * Distinct d'un `null` de `jetonValide()`, qui veut dire « pas de session » ou
+ * « session refusée ». Ici, la session est intacte : on n'a simplement pas pu
+ * demander.
+ *
+ * Pendant Kotlin du `throws` de la fermeture du jeton côté iOS (#442) — la
+ * syntaxe diffère, la table des issues est la même.
+ *
+ * @property statut le statut rendu par le serveur, ou `null` pour une coupure
+ *   (réseau, délai, corps illisible).
+ */
+public class RenouvellementImpossible(public val statut: Int?) :
+    Exception(if (statut == null) "coupure" else "statut $statut")
+
+/**
  * Le compte, contre le backend.
  *
  * `HttpURLConnection` comme l'actualiseur de corpus : une seule façon de parler
@@ -113,6 +129,19 @@ public class ServiceDeCompte(
      * Sans cette relecture, le verrou sérialiserait les deux rafraîchissements
      * au lieu d'en supprimer un — et le second échouerait quand même.
      *
+     * ## Trois issues, et non deux
+     *
+     * | ce qui arrive | ce que rend `jetonValide()` |
+     * |---|---|
+     * | un jeton bon, ou renouvelé | le jeton |
+     * | aucune session, ou renouvellement **refusé** (401) | `null` |
+     * | coupure, ou autre statut du serveur | lève [RenouvellementImpossible] |
+     *
+     * Le troisième cas rendait `null` jusqu'au 10 décembre 2026, et
+     * l'appelant ne pouvait pas le distinguer du deuxième : hors ligne, le
+     * registre des droits disait « la session a expiré » à une session
+     * intacte.
+     *
      * Bloquant : à appeler hors du fil principal.
      */
     public fun jetonValide(): String? {
@@ -149,7 +178,15 @@ public class ServiceDeCompte(
      * Force un rafraîchissement — sous le même verrou que [jetonValide], pour
      * qu'aucun chemin ne présente le jeton long en parallèle d'un autre.
      */
-    override suspend fun rafraichir(): Session? = synchronized(verrou) { rafraichirSousVerrou() }
+    override suspend fun rafraichir(): Session? = synchronized(verrou) {
+        // Le port promet `null` sur échec, sans exception : on tient sa
+        // promesse ici. Le distinguo coupure/refus vit dans `jetonValide()`.
+        try {
+            rafraichirSousVerrou()
+        } catch (_: RenouvellementImpossible) {
+            null
+        }
+    }
 
     /** À n'appeler qu'en tenant [verrou]. */
     private fun rafraichirSousVerrou(): Session? {
@@ -165,7 +202,8 @@ public class ServiceDeCompte(
             // chaque requête sur un rafraîchissement qui échoue : on oublie, et
             // le lecteur se reconnecte une fois.
             is Reponse.Statut -> {
-                if (r.code == 401) coffre.effacer()
+                if (r.code != 401) throw RenouvellementImpossible(r.code)
+                coffre.effacer()
                 null
             }
             // ## Une coupure ne dit rien de ce qu'elle empêche de savoir
@@ -177,7 +215,7 @@ public class ServiceDeCompte(
             // Trouvé par la session iOS le 10 décembre 2026, qui avait le même
             // défaut par un autre chemin. On garde la session ; le prochain
             // appel réessaiera.
-            Reponse.Coupure -> null
+            Reponse.Coupure -> throw RenouvellementImpossible(statut = null)
         }
     }
 

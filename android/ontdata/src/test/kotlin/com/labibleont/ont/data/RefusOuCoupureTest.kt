@@ -2,6 +2,7 @@ package com.labibleont.ont.data
 
 import com.labibleont.ont.data.account.CoffreDeSession
 import com.labibleont.ont.data.account.ErreurDeCompte
+import com.labibleont.ont.data.account.RenouvellementImpossible
 import com.labibleont.ont.data.account.ServiceDeCompte
 import com.labibleont.ont.kit.account.EchecDeConnexion
 import com.labibleont.ont.kit.account.Fournisseur
@@ -12,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -71,9 +73,14 @@ class RefusOuCoupureTest {
     fun `hors ligne avec un jeton expire le lecteur reste connecte`() {
         val coffre = expiree()
 
-        val jeton = ServiceDeCompte(racineAbsente(), coffre).jetonValide()
+        // Hors ligne, il n'y a pas de jeton à rendre — et ce n'est pas un refus :
+        // `jetonValide()` le dit en levant, plutôt que par un `null` qu'on
+        // confondrait avec une session perdue (voir `RegistreHorsLigneTest`).
+        val coupure = assertThrows(RenouvellementImpossible::class.java) {
+            ServiceDeCompte(racineAbsente(), coffre).jetonValide()
+        }
 
-        assertNull("hors ligne, il n'y a pas de jeton à rendre", jeton)
+        assertNull("une coupure n'a pas de statut", coupure.statut)
         assertEquals("une coupure ne doit rien effacer", 0, coffre.effacements)
         assertNotNull("le lecteur doit rester connecté", coffre.lire())
     }
@@ -84,7 +91,10 @@ class RefusOuCoupureTest {
         serveur.route("/auth/refresh") { 500 to """{"error":"erreur interne"}""" }
         val coffre = expiree()
 
-        assertNull(ServiceDeCompte(serveur.racine, coffre).jetonValide())
+        val panne = assertThrows(RenouvellementImpossible::class.java) {
+            ServiceDeCompte(serveur.racine, coffre).jetonValide()
+        }
+        assertEquals(500, panne.statut)
         assertEquals("un 500 ne doit rien effacer", 0, coffre.effacements)
         assertEquals("R", coffre.lire()?.jetonDeRafraichissement)
     }

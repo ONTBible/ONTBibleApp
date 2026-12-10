@@ -7,10 +7,11 @@ use time::OffsetDateTime;
 
 use crate::domain::atelier::Atelier;
 use crate::domain::capacites::Capacite;
-use crate::domain::droits::Registre;
+use crate::domain::droits::{ChangementDeDroits, Droit, Registre, Sujet};
 use crate::domain::nom_d_usage::{NomDUsage, Reservation};
 use crate::domain::ports::{
-    AppareilRepository, Clock, IdentityProvider, Notificateur, SyncRepository, UserRepository,
+    AppareilRepository, Clock, DroitsRepository, IdentityProvider, Notificateur, SyncRepository,
+    UserRepository,
 };
 use crate::domain::sync::{resolve, ProfilLecteur, PullResponse, PushRequest};
 use crate::domain::token::{RefreshToken, TokenIssuer, UserId, REFRESH_TTL};
@@ -59,14 +60,28 @@ pub struct App {
     /// pas pendant la vie du processus, et une valeur figée est une valeur
     /// qu'on peut comparer d'un appel à l'autre.
     pub capacites: BTreeSet<Capacite>,
-    /// Qui porte quels droits — lu une fois au démarrage, comme `capacites`.
+    /// Le **socle** des droits — `ONT_DROITS`, lu une fois au démarrage.
     ///
-    /// Ici plutôt que relu à chaque requête, et pour la même raison : la
-    /// configuration ne change pas pendant la vie du processus. Mais la
-    /// conséquence est plus forte que pour les capacités — **il n'existe aucun
-    /// chemin par lequel un droit s'obtiendrait à l'exécution.** Ni route, ni
-    /// écran, ni écriture en table. Accorder un droit demande un déploiement.
+    /// Jusqu'au 10 décembre 2026, ce champ portait l'invariant inverse de
+    /// celui d'aujourd'hui : « il n'existe aucun chemin par lequel un droit
+    /// s'obtiendrait à l'exécution. Ni route, ni écran, ni écriture en table. »
+    /// Gloire a décidé d'ouvrir la gestion depuis l'app et le site, **avec ce
+    /// socle**. La garantie a changé de forme, elle n'a pas disparu :
+    ///
+    /// - ce qui est accordé depuis les apps vit dans `accordes`, et ne peut
+    ///   qu'**ajouter** au socle — jamais retirer un droit que `ONT_DROITS`
+    ///   donne ;
+    /// - le dernier administrateur du socle le reste donc quoi que fasse un
+    ///   écran : on ne peut pas s'enfermer dehors ;
+    /// - et une panne du stockage retire les droits accordés, jamais n'en
+    ///   ajoute — voir [`App::registre_effectif`].
     pub droits: Registre,
+    /// Les droits accordés depuis les apps, et leur journal.
+    ///
+    /// `None` est un état valide, le patron d'`appareils` : un déploiement
+    /// sans ce stockage n'a que son socle, et l'écriture répond alors une
+    /// erreur au lieu d'écrire nulle part.
+    pub accordes: Option<Arc<dyn DroitsRepository>>,
     /// Le corpus d'atelier, chargé une fois au démarrage.
     ///
     /// `None` est un état valide — le patron d'`appareils`, et pour la même
@@ -76,6 +91,78 @@ pub struct App {
 }
 
 impl App {
+    /// Les droits **effectifs** : le socle, réuni à ce qui a été accordé.
+    ///
+    /// ## Une panne retire, elle n'ajoute jamais
+    ///
+    /// Si le stockage ne répond pas, on rend **le socle seul**. Un droit accordé
+    /// disparaît le temps de la panne — un administrateur ajouté depuis l'app
+    /// perd son écran quelques minutes —, mais aucun droit n'apparaît jamais
+    /// par erreur. C'est l'invariant du module des droits : le défaut est
+    /// « rien », jamais « tout ».
+    pub async fn registre_effectif(&self) -> Registre {
+        let Some(accordes) = &self.accordes else {
+            return self.droits.clone();
+        };
+        match accordes.accordes().await {
+            Ok(accordes) => self.droits.reunion(&accordes),
+            Err(erreur) => {
+                tracing::warn!(
+                    ?erreur,
+                    "droits accordés illisibles — le socle seul fait foi"
+                );
+                self.droits.clone()
+            }
+        }
+    }
+
+    /// Pose ce qu'un sujet porte **par accord** — sans toucher au socle.
+    ///
+    /// `apres` remplace ce que le sujet portait par accord, et un ensemble
+    /// vide retire la ligne. L'autorisation est vérifiée par l'appelant, comme
+    /// pour toute route gardée ; `par` est le compte que le jeton désigne,
+    /// jamais ce que la requête prétendrait.
+    ///
+    /// Rend le changement tel qu'il a été inscrit au journal — `avant` compris,
+    /// pour que l'écran puisse dire ce qui a bougé.
+    pub async fn administrer(
+        &self,
+        par: &UserId,
+        sujet: Sujet,
+        apres: BTreeSet<Droit>,
+    ) -> Result<ChangementDeDroits, DomainError> {
+        let Some(accordes) = &self.accordes else {
+            return Err(DomainError::Storage);
+        };
+        let avant = accordes.accordes().await?.du_sujet(&sujet);
+        let changement = ChangementDeDroits {
+            quand: self.clock.now(),
+            par: par.clone(),
+            sujet,
+            avant,
+            apres,
+        };
+        accordes.accorder(&changement).await?;
+        tracing::info!(
+            sujet = %changement.sujet.ecriture(),
+            avant = ?changement.avant,
+            apres = ?changement.apres,
+            "droits accordés modifiés"
+        );
+        Ok(changement)
+    }
+
+    /// Les derniers changements de droits, du plus récent au plus ancien.
+    pub async fn journal_des_droits(
+        &self,
+        limite: usize,
+    ) -> Result<Vec<ChangementDeDroits>, DomainError> {
+        match &self.accordes {
+            Some(accordes) => accordes.journal(limite).await,
+            None => Ok(Vec::new()),
+        }
+    }
+
     /// Connexion : code d'autorisation → session.
     ///
     /// Le compte est créé à la volée si l'identité est inconnue. Aucun

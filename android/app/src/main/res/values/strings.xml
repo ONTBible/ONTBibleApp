@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">La Bible ONT</string>
     <!-- L'apostrophe s'échappe dans une ressource Android, sinon aapt refuse le
          fichier entier. C'est le même piège que celui trouvé aujourd'hui dans
          le vault, à l'envers : ici l'échappement est **exigé**. -->
