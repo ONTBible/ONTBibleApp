@@ -32,6 +32,10 @@ public final class AccountModel {
     /// `nil` sur un montage qui ne négocie pas — les épreuves, et tout appelant
     /// d'avant cette négociation. L'offre reste alors inconnue, donc permissive.
     private let capacitesService: (any CapacitesService)?
+    /// Ce qui demande au serveur les droits du compte. Facultatif comme les
+    /// capacités : une app montée sans lui — une épreuve, un aperçu — n'a
+    /// simplement aucun droit à montrer.
+    private let rightsService: (any RightsService)?
     private let reporter: any Reporter
 
     // ── Le nom d'usage, vérifié pendant la saisie ───────────────────────────
@@ -65,6 +69,17 @@ public final class AccountModel {
     /// rien** : hors ligne, ou branché sur un serveur d'avant la route, le
     /// lecteur garde tous ses boutons. Voir [`Offre`].
     public private(set) var capacites: Offre = .inconnue
+
+    /// Les droits que le serveur accorde au compte connecté — `GET /droits`.
+    ///
+    /// **Vide par défaut, et vide sur toute panne.** Ce n'est pas une garde :
+    /// le registre revérifie le droit à chaque lecture, côté serveur, et
+    /// refuse en 403 sans lui. Une panne de `/droits` ne fait donc que
+    /// **masquer** une entrée — elle ne peut rien ouvrir.
+    public private(set) var rights: Set<String> = []
+
+    /// Vrai si le compte peut ouvrir le registre des droits.
+    public var canAdminister: Bool { rights.contains(AccountRight.administration) }
 
     public private(set) var state: State = .signedOut
     public private(set) var lastSync: Date?
@@ -178,7 +193,8 @@ public final class AccountModel {
         /// pas** eu lieu.
         disponibiliteDuNom demanderLaDisponibilite: (
             @Sendable (String) async -> DisponibiliteDuNom
-        )? = nil
+        )? = nil,
+        rights rightsService: (any RightsService)? = nil
     ) {
         self.auth = auth
         self.sync = sync
@@ -188,6 +204,7 @@ public final class AccountModel {
         self.profils = profils
         self.flow = flow
         self.capacitesService = capacitesService
+        self.rightsService = rightsService
         self.reporter = reporter
         verificateurDeNom = demanderLaDisponibilite.map(VerificateurDeNom.init(demander:))
         profil = profils.profil
@@ -405,12 +422,42 @@ public final class AccountModel {
 
     /// Déconnecte l'appareil.
     ///
+    // ─────────────────────────────────────────────────────────────────────────
+    // Les droits
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// Redemande au serveur les droits du compte connecté.
+    ///
+    /// Sans session, ou sur toute panne, les droits retombent à vide : l'écran
+    /// masque alors l'entrée « Administrer » au lieu d'afficher une erreur.
+    /// C'est le bon défaut **parce que la section n'est pas une garde** — le
+    /// serveur refuse le registre en 403 à qui n'a pas le droit, quoi que
+    /// l'app affiche.
+    public func refreshRights() async {
+        guard state == .signedIn, let rightsService else {
+            rights = []
+            return
+        }
+        rights = (try? await rightsService.ownRights()) ?? []
+    }
+
+    /// Le registre entier des droits. Lève `RightsError` — l'écran a besoin de
+    /// distinguer « refusé » de « injoignable » pour dire la bonne chose.
+    public func registry() async throws -> [RegistryEntry] {
+        guard let rightsService else { throw RightsError.notSignedIn }
+        return try await rightsService.registry()
+    }
+
     /// N'efface **rien** en local : les annotations appartiennent au lecteur,
     /// et se déconnecter n'est pas renoncer à ce qu'on a écrit.
     public func signOut() {
         store.session = nil
         state = .signedOut
         lastSync = nil
+        // Les droits appartiennent au compte, pas à l'appareil : un lecteur qui
+        // se connecte ensuite ne doit pas hériter, même un instant, de
+        // l'entrée « Administrer » du précédent.
+        rights = []
         // **Le propriétaire ne s'efface pas ici**, et c'est tout le point : le
         // travail reste sur l'appareil, donc la question « à qui est-il ? »
         // reste posée. L'effacer reviendrait à le rendre adoptable par le

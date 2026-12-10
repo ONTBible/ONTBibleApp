@@ -313,7 +313,11 @@ public struct YouTab: View {
             }
             .ontListeDeCartes()
             .ontScreen()
-            .navigationTitle("Vous")
+            // « Compte » et non plus « Vous » — l'auteur, le 10 décembre 2026,
+            // avec la décision de traduire l'interface : « compte en FR,
+            // account en EN ». Le libellé est une clé du catalogue
+            // `Localizable.xcstrings`, qui porte les deux langues.
+            .navigationTitle("Compte")
             // Demander à l'ouverture de l'onglet, pas au lancement de l'app :
             // c'est le seul écran qui s'en sert, et un lecteur qui n'y vient
             // jamais n'a pas à payer un appel réseau.
@@ -481,6 +485,18 @@ private struct AccountSection: View {
                 EntreeDesComptesLies()
             }
             .ontLigneDeCarte()
+
+            // ── L'administration, au-dessus du compte ───────────────────────
+            //
+            // Placée par l'auteur le 10 décembre 2026 : « juste en haut de la
+            // section compte ». Elle ne rend **rien** pour un compte sans le
+            // droit `administration` — ni titre ni marge. Voir
+            // `AdministrationSection`.
+            AdministrationSection()
+                // Redemander à chaque changement d'état : un compte qui vient
+                // de se connecter doit voir son entrée sans relancer l'app, et
+                // un compte qui se déconnecte la perd aussitôt.
+                .task(id: account.state) { await account.refreshRights() }
 
             Section {
                 // Le consentement est explicite et séparé : les annotations
