@@ -1157,6 +1157,70 @@ mod noms_reserves {
         .await
     }
 
+    /// **Un nom posé avant la réservation se rattrape à la synchronisation.**
+    ///
+    /// Le profil est écrit directement, comme il l'était entre le 28 août et
+    /// le 9 décembre 2026 : sans ligne `NAME#`. La poussée suivante — le même
+    /// profil, inchangé, donc refusé par l'arbitrage — doit quand même la
+    /// créer. Sans elle, le nom resterait libre pour tout autre compte.
+    #[tokio::test]
+    async fn un_nom_pose_avant_la_reservation_se_rattrape() {
+        let (app, users) = app_multi();
+        let u1 = UserId("u-1".into());
+        app.sync
+            .set_profil(&u1, &profil_nomme("mely", 10))
+            .await
+            .expect("écrit");
+        assert_eq!(
+            users.qui_porte_le_nom("mely").await.expect("lu"),
+            None,
+            "le décor : un nom stocké, jamais réservé"
+        );
+
+        pousser(&app, "u-1", "mely", 10).await.expect("accepté");
+
+        assert_eq!(
+            users
+                .qui_porte_le_nom("mely")
+                .await
+                .expect("lu")
+                .map(|p| p.0),
+            Some("u-1".to_owned())
+        );
+    }
+
+    /// **Un conflit d'avant la règle ne casse pas la synchronisation.**
+    ///
+    /// Deux comptes ont pu poser le même nom avant que la réservation existe.
+    /// Celui qui ne l'a pas réservé doit continuer de se synchroniser — et le
+    /// nom ne change pas de main pour autant.
+    #[tokio::test]
+    async fn un_nom_stocke_tenu_par_un_autre_ne_fait_pas_echouer() {
+        let (app, users) = app_multi();
+        pousser(&app, "u-2", "mely", 10)
+            .await
+            .expect("u-2 le réserve");
+        let u1 = UserId("u-1".into());
+        app.sync
+            .set_profil(&u1, &profil_nomme("mely", 10))
+            .await
+            .expect("écrit");
+
+        pousser(&app, "u-1", "mely", 10)
+            .await
+            .expect("la synchronisation passe");
+
+        assert_eq!(
+            users
+                .qui_porte_le_nom("mely")
+                .await
+                .expect("lu")
+                .map(|p| p.0),
+            Some("u-2".to_owned()),
+            "le nom a changé de main"
+        );
+    }
+
     #[tokio::test]
     async fn un_nom_libre_se_prend() {
         let (app, users) = app_multi();

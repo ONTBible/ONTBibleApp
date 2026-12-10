@@ -9562,6 +9562,29 @@ mécanismes : l'étiquette d'un `NavigationLink`, et `secondaryLabel`.
 > le code et dans la source de la bibliothèque ; pas reproduit dans un
 > navigateur.
 
+## 10 décembre 2026, le soir — les noms d'usage d'avant la réservation se réservent à la synchronisation
+
+**Relevé par Gloire** sur l'écran des droits : un `@nom` qu'une testeuse porte
+bel et bien s'affichait « personne ne le porte ». L'app envoie le nom avec le
+profil depuis le 28 août (#130) ; le serveur ne le réserve que depuis le
+9 décembre (PRO-189), et seulement quand un nom **nouveau** arrive. Un nom posé
+entre les deux n'avait donc pas de ligne `NAME#`, et rien ne la créait jamais :
+
+| ce qui lit le nom | où | ce que ça donnait |
+|---|---|---|
+| le droit | le profil | passait |
+| l'écran des droits (`designe`) | la réservation | « personne ne le porte » |
+| `GET /noms/{nom}` | la réservation | « libre » — n'importe quel compte pouvait le prendre |
+
+Désormais, chaque `PUT /sync` qui porte un profil réserve le nom **déjà stocké**
+s'il ne l'est pas. Un conflit d'avant la règle — deux comptes au même nom — se
+journalise et ne fait **jamais** échouer la synchronisation : le lecteur n'y
+peut rien, et un humain tranche.
+
+**Pour le site et Android** : rien à porter — même contrat, mêmes réponses. Les
+trois écrans des droits passeront à « oui » pour ces noms dès que leur porteur
+ouvrira son app.
+
 ## 10 décembre 2026, le soir — l'écran des droits se modifie, tout dans une seule vue
 
 **Gloire a validé l'écran au sélecteur** (« Oui, comme proposé »), puis l'a
@@ -9584,6 +9607,38 @@ fassent la même chose :
 | un 422 montre le message du serveur (`{"error": …}`) | c'est lui qui sait ce qu'il a refusé |
 
 Rien à porter côté vault : il n'a pas d'écran.
+
+## 10 décembre 2026, le soir — un renvoi vers une restitution devient un lien, et un livre numéroté aussi
+
+**Gloire** : « les quotes qui ne sont pas cliquables ». Mesuré dans l'atelier :
+499 citations, 63 liées. Presque toutes les autres renvoient à des livres pas
+encore traduits — Ésaïe, Psaumes, Jérémie — et le resteront jusqu'à leur
+traduction, **sur sa décision**. Trois formes, elles, visaient un livre présent
+et restaient du texte (PRO-284) :
+
+| forme | exemple | ce qui manquait |
+|---|---|---|
+| une restitution | « Sefar Gibbaraya 10:17 » | aucune de ses unités n'a de plage reçue ; elle se lit désormais dans la numérotation de ses unités, et un verset que l'unité ne porte pas ne pose aucun lien |
+| un mot de phrase devant le livre | « En Genèse 2:7 » | lu comme un livre nommé « En Genèse » ; un échec ne consomme plus que son premier mot |
+| un chiffre devant le nom | « 1 Rois 22:21 » | le motif ne voyait que « Rois » ; et « 2 Hénoch » ne retombe jamais sur « Hénoch » |
+
+Mesuré sur le paquet d'atelier de `prive/main` `796bfbd` : **onze liens de plus**
+— neuf vers la restitution, deux « En/Et Genèse » —, et **rien d'autre ne bouge** :
+ni les liens ni les cibles des nœuds `reference` des cinq livres publics qu'il
+porte. Le chiffre ne lie rien aujourd'hui — *1 Hénoch* n'a pas encore d'unité —,
+mais sans lui, ses trente-cinq renvois n'auraient pas pu l'être le jour venu.
+
+**Pour le vault** : rien à changer dans l'écriture. « Livre N:V » vers une
+restitution se lit « unité N, verset V » ; un chiffre devant un nom
+en fait partie.
+
+**Pour le site** : rien à porter. Les liens sortent sous la même forme,
+`/fr/lire/<livre>/<unité>?v=<n>#v<n>`, que la liseuse suit déjà.
+
+Le corpus d'atelier part avec ce changement : `796bfbd`, 215 unités — les dix
+unités 0 versées dans leur unité 1, un verset par phrase (décisions de Gloire,
+faites par le Vault). Le cliquet est levé pour **cette** baisse seule, vérifiée
+unité par unité contre le servi : exactement les dix unités 0, aucune ajoutée.
 
 ## 10 décembre 2026, le soir — le pipeline lit le corpus sous `corpus/`, avant que le vault y déménage
 

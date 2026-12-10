@@ -63,29 +63,56 @@ public struct ChuqqotTab: View {
 
     public init() {}
 
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
+
+    /// Ce que cet onglet a poussé.
+    ///
+    /// Il n'en avait pas : `NavigationStack` tenait le chemin pour lui. Le Mac
+    /// exige qu'on le tienne — une pile logée dans un détail de
+    /// `NavigationSplitView` n'anime rien. Voir `ONTPileAnimee`.
+    @State private var chemin: [Chuqqah] = []
+
     public var body: some View {
-        NavigationStack {
-            Group {
-                if model.chuqqot.isEmpty {
-                    EnAttenteDeValidation()
-                } else {
-                    ListeDesChuqqot(chuqqot: model.chuqqot)
-                }
+        let racine = Group {
+            if model.chuqqot.isEmpty {
+                EnAttenteDeValidation()
+            } else {
+                ListeDesChuqqot(chuqqot: model.chuqqot)
             }
-            .ontScreen()
-            .navigationTitle("Chuqqot")
-            .ontTitreCompact()
+        }
+        .ontScreen()
+        .ontTitreDEcran("Chuqqot")
+        .ontTitreCompact()
+
+        #if os(macOS)
+            return ONTPileAnimee(
+                chemin: $chemin, titreRacine: "Chuqqot", titre: { $0.titre }
+            ) {
+                racine
+            } destination: { chuqqah in
+                PageDeChuqqah(chuqqah: chuqqah)
+            }
+            .environment(
+                \.ontPousser,
+                ONTPoussee { valeur in
+                    guard let chuqqah = valeur as? Chuqqah else { return }
+                    ONTMouvement.avec(reduireLeMouvement, ONTMouvement.navigation) {
+                        chemin.append(chuqqah)
+                    }
+                })
+        #else
             // **La destination est déclarée ici, une fois.**
             //
             // La poser sur la rangée la redéclarerait à chaque ligne : SwiftUI
             // n'en retient qu'une par type et par pile, et le doublon se paie
-            // en reconstructions sans rien changer à l'écran. C'est aussi ce
-            // qui permettra à un futur `router.aller(a:)` de pousser une
-            // chuqqah nommée sans que la liste ait eu à être montée.
-            .navigationDestination(for: Chuqqah.self) { chuqqah in
-                PageDeChuqqah(chuqqah: chuqqah)
+            // en reconstructions sans rien changer à l'écran.
+            return NavigationStack(path: $chemin) {
+                racine
+                    .navigationDestination(for: Chuqqah.self) { chuqqah in
+                        PageDeChuqqah(chuqqah: chuqqah)
+                    }
             }
-        }
+        #endif
     }
 }
 
@@ -115,7 +142,7 @@ private struct ListeDesChuqqot: View {
                     // un état à lui : la pile porte alors la valeur elle-même,
                     // et le chevron du système arrive avec — un lecteur voit
                     // du premier coup d'œil que la ligne mène quelque part.
-                    NavigationLink(value: chuqqah) {
+                    ONTLienDePile(chuqqah) {
                         RangeeDeChuqqah(chuqqah: chuqqah)
                             // Toute la rangée répond, pas seulement les
                             // lettres : un `HStack` ne définit aucune forme
@@ -216,7 +243,7 @@ private struct PageDeChuqqah: View {
         // c'est lui que le bouton de retour reprend pour nommer d'où l'on
         // vient. Dessiné dans le corps, toutes les pages s'appelleraient
         // « Chuqqot ».
-        .navigationTitle(chuqqah.titre)
+        .ontTitreDEcran(chuqqah.titre)
         .ontTitreCompact()
     }
 }
