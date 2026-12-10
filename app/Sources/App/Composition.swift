@@ -401,7 +401,10 @@ final class Composition {
             // alors masquée, ce qui est vrai.
             rights: HTTPRightsService(
                 origin: baseURL,
-                token: { [api] in try? await api.jetonValide() }
+                // Sans `try?` : une coupure doit rester une coupure jusqu'à
+                // l'écran, qui dit alors « Le serveur n'a pas répondu » et non
+                // « La session a expiré ».
+                token: { [api] in try await api.jetonValide() }
             )
         )
 

@@ -32,12 +32,22 @@ import ONTKit
 /// appels.
 public struct HTTPRightsService: RightsService {
     private let origin: URL
-    private let token: @Sendable () async -> String?
+    /// Ce qui rend le jeton — `APIClient.jetonValide()`.
+    ///
+    /// **`throws`, et pas un `String?` qui écrase tout en `nil`.** La première
+    /// forme recevait `{ try? await api.jetonValide() }` : une coupure pendant
+    /// le renouvellement devenait `nil`, que ce service lisait comme « pas de
+    /// session ». Hors ligne, jeton expiré, le registre disait donc « La
+    /// session a expiré » à quelqu'un dont la session allait très bien.
+    ///
+    /// Trois issues, et chacune garde sa phrase : `nil` (pas de session), une
+    /// coupure (`AccountError.offline`), un refus (`.unauthorized`).
+    private let token: @Sendable () async throws -> String?
     private let session: URLSession
 
     public init(
         origin: URL,
-        token: @escaping @Sendable () async -> String?,
+        token: @escaping @Sendable () async throws -> String?,
         session: URLSession = .shared
     ) {
         self.origin = origin
@@ -92,7 +102,20 @@ public struct HTTPRightsService: RightsService {
     /// la section : ne rien montrer est vrai, inventer une liste vide le serait
     /// moins.
     private func get<Body: Decodable>(_ path: String) async throws -> Body {
-        guard let jwt = await token() else { throw RightsError.notSignedIn }
+        let jwt: String?
+        do {
+            jwt = try await token()
+        } catch AccountError.offline {
+            throw RightsError.offline
+        } catch AccountError.unauthorized {
+            throw RightsError.notSignedIn
+        } catch let erreur as AccountError {
+            if case .server(let statut) = erreur { throw RightsError.server(statut) }
+            throw RightsError.server(0)
+        } catch {
+            throw RightsError.server(0)
+        }
+        guard let jwt else { throw RightsError.notSignedIn }
 
         var request = URLRequest(url: origin.appending(path: path))
         request.httpMethod = "GET"
