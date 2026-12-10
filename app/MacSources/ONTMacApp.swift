@@ -8,6 +8,7 @@ import ReadingFeature
 import SearchFeature
 import os
 import AppKit
+import UserNotifications
 import SwiftUI
 import YouFeature
 
@@ -72,7 +73,12 @@ struct ONTMacApp: App {
         // lit, pas un document qu'on compare. Musique et Livres font de même.
         Window("La Bible ONT", id: "lecture") {
             AvecLaFonteDeLInterface {
-                AvecOuverture(theme: etat.composition.reading.preferences.theme) {
+                // La demande d'autorisation au lancement, comme sur iOS
+                // (#473) — voir `SystemNotifications`.
+                AvecOuverture(
+                    theme: etat.composition.reading.preferences.theme,
+                    afterOpening: { await SystemNotifications.askAtLaunch() }
+                ) {
                     RacineMac()
                         // **Sur `RacineMac`, et non sur l'enveloppe.**
                         //
@@ -543,6 +549,17 @@ final class DelegueMac: NSObject, NSApplicationDelegate {
     ///
     /// Sans l'argument, la méthode ne fait rien — aucun lecteur ne rencontre ce
     /// chemin.
+    /// **Le délégué des notifications, avant la fin du lancement.**
+    ///
+    /// Sans lui, macOS cache lui aussi ce qui arrive l'app au premier plan :
+    /// la mise à jour de l'atelier, posée au lancement, partirait droit dans
+    /// le centre de notifications. Et c'est ici, et non dans `DidFinish`, qu'il
+    /// doit être posé : un clic sur une notification qui **lance** l'app est
+    /// livré pendant le lancement, à qui est déjà délégué.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         poserLaTailleDeCapture()
         // **Personne n'a le focus à l'ouverture.** Le premier répondeur de la
