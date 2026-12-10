@@ -28,6 +28,22 @@ struct HTTPRightsServiceTests {
         service(tokenResult: { token }, answer)
     }
 
+    /// Le service et son hôte, pour relire ensuite ce qui lui a été envoyé.
+    private func serviceAndHost(
+        _ answer: @escaping @Sendable () -> (Int, Data)
+    ) -> (HTTPRightsService, String) {
+        let host = "\(UUID().uuidString.lowercased()).invalide"
+        StubbedRightsServer.register(host, answer)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubbedRightsServer.self]
+        let sut = HTTPRightsService(
+            origin: URL(string: "https://\(host)")!,
+            token: { "jeton" },
+            session: URLSession(configuration: config)
+        )
+        return (sut, host)
+    }
+
     private func service(
         tokenResult: @escaping @Sendable () async throws -> String?,
         _ answer: @escaping @Sendable () -> (Int, Data)
@@ -155,12 +171,121 @@ struct HTTPRightsServiceTests {
         }
         await #expect(throws: RightsError.notSignedIn) { try await sut.ownRights() }
     }
+    // MARK: - Écrire, et relire le journal
+
+    @Test("le socle et les accords se lisent, et leur absence reste une absence")
+    func baseAndGrantsAreRead() async throws {
+        let sut = service {
+            (200, Data(#"""
+            {"sujets":[
+              {"sujet":"lecteur","nature":"nom","droits":["administration","atelier"],"designe":true,
+               "socle":["administration"],"accordes":["atelier"]},
+              {"sujet":"ancien","nature":"nom","droits":["atelier"],"designe":true}
+            ]}
+            """#.utf8))
+        }
+        let entries = try await sut.registry()
+        #expect(entries[0].baseRights == ["administration"])
+        #expect(entries[0].grantedRights == ["atelier"])
+        #expect(entries[1].baseRights == nil, "un serveur d'avant le socle ne dit pas « aucun »")
+        #expect(!entries[1].isEditable)
+    }
+
+    @Test("poser des droits envoie un PUT avec l'état voulu, trié")
+    func settingRightsSendsTheWantedState() async throws {
+        let (sut, host) = serviceAndHost {
+            (200, Data(#"""
+            {"sujet":"lecteur","nature":"nom","avant":[],"accordes":["administration","atelier"],"socle":[]}
+            """#.utf8))
+        }
+        let change = try await sut.setGrantedRights(["atelier", "administration"], for: "@lecteur")
+        let seen = try #require(StubbedRightsServer.lastRequest(for: host))
+        #expect(seen.method == "PUT")
+        #expect(seen.path == "/administration/droits")
+        let body = try #require(seen.body)
+        let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(json["sujet"] as? String == "@lecteur")
+        #expect(json["droits"] as? [String] == ["administration", "atelier"])
+        #expect(change.granted == ["administration", "atelier"])
+        #expect(change.before.isEmpty)
+    }
+
+    @Test("un refus du serveur porte son message")
+    func refusalCarriesTheMessage() async {
+        let sut = service { (422, Data(#"{"error":"sujet refusé : « x y »"}"#.utf8)) }
+        await #expect(throws: RightsError.refused("sujet refusé : « x y »")) {
+            try await sut.setGrantedRights(["atelier"], for: "x y")
+        }
+    }
+
+    @Test("sans le droit, poser lève « interdit », et rien n'est rendu")
+    func forbiddenWrite() async {
+        let sut = service { (403, Data()) }
+        await #expect(throws: RightsError.forbidden) {
+            try await sut.setGrantedRights([], for: "@lecteur")
+        }
+    }
+
+    @Test("le journal se lit, nanosecondes comprises, le plus récent d'abord")
+    func journalIsReadNewestFirst() async throws {
+        let sut = service {
+            (200, Data(#"""
+            {"entrees":[
+              {"quand":"2026-12-10T15:00:00.123456789Z","par":"u-1","sujet":"lecteur","nature":"nom",
+               "avant":[],"apres":["atelier"]},
+              {"quand":"2026-12-10T16:30:00Z","par":"u-1","sujet":"lecteur","nature":"nom",
+               "avant":["atelier"],"apres":[]}
+            ]}
+            """#.utf8))
+        }
+        let entries = try await sut.journal()
+        #expect(entries.count == 2)
+        #expect(entries.allSatisfy { $0.date != nil }, "neuf décimales doivent se lire")
+        #expect(entries.first?.removed == ["atelier"], "le plus récent d'abord")
+        #expect(entries.last?.added == ["atelier"])
+    }
 }
 
 /// Un serveur feint, une réponse par hôte.
 private final class StubbedRightsServer: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var answers: [String: @Sendable () -> (Int, Data)] = [:]
+    nonisolated(unsafe) private static var seen: [String: SeenRequest] = [:]
+
+    struct SeenRequest: Sendable {
+        let method: String
+        let path: String
+        let body: Data?
+    }
+
+    static func lastRequest(for host: String) -> SeenRequest? {
+        lock.lock()
+        defer { lock.unlock() }
+        return seen[host]
+    }
+
+    private static func record(_ host: String, _ request: SeenRequest) {
+        lock.lock()
+        defer { lock.unlock() }
+        seen[host] = request
+    }
+
+    /// Le corps d'une requête : `URLSession` le transmet souvent en flux, et
+    /// `httpBody` arrive alors vide jusqu'ici.
+    private static func body(of request: URLRequest) -> Data? {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return nil }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            if count <= 0 { break }
+            data.append(buffer, count: count)
+        }
+        return data
+    }
 
     static func register(_ host: String, _ answer: @escaping @Sendable () -> (Int, Data)) {
         lock.lock()
@@ -179,6 +304,14 @@ private final class StubbedRightsServer: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        Self.record(
+            request.url?.host ?? "",
+            SeenRequest(
+                method: request.httpMethod ?? "GET",
+                path: request.url?.path ?? "",
+                body: Self.body(of: request)
+            )
+        )
         let (status, data) = Self.answer(for: request.url?.host ?? "")
         let response = HTTPURLResponse(
             url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!

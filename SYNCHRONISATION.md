@@ -9530,3 +9530,57 @@ Première épreuve instrumentée de `ontfeatures`. **La CI ne la lance pas** —
 commande est en tête du fichier. Ses captures en Mystique ont montré deux
 choses : un fond blanc qui venait du banc d'essai et non de l'écran, et un
 « Ajouter » qui avait l'air actif sans rien faire, atténué depuis.
+
+## 10 décembre 2026, le soir — la feuille du compte empile ses écrans, et le site garde fournisseur et adresse
+
+**Ce que ça change pour le backend : un champ de plus lu sur le fil.** Le site
+garde l'`email` que la `Session` du backend rend à la connexion — il existait,
+le site le jetait. L'épreuve de contrat du site
+(`backend_session_has_the_types_we_assume`) le relève désormais :
+`email: Option<String>`. Le renommer, ou le passer en `String`, la fait
+rougir, et c'est voulu. La règle du backend est suivie telle quelle : absent au
+rafraîchissement, le client garde celui qu'il avait.
+
+Le **fournisseur**, que le backend ne rend jamais, est inscrit par le site
+lui-même au retour OAuth, dans son cookie de session. Rien n'est demandé au
+backend ; un champ `provider` qui apparaîtrait dans sa `Session` ferait rougir
+la même épreuve, pour qu'on décide lequel fait foi.
+
+**Pour l'app : rien à changer.** La carte d'identité du site est
+`EnTeteDuProfil`, lue dans le Swift. Une mesure peut lui servir : sur la capture
+de l'iPad, le `.secondary` de cette carte vaut le **blanc à 50 %** (la pomme :
+`#92878A` sur `#261016`, α 0,498 sur les trois canaux), là où la note et les
+en-têtes de la même feuille valent le gris système `#EBEBF5` à 60 %. Deux
+mécanismes : l'étiquette d'un `NavigationLink`, et `secondaryLabel`.
+
+**Pour le vault : rien.**
+
+> ==Un écouteur inscrit à chaque montage doit être retiré au démontage.== La
+> feuille du compte est montée par chaque page ; ses écouteurs `popstate` et
+> `keydown` ne l'étaient jamais, et lisaient ensuite un signal détruit — ce que
+> `reactive_graph` fait paniquer, en débogage comme en production. Établi dans
+> le code et dans la source de la bibliothèque ; pas reproduit dans un
+> navigateur.
+
+## 10 décembre 2026, le soir — l'écran des droits se modifie, tout dans une seule vue
+
+**Gloire a validé l'écran au sélecteur** (« Oui, comme proposé »), puis l'a
+précisé : « je veux pouvoir tout faire directement dans cette view ». iOS
+l'ouvre (PRO-269) ; Android (#460, PRO-278) et le site (la session
+« assistant webapp ») le reproduisent. Les règles, pour que les trois clients
+fassent la même chose :
+
+| règle | pourquoi |
+|---|---|
+| une ligne par droit connu : `atelier`, puis `administration` | la maquette validée |
+| un droit du **socle** est verrouillé — cadenas et « socle » —, jamais un interrupteur | la route ne le retirerait pas, et l'écran mentirait |
+| hors socle, un interrupteur ; **retirer** demande une confirmation, ajouter non | un retrait coupe un accès |
+| « Ajouter une personne » et le **journal** sont des sections de la **même** vue | la demande de Gloire |
+| aucun optimisme : l'état établi est celui que le serveur rend ; pendant la requête, la position demandée, grisée | un échec ramène l'interrupteur, avec la raison |
+| **une requête à la fois par personne** | la route pose un état : deux bascules en vol partiraient du même état, et la seconde effacerait la première |
+| ajouter une personne **déjà présente** envoie l'**union** avec ses accords | sinon « ajouter l'administration » lui retirerait l'atelier |
+| `socle` et `accordes` absents se lisent `null`, jamais `[]` | « on ne sait pas » n'est pas « aucun » : la ligne reste en lecture seule |
+| `par`, dans le journal, s'affiche par le `nom_actuel` que le registre connaît à cet identifiant ; à défaut, ses huit premiers caractères | un UUID ne se lit pas |
+| un 422 montre le message du serveur (`{"error": …}`) | c'est lui qui sait ce qu'il a refusé |
+
+Rien à porter côté vault : il n'a pas d'écran.

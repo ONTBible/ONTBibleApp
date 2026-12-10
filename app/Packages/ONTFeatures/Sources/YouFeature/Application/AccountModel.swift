@@ -459,6 +459,27 @@ public final class AccountModel {
         return try await rightsService.registry()
     }
 
+    /// Pose les droits **accordés** à un sujet : l'état voulu, pas un ajout.
+    /// Lève `RightsError`.
+    ///
+    /// Les droits du compte sont relus ensuite : celui qui administre a pu se
+    /// changer lui-même, et l'entrée « Administration » doit le suivre.
+    public func setGrantedRights(
+        _ rights: Set<String>, for subject: String
+    ) async throws -> RightsChange {
+        guard let rightsService else { throw RightsError.notSignedIn }
+        let change = try await rightsService.setGrantedRights(rights, for: subject)
+        await refreshRights()
+        return change
+    }
+
+    /// Le journal des changements de droits, le plus récent d'abord. Lève
+    /// `RightsError`.
+    public func rightsJournal() async throws -> [RightsJournalEntry] {
+        guard let rightsService else { throw RightsError.notSignedIn }
+        return try await rightsService.journal()
+    }
+
     /// N'efface **rien** en local : les annotations appartiennent au lecteur,
     /// et se déconnecter n'est pas renoncer à ce qu'on a écrit.
     public func signOut() {
