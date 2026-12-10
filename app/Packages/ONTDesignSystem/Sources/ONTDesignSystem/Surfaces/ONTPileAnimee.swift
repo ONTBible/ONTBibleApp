@@ -46,6 +46,19 @@ import SwiftUI
 ///    droite découvre forcément quelque chose derrière elle ; si ce quelque
 ///    chose est vide, le mouvement montre un trou et se lit comme un défaut.
 ///
+/// ## Une règle pour qui l'emploie : la racine ne déclare pas son titre
+///
+/// `titreRacine:` est l'unique déclaration. Une racine qui poserait en plus son
+/// `navigationTitle` l'emporterait — elle est **plus profonde** que la pile —
+/// et la fenêtre garderait son titre pendant qu'on lit l'écran poussé.
+///
+/// Constaté à l'écran le 9 décembre 2026 : la barre disait « Vous » au-dessus
+/// de « Aucun surlignage ». Rien dans le code ne le laissait voir ; les deux
+/// déclarations sont justes, c'est leur profondeur relative qui tranche.
+///
+///   Entre deux déclarations également valides, c'est la hiérarchie qui
+///   décide — et elle ne se lit pas dans le fichier où on écrit.
+///
 /// ## Mouvement réduit
 ///
 /// Les deux sens deviennent instantanés — c'est `ONTMouvement.avec(_:_:)` qui
@@ -54,17 +67,20 @@ import SwiftUI
 /// animation », **pas de mouvement**.
 public struct ONTPileAnimee<Route: Hashable, Racine: View, Destination: View>: View {
     @Binding private var chemin: [Route]
+    private let titreRacine: String
     private let titre: (Route) -> String
     private let racine: () -> Racine
     private let destination: (Route) -> Destination
 
     public init(
         chemin: Binding<[Route]>,
+        titreRacine: String,
         titre: @escaping (Route) -> String,
         @ViewBuilder racine: @escaping () -> Racine,
         @ViewBuilder destination: @escaping (Route) -> Destination
     ) {
         self._chemin = chemin
+        self.titreRacine = titreRacine
         self.titre = titre
         self.racine = racine
         self.destination = destination
@@ -72,9 +88,21 @@ public struct ONTPileAnimee<Route: Hashable, Racine: View, Destination: View>: V
 
     @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
 
+    /// Ce que l'écran poussé annonce. `nil` tant qu'il n'a rien dit — on
+    /// emploie alors ce que l'appelant a fourni.
+    @State private var titreAnnonce: String?
+
+    /// Ce que la racine annonce, pour les piles dont le titre est **variable**
+    /// — `BookTab` en porte un par livre. `titreRacine:` ne sert plus alors
+    /// que de repli, le temps qu'un écran adopte `ontTitreDEcran(_:)`.
+    @State private var titreRacineAnnonce: String?
+
     public var body: some View {
         ZStack {
             racine()
+                .onPreferenceChange(ONTTitreDePile.self) { annonce in
+                    titreRacineAnnonce = annonce
+                }
                 // Montée mais inerte quand quelque chose la couvre : sans ça,
                 // un clic traverserait la vue poussée, et le lecteur de
                 // VoiceOver parcourrait deux écrans superposés.
@@ -82,11 +110,14 @@ public struct ONTPileAnimee<Route: Hashable, Racine: View, Destination: View>: V
                 .accessibilityHidden(!chemin.isEmpty)
 
             if let haut = chemin.last {
-                VStack(spacing: 0) {
-                    enTete(titre(haut))
-                    destination(haut)
-                }
+                destination(haut)
                 .ontScreen()
+                // L'écran déclare, la pile lit. Remis à `nil` au changement de
+                // profondeur : sans ça, un écran muet garderait le titre du
+                // précédent, ce qui se lit comme un bogue et non comme un vide.
+                .onPreferenceChange(ONTTitreDePile.self) { annonce in
+                    titreAnnonce = annonce
+                }
                 // La convention du dépôt pour « voici comment te refermer ».
                 // Une destination n'a pas à savoir qu'elle est dans une pile.
                 .environment(\.ontFermer, ONTFermeture { depiler() })
@@ -100,35 +131,123 @@ public struct ONTPileAnimee<Route: Hashable, Racine: View, Destination: View>: V
                 .zIndex(1)
             }
         }
-    }
-
-    /// L'en-tête — un retour et un titre, dessinés par l'app.
-    ///
-    /// Hors d'une pile SwiftUI, il n'y a ni chevron ni titre fournis. Les
-    /// redessiner n'est pas une perte : la barre latérale du Mac est déjà de
-    /// la main de l'app, pour que la peau soit d'une seule pièce.
-    private func enTete(_ texte: String) -> some View {
-        HStack(spacing: 8) {
-            Button(action: depiler) {
-                Label("Retour", systemImage: "chevron.left")
-                    .labelStyle(.iconOnly)
-                    .font(ONTUI.headline)
+        // **Un seul titre, et c'est la fenêtre qui le porte.**
+        //
+        // Mesuré : la racine et la vue poussée sont des *sœurs* dans la pile,
+        // pas une ascendante et sa descendante. Le `navigationTitle` de la vue
+        // poussée ne l'emporte donc pas — la fenêtre gardait « Vous » pendant
+        // que l'écran disait « Surlignages ». Deux titres, dont un périmé.
+        //
+        // Posé ici, au-dessus des deux, il tranche : c'est le conteneur qui
+        // sait lequel est devant.
+        // **L'animation suit le chemin, pas celui qui le change.**
+        //
+        // Exiger un `withAnimation` à chaque site de poussée marche tant qu'on
+        // les connaît tous. On ne les connaît pas : l'onglet Bible est aussi
+        // piloté par le routeur — `ont://read/<livre>` arrive du système et
+        // écrit dans `biblePath` sans passer par `ontPousser`. Une pile qui
+        // n'anime que ses propres gestes laisserait ces poussées-là sèches,
+        // et personne ne s'en apercevrait avant de les essayer.
+        //
+        //   Une règle qu'il faut se rappeler à chaque appel n'est pas une
+        //   règle, c'est un pari répété.
+        //
+        // C'est le mot de `ONTMouvement.avec(_:_:)`, appliqué d'un cran plus
+        // haut : ici le chemin **est** l'état, et tout ce qui le change hérite
+        // de la courbe — le chevron, le balayage, le routeur, l'app.
+        .animation(reduireLeMouvement ? nil : ONTMouvement.navigation, value: chemin)
+        .navigationTitle(titreCourant)
+        .toolbar {
+            // Le chevron vit dans la barre de la fenêtre, et non dans une
+            // rangée que l'app dessinerait en dessous : deux barres
+            // superposées ne ressemblent à aucune plateforme. Sur iOS, le
+            // retour est **dans** la barre — c'est ce qu'on reproduit.
+            if !chemin.isEmpty {
+                ToolbarItem(placement: ONTPlacement.retour) {
+                    Button(action: depiler) {
+                        Label("Retour", systemImage: "chevron.left")
+                            .labelStyle(.iconOnly)
+                    }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .accessibilityLabel("Retour")
+                }
             }
-            .buttonStyle(.plain)
-            .keyboardShortcut("[", modifiers: .command)
-            .accessibilityLabel("Retour")
-
-            Text(texte).font(ONTUI.headline)
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
     }
+
+    /// Le titre que la fenêtre doit porter — celui de ce qui est devant.
+    ///
+    /// L'annonce de l'écran passe avant ce que l'appelant a fourni : c'est
+    /// l'écran qui sait comment il s'appelle, et lui seul sait quand il ne
+    /// veut **pas** de titre. `ChapterView` en est le cas : il déclare une
+    /// chaîne vide la plupart du temps, et ne porte la référence que pendant
+    /// une sélection de versets.
+    private var titreCourant: String {
+        guard let haut = chemin.last else { return titreRacineAnnonce ?? titreRacine }
+        return titreAnnonce ?? titre(haut)
+    }
+
+    /// Oublie ce que l'écran précédent avait annoncé.
+    private func oublierLeTitre() { titreAnnonce = nil }
 
     private func depiler() {
+        oublierLeTitre()
         ONTMouvement.avec(reduireLeMouvement, ONTMouvement.navigation) {
             if !chemin.isEmpty { chemin.removeLast() }
         }
+    }
+}
+
+/// Le titre qu'un écran poussé annonce à la pile qui le porte.
+///
+/// ## Pourquoi une préférence, et non une table à côté
+///
+/// Sur iOS, le titre vient de l'écran : `navigationTitle` le remonte à la
+/// barre. La pile du Mac étant à nous, personne ne remonte plus rien — et la
+/// tentation est de tenir une table « route → titre » dans le conteneur.
+///
+/// Elle marche, et elle **dérive** : le jour où un écran change de nom, il
+/// reste deux vérités, dont une qu'aucun compilateur ne relit. C'est le défaut
+/// que le dépôt nomme ailleurs — deux documents qui décrivent la même chose
+/// finissent par se contredire, et personne ne sait lequel croire.
+///
+///   Un titre qui ne vient pas de l'écran est un titre qui lui survivra.
+///
+/// Une préférence remonte dans l'autre sens : l'enfant déclare, l'ancêtre lit.
+/// C'est exactement ce que fait `navigationTitle`, et `ontTitreDEcran(_:)`
+/// pose les deux d'un coup — le `navigationTitle` pour iOS, la préférence pour
+/// nous — pour qu'il n'y ait jamais qu'une seule déclaration.
+struct ONTTitreDePile: PreferenceKey {
+    static let defaultValue: String? = nil
+
+    /// Le plus **profond** gagne : un écran poussé par-dessus un autre annonce
+    /// son titre après lui, et c'est le sien qu'on veut lire.
+    static func reduce(value: inout String?, nextValue: () -> String?) {
+        if let neuf = nextValue() { value = neuf }
+    }
+}
+
+extension View {
+    /// Le titre de cet écran — pour la barre d'iOS **et** pour la pile du Mac.
+    ///
+    /// Remplace `navigationTitle` sur tout écran qui peut être poussé. Les deux
+    /// déclarations partent du même argument : elles ne peuvent pas diverger.
+    public func ontTitreDEcran(_ titre: String) -> some View {
+        #if os(macOS)
+            // **Pas de `navigationTitle` ici.** La racine et la vue poussée
+            // sont des sœurs dans la pile : celle qui déclare un titre
+            // l'emporte sur le conteneur, quelle que soit celle qui est
+            // devant. La fenêtre gardait « Vous » au-dessus de
+            // « Aucun surlignage ». Un seul déclarant, donc : la pile.
+            preference(key: ONTTitreDePile.self, value: titre)
+        #else
+            // iOS garde sa pile, et `navigationTitle` y fait exactement ce
+            // qu'il faut. La préférence est posée quand même : elle ne coûte
+            // rien, et elle garde les deux plateformes sur une seule
+            // déclaration.
+            navigationTitle(titre)
+                .preference(key: ONTTitreDePile.self, value: titre)
+        #endif
     }
 }
 
