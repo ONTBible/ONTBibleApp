@@ -162,6 +162,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // disparaît de la liste dès que ce qui la sert disparaît.
         capacites: ont_backend::domain::capacites::offertes(&config),
         droits: config.droits.clone(),
+        // Les droits accordés depuis les apps : la même table, une partition à
+        // part. Toujours branchés en production — `None` n'existe que pour les
+        // épreuves qui n'en ont pas l'usage.
+        accordes: Some(dynamo.clone() as Arc<dyn ont_backend::domain::ports::DroitsRepository>),
         // Chargé **une fois**, comme les capacités et les droits : le corpus ne
         // change pas pendant la vie du processus, et une valeur figée est une
         // valeur qu'on peut comparer d'un appel à l'autre.
