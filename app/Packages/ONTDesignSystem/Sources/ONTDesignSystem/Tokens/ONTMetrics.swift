@@ -6,11 +6,19 @@ import SwiftUI
 // les sept pas de `ONTSpacing`, les onze rayons de `ONTRadius` et les
 // largeurs de `ONTLayout`, pour en dériver les siens.
 //
-// **Il se lance à la main, jamais en CI.** Donc, à la différence de la table
-// des raccourcis du Mac : renommer ou supprimer ici **ne fait rougir
-// personne**, ni chez nous ni chez eux. La divergence n'apparaît qu'au
-// prochain portage, et sous la forme d'un écart de style que l'on attribue
-// alors à une décision de design plutôt qu'à une suppression.
+// **Il se lance à la main, jamais en CI**, et il n'ouvre aucun de ces
+// fichiers par son nom : il importe le module et interroge les symboles.
+// D'où deux ruptures qui ne se ressemblent pas.
+//
+// **Renommer ou supprimer un symbole** fait échouer sa compilation —
+// bruyamment, mais seulement au prochain lancement, qui est manuel. Rien ne
+// rougit entre-temps, ni chez nous ni chez eux.
+//
+// **Changer une valeur** ne casse rien du tout. Le portage réussit avec
+// l'ancien nombre, et la divergence n'apparaît qu'au portage suivant, sous
+// la forme d'un écart de style que l'on attribue alors à une décision de
+// design plutôt qu'à une retouche. C'est la rupture silencieuse des deux,
+// et la raison d'être de ce bloc.
 //
 // Prévenir la session du site en touchant à ces jetons, pour qu'elle reporte
 // plutôt qu'elle ne découvre.
