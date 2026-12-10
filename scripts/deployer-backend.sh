@@ -44,6 +44,27 @@ command -v sentry-cli >/dev/null || { ko "sentry-cli introuvable — brew instal
 
 CIBLE="$RACINE/backend/target/lambda/ont-backend"
 
+# ── La chaîne Rust, choisie parce qu'elle COMPILE ────────────────────────────
+#
+# La règle de tri vit dans `choisir-la-chaine-rust.sh`, qui porte le récit de
+# l'incident du 10 décembre 2026 et la raison de chaque candidat. Elle a été
+# sortie d'ici parce que le site rencontre le même piège sur `wasm32` : une
+# règle commune à deux dépôts ne vit pas dans le script d'un seul.
+#
+# **Mais déplacer une garde la retire de là où elle était.** Si le fichier
+# manque, on s'arrête : un déploiement qui compile avec la chaîne que le `PATH`
+# a choisie est exactement le défaut que cette garde existe pour empêcher.
+TRI="$RACINE/scripts/choisir-la-chaine-rust.sh"
+[ -r "$TRI" ] || { ko "garde absente : $TRI"; exit 1; }
+# shellcheck source=./choisir-la-chaine-rust.sh
+source "$TRI"
+
+CHAINE="aarch64-unknown-linux-gnu"
+choisir_la_chaine "$CHAINE" || exit 1
+PATH="$CHAINE_CHOISIE:$PATH"
+export PATH
+ok "chaîne : $CHAINE_CHOISIE — compile vers $CHAINE (vérifié, pas déclaré)"
+
 # La fonction et sa région, nommées ici et non à l'endroit où l'on pousse.
 #
 # `eprouver-le-backend.sh` porte déjà les mêmes valeurs par défaut : deux
@@ -55,6 +76,16 @@ CIBLE="$RACINE/backend/target/lambda/ont-backend"
 # **La région est explicite.** Un `aws` sans `--region` prend celle du profil,
 # et le 9 décembre 2026 un `us-east-1` par défaut a rendu une erreur que j'ai
 # affichée comme un succès.
+#
+# **Ces deux lignes ont été effacées le 10 décembre à 06h10**, par un patch
+# qui remplaçait un intervalle de texte sans regarder ce qu'il emportait. Le
+# script a compilé, envoyé ses symboles, dépouillé, préparé son archive, lancé
+# Terraform — et s'est arrêté à la dernière ligne sur « FONCTION: unbound
+# variable », après dix minutes de travail.
+#
+#   Remplacer un intervalle n'est pas remplacer ce qu'on y a mis. Un patch
+#   qui vise des bornes emporte tout ce qui est entre elles, y compris ce
+#   qu'on n'a pas lu.
 FONCTION="${ONT_LAMBDA:-ont-api}"
 REGION="${AWS_REGION:-eu-west-3}"
 
