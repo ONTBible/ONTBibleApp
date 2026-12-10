@@ -56,11 +56,62 @@ information, et il se voit.
 
 ---
 
+## #451 · Nommer l'app dans ses sept langues — PRO-268
+
+    ouverte le   10 décembre 2026, par Android
+    vers         device
+    état         fusionnée le 10 décembre 2026 — `23b4cd7`
+
+**Pourquoi.** Décision de Gloire : « Bible » se traduit, « ONT » reste.
+
+**Ce que ça engage.** `app_name` vit dans `ontfeatures`, une seule fois. Le
+module `app` ne doit pas le redéclarer, et `NomDeLAppTest` le garde. La
+signature d'un verset partagé ne suit **pas** ce nom.
+
+**Pour la relire.** `values-iw` pour l'hébreu, `values-b+zh+Hans` pour une
+écriture (et non une région).
+
+## #450 · Lire les adresses reader et webapp du site — PRO-266
+
+    ouverte le   10 décembre 2026, par Android
+    vers         device
+    état         fusionnée le 10 décembre 2026 — `515aacb`
+
+**Pourquoi.** Le pendant de la PR iOS 445 : le site passe à `/reader/`.
+
+**Ce que ça engage.** Rien côté manifeste. L'app lit trois arbres, mais n'en
+réclame aucun de plus au système.
+
+## #449 · Garder la page de lecture de gauche à droite dans une langue RTL — PRO-267
+
+    ouverte le   10 décembre 2026, par Android
+    vers         device
+    état         fusionnée le 10 décembre 2026 — `b1dc979`
+
+**Pourquoi.** Un défaut présent : `supportsRtl` renversait la page de tout
+lecteur en arabe, en hébreu ou en persan.
+
+**Ce que ça engage.** Le chrome se renverse, la lecture non. Un écran de lecture
+ajouté hors de `GlissementDUnite` devrait poser la même direction.
+
+## #447 · Dire injoignable dans le registre quand le jeton n'a pas pu être renouvelé — PRO-265
+
+    ouverte le   10 décembre 2026, par Android
+    vers         device
+    état         fusionnée le 10 décembre 2026 — `1249d52`
+
+**Pourquoi.** Le pendant de #442 : un `null` disait à la fois « pas de
+session » et « réseau coupé ».
+
+**Ce que ça engage.** `jetonValide()` lève `RenouvellementImpossible`. Tout
+nouvel appelant doit l'absorber ou le traduire, comme le font la
+synchronisation et le registre.
+
 ## #441 · Ouvrir l'administration depuis l'onglet Compte, sur Android
 
     ouverte le   10 décembre 2026, par Android
     vers         device
-    état         ouverte
+    état         fusionnée le 10 décembre 2026 — `eb5aaa5`
 
 **Pourquoi.** Le pendant de #440 : deux décisions de Gloire, relayées par iOS
 avec ses mots. L'onglet « Vous » devient « Compte » / « Account », et une
