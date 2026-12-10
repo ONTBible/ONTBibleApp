@@ -387,8 +387,13 @@ struct ONTMacApp: App {
                 // ⌘B plutôt que le ⌃⌘S d'AppKit : c'est le geste que les apps
                 // de lecture ont adopté, et le lecteur le connaît d'ailleurs.
                 Button("Masquer ou afficher la barre latérale") {
+                    // `#selector` plutôt qu'un `Selector("…")` écrit à la
+                    // main : c'est le même message, `toggleSidebar:`, mais le
+                    // compilateur vérifie qu'il existe. Une coquille dans la
+                    // chaîne aurait fait un raccourci qui ne fait rien, sans
+                    // un mot.
                     NSApp.keyWindow?.firstResponder?.tryToPerform(
-                        Selector(("toggleSidebar:")), with: nil)
+                        #selector(NSSplitViewController.toggleSidebar(_:)), with: nil)
                 }
                 .keyboardShortcut("b", modifiers: .command)
 

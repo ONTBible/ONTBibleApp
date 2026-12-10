@@ -147,7 +147,10 @@ struct RootView: View {
             case .shem(let lemma):
                 guard let e = (try? shemot.entries())?.first(where: { $0.lemma == lemma })
                 else { return nil }
-                return FicheAffichee(titre: e.title, hebreu: nil, definition: e.definition ?? [])
+                // `ShemEntry.definition` n'est pas facultative, à la différence
+                // de celle d'une entrée de glossaire juste au-dessus : le
+                // `?? []` recopié ne servait à rien.
+                return FicheAffichee(titre: e.title, hebreu: nil, definition: e.definition)
             }
         })
         .environment(\.openURL, OpenURLAction { url in

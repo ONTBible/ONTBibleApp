@@ -237,8 +237,19 @@ public final class AccountModel {
             return
         }
 
+        // **Une capture forte, et c'est ce qui se passait déjà.** Le rappel
+        // capturait `[weak self]`, mais le `Task` qui l'enveloppe capturait
+        // `self` fortement pour pouvoir le lui passer : le `weak` ne protégeait
+        // rien — c'est ce que disait l'avertissement « 'weak' ownership of
+        // capture 'self' differs from implicitly-captured strong reference ».
+        //
+        // Écrire le `weak` au niveau du `Task` ne vaut pas mieux : une capture
+        // faible est une variable, et Swift 6 refuse qu'une fermeture
+        // concurrente en capture une. Et il n'y a rien à protéger : le modèle
+        // du compte vit autant que l'app, et la vérification se termine en
+        // quelques centaines de millisecondes.
         Task {
-            await verificateurDeNom.nomAChange(saisie) { [weak self] etat in
+            await verificateurDeNom.nomAChange(saisie) { etat in
                 // **Au fil principal**, parce que ça peint.
                 //
                 // `VerificateurDeNom` est un `actor` : son rappel arrive sur
@@ -246,7 +257,7 @@ public final class AccountModel {
                 // `@Observable` depuis là ferait un accès concurrent à l'état
                 // de l'interface — ce que Swift 6 refuse de compiler, et ce qui
                 // plantait avant qu'il le refuse.
-                await MainActor.run { self?.disponibiliteDuNom = etat }
+                await MainActor.run { self.disponibiliteDuNom = etat }
             }
         }
     }
