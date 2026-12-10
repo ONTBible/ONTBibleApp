@@ -153,11 +153,38 @@ public actor APIClient {
                 let renewed = try await auth.refresh(current)
                 store.session = renewed
                 return renewed
-            } catch {
-                // Un rafraîchissement refusé signifie que la session est
-                // morte : on la jette plutôt que de boucler.
+            } catch AccountError.providerRefused {
+                // **Refusé : la session est morte.** Le serveur ne connaît
+                // plus ce jeton long. On la jette plutôt que de boucler.
                 store.session = nil
                 throw AccountError.unauthorized
+            } catch let erreur as AccountError {
+                // **Injoignable : on ne sait rien de la session.**
+                //
+                // Ce `catch` jetait la session sur **toute** erreur — réseau
+                // coupé et serveur en panne compris. Or `validAccessToken()`
+                // renouvelle *avant* tout appel dès que le jeton court a
+                // expiré : un lecteur qui ouvrait l'app dans le métro était
+                // donc **déconnecté** par le seul fait d'être hors ligne, et
+                // sa synchronisation s'arrêtait sans qu'il l'ait voulu.
+                //
+                // Relevé le 10 décembre 2026, en vérifiant sur iOS le défaut
+                // qu'Android venait de trouver chez lui. Le commentaire disait
+                // « un rafraîchissement *refusé* » ; le code traitait toute
+                // panne comme un refus.
+                //
+                //   Une panne ne dit rien de ce qu'elle empêche de savoir.
+                //
+                // L'erreur passe telle quelle : `.offline` fait dire « Pas de
+                // connexion » à l'écran, là où `.unauthorized` faisait dire
+                // « reconnectez-vous » à quelqu'un qui n'avait rien à refaire.
+                throw erreur
+            } catch {
+                // Un corps illisible, ou une erreur que le transport ne
+                // traduit pas : même raisonnement, la session n'est pas jugée.
+                // Si le jeton long est réellement mort, la prochaine tentative
+                // recevra un refus, et le cas du dessus la jettera.
+                throw AccountError.server(0)
             }
         }
         refreshTask = task
