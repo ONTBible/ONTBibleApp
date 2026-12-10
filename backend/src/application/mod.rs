@@ -313,6 +313,59 @@ impl App {
     /// Si le nom entrant est le même que celui déjà enregistré — casse
     /// comprise — il n'y a rien à faire. Le cas est le plus fréquent de tous :
     /// chaque synchronisation renvoie le profil entier, nom inclus.
+    /// **Le nom qu'un profil porte déjà, réservé s'il ne l'a jamais été.**
+    ///
+    /// ## Le trou que la réservation avait laissé derrière elle
+    ///
+    /// L'app envoie le nom d'usage avec le profil depuis le 28 août 2026 (#130) ;
+    /// le serveur ne le réserve que depuis le 9 décembre 2026 (PRO-189), et
+    /// seulement quand un nom **nouveau** arrive. Un nom posé entre les deux
+    /// vivait donc dans le profil sans ligne `NAME#` — et rien ne la créait
+    /// jamais : `push` ne regarde le nom que si le profil reçu est plus récent,
+    /// et `reserver_le_nom_du_profil` sort aussitôt quand le nom n'a pas changé.
+    ///
+    /// Deux effets, relevés le 10 décembre 2026 sur un compte de testeuse :
+    ///
+    /// - l'écran des droits disait « personne ne le porte », parce qu'il lit
+    ///   la réservation — alors que le droit, qui lit le profil, passait ;
+    /// - n'importe quel autre compte pouvait encore prendre ce nom.
+    ///
+    /// ## Pourquoi ici, et jamais en échec
+    ///
+    /// Chaque synchronisation d'un profil le rattrape : aucune migration à
+    /// lancer, chaque compte se répare à sa prochaine ouverture de l'app.
+    ///
+    /// **Et rien ici ne fait échouer la synchronisation.** Un nom stocké qu'un
+    /// autre compte a réservé entre-temps est un conflit d'avant la règle : le
+    /// refuser casserait pour toujours la synchronisation d'un lecteur qui n'y
+    /// peut rien. On le journalise, et un humain tranche.
+    async fn backfill_name_reservation(&self, user: &UserId, stocke: &ProfilLecteur) {
+        let brut = stocke.nom_dusage.trim();
+        if brut.is_empty() {
+            return;
+        }
+        // Un nom que les règles d'aujourd'hui refusent — un accent posé avant
+        // a37c8af — n'a rien à réserver : aucun compte ne peut plus le prendre.
+        let Ok(nom) = NomDUsage::lire(brut) else {
+            return;
+        };
+        match self.users.qui_porte_le_nom(nom.cle()).await {
+            Ok(Some(porteur)) if porteur == *user => {}
+            Ok(Some(_)) => tracing::warn!(
+                nom = nom.affiche(),
+                "nom stocké réservé par un autre compte — conflit d'avant la réservation, à trancher"
+            ),
+            Ok(None) => match self.users.reserver_le_nom(user, &nom, None).await {
+                Ok(_) => tracing::info!(
+                    nom = nom.affiche(),
+                    "nom d'usage d'avant la réservation, rattrapé"
+                ),
+                Err(error) => tracing::warn!(?error, "rattrapage d'un nom d'usage"),
+            },
+            Err(error) => tracing::warn!(?error, "lecture d'une réservation"),
+        }
+    }
+
     async fn reserver_le_nom_du_profil(
         &self,
         user: &UserId,
@@ -474,6 +527,9 @@ impl App {
                 return Err(DomainError::PortraitTropGrand);
             }
             let serveur = self.sync.profil(user).await?;
+            if let Some(stocke) = &serveur {
+                self.backfill_name_reservation(user, stocke).await;
+            }
             let accepte = match &serveur {
                 Some(serveur) => entrant.updated_at > serveur.updated_at,
                 None => true,
