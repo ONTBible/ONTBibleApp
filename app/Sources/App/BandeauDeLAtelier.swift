@@ -55,15 +55,8 @@ struct BandeauDeLAtelier: View {
                 reduireLeMouvement ? nil : ONTMouvement.arrivee,
                 value: modele.bandeau?.titre
             )
-            // ## Le passage, au lancement
-            //
-            // Pas de tâche d'arrière-plan : le manifeste fait deux cents
-            // octets, et le demander coûte moins que de décider quand le
-            // demander.
-            //
-            // Et c'est au lancement que ça compte, puisque c'est au lancement
-            // que le dossier du corpus est choisi — un atelier descendu
-            // maintenant sera lu la prochaine fois.
-            .task { await modele.synchroniser() }
+            // La synchronisation ne part **pas** d'ici : voir `RootView`. Ce
+            // `Group` ne contient rien tant qu'il n'y a rien à annoncer, et un
+            // `.task` posé sur lui ne s'attachait à rien. PRO-282.
     }
 }

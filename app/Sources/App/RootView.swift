@@ -74,6 +74,22 @@ struct RootView: View {
 
             tabs
         }
+        // ## L'atelier se synchronise depuis la racine, qui existe toujours
+        //
+        // Ce `.task` vivait sur le bandeau. Or le bandeau est un `Group` qui ne
+        // contient rien tant qu'il n'y a rien à annoncer, et un `Group` pose
+        // ses modificateurs sur ses enfants : sans enfant, la tâche ne partait
+        // jamais. Il n'y avait donc jamais rien à annoncer, et l'atelier ne
+        // descendait sur aucun iPhone. Mesuré le 10 décembre 2026 : aucun
+        // dossier `atelier` dans le conteneur de l'app de Gloire, avec une
+        // session valide et le droit. Les tests d'interface ne le voyaient
+        // pas : ils forcent le bandeau, et la tâche partait alors. PRO-282.
+        //
+        // Au lancement, parce que c'est au lancement que le dossier du corpus
+        // est choisi : un atelier descendu maintenant sera lu la prochaine
+        // fois. Pas de tâche d'arrière-plan : le manifeste fait deux cents
+        // octets, et le demander coûte moins que de décider quand le demander.
+        .task { await composition.atelier.synchroniser() }
     }
 
     @ViewBuilder
