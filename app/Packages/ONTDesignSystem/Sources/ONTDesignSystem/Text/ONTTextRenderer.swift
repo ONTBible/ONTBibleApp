@@ -99,13 +99,57 @@ public enum ONTTextRenderer {
     // MARK: - Composition
 
     /// Compose un fragment de texte ONT.
-    public static func compose(_ nodes: [Inline], theme: ONTTheme) -> AttributedString {
+    /// - Parameter fond: le style **de fond** du bloc, quand ce n'est pas le
+    ///   corps — l'intertitre d'un chapitre, l'en-tête d'une fiche.
+    ///
+    ///   ## Pourquoi ce paramètre existe
+    ///
+    ///   `run(_:_:)` pose la fonte et la couleur **sur chaque morceau**, et un
+    ///   attribut porté par un morceau d'`AttributedString` passe devant le
+    ///   `.font()` du `Text` qui l'entoure. Deux appelants enveloppaient donc
+    ///   leur `compose` d'un `.font()` qui ne peignait rien :
+    ///
+    ///       ChapterView:1804    .font(theme.type.heading.font)
+    ///       BlocDeFiche:86      .font(titresPleins ? … : …)
+    ///
+    ///   Le second portait cinq lignes de commentaire expliquant un arbitrage
+    ///   à quatre branches, dont aucune n'a jamais été rendue.
+    ///
+    ///   > Un raisonnement soigné posé sur un modificateur mort est plus
+    ///   > trompeur qu'un code sans commentaire : il atteste d'une intention,
+    ///   > et le lecteur en déduit qu'elle s'applique.
+    ///
+    ///   ## Un défaut, jamais une peinture
+    ///
+    ///   Le fond descend **avant** la peinture, pendant que le composeur sait
+    ///   encore quel morceau est quoi. Repeindre après coup aurait refait le
+    ///   défaut à l'envers, et en pire : l'emphase, la glose, l'hébreu et les
+    ///   termes perdraient ce qui les distingue, le texte s'afficherait —
+    ///   simplement uniforme — et personne ne le verrait.
+    ///
+    ///       compose(nodes, theme:, fond:)      le fond sert de base, les
+    ///                                          nœuds le raffinent
+    ///       compose(nodes, theme:).peindre(…)  le fond écrase, et la
+    ///                                          distinction meurt
+    ///
+    ///   Donc : le texte ordinaire prend le fond ; ce qui porte un rôle garde
+    ///   **sa couleur** et ne prend que la **fonte** du fond — exactement ce
+    ///   que fait déjà `inGloss`, et pour la même raison. L'hébreu garde la
+    ///   sienne, qui n'est pas un choix de style mais une nécessité d'écriture.
+    ///
+    ///   Et une glose à l'intérieur d'un intertitre reste une glose : le fond
+    ///   ne prime jamais sur elle.
+    public static func compose(
+        _ nodes: [Inline],
+        theme: ONTTheme,
+        fond: ONTTextStyle? = nil
+    ) -> AttributedString {
         var output = AttributedString()
         let prepared = nodes.prepared(
             showGloss: theme.preferences.showGloss,
             showLevel3: theme.preferences.showLevel3
         )
-        append(prepared, to: &output, type: theme.type, inGloss: false)
+        append(prepared, to: &output, type: theme.type, inGloss: false, fond: fond)
         // Posé ici plutôt que par un `.kerning()` sur la vue : la prose
         // continue et le mode blocs passent tous deux par cette fonction, et
         // un modificateur de vue aurait demandé de ne pas l'oublier deux fois.
@@ -370,16 +414,21 @@ public enum ONTTextRenderer {
         _ nodes: [Inline],
         to output: inout AttributedString,
         type: ONTTypography,
-        inGloss: Bool
+        inGloss: Bool,
+        fond: ONTTextStyle? = nil
     ) {
+        // La fonte que prend ce qui porte un rôle — terme, Shem, renvoi. La
+        // glose d'abord, parce qu'une glose dans un intertitre reste une
+        // glose ; le fond ensuite ; sinon rien, et le rôle garde la sienne.
+        let fonteDuContexte: Font? = inGloss ? type.gloss.font : fond?.font
         for node in nodes {
             switch node {
             case .text(let value):
-                output += run(value, inGloss ? type.gloss : type.corpus)
+                output += run(value, inGloss ? type.gloss : (fond ?? type.corpus))
 
             case .term(let value, let lemma):
                 var style = type.term
-                if inGloss { style.font = type.gloss.font }
+                if let fonte = fonteDuContexte { style.font = fonte }
                 var piece = run(value, style)
                 piece.link = termURL(lemma)
                 // La marque que le rendu de survol lit — voir `MarqueDeTerme`.
@@ -388,7 +437,7 @@ public enum ONTTextRenderer {
 
             case .shem(let value, let lemma):
                 var style = type.shem
-                if inGloss { style.font = type.gloss.font }
+                if let fonte = fonteDuContexte { style.font = fonte }
                 var piece = run(value, style)
                 piece.link = shemURL(lemma)
                 piece[MarqueDeTerme.self] = true
@@ -396,7 +445,7 @@ public enum ONTTextRenderer {
 
             case .renvoi(let value, let cible):
                 var style = type.renvoi
-                if inGloss { style.font = type.gloss.font }
+                if let fonte = fonteDuContexte { style.font = fonte }
                 var piece = run(value, style)
                 piece.link = renvoiURL(cible)
                 piece[MarqueDeTerme.self] = true
@@ -432,7 +481,7 @@ public enum ONTTextRenderer {
                 // signe existait déjà — c'est celui que le lecteur trace en
                 // désignant un verset pour le partager. Même sens, autre agent.
                 var style = type.renvoi
-                if inGloss { style.font = type.gloss.font }
+                if let fonte = fonteDuContexte { style.font = fonte }
                 var piece = run(value, style)
                 piece.underlineStyle = Text.LineStyle(pattern: .dot)
                 piece.link = referenceURL(cible: cible, livre: livre)
@@ -484,7 +533,7 @@ public enum ONTTextRenderer {
 
             case .gloss(let children):
                 output += run("[", type.apparatus)
-                append(children, to: &output, type: type, inGloss: true)
+                append(children, to: &output, type: type, inGloss: true, fond: fond)
                 output += run("]", type.apparatus)
 
             case .accentuation(let children):
@@ -492,7 +541,7 @@ public enum ONTTextRenderer {
                 // fiche de lexique, et un mot qui répond au doigt sans rien
                 // avoir à dire est pire qu'un mot qui ne répond pas.
                 var marque = AttributedString()
-                append(children, to: &marque, type: type, inGloss: inGloss)
+                append(children, to: &marque, type: type, inGloss: inGloss, fond: fond)
                 for piece in marque.runs where piece.attributes.link == nil {
                     marque[piece.range].foregroundColor = ONTColors.accentuation(type.theme)
                     if let font = marque[piece.range].font {
@@ -503,7 +552,7 @@ public enum ONTTextRenderer {
 
             case .emphasis(let children):
                 var nested = AttributedString()
-                append(children, to: &nested, type: type, inGloss: inGloss)
+                append(children, to: &nested, type: type, inGloss: inGloss, fond: fond)
                 // L'italique se pose par-dessus, sans écraser la fonte
                 // hébraïque que les enfants ont pu poser.
                 for piece in nested.runs where piece.attributes.link == nil {
@@ -526,7 +575,7 @@ public enum ONTTextRenderer {
                 // reconnaît le domaine du site et ouvre l'unité au verset —
                 // sans jamais sortir vers Safari.
                 var lie = AttributedString()
-                append(children, to: &lie, type: type, inGloss: inGloss)
+                append(children, to: &lie, type: type, inGloss: inGloss, fond: fond)
                 if let url = URL(string: href) {
                     lie.link = url
                     // Le renvoi se distingue du corps sans crier : la couleur

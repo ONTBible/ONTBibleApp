@@ -392,7 +392,20 @@ final class Composition {
                     origine: baseURL,
                     jeton: { try? await api.jetonValide() }
                 ).disponibilite(de: nom)
-            }
+            },
+            // ## Les droits du compte, et le registre
+            //
+            // Même jeton, même raison : `APIClient.jetonValide()` est le seul
+            // chemin de rafraîchissement. Sans session il rend `nil`, et le
+            // service lève `notSignedIn` — l'entrée « Administration » reste
+            // alors masquée, ce qui est vrai.
+            rights: HTTPRightsService(
+                origin: baseURL,
+                // Sans `try?` : une coupure doit rester une coupure jusqu'à
+                // l'écran, qui dit alors « Le serveur n'a pas répondu » et non
+                // « La session a expiré ».
+                token: { [api] in try await api.jetonValide() }
+            )
         )
 
         // ## L'atelier, et son bandeau

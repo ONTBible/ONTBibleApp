@@ -203,6 +203,20 @@ struct ONTMacApp: App {
         //
         // ⌘, reste : il désigne maintenant la ligne du bas au lieu d'ouvrir une
         // fenêtre. Le geste que le lecteur connaît mène au même endroit.
+        // ## Cette table a un lecteur hors du dépôt
+        //
+        // `ontbible.com` reprend ces raccourcis pour les siens, et une épreuve
+        // du site — `src/interface/raccourcis.rs`, module `contrat_avec_l_app` —
+        // **lit ce fichier** : pour quinze libellés, elle exige le `Button` ou
+        // le `Toggle`, puis son `.keyboardShortcut` exact dans les trois lignes
+        // qui suivent.
+        //
+        // Donc renommer un libellé ou déplacer un raccourci **fait rougir la CI
+        // du site, pas la nôtre**. La divergence se voit après notre fusion, et
+        // chez quelqu'un qui n'a rien cassé.
+        //
+        // Prévenir la session du site avant de toucher à cette table, pour que
+        // la correction parte avec le changement plutôt qu'après lui.
         .commands {
             // Le Mac attend qu'on puisse changer de thème au clavier — et
             // avec un kératocône, on en change souvent, selon la lumière de
@@ -373,8 +387,13 @@ struct ONTMacApp: App {
                 // ⌘B plutôt que le ⌃⌘S d'AppKit : c'est le geste que les apps
                 // de lecture ont adopté, et le lecteur le connaît d'ailleurs.
                 Button("Masquer ou afficher la barre latérale") {
+                    // `#selector` plutôt qu'un `Selector("…")` écrit à la
+                    // main : c'est le même message, `toggleSidebar:`, mais le
+                    // compilateur vérifie qu'il existe. Une coquille dans la
+                    // chaîne aurait fait un raccourci qui ne fait rien, sans
+                    // un mot.
                     NSApp.keyWindow?.firstResponder?.tryToPerform(
-                        Selector(("toggleSidebar:")), with: nil)
+                        #selector(NSSplitViewController.toggleSidebar(_:)), with: nil)
                 }
                 .keyboardShortcut("b", modifiers: .command)
 

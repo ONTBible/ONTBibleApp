@@ -41,6 +41,9 @@ enum RouteDeVous: Hashable {
     case surlignages
     case comptesLies
     case profil
+    /// Le registre des droits — n'apparaît qu'aux comptes qui portent
+    /// `administration`. Voir `AdministrationSection`.
+    case registreDesDroits
     /// Le catalogue du design system — `#if DEBUG` au site d'appel, mais le
     /// cas existe toujours : un `enum` dont les cas dépendent de la
     /// configuration donne deux types différents à compiler, et chaque `switch`
@@ -66,6 +69,7 @@ enum RouteDeVous: Hashable {
         case .surlignages: "Surlignages"
         case .comptesLies: "Comptes liés"
         case .profil: "Profil"
+        case .registreDesDroits: "Registre des droits"
         case .catalogue: "Design system"
         }
     }

@@ -147,7 +147,10 @@ struct RootView: View {
             case .shem(let lemma):
                 guard let e = (try? shemot.entries())?.first(where: { $0.lemma == lemma })
                 else { return nil }
-                return FicheAffichee(titre: e.title, hebreu: nil, definition: e.definition ?? [])
+                // `ShemEntry.definition` n'est pas facultative, à la différence
+                // de celle d'une entrée de glossaire juste au-dessus : le
+                // `?? []` recopié ne servait à rien.
+                return FicheAffichee(titre: e.title, hebreu: nil, definition: e.definition)
             }
         })
         .environment(\.openURL, OpenURLAction { url in
@@ -490,11 +493,11 @@ private struct OngletsFixes: TabContent {
                         YouTab(onDailyChange: appliquer, onParutions: appliquerParutions)
                     }
                 } label: {
-                    Label { Text("Vous") } icon: { rond }
+                    Label { Text("Compte") } icon: { rond }
                 }
             } else {
                 Tab(
-                    "Vous", systemImage: "person.crop.circle.fill",
+                    "Compte", systemImage: "person.crop.circle.fill",
                     value: Router.TabID.you
                 ) {
                     YouTab(onDailyChange: appliquer, onParutions: appliquerParutions)

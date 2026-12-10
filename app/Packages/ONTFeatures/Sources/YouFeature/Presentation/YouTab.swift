@@ -11,6 +11,56 @@ import SwiftUI
 /// tiers est proposé — c'est une règle de l'App Store, pas une préférence,
 /// d'où sa place en premier.
 public struct YouTab: View {
+    // ── Les crédits de fonte, en un seul endroit ────────────────────────────
+    //
+    // **Lus par l'écran et par l'épreuve.** C'est tout l'objet de cette
+    // constante : un crédit écrit en dur dans la vue ne peut être comparé à
+    // rien, et c'est ainsi que « Frank Ruhl Libre » a survécu quatre mois à
+    // la fonte qu'elle nommait.
+    //
+    //   Ce qui dit la vérité sur le code sans être lu par le code finit par
+    //   mentir.
+    //
+    // La famille des titres se **dérive** du jeton plutôt que de se recopier :
+    // changer `ONTFonts.display` change le crédit, sans que personne ait à y
+    // penser. C'est la seule forme qui ne se périme pas.
+
+    /// La famille qui rend les titres, lue là où elle est décidée.
+    public static var fonteDesTitres: String {
+        ONTFonts.display.split(separator: "-").first.map(String.init) ?? ONTFonts.display
+    }
+
+    /// Les familles de corps **embarquées**, celles entre lesquelles le
+    /// lecteur choisit. Georgia n'y est pas : Apple la livre, nous ne la
+    /// distribuons pas, et l'OFL ne porte que sur ce qu'on distribue.
+    public static let fontesDuCorps = [
+        "Literata", "EB Garamond", "Spectral",
+        "Source Serif 4", "Newsreader", "Jost",
+    ]
+
+    /// Les familles **embarquées sans rôle actif**.
+    ///
+    /// Frank Ruhl Libre a rendu les titres jusqu'en août 2026, puis Jost l'a
+    /// remplacée. Elle reste dans le bundle sur décision de l'auteur du
+    /// 10 décembre 2026 — et c'est précisément pour ça qu'elle doit figurer
+    /// ici : **l'OFL porte sur ce qu'on distribue, pas sur ce qu'on emploie.**
+    /// Une fonte qui voyage dans l'app sans être nommée est un manquement,
+    /// qu'elle dessine quelque chose à l'écran ou non.
+    ///
+    /// Elle est tenue à part des deux autres listes parce qu'un crédit doit
+    /// dire **ce qui est vrai** : la ranger sous « Titres » reproduirait
+    /// exactement l'erreur qu'on vient de corriger, et la ranger sous
+    /// « Corps » ferait croire au lecteur qu'il peut la choisir.
+    public static let fontesEmbarqueesSansRole = ["Frank Ruhl Libre"]
+
+    /// Tout ce que l'écran crédite — hébreu compris.
+    public static var creditsDesFontes: [String] {
+        (["Ezra SIL", fonteDesTitres] + fontesDuCorps + fontesEmbarqueesSansRole)
+            .reduce(into: []) { liste, nom in
+                if !liste.contains(nom) { liste.append(nom) }
+            }
+    }
+
     @Environment(YouModel.self) private var model
     @Environment(AccountModel.self) private var account
     @Environment(ReadingModel.self) private var reading
@@ -212,19 +262,55 @@ public struct YouTab: View {
                 LabeledContent("Traduction", value: "Gloire Bikouta").ontCarteDeLigne()
                 LabeledContent("Hébreu", value: "Ezra SIL — SIL Open Font License")
                     .ontCarteDeLigne()
-                LabeledContent("Titres", value: "Frank Ruhl Libre — OFL").ontCarteDeLigne()
+                // **Les crédits de fonte disent ce que l'app embarque,
+                // pas ce qu'elle embarquait.**
+                //
+                // Cette ligne a annoncé « Titres — Frank Ruhl Libre »
+                // jusqu'au 10 décembre 2026, alors que `ONTFonts.display`
+                // vaut `Jost-SemiBold` depuis août. La fonte a changé, le
+                // crédit non, et rien ne pouvait le dire : un crédit est
+                // du texte, et aucun compilateur ne lit un texte.
+                //
+                // Ce n'est pas un détail de présentation. **L'OFL demande
+                // que la licence accompagne la fonte distribuée** : une
+                // fonte embarquée et non créditée est un manquement, et
+                // une fonte créditée et non embarquée est une affirmation
+                // fausse sur ce que le lecteur tient.
+                //
+                // Les six familles de corps sont nommées parce que c'est
+                // **le lecteur qui choisit la sienne** — en nommer une
+                // seule dirait de quoi est fait l'écran de celui qui a
+                // écrit la ligne. Georgia n'y est pas : Apple la livre,
+                // nous ne la distribuons pas.
+                LabeledContent("Titres", value: "\(Self.fonteDesTitres) — OFL")
+                    .ontCarteDeLigne()
+                LabeledContent(
+                    "Corps",
+                    value: Self.fontesDuCorps.joined(separator: ", ") + " — OFL"
+                )
+                .ontCarteDeLigne()
+                LabeledContent(
+                    "Également embarquée",
+                    value: Self.fontesEmbarqueesSansRole.joined(separator: ", ") + " — OFL"
+                )
+                .ontCarteDeLigne()
             }
             .ontLigneDeCarte()
             .ontApparition(6)
         }
         .ontListeDeCartes()
         .ontScreen()
+        // « Compte » et non plus « Vous » — l'auteur, le 10 décembre 2026,
+        // avec la décision de traduire l'interface : « compte en FR,
+        // account en EN ». Le libellé est une clé du catalogue
+        // `Localizable.xcstrings`, qui porte les deux langues.
+        //
         // **Pas de `navigationTitle` ici sur le Mac.** La pile le pose, et
         // un titre déclaré par la racine serait plus profond que le sien :
-        // il l'emporterait, et la fenêtre garderait « Vous » pendant qu'on
+        // il l'emporterait, et la fenêtre garderait « Compte » pendant qu'on
         // lit « Surlignages ». Mesuré à l'écran, pas déduit.
         #if os(iOS)
-            .navigationTitle("Vous")
+            .navigationTitle("Compte")
         #endif
         // Demander à l'ouverture de l'onglet, pas au lancement de l'app :
         // c'est le seul écran qui s'en sert, et un lecteur qui n'y vient
@@ -233,11 +319,37 @@ public struct YouTab: View {
         // `.task` et non `.onAppear` : il s'annule si le lecteur repart
         // avant la réponse, et il ne relance pas à chaque retour.
         .task { await account.negocier() }
+        // ## Les droits se demandent ICI, et pas sur la section qu'ils ouvrent
+        //
+        // **Le défaut du 10 décembre 2026, sur l'iPhone de l'auteur.** Ce
+        // `.task` était posé sur `AdministrationSection()` elle-même. Or
+        // cette section ne rend **aucune ligne** tant que `canAdminister`
+        // est faux — c'est-à-dire au départ. Dans une `List`, une vue sans
+        // ligne n'apparaît jamais ; sa tâche ne part donc jamais ; les
+        // droits restent vides ; et la section ne paraît jamais.
+        //
+        //   Une condition ne peut pas se charger depuis la vue qu'elle fait
+        //   apparaître.
+        //
+        // Les cinq épreuves d'`AccountRightsTests` passaient pendant ce
+        // temps : elles appellent `refreshRights()` directement, et aucune
+        // ne demande si quelque chose l'appelle. Elles entrent **en aval**
+        // du défaut. Seul l'appareil l'a montré.
+        //
+        // `id: account.state` : un compte qui vient de se connecter voit son
+        // entrée sans relancer l'app, et un compte qui se déconnecte la perd
+        // aussitôt — `signOut()` vide déjà les droits, ceci les redemande.
+        .task(id: account.state) { await account.refreshRights() }
 
         #if os(macOS)
             // La pile du Mac est à nous : SwiftUI n'anime pas une
             // `NavigationStack` logée dans un détail de `NavigationSplitView`.
-            return ONTPileAnimee(chemin: $chemin, titreRacine: "Vous", titre: \.titre) {
+            // `String(localized:)` et non le littéral : `titreRacine` est une
+            // `String`, et `navigationTitle(String)` ne traduit pas. Même clé,
+            // même catalogue que le `navigationTitle("Compte")` d'iOS.
+            return ONTPileAnimee(
+                chemin: $chemin, titreRacine: String(localized: "Compte"), titre: \.titre
+            ) {
                 contenu
             } destination: { route in
                 destination(route)
@@ -284,6 +396,7 @@ public struct YouTab: View {
         case .surlignages: MesSurlignages()
         case .comptesLies: EcranDesComptesLies()
         case .profil: EditeurDuProfil()
+        case .registreDesDroits: RightsRegistryScreen()
         case .catalogue:
             // Le cas existe toujours ; seule la vue dépend de la
             // configuration. Sans la branche `#else`, le `switch` ne rendrait
@@ -452,6 +565,14 @@ private struct AccountSection: View {
                 EntreeDesComptesLies()
             }
             .ontLigneDeCarte()
+
+            // ── L'administration, au-dessus du compte ───────────────────────
+            //
+            // Placée par l'auteur le 10 décembre 2026 : « juste en haut de la
+            // section compte ». Elle ne rend **rien** pour un compte sans le
+            // droit `administration` — ni titre ni marge. Voir
+            // `AdministrationSection`.
+            AdministrationSection()
 
             Section {
                 // Le consentement est explicite et séparé : les annotations

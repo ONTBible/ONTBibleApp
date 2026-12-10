@@ -524,17 +524,35 @@ public final class Router {
     ///
     /// > ==Une autorisation donnée à un préfixe est donnée à tout ce qui finira
     /// > dessous.==
+    /// Les arbres du site dont `bible/` est un passage. Une liste fermée : un
+    /// arbre qu'on n'a pas nommé ici n'ouvre rien.
+    static let arbresDeLecture: Set<String> = ["liseuse", "reader", "webapp"]
+
     static func lectureVisee(_ parts: [String]) -> (livre: String, unite: String?)? {
         // `/<langue>/lire/<livre>[/<unité>]`
         if parts.count >= 3, parts[1] == "lire" {
             return (parts[2], parts.count >= 4 ? parts[3] : nil)
         }
 
-        // `/<langue>/liseuse/bible/<livre>[/<unité>]` — le canonique.
+        // `/<langue>/<arbre>/bible/<livre>[/<unité>]` — les arbres de lecture.
         //
-        // Deux égalités, et non une : `liseuse` seul ne dit pas qu'on lit, il
-        // dit qu'on est dans l'app web. C'est `bible` qui désigne le corpus.
-        if parts.count >= 4, parts[1] == "liseuse", parts[2] == "bible" {
+        // Deux égalités, et non une : l'arbre seul ne dit pas qu'on lit, il dit
+        // qu'on est dans l'app web. C'est `bible` qui désigne le corpus.
+        //
+        // **Trois noms d'arbre, tous nommés — jamais un préfixe.**
+        //
+        //     liseuse   le canonique jusqu'au 10 décembre 2026, gardé pour
+        //               toujours : un lien partagé hier doit encore s'ouvrir
+        //     reader    le canonique depuis la PR #204 du site — ses adresses
+        //               passent en anglais, et sa bannière d'app transmet
+        //               l'adresse canonique en `app-argument`
+        //     webapp    l'autre habillage du même lecteur ; il n'était pas lu,
+        //               donc un passage ouvert depuis lui (Handoff, lien collé)
+        //               arrivait sur l'écran d'accueil sans rien dire
+        //
+        // La langue n'est pas vérifiée — voir `openWeb` : `/en/` et `/zh/`
+        // ouvrent le même passage que `/fr/`.
+        if parts.count >= 4, Self.arbresDeLecture.contains(parts[1]), parts[2] == "bible" {
             return (parts[3], parts.count >= 5 ? parts[4] : nil)
         }
 

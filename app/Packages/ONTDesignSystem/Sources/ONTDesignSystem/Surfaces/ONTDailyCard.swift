@@ -91,7 +91,7 @@ public struct ONTDailyCard<Footer: View>: View {
         text: AttributedString,
         reference: String,
         size: Size,
-        @ViewBuilder footer: () -> Footer = { EmptyView() }
+        @ViewBuilder footer: () -> Footer
     ) {
         self.text = text
         self.reference = reference
@@ -193,6 +193,20 @@ public struct ONTDailySharePill: View {
                 .background(Capsule().fill(ONTColors.gold.opacity(0.18)))
                 .contentShape(.capsule)
         }
+    }
+}
+
+/// La carte sans pied.
+///
+/// **Un initialiseur à part, et non une valeur par défaut.** L'initialiseur
+/// générique portait `footer: () -> Footer = { EmptyView() }` : une valeur par
+/// défaut qui *fixe* le paramètre générique `Footer`, ce que Swift accepte
+/// aujourd'hui en avertissant, et refusera dans un mode de langage futur —
+/// « cannot use default expression for inference of '() -> Footer' ». Le
+/// patron d'Apple est celui-ci : une extension contrainte qui pose le pied vide.
+extension ONTDailyCard where Footer == EmptyView {
+    public init(text: AttributedString, reference: String, size: Size) {
+        self.init(text: text, reference: reference, size: size) { EmptyView() }
     }
 }
 

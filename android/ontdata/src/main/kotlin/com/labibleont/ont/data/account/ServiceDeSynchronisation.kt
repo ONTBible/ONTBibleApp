@@ -88,7 +88,12 @@ public class ServiceDeSynchronisation(
      * les réponses qu'on a reçues et qu'on n'a pas su traiter.
      */
     public suspend fun synchroniser(): Int? {
-        val jeton = jetonValide() ?: return null
+        // Le jeton vient du **seul** chemin de rafraîchissement — voir
+        // `ServiceDeCompte.jetonValide()`. La synchronisation avait le sien
+        // jusqu'au 10 décembre 2026 ; avec le registre des droits, deux chemins
+        // auraient pu présenter le même jeton long en même temps, et le backend
+        // n'en accepte qu'un.
+        val jeton = compte.jetonValide() ?: return null
 
         val recu = runCatching { tirer(jeton) }.onFailure {
             rapporteur.report(it, "lecture de /sync")
@@ -110,19 +115,6 @@ public class ServiceDeSynchronisation(
             rapporteur.report(it, "envoi vers /sync")
         }
         return fusionnees.size
-    }
-
-    /**
-     * Le jeton d'accès, rafraîchi s'il le faut.
-     *
-     * On ne tente pas la requête pour voir : un 401 coûte un aller-retour, et
-     * le rafraîchissement devrait se faire quand même. Autant regarder la date
-     * qu'on a déjà.
-     */
-    private suspend fun jetonValide(): String? {
-        val session = compte.session() ?: return null
-        if (session.valide(System.currentTimeMillis())) return session.jetonDAcces
-        return compte.rafraichir()?.jetonDAcces
     }
 
     private fun tirer(jeton: String): Reception? {

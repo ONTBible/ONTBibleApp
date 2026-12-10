@@ -23,13 +23,46 @@
 // le fournisseur ne dit que « ce jeton vient bien de GitHub Actions ». C'est la
 // condition qui dit **lequel**.
 //
-// Épinglée à `refs/heads/main`. Une branche de travail, une pull request, un
-// fork : rien de tout ça ne peut déployer.
+// Épinglée à la branche de livraison. Une branche de travail, une pull
+// request, un fork : rien de tout ça ne peut déployer.
+//
+// ## `main` a disparu le 31 août 2026, et la serrure est restée dessus
+//
+// Les branches ont été renommées ce jour-là pour nommer un destinataire
+// plutôt qu'une manœuvre — `device → dev → beta-test → app-store`. Cette
+// condition, elle, a continué de n'admettre que `refs/heads/main`.
+//
+// **Le déploiement automatique du backend est donc mort ce jour-là**, et
+// personne ne l'a vu pendant trois mois. Mesuré le 10 décembre 2026 par
+// `gh run list --workflow=deployer-backend.yml` :
+//
+//     29 août     main        success   ← le dernier
+//      7 sept     app-store   failure   AWS
+//     11 sept     app-store   failure   AWS
+//      1er déc    app-store   failure   AWS
+//
+// Trois échecs identiques, sur la même étape, et aucun n'a rien appris à
+// personne : STS répond « Not authorized to perform
+// sts:AssumeRoleWithWebIdentity » sans nommer la condition qui a manqué.
+//
+//   Une serrure qui garde une porte murée ressemble à une serrure qui marche.
+//
+// Ce que le silence a coûté : le backend s'est déployé à la main pendant
+// trois mois, par `scripts/deployer-backend.sh`. Le geste existait, donc
+// rien ne manquait jamais au moment où l'on en avait besoin — et c'est
+// exactement pourquoi l'automatisme morte n'a pas été réclamée.
+//
+// ## Pourquoi `app-store` et elle seule
+//
+// C'est la seule branche d'où le backend se déploie (`deployer-backend.yml`,
+// `branches: [app-store]`). `dev` et `beta-test` livrent l'app ; elles ne
+// touchent pas à la Lambda. Ajouter les trois « au cas où » donnerait le
+// droit de déployer en production à deux branches qui n'en ont pas besoin.
 //
 // Les deux formes du sujet sont admises — GitHub a commencé à émettre des
 // sujets **immuables**, avec les identifiants numériques insérés :
 //
-//     repo:ONTBible@316155655/ONTBibleApp@1331899040:ref:refs/heads/main
+//     repo:ONTBible@316155655/ONTBibleApp@1331899040:ref:refs/heads/app-store
 //
 // Son API annonce pourtant l'inverse ; c'est le jeton livré au job qui fait
 // foi. Une politique qui n'attend que l'ancienne forme refuse tout sans jamais
@@ -74,8 +107,8 @@ resource "aws_iam_role" "ci" {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
           // Une liste vaut un « ou » : le jeton doit porter l'une des deux.
           "token.actions.githubusercontent.com:sub" = [
-            "repo:${var.depot_ci_immuable}:ref:refs/heads/main",
-            "repo:${var.depot_ci}:ref:refs/heads/main",
+            "repo:${var.depot_ci_immuable}:ref:refs/heads/app-store",
+            "repo:${var.depot_ci}:ref:refs/heads/app-store",
           ]
         }
       }
