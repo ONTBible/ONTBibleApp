@@ -52,7 +52,24 @@ package com.labibleont.ont.kit.reader
  */
 public object Partage {
 
-    /** Le nom sous lequel le projet se présente à qui reçoit le partage. */
+    /**
+     * Le nom de la **traduction** partagée — pas celui de l'app.
+     *
+     * ## Ne pas le traduire selon la langue de l'interface
+     *
+     * Décision de Gloire du 10 décembre 2026 : l'app s'appelle « ONT Bible » en
+     * anglais, mais un verset partagé reste signé « La Bible ONT » dans toutes
+     * les langues. Ses mots : « c'est un peu le nom de la trad — quand elle sera
+     * en EN ce sera une trad ».
+     *
+     * La signature suit donc **la langue du texte partagé**, et non celle de
+     * l'appareil : ce qui sort de l'app avec un verset français le cite dans sa
+     * langue. Aujourd'hui il n'y a qu'un corpus, français. Le jour où il y en
+     * aura plusieurs, ce nom viendra du corpus.
+     *
+     * Une future passe de traduction qui « corrigerait » cette constante en
+     * ressource localisée réintroduirait exactement ce que Gloire a écarté.
+     */
     private const val SIGNATURE: String = "La Bible ONT"
 
     /**

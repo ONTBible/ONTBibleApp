@@ -1,5 +1,7 @@
 package com.labibleont.ont.widget
 
+import androidx.glance.LocalContext
+import com.labibleont.ont.features.R as FeaturesR
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
@@ -114,7 +116,10 @@ public class VersetDuJourWidget : GlanceAppWidget() {
         ) {
             if (reference == null || texte == null) {
                 Text(
-                    "La Bible ONT",
+                    // Le nom de l'app dans la langue de l'appareil — « ONT Bible »
+                    // en anglais. C'est l'interface qui nomme l'app ici, pas une
+                    // signature de traduction : voir `values/nom.xml`.
+                    LocalContext.current.getString(FeaturesR.string.app_name),
                     style = TextStyle(
                         color = ColorProvider(ONTColors.gold),
                         fontSize = 15.sp,
