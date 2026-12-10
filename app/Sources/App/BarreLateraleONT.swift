@@ -57,7 +57,7 @@ struct BarreLateraleONT: View {
                     if !repliés.contains(corpus.id) {
                         ForEach(livresRédigés(de: corpus)) { livre in
                             LigneDeBarre(
-                                cible: .book(livre.id), titre: livre.title,
+                                cible: .book(livre.id), titre: Registre.title(ont: livre.title, french: livre.french, receivedFrench: reading.preferences.french),
                                 symbole: "book.pages")
                         }
                     }
@@ -85,7 +85,7 @@ struct BarreLateraleONT: View {
                         basculer(corpus)
                     } label: {
                         HStack(spacing: espace.xs) {
-                            Text(corpus.title)
+                            Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: reading.preferences.french))
                                 .font(.custom(ONTFonts.navigation, size: ONTUI.points(10)))
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.down")

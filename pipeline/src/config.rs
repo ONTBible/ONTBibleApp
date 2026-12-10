@@ -467,17 +467,18 @@ pub fn groupe(id: &str) -> Option<(&'static str, Option<&'static str>, Option<&'
 /// ponté vers « Genèse », que personne ne tient pour une traduction. Le champ
 /// sert d'ailleurs à la recherche — on tape le mot qu'on connaît.
 ///
-/// Mais un pont dit où l'on est, pas ce que le nom veut dire. *Torah* se ponte
-/// vers « la Loi » parce que c'est ainsi qu'on la nomme en français ; c'est
-/// pourtant exactement la dégradation que l'ONT décrit — *torah*, l'instruction
-/// qui vise, devenue *nomos*, le code qui contraint.
+/// Mais un pont dit où l'on est, pas ce que le nom veut dire. *Torah* se
+/// pontait vers « la Loi » parce que c'est ainsi qu'on la nommait en français ;
+/// c'est pourtant exactement la dégradation que l'ONT décrit — *torah*,
+/// l'instruction qui vise, devenue *nomos*, le code qui contraint. Son pont est
+/// désormais « Torah » : le mot est reçu en français tel quel.
 ///
 /// D'où la seconde colonne. **La règle qui les sépare est nette : en français
 /// les intraduisibles sont rendus, en glose ils restent en hébreu.** L'écart
 /// entre les deux est précisément ce que le projet cherche à faire voir.
 ///
 /// La glose est absente quand elle redirait le français — *Ketouvim* est
-/// « Écrits » dans les deux registres, et une glose qui répète n'apprend rien.
+/// « les Écrits » dans les deux registres, et une glose qui répète n'apprend rien.
 ///
 /// ## Pourquoi ce n'est pas déduit des dossiers du vault
 ///
@@ -487,23 +488,28 @@ pub fn groupe(id: &str) -> Option<(&'static str, Option<&'static str>, Option<&'
 /// reçu. Les prendre tels quels mélangerait les deux colonnes. Ils restent
 /// utiles pour les livres, où le libellé est bien un pont.
 pub const SECTIONS: [(&str, &str, Option<&str>); 7] = [
-    ("kenesset", "le Rassemblement", None),
-    ("torah", "la Loi", Some("la Fondation")),
-    ("neviim", "Prophètes", Some("ceux qui portent le davar")),
-    ("ketouvim", "Écrits", None),
+    // **Les ponts sont ceux de Gloire**, donnés le 10 décembre 2026 quand le
+    // français reçu est passé en titre : « kenesset -> l'Ancienne Alliance »,
+    // « berit hadashah => la Nouvelle Alliance », « Torah reste Torah »…
+    // « le Rassemblement », pont jusque-là, est ce que *Kenesset* veut dire :
+    // il passe dans la colonne des gloses, et le registre ONT n'en voit rien.
+    ("kenesset", "l'Ancienne Alliance", Some("le Rassemblement")),
+    ("torah", "Torah", Some("la Fondation")),
+    ("neviim", "les Prophètes", Some("ceux qui portent le davar")),
+    ("ketouvim", "les Écrits", None),
     (
         "nistarot",
-        "Écrits apocalyptiques",
+        "les Écrits Apocalyptiques",
         Some("les Réalités voilées"),
     ),
     (
         "berit-hadashah",
-        "Nouvelle Alliance",
+        "la Nouvelle Alliance",
         Some("la berith renouvelée"),
     ),
     (
         "besorot",
-        "Évangiles",
+        "les Évangiles",
         // **Un nom, pas une définition.** Celle d'avant — « les besorot —
         // annonce royale d'un acte accompli » — faisait cinquante-neuf signes
         // et portait un tiret cadratin : écrite pour être lue seule, elle ne
@@ -773,7 +779,7 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
         );
         let labels = corpus_labels("berit-hadashah", &declared);
         assert_eq!(labels.title, "Berit Hadashah");
-        assert_eq!(labels.french.as_deref(), Some("Nouvelle Alliance"));
+        assert_eq!(labels.french.as_deref(), Some("la Nouvelle Alliance"));
         assert_eq!(labels.glose.as_deref(), Some("la berith renouvelée"));
     }
 

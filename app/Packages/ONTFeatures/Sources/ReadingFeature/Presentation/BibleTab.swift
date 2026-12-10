@@ -158,13 +158,13 @@ public struct BibleTab: View {
     @ViewBuilder
     private func enteteDeCorpus(_ corpus: Corpus) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(corpus.title)
+            Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: model.preferences.french))
                 .font(.custom(ONTFonts.display, size: ONTUI.points(15)))
                 .textCase(nil)
                 .foregroundStyle(ONTColors.brandInk(theme.mode))
             // Rien ne s'affiche quand il n'y a rien à dire — une section dont
             // la glose redirait le pont n'en porte pas.
-            if let second = Registre.second(french: corpus.french, glose: corpus.glose, francaisRecu: model.preferences.french) {
+            if let second = Registre.subtitle(ont: corpus.title, french: corpus.french, gloss: corpus.glose, receivedFrench: model.preferences.french) {
                 Text(second)
                     .font(ONTUI.caption)
                     .textCase(nil)
@@ -309,6 +309,7 @@ public struct BibleTab: View {
 #if os(macOS)
     /// La carte « Reprendre » — de bord à bord, elle se lève et s'enfonce.
     private struct CarteDeReprise: View {
+        @Environment(ReadingModel.self) private var model
         let position: ReadingPosition
         let open: () -> Void
         private var spacing = ONTSpacing()
@@ -333,7 +334,7 @@ public struct BibleTab: View {
         var body: some View {
             ONTHero(
                 "Reprendre",
-                sousTitre: "\(position.chapterTitle):\(position.verse)",
+                sousTitre: "\(model.unitTitle(book: position.bookId, unit: position.chapterId, recorded: position.chapterTitle)):\(position.verse)",
                 icone: "arrow.turn.down.right",
                 action: open
             )
@@ -411,6 +412,7 @@ public struct BibleTab: View {
 #endif
 
 private struct ResumeRow: View {
+    @Environment(ReadingModel.self) private var model
     let position: ReadingPosition
     let open: () -> Void
 
@@ -428,7 +430,7 @@ private struct ResumeRow: View {
     var body: some View {
         ONTHero(
             "Reprendre",
-            sousTitre: "\(position.chapterTitle):\(position.verse)",
+            sousTitre: "\(model.unitTitle(book: position.bookId, unit: position.chapterId, recorded: position.chapterTitle)):\(position.verse)",
             icone: "arrow.turn.down.right",
             action: open
         )
@@ -442,8 +444,8 @@ private struct ModeLabel: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text(mode.title).font(ONTUI.headline)
-                if let second = Registre.second(french: mode.french, glose: mode.glose, francaisRecu: model.preferences.french) {
+                Text(Registre.title(ont: mode.title, french: mode.french, receivedFrench: model.preferences.french)).font(ONTUI.headline)
+                if let second = Registre.subtitle(ont: mode.title, french: mode.french, gloss: mode.glose, receivedFrench: model.preferences.french) {
                     Text(second).font(ONTUI.caption).foregroundStyle(.secondary)
                 }
             }
@@ -486,9 +488,13 @@ private struct BookRow: View {
                     .font(ONTUI.caption2.monospacedDigit())
                     .foregroundStyle(.tertiary)
                     .frame(minWidth: 20, alignment: .trailing)
-                // Le nom hébreu translittéré est le vrai titre du livre (§2.6).
-                Text(book.title)
-                    .font(ONTUI.body.italic())
+                // Le titre suit le registre — voir `Registre.titre` : allumé,
+                // le français reçu passe en titre (décision du 10 décembre
+                // 2026, exception assumée à la §2.6). L'italique reste à la
+                // translittération.
+                Text(Registre.title(ont: book.title, french: book.french, receivedFrench: model.preferences.french))
+                    .font(ONTUI.body)
+                    .italic(!Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french))
                     .foregroundStyle(book.empty ? .secondary : .primary)
             }
             // Le second nom, dans le registre choisi. Le français n'est qu'un
@@ -500,8 +506,9 @@ private struct BookRow: View {
             // livres en soixante-dix, et ce sont eux qu'on parcourt. Registre
             // éteint, la liste disait encore « Actes des Apôtres » là où le
             // site disait « les gevurot de YHWH par ses neviim ».
-            if let second = Registre.second(french: book.french, glose: book.glose, francaisRecu: model.preferences.french) {
+            if let second = Registre.subtitle(ont: book.title, french: book.french, gloss: book.glose, receivedFrench: model.preferences.french) {
                 Text(second)
+                    .italic(Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french))
                     .font(ONTUI.caption)
                     .foregroundStyle(.tertiary)
                     .padding(.leading, 28)
@@ -599,7 +606,7 @@ struct BookView: View {
         }
         .ontListeDeCartes()
         .ontScreen()
-        .ontTitreDEcran(outline.title)
+        .ontTitreDEcran(Registre.title(ont: outline.title, french: outline.french, receivedFrench: model.preferences.french))
         // Le sous-titre de barre est arrivé avec iOS 26. En dessous, on n'a
         // rien à mettre à la place : le nom français figure déjà dans la ligne
         // du livre qu'on vient de toucher, et l'inventer ailleurs — un
@@ -608,7 +615,7 @@ struct BookView: View {
         // pas un renseignement.
         .modifier(
             SousTitreDeBarre(
-                texte: Registre.second(french: outline.french, glose: outline.glose, francaisRecu: model.preferences.french)
+                texte: Registre.subtitle(ont: outline.title, french: outline.french, gloss: outline.glose, receivedFrench: model.preferences.french)
                     ?? outline.french
             )
         )
@@ -808,10 +815,13 @@ private struct ConteneurLabel: View {
                     .foregroundStyle(.secondary)
                     .padding(.bottom, 6)
             }
-            Text(groupe.title)
+            Text(Registre.title(ont: groupe.title, french: groupe.french, receivedFrench: model.preferences.french))
                 .font(ONTUI.caption.smallCaps())
                 .foregroundStyle(.secondary)
-            Text(model.preferences.french ? groupe.french : (groupe.glose ?? groupe.french))
+            Text(
+                Registre.frenchIsTitle(french: groupe.french, receivedFrench: model.preferences.french)
+                    ? groupe.title
+                    : (model.preferences.french ? groupe.french : (groupe.glose ?? groupe.french)))
                 .font(ONTUI.caption2)
                 .foregroundStyle(.tertiary)
         }

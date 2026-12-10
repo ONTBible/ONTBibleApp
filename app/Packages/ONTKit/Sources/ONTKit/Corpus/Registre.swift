@@ -83,6 +83,64 @@ public enum Registre {
         return "\(dit) (\(pont))"
     }
 
+    /// **Le titre d'un livre ou d'une section**, selon le registre du lecteur.
+    ///
+    /// « Le français reçu » allumé met le nom français **en titre**, et
+    /// l'hébreu passe dessous. Décision de Gloire du 10 décembre 2026, prise au
+    /// sélecteur : il trouvait que le réglage « ne met pas le nom des livres en
+    /// fr ». C'est une **exception assumée** à la §2.6 de la charte du vault —
+    /// « le nom hébreu translittéré est le vrai titre du livre » — pour qui
+    /// allume le réglage. Éteint, rien ne change.
+    ///
+    /// Les sections suivent la même règle — « tu as oublié de faire la même
+    /// chose pour les sections », le même soir —, avec les noms qu'il a donnés
+    /// pour leur pont : « l'Ancienne Alliance », « la Nouvelle Alliance »…
+    ///
+    /// La vitrine garde l'hébreu en titre : ses captures montrent les deux
+    /// registres dessous, et un titre français les ferait mentir.
+    public static func title(
+        ont: String, french: String?, receivedFrench: Bool, bothRegisters: Bool = vitrine
+    ) -> String {
+        guard frenchIsTitle(french: french, receivedFrench: receivedFrench, bothRegisters: bothRegisters),
+            let french = vide(french)
+        else { return ont }
+        return withCapitalInitial(french)
+    }
+
+    /// Le nom sous le titre : l'hébreu quand le français est en titre, sinon le
+    /// second nom du registre choisi (`second`).
+    ///
+    /// Un pont qui redit le nom hébreu ne ponte rien : « Torah reste Torah »,
+    /// a dit Gloire. Il est alors tenu pour absent — sinon on lirait « Torah »
+    /// sous « Torah », et la vitrine « la Fondation (Torah) » sous « Torah ».
+    public static func subtitle(
+        ont: String, french: String?, gloss: String?, receivedFrench: Bool,
+        bothRegisters: Bool = vitrine
+    ) -> String? {
+        let bridge = vide(french).flatMap { redit($0, ont) ? nil : $0 }
+        if frenchIsTitle(french: bridge, receivedFrench: receivedFrench, bothRegisters: bothRegisters) {
+            return ont
+        }
+        return second(french: bridge, glose: gloss, francaisRecu: receivedFrench, lesDeux: bothRegisters)
+    }
+
+    /// Vrai quand le titre affiché est le nom français — qui ne prend donc pas
+    /// l'italique de la translittération.
+    public static func frenchIsTitle(
+        french: String?, receivedFrench: Bool, bothRegisters: Bool = vitrine
+    ) -> Bool {
+        receivedFrench && !bothRegisters && vide(french) != nil
+    }
+
+    /// Un titre commence par une majuscule. Les ponts des sections s'écrivent
+    /// « la Nouvelle Alliance », « les Écrits » : faits pour se lire *sous*
+    /// l'hébreu, ils portent l'article en minuscule. En titre, « La Nouvelle
+    /// Alliance ». Seule l'initiale change.
+    private static func withCapitalInitial(_ text: String) -> String {
+        guard let first = text.first, first.isLowercase else { return text }
+        return first.uppercased() + text.dropFirst()
+    }
+
     private static func vide(_ texte: String?) -> String? {
         guard let texte, !texte.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return texte
