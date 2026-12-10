@@ -93,7 +93,15 @@ public class ServiceDeSynchronisation(
         // jusqu'au 10 décembre 2026 ; avec le registre des droits, deux chemins
         // auraient pu présenter le même jeton long en même temps, et le backend
         // n'en accepte qu'un.
-        val jeton = compte.jetonValide() ?: return null
+        val jeton = try {
+            compte.jetonValide()
+        } catch (_: RenouvellementImpossible) {
+            // Hors ligne, ou serveur en panne : ce n'est pas une erreur ici, et
+            // la session est intacte. On réessaiera au prochain lancement —
+            // une exception qui sortirait d'ici partirait chez Sentry à chaque
+            // lancement sans réseau.
+            return null
+        } ?: return null
 
         val recu = runCatching { tirer(jeton) }.onFailure {
             rapporteur.report(it, "lecture de /sync")
