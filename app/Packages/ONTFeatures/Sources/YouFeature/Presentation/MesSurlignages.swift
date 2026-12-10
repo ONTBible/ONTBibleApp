@@ -259,8 +259,10 @@ private struct Rien: View {
                 Text("Aucun surlignage")
                     .font(ONTUI.callout.weight(.medium))
                 Text(
-                    "Touchez un verset pendant la lecture, puis choisissez une "
-                        + "couleur. Ce que vous marquez se retrouve ici."
+                    """
+                        Touchez un verset pendant la lecture, puis choisissez une \
+                        couleur. Ce que vous marquez se retrouve ici.
+                        """
                 )
                 .font(ONTUI.footnote)
                 .foregroundStyle(.secondary)
