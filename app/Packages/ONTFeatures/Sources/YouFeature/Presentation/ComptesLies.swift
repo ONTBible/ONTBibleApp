@@ -296,20 +296,26 @@ public struct EntreeDesComptesLies: View {
     public init() {}
 
     public var body: some View {
-        NavigationLink {
-            ecran
-        } label: {
+        // Une **valeur**, et non la vue : c'est ce qui rend la poussée
+        // animable sur le Mac. Voir `RouteDeVous`.
+        ONTLienDePile(RouteDeVous.comptesLies) {
             Label("Comptes liés", systemImage: "link")
                 .ontCarteDeLigne()
         }
     }
+}
 
-    /// L'écran réel — `ComptesLies()` sans argument, qui lit le compte.
-    ///
-    /// **Pas de titre de section.** L'écran s'appelle déjà « Comptes liés » par
-    /// sa barre de navigation ; le répéter juste en dessous faisait lire deux
-    /// fois le même mot, dont une pour rien.
-    private var ecran: some View {
+/// L'écran réel — `ComptesLies()` sans argument, qui lit le compte.
+///
+/// **Pas de titre de section.** L'écran s'appelle déjà « Comptes liés » par sa
+/// barre de navigation ; le répéter juste en dessous faisait lire deux fois le
+/// même mot, dont une pour rien.
+///
+/// Sorti de `EntreeDesComptesLies`, où il était une propriété privée : une
+/// destination atteinte par une route doit être un **type**, que le résolveur
+/// de `YouTab` puisse nommer.
+struct EcranDesComptesLies: View {
+    var body: some View {
         List {
             ComptesLies(sansEntete: true)
         }

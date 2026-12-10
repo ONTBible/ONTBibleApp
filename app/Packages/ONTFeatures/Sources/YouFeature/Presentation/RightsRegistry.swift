@@ -30,9 +30,10 @@ struct AdministrationSection: View {
     var body: some View {
         if account.canAdminister {
             Section {
-                NavigationLink {
-                    RightsRegistryScreen()
-                } label: {
+                // Une **valeur**, et non la vue : sur le Mac, la pile est
+                // `ONTPileAnimee`, où un `NavigationLink` nu n'a aucune pile
+                // à qui parler. Voir `RouteDeVous`.
+                ONTLienDePile(RouteDeVous.registreDesDroits) {
                     Label {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Registre des droits")
