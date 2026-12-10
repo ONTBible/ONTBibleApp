@@ -116,6 +116,55 @@ public object ONTColors {
     public val nuitEncre: Color = Color(0xFFCFC5B9)
 
     // ─────────────────────────────────────────────────────────────────────
+    // Les rôles fonctionnels — succès, danger, avertissement
+    // ─────────────────────────────────────────────────────────────────────
+    //
+    // ## Portés d'iOS au bit près, et pourquoi en flottants
+    //
+    // Les six valeurs viennent de `ONTGamme.swift` (`cedre`, `braise`, `ambre`),
+    // recopiées en composantes **flottantes** et non converties en hexadécimal :
+    // une conversion arrondit, et deux plateformes qui prétendent la même teinte
+    // à un cran près ne la portent plus. Ajoutés le 10 décembre 2026, avec le
+    // registre des droits, qui en est le premier écran à s'en servir.
+    //
+    // ## Le cran change avec la peau, jamais la teinte
+    //
+    // Un cran sombre (600–700) sur les fonds clairs, un cran clair (300) sur les
+    // nuits. iOS a vérifié deux fonds — parchemin et nuit ; Android en a
+    // **quatre**, et `ContrastesTest` les éprouve tous, page nue et carte. Le
+    // plus bas mesuré : l'avertissement sur parchemin nu, **4,64:1**.
+
+    /**
+     * Le succès — validé, synchronisé, vérifié.
+     *
+     * Le cèdre de la gamme, une sauge boisée. **700 sur clair et non 600** :
+     * côté iOS, le cèdre 600 rendait 4,4:1 sur parchemin, juste sous le seuil.
+     */
+    public fun succes(theme: ReadingTheme): Color =
+        if (theme.isDark) Color(0.6611f, 0.7988f, 0.6759f) // cedre300
+        else Color(0.2424f, 0.3922f, 0.2643f) // cedre700
+
+    /**
+     * Le danger — supprimer, échouer, accuser.
+     *
+     * La braise : une terre cuite qui penche bordeaux, pas un rouge d'alerte
+     * industriel. La maison garde sa voix jusque dans ses refus.
+     */
+    public fun danger(theme: ReadingTheme): Color =
+        if (theme.isDark) Color(0.9944f, 0.6531f, 0.6126f) // braise300
+        else Color(0.7103f, 0.279f, 0.2482f) // braise600
+
+    /**
+     * L'avertissement — en attente, à vérifier, non vérifié.
+     *
+     * L'ambre, entre l'or et la braise. C'est le rôle d'un « on ne sait pas » :
+     * ni un succès, ni une accusation.
+     */
+    public fun avertissement(theme: ReadingTheme): Color =
+        if (theme.isDark) Color(0.8995f, 0.7228f, 0.4761f) // ambre300
+        else Color(0.5784f, 0.3998f, 0.0989f) // ambre600
+
+    // ─────────────────────────────────────────────────────────────────────
     // Surfaces de lecture
     // ─────────────────────────────────────────────────────────────────────
 
