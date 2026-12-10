@@ -25,7 +25,8 @@ use serde::Serialize;
 use crate::chapter::{parse_chapter, ChapterSource};
 use crate::chuqqot;
 use crate::config::{
-    arbres, display_name, glose, groupe, out, section, vault, REFERENCE, SKELETON,
+    arbres, corpus_labels, display_name, glose, groupe, out, section, vault, DeclaredSection,
+    REFERENCE, SKELETON,
 };
 use crate::controles;
 use crate::emissions;
@@ -271,6 +272,7 @@ fn assemble(
     skeleton: &[VaultBook],
     chapters: &[Chapter],
     names: &HashMap<String, BookName>,
+    declared_sections: &BTreeMap<String, DeclaredSection>,
 ) -> Vec<Corpus> {
     let mut by_book: HashMap<&str, Vec<&Chapter>> = HashMap::new();
     for chapter in chapters {
@@ -337,12 +339,12 @@ fn assemble(
 
         let corpus = corpora.entry(entry.corpus.id.clone()).or_insert_with(|| {
             ordre_corpus.push(entry.corpus.id.clone());
-            let (fr, gl) = section(&entry.corpus.id).unwrap_or(("", None));
+            let labels = corpus_labels(&entry.corpus.id, declared_sections);
             Corpus {
                 id: entry.corpus.id.clone(),
-                title: display_name(&entry.corpus.id),
-                french: (!fr.is_empty()).then(|| fr.to_string()),
-                glose: gl.map(str::to_string),
+                title: labels.title,
+                french: labels.french,
+                glose: labels.glose,
                 order: entry.corpus.order,
                 modes: Vec::new(),
             }
@@ -841,7 +843,11 @@ pub fn build() -> Result<BuildResult, String> {
         .collect();
 
     let lu = read_chapters(&racine);
-    let mut corpora = assemble(&skeleton, &lu.chapters, &book_names);
+    // Les libellés des sections que la table publique ne connaît pas — celles
+    // de l'atelier —, lus dans le vault qu'on construit. Voir
+    // `config::read_declared_sections`.
+    let declared_sections = crate::config::read_declared_sections(&racine);
+    let mut corpora = assemble(&skeleton, &lu.chapters, &book_names, &declared_sections);
 
     // **Les renvois se lient après l'assemblage, et il n'y a pas le choix.**
     //

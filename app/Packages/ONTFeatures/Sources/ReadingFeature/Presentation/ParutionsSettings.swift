@@ -63,15 +63,17 @@ public struct ParutionsSettings: View {
                 // n'en sort pas, et comment revenir en arrière — sans
                 // euphémisme et sans renvoyer à une page de conditions.
                 Text(
-                    "Un livre, un chapitre ou un terme du lexique qui paraît "
-                        + "vous est signalé aussitôt.\n\n"
-                        + "Ce réglage envoie à La Bible ONT un identifiant "
-                        + "d'appareil fourni par Apple. Il n'est rattaché à "
-                        + "aucun compte, et rien de ce que vous lisez n'est "
-                        + "transmis. Le couper l'efface de nos serveurs.\n\n"
-                        + "Sans lui, vous serez prévenu quand même — mais "
-                        + "seulement à l'ouverture de l'app, ou lorsque iOS "
-                        + "la réveille."
+                    """
+                        Un livre, un chapitre ou un terme du lexique qui paraît \
+                        vous est signalé aussitôt.\n\n\
+                        Ce réglage envoie à La Bible ONT un identifiant \
+                        d'appareil fourni par Apple. Il n'est rattaché à \
+                        aucun compte, et rien de ce que vous lisez n'est \
+                        transmis. Le couper l'efface de nos serveurs.\n\n\
+                        Sans lui, vous serez prévenu quand même — mais \
+                        seulement à l'ouverture de l'app, ou lorsque iOS \
+                        la réveille.
+                        """
                 )
                     .font(ONTUI.piedDeListe)
             }
@@ -103,8 +105,10 @@ struct RecoursNotificationsRefusees: View {
         Section {
             Label {
                 Text(
-                    "Les notifications sont refusées pour La Bible ONT. "
-                        + "Elles s'autorisent dans Réglages › Notifications."
+                    """
+                        Les notifications sont refusées pour La Bible ONT. \
+                        Elles s'autorisent dans Réglages › Notifications.
+                        """
                 )
                     .font(ONTUI.ligneDeListe)
             } icon: {

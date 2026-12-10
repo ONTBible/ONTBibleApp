@@ -31,6 +31,14 @@ struct AccountRightsTests {
         }
 
         func registry() async throws -> [RegistryEntry] { [] }
+
+        func setGrantedRights(
+            _ rights: Set<String>, for subject: String
+        ) async throws -> RightsChange {
+            RightsChange(subject: subject, rawKind: "nom", before: [], granted: rights, base: [])
+        }
+
+        func journal() async throws -> [RightsJournalEntry] { [] }
     }
 
     private func model(signedIn: Bool = true, rights: FakeRights) -> AccountModel {

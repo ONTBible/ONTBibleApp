@@ -523,13 +523,13 @@ struct ChapterView: View {
         // Un lien partagé désigne un passage : on le sélectionne, sinon
         // l'expéditeur a choisi trois versets pour rien et le destinataire
         // doit deviner lesquels.
-        if !router.pendingSelection.isEmpty {
-            selection = router.pendingSelection
-            router.pendingSelection = []
-        }
-        if router.pendingShare {
-            router.pendingShare = false
-            autoShare = true
+        //
+        // **Seulement s'il nous est adressé**, comme `pendingVerse` plus bas :
+        // la vue qu'on quitte, ou une voisine, se restaure aussi, et prenait la
+        // sélection d'une autre unité. PRO-275.
+        if let recue = router.takeSelection(for: chapter.id) {
+            if !recue.verses.isEmpty { selection = recue.verses }
+            if recue.share { autoShare = true }
         }
 
         // **Borné aux versets qui existent.**
@@ -2104,18 +2104,20 @@ public struct ReadingSettingsSheet: View {
                         .font(ONTUI.enteteDeListe)
                 } footer: {
                     Text(
-                        "À la suite, les versets coulent en prose et leurs numéros "
-                            + "passent en exposant — c'est la lecture suivie. En blocs, "
-                            + "chaque verset se tient seul : c'est le mode d'étude."
-                            + "\n\nCouper les mots resserre la justification et "
-                            + "supprime les lézardes blanches d'une colonne étroite. "
-                            + "Éteint par défaut : la césure hache les mots, et qui "
-                            + "grossit le texte pour le voir se retrouve avec plus de "
-                            + "coupures, pas moins.\n\nAllumée, elle coupe **en "
-                            + "français** — les motifs de coupure sont propres à "
-                            + "chaque langue, et sans le déclarer un téléphone réglé "
-                            + "en anglais couperait « pro-blème » au lieu de "
-                            + "« pro-blè-me »."
+                        """
+                            À la suite, les versets coulent en prose et leurs numéros \
+                            passent en exposant — c'est la lecture suivie. En blocs, \
+                            chaque verset se tient seul : c'est le mode d'étude.\
+                            \n\nCouper les mots resserre la justification et \
+                            supprime les lézardes blanches d'une colonne étroite. \
+                            Éteint par défaut : la césure hache les mots, et qui \
+                            grossit le texte pour le voir se retrouve avec plus de \
+                            coupures, pas moins.\n\nAllumée, elle coupe **en \
+                            français** — les motifs de coupure sont propres à \
+                            chaque langue, et sans le déclarer un téléphone réglé \
+                            en anglais couperait « pro-blème » au lieu de \
+                            « pro-blè-me ».
+                            """
                     )
                         .font(ONTUI.piedDeListe)
                 }
@@ -2129,9 +2131,11 @@ public struct ReadingSettingsSheet: View {
                         .font(ONTUI.enteteDeListe)
                 } footer: {
                     Text(
-                        "Le corps de la traduction reste toujours visible. "
-                            + "Les gloses explicitent l'implicite hébreu ; "
-                            + "le niveau 3 donne le mot original."
+                        """
+                            Le corps de la traduction reste toujours visible. \
+                            Les gloses explicitent l'implicite hébreu ; \
+                            le niveau 3 donne le mot original.
+                            """
                     )
                         .font(ONTUI.piedDeListe)
                 }
@@ -2149,8 +2153,10 @@ public struct ReadingSettingsSheet: View {
                         .font(ONTUI.enteteDeListe)
                 } footer: {
                     Text(
-                        "Cette taille s'ajoute au réglage système : agrandir le texte dans "
-                            + "Réglages › Affichage agrandit aussi celui-ci."
+                        """
+                            Cette taille s'ajoute au réglage système : agrandir le texte dans \
+                            Réglages › Affichage agrandit aussi celui-ci.
+                            """
                     )
                         .font(ONTUI.piedDeListe)
                 }
@@ -2165,8 +2171,10 @@ public struct ReadingSettingsSheet: View {
                         .font(ONTUI.enteteDeListe)
                 } footer: {
                     Text(
-                        "Chaque nom est composé dans sa propre fonte : "
-                            + "ce que vous voyez est ce que vous lirez."
+                        """
+                            Chaque nom est composé dans sa propre fonte : \
+                            ce que vous voyez est ce que vous lirez.
+                            """
                     )
                         .font(ONTUI.piedDeListe)
                 }
@@ -2195,8 +2203,10 @@ public struct ReadingSettingsSheet: View {
                     .disabled(model.preferences.isDisplayDefault)
                 } footer: {
                     Text(
-                        "Ramène disposition, niveaux, corps, fonte et thème à leur "
-                            + "état de départ. Le rappel du verset du jour n'est pas touché."
+                        """
+                            Ramène disposition, niveaux, corps, fonte et thème à leur \
+                            état de départ. Le rappel du verset du jour n'est pas touché.
+                            """
                     )
                         .font(ONTUI.piedDeListe)
                 }
@@ -2264,8 +2274,10 @@ private struct SectionsHaptiques: View {
         } header: {
             Text("Retour haptique").font(ONTUI.enteteDeListe)
         } footer: {
-            Text("Les vibrations qui répondent à vos gestes sur le texte. "
-                 + "Chacune se coupe séparément ci-dessous.")
+            Text("""
+                Les vibrations qui répondent à vos gestes sur le texte. \
+                Chacune se coupe séparément ci-dessous.
+                """)
                 .font(ONTUI.piedDeListe)
         }
         .ontRow()
@@ -2282,8 +2294,10 @@ private struct SectionsHaptiques: View {
                 }
             }
         } footer: {
-            Text("« Le doigt se pose » répond à chaque contact sur le texte, "
-                 + "défilement compris — c'est le prix d'une réponse immédiate.")
+            Text("""
+                « Le doigt se pose » répond à chaque contact sur le texte, \
+                défilement compris — c'est le prix d'une réponse immédiate.
+                """)
                 .font(ONTUI.piedDeListe)
         }
         .ontRow()

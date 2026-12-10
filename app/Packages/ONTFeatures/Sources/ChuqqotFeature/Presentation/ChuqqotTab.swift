@@ -308,16 +308,17 @@ private struct EnAttenteDeValidation: View {
                 .foregroundStyle(theme.ink)
                 .ontApparition(1)
             Text(
-                "Les chuqqot sont écrites et attendent leur validation. "
-                    + "Elles paraîtront ici une à une, dès qu'elles seront arrêtées."
+                """
+                    Les chuqqot sont écrites et attendent leur validation. \
+                    Elles paraîtront ici une à une, dès qu'elles seront arrêtées.
+                    """
             )
             .font(ONTUI.body)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .ontApparition(2)
             Text(
-                "Un énoncé permanent ne se publie pas « en attente » : "
-                    + "il se contredirait lui-même."
+                "Un énoncé permanent ne se publie pas « en attente » : il se contredirait lui-même."
             )
             .font(ONTUI.footnote)
             .foregroundStyle(.secondary)

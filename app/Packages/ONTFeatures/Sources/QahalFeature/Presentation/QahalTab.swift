@@ -102,8 +102,10 @@ public struct QahalTab: View {
             .foregroundStyle(.secondary)
 
             Text(
-                "Ces fonctions demandent un serveur. La lecture, elle, fonctionne "
-                    + "entièrement hors ligne."
+                """
+                    Ces fonctions demandent un serveur. La lecture, elle, fonctionne \
+                    entièrement hors ligne.
+                    """
             )
             .font(ONTUI.caption)
             .foregroundStyle(.tertiary)

@@ -9291,6 +9291,71 @@ l'adresse d'accessibilité côté app. Elle vit désormais dans `fiche.yml`
 le geste qu'elle décrit — corriger l'adresse, puis relancer `fiche.yml` — reste
 juste.
 
+## 10 décembre 2026, fin d'après-midi — Android lit de gauche à droite, nomme l'app en sept langues, et lit trois arbres
+
+Trois PR fusionnées sur `device`, chacune sur une décision de Gloire relayée
+par iOS : #449, #450, #451.
+
+### La page de lecture était renversée depuis toujours — #449, PRO-267
+
+`android:supportsRtl` est vrai depuis longtemps. Tout téléphone réglé en
+arabe, en hébreu ou en persan lisait donc une page renversée, **sans qu'aucune
+de nos traductions y soit pour rien** : Android renverse selon la langue de
+l'appareil, et non selon la langue résolue de l'app. iOS, qui suit la langue
+résolue, n'avait pas ce défaut.
+
+Vu en `ar-EG` : le corps français aligné à droite, l'appel de note rejeté en
+bout de ligne, « 9:18-29 בְּרֵאשִׁית Genèse ». Et pendant le geste, une
+incohérence : le creux est tracé en coordonnées physiques, alors que la
+pastille du numéro passe par `Modifier.offset`, qui suit la direction. La page
+se creusait à droite, et le numéro s'affichait au bord gauche, à demi hors de
+l'écran.
+
+La règle, arbitrée par iOS pour les trois plateformes : **le chrome se renverse,
+la lecture non.** Un seul `LocalLayoutDirection provides Ltr`, à l'entrée de
+`GlissementDUnite`, qui contient le texte.
+
+Reste, pour le catalogue des sept langues : un isolat Unicode (FSI…PDI) autour
+de chaque valeur interpolée. Dans un paragraphe de droite à gauche, un nombre
+en tête de chaîne change de place : en hébreu, « 0 dans le texte · 0 dans les
+gloses » s'affiche « dans le texte · 0 dans les gloses 0 ».
+
+### Le nom de l'app, et la signature qui ne le suit pas — #451, PRO-268
+
+« Bible » se traduit, « ONT » reste : La Bible ONT · ONT Bible · ONT聖書 ·
+ONT-Bibel · La Biblia ONT · התנ״ך ONT · ONT圣经. `app_name` vit désormais
+**une seule fois**, dans `ontfeatures`. Le manifeste, le widget et le titre de
+l'onglet Bible le lisent tous.
+
+**La signature d'un verset partagé reste « La Bible ONT » partout.** Elle nomme
+la traduction, pas l'app (Gloire : « c'est un peu le nom de la trad »). Elle
+suit la langue du texte partagé, et non celle de l'appareil.
+
+Le gershayim de תנ״ך (U+05F4) se confond à l'œil avec un guillemet droit.
+`NomDeLAppTest` vérifie chaque nom au point de code. Ses ressources sont
+déclarées en entrée de la tâche Gradle, sans quoi un changement de nom laisserait
+l'épreuve `UP-TO-DATE`. C'est le défaut du manifeste du 9 décembre, et le même
+remède.
+
+### Lire une adresse n'est pas la réclamer — #450, PRO-266
+
+Le site passe `/liseuse/` à `/reader/` (sa PR 204). L'app lit désormais
+`liseuse`, `reader` et `webapp`, toujours suivis de `bible`, par égalité de
+segment. **Le manifeste ne bouge pas** : les App Links restent bornés à `lire`
+et `liseuse/bible`. Ce que l'app sait lire et ce qu'elle réclame au système sont
+deux listes distinctes, et seule la première s'est élargie.
+
+### Deux instruments qui ont répondu sans mesurer
+
+- **zsh ne découpe pas une variable en mots.** `for n in $liste` a tourné une
+  seule fois, avec les quatre numéros de PR dans un seul `n`. Une boucle de
+  fusion a classé les quatre PR en « pas ouverte », et n'a rien fusionné.
+- **Une relance efface la preuve.** `tests.yml` ne téléverse aucun artefact. Le
+  `.xcresult` vit sur le disque du runner, et le run suivant l'écrase. Relancer
+  un test iOS rouge pour débloquer une PR Android a détruit la seule pièce qui
+  départageait une lenteur d'une course. Le geste correct est de copier le
+  `.xcresult` depuis le runner **avant** la relance.
+
 ## 10 décembre 2026, le soir — gérer les droits depuis les apps, avec un socle
 
 **Gloire a décidé d'ouvrir la gestion des droits** depuis l'app et le site, au
@@ -9358,3 +9423,196 @@ empaquetage depuis un vault public sur `main`, et le déploiement par la CI, qui
 n'embarquait aucun corpus. Le cliquet vit dans `scripts/workshop-corpus.sh` et
 lit la vérité dans le paquet de la Lambda elle-même ; il est éprouvé par
 `test-workshop-corpus.sh`, qui rougit contre trois mutants. PRO-273.
+
+## 10 décembre 2026, l'après-midi — l'interface de l'app se traduit, et vingt-neuf phrases ne l'auraient jamais été
+
+**Demande de l'auteur**, son iPhone réglé en anglais : « Account » dans la barre
+d'onglets, et tout le reste en français. Le catalogue (`Localizable.xcstrings`,
+français en langue source) est posé par #440 ; ce chantier le remplit, un
+paquet à la fois.
+
+**L'inventaire, mesuré et non estimé : 402 textes distincts** — 193 titres
+SwiftUI qu'une entrée au catalogue suffit à traduire, 229 `String` construites
+dans le code qu'il faut d'abord changer. Le relevé par motif en annonçait 202 :
+il ne voyait ni ONTKit ni ONTData, qui portent 92 textes sans aucune vue —
+erreurs, couleurs de surlignage, thèmes, « Chapitre %@ ».
+
+### Vingt-neuf phrases qu'aucun catalogue n'aurait traduites
+
+    Text("Les chuqqot sont écrites et attendent leur validation. "
+         + "Elles paraîtront ici une à une…")
+
+`+` n'existe pas pour `LocalizedStringKey`. L'expression est donc une `String`,
+et `swiftc -dump-ast` le montre : `Text` choisit `init<S: StringProtocol>(_:)`,
+l'affichage tel quel, et non `init(_:tableName:bundle:comment:)`.
+
+> ==Une forme qui paraît traduisible et ne l'est pas ne se voit qu'en
+> changeant de langue.== Et l'on ne change de langue qu'à la fin.
+
+28 étaient entièrement littérales et ont été réécrites mécaniquement en un
+seul littéral — multiligne, avec `\` en fin de ligne, là où la phrase est
+longue. La 29ᵉ mêlait du code (`"…les " + LibelleDUnite.noms(…) + " sont
+verrouillés."`) : réécrite à la main en interpolation. Chacune a été **relue
+par l'arbre du compilateur** après réécriture : même valeur exacte, désormais
+classée titre. Le contrôle `scripts/check-translations.py`, dans le job
+`tests`, refuse désormais la trentième, partout.
+
+Le premier compte disait 28, parce que l'outil ne reconnaissait que les
+concaténations **entièrement** littérales. La forme voisine — `x ?? "défaut"`,
+un ternaire dont une branche est du code — donne aussi une `String`. Elle est
+inventoriée, et se règle avec son paquet : le remède n'est pas mécanique.
+
+### L'instrument a menti quatre fois, sans erreur
+
+`swiftc -dump-parse` (6.4.2) : il n'écrit jamais le contenu d'un `#if` ; après un
+`typealias` à type attribué, il range les déclarations suivantes sous une même
+clé vide, qu'un `dict` réduit à la dernière ; il écrit deux fois chaque
+`let x = "…"` et chaque cas d'`enum`. Le premier relevé était faux de ces
+quatre façons, et bien formé.
+
+D'où un lexer indépendant, et une règle : **l'arbre et le lexer comptent
+autant de littéraux, fichier par fichier**, ou le contrôle échoue.
+
+> ==Un second instrument qui doit concorder avec le premier vaut mieux que
+> n'importe quelle relecture du premier.== Aucune des quatre fautes ne se
+> voyait dans la sortie ; toutes se voyaient dans le désaccord.
+
+### Ce qui traverse, et à qui
+
+| dépôt | ce qui le concerne |
+|---|---|
+| `ONTBibleApp` | le contrôle, les 28 phrases, puis les catalogues paquet par paquet |
+| `ONTBibleWebapp`, Android | **une table de terminologie FR → EN** viendra avec le premier catalogue, pour que les trois clients disent les mêmes mots |
+| `ONTBibleTranslation` | rien — le corpus reste français, c'est l'objet de l'app |
+
+Ce qui ne se traduit jamais : le corpus, les termes hébreux et ONT, les clés de
+contrat (`atelier`, `administration`), les identifiants, les noms d'usage.
+
+## 10 décembre 2026, le soir — Android accorde et retire des droits, et trois règles qu'iOS tenait
+
+#460, PRO-278 : le pendant Android de l'écran iOS (#461). Une seule vue —
+une ligne par droit connu, le socle verrouillé, un interrupteur pour le reste,
+l'ajout et le journal dans la même liste —, sur les choix de Gloire validés au
+sélecteur.
+
+### Le contrat, lu dans le backend et non attendu d'un client
+
+`droits` d'une ligne du registre est l'**effectif** (`socle ∪ accordes`) :
+l'interrupteur se lit sur `accordes`. `par`, au journal, est un **identifiant**.
+Le journal arrive du plus récent au plus ancien — contrat du port `journal`.
+`socle` et `accordes` absents se lisent en `null`, pas en `[]` : une liste vide
+ferait proposer des interrupteurs à un serveur qui n'a pas le `PUT`. Les deux
+décodeurs concordent.
+
+### Deux règles d'iOS qui fermaient deux défauts de #460, avant la fusion
+
+| règle | sans elle |
+|---|---|
+| l'ajout envoie `cochés ∪ accordés existants`, sujet sans la casse | ajouter l'administration à qui avait l'atelier le lui retirait — la route pose un état |
+| une requête à la fois **par personne** | deux bascules en vol partaient du même `accordes` ; la seconde effaçait la première |
+
+La fusion automatique était armée quand iOS les a envoyées : arrêtée d'abord,
+alignée ensuite, chaque règle éprouvée par un témoin qui rougit sans elle.
+
+### Une requête « en vol » ne se voit que si l'épreuve la retient
+
+La règle 2 ne s'éprouve pas avec un serveur imité qui répond aussitôt : la
+fenêtre où deux bascules se croisent n'existe jamais. L'épreuve instrumentée
+retient la réponse (`CompletableDeferred`) et vérifie, pendant ce temps, que
+l'autre interrupteur est grisé. iOS a repris la méthode (`HeldRights`,
+`CheckedContinuation`) — sa PR affirmait la règle éprouvée en CI sans qu'aucune
+épreuve la tienne.
+
+> Une règle de concurrence éprouvée par un double qui répond tout de suite
+> n'est pas éprouvée : la course a besoin du temps que le double supprime.
+
+Première épreuve instrumentée de `ontfeatures`. **La CI ne la lance pas** — la
+commande est en tête du fichier. Ses captures en Mystique ont montré deux
+choses : un fond blanc qui venait du banc d'essai et non de l'écran, et un
+« Ajouter » qui avait l'air actif sans rien faire, atténué depuis.
+
+## 10 décembre 2026, le soir — la feuille du compte empile ses écrans, et le site garde fournisseur et adresse
+
+**Ce que ça change pour le backend : un champ de plus lu sur le fil.** Le site
+garde l'`email` que la `Session` du backend rend à la connexion — il existait,
+le site le jetait. L'épreuve de contrat du site
+(`backend_session_has_the_types_we_assume`) le relève désormais :
+`email: Option<String>`. Le renommer, ou le passer en `String`, la fait
+rougir, et c'est voulu. La règle du backend est suivie telle quelle : absent au
+rafraîchissement, le client garde celui qu'il avait.
+
+Le **fournisseur**, que le backend ne rend jamais, est inscrit par le site
+lui-même au retour OAuth, dans son cookie de session. Rien n'est demandé au
+backend ; un champ `provider` qui apparaîtrait dans sa `Session` ferait rougir
+la même épreuve, pour qu'on décide lequel fait foi.
+
+**Pour l'app : rien à changer.** La carte d'identité du site est
+`EnTeteDuProfil`, lue dans le Swift. Une mesure peut lui servir : sur la capture
+de l'iPad, le `.secondary` de cette carte vaut le **blanc à 50 %** (la pomme :
+`#92878A` sur `#261016`, α 0,498 sur les trois canaux), là où la note et les
+en-têtes de la même feuille valent le gris système `#EBEBF5` à 60 %. Deux
+mécanismes : l'étiquette d'un `NavigationLink`, et `secondaryLabel`.
+
+**Pour le vault : rien.**
+
+> ==Un écouteur inscrit à chaque montage doit être retiré au démontage.== La
+> feuille du compte est montée par chaque page ; ses écouteurs `popstate` et
+> `keydown` ne l'étaient jamais, et lisaient ensuite un signal détruit — ce que
+> `reactive_graph` fait paniquer, en débogage comme en production. Établi dans
+> le code et dans la source de la bibliothèque ; pas reproduit dans un
+> navigateur.
+
+## 10 décembre 2026, le soir — l'écran des droits se modifie, tout dans une seule vue
+
+**Gloire a validé l'écran au sélecteur** (« Oui, comme proposé »), puis l'a
+précisé : « je veux pouvoir tout faire directement dans cette view ». iOS
+l'ouvre (PRO-269) ; Android (#460, PRO-278) et le site (la session
+« assistant webapp ») le reproduisent. Les règles, pour que les trois clients
+fassent la même chose :
+
+| règle | pourquoi |
+|---|---|
+| une ligne par droit connu : `atelier`, puis `administration` | la maquette validée |
+| un droit du **socle** est verrouillé — cadenas et « socle » —, jamais un interrupteur | la route ne le retirerait pas, et l'écran mentirait |
+| hors socle, un interrupteur ; **retirer** demande une confirmation, ajouter non | un retrait coupe un accès |
+| « Ajouter une personne » et le **journal** sont des sections de la **même** vue | la demande de Gloire |
+| aucun optimisme : l'état établi est celui que le serveur rend ; pendant la requête, la position demandée, grisée | un échec ramène l'interrupteur, avec la raison |
+| **une requête à la fois par personne** | la route pose un état : deux bascules en vol partiraient du même état, et la seconde effacerait la première |
+| ajouter une personne **déjà présente** envoie l'**union** avec ses accords | sinon « ajouter l'administration » lui retirerait l'atelier |
+| `socle` et `accordes` absents se lisent `null`, jamais `[]` | « on ne sait pas » n'est pas « aucun » : la ligne reste en lecture seule |
+| `par`, dans le journal, s'affiche par le `nom_actuel` que le registre connaît à cet identifiant ; à défaut, ses huit premiers caractères | un UUID ne se lit pas |
+| un 422 montre le message du serveur (`{"error": …}`) | c'est lui qui sait ce qu'il a refusé |
+
+Rien à porter côté vault : il n'a pas d'écran.
+
+## 10 décembre 2026, le soir — un renvoi vers une restitution devient un lien, et un livre numéroté aussi
+
+**Gloire** : « les quotes qui ne sont pas cliquables ». Mesuré dans l'atelier :
+499 citations, 63 liées. Presque toutes les autres renvoient à des livres pas
+encore traduits — Ésaïe, Psaumes, Jérémie — et le resteront jusqu'à leur
+traduction, **sur sa décision**. Trois formes, elles, visaient un livre présent
+et restaient du texte (PRO-284) :
+
+| forme | exemple | ce qui manquait |
+|---|---|---|
+| une restitution | « Sefar Gibbaraya 10:17 » | aucune de ses unités n'a de plage reçue ; elle se lit désormais dans la numérotation de ses unités, et un verset que l'unité ne porte pas ne pose aucun lien |
+| un mot de phrase devant le livre | « En Genèse 2:7 » | lu comme un livre nommé « En Genèse » ; un échec ne consomme plus que son premier mot |
+| un chiffre devant le nom | « 1 Rois 22:21 » | le motif ne voyait que « Rois » ; et « 2 Hénoch » ne retombe jamais sur « Hénoch » |
+
+Mesuré sur le paquet d'atelier de `prive/main` `796bfbd` : **onze liens de plus**
+— neuf vers la restitution, deux « En/Et Genèse » —, et **rien d'autre ne bouge** :
+ni les liens ni les cibles des nœuds `reference` des cinq livres publics qu'il
+porte. Le chiffre ne lie rien aujourd'hui — *1 Hénoch* n'a pas encore d'unité —,
+mais sans lui, ses trente-cinq renvois n'auraient pas pu l'être le jour venu.
+
+**Pour le vault** : rien à changer dans l'écriture. « Livre N:V » vers une
+restitution se lit « unité N, verset V » ; un chiffre devant un nom
+en fait partie.
+
+**Pour le site** : rien à porter. Les liens sortent sous la même forme,
+`/fr/lire/<livre>/<unité>?v=<n>#v<n>`, que la liseuse suit déjà.
+
+Le corpus d'atelier part avec ce changement : `796bfbd`, 215 unités — les dix
+unités 0 versées dans leur unité 1, un verset par phrase (décisions de Gloire,
+faites par le Vault). Le cliquet est levé pour **cette** baisse seule, vérifiée
+unité par unité contre le servi : exactement les dix unités 0, aucune ajoutée.

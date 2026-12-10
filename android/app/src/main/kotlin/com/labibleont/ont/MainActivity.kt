@@ -545,9 +545,16 @@ private fun Racine(
     // consomme une fois — `onAdresseSuivie` la remet à null — sinon revenir sur
     // l'app rejouerait le dernier lien et arracherait le lecteur à sa page.
     //
-    // La sélection est posée après `ouvrir`, jamais avant : `ouvrir` charge
-    // l'unité et remet la sélection à zéro. L'ordre inverse désignait des
-    // versets puis les oubliait aussitôt.
+    // La sélection est posée **une fois l'unité visée chargée**, et pas avant :
+    // `ouvrir` charge dans une coroutine, et lire `chapitre` tout de suite
+    // rendrait celui d'avant. On attend donc `chapitre.id == lien.uniteId` —
+    // c'est cette égalité, et non une simple attente, qui garantit que les
+    // versets désignés sont ceux de l'unité demandée.
+    //
+    // (Ce commentaire disait que `ouvrir` remettait la sélection à zéro. Ce
+    // n'est plus vrai : `ouvrir` pose `chapitre` sans toucher à la sélection.
+    // Vérifié le 10 décembre 2026, quand iOS a trouvé chez lui une course sur
+    // la sélection d'un lien — la règle de son #459 est celle-ci.)
     // ## Le retour d'autorisation passe par le même canal que les liens
     //
     // `ont://auth/callback` arrive dans `adresseRecue` comme un renvoi
@@ -984,6 +991,10 @@ private fun Racine(
                     // un 403 s'affiche, il ne se contourne pas.
                     DestinationVous.REGISTRE_DES_DROITS -> RegistreDesDroits(
                         charger = { withContext(Dispatchers.IO) { droitsDuCompte.registre() } },
+                        accorder = { sujet, droits ->
+                            withContext(Dispatchers.IO) { droitsDuCompte.accorder(sujet, droits) }
+                        },
+                        chargerLeJournal = { withContext(Dispatchers.IO) { droitsDuCompte.journal() } },
                     )
                 }
 
