@@ -9622,7 +9622,8 @@ et restaient du texte (PRO-284) :
 | un mot de phrase devant le livre | « En Genèse 2:7 » | lu comme un livre nommé « En Genèse » ; un échec ne consomme plus que son premier mot |
 | un chiffre devant le nom | « 1 Rois 22:21 » | le motif ne voyait que « Rois » ; et « 2 Hénoch » ne retombe jamais sur « Hénoch » |
 
-Mesuré sur le paquet d'atelier de `prive/main` `796bfbd` : **onze liens de plus**
+Mesuré sur le paquet d'atelier de `prive/main` `796bfbd`, puis sur `ace96ef`,
+celui qui est parti : **onze liens de plus**
 — neuf vers la restitution, deux « En/Et Genèse » —, et **rien d'autre ne bouge** :
 ni les liens ni les cibles des nœuds `reference` des cinq livres publics qu'il
 porte. Le chiffre ne lie rien aujourd'hui — *1 Hénoch* n'a pas encore d'unité —,
@@ -9635,7 +9636,36 @@ en fait partie.
 **Pour le site** : rien à porter. Les liens sortent sous la même forme,
 `/fr/lire/<livre>/<unité>?v=<n>#v<n>`, que la liseuse suit déjà.
 
-Le corpus d'atelier part avec ce changement : `796bfbd`, 215 unités — les dix
-unités 0 versées dans leur unité 1, un verset par phrase (décisions de Gloire,
-faites par le Vault). Le cliquet est levé pour **cette** baisse seule, vérifiée
-unité par unité contre le servi : exactement les dix unités 0, aucune ajoutée.
+Le corpus d'atelier est parti avec ce changement, le 10 décembre à 18 h 40 UTC :
+**`ace96ef`**, 215 unités — les dix unités 0 versées dans leur unité 1, un
+verset par phrase (décisions de Gloire, faites par le Vault). Le cliquet a été
+levé pour **cette** baisse seule, vérifiée unité par unité contre le servi :
+exactement les dix unités 0, aucune ajoutée.
+
+**`796bfbd` n'est jamais parti**, et il faut le savoir pour ne pas le chercher
+en production. Le Vault l'a retenu lui-même : son découpage en phrases avait
+aussi coupé des **paroles reçues** prises dans la prose — une prière devant
+Adonaï, un texte écrit au sortir d'une vision —, que la règle de Gloire interdit
+d'altérer. `d145829` les a rendues entières : seize unités renumérotées,
+vingt versets recollés, 16 097 → 16 029. La vérification d'avant l'envoi a
+comparé les deux paquets unité par unité : ce sont ces seize-là, et elles seules,
+qui ont bougé.
+
+## 10 décembre 2026, le soir — les listes de la webapp au retrait de l'app, et le geste de retour
+
+*Portée depuis le journal du site (#217), où elle a été écrite.*
+
+**Rien ne traverse.** Deux changements de forme propres au site : les listes
+de la webapp prennent les retraits de l'app (#214, PRO-279), et un écran
+empilé dans la feuille du compte se glisse vers la droite pour revenir à la
+racine (#217, PRO-281). Ni l'app ni le vault n'ont rien à changer.
+
+**Les mesures de l'app, pour qui en aura besoin** — iPad, 2 px par pt, depuis
+le bord de la carte : en-tête de section, titre et sous-titre d'une rangée sur
+**une seule verticale**, à 20,5 pt ; chevron de 7 × 12 pt, à 21 pt du bord et à
+12 pt de la valeur ; `ONTHero` retrait de 16, flèche de 20 × 16,5 pt.
+
+> ==Une lettre n'est pas un repère.== Dans la feuille, le site paraissait
+> décalé de 2 pt : je comparais le « S » de l'app au « R » et au « L » du site,
+> dont l'approche diffère d'un point. Sur la même lettre — l'en-tête
+> « Compte » des deux côtés —, l'écart était d'un demi-point, celui de la page
