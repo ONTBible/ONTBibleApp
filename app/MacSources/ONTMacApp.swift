@@ -330,8 +330,15 @@ struct ONTMacApp: App {
                 Divider()
                 // Sous les niveaux et non avec eux : il ne change pas ce qui est
                 // dit, mais le nom sous lequel on le cherche.
-                Toggle("Le français reçu", isOn: etat.option(\.french))
+                Toggle("Le nom reçu", isOn: etat.option(\.french))
                     .keyboardShortcut("f", modifiers: [.command, .option])
+                Picker("Langue du pont", selection: etat.langueDuPont) {
+                    Text("Comme l'interface").tag(String?.none)
+                    ForEach(Registre.bridgeLanguages) { langue in
+                        Text(verbatim: langue.name).tag(Optional(langue.code))
+                    }
+                }
+                .disabled(!etat.composition.reading.preferences.french)
             }
 
             // ── « La lecture » — la forme que le texte prend sous l'œil

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Le choix entre les deux seconds noms — le pont français ou la glose.
 ///
@@ -48,6 +49,75 @@ public enum Registre {
     public static let vitrine = ProcessInfo.processInfo.arguments
         .contains(argumentDeLaVitrine)
 
+    // MARK: - La langue du pont
+
+    /// La langue dans laquelle le pont s'affiche — `nil` : celle de
+    /// l'interface. Posée par l'app depuis `ReadingPreferences.bridgeLanguage`.
+    ///
+    /// **Le pont se traduit, la glose jamais.** Le pont est le nom que le
+    /// lecteur connaît par sa tradition (« la Loi », *the Law*, 律法) ; la glose
+    /// est la traduction ONT elle-même. Règle de Gloire, 10 décembre 2026.
+    ///
+    /// Un état partagé plutôt qu'un paramètre de plus : `title`, `subtitle` et
+    /// `second` ont une vingtaine d'appelants, et un appelant oublié
+    /// afficherait un pont dans la mauvaise langue sans que rien le dise —
+    /// exactement le défaut que ce type existe pour empêcher (voir plus haut).
+    public static var bridgeLanguage: String? {
+        get { langueDuPont.withLock { $0 } }
+        set { langueDuPont.withLock { $0 = newValue } }
+    }
+
+    private static let langueDuPont = OSAllocatedUnfairLock<String?>(initialState: nil)
+
+    /// Les langues proposées pour le pont — celles de l'interface. Chacune
+    /// porte son nom **dans sa propre langue** (endonyme), comme le
+    /// sélecteur de langue du système : on cherche « 日本語 », pas « japonais ».
+    public struct BridgeLanguage: Sendable, Hashable, Identifiable {
+        public let code: String
+        public let name: String
+        public var id: String { code }
+    }
+
+    public static let bridgeLanguages: [BridgeLanguage] = [
+        .init(code: "fr", name: "Français"),
+        .init(code: "en", name: "English"),
+        .init(code: "ja", name: "日本語"),
+        .init(code: "de", name: "Deutsch"),
+        .init(code: "es", name: "Español"),
+        .init(code: "he", name: "עברית"),
+        .init(code: "zh-Hans", name: "简体中文"),
+    ]
+
+    /// Le bundle de la langue du pont : celui de la langue choisie, ou le
+    /// bundle principal, qui suit l'interface.
+    ///
+    /// Sert aussi aux libellés d'unité — « Chapitre 7 » est un pont.
+    public static var bridgeBundle: Bundle { bundle(for: bridgeLanguage) }
+
+    /// Le bundle d'une langue donnée — `nil` : le principal, qui suit
+    /// l'interface. Une langue sans dossier `.lproj` retombe sur lui.
+    public static func bundle(for language: String?, in main: Bundle = .main) -> Bundle {
+        guard let language,
+            let path = main.path(forResource: language, ofType: "lproj"),
+            let bundle = Bundle(path: path)
+        else { return main }
+        return bundle
+    }
+
+    /// Le pont dans la langue choisie, depuis la table `Ponts` de l'app — la
+    /// clé est le pont français du corpus. Sans traduction, le français.
+    public static func bridge(_ french: String?) -> String? {
+        bridge(french, in: bridgeLanguage)
+    }
+
+    /// La même chose pour une langue donnée, sans toucher à l'état partagé :
+    /// c'est elle que les épreuves interrogent, en parallèle.
+    public static func bridge(_ french: String?, in language: String?, main: Bundle = .main) -> String? {
+        guard let french = vide(french) else { return nil }
+        return bundle(for: language, in: main)
+            .localizedString(forKey: french, value: french, table: "Ponts")
+    }
+
     /// Le second nom à afficher, ou `nil` quand il n'y a rien à dire.
     ///
     /// **Le français par défaut** : un lecteur qui arrive doit pouvoir se
@@ -68,7 +138,7 @@ public enum Registre {
     public static func second(
         french: String?, glose: String?, francaisRecu: Bool, lesDeux: Bool = vitrine
     ) -> String? {
-        let pont = vide(french)
+        let pont = bridge(french)
         let dit = vide(glose)
 
         guard lesDeux else {
@@ -102,7 +172,7 @@ public enum Registre {
         ont: String, french: String?, receivedFrench: Bool, bothRegisters: Bool = vitrine
     ) -> String {
         guard frenchIsTitle(french: french, receivedFrench: receivedFrench, bothRegisters: bothRegisters),
-            let french = vide(french)
+            let french = bridge(french)
         else { return ont }
         return withCapitalInitial(french)
     }

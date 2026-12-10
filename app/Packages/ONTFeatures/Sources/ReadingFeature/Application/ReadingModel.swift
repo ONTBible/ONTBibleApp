@@ -40,7 +40,13 @@ public final class ReadingModel {
     /// Doublés en mémoire parce que SwiftUI doit voir le changement : le dépôt
     /// persiste, cette propriété notifie.
     public var preferences: ReadingPreferences {
-        didSet { preferencesStore.preferences = preferences }
+        didSet {
+            preferencesStore.preferences = preferences
+            // Avant que SwiftUI redessine : les vues relisent `preferences`
+            // (elles en dépendent par `french`), et `Registre` doit déjà
+            // parler la nouvelle langue quand elles le font.
+            Registre.bridgeLanguage = preferences.bridgeLanguage
+        }
     }
 
     /// Incrémenté à chaque changement de surlignage, pour que les vues qui en
@@ -71,6 +77,7 @@ public final class ReadingModel {
         self.preferencesStore = preferences
         self.preferences = preferences.preferences
         self.sources = sources
+        Registre.bridgeLanguage = self.preferences.bridgeLanguage
     }
 
     // MARK: - Surlignages
