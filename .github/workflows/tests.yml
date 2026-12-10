@@ -243,9 +243,9 @@ jobs:
       # portait. Un contrôle de CI cassé hors de la CI est un contrôle que
       # personne ne lance pour vérifier son propre travail.
       #
-      # `.github/scripts/` est exempté parce qu'`exigences.txt` déclare pour
-      # lui, épinglé — et le contrôle vérifie que ce fichier existe encore,
-      # pour que l'exemption ne survive pas à son motif.
+      # `.github/scripts/` en était exempté tant qu'`exigences.txt` déclarait
+      # pour lui ; PR #431 a remplacé ces scripts par `pommier`, et
+      # l'exemption est partie avec son motif.
       - name: Chaque script Python déclare les paquets tiers qu'il importe
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-dependances-python.sh
