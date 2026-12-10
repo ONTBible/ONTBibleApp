@@ -9865,3 +9865,74 @@ Trois épreuves (`NumeroDeCitationTest`), avec le passage des épreuves d'iOS.
 Retirer la règle en fait rougir deux.
 
 **Pour le site** : rien.
+
+## 10 décembre 2026, le soir — citer sans barre ; une citation numérotée se sélectionne comme un verset (#479)
+
+Gloire : « je veux que tu enlèves la barre jaune, juste une indentation c'est
+suffisant, et rends-la cliquable », puis « je veux que le numéro de verset soit
+à côté, pas loin comme il l'est ».
+
+- **La barre dorée part** ; un retrait (`spacing.l`) dit « ceci est cité ».
+- **Une citation numérotée est un verset de l'unité** — `> ⁶³ …` dans le vault.
+  `Block.quotedVerse` lit le numéro en exposant en tête du premier texte et le
+  retire ; la citation passe par `VerseRow` : sélection, surlignage, partage.
+  Son numéro est posé comme celui des autres — ⁶ et ³ ne vivent pas dans la
+  même table de caractères, et le « 6 » sortait plus petit.
+- **`Chapter.versesWithQuotes`** sert là où une citation-verset doit se
+  trouver : le texte d'un surlignage, un lien `?v=`, le Qahal. `verses` ne
+  bouge pas : les positions du « verset d'origine » s'y comptent.
+- Un texte ne commence ni ne finit par une ligne vide : niveau 3 éteint, le
+  numéro touche la phrase française.
+
+**Pour les voisins** : le pipeline n'a rien à faire, la citation garde sa forme
+dans le corpus. Le site et Android jugent la barre chez eux — relais faits.
+
+## 10 décembre 2026, le soir — « Le français reçu » met le pont en titre, et les sections reçoivent leurs ponts (#488)
+
+Gloire : « le fr reçu activé ne met pas le nom des livres en fr » ; au
+sélecteur, « Le français en titre » ; puis, devant l'onglet Bible, « tu as
+oublié de faire la même chose pour les sections ». Et il a nommé les sections.
+
+**La règle** — `Registre.title`, `subtitle`, `frenchIsTitle` (ONTKit), le seul
+endroit qui décide. Réglage allumé, le pont devient le titre et le nom ONT passe
+dessous, pour les livres comme pour les sections (corpus, modes, groupes),
+partout où ils sont nommés. Éteint, rien ne change ; la vitrine garde l'hébreu
+en titre. C'est une exception assumée à la §2.6 de la charte du vault.
+
+- En titre, un pont prend sa majuscule initiale, et elle seule : « La Nouvelle
+  Alliance ».
+- Un pont qui redit le nom ONT est tenu pour absent : jamais « Torah » sous
+  « Torah ».
+
+**Les ponts des sections** — `pipeline/src/config.rs`, `SECTIONS`, tels que
+Gloire les a écrits :
+
+| section | pont |
+|---|---|
+| Kenesset | l'Ancienne Alliance — « le Rassemblement » devient sa glose |
+| Berit Hadashah | la Nouvelle Alliance |
+| Besorot | les Évangiles |
+| Ketouvim | les Écrits |
+| Nistarot | les Écrits Apocalyptiques |
+| Torah | Torah — « Torah reste Torah » |
+| Nevi'im | les Prophètes |
+
+**Ce tableau remplace celui de l'entrée du 25 août** (« Torah — la Loi ») : une
+entrée datée ne se réécrit pas, celle-ci la périme.
+
+### Ce que ça change pour les voisins
+
+- **Android** applique la même règle (#491, entrée précédente).
+- **Le site** doit l'appliquer **avant** que #488 atteigne `dev` : son
+  `deployer.yml` construit le corpus avec le pipeline de `dev`, et sans la règle
+  du pont qui redit le nom, il afficherait « Torah » sous « Torah ». **Ne pas
+  promouvoir `device` → `dev` avant la fusion du portage du site.**
+- **Un lecteur** reçoit les ponts quand le site sert un corpus construit avec
+  eux : l'app compare l'estampille du site à celle de son bundle, puis chaque
+  fichier par empreinte.
+- **Le corpus embarqué** (`app/Resources/data`) n'est pas régénéré ; il date du
+  28 novembre, et la vitrine le lit (`-corpusDuBundle`). À régénérer avant la
+  prochaine campagne de captures, sans quoi elle montrera les anciens ponts.
+- **Le vault** n'a rien à changer : ses dossiers portent les gloses, que la
+  décision garde.
+- Restent : les résultats de recherche et le raccourci « Reprendre » de l'icône.
