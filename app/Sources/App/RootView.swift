@@ -490,11 +490,11 @@ private struct OngletsFixes: TabContent {
                         YouTab(onDailyChange: appliquer, onParutions: appliquerParutions)
                     }
                 } label: {
-                    Label { Text("Vous") } icon: { rond }
+                    Label { Text("Compte") } icon: { rond }
                 }
             } else {
                 Tab(
-                    "Vous", systemImage: "person.crop.circle.fill",
+                    "Compte", systemImage: "person.crop.circle.fill",
                     value: Router.TabID.you
                 ) {
                     YouTab(onDailyChange: appliquer, onParutions: appliquerParutions)

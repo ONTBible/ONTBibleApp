@@ -313,7 +313,11 @@ public struct YouTab: View {
             }
             .ontListeDeCartes()
             .ontScreen()
-            .navigationTitle("Vous")
+            // « Compte » et non plus « Vous » — l'auteur, le 10 décembre 2026,
+            // avec la décision de traduire l'interface : « compte en FR,
+            // account en EN ». Le libellé est une clé du catalogue
+            // `Localizable.xcstrings`, qui porte les deux langues.
+            .navigationTitle("Compte")
             // Demander à l'ouverture de l'onglet, pas au lancement de l'app :
             // c'est le seul écran qui s'en sert, et un lecteur qui n'y vient
             // jamais n'a pas à payer un appel réseau.
@@ -321,6 +325,27 @@ public struct YouTab: View {
             // `.task` et non `.onAppear` : il s'annule si le lecteur repart
             // avant la réponse, et il ne relance pas à chaque retour.
             .task { await account.negocier() }
+            // ## Les droits se demandent ICI, et pas sur la section qu'ils ouvrent
+            //
+            // **Le défaut du 10 décembre 2026, sur l'iPhone de l'auteur.** Ce
+            // `.task` était posé sur `AdministrationSection()` elle-même. Or
+            // cette section ne rend **aucune ligne** tant que `canAdminister`
+            // est faux — c'est-à-dire au départ. Dans une `List`, une vue sans
+            // ligne n'apparaît jamais ; sa tâche ne part donc jamais ; les
+            // droits restent vides ; et la section ne paraît jamais.
+            //
+            //   Une condition ne peut pas se charger depuis la vue qu'elle fait
+            //   apparaître.
+            //
+            // Les cinq épreuves d'`AccountRightsTests` passaient pendant ce
+            // temps : elles appellent `refreshRights()` directement, et aucune
+            // ne demande si quelque chose l'appelle. Elles entrent **en aval**
+            // du défaut. Seul l'appareil l'a montré.
+            //
+            // `id: account.state` : un compte qui vient de se connecter voit son
+            // entrée sans relancer l'app, et un compte qui se déconnecte la perd
+            // aussitôt — `signOut()` vide déjà les droits, ceci les redemande.
+            .task(id: account.state) { await account.refreshRights() }
         }
         .ontColumn()
     }
@@ -481,6 +506,14 @@ private struct AccountSection: View {
                 EntreeDesComptesLies()
             }
             .ontLigneDeCarte()
+
+            // ── L'administration, au-dessus du compte ───────────────────────
+            //
+            // Placée par l'auteur le 10 décembre 2026 : « juste en haut de la
+            // section compte ». Elle ne rend **rien** pour un compte sans le
+            // droit `administration` — ni titre ni marge. Voir
+            // `AdministrationSection`.
+            AdministrationSection()
 
             Section {
                 // Le consentement est explicite et séparé : les annotations
