@@ -1,5 +1,6 @@
 import Foundation
 import ONTData
+import ONTKit
 import OSLog
 import SwiftUI
 
@@ -135,7 +136,7 @@ public final class AtelierModel {
         guard let i = arguments.firstIndex(of: forcedNotificationArgument) else { return nil }
         let suivant = arguments.indices.contains(i + 1) ? arguments[i + 1] : ""
         if suivant == "contretemps" {
-            return .contretemps("Le réseau n'a pas répondu.")
+            return .contretemps(String(localized: "Le réseau n'a pas répondu."))
         }
         return .posee(unites: 225, genere: "2026-12-09T12:12:37Z")
     }
@@ -207,8 +208,8 @@ public final class AtelierModel {
         guard case .posee(let unites, let genere) = annonce else { return nil }
         return Notification(
             id: "atelier-\(genere)",
-            title: "Atelier mis à jour",
-            body: "\(unites) unités · \(Self.lisible(genere)) — actif à la prochaine ouverture"
+            title: String(localized: "Atelier mis à jour"),
+            body: String(localized: "\(unites) unités · \(bidiIsolated(Self.lisible(genere))) — actif à la prochaine ouverture")
         )
     }
 
@@ -228,7 +229,14 @@ public final class AtelierModel {
     /// le corpus date d'une heure plus tôt qu'il ne date.
     ///
     /// La donnée reste en UTC ; seul l'affichage est local.
-    static func lisible(_ estampille: String) -> String {
+    ///
+    /// ## La langue du lecteur, et non le français
+    ///
+    /// La locale était fixée à `fr_FR` : un appareil en anglais lisait
+    /// « 9 décembre, 12:12 » au milieu d'un bandeau anglais. Le gabarit
+    /// `d MMMM, HH:mm` s'adapte de lui-même — ordre, mois, séparateurs. Le
+    /// paramètre ne sert qu'aux épreuves, qui doivent nommer leur langue.
+    static func lisible(_ estampille: String, locale: Locale = .autoupdatingCurrent) -> String {
         let iso = ISO8601DateFormatter()
         guard let date = iso.date(from: estampille) else {
             // Une estampille illisible s'affiche telle quelle plutôt que de
@@ -237,7 +245,7 @@ public final class AtelierModel {
             return estampille
         }
         let f = DateFormatter()
-        f.locale = Locale(identifier: "fr_FR")
+        f.locale = locale
         f.setLocalizedDateFormatFromTemplate("d MMMM, HH:mm")
         return f.string(from: date)
     }

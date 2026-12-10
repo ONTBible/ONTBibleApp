@@ -36,7 +36,7 @@ extension View {
             Text(
                 livre.isEmpty
                     ? "Ce passage n'est pas encore disponible dans l'ONT."
-                    : "\(livre) n'est pas encore traduit. Le renvoi est là, le texte viendra."
+                    : "\(bidiIsolated(livre)) n'est pas encore traduit. Le renvoi est là, le texte viendra."
             )
         }
     }

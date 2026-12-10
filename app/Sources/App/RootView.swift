@@ -118,7 +118,7 @@ struct RootView: View {
         // sessions, appareils, effacement — et il n'y a rien d'utile derrière
         // lui à garder en vue. C'est la seule feuille de l'app dans ce cas, et
         // c'est pour ça que la dérogation se lit au lieu de se deviner.
-        .ontFeuille(presentee: $compteOuvert, titre: "Compte", paliers: .pleine) {
+        .ontFeuille(presentee: $compteOuvert, titre: String(localized: "Compte"), paliers: .pleine) {
             NavigationStack {
                 YouTab(onDailyChange: appliquer, onParutions: appliquerParutions)
             }
@@ -204,7 +204,7 @@ struct RootView: View {
         // Un `#if` et non une intention de `ONTPlateformes` : ce n'est pas la
         // même chose nommée deux fois, c'est un autre geste. Le code doit
         // montrer qu'on a décidé.
-        .ontFeuille(objet: $router.openedLemma, titre: "Terme") { selection in
+        .ontFeuille(objet: $router.openedLemma, titre: String(localized: "Terme")) { selection in
             TermSheet(lemma: selection.id)
                 .ontTheme(from: reading.preferences)
         }
@@ -212,7 +212,7 @@ struct RootView: View {
         // vivent pas dans le même fichier, et une feuille commune devrait
         // deviner lequel des deux on vient de toucher — elle se tromperait pour
         // tout nom dont un concept porte le lemme.
-        .ontFeuille(objet: $router.openedShem, titre: "Shem") { selection in
+        .ontFeuille(objet: $router.openedShem, titre: String(localized: "Shem")) { selection in
             ShemSheet(lemma: selection.id, shemot: composition.shemotSurDisque)
                 .ontTheme(from: reading.preferences)
         }

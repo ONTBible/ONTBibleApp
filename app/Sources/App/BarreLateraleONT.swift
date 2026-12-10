@@ -30,16 +30,16 @@ struct BarreLateraleONT: View {
             // lieux ; celle-ci est un signet.
             Section {
                 LigneDeBarre(
-                    cible: .reprendre, titre: "Reprendre", symbole: "bookmark.fill")
+                    cible: .reprendre, titre: String(localized: "Reprendre"), symbole: "bookmark.fill")
             }
             Section {
-                LigneDeBarre(cible: .qahal, titre: "Qahal", symbole: "person.2.fill")
-                LigneDeBarre(cible: .bible, titre: "Bible", symbole: "book.closed.fill")
+                LigneDeBarre(cible: .qahal, titre: String(localized: "Qahal"), symbole: "person.2.fill")
+                LigneDeBarre(cible: .bible, titre: String(localized: "Bible"), symbole: "book.closed.fill")
                 LigneDeBarre(
-                    cible: .lexicon, titre: "Lexique",
+                    cible: .lexicon, titre: String(localized: "Lexique"),
                     symbole: "character.book.closed.fill")
                 LigneDeBarre(
-                    cible: .chuqqot, titre: "Chuqqot",
+                    cible: .chuqqot, titre: String(localized: "Chuqqot"),
                     symbole: "square.stack.3d.up.fill")
             }
             // Seulement les corpus qui ont un livre à proposer : un en-tête
