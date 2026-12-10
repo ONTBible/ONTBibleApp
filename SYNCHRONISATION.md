@@ -9636,6 +9636,74 @@ en fait partie.
 **Pour le site** : rien à porter. Les liens sortent sous la même forme,
 `/fr/lire/<livre>/<unité>?v=<n>#v<n>`, que la liseuse suit déjà.
 
+Le corpus d'atelier part avec ce changement : `796bfbd`, 215 unités — les dix
+unités 0 versées dans leur unité 1, un verset par phrase (décisions de Gloire,
+faites par le Vault). Le cliquet est levé pour **cette** baisse seule, vérifiée
+unité par unité contre le servi : exactement les dix unités 0, aucune ajoutée.
+
+## 10 décembre 2026, le soir — même vault, même octet : *vayomer bilibbo* devient inerte
+
+**Le même vault, construit quatre fois par le même binaire, donnait deux
+`dist/`.** La forme *vayomer bilibbo* est déclarée dans les `## Formes` de
+`lexique/lev.md` **et** dans celles de `lexique/ʾamar.md`. Le pipeline lisait
+les fiches dans une `HashMap`, dont l'ordre change à chaque processus, et
+gardait la première fiche rencontrée. Le niveau 3 ouvrait donc l'une ou
+l'autre fiche selon l'exécution. Relevé par la session « assisante Vault »
+en éprouvant le déménagement du corpus, et confirmé par iOS.
+
+**Le remède** (`forms_declared_by_cards`, `build.rs`) : une forme que deux
+fiches déclarent **reste inerte**, et le rapport la nomme sous « Formes que
+plusieurs fiches déclarent ». Un ordre alphabétique aurait rendu la sortie
+reproductible sans la rendre juste : le §2.5 ter du vault refuse la
+devinette. `tests.yml` gagne l'étape « Même vault, même octet », qui
+construit deux fois, dans deux processus, et compare.
+
+| qui | ce que ça change |
+|---|---|
+| **iOS, Android, site** | rien à porter. *vayomer bilibbo* **cesse d'être touchable**, et ce n'est pas une régression : le mot attend que le vault tranche |
+| **vault** | choisir la fiche qui garde *vayomer bilibbo*, et la retirer de l'autre. Le mot redevient touchable à la construction suivante |
+| **déploiements** | un paquet reconstruit redevient identique au paquet vérifié |
+
+> ==Une sortie qui dépend de l'ordre d'une `HashMap` n'est pas une sortie,
+> c'est un tirage.== Rust mélange cet ordre exprès, à chaque lancement ; JS et
+> Python le gardent. La garde n'est pas de se souvenir de ce piège, c'est de
+> construire deux fois et de comparer.
+
+## 10 décembre 2026, le soir — le pipeline lit le corpus sous `corpus/`, avant que le vault y déménage
+
+**Gloire range `locked/`, `brouillons/` et `in-writing/` du vault sous un
+dossier `corpus/`**, pour qu'une recherche dans le texte ne ramasse plus les
+outils, les sources et les notes. Le pipeline lit ces chemins exacts, et le
+vault de `main` est construit par **toutes** ses branches : la CI du vault
+juge contre `app-store`, le site se déploie contre `dev`, et chaque branche
+de l'app construit le vault de `main`. L'ordre est donc le receveur d'abord :
+
+    1  le pipeline lit les deux rangements        cette entrée, sur device
+    2  promu dev → beta-test → app-store          Gloire
+    3  le vault déménage                          PR du vault
+    4  le dépôt privé suit                        git mv explicite des fichiers
+                                                  propres au privé : un essai a
+                                                  montré que git ne les déplace pas
+    5  l'ancien rangement est abandonné           plus tard
+
+**`config::corpus_root`** lit `corpus/` s'il existe, sinon la racine du
+vault. Les chemins émis (`source`) restent relatifs à cette racine-ci :
+`dist/` est **identique à l'octet** entre le vault d'avant et le même vault
+déménagé (`diff -r`). La seule différence est la ligne `Vault :` du rapport,
+qui porte le chemin absolu. Si `corpus/` existe et qu'un `.md` reste dans un
+ancien arbre à la racine, la construction **s'arrête et nomme le fichier** :
+sans cela, une PR ouverte avant le déménagement perdrait ses unités sans un mot.
+
+| qui | ce que ça change |
+|---|---|
+| **iOS, Android** | rien : `dist/` ne bouge pas |
+| **site** | rien à porter, mais ne rien fusionner côté vault avant l'étape 2 : `deployer.yml` construit avec le pipeline de `dev` |
+| **vault** | il attend l'étape 2. Son contrôle « La propagation suit ce que le pipeline lit » ne voyait plus `locked` ni `brouillons` depuis que `TREES` porte des `(Status, &str)` ; il est réparé dans sa PR |
+| **empaquetage de l'atelier** | `empaqueter-l-atelier.sh` compte les unités sous l'un ou l'autre rangement |
+
+> ==Un dépôt lu par plusieurs branches d'un autre ne déménage qu'après la plus
+> lente d'entre elles.== Ici, c'est `app-store`.
+
 Le corpus d'atelier est parti avec ce changement, le 10 décembre à 18 h 40 UTC :
 **`ace96ef`**, 215 unités — les dix unités 0 versées dans leur unité 1, un
 verset par phrase (décisions de Gloire, faites par le Vault). Le cliquet a été
