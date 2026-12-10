@@ -56,49 +56,61 @@ struct AdministrationSection: View {
 
 // MARK: - L'écran du registre
 
-/// Le registre des droits, en lecture seule — *qui* porte *quoi*.
+/// Le registre des droits — *qui* porte *quoi* —, et l'endroit où on le change.
+///
+/// # Tout se fait dans cette vue
+///
+/// Demandé par Gloire le 10 décembre 2026 : « je veux pouvoir tout faire
+/// directement dans cette view ». Les interrupteurs sont dans les lignes,
+/// « Ajouter une personne » est une section de la même liste, et le journal
+/// suit en bas ; seule la confirmation d'un retrait se pose par-dessus. Android
+/// et le site reproduisent ces choix.
+///
+/// # Ce que l'écran affiche est ce que le serveur a rendu
+///
+/// Voir `RightsEditor`. Un droit du **socle** n'est jamais un interrupteur : la
+/// route ne le retirerait pas, et l'écran mentirait. Une ligne qui ne dit pas
+/// son socle reste en lecture seule.
 ///
 /// # Le motif du design system, et pas une carte à soi
 ///
-/// Le premier jet tassait les quatre informations d'un sujet dans **une seule**
-/// rangée : une pile verticale, sa propre police (`subheadline`), son propre
-/// espacement. Rien de faux, mais rien de l'app — l'auteur l'a vu au premier
-/// coup d'œil, le 10 décembre 2026 : « aligne l'UI de la page avec le reste des
-/// views, vérifie le design système ».
+/// Le premier jet tassait les informations d'un sujet dans **une seule**
+/// rangée, avec sa propre police et son propre espacement. Rien de faux, mais
+/// rien de l'app — l'auteur l'a vu au premier coup d'œil, le 10 décembre 2026 :
+/// « aligne l'UI de la page avec le reste des views, vérifie le design
+/// système ». D'où le motif de `YouTab` et de `TermSheet` :
 ///
-/// L'app a un motif pour ça, dans la section des chiffres de l'onglet Compte
-/// (`YouTab`, « Slots rédigés / Versets ») et dans les « Repères » d'une fiche
-/// (`TermSheet`) :
-///
-/// - **une information, une rangée**, chacune `.ontCarteDeLigne()` — la liste
-///   trace alors ses séparateurs, comme partout ailleurs ;
-/// - la valeur en `ONTUI.ligneDeListe`, qui laisse la liste donner sa police ;
-/// - ce qui regroupe les rangées en **en-tête de section**, en
-///   `ONTUI.enteteDeListe` — ici, le sujet lui-même, comme « Compte » groupe
-///   ses réglages.
+/// - **une information, une rangée**, chacune `.ontCarteDeLigne()` ;
+/// - la valeur en `ONTUI.ligneDeListe` ;
+/// - le sujet en **en-tête de section**, en `ONTUI.enteteDeListe`.
 ///
 /// # La rangée qui justifie l'écran
 ///
 /// « Désigne un compte : non » est la seule information qui révèle un sujet mal
 /// orthographié dans `ONT_DROITS` — `@gloiiire` au lieu de `@gloiiire_` passe
-/// tous les autres contrôles. Elle prend la couleur du danger ; « non vérifié »
-/// celle de l'avertissement, parce que ce n'est pas une accusation : la table
-/// n'a pas répondu.
+/// tous les autres contrôles. Elle ne paraît que lorsqu'elle avertit : en
+/// couleur du danger pour « non », de l'avertissement pour « non vérifié »,
+/// parce que ce n'est pas une accusation : la table n'a pas répondu.
 struct RightsRegistryScreen: View {
     @Environment(AccountModel.self) private var account
+    @Environment(\.ontTheme) private var theme
     private var spacing = ONTSpacing()
 
-    private enum Load: Equatable {
-        case loading
-        case loaded([RegistryEntry])
-        case failed(RightsError)
-    }
+    @State private var editor = RightsEditor()
+    @State private var pendingRemoval: PendingRemoval?
+    @State private var newSubject = ""
+    @State private var newRights: Set<String> = []
 
-    @State private var load: Load = .loading
+    /// Un retrait qui attend sa confirmation.
+    private struct PendingRemoval: Identifiable {
+        let entry: RegistryEntry
+        let right: String
+        var id: String { "\(entry.id)|\(right)" }
+    }
 
     var body: some View {
         List {
-            switch load {
+            switch editor.load {
             case .loading:
                 Section {
                     HStack(spacing: spacing.m) {
@@ -111,32 +123,22 @@ struct RightsRegistryScreen: View {
                 }
                 .ontLigneDeCarte()
 
-            case .loaded(let entries) where entries.isEmpty:
-                Section {
-                    Text("Aucun droit n'est déclaré.")
-                        .foregroundStyle(.secondary)
-                        .font(ONTUI.ligneDeListe)
-                        .ontCarteDeLigne()
-                } footer: {
-                    Text("Les droits s'accordent dans la variable ONT_DROITS du serveur.")
-                        .font(ONTUI.piedDeListe)
+            case .loaded:
+                ForEach(editor.entries) { entry in
+                    entrySection(entry)
                 }
-                .ontLigneDeCarte()
-
-            case .loaded(let entries):
-                ForEach(entries) { entry in
-                    RegistryEntrySection(entry: entry)
-                }
+                addSection
+                journalSection
 
             case .failed(let error):
                 Section {
-                    Text(message(for: error))
+                    Text(readMessage(for: error))
                         .font(ONTUI.ligneDeListe)
                         .ontCarteDeLigne()
-                    // Un refus ne se réessaie pas : il n'y a rien à attendre du
-                    // serveur. Une panne, si.
+                    // Réessayer ne changera rien à un refus de droit : le
+                    // bouton n'est proposé que lorsqu'il peut servir.
                     if error != .forbidden {
-                        Button("Réessayer") { Task { await reload() } }
+                        Button("Réessayer") { Task { await editor.reload(using: account) } }
                             .ontCarteDeLigne()
                     }
                 }
@@ -146,69 +148,46 @@ struct RightsRegistryScreen: View {
         .ontListeDeCartes()
         .ontScreen()
         .navigationTitle("Registre des droits")
-        // **Compact, comme tous les sous-écrans de Compte.** Le grand titre est
-        // celui des racines d'onglet (« Compte ») ; un écran poussé depuis l'une
-        // d'elles prend le titre en ligne — « Verset du jour », « Parutions »,
-        // « Mes surlignages ». Le premier jet l'avait en grand : l'auteur l'a vu
-        // en posant les deux captures côte à côte, le 10 décembre 2026.
         .ontTitreCompact()
         .ontRetourAuBalayage()
-        .task { await reload() }
-        .refreshable { await reload() }
-    }
-
-    private func reload() async {
-        do {
-            load = .loaded(try await account.registry())
-        } catch let error as RightsError {
-            load = .failed(error)
-        } catch {
-            load = .failed(.server(0))
+        .task { await editor.reload(using: account) }
+        .refreshable { await editor.reload(using: account) }
+        .confirmationDialog(
+            removalTitle,
+            isPresented: Binding(
+                get: { pendingRemoval != nil },
+                set: { if !$0 { pendingRemoval = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingRemoval
+        ) { removal in
+            Button("Retirer", role: .destructive) {
+                Task {
+                    await editor.set(removal.right, to: false, for: removal.entry, using: account)
+                }
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: { _ in
+            Text("Le changement sera inscrit au journal.")
+                .font(ONTUI.ligneDeListe)
         }
     }
 
-    /// Dire **pourquoi** on ne montre rien — un refus et une panne n'appellent
-    /// pas le même geste.
-    private func message(for error: RightsError) -> LocalizedStringKey {
-        switch error {
-        case .forbidden:
-            "Ce compte n'a pas le droit de lire le registre."
-        case .notSignedIn:
-            "La session a expiré. Reconnectez-vous pour lire le registre."
-        case .offline:
-            "Le serveur n'a pas répondu."
-        case .server:
-            "Le serveur n'a pas pu rendre le registre."
-        }
-    }
-}
+    // MARK: - Une personne du registre
 
-/// Un sujet du registre : son nom en en-tête, une rangée par information.
-private struct RegistryEntrySection: View {
-    let entry: RegistryEntry
-    @Environment(\.ontTheme) private var theme
-
-    var body: some View {
+    private func entrySection(_ entry: RegistryEntry) -> some View {
         Section {
-            LabeledContent("Nature") {
-                Text(kindLabel).font(ONTUI.ligneDeListe)
+            ForEach(displayedRights(of: entry), id: \.self) { right in
+                rightRow(right, of: entry)
+                    .ontCarteDeLigne()
             }
-            .ontCarteDeLigne()
 
-            LabeledContent("Droits") {
-                // Les clés brutes, et c'est voulu : ce sont celles qu'on écrit
-                // dans `ONT_DROITS`. Les traduire ferait comparer une
-                // configuration avec un libellé.
-                Text(entry.rights.isEmpty ? "—" : entry.rights.joined(separator: " · "))
-                    .multilineTextAlignment(.trailing)
-                    .font(ONTUI.ligneDeListe)
+            if entry.designates != true {
+                LabeledContent("Désigne un compte") {
+                    designation(of: entry).font(ONTUI.ligneDeListe)
+                }
+                .ontCarteDeLigne()
             }
-            .ontCarteDeLigne()
-
-            LabeledContent("Désigne un compte") {
-                designation.font(ONTUI.ligneDeListe)
-            }
-            .ontCarteDeLigne()
 
             if let currentName = entry.currentName {
                 LabeledContent("Nom actuel") {
@@ -217,28 +196,75 @@ private struct RegistryEntrySection: View {
                 .ontCarteDeLigne()
             }
         } header: {
-            // Le sujet tel qu'on l'écrit dans la configuration — `@gloiiire_`,
-            // ou l'identifiant en chasse fixe, qui se lit caractère par
-            // caractère et se copie.
+            // L'identifiant se lit au caractère près, et se copie : c'est lui
+            // qu'on recopie dans `ONT_DROITS`.
             Text(entry.asWritten)
                 .font(ONTUI.enteteDeListe)
                 .monospaced(entry.kind == .identifier)
                 .textSelection(.enabled)
+        } footer: {
+            if let failure = editor.failures[entry.id] {
+                writeMessage(for: failure)
+                    .font(ONTUI.piedDeListe)
+                    .foregroundStyle(theme.danger)
+            } else if !entry.isEditable {
+                Text("Ce serveur ne dit pas d'où viennent ces droits : lecture seule.")
+                    .font(ONTUI.piedDeListe)
+            }
         }
         .ontLigneDeCarte()
     }
 
-    private var kindLabel: LocalizedStringKey {
-        switch entry.kind {
-        case .name: "Nom d'usage"
-        case .identifier: "Identifiant"
-        // Une nature que cette version ne connaît pas : on montre ce que le
-        // serveur a écrit plutôt que d'en deviner une.
-        case nil: "\(entry.rawKind)"
+    /// Les droits connus, dans l'ordre de l'écran, puis ceux qu'un serveur plus
+    /// récent connaîtrait et que l'app ne nomme pas encore.
+    private func displayedRights(of entry: RegistryEntry) -> [String] {
+        AccountRight.all + entry.rights.filter { !AccountRight.all.contains($0) }.sorted()
+    }
+
+    @ViewBuilder
+    private func rightRow(_ right: String, of entry: RegistryEntry) -> some View {
+        if entry.baseRights?.contains(right) == true {
+            LabeledContent {
+                Label("socle", systemImage: "lock.fill")
+                    .font(ONTUI.ligneDeListe)
+                    .foregroundStyle(.secondary)
+            } label: {
+                rightName(right).font(ONTUI.ligneDeListe)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Vient du serveur : ne se retire pas depuis l'app.")
+        } else if entry.canToggle(right) {
+            Toggle(isOn: Binding(
+                get: { editor.isOn(right, for: entry) },
+                set: { on in
+                    if on {
+                        Task { await editor.set(right, to: true, for: entry, using: account) }
+                    } else {
+                        pendingRemoval = PendingRemoval(entry: entry, right: right)
+                    }
+                }
+            )) {
+                HStack(spacing: spacing.s) {
+                    rightName(right).font(ONTUI.ligneDeListe)
+                    if editor.isInFlight(right, for: entry) {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+            }
+            .disabled(editor.isBusy(entry))
+        } else {
+            LabeledContent {
+                Image(systemName: entry.rights.contains(right) ? "checkmark" : "minus")
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(entry.rights.contains(right) ? Text("oui") : Text("non"))
+            } label: {
+                rightName(right).font(ONTUI.ligneDeListe)
+            }
         }
     }
 
-    @ViewBuilder private var designation: some View {
+    @ViewBuilder
+    private func designation(of entry: RegistryEntry) -> some View {
         switch entry.designates {
         case true?:
             Text("oui").foregroundStyle(theme.succes)
@@ -246,6 +272,192 @@ private struct RegistryEntrySection: View {
             Text("non").foregroundStyle(theme.danger).bold()
         case nil:
             Text("non vérifié").foregroundStyle(theme.avertissement)
+        }
+    }
+
+    // MARK: - Ajouter une personne
+
+    private var addSection: some View {
+        Section {
+            TextField("@nom ou identifiant", text: $newSubject)
+                .font(ONTUI.ligneDeListe)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .ontCarteDeLigne()
+
+            ForEach(AccountRight.all, id: \.self) { right in
+                Toggle(isOn: Binding(
+                    get: { newRights.contains(right) },
+                    set: { on in
+                        if on { newRights.insert(right) } else { newRights.remove(right) }
+                    }
+                )) {
+                    rightName(right).font(ONTUI.ligneDeListe)
+                }
+                .ontCarteDeLigne()
+            }
+
+            Button {
+                Task {
+                    if await editor.add(subject: newSubject, rights: newRights, using: account) {
+                        newSubject = ""
+                        newRights = []
+                    }
+                }
+            } label: {
+                HStack(spacing: spacing.s) {
+                    Text("Ajouter").font(ONTUI.ligneDeListe)
+                    if editor.adding {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+            }
+            .disabled(!canAdd)
+            .ontCarteDeLigne()
+        } header: {
+            Text("Ajouter une personne").font(ONTUI.enteteDeListe)
+        } footer: {
+            if let failure = editor.addFailure {
+                writeMessage(for: failure)
+                    .font(ONTUI.piedDeListe)
+                    .foregroundStyle(theme.danger)
+            } else {
+                Text("Un @nom d'usage, ou l'identifiant complet d'un compte.")
+                    .font(ONTUI.piedDeListe)
+            }
+        }
+        .ontLigneDeCarte()
+    }
+
+    private var canAdd: Bool {
+        !newSubject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !newRights.isEmpty
+            && !editor.adding
+    }
+
+    // MARK: - Le journal
+
+    private var journalSection: some View {
+        Section {
+            if editor.journal.isEmpty, editor.journalFailure == nil {
+                Text("Aucun changement pour l'instant.")
+                    .font(ONTUI.ligneDeListe)
+                    .foregroundStyle(.secondary)
+                    .ontCarteDeLigne()
+            }
+            ForEach(editor.journal) { line in
+                journalRow(line).ontCarteDeLigne()
+            }
+        } header: {
+            Text("Journal des changements").font(ONTUI.enteteDeListe)
+        } footer: {
+            if editor.journalFailure != nil {
+                Text("Le journal n'a pas pu être lu.")
+                    .font(ONTUI.piedDeListe)
+                    .foregroundStyle(theme.avertissement)
+            }
+        }
+        .ontLigneDeCarte()
+    }
+
+    private func journalRow(_ line: RightsJournalEntry) -> some View {
+        VStack(alignment: .leading, spacing: spacing.xs) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(line.subjectAsWritten)
+                    .font(ONTUI.ligneDeListe)
+                    .monospaced(line.rawKind == RegistryEntry.Kind.identifier.rawValue)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: spacing.m)
+                if let date = line.date {
+                    Text(date, format: .dateTime.day().month(.abbreviated).hour().minute())
+                        .font(ONTUI.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            // Côte à côte quand ça tient, l'un sous l'autre aux grandes tailles
+            // de texte.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: spacing.m) { changes(of: line) }
+                VStack(alignment: .leading, spacing: spacing.xs) { changes(of: line) }
+            }
+            .font(ONTUI.caption)
+            Text("par \(editor.authorLabel(line.author))")
+                .font(ONTUI.caption)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func changes(of line: RightsJournalEntry) -> some View {
+        ForEach(line.added, id: \.self) { right in
+            Label { rightName(right) } icon: { Image(systemName: "plus.circle.fill") }
+                .foregroundStyle(theme.succes)
+                .accessibilityLabel(Text("Ajouté : \(rightName(right))"))
+        }
+        ForEach(line.removed, id: \.self) { right in
+            Label { rightName(right) } icon: { Image(systemName: "minus.circle.fill") }
+                .foregroundStyle(theme.danger)
+                .accessibilityLabel(Text("Retiré : \(rightName(right))"))
+        }
+        if line.added.isEmpty, line.removed.isEmpty {
+            Text("aucun changement").foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: - Les mots
+
+    private func rightName(_ right: String) -> Text {
+        switch right {
+        case AccountRight.workshop: Text("Atelier")
+        case AccountRight.administration: Text("Administration")
+        default: Text(verbatim: right)
+        }
+    }
+
+    private var removalTitle: Text {
+        guard let removal = pendingRemoval else { return Text(verbatim: "") }
+        let subject = removal.entry.asWritten
+        switch removal.right {
+        case AccountRight.workshop:
+            return Text("Retirer l'atelier à \(subject) ?")
+        case AccountRight.administration:
+            return Text("Retirer l'administration à \(subject) ?")
+        default:
+            return Text("Retirer « \(removal.right) » à \(subject) ?")
+        }
+    }
+
+    private func readMessage(for error: RightsError) -> LocalizedStringKey {
+        switch error {
+        case .forbidden:
+            "Ce compte n'a pas le droit de lire le registre."
+        case .notSignedIn:
+            "La session a expiré. Reconnectez-vous pour lire le registre."
+        case .offline:
+            "Le serveur n'a pas répondu."
+        case .server, .refused:
+            "Le serveur n'a pas pu rendre le registre."
+        }
+    }
+
+    private func writeMessage(for error: RightsError) -> Text {
+        switch error {
+        case .forbidden:
+            Text("Ce compte n'a pas le droit de modifier le registre.")
+        case .notSignedIn:
+            Text("La session a expiré. Reconnectez-vous pour modifier le registre.")
+        case .offline:
+            Text("Le serveur n'a pas répondu.")
+        case .server:
+            Text("Le serveur n'a pas pu enregistrer ce changement.")
+        case .refused(let reason) where reason.isEmpty:
+            Text("Le serveur a refusé cette demande.")
+        case .refused(let reason):
+            Text("Le serveur a refusé : \(reason)")
         }
     }
 }

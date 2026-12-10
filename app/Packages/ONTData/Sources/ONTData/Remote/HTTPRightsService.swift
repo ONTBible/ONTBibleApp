@@ -70,8 +70,41 @@ public struct HTTPRightsService: RightsService {
             let designe: Bool?
             /// Additif, et facultatif : un serveur d'avant ne l'écrit pas.
             let nom_actuel: String?
+            // Absents d'un serveur d'avant le 10 décembre 2026 : `nil`, et non
+            // un ensemble vide. Voir `RegistryEntry.baseRights`.
+            let socle: [String]?
+            let accordes: [String]?
         }
         let sujets: [Line]
+    }
+
+    private struct ChangeBody: Decodable {
+        let sujet: String
+        let nature: String
+        let avant: [String]
+        let accordes: [String]
+        let socle: [String]
+    }
+
+    private struct JournalBody: Decodable {
+        struct Entry: Decodable {
+            let quand: String
+            let par: String
+            let sujet: String
+            let nature: String
+            let avant: [String]
+            let apres: [String]
+        }
+        let entrees: [Entry]
+    }
+
+    private struct ErrorBody: Decodable {
+        let error: String
+    }
+
+    private struct GrantRequest: Encodable {
+        let sujet: String
+        let droits: [String]
     }
 
     public func ownRights() async throws -> Set<String> {
@@ -87,9 +120,51 @@ public struct HTTPRightsService: RightsService {
                 rawKind: $0.nature,
                 rights: $0.droits,
                 designates: $0.designe,
-                currentName: $0.nom_actuel
+                currentName: $0.nom_actuel,
+                baseRights: $0.socle.map(Set.init),
+                grantedRights: $0.accordes.map(Set.init)
             )
         }
+    }
+
+    public func setGrantedRights(_ rights: Set<String>, for subject: String) async throws -> RightsChange {
+        // Triés : le même état voulu donne toujours la même requête.
+        let json = try JSONEncoder().encode(GrantRequest(sujet: subject, droits: rights.sorted()))
+        let body: ChangeBody = try await send("PUT", "administration/droits", json: json)
+        return RightsChange(
+            subject: body.sujet,
+            rawKind: body.nature,
+            before: Set(body.avant),
+            granted: Set(body.accordes),
+            base: Set(body.socle)
+        )
+    }
+
+    public func journal() async throws -> [RightsJournalEntry] {
+        let body: JournalBody = try await get("administration/journal")
+        return body.entrees
+            .map {
+                RightsJournalEntry(
+                    date: Self.date(fromRFC3339: $0.quand),
+                    author: $0.par,
+                    subject: $0.sujet,
+                    rawKind: $0.nature,
+                    before: Set($0.avant),
+                    after: Set($0.apres)
+                )
+            }
+            // Le plus récent d'abord, quel que soit l'ordre du serveur ; une
+            // entrée sans date lisible ferme la marche.
+            .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+    }
+
+    /// RFC 3339, avec la fraction de seconde que le backend écrit jusqu'à la
+    /// nanoseconde. `ISO8601DateFormatter` ne lit pas neuf décimales : on les
+    /// retire, une date d'affichage n'en a pas besoin.
+    static func date(fromRFC3339 text: String) -> Date? {
+        let withoutFraction = text.replacingOccurrences(
+            of: #"\.[0-9]+"#, with: "", options: .regularExpression)
+        return ISO8601DateFormatter().date(from: withoutFraction)
     }
 
     /// Un `GET` authentifié, et la traduction de son statut.
@@ -102,6 +177,12 @@ public struct HTTPRightsService: RightsService {
     /// la section : ne rien montrer est vrai, inventer une liste vide le serait
     /// moins.
     private func get<Body: Decodable>(_ path: String) async throws -> Body {
+        try await send("GET", path, json: nil)
+    }
+
+    private func send<Body: Decodable>(
+        _ method: String, _ path: String, json: Data?
+    ) async throws -> Body {
         let jwt: String?
         do {
             jwt = try await token()
@@ -118,7 +199,11 @@ public struct HTTPRightsService: RightsService {
         guard let jwt else { throw RightsError.notSignedIn }
 
         var request = URLRequest(url: origin.appending(path: path))
-        request.httpMethod = "GET"
+        request.httpMethod = method
+        if let json {
+            request.httpBody = json
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
         request.timeoutInterval = 15
         request.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
 
@@ -148,6 +233,9 @@ public struct HTTPRightsService: RightsService {
             throw RightsError.notSignedIn
         case 403:
             throw RightsError.forbidden
+        case 422:
+            let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
+            throw RightsError.refused(message ?? "")
         default:
             throw RightsError.server(http.statusCode)
         }

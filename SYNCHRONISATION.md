@@ -9338,3 +9338,26 @@ Corrigé : les noms se comparent désormais par leur clé.
 **Ce qui reste aux clients** : l'app (iOS — moi), le site (ONT Webapp), Android
 (ONT Androïd). Le backend n'est en ligne qu'après une promotion jusqu'à
 `app-store`, ou un `deployer-backend.sh` lancé par Gloire.
+
+## 10 décembre 2026, le soir — l'écran des droits se modifie, tout dans une seule vue
+
+**Gloire a validé l'écran au sélecteur** (« Oui, comme proposé »), puis l'a
+précisé : « je veux pouvoir tout faire directement dans cette view ». iOS
+l'ouvre (PRO-269) ; Android (#460, PRO-278) et le site (la session
+« assistant webapp ») le reproduisent. Les règles, pour que les trois clients
+fassent la même chose :
+
+| règle | pourquoi |
+|---|---|
+| une ligne par droit connu : `atelier`, puis `administration` | la maquette validée |
+| un droit du **socle** est verrouillé — cadenas et « socle » —, jamais un interrupteur | la route ne le retirerait pas, et l'écran mentirait |
+| hors socle, un interrupteur ; **retirer** demande une confirmation, ajouter non | un retrait coupe un accès |
+| « Ajouter une personne » et le **journal** sont des sections de la **même** vue | la demande de Gloire |
+| aucun optimisme : l'état établi est celui que le serveur rend ; pendant la requête, la position demandée, grisée | un échec ramène l'interrupteur, avec la raison |
+| **une requête à la fois par personne** | la route pose un état : deux bascules en vol partiraient du même état, et la seconde effacerait la première |
+| ajouter une personne **déjà présente** envoie l'**union** avec ses accords | sinon « ajouter l'administration » lui retirerait l'atelier |
+| `socle` et `accordes` absents se lisent `null`, jamais `[]` | « on ne sait pas » n'est pas « aucun » : la ligne reste en lecture seule |
+| `par`, dans le journal, s'affiche par le `nom_actuel` que le registre connaît à cet identifiant ; à défaut, ses huit premiers caractères | un UUID ne se lit pas |
+| un 422 montre le message du serveur (`{"error": …}`) | c'est lui qui sait ce qu'il a refusé |
+
+Rien à porter côté vault : il n'a pas d'écran.
