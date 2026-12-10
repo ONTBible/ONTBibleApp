@@ -9775,9 +9775,8 @@ exactement les dix unités 0, aucune ajoutée.
 
 **`796bfbd` n'est jamais parti**, et il faut le savoir pour ne pas le chercher
 en production. Le Vault l'a retenu lui-même : son découpage en phrases avait
-aussi coupé des **paroles reçues** prises dans la prose — une prière devant
-Adonaï, un texte écrit au sortir d'une vision —, que la règle de Gloire interdit
-d'altérer. `d145829` les a rendues entières : seize unités renumérotées,
+aussi coupé des passages que la règle de Gloire interdit d'altérer. `d145829`
+les a rendus entiers : seize unités renumérotées,
 vingt versets recollés, 16 097 → 16 029. La vérification d'avant l'envoi a
 comparé les deux paquets unité par unité : ce sont ces seize-là, et elles seules,
 qui ont bougé.
