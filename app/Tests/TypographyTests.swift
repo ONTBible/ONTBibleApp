@@ -399,3 +399,138 @@ struct CreditsDesFontesTests {
         )
     }
 }
+
+// MARK: - L'échelle d'interface se nomme, et ne se devine pas
+
+/// Ce que `ONTUI.Role` promet à un outil extérieur.
+///
+/// ## Ce que ces épreuves gardent, et contre quoi
+///
+/// `ONTUI` rend des `Font`, et un `Font` ne se relit pas : rien dans sa
+/// valeur ne dit de quel style sémantique il vient. L'extracteur de jetons du
+/// site ne pouvait donc lire que les nombres de `ONTUI.swift` — qui sont les
+/// tailles **du Mac**, jetées sur iOS. Il a failli poser un corps de texte à
+/// 13 px et cloner le Mac, le 10 décembre 2026.
+///
+/// `Role` est le remède, et ces épreuves tiennent ses promesses.
+///
+/// ## La première version de cette suite était creuse, et voici comment
+///
+/// Elle vérifiait `ONTUI.body == ONTUI.fonte(.body)`. **Deux mutations sont
+/// passées au vert :** reposer `police(.body, 13)` en dur dans le membre, et
+/// faire rendre au rôle `body` la sémantique de `callout`. La seconde est un
+/// défaut réel — le site aurait habillé un `callout` en croyant un corps —
+/// et l'épreuve ne l'a pas vue.
+///
+/// La raison : les deux côtés de l'égalité traversaient **le même tableau**.
+/// Muter le tableau déplaçait les deux ensemble, et l'écart ne pouvait pas
+/// naître. Une épreuve ne mesurait donc que la délégation, qu'un compilateur
+/// garde déjà.
+///
+///   ==Une épreuve qui compare une valeur à elle-même en passant par deux
+///   chemins ne mesure que l'identité des chemins.==
+///
+/// D'où `semantique` éprouvé contre les `Font` de **SwiftUI**, nommés à la
+/// main : une référence que le tableau ne peut pas déplacer. Les mutations
+/// ci-dessus rougissent désormais.
+@MainActor
+struct RoleDeLInterfaceTests {
+    /// **L'épreuve qui compte.** Chaque rôle rend la sémantique qu'il annonce.
+    ///
+    /// La référence est écrite ici, en `Font` de SwiftUI, et non lue dans le
+    /// tableau : c'est tout ce qui distingue cette épreuve de la version
+    /// creuse qu'elle remplace. Si le rôle `body` se met à rendre `.callout`,
+    /// l'extracteur du site rapportera « body » pour une fonte de `callout`,
+    /// et le site habillera un style que l'app ne rend pas — la divergence
+    /// vivant alors dans l'outil qui sert à l'empêcher.
+    @Test("chaque rôle rend la sémantique qu'il annonce")
+    func chaqueRoleRendLaSemantiqueQuIlAnnonce() {
+        let attendues: [(ONTUI.Role, Font)] = [
+            (.largeTitle, .largeTitle), (.title, .title), (.title2, .title2),
+            (.title3, .title3), (.headline, .headline), (.subheadline, .subheadline),
+            (.body, .body), (.callout, .callout), (.footnote, .footnote),
+            (.caption, .caption), (.caption2, .caption2),
+        ]
+        #expect(
+            attendues.count == ONTUI.Role.allCases.count,
+            "\(ONTUI.Role.allCases.count) rôles pour \(attendues.count) éprouvés — un rôle neuf n'est pas tenu")
+        for (role, attendue) in attendues {
+            #expect(
+                role.semantique == attendue,
+                "le rôle \(role.rawValue) ne rend pas la sémantique \(attendue)")
+        }
+    }
+
+    /// Et les onze membres passent bien par le rôle.
+    ///
+    /// Celle-ci ne garde qu'un cas, le seul qu'elle puisse voir : un membre
+    /// qui délègue au **mauvais** rôle. Un membre qui recopie les valeurs de
+    /// son rôle la laisse verte — mesuré par mutation —, et c'est acceptable
+    /// parce que l'épreuve au-dessus tient alors le sens.
+    @Test("chaque membre délègue au rôle de son nom")
+    func chaqueMembreDelegueAuRoleDeSonNom() {
+        let paires: [(String, Font, ONTUI.Role)] = [
+            ("largeTitle", ONTUI.largeTitle, .largeTitle),
+            ("title", ONTUI.title, .title),
+            ("title2", ONTUI.title2, .title2),
+            ("title3", ONTUI.title3, .title3),
+            ("headline", ONTUI.headline, .headline),
+            ("subheadline", ONTUI.subheadline, .subheadline),
+            ("body", ONTUI.body, .body),
+            ("callout", ONTUI.callout, .callout),
+            ("footnote", ONTUI.footnote, .footnote),
+            ("caption", ONTUI.caption, .caption),
+            ("caption2", ONTUI.caption2, .caption2),
+        ]
+        for (nom, membre, role) in paires {
+            #expect(membre == ONTUI.fonte(role), "ONTUI.\(nom) ne rend pas la fonte de son rôle")
+        }
+    }
+
+    /// SwiftUI écrit `.title` et `.caption` là où le vocabulaire Dynamic Type
+    /// dit `title1` et `caption1`. Un rendu web qui reprend la table d'Apple a
+    /// besoin du second : chercher « title » dans sa documentation ne mène à
+    /// rien, et chercher « caption » y mène à deux styles.
+    @Test("le nom rendu suit le vocabulaire d'Apple, pas celui du cas")
+    func leNomSuitLeVocabulaireDApple() {
+        #expect(ONTUI.Role.title.styleIOS == "title1")
+        #expect(ONTUI.Role.caption.styleIOS == "caption1")
+        // Et les neuf autres portent bien le nom de leur cas, pour qu'on ne
+        // puisse pas satisfaire l'épreuve en renommant tout à la main.
+        for role in ONTUI.Role.allCases where role != .title && role != .caption {
+            #expect(
+                role.styleIOS == role.rawValue,
+                "\(role.rawValue) devrait se nommer comme son cas, il rend \(role.styleIOS)")
+        }
+    }
+
+    /// `headline` et `body` rendent la **même taille** au réglage par défaut
+    /// d'iOS — 17 pt. C'est la graisse, et elle seule, qui distingue un titre
+    /// de section d'un corps de texte. Un portage qui la perdrait aplatirait
+    /// la hiérarchie sans qu'aucune taille ne change.
+    @Test("headline est le seul rôle à porter une graisse")
+    func headlineEstLeSeulAPorterUneGraisse() {
+        let graisses = ONTUI.Role.allCases.filter { $0.graisse != nil }
+        #expect(graisses.map(\.rawValue) == ["headline"], "les rôles graissés ont changé")
+        #expect(ONTUI.Role.headline.graisse == .semibold)
+    }
+
+    /// Les nombres du fichier sont les tailles du Mac. L'épreuve ne garde pas
+    /// leurs valeurs — elles sont une décision de design et bougeront — mais
+    /// qu'elles existent et décroissent avec le rang, parce qu'une échelle qui
+    /// ne décroît pas n'est plus une échelle.
+    @Test("les tailles du Mac existent et décroissent")
+    func lesTaillesDuMacDecroissent() {
+        let echelle: [ONTUI.Role] = [
+            .largeTitle, .title, .title2, .title3, .headline, .footnote,
+        ]
+        for role in ONTUI.Role.allCases {
+            #expect(role.pointsSurMac > 0, "\(role.rawValue) n'a pas de taille Mac")
+        }
+        for (haut, bas) in zip(echelle, echelle.dropFirst()) {
+            #expect(
+                haut.pointsSurMac > bas.pointsSurMac,
+                "\(haut.rawValue) (\(haut.pointsSurMac)) devrait dépasser \(bas.rawValue) (\(bas.pointsSurMac))")
+        }
+    }
+}
