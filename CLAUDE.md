@@ -33,7 +33,7 @@ même chose finissent par se contredire, et personne ne sait alors lequel croire
 | l'architecture, les modules, les tests | `README.md` |
 | ce qui traverse les trois dépôts | `SYNCHRONISATION.md` |
 | les gestes — corpus, captures, déploiement | `scripts/`, chacun documenté en tête |
-| la fiche App Store et sa livraison | `.github/scripts/`, `.github/workflows/livraison.yml` |
+| la fiche App Store et sa livraison | `app/AppStore/fiche.json` (le texte), `pommier` (l'outil, [gloiiire/pommier](https://github.com/gloiiire/pommier)), `.github/workflows/livraison.yml` |
 
 ## Ce qui ne se devine pas
 

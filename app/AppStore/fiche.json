@@ -1,0 +1,38 @@
+{
+  "locales": {
+    "fr-FR": {
+      "subtitle": "Le cosmos hébreu restitué",
+      "description": "La Bible ONT est une restitution française du corpus hébreu et araméen antique, fondée sur l'ontologie hébraïque fonctionnelle.\n\nLe cosmos hébreu n'est pas une usine. C'est un Temple.\n\nTROIS NIVEAUX, JAMAIS CONFONDUS\n\nUne restitution ne peut pas tout dire dans la même ligne. L'ONT sépare ce que l'hébreu dit, ce qu'il portait implicitement pour son lecteur, et le mot original avec sa translittération. Chaque niveau s'éteint d'un geste, pour lire le corps seul.\n\nLES INTRADUISIBLES RESTENT DEBOUT\n\nElohim, neshamah, kavod, ruach. Ces mots ne sont pas traduits : les rendre coûterait ce qu'ils portent. Chacun a sa fiche, et chaque fiche montre où le terme paraît dans le corpus.\n\nUN CHANTIER OUVERT\n\n{{phrase}}. Le compte est public, et il est tenu par le corpus lui-même. Une unité verrouillée a été relue et validée ; une unité qui ne l'est pas est un brouillon, et le dit.\n\nHORS LIGNE\n\nLe texte est dans l'app. Il se met à jour tout seul quand une correction paraît, et il se lit sans réseau.",
+      "promotional_text": "Un chantier ouvert, relu unité par unité. Ce qui est verrouillé a été validé ; ce qui ne l'est pas le dit.",
+      "keywords": "bible,hébreu,traduction,torah,araméen,exégèse,ONT,corpus,lexique",
+      "support_url": "https://ontbible.com/fr/assistance",
+      "marketing_url": "https://ontbible.com",
+      "privacy_policy_url": "https://ontbible.com/fr/confidentialite",
+      "whats_new": {
+        "1.0.8": "Le corpus suit les corrections du chantier.\nCorrectifs d'affichage sur les trois niveaux.",
+        "1.0.9": "La Bible ONT arrive sur Mac.\n\nLe même corpus, la même lecture à trois niveaux, hors ligne.\nLes surlignages et la position de lecture suivent le compte, d'un appareil à l'autre.",
+        "1.0.10": "Choisissez votre nom d'usage.\n\nUn @ à vous, vérifié pendant que vous l'écrivez, et qui vous identifie partout — sur l'iPhone, sur le Mac, sur le site.\nVotre profil suit désormais le compte d'un appareil à l'autre.",
+        "default": "Corrections du corpus et de l'affichage."
+      }
+    }
+  },
+  "content_rights": "DOES_NOT_USE_THIRD_PARTY_CONTENT",
+  "review": {
+    "contact_first_name": "Gloire",
+    "contact_last_name": "Bikouta",
+    "contact_email": "$ASC_CONTACT_EMAIL",
+    "contact_phone": "$ASC_CONTACT_TELEPHONE",
+    "demo_account_required": false,
+    "notes": "La Bible ONT est une restitution française du corpus hébreu et araméen antique, en cours de traduction. {{phrase}} sont publiés ; le sommaire montre les autres sans les rendre cliquables, et les unités non relues portent la mention « brouillon ». C'est délibéré, et non un contenu manquant.\n\nAucun compte n'est nécessaire : l'app se lit entièrement sans se connecter. Le compte, facultatif, ne sert qu'à synchroniser notes et signets entre appareils.\n\nLe texte est téléchargé depuis ontbible.com après l'installation, pour qu'une correction de traduction atteigne les lecteurs sans passer par une mise à jour. L'app fonctionne hors ligne avec le corpus embarqué."
+  },
+  "screenshots": {
+    "IOS": {
+      "APP_IPHONE_67": "app/Captures/iphone-6.9",
+      "APP_IPAD_PRO_3GEN_129": "app/Captures/ipad-13",
+      "APP_IPHONE_DUO": "app/Captures/iphone-duo"
+    },
+    "MAC_OS": {
+      "APP_DESKTOP": "app/Captures/mac"
+    }
+  }
+}

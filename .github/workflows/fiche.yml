@@ -75,26 +75,39 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Les dépendances
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+      # **pommier** — App Store Connect en un binaire statique, à la place des
+      # scripts Python et de leur venv. Épinglé par empreinte de commit comme
+      # les autres actions : un tag se déplace, un commit non. Le binaire
+      # téléchargé est vérifié contre son SHA-256 publié.
+      - name: Installer pommier
+        uses: gloiiire/pommier@c62ffa356c3eb7ec28ba356ab426b25d73f5a74a # v1.0.2
+        with:
+          version: 1.0.2
 
       - name: Pousser la fiche
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          POMMIER_APP: com.labibleont.ONT
           PLATEFORME: ${{ inputs.plateforme }}
+          CAPTURES: ${{ inputs.captures }}
+        # Le texte vit dans `app/AppStore/fiche.json` ; le numéro, dans
+        # `app/project.yml`. `pommier listing push` reprend, renomme ou crée la
+        # version de CETTE plateforme, écrit chaque langue par son code, et
+        # dit « version prise » au lieu d'échouer juste après une mise en vente.
         run: |
           set -euo pipefail
-          cd .github/scripts
-          if [ "${{ inputs.captures }}" = "true" ]; then
-            "$RUNNER_TEMP/venv/bin/python" fiche.py --captures
-          else
-            "$RUNNER_TEMP/venv/bin/python" fiche.py
-          fi
+          python3 scripts/engendrer-la-fiche.py "$RUNNER_TEMP/fiche.json"
+          numero=$(sed -nE 's/^[[:space:]]*CFBundleShortVersionString:[[:space:]]*"([^"]+)".*/\1/p' app/project.yml | head -1)
+          [ -n "$numero" ] || { echo "::error::CFBundleShortVersionString introuvable dans app/project.yml"; exit 1; }
+          case "$PLATEFORME" in
+            MAC_OS) plateforme=macos ;;
+            *) plateforme=ios ;;
+          esac
+          captures=()
+          [ "$CAPTURES" = "true" ] && captures=(--screenshots)
+          pommier listing push --file "$RUNNER_TEMP/fiche.json" --version "$numero" --platform "$plateforme" "${captures[@]}"
 
       # ## La vitrine, qui n'est pas les captures
       #
@@ -124,14 +137,26 @@ jobs:
         # C'est la phrase que `fiche.py` porte déjà pour le sous-titre. Elle
         # valait aussi un cran plus haut, entre les étapes du job.
         if: ${{ always() && inputs.vitrine }}
+        # **Elle ne fait jamais tomber le job**, comme `bibliotheque.py` : une
+        # vitrine manquante est une ligne de journal, pas un binaire refusé.
+        # Mais la décision est écrite ICI, où on la lit — pommier, lui, échoue
+        # honnêtement, et l'étape rougit au lieu de se taire.
+        continue-on-error: true
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          POMMIER_APP: com.labibleont.ONT
+        # Rejouable : une place déjà tenue par la même image est « déjà
+        # posée » (le 409 ASSETS_PER_PLACEMENT_LIMIT_EXCEEDED que le Python
+        # avalait). `universelle` n'a délibérément aucun placement.
         run: |
           set -euo pipefail
-          cd .github/scripts
-          "$RUNNER_TEMP/venv/bin/python" bibliotheque.py
+          v=app/Captures/vitrine-app-store
+          pommier assets push --locale fr-FR --submit \
+            --header "$v/en-tete-3840x1646.png" \
+            --search "$v/recherche-3840x2560.png" \
+            --extra "$v/universelle-5244x2950.png"
 
       # ## L'étiquette d'accessibilité
       #
@@ -170,11 +195,18 @@ jobs:
         # d'accessibilité est une promesse faite à des gens qui s'y fient
         # pour savoir si l'app leur est utilisable.
         if: ${{ always() }}
+        # Comme le script : elle avertit, elle ne fait pas tomber la fiche.
+        continue-on-error: true
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          POMMIER_APP: com.labibleont.ONT
+        # Les trois cases tenues (voir `.github/scripts/ACCESSIBILITE.md`), et
+        # l'adresse — posée seulement si elle répond 200. Les noms des cases
+        # sont lus chez Apple, jamais devinés ; « larger-text » n'existe pas
+        # sur Mac, et ce n'est pas une faute.
         run: |
           set -euo pipefail
-          cd .github/scripts
-          "$RUNNER_TEMP/venv/bin/python" accessibilite.py
+          pommier accessibility --url https://ontbible.com/fr/accessibilite \
+            --supports dark-interface --supports larger-text --supports sufficient-contrast

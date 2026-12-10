@@ -163,14 +163,17 @@ jobs:
       #
       # Le venv coûte quelques secondes : `asc.py` importe `jwt` et `requests`,
       # que le runner n'a pas.
-      - name: Les scripts de livraison passent leurs épreuves
+      # **Depuis le remplacement par pommier**, les épreuves de l'API vivent
+      # dans pommier (`cargo test`, contre un faux App Store qui journalise
+      # chaque écriture). Ce qui reste ici, c'est ce que ce dépôt possède : la
+      # fiche. Elle doit s'engendrer, et chaque marqueur du compte des livres
+      # doit être remplacé — sans réseau ni clé.
+      - name: La fiche App Store s'engendre
         working-directory: ONTBibleApp
         run: |
           set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv-epreuves"
-          "$RUNNER_TEMP/venv-epreuves/bin/pip" install --quiet -r .github/scripts/exigences.txt
-          "$RUNNER_TEMP/venv-epreuves/bin/python" -m unittest discover \
-            -s .github/scripts -p 'epreuves*.py'
+          python3 scripts/engendrer-la-fiche.py "$RUNNER_TEMP/fiche.json"
+          python3 -m json.tool "$RUNNER_TEMP/fiche.json" > /dev/null
 
       # ## Et les scripts shell, deux motifs, pas un de plus
       #
