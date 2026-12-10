@@ -316,6 +316,11 @@ public struct EntreeDesComptesLies: View {
         .ontListeDeCartes()
         .ontScreen()
         .navigationTitle("Comptes liés")
+        // Compact, comme les six autres sous-écrans de Compte — il était le seul
+        // avec le registre à garder le grand titre, relevé le 10 décembre 2026.
+        // L'écran seul de démonstration (`EcranSeul`, « comptes-lies ») le
+        // rendait déjà en ligne : c'était l'intention, pas un choix.
+        .ontTitreCompact()
         .ontRetourAuBalayage()
     }
 }

@@ -145,6 +145,12 @@ struct RightsRegistryScreen: View {
         .ontListeDeCartes()
         .ontScreen()
         .navigationTitle("Registre des droits")
+        // **Compact, comme tous les sous-écrans de Compte.** Le grand titre est
+        // celui des racines d'onglet (« Compte ») ; un écran poussé depuis l'une
+        // d'elles prend le titre en ligne — « Verset du jour », « Parutions »,
+        // « Mes surlignages ». Le premier jet l'avait en grand : l'auteur l'a vu
+        // en posant les deux captures côte à côte, le 10 décembre 2026.
+        .ontTitreCompact()
         .ontRetourAuBalayage()
         .task { await reload() }
         .refreshable { await reload() }
