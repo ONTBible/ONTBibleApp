@@ -7,6 +7,29 @@ import SwiftUI
     import AppKit
 #endif
 
+// ## Ces jetons sont portés à la main dans un autre dépôt
+//
+// `ontbible.com` tient un extracteur — `scripts/jetons-de-l-app` — qui lit
+// les vingt rôles de couleur et les cinq surlignages, sur les quatre
+// thèmes, pour en dériver les siens.
+//
+// **Il se lance à la main, jamais en CI**, et il n'ouvre aucun de ces
+// fichiers par son nom : il importe le module et interroge les symboles.
+// D'où deux ruptures qui ne se ressemblent pas.
+//
+// **Renommer ou supprimer un symbole** fait échouer sa compilation —
+// bruyamment, mais seulement au prochain lancement, qui est manuel. Rien ne
+// rougit entre-temps, ni chez nous ni chez eux.
+//
+// **Changer une valeur** ne casse rien du tout. Le portage réussit avec
+// l'ancien nombre, et la divergence n'apparaît qu'au portage suivant, sous
+// la forme d'un écart de style que l'on attribue alors à une décision de
+// design plutôt qu'à une retouche. C'est la rupture silencieuse des deux,
+// et la raison d'être de ce bloc.
+//
+// Prévenir la session du site en touchant à ces jetons, pour qu'elle reporte
+// plutôt qu'elle ne découvre.
+
 /// La palette.
 ///
 /// Relevée sur le combination mark de La Bible ONT — le bordeaux et l'or
