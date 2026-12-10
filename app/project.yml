@@ -436,6 +436,12 @@ targets:
         # juste — d'où un défaut visible partout sauf là où on l'avait vérifié.
         CFBundleName: La Bible ONT
         CFBundleDisplayName: La Bible ONT
+        # **Le nom suit la langue du Mac** — « ONT Bible » en anglais,
+        # « ONT聖書 » en japonais… — par `InfoPlist.xcstrings`. La barre des
+        # menus lit `CFBundleName` localisé d'elle-même ; le Finder et
+        # l'infobulle du Dock ne lisent le nom localisé que si l'app le
+        # déclare ici. Sans cette clé, ils restaient sur le nom du disque.
+        LSHasLocalizedDisplayName: true
         CFBundleShortVersionString: "1.0.11"
         CFBundleVersion: "1"
         # Le même contrat de lien public que sur iOS.
@@ -604,6 +610,14 @@ schemes:
         ONTUITests: [test]
     test:
       config: Debug
+      # **Les épreuves tournent en français, quelle que soit la langue du
+      # simulateur.** Elles cherchent l'interface par ses libellés —
+      # `app.buttons["Lexique"]` — et l'app se traduit depuis le 10 décembre
+      # 2026 : sur un simulateur anglais, « Lexique » devient « Lexicon » et
+      # l'épreuve échoue pour une raison qui n'a rien à voir avec ce qu'elle
+      # mesure. Une seule ligne ici plutôt que vingt-deux lanceurs touchés.
+      language: fr
+      region: FR
       targets:
         - ONTUITests
 
@@ -617,6 +631,14 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # **Les épreuves tournent en français, quelle que soit la langue du
+      # simulateur.** Elles cherchent l'interface par ses libellés —
+      # `app.buttons["Lexique"]` — et l'app se traduit depuis le 10 décembre
+      # 2026 : sur un simulateur anglais, « Lexique » devient « Lexicon » et
+      # l'épreuve échoue pour une raison qui n'a rien à voir avec ce qu'elle
+      # mesure. Une seule ligne ici plutôt que vingt-deux lanceurs touchés.
+      language: fr
+      region: FR
       targets:
         - ONTTests
 
@@ -635,5 +657,13 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # **Les épreuves tournent en français, quelle que soit la langue du
+      # simulateur.** Elles cherchent l'interface par ses libellés —
+      # `app.buttons["Lexique"]` — et l'app se traduit depuis le 10 décembre
+      # 2026 : sur un simulateur anglais, « Lexique » devient « Lexicon » et
+      # l'épreuve échoue pour une raison qui n'a rien à voir avec ce qu'elle
+      # mesure. Une seule ligne ici plutôt que vingt-deux lanceurs touchés.
+      language: fr
+      region: FR
       targets:
         - ONTMacTests

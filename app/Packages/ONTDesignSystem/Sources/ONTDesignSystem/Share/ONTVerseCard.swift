@@ -54,7 +54,11 @@ public struct ONTVerseCard: View {
                     .font(.custom(ONTFonts.family(theme.preferences.bodyFont), size: 40))
                     .foregroundStyle(ONTColors.accent(theme.mode))
                 Spacer(minLength: 0)
-                Text("La Bible ONT")
+                // Le nom de la traduction, en signature de l'image : il ne suit
+                // pas la langue de l'interface — voir `Partage.nom`. `verbatim`,
+                // pour que le catalogue ne le traduise pas et que
+                // `check-translations.py` ne le prenne pas pour un oubli.
+                Text(verbatim: "La Bible ONT")
                     .font(.custom(ONTFonts.display, size: 38))
                     .foregroundStyle(theme.ink.opacity(0.55))
             }

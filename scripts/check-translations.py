@@ -90,17 +90,23 @@ EXCLUDED_PARTS = ("/Tests/", "/UITests/", "/MacTests/", "Package.swift")
 # `Bundle.main`, et il lui faut le sien.
 APP_CATALOG = "app/Resources/Localizable.xcstrings"
 WIDGET_CATALOG = "app/Widget/Resources/Localizable.xcstrings"
+# Les noms affichés — sous l'icône, dans la barre des menus du Mac. Mêmes
+# règles : chaque clé, chaque langue.
+INFOPLIST_CATALOGS = (
+    "app/Resources/InfoPlist.xcstrings",
+    "app/Widget/Resources/InfoPlist.xcstrings",
+)
 
 # Les langues dans lesquelles chaque clé doit être traduite. Le français est la
 # langue source : il n'a pas de traduction, il a les clés.
-TARGET_LANGUAGES: tuple[str, ...] = ("en",)
+TARGET_LANGUAGES: tuple[str, ...] = ("en", "ja", "de", "es", "he", "zh-Hans")
 
 # ── Le cliquet ───────────────────────────────────────────────────────────────
 # Les paquets dont **chaque titre** doit avoir sa clé. Chaque PR de traduction
 # y ajoute le sien, dans son diff : le contrôle mord dès la première, et ne
 # peut plus régresser sur ce qui est fait. Quand la liste couvrira tout, elle
 # disparaîtra au profit de « partout ».
-ENFORCED_PACKAGES: frozenset[str] = frozenset()
+ENFORCED_PACKAGES: frozenset[str] = frozenset({"App", "Widget"})
 
 
 # ── Ce que les API SwiftUI traduisent d'elles-mêmes ──────────────────────────
@@ -117,7 +123,9 @@ TITLE_MODIFIERS = {
     "navigationTitle", "navigationSubtitle", "navigationBarTitle", "help",
     "accessibilityLabel", "accessibilityHint", "accessibilityValue",
     "accessibilityInputLabels", "alert", "confirmationDialog", "badge",
-    "accessibilityCustomContent",
+    "accessibilityCustomContent", "accessibilityAction",
+    # Le widget : son nom et sa description dans la galerie.
+    "configurationDisplayName", "description",
 }
 TITLE_LABELS = {"prompt", "named", "titleKey", "label"}
 
@@ -142,12 +150,15 @@ IGNORED_CALLEES = {
     # Protocole et décodage.
     "setValue", "addValue", "URLQueryItem", "dataCorruptedError",
     "DecodingError", "EncodingError",
+    # Un gabarit de date suit déjà la langue de l'appareil : le traduire le
+    # casserait.
+    "setLocalizedDateFormatFromTemplate",
 }
 IGNORED_LABELS = {
     "systemName", "systemImage", "forKey", "forResource", "withExtension",
     "ofType", "subsystem", "category", "identifier", "id", "bundle", "image",
     "imageName", "context", "key", "accessibilityIdentifier", "scheme",
-    "host", "path", "kind", "forHTTPHeaderField",
+    "host", "path", "kind", "forHTTPHeaderField", "url",
 }
 LOGGER_METHODS = {
     "debug", "info", "notice", "warning", "error", "fault", "trace",
@@ -169,6 +180,15 @@ FORMAT_SPECIFIER = re.compile(r"%(?:\d+\$)?(?:lld|llu|ld|lu|d|u|lf|f|@|lx|x|c|s)
 IF_DIRECTIVE = re.compile(r"^\s*#(if|elseif|else|endif)\b(.*)$")
 
 CONCATENATED_TITLE = "concaténé : SwiftUI reçoit une String"
+
+# Les titres non littéraux déjà présents, chacun avec le paquet qui le
+# réglera. La forme est refusée partout ailleurs, dès maintenant ; un site de
+# cette liste qui disparaît fait rougir, pour qu'on l'en retire.
+KNOWN_DYNAMIC_TITLES: dict[tuple[str, str], str] = {
+    ("app/Packages/ONTFeatures/Sources/ReadingFeature/Presentation/BibleTab.swift", "Chapitres"):
+        "`Registre.second(…) ?? \"Chapitres\"` : se règle en localisant `Registre.second`, "
+        "avec ONTKit et Reading",
+}
 # `x ?? "défaut"`, ou un ternaire dont une branche est du code : le littéral
 # prend le type `String` de l'autre opérande, et `Text` l'affiche tel quel. À
 # la différence de `+`, le remède n'est pas mécanique — il faut savoir ce que
@@ -451,6 +471,10 @@ def callee_of(call: dict) -> tuple[str, str]:
     if kind == "unresolved_dot_expr":
         base = fn.get("base") or fn.get("sub_expr") or {}
         base_name = base.get("name") or base.get("field") or ""
+        if base.get("_kind") == "call_expr":
+            # `Logger(subsystem:…).error("…")` : la base est un appel, et son
+            # nom est celui de ce qu'il construit.
+            base_name = callee_of(base)[0]
         return fn.get("field", "").split("(")[0], base_name
     if kind == "unresolved_specialize_expr":
         return (fn.get("sub_expr") or {}).get("name", ""), ""
@@ -502,6 +526,10 @@ def looks_like_ui_text(value: str) -> bool:
     v = value.replace("%@", " ").strip()
     if not v or not LETTER.search(v):
         return False
+    if value != value.strip() and re.fullmatch(r"[a-zà-ÿ]+", v):
+        # « et » entre deux espaces : un mot qui lie une phrase construite
+        # dans le code, jamais une clé. `liste()` l'écrivait ainsi.
+        return True
     if " " in v or " " in v:
         return not v.startswith(("http", "/", "SELECT", "{"))
     if TECHNICAL_TOKEN.match(v):
@@ -567,7 +595,7 @@ def classify(stack: list[tuple[dict, str | None]], value: str) -> tuple[str, str
             if (label in TITLE_LABELS and (is_title_api or name == "searchable")) or (
                 not label and is_title_api
             ):
-                if typed:
+                if typed == CONCATENATED_TITLE or (typed and LETTER.search(value)):
                     return "built", f"{context} — {typed}"
                 return "title", context
             return ("built" if looks_like_ui_text(value) else "ignored"), context
@@ -778,7 +806,7 @@ def check(literals: list[Literal], sources: list[SourceFile], ref: str | None) -
 
     # 1. Chaque clé est traduite.
     keys_of: dict[str, set[str]] = {}
-    for path in (APP_CATALOG, WIDGET_CATALOG):
+    for path in (APP_CATALOG, WIDGET_CATALOG, *INFOPLIST_CATALOGS):
         catalog = read_catalog(path, ref) or {}
         entries = catalog.get("strings", {})
         keys_of[path] = {normalized_key(k) for k in entries}
@@ -789,7 +817,8 @@ def check(literals: list[Literal], sources: list[SourceFile], ref: str | None) -
 
     # 2. Les titres des paquets du cliquet ont leur clé.
     for lit in literals:
-        if lit.kind == "title" and lit.package in ENFORCED_PACKAGES and lit.file not in EXEMPTIONS:
+        if (lit.kind in ("title", "localized") and lit.package in ENFORCED_PACKAGES
+                and lit.file not in EXEMPTIONS):
             if normalized_key(lit.value) not in keys_of[catalog_of(lit.file)]:
                 faults.append(f"{lit.file}:{lit.line} : « {lit.value} » absent de {catalog_of(lit.file)}")
 
@@ -801,6 +830,32 @@ def check(literals: list[Literal], sources: list[SourceFile], ref: str | None) -
             faults.append(
                 f"{lit.file}:{lit.line} : « {lit.value[:48]}… » — `+` donne une String, "
                 "que Text affiche sans la traduire ; écrire un seul littéral"
+            )
+
+    # 3 bis. Partout : un titre qui reçoit une valeur non littérale.
+    seen_dynamic: set[tuple[str, str]] = set()
+    for lit in literals:
+        if lit.kind == "built" and DYNAMIC_TITLE in lit.context and lit.file not in EXEMPTIONS:
+            seen_dynamic.add((lit.file, lit.value))
+            if (lit.file, lit.value) not in KNOWN_DYNAMIC_TITLES:
+                faults.append(
+                    f"{lit.file}:{lit.line} : « {lit.value[:48]} » — sous `??` ou un "
+                    "ternaire à branche de code, Text reçoit une String et ne la "
+                    "traduit pas"
+                )
+    for site in KNOWN_DYNAMIC_TITLES:
+        if site not in seen_dynamic:
+            faults.append(f"site connu disparu, à retirer de KNOWN_DYNAMIC_TITLES : {site[0]} — « {site[1]} »")
+
+    # 2 bis. Dans un paquet du cliquet, plus rien de construit : tout texte
+    #        d'interface passe par le catalogue, ou dit pourquoi il n'y passe pas.
+    for lit in literals:
+        if (lit.kind == "built" and lit.package in ENFORCED_PACKAGES
+                and lit.file not in EXEMPTIONS):
+            faults.append(
+                f"{lit.file}:{lit.line} : « {lit.value[:48]} » ({lit.context}) — "
+                "texte construit dans un paquet traduit : `String(localized:)`, "
+                "ou `verbatim` s'il ne se traduit pas"
             )
 
     # 4. Chaque exemption tient encore à sa raison.

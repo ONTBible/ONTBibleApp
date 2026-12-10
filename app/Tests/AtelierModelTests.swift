@@ -93,7 +93,8 @@ struct AtelierModelTests {
         // remplace au lieu de s'empiler dans le centre de notifications.
         #expect(n?.id == "atelier-2026-12-10T19:02:00Z")
 
-        let lisible = AtelierModel.lisible("2026-12-09T12:12:37Z")
+        let lisible = AtelierModel.lisible(
+            "2026-12-09T12:12:37Z", locale: Locale(identifier: "fr_FR"))
 
         #expect(lisible.contains("9"), "pas de jour dans « \(lisible) »")
         #expect(
@@ -103,6 +104,24 @@ struct AtelierModelTests {
         #expect(
             !lisible.contains("T") || !lisible.contains("Z"),
             "l'estampille brute est affichée telle quelle : « \(lisible) »")
+    }
+
+    /// **La date suit la langue du lecteur.**
+    ///
+    /// La locale était fixée à `fr_FR` : un appareil en anglais lisait
+    /// « 9 décembre » au milieu d'un bandeau anglais. L'épreuve en anglais est
+    /// celle qui rougit contre le code d'avant ; celle du dessus ne le pouvait
+    /// pas, puisqu'elle demandait du français à un code qui n'en rendait pas
+    /// d'autre.
+    @Test("la date de la notification suit la langue du lecteur")
+    func laDateSuitLaLangue() {
+        let anglais = AtelierModel.lisible(
+            "2026-12-09T12:12:37Z", locale: Locale(identifier: "en_US"))
+
+        #expect(anglais.contains("December"), "pas de mois anglais dans « \(anglais) »")
+        #expect(
+            !anglais.lowercased().contains("décembre"),
+            "le mois est resté français : « \(anglais) »")
     }
 
     /// Une estampille illisible s'affiche **telle quelle**.

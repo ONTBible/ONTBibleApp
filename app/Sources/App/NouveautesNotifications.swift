@@ -106,12 +106,16 @@ enum NouveautesNotifications {
     ) async {
         let contenu = UNMutableNotificationContent()
         contenu.title = livre.title
+        // Les noms de livre restent ceux du corpus, qui est français : seule
+        // la phrase autour suit la langue de l'appareil. Chacun est isolé
+        // (`bidiIsolated`) pour garder son sens dans une phrase hébraïque ; les
+        // comptes restent des nombres, qui décident du pluriel.
         contenu.body =
             entier
-            ? "\(livre.french) vient de paraître dans La Bible ONT."
+            ? String(localized: "\(bidiIsolated(livre.french)) vient de paraître dans La Bible ONT.")
             : (unites == 1
-                ? "Un nouveau chapitre de \(livre.title) vient de paraître."
-                : "\(unites) nouveaux chapitres de \(livre.title) viennent de paraître.")
+                ? String(localized: "Un nouveau chapitre de \(bidiIsolated(livre.title)) vient de paraître.")
+                : String(localized: "\(unites) nouveaux chapitres de \(bidiIsolated(livre.title)) viennent de paraître."))
         contenu.sound = .default
         // Le livre à ouvrir, pour que toucher la notification mène au texte et
         // non à l'écran d'accueil.
@@ -179,11 +183,16 @@ enum NouveautesNotifications {
             .map(\.title).sorted()
 
         let contenu = UNMutableNotificationContent()
-        contenu.title = "Le lexique s'agrandit"
+        contenu.title = String(localized: "Le lexique s'agrandit")
+        // Deux phrases et non un verbe choisi dans l'interpolation : « entre »
+        // et « entrent » collés dans la clé n'auraient laissé à aucune autre
+        // langue la place d'accorder son propre verbe.
         contenu.body =
             titres.count <= 3
-            ? "\(liste(titres)) \(titres.count == 1 ? "entre" : "entrent") au lexique de La Bible ONT."
-            : "\(titres.count) nouveaux termes entrent au lexique, dont \(liste(Array(titres.prefix(2))))."
+            ? (titres.count == 1
+                ? String(localized: "\(bidiIsolated(liste(titres))) entre au lexique de La Bible ONT.")
+                : String(localized: "\(bidiIsolated(liste(titres))) entrent au lexique de La Bible ONT."))
+            : String(localized: "\(titres.count) nouveaux termes entrent au lexique, dont \(bidiIsolated(liste(Array(titres.prefix(2))))).")
         contenu.sound = .default
         contenu.userInfo = ["lexique": titres.first ?? ""]
 
@@ -197,10 +206,13 @@ enum NouveautesNotifications {
     }
 
     /// « Elohim, YHWH et Nephilim » — la conjonction avant le dernier.
+    ///
+    /// Par le format de liste de la langue de l'appareil, et non par un « et »
+    /// écrit à la main : l'anglais met une virgule avant « and », le japonais
+    /// et le chinois n'ont pas de conjonction du tout. En français, la sortie
+    /// est celle d'avant, à l'identique.
     private static func liste(_ mots: [String]) -> String {
-        guard let dernier = mots.last else { return "" }
-        guard mots.count > 1 else { return dernier }
-        return mots.dropLast().joined(separator: ", ") + " et " + dernier
+        mots.formatted(.list(type: .and))
     }
 
     private static func autorise(_ centre: UNUserNotificationCenter) async -> Bool {
