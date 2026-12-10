@@ -234,6 +234,90 @@ public struct HTTPAuthService: AuthService {
             provider: precedente.provider, email: precedente.email)
     }
 
+    public func identitesLiees(_ session: Session) async throws -> [AuthProvider] {
+        struct Corps: Decodable { let identites: [String] }
+
+        var requete = URLRequest(url: baseURL.appending(path: "identites"))
+        requete.timeoutInterval = 20
+        requete.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+
+        let (donnees, reponse): (Data, URLResponse)
+        do {
+            (donnees, reponse) = try await self.session.data(for: requete)
+        } catch {
+            throw AccountError.offline
+        }
+        guard let http = reponse as? HTTPURLResponse else { throw AccountError.server(0) }
+        switch http.statusCode {
+        case 200..<300:
+            let corps = try APIClient.decoder.decode(Corps.self, from: donnees)
+            // **Un nom inconnu est ignoré, pas traduit en défaut.**
+            //
+            // Un serveur plus récent peut nommer un fournisseur que cette
+            // version ne connaît pas. Le replier sur l'un des trois afficherait
+            // « lié » sur le mauvais, et le lecteur chercherait longtemps.
+            return corps.identites.compactMap(AuthProvider.init(rawValue:))
+        case 401:
+            throw AccountError.unauthorized
+        // Un serveur trop ancien ne connaît pas la route. Ce n'est pas une
+        // panne : il n'y a simplement rien à dire, et l'écran montrera les
+        // fournisseurs comme non liés — ce qui est vrai de son point de vue.
+        case 404:
+            return []
+        default:
+            throw AccountError.server(http.statusCode)
+        }
+    }
+
+    public func lier(
+        provider: AuthProvider,
+        code: String,
+        redirectURI: String,
+        verifier: String?,
+        session: Session
+    ) async throws -> Bool {
+        struct Body: Encodable {
+            let code: String
+            let redirectUri: String
+            let codeVerifier: String?
+        }
+        struct Corps: Decodable { let nouveau: Bool }
+
+        var requete = URLRequest(url: baseURL.appending(path: "identites/\(provider.rawValue)"))
+        requete.httpMethod = "POST"
+        requete.timeoutInterval = 20
+        requete.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        requete.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        requete.httpBody = try APIClient.encoder.encode(
+            Body(code: code, redirectUri: redirectURI, codeVerifier: verifier))
+
+        let (donnees, reponse): (Data, URLResponse)
+        do {
+            (donnees, reponse) = try await self.session.data(for: requete)
+        } catch {
+            throw AccountError.offline
+        }
+        guard let http = reponse as? HTTPURLResponse else { throw AccountError.server(0) }
+        switch http.statusCode {
+        case 200..<300:
+            return (try? APIClient.decoder.decode(Corps.self, from: donnees))?.nouveau ?? true
+        case 401:
+            throw AccountError.providerRefused
+        // **Le `409`, et c'est le cas qui demande une phrase.**
+        //
+        // L'échange a réussi ; c'est notre serveur qui refuse, parce que
+        // l'identité appartient à un autre compte ONT. Le rendre en
+        // `server(409)` ferait lire « Le serveur a répondu 409 » — vrai, et
+        // inutilisable : rien ne dirait que réessayer ne servira jamais.
+        case 409:
+            throw AccountError.identiteDejaLiee(provider)
+        case 503:
+            throw AccountError.providerNotConfigured(provider)
+        default:
+            throw AccountError.server(http.statusCode)
+        }
+    }
+
     /// `provider` et `email` ne viennent pas de la réponse — ils sont **portés
     /// à travers** elle.
     ///

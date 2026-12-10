@@ -712,8 +712,14 @@ struct ChapterView: View {
                 .foregroundStyle(theme.ink.opacity(0.6))
             }
 
-            if chapter.status == .brouillon {
-                Label("Brouillon — en attente de validation", systemImage: "pencil.line")
+            // Le libellé vient du statut, et non d'une chaîne écrite ici.
+            //
+            // Écrit ici, il disait « Brouillon » pour **tout** ce qui n'est pas
+            // verrouillé — ou, avec la comparaison d'avant, ne s'affichait pas
+            // du tout. Une unité d'atelier passait donc sans rien, ou se
+            // présentait comme un brouillon relu. Les deux sont faux.
+            if let avertissement = chapter.status.avertissement {
+                Label(avertissement, systemImage: "pencil.line")
                     .font(ONTUI.caption)
                     .foregroundStyle(ONTColors.accent(theme.mode))
                     .padding(.top, spacing.xs)

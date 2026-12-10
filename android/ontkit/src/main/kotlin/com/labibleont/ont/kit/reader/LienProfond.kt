@@ -122,14 +122,82 @@ public sealed interface LienProfond {
             val requete = reste.substringAfter('?', "")
 
             val segments = chemin.split('/').map { decoder(it) }.filter { it.isNotBlank() }
-            // Le verbe est « lire » sur le site, « read » à l'intérieur. La
-            // langue le précède et ne nous regarde pas.
-            val i = segments.indexOfFirst { it == "lire" || it == "read" }
-            if (i < 0) return null
+            val (livre, unite) = lectureVisee(segments) ?: return null
 
-            val suite = segments.drop(i + 1).joinToString("/")
-            val base = if (suite.isEmpty()) "read" else "read/$suite"
+            val base = if (unite == null) "read/$livre" else "read/$livre/$unite"
             return if (requete.isEmpty()) base else "$base?$requete"
+        }
+
+        /**
+         * Le livre et l'unité qu'une adresse du site désigne, s'il y en a.
+         *
+         * ## Deux formes, et pourquoi il en faut deux
+         *
+         * ```text
+         * /<langue>/lire/<livre>/<unité>            308 → canonique
+         * /<langue>/liseuse/bible/<livre>/<unité>   200   le canonique
+         * ```
+         *
+         * La seconde est l'**adresse réelle** de la page depuis le
+         * déménagement du 29 septembre 2026. C'est elle que porte un lien
+         * copié d'une barre d'adresse, un résultat de moteur, un aperçu de
+         * messagerie.
+         *
+         * Mesuré par la session du site le 9 décembre 2026 : chaque passage
+         * partagé depuis le site produisait un lien qui, chez un lecteur ayant
+         * l'app, **ouvrait l'app sur rien**. Les deux moitiés se protégeaient
+         * l'une l'autre — les liens partagés *depuis* l'app emploient
+         * l'ancienne forme, et l'interception précède la redirection, donc
+         * rien ne manquait de ce côté-là.
+         *
+         * ## Le pendant exact de `Router.lectureVisee` d'iOS
+         *
+         * Posé par iOS en `78015f7` sur décision de l'auteur, et repris ici
+         * segment pour segment — ==iOS et Android doivent lire le même lien de
+         * la même façon==, sinon un passage partagé depuis un téléphone n'ouvre
+         * pas le même endroit sur l'autre.
+         *
+         * | forme | livre | unité |
+         * |---|---|---|
+         * | `/<l>/lire/<livre>/<unité>` | `segments[2]` | `segments[3]` |
+         * | `/<l>/liseuse/bible/<livre>/<unité>` | `segments[3]` | `segments[4]` |
+         *
+         * ## Deux gardes, et elles ne sont pas décoratives
+         *
+         * **Une égalité de segment, jamais un préfixe.** `segments[1] ==
+         * "lire"` refuse `/fr/lirelesnotes/…` gratuitement ; un `startsWith`
+         * le laisserait passer. C'est aussi pourquoi le segment est désigné
+         * **par sa position** et non cherché n'importe où : une adresse
+         * `/a/b/lire/x` n'est pas une adresse du site.
+         *
+         * **Et jamais `/<langue>/liseuse/` tout court.** C'est exactement le
+         * préfixe qui a avalé `/fr/liseuse/compte` dans le fichier
+         * d'association d'Apple, et qui a fait s'ouvrir l'app au milieu d'une
+         * connexion web. `liseuse` seul ne dit pas qu'on lit — il dit qu'on
+         * est dans l'app web ; c'est `bible` qui désigne le corpus. L'arbre de
+         * lecture laisse donc dehors `compte`, `lexique`, `rechercher`,
+         * `qahal` et `chuqqot`.
+         *
+         * > ==Une autorisation donnée à un préfixe est donnée à tout ce qui
+         * > finira dessous.==
+         *
+         * Le segment de langue n'est pas vérifié : une seule existe, et un
+         * lien d'une autre langue doit quand même ouvrir le passage.
+         */
+        private fun lectureVisee(segments: List<String>): Pair<String, String?>? {
+            // `/<langue>/lire/<livre>[/<unité>]` — et `read`, que le site sert
+            // aussi.
+            if (segments.size >= 3 && (segments[1] == "lire" || segments[1] == "read")) {
+                return segments[2] to segments.getOrNull(3)
+            }
+
+            // `/<langue>/liseuse/bible/<livre>[/<unité>]` — le canonique.
+            // Deux égalités, et non une.
+            if (segments.size >= 4 && segments[1] == "liseuse" && segments[2] == "bible") {
+                return segments[3] to segments.getOrNull(4)
+            }
+
+            return null
         }
 
         /** Écrit l'adresse d'un passage — l'inverse exact de [lire]. */

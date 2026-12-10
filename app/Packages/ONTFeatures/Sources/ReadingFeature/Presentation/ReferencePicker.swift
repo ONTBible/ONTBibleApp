@@ -298,7 +298,7 @@ public struct ReferencePicker: View {
                             Case(
                                 titre: "\(unite.n)",
                                 courant: unite.id == current?.id,
-                                brouillon: unite.status == .brouillon
+                                brouillon: unite.status.porteUnAvertissement
                             ) {
                                 chemin.append(.versets(book: bookId, chapter: unite.id))
                             }

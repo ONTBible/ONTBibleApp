@@ -92,3 +92,177 @@ final class ProfilTests: XCTestCase {
         XCTAssertEqual(app.textFields["profil.nom"].value as? String, "Bikouta")
     }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// La disponibilité du nom d'usage
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Le champ dit, pendant la frappe, si le nom est libre.
+///
+/// Demande de l'auteur, le 9 décembre 2026 : « que le choix de l'username soit
+/// aussi important que sur Instagram ».
+///
+/// # Ce que ces épreuves peuvent mesurer, et ce qu'elles ne peuvent pas
+///
+/// L'app n'est pas connectée ici : `NomsService` rend `.silence` sans jeton, et
+/// aucun verdict de disponibilité ne peut donc paraître. **C'est une limite
+/// réelle, et la nommer vaut mieux que de simuler une session qui mentirait sur
+/// ce qu'on vérifie.**
+///
+/// Ce qui se mesure quand même, et qui est l'essentiel du travail d'interface :
+///
+/// | | |
+/// |---|---|
+/// | le reproche de forme paraît | sans réseau, par le repli local |
+/// | il dit **quoi** corriger | jamais un « invalide » muet |
+/// | la mise en page ne bouge pas | la marque occupe sa place, verdict ou non |
+///
+/// La disponibilité elle-même est éprouvée dans `DisponibiliteDuNomTests`, sur
+/// ONTKit, avec une fonction injectée — c'est là qu'elle se mesure sans réseau
+/// et sans compte.
+@MainActor
+final class DisponibiliteDuNomUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        // L'onglet est imposé au lancement : `ont://` fait paraître une
+        // confirmation système sur iOS 27, et elle bloque tout ce qui suit.
+        app.launchArguments += ["-ongletInitial", "you"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 7)
+    }
+
+    /// Ouvre l'éditeur de profil par l'aperçu de développement.
+    ///
+    /// L'en-tête réel n'existe qu'une fois connecté ; cette entrée ouvre **le
+    /// même** éditeur — le profil est local, rien n'est simulé.
+    private func ouvrirLeProfil() {
+        let entree = app.staticTexts["Profil"]
+        for _ in 0..<3 where !entree.exists { app.swipeUp() }
+        XCTAssertTrue(entree.waitForExistence(timeout: 5), "l'entrée « Profil » est introuvable")
+        entree.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
+    private func vider(_ champ: XCUIElement) {
+        champ.tap()
+        guard let texte = champ.value as? String, !texte.isEmpty else { return }
+        champ.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: texte.count))
+    }
+
+    /// **Un nom trop court dit qu'il est trop court.**
+    ///
+    /// Le repli local répond sans réseau — c'est ce qui garde la règle de forme
+    /// pour un lecteur hors ligne, et c'est pourquoi il n'a pas été remplacé
+    /// par l'état du serveur mais mis derrière lui.
+    func testUnNomTropCourtDitPourquoi() {
+        ouvrirLeProfil()
+
+        let champ = app.textFields["profil.nomDUsage"]
+        XCTAssertTrue(champ.waitForExistence(timeout: 5))
+        vider(champ)
+        champ.typeText("ab")
+        Thread.sleep(forTimeInterval: 1)
+
+        app.swipeDown()  // le clavier masque le pied de section
+        Thread.sleep(forTimeInterval: 1)
+
+        let vue = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        vue.name = "nom-trop-court"
+        vue.lifetime = .keepAlways
+        add(vue)
+
+        // **Le reproche nomme ce qui manque**, jamais la règle entière.
+        //
+        // On cherche le chiffre plutôt que la phrase exacte : la formulation
+        // peut être retouchée sans que la règle change, et un relevé qui tient
+        // à la lettre rougirait sur une virgule.
+        let reproche = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS[c] %@", "signes")
+        ).firstMatch
+        XCTAssertTrue(
+            reproche.waitForExistence(timeout: 3),
+            "aucun reproche ne paraît sous un nom de deux lettres"
+        )
+    }
+
+    /// **La mise en page ne bouge pas quand l'état change.**
+    ///
+    /// > Un repère qui bouge n'est pas un repère.
+    ///
+    /// La marque occupe 22 points, verdict ou non. Si la largeur du champ
+    /// changeait entre un nom valide et un nom refusé, le curseur sauterait
+    /// sous les doigts du lecteur — et c'est le défaut que la vue existe pour
+    /// éviter.
+    func testLaMiseEnPageNeBougePasEntreDeuxEtats() {
+        ouvrirLeProfil()
+
+        let champ = app.textFields["profil.nomDUsage"]
+        XCTAssertTrue(champ.waitForExistence(timeout: 5))
+
+        vider(champ)
+        champ.typeText("gloiiire_")
+        Thread.sleep(forTimeInterval: 1.2)
+        let avec = champ.frame
+
+        vider(champ)
+        champ.typeText("ab")
+        Thread.sleep(forTimeInterval: 1.2)
+        let sans = champ.frame
+
+        XCTAssertEqual(
+            avec.width, sans.width, accuracy: 0.5,
+            "le champ change de largeur selon l'état — la marque ne réserve pas sa place"
+        )
+        XCTAssertEqual(
+            avec.minX, sans.minX, accuracy: 0.5,
+            "le champ se déplace horizontalement selon l'état"
+        )
+
+        let vue = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        vue.name = "mise-en-page-stable"
+        vue.lifetime = .keepAlways
+        add(vue)
+    }
+
+    /// Le nom se replie à la frappe, et le reproche suit.
+    ///
+    /// Les deux mécanismes se croisent ici : `replier` écarte l'arobase et la
+    /// majuscule pendant qu'on tape, et c'est **le nom replié** qui est jugé.
+    /// Juger la saisie brute ferait reprocher une majuscule que le champ vient
+    /// lui-même d'enlever.
+    func testLeNomReplieEstCeluiQuEstJuge() {
+        ouvrirLeProfil()
+
+        let champ = app.textFields["profil.nomDUsage"]
+        XCTAssertTrue(champ.waitForExistence(timeout: 5))
+        vider(champ)
+        champ.typeText("@Gloiiire_")
+        Thread.sleep(forTimeInterval: 1.2)
+
+        XCTAssertEqual(
+            champ.value as? String, "gloiiire_",
+            "le repli n'a pas enlevé l'arobase ou la majuscule"
+        )
+
+        app.swipeDown()
+        Thread.sleep(forTimeInterval: 1)
+
+        // Aucun reproche : le nom replié est valide, même si la saisie ne
+        // l'était pas.
+        let reproche = app.staticTexts.containing(
+            NSPredicate(format: "label CONTAINS[c] %@", "signes")
+        ).firstMatch
+        XCTAssertFalse(
+            reproche.exists,
+            "un reproche paraît sous un nom que le repli a rendu valide"
+        )
+
+        let vue = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        vue.name = "nom-replie-valide"
+        vue.lifetime = .keepAlways
+        add(vue)
+    }
+}

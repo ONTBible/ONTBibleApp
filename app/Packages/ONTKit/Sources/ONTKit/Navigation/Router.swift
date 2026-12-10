@@ -198,7 +198,36 @@ public final class Router {
     public var pendingShare = false
 
     public init() {
-        let stored = UserDefaults.standard.string(forKey: "tab") ?? ""
+        // ── Un onglet imposé au lancement, pour l'outillage ─────────────────
+        //
+        // `-ongletInitial vous` ouvre l'app sur cet onglet-là, quel que soit
+        // l'endroit où le lecteur l'avait laissée. Il n'écrit rien : le
+        // `didSet` ne se déclenche pas dans un initialiseur, donc la place
+        // réelle du lecteur est intacte au lancement suivant.
+        //
+        // ## Pourquoi il a fallu l'ajouter
+        //
+        // La skill du projet montrait un écran précis par `ont://…`. Sur
+        // iOS 27, `simctl openurl` fait paraître une confirmation système
+        // — « Open in "La Bible ONT"? » — et `simctl` **ne sait pas toucher
+        // l'écran**. Le seul chemin programmatique vers un écran s'est donc
+        // refermé, app éteinte comprise.
+        //
+        // > ==Un outil peut cesser de marcher sans que rien de ce qu'il
+        // > pilote n'ait changé.== L'app allait bien ; c'est la porte qui
+        // > s'était fermée.
+        //
+        // **Les arguments plutôt qu'un réglage**, parce qu'ils ne survivent
+        // pas au lancement : un `UserDefaults` posé pour une vérification
+        // resterait, et le lecteur rouvrirait un jour sur un onglet qu'il n'a
+        // pas choisi — sans aucun moyen de savoir pourquoi.
+        let arguments = ProcessInfo.processInfo.arguments
+        let impose = arguments.firstIndex(of: "-ongletInitial")
+            .map { $0 + 1 }
+            .flatMap { arguments.indices.contains($0) ? arguments[$0] : nil }
+            .flatMap(TabID.init(rawValue:))
+
+        let stored = impose?.rawValue ?? UserDefaults.standard.string(forKey: "tab") ?? ""
         tab = TabID(rawValue: stored) ?? .bible
     }
 
@@ -432,25 +461,84 @@ public final class Router {
             url.host == base.host
         else { return false }
 
-        // `/fr/lire/…` — le segment de langue coûte trois caractères
-        // aujourd'hui et épargne une migration le jour d'une édition
-        // anglaise. On ne vérifie pas *laquelle* : une seule existe, et un
-        // lien d'une autre langue doit quand même ouvrir le passage.
+        // Le segment de langue coûte trois caractères aujourd'hui et épargne
+        // une migration le jour d'une édition anglaise. On ne vérifie pas
+        // *laquelle* : une seule existe, et un lien d'une autre langue doit
+        // quand même ouvrir le passage.
         let parts = url.pathComponents.filter { $0 != "/" }
-        guard parts.count >= 3, parts[1] == "lire" else { return false }
+        guard let lecture = Self.lectureVisee(parts) else { return false }
 
-        let book = parts[2]
         tab = .bible
-        if parts.count >= 4 {
-            biblePath = [.book(book), .chapter(book: book, chapter: parts[3])]
+        if let unite = lecture.unite {
+            biblePath = [
+                .book(lecture.livre),
+                .chapter(book: lecture.livre, chapter: unite),
+            ]
             // Le renvoi entier : on rouvre là où le lien pointait, et on
             // désigne ce qu'il désignait.
             pendingSelection = Self.verses(in: url)
-            pendingVerse = VerseVise(parts[3], pendingSelection.min())
+            pendingVerse = VerseVise(unite, pendingSelection.min())
         } else {
-            biblePath = [.book(book)]
+            biblePath = [.book(lecture.livre)]
         }
         return true
+    }
+
+    /// Le livre et l'unité qu'une adresse du site désigne, s'il y en a.
+    ///
+    /// # Deux formes, et pourquoi il en faut deux
+    ///
+    /// ```text
+    /// /fr/lire/<livre>/<unité>              308 → canonique
+    /// /fr/liseuse/bible/<livre>/<unité>     200   le canonique
+    /// ```
+    ///
+    /// La seconde est l'**adresse réelle** de la page depuis le déménagement du
+    /// 29 septembre 2026. C'est elle que porte un lien copié d'une barre
+    /// d'adresse, un résultat de moteur, un aperçu de messagerie.
+    ///
+    /// Mesuré par la session du site le 9 décembre 2026 : chaque verset partagé
+    /// depuis le site produisait un lien qui, chez un lecteur ayant l'app,
+    /// **ouvrait l'app sur rien**. `open()` rendait `false`, et son
+    /// `@discardableResult` ne rattrapait rien.
+    ///
+    /// > Le commentaire de ce code disait « c'est le domaine qui déclenche
+    /// > l'ouverture de l'app sur les deux plateformes ». Il le **croyait**.
+    ///
+    /// La session Android a relevé le même défaut de son côté, et les trois
+    /// parseurs se corrigent ensemble : *« iOS et Android doivent lire le même
+    /// lien de la même façon, sinon un passage partagé depuis un téléphone
+    /// n'ouvre pas le même endroit sur l'autre »*.
+    ///
+    /// # Deux gardes, et elles ne sont pas décoratives
+    ///
+    /// **Une égalité de segment, jamais un préfixe.** `parts[1] == "lire"`
+    /// refuse `/fr/lirelesnotes/…` gratuitement ; un `hasPrefix` le laisserait
+    /// passer. C'est ce que `LiensQuiNeSontPasALAppTests` garde déjà.
+    ///
+    /// **Et jamais `/fr/liseuse/` tout court.** C'est exactement le préfixe qui
+    /// a avalé `/fr/liseuse/compte` dans le fichier d'association, et qui a fait
+    /// s'ouvrir l'app au milieu d'une connexion web. L'arbre de lecture est
+    /// `/fr/liseuse/bible/`, et il laisse dehors `compte`, `lexique`,
+    /// `rechercher`, `qahal`, `chuqqot`.
+    ///
+    /// > ==Une autorisation donnée à un préfixe est donnée à tout ce qui finira
+    /// > dessous.==
+    static func lectureVisee(_ parts: [String]) -> (livre: String, unite: String?)? {
+        // `/<langue>/lire/<livre>[/<unité>]`
+        if parts.count >= 3, parts[1] == "lire" {
+            return (parts[2], parts.count >= 4 ? parts[3] : nil)
+        }
+
+        // `/<langue>/liseuse/bible/<livre>[/<unité>]` — le canonique.
+        //
+        // Deux égalités, et non une : `liseuse` seul ne dit pas qu'on lit, il
+        // dit qu'on est dans l'app web. C'est `bible` qui désigne le corpus.
+        if parts.count >= 4, parts[1] == "liseuse", parts[2] == "bible" {
+            return (parts[3], parts.count >= 5 ? parts[4] : nil)
+        }
+
+        return nil
     }
 
     /// Les versets du paramètre `v` — `?v=12-15,20` donne {12,13,14,15,20}.

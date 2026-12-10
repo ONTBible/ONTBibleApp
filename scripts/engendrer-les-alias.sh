@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+#
+# Un alias par script, lançable de n'importe où.
+#
+#   ./scripts/engendrer-les-alias.sh          écrit ~/.ont-alias.zsh
+#   ./scripts/engendrer-les-alias.sh --dire   montre sans écrire
+#
+# ## Ce que ça répare
+#
+# Mot de l'auteur, le 9 décembre 2026, après un `./scripts/…` lancé du mauvais
+# dossier :
+#
+#     « fais moi des alias dans mon .zshrc pour tous mes script et souviens
+#       d'en ajouter a chaque fois pour que je puisse lancer mon script avec
+#       n'importe quel terminal de n'importe où »
+#
+# ## Pourquoi un générateur, et non des alias écrits à la main
+#
+# Les trois dépôts portent **une soixantaine** de scripts, et il s'en ajoute
+# chaque semaine. Une liste écrite à la main périmerait au premier script neuf,
+# et c'est précisément ce que la demande cherche à éviter : « souviens-t'en à
+# chaque fois » ne peut pas reposer sur la mémoire de qui écrit.
+#
+# > **Ce qui doit être à jour se calcule ; ce qui se recopie vieillit.**
+#
+# Un script neuf devient donc lançable en relançant ceci — et `ont-alias` est
+# lui-même un des alias engendrés.
+#
+# ## Le `.zshrc` ne reçoit qu'une ligne
+#
+#     source ~/.ont-alias.zsh
+#
+# Tout le reste vit dans le fichier engendré, qu'on peut jeter et refaire sans
+# jamais toucher à la configuration de l'auteur. Un générateur qui réécrirait
+# le `.zshrc` lui-même finirait par effacer autre chose un jour de hâte.
+#
+# ## Les préfixes, parce que les noms se marchent dessus
+#
+#     ont-     ONTBibleApp
+#     vault-   ONTBibleTranslation
+#     web-     ONTBibleWebapp
+#
+# Sans eux, `relever`, `decisions` ou `apercu` entreraient en collision — entre
+# eux et avec de vraies commandes du système. Le préfixe dit aussi **quel
+# dépôt** répond, ce qu'un nom nu ne dirait pas.
+#
+# Et la complétion de zsh les trouve : `ont-ran<Tab>` suffit.
+
+set -euo pipefail
+
+RACINE_ONT="${ONT_RACINE:-$HOME/ONTBible}"
+SORTIE="$HOME/.ont-alias.zsh"
+
+[ -d "$RACINE_ONT" ] || { echo "::error::pas de dossier ONT en $RACINE_ONT" >&2; exit 1; }
+
+engendrer() {
+  cat <<'ENTETE'
+# Les scripts des trois dépôts ONT, lançables de n'importe où.
+#
+# ENGENDRÉ — ne pas retoucher à la main.
+# Relancer : ONTBibleApp/scripts/engendrer-les-alias.sh  (ou `ont-alias`)
+#
+# Chargé par une seule ligne du .zshrc :
+#
+#     [ -f ~/.ont-alias.zsh ] && source ~/.ont-alias.zsh
+
+ENTETE
+
+  local total=0
+  for couple in "ONTBibleApp:ont" "ONTBibleTranslation:vault" "ONTBibleWebapp:web"; do
+    local depot="${couple%%:*}" prefixe="${couple##*:}"
+    local base="$RACINE_ONT/$depot"
+    [ -d "$base" ] || continue
+
+    echo "# ── $depot ─────────────────────────────────────────────────────────"
+
+    local n=0
+    while IFS= read -r chemin; do
+      [ -x "$chemin" ] || continue
+      local nom lanceur
+      nom="$(basename "$chemin")"
+      nom="${nom%.sh}"
+      nom="${nom%.py}"
+
+      # Un script Python se lance par `python3` : il n'est pas toujours
+      # exécutable, et son shebang peut viser un interpréteur absent. Le shell
+      # s'appelle par son chemin, qui porte déjà le sien.
+      lanceur=""
+      [[ "$chemin" == *.py ]] && lanceur="python3 "
+
+      # Une **fonction**, et non un alias à chemin absolu.
+      #
+      # Un alias figé sur l'arbre principal lancerait ce script-là même depuis
+      # un worktree — et `RACINE="$(cd "$(dirname "$0")/.." && pwd)"`, qu'on
+      # trouve dans **19 scripts**, résoudrait alors tout sur l'arbre principal.
+      #
+      # Ce n'est pas un cas limite : le `CLAUDE.md` de la racine impose le
+      # worktree à toute session non-leadeuse. Six sessions sur sept.
+      #
+      # Deux dégâts, et le second a déjà coûté deux journées :
+      #
+      #   - qui modifie un script dans son worktree et le lance par l'alias
+      #     **éprouve l'ancienne version** — une mesure exacte qui porte sur
+      #     autre chose ;
+      #   - un script qui écrit dans son dépôt dépose ses fichiers **dans
+      #     l'arbre d'une autre session**. C'est le 21 août, et le 18 septembre.
+      #
+      # D'où : le dépôt où l'on **est** d'abord, l'arbre principal sinon. Hors
+      # de tout dépôt, rien ne change.
+      local relatif="${chemin#$base/}"
+      cat <<FONCTION
+$prefixe-$nom() {
+  local ici
+  ici="\$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  if [ -n "\$ici" ] && [ -x "\$ici/$relatif" ]; then
+    ${lanceur}"\$ici/$relatif" "\$@"
+  else
+    ${lanceur}"$chemin" "\$@"
+  fi
+}
+FONCTION
+      n=$((n + 1))
+    done < <(find "$base/scripts" "$base/.github/scripts" -maxdepth 1 -type f \
+               \( -name '*.sh' -o -name '*.py' \) 2>/dev/null | sort)
+
+    echo "# $n scripts"
+    echo
+    total=$((total + n))
+  done
+
+  cat <<ENTETE
+
+# ── Les raccourcis des gestes quotidiens ──────────────────────────────────
+#
+# Écrits à la main dans le générateur, parce qu'ils disent une **intention**
+# et non un nom de fichier. Celui qui tape \`epreuves\` ne cherche pas
+# \`eprouver-l-app.sh\` : il veut savoir si ça passe.
+alias epreuves='"$RACINE_ONT/ONTBibleApp/scripts/eprouver-l-app.sh"'
+alias corpus='"$RACINE_ONT/ONTBibleApp/scripts/corpus.sh"'
+alias espace='python3 "$RACINE_ONT/ONTBibleTranslation/scripts/veiller-sur-l-espace.py" --dire'
+alias postes='python3 "$RACINE_ONT/ONTBibleTranslation/scripts/declarer-son-poste.py" --dire'
+alias ont-alias='"$RACINE_ONT/ONTBibleApp/scripts/engendrer-les-alias.sh" && source ~/.ont-alias.zsh && echo "alias rechargés"'
+
+# Aller au dépôt, sans le chercher.
+alias cd-ont='cd "$RACINE_ONT/ONTBibleApp"'
+alias cd-vault='cd "$RACINE_ONT/ONTBibleTranslation"'
+alias cd-web='cd "$RACINE_ONT/ONTBibleWebapp"'
+
+# $total scripts, engendrés le $(date '+%d %B %Y à %H:%M').
+ENTETE
+}
+
+if [ "${1:-}" = "--dire" ]; then
+  engendrer
+  exit 0
+fi
+
+engendrer > "$SORTIE"
+n="$(grep -cE '^(alias |[a-z-]+\(\) \{)' "$SORTIE")"
+echo "✓ $SORTIE — $n commandes"
+
+# ── La ligne du .zshrc, posée une seule fois ────────────────────────────────
+#
+# Cherchée avant d'écrire : relancer le générateur ne doit pas empiler des
+# `source` identiques. Et c'est **la seule** chose qu'on écrit dans le fichier
+# de l'auteur — tout le reste vit à côté.
+LIGNE='[ -f ~/.ont-alias.zsh ] && source ~/.ont-alias.zsh'
+if grep -qF 'ont-alias.zsh' "$HOME/.zshrc" 2>/dev/null; then
+  echo "  (le .zshrc la charge déjà)"
+else
+  printf '\n# Les scripts des trois dépôts ONT — voir ONTBibleApp/scripts/engendrer-les-alias.sh\n%s\n' \
+    "$LIGNE" >> "$HOME/.zshrc"
+  echo "  ligne ajoutée au .zshrc — ouvrir un terminal neuf, ou : source ~/.zshrc"
+fi

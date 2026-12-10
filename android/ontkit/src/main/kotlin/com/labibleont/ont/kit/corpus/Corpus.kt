@@ -1,16 +1,96 @@
 package com.labibleont.ont.kit.corpus
 
-/** L'état d'une unité dans le flux de validation (CLAUDE.md §12). */
+/**
+ * L'état d'une unité dans le flux de validation (CLAUDE.md §12).
+ *
+ * ## Ce qu'un statut implique est **demandé**, non déduit
+ *
+ * `ReferencePicker` comparait directement — `unite.status == Status.BROUILLON`.
+ * À l'arrivée d'`ATELIER`, la comparaison rend `false` et une unité non relue
+ * s'affiche **sans son point** d'avertissement. Le compilateur reste muet :
+ * comparer deux statuts est légitime en soi.
+ *
+ * Un `enum class` Kotlin est `equals` par identité et ne peut pas le refuser.
+ * `==` n'est donc pas interdictible — mais il devient inutile dès que la
+ * question existe. Chaque propriété ci-dessous est un `when` **exhaustif** : un
+ * statut neuf ne compile pas tant qu'on n'a pas dit ce qu'il implique.
+ */
 public enum class Status(public val cle: String) {
-    /** Fait référence. Seules ces unités voyagent dans la distribution. */
+    /** Fait référence. */
     LOCKED("locked"),
 
     /** Rédigée, en attente de la relecture de l'auteur. */
-    BROUILLON("brouillon");
+    BROUILLON("brouillon"),
+
+    /**
+     * Encore dans `in-writing/`. **Ne voyage pas dans la distribution** — elle
+     * n'arrive que par le corpus d'atelier, servi contre un droit.
+     */
+    ATELIER("atelier");
+
+    /**
+     * Le texte fait-il référence ?
+     *
+     * Le seul `true` est [LOCKED] — la définition du §12, et le bon sens du
+     * doute : un statut neuf ne fait pas référence tant que personne ne l'a dit.
+     */
+    public val faitReference: Boolean
+        get() = when (this) {
+            LOCKED -> true
+            BROUILLON, ATELIER -> false
+        }
+
+    /** Le lecteur doit-il être averti que ce texte n'est pas arrêté ? */
+    public val porteUnAvertissement: Boolean
+        get() = !faitReference
+
+    /**
+     * Ce que l'avertissement dit, ou `null` quand il n'y en a pas.
+     *
+     * Deux libellés distincts : un brouillon est rédigé et attend sa relecture ;
+     * une unité d'atelier est **en cours d'écriture** et peut changer sous les
+     * yeux du lecteur. Les confondre ferait prendre un chantier pour un texte
+     * fini.
+     */
+    public val avertissement: String?
+        get() = when (this) {
+            LOCKED -> null
+            BROUILLON -> "Brouillon — en attente de validation"
+            ATELIER -> "Atelier — en cours d'écriture"
+        }
+
+    /** Ce texte peut-il être servi au public ? */
+    public val publiable: Boolean
+        get() = when (this) {
+            LOCKED, BROUILLON -> true
+            ATELIER -> false
+        }
 
     public companion object {
+        /**
+         * Le statut que nomme cette clé.
+         *
+         * ## Le repli était `LOCKED`, et c'était le mauvais sens du doute
+         *
+         * Une clé inconnue — un corpus plus récent que cette liseuse, un champ
+         * absent, une donnée abîmée — devenait une unité **faisant référence**.
+         * Un texte d'atelier lu par une version antérieure à cette variante
+         * s'affichait donc comme arrêté, sans point et sans avertissement.
+         *
+         * Et le défaut est muet par nature : rien ne distingue, à l'écran, un
+         * `LOCKED` reçu d'un `LOCKED` inventé par le repli.
+         *
+         * `BROUILLON` est désormais le repli. Pas `ATELIER` : celui-ci
+         * affirmerait une **origine** — « ce texte vient de in-writing » — qu'on
+         * ne sait pas. `BROUILLON` ne dit que « ce texte n'est pas arrêté », ce
+         * qui est tout ce qu'on sait, et suffit à porter l'avertissement.
+         *
+         * Côté Rust, un statut inconnu est refusé à la désérialisation ; ici on
+         * ne peut pas refuser sans faire tomber la lecture du corpus entier.
+         * Le plus prudent des statuts connus est donc la bonne réponse.
+         */
         public fun depuis(cle: String?): Status =
-            entries.firstOrNull { it.cle == cle } ?: LOCKED
+            entries.firstOrNull { it.cle == cle } ?: BROUILLON
     }
 }
 
