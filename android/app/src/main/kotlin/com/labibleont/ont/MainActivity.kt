@@ -120,6 +120,7 @@ import com.labibleont.ont.features.you.YouTab
 import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.notifications.LaunchNotificationPrompt
 import com.labibleont.ont.notifications.VersetDuJourWorker
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -428,8 +429,22 @@ public class MainActivity : ComponentActivity() {
             // écrivait l'autre.
             val preferences = lecture.preferences
 
+            // La demande des notifications au lancement (#473). Sa réponse
+            // n'a rien à déclencher : le verset du jour est programmé de toute
+            // façon, et notifiera dès que la permission sera là.
+            val askNotifications = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission(),
+            ) {}
+
             ONTTheme(theme = preferences.theme) {
-                AvecOuverture {
+                AvecOuverture(
+                    afterOpening = {
+                        if (LaunchNotificationPrompt.shouldAsk(this, intent)) {
+                            LaunchNotificationPrompt.markAsked(this)
+                            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                ) {
                 Racine(
                     lecture = lecture,
                     lexique = lexique,

@@ -9704,6 +9704,33 @@ prêts à servir ; la session macOS décide.
 
 **Pour le site** : rien.
 
+### Sur Android : la demande au lancement, et ce qui n'a pas d'objet
+
+`LaunchNotificationPrompt` demande `POST_NOTIFICATIONS` quand l'ouverture
+s'efface — `AvecOuverture(afterOpening = …)`, une fois par processus, comme
+l'ouverture elle-même. Sous Android 13, rien à demander : la permission est
+accordée d'office.
+
+**Une fois par installation, et c'est l'écart avec Android.** iOS ne repose
+jamais la question ; Android la repose après un premier refus. L'app retient
+donc qu'elle a demandé (`shared_prefs/notifications.xml`) : qui a dit non ne la
+revoit pas à chaque ouverture. Le réglage du verset du jour garde sa demande
+en contexte, pour qui change d'avis.
+
+**Aucune demande sous automatisation** : `am start --ez noNotificationPrompt
+true` (le pendant de `-noNotificationPrompt`), le *test harness* d'Android, et
+toute instrumentation AndroidX.
+
+**Sans objet sur Android, aujourd'hui** : la notification de l'atelier (l'app
+ne télécharge aucun atelier) et le toucher d'une nouveauté (elle ne reçoit
+aucun push). Les deux se porteront avec leur fonctionnalité. App ouverte, un
+canal d'importance normale s'affiche déjà : rien à faire.
+
+Mesuré sur `ONT-Pixel9` (Android 16), en sombre : la montagne joue, puis la
+boîte de dialogue ; refusée, elle ne revient pas au lancement suivant ; avec
+l'extra, elle ne vient pas, et le témoin sans l'extra la fait venir. Cinq
+épreuves, et retirer la garde « déjà demandé » en fait rougir une.
+
 ## 10 décembre 2026, le soir — le pipeline lit le corpus sous `corpus/`, avant que le vault y déménage
 
 **Gloire range `locked/`, `brouillons/` et `in-writing/` du vault sous un
