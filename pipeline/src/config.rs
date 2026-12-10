@@ -19,6 +19,82 @@ pub fn vault() -> PathBuf {
     }
 }
 
+/// Le dossier qui range les trois arbres du corpus, depuis décembre 2026.
+///
+/// Demande de l'auteur : qu'une recherche dans le texte ne ramasse plus les
+/// outils, les sources et les notes. Seuls `TREES` et `SKELETON` y entrent ;
+/// `lexique/`, `CLAUDE.md`, `corpus-order.md` et `sources/` restent à la racine
+/// du vault.
+pub const CORPUS: &str = "corpus";
+
+/// La racine d'où se lisent `TREES` et `SKELETON` : `corpus/` s'il existe,
+/// sinon la racine du vault.
+///
+/// ## Pourquoi les deux rangements
+///
+/// Le vault ne peut déménager qu'une fois ce pipeline livré partout : sa CI le
+/// juge contre `app-store`, le site se construit contre `dev`, et chaque
+/// branche de ce dépôt construit le vault de `main`. Pendant la transition,
+/// toutes doivent lire le vault quel que soit son rangement.
+///
+/// ## Pourquoi une erreur, et non une préférence
+///
+/// Un arbre resté à la racine à côté de `corpus/` serait **ignoré sans un
+/// mot** : une pull request ouverte avant le déménagement, ou une fusion qui
+/// n'a pas suivi le renommage, ferait disparaître des unités du corpus. On
+/// refuse donc de choisir, et on nomme les fichiers. Seuls les `.md` comptent :
+/// un dossier vide ou un `.DS_Store` resté sur un disque n'est pas une unité.
+///
+/// ## Ce qui ne change pas
+///
+/// Les chemins émis — le champ `source` d'une unité — restent relatifs à cette
+/// racine-ci : `dist/` est identique à l'octet dans les deux rangements.
+pub fn corpus_root(vault: &Path) -> Result<PathBuf, String> {
+    let nested = vault.join(CORPUS);
+    if !nested.is_dir() {
+        return Ok(vault.to_path_buf());
+    }
+    let mut leftovers = Vec::new();
+    for tree in TREES.iter().map(|(_, dossier)| *dossier).chain([SKELETON]) {
+        collect_markdown(&vault.join(tree), &mut leftovers);
+    }
+    if leftovers.is_empty() {
+        return Ok(nested);
+    }
+    leftovers.sort();
+    let shown: Vec<String> = leftovers
+        .iter()
+        .take(20)
+        .map(|p| format!("  {}", p.strip_prefix(vault).unwrap_or(p).display()))
+        .collect();
+    let more = if leftovers.len() > shown.len() {
+        "\n  …"
+    } else {
+        ""
+    };
+    Err(format!(
+        "`{CORPUS}/` existe, et {} fichier(s) sont restés dans un ancien arbre \
+         à la racine du vault — ils seraient ignorés :\n{}{more}\n\
+         Les déplacer au même chemin sous `{CORPUS}/`.",
+        leftovers.len(),
+        shown.join("\n"),
+    ))
+}
+
+fn collect_markdown(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_markdown(&path, out);
+        } else if path.extension().is_some_and(|e| e == "md") {
+            out.push(path);
+        }
+    }
+}
+
 /// L'estampille du corpus — la date de son **contenu**, pas de sa compilation.
 ///
 /// ## Pourquoi elle vient de l'extérieur
@@ -843,5 +919,80 @@ mod tests_de_l_atelier {
         let avant = dossiers.len();
         dossiers.dedup();
         assert_eq!(dossiers.len(), avant, "deux statuts partagent un dossier");
+    }
+}
+
+#[cfg(test)]
+mod tests_du_rangement {
+    use super::*;
+
+    /// Un vault de papier, effacé en sortant.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new() -> Self {
+            use std::sync::atomic::{AtomicU32, Ordering};
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let path = std::env::temp_dir().join(format!(
+                "ont-corpus-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("le dossier temporaire");
+            Self(path)
+        }
+
+        fn write(&self, relative: &str) {
+            let path = self.0.join(relative);
+            std::fs::create_dir_all(path.parent().expect("un parent")).expect("le dossier");
+            std::fs::write(path, "# Unité\n").expect("le fichier");
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// L'ancien rangement se lit toujours depuis la racine.
+    #[test]
+    fn sans_corpus_les_arbres_se_lisent_a_la_racine() {
+        let v = Scratch::new();
+        v.write("locked/livre/unite-1.md");
+        assert_eq!(corpus_root(&v.0), Ok(v.0.clone()));
+    }
+
+    /// Le nouveau rangement se lit depuis `corpus/`.
+    #[test]
+    fn avec_corpus_les_arbres_se_lisent_dessous() {
+        let v = Scratch::new();
+        v.write("corpus/locked/livre/unite-1.md");
+        assert_eq!(corpus_root(&v.0), Ok(v.0.join(CORPUS)));
+    }
+
+    /// Un dossier vide laissé par le déménagement n'est pas une unité.
+    #[test]
+    fn un_ancien_arbre_vide_ne_bloque_pas() {
+        let v = Scratch::new();
+        v.write("corpus/locked/livre/unite-1.md");
+        std::fs::create_dir_all(v.0.join("in-writing/livre")).expect("le dossier");
+        std::fs::write(v.0.join("in-writing/.DS_Store"), "").expect("le fichier");
+        assert_eq!(corpus_root(&v.0), Ok(v.0.join(CORPUS)));
+    }
+
+    /// **Une unité restée à côté de `corpus/` arrête tout, et elle est nommée.**
+    ///
+    /// Sans cette garde, elle serait ignorée : le corpus perdrait une unité sans
+    /// qu'aucun message ne le dise.
+    #[test]
+    fn une_unite_restee_a_cote_de_corpus_rougit_et_se_nomme() {
+        let v = Scratch::new();
+        v.write("corpus/locked/livre/unite-1.md");
+        v.write("brouillons/livre/unite-2.md");
+        let erreur = corpus_root(&v.0).expect_err("deux rangements à la fois");
+        assert!(erreur.contains("brouillons/livre/unite-2.md"), "{erreur}");
+        assert!(erreur.contains("1 fichier(s)"), "{erreur}");
     }
 }

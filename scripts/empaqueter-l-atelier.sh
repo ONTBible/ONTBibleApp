@@ -96,8 +96,13 @@ trap nettoyer EXIT
 echo "→ référence figée : ${REFERENCE} = ${SHA:0:12}"
 git -C "$VAULT" worktree add -q --detach "$FIXE/vault" "$SHA"
 
-UNITES="$(find "$FIXE/vault/in-writing" -name '*.md' -type f 2>/dev/null | wc -l | tr -d ' ')"
-echo "→ ${UNITES} unités sous in-writing"
+# Le vault range ses arbres sous `corpus/` depuis décembre 2026 ; une
+# référence d'avant le déménagement les porte encore à la racine. Même règle
+# que `corpus_root` dans le pipeline.
+ATELIER="$FIXE/vault/in-writing"
+[ -d "$FIXE/vault/corpus" ] && ATELIER="$FIXE/vault/corpus/in-writing"
+UNITES="$(find "$ATELIER" -name '*.md' -type f 2>/dev/null | wc -l | tr -d ' ')"
+echo "→ ${UNITES} unités sous ${ATELIER#"$FIXE/vault/"}"
 if [ "$UNITES" -eq 0 ]; then
   echo "::warning::aucune unité d'atelier sur ${REFERENCE} — le corpus d'atelier sera identique au public" >&2
 fi
