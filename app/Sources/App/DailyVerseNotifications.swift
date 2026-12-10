@@ -35,9 +35,14 @@ enum DailyVerseNotifications {
 
     /// Demande l'autorisation. Rend `false` si le lecteur refuse.
     ///
-    /// Appelée seulement quand il **active** le rappel : demander au premier
-    /// lancement, avant d'avoir rien montré, c'est la meilleure façon de se
-    /// faire répondre non une fois pour toutes.
+    /// Appelée quand il **active** le rappel.
+    ///
+    /// Elle ne demandait **qu'ici**, à dessein : demander au premier lancement,
+    /// avant d'avoir rien montré, c'est la meilleure façon de se faire répondre
+    /// non une fois pour toutes. Depuis le 10 décembre 2026, l'app demande
+    /// pourtant au lancement — décision de Gloire, « comme toutes les apps »,
+    /// le compromis est écrit dans `SystemNotifications`. Le plus souvent,
+    /// cette fonction ne fait donc plus que lire la réponse déjà donnée.
     static func requestAuthorization() async -> Bool {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()

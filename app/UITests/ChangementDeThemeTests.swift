@@ -17,7 +17,7 @@ final class ChangementDeThemeTests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = true
-        app = XCUIApplication()
+        app = XCUIApplication.ont()
         app.launch()
         Thread.sleep(forTimeInterval: 2)
     }

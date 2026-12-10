@@ -14,7 +14,7 @@ import SwiftUI
 ///                │
 ///                └─ bascule atomique dans Application Support/atelier
 ///     ↓
-///   bandeau : « Atelier mis à jour — actif à la prochaine ouverture »
+///   notification : « Atelier mis à jour — actif à la prochaine ouverture »
 ///     ↓
 /// lancement suivant   le disque recouvre le bundle                 ← 225 chapitres
 /// ```
@@ -35,15 +35,22 @@ import SwiftUI
 /// ==Un état qu'on ne recharge qu'au démarrage est un état qu'on ne peut pas
 /// trouver à moitié rechargé.==
 ///
-/// # Le bandeau informe, il n'exige pas
+/// # La notification informe, elle n'exige pas
 ///
 /// iOS ne permet pas à une app de se relancer, et une app qui *demande* à son
-/// lecteur de le faire fait porter un geste qu'elle ne sait pas faire. Le
-/// bandeau dit donc ce qui est prêt, nomme la génération, et se laisse écarter.
+/// lecteur de le faire fait porter un geste qu'elle ne sait pas faire. La
+/// notification dit donc ce qui est prêt et nomme la génération.
+///
+/// # Une notification d'iOS, et non plus un bandeau
+///
+/// Le bandeau se posait en haut de l'app et poussait tout l'écran vers le bas.
+/// Gloire, le 10 décembre 2026 : « elle peut utiliser le système natif iOS
+/// comme toutes les apps ». Bannière, centre de notifications et fermeture
+/// sont maintenant ceux du système — voir `SystemNotifications`.
 @MainActor
 @Observable
 public final class AtelierModel {
-    /// Ce que le bandeau doit annoncer, ou `nil` quand il n'y a rien à dire.
+    /// Ce que l'app doit annoncer, ou `nil` quand il n'y a rien à dire.
     public enum Annonce: Equatable, Sendable {
         /// Un atelier neuf est posé, et sera lu au prochain lancement.
         case posee(unites: Int, genere: String)
@@ -57,26 +64,49 @@ public final class AtelierModel {
     ///
     /// Distinct de celui que `synchroniser` vient de poser : entre les deux il y
     /// a un lancement. Les confondre ferait annoncer comme actif un corpus que
-    /// personne ne lit encore — exactement ce que le bandeau existe pour éviter.
+    /// personne ne lit encore — exactement ce que l'annonce existe pour éviter.
     public let lu: AtelierUpdater.Manifeste?
 
     private let updater: AtelierUpdater
 
-    public init(updater: AtelierUpdater, lu: AtelierUpdater.Manifeste? = nil) {
+    /// Une notification, telle que l'app la pose.
+    public struct Notification: Equatable, Sendable {
+        public let id: String
+        public let title: String
+        public let body: String
+    }
+
+    /// Ce qui pose la notification : iOS, et une doublure dans les épreuves.
+    ///
+    /// Un port plutôt qu'un appel direct : sans lui, « une réussite notifie, un
+    /// contretemps non » ne s'éprouverait qu'en regardant un iPhone.
+    private let notifier: @MainActor (Notification) async -> Void
+
+    // `internal` et non `public` : la valeur par défaut nomme `SystemNotifications`,
+    // qui l'est, et rien hors de l'app ne construit ce modèle.
+    init(
+        updater: AtelierUpdater,
+        lu: AtelierUpdater.Manifeste? = nil,
+        notifier: @escaping @MainActor (Notification) async -> Void = { notification in
+            await SystemNotifications.post(
+                id: notification.id, title: notification.title, body: notification.body)
+        }
+    ) {
         self.updater = updater
         self.lu = lu ?? AtelierUpdater.manifestePose()
+        self.notifier = notifier
         if let force = Self.annonceForcee() {
             annonce = force
             Logger(subsystem: "com.labibleont.ONT", category: "atelier")
-                .info("bandeau forcé par argument de lancement")
+                .info("notification forcée par argument de lancement")
         }
     }
 
-    /// L'argument de lancement qui montre le bandeau sans backend.
+    /// L'argument de lancement qui pose la notification sans backend.
     ///
     /// ## Pourquoi il existe
     ///
-    /// Le bandeau n'apparaît qu'après une synchronisation réussie — donc
+    /// La notification ne part qu'après une synchronisation réussie — donc
     /// derrière un déploiement portant le droit **et** le corpus. Le regarder
     /// demanderait de monter toute la chaîne, et personne ne le ferait pour
     /// vérifier un alignement.
@@ -85,8 +115,11 @@ public final class AtelierModel {
     /// `-corpusDuBundle`, `-lecteurJetable` — et pour la même raison : ==ce
     /// qu'on ne peut pas regarder sans tout monter ne se regarde jamais.==
     ///
-    ///     xcrun simctl launch <sim> com.labibleont.ONT -bandeauDeLAtelier
-    ///     xcrun simctl launch <sim> com.labibleont.ONT -bandeauDeLAtelier contretemps
+    ///     xcrun simctl launch <sim> com.labibleont.ONT -workshopNotification
+    ///     xcrun simctl launch <sim> com.labibleont.ONT -workshopNotification contretemps
+    ///
+    /// Le second ne pose **rien** : un contretemps ne notifie pas. Il sert à
+    /// vérifier précisément ce silence.
     ///
     /// ## Il ne force **que** l'affichage
     ///
@@ -94,12 +127,12 @@ public final class AtelierModel {
     /// touché. Un drapeau qui changerait aussi la donnée ferait regarder un
     /// écran que l'app ne produit pas — et c'est exactement ce qu'une vitrine
     /// doit éviter.
-    public static let argumentDuBandeau = "-bandeauDeLAtelier"
+    public static let forcedNotificationArgument = "-workshopNotification"
 
     static func annonceForcee(
         _ arguments: [String] = ProcessInfo.processInfo.arguments
     ) -> Annonce? {
-        guard let i = arguments.firstIndex(of: argumentDuBandeau) else { return nil }
+        guard let i = arguments.firstIndex(of: forcedNotificationArgument) else { return nil }
         let suivant = arguments.indices.contains(i + 1) ? arguments[i + 1] : ""
         if suivant == "contretemps" {
             return .contretemps("Le réseau n'a pas répondu.")
@@ -114,7 +147,7 @@ public final class AtelierModel {
     /// - `pasConcerne` — pas de droit, ou pas d'atelier sur ce déploiement.
     ///   C'est l'état de presque tous les comptes, et l'annoncer serait dire à
     ///   un lecteur qu'il n'a pas accès à une chose dont il ignore l'existence ;
-    /// - `dejaAJour` — le cas normal de tous les lancements suivants. Un bandeau
+    /// - `dejaAJour` — le cas normal de tous les lancements suivants. Une notification
     ///   « rien n'a changé » à chaque ouverture ferait cesser de les lire.
     public func synchroniser() async {
         // **Le drapeau fige l'affichage.**
@@ -127,7 +160,10 @@ public final class AtelierModel {
         // Mesuré à la capture, et **seulement** à la capture : la compilation
         // passait, les neuf épreuves passaient, et l'écran était vide. Un
         // drapeau de vitrine ne se vérifie qu'en regardant.
-        guard Self.annonceForcee() == nil else { return }
+        if Self.annonceForcee() != nil {
+            if let notification { await notifier(notification) }
+            return
+        }
 
         do {
             switch try await updater.synchroniser() {
@@ -139,51 +175,48 @@ public final class AtelierModel {
                 // `dejaAJour` l'aurait intercepté. S'il arrive ici, c'est que
                 // quelque chose a changé, et le dire est juste.
                 annonce = .posee(unites: manifeste.unites, genere: manifeste.genere)
+                if let notification { await notifier(notification) }
             }
         } catch {
             // **Un échec ne remplace pas ce qui est posé.**
             //
             // L'atelier déjà sur le disque reste lu : un réseau coupé ne doit
-            // pas priver l'auteur de son texte. Le bandeau le dit, et la
-            // tentative reprendra au prochain lancement.
+            // pas priver l'auteur de son texte, et la tentative reprendra au
+            // prochain lancement.
+            //
+            // **Et il ne notifie pas.** Le bandeau le disait ; en notification,
+            // un iPhone hors ligne en recevrait une à chaque ouverture. Il reste
+            // tracé pour nous.
             annonce = .contretemps(error.localizedDescription)
+            Logger(subsystem: "com.labibleont.ONT", category: "atelier")
+                .warning("atelier non mis à jour : \(error.localizedDescription, privacy: .public)")
         }
     }
 
-    public func ecarter() {
-        annonce = nil
-    }
-
-    /// Le texte du bandeau, ou `nil` quand il n'y a rien à montrer.
+    /// La notification à poser, ou `nil` quand il n'y a rien à dire.
     ///
-    /// Construit ici et non dans la vue : le libellé dit **une mesure** — le
-    /// compte d'unités, la date de génération — et une vue qui le composerait
-    /// aurait à connaître les deux. C'est aussi ce qui le rend éprouvable sans
-    /// monter d'interface.
-    public var bandeau: (titre: String, detail: String, contretemps: Bool)? {
-        switch annonce {
-        case .none:
-            return nil
-        case .posee(let unites, let genere):
-            return (
-                "Atelier mis à jour",
-                "\(unites) unités · \(Self.lisible(genere)) — actif à la prochaine ouverture",
-                false
-            )
-        case .contretemps(let quoi):
-            return (
-                "L'atelier n'a pas pu être mis à jour",
-                "\(quoi) Nouvelle tentative au prochain lancement.",
-                true
-            )
-        }
+    /// **Seule la réussite notifie** — voir le `catch` de `synchroniser`.
+    ///
+    /// Construite ici et non au moment de poser : le libellé dit **une mesure**
+    /// — le compte d'unités, la date de génération —, et c'est ce qui le rend
+    /// éprouvable sans iPhone. L'identifiant porte la génération : une même
+    /// génération annoncée deux fois remplace la première au lieu de s'empiler.
+    public var notification: Notification? { Self.notification(for: annonce) }
+
+    static func notification(for annonce: Annonce?) -> Notification? {
+        guard case .posee(let unites, let genere) = annonce else { return nil }
+        return Notification(
+            id: "atelier-\(genere)",
+            title: "Atelier mis à jour",
+            body: "\(unites) unités · \(Self.lisible(genere)) — actif à la prochaine ouverture"
+        )
     }
 
     /// `2026-12-09T12:12:37Z` → `9 décembre, 12:12`.
     ///
     /// ## Pourquoi pas la chaîne brute
     ///
-    /// Elle est exacte et illisible. Le bandeau existe pour que l'auteur
+    /// Elle est exacte et illisible. La notification existe pour que l'auteur
     /// reconnaisse **sa** génération — « c'est bien celle de ce matin » — et un
     /// `2026-12-09T12:12:37Z` demande de la déchiffrer au lieu de la lire.
     ///
@@ -199,7 +232,7 @@ public final class AtelierModel {
         let iso = ISO8601DateFormatter()
         guard let date = iso.date(from: estampille) else {
             // Une estampille illisible s'affiche telle quelle plutôt que de
-            // disparaître : mieux vaut une chaîne brute qu'un bandeau muet sur
+            // disparaître : mieux vaut une chaîne brute qu'une notification muette sur
             // la seule chose qu'il avait à dire.
             return estampille
         }

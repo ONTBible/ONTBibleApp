@@ -21,7 +21,7 @@ final class ChuqqotTests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app = XCUIApplication()
+        app = XCUIApplication.ont()
         app.launch()
         Thread.sleep(forTimeInterval: 7)
     }

@@ -9668,6 +9668,42 @@ construit deux fois, dans deux processus, et compare.
 > Python le gardent. La garde n'est pas de se souvenir de ce piège, c'est de
 > construire deux fois et de comparer.
 
+## 10 décembre 2026, le soir — les notifications passent par iOS : la demande au lancement, la bannière app ouverte, et plus de bandeau d'atelier
+
+**Gloire**, capture du bandeau de l'atelier qui poussait tout l'écran vers le
+bas : « il faut que l'app demande d'avoir le droit d'envoyer des notifs
+lorsqu'on l'ouvre […] elle peut utiliser le système natif iOS comme toutes les
+apps ».
+
+| avant | après, sur iOS |
+|---|---|
+| un bandeau maison en haut, dans le flux | une notification d'iOS : bannière, centre de notifications |
+| la demande ne partait que d'un réglage (verset du jour, push) | la demande au lancement, après l'ouverture animée |
+| app ouverte, iOS cachait toute notification | un délégué `willPresent` : la bannière paraît app ouverte |
+| toucher une nouveauté ouvrait l'accueil | elle ouvre le livre, par `ont://read/<livre>` |
+
+**Ce qui ne change pas** : le push distant reste un choix explicite
+(`PushDistant`) — la demande d'iOS n'envoie rien nulle part. Et **un contretemps
+de l'atelier ne notifie pas** : hors ligne, chaque ouverture en produirait une.
+
+**Sous automatisation, aucune demande** : épreuves hébergées
+(`XCTestConfigurationFilePath`), vitrine (`-les-deux-registres`), tests
+d'interface (`-noNotificationPrompt`, posé par `XCUIApplication.ont()`). **Un
+test d'interface neuf lance l'app par `XCUIApplication.ont()`**, sans quoi
+l'alerte système couvre l'écran sur chaque simulateur jetable. Le drapeau
+`-bandeauDeLAtelier` devient `-workshopNotification`.
+
+**Pour Android** — iOS décide, Android applique : demander `POST_NOTIFICATIONS`
+(Android 13 et plus) au lancement, après l'ouverture, jamais sous
+instrumentation ; la mise à jour de l'atelier en notification système, sur
+réussite seulement ; toucher une nouveauté ouvre le livre.
+
+**Pour le Mac** : rien n'est touché — `ONTMacApp` et `RacineMac` ont leur
+propre entrée. `AvecOuverture(afterOpening:)` et `NotificationPresenter` sont
+prêts à servir ; la session macOS décide.
+
+**Pour le site** : rien.
+
 ## 10 décembre 2026, le soir — le pipeline lit le corpus sous `corpus/`, avant que le vault y déménage
 
 **Gloire range `locked/`, `brouillons/` et `in-writing/` du vault sous un

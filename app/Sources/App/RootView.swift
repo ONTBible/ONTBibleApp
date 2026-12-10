@@ -60,21 +60,13 @@ struct RootView: View {
     @ViewBuilder
     private var pile: some View {
         VStack(spacing: 0) {
-            // ## Le bandeau est **dans** la pile, et non en `safeAreaInset`
-            //
-            // Posé de l'extérieur par `safeAreaInset`, il ne s'affichait pas :
-            // un `TabView` gère ses propres marges de sécurité et absorbe
-            // l'inset d'un parent.
-            //
-            // Mesuré **à la capture, et seulement là** : la compilation passait,
-            // les épreuves passaient, et l'écran était vide. Un bandeau qui ne
-            // s'affiche pas ne fait rougir aucun contrôle — il n'y a rien à
-            // mesurer dans une vue absente.
-            BandeauDeLAtelier(modele: composition.atelier)
-
             tabs
         }
         // ## L'atelier se synchronise depuis la racine, qui existe toujours
+        //
+        // (Le bandeau de l'atelier a laissé place à une notification d'iOS le
+        // 10 décembre 2026 — voir `SystemNotifications`. L'histoire qui suit
+        // reste vraie de la tâche.)
         //
         // Ce `.task` vivait sur le bandeau. Or le bandeau est un `Group` qui ne
         // contient rien tant qu'il n'y a rien à annoncer, et un `Group` pose
