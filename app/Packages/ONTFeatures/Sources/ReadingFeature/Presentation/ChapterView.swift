@@ -560,7 +560,7 @@ struct ChapterView: View {
         let demande = pourNous
             ?? (model.position?.chapterId == chapter.id ? model.position?.verse : nil)
         let vise = demande.flatMap { n in
-            chapter.verses.contains(where: { $0.n == n }) ? n : nil
+            chapter.versesWithQuotes.contains(where: { $0.n == n }) ? n : nil
         }
         // **Un verset hors bornes se dit, au lieu de s'évanouir.**
         //
@@ -674,7 +674,7 @@ struct ChapterView: View {
             if case .verses(let versets) = bloc {
                 return versets.contains { $0.n == verse }
             }
-            return false
+            return bloc.quotedVerse?.n == verse
         }
     }
 
@@ -1189,6 +1189,7 @@ private struct VerseActionBar: View {
         chapter.blocks
             .compactMap { block -> [Verse]? in
                 if case .verses(let group) = block { return group }
+                if let quoted = block.quotedVerse { return [quoted] }
                 return nil
             }
             .flatMap(\.self)
@@ -1793,7 +1794,9 @@ private struct BlockView: View {
     /// Les versets gèrent leur propre opacité, verset par verset.
     private var isVerses: Bool {
         if case .verses = block { return true }
-        return false
+        // Une citation-verset s'estompe comme un verset, et non comme un bloc :
+        // sinon, sélectionnée, elle serait atténuée par-dessus sa propre sélection.
+        return block.quotedVerse != nil
     }
 
     @ViewBuilder
@@ -1841,12 +1844,31 @@ private struct BlockView: View {
                 .textSelection(.enabled)
 
         case .quote(let nodes):
-            Text(ONTTextRenderer.compose(nodes, theme: theme))
-                .lineSpacing(theme.lineSpacing)
-                .padding(.leading, spacing.m)
-                .overlay(alignment: .leading) {
-                    Rectangle().fill(ONTColors.gold).frame(width: 3)
+            // ## Une citation, et non plus un encart
+            //
+            // La barre dorée est partie. Gloire, le 10 décembre 2026 : « je veux
+            // que tu enlèves la barre jaune, juste une indentation c'est
+            // suffisant et rends-la cliquable ». Le retrait suffit à dire
+            // « ceci est cité ».
+            //
+            // Et une citation numérotée est un verset de l'unité : elle passe
+            // par `VerseRow`, comme les autres — sélection, surlignage, partage,
+            // numéro posé comme celui de ses voisins.
+            Group {
+                if let verse = block.quotedVerse {
+                    VerseRow(
+                        verse: verse,
+                        chapter: chapter,
+                        noteTarget: $noteTarget,
+                        selection: $selection,
+                        sourceDemandee: $sourceDemandee
+                    )
+                } else {
+                    Text(ONTTextRenderer.compose(nodes, theme: theme))
+                        .lineSpacing(theme.lineSpacing)
                 }
+            }
+            .padding(.leading, spacing.l)
 
         case .list(let ordered, let items):
             VStack(alignment: .leading, spacing: spacing.s) {

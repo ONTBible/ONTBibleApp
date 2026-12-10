@@ -39,7 +39,7 @@ public final class QahalModel {
         guard let choisi = DailySelection.verse(for: date, in: daily.pool()) else { return }
         guard
             let chapter = corpus.chapter(book: choisi.bookId, id: choisi.chapterId),
-            let verse = chapter.verses.first(where: { $0.n == choisi.verse })
+            let verse = chapter.versesWithQuotes.first(where: { $0.n == choisi.verse })
         else {
             // Le vivier nomme un verset que le corpus ne contient plus : le
             // pipeline et le bundle ont divergé. On préfère ne rien afficher
