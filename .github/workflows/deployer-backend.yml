@@ -313,11 +313,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+        # **`--method POST` explicite, sur les deux appels.** `gh api` part en
+        # GET « normalement, et en POST si des paramètres sont ajoutés » — et
+        # `--input` est un corps, pas un paramètre. Sans l'option, le premier
+        # appel *listait* les déploiements au lieu d'en créer un, `--jq .id`
+        # tombait sur un tableau, le second appel visait `deployments//statuses`
+        # — et `continue-on-error` cachait le tout. Relevé par la session du
+        # site, avant le premier passage, doc de `gh api` à l'appui.
+        #
+        # Et l'étape **échoue visiblement** si rien n'a été créé : avec
+        # `continue-on-error`, le job reste vert, mais l'étape s'annote en
+        # échec au lieu d'afficher une réussite qui n'a rien inscrit.
         run: |
           id=$(printf '{"ref":"%s","environment":"backend-production","description":"Lambda %s, %s","auto_merge":false,"required_contexts":[]}' \
                  "$GITHUB_SHA" "$FONCTION" "$REGION" \
-               | gh api "repos/$GH_REPO/deployments" --input - --jq .id)
-          gh api "repos/$GH_REPO/deployments/$id/statuses" \
+               | gh api --method POST "repos/$GH_REPO/deployments" --input - --jq .id)
+          [ -n "$id" ] || { echo "::warning::le déploiement n'a pas été inscrit (aucun identifiant rendu)"; exit 1; }
+          gh api --method POST "repos/$GH_REPO/deployments/$id/statuses" \
             -f state=success -f environment_url="$API" \
             -f log_url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID" \
             --jq '"déploiement \(.id) inscrit : \(.state)"'
