@@ -3,12 +3,13 @@ import Testing
 
 @testable import ONT
 @testable import ONTData
+import ONTKit
 
 /// Ce que l'app dit de l'atelier, et quand.
 ///
 /// ## Ce que ces épreuves gardent
 ///
-/// Le bandeau existe pour que l'auteur sache **quelle génération il lit**. Trois
+/// La notification existe pour que l'auteur sache **quelle génération il lit**. Trois
 /// façons de le rendre inutile sans qu'il paraisse cassé :
 ///
 /// | | ce que ça donnerait |
@@ -22,7 +23,10 @@ struct AtelierModelTests {
     ///
     /// Les épreuves portent sur **ce que le modèle dit** — le libellé, la date,
     /// le registre. Le réseau a ses propres épreuves dans `ONTDataTests`.
-    private static func modele(lu: AtelierUpdater.Manifeste? = nil) -> AtelierModel {
+    private static func modele(
+        lu: AtelierUpdater.Manifeste? = nil,
+        notifier: @escaping @MainActor (AtelierModel.Notification) async -> Void = { _ in }
+    ) -> AtelierModel {
         AtelierModel(
             updater: AtelierUpdater(
                 origine: URL(string: "https://exemple.invalid/")!,
@@ -30,8 +34,15 @@ struct AtelierModelTests {
                     .appendingPathComponent("ont-atelier-test-\(UUID().uuidString)"),
                 jeton: { nil }
             ),
-            lu: lu
+            lu: lu,
+            notifier: notifier
         )
+    }
+
+    /// Ce que le port a reçu — une doublure qui enregistre au lieu de poser.
+    @MainActor
+    private final class Posees {
+        var toutes: [AtelierModel.Notification] = []
     }
 
     private static func manifeste(
@@ -43,14 +54,14 @@ struct AtelierModelTests {
 
     // ── Rien à dire, et c'est le cas normal ─────────────────────────────────
 
-    /// **Aucun bandeau par défaut.**
+    /// **Aucune notification par défaut.**
     ///
     /// C'est l'état de tout lancement où rien n'a changé — donc de presque
-    /// tous. Un bandeau « rien n'a changé » à chaque ouverture ferait cesser de
+    /// tous. Une notification « rien n'a changé » à chaque ouverture ferait cesser de
     /// les lire, et le jour où il dirait quelque chose personne ne le verrait.
-    @Test("sans annonce, aucun bandeau")
-    func sansAnnonceAucunBandeau() {
-        #expect(Self.modele().bandeau == nil)
+    @Test("sans annonce, aucune notification")
+    func sansAnnonceAucuneNotification() {
+        #expect(Self.modele().notification == nil)
     }
 
     /// Un passage sans jeton ne produit **aucune** annonce.
@@ -59,28 +70,29 @@ struct AtelierModelTests {
     /// qu'il n'a pas accès à une chose dont il ignore l'existence.
     @Test("sans jeton, le passage n'annonce rien")
     func sansJetonRienNAnnonce() async {
-        let m = Self.modele()
+        let posees = Posees()
+        let m = Self.modele(notifier: { posees.toutes.append($0) })
         await m.synchroniser()
-        #expect(m.bandeau == nil)
+        #expect(m.notification == nil)
+        #expect(posees.toutes.isEmpty, "un passage sans jeton a posé une notification")
     }
 
-    /// Écarter fait disparaître le bandeau.
-    @Test("écarter retire le bandeau")
-    func ecarterRetireLeBandeau() async {
-        let m = Self.modele()
-        await m.synchroniser()
-        m.ecarter()
-        #expect(m.bandeau == nil)
-    }
+    // ── Ce que la notification nomme ─────────────────────────────────────────────
 
-    // ── Ce que le bandeau nomme ─────────────────────────────────────────────
-
-    /// **Le bandeau nomme une mesure, pas une politesse.**
+    /// **La notification nomme une mesure, pas une politesse.**
     ///
     /// « Prêt » ne se vérifie pas. L'auteur relit un passage corrigé le matin :
     /// il doit pouvoir reconnaître sa génération. D'où le compte et la date.
-    @Test("le bandeau dit le compte et la date")
-    func leBandeauDitLeCompteEtLaDate() {
+    @Test("la notification dit le compte et la date")
+    func laNotificationDitLeCompteEtLaDate() {
+        let n = AtelierModel.notification(for: .posee(unites: 215, genere: "2026-12-10T19:02:00Z"))
+        #expect(n?.title == "Atelier mis à jour")
+        #expect(n?.body.contains("215 unités") == true, "le compte manque : « \(n?.body ?? "") »")
+        #expect(n?.body.contains("actif à la prochaine ouverture") == true)
+        // L'identifiant porte la génération : annoncée deux fois, elle se
+        // remplace au lieu de s'empiler dans le centre de notifications.
+        #expect(n?.id == "atelier-2026-12-10T19:02:00Z")
+
         let lisible = AtelierModel.lisible("2026-12-09T12:12:37Z")
 
         #expect(lisible.contains("9"), "pas de jour dans « \(lisible) »")
@@ -95,7 +107,7 @@ struct AtelierModelTests {
 
     /// Une estampille illisible s'affiche **telle quelle**.
     ///
-    /// Mieux vaut une chaîne brute qu'un bandeau muet sur la seule chose qu'il
+    /// Mieux vaut une chaîne brute qu'une notification muette sur la seule chose qu'il
     /// avait à dire. La faire disparaître laisserait « Atelier mis à jour — 225
     /// unités · » et un lecteur qui se demande ce qui manque.
     @Test("une estampille illisible s'affiche sans disparaître")
@@ -111,7 +123,7 @@ struct AtelierModelTests {
     ///
     /// Entre le corpus posé et le corpus lu il y a un lancement. Les confondre
     /// ferait annoncer comme actif un corpus que personne ne lit — exactement
-    /// ce que le bandeau existe pour éviter.
+    /// ce que l'annonce existe pour éviter.
     @Test("le passage ne change pas la génération lue")
     func lePassageNeChangePasLaGenerationLue() async {
         let avant = Self.manifeste(unites: 42, genere: "2026-12-01T08:00:00Z")
@@ -131,39 +143,19 @@ struct AtelierModelTests {
 
     // ── Le registre de l'annonce ────────────────────────────────────────────
 
-    /// Un contretemps se dit **autrement** qu'une annonce.
+    /// **Un contretemps ne notifie pas.**
     ///
-    /// Les deux passent par le même bandeau, et seule la teinte les distingue à
-    /// l'œil. Si le drapeau ne suivait pas, un échec de réseau s'afficherait en
-    /// or comme une bonne nouvelle.
-    @Test("un contretemps porte son registre, et dit quoi faire")
-    func unContretempsPorteSonRegistre() async {
-        let m = Self.modele()
-        // Le seul chemin public vers un contretemps est un passage qui échoue ;
-        // sans jeton il rend `pasConcerne`. On vérifie donc la forme du libellé
-        // par la fonction qui le construit, sur les deux registres.
-        await m.synchroniser()
-        #expect(m.bandeau == nil, "un passage sans jeton a produit un bandeau")
-    }
-
-    /// Les deux libellés sont distincts.
-    ///
-    /// Sans quoi un échec et une réussite diraient la même chose, et le registre
-    /// serait la seule différence — invisible pour qui emploie VoiceOver.
-    @Test("l'annonce et le contretemps ne disent pas la même chose")
-    func lAnnonceEtLeContretempsDiffèrent() {
-        // Les deux titres sont écrits dans `AtelierModel.bandeau`. On les
-        // compare par leur forme, pour qu'un copier-coller malheureux rougisse.
-        let annonce = "Atelier mis à jour"
-        let contretemps = "L'atelier n'a pas pu être mis à jour"
-        #expect(annonce != contretemps)
-        #expect(
-            !contretemps.hasPrefix(annonce),
-            "le contretemps commence comme l'annonce — VoiceOver dirait presque la même phrase")
+    /// Le bandeau le disait. En notification, un iPhone hors ligne en recevrait
+    /// une à chaque ouverture, et le lecteur apprendrait à les ignorer toutes —
+    /// celles qui comptent comprises. L'échec reste tracé, pour nous.
+    @Test("un contretemps ne notifie pas, et le silence non plus")
+    func unContretempsNeNotifiePas() {
+        #expect(AtelierModel.notification(for: .contretemps("Le réseau n'a pas répondu.")) == nil)
+        #expect(AtelierModel.notification(for: nil) == nil)
     }
 }
 
-/// Le drapeau de vitrine, qui montre le bandeau sans backend.
+/// Le drapeau de vitrine, qui pose la notification sans backend.
 ///
 /// ## Ce que la capture a révélé, et que neuf épreuves avaient manqué
 ///
@@ -187,13 +179,13 @@ struct DrapeauDuBandeauTests {
 
     @Test("l'argument seul force une annonce")
     func largumentForceUneAnnonce() {
-        let vu = AtelierModel.annonceForcee(["ONT", "-bandeauDeLAtelier"])
+        let vu = AtelierModel.annonceForcee(["ONT", "-workshopNotification"])
         #expect(vu == .posee(unites: 225, genere: "2026-12-09T12:12:37Z"))
     }
 
     @Test("l'argument suivi de « contretemps » force l'autre registre")
     func largumentForceLeContretemps() {
-        let vu = AtelierModel.annonceForcee(["ONT", "-bandeauDeLAtelier", "contretemps"])
+        let vu = AtelierModel.annonceForcee(["ONT", "-workshopNotification", "contretemps"])
         if case .contretemps = vu {} else {
             Issue.record("attendu un contretemps, reçu \(String(describing: vu))")
         }
@@ -201,18 +193,52 @@ struct DrapeauDuBandeauTests {
 
     /// L'argument en **dernière** position, sans valeur qui suive.
     ///
-    /// Le cas réel de `simctl launch <sim> <bundle> -bandeauDeLAtelier`. Lire
+    /// Le cas réel de `simctl launch <sim> <bundle> -workshopNotification`. Lire
     /// `arguments[i + 1]` sans vérifier l'index ferait tomber l'app au
     /// lancement — et un drapeau de vitrine qui fait tomber l'app est pire que
     /// pas de drapeau.
     @Test("l'argument en dernière position ne fait pas tomber")
     func largumentEnDernierePosition() {
-        #expect(AtelierModel.annonceForcee(["ONT", "-bandeauDeLAtelier"]) != nil)
+        #expect(AtelierModel.annonceForcee(["ONT", "-workshopNotification"]) != nil)
     }
 
     /// Le nom exact du drapeau, qui est le contrat avec la ligne de commande.
     @Test("le nom du drapeau est celui qu'on tape")
     func leNomDuDrapeau() {
-        #expect(AtelierModel.argumentDuBandeau == "-bandeauDeLAtelier")
+        #expect(AtelierModel.forcedNotificationArgument == "-workshopNotification")
+    }
+}
+
+/// La demande d'autorisation **se tait sous automatisation**.
+///
+/// Une alerte système au lancement couvrirait l'écran : les épreuves hébergées,
+/// les tests d'interface — sur des simulateurs jetables, donc sans réponse en
+/// mémoire — et les captures de la vitrine la rencontreraient à chaque passage.
+@MainActor
+struct DemandeAuLancementTests {
+    @Test("un lancement ordinaire demande")
+    func unLancementOrdinaireDemande() {
+        #expect(SystemNotifications.shouldAskAtLaunch(arguments: ["ONT"], environment: [:]))
+    }
+
+    @Test("les épreuves hébergées dans l'app ne demandent pas")
+    func lesEpreuvesHebergeesNeDemandentPas() {
+        #expect(
+            !SystemNotifications.shouldAskAtLaunch(
+                arguments: ["ONT"], environment: ["XCTestConfigurationFilePath": "/x.xctestconfiguration"]))
+    }
+
+    @Test("les tests d'interface ne demandent pas")
+    func lesTestsDInterfaceNeDemandentPas() {
+        #expect(
+            !SystemNotifications.shouldAskAtLaunch(
+                arguments: ["ONT", SystemNotifications.noPromptArgument], environment: [:]))
+    }
+
+    @Test("la vitrine ne demande pas")
+    func laVitrineNeDemandePas() {
+        #expect(
+            !SystemNotifications.shouldAskAtLaunch(
+                arguments: ["ONT", Registre.argumentDeLaVitrine], environment: [:]))
     }
 }

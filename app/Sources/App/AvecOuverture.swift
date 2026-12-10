@@ -34,8 +34,20 @@ struct AvecOuverture<Contenu: View>: View {
     private let theme: ReadingTheme
     private let contenu: Contenu
 
-    init(theme: ReadingTheme, @ViewBuilder contenu: () -> Contenu) {
+    /// Ce qui attend la fin de l'ouverture — une seule fois par lancement.
+    ///
+    /// iOS y demande l'autorisation des notifications : une alerte système
+    /// posée **pendant** l'ouverture la couperait en plein mouvement, et le
+    /// lecteur répondrait à une question avant d'avoir vu l'app.
+    private let afterOpening: (@MainActor () async -> Void)?
+
+    init(
+        theme: ReadingTheme,
+        afterOpening: (@MainActor () async -> Void)? = nil,
+        @ViewBuilder contenu: () -> Contenu
+    ) {
         self.theme = theme
+        self.afterOpening = afterOpening
         self.contenu = contenu()
     }
 
@@ -86,5 +98,6 @@ struct AvecOuverture<Contenu: View>: View {
     private func fermer() {
         guard ouverte else { return }
         withAnimation(ONTMouvement.fermetureDeLOuverture) { ouverte = false }
+        if let afterOpening { Task { await afterOpening() } }
     }
 }

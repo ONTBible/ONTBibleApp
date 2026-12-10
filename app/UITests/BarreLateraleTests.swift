@@ -7,7 +7,7 @@ final class BarreLateraleTests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app = XCUIApplication()
+        app = XCUIApplication.ont()
         app.launch()
     }
 
