@@ -193,4 +193,40 @@ class DroitsDuCompteTest {
         assertEquals(listOf("administration"), apres.socle)
         assertEquals(setOf("administration", "atelier"), apres.droits.toSet())
     }
+    // ── Les trois règles alignées sur iOS avant la fusion de #460 ────────
+
+    /**
+     * **Le défaut qu'elle ferme** : ajouter l'administration à qui a déjà
+     * l'atelier envoyait `["administration"]`, et la route — qui pose un état —
+     * lui retirait l'atelier.
+     */
+    @Test
+    fun `ajouter une personne deja presente unit les droits sans la casse`() {
+        val registre = listOf(personne(socle = emptyList(), accordes = listOf("atelier")))
+        assertEquals(
+            setOf("administration", "atelier"),
+            GestionDesDroits.droitsAEnvoyer(" @LECTEUR ", setOf("administration"), registre),
+        )
+    }
+
+    @Test
+    fun `ajouter une personne absente envoie seulement les droits coches`() {
+        assertEquals(setOf("atelier"), GestionDesDroits.droitsAEnvoyer("@nouveau", setOf("atelier"), emptyList()))
+    }
+
+    @Test
+    fun `l auteur du journal est le nom actuel sinon un identifiant abrege`() {
+        val registre = listOf(
+            EntreeDuRegistre("6F1C2A90-77DE-4B0E-9A1E-2D3C4B5A6F70", "identifiant", listOf("administration"), true, nomActuel = "@gloiiire_"),
+        )
+        assertEquals("@gloiiire_", GestionDesDroits.auteur("6f1c2a90-77de-4b0e-9a1e-2d3c4b5a6f70", registre))
+        assertEquals("0a1b2c3d…", GestionDesDroits.auteur("0a1b2c3d-0000-0000-0000-000000000000", registre))
+    }
+
+    @Test
+    fun `le journal se trie du plus recent au plus ancien`() {
+        val ancien = ChangementDeDroits("2026-12-10T15:00:00Z", "p", "@a", "nom", emptyList(), emptyList())
+        val recent = ChangementDeDroits("2026-12-10T16:00:00Z", "p", "@b", "nom", emptyList(), emptyList())
+        assertEquals(listOf("@b", "@a"), GestionDesDroits.trierLeJournal(listOf(ancien, recent)).map { it.sujet })
+    }
 }

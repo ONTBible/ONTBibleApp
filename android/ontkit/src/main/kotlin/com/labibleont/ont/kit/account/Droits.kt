@@ -263,6 +263,45 @@ public object GestionDesDroits {
         if (activer) accordes.toSet() + droit else accordes.toSet() - droit
 
     /**
+     * Ce qu'envoie « Ajouter une personne » : les droits cochés, **unis** à ce
+     * que la personne a déjà reçu par accord si elle est dans le registre.
+     *
+     * ## Sans l'union, ajouter retirait
+     *
+     * La route pose un **état**, pas un ajout. « Ajouter l'administration » à
+     * qui porte déjà l'atelier aurait envoyé `["administration"]` — et retiré
+     * l'atelier. Règle d'iOS, alignée avant la fusion de #460.
+     *
+     * Le sujet se compare **sans la casse** : `@Lecteur` et `@lecteur` sont le
+     * même nom pour le serveur, comme un identifiant en majuscules.
+     */
+    public fun droitsAEnvoyer(saisie: String, coches: Set<String>, registre: List<EntreeDuRegistre>): Set<String> {
+        val existante = registre.firstOrNull { it.sujet.equals(saisie.trim(), ignoreCase = true) }
+        return coches + existante?.accordes.orEmpty()
+    }
+
+    /**
+     * Qui a fait un changement, lisiblement. `par` est un identifiant de
+     * compte : on montre le **nom actuel** que le registre connaît déjà pour cet
+     * identifiant — sans requête de plus —, sinon ses huit premiers caractères
+     * suivis de « … ». Un UUID entier ne se lit pas. Règle d'iOS.
+     */
+    public fun auteur(par: String, registre: List<EntreeDuRegistre>): String {
+        val nom = registre.firstOrNull {
+            it.nature == EntreeDuRegistre.Nature.IDENTIFIANT && it.sujet.equals(par, ignoreCase = true)
+        }?.nomActuel
+        return nom ?: if (par.length > 8) par.take(8) + "…" else par
+    }
+
+    /**
+     * Le journal, du plus récent au plus ancien. Le serveur le rend déjà ainsi
+     * (contrat du port) ; trier coûte peu et ne change pas un journal juste —
+     * iOS fait de même. Une date illisible part à la fin, dans son ordre.
+     */
+    public fun trierLeJournal(journal: List<ChangementDeDroits>): List<ChangementDeDroits> =
+        journal.sortedByDescending { runCatching { java.time.Instant.parse(it.quand) }.getOrNull() }
+
+    /**
      * L'entrée telle que le serveur l'a rendue après un accord : `droits` est
      * l'effectif, donc `socle ∪ accordés`.
      */

@@ -8,7 +8,11 @@ import androidx.compose.ui.Modifier
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextInput
+import kotlinx.coroutines.CompletableDeferred
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isToggleable
@@ -86,8 +90,10 @@ class RegistreDesDroitsEcranTest {
     )
 
     private val journal = listOf(
-        ChangementDeDroits("2026-12-10T16:02:00Z", "6f1c2a90-77de-4b0e", "@lecteur", "nom", emptyList(), listOf("atelier")),
-        ChangementDeDroits("2026-12-10T15:58:00Z", "6f1c2a90-77de-4b0e", "@ancien", "nom", listOf("atelier"), emptyList()),
+        // `par` est l'identifiant complet d'une ligne du registre : l'écran doit
+        // montrer son nom actuel, « @ancien », et non l'UUID.
+        ChangementDeDroits("2026-12-10T16:02:00Z", "6f1c2a90-77de-4b0e-9a1e-2d3c4b5a6f70", "@lecteur", "nom", emptyList(), listOf("atelier")),
+        ChangementDeDroits("2026-12-10T15:58:00Z", "6f1c2a90-77de-4b0e-9a1e-2d3c4b5a6f70", "@ancien", "nom", listOf("atelier"), emptyList()),
     )
 
     private val demandes = mutableListOf<Pair<String, Set<String>>>()
@@ -182,8 +188,47 @@ class RegistreDesDroitsEcranTest {
     fun le_bas_de_la_vue_en_mystique() {
         afficher()
         // Jusqu'à la **dernière** ligne du journal : c'est elle qu'on veut voir.
-        regle.onAllNodesWithText(contexte.getString(R.string.journal_par, "6f1c2a90-77de-4b0e"))[1].performScrollTo()
+        regle.onAllNodesWithText(contexte.getString(R.string.journal_par, "@ancien"))[1].performScrollTo()
         regle.waitForIdle()
         capturer("registre-mystique-bas")
+    }
+    /**
+     * **Une requête à la fois par personne.** Pendant qu'une bascule vole —
+     * le serveur imité ne répond pas tant qu'on ne le libère pas —, l'autre
+     * interrupteur de la même personne est grisé. Sans cela, deux bascules
+     * partiraient du même `accordes`, et la seconde effacerait la première.
+     */
+    @Test
+    fun une_bascule_en_vol_grise_les_autres_interrupteurs_de_la_personne() {
+        val reponse = CompletableDeferred<ResultatDAccord>()
+        afficher(accorder = { _, _ -> reponse.await() })
+        // Interrupteur n° 1 : l'administration de `@lecteur`, éteinte — l'activer
+        // part aussitôt, sans confirmation.
+        regle.onAllNodes(isToggleable())[1].performScrollTo().performClick()
+        regle.waitForIdle()
+
+        regle.onAllNodes(isToggleable())[0].assertIsNotEnabled()
+        regle.onAllNodes(isToggleable())[1].assertIsNotEnabled()
+
+        reponse.complete(ResultatDAccord("@lecteur", "nom", listOf("atelier"), listOf("atelier", "administration"), emptyList()))
+        regle.waitForIdle()
+    }
+
+    /**
+     * **L'union à l'ajout.** `@LECTEUR`, en capitales, est la personne
+     * `@lecteur` qui a déjà l'atelier : ajouter l'administration doit envoyer
+     * les deux — la route pose un état, et sans l'union elle retirerait
+     * l'atelier.
+     */
+    @Test
+    fun ajouter_une_personne_deja_presente_garde_ce_qu_elle_avait() {
+        afficher()
+        regle.onNode(hasSetTextAction()).performScrollTo().performTextInput("@LECTEUR")
+        // Interrupteurs 4 et 5 : ceux du formulaire — atelier, administration.
+        regle.onAllNodes(isToggleable())[5].performScrollTo().performClick()
+        regle.onNodeWithText(contexte.getString(R.string.ajouter)).performScrollTo().performClick()
+        regle.waitForIdle()
+
+        assertEquals(listOf("@LECTEUR" to setOf("administration", "atelier")), demandes)
     }
 }

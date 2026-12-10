@@ -134,8 +134,10 @@ public fun RegistreDesDroits(
 ) {
     var registre by remember { mutableStateOf<Lecture<List<EntreeDuRegistre>>>(Lecture.EnCours) }
     var journal by remember { mutableStateOf<Lecture<List<ChangementDeDroits>>>(Lecture.EnCours) }
-    // Les interrupteurs en cours de requête — `sujet|droit`. Grisés tant qu'ils
-    // y sont.
+    // Les personnes dont un `PUT` est en vol. **Tous** leurs interrupteurs sont
+    // grisés, pas seulement celui qu'on a touché : deux bascules en vol
+    // partiraient du même `accordes`, et la seconde effacerait la première.
+    // Règle d'iOS, alignée avant la fusion de #460.
     var enCours by remember { mutableStateOf(emptySet<String>()) }
     // Le dernier échec, par sujet, dit sous ses lignes.
     var echecs by remember { mutableStateOf(emptyMap<String, EchecDeDroits>()) }
@@ -154,9 +156,11 @@ public fun RegistreDesDroits(
 
     /** Envoie l'état voulu, puis affiche ce que le serveur a rendu. */
     suspend fun changer(entree: EntreeDuRegistre, droit: String, activer: Boolean) {
-        val cle = "${entree.sujet}|$droit"
         val accordes = entree.accordes ?: return
-        enCours = enCours + cle
+        // Une seule requête à la fois par personne — même si une confirmation
+        // de retrait arrive pendant qu'une autre bascule vole.
+        if (entree.sujet in enCours) return
+        enCours = enCours + entree.sujet
         try {
             val rendu = accorder(entree.sujet, GestionDesDroits.etatVoulu(accordes, droit, activer))
             val lu = registre
@@ -174,7 +178,7 @@ public fun RegistreDesDroits(
         } catch (_: Exception) {
             echecs = echecs + (entree.sujet to EchecDeDroits.Serveur(0))
         } finally {
-            enCours = enCours - cle
+            enCours = enCours - entree.sujet
         }
     }
 
@@ -201,7 +205,7 @@ public fun RegistreDesDroits(
                         r.valeur.forEach { entree ->
                             Carte(
                                 entree = entree,
-                                enCours = enCours,
+                                enCours = entree.sujet in enCours,
                                 echec = echecs[entree.sujet],
                                 onActiver = { droit -> portee.launch { changer(entree, droit, activer = true) } },
                                 onDemanderLeRetrait = { droit -> retrait = Retrait(entree, droit) },
@@ -214,13 +218,14 @@ public fun RegistreDesDroits(
                         if (r.valeur.isEmpty() || r.valeur.any { it.socle != null }) {
                             Spacer(Modifier.height(ontSpacing.xl))
                             AjouterUnePersonne(
+                                registre = r.valeur,
                                 accorder = accorder,
                                 onAjoute = { portee.launch { relire() } },
                             )
                         }
 
                         Spacer(Modifier.height(ontSpacing.xl))
-                        Journal(journal) { portee.launch { relireLeJournal() } }
+                        Journal(journal, registre = r.valeur) { portee.launch { relireLeJournal() } }
                     }
                 }
                 Spacer(Modifier.height(ontSpacing.xxl))
@@ -322,7 +327,7 @@ private fun libelle(droit: String): String = when (droit) {
 @Composable
 private fun Carte(
     entree: EntreeDuRegistre,
-    enCours: Set<String>,
+    enCours: Boolean,
     echec: EchecDeDroits?,
     onActiver: (String) -> Unit,
     onDemanderLeRetrait: (String) -> Unit,
@@ -379,7 +384,7 @@ private fun Carte(
             LigneDeDroit(
                 libelle = libelle(droit),
                 ligne = GestionDesDroits.ligne(entree, droit),
-                enCours = "${entree.sujet}|$droit" in enCours,
+                enCours = enCours,
                 onActiver = { onActiver(droit) },
                 onDemanderLeRetrait = { onDemanderLeRetrait(droit) },
             )
@@ -445,6 +450,7 @@ private fun LigneDeDroit(
 
 @Composable
 private fun AjouterUnePersonne(
+    registre: List<EntreeDuRegistre>,
     accorder: suspend (String, Set<String>) -> ResultatDAccord,
     onAjoute: () -> Unit,
 ) {
@@ -526,7 +532,10 @@ private fun AjouterUnePersonne(
                     portee.launch {
                         enCours = true
                         try {
-                            accorder(sujet.trim(), droits)
+                            // **L'union** avec ce que la personne a déjà reçu,
+                            // si elle est dans le registre : la route pose un
+                            // état, et sans l'union ajouter retirerait.
+                            accorder(sujet.trim(), GestionDesDroits.droitsAEnvoyer(sujet, droits, registre))
                             sujet = ""
                             droits = emptySet()
                             echec = null
@@ -552,7 +561,11 @@ private fun AjouterUnePersonne(
 // ── Le journal, en bas de la même vue ─────────────────────────────────────
 
 @Composable
-private fun Journal(journal: Lecture<List<ChangementDeDroits>>, onReessayer: () -> Unit) {
+private fun Journal(
+    journal: Lecture<List<ChangementDeDroits>>,
+    registre: List<EntreeDuRegistre>,
+    onReessayer: () -> Unit,
+) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
     ONTSectionHeader(stringResource(R.string.journal_des_changements))
@@ -568,17 +581,18 @@ private fun Journal(journal: Lecture<List<ChangementDeDroits>>, onReessayer: () 
                     modifier = Modifier.padding(espace.m),
                 )
             }
-            // Dans l'ordre du serveur : du plus récent au plus ancien.
-            journal.valeur.forEachIndexed { i, changement ->
+            // Du plus récent au plus ancien — l'ordre du serveur, retrié par
+            // prudence.
+            GestionDesDroits.trierLeJournal(journal.valeur).forEachIndexed { i, changement ->
                 if (i > 0) ONTGroupDivider()
-                LigneDuJournal(changement)
+                LigneDuJournal(changement, auteur = GestionDesDroits.auteur(changement.par, registre))
             }
         }
     }
 }
 
 @Composable
-private fun LigneDuJournal(changement: ChangementDeDroits) {
+private fun LigneDuJournal(changement: ChangementDeDroits, auteur: String) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
     Column(
@@ -600,10 +614,10 @@ private fun LigneDuJournal(changement: ChangementDeDroits) {
             color = ONTColors.ink(theme),
             fontSize = 15.sp,
         )
-        // `par` est un identifiant de compte, pas un nom : affiché tel quel,
-        // en chasse fixe, sans inventer de nom.
+        // `par` est un identifiant de compte : on montre le nom actuel que le
+        // registre connaît pour lui, sinon ses huit premiers caractères.
         Text(
-            stringResource(R.string.journal_par, changement.par),
+            stringResource(R.string.journal_par, auteur),
             color = ONTColors.inkSoft(theme),
             fontSize = 12.sp,
             fontFamily = FontFamily.Monospace,
