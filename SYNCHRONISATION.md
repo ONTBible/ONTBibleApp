@@ -8452,3 +8452,47 @@ filtré la sortie sur `^error` et lu « aucune erreur ». Le shell avait répond
 C'est la même famille que le filtre de `xcodebuild` documenté dans la skill
 `simulateur-ont` : `grep -E "error:|BUILD"` noie `** BUILD SUCCEEDED **` sous
 les variables `BUILD_DIR`. Ancrer en début de ligne, et lire jusqu'au bout.
+
+## 10 décembre 2026, midi — un lemme dans les deux couches, et le contrôle qui manquait
+
+**La session du site a trouvé ce que le pipeline ne disait pas.** En comparant
+les deux fichiers qu'elle lit, elle a relevé un lemme présent dans l'un et
+l'autre :
+
+    glossary.json   160 lemmes
+    shemot.json     220 lemmes
+    en commun         1  →  moreh   (mêmes 63 blocs, strong « 4175 + 4176 »)
+
+Deux numéros de Strong, donc deux mots que le vault a réunis sur une fiche :
+מוֹרֶה « celui qui enseigne » et *Moreh*, le lieu d'Elon Moreh. Le titre seul
+les distingue — « moreh » au glossaire, « Moreh » chez les Shemot.
+
+| dépôt | ce que ça change |
+|---|---|
+| `ONTBibleApp` | le pipeline **rapporte** un recouvrement de corps identique et **refuse** le build si les corps diffèrent (PR #438) |
+| `ONTBibleWebapp` | rien à porter : sa route unique dédoublonne déjà, le glossaire gagne, et `chaque_shem_du_corpus_a_sa_fiche` le garde |
+| `ONTBibleTranslation` | **une question, pas une tâche** : scinder `moreh` en deux fiches ? Le rapport de build la pose à chaque construction |
+
+> Un contrôle qui vérifie chaque élément contre l'ensemble ne voit jamais deux
+> éléments qui se percutent entre eux.
+
+`liens_morts` demande « ce lemme a-t-il une entrée ? », jamais « a-t-il **la
+bonne** ? ». Le cas bénin — même corps — se rapporte ; le cas dangereux — un
+lecteur qui touche un mot et reçoit l'autre sens — arrête le build.
+
+### Ce que l'app et le site font du même mot, et ce n'est pas la même chose
+
+L'arbitrage « le glossaire gagne » est écrit deux fois, dans le même sens :
+`niveau_trois::Index::cible` côté app, le `HashSet` d'insertion côté site.
+**Mais il ne joue pas au même endroit.** Dans l'app, il ne vaut qu'au niveau 3,
+la translittération en prose ; le corps du texte mène au Shem — les deux nœuds
+de `bereshit.json` sont `{"t":"shem","v":"Moreh"}`. Le site, avec une route
+unique, ouvre le glossaire partout.
+
+Même corps des deux côtés, donc le lecteur lit la même chose. Seul le titre
+change de casse : « Moreh » dans l'app, « moreh » sur le site. Le site décide
+s'il veut une exception ; rien ne l'y oblige.
+
+Et le glossaire de `moreh` est dans les `unusedEntries` du manifeste : aucune
+occurrence balisée. Le recouvrement était **inerte d'un côté**, ce qui explique
+qu'il ait tenu sans que personne le voie.
