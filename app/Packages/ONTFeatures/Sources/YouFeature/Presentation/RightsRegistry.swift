@@ -57,22 +57,35 @@ struct AdministrationSection: View {
 
 /// Le registre des droits, en lecture seule — *qui* porte *quoi*.
 ///
-/// # Une carte par sujet, et pas un tableau
+/// # Le motif du design system, et pas une carte à soi
 ///
-/// Le site montre un tableau à quatre colonnes ; un iPhone n'en tient pas
-/// quatre sans les rendre illisibles, et le texte grandit avec le curseur de
-/// taille. Chaque sujet devient donc une carte qui porte les mêmes quatre
-/// informations, dans le même ordre : sujet, nature, droits, désignation.
+/// Le premier jet tassait les quatre informations d'un sujet dans **une seule**
+/// rangée : une pile verticale, sa propre police (`subheadline`), son propre
+/// espacement. Rien de faux, mais rien de l'app — l'auteur l'a vu au premier
+/// coup d'œil, le 10 décembre 2026 : « aligne l'UI de la page avec le reste des
+/// views, vérifie le design système ».
 ///
-/// # La ligne qui justifie l'écran
+/// L'app a un motif pour ça, dans la section des chiffres de l'onglet Compte
+/// (`YouTab`, « Slots rédigés / Versets ») et dans les « Repères » d'une fiche
+/// (`TermSheet`) :
+///
+/// - **une information, une rangée**, chacune `.ontCarteDeLigne()` — la liste
+///   trace alors ses séparateurs, comme partout ailleurs ;
+/// - la valeur en `ONTUI.ligneDeListe`, qui laisse la liste donner sa police ;
+/// - ce qui regroupe les rangées en **en-tête de section**, en
+///   `ONTUI.enteteDeListe` — ici, le sujet lui-même, comme « Compte » groupe
+///   ses réglages.
+///
+/// # La rangée qui justifie l'écran
 ///
 /// « Désigne un compte : non » est la seule information qui révèle un sujet mal
 /// orthographié dans `ONT_DROITS` — `@gloiiire` au lieu de `@gloiiire_` passe
-/// tous les autres contrôles. Elle prend donc la couleur du danger ; « non
-/// vérifié » prend celle de l'avertissement, parce que ce n'est pas une
-/// accusation : la table n'a pas répondu.
+/// tous les autres contrôles. Elle prend la couleur du danger ; « non vérifié »
+/// celle de l'avertissement, parce que ce n'est pas une accusation : la table
+/// n'a pas répondu.
 struct RightsRegistryScreen: View {
     @Environment(AccountModel.self) private var account
+    private var spacing = ONTSpacing()
 
     private enum Load: Equatable {
         case loading
@@ -87,10 +100,11 @@ struct RightsRegistryScreen: View {
             switch load {
             case .loading:
                 Section {
-                    HStack {
-                        Spacer()
+                    HStack(spacing: spacing.m) {
                         ProgressView()
-                        Spacer()
+                        Text("Lecture du registre…")
+                            .foregroundStyle(.secondary)
+                            .font(ONTUI.ligneDeListe)
                     }
                     .ontCarteDeLigne()
                 }
@@ -100,30 +114,30 @@ struct RightsRegistryScreen: View {
                 Section {
                     Text("Aucun droit n'est déclaré.")
                         .foregroundStyle(.secondary)
+                        .font(ONTUI.ligneDeListe)
                         .ontCarteDeLigne()
                 } footer: {
                     Text("Les droits s'accordent dans la variable ONT_DROITS du serveur.")
+                        .font(ONTUI.piedDeListe)
                 }
                 .ontLigneDeCarte()
 
             case .loaded(let entries):
                 ForEach(entries) { entry in
-                    Section {
-                        RegistryEntryCard(entry: entry)
-                            .ontCarteDeLigne()
-                    }
-                    .ontLigneDeCarte()
+                    RegistryEntrySection(entry: entry)
                 }
 
             case .failed(let error):
                 Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(message(for: error))
-                        if error != .forbidden {
-                            Button("Réessayer") { Task { await reload() } }
-                        }
+                    Text(message(for: error))
+                        .font(ONTUI.ligneDeListe)
+                        .ontCarteDeLigne()
+                    // Un refus ne se réessaie pas : il n'y a rien à attendre du
+                    // serveur. Une panne, si.
+                    if error != .forbidden {
+                        Button("Réessayer") { Task { await reload() } }
+                            .ontCarteDeLigne()
                     }
-                    .ontCarteDeLigne()
                 }
                 .ontLigneDeCarte()
             }
@@ -162,33 +176,49 @@ struct RightsRegistryScreen: View {
     }
 }
 
-/// Un sujet du registre, et ce qu'on sait de lui.
-private struct RegistryEntryCard: View {
+/// Un sujet du registre : son nom en en-tête, une rangée par information.
+private struct RegistryEntrySection: View {
     let entry: RegistryEntry
     @Environment(\.ontTheme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(entry.subject)
-                .font(entry.kind == .identifier ? ONTUI.footnote.monospaced() : ONTUI.headline)
-                .textSelection(.enabled)
-
+        Section {
             LabeledContent("Nature") {
-                Text(kindLabel)
+                Text(kindLabel).font(ONTUI.ligneDeListe)
             }
+            .ontCarteDeLigne()
+
             LabeledContent("Droits") {
+                // Les clés brutes, et c'est voulu : ce sont celles qu'on écrit
+                // dans `ONT_DROITS`. Les traduire ferait comparer une
+                // configuration avec un libellé.
                 Text(entry.rights.isEmpty ? "—" : entry.rights.joined(separator: " · "))
+                    .multilineTextAlignment(.trailing)
+                    .font(ONTUI.ligneDeListe)
             }
+            .ontCarteDeLigne()
+
             LabeledContent("Désigne un compte") {
-                designation
+                designation.font(ONTUI.ligneDeListe)
             }
+            .ontCarteDeLigne()
+
             if let currentName = entry.currentName {
                 LabeledContent("Nom actuel") {
-                    Text(currentName)
+                    Text(currentName).font(ONTUI.ligneDeListe)
                 }
+                .ontCarteDeLigne()
             }
+        } header: {
+            // Le sujet tel qu'on l'écrit dans la configuration — `@gloiiire_`,
+            // ou l'identifiant en chasse fixe, qui se lit caractère par
+            // caractère et se copie.
+            Text(entry.asWritten)
+                .font(ONTUI.enteteDeListe)
+                .monospaced(entry.kind == .identifier)
+                .textSelection(.enabled)
         }
-        .font(ONTUI.subheadline)
+        .ontLigneDeCarte()
     }
 
     private var kindLabel: LocalizedStringKey {

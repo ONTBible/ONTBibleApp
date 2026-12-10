@@ -72,6 +72,21 @@ public struct RegistryEntry: Sendable, Equatable, Identifiable {
 
     public var id: String { "\(rawKind):\(subject)" }
 
+    /// Le sujet tel qu'on l'écrirait dans `ONT_DROITS` — avec l'arobase pour un
+    /// nom d'usage.
+    ///
+    /// Le serveur rend le nom **nu** (`gloiiire_`), alors que la configuration
+    /// l'écrit `@gloiiire_` et que l'en-tête du profil l'affiche ainsi. Montrer
+    /// la forme nue obligeait à comparer deux écritures d'une même chose ;
+    /// montrer `@gloiiire_` se recopie tel quel dans la configuration.
+    ///
+    /// C'est la règle du site, `SujetDuRegistre::tel_qu_ecrit()` dans
+    /// `ONTBibleWebapp/src/domaine/administration.rs` — l'app s'en écartait, et
+    /// la capture de l'auteur du 10 décembre 2026 l'a montré.
+    public var asWritten: String {
+        kind == .name ? "@\(subject)" : subject
+    }
+
     public init(
         subject: String,
         rawKind: String,
