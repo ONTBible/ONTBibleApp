@@ -44,74 +44,94 @@ command -v sentry-cli >/dev/null || { ko "sentry-cli introuvable — brew instal
 
 CIBLE="$RACINE/backend/target/lambda/ont-backend"
 
-# ── La chaîne Rust, nommée et non subie ──────────────────────────────────────
+# ── La chaîne Rust, choisie parce qu'elle COMPILE ────────────────────────────
 #
 # **Le défaut, le 10 décembre 2026 à 05h45.** Le déploiement s'est arrêté sur :
 #
 #     error[E0463]: can't find crate for `std`
 #       = note: the `aarch64-unknown-linux-gnu` target may not be installed
 #
-# La cible ÉTAIT installée. Deux chaînes cohabitent sur ce Mac, et le `PATH`
-# décidait laquelle répond :
+# Deux chaînes cohabitent sur ce Mac, et le `PATH` décide laquelle répond :
 #
-#     /opt/homebrew/bin/rustc              formule `rust` — aucune cible croisée
-#     /opt/homebrew/opt/rustup/bin/rustc   rustup — darwin, ios, ios-sim,
-#                                          linux-gnu, wasm32
-#
-# La formule `rust` gagnait, et elle ne connaît pas les cibles que rustup
-# installe. Le même piège a cassé le serveur du site sur `wasm32` le même jour.
+#     /opt/homebrew/bin/rustc              formule `rust` — ne sait PAS cibler
+#     /opt/homebrew/opt/rustup/bin/rustc   rustup — sait cibler
 #
 #   Un outil installé deux fois n'est pas redondant : c'est celui qui gagne le
 #   `PATH` qui décide, et il décide en silence.
 #
-# ## Pourquoi on ne désinstalle rien
+# ## On ne désinstalle rien
 #
 # `brew uninstall rust` a été tenté et **refusé, à raison** : les formules
 # `pommier` et `vm` le déclarent en `depends_on "rust" => :build`, et toutes
-# deux compilent depuis leurs sources. Le forçage laisserait les binaires en
-# place et casserait le prochain `brew upgrade` de l'une ou de l'autre.
+# deux compilent depuis leurs sources. Le forçage aurait cassé leur prochain
+# `brew upgrade`.
 #
-# Le défaut n'est donc pas « deux chaînes installées » — c'est qu'un script
-# qui a besoin d'une cible croisée ne disait pas laquelle il voulait. On le
-# répare ici, une fois, plutôt que de faire le ménage sur la machine entière.
+# ## La première garde était fausse, et voici comment
 #
-# ## Ce qu'on fait, et dans quel ordre
+# Elle demandait `rustup target list --installed`, puis mettait
+# `dirname "$(command -v rustup)"` en tête du `PATH`. Trois erreurs dans trois
+# lignes :
 #
-# On demande à `rustup` s'il porte la cible. S'il la porte, on met ses proxys
-# en tête du `PATH` **pour ce script seulement** — rien n'est installé, rien
-# n'est désinstallé, et l'environnement de l'auteur est rendu intact au tour
-# suivant.
+#     command -v rustup   →  /opt/homebrew/bin/rustup   (le lien Homebrew)
+#     dirname             →  /opt/homebrew/bin          ← le dossier du MAUVAIS
+#                                                          rustc, déjà en tête
+#     rustc --version     →  1.100.1 pour les DEUX, depuis `rustup update`
 #
-# Si rustup manque ou n'a pas la cible, on le **dit** et l'on s'arrête, avec
-# le remède dans la phrase. C'est tout l'écart avec ce matin : le refus de
-# `cargo` nommait un symptôme (`can't find crate for std`) qui envoie
-# chercher du côté du code.
+# Elle a donc annoncé « chaîne : 1.100.1 — cible présente » et laissé passer
+# une compilation qui a échoué trente secondes plus tard. Et son témoin était
+# devenu aveugle **au moment même où on le posait** : avant la mise à jour de
+# rustup, le numéro de version aurait distingué les deux chaînes ; après, non.
+#
+#   ==Demander à un gestionnaire ce qu'il a installé n'est pas demander au
+#   compilateur ce qu'il sait faire.== Vérifier la cible n'est pas vérifier
+#   l'effet.
+#
+# ## Ce qu'on mesure désormais : une compilation
+#
+# On essaie chaque chaîne candidate en lui faisant **compiler réellement**
+# `fn main(){}` vers la cible. C'est le seul test qu'aucune déclaration ne
+# peut rendre faux — et il a aussi écarté deux tests intermédiaires qui
+# mentaient :
+#
+#     rustup target list --installed      liste la cible, sans garantir le std
+#     rustc --print target-libdir         imprime un chemin, existe ou non
+#     rustc … -o /dev/null                échoue sur le dossier temporaire,
+#                                         pas sur la cible
 CHAINE="aarch64-unknown-linux-gnu"
-RUSTUP="$(command -v rustup || echo /opt/homebrew/opt/rustup/bin/rustup)"
-if [ -x "$RUSTUP" ] && "$RUSTUP" target list --installed 2>/dev/null | grep -qx "$CHAINE"; then
-    PATH="$(dirname "$RUSTUP"):$PATH"
+
+sait_compiler() {
+    local dossier="$1" bac
+    [ -x "$dossier/rustc" ] || return 1
+    bac="$(mktemp -d)" || return 1
+    printf 'fn main(){}\n' > "$bac/essai.rs"
+    "$dossier/rustc" --target "$CHAINE" --emit=metadata \
+        "$bac/essai.rs" -o "$bac/essai.rmeta" >/dev/null 2>&1
+    local verdict=$?
+    rm -rf "$bac"
+    return $verdict
+}
+
+CHOISIE=""
+for candidat in \
+    "$(rustup which rustc 2>/dev/null | xargs dirname 2>/dev/null)" \
+    "/opt/homebrew/opt/rustup/bin" \
+    "$HOME/.cargo/bin" \
+    "$(dirname "$(command -v rustc 2>/dev/null || echo /nulle/part)")"
+do
+    [ -n "$candidat" ] || continue
+    if sait_compiler "$candidat"; then CHOISIE="$candidat"; break; fi
+done
+
+if [ -n "$CHOISIE" ]; then
+    PATH="$CHOISIE:$PATH"
     export PATH
-    ok "chaîne : $(rustc --version 2>/dev/null | cut -d' ' -f2) — $CHAINE présente"
+    ok "chaîne : $CHOISIE — compile vers $CHAINE (vérifié, pas déclaré)"
 else
-    ko "la cible $CHAINE n'est installée dans aucune chaîne joignable"
-    echo "   rustup : ${RUSTUP:-introuvable}" >&2
-    echo "   remède : rustup target add $CHAINE" >&2
+    ko "aucune chaîne joignable ne compile vers $CHAINE"
+    echo "   essayées : rustup which · /opt/homebrew/opt/rustup/bin · ~/.cargo/bin · PATH" >&2
+    echo "   remède   : rustup target add $CHAINE" >&2
     exit 1
 fi
-
-# La fonction et sa région, nommées ici et non à l'endroit où l'on pousse.
-#
-# `eprouver-le-backend.sh` porte déjà les mêmes valeurs par défaut : deux
-# endroits, et c'est volontaire — ce script-là se lance aussi tout seul, sur
-# une fonction qu'on nomme en argument. Ce qui compte est qu'ils s'accordent,
-# et l'épreuve qui suit le déploiement interroge précisément ce qu'on vient de
-# pousser.
-#
-# **La région est explicite.** Un `aws` sans `--region` prend celle du profil,
-# et le 9 décembre 2026 un `us-east-1` par défaut a rendu une erreur que j'ai
-# affichée comme un succès.
-FONCTION="${ONT_LAMBDA:-ont-api}"
-REGION="${AWS_REGION:-eu-west-3}"
 
 # ── 1. Construction, symboles compris ────────────────────────────────────────
 titre "Construction"
