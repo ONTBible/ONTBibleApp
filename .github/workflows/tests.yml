@@ -196,6 +196,31 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-scripts.sh
 
+      # ## Un script Python qui importe un paquet tiers le déclare
+      #
+      # Quatre scripts importaient `yaml` ou `PIL` sans rien déclarer, et
+      # marchaient — par accident : `/opt/homebrew/bin/python3` porte Pillow,
+      # `/usr/bin/python3` n'a aucun paquet et PEP 668 lui interdit d'en
+      # recevoir. La chance tenait à l'ordre du `PATH` de qui appelle.
+      #
+      #   Un script qui marche parce qu'un paquet se trouve là n'est pas un
+      #   script qui déclare ce qu'il lui faut.
+      #
+      # **Le cas de `eprouver-la-ci.py` est celui qui justifie cette étape.**
+      # Son défaut ne se voyait *que hors de la CI* — l'étape juste en dessous
+      # lui montait un venv et y posait `pyyaml`. La déclaration existait donc,
+      # dans le workflow, pas dans le script : deux endroits pour une même
+      # chose, et c'est celui qui ne tourne jamais chez l'auteur qui la
+      # portait. Un contrôle de CI cassé hors de la CI est un contrôle que
+      # personne ne lance pour vérifier son propre travail.
+      #
+      # `.github/scripts/` est exempté parce qu'`exigences.txt` déclare pour
+      # lui, épinglé — et le contrôle vérifie que ce fichier existe encore,
+      # pour que l'exemption ne survive pas à son motif.
+      - name: Chaque script Python déclare les paquets tiers qu'il importe
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-les-dependances-python.sh
+
       # ## La CI s'éprouve elle-même, avant de s'exécuter
       #
       # Dans la nuit du 3 au 4 décembre 2026, la bascule des cinq jobs macOS
