@@ -225,6 +225,17 @@ jobs:
       - name: La garde de chaîne Rust écarte ce qui ne compile pas
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-le-tri-de-la-chaine.sh
+      # ## L'atelier ne recule pas sans qu'on le demande
+      #
+      # `workshop-corpus.sh` décide ce qu'un déploiement embarque, et refuse ce
+      # qui servirait moins que l'atelier en service. Le 10 décembre 2026, deux
+      # chemins l'auraient amputé en silence : un empaquetage depuis le vault
+      # public, et le déploiement par la CI, qui n'en embarquait aucun. Un faux
+      # `aws` sert une archive fabriquée ; l'épreuve rougit contre trois mutants
+      # de la bibliothèque, mesuré à l'écriture.
+      - name: Le cliquet de l'atelier refuse de servir moins
+        working-directory: ONTBibleApp
+        run: ./scripts/test-workshop-corpus.sh
       # ## Un script Python qui importe un paquet tiers le déclare
       #
       # Quatre scripts importaient `yaml` ou `PIL` sans rien déclarer, et
@@ -347,6 +358,27 @@ jobs:
       - name: Dans l'onglet Compte, une ligne qui ouvre un écran passe par la pile
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-liens-de-pile.sh
+
+      # L'interface se traduit — et rien ne s'écrit qui ne le pourra jamais.
+      #
+      # Le 10 décembre 2026, l'iPhone de l'auteur, réglé en anglais, montrait
+      # « Account » et tout le reste en français. L'inventaire a compté 402
+      # textes à traduire, et **29 qui ne l'auraient jamais été** : des phrases
+      # longues coupées par `+`. `+` n'existe pas pour `LocalizedStringKey`,
+      # donc `Text("a " + "b")` reçoit une `String` et l'affiche telle quelle,
+      # catalogue ou non. Elles ont été réécrites en un seul littéral ; ce
+      # contrôle empêche la trentième, partout, dès maintenant.
+      #
+      # Il exige aussi que chaque clé du catalogue soit traduite, et que chaque
+      # titre d'un paquet déjà traduit ait sa clé — un cliquet, que chaque PR
+      # de traduction avance d'un paquet.
+      #
+      # Il lit l'arbre de `swiftc -dump-parse`, qui ment quatre fois sans
+      # erreur ; un lexer indépendant doit compter autant de littéraux, fichier
+      # par fichier. Le tableau des quatre est en tête du script.
+      - name: L'interface se traduit, et aucun texte ne s'écrit intraduisible
+        working-directory: ONTBibleApp
+        run: ./scripts/check-translations.py
 
       # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
       # celui de tous les jours, et c'est celui qu'on veut.

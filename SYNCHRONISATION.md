@@ -9291,6 +9291,71 @@ l'adresse d'accessibilité côté app. Elle vit désormais dans `fiche.yml`
 le geste qu'elle décrit — corriger l'adresse, puis relancer `fiche.yml` — reste
 juste.
 
+## 10 décembre 2026, fin d'après-midi — Android lit de gauche à droite, nomme l'app en sept langues, et lit trois arbres
+
+Trois PR fusionnées sur `device`, chacune sur une décision de Gloire relayée
+par iOS : #449, #450, #451.
+
+### La page de lecture était renversée depuis toujours — #449, PRO-267
+
+`android:supportsRtl` est vrai depuis longtemps. Tout téléphone réglé en
+arabe, en hébreu ou en persan lisait donc une page renversée, **sans qu'aucune
+de nos traductions y soit pour rien** : Android renverse selon la langue de
+l'appareil, et non selon la langue résolue de l'app. iOS, qui suit la langue
+résolue, n'avait pas ce défaut.
+
+Vu en `ar-EG` : le corps français aligné à droite, l'appel de note rejeté en
+bout de ligne, « 9:18-29 בְּרֵאשִׁית Genèse ». Et pendant le geste, une
+incohérence : le creux est tracé en coordonnées physiques, alors que la
+pastille du numéro passe par `Modifier.offset`, qui suit la direction. La page
+se creusait à droite, et le numéro s'affichait au bord gauche, à demi hors de
+l'écran.
+
+La règle, arbitrée par iOS pour les trois plateformes : **le chrome se renverse,
+la lecture non.** Un seul `LocalLayoutDirection provides Ltr`, à l'entrée de
+`GlissementDUnite`, qui contient le texte.
+
+Reste, pour le catalogue des sept langues : un isolat Unicode (FSI…PDI) autour
+de chaque valeur interpolée. Dans un paragraphe de droite à gauche, un nombre
+en tête de chaîne change de place : en hébreu, « 0 dans le texte · 0 dans les
+gloses » s'affiche « dans le texte · 0 dans les gloses 0 ».
+
+### Le nom de l'app, et la signature qui ne le suit pas — #451, PRO-268
+
+« Bible » se traduit, « ONT » reste : La Bible ONT · ONT Bible · ONT聖書 ·
+ONT-Bibel · La Biblia ONT · התנ״ך ONT · ONT圣经. `app_name` vit désormais
+**une seule fois**, dans `ontfeatures`. Le manifeste, le widget et le titre de
+l'onglet Bible le lisent tous.
+
+**La signature d'un verset partagé reste « La Bible ONT » partout.** Elle nomme
+la traduction, pas l'app (Gloire : « c'est un peu le nom de la trad »). Elle
+suit la langue du texte partagé, et non celle de l'appareil.
+
+Le gershayim de תנ״ך (U+05F4) se confond à l'œil avec un guillemet droit.
+`NomDeLAppTest` vérifie chaque nom au point de code. Ses ressources sont
+déclarées en entrée de la tâche Gradle, sans quoi un changement de nom laisserait
+l'épreuve `UP-TO-DATE`. C'est le défaut du manifeste du 9 décembre, et le même
+remède.
+
+### Lire une adresse n'est pas la réclamer — #450, PRO-266
+
+Le site passe `/liseuse/` à `/reader/` (sa PR 204). L'app lit désormais
+`liseuse`, `reader` et `webapp`, toujours suivis de `bible`, par égalité de
+segment. **Le manifeste ne bouge pas** : les App Links restent bornés à `lire`
+et `liseuse/bible`. Ce que l'app sait lire et ce qu'elle réclame au système sont
+deux listes distinctes, et seule la première s'est élargie.
+
+### Deux instruments qui ont répondu sans mesurer
+
+- **zsh ne découpe pas une variable en mots.** `for n in $liste` a tourné une
+  seule fois, avec les quatre numéros de PR dans un seul `n`. Une boucle de
+  fusion a classé les quatre PR en « pas ouverte », et n'a rien fusionné.
+- **Une relance efface la preuve.** `tests.yml` ne téléverse aucun artefact. Le
+  `.xcresult` vit sur le disque du runner, et le run suivant l'écrase. Relancer
+  un test iOS rouge pour débloquer une PR Android a détruit la seule pièce qui
+  départageait une lenteur d'une course. Le geste correct est de copier le
+  `.xcresult` depuis le runner **avant** la relance.
+
 ## 10 décembre 2026, le soir — gérer les droits depuis les apps, avec un socle
 
 **Gloire a décidé d'ouvrir la gestion des droits** depuis l'app et le site, au
@@ -9338,6 +9403,90 @@ Corrigé : les noms se comparent désormais par leur clé.
 **Ce qui reste aux clients** : l'app (iOS — moi), le site (ONT Webapp), Android
 (ONT Androïd). Le backend n'est en ligne qu'après une promotion jusqu'à
 `app-store`, ou un `deployer-backend.sh` lancé par Gloire.
+
+## 10 décembre 2026, le soir — l'atelier se lit dans le dépôt privé, et ne recule plus
+
+**Ce qui traverse** : le vault tient désormais deux dépôts, et l'atelier se
+construit depuis le privé. `empaqueter-l-atelier.sh` lit `prive/main`, par le
+distant `prive` du vault existant, et non plus `HEAD` du vault public.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | `prive/main` reste un **sur-ensemble** du vault public : le public descend dans le privé, jamais l'inverse. Le privé ne se clone **jamais** sous `~/ONTBible/`, où la concordance du journal le compterait |
+| `ONTBibleApp` | l'empaquetage refuse un corpus plus petit que celui qui est servi ; un déploiement, local ou par la CI, reprend le corpus en service au lieu de le retirer |
+| `ONTBibleWebapp` | rien à porter : le site n'appelle pas `/atelier`, constaté |
+
+> **On ne sert jamais moins que ce qui est servi, sans l'avoir demandé.**
+
+Deux chemins l'auraient amputé en silence, mesurés le même jour : un
+empaquetage depuis un vault public sur `main`, et le déploiement par la CI, qui
+n'embarquait aucun corpus. Le cliquet vit dans `scripts/workshop-corpus.sh` et
+lit la vérité dans le paquet de la Lambda elle-même ; il est éprouvé par
+`test-workshop-corpus.sh`, qui rougit contre trois mutants. PRO-273.
+
+## 10 décembre 2026, l'après-midi — l'interface de l'app se traduit, et vingt-neuf phrases ne l'auraient jamais été
+
+**Demande de l'auteur**, son iPhone réglé en anglais : « Account » dans la barre
+d'onglets, et tout le reste en français. Le catalogue (`Localizable.xcstrings`,
+français en langue source) est posé par #440 ; ce chantier le remplit, un
+paquet à la fois.
+
+**L'inventaire, mesuré et non estimé : 402 textes distincts** — 193 titres
+SwiftUI qu'une entrée au catalogue suffit à traduire, 229 `String` construites
+dans le code qu'il faut d'abord changer. Le relevé par motif en annonçait 202 :
+il ne voyait ni ONTKit ni ONTData, qui portent 92 textes sans aucune vue —
+erreurs, couleurs de surlignage, thèmes, « Chapitre %@ ».
+
+### Vingt-neuf phrases qu'aucun catalogue n'aurait traduites
+
+    Text("Les chuqqot sont écrites et attendent leur validation. "
+         + "Elles paraîtront ici une à une…")
+
+`+` n'existe pas pour `LocalizedStringKey`. L'expression est donc une `String`,
+et `swiftc -dump-ast` le montre : `Text` choisit `init<S: StringProtocol>(_:)`,
+l'affichage tel quel, et non `init(_:tableName:bundle:comment:)`.
+
+> ==Une forme qui paraît traduisible et ne l'est pas ne se voit qu'en
+> changeant de langue.== Et l'on ne change de langue qu'à la fin.
+
+28 étaient entièrement littérales et ont été réécrites mécaniquement en un
+seul littéral — multiligne, avec `\` en fin de ligne, là où la phrase est
+longue. La 29ᵉ mêlait du code (`"…les " + LibelleDUnite.noms(…) + " sont
+verrouillés."`) : réécrite à la main en interpolation. Chacune a été **relue
+par l'arbre du compilateur** après réécriture : même valeur exacte, désormais
+classée titre. Le contrôle `scripts/check-translations.py`, dans le job
+`tests`, refuse désormais la trentième, partout.
+
+Le premier compte disait 28, parce que l'outil ne reconnaissait que les
+concaténations **entièrement** littérales. La forme voisine — `x ?? "défaut"`,
+un ternaire dont une branche est du code — donne aussi une `String`. Elle est
+inventoriée, et se règle avec son paquet : le remède n'est pas mécanique.
+
+### L'instrument a menti quatre fois, sans erreur
+
+`swiftc -dump-parse` (6.4.2) : il n'écrit jamais le contenu d'un `#if` ; après un
+`typealias` à type attribué, il range les déclarations suivantes sous une même
+clé vide, qu'un `dict` réduit à la dernière ; il écrit deux fois chaque
+`let x = "…"` et chaque cas d'`enum`. Le premier relevé était faux de ces
+quatre façons, et bien formé.
+
+D'où un lexer indépendant, et une règle : **l'arbre et le lexer comptent
+autant de littéraux, fichier par fichier**, ou le contrôle échoue.
+
+> ==Un second instrument qui doit concorder avec le premier vaut mieux que
+> n'importe quelle relecture du premier.== Aucune des quatre fautes ne se
+> voyait dans la sortie ; toutes se voyaient dans le désaccord.
+
+### Ce qui traverse, et à qui
+
+| dépôt | ce qui le concerne |
+|---|---|
+| `ONTBibleApp` | le contrôle, les 28 phrases, puis les catalogues paquet par paquet |
+| `ONTBibleWebapp`, Android | **une table de terminologie FR → EN** viendra avec le premier catalogue, pour que les trois clients disent les mêmes mots |
+| `ONTBibleTranslation` | rien — le corpus reste français, c'est l'objet de l'app |
+
+Ce qui ne se traduit jamais : le corpus, les termes hébreux et ONT, les clés de
+contrat (`atelier`, `administration`), les identifiants, les noms d'usage.
 
 ## 10 décembre 2026, le soir — la feuille du compte empile ses écrans, et le site garde fournisseur et adresse
 

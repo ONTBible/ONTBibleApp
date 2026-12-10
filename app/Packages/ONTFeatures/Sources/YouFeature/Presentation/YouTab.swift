@@ -169,19 +169,21 @@ public struct YouTab: View {
                     .font(ONTUI.enteteDeListe)
             } footer: {
                 Text(
-                    "Allumé, les livres portent le nom qu'on leur connaît — "
-                        + "« Apocalypse », « la Loi », « Chapitre 7 ». Éteint, ils "
-                        + "portent ce que leur nom hébreu veut dire : « le machazeh "
-                        + "de Yohanan », « la Fondation », « Parashah 7 ».\n\n"
-                        + "L'écart entre les deux n'est pas une nuance de traduction. "
-                        + "La torah est l'instruction qui vise ; le grec l'a rendue par "
-                        + "nomos, le code qui contraint, et le français en a hérité "
-                        + "« la Loi ».\n\n"
-                        + "Ce réglage est une béquille, et il est allumé pour qu'on "
-                        + "puisse marcher avant de savoir. En l'éteignant, des mots "
-                        + "apparaissent que vous n'avez peut-être jamais lus — parashah, "
-                        + "la division que le scribe hébreu traçait en laissant un blanc, "
-                        + "mille ans avant qu'on numérote des chapitres."
+                    """
+                        Allumé, les livres portent le nom qu'on leur connaît — \
+                        « Apocalypse », « la Loi », « Chapitre 7 ». Éteint, ils \
+                        portent ce que leur nom hébreu veut dire : « le machazeh \
+                        de Yohanan », « la Fondation », « Parashah 7 ».\n\n\
+                        L'écart entre les deux n'est pas une nuance de traduction. \
+                        La torah est l'instruction qui vise ; le grec l'a rendue par \
+                        nomos, le code qui contraint, et le français en a hérité \
+                        « la Loi ».\n\n\
+                        Ce réglage est une béquille, et il est allumé pour qu'on \
+                        puisse marcher avant de savoir. En l'éteignant, des mots \
+                        apparaissent que vous n'avez peut-être jamais lus — parashah, \
+                        la division que le scribe hébreu traçait en laissant un blanc, \
+                        mille ans avant qu'on numérote des chapitres.
+                        """
                 )
                     .font(ONTUI.piedDeListe)
             }
@@ -207,10 +209,11 @@ public struct YouTab: View {
                 .ontCarteDeLigne()
             } footer: {
                 Text(
-                    "La Bible ONT est une restitution en cours. Le corpus s'étend "
-                        + "à mesure que les "
-                        + LibelleDUnite.noms(french: reading.preferences.french)
-                        + " sont verrouillés."
+                    """
+                        La Bible ONT est une restitution en cours. Le corpus s'étend \
+                        à mesure que les \(LibelleDUnite.noms(french: reading.preferences.french)) \
+                        sont verrouillés.
+                        """
                 )
                     .font(ONTUI.piedDeListe)
             }
@@ -494,9 +497,11 @@ private struct AccountSection: View {
                             .background(theme.dangerSurface, in: .rect(cornerRadius: ONTRadius.refus))
                     }
                     Text(
-                        "La lecture, les surlignages et les notes fonctionnent entièrement "
-                            + "sans compte. La connexion ne sert qu'à les retrouver sur un "
-                            + "autre appareil."
+                        """
+                            La lecture, les surlignages et les notes fonctionnent entièrement \
+                            sans compte. La connexion ne sert qu'à les retrouver sur un \
+                            autre appareil.
+                            """
                     )
                         .font(ONTUI.piedDeListe)
                 }
@@ -602,10 +607,12 @@ private struct AccountSection: View {
                 // pire, parce que c'est ce qu'un réglage de confidentialité
                 // lui apprend à faire.
                 Text(
-                    "Vos surlignages et vos notes disent ce que vous lisez et ce qui vous "
-                        + "arrête. Tant que cet interrupteur est éteint, ils ne quittent pas "
-                        + "cet appareil. Votre nom et votre portrait, eux, suivent votre "
-                        + "compte sur tous vos appareils."
+                    """
+                        Vos surlignages et vos notes disent ce que vous lisez et ce qui vous \
+                        arrête. Tant que cet interrupteur est éteint, ils ne quittent pas \
+                        cet appareil. Votre nom et votre portrait, eux, suivent votre \
+                        compte sur tous vos appareils.
+                        """
                 )
                     .font(ONTUI.piedDeListe)
             }
@@ -657,8 +664,10 @@ private struct AccountSection: View {
                 .ontCarteDeLigne()
             } footer: {
                 Text(
-                    "La suppression efface la copie sur le serveur. Vos annotations restent "
-                        + "sur cet appareil."
+                    """
+                        La suppression efface la copie sur le serveur. Vos annotations restent \
+                        sur cet appareil.
+                        """
                 )
                     .font(ONTUI.piedDeListe)
             }
@@ -699,9 +708,11 @@ extension View {
             Button("Annuler", role: .cancel) {}
         } message: {
             Text(
-                "La copie de vos annotations sur le serveur sera effacée définitivement, "
-                    + "ainsi que votre profil sur cet appareil — photo, nom et bio. "
-                    + "Vos surlignages, eux, restent sur l'appareil."
+                """
+                    La copie de vos annotations sur le serveur sera effacée définitivement, \
+                    ainsi que votre profil sur cet appareil — photo, nom et bio. \
+                    Vos surlignages, eux, restent sur l'appareil.
+                    """
             )
                 .font(ONTUI.ligneDeListe)
         }

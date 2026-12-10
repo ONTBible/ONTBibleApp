@@ -160,12 +160,13 @@ ok "$(du -h "$CIBLE/bootstrap.strip" | cut -f1) — identifiant inchangé ($AVAN
 # doit survivre à l'archivage : la copie dépouillée entre donc sous ce nom-là,
 # depuis un répertoire à part pour ne pas piétiner le binaire complet.
 BOITE="$(mktemp -d)"
-trap 'rm -rf "$BOITE"' EXIT
+SERVI="$(mktemp -d)"
+trap 'rm -rf "$BOITE" "$SERVI"' EXIT
 cp "$CIBLE/bootstrap.strip" "$BOITE/bootstrap"
 chmod +x "$BOITE/bootstrap"
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Le corpus d'atelier, s'il a été empaqueté
+# Le corpus d'atelier — jamais moins que celui qui est servi
 # ─────────────────────────────────────────────────────────────────────────────
 #
 # Deux fichiers à côté de `bootstrap` — c'est là que `dossier_de_l_atelier()`
@@ -180,18 +181,41 @@ chmod +x "$BOITE/bootstrap"
 # Mesuré le 9 décembre 2026 : 2,6 Mo gzippés, soit 56 % de marge sous les 6 Mo
 # d'une réponse Lambda — et 2,6 Mo sur les 50 Mo d'une archive téléversée
 # directement.
-ATELIER="${ONT_ATELIER_PAQUET:-$RACINE/dist-atelier}"
-if [ -f "$ATELIER/atelier.json.gz" ] && [ -f "$ATELIER/atelier-manifeste.json" ]; then
+#
+# **Jamais moins que ce qui est servi.** Le 10 décembre 2026, la production
+# servait 225 unités d'atelier qu'aucun dépôt public ne porte : un déploiement
+# depuis un poste sans `dist-atelier/`, ou avec un paquet amputé, les aurait
+# retirées sans un mot. Le choix vit dans `workshop-corpus.sh`, éprouvé par
+# `test-workshop-corpus.sh` :
+#
+#     pas de paquet local, ou un paquet plus ancien   on reprend celui servi
+#     un paquet plus récent, et pas plus petit        on l'embarque
+#     un paquet plus petit, ou le servi illisible     on refuse
+#
+# shellcheck source=workshop-corpus.sh
+. "$RACINE/scripts/workshop-corpus.sh"
+if fetch_served_workshop "$SERVI" "$FONCTION" "$REGION"; then ETAT_SERVI=0; else ETAT_SERVI=$?; fi
+ATELIER_LOCAL="${ONT_ATELIER_PAQUET:-$RACINE/dist-atelier}"
+if ! ATELIER="$(pick_workshop_package "$ATELIER_LOCAL" "$SERVI" "$ETAT_SERVI")"; then
+  ko "déploiement refusé : il retirerait tout ou partie de l'atelier"
+  exit 1
+fi
+if [ -n "$ATELIER" ]; then
   cp "$ATELIER/atelier.json.gz" "$ATELIER/atelier-manifeste.json" "$BOITE/"
+  UNITES_ATELIER="$(workshop_units "$ATELIER/atelier-manifeste.json" || echo "?")"
   POIDS="$(python3 -c "
 import os
 print(f\"{os.path.getsize('$ATELIER/atelier.json.gz')/1048576:.1f}\")" 2>/dev/null || echo "?")"
-  ok "corpus d'atelier embarqué — ${POIDS} Mo gzippés"
+  if [ "$ATELIER" = "$SERVI" ]; then
+    ok "corpus d'atelier en service repris — ${UNITES_ATELIER} unités, ${POIDS} Mo gzippés"
+  else
+    ok "corpus d'atelier embarqué — ${UNITES_ATELIER} unités, ${POIDS} Mo gzippés"
+  fi
 else
   # `info` et non `warn` : l'absence est l'état normal d'un déploiement qui ne
   # sert pas l'atelier, et un avertissement à chaque fois apprendrait à ne plus
   # le lire.
-  echo "  (pas de corpus d'atelier en $ATELIER — GET /atelier répondra 503)"
+  echo "  (aucun corpus d'atelier, ni en $ATELIER_LOCAL ni en service — GET /atelier répondra 503)"
 fi
 
 ( cd "$BOITE" && zip -q -9 -r bootstrap.zip . )
