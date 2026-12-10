@@ -9291,3 +9291,51 @@ l'adresse d'accessibilité côté app. Elle vit désormais dans `fiche.yml`
 (`pommier accessibility --url …`). L'entrée est datée, on ne la réécrit pas ;
 le geste qu'elle décrit — corriger l'adresse, puis relancer `fiche.yml` — reste
 juste.
+
+## 10 décembre 2026, le soir — gérer les droits depuis les apps, avec un socle
+
+**Gloire a décidé d'ouvrir la gestion des droits** depuis l'app et le site, au
+sélecteur, en choisissant l'option « avec le socle ». Jusque-là, le backend
+portait l'invariant inverse : *« il n'existe aucun chemin par lequel un droit
+s'obtiendrait à l'exécution »* ; accorder un droit demandait un `terraform
+apply`.
+
+La garantie a changé de forme, elle n'a pas disparu :
+
+| | où il vit | qui peut le changer |
+|---|---|---|
+| **le socle** | `ONT_DROITS`, lu au démarrage | un `terraform apply`, seulement |
+| **les accords** | DynamoDB, partition `DROITS` | un compte qui porte `administration`, depuis une app |
+
+- ce qui est accordé ne peut qu'**ajouter** au socle : **on ne s'enferme pas dehors** ;
+- une panne du stockage retombe sur le socle seul : elle **ferme** une porte, elle n'en **ouvre** jamais ;
+- chaque changement est **au journal**, avec ce que le sujet portait avant.
+
+### Le contrat, pour les trois clients
+
+```text
+PUT  /administration/droits    { "sujet": "@nom" | "<uuid>", "droits": ["atelier", …] }
+     → 200 { sujet, nature, avant, accordes, socle }
+       401 sans session · 403 sans « administration » · 422 sujet ou droit refusé
+GET  /administration/droits    chaque ligne gagne `socle` et `accordes` (additifs)
+GET  /administration/journal   { entrees: [{ quand, par, sujet, nature, avant, apres }] }
+```
+
+- `droits` est **ce que le sujet portera par accord**, pas un ajout : la requête est idempotente, et une liste vide retire tout ce qui a été accordé ;
+- un sujet saisi est lu **plus strictement** que la déclaration : `@nom` doit passer les règles du nom d'usage, et sans arobase ce doit être un UUID complet. Il est rangé **normalisé** (clé du nom en minuscules, UUID en minuscules) ;
+- une clé de droit inconnue refuse **toute** la demande : rien n'est posé ;
+- un écran ne doit **pas** proposer de retirer ce qui est dans `socle` : la route ne le retirera pas, et l'écran mentirait.
+
+### Un défaut trouvé en chemin
+
+`Registre::de` comparait les noms d'usage par **égalité de chaînes**, alors que
+l'écran du registre résout par la **clé normalisée**. `@Gloiiire_` dans
+`ONT_DROITS` affichait donc « désigne un compte : oui »… et n'accordait rien.
+Corrigé : les noms se comparent désormais par leur clé.
+
+> Le registre disait oui, le droit disait non. Deux lectures d'un même fait
+> par deux chemins finissent par diverger ; il en faut une.
+
+**Ce qui reste aux clients** : l'app (iOS — moi), le site (ONT Webapp), Android
+(ONT Androïd). Le backend n'est en ligne qu'après une promotion jusqu'à
+`app-store`, ou un `deployer-backend.sh` lancé par Gloire.

@@ -450,6 +450,7 @@ fn app_avec(identite: ExternalIdentity, accept: bool) -> (App, Arc<FakeUsers>, A
 
     let app = App {
         droits: Default::default(),
+        accordes: None,
         atelier: None,
         // La diffusion n'est pas branchée dans ces tests : ils portent sur
         // l'authentification et la synchronisation, où un appareil n'a rien à
@@ -480,6 +481,7 @@ fn app_multi() -> (App, Arc<FakeUsers>) {
     let users = Arc::new(FakeUsers::default());
     let app = App {
         droits: Default::default(),
+        accordes: None,
         atelier: None,
         appareils: None,
         notificateur: None,
@@ -911,6 +913,7 @@ pub(crate) fn app_de_test(
 ) -> App {
     App {
         droits: Default::default(),
+        accordes: None,
         atelier: None,
         appareils: None,
         notificateur: None,
@@ -1512,5 +1515,182 @@ mod ligne_de_compte {
             .expect("la seconde");
 
         assert!(users.exists(&user).await.expect("lu"));
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Gérer les droits depuis les apps
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Les droits accordés, en mémoire, avec leur journal — ou un stockage qui
+/// échoue toujours, pour éprouver qu'une panne **retombe sur le socle**.
+#[derive(Default)]
+pub(crate) struct FakeDroits {
+    pub(crate) lignes:
+        Mutex<std::collections::BTreeMap<crate::domain::droits::Sujet, BTreeSet<Droit>>>,
+    pub(crate) journal: Mutex<Vec<ChangementDeDroits>>,
+    pub(crate) en_panne: bool,
+}
+
+#[async_trait::async_trait]
+impl DroitsRepository for FakeDroits {
+    async fn accordes(&self) -> Result<Registre, DomainError> {
+        if self.en_panne {
+            return Err(DomainError::Storage);
+        }
+        Ok(Registre::depuis(self.lignes.lock().unwrap().clone()))
+    }
+
+    async fn accorder(&self, changement: &ChangementDeDroits) -> Result<(), DomainError> {
+        if self.en_panne {
+            return Err(DomainError::Storage);
+        }
+        let mut lignes = self.lignes.lock().unwrap();
+        if changement.apres.is_empty() {
+            lignes.remove(&changement.sujet);
+        } else {
+            lignes.insert(changement.sujet.clone(), changement.apres.clone());
+        }
+        self.journal.lock().unwrap().push(changement.clone());
+        Ok(())
+    }
+
+    async fn journal(&self, limite: usize) -> Result<Vec<ChangementDeDroits>, DomainError> {
+        Ok(self
+            .journal
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .take(limite)
+            .cloned()
+            .collect())
+    }
+}
+
+mod gerer_les_droits {
+    use super::*;
+    use crate::domain::droits::Sujet;
+
+    fn app_gerante(socle: &str, droits: Arc<FakeDroits>) -> App {
+        let mut app = app_de_test(BTreeSet::new());
+        app.droits = Registre::lire(socle).0;
+        app.accordes = Some(droits);
+        app
+    }
+
+    fn compte(id: &str) -> UserId {
+        UserId(id.into())
+    }
+
+    const ADMIN: &str = "11111111-1111-4111-8111-111111111111";
+    const LECTEUR: &str = "22222222-2222-4222-8222-222222222222";
+
+    #[tokio::test]
+    async fn un_droit_accorde_compte_sans_redeployer() {
+        let app = app_gerante(&format!("{ADMIN}=administration"), Arc::default());
+        let lecteur = Sujet::Identifiant(LECTEUR.into());
+
+        assert!(!app
+            .registre_effectif()
+            .await
+            .porte(&compte(LECTEUR), None, Droit::LireLAtelier));
+
+        app.administrer(
+            &compte(ADMIN),
+            lecteur,
+            BTreeSet::from([Droit::LireLAtelier]),
+        )
+        .await
+        .expect("l'accord");
+
+        assert!(
+            app.registre_effectif()
+                .await
+                .porte(&compte(LECTEUR), None, Droit::LireLAtelier),
+            "le droit accordé doit compter tout de suite, sans redémarrer"
+        );
+    }
+
+    /// L'invariant qui rend la gestion sûre : on ne s'enferme pas dehors.
+    #[tokio::test]
+    async fn retirer_par_accord_ne_touche_pas_au_socle() {
+        let app = app_gerante(&format!("{ADMIN}=administration"), Arc::default());
+        let admin = Sujet::Identifiant(ADMIN.into());
+
+        app.administrer(&compte(ADMIN), admin, BTreeSet::new())
+            .await
+            .expect("le retrait");
+
+        assert!(
+            app.registre_effectif()
+                .await
+                .porte(&compte(ADMIN), None, Droit::LireLAdministration),
+            "le dernier administrateur du socle a perdu son droit — on pourrait s'enfermer dehors"
+        );
+    }
+
+    /// Une panne ferme une porte, elle n'en ouvre jamais.
+    #[tokio::test]
+    async fn une_panne_du_stockage_retombe_sur_le_socle() {
+        let droits = Arc::new(FakeDroits {
+            en_panne: true,
+            ..Default::default()
+        });
+        let app = app_gerante(&format!("{ADMIN}=administration"), droits);
+        let effectif = app.registre_effectif().await;
+
+        assert!(effectif.porte(&compte(ADMIN), None, Droit::LireLAdministration));
+        assert!(!effectif.porte(&compte(LECTEUR), None, Droit::LireLAtelier));
+        assert!(
+            app.administrer(
+                &compte(ADMIN),
+                Sujet::Identifiant(LECTEUR.into()),
+                BTreeSet::new()
+            )
+            .await
+            .is_err(),
+            "une écriture sur un stockage en panne doit échouer, pas réussir en silence"
+        );
+    }
+
+    #[tokio::test]
+    async fn chaque_changement_est_au_journal_avec_son_avant() {
+        let droits = Arc::new(FakeDroits::default());
+        let app = app_gerante(&format!("{ADMIN}=administration"), droits.clone());
+        let lecteur = Sujet::Identifiant(LECTEUR.into());
+
+        app.administrer(
+            &compte(ADMIN),
+            lecteur.clone(),
+            BTreeSet::from([Droit::LireLAtelier]),
+        )
+        .await
+        .unwrap();
+        app.administrer(&compte(ADMIN), lecteur.clone(), BTreeSet::new())
+            .await
+            .unwrap();
+
+        let journal = app.journal_des_droits(10).await.unwrap();
+        assert_eq!(journal.len(), 2);
+        // Du plus récent au plus ancien : le retrait d'abord, et il sait ce
+        // que le sujet portait.
+        assert_eq!(journal[0].avant, BTreeSet::from([Droit::LireLAtelier]));
+        assert!(journal[0].apres.is_empty());
+        assert_eq!(journal[0].par, compte(ADMIN));
+    }
+
+    #[tokio::test]
+    async fn sans_stockage_on_n_ecrit_nulle_part() {
+        let mut app = app_de_test(BTreeSet::new());
+        app.accordes = None;
+        assert!(app
+            .administrer(
+                &compte(ADMIN),
+                Sujet::Identifiant(LECTEUR.into()),
+                BTreeSet::new()
+            )
+            .await
+            .is_err());
     }
 }
