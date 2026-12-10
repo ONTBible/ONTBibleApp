@@ -523,13 +523,13 @@ struct ChapterView: View {
         // Un lien partagé désigne un passage : on le sélectionne, sinon
         // l'expéditeur a choisi trois versets pour rien et le destinataire
         // doit deviner lesquels.
-        if !router.pendingSelection.isEmpty {
-            selection = router.pendingSelection
-            router.pendingSelection = []
-        }
-        if router.pendingShare {
-            router.pendingShare = false
-            autoShare = true
+        //
+        // **Seulement s'il nous est adressé**, comme `pendingVerse` plus bas :
+        // la vue qu'on quitte, ou une voisine, se restaure aussi, et prenait la
+        // sélection d'une autre unité. PRO-275.
+        if let recue = router.takeSelection(for: chapter.id) {
+            if !recue.verses.isEmpty { selection = recue.verses }
+            if recue.share { autoShare = true }
         }
 
         // **Borné aux versets qui existent.**

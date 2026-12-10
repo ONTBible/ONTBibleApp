@@ -180,6 +180,19 @@ public final class Router {
     /// perdre ce que l'expéditeur avait pris la peine de choisir.
     public var pendingSelection: Set<Int> = []
 
+    /// L'unité à laquelle `pendingSelection` et `pendingShare` sont adressés.
+    ///
+    /// Plusieurs vues de lecture vivent à la fois — celle qu'on quitte, une
+    /// voisine montée par un glissement —, et chacune se restaure en
+    /// paraissant. Sans destinataire, la première venue prenait la sélection,
+    /// quelle que soit l'unité qu'elle montrait, et la bonne page arrivait sans
+    /// rien de désigné. C'est le défaut que `pendingVerse` a corrigé pour
+    /// lui-même, porté ici à la sélection et au partage. Android tenait déjà la
+    /// règle : il attend que l'unité affichée soit celle du lien. PRO-275.
+    ///
+    /// Se lit par `takeSelection(for:)`, la seule porte.
+    public var pendingSelectionChapter: String?
+
     /// Le verset qu'on vient de toucher **en lecture continue**.
     ///
     /// En prose continue il n'y a plus de ligne par verset, donc plus rien à
@@ -356,6 +369,7 @@ public final class Router {
             }
             biblePath.append(vise)
             pendingSelection = Self.verses(in: url)
+            pendingSelectionChapter = parts[1]
             pendingVerse = VerseVise(parts[1], pendingSelection.min())
             return true
 
@@ -378,6 +392,7 @@ public final class Router {
             tab = .bible
             biblePath = [.book(book), .chapter(book: book, chapter: parts[1])]
             pendingSelection = Self.verses(in: url)
+            pendingSelectionChapter = parts[1]
             pendingVerse = VerseVise(parts[1], pendingSelection.min())
             pendingShare = true
             return true
@@ -391,6 +406,9 @@ public final class Router {
             // Le widget passe `?v=12` : le passage arrive désigné, donc la
             // carte d'actions est déjà ouverte et « Partager » est à un doigt.
             pendingSelection = Self.verses(in: url)
+            // Un lien vers un livre seul ne vise aucune unité : sa sélection
+            // n'est adressée à personne, et personne ne la prend.
+            pendingSelectionChapter = parts.count >= 2 ? parts[1] : nil
             pendingVerse = parts.count >= 2
                 ? VerseVise(parts[1], pendingSelection.min()) : nil
             return true
@@ -442,6 +460,28 @@ public final class Router {
     public func designer(book: String, chapter: String, verse: Int) {
         open(book: book, chapter: chapter, verse: verse)
         pendingSelection = [verse]
+        pendingSelectionChapter = chapter
+    }
+
+    /// Ce qu'une vue de lecture reçoit d'un lien : les versets à désigner, et
+    /// s'il faut enchaîner sur la feuille de partage.
+    public struct ReceivedSelection: Equatable, Sendable {
+        public let verses: Set<Int>
+        public let share: Bool
+    }
+
+    /// Rend la sélection en attente à l'unité qui l'attend, et à elle seule.
+    ///
+    /// Une seule porte, pour que la règle ne vive pas dans chaque vue : une
+    /// vue qui montre une autre unité repart les mains vides, et la sélection
+    /// **reste** pour la bonne. Prise une fois, elle est effacée.
+    public func takeSelection(for chapter: String) -> ReceivedSelection? {
+        guard pendingSelectionChapter == chapter else { return nil }
+        let received = ReceivedSelection(verses: pendingSelection, share: pendingShare)
+        pendingSelection = []
+        pendingShare = false
+        pendingSelectionChapter = nil
+        return received.verses.isEmpty && !received.share ? nil : received
     }
 
     /// Ouvre une unité à un verset donné — ce que fait un résultat de recherche.
@@ -477,6 +517,7 @@ public final class Router {
             // Le renvoi entier : on rouvre là où le lien pointait, et on
             // désigne ce qu'il désignait.
             pendingSelection = Self.verses(in: url)
+            pendingSelectionChapter = unite
             pendingVerse = VerseVise(unite, pendingSelection.min())
         } else {
             biblePath = [.book(lecture.livre)]
