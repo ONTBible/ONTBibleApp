@@ -237,6 +237,8 @@ val assetsEngendres = layout.buildDirectory.dir("generated/assets").get().asFile
 tasks.register<Sync>("copierLesDonnees") {
     description = "Recopie le corpus produit par le pipeline dans les assets."
     from(donneesDuPipeline)
+    // La table des noms reçus, celle d'iOS, telle quelle — voir `BridgeCatalog`.
+    from(layout.projectDirectory.file("../../app/Resources/Ponts.xcstrings"))
     into(File(assetsEngendres, "data"))
 
 

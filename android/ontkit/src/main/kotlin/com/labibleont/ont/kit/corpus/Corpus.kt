@@ -153,7 +153,7 @@ public object LibelleDUnite {
 
     /** « Chapitre 7 » ou « Parashah 7 ». */
     public fun rang(n: Int, francaisRecu: Boolean): String =
-        if (francaisRecu) "Chapitre $n" else "Parashah $n"
+        if (francaisRecu) Registre.chapterLabel(n) else "Parashah $n"
 
     /**
      * Le nom de l'unité, seul — « chapitre » ou « parashah ».

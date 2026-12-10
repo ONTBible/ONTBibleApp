@@ -1,5 +1,13 @@
 package com.labibleont.ont.features.you
 
+import com.labibleont.ont.kit.corpus.Registre
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -178,7 +186,7 @@ public fun ReadingSettings(
             ONTSectionHeader("Nom des livres")
             ONTGroup {
                 ONTRow(
-                    titre = "Le français reçu",
+                    titre = "Le nom reçu",
                     fin = {
                         Switch(
                             checked = preferences.french,
@@ -186,6 +194,17 @@ public fun ReadingSettings(
                         )
                     },
                 )
+                // La langue du nom reçu, à part de celle de l'interface : on
+                // peut lire l'app en anglais et garder les noms en français.
+                // Demande de Gloire, 10 décembre 2026 (iOS, #587). Éteint, il
+                // n'y a pas de nom reçu, donc rien à choisir : la ligne part.
+                if (preferences.french) {
+                    ONTGroupDivider()
+                    LangueDuPont(
+                        choisie = preferences.bridgeLanguage,
+                        onChoix = { onChange(preferences.copy(bridgeLanguage = it)) },
+                    )
+                }
             }
             // Le texte d'iOS, mot pour mot. `Form` lui donne un bas de section ;
             // Compose n'en a pas, donc il se pose sous le groupe — mais il ne
@@ -260,6 +279,36 @@ public fun ReadingSettings(
             }
 
             Spacer(Modifier.height(espace.xxl))
+        }
+    }
+}
+
+/**
+ * « Langue du pont » : comme l'interface, ou l'une des sept langues, chacune
+ * nommée dans sa propre langue — on cherche « 日本語 », pas « japonais ».
+ */
+@Composable
+private fun LangueDuPont(choisie: String?, onChoix: (String?) -> Unit) {
+    var ouvert by remember { mutableStateOf(false) }
+    val nomDe: (String?) -> String = { code ->
+        Registre.bridgeLanguages.firstOrNull { it.code == code }?.name ?: "Comme l'interface"
+    }
+    Box {
+        ONTRow(
+            titre = "Langue du pont",
+            detail = nomDe(choisie),
+            onClick = { ouvert = true },
+        )
+        DropdownMenu(expanded = ouvert, onDismissRequest = { ouvert = false }) {
+            (listOf<String?>(null) + Registre.bridgeLanguages.map { it.code }).forEach { code ->
+                DropdownMenuItem(
+                    text = { Text(nomDe(code)) },
+                    onClick = {
+                        ouvert = false
+                        onChoix(code)
+                    },
+                )
+            }
         }
     }
 }

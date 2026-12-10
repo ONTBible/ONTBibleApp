@@ -329,6 +329,7 @@ internal data class PreferencesFichier(
     val bodyFont: String = "literata",
     val continuous: Boolean = true,
     val french: Boolean = true,
+    val bridgeLanguage: String? = null,
     val dailyEnabled: Boolean = false,
     val dailyHour: Int = 7,
     val dailyMinute: Int = 30,
@@ -368,6 +369,7 @@ internal fun PreferencesFichier.versDomaine() = ReadingPreferences(
     bodyFont = ReadingFont.depuis(bodyFont),
     continuous = continuous,
     french = french,
+    bridgeLanguage = bridgeLanguage,
     daily = DailyVerseSchedule.borne(dailyEnabled, dailyHour, dailyMinute),
 )
 
@@ -380,6 +382,7 @@ internal fun ReadingPreferences.versFichier() = PreferencesFichier(
     bodyFont = bodyFont.cle,
     continuous = continuous,
     french = french,
+    bridgeLanguage = bridgeLanguage,
     dailyEnabled = daily.enabled,
     dailyHour = daily.hour,
     dailyMinute = daily.minute,

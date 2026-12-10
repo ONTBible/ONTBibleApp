@@ -45,6 +45,8 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
+import com.labibleont.ont.data.bundle.BridgeCatalog
+import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.features.R as FeaturesR
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -328,6 +330,19 @@ public class MainActivity : ComponentActivity() {
         // dépôts ci-dessous lisent dès qu'on les interroge, et une purge qui
         // arrive après eux ne répare que le lancement suivant.
         CorpusUpdater.purgerSiLeBundleEstPlusNeuf(applicationContext)
+
+        // **Le nom reçu, dans sa langue** (iOS, #587). La table est celle
+        // d'iOS, lue une fois par processus ; la langue d'interface est relue
+        // à chaque création, puisqu'un changement de langue recrée l'activité.
+        // Sans table, les noms restent en français : rien ne disparaît.
+        if (Registre.bridgeNames.isEmpty()) {
+            Registre.bridgeNames = runCatching {
+                assets.open(BridgeCatalog.ASSET_PATH).bufferedReader().use { BridgeCatalog.parse(it.readText()) }
+            }.getOrDefault(emptyMap())
+        }
+        resources.configuration.locales[0].let {
+            Registre.interfaceLanguage = Registre.interfaceLanguageOf(it.language, it.script, it.country)
+        }
 
         // **Le disque recouvre le bundle, fichier par fichier.** L'app embarque
         // un corpus complet — elle marche au premier lancement, sans réseau — et
