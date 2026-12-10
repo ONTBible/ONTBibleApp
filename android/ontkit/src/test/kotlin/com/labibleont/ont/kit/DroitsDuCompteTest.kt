@@ -1,6 +1,9 @@
 package com.labibleont.ont.kit
 
+import com.labibleont.ont.kit.account.ChangementDeDroits
 import com.labibleont.ont.kit.account.DroitsAffiches
+import com.labibleont.ont.kit.account.GestionDesDroits
+import com.labibleont.ont.kit.account.ResultatDAccord
 import com.labibleont.ont.kit.account.EchecDeDroits
 import com.labibleont.ont.kit.account.EntreeDuRegistre
 import com.labibleont.ont.kit.account.ErreurDeDroits
@@ -41,6 +44,9 @@ class DroitsDuCompteTest {
         }
 
         override suspend fun registre(): List<EntreeDuRegistre> = emptyList()
+        override suspend fun accorder(sujet: String, droits: Set<String>): ResultatDAccord =
+            error("non employé ici")
+        override suspend fun journal(): List<ChangementDeDroits> = emptyList()
     }
 
     @Test
@@ -126,5 +132,101 @@ class DroitsDuCompteTest {
         val nom = EntreeDuRegistre("@a", "nom", emptyList(), designe = false)
         assertEquals(EntreeDuRegistre.Nature.NOM, nom.nature)
         assertEquals(false, nom.designe)
+    }
+    // ── La gestion : ce que l'écran propose, et ce qu'il envoie ─────────────
+
+    private fun personne(socle: List<String>?, accordes: List<String>?) = EntreeDuRegistre(
+        sujet = "@lecteur",
+        natureBrute = "nom",
+        droits = (socle.orEmpty() + accordes.orEmpty()).distinct(),
+        designe = true,
+        socle = socle,
+        accordes = accordes,
+    )
+
+    /**
+     * **Le témoin qui compte** : un droit du socle n'est jamais un
+     * interrupteur, même s'il figure aussi parmi les accordés. Sans cette
+     * règle, l'écran offrirait de retirer ce que le serveur ne retirera pas —
+     * et l'interrupteur reviendrait tout seul, sans dire pourquoi.
+     */
+    @Test
+    fun `un droit du socle est verrouille et jamais un interrupteur`() {
+        val p = personne(socle = listOf("administration"), accordes = listOf("administration", "atelier"))
+        assertEquals(GestionDesDroits.Ligne.DuSocle, GestionDesDroits.ligne(p, "administration"))
+        assertEquals(GestionDesDroits.Ligne.Interrupteur(accorde = true), GestionDesDroits.ligne(p, "atelier"))
+    }
+
+    @Test
+    fun `un droit hors socle non accorde est un interrupteur eteint`() {
+        val p = personne(socle = emptyList(), accordes = emptyList())
+        assertEquals(GestionDesDroits.Ligne.Interrupteur(accorde = false), GestionDesDroits.ligne(p, "atelier"))
+    }
+
+    /**
+     * Un serveur d'avant #453 n'écrit ni `socle` ni `accordes`. L'écran ne
+     * sait alors pas ce qui est retirable : il **montre**, il ne propose rien.
+     */
+    @Test
+    fun `sans socle ni accordes l ecran ne propose aucun interrupteur`() {
+        val ancien = EntreeDuRegistre("@x", "nom", listOf("atelier"), designe = true)
+        assertEquals(GestionDesDroits.Ligne.Lecture(porte = true), GestionDesDroits.ligne(ancien, "atelier"))
+        assertEquals(GestionDesDroits.Ligne.Lecture(porte = false), GestionDesDroits.ligne(ancien, "administration"))
+    }
+
+    @Test
+    fun `activer envoie accordes union le droit et retirer accordes moins le droit`() {
+        val accordes = listOf("atelier")
+        assertEquals(setOf("atelier", "administration"), GestionDesDroits.etatVoulu(accordes, "administration", activer = true))
+        assertEquals(emptySet<String>(), GestionDesDroits.etatVoulu(accordes, "atelier", activer = false))
+        // Idempotent : activer un droit déjà accordé ne change rien.
+        assertEquals(setOf("atelier"), GestionDesDroits.etatVoulu(accordes, "atelier", activer = true))
+    }
+
+    /** L'état affiché après un accord est celui du serveur, socle compris. */
+    @Test
+    fun `apres un accord l entree prend l etat rendu par le serveur`() {
+        val avant = personne(socle = listOf("administration"), accordes = emptyList())
+        val rendu = ResultatDAccord("@lecteur", "nom", avant = emptyList(), accordes = listOf("atelier"), socle = listOf("administration"))
+        val apres = GestionDesDroits.apresAccord(avant, rendu)
+        assertEquals(listOf("atelier"), apres.accordes)
+        assertEquals(listOf("administration"), apres.socle)
+        assertEquals(setOf("administration", "atelier"), apres.droits.toSet())
+    }
+    // ── Les trois règles alignées sur iOS avant la fusion de #460 ────────
+
+    /**
+     * **Le défaut qu'elle ferme** : ajouter l'administration à qui a déjà
+     * l'atelier envoyait `["administration"]`, et la route — qui pose un état —
+     * lui retirait l'atelier.
+     */
+    @Test
+    fun `ajouter une personne deja presente unit les droits sans la casse`() {
+        val registre = listOf(personne(socle = emptyList(), accordes = listOf("atelier")))
+        assertEquals(
+            setOf("administration", "atelier"),
+            GestionDesDroits.droitsAEnvoyer(" @LECTEUR ", setOf("administration"), registre),
+        )
+    }
+
+    @Test
+    fun `ajouter une personne absente envoie seulement les droits coches`() {
+        assertEquals(setOf("atelier"), GestionDesDroits.droitsAEnvoyer("@nouveau", setOf("atelier"), emptyList()))
+    }
+
+    @Test
+    fun `l auteur du journal est le nom actuel sinon un identifiant abrege`() {
+        val registre = listOf(
+            EntreeDuRegistre("6F1C2A90-77DE-4B0E-9A1E-2D3C4B5A6F70", "identifiant", listOf("administration"), true, nomActuel = "@gloiiire_"),
+        )
+        assertEquals("@gloiiire_", GestionDesDroits.auteur("6f1c2a90-77de-4b0e-9a1e-2d3c4b5a6f70", registre))
+        assertEquals("0a1b2c3d…", GestionDesDroits.auteur("0a1b2c3d-0000-0000-0000-000000000000", registre))
+    }
+
+    @Test
+    fun `le journal se trie du plus recent au plus ancien`() {
+        val ancien = ChangementDeDroits("2026-12-10T15:00:00Z", "p", "@a", "nom", emptyList(), emptyList())
+        val recent = ChangementDeDroits("2026-12-10T16:00:00Z", "p", "@b", "nom", emptyList(), emptyList())
+        assertEquals(listOf("@b", "@a"), GestionDesDroits.trierLeJournal(listOf(ancien, recent)).map { it.sujet })
     }
 }
