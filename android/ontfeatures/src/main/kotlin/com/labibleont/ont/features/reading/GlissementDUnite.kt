@@ -1,5 +1,7 @@
 package com.labibleont.ont.features.reading
 
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -92,212 +94,232 @@ public fun GlissementDUnite(
     modifier: Modifier = Modifier,
     contenu: @Composable () -> Unit,
 ) {
-    val densite = LocalDensity.current
-    val haptique = LocalHapticFeedback.current
-    val vue = LocalView.current
-    val portee = rememberCoroutineScope()
-
-    var taille by remember { mutableStateOf(IntSize.Zero) }
-    val glisse = remember { Animatable(0f) }
-    val creux = remember { Animatable(0f) }
-    var arme by remember { mutableStateOf(false) }
-    var sensArme by remember { mutableFloatStateOf(0f) }
-
-    // Le deuxième des trois retours d'iOS : l'unité a changé pour de bon.
+    // ## La surface de lecture reste de gauche à droite, quelle que soit la langue
     //
-    // iOS l'accroche à `trigger: courant.id` — un changement d'**état**, pas le
-    // retour de l'appel. La distinction n'est pas théorique ici : `onAvant` et
-    // `onApres` appellent `lecture.aller()`, qui lance une coroutine et rend la
-    // main tout de suite. Vibrer à leur retour dirait « c'est arrivé » avant que
-    // ce soit arrivé — et se tromperait complètement quand rien n'arrive.
+    // Arbitrage d'iOS, le même pour les trois plateformes, le 10 décembre 2026 :
+    // le **chrome** se renverse dans une langue de droite à gauche — onglets,
+    // listes, navigation —, la **lecture** non. Le corps est français ; le
+    // renverser l'aligne à droite, rejette les appels de note en bout de ligne,
+    // et réordonne les références mêlées d'hébreu.
     //
-    // On saute la première composition : à l'ouverture de la liseuse, l'unité
-    // n'a pas changé, elle est simplement là. `trigger:` de SwiftUI a la même
-    // règle, et c'est pour la même raison.
-    var uniteVue by remember { mutableStateOf(uniteCourante) }
-    LaunchedEffect(uniteCourante) {
-        if (uniteCourante != uniteVue) {
-            uniteVue = uniteCourante
-            haptique.performHapticFeedback(HapticFeedbackType.Confirm)
+    // Et c'est **un défaut présent**, pas une précaution : `supportsRtl` est
+    // vrai depuis longtemps, donc tout téléphone réglé en arabe, en hébreu ou en
+    // persan lisait déjà une page renversée — vu à l'émulateur en `ar-EG`.
+    //
+    // Le geste lui-même lit des deltas physiques et ne basculait pas. Mais le
+    // creux (`Feuillet`) est tracé en coordonnées physiques, alors que la
+    // pastille du numéro passe par `Modifier.offset`, qui suit la direction :
+    // en droite à gauche, l'un et l'autre se retrouvaient **de part et
+    // d'autre**. Poser la direction ici, à l'entrée du glissement, les remet du
+    // même côté — et couvre le texte, puisque `ChapterScreen` vit dedans.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        val densite = LocalDensity.current
+        val haptique = LocalHapticFeedback.current
+        val vue = LocalView.current
+        val portee = rememberCoroutineScope()
+
+        var taille by remember { mutableStateOf(IntSize.Zero) }
+        val glisse = remember { Animatable(0f) }
+        val creux = remember { Animatable(0f) }
+        var arme by remember { mutableStateOf(false) }
+        var sensArme by remember { mutableFloatStateOf(0f) }
+
+        // Le deuxième des trois retours d'iOS : l'unité a changé pour de bon.
+        //
+        // iOS l'accroche à `trigger: courant.id` — un changement d'**état**, pas le
+        // retour de l'appel. La distinction n'est pas théorique ici : `onAvant` et
+        // `onApres` appellent `lecture.aller()`, qui lance une coroutine et rend la
+        // main tout de suite. Vibrer à leur retour dirait « c'est arrivé » avant que
+        // ce soit arrivé — et se tromperait complètement quand rien n'arrive.
+        //
+        // On saute la première composition : à l'ouverture de la liseuse, l'unité
+        // n'a pas changé, elle est simplement là. `trigger:` de SwiftUI a la même
+        // règle, et c'est pour la même raison.
+        var uniteVue by remember { mutableStateOf(uniteCourante) }
+        LaunchedEffect(uniteCourante) {
+            if (uniteCourante != uniteVue) {
+                uniteVue = uniteCourante
+                haptique.performHapticFeedback(HapticFeedbackType.Confirm)
+            }
         }
-    }
 
-    val creuxMax = with(densite) { CREUX_MAX.dp.toPx() }
-    val depassementMax = with(densite) { DEPASSEMENT_MAX.dp.toPx() }
-    val jeu = with(densite) { JEU_DE_DESARMEMENT.dp.toPx() }
-    val bordSysteme = with(densite) { BORD_SYSTEME.dp.toPx() }
+        val creuxMax = with(densite) { CREUX_MAX.dp.toPx() }
+        val depassementMax = with(densite) { DEPASSEMENT_MAX.dp.toPx() }
+        val jeu = with(densite) { JEU_DE_DESARMEMENT.dp.toPx() }
+        val bordSysteme = with(densite) { BORD_SYSTEME.dp.toPx() }
 
-    // Le seuil est aussi le plafond, et c'est ce qui rend le geste apprenable :
-    // une limite qu'on **voit** enseigne où elle se trouve, un seuil invisible
-    // se devine à l'usage ou jamais.
-    //
-    // Il ne peut pas être un simple pourcentage : le creux se mesure en points
-    // de texte, donc en fixant le plafond en dur il se mettrait à mentir dès
-    // que le lecteur agrandit son texte — c'est-à-dire précisément chez qui en
-    // a besoin. Les 12 % relevés chez YouVersion restent le plancher.
-    val seuil = max(taille.width * PLAFOND, creuxMax - with(densite) { 22.dp.toPx() } + with(densite) { 14.dp.toPx() })
+        // Le seuil est aussi le plafond, et c'est ce qui rend le geste apprenable :
+        // une limite qu'on **voit** enseigne où elle se trouve, un seuil invisible
+        // se devine à l'usage ou jamais.
+        //
+        // Il ne peut pas être un simple pourcentage : le creux se mesure en points
+        // de texte, donc en fixant le plafond en dur il se mettrait à mentir dès
+        // que le lecteur agrandit son texte — c'est-à-dire précisément chez qui en
+        // a besoin. Les 12 % relevés chez YouVersion restent le plancher.
+        val seuil = max(taille.width * PLAFOND, creuxMax - with(densite) { 22.dp.toPx() } + with(densite) { 14.dp.toPx() })
 
-    Box(
-        modifier = modifier
-            .onSizeChanged { taille = it }
-            .pointerInput(peutAllerAvant, peutAllerApres, seuil) {
-                awaitEachGesture {
-                    val depart = awaitFirstDown(requireUnconsumed = false)
+        Box(
+            modifier = modifier
+                .onSizeChanged { taille = it }
+                .pointerInput(peutAllerAvant, peutAllerApres, seuil) {
+                    awaitEachGesture {
+                        val depart = awaitFirstDown(requireUnconsumed = false)
 
-                    // Le bord appartient au système. On ne dispute pas.
-                    val x = depart.position.x
-                    if (x < bordSysteme || x > size.width - bordSysteme) return@awaitEachGesture
+                        // Le bord appartient au système. On ne dispute pas.
+                        val x = depart.position.x
+                        if (x < bordSysteme || x > size.width - bordSysteme) return@awaitEachGesture
 
-                    // ## Ne prendre le geste qu'une fois la direction connue
-                    //
-                    // `horizontalDrag` ne guette aucun seuil : il happe le
-                    // premier mouvement venu, quel qu'il soit. Comme la suite
-                    // le consomme, un doigt qui montait pour faire défiler la
-                    // page était happé par le glissement de parashah et la
-                    // liste ne recevait plus rien — on ne pouvait plus lire.
-                    //
-                    // SwiftUI arbitre seul entre deux gestes concurrents.
-                    // Compose ne le fait pas : il faut attendre le seuil
-                    // **horizontal**, et rendre la main si le doigt part
-                    // ailleurs. `awaitHorizontalTouchSlopOrCancellation` rend
-                    // `null` quand le geste est annulé — parce que le doigt
-                    // s'est levé, ou parce que le défilement a gagné.
-                    var cumul = 0f
-                    val franchi = awaitHorizontalTouchSlopOrCancellation(depart.id) { evenement, depuis ->
-                        cumul += depuis
-                        evenement.consume()
-                    } ?: return@awaitEachGesture
+                        // ## Ne prendre le geste qu'une fois la direction connue
+                        //
+                        // `horizontalDrag` ne guette aucun seuil : il happe le
+                        // premier mouvement venu, quel qu'il soit. Comme la suite
+                        // le consomme, un doigt qui montait pour faire défiler la
+                        // page était happé par le glissement de parashah et la
+                        // liste ne recevait plus rien — on ne pouvait plus lire.
+                        //
+                        // SwiftUI arbitre seul entre deux gestes concurrents.
+                        // Compose ne le fait pas : il faut attendre le seuil
+                        // **horizontal**, et rendre la main si le doigt part
+                        // ailleurs. `awaitHorizontalTouchSlopOrCancellation` rend
+                        // `null` quand le geste est annulé — parce que le doigt
+                        // s'est levé, ou parce que le défilement a gagné.
+                        var cumul = 0f
+                        val franchi = awaitHorizontalTouchSlopOrCancellation(depart.id) { evenement, depuis ->
+                            cumul += depuis
+                            evenement.consume()
+                        } ?: return@awaitEachGesture
 
-                    horizontalDrag(franchi.id) { evenement ->
-                        cumul += evenement.positionChange().x
-                        val sens = sign(cumul)
-                        val ecart = abs(cumul)
-                        val libre = if (sens < 0) peutAllerApres else peutAllerAvant
+                        horizontalDrag(franchi.id) { evenement ->
+                            cumul += evenement.positionChange().x
+                            val sens = sign(cumul)
+                            val ecart = abs(cumul)
+                            val libre = if (sens < 0) peutAllerApres else peutAllerAvant
 
-                        if (!libre) {
-                            // Rien de ce côté : le doigt tire, la page résiste
-                            // au quart et ne franchit jamais.
-                            portee.launch {
-                                glisse.snapTo(sens * min(ecart / 4f, seuil))
+                            if (!libre) {
+                                // Rien de ce côté : le doigt tire, la page résiste
+                                // au quart et ne franchit jamais.
+                                portee.launch {
+                                    glisse.snapTo(sens * min(ecart / 4f, seuil))
+                                }
+                                return@horizontalDrag
                             }
-                            return@horizontalDrag
+
+                            // Résisté au tiers au-delà du seuil : il faut trois
+                            // fois plus de doigt pour gagner le dépassement. C'est
+                            // ce qui fait sentir la butée, et surtout la marge dont
+                            // le désarmement a besoin pour être une intention et
+                            // non un tremblement.
+                            val gagne =
+                                if (ecart > seuil) min((ecart - seuil) / 3f, depassementMax) else 0f
+
+                            portee.launch {
+                                glisse.snapTo(sens * (min(ecart, seuil) + gagne))
+                                creux.snapTo(creuxMax * min(ecart / seuil, 1f) + gagne)
+                            }
+
+                            if (!arme && ecart >= seuil) {
+                                arme = true
+                                sensArme = sens
+                                haptique.performHapticFeedback(
+                                    HapticFeedbackType.GestureThresholdActivate,
+                                )
+                            } else if (arme && ecart < seuil - jeu) {
+                                // Le jeu évite qu'un doigt posé pile sur le seuil le
+                                // franchisse et le refranchisse à chaque
+                                // micro-mouvement, en vibrant à chaque passage.
+                                arme = false
+                                desarmer(vue, haptique)
+                            }
+                            evenement.consume()
                         }
 
-                        // Résisté au tiers au-delà du seuil : il faut trois
-                        // fois plus de doigt pour gagner le dépassement. C'est
-                        // ce qui fait sentir la butée, et surtout la marge dont
-                        // le désarmement a besoin pour être une intention et
-                        // non un tremblement.
-                        val gagne =
-                            if (ecart > seuil) min((ecart - seuil) / 3f, depassementMax) else 0f
-
+                        val partait = arme
+                        val sens = sensArme
+                        arme = false
                         portee.launch {
-                            glisse.snapTo(sens * (min(ecart, seuil) + gagne))
-                            creux.snapTo(creuxMax * min(ecart / seuil, 1f) + gagne)
+                            if (partait) {
+                                if (sens < 0) onApres() else onAvant()
+                            }
+                            // On revient toujours : c'est l'unité qui change
+                            // dessous, pas la page qui traverse l'écran.
+                            glisse.animateTo(0f, tween(RETOUR_MS))
                         }
-
-                        if (!arme && ecart >= seuil) {
-                            arme = true
-                            sensArme = sens
-                            haptique.performHapticFeedback(
-                                HapticFeedbackType.GestureThresholdActivate,
-                            )
-                        } else if (arme && ecart < seuil - jeu) {
-                            // Le jeu évite qu'un doigt posé pile sur le seuil le
-                            // franchisse et le refranchisse à chaque
-                            // micro-mouvement, en vibrant à chaque passage.
-                            arme = false
-                            desarmer(vue, haptique)
-                        }
-                        evenement.consume()
+                        portee.launch { creux.animateTo(0f, tween(RETOUR_MS)) }
                     }
-
-                    val partait = arme
-                    val sens = sensArme
-                    arme = false
-                    portee.launch {
-                        if (partait) {
-                            if (sens < 0) onApres() else onAvant()
-                        }
-                        // On revient toujours : c'est l'unité qui change
-                        // dessous, pas la page qui traverse l'écran.
-                        glisse.animateTo(0f, tween(RETOUR_MS))
-                    }
-                    portee.launch { creux.animateTo(0f, tween(RETOUR_MS)) }
-                }
-            },
-    ) {
-        // ## L'assombrissement, et pourquoi il **saute**
-        //
-        // iOS l'appelle la densité. Elle croît avec le geste — plus on tire,
-        // plus le dessous s'assombrit — puis saute à un quand le plafond est
-        // atteint. Ce saut n'est pas un ornement : c'est le signal, et le
-        // retour haptique tombe au même instant. L'œil et le doigt apprennent
-        // donc la même chose en même temps.
-        //
-        // Android faisait varier l'ombre avec le creux, sans le saut : le
-        // franchissement se sentait mais ne se voyait pas.
-        val avancement = if (seuil > 0f) min(abs(glisse.value) / seuil, 1f) else 0f
-        val noirceur = if (arme) 1f else 0.28f + 0.44f * avancement
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                // Ce que la page découvre en se creusant : le dessous, dans
-                // l'ombre. Le croquis n'a pas de zone vide.
-                .background(ONTColors.nuit.copy(alpha = 0.10f * noirceur)),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(Feuillet(creux.value, aDroite = glisse.value < 0f))
-                .background(ONTColors.background(com.labibleont.ont.designsystem.theme.LocalReadingTheme.current)),
+                },
         ) {
-            contenu()
-        }
+            // ## L'assombrissement, et pourquoi il **saute**
+            //
+            // iOS l'appelle la densité. Elle croît avec le geste — plus on tire,
+            // plus le dessous s'assombrit — puis saute à un quand le plafond est
+            // atteint. Ce saut n'est pas un ornement : c'est le signal, et le
+            // retour haptique tombe au même instant. L'œil et le doigt apprennent
+            // donc la même chose en même temps.
+            //
+            // Android faisait varier l'ombre avec le creux, sans le saut : le
+            // franchissement se sentait mais ne se voyait pas.
+            val avancement = if (seuil > 0f) min(abs(glisse.value) / seuil, 1f) else 0f
+            val noirceur = if (arme) 1f else 0.28f + 0.44f * avancement
 
-        // ## Le numéro, dans le ventre
-        //
-        // À la hauteur où la page cède. C'est ce qui dit **où l'on va** avant
-        // d'y aller : sans lui, le geste promet un ailleurs sans le nommer.
-        //
-        // Ses teintes suivent la noirceur — l'encre du thème sur un
-        // soulèvement clair, du blanc sur un soulèvement noir, et tout
-        // l'entre-deux. Le lecteur ne voit pas un changement de couleur, il
-        // voit un numéro qui reste lisible au moment où il compte le plus :
-        // quand le geste est armé, et que le dessous est presque noir.
-        val numero = if (glisse.value < 0f) numeroApres else numeroAvant
-        if (creux.value > 1f && numero != null) {
-            val encre = ONTColors.ink(com.labibleont.ont.designsystem.theme.LocalReadingTheme.current)
-            val teinte = androidx.compose.ui.graphics.lerp(encre, Color.White, noirceur)
-            val sens = if (glisse.value < 0f) -1f else 1f
-            val x = (if (sens < 0f) taille.width.toFloat() else 0f) + sens * creux.value * 0.5f
             Box(
                 modifier = Modifier
-                    .offset {
-                        androidx.compose.ui.unit.IntOffset(
-                            x.roundToInt(),
-                            (taille.height * CENTRE_DU_VENTRE).roundToInt(),
-                        )
-                    }
-                    .graphicsLayer {
-                        alpha = min(creux.value / 44f, 1f)
-                        translationX = -0.5f * size.width
-                        translationY = -0.5f * size.height
-                    }
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(teinte.copy(alpha = 0.14f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .fillMaxSize()
+                    // Ce que la page découvre en se creusant : le dessous, dans
+                    // l'ombre. Le croquis n'a pas de zone vide.
+                    .background(ONTColors.nuit.copy(alpha = 0.10f * noirceur)),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(Feuillet(creux.value, aDroite = glisse.value < 0f))
+                    .background(ONTColors.background(com.labibleont.ont.designsystem.theme.LocalReadingTheme.current)),
             ) {
-                Text(
-                    "$numero",
-                    color = teinte.copy(alpha = 0.85f),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Medium,
-                    // Chiffres tabulaires — le `monospacedDigit` d'iOS. Sans
-                    // eux la pastille tressaute en passant de 9 à 10.
-                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-                )
+                contenu()
+            }
+
+            // ## Le numéro, dans le ventre
+            //
+            // À la hauteur où la page cède. C'est ce qui dit **où l'on va** avant
+            // d'y aller : sans lui, le geste promet un ailleurs sans le nommer.
+            //
+            // Ses teintes suivent la noirceur — l'encre du thème sur un
+            // soulèvement clair, du blanc sur un soulèvement noir, et tout
+            // l'entre-deux. Le lecteur ne voit pas un changement de couleur, il
+            // voit un numéro qui reste lisible au moment où il compte le plus :
+            // quand le geste est armé, et que le dessous est presque noir.
+            val numero = if (glisse.value < 0f) numeroApres else numeroAvant
+            if (creux.value > 1f && numero != null) {
+                val encre = ONTColors.ink(com.labibleont.ont.designsystem.theme.LocalReadingTheme.current)
+                val teinte = androidx.compose.ui.graphics.lerp(encre, Color.White, noirceur)
+                val sens = if (glisse.value < 0f) -1f else 1f
+                val x = (if (sens < 0f) taille.width.toFloat() else 0f) + sens * creux.value * 0.5f
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            androidx.compose.ui.unit.IntOffset(
+                                x.roundToInt(),
+                                (taille.height * CENTRE_DU_VENTRE).roundToInt(),
+                            )
+                        }
+                        .graphicsLayer {
+                            alpha = min(creux.value / 44f, 1f)
+                            translationX = -0.5f * size.width
+                            translationY = -0.5f * size.height
+                        }
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(teinte.copy(alpha = 0.14f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        "$numero",
+                        color = teinte.copy(alpha = 0.85f),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                        // Chiffres tabulaires — le `monospacedDigit` d'iOS. Sans
+                        // eux la pastille tressaute en passant de 9 à 10.
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                }
             }
         }
     }
