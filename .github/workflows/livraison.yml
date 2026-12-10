@@ -358,9 +358,9 @@ jobs:
       # les autres actions : un tag se déplace, un commit non. Le binaire
       # téléchargé est vérifié contre son SHA-256 publié.
       - name: Installer pommier
-        uses: gloiiire/pommier@c62ffa356c3eb7ec28ba356ab426b25d73f5a74a # v1.0.2
+        uses: gloiiire/pommier@1c8d2a1f5acbb7eb114bb87f371b2aae6b762402 # v1.0.4
         with:
-          version: 1.0.2
+          version: 1.0.4
 
       - name: Le numéro public est-il libre
         working-directory: ONTBibleApp
@@ -844,9 +844,9 @@ jobs:
       # les autres actions : un tag se déplace, un commit non. Le binaire
       # téléchargé est vérifié contre son SHA-256 publié.
       - name: Installer pommier
-        uses: gloiiire/pommier@c62ffa356c3eb7ec28ba356ab426b25d73f5a74a # v1.0.2
+        uses: gloiiire/pommier@1c8d2a1f5acbb7eb114bb87f371b2aae6b762402 # v1.0.4
         with:
-          version: 1.0.2
+          version: 1.0.4
 
       - name: Le numéro public est-il libre — macOS
         working-directory: ONTBibleApp
@@ -962,9 +962,9 @@ jobs:
       # les autres actions : un tag se déplace, un commit non. Le binaire
       # téléchargé est vérifié contre son SHA-256 publié.
       - name: Installer pommier
-        uses: gloiiire/pommier@c62ffa356c3eb7ec28ba356ab426b25d73f5a74a # v1.0.2
+        uses: gloiiire/pommier@1c8d2a1f5acbb7eb114bb87f371b2aae6b762402 # v1.0.4
         with:
-          version: 1.0.2
+          version: 1.0.4
       - name: Rattacher au groupe, et demander la revue s'il est externe
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -1059,9 +1059,9 @@ jobs:
       # les autres actions : un tag se déplace, un commit non. Le binaire
       # téléchargé est vérifié contre son SHA-256 publié.
       - name: Installer pommier
-        uses: gloiiire/pommier@c62ffa356c3eb7ec28ba356ab426b25d73f5a74a # v1.0.2
+        uses: gloiiire/pommier@1c8d2a1f5acbb7eb114bb87f371b2aae6b762402 # v1.0.4
         with:
-          version: 1.0.2
+          version: 1.0.4
       # **La garde par palier.** `always()` plus haut laisse passer la jambe
       # macOS même quand `mac` a échoué — et elle attendrait alors un binaire
       # que personne n'a téléversé, trente minutes durant, pour rien.

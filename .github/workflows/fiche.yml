@@ -80,9 +80,9 @@ jobs:
       # les autres actions : un tag se déplace, un commit non. Le binaire
       # téléchargé est vérifié contre son SHA-256 publié.
       - name: Installer pommier
-        uses: gloiiire/pommier@c62ffa356c3eb7ec28ba356ab426b25d73f5a74a # v1.0.2
+        uses: gloiiire/pommier@1c8d2a1f5acbb7eb114bb87f371b2aae6b762402 # v1.0.4
         with:
-          version: 1.0.2
+          version: 1.0.4
 
       - name: Pousser la fiche
         env:
