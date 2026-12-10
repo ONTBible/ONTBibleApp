@@ -40,7 +40,61 @@ struct RightsEditorTests {
         }
     }
 
-    private func model(_ rights: RecordingRights) -> AccountModel {
+    /// Un service dont l'écriture reste **en vol** jusqu'à ce qu'on la libère :
+    /// la seule façon de voir, dans une épreuve, ce que fait l'écran pendant
+    /// une requête. Android éprouve la même règle de la même façon.
+    final class HeldRights: RightsService, @unchecked Sendable {
+        private let lock = NSLock()
+        private var gate: CheckedContinuation<Void, Never>?
+        private var arrival: CheckedContinuation<Void, Never>?
+        private var count = 0
+        let lines: [RegistryEntry]
+
+        init(_ lines: [RegistryEntry]) { self.lines = lines }
+
+        var sentCount: Int { lock.withLock { count } }
+
+        func ownRights() async throws -> Set<String> { [AccountRight.administration] }
+        func registry() async throws -> [RegistryEntry] { lines }
+        func journal() async throws -> [RightsJournalEntry] { [] }
+
+        /// Rend la main dès qu'une écriture est en vol.
+        func untilInFlight() async {
+            await withCheckedContinuation { continuation in
+                let already = lock.withLock { () -> Bool in
+                    if gate != nil { return true }
+                    arrival = continuation
+                    return false
+                }
+                if already { continuation.resume() }
+            }
+        }
+
+        func release() {
+            let held = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+                defer { gate = nil }
+                return gate
+            }
+            held?.resume()
+        }
+
+        func setGrantedRights(
+            _ rights: Set<String>, for subject: String
+        ) async throws -> RightsChange {
+            await withCheckedContinuation { continuation in
+                let waiting = lock.withLock { () -> CheckedContinuation<Void, Never>? in
+                    count += 1
+                    gate = continuation
+                    defer { arrival = nil }
+                    return arrival
+                }
+                waiting?.resume()
+            }
+            return RightsChange(subject: subject, rawKind: "nom", before: [], granted: rights, base: [])
+        }
+    }
+
+    private func model(_ rights: any RightsService) -> AccountModel {
         AccountModel(
             auth: AccountModelTests.FakeAuth(),
             sync: AccountModelTests.FakeSync(),
@@ -123,6 +177,33 @@ struct RightsEditorTests {
         let accepted = await sut.add(subject: "@Lecteur", rights: [AccountRight.administration], using: account)
         #expect(accepted)
         #expect(rights.sent.first?.rights == [AccountRight.workshop, AccountRight.administration])
+    }
+
+    @Test(
+        "une requête à la fois par personne : la seconde bascule ne part pas",
+        .timeLimit(.minutes(1))
+    )
+    func oneRequestPerPerson() async {
+        let rights = HeldRights([line("lecteur", base: [], granted: [])])
+        let account = model(rights)
+        let sut = RightsEditor()
+        await sut.reload(using: account)
+        let entry = sut.entries[0]
+
+        let first = Task {
+            await sut.set(AccountRight.workshop, to: true, for: entry, using: account)
+        }
+        await rights.untilInFlight()
+        #expect(sut.isBusy(entry))
+        #expect(sut.isOn(AccountRight.workshop, for: entry), "la position demandée s'affiche pendant le vol")
+
+        await sut.set(AccountRight.administration, to: true, for: entry, using: account)
+        #expect(rights.sentCount == 1, "la seconde bascule serait partie du même état, et l'aurait effacée")
+
+        rights.release()
+        await first.value
+        #expect(!sut.isBusy(entry))
+        #expect(sut.entries[0].grantedRights == [AccountRight.workshop])
     }
 
     @Test("une panne du journal ne cache pas le registre")
