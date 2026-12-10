@@ -151,4 +151,75 @@ class ContratDesDroitsTest {
 
         assertEquals(EchecDeDroits.Injoignable, motifDe { absent.droitsPropres() })
     }
+    // ── La gestion des droits (#453) ────────────────────────────────────
+
+    /** Le corps envoyé est l'**état voulu**, trié — pas un ajout. */
+    @Test
+    fun `accorder envoie l etat voulu et lit la reponse du serveur`() = runTest {
+        serveur.route("/administration/droits") {
+            200 to """{"sujet":"@lecteur","nature":"nom","avant":[],"accordes":["atelier"],"socle":["administration"]}"""
+        }
+
+        val rendu = service().accorder(" @lecteur ", setOf("atelier"))
+
+        assertEquals("""{"sujet":"@lecteur","droits":["atelier"]}""", serveur.recu("/administration/droits").corps)
+        assertEquals(listOf("atelier"), rendu.accordes)
+        assertEquals(listOf("administration"), rendu.socle)
+        assertEquals(emptyList<String>(), rendu.avant)
+    }
+
+    /** Une liste vide retire tout l'accordé : elle doit partir telle quelle. */
+    @Test
+    fun `retirer tout envoie une liste vide`() = runTest {
+        serveur.route("/administration/droits") {
+            200 to """{"sujet":"@x","nature":"nom","avant":["atelier"],"accordes":[],"socle":[]}"""
+        }
+        service().accorder("@x", emptySet())
+        assertEquals("""{"sujet":"@x","droits":[]}""", serveur.recu("/administration/droits").corps)
+    }
+
+    /** Le 422 porte le message du serveur, affiché sous le champ. */
+    @Test
+    fun `422 rend le message du serveur`() = runTest {
+        serveur.route("/administration/droits") { 422 to """{"error":"sujet refusé"}""" }
+        assertEquals(EchecDeDroits.Invalide("sujet refusé"), motifDe { service().accorder("pas-un-sujet", setOf("atelier")) })
+    }
+
+    @Test
+    fun `le journal se lit dans l ordre ou le serveur l ecrit`() = runTest {
+        serveur.route("/administration/journal") {
+            200 to """{"entrees":[
+              {"quand":"2026-12-10T16:02:00Z","par":"6f1c-uuid","sujet":"@b","nature":"nom","avant":["atelier"],"apres":[]},
+              {"quand":"2026-12-10T15:58:00Z","par":"6f1c-uuid","sujet":"@a","nature":"nom","avant":[],"apres":["atelier"]}
+            ]}"""
+        }
+
+        val journal = service().journal()
+
+        assertEquals(listOf("@b", "@a"), journal.map { it.sujet })
+        assertEquals("6f1c-uuid", journal[0].par)
+        assertEquals(emptyList<String>(), journal[0].apres)
+    }
+
+    /**
+     * `socle` et `accordes` sont additifs : présents, ils se lisent ; absents
+     * (serveur d'avant #453), ils restent `null` — et non une liste vide, qui
+     * ferait proposer des interrupteurs que l'écran ne peut pas tenir.
+     */
+    @Test
+    fun `socle et accordes se lisent et leur absence reste null`() = runTest {
+        serveur.route("/administration/droits") {
+            200 to """{"sujets":[
+              {"sujet":"@a","nature":"nom","droits":["administration","atelier"],"designe":true,"socle":["administration"],"accordes":["atelier"]},
+              {"sujet":"@b","nature":"nom","droits":["atelier"],"designe":true}
+            ]}"""
+        }
+
+        val (a, b) = service().registre()
+
+        assertEquals(listOf("administration"), a.socle)
+        assertEquals(listOf("atelier"), a.accordes)
+        assertNull("un serveur d'avant n'écrit pas socle", b.socle)
+        assertNull(b.accordes)
+    }
 }

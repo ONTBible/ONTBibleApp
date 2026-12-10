@@ -33,4 +33,22 @@
     <string name="oui">oui</string>
     <string name="non">non</string>
     <string name="non_verifie">non vérifié</string>
+
+    <!-- La gestion des droits (#453) : une seule vue, sur décision de Gloire du
+         10 décembre 2026. Les cinq autres langues viendront du catalogue iOS. -->
+    <string name="droit_atelier">Atelier</string>
+    <string name="droit_administration">Administration</string>
+    <string name="socle">socle</string>
+    <string name="socle_description">Accordé par le serveur, ne se retire pas d\'ici</string>
+    <string name="autres_droits">Autres droits</string>
+    <string name="ajouter_une_personne">Ajouter une personne</string>
+    <string name="champ_sujet">@nom ou identifiant</string>
+    <string name="ajouter">Ajouter</string>
+    <string name="accord_echoue">Le changement n\'a pas abouti.</string>
+    <string name="journal_des_changements">Journal des changements</string>
+    <string name="journal_vide">Aucun changement.</string>
+    <string name="journal_par">par %1$s</string>
+    <string name="retirer_titre">Retirer « %1$s » à %2$s ?</string>
+    <string name="retirer">Retirer</string>
+    <string name="annuler">Annuler</string>
 </resources>

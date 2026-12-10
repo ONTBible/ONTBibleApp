@@ -73,6 +73,21 @@ public data class EntreeDuRegistre(
      * d'avant ne l'écrit pas, et son absence ne change rien au reste.
      */
     public val nomActuel: String? = null,
+    /**
+     * Ce que `ONT_DROITS` donne à ce sujet — **intouchable depuis les apps**.
+     * L'écran l'affiche comme acquis, cadenas et « socle », jamais comme un
+     * interrupteur.
+     *
+     * `null` sur un serveur d'avant la gestion des droits (#453), qui ne
+     * l'écrit pas. Ce n'est pas « aucun socle » : c'est « on ne sait pas », et
+     * l'écran ne propose alors aucun interrupteur.
+     */
+    public val socle: List<String>? = null,
+    /**
+     * Ce qui a été accordé depuis les apps, et peut y être retiré. Même
+     * réserve que [socle] : `null` veut dire « serveur d'avant », pas « rien ».
+     */
+    public val accordes: List<String>? = null,
 ) {
     /** Comment le sujet est déclaré dans `ONT_DROITS`. */
     public enum class Nature(public val cle: String) {
@@ -112,7 +127,49 @@ public sealed interface EchecDeDroits {
 
     /** Le serveur a répondu autre chose, ou un corps illisible. */
     public data class Serveur(public val statut: Int) : EchecDeDroits
+
+    /**
+     * Le serveur a refusé la demande elle-même (422) : sujet mal formé, ou
+     * droit inconnu. **Rien n'a été écrit.** [message] est celui du serveur,
+     * affiché tel quel sous le champ — « sujet refusé », « droit inconnu ».
+     */
+    public data class Invalide(public val message: String) : EchecDeDroits
 }
+
+/**
+ * Ce que le serveur rend après un accord — `PUT /administration/droits`.
+ *
+ * C'est **cet** état que l'écran affiche ensuite, et non celui qu'il avait
+ * demandé : le serveur ne retire jamais le [socle], quoi que dise la demande.
+ */
+public data class ResultatDAccord(
+    public val sujet: String,
+    public val natureBrute: String,
+    public val avant: List<String>,
+    public val accordes: List<String>,
+    public val socle: List<String>,
+)
+
+/**
+ * Une ligne du journal des droits — `GET /administration/journal`.
+ *
+ * Le serveur rend le journal **du plus récent au plus ancien** (contrat du port
+ * `journal`, `backend/src/domain/ports.rs`) ; l'écran garde cet ordre.
+ */
+public data class ChangementDeDroits(
+    /** RFC 3339, tel que le serveur l'écrit. */
+    public val quand: String,
+    /**
+     * L'**identifiant** du compte qui a fait le changement — pas un nom
+     * d'usage : le serveur écrit `par.0`. L'écran l'affiche tel quel, sans
+     * inventer de nom.
+     */
+    public val par: String,
+    public val sujet: String,
+    public val natureBrute: String,
+    public val avant: List<String>,
+    public val apres: List<String>,
+)
 
 /**
  * Une lecture de droits qui n'a pas abouti.
@@ -142,6 +199,79 @@ public interface RightsRepository {
      * [DroitDuCompte.ADMINISTRATION], et lève [EchecDeDroits.Refuse] sans lui.
      */
     public suspend fun registre(): List<EntreeDuRegistre>
+
+    /**
+     * Pose ce que [sujet] porte **par accord** — `PUT /administration/droits`.
+     *
+     * [droits] est l'**état voulu**, pas un ajout : la requête est idempotente,
+     * et une liste vide retire tout ce qui a été accordé. Le socle n'est jamais
+     * retiré, quoi que contienne la liste.
+     */
+    public suspend fun accorder(sujet: String, droits: Set<String>): ResultatDAccord
+
+    /** Les derniers changements, du plus récent au plus ancien. */
+    public suspend fun journal(): List<ChangementDeDroits>
+}
+
+/**
+ * Les règles de l'écran qui rend le registre modifiable — sans Compose, pour
+ * qu'elles s'éprouvent seules.
+ *
+ * Choix de Gloire du 10 décembre 2026, validés au sélecteur (« Oui, comme
+ * proposé ») et relayés par iOS : une ligne par droit connu ; le socle
+ * verrouillé ; un interrupteur pour le reste ; et **aucun optimisme**.
+ */
+public object GestionDesDroits {
+
+    /** Les droits que l'écran sait nommer — une ligne chacun, par personne. */
+    public val DROITS_CONNUS: List<String> =
+        listOf(DroitDuCompte.ATELIER, DroitDuCompte.ADMINISTRATION)
+
+    /** Ce qu'une ligne de droit montre pour une personne donnée. */
+    public sealed interface Ligne {
+        /** Donné par `ONT_DROITS` : cadenas et « socle », jamais un interrupteur. */
+        public data object DuSocle : Ligne
+
+        /** Un interrupteur, dans l'état que le **serveur** a rendu. */
+        public data class Interrupteur(public val accorde: Boolean) : Ligne
+
+        /**
+         * Le serveur ne dit ni le socle ni l'accordé (backend d'avant #453) :
+         * on montre si le droit est porté, sans rien proposer de changer.
+         */
+        public data class Lecture(public val porte: Boolean) : Ligne
+    }
+
+    /** La ligne du [droit] pour [entree]. */
+    public fun ligne(entree: EntreeDuRegistre, droit: String): Ligne {
+        val socle = entree.socle
+        val accordes = entree.accordes
+        if (socle == null || accordes == null) return Ligne.Lecture(droit in entree.droits)
+        if (droit in socle) return Ligne.DuSocle
+        return Ligne.Interrupteur(droit in accordes)
+    }
+
+    /**
+     * L'état voulu qu'envoie un interrupteur : `accordes ∪ {droit}` pour
+     * activer, `accordes \ {droit}` pour retirer.
+     *
+     * Calculé depuis ce que le serveur a rendu ([accordes]), jamais depuis un
+     * état local : c'est ce qui rend la requête juste même si l'écran a été
+     * ouvert il y a longtemps — le `PUT` est idempotent.
+     */
+    public fun etatVoulu(accordes: Collection<String>, droit: String, activer: Boolean): Set<String> =
+        if (activer) accordes.toSet() + droit else accordes.toSet() - droit
+
+    /**
+     * L'entrée telle que le serveur l'a rendue après un accord : `droits` est
+     * l'effectif, donc `socle ∪ accordés`.
+     */
+    public fun apresAccord(entree: EntreeDuRegistre, resultat: ResultatDAccord): EntreeDuRegistre =
+        entree.copy(
+            droits = (resultat.socle + resultat.accordes).distinct(),
+            socle = resultat.socle,
+            accordes = resultat.accordes,
+        )
 }
 
 /**
