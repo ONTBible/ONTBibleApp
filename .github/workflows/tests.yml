@@ -225,6 +225,16 @@ jobs:
       - name: La garde de chaîne Rust écarte ce qui ne compile pas
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-le-tri-de-la-chaine.sh
+      # ## Un simulateur jetable ne rend que le sien
+      #
+      # Le 10 décembre 2026, deux sessions se sont supprimé leur simulateur
+      # l'une l'autre en pleine campagne : la marque était un fichier commun,
+      # et `--prendre` empruntait un `ONT SIM` existant. Un faux `xcrun` tient
+      # le registre — aucun vrai simulateur n'est créé ; l'épreuve rougit
+      # contre la version d'avant et contre trois mutants, mesuré à l'écriture.
+      - name: Le simulateur jetable ne rend que le sien
+        working-directory: ONTBibleApp
+        run: ./scripts/test-disposable-simulator.sh
       # ## L'atelier ne recule pas sans qu'on le demande
       #
       # `workshop-corpus.sh` décide ce qu'un déploiement embarque, et refuse ce
