@@ -93,6 +93,7 @@ public object ONTTextRenderer {
         onReference: ((Inline.Reference) -> Unit)? = null,
     ): AnnotatedString = buildAnnotatedString {
         val prepares = nodes.prepared(showGloss = showGloss, showLevel3 = showLevel3)
+            .withoutEdgeLineBreaks()
         ajouter(
             prepares, typo, inGloss = false,
             onTerme = onTerme, onShem = onShem, onRenvoi = onRenvoi, onReference = onReference,
