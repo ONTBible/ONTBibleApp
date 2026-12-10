@@ -79,7 +79,7 @@ public enum Partage {
     /// **Ne pas le localiser** selon la langue de l'appareil. Le jour où le
     /// corpus portera plusieurs traductions, ce nom viendra du corpus, avec le
     /// texte qu'il signe — et c'est ici qu'il faudra le changer.
-    public static let nom = "La Bible ONT"
+    public static let nom = "La Bible ONT"  // ne se traduit pas : signature, le nom de la traduction
 
     /// Un verset prêt à composer — son numéro et son corps déjà aplati.
     public struct Morceau: Hashable, Sendable {

@@ -94,13 +94,13 @@ public enum ONTFonts {
     /// Apple la livre.
     public static func family(_ font: ReadingFont) -> String {
         switch font {
-        case .literata: "Literata"
-        case .ebGaramond: "EB Garamond"
-        case .spectral: "Spectral"
-        case .sourceSerif: "Source Serif 4"
-        case .newsreader: "Newsreader"
-        case .jost: "Jost"
-        case .georgia: "Georgia"
+        case .literata: "Literata"  // ne se traduit pas : nom de police
+        case .ebGaramond: "EB Garamond"  // ne se traduit pas : nom de police
+        case .spectral: "Spectral"  // ne se traduit pas : nom de police
+        case .sourceSerif: "Source Serif 4"  // ne se traduit pas : nom de police
+        case .newsreader: "Newsreader"  // ne se traduit pas : nom de police
+        case .jost: "Jost"  // ne se traduit pas : nom de police
+        case .georgia: "Georgia"  // ne se traduit pas : nom de police
         }
     }
 
@@ -111,7 +111,7 @@ public enum ONTFonts {
     static func faces(_ font: ReadingFont) -> [String] {
         guard font != .georgia else { return [] }
         let court = family(font).replacingOccurrences(of: " ", with: "")
-        return ["Regular", "Italic", "SemiBold"].map { "\(court)-\($0)" }
+        return ["Regular", "Italic", "SemiBold"].map { "\(court)-\($0)" }  // ne se traduit pas : nom de police
     }
 
     /// La fonte du corps par défaut — Literata, OFL.

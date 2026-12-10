@@ -79,11 +79,11 @@ public enum Registre {
     }
 
     public static let bridgeLanguages: [BridgeLanguage] = [
-        .init(code: "fr", name: "Français"),
-        .init(code: "en", name: "English"),
+        .init(code: "fr", name: "Français"),  // ne se traduit pas : endonyme
+        .init(code: "en", name: "English"),  // ne se traduit pas : endonyme
         .init(code: "ja", name: "日本語"),
-        .init(code: "de", name: "Deutsch"),
-        .init(code: "es", name: "Español"),
+        .init(code: "de", name: "Deutsch"),  // ne se traduit pas : endonyme
+        .init(code: "es", name: "Español"),  // ne se traduit pas : endonyme
         .init(code: "he", name: "עברית"),
         .init(code: "zh-Hans", name: "简体中文"),
     ]
@@ -115,7 +115,7 @@ public enum Registre {
     public static func bridge(_ french: String?, in language: String?, main: Bundle = .main) -> String? {
         guard let french = vide(french) else { return nil }
         return bundle(for: language, in: main)
-            .localizedString(forKey: french, value: french, table: "Ponts")
+            .localizedString(forKey: french, value: french, table: "Ponts")  // ne se traduit pas : nom de table
     }
 
     /// Le second nom à afficher, ou `nil` quand il n'y a rien à dire.

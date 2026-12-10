@@ -43,9 +43,18 @@ public struct SearchRecord: Sendable, Hashable {
 /// « Où le texte dit-il **chesed** » et « où l'explique-t-on » sont deux
 /// questions distinctes (§2.1), et l'une ne doit pas noyer l'autre.
 public enum SearchScope: String, CaseIterable, Sendable {
-    case body = "Dans le texte"
-    case gloss = "Dans les gloses"
-    case all = "Partout"
+    case body = "Dans le texte"  // ne se traduit pas : identifiant, le libellé est `label`
+    case gloss = "Dans les gloses"  // ne se traduit pas : identifiant, le libellé est `label`
+    case all = "Partout"  // ne se traduit pas : identifiant, le libellé est `label`
+
+    /// Le libellé affiché, dans la langue du lecteur.
+    public var label: String {
+        switch self {
+        case .body: String(localized: "Dans le texte")
+        case .gloss: String(localized: "Dans les gloses")
+        case .all: String(localized: "Partout")
+        }
+    }
 }
 
 public struct SearchHit: Identifiable, Hashable, Sendable {

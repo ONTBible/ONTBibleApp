@@ -130,10 +130,10 @@ public enum ReadingTheme: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .parchment: "Parchemin"
-        case .light: "Clair"
-        case .dark: "Sombre"
-        case .mystique: "Mystique"
+        case .parchment: String(localized: "Parchemin")
+        case .light: String(localized: "Clair")
+        case .dark: String(localized: "Sombre")
+        case .mystique: String(localized: "Mystique")
         }
     }
 
@@ -173,13 +173,13 @@ public enum ReadingFont: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .literata: "Literata"
-        case .ebGaramond: "EB Garamond"
-        case .spectral: "Spectral"
-        case .sourceSerif: "Source Serif"
-        case .newsreader: "Newsreader"
-        case .jost: "Jost"
-        case .georgia: "Georgia"
+        case .literata: "Literata"  // ne se traduit pas : nom de police
+        case .ebGaramond: "EB Garamond"  // ne se traduit pas : nom de police
+        case .spectral: "Spectral"  // ne se traduit pas : nom de police
+        case .sourceSerif: "Source Serif"  // ne se traduit pas : nom de police
+        case .newsreader: "Newsreader"  // ne se traduit pas : nom de police
+        case .jost: "Jost"  // ne se traduit pas : nom de police
+        case .georgia: "Georgia"  // ne se traduit pas : nom de police
         }
     }
 
@@ -187,13 +187,13 @@ public enum ReadingFont: String, CaseIterable, Codable, Sendable {
     /// typographe.
     public var note: String {
         switch self {
-        case .literata: "Dessinée pour la lecture longue à l'écran"
-        case .ebGaramond: "La lettre du livre imprimé classique"
-        case .spectral: "Ouverte et franche, tient les petites tailles"
-        case .sourceSerif: "Neutre, elle s'efface derrière le texte"
-        case .newsreader: "Étroite, plus de texte par écran"
-        case .jost: "Géométrique — la fonte de l'édition imprimée"
-        case .georgia: "La fonte du système, robuste et familière"
+        case .literata: String(localized: "Dessinée pour la lecture longue à l'écran")
+        case .ebGaramond: String(localized: "La lettre du livre imprimé classique")
+        case .spectral: String(localized: "Ouverte et franche, tient les petites tailles")
+        case .sourceSerif: String(localized: "Neutre, elle s'efface derrière le texte")
+        case .newsreader: String(localized: "Étroite, plus de texte par écran")
+        case .jost: String(localized: "Géométrique — la fonte de l'édition imprimée")
+        case .georgia: String(localized: "La fonte du système, robuste et familière")
         }
     }
 }
@@ -231,23 +231,22 @@ public enum RetourHaptique: String, CaseIterable, Codable, Sendable {
 
     public var titre: String {
         switch self {
-        case .contact: "Le doigt se pose"
-        case .entree: "On entre en sélection"
-        case .changement: "On ajoute ou on retire"
-        case .sortie: "On sort de la sélection"
-        case .feuille: "Le verset d'origine se lève"
+        case .contact: String(localized: "Le doigt se pose")
+        case .entree: String(localized: "On entre en sélection")
+        case .changement: String(localized: "On ajoute ou on retire")
+        case .sortie: String(localized: "On sort de la sélection")
+        case .feuille: String(localized: "Le verset d'origine se lève")
         }
     }
 
     public var explication: String {
         switch self {
         case .contact:
-            "Répond dès le contact, avant même que l'appui long ait compté. "
-                + "Se déclenche aussi quand vous faites défiler."
-        case .entree: "Un choc net : un mode s'ouvre."
-        case .changement: "Le retour que le système réserve aux poignées de sélection."
-        case .sortie: "Plus discret que l'entrée : sortir rend la page."
-        case .feuille: "Une autre matière, pour la distinguer d'un verset de plus."
+            String(localized: "Répond dès le contact, avant même que l'appui long ait compté. Se déclenche aussi quand vous faites défiler.")
+        case .entree: String(localized: "Un choc net : un mode s'ouvre.")
+        case .changement: String(localized: "Le retour que le système réserve aux poignées de sélection.")
+        case .sortie: String(localized: "Plus discret que l'entrée : sortir rend la page.")
+        case .feuille: String(localized: "Une autre matière, pour la distinguer d'un verset de plus.")
         }
     }
 }

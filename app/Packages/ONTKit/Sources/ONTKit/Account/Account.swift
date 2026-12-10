@@ -10,8 +10,8 @@ public enum AuthProvider: String, CaseIterable, Sendable, Codable {
 
     public var label: String {
         switch self {
-        case .apple: "Apple"
-        case .google: "Google"
+        case .apple: "Apple"  // ne se traduit pas : marque
+        case .google: "Google"  // ne se traduit pas : marque
         case .github: "GitHub"
         }
     }
@@ -154,26 +154,22 @@ public enum AccountError: LocalizedError, Equatable, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .cancelled: "Connexion annulée."
-        case .providerRefused: "Le fournisseur a refusé la connexion."
+        case .cancelled: String(localized: "Connexion annulée.")
+        case .providerRefused: String(localized: "Le fournisseur a refusé la connexion.")
         case .providerUnavailable(let provider):
             switch provider {
             case .apple:
-                "La connexion avec Apple n’a pas abouti. Vérifiez que cet appareil "
-                    + "est bien connecté à un compte Apple, puis réessayez."
+                String(localized: "La connexion avec Apple n’a pas abouti. Vérifiez que cet appareil est bien connecté à un compte Apple, puis réessayez.")
             case .google, .github:
-                "La connexion avec \(provider.label) n’a pas abouti. Réessayez "
-                    + "dans un instant."
+                String(localized: "La connexion avec \(provider.label) n’a pas abouti. Réessayez dans un instant.")
             }
         case .providerNotConfigured(let provider):
-            "La connexion avec \(provider.label) n’est pas disponible. "
-                + "Essayez un autre moyen de connexion."
+            String(localized: "La connexion avec \(provider.label) n’est pas disponible. Essayez un autre moyen de connexion.")
         case .identiteDejaLiee(let provider):
-            "Ce compte \(provider.label) est déjà rattaché à un autre compte ONT. "
-                + "Il n’a pas été déplacé."
-        case .unauthorized: "Session expirée — reconnectez-vous."
-        case .offline: "Pas de connexion. Vos annotations restent sur cet appareil."
-        case .server(let code): "Le serveur a répondu \(code)."
+            String(localized: "Ce compte \(provider.label) est déjà rattaché à un autre compte ONT. Il n’a pas été déplacé.")
+        case .unauthorized: String(localized: "Session expirée — reconnectez-vous.")
+        case .offline: String(localized: "Pas de connexion. Vos annotations restent sur cet appareil.")
+        case .server(let code): String(localized: "Le serveur a répondu \(code).")
         }
     }
 }

@@ -97,10 +97,10 @@ public actor AtelierUpdater {
 
         public var errorDescription: String? {
             switch self {
-            case .reseau(let quoi): "L'atelier n'a pas pu être demandé : \(quoi)"
-            case .corpusIllisible(let quoi): "L'atelier reçu est illisible : \(quoi)"
-            case .ecriture(let quoi): "L'atelier n'a pas pu être écrit : \(quoi)"
-            case .sansEstampille: "L'atelier reçu n'est pas daté — il n'a pas été adopté."
+            case .reseau(let quoi): "L'atelier n'a pas pu être demandé : \(quoi)"  // ne se traduit pas : diagnostic interne
+            case .corpusIllisible(let quoi): "L'atelier reçu est illisible : \(quoi)"  // ne se traduit pas : diagnostic interne
+            case .ecriture(let quoi): "L'atelier n'a pas pu être écrit : \(quoi)"  // ne se traduit pas : diagnostic interne
+            case .sansEstampille: "L'atelier reçu n'est pas daté — il n'a pas été adopté."  // ne se traduit pas : diagnostic interne
             }
         }
     }
@@ -196,7 +196,7 @@ public actor AtelierUpdater {
         }
 
         guard let http = reponse as? HTTPURLResponse else {
-            throw Echec.reseau("réponse sans statut")
+            throw Echec.reseau("réponse sans statut")  // ne se traduit pas : diagnostic interne
         }
         switch http.statusCode {
         case 200: break
@@ -208,7 +208,7 @@ public actor AtelierUpdater {
         do {
             return try JSONDecoder().decode(Manifeste.self, from: octets)
         } catch {
-            throw Echec.corpusIllisible("manifeste : \(error.localizedDescription)")
+            throw Echec.corpusIllisible("manifeste : \(error.localizedDescription)")  // ne se traduit pas : diagnostic interne
         }
     }
 
@@ -238,7 +238,7 @@ public actor AtelierUpdater {
 
         guard let http = reponse as? HTTPURLResponse, http.statusCode == 200 else {
             let statut = (reponse as? HTTPURLResponse)?.statusCode ?? 0
-            throw Echec.reseau("statut \(statut) sur le corpus")
+            throw Echec.reseau("statut \(statut) sur le corpus")  // ne se traduit pas : diagnostic interne
         }
 
         do {
@@ -250,10 +250,10 @@ public actor AtelierUpdater {
             // les 225 unités du manifeste pour un disque qui en porte 40.
             guard enveloppe.unites == manifeste.unites else {
                 throw Echec.corpusIllisible(
-                    "\(enveloppe.unites) unités reçues, \(manifeste.unites) annoncées")
+                    "\(enveloppe.unites) unités reçues, \(manifeste.unites) annoncées")  // ne se traduit pas : diagnostic interne
             }
             guard !enveloppe.fichiers.isEmpty else {
-                throw Echec.corpusIllisible("enveloppe sans fichier")
+                throw Echec.corpusIllisible("enveloppe sans fichier")  // ne se traduit pas : diagnostic interne
             }
             return enveloppe
         } catch let echec as Echec {
@@ -307,7 +307,7 @@ public actor AtelierUpdater {
             // bonne foi de sa source n'est pas une garde — et celle-ci coûte
             // deux lignes.
             guard !chemin.contains(".."), !chemin.hasPrefix("/") else {
-                throw Echec.corpusIllisible("chemin refusé : \(chemin)")
+                throw Echec.corpusIllisible("chemin refusé : \(chemin)")  // ne se traduit pas : diagnostic interne
             }
             let cible = candidat.appendingPathComponent(chemin)
             do {
@@ -325,7 +325,7 @@ public actor AtelierUpdater {
             try preuve.write(
                 to: candidat.appendingPathComponent("atelier-manifeste.json"), options: .atomic)
         } catch {
-            throw Echec.ecriture("manifeste : \(error.localizedDescription)")
+            throw Echec.ecriture("manifeste : \(error.localizedDescription)")  // ne se traduit pas : diagnostic interne
         }
 
         // ── La bascule ───────────────────────────────────────────────────────
@@ -342,7 +342,7 @@ public actor AtelierUpdater {
                 try fs.moveItem(at: candidat, to: actif)
             }
         } catch {
-            throw Echec.ecriture("bascule : \(error.localizedDescription)")
+            throw Echec.ecriture("bascule : \(error.localizedDescription)")  // ne se traduit pas : diagnostic interne
         }
     }
 

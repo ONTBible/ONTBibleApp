@@ -75,10 +75,20 @@ public final class LexiconModel {
 
     /// Le filtre du catalogue.
     public enum Scope: String, CaseIterable, Sendable {
-        case tagged = "Intraduisibles"
-        case fixed = "Vocabulaire fixé"
-        case all = "Tout"
-        case shemot = "Shemot"
+        case tagged = "Intraduisibles"  // ne se traduit pas : identifiant, le libellé est `label`
+        case fixed = "Vocabulaire fixé"  // ne se traduit pas : identifiant, le libellé est `label`
+        case all = "Tout"  // ne se traduit pas : identifiant, le libellé est `label`
+        case shemot = "Shemot"  // ne se traduit pas : identifiant, le libellé est `label`
+
+        /// Le libellé affiché, dans la langue du lecteur.
+        public var label: String {
+            switch self {
+            case .tagged: String(localized: "Intraduisibles")
+            case .fixed: String(localized: "Vocabulaire fixé")
+            case .all: String(localized: "Tout")
+            case .shemot: String(localized: "Shemot")
+            }
+        }
 
         // **« Tout » avait été retiré, puis rendu.**
         //

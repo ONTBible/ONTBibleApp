@@ -73,8 +73,8 @@ extension Status {
     public var avertissement: String? {
         switch self {
         case .locked: nil
-        case .brouillon: "Brouillon — en attente de validation"
-        case .atelier: "Atelier — en cours d'écriture"
+        case .brouillon: String(localized: "Brouillon — en attente de validation")
+        case .atelier: String(localized: "Atelier — en cours d'écriture")
         }
     }
 
