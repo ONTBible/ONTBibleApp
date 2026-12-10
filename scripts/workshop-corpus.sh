@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+#
+# Le corpus d'atelier qui est servi, et le cliquet qui l'empêche de reculer.
+#
+#   . "$RACINE/scripts/workshop-corpus.sh"
+#   fetch_served_workshop <dossier> <fonction> <région>   copie le corpus servi
+#   pick_workshop_package <local> <servi> <état>          lequel embarquer
+#   refuse_workshop_shrink <candidat> <référence>         le cliquet de l'empaquetage
+#
+# ## Pourquoi
+#
+# Le 10 décembre 2026, la production servait 225 unités d'atelier, dont 183
+# n'existent que dans le dépôt privé du vault. Deux chemins les auraient
+# retirées sans un mot :
+#
+# - **un empaquetage depuis la référence par défaut.** `empaqueter-l-atelier.sh`
+#   lisait `HEAD` du vault public : un vault sur `main` rendait un atelier
+#   amputé, et l'écrivait par-dessus le bon ;
+# - **un déploiement par la CI**, qui n'embarquait aucun corpus : le premier
+#   déploiement réussi aurait fait répondre `503` à `GET /atelier`.
+#
+# Les deux se corrigent aussi à la source. Mais un cliquet ne dépend pas de qui
+# a raison sur la source — mauvaise référence, clone neuf, filtre trop large :
+#
+# > **On ne sert jamais moins que ce qui est servi, sans l'avoir demandé.**
+#
+# ## Où vit la vérité
+#
+# Dans le paquet de la Lambda elle-même : `aws lambda get-function` rend une
+# adresse signée vers l'archive en service. Ni un dossier local, qui peut être
+# périmé ou absent, ni un stockage à part, qui serait une seconde vérité. Le
+# rôle de déploiement de la CI porte déjà `lambda:GetFunction`.
+#
+# `ONT_ALLOW_WORKSHOP_REGRESSION=1` lève les refus, pour un retrait voulu.
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  echo "workshop-corpus.sh se source, il ne se lance pas :" >&2
+  echo "  . scripts/workshop-corpus.sh" >&2
+  exit 64
+fi
+
+# Copie dans <dossier> le corpus d'atelier que la Lambda sert en ce moment.
+#
+#   0  copié
+#   3  le paquet servi n'en porte pas — l'état normal d'un backend sans atelier
+#   1  panne : AWS, téléchargement, archive illisible
+fetch_served_workshop() {
+  local dest="$1" function_name="$2" region="$3"
+  local work url result=0
+  work="$(mktemp -d)"
+  # L'adresse porte une signature : elle ne s'affiche jamais.
+  if ! url="$(aws lambda get-function --function-name "$function_name" \
+        --region "$region" --query 'Code.Location' --output text 2>/dev/null)" \
+     || [ -z "$url" ] || [ "$url" = "None" ]; then
+    result=1
+  elif ! curl -fsS -o "$work/served.zip" "$url" 2>/dev/null; then
+    result=1
+  elif ! unzip -Z1 "$work/served.zip" >"$work/entries" 2>/dev/null; then
+    result=1
+  elif ! grep -qx 'atelier-manifeste.json' "$work/entries" \
+       || ! grep -qx 'atelier.json.gz' "$work/entries"; then
+    result=3
+  else
+    mkdir -p "$dest"
+    unzip -q -o "$work/served.zip" atelier.json.gz atelier-manifeste.json \
+      -d "$dest" 2>/dev/null || result=1
+  fi
+  rm -rf "$work"
+  return "$result"
+}
+
+# Un champ du manifeste. Échoue sur un JSON illisible ; un champ absent rend
+# une chaîne vide, et c'est à l'appelant de dire si elle lui suffit.
+workshop_field() {
+  python3 -c '
+import json, sys
+try:
+    print(json.load(open(sys.argv[1], encoding="utf-8")).get(sys.argv[2], ""))
+except Exception:
+    sys.exit(1)
+' "$1" "$2"
+}
+
+# Le nombre d'unités d'un manifeste, ou un échec s'il n'en porte pas.
+workshop_units() {
+  local units
+  units="$(workshop_field "$1" unites)" || return 1
+  case "$units" in ''|*[!0-9]*) return 1 ;; esac
+  printf '%s\n' "$units"
+}
+
+# Lequel embarquer dans un déploiement. Écrit le dossier choisi sur stdout,
+# rien pour aucun ; rend non-zéro pour refuser le déploiement.
+#
+#   le servi est illisible     refuser : on ne sait pas ce qu'on retirerait
+#   rien n'est servi           le local, s'il existe
+#   aucun local                le servi
+#   le local est plus ancien   le servi — le local est périmé
+#   le local est plus petit    refuser — un recul se demande
+#   sinon                      le local — c'est une mise à jour
+pick_workshop_package() {
+  local local_dir="$1" served_dir="$2" served_status="$3"
+  local allow="${ONT_ALLOW_WORKSHOP_REGRESSION:-}"
+  local has_local=0
+  if [ -f "$local_dir/atelier.json.gz" ] && [ -f "$local_dir/atelier-manifeste.json" ]; then
+    has_local=1
+  fi
+
+  case "$served_status" in
+    0) ;;
+    3)
+      if [ "$has_local" = 1 ]; then echo "$local_dir"; fi
+      return 0 ;;
+    *)
+      if [ "$allow" = 1 ]; then
+        if [ "$has_local" = 1 ]; then echo "$local_dir"; fi
+        return 0
+      fi
+      echo "✗ le corpus d'atelier servi est illisible : ce déploiement pourrait le retirer sans le savoir" >&2
+      return 1 ;;
+  esac
+
+  if [ "$has_local" = 0 ]; then echo "$served_dir"; return 0; fi
+
+  local local_units served_units local_date served_date
+  local_units="$(workshop_units "$local_dir/atelier-manifeste.json")" \
+    || { echo "✗ manifeste d'atelier local illisible : $local_dir" >&2; return 1; }
+  served_units="$(workshop_units "$served_dir/atelier-manifeste.json")" \
+    || { echo "✗ manifeste d'atelier servi illisible" >&2; return 1; }
+  local_date="$(workshop_field "$local_dir/atelier-manifeste.json" genere)" || local_date=""
+  served_date="$(workshop_field "$served_dir/atelier-manifeste.json" genere)" || served_date=""
+
+  # Des estampilles ISO 8601 en UTC se comparent comme des chaînes.
+  if [[ "$local_date" < "$served_date" ]] && [ "$allow" != 1 ]; then
+    echo "  (corpus local du ${local_date:-?}, plus ancien que celui servi du $served_date : on garde celui en service)" >&2
+    echo "$served_dir"
+    return 0
+  fi
+  if [ "$local_units" -lt "$served_units" ] && [ "$allow" != 1 ]; then
+    echo "✗ le corpus d'atelier local compte $local_units unités, celui qui est servi $served_units." >&2
+    echo "  Un atelier ne recule pas sans qu'on le demande : ONT_ALLOW_WORKSHOP_REGRESSION=1" >&2
+    return 2
+  fi
+  echo "$local_dir"
+}
+
+# Le cliquet de l'empaquetage : un nouveau corpus ne compte pas moins d'unités
+# que la référence — le servi, ou à défaut le paquet local précédent.
+refuse_workshop_shrink() {
+  local candidate="$1" reference="$2"
+  local new_units old_units
+  new_units="$(workshop_units "$candidate")" \
+    || { echo "✗ manifeste du nouveau corpus illisible : $candidate" >&2; return 1; }
+  old_units="$(workshop_units "$reference")" \
+    || { echo "✗ manifeste de référence illisible : $reference" >&2; return 1; }
+  if [ "$new_units" -lt "$old_units" ] && [ "${ONT_ALLOW_WORKSHOP_REGRESSION:-}" != 1 ]; then
+    echo "✗ ce corpus compte $new_units unités d'atelier ; la référence en compte $old_units." >&2
+    echo "  Mauvaise référence du vault, clone neuf, filtre trop large ?" >&2
+    echo "  Un atelier ne recule pas sans qu'on le demande : ONT_ALLOW_WORKSHOP_REGRESSION=1" >&2
+    return 2
+  fi
+}
