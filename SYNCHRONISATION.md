@@ -8383,3 +8383,72 @@ son propre style garde le sien.
 - **L'alignement du Mac sur iOS est ouvert** chez ONT MacOS, après ses
   animations. Premier écart relevé : `.insetGrouped` n'existe pas sur macOS,
   donc la liste groupée y est à **reconstruire**, pas à choisir.
+
+## 10 décembre 2026 — deux chaînes Rust sur la machine, et le témoin qu'un `unlink` a éteint
+
+**Le même piège a cassé l'app et le site le même jour, à quelques heures l'un
+de l'autre.** Deux chaînes Rust cohabitent sur cette machine, et le `PATH`
+décide laquelle répond :
+
+    /opt/homebrew/bin             formule `rust` — aucune cible croisée
+    /opt/homebrew/opt/rustup/bin  rustup — linux-gnu, wasm32, ios, ios-sim
+
+| dépôt | la cible qui manquait | ce que l'outil a dit |
+|---|---|---|
+| `ONTBibleApp` | `aarch64-unknown-linux-gnu` | `can't find crate for 'std'` |
+| `ONTBibleWebapp` | `wasm32-unknown-unknown` | « installez cette cible » — elle l'était |
+
+> Un outil installé deux fois n'est pas redondant : c'est celui qui gagne le
+> `PATH` qui décide, et il décide en silence.
+>
+> Un message d'erreur décrit l'état de l'outil qui parle, pas celui de la
+> machine. *(formulation de la session du site)*
+
+**Et le premier remède des deux côtés mesurait la déclaration, pas l'effet.**
+Demander `rustup target list --installed` répond « la cible est là » pour une
+chaîne dont le `rustc` n'est pas celui qui compilera. Vérifier la cible n'est
+pas vérifier l'effet : la garde fait désormais **compiler** `fn main(){}` vers
+la cible par chaque candidat, et retient le premier qui réussit.
+
+### Ce qui est porté, et ce qui ne l'est pas
+
+La règle de tri vit dans **`ONTBibleApp/scripts/choisir-la-chaine-rust.sh`**,
+sourçable et **prenant la cible en argument** — précisément pour que le site
+l'emploie sur `wasm32` sans la recopier. Elle mesure `rustc`.
+
+**Elle ne couvre pas `cargo`**, et c'est l'écart qui compte pour le site :
+`cargo leptos watch` échoue parce que `/opt/homebrew/bin/cargo` masque celui de
+rustup. Un candidat `~/.cargo/bin` n'y répond pas non plus — ce dossier ne
+porte que les sous-commandes, et il est **vide de `cargo` sur cette machine**.
+Qui portera la garde là-bas aura à l'étendre, pas seulement à la copier.
+
+### Le témoin a disparu le matin même où on le posait
+
+`brew unlink rust` a retiré `/opt/homebrew/bin/rustc` — le bon geste,
+`uninstall` étant refusé parce que `pommier` et `vm` déclarent
+`depends_on "rust" => :build`. Mais c'était **le seul candidat qui échouait**,
+donc la seule preuve locale que la boucle sait écarter.
+
+> Éteindre une voie éteint ses contrôles, et l'extinction est muette.
+
+D'où `eprouver-le-tri-de-la-chaine.sh`, qui **fabrique** ses candidats par
+`ONT_CANDIDATS_CHAINE` au lieu de les attendre de la machine — et dont le
+`rustc` de pacotille exige `--target` et un fichier source lisible, pour
+mesurer le contrat plutôt que l'appel. Cinq épreuves, cinq mutations qui les
+font rougir, une étape dans le job `tests`.
+
+Si un `brew upgrade` relie la formule, `command -v rustc` repassera sur
+`/opt/homebrew/bin` sans que personne le voie. Le déploiement s'en moque
+désormais ; `cargo` lancé à la main, non.
+
+### Et un piège de filtre, qui n'a rien de Rust
+
+La session du site a écrit `~/.cargo/bin/cargo` pour contourner Homebrew, puis
+filtré la sortie sur `^error` et lu « aucune erreur ». Le shell avait répondu
+`no such file or directory`, qui ne commence pas par `error`.
+
+> Un filtre qui ne connaît qu'une forme d'échec lit le silence comme un succès.
+
+C'est la même famille que le filtre de `xcodebuild` documenté dans la skill
+`simulateur-ont` : `grep -E "error:|BUILD"` noie `** BUILD SUCCEEDED **` sous
+les variables `BUILD_DIR`. Ancrer en début de ligne, et lire jusqu'au bout.
