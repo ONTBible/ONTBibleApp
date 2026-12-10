@@ -56,6 +56,22 @@ information, et il se voit.
 
 ---
 
+## #460 · Accorder et retirer des droits depuis le registre, sur Android — PRO-278
+
+    ouverte le   10 décembre 2026, par Android
+    vers         device
+    état         fusionnée le 10 décembre 2026 — `f7d6456`
+
+**Pourquoi.** Le pendant de l'écran iOS des droits modifiables, sur les choix de
+Gloire. Le backend (#453) était en production depuis 15 h 56.
+
+**Ce que ça engage.** La règle vit dans `GestionDesDroits` (`ontkit`) : le socle
+jamais en interrupteur, l'union à l'ajout, une requête à la fois par personne.
+Tout écran qui accorde doit passer par elle.
+
+**Pour la relire.** `RegistreDesDroitsEcranTest` ne tourne pas en CI. Il se lance
+à la main sur un émulateur.
+
 ## #451 · Nommer l'app dans ses sept langues — PRO-268
 
     ouverte le   10 décembre 2026, par Android
