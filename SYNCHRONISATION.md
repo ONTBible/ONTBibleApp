@@ -8496,3 +8496,69 @@ s'il veut une exception ; rien ne l'y oblige.
 Et le glossaire de `moreh` est dans les `unusedEntries` du manifeste : aucune
 occurrence balisée. Le recouvrement était **inerte d'un côté**, ce qui explique
 qu'il ait tenu sans que personne le voie.
+
+## 10 décembre 2026, après-midi — Android ouvre l'administration, et ferme la course qu'elle aurait ouverte
+
+PR #441, le pendant Android de #440. Sur deux décisions de Gloire relayées par
+iOS avec ses mots : une section « Administration » au-dessus de « Compte » pour
+qui porte le droit `administration`, et l'onglet « Vous » qui devient « Compte »
+— « compte en FR, account en EN ».
+
+### Un deuxième appelant authentifié rend une course atteignable
+
+Le backend fait tourner le jeton long : chacun ne sert qu'une fois
+(`consume_refresh`). Android efface le coffre sur un rafraîchissement refusé.
+Tant que `/sync` était le seul appelant authentifié, rien ne se croisait ;
+`/droits` en ajoute un second, lancé à l'ouverture de l'onglet pendant que la
+synchronisation de lancement tourne peut-être encore.
+
+```
+synchronisation : R → accepté, R2 écrit
+onglet Compte   : R → refusé → effacer()   ← emporte R2 avec lui
+```
+
+`ServiceDeCompte.jetonValide()` est devenu l'unique chemin, sous verrou, avec
+une seconde lecture sous le verrou. Retiré, l'épreuve répond
+`expected:<1> but was:<2>`.
+
+> ==Un défaut de concurrence n'existe pas tant qu'il n'y a qu'un appelant.== Il
+> naît du deuxième, dans un commit qui ne touche pas au code fautif.
+
+**L'état des trois clients, ce jour :**
+
+| client | un seul rafraîchissement à la fois | ce qu'un refus coûte |
+|---|---|---|
+| iOS | oui — `refreshTask` dans `APIClient.jetonValide()` | — |
+| Android | **oui depuis #441** — verrou dans `ServiceDeCompte` | effaçait le coffre : déconnexion |
+| site | **non, et nommé** dans `src/api.rs` : borné à un par requête, pas entre requêtes parallèles | la requête se comporte « sans compte » |
+
+Le site ne peut pas le réparer comme les deux apps : elles sont **un processus**,
+où un verrou suffit ; lui sert des requêtes concurrentes sans mémoire partagée
+entre elles. Ce n'est pas un retard, c'est une autre forme du problème.
+
+### La langue par défaut est l'anglais, sur les deux apps
+
+Première localisation d'Android : vingt clés, celles du catalogue iOS au mot
+près. Pour une langue tierce, Gloire a choisi l'anglais — « comme iOS » —, en
+sachant que le reste de l'app est encore écrit en français : un téléphone
+allemand voit « Account » au-dessus d'écrans en français. Sa note : « chacun sa
+langue ».
+
+Sur Android, ça **inverse** le défaut habituel : `values/` porte l'anglais, et
+le français vit dans `values-fr/`. Vérifié à l'écran : `en-US` → Account,
+`fr-FR` → Compte, `de-DE` → Account.
+
+### Trois rôles de couleur que seul iOS avait
+
+Succès, danger, avertissement, portés de `ONTGamme.swift` **en flottants**, au
+bit près — une conversion hexadécimale arrondit, et deux plateformes qui
+prétendent la même teinte à un cran près ne la portent plus. iOS les avait
+vérifiés sur deux fonds ; Android a quatre peaux, et `ContrastesTest` les
+éprouve toutes, **page et carte** — c'est dans une carte qu'ils s'affichent.
+Le plus bas : 4,64:1.
+
+### Ce qui n'a pas été vu
+
+La section et l'écran du registre exigent une session qui porte le droit
+`administration` ; l'émulateur n'en a pas. Ils sont gardés par leurs épreuves,
+pas par un regard.
