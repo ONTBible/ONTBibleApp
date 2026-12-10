@@ -101,16 +101,8 @@ struct RightsRegistryScreen: View {
     @State private var newSubject = ""
     @State private var newRights: Set<String> = []
     @State private var reloading = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Le haut de la liste, où le bouton « Actualiser » ramène.
-    private static let top = "haut-du-registre"
-
-    private func reloadFromTop(_ proxy: ScrollViewProxy) async {
-        // En mouvement réduit, la remontée se fait d'un coup.
-        withAnimation(reduceMotion ? nil : .default) {
-            proxy.scrollTo(Self.top, anchor: .top)
-        }
+    private func reloadInPlace() async {
         reloading = true
         await editor.reload(using: account)
         reloading = false
@@ -124,93 +116,98 @@ struct RightsRegistryScreen: View {
     }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            List {
-                switch editor.load {
-                case .loading:
-                    Section {
-                        HStack(spacing: spacing.m) {
-                            ProgressView()
-                            Text("Lecture du registre…")
-                                .foregroundStyle(.secondary)
-                                .font(ONTUI.ligneDeListe)
-                        }
-                        .ontCarteDeLigne()
-                    }
-                    .ontLigneDeCarte()
-
-                case .loaded:
-                    introduction
-                    ForEach(editor.entries) { entry in
-                        entrySection(entry)
-                    }
-                    designationNote
-                    addSection
-                    journalSection
-
-                case .failed(let error):
-                    Section {
-                        Text(readMessage(for: error))
+        List {
+            switch editor.load {
+            case .loading:
+                Section {
+                    HStack(spacing: spacing.m) {
+                        ProgressView()
+                        Text("Lecture du registre…")
+                            .foregroundStyle(.secondary)
                             .font(ONTUI.ligneDeListe)
+                    }
+                    .ontCarteDeLigne()
+                }
+                .ontLigneDeCarte()
+
+            case .loaded:
+                introduction
+                ForEach(editor.entries) { entry in
+                    entrySection(entry)
+                }
+                designationNote
+                addSection
+                journalSection
+
+            case .failed(let error):
+                Section {
+                    Text(readMessage(for: error))
+                        .font(ONTUI.ligneDeListe)
+                        .ontCarteDeLigne()
+                    // Réessayer ne changera rien à un refus de droit : le
+                    // bouton n'est proposé que lorsqu'il peut servir.
+                    if error != .forbidden {
+                        Button("Réessayer") { Task { await editor.reload(using: account) } }
                             .ontCarteDeLigne()
-                        // Réessayer ne changera rien à un refus de droit : le
-                        // bouton n'est proposé que lorsqu'il peut servir.
-                        if error != .forbidden {
-                            Button("Réessayer") { Task { await editor.reload(using: account) } }
-                                .ontCarteDeLigne()
-                        }
-                    }
-                    .ontLigneDeCarte()
-                }
-            }
-            .ontListeDeCartes()
-            .ontScreen()
-            .navigationTitle("Registre des droits")
-            .ontTitreCompact()
-            .ontRetourAuBalayage()
-            // ## Recharger, d'où que l'on soit
-            //
-            // Demandé par Gloire le 10 décembre 2026, capture d'une autre app à
-            // l'appui : un bouton en haut à droite, qui remonte en haut de la
-            // liste **et** recharge. Tirer vers le bas demandait d'être déjà
-            // en haut ; le bouton marche depuis le journal comme depuis le
-            // premier sujet. Le geste de tirer reste.
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        Task { await reloadFromTop(proxy) }
-                    } label: {
-                        if reloading {
-                            ProgressView()
-                        } else {
-                            Label("Actualiser", systemImage: "arrow.clockwise")
-                        }
-                    }
-                    .disabled(reloading)
-                }
-            }
-            .task { await editor.reload(using: account) }
-            .refreshable { await editor.reload(using: account) }
-            .confirmationDialog(
-                removalTitle,
-                isPresented: Binding(
-                    get: { pendingRemoval != nil },
-                    set: { if !$0 { pendingRemoval = nil } }
-                ),
-                titleVisibility: .visible,
-                presenting: pendingRemoval
-            ) { removal in
-                Button("Retirer", role: .destructive) {
-                    Task {
-                        await editor.set(removal.right, to: false, for: removal.entry, using: account)
                     }
                 }
-                Button("Annuler", role: .cancel) {}
-            } message: { _ in
-                Text("Le changement sera inscrit au journal.")
-                    .font(ONTUI.ligneDeListe)
+                .ontLigneDeCarte()
             }
         }
+        .ontListeDeCartes()
+        .ontScreen()
+        .navigationTitle("Registre des droits")
+        .ontTitreCompact()
+        .ontRetourAuBalayage()
+        // ## Recharger sur place, d'où que l'on soit
+        //
+        // Demandé par Gloire le 10 décembre 2026, capture d'une autre app à
+        // l'appui : un bouton en haut à droite qui recharge. Tirer vers le
+        // bas demandait d'être déjà en haut ; le bouton marche depuis le
+        // journal comme depuis le premier sujet.
+        //
+        // **Et la liste ne bouge pas.** Un premier jet remontait d'abord en
+        // haut ; Gloire : « je ne veux pas que lors du reload la view
+        // reparte tout en haut, garde l'ancre du scroll ». Le chargement ne
+        // vide pas la liste — les lignes restent pendant la requête, puis
+        // sont remplacées sous la même identité —, et SwiftUI garde la
+        // position. Le geste de tirer reste.
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    Task { await reloadInPlace() }
+                } label: {
+                    if reloading {
+                        ProgressView()
+                    } else {
+                        Label("Actualiser", systemImage: "arrow.clockwise")
+                    }
+                }
+                .disabled(reloading)
+            }
+        }
+        .task { await editor.reload(using: account) }
+        .refreshable { await editor.reload(using: account) }
+        .confirmationDialog(
+            removalTitle,
+            isPresented: Binding(
+                get: { pendingRemoval != nil },
+                set: { if !$0 { pendingRemoval = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingRemoval
+        ) { removal in
+            Button("Retirer", role: .destructive) {
+                Task {
+                    await editor.set(removal.right, to: false, for: removal.entry, using: account)
+                }
+            }
+            Button("Annuler", role: .cancel) {}
+        } message: { _ in
+            Text("Le changement sera inscrit au journal.")
+                .font(ONTUI.ligneDeListe)
+        }
+
     }
 
     // MARK: - Ce que le site dit aussi
@@ -220,7 +217,6 @@ struct RightsRegistryScreen: View {
     private var introduction: some View {
         Section {
             Text("Ce que le serveur sait des droits, au moment où cette page a été demandée.")
-                .id(Self.top)
                 .font(ONTUI.piedDeListe)
                 .foregroundStyle(.secondary)
                 .listRowInsets(.init(top: 4, leading: 16, bottom: 4, trailing: 16))
