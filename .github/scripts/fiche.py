@@ -46,7 +46,7 @@ import sys
 
 import requests
 
-from asc import API, Client, application
+from asc import API, Client, application, localisation
 
 RACINE = pathlib.Path(__file__).resolve().parents[2]
 # Le compte des livres vit dans `scripts/`, avec les autres gestes du dépôt :
@@ -334,8 +334,9 @@ def televerser_captures(c: Client, version: str, plateforme: str) -> None:
     fonctionner deux fois — ce qui est précisément ce qu'on lui demande, les
     captures se refaisant à chaque changement visuel.
     """
-    localisations = c.get(f"appStoreVersions/{version}/appStoreVersionLocalizations")
-    loc = localisations["data"][0]["id"]
+    # La langue se nomme, elle ne se prend pas par position — même motif que
+    # `bibliotheque.ou_poser`, et même raison : Apple ne garantit pas l'ordre.
+    loc = localisation(c, version)
 
     existants = c.get(f"appStoreVersionLocalizations/{loc}/appScreenshotSets")["data"]
 
