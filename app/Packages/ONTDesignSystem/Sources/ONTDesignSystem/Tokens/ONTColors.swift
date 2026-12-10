@@ -7,6 +7,21 @@ import SwiftUI
     import AppKit
 #endif
 
+// ## Ces jetons sont portés à la main dans un autre dépôt
+//
+// `ontbible.com` tient un extracteur — `scripts/jetons-de-l-app` — qui lit
+// les vingt rôles de couleur et les cinq surlignages, sur les quatre
+// thèmes, pour en dériver les siens.
+//
+// **Il se lance à la main, jamais en CI.** Donc, à la différence de la table
+// des raccourcis du Mac : renommer ou supprimer ici **ne fait rougir
+// personne**, ni chez nous ni chez eux. La divergence n'apparaît qu'au
+// prochain portage, et sous la forme d'un écart de style que l'on attribue
+// alors à une décision de design plutôt qu'à une suppression.
+//
+// Prévenir la session du site en touchant à ces jetons, pour qu'elle reporte
+// plutôt qu'elle ne découvre.
+
 /// La palette.
 ///
 /// Relevée sur le combination mark de La Bible ONT — le bordeaux et l'or

@@ -1,5 +1,20 @@
 import SwiftUI
 
+// ## Ces jetons sont portés à la main dans un autre dépôt
+//
+// `ontbible.com` tient un extracteur — `scripts/jetons-de-l-app` — qui lit
+// les sept pas de `ONTSpacing`, les onze rayons de `ONTRadius` et les
+// largeurs de `ONTLayout`, pour en dériver les siens.
+//
+// **Il se lance à la main, jamais en CI.** Donc, à la différence de la table
+// des raccourcis du Mac : renommer ou supprimer ici **ne fait rougir
+// personne**, ni chez nous ni chez eux. La divergence n'apparaît qu'au
+// prochain portage, et sous la forme d'un écart de style que l'on attribue
+// alors à une décision de design plutôt qu'à une suppression.
+//
+// Prévenir la session du site en touchant à ces jetons, pour qu'elle reporte
+// plutôt qu'elle ne découvre.
+
 /// L'échelle d'espacement.
 ///
 /// Des `@ScaledMetric` relatifs à `.body`, donc **ils grandissent avec Dynamic
