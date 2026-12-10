@@ -99,12 +99,38 @@ struct LiensQuiNeSontPasALAppTests {
         "https://ontbible.com/fr/lire/bereshit",
         "https://ontbible.com/fr/lire/bereshit/1",
         "https://ontbible.com/fr/lire/bereshit/1?v=3",
+        // Les trois arbres de lecture : l'ancien canonique, le nouveau (#204
+        // du site, 10 décembre 2026), et l'habillage « application ».
+        "https://ontbible.com/fr/liseuse/bible/bereshit/bereshit-1",
+        "https://ontbible.com/fr/reader/bible/bereshit/bereshit-1?v=1-3",
+        "https://ontbible.com/fr/webapp/bible/bereshit/bereshit-1",
+        // La langue n'est pas comparée : les éditions d'interface à venir.
+        "https://ontbible.com/en/reader/bible/bereshit/bereshit-1",
+        "https://ontbible.com/zh/reader/bible/bereshit",
     ])
     func lesLiensDeLecturePassent(adresse: String) {
         #expect(
             ouvre(adresse),
             "l'app a refusé \(adresse) — le refus est trop large"
         )
+    }
+
+    /// **Un arbre ne suffit pas, et un préfixe non plus.**
+    ///
+    /// `reader` seul dit qu'on est dans l'app web, pas qu'on lit : sa page de
+    /// compte, son lexique, sa recherche doivent rester au navigateur. Et
+    /// `readerx` ne doit pas passer pour `reader` — c'est l'égalité de segment
+    /// qui le refuse, et ce cas la garde.
+    @Test("Un arbre de lecture sans « bible » n'ouvre rien", arguments: [
+        "https://ontbible.com/fr/reader/account",
+        "https://ontbible.com/fr/reader/lexicon/bara",
+        "https://ontbible.com/en/reader/search",
+        "https://ontbible.com/fr/readerx/bible/bereshit/bereshit-1",
+        "https://ontbible.com/fr/reader/biblex/bereshit/bereshit-1",
+        "https://ontbible.com/fr/autre/bible/bereshit/bereshit-1",
+    ])
+    func unArbreSansBibleNOuvreRien(adresse: String) {
+        #expect(!ouvre(adresse), "l'app a pris \(adresse), qui n'est pas un passage")
     }
 
     /// Un domaine qui n'est pas le nôtre n'entre jamais.
