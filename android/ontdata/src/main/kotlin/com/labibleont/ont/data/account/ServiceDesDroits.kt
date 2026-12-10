@@ -85,6 +85,12 @@ internal data class SujetDto(
  */
 public class ServiceDesDroits(
     private val racine: String,
+    /**
+     * Le jeton d'accès : `null` sans session ou sur un refus, et **lève**
+     * [RenouvellementImpossible] quand il n'a pas pu être renouvelé. Kotlin
+     * n'a pas d'exception vérifiée, donc le type ne le dit pas : ce commentaire
+     * et `RegistreHorsLigneTest` le disent.
+     */
     private val jeton: () -> String?,
 ) : RightsRepository {
 
@@ -116,7 +122,21 @@ public class ServiceDesDroits(
      * moins.
      */
     private inline fun <reified T> obtenir(chemin: String): T {
-        val jwt = jeton() ?: throw ErreurDeDroits(EchecDeDroits.NonConnecte)
+        // ## La table des issues du jeton — la même qu'iOS (#442)
+        //
+        // | le jeton | le registre |
+        // |---|---|
+        // | `null` : aucune session, ou refusée (401) | `NonConnecte` |
+        // | coupure | `Injoignable` — « Réessayer » a un sens |
+        // | statut serveur `n` | `Serveur(n)` |
+        //
+        // Avant, une coupure rendait `null` comme un refus, et le registre
+        // disait « la session a expiré » à une session intacte.
+        val jwt = try {
+            jeton()
+        } catch (e: RenouvellementImpossible) {
+            throw ErreurDeDroits(e.statut?.let { EchecDeDroits.Serveur(it) } ?: EchecDeDroits.Injoignable)
+        } ?: throw ErreurDeDroits(EchecDeDroits.NonConnecte)
 
         val connexion = try {
             (URL(racine + chemin).openConnection() as HttpURLConnection).apply {

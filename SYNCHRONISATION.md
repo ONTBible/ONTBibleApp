@@ -9233,6 +9233,30 @@ témoin inverse, un 401 efface toujours.
 > Et un type qui fusionne deux issues ne peut pas être lu par l'appelant comme
 > deux. `SessionDto?` disait « refusé » et « injoignable » avec le même `null`.
 
+### Et la dernière fusion de la famille : un `null` qui disait deux choses — PRO-265
+
+`jetonValide()` rendait `null` pour « pas de session » comme pour « réseau
+coupé ». Hors ligne avec un jeton expiré, le registre lisait une session perdue
+et disait « Reconnectez-vous » à une session intacte. iOS avait la même forme
+— un `try?` qui écrasait `.offline` — et l'a fermée dans #442 ; Android en
+reprend la table des issues :
+
+| le jeton | le registre |
+|---|---|
+| aucune session, ou refusé (401) | non connecté |
+| coupure | **injoignable** — « Réessayer » a un sens |
+| statut serveur `n` | serveur (`n`) |
+
+Kotlin n'a pas d'exception vérifiée : `jetonValide()` lève
+`RenouvellementImpossible`, et c'est `RegistreHorsLigneTest` qui en tient le
+contrat, sur la chaîne réelle compte puis registre. La synchronisation l'absorbe
+— sans quoi chaque lancement hors ligne enverrait une exception à Sentry.
+
+Trois défauts dans la même journée, et la même forme les trois fois :
+**un type trop pauvre pour les issues qu'il porte.** Une fonction qui renouvelle
+avait deux chemins ; `poster` fondait refus et coupure dans un `null` ;
+`jetonValide()` fondait absence et coupure dans un autre.
+
 ## 10 décembre 2026, après-midi — la bibliothèque App Store Connect retirée, la flèche retournée *(local)*
 
 PR #431 remplace les neuf scripts de `.github/scripts/` (et `exigences.txt`)
