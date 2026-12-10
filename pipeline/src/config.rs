@@ -499,7 +499,7 @@ pub const SECTIONS: [(&str, &str, Option<&str>); 7] = [
     ("ketouvim", "les Écrits", None),
     (
         "nistarot",
-        "les Écrits apocalyptiques",
+        "les Écrits Apocalyptiques",
         Some("les Réalités voilées"),
     ),
     (

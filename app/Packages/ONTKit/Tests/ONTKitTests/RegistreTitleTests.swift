@@ -51,8 +51,8 @@ struct RegistreTitleTests {
                 == "L'Ancienne Alliance")
         #expect(
             Registre.title(
-                ont: "Nistarot", french: "les Écrits apocalyptiques", receivedFrench: true, bothRegisters: false)
-                == "Les Écrits apocalyptiques")
+                ont: "Nistarot", french: "les Réalités voilées", receivedFrench: true, bothRegisters: false)
+                == "Les Réalités voilées")
         #expect(
             Registre.subtitle(
                 ont: "Kenesset", french: "l'Ancienne Alliance", gloss: "le Rassemblement", receivedFrench: true,
