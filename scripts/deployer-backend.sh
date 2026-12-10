@@ -44,6 +44,61 @@ command -v sentry-cli >/dev/null || { ko "sentry-cli introuvable — brew instal
 
 CIBLE="$RACINE/backend/target/lambda/ont-backend"
 
+# ── La chaîne Rust, nommée et non subie ──────────────────────────────────────
+#
+# **Le défaut, le 10 décembre 2026 à 05h45.** Le déploiement s'est arrêté sur :
+#
+#     error[E0463]: can't find crate for `std`
+#       = note: the `aarch64-unknown-linux-gnu` target may not be installed
+#
+# La cible ÉTAIT installée. Deux chaînes cohabitent sur ce Mac, et le `PATH`
+# décidait laquelle répond :
+#
+#     /opt/homebrew/bin/rustc              formule `rust` — aucune cible croisée
+#     /opt/homebrew/opt/rustup/bin/rustc   rustup — darwin, ios, ios-sim,
+#                                          linux-gnu, wasm32
+#
+# La formule `rust` gagnait, et elle ne connaît pas les cibles que rustup
+# installe. Le même piège a cassé le serveur du site sur `wasm32` le même jour.
+#
+#   Un outil installé deux fois n'est pas redondant : c'est celui qui gagne le
+#   `PATH` qui décide, et il décide en silence.
+#
+# ## Pourquoi on ne désinstalle rien
+#
+# `brew uninstall rust` a été tenté et **refusé, à raison** : les formules
+# `pommier` et `vm` le déclarent en `depends_on "rust" => :build`, et toutes
+# deux compilent depuis leurs sources. Le forçage laisserait les binaires en
+# place et casserait le prochain `brew upgrade` de l'une ou de l'autre.
+#
+# Le défaut n'est donc pas « deux chaînes installées » — c'est qu'un script
+# qui a besoin d'une cible croisée ne disait pas laquelle il voulait. On le
+# répare ici, une fois, plutôt que de faire le ménage sur la machine entière.
+#
+# ## Ce qu'on fait, et dans quel ordre
+#
+# On demande à `rustup` s'il porte la cible. S'il la porte, on met ses proxys
+# en tête du `PATH` **pour ce script seulement** — rien n'est installé, rien
+# n'est désinstallé, et l'environnement de l'auteur est rendu intact au tour
+# suivant.
+#
+# Si rustup manque ou n'a pas la cible, on le **dit** et l'on s'arrête, avec
+# le remède dans la phrase. C'est tout l'écart avec ce matin : le refus de
+# `cargo` nommait un symptôme (`can't find crate for std`) qui envoie
+# chercher du côté du code.
+CHAINE="aarch64-unknown-linux-gnu"
+RUSTUP="$(command -v rustup || echo /opt/homebrew/opt/rustup/bin/rustup)"
+if [ -x "$RUSTUP" ] && "$RUSTUP" target list --installed 2>/dev/null | grep -qx "$CHAINE"; then
+    PATH="$(dirname "$RUSTUP"):$PATH"
+    export PATH
+    ok "chaîne : $(rustc --version 2>/dev/null | cut -d' ' -f2) — $CHAINE présente"
+else
+    ko "la cible $CHAINE n'est installée dans aucune chaîne joignable"
+    echo "   rustup : ${RUSTUP:-introuvable}" >&2
+    echo "   remède : rustup target add $CHAINE" >&2
+    exit 1
+fi
+
 # La fonction et sa région, nommées ici et non à l'endroit où l'on pousse.
 #
 # `eprouver-le-backend.sh` porte déjà les mêmes valeurs par défaut : deux
