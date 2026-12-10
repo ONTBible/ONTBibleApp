@@ -1,5 +1,6 @@
 import ONTDesignSystem
 import ONTKit
+import YouFeature
 import SwiftUI
 import Testing
 import UIKit
@@ -233,7 +234,7 @@ struct AccentuationTests {
 struct FondDUnBlocTests {
     private static let fond = ONTTextStyle(
         font: .system(size: 42, weight: .black),
-        color: ONTColors.accentuation(.sombre)
+        color: ONTColors.accentuation(.dark)
     )
 
     @Test("le fond descend sur le texte ordinaire")
@@ -296,5 +297,105 @@ struct FondDUnBlocTests {
         #expect(String(avant.characters) == String(apres.characters))
         #expect(avant.runs.map(\.font) == apres.runs.map(\.font))
         #expect(avant.runs.map(\.foregroundColor) == apres.runs.map(\.foregroundColor))
+    }
+}
+
+/// Les crédits de fonte — un texte que nul compilateur ne relit.
+///
+/// ## Le défaut, et pourquoi il a tenu quatre mois
+///
+/// L'onglet « Vous » a annoncé « Titres — Frank Ruhl Libre » jusqu'au
+/// 10 décembre 2026, alors que `ONTFonts.display` vaut `Jost-SemiBold` depuis
+/// août. La fonte a changé, le crédit non, et **rien ne pouvait le dire** :
+/// un crédit est une chaîne de caractères, et aucun compilateur ne lit une
+/// chaîne de caractères.
+///
+/// > ==Ce qui dit la vérité sur le code sans être lu par le code finit par
+/// > mentir.== Il n'y a pas de discipline qui tienne quatre mois ; il y a des
+/// > épreuves.
+///
+/// ## Ce que l'OFL engage, et qui fait que ce n'est pas cosmétique
+///
+/// La SIL Open Font License demande que la licence accompagne la fonte
+/// **distribuée**. Une fonte embarquée et non créditée est un manquement ;
+/// une fonte créditée et non embarquée est une affirmation fausse sur ce que
+/// le lecteur tient. Les deux sens comptent, donc les deux sont éprouvés.
+///
+/// Trouvé par la session du site, en refaisant sa page « Vous » à l'identique.
+/// Isolée sur le fil principal : `YouTab` est une `View`, donc ses membres
+/// statiques le sont aussi. Sans cette annotation, la suite ne rougit pas —
+/// **elle plante**, et le rapport dit « Restarting after unexpected exit »
+/// sans nommer d'attente déçue. Un test qui meurt avant de mesurer ressemble
+/// à un test qui a trouvé quelque chose.
+@MainActor
+struct CreditsDesFontesTests {
+    /// Ce que le bundle déclare charger — la source de vérité, pas une liste
+    /// recopiée dans l'épreuve, qui vieillirait exactement comme le crédit.
+    private static var declarees: [String] {
+        (Bundle.main.object(forInfoDictionaryKey: "UIAppFonts") as? [String]) ?? []
+    }
+
+    @Test("chaque fonte embarquée porte un crédit")
+    func toutCeQuiEstEmbarqueEstCredite() throws {
+        let credits = YouTab.creditsDesFontes
+        let sansEspace: (String) -> String = { $0.replacingOccurrences(of: " ", with: "") }
+        let creditsCompacts: [String] = credits.map(sansEspace)
+        var familles: [String] = []
+        for fichier in Self.declarees {
+            // **L'extension d'abord, la coupe ensuite.** `EzraSIL.ttf` n'a pas
+            // de tiret : découper sur « - » d'abord laisse « EzraSIL.ttf »,
+            // qui ne ressemble à aucun crédit. Mon premier jet faisait ça et
+            // accusait une fonte créditée — un instrument faux qui désigne un
+            // coupable plausible est pire qu'un instrument muet.
+            let sansExtension = (fichier as NSString).deletingPathExtension
+            guard let brut = sansExtension.split(separator: "-").first else { continue }
+            familles.append(String(brut))
+        }
+        let manquantes: [String] = familles.filter { (famille: String) -> Bool in
+            !creditsCompacts.contains { (credit: String) -> Bool in
+                credit.localizedCaseInsensitiveCompare(sansEspace(famille)) == .orderedSame
+            }
+        }
+        #expect(manquantes.isEmpty, "fontes embarquées sans crédit : \(Set(manquantes).sorted())")
+    }
+
+    @Test("aucun crédit ne nomme une fonte absente du bundle")
+    func rienNEstCreditePourRien() throws {
+        // Le sens inverse, et c'est lui qui aurait rougi en août : Frank Ruhl
+        // Libre créditée pour les titres alors que Jost les rend.
+        let embarquees = Set(
+            Self.declarees.compactMap { (f: String) -> String? in
+                let sansExtension = (f as NSString).deletingPathExtension
+                return sansExtension.split(separator: "-").first.map(String.init)
+            }
+        )
+        let orphelins: [String] = YouTab.creditsDesFontes.filter { (nom: String) -> Bool in
+            let compact = nom.replacingOccurrences(of: " ", with: "")
+            let connue = embarquees.contains { (f: String) -> Bool in
+                f.localizedCaseInsensitiveCompare(compact) == .orderedSame
+            }
+            return !connue && nom != "Georgia"
+        }
+        #expect(orphelins.isEmpty, "crédits sans fonte embarquée : \(orphelins.sorted())")
+    }
+
+    @Test("la ligne « Titres » nomme la fonte des titres, et pas une autre")
+    func leTitreEstCeQuIlDit() throws {
+        // **Première version de cette épreuve, et pourquoi elle ne valait
+        // rien.** Elle cherchait la famille de `ONTFonts.display` dans
+        // `creditsDesFontes`, c'est-à-dire dans TOUTE la liste — or « Jost »
+        // y figure aussi comme fonte de corps. En remettant « Frank Ruhl
+        // Libre » en dur sur la ligne des titres, l'épreuve restait verte.
+        //
+        //   Une épreuve qui cherche dans l'union ne mesure aucun de ses
+        //   membres.
+        //
+        // Trouvé par mutation, pas par relecture : le code fautif a été
+        // remis en place exprès, et c'est son silence qui a parlé.
+        let famille = ONTFonts.display.split(separator: "-").first.map(String.init) ?? ""
+        #expect(
+            YouTab.fonteDesTitres == famille,
+            "ONTFonts.display vaut \(ONTFonts.display), la ligne Titres dit \(YouTab.fonteDesTitres)"
+        )
     }
 }
