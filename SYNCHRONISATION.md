@@ -9562,6 +9562,29 @@ mécanismes : l'étiquette d'un `NavigationLink`, et `secondaryLabel`.
 > le code et dans la source de la bibliothèque ; pas reproduit dans un
 > navigateur.
 
+## 10 décembre 2026, le soir — les noms d'usage d'avant la réservation se réservent à la synchronisation
+
+**Relevé par Gloire** sur l'écran des droits : un `@nom` qu'une testeuse porte
+bel et bien s'affichait « personne ne le porte ». L'app envoie le nom avec le
+profil depuis le 28 août (#130) ; le serveur ne le réserve que depuis le
+9 décembre (PRO-189), et seulement quand un nom **nouveau** arrive. Un nom posé
+entre les deux n'avait donc pas de ligne `NAME#`, et rien ne la créait jamais :
+
+| ce qui lit le nom | où | ce que ça donnait |
+|---|---|---|
+| le droit | le profil | passait |
+| l'écran des droits (`designe`) | la réservation | « personne ne le porte » |
+| `GET /noms/{nom}` | la réservation | « libre » — n'importe quel compte pouvait le prendre |
+
+Désormais, chaque `PUT /sync` qui porte un profil réserve le nom **déjà stocké**
+s'il ne l'est pas. Un conflit d'avant la règle — deux comptes au même nom — se
+journalise et ne fait **jamais** échouer la synchronisation : le lecteur n'y
+peut rien, et un humain tranche.
+
+**Pour le site et Android** : rien à porter — même contrat, mêmes réponses. Les
+trois écrans des droits passeront à « oui » pour ces noms dès que leur porteur
+ouvrira son app.
+
 ## 10 décembre 2026, le soir — l'écran des droits se modifie, tout dans une seule vue
 
 **Gloire a validé l'écran au sélecteur** (« Oui, comme proposé »), puis l'a
