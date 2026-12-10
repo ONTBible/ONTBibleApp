@@ -908,6 +908,14 @@ def check(literals: list[Literal], sources: list[SourceFile], ref: str | None) -
                 for value in node:
                     collect(value)
         collect(json.loads(corpus_file.read_text()))
+        # Les ponts des sections viennent du pipeline (`SECTIONS`), et changent
+        # avant que le corpus embarqué soit régénéré : le 10 décembre 2026,
+        # #488 en a renommé sept que `corpus.json` ne portait pas encore.
+        config = REPO / "pipeline/src/config.rs"
+        if config.exists():
+            block = config.read_text().split("pub const SECTIONS", 1)[-1].split("];", 1)[0]
+            for match in re.finditer(r'\(\s*"[a-z-]+",\s*"([^"]+)"', block):
+                bridges.add(unicodedata.normalize("NFC", match.group(1)))
         bridge_catalog = read_catalog(BRIDGE_CATALOG, None) or {"strings": {}}
         known = {unicodedata.normalize("NFC", k) for k in bridge_catalog["strings"]}
         for missing in sorted(bridges - known):
