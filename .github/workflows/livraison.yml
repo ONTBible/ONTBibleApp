@@ -123,6 +123,8 @@ on:
 
 permissions:
   contents: read
+  # `utile` lit les livraisons passées : `gh run list`.
+  actions: read
 
 # Deux envois simultanés se disputeraient le même numéro de build. Le second
 # attend ; il n'annule pas le premier, qui a peut-être déjà téléversé.
@@ -131,6 +133,63 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # **Une place d'Apple ne se dépense que pour un build qui a changé.**
+  #
+  # Apple limite les téléversements par plateforme et par jour, et ce workflow
+  # en dépensait un à chaque poussée — même quand elle ne portait que le
+  # pipeline ou le backend. Or le site lit le pipeline sur `dev` : chaque
+  # correction de ses données coûtait une place, sans rien d'utile pour l'app.
+  # Gloire, le 10 décembre 2026, a choisi ce remède plutôt qu'un dépôt séparé.
+  #
+  # La mesure compare la poussée à la **dernière livraison réussie** de la
+  # branche, et non à la poussée d'avant : une livraison qui a échoué ne doit
+  # pas faire oublier ce qu'elle portait. Ce dont l'app est faite est écrit dans
+  # `scripts/delivery-needed.sh`, éprouvé à part.
+  #
+  # Quand la mesure échoue, on livre — c'est le comportement d'avant, et le
+  # seul défaut sûr : une place perdue se voit, un build retenu à tort non.
+  utile:
+    name: Y a-t-il de quoi livrer
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      livrer: ${{ steps.mesure.outputs.livrer }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: scripts
+      - name: Ce qui a changé depuis la dernière livraison réussie
+        id: mesure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCHE: ${{ github.ref_name }}
+          EVENEMENT: ${{ github.event_name }}
+        run: |
+          set -uo pipefail
+          if [ "$EVENEMENT" = workflow_dispatch ]; then
+            echo "livrer=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Un dispatch est une demande explicite : on livre."
+            exit 0
+          fi
+          if ! base=$(gh run list --workflow livraison.yml --branch "$BRANCHE" --status success \
+                        --limit 1 --json headSha --jq '.[0].headSha // ""'); then
+            echo "livrer=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Les livraisons passées sont illisibles — on livre, comme avant ce contrôle."
+            exit 0
+          fi
+          if ! livrer=$(./scripts/delivery-needed.sh "$base" "$GITHUB_SHA" 2> raison.txt); then
+            livrer=true
+            echo "la mesure a échoué — on livre, comme avant ce contrôle" > raison.txt
+          fi
+          echo "livrer=$livrer" >> "$GITHUB_OUTPUT"
+          echo "::notice::$(cat raison.txt)"
+          {
+            if [ "$livrer" = true ]; then echo "### On livre"; else echo "### Rien à livrer à Apple"; fi
+            echo
+            echo "Depuis \`${base:-aucune livraison}\` : $(cat raison.txt)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   livrer:
     # **La machine de l'auteur, et non une image GitHub.** Deux raisons, et la
     # seconde pèse plus que la première.
@@ -205,10 +264,12 @@ jobs:
     # pas trop fort.== Le titre de ce bloc disait « ne **peut** viser » — une
     # affirmation absolue, dans le correctif même d'un en-tête qui promettait
     # plus qu'il ne tenait.
+    needs: utile
     if: >-
-      github.event_name != 'workflow_dispatch'
-      || contains(fromJSON('["refs/heads/dev","refs/heads/beta-test","refs/heads/app-store"]'),
-                  github.ref)
+      needs.utile.outputs.livrer == 'true'
+      && (github.event_name != 'workflow_dispatch'
+          || contains(fromJSON('["refs/heads/dev","refs/heads/beta-test","refs/heads/app-store"]'),
+                      github.ref))
     outputs:
       build: ${{ steps.numeros.outputs.build }}
       canal: ${{ steps.numeros.outputs.canal }}
@@ -747,6 +808,8 @@ jobs:
   # auto-hébergé a disparu avec ça : plus de machine qui écoute, plus de
   # trousseau à débloquer, plus de bêta refusée.
   mac:
+    needs: utile
+    if: needs.utile.outputs.livrer == 'true'
     # Même machine que `livrer`, et pour les mêmes deux raisons — voir le
     # commentaire en tête de ce job. Les deux `Listener` permettent qu'ils
     # tournent de front.
