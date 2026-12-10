@@ -62,10 +62,12 @@ on:
   # Pour redéployer sans commit — après un `terraform apply`, par exemple.
   workflow_dispatch:
 
-# Le jeton OIDC, et rien de plus. `contents: read` suffit à cloner.
+# Le jeton OIDC, de quoi cloner, et de quoi **inscrire** le déploiement dans
+# le panneau « Deployments » du dépôt — voir la dernière étape.
 permissions:
   id-token: write
   contents: read
+  deployments: write
 
 # Deux déploiements simultanés remplaceraient le code dans le désordre. Le
 # second attend ; il n'annule pas le premier, qui a peut-être déjà écrit.
@@ -277,3 +279,57 @@ jobs:
           code=$(curl -sS -o /dev/null -w '%{http_code}' "$API/health")
           printf '%-24s %s\n' "/health" "$code"
           [ "$code" = "200" ] || exit 1
+
+      # ## Inscrire le déploiement — après coup, et pas par `environment:`
+      #
+      # Gloire veut un panneau « Deployments » rempli sur la page du dépôt. La
+      # voie évidente est `environment: production` sur le job — et elle
+      # **casserait ce déploiement** : un job rattaché à un environnement
+      # présente à AWS un jeton OIDC dont le `sub` devient
+      # `repo:ONTBible/ONTBibleApp:environment:production`, alors que le rôle
+      # `ont-api-github` n'accepte que `…:ref:refs/heads/app-store`
+      # (`backend/terraform/ci.tf`, `StringEquals`). Mesuré le 10 décembre 2026
+      # sur la politique de confiance en ligne.
+      #
+      # On **inscrit** donc le déploiement par l'API, une fois `/health` à 200 :
+      # le panneau se remplit, et l'identité présentée à AWS ne bouge pas.
+      #
+      # Et seulement après la vérification : un déploiement inscrit avant
+      # d'avoir répondu afficherait une coche verte sur un binaire qui ne
+      # démarre pas.
+      #
+      # `required_contexts: []` est indispensable : par défaut, l'API refuse
+      # d'inscrire un déploiement dès qu'un contrôle du commit est rouge — et
+      # « Nommer l'issue » l'est souvent, sans rien dire du binaire. Le corps
+      # part en JSON explicite : un tableau vide ne se dit pas sûrement par
+      # `gh api -F`.
+      #
+      # `continue-on-error` : l'inscription est une vitrine. Si elle échoue,
+      # le déploiement, lui, a réussi — `/health` vient de répondre 200 — et
+      # le job ne doit pas se peindre en rouge pour une étiquette.
+      - name: Inscrire le déploiement
+        if: success()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # **`--method POST` explicite, sur les deux appels.** `gh api` part en
+        # GET « normalement, et en POST si des paramètres sont ajoutés » — et
+        # `--input` est un corps, pas un paramètre. Sans l'option, le premier
+        # appel *listait* les déploiements au lieu d'en créer un, `--jq .id`
+        # tombait sur un tableau, le second appel visait `deployments//statuses`
+        # — et `continue-on-error` cachait le tout. Relevé par la session du
+        # site, avant le premier passage, doc de `gh api` à l'appui.
+        #
+        # Et l'étape **échoue visiblement** si rien n'a été créé : avec
+        # `continue-on-error`, le job reste vert, mais l'étape s'annote en
+        # échec au lieu d'afficher une réussite qui n'a rien inscrit.
+        run: |
+          id=$(printf '{"ref":"%s","environment":"backend-production","description":"Lambda %s, %s","auto_merge":false,"required_contexts":[]}' \
+                 "$GITHUB_SHA" "$FONCTION" "$REGION" \
+               | gh api --method POST "repos/$GH_REPO/deployments" --input - --jq .id)
+          [ -n "$id" ] || { echo "::warning::le déploiement n'a pas été inscrit (aucun identifiant rendu)"; exit 1; }
+          gh api --method POST "repos/$GH_REPO/deployments/$id/statuses" \
+            -f state=success -f environment_url="$API" \
+            -f log_url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID" \
+            --jq '"déploiement \(.id) inscrit : \(.state)"'
