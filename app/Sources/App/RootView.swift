@@ -94,7 +94,10 @@ struct RootView: View {
                 appliquer: appliquer,
                 appliquerParutions: appliquerParutions)
             ForEach(corpusEnBarreLatérale) { corpus in
-                RayonDeLivres(titre: corpus.title, livres: livresRédigés(de: corpus))
+                RayonDeLivres(
+                    titre: Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: reading.preferences.french),
+                    livres: livresRédigés(de: corpus),
+                    receivedFrench: reading.preferences.french)
             }
         }
 
@@ -519,12 +522,13 @@ private struct OngletsFixes: TabContent {
 private struct RayonDeLivres: TabContent {
     let titre: String
     let livres: [BookOutline]
+    let receivedFrench: Bool
 
     var body: some TabContent<Router.TabID> {
         TabSection(titre) {
             ForEach(livres) { livre in
                 Tab(
-                    livre.title,
+                    Registre.title(ont: livre.title, french: livre.french, receivedFrench: receivedFrench),
                     systemImage: "book.pages",
                     value: Router.TabID.book(livre.id)
                 ) {
