@@ -8321,3 +8321,65 @@ Les dessiner vides aurait promis ce qui n'existe pas.
 - la vue **autorisée** de `/admin` n'est vue par aucun automate :
   `verifier-composition.py` tourne sans session, donc il ne contrôle que la
   vue de refus. C'est précisément la moitié qui porte des données de lecteurs.
+
+## 10 décembre 2026 — la forme de l'app s'engendre chez le site, et gagne un lecteur
+
+Le site ne porte plus la typographie de l'app à la main : son extracteur
+`scripts/jetons-de-l-app` résout désormais chaque `Font` d'`ONTTypography` en
+`CTFont` — famille, coupe, taille, rôle de couleur — et lit `ONTRadius`,
+`ONTLayout`, `ONTSpacing`. Le récit complet est chez lui ; voici ce que ça
+engage **ici**.
+
+### Ces symboles ont maintenant un lecteur de plus, et la CI ne le voit pas
+
+Renommer `ONTTypography`, l'un de ses treize styles, `ONTRadius`, `ONTLayout`,
+`ONTSpacing`, ou déplacer `app/Resources/Fonts`, **casse le portage du site**.
+Rien ici ne rougira : l'extracteur ne tourne pas dans notre CI, et un symbole
+Swift renommé proprement compile parfaitement.
+
+> ==Un symbole lu de l'extérieur n'est plus un détail d'implémentation, et rien
+> dans ce dépôt ne le dit.== C'est la même forme que `.github/scripts/`, dont
+> `pommier` et `pinkha` sont devenus les lecteurs du dehors.
+
+L'extracteur demande **macOS 26** (`Font.resolve(in:)`) : il ne tournera pas sur
+une machine plus ancienne, et ce n'est pas un défaut de l'app.
+
+### Le défaut que ce chantier a trouvé chez nous
+
+`ONTTypography.heading` déclare Jost demi-gras en `brandInk`. L'écran montrait
+du Literata en encre, depuis des semaines.
+
+`ONTTextRenderer.compose` pose la fonte et la couleur **sur chaque morceau** —
+`run.font = style.font`, `run.foregroundColor = style.color` — et un attribut
+porté par un morceau d'`AttributedString` passe devant le `.font()` du `Text`
+qui l'entoure. Les deux modificateurs de `ChapterView:1804` ne peignaient donc
+rien.
+
+**Arbitré par l'auteur : l'intention gagne**, l'intertitre sera Jost demi-gras.
+
+**Et un balayage a trouvé un second cas**, suggéré par la session macOS :
+`BlocDeFiche.swift:85` fait la même chose, sous cinq lignes de commentaire qui
+expliquent un arbitrage à quatre branches sur `level` et `titresPleins` —
+dont aucune n'a jamais été rendue.
+
+> ==Un raisonnement soigné posé sur un modificateur mort est plus trompeur
+> qu'un code sans commentaire : il atteste d'une intention, et le lecteur en
+> déduit qu'elle s'applique.==
+
+Le correctif descend donc dans `compose`, et non chez les appelants : deux
+d'entre eux posent déjà le même geste inefficace, un troisième le posera. Le
+style de fond doit servir de **défaut** que les nœuds raffinent, jamais d'une
+peinture appliquée après coup — sans quoi la glose, l'hébreu et les termes
+perdraient ce qui les distingue, et le texte s'afficherait, simplement
+uniforme. L'épreuve va par deux : que le fond arrive, **et** qu'un nœud qui a
+son propre style garde le sien.
+
+### Deux pièges de mesure, puisqu'ils se répètent
+
+- **Une capture non versionnée ne témoigne d'aucune branche.**
+  `app/Captures/brut/` est dans `.gitignore` ; les captures du 3 décembre
+  viennent de `brancher-les-drapeaux-de-la-vitrine`, et seul le reflog de cette
+  machine pouvait le dire. Dans six mois, la question n'aura plus de réponse.
+- **L'alignement du Mac sur iOS est ouvert** chez ONT MacOS, après ses
+  animations. Premier écart relevé : `.insetGrouped` n'existe pas sur macOS,
+  donc la liste groupée y est à **reconstruire**, pas à choisir.
