@@ -9291,3 +9291,68 @@ l'adresse d'accessibilité côté app. Elle vit désormais dans `fiche.yml`
 (`pommier accessibility --url …`). L'entrée est datée, on ne la réécrit pas ;
 le geste qu'elle décrit — corriger l'adresse, puis relancer `fiche.yml` — reste
 juste.
+
+## 10 décembre 2026, fin d'après-midi — Android lit de gauche à droite, nomme l'app en sept langues, et lit trois arbres
+
+Trois PR fusionnées sur `device`, chacune sur une décision de Gloire relayée
+par iOS : #449, #450, #451.
+
+### La page de lecture était renversée depuis toujours — #449, PRO-267
+
+`android:supportsRtl` est vrai depuis longtemps. Tout téléphone réglé en
+arabe, en hébreu ou en persan lisait donc une page renversée, **sans qu'aucune
+de nos traductions y soit pour rien** : Android renverse selon la langue de
+l'appareil, et non selon la langue résolue de l'app. iOS, qui suit la langue
+résolue, n'avait pas ce défaut.
+
+Vu en `ar-EG` : le corps français aligné à droite, l'appel de note rejeté en
+bout de ligne, « 9:18-29 בְּרֵאשִׁית Genèse ». Et pendant le geste, une
+incohérence : le creux est tracé en coordonnées physiques, alors que la
+pastille du numéro passe par `Modifier.offset`, qui suit la direction. La page
+se creusait à droite, et le numéro s'affichait au bord gauche, à demi hors de
+l'écran.
+
+La règle, arbitrée par iOS pour les trois plateformes : **le chrome se renverse,
+la lecture non.** Un seul `LocalLayoutDirection provides Ltr`, à l'entrée de
+`GlissementDUnite`, qui contient le texte.
+
+Reste, pour le catalogue des sept langues : un isolat Unicode (FSI…PDI) autour
+de chaque valeur interpolée. Dans un paragraphe de droite à gauche, un nombre
+en tête de chaîne change de place : en hébreu, « 0 dans le texte · 0 dans les
+gloses » s'affiche « dans le texte · 0 dans les gloses 0 ».
+
+### Le nom de l'app, et la signature qui ne le suit pas — #451, PRO-268
+
+« Bible » se traduit, « ONT » reste : La Bible ONT · ONT Bible · ONT聖書 ·
+ONT-Bibel · La Biblia ONT · התנ״ך ONT · ONT圣经. `app_name` vit désormais
+**une seule fois**, dans `ontfeatures`. Le manifeste, le widget et le titre de
+l'onglet Bible le lisent tous.
+
+**La signature d'un verset partagé reste « La Bible ONT » partout.** Elle nomme
+la traduction, pas l'app (Gloire : « c'est un peu le nom de la trad »). Elle
+suit la langue du texte partagé, et non celle de l'appareil.
+
+Le gershayim de תנ״ך (U+05F4) se confond à l'œil avec un guillemet droit.
+`NomDeLAppTest` vérifie chaque nom au point de code. Ses ressources sont
+déclarées en entrée de la tâche Gradle, sans quoi un changement de nom laisserait
+l'épreuve `UP-TO-DATE`. C'est le défaut du manifeste du 9 décembre, et le même
+remède.
+
+### Lire une adresse n'est pas la réclamer — #450, PRO-266
+
+Le site passe `/liseuse/` à `/reader/` (sa PR 204). L'app lit désormais
+`liseuse`, `reader` et `webapp`, toujours suivis de `bible`, par égalité de
+segment. **Le manifeste ne bouge pas** : les App Links restent bornés à `lire`
+et `liseuse/bible`. Ce que l'app sait lire et ce qu'elle réclame au système sont
+deux listes distinctes, et seule la première s'est élargie.
+
+### Deux instruments qui ont répondu sans mesurer
+
+- **zsh ne découpe pas une variable en mots.** `for n in $liste` a tourné une
+  seule fois, avec les quatre numéros de PR dans un seul `n`. Une boucle de
+  fusion a classé les quatre PR en « pas ouverte », et n'a rien fusionné.
+- **Une relance efface la preuve.** `tests.yml` ne téléverse aucun artefact. Le
+  `.xcresult` vit sur le disque du runner, et le run suivant l'écrase. Relancer
+  un test iOS rouge pour débloquer une PR Android a détruit la seule pièce qui
+  départageait une lenteur d'une course. Le geste correct est de copier le
+  `.xcresult` depuis le runner **avant** la relance.
