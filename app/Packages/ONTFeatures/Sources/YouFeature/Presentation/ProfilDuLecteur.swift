@@ -19,9 +19,7 @@ struct EnTeteDuProfil: View {
     @Environment(\.ontTheme) private var theme
 
     var body: some View {
-        NavigationLink {
-            EditeurDuProfil()
-        } label: {
+        ONTLienDePile(RouteDeVous.profil) {
             HStack(spacing: 14) {
                 Portrait(profil: account.profil, octets: account.portrait())
 
@@ -488,8 +486,7 @@ struct EditeurDuProfil: View {
                 // pied de section se lit comme un fait.
                 VStack(alignment: .leading, spacing: 4) {
                     Text(
-                        "Sert à retrouver votre portrait sur Gravatar. Elle reste "
-                            + "sur cet appareil."
+                        "Sert à retrouver votre portrait sur Gravatar. Elle reste sur cet appareil."
                     )
                     if adresseInvalide {
                         Text("Cette adresse ne ressemble pas à une adresse courriel.")
@@ -516,9 +513,11 @@ struct EditeurDuProfil: View {
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(
-                            "Un courriel quand une unité paraît ou qu'une traduction "
-                                + "est révisée. Jamais rien d'autre, et vous pouvez "
-                                + "éteindre cet interrupteur à tout moment."
+                            """
+                                Un courriel quand une unité paraît ou qu'une traduction \
+                                est révisée. Jamais rien d'autre, et vous pouvez \
+                                éteindre cet interrupteur à tout moment.
+                                """
                         )
                         // **La date se montre.** Le RGPD demande de pouvoir
                         // prouver un consentement ; la moindre des choses est
@@ -561,9 +560,11 @@ struct EditeurDuProfil: View {
                     // **Ce que l'écran doit dire, et qu'aucun écran de compte
                     // ne dit jamais assez tôt** : qui lit ceci.
                     Text(
-                        "Personne d'autre ne voit ces informations. Elles restent sur "
-                            + "votre compte, et deviendront votre profil le jour où le "
-                            + "Qahal — le rassemblement des lecteurs — ouvrira."
+                        """
+                            Personne d'autre ne voit ces informations. Elles restent sur \
+                            votre compte, et deviendront votre profil le jour où le \
+                            Qahal — le rassemblement des lecteurs — ouvrira.
+                            """
                     )
                     .font(ONTUI.footnote)
                     .foregroundStyle(.secondary)

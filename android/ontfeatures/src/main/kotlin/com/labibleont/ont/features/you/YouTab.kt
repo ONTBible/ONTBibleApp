@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.FormatSize
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material3.Icon
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,10 +40,11 @@ import com.labibleont.ont.designsystem.surfaces.ONTRow
 import com.labibleont.ont.designsystem.surfaces.ONTSectionHeader
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
+import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.LibelleDUnite
 import com.labibleont.ont.kit.reader.ReadingPreferences
 
-/** Ce vers quoi une ligne de l'onglet Vous conduit. */
+/** Ce vers quoi une ligne de l'onglet Compte conduit. */
 public enum class DestinationVous {
     LECTURE,
     VERSET_DU_JOUR,
@@ -49,10 +52,17 @@ public enum class DestinationVous {
 
     /** Le catalogue du design system — en développement seulement. */
     CATALOGUE,
+
+    /**
+     * Le registre des droits — *qui* porte *quoi*. Seulement proposé à un compte
+     * qui porte le droit `administration` ; le serveur le refuse aux autres.
+     */
+    REGISTRE_DES_DROITS,
 }
 
 /**
- * L'onglet Vous — un **hall**, pas un déversoir de réglages.
+ * L'onglet Compte — « Vous » jusqu'au 10 décembre 2026 — un **hall**, pas un
+ * déversoir de réglages.
  *
  * ## Pourquoi des sous-écrans et non une page unique
  *
@@ -92,6 +102,15 @@ public fun YouTab(
      * l'énumération des fournisseurs pour afficher un mot.
      */
     fournisseurConnecte: String?,
+    /**
+     * Vrai si le compte connecté porte le droit `administration`.
+     *
+     * **Ce n'est pas une garde** : le serveur refuse le registre en 403 à qui
+     * n'a pas le droit, quoi que l'écran affiche. Ce booléen ne fait que **ne
+     * pas proposer** ce qui serait refusé. Faux par défaut, et faux sur toute
+     * panne de `/droits` — voir `DroitsAffiches`.
+     */
+    peutAdministrer: Boolean = false,
     onAller: (DestinationVous) -> Unit,
     onConnecter: (String) -> Unit,
     onDeconnecter: () -> Unit,
@@ -114,9 +133,32 @@ public fun YouTab(
             .verticalScroll(rememberScrollState()),
     ) {
         ONTPage {
-            ONTLargeTitle("Vous")
+            // « Compte » et non plus « Vous » — Gloire, le 10 décembre 2026 :
+            // « compte en FR, account en EN ». Le mot nomme l'écran ; il ne
+            // s'adresse plus à la personne.
+            ONTLargeTitle(stringResource(R.string.compte))
 
-            ONTSectionHeader("Compte")
+            // ## L'administration, au-dessus du compte
+            //
+            // Placée par Gloire le 10 décembre 2026 : « juste en haut de la
+            // section compte ». Elle ne rend **rien** pour un compte sans le
+            // droit — ni titre, ni marge, ni ligne grisée. Une entrée désactivée
+            // dirait à chaque lecteur qu'un écran existe et lui est fermé.
+            if (peutAdministrer) {
+                ONTSectionHeader(stringResource(R.string.administration))
+                ONTGroup {
+                    ONTRow(
+                        titre = stringResource(R.string.registre_titre),
+                        detail = stringResource(R.string.registre_sous_titre),
+                        icone = Icons.Filled.Key,
+                        onClick = { onAller(DestinationVous.REGISTRE_DES_DROITS) },
+                        fin = { Chevron() },
+                    )
+                }
+                Spacer(Modifier.height(espace.xl))
+            }
+
+            ONTSectionHeader(stringResource(R.string.compte))
             ONTGroup {
                 Column(
                     modifier = Modifier.padding(espace.m),

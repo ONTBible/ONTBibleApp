@@ -1,5 +1,7 @@
 package com.labibleont.ont.features.reading
 
+import androidx.compose.ui.res.stringResource
+import com.labibleont.ont.features.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -80,7 +82,8 @@ public fun BibleTab(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
     ) {
         ONTPage {
-            ONTLargeTitle("La Bible ONT")
+            // Le nom de l'app, dans la langue de l'appareil — voir values/nom.xml.
+            ONTLargeTitle(stringResource(R.string.app_name))
 
             position?.let { CarteReprendre(it, onOuvrir) }
 

@@ -163,14 +163,17 @@ jobs:
       #
       # Le venv coûte quelques secondes : `asc.py` importe `jwt` et `requests`,
       # que le runner n'a pas.
-      - name: Les scripts de livraison passent leurs épreuves
+      # **Depuis le remplacement par pommier**, les épreuves de l'API vivent
+      # dans pommier (`cargo test`, contre un faux App Store qui journalise
+      # chaque écriture). Ce qui reste ici, c'est ce que ce dépôt possède : la
+      # fiche. Elle doit s'engendrer, et chaque marqueur du compte des livres
+      # doit être remplacé — sans réseau ni clé.
+      - name: La fiche App Store s'engendre
         working-directory: ONTBibleApp
         run: |
           set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv-epreuves"
-          "$RUNNER_TEMP/venv-epreuves/bin/pip" install --quiet -r .github/scripts/exigences.txt
-          "$RUNNER_TEMP/venv-epreuves/bin/python" -m unittest discover \
-            -s .github/scripts -p 'epreuves*.py'
+          python3 scripts/engendrer-la-fiche.py "$RUNNER_TEMP/fiche.json"
+          python3 -m json.tool "$RUNNER_TEMP/fiche.json" > /dev/null
 
       # ## Et les scripts shell, deux motifs, pas un de plus
       #
@@ -195,6 +198,68 @@ jobs:
       - name: Les scripts shell ne portent pas les deux pièges connus
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-scripts.sh
+
+      # ## La garde de chaîne Rust sait-elle encore écarter ?
+      #
+      # `choisir-la-chaine-rust.sh` essaie quatre dossiers et retient le premier
+      # dont le `rustc` compile vraiment vers la cible. Jusqu'au 10 décembre
+      # 2026 au matin, l'un des quatre échouait sur la machine de l'auteur —
+      # `/opt/homebrew/bin`, la formule `rust` sans cible croisée — et prouvait
+      # donc, à chaque déploiement, que la boucle trie.
+      #
+      # Un `brew unlink rust` l'a retiré, et c'était le bon geste : `uninstall`
+      # est refusé, `pommier` et `vm` déclarant `depends_on "rust" => :build`.
+      # Mais les quatre candidats se valent depuis, et la garde passe sans plus
+      # rien démontrer.
+      #
+      #   Éteindre une voie éteint ses contrôles, et l'extinction est muette.
+      #
+      # Ici le témoin n'avait de toute façon jamais existé : aucun runner n'a
+      # jamais porté de `rustc` dans `/opt/homebrew/bin`. L'épreuve **fabrique**
+      # donc ses candidats, par `ONT_CANDIDATS_CHAINE` — et son `rustc` de
+      # pacotille exige `--target` et un fichier source, pour mesurer le contrat
+      # plutôt que l'appel.
+      #
+      # Elle ne dit pas que ce runner sache compiler vers la Lambda ; c'est le
+      # job `Le backend` qui le dit, en construisant.
+      - name: La garde de chaîne Rust écarte ce qui ne compile pas
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-le-tri-de-la-chaine.sh
+      # ## L'atelier ne recule pas sans qu'on le demande
+      #
+      # `workshop-corpus.sh` décide ce qu'un déploiement embarque, et refuse ce
+      # qui servirait moins que l'atelier en service. Le 10 décembre 2026, deux
+      # chemins l'auraient amputé en silence : un empaquetage depuis le vault
+      # public, et le déploiement par la CI, qui n'en embarquait aucun. Un faux
+      # `aws` sert une archive fabriquée ; l'épreuve rougit contre trois mutants
+      # de la bibliothèque, mesuré à l'écriture.
+      - name: Le cliquet de l'atelier refuse de servir moins
+        working-directory: ONTBibleApp
+        run: ./scripts/test-workshop-corpus.sh
+      # ## Un script Python qui importe un paquet tiers le déclare
+      #
+      # Quatre scripts importaient `yaml` ou `PIL` sans rien déclarer, et
+      # marchaient — par accident : `/opt/homebrew/bin/python3` porte Pillow,
+      # `/usr/bin/python3` n'a aucun paquet et PEP 668 lui interdit d'en
+      # recevoir. La chance tenait à l'ordre du `PATH` de qui appelle.
+      #
+      #   Un script qui marche parce qu'un paquet se trouve là n'est pas un
+      #   script qui déclare ce qu'il lui faut.
+      #
+      # **Le cas de `eprouver-la-ci.py` est celui qui justifie cette étape.**
+      # Son défaut ne se voyait *que hors de la CI* — l'étape juste en dessous
+      # lui montait un venv et y posait `pyyaml`. La déclaration existait donc,
+      # dans le workflow, pas dans le script : deux endroits pour une même
+      # chose, et c'est celui qui ne tourne jamais chez l'auteur qui la
+      # portait. Un contrôle de CI cassé hors de la CI est un contrôle que
+      # personne ne lance pour vérifier son propre travail.
+      #
+      # `.github/scripts/` en était exempté tant qu'`exigences.txt` déclarait
+      # pour lui ; PR #431 a remplacé ces scripts par `pommier`, et
+      # l'exemption est partie avec son motif.
+      - name: Chaque script Python déclare les paquets tiers qu'il importe
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-les-dependances-python.sh
 
       # ## La CI s'éprouve elle-même, avant de s'exécuter
       #
@@ -284,6 +349,37 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-statuts.sh
 
+      # Dans l'onglet Compte, une ligne qui ouvre un écran passe par la pile.
+      #
+      # Sur le Mac, cet onglet n'a pas de `NavigationStack` (`ONTPileAnimee`
+      # la remplace, #422) : un `NavigationLink` s'y affiche et le clic ne
+      # fait rien. « Registre des droits » (#440) l'a fait le 10 décembre 2026,
+      # **sans qu'aucun conflit git le dise**. Ajouté sur décision de l'auteur.
+      - name: Dans l'onglet Compte, une ligne qui ouvre un écran passe par la pile
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-les-liens-de-pile.sh
+
+      # L'interface se traduit — et rien ne s'écrit qui ne le pourra jamais.
+      #
+      # Le 10 décembre 2026, l'iPhone de l'auteur, réglé en anglais, montrait
+      # « Account » et tout le reste en français. L'inventaire a compté 402
+      # textes à traduire, et **29 qui ne l'auraient jamais été** : des phrases
+      # longues coupées par `+`. `+` n'existe pas pour `LocalizedStringKey`,
+      # donc `Text("a " + "b")` reçoit une `String` et l'affiche telle quelle,
+      # catalogue ou non. Elles ont été réécrites en un seul littéral ; ce
+      # contrôle empêche la trentième, partout, dès maintenant.
+      #
+      # Il exige aussi que chaque clé du catalogue soit traduite, et que chaque
+      # titre d'un paquet déjà traduit ait sa clé — un cliquet, que chaque PR
+      # de traduction avance d'un paquet.
+      #
+      # Il lit l'arbre de `swiftc -dump-parse`, qui ment quatre fois sans
+      # erreur ; un lexer indépendant doit compter autant de littéraux, fichier
+      # par fichier. Le tableau des quatre est en tête du script.
+      - name: L'interface se traduit, et aucun texte ne s'écrit intraduisible
+        working-directory: ONTBibleApp
+        run: ./scripts/check-translations.py
+
       # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
       # celui de tous les jours, et c'est celui qu'on veut.
 
@@ -341,6 +437,31 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo check --no-default-features
           cargo test
+
+      # **Même vault, même octet** — l'invariant de `config.rs` qui fait qu'une
+      # publication sans changement ne fait rien retélécharger aux lecteurs.
+      #
+      # Il était cassé sans que rien ne rougisse : une forme que deux fiches
+      # déclaraient ouvrait l'une ou l'autre selon l'ordre d'une `HashMap`, qui
+      # change à chaque processus. Le même vault donnait deux `dist/`, une fois
+      # sur deux. Relevé le 10 décembre 2026 en construisant quatre fois le
+      # vault privé.
+      #
+      # Deux processus, donc deux graines de hachage : un ordre de `HashMap`
+      # qui fuirait dans la sortie a une chance sur deux de se voir à chaque
+      # litige, et une seconde par construction. Le rapport est comparé aussi —
+      # le chemin du vault y est le même des deux côtés.
+      - name: Même vault, même octet
+        working-directory: ONTBibleApp/pipeline
+        env:
+          ONT_VAULT: ${{ github.workspace }}/ONTBibleTranslation
+          ONT_GENERE: "2026-01-01T00:00:00Z"
+        run: |
+          set -o pipefail
+          for passe in un deux; do
+            ONT_OUT="$RUNNER_TEMP/dist-$passe" cargo run --quiet --bin ont-pipeline >/dev/null
+          done
+          diff -r "$RUNNER_TEMP/dist-un" "$RUNNER_TEMP/dist-deux"
 
       - name: Le backend
         working-directory: ONTBibleApp/backend

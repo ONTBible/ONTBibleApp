@@ -359,7 +359,7 @@ $gris  Apple traite le build après réception — vérification, indexation des
   Le rattachement au groupe et la demande de revue passent par les mêmes
   scripts que l'iPhone :
 
-      cd .github/scripts && python3 beta.py        # groupe ${GROUPE:-—}
-      cd .github/scripts && python3 soumettre.py   # si canal appstore
+      pommier beta <build> --group "${GROUPE:-Beta}" --platform macos
+      pommier submit <build> --file <fiche.json> --platform macos   # si canal appstore
 $fin
 TEXTE

@@ -315,7 +315,7 @@ public struct ReferencePicker: View {
                 Indisponible(message: "Ce livre n'est pas encore rédigé.")
             }
         }
-        .navigationTitle(livre?.title ?? bookId)
+        .ontTitreDEcran(livre?.title ?? bookId)
         .ontTitreCompact()
         .ontScreen()
     }
@@ -419,7 +419,7 @@ public struct ChoixDuVerset: View {
             }
             .padding(spacing.m)
         }
-        .navigationTitle(unite?.label(french: model.preferences.french) ?? chapter)
+        .ontTitreDEcran(unite?.label(french: model.preferences.french) ?? chapter)
         .ontTitreCompact()
         .ontScreen()
     }

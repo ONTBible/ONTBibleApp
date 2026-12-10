@@ -38,11 +38,62 @@ ok()    { printf '%s✓%s %s\n' "$vert" "$fin" "$1"; }
 ko()    { printf '%s✗%s %s\n' "$rouge" "$fin" "$1" >&2; }
 note()  { printf '%s  %s%s\n' "$gris" "$1" "$fin"; }
 
+# ── Les deux outils du dehors, et ce qui peut les emporter ───────────────────
+#
+# Ce script dépend de `llvm-objcopy` et de `sentry-cli` sans qu'aucun fichier ne
+# les déclare. Les deux gardes ci-dessous rendent l'absence lisible — mais il y
+# a un cas où l'outil part sans que personne ne le demande.
+#
+# **Le 10 décembre 2026.** `brew uninstall rust` a entraîné le nettoyage de ses
+# dépendances devenues orphelines, et `llvm` en était une : aucune formule ne
+# l'avait installé « à la demande ». Il a été réinstallé dans la minute, et
+# marqué à la demande cette fois-ci, donc un prochain `brew autoremove` ne le
+# reprendra plus.
+#
+#   Un script qui marche parce qu'un paquet se trouve là n'est pas un script qui
+#   déclare ce qu'il lui faut.
+#
+# On ne peut pas déclarer une formule depuis un script shell. Ce qu'on peut, et
+# qui vaut mieux qu'un silence : **le dire avant qu'un nettoyage ne l'emporte**.
+# Un avertissement qui ne coûte rien tant qu'il ne se produit pas.
 OBJCOPY="$(command -v llvm-objcopy || echo "$(brew --prefix llvm 2>/dev/null)/bin/llvm-objcopy")"
-[ -x "$OBJCOPY" ] || { ko "llvm-objcopy introuvable — brew install llvm"; exit 1; }
+[ -x "$OBJCOPY" ] || {
+    ko "llvm-objcopy introuvable — brew install llvm"
+    echo "   Il a déjà disparu une fois sans qu'on y touche : un \`brew autoremove\`" >&2
+    echo "   emporte une formule qui n'a été installée que comme dépendance." >&2
+    exit 1
+}
 command -v sentry-cli >/dev/null || { ko "sentry-cli introuvable — brew install getsentry/tools/sentry-cli"; exit 1; }
 
+# Présent, mais à la merci du prochain ménage ? On le dit, on ne s'arrête pas :
+# le déploiement d'aujourd'hui marche, c'est celui d'après qui tomberait.
+if ! brew list --installed-on-request 2>/dev/null | grep -qx llvm; then
+    note "llvm n'est installé que comme dépendance — un \`brew autoremove\` l'emportera."
+    note "remède : brew install llvm (le marque « à la demande », sans rien recompiler)"
+fi
+
 CIBLE="$RACINE/backend/target/lambda/ont-backend"
+
+# ── La chaîne Rust, choisie parce qu'elle COMPILE ────────────────────────────
+#
+# La règle de tri vit dans `choisir-la-chaine-rust.sh`, qui porte le récit de
+# l'incident du 10 décembre 2026 et la raison de chaque candidat. Elle a été
+# sortie d'ici parce que le site rencontre le même piège sur `wasm32` : une
+# règle commune à deux dépôts ne vit pas dans le script d'un seul.
+#
+# **Mais déplacer une garde la retire de là où elle était.** Si le fichier
+# manque, on s'arrête : un déploiement qui compile avec la chaîne que le `PATH`
+# a choisie est exactement le défaut que cette garde existe pour empêcher.
+TRI="$RACINE/scripts/choisir-la-chaine-rust.sh"
+[ -r "$TRI" ] || { ko "garde absente : $TRI"; exit 1; }
+# shellcheck source=./choisir-la-chaine-rust.sh
+source "$TRI"
+
+CHAINE="aarch64-unknown-linux-gnu"
+choisir_la_chaine "$CHAINE" || exit 1
+PATH="$CHAINE_CHOISIE:$PATH"
+export PATH
+ok "chaîne : $CHAINE_CHOISIE — compile vers $CHAINE (vérifié, pas déclaré)"
 
 # La fonction et sa région, nommées ici et non à l'endroit où l'on pousse.
 #
@@ -55,6 +106,16 @@ CIBLE="$RACINE/backend/target/lambda/ont-backend"
 # **La région est explicite.** Un `aws` sans `--region` prend celle du profil,
 # et le 9 décembre 2026 un `us-east-1` par défaut a rendu une erreur que j'ai
 # affichée comme un succès.
+#
+# **Ces deux lignes ont été effacées le 10 décembre à 06h10**, par un patch
+# qui remplaçait un intervalle de texte sans regarder ce qu'il emportait. Le
+# script a compilé, envoyé ses symboles, dépouillé, préparé son archive, lancé
+# Terraform — et s'est arrêté à la dernière ligne sur « FONCTION: unbound
+# variable », après dix minutes de travail.
+#
+#   Remplacer un intervalle n'est pas remplacer ce qu'on y a mis. Un patch
+#   qui vise des bornes emporte tout ce qui est entre elles, y compris ce
+#   qu'on n'a pas lu.
 FONCTION="${ONT_LAMBDA:-ont-api}"
 REGION="${AWS_REGION:-eu-west-3}"
 
@@ -99,12 +160,13 @@ ok "$(du -h "$CIBLE/bootstrap.strip" | cut -f1) — identifiant inchangé ($AVAN
 # doit survivre à l'archivage : la copie dépouillée entre donc sous ce nom-là,
 # depuis un répertoire à part pour ne pas piétiner le binaire complet.
 BOITE="$(mktemp -d)"
-trap 'rm -rf "$BOITE"' EXIT
+SERVI="$(mktemp -d)"
+trap 'rm -rf "$BOITE" "$SERVI"' EXIT
 cp "$CIBLE/bootstrap.strip" "$BOITE/bootstrap"
 chmod +x "$BOITE/bootstrap"
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Le corpus d'atelier, s'il a été empaqueté
+# Le corpus d'atelier — jamais moins que celui qui est servi
 # ─────────────────────────────────────────────────────────────────────────────
 #
 # Deux fichiers à côté de `bootstrap` — c'est là que `dossier_de_l_atelier()`
@@ -119,18 +181,41 @@ chmod +x "$BOITE/bootstrap"
 # Mesuré le 9 décembre 2026 : 2,6 Mo gzippés, soit 56 % de marge sous les 6 Mo
 # d'une réponse Lambda — et 2,6 Mo sur les 50 Mo d'une archive téléversée
 # directement.
-ATELIER="${ONT_ATELIER_PAQUET:-$RACINE/dist-atelier}"
-if [ -f "$ATELIER/atelier.json.gz" ] && [ -f "$ATELIER/atelier-manifeste.json" ]; then
+#
+# **Jamais moins que ce qui est servi.** Le 10 décembre 2026, la production
+# servait 225 unités d'atelier qu'aucun dépôt public ne porte : un déploiement
+# depuis un poste sans `dist-atelier/`, ou avec un paquet amputé, les aurait
+# retirées sans un mot. Le choix vit dans `workshop-corpus.sh`, éprouvé par
+# `test-workshop-corpus.sh` :
+#
+#     pas de paquet local, ou un paquet plus ancien   on reprend celui servi
+#     un paquet plus récent, et pas plus petit        on l'embarque
+#     un paquet plus petit, ou le servi illisible     on refuse
+#
+# shellcheck source=workshop-corpus.sh
+. "$RACINE/scripts/workshop-corpus.sh"
+if fetch_served_workshop "$SERVI" "$FONCTION" "$REGION"; then ETAT_SERVI=0; else ETAT_SERVI=$?; fi
+ATELIER_LOCAL="${ONT_ATELIER_PAQUET:-$RACINE/dist-atelier}"
+if ! ATELIER="$(pick_workshop_package "$ATELIER_LOCAL" "$SERVI" "$ETAT_SERVI")"; then
+  ko "déploiement refusé : il retirerait tout ou partie de l'atelier"
+  exit 1
+fi
+if [ -n "$ATELIER" ]; then
   cp "$ATELIER/atelier.json.gz" "$ATELIER/atelier-manifeste.json" "$BOITE/"
+  UNITES_ATELIER="$(workshop_units "$ATELIER/atelier-manifeste.json" || echo "?")"
   POIDS="$(python3 -c "
 import os
 print(f\"{os.path.getsize('$ATELIER/atelier.json.gz')/1048576:.1f}\")" 2>/dev/null || echo "?")"
-  ok "corpus d'atelier embarqué — ${POIDS} Mo gzippés"
+  if [ "$ATELIER" = "$SERVI" ]; then
+    ok "corpus d'atelier en service repris — ${UNITES_ATELIER} unités, ${POIDS} Mo gzippés"
+  else
+    ok "corpus d'atelier embarqué — ${UNITES_ATELIER} unités, ${POIDS} Mo gzippés"
+  fi
 else
   # `info` et non `warn` : l'absence est l'état normal d'un déploiement qui ne
   # sert pas l'atelier, et un avertissement à chaque fois apprendrait à ne plus
   # le lire.
-  echo "  (pas de corpus d'atelier en $ATELIER — GET /atelier répondra 503)"
+  echo "  (aucun corpus d'atelier, ni en $ATELIER_LOCAL ni en service — GET /atelier répondra 503)"
 fi
 
 ( cd "$BOITE" && zip -q -9 -r bootstrap.zip . )

@@ -88,6 +88,15 @@ targets:
       - target: ONTWidget
     sources:
       - path: Sources
+      # **L'icône, déclarée ici et non plus seulement par le patch.** `xcodegen`
+      # 2.49 sait écrire un bundle Icon Composer en `wrapper.icon` : le projet
+      # sort juste du premier coup, et `patch-app-icon.rb` n'a plus rien à
+      # réécrire. Avant, le projet s'écrivait en deux temps — la version brute
+      # de xcodegen réclamait « AppIcon », puis le patch la corrigeait —, et un
+      # Xcode qui rechargeait entre les deux gardait la version brute : « no app
+      # icon set named AppIcon », alors que le disque était juste. PRO-271.
+      - path: ONT.icon
+        buildPhase: resources
       - path: Resources
         buildPhase: resources
         # **Les sources sortent de la phase ordinaire**, et il le faut.
@@ -186,7 +195,7 @@ targets:
         #
         # Le numéro de build, lui, n'a pas ce problème : il est daté et croît
         # tout seul (voir l'en-tête de `.github/workflows/livraison.yml`).
-        CFBundleShortVersionString: "1.0.10"
+        CFBundleShortVersionString: "1.0.11"
         CFBundleVersion: "1"
         # Sans cette clé, iOS lance l'app en mode compatibilité letterboxé.
         # Le dictionnaire vide suffit : il déclare une scène de lancement
@@ -277,6 +286,9 @@ targets:
               - ont
     settings:
       base:
+        # Le nom de l'icône, posé par xcodegen lui-même — voir `ONT.icon` dans
+        # les sources, plus haut.
+        ASSETCATALOG_COMPILER_APPICON_NAME: ONT
         PRODUCT_BUNDLE_IDENTIFIER: com.labibleont.ONT
         GENERATE_INFOPLIST_FILE: NO
         # Sign in with Apple. Tant que DEVELOPMENT_TEAM est vide, la
@@ -304,7 +316,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Verset du jour
-        CFBundleShortVersionString: "1.0.10"
+        CFBundleShortVersionString: "1.0.11"
         CFBundleVersion: "1"
         UIAppFonts:
           - Literata-Regular.ttf
@@ -424,7 +436,7 @@ targets:
         # juste — d'où un défaut visible partout sauf là où on l'avait vérifié.
         CFBundleName: La Bible ONT
         CFBundleDisplayName: La Bible ONT
-        CFBundleShortVersionString: "1.0.10"
+        CFBundleShortVersionString: "1.0.11"
         CFBundleVersion: "1"
         # Le même contrat de lien public que sur iOS.
         ONTWebBaseURL: https://ontbible.com
@@ -470,6 +482,9 @@ targets:
               - ont
     settings:
       base:
+        # L'appiconset gravé depuis `ONT.icon` — voir `patch-app-icon.rb` pour
+        # la raison des deux icônes.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIconMac
         # **Le même identifiant que l'iOS, et c'est délibéré.**
         #
         # C'est l'achat universel d'Apple : une seule fiche à l'App Store, une

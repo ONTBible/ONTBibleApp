@@ -82,14 +82,19 @@ public struct BlocDeFiche: View {
             // donner une taille de titre le ferait rivaliser avec « Ce qu'il
             // signifie », qui le contient. Deux tailles suffisent, et la
             // seconde n'est qu'une nuance.
-            Text(ONTTextRenderer.compose(nodes, theme: theme))
-                .font(
-                    titresPleins
-                        ? (level <= 2 ? ONTUI.title3.weight(.semibold) : ONTUI.headline)
-                        : (level <= 2
-                            ? .subheadline.weight(.semibold) : .footnote.weight(.semibold))
-                )
-                .foregroundStyle(theme.accent)
+            // **Le style passe par `fond:` et non par `.font()`.** Les deux
+            // modificateurs qui étaient ici ne peignaient rien — `compose`
+            // peint chaque morceau, et un attribut de morceau passe devant le
+            // modificateur du `Text`. L'arbitrage à quatre branches ci-dessus
+            // était donc écrit, raisonné, et sans effet : relevé le
+            // 10 décembre 2026 en balayant les appelants de `compose`.
+            Text(ONTTextRenderer.compose(nodes, theme: theme, fond: ONTTextStyle(
+                font: titresPleins
+                    ? (level <= 2 ? ONTUI.title3.weight(.semibold) : ONTUI.headline)
+                    : (level <= 2
+                        ? .subheadline.weight(.semibold) : .footnote.weight(.semibold)),
+                color: theme.accent
+            )))
                 .padding(.top, titresPleins ? 14 : 6)
                 // Un titre est un en-tête pour VoiceOver, sans quoi il se lit
                 // comme une phrase de plus dans le flot.

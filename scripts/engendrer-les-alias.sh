@@ -82,11 +82,36 @@ ENTETE
       nom="${nom%.sh}"
       nom="${nom%.py}"
 
-      # Un script Python se lance par `python3` : il n'est pas toujours
-      # exécutable, et son shebang peut viser un interpréteur absent. Le shell
-      # s'appelle par son chemin, qui porte déjà le sien.
+      # **Le shebang gagne, quand il y en a un.**
+      #
+      # Un script Python se lançait ici par `python3`, parce qu'il n'est pas
+      # toujours exécutable et que son shebang peut viser un interpréteur
+      # absent. C'était juste tant que tous les scripts se contentaient de la
+      # bibliothèque standard.
+      #
+      # Le 10 décembre 2026, `mesurer-les-fonds.py` a eu besoin de Pillow. Il
+      # le déclare dans son en-tête PEP 723 et s'appelle par
+      # `#!/usr/bin/env -S uv run --script`, qui l'installe à la volée. Son
+      # alias, lui, invoquait `python3` — donc contournait la déclaration.
+      #
+      # Et il marchait quand même. Mesuré :
+      #
+      #     /opt/homebrew/bin/python3   porte Pillow 13.0.0
+      #     /usr/bin/python3            ModuleNotFoundError
+      #
+      #   ==Un script qui marche parce qu'un paquet se trouve là n'est pas un
+      #   script qui déclare ce qu'il lui faut.== Il tombera sur la machine
+      #   suivante, ou le jour où le `PATH` change d'avis — et le rapport
+      #   accusera le script, pas l'alias qui a ignoré son en-tête.
+      #
+      # Donc : un script **exécutable et pourvu d'un shebang** s'appelle par
+      # son chemin, quel que soit son suffixe. `python3` ne reste que pour
+      # ceux qui n'en ont pas — le cas que le commentaire d'origine visait, et
+      # qui existe toujours.
       lanceur=""
-      [[ "$chemin" == *.py ]] && lanceur="python3 "
+      if [[ "$chemin" == *.py ]] && ! head -c 2 "$chemin" | grep -q '^#!'; then
+        lanceur="python3 "
+      fi
 
       # Une **fonction**, et non un alias à chemin absolu.
       #

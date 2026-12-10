@@ -1,0 +1,526 @@
+{
+  "sourceLanguage": "fr",
+  "strings": {
+    "@nom": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "@name"
+          }
+        }
+      }
+    },
+    "Actualiser": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh"
+          }
+        }
+      }
+    },
+    "Administration": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Administration"
+          }
+        }
+      }
+    },
+    "Ajouter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        }
+      }
+    },
+    "Ajouter une personne": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a person"
+          }
+        }
+      }
+    },
+    "Ajouté : %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added: %@"
+          }
+        }
+      }
+    },
+    "Annuler": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "Atelier": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workshop"
+          }
+        }
+      }
+    },
+    "Aucun changement n'a encore été fait depuis un écran.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No change has been made from a screen yet."
+          }
+        }
+      }
+    },
+    "Aucun droit n'est déclaré.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No rights are declared."
+          }
+        }
+      }
+    },
+    "Ce compte n'a pas le droit de lire le registre.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account isn't allowed to read the registry."
+          }
+        }
+      }
+    },
+    "Ce compte n'a pas le droit de modifier le registre.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account isn't allowed to change the registry."
+          }
+        }
+      }
+    },
+    "Ce que le serveur sait des droits, au moment où cette page a été demandée.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the server knows about rights, as of when this page was requested."
+          }
+        }
+      }
+    },
+    "Ce serveur ne dit pas d'où viennent ces droits : lecture seule.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server doesn't say where these rights come from, so they're read-only."
+          }
+        }
+      }
+    },
+    "Compte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account"
+          }
+        }
+      }
+    },
+    "Droits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rights"
+          }
+        }
+      }
+    },
+    "Désigne un compte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matches an account"
+          }
+        }
+      }
+    },
+    "Identifiant": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identifier"
+          }
+        }
+      }
+    },
+    "Journal des changements": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change log"
+          }
+        }
+      }
+    },
+    "La session a expiré. Reconnectez-vous pour lire le registre.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your session has expired. Sign in again to read the registry."
+          }
+        }
+      }
+    },
+    "La session a expiré. Reconnectez-vous pour modifier le registre.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your session has expired. Sign in again to change the registry."
+          }
+        }
+      }
+    },
+    "Le changement sera inscrit au journal.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The change will be recorded in the log."
+          }
+        }
+      }
+    },
+    "Le journal n'a pas pu être lu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The log couldn't be read."
+          }
+        }
+      }
+    },
+    "Le serveur a refusé : %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused: %@"
+          }
+        }
+      }
+    },
+    "Le serveur a refusé cette demande.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server refused this request."
+          }
+        }
+      }
+    },
+    "Le serveur n'a pas pu enregistrer ce changement.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server couldn't save this change."
+          }
+        }
+      }
+    },
+    "Le serveur n'a pas pu rendre le registre.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server couldn't return the registry."
+          }
+        }
+      }
+    },
+    "Le serveur n'a pas répondu.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server didn't respond."
+          }
+        }
+      }
+    },
+    "Lecture du registre…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the registry…"
+          }
+        }
+      }
+    },
+    "Les droits s'accordent dans la variable ONT_DROITS du serveur.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rights are granted in the server's ONT_DROITS variable."
+          }
+        }
+      }
+    },
+    "Nature": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kind"
+          }
+        }
+      }
+    },
+    "Nom actuel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current name"
+          }
+        }
+      }
+    },
+    "Nom d'usage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Username"
+          }
+        }
+      }
+    },
+    "Nom d'usage (avec @) ou identifiant complet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Username (with @) or full identifier"
+          }
+        }
+      }
+    },
+    "Qui porte quel droit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who holds which right"
+          }
+        }
+      }
+    },
+    "Registre des droits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rights registry"
+          }
+        }
+      }
+    },
+    "Retirer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
+    "Retirer l'administration à %@ ?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove administration from %@?"
+          }
+        }
+      }
+    },
+    "Retirer l'atelier à %@ ?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove workshop access from %@?"
+          }
+        }
+      }
+    },
+    "Retirer « %@ » à %@ ?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove “%1$@” from %2$@?"
+          }
+        }
+      }
+    },
+    "Retiré : %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed: %@"
+          }
+        }
+      }
+    },
+    "Réessayer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        }
+      }
+    },
+    "Un sujet qui ne désigne personne n'est pas une erreur de configuration visible : il entre dans le registre sans déclencher aucune alerte, et les journaux du serveur diront que tout va bien. Cet écran est le seul endroit où ça se voit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A subject that matches no one isn't a visible configuration error: it enters the registry without raising any alert, and the server logs will say all is well. This screen is the only place it shows."
+          }
+        }
+      }
+    },
+    "Vient du serveur : ne se retire pas depuis l'app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set on the server: it can't be removed from the app."
+          }
+        }
+      }
+    },
+    "aucun changement": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no change"
+          }
+        }
+      }
+    },
+    "cet écran": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this screen"
+          }
+        }
+      }
+    },
+    "le texte non relu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the unreviewed text"
+          }
+        }
+      }
+    },
+    "non": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no"
+          }
+        }
+      }
+    },
+    "non vérifié": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not verified"
+          }
+        }
+      }
+    },
+    "oui": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yes"
+          }
+        }
+      }
+    },
+    "par %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "by %@"
+          }
+        }
+      }
+    },
+    "socle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "base"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

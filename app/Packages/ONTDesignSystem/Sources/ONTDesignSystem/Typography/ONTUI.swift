@@ -63,17 +63,109 @@ public final class ONTEchelleUI {
 public enum ONTUI {
     private static var f: CGFloat { ONTEchelleUI.partage.facteur }
 
-    public static var largeTitle: Font { police(.largeTitle, 26) }
-    public static var title: Font { police(.title, 22) }
-    public static var title2: Font { police(.title2, 17) }
-    public static var title3: Font { police(.title3, 15) }
-    public static var headline: Font { police(.headline, 13, .semibold) }
-    public static var subheadline: Font { police(.subheadline, 11) }
-    public static var body: Font { police(.body, 13) }
-    public static var callout: Font { police(.callout, 12) }
-    public static var footnote: Font { police(.footnote, 10) }
-    public static var caption: Font { police(.caption, 10) }
-    public static var caption2: Font { police(.caption2, 10) }
+    /// Un rôle de l'échelle d'interface, et tout ce qu'il déclare.
+    ///
+    /// ## Pourquoi ce type existe
+    ///
+    /// Les onze membres ci-dessous rendent un `Font`, et un `Font` ne se
+    /// relit pas : rien dans sa valeur ne dit de quel style sémantique il
+    /// vient. Un outil extérieur — l'extracteur de jetons du site, un banc
+    /// d'épreuve — ne pouvait donc pas savoir que `ONTUI.body` **est**
+    /// `.body`, et il n'avait sous la main que les nombres de ce fichier.
+    ///
+    /// Or ces nombres sont les tailles **du Mac**, et seulement du Mac : sur
+    /// iOS, `police(_:_:_:)` les jette et rend la fonte sémantique telle
+    /// quelle. Le site a failli les lire comme de l'iOS le 10 décembre 2026 —
+    /// il aurait posé un corps de texte à 13 px et cloné le Mac, sans qu'une
+    /// seule valeur paraisse fausse.
+    ///
+    ///   ==Un nombre exact qui répond à la question d'une autre plateforme ne
+    ///   se repère pas : il paraît simplement petit.==
+    ///
+    /// D'où ce rôle, qui **nomme** ce que le `Font` ne dit pas.
+    ///
+    /// ## Un seul `switch`, et c'est le point
+    ///
+    /// Quatre propriétés auraient pu porter quatre `switch`. Elles se
+    /// seraient décalées, et le décalage ne se verrait pas : chacun compile,
+    /// chacun est exhaustif, et personne ne relit onze cas côte à côte. Un
+    /// seul `switch` rend `declaration`, et les quatre propriétés la lisent.
+    public enum Role: String, CaseIterable, Sendable {
+        case largeTitle, title, title2, title3, headline
+        case subheadline, body, callout, footnote, caption, caption2
+
+        /// La fonte sémantique, le nom qu'Apple lui donne, la taille du Mac
+        /// et la graisse — ensemble, parce qu'ils vont ensemble.
+        ///
+        /// `styleIOS` n'est pas toujours le nom du cas : SwiftUI écrit
+        /// `.title` et `.caption` là où le vocabulaire Dynamic Type dit
+        /// **`title1`** et **`caption1`**. Un rendu web qui reprend la table
+        /// d'Apple a besoin du second, pas du premier.
+        private var declaration: (
+            semantique: Font, styleIOS: String, pointsSurMac: CGFloat, graisse: Font.Weight?
+        ) {
+            switch self {
+            case .largeTitle: (.largeTitle, "largeTitle", 26, nil)
+            case .title: (.title, "title1", 22, nil)
+            case .title2: (.title2, "title2", 17, nil)
+            case .title3: (.title3, "title3", 15, nil)
+            case .headline: (.headline, "headline", 13, .semibold)
+            case .subheadline: (.subheadline, "subheadline", 11, nil)
+            case .body: (.body, "body", 13, nil)
+            case .callout: (.callout, "callout", 12, nil)
+            case .footnote: (.footnote, "footnote", 10, nil)
+            case .caption: (.caption, "caption1", 10, nil)
+            case .caption2: (.caption2, "caption2", 10, nil)
+            }
+        }
+
+        /// La fonte sémantique d'iOS que ce rôle rend — ce qui commande la
+        /// taille réelle, puisque c'est Dynamic Type qui la décide.
+        public var semantique: Font { declaration.semantique }
+
+        /// Le nom du style dans le vocabulaire d'Apple, pour qu'un outil
+        /// extérieur puisse le dire sans lire ce fichier.
+        public var styleIOS: String { declaration.styleIOS }
+
+        /// La taille posée à la main **sur macOS seulement**, où Dynamic Type
+        /// n'existe pas. Multipliée par le facteur de l'interface à l'emploi.
+        ///
+        /// ⚠️ **Ce n'est pas une taille iOS.** Sur iPhone et iPad, ce nombre
+        /// n'atteint jamais le rendu.
+        public var pointsSurMac: CGFloat { declaration.pointsSurMac }
+
+        /// La graisse, quand ce rôle en déclare une.
+        ///
+        /// `headline` est le seul, et ce n'est pas un détail d'ornement :
+        /// `headline` et `body` rendent la **même taille** au réglage par
+        /// défaut d'iOS. Sans la graisse, un titre de section et un corps de
+        /// texte se confondent.
+        public var graisse: Font.Weight? { declaration.graisse }
+    }
+
+    /// La fonte d'un rôle, sur la plateforme où l'on tourne.
+    public static func fonte(_ role: Role) -> Font {
+        police(role.semantique, role.pointsSurMac, role.graisse)
+    }
+
+    // Les onze membres dérivent du rôle, et ne redisent plus aucun nombre.
+    //
+    // Mesuré le 10 décembre 2026 : `largeTitle`, `title` et `title2` ne sont
+    // employés **nulle part** dans l'app — 147 emplois de `ONTUI`, zéro pour
+    // ces trois-là. Ils restent parce que l'échelle est un tout et qu'un rôle
+    // retiré est un rôle que la prochaine vue réinventera ; mais un portage
+    // qui les habillerait rendrait des styles que l'app n'a jamais affichés.
+    public static var largeTitle: Font { fonte(.largeTitle) }
+    public static var title: Font { fonte(.title) }
+    public static var title2: Font { fonte(.title2) }
+    public static var title3: Font { fonte(.title3) }
+    public static var headline: Font { fonte(.headline) }
+    public static var subheadline: Font { fonte(.subheadline) }
+    public static var body: Font { fonte(.body) }
+    public static var callout: Font { fonte(.callout) }
+    public static var footnote: Font { fonte(.footnote) }
+    public static var caption: Font { fonte(.caption) }
+    public static var caption2: Font { fonte(.caption2) }
 
     /// Une taille en points, mise à l'échelle de l'interface.
     ///

@@ -186,6 +186,43 @@ class ContrastesTest {
     }
 
     /**
+     * Les trois rôles — succès, danger, avertissement — **là où ils s'affichent**.
+     *
+     * ## Page et carte, et pas seulement la page
+     *
+     * Le registre des droits pose ces couleurs **dans une carte**, donc sur
+     * `surface(theme)` et non sur la page. Sur les nuits, la carte est plus
+     * claire que la page, et le rapport y baisse : succès en `DARK`, 10,34 sur
+     * la page, 8,91 dans la carte. Ne mesurer que la page aurait éprouvé un sol
+     * où le texte ne se trouve pas.
+     *
+     * ## Pourquoi pas dans `encres`
+     *
+     * Ces rôles ne se posent jamais sur un verset surligné. Les mesurer sous
+     * les cinq voiles ajouterait vingt cas qui ne se présentent pas — et une
+     * épreuve qui compte des cas imaginaires finit par en inscrire des dettes.
+     */
+    @Test
+    fun `les roles se lisent sur la page et dans une carte, dans les quatre peaux`() {
+        for (theme in ReadingTheme.entries) {
+            val sols = listOf(
+                "page nue" to ONTColors.background(theme),
+                "carte" to ONTColors.surface(theme),
+            )
+            val roles = listOf(
+                "le succès" to ONTColors.succes(theme),
+                "le danger" to ONTColors.danger(theme),
+                "l'avertissement" to ONTColors.avertissement(theme),
+            )
+            for ((nomDuSol, sol) in sols) {
+                for ((nomDuRole, couleur) in roles) {
+                    eprouver("$nomDuRole · $theme · $nomDuSol", rapport(couleur, sol))
+                }
+            }
+        }
+    }
+
+    /**
      * Les trois marquages du corps, dans la peau donnée.
      *
      * L'accentuation n'y figure pas : elle porte **aussi** une graisse, donc son

@@ -379,5 +379,5 @@ ${gris}  Les regarder avant de les téléverser : la taille est vérifiée, le c
 
   Puis, pour les poser sur la fiche :
 
-      cd .github/scripts && PLATEFORME=MAC_OS python3 fiche.py --captures${fin}
+      gh workflow run fiche.yml -f plateforme=MAC_OS -f captures=true${fin}
 TEXTE
