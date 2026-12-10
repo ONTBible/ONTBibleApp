@@ -9339,6 +9339,37 @@ Corrigé : les noms se comparent désormais par leur clé.
 (ONT Androïd). Le backend n'est en ligne qu'après une promotion jusqu'à
 `app-store`, ou un `deployer-backend.sh` lancé par Gloire.
 
+## 10 décembre 2026, le soir — la feuille du compte empile ses écrans, et le site garde fournisseur et adresse
+
+**Ce que ça change pour le backend : un champ de plus lu sur le fil.** Le site
+garde l'`email` que la `Session` du backend rend à la connexion — il existait,
+le site le jetait. L'épreuve de contrat du site
+(`backend_session_has_the_types_we_assume`) le relève désormais :
+`email: Option<String>`. Le renommer, ou le passer en `String`, la fait
+rougir, et c'est voulu. La règle du backend est suivie telle quelle : absent au
+rafraîchissement, le client garde celui qu'il avait.
+
+Le **fournisseur**, que le backend ne rend jamais, est inscrit par le site
+lui-même au retour OAuth, dans son cookie de session. Rien n'est demandé au
+backend ; un champ `provider` qui apparaîtrait dans sa `Session` ferait rougir
+la même épreuve, pour qu'on décide lequel fait foi.
+
+**Pour l'app : rien à changer.** La carte d'identité du site est
+`EnTeteDuProfil`, lue dans le Swift. Une mesure peut lui servir : sur la capture
+de l'iPad, le `.secondary` de cette carte vaut le **blanc à 50 %** (la pomme :
+`#92878A` sur `#261016`, α 0,498 sur les trois canaux), là où la note et les
+en-têtes de la même feuille valent le gris système `#EBEBF5` à 60 %. Deux
+mécanismes : l'étiquette d'un `NavigationLink`, et `secondaryLabel`.
+
+**Pour le vault : rien.**
+
+> ==Un écouteur inscrit à chaque montage doit être retiré au démontage.== La
+> feuille du compte est montée par chaque page ; ses écouteurs `popstate` et
+> `keydown` ne l'étaient jamais, et lisaient ensuite un signal détruit — ce que
+> `reactive_graph` fait paniquer, en débogage comme en production. Établi dans
+> le code et dans la source de la bibliothèque ; pas reproduit dans un
+> navigateur.
+
 ## 10 décembre 2026, le soir — l'écran des droits se modifie, tout dans une seule vue
 
 **Gloire a validé l'écran au sélecteur** (« Oui, comme proposé »), puis l'a
