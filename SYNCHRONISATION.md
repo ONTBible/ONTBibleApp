@@ -9584,3 +9584,31 @@ fassent la même chose :
 | un 422 montre le message du serveur (`{"error": …}`) | c'est lui qui sait ce qu'il a refusé |
 
 Rien à porter côté vault : il n'a pas d'écran.
+
+## 10 décembre 2026, le soir — même vault, même octet : *vayomer bilibbo* devient inerte
+
+**Le même vault, construit quatre fois par le même binaire, donnait deux
+`dist/`.** La forme *vayomer bilibbo* est déclarée dans les `## Formes` de
+`lexique/lev.md` **et** dans celles de `lexique/ʾamar.md`. Le pipeline lisait
+les fiches dans une `HashMap`, dont l'ordre change à chaque processus, et
+gardait la première fiche rencontrée. Le niveau 3 ouvrait donc l'une ou
+l'autre fiche selon l'exécution. Relevé par la session « assisante Vault »
+en éprouvant le déménagement du corpus, et confirmé par iOS.
+
+**Le remède** (`forms_declared_by_cards`, `build.rs`) : une forme que deux
+fiches déclarent **reste inerte**, et le rapport la nomme sous « Formes que
+plusieurs fiches déclarent ». Un ordre alphabétique aurait rendu la sortie
+reproductible sans la rendre juste : le §2.5 ter du vault refuse la
+devinette. `tests.yml` gagne l'étape « Même vault, même octet », qui
+construit deux fois, dans deux processus, et compare.
+
+| qui | ce que ça change |
+|---|---|
+| **iOS, Android, site** | rien à porter. *vayomer bilibbo* **cesse d'être touchable**, et ce n'est pas une régression : le mot attend que le vault tranche |
+| **vault** | choisir la fiche qui garde *vayomer bilibbo*, et la retirer de l'autre. Le mot redevient touchable à la construction suivante |
+| **déploiements** | un paquet reconstruit redevient identique au paquet vérifié |
+
+> ==Une sortie qui dépend de l'ordre d'une `HashMap` n'est pas une sortie,
+> c'est un tirage.== Rust mélange cet ordre exprès, à chaque lancement ; JS et
+> Python le gardent. La garde n'est pas de se souvenir de ce piège, c'est de
+> construire deux fois et de comparer.
