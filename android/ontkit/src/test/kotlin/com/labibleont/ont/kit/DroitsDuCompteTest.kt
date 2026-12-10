@@ -1,0 +1,130 @@
+package com.labibleont.ont.kit
+
+import com.labibleont.ont.kit.account.DroitsAffiches
+import com.labibleont.ont.kit.account.EchecDeDroits
+import com.labibleont.ont.kit.account.EntreeDuRegistre
+import com.labibleont.ont.kit.account.ErreurDeDroits
+import com.labibleont.ont.kit.account.RightsRepository
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * L'entrée « Administration » de l'onglet Compte : quand elle paraît, et surtout
+ * quand elle **disparaît**.
+ *
+ * Les cinq épreuves d'iOS (`app/Tests/AccountRightsTests.swift`, PR #440),
+ * reprises une à une — même intention, même ordre.
+ *
+ * ## Le témoin qui compte le plus est négatif
+ *
+ * Une épreuve qui ne vérifierait que « un administrateur voit l'entrée »
+ * passerait avec une règle qui la montre à tout le monde. Les quatre autres
+ * gardent donc l'inverse : sans le droit, sur panne, sans session, et après
+ * déconnexion, l'entrée n'est pas là.
+ */
+class DroitsDuCompteTest {
+
+    /**
+     * Un service des droits qui rend ce qu'on lui dit, ou lève, et **compte ses
+     * appels** — pour pouvoir mesurer qu'une requête n'a *pas* eu lieu.
+     */
+    private class FauxDroits(var reponse: Result<Set<String>>) : RightsRepository {
+        var appels = 0
+            private set
+
+        override suspend fun droitsPropres(): Set<String> {
+            appels += 1
+            return reponse.getOrThrow()
+        }
+
+        override suspend fun registre(): List<EntreeDuRegistre> = emptyList()
+    }
+
+    @Test
+    fun `un compte qui porte administration voit l entree`() = runTest {
+        val droits = DroitsAffiches.lire(
+            connecte = true,
+            service = FauxDroits(Result.success(setOf("atelier", "administration"))),
+        )
+        assertTrue(DroitsAffiches.peutAdministrer(droits))
+    }
+
+    @Test
+    fun `un compte qui ne porte que l atelier ne la voit pas`() = runTest {
+        val droits = DroitsAffiches.lire(
+            connecte = true,
+            service = FauxDroits(Result.success(setOf("atelier"))),
+        )
+        assertFalse(DroitsAffiches.peutAdministrer(droits))
+    }
+
+    /**
+     * Le cas qui justifie la règle « masquer sur panne » : un droit lu une
+     * première fois ne doit pas **survivre** à une lecture qui échoue. Sinon
+     * l'entrée resterait affichée sur la foi d'une réponse périmée.
+     *
+     * `affiches` joue l'état de l'écran : il est **assigné** à chaque lecture,
+     * comme `MainActivity` le fait. C'est cette assignation, et non un
+     * effacement explicite, qui retire l'entrée.
+     */
+    @Test
+    fun `une panne de droits retire l entree meme deja affichee`() = runTest {
+        val service = FauxDroits(Result.success(setOf("administration")))
+
+        var affiches = DroitsAffiches.lire(connecte = true, service = service)
+        assertTrue(DroitsAffiches.peutAdministrer(affiches))
+
+        service.reponse = Result.failure(ErreurDeDroits(EchecDeDroits.Injoignable))
+        affiches = DroitsAffiches.lire(connecte = true, service = service)
+        assertFalse(DroitsAffiches.peutAdministrer(affiches))
+        assertTrue(affiches.isEmpty())
+    }
+
+    @Test
+    fun `sans session rien n est demande au serveur`() = runTest {
+        val service = FauxDroits(Result.success(setOf("administration")))
+        val droits = DroitsAffiches.lire(connecte = false, service = service)
+
+        assertEquals("aucun appel ne devait partir sans session", 0, service.appels)
+        assertFalse(DroitsAffiches.peutAdministrer(droits))
+    }
+
+    /**
+     * Se déconnecter oublie les droits du compte.
+     *
+     * Sur Android, la déconnexion passe `connecte` à faux : la lecture suivante
+     * rend du vide **sans interroger le serveur**. L'écran remet aussi l'ensemble
+     * à vide au moment même du geste, pour qu'aucune image ne montre l'entrée du
+     * compte précédent entre la déconnexion et la relecture.
+     */
+    @Test
+    fun `se deconnecter oublie les droits du compte`() = runTest {
+        val service = FauxDroits(Result.success(setOf("administration")))
+
+        var affiches = DroitsAffiches.lire(connecte = true, service = service)
+        assertTrue(DroitsAffiches.peutAdministrer(affiches))
+
+        affiches = DroitsAffiches.lire(connecte = false, service = service)
+        assertFalse(DroitsAffiches.peutAdministrer(affiches))
+        assertEquals("la relecture déconnectée ne doit rien demander", 1, service.appels)
+    }
+
+    /**
+     * Une nature inconnue ne se devine pas, et `designe` garde ses trois états.
+     *
+     * Le pendant, côté domaine, de ce que `ContratDesDroitsTest` garde côté fil.
+     */
+    @Test
+    fun `une nature inconnue reste brute et designe garde ses trois etats`() {
+        val inconnue = EntreeDuRegistre("x", "groupe", listOf("atelier"), designe = null)
+        assertEquals(null, inconnue.nature)
+        assertEquals("groupe", inconnue.natureBrute)
+
+        val nom = EntreeDuRegistre("@a", "nom", emptyList(), designe = false)
+        assertEquals(EntreeDuRegistre.Nature.NOM, nom.nature)
+        assertEquals(false, nom.designe)
+    }
+}

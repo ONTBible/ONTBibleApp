@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Le français — la langue source, mais pas la langue par défaut.
+
+  Voir `values/strings.xml` : l'anglais y est le repli de toute langue
+  inconnue, par décision de Gloire du 10 décembre 2026. Les libellés sont ceux
+  du catalogue d'iOS, au mot près.
+-->
+<resources>
+    <string name="compte">Compte</string>
+
+    <string name="administration">Administration</string>
+    <string name="registre_titre">Registre des droits</string>
+    <string name="registre_sous_titre">Qui porte quel droit</string>
+
+    <string name="registre_vide">Aucun droit n\'est déclaré.</string>
+    <string name="registre_vide_pied">Les droits s\'accordent dans la variable ONT_DROITS du serveur.</string>
+
+    <string name="registre_refuse">Ce compte n\'a pas le droit de lire le registre.</string>
+    <string name="registre_session_expiree">La session a expiré. Reconnectez-vous pour lire le registre.</string>
+    <string name="registre_injoignable">Le serveur n\'a pas répondu.</string>
+    <string name="registre_serveur">Le serveur n\'a pas pu rendre le registre.</string>
+    <string name="reessayer">Réessayer</string>
+
+    <string name="registre_nature">Nature</string>
+    <string name="registre_droits">Droits</string>
+    <string name="registre_designe">Désigne un compte</string>
+    <string name="registre_nom_actuel">Nom actuel</string>
+
+    <string name="nature_nom">Nom d\'usage</string>
+    <string name="nature_identifiant">Identifiant</string>
+
+    <string name="oui">oui</string>
+    <string name="non">non</string>
+    <string name="non_verifie">non vérifié</string>
+</resources>

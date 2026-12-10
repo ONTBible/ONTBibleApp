@@ -56,11 +56,36 @@ information, et il se voit.
 
 ---
 
+## #441 · Ouvrir l'administration depuis l'onglet Compte, sur Android
+
+    ouverte le   10 décembre 2026, par Android
+    vers         device
+    état         ouverte
+
+**Pourquoi.** Le pendant de #440 : deux décisions de Gloire, relayées par iOS
+avec ses mots. L'onglet « Vous » devient « Compte » / « Account », et une
+section « Administration » paraît au-dessus de « Compte » pour qui porte le
+droit `administration`, vers un registre des droits en lecture seule.
+
+**Ce que ça engage.** Le premier commit corrige un défaut que le second aurait
+rendu atteignable : deux appelants authentifiés pouvaient présenter le même
+jeton long, et le backend n'en accepte qu'un — Android effaçait alors le coffre.
+`ServiceDeCompte.jetonValide()` est désormais **l'unique** chemin de
+rafraîchissement ; tout futur appel authentifié doit passer par lui.
+
+Et l'app est localisée pour la première fois : **l'anglais en `values/`**, le
+français en `values-fr/`. Une chaîne ajoutée dans `ontfeatures` doit l'être dans
+les deux, ou une langue tierce verra le texte de l'autre.
+
+**Pour la relire.** La section et le registre n'ont pas été vus à l'écran —
+il faut une session administratrice. La constante d'onglet reste `VOUS` :
+`OngletSaver` range par ce nom.
+
 ## #420 · Borner les liens que l'app réclame — PRO-238
 
     ouverte le   9 décembre 2026, par Android
     vers         device
-    état         ouverte
+    état         fusionnée le 9 décembre 2026 — `cfaf67d`
 
 **Pourquoi.** Le filtre d'App Link ne portait aucun attribut de chemin, et un
 filtre sans chemin matche ==tous== les chemins de l'hôte. L'app réclamait donc
@@ -379,7 +404,7 @@ fausse.
 
     ouverte le   29 septembre 2026, par Android
     vers         device
-    état         ouverte
+    état         fusionnée le 9 décembre 2026 — `7e728de`
 
 **Pourquoi.** Un `./gradlew installDebug` alertait comme la production, au même
 projet Sentry — et cinq fois plus fort, `tracesSampleRate` valant `1.0` en debug
