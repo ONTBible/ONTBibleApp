@@ -38,7 +38,7 @@ import com.labibleont.ont.kit.ports.SilentReporter
 public class CoffreDeJetons(
     context: Context,
     private val rapporteur: Reporter = SilentReporter,
-) {
+) : CoffreDeSession {
     private val prefs: SharedPreferences? = runCatching {
         val cle = MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
@@ -58,7 +58,7 @@ public class CoffreDeJetons(
     }.getOrNull()
 
     /** La session gardée, ou `null` — jamais une exception. */
-    public fun lire(): Session? {
+    override fun lire(): Session? {
         val p = prefs ?: return null
         val acces = p.getString(ACCES, null) ?: return null
         val rafraichissement = p.getString(RAFRAICHISSEMENT, null) ?: return null
@@ -67,7 +67,7 @@ public class CoffreDeJetons(
         return Session(acces, rafraichissement, expiration, creation = false)
     }
 
-    public fun ecrire(session: Session) {
+    override fun ecrire(session: Session) {
         prefs?.edit()
             ?.putString(ACCES, session.jetonDAcces)
             ?.putString(RAFRAICHISSEMENT, session.jetonDeRafraichissement)
@@ -82,7 +82,7 @@ public class CoffreDeJetons(
      * s'ajoutera, une liste à recopier l'oubliera exactement une fois — et ce
      * qui resterait serait un morceau de jeton.
      */
-    public fun effacer() {
+    override fun effacer() {
         prefs?.edit()?.clear()?.apply()
     }
 

@@ -62,13 +62,65 @@ public class ErreurDeCompte(public val motif: EchecDeConnexion) : Exception(moti
  */
 public class ServiceDeCompte(
     private val racine: String,
-    private val coffre: CoffreDeJetons,
+    private val coffre: CoffreDeSession,
     private val horloge: () -> Long = System::currentTimeMillis,
 ) : AccountRepository {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
+    /**
+     * Ce qui ne laisse passer qu'un rafraîchissement à la fois.
+     *
+     * Un moniteur JVM et non un `Mutex` de coroutines : le rafraîchissement est
+     * une entrée-sortie **bloquante** (`HttpURLConnection`), sans aucun point de
+     * suspension à l'intérieur du verrou. Le moniteur suffit, et `ontdata`
+     * n'a pas à déclarer une dépendance de plus pour lui.
+     */
+    private val verrou = Any()
+
     override fun session(): Session? = coffre.lire()
+
+    /**
+     * Le jeton d'accès, rafraîchi s'il le faut — **l'unique chemin** pour en
+     * obtenir un.
+     *
+     * ## Pourquoi un seul chemin, et pourquoi un verrou
+     *
+     * Le backend fait **tourner** le jeton long : chacun ne sert qu'une fois, et
+     * une seconde présentation échoue — c'est sa défense contre une fuite
+     * (`backend/src/domain/ports.rs`, `consume_refresh`). Ici, un
+     * rafraîchissement qui échoue **efface le coffre**.
+     *
+     * Deux appelants qui rafraîchissent en même temps — la synchronisation au
+     * lancement, l'onglet Compte qui demande ses droits — présentent donc le
+     * même jeton long :
+     *
+     * ```text
+     * A : rafraichir(R) → R consommé, R' écrit au coffre      ✓
+     * B : rafraichir(R) → R déjà consommé → 401 → effacer()   ✗
+     *                     et effacer() emporte aussi R'
+     * ```
+     *
+     * Le lecteur se retrouve déconnecté alors qu'un des deux appels avait
+     * réussi. iOS garde la même règle par un `refreshTask` unique dans
+     * `APIClient.jetonValide()`.
+     *
+     * ## La seconde lecture, sous le verrou
+     *
+     * Celui qui attend le verrou relit la session **après** l'avoir obtenu : si
+     * l'autre vient de rafraîchir, le jeton est bon et il n'y a rien à refaire.
+     * Sans cette relecture, le verrou sérialiserait les deux rafraîchissements
+     * au lieu d'en supprimer un — et le second échouerait quand même.
+     *
+     * Bloquant : à appeler hors du fil principal.
+     */
+    public fun jetonValide(): String? {
+        session()?.takeIf { it.valide(horloge()) }?.let { return it.jetonDAcces }
+        return synchronized(verrou) {
+            session()?.takeIf { it.valide(horloge()) }?.jetonDAcces
+                ?: rafraichirSousVerrou()?.jetonDAcces
+        }
+    }
 
     override suspend fun ouvrir(
         fournisseur: Fournisseur,
@@ -84,7 +136,14 @@ public class ServiceDeCompte(
         return dto.versDomaine(horloge()).also(coffre::ecrire)
     }
 
-    override suspend fun rafraichir(): Session? {
+    /**
+     * Force un rafraîchissement — sous le même verrou que [jetonValide], pour
+     * qu'aucun chemin ne présente le jeton long en parallèle d'un autre.
+     */
+    override suspend fun rafraichir(): Session? = synchronized(verrou) { rafraichirSousVerrou() }
+
+    /** À n'appeler qu'en tenant [verrou]. */
+    private fun rafraichirSousVerrou(): Session? {
         val actuelle = coffre.lire() ?: return null
         val corps = json.encodeToString(
             DemandeDeRafraichissement(actuelle.jetonDeRafraichissement),
