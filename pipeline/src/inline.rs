@@ -665,7 +665,15 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                 if let Some(r) = detecter_une_reference(&src[i..], livres) {
                     flush!();
                     out.push(Inline::Reference {
-                        v: r.texte,
+                        // **Le texte lu, sans le balisage qui le portait.**
+                        // `r.texte` est la forme de surface — « *Genèse* 4:25 » —
+                        // et sa longueur sert à avancer dans la source ; mais
+                        // `v` est ce que les clients affichent tel quel. Les
+                        // astérisques sortaient à l'écran : 599 références du
+                        // dist, relevées par le site le 10 décembre 2026. La
+                        // référence a son propre habit (l'ambre, le pointillé) :
+                        // l'italique du nom reçu ne lui manque pas.
+                        v: r.texte.replace('*', ""),
                         livre: r.livre,
                         systeme: match r.systeme {
                             Systeme::Recu => "recu".to_string(),
@@ -1732,7 +1740,8 @@ mod tests_de_la_reference {
         assert_eq!(
             reference,
             Some((
-                "*Genèse* 4:25".to_string(),
+                // Sans astérisques : `v` est affiché tel quel par les clients.
+                "Genèse 4:25".to_string(),
                 "Genèse".to_string(),
                 "recu".to_string(),
                 4,
