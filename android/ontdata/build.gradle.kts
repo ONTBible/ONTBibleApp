@@ -54,3 +54,12 @@ dependencies {
     testImplementation(libs.kotlin.reflect)
     testImplementation(libs.kotlinx.coroutines.test)
 }
+
+// L'épreuve de la table des noms reçus lit le catalogue d'iOS sur le disque :
+// déclaré, sinon une table changée laisserait l'épreuve `UP-TO-DATE`.
+tasks.withType<Test>().configureEach {
+    inputs
+        .file("../../app/Resources/Ponts.xcstrings")
+        .withPropertyName("catalogueDesPonts")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

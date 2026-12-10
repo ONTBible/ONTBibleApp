@@ -254,6 +254,17 @@ public data class ReadingPreferences(
      */
     public val french: Boolean = true,
     /**
+     * La langue du nom reçu quand [french] est allumé — un code (`fr`, `en`,
+     * `zh-Hans`…), ou `null` pour suivre l'interface.
+     *
+     * Le nom reçu est celui que le lecteur connaît par sa tradition — « la
+     * Loi », *the Law*, 律法 —, pas la traduction ONT : la glose ne se traduit
+     * jamais. Demande de Gloire, 10 décembre 2026 (iOS, #587) : on peut lire
+     * l'interface en anglais et garder les noms en français. Local à
+     * l'appareil, comme sur iOS.
+     */
+    public val bridgeLanguage: String? = null,
+    /**
      * Le rappel quotidien.
      *
      * Ici plutôt que dans un second magasin, parce qu'il n'y a qu'un port de
