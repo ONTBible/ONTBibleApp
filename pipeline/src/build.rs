@@ -1635,6 +1635,7 @@ pub fn build() -> Result<BuildResult, String> {
     let liens_morts = controles::liens_morts(&unites_publiees, &glossary, &shemot);
     let hors_de_portee = controles::hors_de_portee(&unites_publiees);
     let formes_partagees = controles::formes_a_deux_proprietaires(&glossary);
+    let deux_couches = controles::lemmes_des_deux_couches(&glossary, &shemot);
     // **Les introductions sont hors de ce contrôle, et par construction.**
     //
     // Le §2.7 leur donne exactement la fonction inverse : elles portent le
@@ -1693,6 +1694,7 @@ pub fn build() -> Result<BuildResult, String> {
             densites: &densites,
             hors_de_portee,
             formes_partagees: &formes_partagees,
+            deux_couches: &deux_couches,
         },
         &racine,
     );
@@ -1706,6 +1708,53 @@ pub fn build() -> Result<BuildResult, String> {
     // la main le relevé au lieu du seul nombre.
     if ecarts_d_emission.iter().any(|e| e.rouge()) {
         return Err(emissions::dire_l_echec(&ecarts_d_emission));
+    }
+
+    // Le même cliquet que les deux précédents, et posé pour la même raison :
+    // après l'écriture du rapport, pour que celui qui reçoit l'échec ait le
+    // relevé sous la main au lieu du seul nombre.
+    //
+    // **On refuse les corps différents, pas le recouvrement.** Refuser tout
+    // recouvrement arrêterait le corpus d'aujourd'hui sur `moreh`, dont les
+    // deux couches rendent les mêmes 63 blocs — une décision du vault qui se
+    // tient. Ne rien refuser laisserait passer le cas où le lecteur ouvre une
+    // définition qui n'est pas celle du mot touché.
+    let couches_divergentes: Vec<&controles::LemmeDesDeuxCouches> =
+        deux_couches.iter().filter(|d| !d.memes_blocs).collect();
+    if !couches_divergentes.is_empty() {
+        let liste: Vec<String> = couches_divergentes
+            .iter()
+            .map(|d| {
+                format!(
+                    "  {} — glossaire « {} », Shem « {} »",
+                    d.lemme, d.titre_au_glossaire, d.titre_chez_les_shemot
+                )
+            })
+            .collect();
+        return Err(format!(
+            "{} lemme(s) vivent dans les deux couches avec des corps DIFFERENTS :\n\
+             \n\
+             {}\n\
+             \n\
+             Le lecteur touche un mot et reçoit la fiche de l'autre sens, sans que\n\
+             rien ne rougisse : `liens_morts` demande « ce lemme a-t-il une entrée ? »,\n\
+             jamais « a-t-il LA BONNE ? ». Un contrôle qui vérifie chaque élément\n\
+             contre l'ensemble ne voit jamais deux éléments qui se percutent entre eux.\n\
+             \n\
+             `dist/report.md` vient d'être écrit, section « Lemmes portés par les deux\n\
+             couches ».\n\
+             \n\
+             Deux remèdes, et c'est le vault qui tranche :\n\
+             — scinder la fiche en deux, sous deux lemmes distincts, si ce sont deux\n\
+             mots (c'est le cas quand `## Source` déclare deux Strongs) ;\n\
+             — ou n'en garder qu'une couche, en retirant le nom propre du corpus ou\n\
+             l'entrée du glossaire.\n\
+             \n\
+             Un recouvrement de corps IDENTIQUE ne passe pas par ici : il est seulement\n\
+             rapporté. C'est le cas de `moreh`, et il se tient.",
+            couches_divergentes.len(),
+            liste.join("\n")
+        ));
     }
 
     let occurrences_mortes: usize = liens_morts.iter().map(|l| l.occurrences).sum();
@@ -1887,6 +1936,12 @@ struct Anomalies<'a> {
     hors_de_portee: usize,
     /// Les formes que deux entrées revendiquent.
     formes_partagees: &'a [(String, Vec<String>)],
+    /// Les lemmes que `glossary.json` et `shemot.json` portent tous les deux.
+    ///
+    /// Rapportés quand les deux couches rendent le même corps — c'est le cas de
+    /// `moreh`, et il se tient. Le build **refuse** quand les corps diffèrent :
+    /// un seul des deux sens atteindrait alors le lecteur.
+    deux_couches: &'a [controles::LemmeDesDeuxCouches],
     /// Les chuqqot écrites qui attendent leur validation.
     ///
     /// **Ce n'est pas une anomalie, c'est du travail en cours** — et c'est
@@ -1940,6 +1995,7 @@ fn format_report(
         densites,
         hors_de_portee,
         formes_partagees,
+        deux_couches,
     } = *a;
     let books: Vec<&Book> = corpora
         .iter()
@@ -2338,6 +2394,49 @@ fn format_report(
         }
     }
 
+    // Un lemme présent dans les deux couches livrées. La section existe même
+    // quand tout va bien, parce que c'est le cas « tout va bien » qui demande
+    // une explication : un recouvrement se lit comme une anomalie, et celui-ci
+    // est une décision du vault.
+    if !deux_couches.is_empty() {
+        let divergents = deux_couches.iter().filter(|d| !d.memes_blocs).count();
+        l.extend([
+            String::new(),
+            "## Lemmes portés par les deux couches".into(),
+            String::new(),
+            "`glossary.json` et `shemot.json` se construisent par deux critères".into(),
+            "distincts sur la **même** table de fiches : rien n'interdit à une fiche".into(),
+            "de satisfaire les deux. Ce qui suit n'est donc pas forcément une faute —".into(),
+            "le vault réunit parfois deux Strongs sur une fiche, et la majuscule du".into(),
+            "titre distingue alors le nom propre du concept.".into(),
+            String::new(),
+            "Le corps est ce qui compte : identique, le lecteur lit la même chose par".into(),
+            "les deux chemins. Différent, **un seul des deux sens l'atteint** — et le".into(),
+            "build s'arrête, parce qu'aucun autre contrôle ne le verrait.".into(),
+            String::new(),
+        ]);
+        for d in deux_couches {
+            let verdict = if d.memes_blocs {
+                "même corps"
+            } else {
+                "**corps différents**"
+            };
+            l.push(format!(
+                "- `{}` — glossaire « {} », Shem « {} » · {verdict}",
+                d.lemme, d.titre_au_glossaire, d.titre_chez_les_shemot
+            ));
+        }
+        if divergents > 0 {
+            l.extend([
+                String::new(),
+                format!(
+                    "**{divergents} de ces lemmes portent des corps différents.** Le build \
+                     refuse : voir la sortie d'erreur."
+                ),
+            ]);
+        }
+    }
+
     if !densites.is_empty() {
         let reference = densites.iter().find(|d| d.unite == controles::REFERENCE);
         l.extend([
@@ -2635,6 +2734,7 @@ mod tests {
                 densites: &[],
                 hors_de_portee: 0,
                 formes_partagees: &[],
+                deux_couches: &[],
             },
             Path::new("/vault"),
         );
@@ -2670,6 +2770,7 @@ mod tests {
                 densites: &[],
                 hors_de_portee: 0,
                 formes_partagees: &[],
+                deux_couches: &[],
             },
             Path::new("/vault"),
         );

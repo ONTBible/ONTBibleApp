@@ -574,6 +574,88 @@ class LAdresseDAccessibilite(unittest.TestCase):
 
 
 
+class LaLangueSeNommeEtNeSePrendPasParPosition(unittest.TestCase):
+    """`asc.localisation` — le defaut qui a coute trois versions.
+
+    **Ce que ces epreuves mesurent, et comment elles rougissent.** La fiche de
+    papier ci-dessous porte `en-US` **en premier** et `fr-FR` ensuite. L'ancien
+    code — `locs["data"][0]["id"]` — rendait donc `en-US-id`. Remis en place,
+    il fait tomber **deux** de ces epreuves, mesure faite : le choix du
+    francais, et le refus d'une langue absente.
+
+    L'ordre de la fiche de papier n'est pas un detail : avec `fr-FR` en tete,
+    les deux versions du code rendraient la meme chose et rien ne serait garde.
+
+    **Et deux de ces epreuves ne rougissent pas contre l'ancien code** — il
+    faut le dire plutot que de laisser croire le contraire :
+
+        ONT_LOCALE=en-US        l'ancien rendait deja en-US, par coincidence
+        la ligne imprimee       l'ancien n'imprimait rien, mais c'est la
+                                fonction elle-meme qui est neuve
+
+    Elles gardent l'avenir, pas le passe. Une epreuve qui ne peut pas rougir
+    contre ce qu'elle remplace n'est pas inutile : elle est seulement d'une
+    autre espece, et confondre les deux fait croire qu'on a mesure.
+    """
+
+    DEUX_LANGUES = {
+        "appStoreVersionLocalizations": {
+            "data": [
+                {"id": "en-US-id", "attributes": {"locale": "en-US"}},
+                {"id": "fr-FR-id", "attributes": {"locale": "fr-FR"}},
+            ]
+        }
+    }
+
+    def test_le_francais_est_choisi_meme_quand_il_n_est_pas_premier(self):
+        c = FauxClient(self.DEUX_LANGUES)
+        trouve = {}
+        taire(lambda: trouve.update(id=asc.localisation(c, "v1")))
+        self.assertEqual(trouve["id"], "fr-FR-id")
+
+    def test_la_langue_trouvee_est_imprimee(self):
+        c = FauxClient(self.DEUX_LANGUES)
+        dit = taire(lambda: asc.localisation(c, "v1"))
+        self.assertIn("localisations : en-US, fr-FR", dit)
+
+    def test_ONT_LOCALE_deplace_le_choix(self):
+        c = FauxClient(self.DEUX_LANGUES)
+        trouve = {}
+        with env(ONT_LOCALE="en-US"):
+            taire(lambda: trouve.update(id=asc.localisation(c, "v1")))
+        self.assertEqual(trouve["id"], "en-US-id")
+
+    def test_une_langue_absente_arrete_au_lieu_de_prendre_la_premiere(self):
+        """Le repli silencieux est le defaut, pas le remede.
+
+        `codes.get(attendue) or locs[0]` aurait l'air prudent et rendrait
+        exactement ce qu'on cherche a supprimer : une langue que personne n'a
+        nommee. On s'arrete, et le message porte le remede.
+        """
+        c = FauxClient({
+            "appStoreVersionLocalizations": {
+                "data": [{"id": "de-DE-id", "attributes": {"locale": "de-DE"}}]
+            }
+        })
+        with self.assertRaises(SystemExit) as refus:
+            taire(lambda: asc.localisation(c, "v1"))
+        message = str(refus.exception)
+        self.assertIn("fr-FR", message)
+        self.assertIn("de-DE", message)
+        self.assertIn("ONT_LOCALE", message)
+
+    def test_aucune_localisation_du_tout_est_dite_et_non_tue(self):
+        c = FauxClient({"appStoreVersionLocalizations": {"data": []}})
+        with self.assertRaises(SystemExit):
+            taire(lambda: asc.localisation(c, "v1"))
+
+    def test_la_langue_est_lue_a_l_appel_pas_a_l_import(self):
+        """Sans cela, le reglage existerait sans qu'aucune epreuve l'atteigne."""
+        with env(ONT_LOCALE="es-ES"):
+            self.assertEqual(asc.langue(), "es-ES")
+        self.assertEqual(asc.langue(), asc.LANGUE_PAR_DEFAUT)
+
+
 class LeJetonSeRenouvelle(unittest.TestCase):
     """Le jeton ne doit pas expirer pendant l'attente qu'il garde.
 

@@ -1,0 +1,155 @@
+# Signaler une pull request qui ne nomme pas son issue Linear.
+#
+# ## Le défaut qu'il attrape
+#
+# Linear lie une pull request à son issue en lisant **le titre et le corps** de
+# la PR, y cherchant un `PRO-nnn`. Quand il le trouve, tout suit seul : la PR
+# s'attache à l'issue, et la fusion la passe en `Done`. Mesuré le 9 décembre
+# 2026 — PRO-175 et PRO-177 sont passées `Done` à 14h34, à la fusion de #408 et
+# #411, sans que personne y touche.
+#
+# Quand il ne le trouve pas, **rien ne se passe, et rien ne le dit**. Relevé le
+# même jour : **7 pull requests sur 60** nommaient leur issue. Les 53 autres ont
+# bien été faites ; Linear n'en a su rien. Un après-midi entier de travail —
+# six chantiers — n'y figurait pas.
+#
+#   Une synchronisation qui échoue en silence ressemble à une absence de
+#   travail.
+#
+# ## Pourquoi ce n'est pas réparable par le nom de la branche
+#
+# Linear sait aussi lier par le nom de branche, et il en propose un :
+# `gloiiire/pro-180-nommer-lappareil-vise-dans-simsh`. Cette voie est
+# **structurellement fermée ici** : le `CLAUDE.md` du dépôt pose que la branche
+# nomme un destinataire ou un travail — `servir-l-atelier`,
+# `dater-le-profil-a-l-ecriture` —, jamais un numéro d'outil.
+#
+# Ce n'est donc pas une négligence à corriger : les deux conventions sont
+# incompatibles, et c'est celle du dépôt qui gagne. Il reste le titre et le
+# corps, qu'il faut donc tenir.
+#
+# ## Pourquoi il ne barre rien
+#
+# **Délibérément non bloquant**, et ce n'est pas de la timidité.
+#
+# 53 des 60 pull requests du dépôt échoueraient à ce contrôle aujourd'hui. Or le
+# `CLAUDE.md` de la racine porte la leçon inverse : *un contrôle qui rougit à
+# chaque passage sans rien bloquer désensibilise à tous les rouges*. Posé
+# bloquant sur un dépôt qui ne le satisfait pas, il n'apprendrait pas à nommer
+# les issues — il apprendrait à ignorer le rouge.
+#
+# Il annote, donc. `::warning` paraît dans le résumé du job et dans l'onglet
+# « Files changed », là où l'auteur regarde déjà.
+#
+# **Il devient exigible le jour où le dépôt le satisfait**, et le critère est
+# mesurable : quand dix PR consécutives le passent, le poser comme contrôle
+# requis ne barre plus personne. Pas avant.
+#
+# ## Les promotions sont exemptées, et c'est une exemption de fond
+#
+# `device → dev → beta-test → app-store` : une PR de promotion ne porte aucun
+# travail propre, elle fait monter d'un palier du travail **déjà** lié à ses
+# issues. Lui demander de les renommer dédoublerait les liens dans Linear, qui
+# attacherait la même issue à quatre PR.
+#
+# Calculée sur la **branche source**, qui est ici un fait et non une intention :
+# ces quatre noms sont les branches de livraison elles-mêmes.
+#
+# ## Il ne porte aucun secret, et n'interpole rien
+#
+# Il tourne sur `pull_request`, donc sur du code non relu. Il ne lit que le
+# titre, le corps et le nom de la branche source — aucune permission au-delà de
+# la lecture.
+#
+# **Et le titre passe par `env`, jamais par `${{ }}` dans le script.** Un titre
+# de PR est du texte que n'importe qui peut écrire : interpolé dans un `run:`,
+# il s'y exécuterait. Posé en variable d'environnement, il reste une donnée.
+
+name: Nommer l'issue
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nommer-l-issue-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  nommer-l-issue:
+    name: Nommer l'issue
+    runs-on: ubuntu-latest
+    steps:
+      - name: Chercher un PRO-nnn dans le titre et le corps
+        env:
+          TITRE: ${{ github.event.pull_request.title }}
+          CORPS: ${{ github.event.pull_request.body }}
+          SOURCE: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -uo pipefail
+
+          case "$SOURCE" in
+            device|dev|beta-test|app-store)
+              echo "::notice::« $SOURCE » est une branche de livraison : promotion, pas travail propre. Ses issues sont déjà liées en amont."
+              exit 0
+              ;;
+          esac
+
+          # `grep -E` sur l'entrée standard : le texte n'est jamais relu par le
+          # shell. `-o` et `sort -u` pour que le résumé nomme chaque issue une
+          # fois, même citée dix fois dans le corps.
+          #
+          # **Le titre et le corps sont pesés séparément, et c'est le point.**
+          # Mesuré le 9 décembre 2026 : les trois PR que Linear a liées — #414,
+          # #411, #416 — portaient leur identifiant dans le TITRE. Aucun cas
+          # observé ne montre un lien fait depuis le corps seul.
+          #
+          # La réserve est inscrite parce qu'elle compte : le seul cas négatif
+          # relevé citait une issue déjà `Done`, à laquelle Linear n'attache
+          # peut-être rien de toute façon. Le corps n'est donc pas démontré
+          # inutile — il est non démontré suffisant. On ne confond pas les deux.
+          DANS_TITRE=$(printf '%s\n' "$TITRE" | grep -Eo 'PRO-[0-9]+' | sort -u | tr '\n' ' ')
+          DANS_CORPS=$(printf '%s\n' "$CORPS" | grep -Eo 'PRO-[0-9]+' | sort -u | tr '\n' ' ')
+
+          if [ -n "${DANS_TITRE// /}" ]; then
+              echo "::notice::Issue nommée : $DANS_TITRE"
+              echo "✅ Linear liera cette PR à : $DANS_TITRE" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+          fi
+
+          if [ -n "${DANS_CORPS// /}" ]; then
+              echo "::warning::$DANS_CORPS est dans le corps, pas dans le titre — le lien n'est pas assuré."
+              {
+                echo "### L'issue est nommée, mais dans le corps"
+                echo
+                echo "Trouvé : \`$DANS_CORPS\`, dans le corps seulement."
+                echo
+                echo "Les trois PR que Linear a effectivement liées portaient leur"
+                echo "identifiant **dans le titre**. Aucun cas observé ne montre un"
+                echo "lien fait depuis le corps seul — ce qui ne prouve pas que ça"
+                echo "échoue, seulement que ça n'est pas assuré."
+                echo
+                echo "Le mettre dans le titre coûte une seconde et lève le doute."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+          fi
+
+          echo "::warning::Aucun PRO-nnn dans le titre ni dans le corps — Linear ne saura rien de cette PR."
+          {
+            echo "### Aucune issue nommée"
+            echo
+            echo "Linear lie une pull request en cherchant un \`PRO-nnn\` dans son"
+            echo "**titre** ou son **corps**. Il n'y en a aucun, donc :"
+            echo
+            echo "- l'issue ne s'attachera pas à cette PR ;"
+            echo "- la fusion ne la passera pas en \`Done\`."
+            echo
+            echo "Le nom de la branche ne peut pas servir : la convention du dépôt"
+            echo "y nomme un travail, pas un numéro."
+            echo
+            echo "**S'il n'y a pas d'issue**, c'est une réponse — mais alors il n'y a"
+            echo "rien à synchroniser, et le travail n'apparaîtra nulle part."
+          } >> "$GITHUB_STEP_SUMMARY"

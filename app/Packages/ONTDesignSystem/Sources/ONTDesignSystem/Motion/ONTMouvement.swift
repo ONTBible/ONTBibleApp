@@ -27,6 +27,10 @@ public enum ONTMouvement {
     /// 0,74 d'amortissement : le dépassement se voit. C'est la signature que
     /// l'auteur a choisie le 3 septembre 2026 — « rebond assumé » — contre la
     /// retenue de Craft, proposée et écartée.
+    // **Lu par le site.** `ontbible.com` échantillonne cette courbe
+    // pour la sienne, et son épreuve `contrat_avec_l_app` exige ces deux
+    // nombres à la lettre. La retoucher fait rougir la CI du site, pas la
+    // nôtre : prévenir la session du site avant de le faire.
     public static let ressort = Animation.spring(response: 0.38, dampingFraction: 0.74)
 
     /// Le vif — survol, petits témoins, ce qui doit répondre sous le curseur.
@@ -46,6 +50,10 @@ public enum ONTMouvement {
     ///
     /// Plus détendu encore que `arrivee` : à cette taille, le rebond est ce
     /// qui rend l'élément *vivant* plutôt que posé là.
+    // **Lu par le site.** `ontbible.com` échantillonne cette courbe
+    // pour la sienne, et son épreuve `contrat_avec_l_app` exige ces deux
+    // nombres à la lettre. La retoucher fait rougir la CI du site, pas la
+    // nôtre : prévenir la session du site avant de le faire.
     public static let pop = Animation.spring(response: 0.32, dampingFraction: 0.66)
 
     // MARK: - Les mouvements nommés après coup

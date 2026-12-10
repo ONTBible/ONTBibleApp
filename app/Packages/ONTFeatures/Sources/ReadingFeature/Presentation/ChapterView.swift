@@ -1800,14 +1800,19 @@ private struct BlockView: View {
     private var content: some View {
         switch block {
         case .heading(_, let nodes):
-            Text(ONTTextRenderer.compose(nodes, theme: theme))
-                .font(theme.type.heading.font)
-                // Les intertitres du corps — « Noach trouve grâce », « les fils
-                // d'Elohim et les Nephilim ». Ce sont eux qui font d'un chapitre
-                // une suite de scènes plutôt qu'un mur, et c'est par eux qu'on
-                // navigue quand on ne voit pas la page.
+            // Les intertitres du corps — « Noach trouve grâce », « les fils
+            // d'Elohim et les Nephilim ». Ce sont eux qui font d'un chapitre
+            // une suite de scènes plutôt qu'un mur, et c'est par eux qu'on
+            // navigue quand on ne voit pas la page.
+            //
+            // **Le style passe par `fond:` et non par `.font()`.** Les deux
+            // modificateurs qui étaient ici ne peignaient rien : `compose`
+            // pose la fonte sur chaque morceau, et un attribut de morceau
+            // passe devant le modificateur du `Text`. L'intertitre s'est donc
+            // affiché en Literata encre pendant des semaines, alors que le
+            // jeton déclare Jost demi-gras en `brandInk`.
+            Text(ONTTextRenderer.compose(nodes, theme: theme, fond: theme.type.heading))
                 .accessibilityAddTraits(.isHeader)
-                .foregroundStyle(theme.type.heading.color)
                 .padding(.top, spacing.s)
 
         case .verses(let verses):

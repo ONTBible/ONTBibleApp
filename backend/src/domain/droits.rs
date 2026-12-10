@@ -69,6 +69,36 @@ pub enum Droit {
     /// Lire le corpus d'atelier — les unités de `in-writing/`, que `dist/` ne
     /// porte pas et ne portera pas.
     LireLAtelier,
+
+    /// Lire l'écran d'administration d'`ontbible.com` — qui porte quel droit,
+    /// l'état de l'atelier, les identités rattachées.
+    ///
+    /// # Pourquoi « lire » et non « administrer »
+    ///
+    /// Le nom dit ce que le droit ouvre, et il n'ouvre que la lecture.
+    /// `Administrer` promettrait d'accorder et de retirer — ce qu'aucune route
+    /// ne fait, et ce qu'aucune ne fera tant que l'auteur ne l'aura pas
+    /// décidé. Le jour où l'écriture viendra, elle prendra son propre droit, et
+    /// celui-ci n'aura menti à personne.
+    ///
+    /// C'est la règle du dépôt appliquée à un nom : on répare un texte qui
+    /// promet trop par la fonctionnalité, jamais par la phrase — alors on ne
+    /// l'écrit pas d'abord.
+    ///
+    /// # Pourquoi il est distinct de [`Droit::LireLAtelier`]
+    ///
+    /// Les deux n'ouvrent pas la même nature de chose :
+    ///
+    /// | | ce qui est exposé | à qui ça appartient |
+    /// |---|---|---|
+    /// | [`Droit::LireLAtelier`] | le texte non relu | **à l'auteur** |
+    /// | `LireLAdministration` | qui porte quel droit, quelles identités | **à d'autres lecteurs** |
+    ///
+    /// Les réunir en un seul droit ferait qu'ouvrir son propre brouillon à
+    /// quelqu'un lui ouvrirait du même geste la liste des comptes. Deux
+    /// portées différentes demandent deux clés — sans quoi l'une se donne en
+    /// croyant donner l'autre.
+    LireLAdministration,
 }
 
 impl Droit {
@@ -77,12 +107,13 @@ impl Droit {
     pub const fn cle(self) -> &'static str {
         match self {
             Self::LireLAtelier => "atelier",
+            Self::LireLAdministration => "administration",
         }
     }
 
     /// Tous les droits, pour qu'une épreuve puisse les parcourir sans en
     /// recopier la liste — une liste recopiée vieillit en silence.
-    pub const CONNUS: [Self; 1] = [Self::LireLAtelier];
+    pub const CONNUS: [Self; 2] = [Self::LireLAtelier, Self::LireLAdministration];
 
     /// Le droit que nomme cette clé, ou `None` si aucune ne correspond.
     ///
@@ -112,20 +143,40 @@ impl Droit {
 /// | | ce que c'est | ce qui peut arriver |
 /// |---|---|---|
 /// | [`Sujet::Identifiant`] | une **clé de jointure** — engendrée, immuable | rien |
-/// | [`Sujet::NomDUsage`] | une **clé de recherche** — choisie, modifiable | deux comptes peuvent la porter |
+/// | [`Sujet::NomDUsage`] | une **clé de recherche** — choisie, **reprenable** | un autre compte peut le porter plus tard |
 ///
-/// > **Une clé de recherche peut collider. Une clé de jointure ne peut pas.**
+/// > **Une clé de recherche peut changer de porteur. Une clé de jointure ne
+/// > peut pas.**
 ///
-/// Rien ne garantit aujourd'hui l'unicité du nom d'usage : aucune réservation,
-/// aucune écriture conditionnelle. Deux comptes qui choisiraient le même nom
-/// recevraient donc tous deux le droit — et le second l'obtiendrait **sans que
-/// personne l'ait voulu**.
+/// ## Ce que la réservation a fermé, et ce qu'elle n'a pas fermé
 ///
-/// La forme est néanmoins offerte, parce que le risque est borné et connu :
-/// un droit accordé à un nom ne vaut que pour qui porte ce nom **au moment où
-/// il demande**, et la trace le dit. Le rendre sûr demande une réservation de
-/// nom côté stockage — le patron du lien d'identité, conditionné par
-/// `attribute_not_exists` — et c'est un chantier distinct.
+/// Ce paragraphe disait, jusqu'au 9 décembre 2026 : « Rien ne garantit
+/// aujourd'hui l'unicité du nom d'usage : aucune réservation, aucune écriture
+/// conditionnelle. » C'était vrai le matin et faux le soir —
+/// [`super::nom_d_usage`] est fusionné, et `reserver_le_nom` écrit sous
+/// condition.
+///
+/// Mais la réservation ferme **la collision**, pas **la succession** :
+///
+/// | | fermé ? | par quoi |
+/// |---|---|---|
+/// | deux comptes portent le même nom au même instant | **oui** | l'écriture conditionnée de `reserver_le_nom` |
+/// | un nom libéré est repris par un autre compte | **non** | la libération est *voulue*, pas oubliée |
+///
+/// Garder les anciens noms ferait de chaque compte un collectionneur : chaque
+/// renommage retirerait un nom du monde sans que personne ne le porte. La
+/// libération est donc juste. Mais elle a une conséquence qui ne se lit nulle
+/// part ailleurs, et qui appartient à ce module-ci :
+///
+/// > ==Un droit accordé à `@nom` suit le nom, pas la personne.== Si son
+/// > porteur se renomme, le droit attend au même endroit **celui qui
+/// > reprendra l'ancien nom**.
+///
+/// Le risque est donc borné et connu — pas supprimé. Pour un droit qui n'ouvre
+/// que le texte de l'auteur, le nom se défend : il se tape, et l'auteur est
+/// seul à s'en servir. Pour un droit qui ouvre les données **d'autres
+/// comptes** — [`Droit::LireLAdministration`] —, l'identifiant est le bon
+/// choix, et sa laideur est le prix de son immuabilité.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Sujet {
     /// L'identifiant interne du compte, tel que `UserId::new()` l'a engendré.
@@ -140,6 +191,30 @@ pub enum Sujet {
 }
 
 impl Sujet {
+    /// Comment ce sujet désigne — « nom » ou « identifiant ».
+    ///
+    /// Rendu tel quel à l'écran d'administration. C'est une **clé stable**, au
+    /// même titre que [`Droit::cle`] : elle voyage en JSON, donc on ne la
+    /// renomme pas sans casser ce qui la lit.
+    pub const fn nature(&self) -> &'static str {
+        match self {
+            Self::Identifiant(_) => "identifiant",
+            Self::NomDUsage(_) => "nom",
+        }
+    }
+
+    /// Ce que la déclaration portait, **sans l'arobase**.
+    ///
+    /// L'arobase appartient à l'écriture de `ONT_DROITS`, pas au nom : c'est
+    /// elle qui distingue les deux natures à la lecture, et [`Self::nature`]
+    /// porte déjà cette information. La recoller ici obligerait qui affiche à
+    /// la retirer pour comparer.
+    pub fn valeur(&self) -> &str {
+        match self {
+            Self::Identifiant(v) | Self::NomDUsage(v) => v,
+        }
+    }
+
     /// Lit un sujet de déclaration — `@nom` ou un identifiant.
     pub fn lire(brut: &str) -> Option<Self> {
         let brut = brut.trim();
@@ -242,6 +317,22 @@ impl Registre {
     /// chercher pourquoi une requête en lit un.
     pub fn designe_par_nom(&self) -> bool {
         self.0.keys().any(|s| matches!(s, Sujet::NomDUsage(_)))
+    }
+
+    /// Chaque sujet déclaré et ce qu'il porte, dans l'ordre de la table.
+    ///
+    /// ## Pourquoi un itérateur et non le `BTreeMap`
+    ///
+    /// Rendre la table rendrait son type modifiable de l'extérieur, et surtout
+    /// il deviendrait un contrat : passer un jour à une autre structure
+    /// casserait l'appelant. Un itérateur ne promet qu'un parcours.
+    ///
+    /// L'ordre est celui de `BTreeMap`, donc **déterministe** — deux lectures
+    /// successives rendent la même liste. Un écran qui réordonnerait ses lignes
+    /// à chaque rafraîchissement serait illisible, et personne ne saurait si
+    /// quelque chose a changé.
+    pub fn sujets(&self) -> impl Iterator<Item = (&Sujet, &BTreeSet<Droit>)> {
+        self.0.iter()
     }
 
     /// Combien de comptes portent au moins un droit — pour la trace de démarrage.
@@ -464,6 +555,79 @@ mod tests {
             1,
             "doublon non réduit"
         );
+    }
+
+    /// **Accorder l'un n'accorde pas l'autre.**
+    ///
+    /// C'est l'invariant qui justifie que `LireLAtelier` et
+    /// `LireLAdministration` soient deux droits et non un seul. Ils n'exposent
+    /// pas la même nature de chose : le premier ouvre le texte de l'auteur, le
+    /// second la liste des comptes qui portent un droit — donc des données qui
+    /// concernent **d'autres personnes**.
+    ///
+    /// Sans cette épreuve, quelqu'un pourrait un jour « simplifier » en
+    /// renvoyant les deux à la même clé, et ouvrir la liste des comptes à qui
+    /// l'on voulait seulement montrer un brouillon. Le rouge arriverait ici.
+    #[test]
+    fn un_droit_n_en_accorde_jamais_un_autre() {
+        let gloire = qui("u-1");
+
+        let (atelier_seul, anomalies) = Registre::lire("u-1=atelier");
+        assert!(anomalies.is_empty(), "{anomalies:?}");
+        assert!(atelier_seul.porte(&gloire, None, Droit::LireLAtelier));
+        assert!(
+            !atelier_seul.porte(&gloire, None, Droit::LireLAdministration),
+            "le droit d'atelier a ouvert l'administration"
+        );
+
+        let (administration_seule, anomalies) = Registre::lire("u-1=administration");
+        assert!(anomalies.is_empty(), "{anomalies:?}");
+        assert!(administration_seule.porte(&gloire, None, Droit::LireLAdministration));
+        assert!(
+            !administration_seule.porte(&gloire, None, Droit::LireLAtelier),
+            "le droit d'administration a ouvert l'atelier"
+        );
+
+        // Et les deux ensemble se cumulent, puisque la déclaration les sépare
+        // par une virgule — sans quoi la forme documentée ne marcherait pas.
+        let (les_deux, anomalies) = Registre::lire("u-1=atelier,administration");
+        assert!(anomalies.is_empty(), "{anomalies:?}");
+        assert_eq!(les_deux.de(&gloire, None).len(), Droit::CONNUS.len());
+    }
+
+    /// **Un nom libéré emporte-t-il le droit ?** Oui, et c'est écrit.
+    ///
+    /// Le registre ne connaît que des chaînes : il ne sait pas qu'un nom a
+    /// changé de porteur, et rien dans ce module ne peut l'apprendre. Cette
+    /// épreuve ne corrige donc pas le comportement — elle le **fixe**, pour
+    /// qu'on ne découvre pas un jour par surprise ce que la documentation
+    /// annonce.
+    ///
+    /// La parade n'est pas dans le code mais dans la façon d'écrire
+    /// `ONT_DROITS` : un droit qui expose d'autres comptes se donne à un
+    /// identifiant, jamais à un `@nom`.
+    #[test]
+    fn un_droit_accorde_a_un_nom_suit_le_nom_et_non_la_personne() {
+        let (registre, _) = Registre::lire("@gloiiire_=administration");
+
+        let auteur = qui("u-auteur");
+        let quelqu_un_d_autre = qui("u-inconnu");
+
+        assert!(registre.porte(&auteur, Some("gloiiire_"), Droit::LireLAdministration));
+
+        // Le même nom, porté par un autre compte, emporte le même droit.
+        assert!(
+            registre.porte(
+                &quelqu_un_d_autre,
+                Some("gloiiire_"),
+                Droit::LireLAdministration
+            ),
+            "le registre a distingué deux porteurs du même nom — il ne le peut pas, \
+             et si cette épreuve rougit, c'est la documentation qu'il faut relire"
+        );
+
+        // Et l'auteur renommé, lui, ne porte plus rien.
+        assert!(!registre.porte(&auteur, Some("autre-nom"), Droit::LireLAdministration));
     }
 
     /// Deux droits ne doivent pas partager une clé : la clé est le contrat, et

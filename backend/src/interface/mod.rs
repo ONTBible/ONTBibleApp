@@ -24,7 +24,8 @@ use serde::Deserialize;
 
 use crate::application::App;
 use crate::domain::diffusion::{Annonce, Appareil, Environnement};
-use crate::domain::droits::Droit;
+use crate::domain::droits::{Droit, Sujet};
+use crate::domain::nom_d_usage::NomDUsage;
 use crate::domain::sync::PushRequest;
 use crate::domain::token::UserId;
 use crate::domain::Origine;
@@ -42,6 +43,10 @@ pub fn router(app: App) -> Router {
         .route("/sync", get(pull).put(push))
         .route("/me", delete(erase))
         .route("/droits", get(droits))
+        // L'administration : le registre entier, pour l'écran `/admin`
+        // du site. Gardée par son propre droit — elle expose des données
+        // d'autres comptes, ce que `/droits` ne fait jamais.
+        .route("/administration/droits", get(administration_droits))
         .route("/atelier", get(atelier))
         .route("/atelier/manifeste", get(atelier_manifeste))
         .route("/identites", get(identites))
@@ -810,6 +815,111 @@ async fn droits(State(app): State<App>, headers: HeaderMap) -> Result<Response, 
     .into_response())
 }
 
+/// Le registre **entier**, et si chaque sujet déclaré désigne quelqu'un.
+///
+/// # Pourquoi `/droits` ne pouvait pas répondre
+///
+/// `/droits` appelle `app.droits.de(&user, …)` : elle rend les droits **du
+/// porteur du jeton**, et c'est voulu — « nul n'a à connaître ceux d'un
+/// autre ». La question d'un écran d'administration est l'inverse exact :
+/// *qui* porte *quoi*. Aucun aménagement de `/droits` n'y répond sans la
+/// transformer en ce qu'elle refuse d'être.
+///
+/// D'où une route distincte, gardée par un droit distinct — voir
+/// [`Droit::LireLAdministration`], qui expose des données d'autres comptes là
+/// où [`Droit::LireLAtelier`] n'expose que le texte de l'auteur.
+///
+/// # La colonne qui justifie cette route à elle seule
+///
+/// `designe` dit si le sujet correspond à un compte réel. C'est la seule
+/// façon de voir une faute que **rien d'autre ne peut attraper** :
+///
+/// > `@gloiiire=atelier` n'est pas une anomalie. C'est syntaxiquement
+/// > parfait, ça entre dans le registre, et la trace de démarrage dira
+/// > `comptes=1, anomalies=0`.
+///
+/// Le `tracing::warn!` de `Config::lire_les_droits` garde la **forme** d'une
+/// déclaration, jamais sa **référence**. Et aucun contrôle de démarrage ne
+/// pourrait la garder : le registre est lu avant qu'aucun profil n'existe, et
+/// un nom d'usage peut être choisi des mois plus tard. Seule une lecture **à
+/// l'exécution** peut répondre, et c'est ce que fait cette route.
+///
+/// # Trois états, et le troisième n'est pas un détail
+///
+/// | `designe` | ce que ça veut dire |
+/// |---|---|
+/// | `true` | un compte porte ce sujet aujourd'hui |
+/// | `false` | aucun — faute de frappe, ou nom pas encore choisi |
+/// | `null` | **on n'a pas pu vérifier** : la table n'a pas répondu |
+///
+/// Rendre `false` sur une panne de lecture ferait d'une indisponibilité une
+/// accusation : l'écran dirait « ce nom ne désigne personne » là où la vérité
+/// est « je ne sais pas ». C'est le même raisonnement que
+/// `nom_d_usage_si_utile`, qui refuse qu'une panne de stockage retire un
+/// droit.
+///
+/// # Ce qu'elle ne rend pas, et pourquoi
+///
+/// L'identifiant du compte qu'un `@nom` désigne **n'est pas rendu** — un
+/// booléen seulement. Un `Sujet::Identifiant` est déjà écrit dans
+/// `ONT_DROITS` par qui l'a configuré ; résoudre un nom vers l'UUID de son
+/// porteur divulguerait en revanche une donnée que le lecteur n'avait pas.
+/// Le booléen suffit à l'usage, et il ne coûte rien à personne.
+async fn administration_droits(
+    State(app): State<App>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let _ = autoriser(&app, &headers, Droit::LireLAdministration).await?;
+
+    #[derive(serde::Serialize)]
+    struct Ligne {
+        sujet: String,
+        nature: &'static str,
+        droits: Vec<&'static str>,
+        designe: Option<bool>,
+    }
+
+    #[derive(serde::Serialize)]
+    struct Corps {
+        sujets: Vec<Ligne>,
+    }
+
+    let mut sujets = Vec::new();
+
+    for (sujet, droits) in app.droits.sujets() {
+        let designe = match sujet {
+            // Le nom passe par `NomDUsage::lire` avant d'être cherché : la
+            // table est indexée par la **clé** normalisée, pas par l'écriture.
+            // Chercher le brut ferait manquer `@Gloiiire_` alors que
+            // `reserver_le_nom` l'a bien posé.
+            //
+            // Et un nom que `lire` refuse ne désigne personne — non par
+            // ignorance, mais parce qu'aucun compte **ne peut** le porter : la
+            // réservation applique les mêmes règles. `Some(false)` est donc la
+            // réponse exacte, pas un pis-aller.
+            Sujet::NomDUsage(nom) => match NomDUsage::lire(nom) {
+                Ok(nom) => app
+                    .users
+                    .qui_porte_le_nom(nom.cle())
+                    .await
+                    .ok()
+                    .map(|porteur| porteur.is_some()),
+                Err(_) => Some(false),
+            },
+            Sujet::Identifiant(id) => app.users.exists(&UserId(id.clone())).await.ok(),
+        };
+
+        sujets.push(Ligne {
+            sujet: sujet.valeur().to_owned(),
+            nature: sujet.nature(),
+            droits: droits.iter().map(|d| d.cle()).collect(),
+            designe,
+        });
+    }
+
+    Ok(Json(Corps { sujets }).into_response())
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 pub enum ApiError {
@@ -1030,6 +1140,140 @@ mod tests {
             .await
             .expect("un corps");
         serde_json::from_slice(&octets).expect("du JSON")
+    }
+
+    // ── L'administration ────────────────────────────────────────────────────
+
+    /// Sans jeton, le registre ne dit rien.
+    #[tokio::test]
+    async fn l_administration_refuse_qui_n_est_pas_authentifie() {
+        let app = app_avec_droits("u-1=administration");
+        assert_eq!(
+            statut(app, "/administration/droits", None).await,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+
+    /// **L'épreuve qui compte.** Si elle rougissait, tout lecteur connecté
+    /// lirait la liste des comptes qui portent un droit — c'est-à-dire des
+    /// données qui ne le concernent pas, dans un `200` que rien ne
+    /// distinguerait d'un accès légitime.
+    #[tokio::test]
+    async fn l_administration_refuse_un_compte_sans_le_droit() {
+        let app = app_avec_droits("quelqu-un-d-autre=administration");
+        let jeton = jeton_de(&app, "u-1").await;
+
+        let vu = statut(app, "/administration/droits", Some(&jeton)).await;
+        assert_eq!(
+            vu,
+            StatusCode::FORBIDDEN,
+            "un compte sans droit a reçu {vu}"
+        );
+    }
+
+    /// **La raison d'être des deux droits, vue depuis la route.**
+    ///
+    /// `LireLAtelier` ouvre le texte de l'auteur ; `LireLAdministration` ouvre
+    /// la liste des comptes. Accorder le premier ne doit jamais donner le
+    /// second — sans quoi montrer son brouillon à quelqu'un lui montrerait du
+    /// même geste qui porte quel droit.
+    ///
+    /// `droits.rs` tient déjà l'invariant sur le registre. Celle-ci le tient
+    /// **sur le câblage** : rien d'autre n'empêcherait de garder cette route
+    /// par `Droit::LireLAtelier` au moment de l'écrire, et ça compilerait.
+    #[tokio::test]
+    async fn le_droit_d_atelier_n_ouvre_pas_l_administration() {
+        let app = app_avec_droits("u-1=atelier");
+        let jeton = jeton_de(&app, "u-1").await;
+
+        // Il a bien son atelier — sans quoi l'épreuve mesurerait un compte
+        // sans aucun droit, ce que l'épreuve précédente couvre déjà.
+        assert_ne!(
+            statut(app_avec_droits("u-1=atelier"), "/atelier", Some(&jeton)).await,
+            StatusCode::FORBIDDEN,
+            "le compte n'avait pas même le droit d'atelier : l'épreuve ne mesure rien"
+        );
+
+        assert_eq!(
+            statut(app, "/administration/droits", Some(&jeton)).await,
+            StatusCode::FORBIDDEN,
+            "le droit d'atelier a ouvert l'administration"
+        );
+    }
+
+    /// Le registre rendu est **celui de tout le monde**, pas celui du porteur.
+    ///
+    /// C'est toute la différence avec `/droits`, et elle ne tient à rien
+    /// d'autre qu'à cette épreuve : les deux routes compilent aussi bien l'une
+    /// que l'autre avec `app.droits.de(&user, …)`.
+    #[tokio::test]
+    async fn l_administration_rend_le_registre_entier() {
+        let app = app_avec_droits("u-1=administration; u-2=atelier; @quelqu-un=atelier");
+        let jeton = jeton_de(&app, "u-1").await;
+
+        let corps = corps(app, "/administration/droits", &jeton).await;
+        let sujets = corps["sujets"].as_array().expect("un tableau de sujets");
+
+        assert_eq!(
+            sujets.len(),
+            3,
+            "le registre n'a pas été rendu en entier : {sujets:?}"
+        );
+
+        let vus: BTreeSet<&str> = sujets
+            .iter()
+            .map(|l| l["sujet"].as_str().expect("un sujet"))
+            .collect();
+        assert_eq!(vus, BTreeSet::from(["u-1", "u-2", "quelqu-un"]));
+
+        // L'arobase appartient à l'écriture de la déclaration, pas au nom :
+        // c'est `nature` qui porte la distinction.
+        let par_nom = sujets
+            .iter()
+            .find(|l| l["sujet"] == "quelqu-un")
+            .expect("le sujet désigné par son nom");
+        assert_eq!(par_nom["nature"], "nom");
+        assert_eq!(sujets[0]["nature"], "identifiant");
+    }
+
+    /// **La colonne qui justifie la route.** Un sujet qui ne désigne personne
+    /// se voit, là où aucune trace de démarrage ne peut le dire.
+    ///
+    /// `@gloiiire` au lieu de `@gloiiire_` est syntaxiquement parfait : il
+    /// entre dans le registre, et `lire_les_droits` dira `anomalies=0`. Rien
+    /// dans le backend ne peut le relever au démarrage, puisque le registre est
+    /// lu avant qu'aucun profil n'existe. Seule une lecture à l'exécution
+    /// répond, et c'est celle-ci.
+    #[tokio::test]
+    async fn un_sujet_qui_ne_designe_personne_se_voit() {
+        let app = app_avec_droits("u-1=administration; u-fantome=atelier; @jamais-choisi=atelier");
+        let jeton = jeton_de(&app, "u-1").await;
+
+        let corps = corps(app, "/administration/droits", &jeton).await;
+        let sujets = corps["sujets"].as_array().expect("un tableau");
+
+        let designe = |nom: &str| {
+            sujets
+                .iter()
+                .find(|l| l["sujet"] == nom)
+                .unwrap_or_else(|| panic!("sujet absent : {nom}"))["designe"]
+                .clone()
+        };
+
+        // Le compte que `jeton_de` a posé existe pour de bon.
+        assert_eq!(
+            designe("u-1"),
+            serde_json::json!(true),
+            "un compte réel a été donné pour inexistant"
+        );
+
+        // Les deux autres n'ont jamais été créés.
+        assert_eq!(designe("u-fantome"), serde_json::json!(false));
+        assert_eq!(
+            designe("jamais-choisi"),
+            serde_json::json!(false),
+            "un nom que personne ne porte a été donné pour attribué"
+        );
     }
 
     /// Sans jeton, la route d'atelier ne dit **rien** — pas même qu'elle attend

@@ -136,9 +136,33 @@ jobs:
         # `llvm-objcopy` et non `objcopy` : le binaire vise aarch64, et
         # l'`objcopy` de GNU installé sur un runner x86 ne saurait pas le lire.
         # Celui de LLVM est indifférent à la cible.
+        #
+        # ## `SENTRY_CLI_VERSION=3`, et la dette que ça pose
+        #
+        # Le 10 décembre 2026 à 01h07, le déploiement du backend est tombé
+        # **sans qu'une ligne du dépôt ait changé** :
+        #
+        #     Error: sentry-cli is now sentry. Sentry CLI v4 renamed the
+        #     command and changed some commands and flags.
+        #
+        # L'installateur suit la dernière version ; la v4 a renommé le
+        # binaire. Un script qui installe « la dernière » d'un outil tiers
+        # dépend donc de ce que ce tiers publie le jour où il tourne — et ce
+        # jour-là, c'était entre deux exécutions d'un même commit.
+        #
+        #   Une version non épinglée fait d'un outil extérieur une cause de
+        #   panne que l'historique du dépôt ne peut pas expliquer.
+        #
+        # On épingle la v3, qui est ce que les deux appels de ce fichier
+        # savent parler — `debug-files upload` ici, `debug-files check` plus
+        # bas. **C'est une dette, pas une fin** : la migration vers la v4
+        # demande de vérifier chaque sous-commande et chaque drapeau contre
+        # https://cli.sentry.dev/migrating-from-v3/, et ne se fait pas dans
+        # le tour où l'on répare une livraison bloquée.
         run: |
           set -euo pipefail
-          curl -sL https://sentry.io/get-cli/ | sh
+          curl -sL https://sentry.io/get-cli/ | SENTRY_CLI_VERSION=3 sh
+          sentry-cli --version
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends llvm
           command -v llvm-objcopy || ls /usr/lib/llvm-*/bin/llvm-objcopy
