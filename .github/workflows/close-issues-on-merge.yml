@@ -55,15 +55,26 @@ jobs:
           fi
 
           for n in $NUMEROS; do
-            etat=$(gh issue view "$n" --json state --jq .state 2>/dev/null) || {
+            etat=$(gh api "repos/$GH_REPO/issues/$n" --jq 'if .pull_request then "PR" else .state end' 2>/dev/null) || {
               echo "::notice::#$n n'est pas une issue de ce dépôt (une PR ?) — ignoré."
               continue
             }
-            if [ "$etat" = "CLOSED" ]; then
+            if [ "$etat" = "PR" ]; then
+              echo "::notice::#$n est une pull request — ignoré."
+              continue
+            fi
+            if [ "$etat" = "closed" ]; then
               echo "::notice::#$n était déjà fermée."
               continue
             fi
-            gh issue close "$n" --reason completed \
-              --comment "Fermée par #$PR, fusionnée dans \`device\`."
+            # Par l'API REST, et non `gh issue close --comment` : celui-ci
+            # commente par la mutation GraphQL `addComment`, que le
+            # GITHUB_TOKEN se voit refuser (« Resource not accessible by
+            # integration ») même avec `issues: write` — mesuré à la fusion
+            # de #582, qui devait fermer #581.
+            gh api "repos/$GH_REPO/issues/$n/comments" \
+              -f body="Fermée par #$PR, fusionnée dans \`device\`." >/dev/null
+            gh api -X PATCH "repos/$GH_REPO/issues/$n" \
+              -f state=closed -f state_reason=completed >/dev/null
             echo "✅ #$n fermée par #$PR" >> "$GITHUB_STEP_SUMMARY"
           done
