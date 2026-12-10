@@ -107,7 +107,10 @@ impl App {
         match accordes.accordes().await {
             Ok(accordes) => self.droits.reunion(&accordes),
             Err(erreur) => {
-                tracing::warn!(?erreur, "droits accordés illisibles — le socle seul fait foi");
+                tracing::warn!(
+                    ?erreur,
+                    "droits accordés illisibles — le socle seul fait foi"
+                );
                 self.droits.clone()
             }
         }

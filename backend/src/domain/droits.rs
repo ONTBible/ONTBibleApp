@@ -410,7 +410,10 @@ impl Registre {
     pub fn reunion(&self, autre: &Registre) -> Registre {
         let mut table = self.0.clone();
         for (sujet, droits) in &autre.0 {
-            table.entry(sujet.clone()).or_default().extend(droits.iter().copied());
+            table
+                .entry(sujet.clone())
+                .or_default()
+                .extend(droits.iter().copied());
         }
         Self(table)
     }
@@ -504,8 +507,14 @@ mod tests {
     fn la_reunion_ajoute_sans_retirer() {
         let (socle, _) = Registre::lire("a=administration");
         let accordes = Registre::depuis([
-            (Sujet::Identifiant("a".into()), BTreeSet::from([Droit::LireLAtelier])),
-            (Sujet::Identifiant("b".into()), BTreeSet::from([Droit::LireLAtelier])),
+            (
+                Sujet::Identifiant("a".into()),
+                BTreeSet::from([Droit::LireLAtelier]),
+            ),
+            (
+                Sujet::Identifiant("b".into()),
+                BTreeSet::from([Droit::LireLAtelier]),
+            ),
         ]);
         let effectif = socle.reunion(&accordes);
         assert_eq!(
@@ -528,7 +537,9 @@ mod tests {
         );
         assert_eq!(
             Sujet::lire_une_saisie("EDCD7CB1-C715-4007-9CF5-E678B7B8B6B0"),
-            Ok(Sujet::Identifiant("edcd7cb1-c715-4007-9cf5-e678b7b8b6b0".into()))
+            Ok(Sujet::Identifiant(
+                "edcd7cb1-c715-4007-9cf5-e678b7b8b6b0".into()
+            ))
         );
         // Sans arobase, ce doit être un identifiant complet : un nom tapé sans
         // son « @ » n'est pas pris pour un identifiant qui ne désignerait

@@ -1055,8 +1055,8 @@ async fn administrer_les_droits(
     // moitié valide ne pose pas sa moitié valide.
     let mut apres = std::collections::BTreeSet::new();
     for cle in &corps.droits {
-        let droit =
-            Droit::depuis_la_cle(cle.trim()).ok_or_else(|| DomainError::DroitInconnu(cle.clone()))?;
+        let droit = Droit::depuis_la_cle(cle.trim())
+            .ok_or_else(|| DomainError::DroitInconnu(cle.clone()))?;
         apres.insert(droit);
     }
 
@@ -2190,7 +2190,10 @@ mod tests {
             let octets = axum::body::to_bytes(reponse.into_body(), usize::MAX)
                 .await
                 .expect("un corps");
-            (statut, serde_json::from_slice(&octets).unwrap_or(serde_json::Value::Null))
+            (
+                statut,
+                serde_json::from_slice(&octets).unwrap_or(serde_json::Value::Null),
+            )
         }
 
         /// **La garde d'abord** : sans le droit, rien n'est écrit — pas même
@@ -2280,7 +2283,11 @@ mod tests {
                     serde_json::json!({ "sujet": sujet, "droits": ["atelier"] }),
                 )
                 .await;
-                assert_eq!(statut, StatusCode::UNPROCESSABLE_ENTITY, "sujet « {sujet} »");
+                assert_eq!(
+                    statut,
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "sujet « {sujet} »"
+                );
             }
             assert!(droits.lignes.lock().unwrap().is_empty());
         }
@@ -2328,7 +2335,10 @@ mod tests {
                 .expect("la ligne de l'admin");
             assert_eq!(ligne["socle"], serde_json::json!(["administration"]));
             assert_eq!(ligne["accordes"], serde_json::json!(["atelier"]));
-            assert_eq!(ligne["droits"], serde_json::json!(["atelier", "administration"]));
+            assert_eq!(
+                ligne["droits"],
+                serde_json::json!(["atelier", "administration"])
+            );
         }
 
         #[tokio::test]
@@ -2361,4 +2371,3 @@ mod tests {
         }
     }
 }
-

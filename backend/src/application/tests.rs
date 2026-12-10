@@ -1526,7 +1526,8 @@ mod ligne_de_compte {
 /// échoue toujours, pour éprouver qu'une panne **retombe sur le socle**.
 #[derive(Default)]
 pub(crate) struct FakeDroits {
-    pub(crate) lignes: Mutex<std::collections::BTreeMap<crate::domain::droits::Sujet, BTreeSet<Droit>>>,
+    pub(crate) lignes:
+        Mutex<std::collections::BTreeMap<crate::domain::droits::Sujet, BTreeSet<Droit>>>,
     pub(crate) journal: Mutex<Vec<ChangementDeDroits>>,
     pub(crate) en_panne: bool,
 }
@@ -1555,7 +1556,15 @@ impl DroitsRepository for FakeDroits {
     }
 
     async fn journal(&self, limite: usize) -> Result<Vec<ChangementDeDroits>, DomainError> {
-        Ok(self.journal.lock().unwrap().iter().rev().take(limite).cloned().collect())
+        Ok(self
+            .journal
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .take(limite)
+            .cloned()
+            .collect())
     }
 }
 
@@ -1582,14 +1591,23 @@ mod gerer_les_droits {
         let app = app_gerante(&format!("{ADMIN}=administration"), Arc::default());
         let lecteur = Sujet::Identifiant(LECTEUR.into());
 
-        assert!(!app.registre_effectif().await.porte(&compte(LECTEUR), None, Droit::LireLAtelier));
-
-        app.administrer(&compte(ADMIN), lecteur, BTreeSet::from([Droit::LireLAtelier]))
+        assert!(!app
+            .registre_effectif()
             .await
-            .expect("l'accord");
+            .porte(&compte(LECTEUR), None, Droit::LireLAtelier));
+
+        app.administrer(
+            &compte(ADMIN),
+            lecteur,
+            BTreeSet::from([Droit::LireLAtelier]),
+        )
+        .await
+        .expect("l'accord");
 
         assert!(
-            app.registre_effectif().await.porte(&compte(LECTEUR), None, Droit::LireLAtelier),
+            app.registre_effectif()
+                .await
+                .porte(&compte(LECTEUR), None, Droit::LireLAtelier),
             "le droit accordé doit compter tout de suite, sans redémarrer"
         );
     }
@@ -1605,7 +1623,9 @@ mod gerer_les_droits {
             .expect("le retrait");
 
         assert!(
-            app.registre_effectif().await.porte(&compte(ADMIN), None, Droit::LireLAdministration),
+            app.registre_effectif()
+                .await
+                .porte(&compte(ADMIN), None, Droit::LireLAdministration),
             "le dernier administrateur du socle a perdu son droit — on pourrait s'enfermer dehors"
         );
     }
@@ -1613,16 +1633,23 @@ mod gerer_les_droits {
     /// Une panne ferme une porte, elle n'en ouvre jamais.
     #[tokio::test]
     async fn une_panne_du_stockage_retombe_sur_le_socle() {
-        let droits = Arc::new(FakeDroits { en_panne: true, ..Default::default() });
+        let droits = Arc::new(FakeDroits {
+            en_panne: true,
+            ..Default::default()
+        });
         let app = app_gerante(&format!("{ADMIN}=administration"), droits);
         let effectif = app.registre_effectif().await;
 
         assert!(effectif.porte(&compte(ADMIN), None, Droit::LireLAdministration));
         assert!(!effectif.porte(&compte(LECTEUR), None, Droit::LireLAtelier));
         assert!(
-            app.administrer(&compte(ADMIN), Sujet::Identifiant(LECTEUR.into()), BTreeSet::new())
-                .await
-                .is_err(),
+            app.administrer(
+                &compte(ADMIN),
+                Sujet::Identifiant(LECTEUR.into()),
+                BTreeSet::new()
+            )
+            .await
+            .is_err(),
             "une écriture sur un stockage en panne doit échouer, pas réussir en silence"
         );
     }
@@ -1633,9 +1660,13 @@ mod gerer_les_droits {
         let app = app_gerante(&format!("{ADMIN}=administration"), droits.clone());
         let lecteur = Sujet::Identifiant(LECTEUR.into());
 
-        app.administrer(&compte(ADMIN), lecteur.clone(), BTreeSet::from([Droit::LireLAtelier]))
-            .await
-            .unwrap();
+        app.administrer(
+            &compte(ADMIN),
+            lecteur.clone(),
+            BTreeSet::from([Droit::LireLAtelier]),
+        )
+        .await
+        .unwrap();
         app.administrer(&compte(ADMIN), lecteur.clone(), BTreeSet::new())
             .await
             .unwrap();
@@ -1654,7 +1685,11 @@ mod gerer_les_droits {
         let mut app = app_de_test(BTreeSet::new());
         app.accordes = None;
         assert!(app
-            .administrer(&compte(ADMIN), Sujet::Identifiant(LECTEUR.into()), BTreeSet::new())
+            .administrer(
+                &compte(ADMIN),
+                Sujet::Identifiant(LECTEUR.into()),
+                BTreeSet::new()
+            )
             .await
             .is_err());
     }

@@ -44,8 +44,8 @@ use aws_sdk_dynamodb::types::{AttributeValue, Delete, Put, TransactWriteItem};
 use aws_sdk_dynamodb::Client;
 
 use crate::domain::diffusion::{Appareil, Environnement};
-use crate::domain::nom_d_usage::{NomDUsage, Reservation};
 use crate::domain::droits::{ChangementDeDroits, Droit, Registre, Sujet};
+use crate::domain::nom_d_usage::{NomDUsage, Reservation};
 use crate::domain::ports::{AppareilRepository, DroitsRepository, SyncRepository, UserRepository};
 use crate::domain::sync::{Highlight, Position, ProfilLecteur};
 use crate::domain::token::UserId;
@@ -195,8 +195,14 @@ impl DroitsRepository for Dynamo {
                 .build()
         } else {
             let mut ligne = Self::key(Self::DROITS, &Self::cle_du_sujet(&changement.sujet));
-            ligne.insert("nature".into(), AttributeValue::S(changement.sujet.nature().into()));
-            ligne.insert("valeur".into(), AttributeValue::S(changement.sujet.valeur().into()));
+            ligne.insert(
+                "nature".into(),
+                AttributeValue::S(changement.sujet.nature().into()),
+            );
+            ligne.insert(
+                "valeur".into(),
+                AttributeValue::S(changement.sujet.valeur().into()),
+            );
             ligne.insert("droits".into(), Self::liste_de_droits(&changement.apres));
             ligne.insert("par".into(), AttributeValue::S(changement.par.0.clone()));
             ligne.insert("quand".into(), AttributeValue::S(quand.clone()));
@@ -217,8 +223,14 @@ impl DroitsRepository for Dynamo {
             Self::JOURNAL_DES_DROITS,
             &format!("{quand}#{}", uuid::Uuid::new_v4()),
         );
-        entree.insert("nature".into(), AttributeValue::S(changement.sujet.nature().into()));
-        entree.insert("valeur".into(), AttributeValue::S(changement.sujet.valeur().into()));
+        entree.insert(
+            "nature".into(),
+            AttributeValue::S(changement.sujet.nature().into()),
+        );
+        entree.insert(
+            "valeur".into(),
+            AttributeValue::S(changement.sujet.valeur().into()),
+        );
         entree.insert("avant".into(), Self::liste_de_droits(&changement.avant));
         entree.insert("apres".into(), Self::liste_de_droits(&changement.apres));
         entree.insert("par".into(), AttributeValue::S(changement.par.0.clone()));
@@ -253,10 +265,7 @@ impl DroitsRepository for Dynamo {
             .query()
             .table_name(&self.table)
             .key_condition_expression("pk = :p")
-            .expression_attribute_values(
-                ":p",
-                AttributeValue::S(Self::JOURNAL_DES_DROITS.into()),
-            )
+            .expression_attribute_values(":p", AttributeValue::S(Self::JOURNAL_DES_DROITS.into()))
             // Du plus récent au plus ancien : la clé de tri commence par
             // l'instant RFC 3339, qui se trie comme le temps.
             .scan_index_forward(false)
