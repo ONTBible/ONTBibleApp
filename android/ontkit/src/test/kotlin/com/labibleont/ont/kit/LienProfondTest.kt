@@ -132,6 +132,55 @@ public class LienProfondTest {
         assertNull(LienProfond.lire("https://ontbible.com/fr/le-pourquoi"))
     }
 
+    // ── Les trois arbres de lecture du site ──────────────────────────────
+    //
+    // Le pendant de la PR #445 d'iOS. Le site passe `/liseuse/` à `/reader/`
+    // (sa PR #204), et sa bannière transmet l'adresse **canonique** à l'app.
+    // `/webapp/`, l'autre habillage du même lecteur, n'était lu par aucune des
+    // deux apps.
+
+    @Test
+    public fun `les trois arbres et lire ouvrent le meme passage`() {
+        val attendu = LienProfond.Unite("bereshit", "bereshit-1", setOf(3))
+        for (arbre in listOf("liseuse", "reader", "webapp")) {
+            assertEquals(
+                "l'arbre « $arbre » doit ouvrir le passage",
+                attendu,
+                LienProfond.lire("https://ontbible.com/fr/$arbre/bible/bereshit/bereshit-1?v=3"),
+            )
+        }
+        // `lire` reste accepté pour toujours : c'est la forme que l'app
+        // fabrique au partage, et un lien envoyé hier doit encore s'ouvrir.
+        assertEquals(attendu, LienProfond.lire("https://ontbible.com/fr/lire/bereshit/bereshit-1?v=3"))
+    }
+
+    @Test
+    public fun `la langue de l arbre n est pas verifiee`() {
+        val attendu = LienProfond.Unite("bereshit", "bereshit-1", setOf(3))
+        assertEquals(attendu, LienProfond.lire("https://ontbible.com/en/reader/bible/bereshit/bereshit-1?v=3"))
+        assertEquals(attendu, LienProfond.lire("https://ontbible.com/zh/webapp/bible/bereshit/bereshit-1?v=3"))
+    }
+
+    /**
+     * **Une égalité de segment, jamais un préfixe.** `readerx` n'est pas
+     * `reader` — c'est la même forme de défaut que le préfixe qui avait avalé
+     * `/fr/liseuse/compte` dans le fichier d'association.
+     */
+    @Test
+    public fun `un arbre qui ressemble ne suffit pas`() {
+        assertNull(LienProfond.lire("https://ontbible.com/fr/readerx/bible/bereshit/bereshit-1"))
+        assertNull(LienProfond.lire("https://ontbible.com/fr/webapps/bible/bereshit/bereshit-1"))
+        assertNull(LienProfond.lire("https://ontbible.com/fr/lecteur/bible/bereshit/bereshit-1"))
+    }
+
+    /** L'arbre seul ne dit pas qu'on lit : c'est `bible` qui désigne le corpus. */
+    @Test
+    public fun `un arbre sans bible n ouvre rien`() {
+        assertNull(LienProfond.lire("https://ontbible.com/fr/reader/compte"))
+        assertNull(LienProfond.lire("https://ontbible.com/fr/webapp/lexique/bara"))
+        assertNull(LienProfond.lire("https://ontbible.com/fr/reader/bereshit/bereshit-1"))
+    }
+
     // ── Le retour du partage ─────────────────────────────────────────────
 
     @Test
