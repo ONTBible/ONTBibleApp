@@ -267,6 +267,32 @@ pub trait Notificateur: Send + Sync {
 }
 
 /// L'horloge — injectée pour que les tests d'expiration soient déterministes.
+/// Les droits accordés **depuis les apps**, et le journal de leurs changements.
+///
+/// Distinct du socle — `ONT_DROITS`, lu au démarrage — et c'est tout le
+/// point : ce dépôt ne peut qu'**ajouter** au socle. Rien de ce qui est
+/// écrit ici ne retire un droit que la déclaration donne.
+#[async_trait]
+pub trait DroitsRepository: Send + Sync {
+    /// Tout ce qui a été accordé, en un registre.
+    async fn accordes(&self) -> Result<crate::domain::droits::Registre, DomainError>;
+
+    /// Pose ce que `changement.sujet` porte désormais — `changement.apres` —
+    /// et inscrit le changement au journal, **ensemble** : un droit posé sans
+    /// sa ligne de journal serait un changement que personne ne pourrait
+    /// retracer. Un ensemble vide retire la ligne.
+    async fn accorder(
+        &self,
+        changement: &crate::domain::droits::ChangementDeDroits,
+    ) -> Result<(), DomainError>;
+
+    /// Les derniers changements, du plus récent au plus ancien.
+    async fn journal(
+        &self,
+        limite: usize,
+    ) -> Result<Vec<crate::domain::droits::ChangementDeDroits>, DomainError>;
+}
+
 pub trait Clock: Send + Sync {
     fn now(&self) -> time::OffsetDateTime;
 }

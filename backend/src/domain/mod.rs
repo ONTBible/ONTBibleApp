@@ -195,6 +195,16 @@ pub enum DomainError {
     /// lecteur lit pendant qu'il tape.
     #[error("nom d'usage refusé : {}", .0.phrase())]
     NomRefuse(crate::domain::nom_d_usage::NomRefuse),
+    /// Un sujet saisi depuis une app que la gestion des droits refuse — nom
+    /// d'usage mal formé, identifiant qui n'est pas un UUID.
+    #[error("sujet refusé : {0}")]
+    SujetRefuse(String),
+    /// Une clé de droit que le backend ne connaît pas.
+    ///
+    /// Refusée, et non ignorée : accorder `ateliers` au lieu d'`atelier` ne
+    /// doit pas « réussir » en n'accordant rien.
+    #[error("droit inconnu : {0}")]
+    DroitInconnu(String),
     #[error("erreur de stockage")]
     Storage,
     /// Le portrait dépasse ce qu'un élément peut porter.

@@ -14,7 +14,14 @@
 //! USER#<id>         LECTEUR                   ce que le lecteur dit de lui
 //! USER#<id>         RT#<empreinte>            un jeton de rafraîchissement
 //! IDP#<fourn>#<sub> LINK                      identité externe → compte
+//! DROITS            SUJET#<nature>#<valeur>   droits accordés depuis les apps
+//! DROITS#JOURNAL    <instant>#<uuid>          un changement de droits
 //! ```
+//!
+//! **Les droits accordés tiennent dans une seule partition**, et c'est voulu :
+//! chaque requête gardée les lit tous d'un coup, et il y en a une poignée. Le
+//! journal a la sienne, triée par instant, pour se lire du plus récent au
+//! plus ancien sans rien trier côté code.
 //!
 //! **`PROFILE` et `LECTEUR` ne sont pas la même chose.** Le premier est le
 //! compte — sa création, son lien d'identité ; le second est ce que le lecteur
@@ -33,12 +40,13 @@
 use std::collections::{BTreeSet, HashMap};
 
 use async_trait::async_trait;
-use aws_sdk_dynamodb::types::{AttributeValue, Put, TransactWriteItem};
+use aws_sdk_dynamodb::types::{AttributeValue, Delete, Put, TransactWriteItem};
 use aws_sdk_dynamodb::Client;
 
 use crate::domain::diffusion::{Appareil, Environnement};
+use crate::domain::droits::{ChangementDeDroits, Droit, Registre, Sujet};
 use crate::domain::nom_d_usage::{NomDUsage, Reservation};
-use crate::domain::ports::{AppareilRepository, SyncRepository, UserRepository};
+use crate::domain::ports::{AppareilRepository, DroitsRepository, SyncRepository, UserRepository};
 use crate::domain::sync::{Highlight, Position, ProfilLecteur};
 use crate::domain::token::UserId;
 use crate::domain::{DomainError, ExternalIdentity, LienDIdentite};
@@ -78,6 +86,218 @@ impl Dynamo {
     /// laisse de la marge pour des millions de lecteurs — et le jour où ce
     /// n'est plus vrai, ce sera un beau problème à avoir.
     const APPAREILS: &'static str = "PUSH";
+}
+
+impl Dynamo {
+    const DROITS: &'static str = "DROITS";
+    const JOURNAL_DES_DROITS: &'static str = "DROITS#JOURNAL";
+
+    /// La clé de tri d'un sujet — sa nature **et** sa valeur. La nature est
+    /// dans la clé, et non seulement dans un attribut : un nom d'usage et un
+    /// identifiant de même écriture resteraient deux lignes distinctes.
+    fn cle_du_sujet(sujet: &Sujet) -> String {
+        format!("SUJET#{}#{}", sujet.nature(), sujet.valeur())
+    }
+
+    fn sujet_de(nature: &str, valeur: &str) -> Option<Sujet> {
+        match nature {
+            "nom" => Some(Sujet::NomDUsage(valeur.to_owned())),
+            "identifiant" => Some(Sujet::Identifiant(valeur.to_owned())),
+            _ => None,
+        }
+    }
+
+    fn liste_de_droits(droits: &BTreeSet<Droit>) -> AttributeValue {
+        AttributeValue::L(
+            droits
+                .iter()
+                .map(|d| AttributeValue::S(d.cle().to_owned()))
+                .collect(),
+        )
+    }
+
+    /// Relit une liste de clés. Une clé que cette version ne connaît pas est
+    /// **écartée**, pas retenue : elle ne donne aucun droit ici, et un backend
+    /// plus ancien qu'une écriture ne doit pas en inventer le sens.
+    fn droits_de_la_liste(valeur: Option<&AttributeValue>) -> BTreeSet<Droit> {
+        valeur
+            .and_then(|v| v.as_l().ok())
+            .map(|liste| {
+                liste
+                    .iter()
+                    .filter_map(|v| v.as_s().ok())
+                    .filter_map(|cle| Droit::depuis_la_cle(cle))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
+#[async_trait]
+impl DroitsRepository for Dynamo {
+    async fn accordes(&self) -> Result<Registre, DomainError> {
+        let mut paires = Vec::new();
+        let mut depart = None;
+        loop {
+            let reponse = self
+                .client
+                .query()
+                .table_name(&self.table)
+                .key_condition_expression("pk = :p")
+                .expression_attribute_values(":p", AttributeValue::S(Self::DROITS.into()))
+                .set_exclusive_start_key(depart)
+                .send()
+                .await
+                .map_err(|e| {
+                    tracing::error!(erreur = ?e, "lecture des droits accordés");
+                    DomainError::Storage
+                })?;
+            for ligne in reponse.items() {
+                let sujet = ligne
+                    .get("nature")
+                    .and_then(|n| n.as_s().ok())
+                    .zip(ligne.get("valeur").and_then(|v| v.as_s().ok()))
+                    .and_then(|(n, v)| Self::sujet_de(n, v));
+                if let Some(sujet) = sujet {
+                    paires.push((sujet, Self::droits_de_la_liste(ligne.get("droits"))));
+                }
+            }
+            depart = reponse.last_evaluated_key().cloned();
+            if depart.is_none() {
+                break;
+            }
+        }
+        Ok(Registre::depuis(paires))
+    }
+
+    async fn accorder(&self, changement: &ChangementDeDroits) -> Result<(), DomainError> {
+        let quand = changement
+            .quand
+            .format(&time::format_description::well_known::Rfc3339)
+            .map_err(|_| DomainError::Storage)?;
+
+        // **La ligne du droit et sa ligne de journal, ensemble.** Une
+        // transaction, parce qu'un droit posé sans trace serait un changement
+        // que personne ne pourrait retracer — et une trace sans droit, un
+        // journal qui ment.
+        let ligne_du_droit = if changement.apres.is_empty() {
+            TransactWriteItem::builder()
+                .delete(
+                    Delete::builder()
+                        .table_name(&self.table)
+                        .set_key(Some(Self::key(
+                            Self::DROITS,
+                            &Self::cle_du_sujet(&changement.sujet),
+                        )))
+                        .build()
+                        .map_err(|_| DomainError::Storage)?,
+                )
+                .build()
+        } else {
+            let mut ligne = Self::key(Self::DROITS, &Self::cle_du_sujet(&changement.sujet));
+            ligne.insert(
+                "nature".into(),
+                AttributeValue::S(changement.sujet.nature().into()),
+            );
+            ligne.insert(
+                "valeur".into(),
+                AttributeValue::S(changement.sujet.valeur().into()),
+            );
+            ligne.insert("droits".into(), Self::liste_de_droits(&changement.apres));
+            ligne.insert("par".into(), AttributeValue::S(changement.par.0.clone()));
+            ligne.insert("quand".into(), AttributeValue::S(quand.clone()));
+            TransactWriteItem::builder()
+                .put(
+                    Put::builder()
+                        .table_name(&self.table)
+                        .set_item(Some(ligne))
+                        .build()
+                        .map_err(|_| DomainError::Storage)?,
+                )
+                .build()
+        };
+
+        // Un UUID après l'instant : deux changements dans la même seconde ne
+        // s'écrasent pas, et l'ordre de tri reste celui du temps.
+        let mut entree = Self::key(
+            Self::JOURNAL_DES_DROITS,
+            &format!("{quand}#{}", uuid::Uuid::new_v4()),
+        );
+        entree.insert(
+            "nature".into(),
+            AttributeValue::S(changement.sujet.nature().into()),
+        );
+        entree.insert(
+            "valeur".into(),
+            AttributeValue::S(changement.sujet.valeur().into()),
+        );
+        entree.insert("avant".into(), Self::liste_de_droits(&changement.avant));
+        entree.insert("apres".into(), Self::liste_de_droits(&changement.apres));
+        entree.insert("par".into(), AttributeValue::S(changement.par.0.clone()));
+        entree.insert("quand".into(), AttributeValue::S(quand));
+
+        self.client
+            .transact_write_items()
+            .transact_items(ligne_du_droit)
+            .transact_items(
+                TransactWriteItem::builder()
+                    .put(
+                        Put::builder()
+                            .table_name(&self.table)
+                            .set_item(Some(entree))
+                            .build()
+                            .map_err(|_| DomainError::Storage)?,
+                    )
+                    .build(),
+            )
+            .send()
+            .await
+            .map_err(|e| {
+                tracing::error!(erreur = ?e, "écriture d'un droit");
+                DomainError::Storage
+            })?;
+        Ok(())
+    }
+
+    async fn journal(&self, limite: usize) -> Result<Vec<ChangementDeDroits>, DomainError> {
+        let reponse = self
+            .client
+            .query()
+            .table_name(&self.table)
+            .key_condition_expression("pk = :p")
+            .expression_attribute_values(":p", AttributeValue::S(Self::JOURNAL_DES_DROITS.into()))
+            // Du plus récent au plus ancien : la clé de tri commence par
+            // l'instant RFC 3339, qui se trie comme le temps.
+            .scan_index_forward(false)
+            .limit(i32::try_from(limite).unwrap_or(i32::MAX))
+            .send()
+            .await
+            .map_err(|e| {
+                tracing::error!(erreur = ?e, "lecture du journal des droits");
+                DomainError::Storage
+            })?;
+
+        Ok(reponse
+            .items()
+            .iter()
+            .filter_map(|ligne| {
+                let texte = |cle: &str| ligne.get(cle).and_then(|v| v.as_s().ok());
+                let sujet = Self::sujet_de(texte("nature")?, texte("valeur")?)?;
+                let quand = time::OffsetDateTime::parse(
+                    texte("quand")?,
+                    &time::format_description::well_known::Rfc3339,
+                )
+                .ok()?;
+                Some(ChangementDeDroits {
+                    quand,
+                    par: UserId(texte("par")?.clone()),
+                    sujet,
+                    avant: Self::droits_de_la_liste(ligne.get("avant")),
+                    apres: Self::droits_de_la_liste(ligne.get("apres")),
+                })
+            })
+            .collect())
+    }
 }
 
 #[async_trait]

@@ -46,7 +46,11 @@ pub fn router(app: App) -> Router {
         // L'administration : le registre entier, pour l'écran `/admin`
         // du site. Gardée par son propre droit — elle expose des données
         // d'autres comptes, ce que `/droits` ne fait jamais.
-        .route("/administration/droits", get(administration_droits))
+        .route(
+            "/administration/droits",
+            get(administration_droits).put(administrer_les_droits),
+        )
+        .route("/administration/journal", get(journal_des_droits))
         .route("/atelier", get(atelier))
         .route("/atelier/manifeste", get(atelier_manifeste))
         .route("/identites", get(identites))
@@ -506,9 +510,14 @@ async fn authentifier(app: &App, headers: &HeaderMap) -> Result<UserId, ApiError
 /// se pose sur le passage obligé, pas sur chacun de ceux qui l'empruntent.
 async fn autoriser(app: &App, headers: &HeaderMap, droit: Droit) -> Result<UserId, ApiError> {
     let user = authentifier(app, headers).await?;
-    let nom = nom_d_usage_si_utile(app, &user).await;
+    // **Le registre effectif**, socle et accords réunis : un administrateur
+    // ajouté depuis l'app doit passer cette garde sans redéploiement. Et une
+    // panne du stockage le fait retomber sur le socle seul — voir
+    // `App::registre_effectif` — : elle peut fermer une porte, jamais en ouvrir.
+    let registre = app.registre_effectif().await;
+    let nom = nom_d_usage_si_utile(app, &registre, &user).await;
 
-    if !app.droits.porte(&user, nom.as_deref(), droit) {
+    if !registre.porte(&user, nom.as_deref(), droit) {
         tracing::info!(droit = droit.cle(), "droit refusé");
         return Err(ApiError::Forbidden);
     }
@@ -534,8 +543,15 @@ async fn autoriser(app: &App, headers: &HeaderMap, droit: Droit) -> Result<UserI
 /// qu'une panne de stockage **retire** un accès au lieu de le laisser : un
 /// compte désigné par son UUID perdrait son droit parce qu'un champ qui ne le
 /// concerne pas n'a pas pu être lu.
-async fn nom_d_usage_si_utile(app: &App, user: &UserId) -> Option<String> {
-    if !app.droits.designe_par_nom() {
+async fn nom_d_usage_si_utile(
+    app: &App,
+    registre: &crate::domain::droits::Registre,
+    user: &UserId,
+) -> Option<String> {
+    // Le registre **effectif**, et non le socle : un droit accordé depuis l'app
+    // à un `@nom` doit faire lire le profil, même quand `ONT_DROITS` n'en
+    // désigne aucun.
+    if !registre.designe_par_nom() {
         return None;
     }
     match app.sync.profil(user).await {
@@ -803,10 +819,11 @@ async fn droits(State(app): State<App>, headers: HeaderMap) -> Result<Response, 
         droits: Vec<&'static str>,
     }
 
+    let registre = app.registre_effectif().await;
+    let nom = nom_d_usage_si_utile(&app, &registre, &user).await;
     Ok(Json(Corps {
-        droits: app
-            .droits
-            .de(&user, nom_d_usage_si_utile(&app, &user).await.as_deref())
+        droits: registre
+            .de(&user, nom.as_deref())
             .iter()
             .map(|d| d.cle())
             .collect(),
@@ -923,6 +940,11 @@ async fn administration_droits(
         /// Le nom d'usage que porte **aujourd'hui** le compte que ce sujet
         /// désigne — voir la raison en tête de route.
         nom_actuel: Option<String>,
+        /// Ce que `ONT_DROITS` donne à ce sujet — **intouchable depuis les
+        /// apps**. Additif : un client d'avant l'ignore.
+        socle: Vec<&'static str>,
+        /// Ce qui a été accordé depuis les apps, et peut y être retiré.
+        accordes: Vec<&'static str>,
     }
 
     #[derive(serde::Serialize)]
@@ -932,7 +954,8 @@ async fn administration_droits(
 
     let mut sujets = Vec::new();
 
-    for (sujet, droits) in app.droits.sujets() {
+    let registre = app.registre_effectif().await;
+    for (sujet, droits) in registre.sujets() {
         let designe = match sujet {
             // Le nom passe par `NomDUsage::lire` avant d'être cherché : la
             // table est indexée par la **clé** normalisée, pas par l'écriture.
@@ -985,10 +1008,132 @@ async fn administration_droits(
             droits: droits.iter().map(|d| d.cle()).collect(),
             designe,
             nom_actuel,
+            socle: app.droits.du_sujet(sujet).iter().map(|d| d.cle()).collect(),
+            accordes: droits
+                .difference(&app.droits.du_sujet(sujet))
+                .map(|d| d.cle())
+                .collect(),
         });
     }
 
     Ok(Json(Corps { sujets }).into_response())
+}
+
+/// Accorder ou retirer des droits à un sujet — `PUT /administration/droits`.
+///
+/// ```json
+/// { "sujet": "@gloiiire_", "droits": ["atelier", "administration"] }
+/// ```
+///
+/// `droits` est **ce que le sujet portera par accord**, pas un ajout : la
+/// requête est idempotente, et la rejouer ne change rien. Une liste vide
+/// retire tout ce qui a été accordé.
+///
+/// # Ce que cette route ne peut pas faire
+///
+/// Retirer un droit du **socle**. Ce qu'`ONT_DROITS` donne reste donné quoi
+/// que contienne `droits` : la réponse le dit dans `socle`, pour qu'un écran
+/// n'affiche pas comme retiré ce qui ne l'est pas. C'est ce qui rend
+/// impossible de s'enfermer dehors depuis un écran.
+///
+/// # Ce qu'elle refuse
+///
+/// | cas | statut |
+/// |---|---|
+/// | sans session | 401 |
+/// | sans le droit `administration` | 403 |
+/// | sujet mal formé, droit inconnu | 422, et **rien n'est écrit** |
+async fn administrer_les_droits(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(corps): Json<DemandeDeDroits>,
+) -> Result<Response, ApiError> {
+    let par = autoriser(&app, &headers, Droit::LireLAdministration).await?;
+
+    let sujet = Sujet::lire_une_saisie(&corps.sujet).map_err(DomainError::SujetRefuse)?;
+    // Toutes les clés lues **avant** d'écrire quoi que ce soit : une liste à
+    // moitié valide ne pose pas sa moitié valide.
+    let mut apres = std::collections::BTreeSet::new();
+    for cle in &corps.droits {
+        let droit = Droit::depuis_la_cle(cle.trim())
+            .ok_or_else(|| DomainError::DroitInconnu(cle.clone()))?;
+        apres.insert(droit);
+    }
+
+    let changement = app.administrer(&par, sujet, apres).await?;
+
+    #[derive(serde::Serialize)]
+    struct Reponse {
+        sujet: String,
+        nature: &'static str,
+        avant: Vec<&'static str>,
+        accordes: Vec<&'static str>,
+        socle: Vec<&'static str>,
+    }
+    Ok(Json(Reponse {
+        sujet: changement.sujet.valeur().to_owned(),
+        nature: changement.sujet.nature(),
+        avant: changement.avant.iter().map(|d| d.cle()).collect(),
+        accordes: changement.apres.iter().map(|d| d.cle()).collect(),
+        socle: app
+            .droits
+            .du_sujet(&changement.sujet)
+            .iter()
+            .map(|d| d.cle())
+            .collect(),
+    })
+    .into_response())
+}
+
+#[derive(serde::Deserialize)]
+struct DemandeDeDroits {
+    /// `@nom`, ou l'identifiant complet d'un compte.
+    sujet: String,
+    /// Les clés de droit que le sujet portera par accord.
+    droits: Vec<String>,
+}
+
+/// Les derniers changements de droits — `GET /administration/journal`.
+///
+/// Gardé par le même droit que le registre : le journal dit qui a donné quoi
+/// à qui, c'est-à-dire des données d'autres comptes.
+async fn journal_des_droits(
+    State(app): State<App>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let _ = autoriser(&app, &headers, Droit::LireLAdministration).await?;
+
+    #[derive(serde::Serialize)]
+    struct Entree {
+        quand: String,
+        par: String,
+        sujet: String,
+        nature: &'static str,
+        avant: Vec<&'static str>,
+        apres: Vec<&'static str>,
+    }
+    #[derive(serde::Serialize)]
+    struct Corps {
+        entrees: Vec<Entree>,
+    }
+
+    let entrees = app
+        .journal_des_droits(100)
+        .await?
+        .into_iter()
+        .map(|c| Entree {
+            quand: c
+                .quand
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_default(),
+            par: c.par.0,
+            sujet: c.sujet.valeur().to_owned(),
+            nature: c.sujet.nature(),
+            avant: c.avant.iter().map(|d| d.cle()).collect(),
+            apres: c.apres.iter().map(|d| d.cle()).collect(),
+        })
+        .collect();
+    Ok(Json(Corps { entrees }).into_response())
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1032,6 +1177,14 @@ impl IntoResponse for ApiError {
             // dit au client que réessayer à l'identique ne servira à rien.
             Self::Domain(DomainError::NomRefuse(refus)) => {
                 (StatusCode::UNPROCESSABLE_ENTITY, refus.phrase())
+            }
+            // 422 comme un nom refusé : la requête est bien formée, son contenu
+            // ne passe pas une règle. Le détail reste dans les traces.
+            Self::Domain(DomainError::SujetRefuse(_)) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "sujet refusé")
+            }
+            Self::Domain(DomainError::DroitInconnu(_)) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "droit inconnu")
             }
             Self::Domain(DomainError::IdentiteDejaLiee) => (
                 StatusCode::CONFLICT,
@@ -1994,5 +2147,227 @@ mod tests {
             .unwrap();
 
         assert_eq!(reponse.status(), StatusCode::OK);
+    }
+    // ─────────────────────────────────────────────────────────────────────────
+    // Gérer les droits depuis les apps
+    // ─────────────────────────────────────────────────────────────────────────
+
+    mod gerer_les_droits {
+        use super::*;
+        use crate::application::tests::FakeDroits;
+        use std::sync::Arc;
+
+        const ADMIN: &str = "11111111-1111-4111-8111-111111111111";
+        const LECTEUR: &str = "22222222-2222-4222-8222-222222222222";
+
+        /// Un backend dont le socle fait d'`ADMIN` l'administrateur, avec un
+        /// stockage des accords en mémoire qu'on peut relire après coup.
+        fn app_gerante() -> (App, Arc<FakeDroits>) {
+            let mut app = app_avec_droits(&format!("{ADMIN}=administration"));
+            let droits = Arc::new(FakeDroits::default());
+            app.accordes = Some(droits.clone());
+            (app, droits)
+        }
+
+        async fn mettre(
+            app: App,
+            jeton: &str,
+            json: serde_json::Value,
+        ) -> (StatusCode, serde_json::Value) {
+            let reponse = router(app)
+                .oneshot(
+                    Request::builder()
+                        .method("PUT")
+                        .uri("/administration/droits")
+                        .header("authorization", format!("Bearer {jeton}"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(json.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .expect("une réponse");
+            let statut = reponse.status();
+            let octets = axum::body::to_bytes(reponse.into_body(), usize::MAX)
+                .await
+                .expect("un corps");
+            (
+                statut,
+                serde_json::from_slice(&octets).unwrap_or(serde_json::Value::Null),
+            )
+        }
+
+        /// **La garde d'abord** : sans le droit, rien n'est écrit — pas même
+        /// une ligne de journal.
+        #[tokio::test]
+        async fn sans_le_droit_l_ecriture_est_refusee_et_rien_n_est_ecrit() {
+            let (app, droits) = app_gerante();
+            let jeton = jeton_de(&app, LECTEUR).await;
+            let (statut, _) = mettre(
+                app,
+                &jeton,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["administration"] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::FORBIDDEN);
+            assert!(droits.lignes.lock().unwrap().is_empty());
+            assert!(droits.journal.lock().unwrap().is_empty());
+        }
+
+        #[tokio::test]
+        async fn un_droit_accorde_se_voit_dans_les_droits_du_sujet() {
+            let (app, _) = app_gerante();
+            let jeton_admin = jeton_de(&app, ADMIN).await;
+            let jeton_lecteur = jeton_de(&app, LECTEUR).await;
+
+            let (statut, corps_rendu) = mettre(
+                app.clone(),
+                &jeton_admin,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["atelier"] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::OK, "{corps_rendu}");
+            assert_eq!(corps_rendu["accordes"], serde_json::json!(["atelier"]));
+
+            let vus = corps(app, "/droits", &jeton_lecteur).await;
+            assert_eq!(vus["droits"], serde_json::json!(["atelier"]));
+        }
+
+        /// Un administrateur **accordé** passe la garde à son tour : la garde
+        /// lit le registre effectif, pas le seul socle.
+        #[tokio::test]
+        async fn un_administrateur_accorde_peut_administrer() {
+            let (app, _) = app_gerante();
+            let jeton_admin = jeton_de(&app, ADMIN).await;
+            let jeton_lecteur = jeton_de(&app, LECTEUR).await;
+
+            let (statut, _) = mettre(
+                app.clone(),
+                &jeton_admin,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["administration"] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::OK);
+
+            let (statut, _) = mettre(
+                app,
+                &jeton_lecteur,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["administration", "atelier"] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::OK);
+        }
+
+        /// Une clé inconnue au milieu de clés valides : **rien** n'est posé.
+        #[tokio::test]
+        async fn un_droit_inconnu_refuse_toute_la_demande() {
+            let (app, droits) = app_gerante();
+            let jeton = jeton_de(&app, ADMIN).await;
+            let (statut, _) = mettre(
+                app,
+                &jeton,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["atelier", "ateliers"] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::UNPROCESSABLE_ENTITY);
+            assert!(droits.lignes.lock().unwrap().is_empty());
+        }
+
+        #[tokio::test]
+        async fn un_sujet_mal_forme_est_refuse() {
+            let (app, droits) = app_gerante();
+            let jeton = jeton_de(&app, ADMIN).await;
+            for sujet in ["gloiiire_", "@g", "edcd7cb1"] {
+                let (statut, _) = mettre(
+                    app.clone(),
+                    &jeton,
+                    serde_json::json!({ "sujet": sujet, "droits": ["atelier"] }),
+                )
+                .await;
+                assert_eq!(
+                    statut,
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "sujet « {sujet} »"
+                );
+            }
+            assert!(droits.lignes.lock().unwrap().is_empty());
+        }
+
+        /// **On ne s'enferme pas dehors** : vider les accords de l'admin du
+        /// socle ne lui retire rien, et la réponse le dit.
+        #[tokio::test]
+        async fn le_socle_survit_a_un_retrait() {
+            let (app, _) = app_gerante();
+            let jeton = jeton_de(&app, ADMIN).await;
+            let (statut, rendu) = mettre(
+                app.clone(),
+                &jeton,
+                serde_json::json!({ "sujet": ADMIN, "droits": [] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::OK);
+            assert_eq!(rendu["socle"], serde_json::json!(["administration"]));
+            // Et il administre toujours.
+            assert_eq!(
+                statut_de(app, "/administration/droits", &jeton).await,
+                StatusCode::OK
+            );
+        }
+
+        /// Le registre dit **d'où** vient chaque droit — ce qu'un écran peut
+        /// retirer, et ce qu'il ne peut pas.
+        #[tokio::test]
+        async fn le_registre_distingue_socle_et_accords() {
+            let (app, _) = app_gerante();
+            let jeton = jeton_de(&app, ADMIN).await;
+            mettre(
+                app.clone(),
+                &jeton,
+                serde_json::json!({ "sujet": ADMIN, "droits": ["atelier"] }),
+            )
+            .await;
+
+            let registre = corps(app, "/administration/droits", &jeton).await;
+            let ligne = registre["sujets"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|l| l["sujet"] == ADMIN)
+                .expect("la ligne de l'admin");
+            assert_eq!(ligne["socle"], serde_json::json!(["administration"]));
+            assert_eq!(ligne["accordes"], serde_json::json!(["atelier"]));
+            assert_eq!(
+                ligne["droits"],
+                serde_json::json!(["atelier", "administration"])
+            );
+        }
+
+        #[tokio::test]
+        async fn le_journal_est_garde_et_retrace() {
+            let (app, _) = app_gerante();
+            let jeton_admin = jeton_de(&app, ADMIN).await;
+            let jeton_lecteur = jeton_de(&app, LECTEUR).await;
+
+            assert_eq!(
+                statut_de(app.clone(), "/administration/journal", &jeton_lecteur).await,
+                StatusCode::FORBIDDEN
+            );
+
+            mettre(
+                app.clone(),
+                &jeton_admin,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["atelier"] }),
+            )
+            .await;
+            let journal = corps(app, "/administration/journal", &jeton_admin).await;
+            let entree = &journal["entrees"][0];
+            assert_eq!(entree["sujet"], LECTEUR);
+            assert_eq!(entree["par"], ADMIN);
+            assert_eq!(entree["avant"], serde_json::json!([]));
+            assert_eq!(entree["apres"], serde_json::json!(["atelier"]));
+        }
+
+        async fn statut_de(app: App, chemin: &str, jeton: &str) -> StatusCode {
+            statut(app, chemin, Some(jeton)).await
+        }
     }
 }
