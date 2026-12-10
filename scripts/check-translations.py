@@ -68,9 +68,16 @@ from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-# Le dépôt est celui d'où l'on lance — un worktree compris.
+# Le dépôt est celui **du script**, et non celui d'où l'on lance.
+#
+# Demander à git le dépôt du dossier courant faisait échouer l'alias
+# `ont-check-translations` depuis `/tmp` — « not a git repository » —, alors
+# que l'alias existe précisément pour lancer le script de n'importe où.
+# Interroger git depuis le dossier du script reste juste partout : dans
+# l'arbre principal, et dans un worktree, dont ce dossier est la racine.
 REPO = Path(subprocess.run(
     ["git", "rev-parse", "--show-toplevel"],
+    cwd=Path(__file__).resolve().parent,
     check=True, capture_output=True, text=True,
 ).stdout.strip())
 
