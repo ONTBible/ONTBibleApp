@@ -38,8 +38,10 @@ public struct TermSheet: View {
                         "Terme non documenté",
                         systemImage: "character.book.closed",
                         description: Text(
-                            "« \(lemma) » est balisé dans le texte mais n'a pas encore "
-                                + "d'entrée dans le glossaire."
+                            """
+                                « \(lemma) » est balisé dans le texte mais n'a pas encore \
+                                d'entrée dans le glossaire.
+                                """
                         )
                     )
                 }
@@ -117,8 +119,10 @@ public struct TermSheet: View {
                     // terme est bien de l'ONT, il est bien balisé, seule sa
                     // fiche n'est pas écrite.
                     Text(
-                        "Ce terme est balisé dans le texte, mais sa définition "
-                            + "n'est pas encore écrite."
+                        """
+                            Ce terme est balisé dans le texte, mais sa définition \
+                            n'est pas encore écrite.
+                            """
                     )
                     .foregroundStyle(.secondary)
                         .font(ONTUI.ligneDeListe)

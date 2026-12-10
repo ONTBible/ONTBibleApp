@@ -100,13 +100,22 @@ jobs:
 
       # Où en sont nos soumissions chez Apple — la revue de bêta et celle de
       # l'App Store, qui se confondent facilement. Rien n'est modifié ici.
+      # **pommier** — App Store Connect en un binaire statique, à la place des
+      # scripts Python et de leur venv. Épinglé par empreinte de commit comme
+      # les autres actions : un tag se déplace, un commit non. Le binaire
+      # téléchargé est vérifié contre son SHA-256 publié.
+      - name: Installer pommier
+        uses: gloiiire/pommier@1c8d2a1f5acbb7eb114bb87f371b2aae6b762402 # v1.0.4
+        with:
+          version: 1.0.4
       - name: L'état des revues
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          POMMIER_APP: com.labibleont.ONT
+        # Le contact de revue n'y est jamais imprimé : ce journal est public.
         run: |
           set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv-asc"
-          "$RUNNER_TEMP/venv-asc/bin/pip" install --quiet -r .github/scripts/exigences.txt
-          cd .github/scripts && "$RUNNER_TEMP/venv-asc/bin/python" revue.py
+          pommier review --platform ios
+          pommier review --platform macos

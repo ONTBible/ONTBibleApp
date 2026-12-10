@@ -1,7 +1,8 @@
 //! Les chemins et les quelques noms qui ne se déduisent pas.
 
 use crate::schema::Status;
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 /// La racine du vault — le dépôt de la traduction.
 ///
@@ -15,6 +16,89 @@ pub fn vault() -> PathBuf {
             .join("..")
             .join("..")
             .join("ONTBibleTranslation"),
+    }
+}
+
+/// Le dossier qui range les trois arbres du corpus, depuis décembre 2026.
+///
+/// Demande de l'auteur : qu'une recherche dans le texte ne ramasse plus les
+/// outils, les sources et les notes. Seuls `TREES` et `SKELETON` y entrent ;
+/// `lexique/`, `CLAUDE.md`, `corpus-order.md` et `sources/` restent à la racine
+/// du vault.
+pub const CORPUS: &str = "corpus";
+
+/// La racine d'où se lisent `TREES` et `SKELETON` : `corpus/` s'il existe,
+/// sinon la racine du vault.
+///
+/// ## Pourquoi les deux rangements
+///
+/// Le vault ne peut déménager qu'une fois ce pipeline livré partout : sa CI le
+/// juge contre `app-store`, le site se construit contre `dev`, et chaque
+/// branche de ce dépôt construit le vault de `main`. Pendant la transition,
+/// toutes doivent lire le vault quel que soit son rangement.
+///
+/// ## Pourquoi une erreur, et non une préférence
+///
+/// Un arbre resté à la racine à côté de `corpus/` serait **ignoré sans un
+/// mot** : une pull request ouverte avant le déménagement, ou une fusion qui
+/// n'a pas suivi le renommage, ferait disparaître des unités du corpus. On
+/// refuse donc de choisir, et on nomme les fichiers. Seuls les `.md` comptent :
+/// un dossier vide ou un `.DS_Store` resté sur un disque n'est pas une unité.
+///
+/// ## Ce qui ne change pas
+///
+/// Les chemins émis — le champ `source` d'une unité — restent relatifs à cette
+/// racine-ci : `dist/` est identique à l'octet dans les deux rangements.
+pub fn corpus_root(vault: &Path) -> Result<PathBuf, String> {
+    let nested = vault.join(CORPUS);
+    if !nested.is_dir() {
+        return Ok(vault.to_path_buf());
+    }
+    let mut leftovers = Vec::new();
+    for tree in TREES.iter().map(|(_, dossier)| *dossier).chain([SKELETON]) {
+        collect_markdown(&vault.join(tree), &mut leftovers);
+    }
+    if leftovers.is_empty() {
+        return Ok(nested);
+    }
+    leftovers.sort();
+    let shown: Vec<String> = leftovers
+        .iter()
+        .take(20)
+        .map(|p| format!("  {}", p.strip_prefix(vault).unwrap_or(p).display()))
+        .collect();
+    let more = if leftovers.len() > shown.len() {
+        "\n  …"
+    } else {
+        ""
+    };
+    Err(format!(
+        "`{CORPUS}/` existe, et {} fichier(s) sont restés dans un ancien arbre \
+         à la racine du vault — ils seraient ignorés :\n{}{more}\n\
+         Les déplacer au même chemin sous `{CORPUS}/`.",
+        leftovers.len(),
+        shown.join("\n"),
+    ))
+}
+
+fn collect_markdown(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        // `file_type` ne suit pas les liens symboliques, quand `Path::is_dir`
+        // les suit : un lien qui ramène vers un parent ferait redescendre dans
+        // le vault entier, et compter ses unités comme des restes. Relevé par
+        // iOS à la relecture de #469.
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let path = entry.path();
+        if kind.is_dir() {
+            collect_markdown(&path, out);
+        } else if path.extension().is_some_and(|e| e == "md") {
+            out.push(path);
+        }
     }
 }
 
@@ -453,6 +537,134 @@ pub fn section(id: &str) -> Option<(&'static str, Option<&'static str>)> {
         .map(|(_, fr, glose)| (*fr, *glose))
 }
 
+/// Une section que le vault lu déclare dans son `corpus-order.md`.
+///
+/// La table `SECTIONS` est **publique** : elle est dans ce dépôt. Une section
+/// que le public ne connaît pas — celles de l'atelier, construit depuis le
+/// dépôt privé du vault — tire donc ses libellés du vault lui-même, au moment
+/// où on le lit : ils voyagent avec leur contenu, et aucun n'est écrit ici.
+/// Décidé par Gloire le 10 décembre 2026.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeclaredSection {
+    pub title: String,
+    pub bridge: Option<String>,
+}
+
+/// Les libellés qu'un corpus affiche.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CorpusLabels {
+    pub title: String,
+    pub french: Option<String>,
+    pub glose: Option<String>,
+}
+
+/// Les sections que `corpus-order.md` déclare, par l'identifiant de leur
+/// conteneur. Une section s'y déclare ainsi :
+///
+/// ```text
+/// ## Titre tel qu'il s'écrit — ce qu'elle contient (numéros)
+/// Conteneur : `4. identifiant`
+/// Pont français : **le pont** — commentaire libre
+/// ```
+///
+/// Seul un titre qui nomme son conteneur déclare une section : les autres
+/// titres du fichier sont de la prose.
+pub fn declared_sections(text: &str) -> BTreeMap<String, DeclaredSection> {
+    let mut declared = BTreeMap::new();
+    let mut current: Option<PendingSection> = None;
+    for line in text.lines() {
+        if let Some(heading) = line.strip_prefix("## ") {
+            store(&mut declared, current.take());
+            let title = heading.split(" — ").next().unwrap_or(heading).trim();
+            current = (!title.is_empty()).then(|| PendingSection {
+                title: title.to_string(),
+                container: None,
+                bridge: None,
+            });
+            continue;
+        }
+        let Some(section) = current.as_mut() else {
+            continue;
+        };
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("Conteneur :") {
+            section.container = between(rest, "`", "`").map(without_number_prefix);
+        } else if let Some(rest) = line.strip_prefix("Pont français :") {
+            section.bridge = between(rest, "**", "**").map(str::to_string);
+        }
+    }
+    store(&mut declared, current);
+    declared
+}
+
+/// Les sections déclarées par le vault qu'on construit. Un vault sans
+/// `corpus-order.md` n'en déclare aucune : ce n'est pas une erreur.
+pub fn read_declared_sections(root: &Path) -> BTreeMap<String, DeclaredSection> {
+    std::fs::read_to_string(root.join("corpus-order.md"))
+        .map(|text| declared_sections(&text))
+        .unwrap_or_default()
+}
+
+/// Le titre, le pont et la glose d'un corpus.
+///
+/// **Une déclaration ne réécrit jamais un libellé public** : les tables de ce
+/// dépôt d'abord, ce que le vault déclare ensuite, le slug à défaut.
+pub fn corpus_labels(id: &str, declared: &BTreeMap<String, DeclaredSection>) -> CorpusLabels {
+    let declaration = declared.get(id);
+    let title = DISPLAY_NAMES
+        .iter()
+        .find(|(k, _)| *k == id)
+        .map(|(_, name)| (*name).to_string())
+        .or_else(|| declaration.map(|d| d.title.clone()))
+        .unwrap_or_else(|| display_name(id));
+    let (french, glose) = match section(id) {
+        Some((french, glose)) => (
+            (!french.is_empty()).then(|| french.to_string()),
+            glose.map(str::to_string),
+        ),
+        None => (declaration.and_then(|d| d.bridge.clone()), None),
+    };
+    CorpusLabels {
+        title,
+        french,
+        glose,
+    }
+}
+
+struct PendingSection {
+    title: String,
+    container: Option<String>,
+    bridge: Option<String>,
+}
+
+fn store(declared: &mut BTreeMap<String, DeclaredSection>, section: Option<PendingSection>) {
+    if let Some(PendingSection {
+        title,
+        container: Some(container),
+        bridge,
+    }) = section
+    {
+        declared.insert(container, DeclaredSection { title, bridge });
+    }
+}
+
+/// Le texte entre deux balises, s'il n'est pas vide.
+fn between<'a>(text: &'a str, open: &str, close: &str) -> Option<&'a str> {
+    let start = text.find(open)? + open.len();
+    let end = text[start..].find(close)? + start;
+    let inside = text[start..end].trim();
+    (!inside.is_empty()).then_some(inside)
+}
+
+/// `4. sefer-ha-dugma` → `sefer-ha-dugma`.
+fn without_number_prefix(container: &str) -> String {
+    container
+        .trim_start_matches(|c: char| c.is_ascii_digit())
+        .trim_start_matches('.')
+        .trim()
+        .to_string()
+}
+
 /// Ce que le nom ONT d'un livre veut dire.
 ///
 /// Seuls les livres dont le nom **dit quelque chose** en ont une. *Marqus* n'a
@@ -501,6 +713,76 @@ pub fn glose(id: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Une section **fictive** : rien de l'atelier réel n'entre dans ce dépôt
+    /// public, pas même dans ses épreuves.
+    const DECLARATIONS: &str = "\
+# Ordre canonique
+
+## Kenesset — Torah (01-06)
+
+| 01 | *Bereshit* |
+
+## Sefer ha-Dugma — Exemples (90 et au-delà)
+
+Conteneur : `4. sefer-ha-dugma`
+
+Pont français : **le Livre d'exemple** — un commentaire libre.
+
+### Une sous-section de prose
+
+## Les livres sans texte
+";
+
+    #[test]
+    fn a_declared_section_carries_its_title_and_bridge() {
+        let declared = declared_sections(DECLARATIONS);
+        assert_eq!(
+            declared.get("sefer-ha-dugma"),
+            Some(&DeclaredSection {
+                title: "Sefer ha-Dugma".to_string(),
+                bridge: Some("le Livre d'exemple".to_string()),
+            })
+        );
+    }
+
+    #[test]
+    fn a_heading_without_container_declares_nothing() {
+        let declared = declared_sections(DECLARATIONS);
+        assert_eq!(declared.len(), 1, "{declared:?}");
+        assert!(!declared.contains_key("kenesset"));
+    }
+
+    #[test]
+    fn an_unknown_section_takes_its_declaration() {
+        let labels = corpus_labels("sefer-ha-dugma", &declared_sections(DECLARATIONS));
+        assert_eq!(labels.title, "Sefer ha-Dugma");
+        assert_eq!(labels.french.as_deref(), Some("le Livre d'exemple"));
+        assert_eq!(labels.glose, None);
+    }
+
+    #[test]
+    fn a_declaration_never_rewrites_a_public_label() {
+        let mut declared = declared_sections(DECLARATIONS);
+        declared.insert(
+            "berit-hadashah".to_string(),
+            DeclaredSection {
+                title: "Autre titre".to_string(),
+                bridge: Some("autre pont".to_string()),
+            },
+        );
+        let labels = corpus_labels("berit-hadashah", &declared);
+        assert_eq!(labels.title, "Berit Hadashah");
+        assert_eq!(labels.french.as_deref(), Some("Nouvelle Alliance"));
+        assert_eq!(labels.glose.as_deref(), Some("la berith renouvelée"));
+    }
+
+    #[test]
+    fn without_declaration_the_slug_and_nothing_else() {
+        let labels = corpus_labels("sefer-ha-dugma", &BTreeMap::new());
+        assert_eq!(labels.title, "Sefer Ha Dugma");
+        assert_eq!(labels.french, None);
+    }
 
     #[test]
     fn les_noms_declares_l_emportent() {
@@ -644,5 +926,93 @@ mod tests_de_l_atelier {
         let avant = dossiers.len();
         dossiers.dedup();
         assert_eq!(dossiers.len(), avant, "deux statuts partagent un dossier");
+    }
+}
+
+#[cfg(test)]
+mod tests_du_rangement {
+    use super::*;
+
+    /// Un vault de papier, effacé en sortant.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new() -> Self {
+            use std::sync::atomic::{AtomicU32, Ordering};
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let path = std::env::temp_dir().join(format!(
+                "ont-corpus-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("le dossier temporaire");
+            Self(path)
+        }
+
+        fn write(&self, relative: &str) {
+            let path = self.0.join(relative);
+            std::fs::create_dir_all(path.parent().expect("un parent")).expect("le dossier");
+            std::fs::write(path, "# Unité\n").expect("le fichier");
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// L'ancien rangement se lit toujours depuis la racine.
+    #[test]
+    fn sans_corpus_les_arbres_se_lisent_a_la_racine() {
+        let v = Scratch::new();
+        v.write("locked/livre/unite-1.md");
+        assert_eq!(corpus_root(&v.0), Ok(v.0.clone()));
+    }
+
+    /// Le nouveau rangement se lit depuis `corpus/`.
+    #[test]
+    fn avec_corpus_les_arbres_se_lisent_dessous() {
+        let v = Scratch::new();
+        v.write("corpus/locked/livre/unite-1.md");
+        assert_eq!(corpus_root(&v.0), Ok(v.0.join(CORPUS)));
+    }
+
+    /// Un dossier vide laissé par le déménagement n'est pas une unité.
+    #[test]
+    fn un_ancien_arbre_vide_ne_bloque_pas() {
+        let v = Scratch::new();
+        v.write("corpus/locked/livre/unite-1.md");
+        std::fs::create_dir_all(v.0.join("in-writing/livre")).expect("le dossier");
+        std::fs::write(v.0.join("in-writing/.DS_Store"), "").expect("le fichier");
+        assert_eq!(corpus_root(&v.0), Ok(v.0.join(CORPUS)));
+    }
+
+    /// **Un lien symbolique ne se descend pas.** Un lien vers la racine du
+    /// vault, laissé dans un ancien arbre, ferait relire tout `corpus/` à
+    /// travers lui, et la garde prendrait ces unités pour des restes.
+    #[cfg(unix)]
+    #[test]
+    fn un_lien_vers_un_parent_ne_se_descend_pas() {
+        let v = Scratch::new();
+        v.write("corpus/locked/livre/unite-1.md");
+        std::fs::create_dir_all(v.0.join("locked")).expect("le dossier");
+        std::os::unix::fs::symlink(&v.0, v.0.join("locked/boucle")).expect("le lien");
+        assert_eq!(corpus_root(&v.0), Ok(v.0.join(CORPUS)));
+    }
+
+    /// **Une unité restée à côté de `corpus/` arrête tout, et elle est nommée.**
+    ///
+    /// Sans cette garde, elle serait ignorée : le corpus perdrait une unité sans
+    /// qu'aucun message ne le dise.
+    #[test]
+    fn une_unite_restee_a_cote_de_corpus_rougit_et_se_nomme() {
+        let v = Scratch::new();
+        v.write("corpus/locked/livre/unite-1.md");
+        v.write("brouillons/livre/unite-2.md");
+        let erreur = corpus_root(&v.0).expect_err("deux rangements à la fois");
+        assert!(erreur.contains("brouillons/livre/unite-2.md"), "{erreur}");
+        assert!(erreur.contains("1 fichier(s)"), "{erreur}");
     }
 }

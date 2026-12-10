@@ -116,15 +116,68 @@ struct ComptesLiesAtteignableTests {
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
 
-        let lien = code.components(separatedBy: "EntreeDesComptesLies()").count - 1
-        let total = code.components(separatedBy: "ComptesLies()").count - 1
-        let deplie = total - lien
+        // **Et on compte des identifiants entiers, non des sous-mots.**
+        //
+        // `components(separatedBy: "ComptesLies()")` attrape aussi
+        // `EcranDesComptesLies()` et `EntreeDesComptesLies()` : le motif est
+        // un morceau de nom, pas un nom. C'est la faute que le dépôt a déjà
+        // nommée ailleurs — `git grep -F "Card("` qui compte les
+        // `BurgundyCard(`. Le relevé est exact et ne porte pas sur ce qu'on
+        // demande.
+        //
+        // La soustraction d'avant — `total - lien` — existait **à cause** de
+        // ce défaut : elle retranchait les faux positifs connus. Elle ne
+        // protégeait donc que des noms déjà inventés, et le premier nom neuf
+        // qui finit par « ComptesLies » la faisait accuser un doublon
+        // inexistant. C'est arrivé le 9 décembre 2026, quand l'écran est
+        // devenu `EcranDesComptesLies`.
+        //
+        // > Retrancher les faux positifs qu'on connaît n'est pas réparer un
+        // > instrument : c'est tenir la liste de ses erreurs passées.
+        let lien = emplois(de: "EntreeDesComptesLies", dans: code)
+        let deplie = emplois(de: "ComptesLies", dans: code)
 
         #expect(lien == 1, "\(lien) lignes « Comptes liés » au lieu d'une")
         #expect(
             deplie == 0,
             "l'écran est aussi déplié dans la liste — c'est le doublon que l'auteur a vu"
         )
+    }
+
+    /// Compte les emplois de `nom()` **comme identifiant entier**.
+    ///
+    /// Un emploi précédé d'une lettre, d'un chiffre ou d'un souligné est un
+    /// autre nom qui se termine par celui-ci — il ne compte pas.
+    private func emplois(de nom: String, dans code: String) -> Int {
+        var compte = 0
+        var reste = Substring(code)
+        while let trouve = reste.range(of: nom + "()") {
+            let estSousMot: Bool
+            if trouve.lowerBound == reste.startIndex {
+                estSousMot = false
+            } else {
+                let avant = reste[reste.index(before: trouve.lowerBound)]
+                estSousMot = avant.isLetter || avant.isNumber || avant == "_"
+            }
+            if !estSousMot { compte += 1 }
+            reste = reste[trouve.upperBound...]
+        }
+        return compte
+    }
+
+    /// Le témoin négatif de l'instrument lui-même.
+    ///
+    /// Un compteur qui rend toujours zéro passerait les deux épreuves
+    /// ci-dessus — `lien == 1` rougirait, certes, mais `deplie == 0` serait
+    /// vrai pour une mauvaise raison. On lui présente donc les deux cas dont
+    /// on connaît la réponse.
+    @Test("Le compteur distingue un nom entier d'un sous-mot")
+    func leCompteurNeConfondPasLesSousMots() {
+        let echantillon = "EcranDesComptesLies()\nComptesLies()\nEntreeDesComptesLies()"
+        #expect(emplois(de: "ComptesLies", dans: echantillon) == 1)
+        #expect(emplois(de: "EcranDesComptesLies", dans: echantillon) == 1)
+        #expect(emplois(de: "EntreeDesComptesLies", dans: echantillon) == 1)
+        #expect(emplois(de: "ComptesLies", dans: "EcranDesComptesLies()") == 0)
     }
 
     /// Le témoin négatif : le fichier porte bien un `#if DEBUG` quelque part.

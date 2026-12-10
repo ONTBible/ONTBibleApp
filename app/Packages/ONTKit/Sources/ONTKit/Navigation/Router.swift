@@ -180,6 +180,19 @@ public final class Router {
     /// perdre ce que l'expéditeur avait pris la peine de choisir.
     public var pendingSelection: Set<Int> = []
 
+    /// L'unité à laquelle `pendingSelection` et `pendingShare` sont adressés.
+    ///
+    /// Plusieurs vues de lecture vivent à la fois — celle qu'on quitte, une
+    /// voisine montée par un glissement —, et chacune se restaure en
+    /// paraissant. Sans destinataire, la première venue prenait la sélection,
+    /// quelle que soit l'unité qu'elle montrait, et la bonne page arrivait sans
+    /// rien de désigné. C'est le défaut que `pendingVerse` a corrigé pour
+    /// lui-même, porté ici à la sélection et au partage. Android tenait déjà la
+    /// règle : il attend que l'unité affichée soit celle du lien. PRO-275.
+    ///
+    /// Se lit par `takeSelection(for:)`, la seule porte.
+    public var pendingSelectionChapter: String?
+
     /// Le verset qu'on vient de toucher **en lecture continue**.
     ///
     /// En prose continue il n'y a plus de ligne par verset, donc plus rien à
@@ -356,6 +369,7 @@ public final class Router {
             }
             biblePath.append(vise)
             pendingSelection = Self.verses(in: url)
+            pendingSelectionChapter = parts[1]
             pendingVerse = VerseVise(parts[1], pendingSelection.min())
             return true
 
@@ -378,6 +392,7 @@ public final class Router {
             tab = .bible
             biblePath = [.book(book), .chapter(book: book, chapter: parts[1])]
             pendingSelection = Self.verses(in: url)
+            pendingSelectionChapter = parts[1]
             pendingVerse = VerseVise(parts[1], pendingSelection.min())
             pendingShare = true
             return true
@@ -391,6 +406,9 @@ public final class Router {
             // Le widget passe `?v=12` : le passage arrive désigné, donc la
             // carte d'actions est déjà ouverte et « Partager » est à un doigt.
             pendingSelection = Self.verses(in: url)
+            // Un lien vers un livre seul ne vise aucune unité : sa sélection
+            // n'est adressée à personne, et personne ne la prend.
+            pendingSelectionChapter = parts.count >= 2 ? parts[1] : nil
             pendingVerse = parts.count >= 2
                 ? VerseVise(parts[1], pendingSelection.min()) : nil
             return true
@@ -442,6 +460,28 @@ public final class Router {
     public func designer(book: String, chapter: String, verse: Int) {
         open(book: book, chapter: chapter, verse: verse)
         pendingSelection = [verse]
+        pendingSelectionChapter = chapter
+    }
+
+    /// Ce qu'une vue de lecture reçoit d'un lien : les versets à désigner, et
+    /// s'il faut enchaîner sur la feuille de partage.
+    public struct ReceivedSelection: Equatable, Sendable {
+        public let verses: Set<Int>
+        public let share: Bool
+    }
+
+    /// Rend la sélection en attente à l'unité qui l'attend, et à elle seule.
+    ///
+    /// Une seule porte, pour que la règle ne vive pas dans chaque vue : une
+    /// vue qui montre une autre unité repart les mains vides, et la sélection
+    /// **reste** pour la bonne. Prise une fois, elle est effacée.
+    public func takeSelection(for chapter: String) -> ReceivedSelection? {
+        guard pendingSelectionChapter == chapter else { return nil }
+        let received = ReceivedSelection(verses: pendingSelection, share: pendingShare)
+        pendingSelection = []
+        pendingShare = false
+        pendingSelectionChapter = nil
+        return received.verses.isEmpty && !received.share ? nil : received
     }
 
     /// Ouvre une unité à un verset donné — ce que fait un résultat de recherche.
@@ -477,6 +517,7 @@ public final class Router {
             // Le renvoi entier : on rouvre là où le lien pointait, et on
             // désigne ce qu'il désignait.
             pendingSelection = Self.verses(in: url)
+            pendingSelectionChapter = unite
             pendingVerse = VerseVise(unite, pendingSelection.min())
         } else {
             biblePath = [.book(lecture.livre)]
@@ -524,17 +565,35 @@ public final class Router {
     ///
     /// > ==Une autorisation donnée à un préfixe est donnée à tout ce qui finira
     /// > dessous.==
+    /// Les arbres du site dont `bible/` est un passage. Une liste fermée : un
+    /// arbre qu'on n'a pas nommé ici n'ouvre rien.
+    static let arbresDeLecture: Set<String> = ["liseuse", "reader", "webapp"]
+
     static func lectureVisee(_ parts: [String]) -> (livre: String, unite: String?)? {
         // `/<langue>/lire/<livre>[/<unité>]`
         if parts.count >= 3, parts[1] == "lire" {
             return (parts[2], parts.count >= 4 ? parts[3] : nil)
         }
 
-        // `/<langue>/liseuse/bible/<livre>[/<unité>]` — le canonique.
+        // `/<langue>/<arbre>/bible/<livre>[/<unité>]` — les arbres de lecture.
         //
-        // Deux égalités, et non une : `liseuse` seul ne dit pas qu'on lit, il
-        // dit qu'on est dans l'app web. C'est `bible` qui désigne le corpus.
-        if parts.count >= 4, parts[1] == "liseuse", parts[2] == "bible" {
+        // Deux égalités, et non une : l'arbre seul ne dit pas qu'on lit, il dit
+        // qu'on est dans l'app web. C'est `bible` qui désigne le corpus.
+        //
+        // **Trois noms d'arbre, tous nommés — jamais un préfixe.**
+        //
+        //     liseuse   le canonique jusqu'au 10 décembre 2026, gardé pour
+        //               toujours : un lien partagé hier doit encore s'ouvrir
+        //     reader    le canonique depuis la PR #204 du site — ses adresses
+        //               passent en anglais, et sa bannière d'app transmet
+        //               l'adresse canonique en `app-argument`
+        //     webapp    l'autre habillage du même lecteur ; il n'était pas lu,
+        //               donc un passage ouvert depuis lui (Handoff, lien collé)
+        //               arrivait sur l'écran d'accueil sans rien dire
+        //
+        // La langue n'est pas vérifiée — voir `openWeb` : `/en/` et `/zh/`
+        // ouvrent le même passage que `/fr/`.
+        if parts.count >= 4, Self.arbresDeLecture.contains(parts[1]), parts[2] == "bible" {
             return (parts[3], parts.count >= 5 ? parts[4] : nil)
         }
 

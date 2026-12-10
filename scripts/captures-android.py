@@ -1,4 +1,10 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pillow"]
+# ///
+#
+# L'encadrement se compose avec Pillow, que le python du système ne porte pas.
 """Les captures de la liseuse Android, encadrées dans leur appareil.
 
     ./scripts/captures-android.py                    l'écran courant

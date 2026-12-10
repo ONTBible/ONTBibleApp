@@ -60,8 +60,10 @@ public struct ShemSheet: View {
                             // qui montre un en-tête et rien dessous a l'air
                             // complet.
                             Text(
-                                "Ce nom est balisé dans le texte, mais sa fiche "
-                                    + "n'est pas encore écrite."
+                                """
+                                    Ce nom est balisé dans le texte, mais sa fiche \
+                                    n'est pas encore écrite.
+                                    """
                             )
                             .foregroundStyle(.secondary)
                                 .font(ONTUI.ligneDeListe)
@@ -83,8 +85,10 @@ public struct ShemSheet: View {
                             "Fiche introuvable",
                             systemImage: "questionmark.circle",
                             description: Text(
-                                "Le nom « \(lemma) » est balisé dans le texte, "
-                                    + "mais aucune fiche ne lui correspond."
+                                """
+                                    Le nom « \(lemma) » est balisé dans le texte, \
+                                    mais aucune fiche ne lui correspond.
+                                    """
                             )
                         )
                     }

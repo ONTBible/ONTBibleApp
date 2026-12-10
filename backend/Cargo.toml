@@ -52,8 +52,34 @@ uuid = { version = "1", features = ["v4", "serde"] }
 reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
 
 # JWT — HS256 nous suffit (voir `domain/token.rs` pour le raisonnement).
+# `jsonwebtoken` porte HS256 lui-même : il n'a besoin d'aucune primitive à
+# côté de lui. `hmac` était déclaré ici comme s'il la fournissait, et n'était
+# importé par aucun module — `cargo` le signalait à chaque compilation, dans
+# un flot d'avertissements où personne ne le lisait. Retiré le 10 décembre
+# 2026, après vérification qu'aucun `.rs` du dépôt ne le nomme.
+#
+#   Une dépendance de cryptographie qu'on n'emploie pas ne pèse pas : elle
+#   laisse croire qu'on signe quelque chose quelque part.
+#
+# **Et il y avait bien un HMAC dans ce binaire — l'autre.** `aws-sigv4` tire
+# `hmac 0.13` pour signer les requêtes AWS, et le verrou le porte toujours.
+# Le dépôt compilait donc deux versions majeures du même crate : celle qui
+# signe, jamais nommée, et celle qui ne faisait rien, déclarée sous un titre
+# qui annonçait son emploi.
+#
+#   Une dépendance morte posée à côté d'une vivante donne le pire des deux :
+#   on croit employer celle qu'on ne compile plus, et l'on ignore celle qui
+#   travaille.
+#
+# Donc : si un jour il faut un HMAC à nous, le déclarer **en nommant ce qu'il
+# scelle**, et vérifier au passage ce que `cargo tree --invert hmac` répond.
+#
+# `sha2` et `base64`, eux, servent — et pas pour le JWT. `sha2` hache le jeton
+# de rafraîchissement avant de le ranger (`token.rs`), et scelle les empreintes
+# de l'atelier et de la diffusion ; `base64` engendre le jeton et lit les
+# réponses des fournisseurs. Ils restent sous ce titre parce qu'ils y sont
+# nés, ce qui est précisément ce qui a fait passer `hmac` pour nécessaire.
 jsonwebtoken = "9"
-hmac = "0.12"
 sha2 = "0.10"
 base64 = "0.22"
 

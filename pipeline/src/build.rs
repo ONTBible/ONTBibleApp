@@ -25,7 +25,8 @@ use serde::Serialize;
 use crate::chapter::{parse_chapter, ChapterSource};
 use crate::chuqqot;
 use crate::config::{
-    arbres, display_name, glose, groupe, out, section, vault, REFERENCE, SKELETON,
+    arbres, corpus_labels, corpus_root, display_name, glose, groupe, out, section, vault,
+    DeclaredSection, REFERENCE, SKELETON,
 };
 use crate::controles;
 use crate::emissions;
@@ -191,6 +192,61 @@ struct ReadChapters {
     superseded: Vec<String>,
 }
 
+/// Les formes en litige, avec les fiches qui les déclarent — triées.
+type DisputedForms = Vec<(String, Vec<String>)>;
+
+/// Les formes que les fiches de `lexique/` déclarent, rattachées à leur lemme.
+///
+/// Une forme est écartée si elle est vide, si elle **est** la fiche, si elle
+/// est une autre entrée du glossaire — elle garde alors la sienne —, ou si sa
+/// fiche n'est pas publiée : y renvoyer donnerait un mot doré qui n'ouvre rien.
+///
+/// ## Une forme que deux fiches réclament reste inerte
+///
+/// `read_fiches` rend une `HashMap`, dont l'ordre de parcours change d'une
+/// exécution à l'autre. Le premier jet gardait la première fiche rencontrée :
+/// *vayomer bilibbo*, déclarée par `lev` et par `ʾamar`, ouvrait l'une ou
+/// l'autre selon l'exécution, et **le même vault donnait deux `dist/`**. Relevé
+/// le 10 décembre 2026 en construisant quatre fois le même vault.
+///
+/// Un ordre stable aurait rendu la sortie reproductible, pas juste : il aurait
+/// tranché par l'alphabet. Le §2.5 ter du vault le refuse — une devinette ne
+/// rend pas le mot inerte, elle l'envoie ailleurs sans le dire. La forme reste
+/// donc inerte, et le rapport la nomme : c'est au vault de la laisser à une
+/// seule fiche. Même règle que pour deux Shemot de même forme, dans
+/// `niveau_trois`.
+fn forms_declared_by_cards<'a>(
+    cards: impl IntoIterator<Item = (&'a str, &'a [String])>,
+    published: &HashSet<String>,
+) -> (BTreeMap<String, String>, DisputedForms) {
+    let mut claims: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (lemma, forms) in cards {
+        if !published.contains(lemma) {
+            continue;
+        }
+        for form in forms {
+            let slug = crate::inline::slugify(form);
+            if slug.is_empty() || slug == lemma || published.contains(&slug) {
+                continue;
+            }
+            claims.entry(slug).or_default().insert(lemma.to_string());
+        }
+    }
+    let mut declared = BTreeMap::new();
+    let mut disputed = Vec::new();
+    for (form, lemmas) in claims {
+        let mut lemmas: Vec<String> = lemmas.into_iter().collect();
+        if lemmas.len() == 1 {
+            if let Some(only) = lemmas.pop() {
+                declared.insert(form, only);
+            }
+        } else {
+            disputed.push((form, lemmas));
+        }
+    }
+    (declared, disputed)
+}
+
 /// Lit toutes les unités des deux arborescences.
 ///
 /// Les fichiers d'un même livre peuvent venir de `locked/` et de
@@ -271,6 +327,7 @@ fn assemble(
     skeleton: &[VaultBook],
     chapters: &[Chapter],
     names: &HashMap<String, BookName>,
+    declared_sections: &BTreeMap<String, DeclaredSection>,
 ) -> Vec<Corpus> {
     let mut by_book: HashMap<&str, Vec<&Chapter>> = HashMap::new();
     for chapter in chapters {
@@ -337,12 +394,12 @@ fn assemble(
 
         let corpus = corpora.entry(entry.corpus.id.clone()).or_insert_with(|| {
             ordre_corpus.push(entry.corpus.id.clone());
-            let (fr, gl) = section(&entry.corpus.id).unwrap_or(("", None));
+            let labels = corpus_labels(&entry.corpus.id, declared_sections);
             Corpus {
                 id: entry.corpus.id.clone(),
-                title: display_name(&entry.corpus.id),
-                french: (!fr.is_empty()).then(|| fr.to_string()),
-                glose: gl.map(str::to_string),
+                title: labels.title,
+                french: labels.french,
+                glose: labels.glose,
                 order: entry.corpus.order,
                 modes: Vec::new(),
             }
@@ -645,12 +702,15 @@ pub struct BuildResult {
 pub fn build() -> Result<BuildResult, String> {
     let racine = vault();
     let sortie = out();
+    // Les arbres du corpus — `corpus/` ou la racine, voir `corpus_root`. Tout
+    // le reste du vault se lit depuis `racine`.
+    let corpus = corpus_root(&racine)?;
 
-    let skeleton = read_tree(&racine.join(SKELETON));
+    let skeleton = read_tree(&corpus.join(SKELETON));
     if skeleton.is_empty() {
         return Err(format!(
             "Aucun slot trouvé sous {}. Vérifier ONT_VAULT.",
-            racine.join(SKELETON).display()
+            corpus.join(SKELETON).display()
         ));
     }
 
@@ -719,34 +779,20 @@ pub fn build() -> Result<BuildResult, String> {
     //   - une forme déjà réclamée par le §2.5 n'est pas reprise. Ce n'est pas
     //     une préférence : c'est le refus d'une résolution qui changerait selon
     //     l'ordre de lecture du dossier `lexique/`, lequel n'est pas un sens.
+    //   - une forme que **deux fiches** déclarent reste inerte, et le rapport
+    //     la nomme — voir `forms_declared_by_cards`.
     let lemmes_du_glossaire: HashSet<String> = glossary.iter().map(|e| e.lemma.clone()).collect();
-    for (lemme, fiche) in &fiches {
-        for forme in &fiche.formes {
-            let slug = crate::inline::slugify(forme);
-            if slug.is_empty() || slug == *lemme || lemmes_du_glossaire.contains(&slug) {
-                continue;
-            }
-            // **Et la fiche doit être publiée.** `lexique/` porte des fiches
-            // sans entrée de glossaire — `halakh`, `mut`, `yada`, `sim`,
-            // `zera`, `gan`, `toledot` — qui n'entrent donc pas dans
-            // `glossary.json`. Y renvoyer une forme donnerait un mot doré,
-            // touchable, qui n'ouvre rien.
-            //
-            // Le premier jet ne posait pas cette garde, et `liens_morts` l'a
-            // arrêté au build : **20 occurrences sur 7 lemmes**, comptées sur
-            // `dist/` et non sur le vault. C'est précisément le contrôle
-            // étendu à la cible du niveau 3 quelques commits plus tôt — écrit
-            // alors que l'invariant tenait par construction, et qui vient de
-            // servir.
-            //
-            // Ces sept fiches sont déjà nommées par la section « Fiches sans
-            // entrée de glossaire » du rapport : leur remède est d'écrire
-            // l'entrée, pas de forcer le lien.
-            if !lemmes_du_glossaire.contains(lemme) {
-                continue;
-            }
-            form_index.entry(slug).or_insert_with(|| lemme.clone());
-        }
+    let (formes_des_fiches, mut formes_disputees) = forms_declared_by_cards(
+        fiches
+            .iter()
+            .map(|(lemme, fiche)| (lemme.as_str(), fiche.formes.as_slice())),
+        &lemmes_du_glossaire,
+    );
+    // Une forme que le §2.5 tient déjà n'est pas en litige : elle garde son
+    // lemme, quoi que disent les fiches.
+    formes_disputees.retain(|(forme, _)| !form_index.contains_key(forme));
+    for (forme, lemme) in formes_des_fiches {
+        form_index.entry(forme).or_insert(lemme);
     }
     let form_index = form_index;
     // `fiches_orphelines` se calcule plus bas, une fois les Shemot connus : le
@@ -840,8 +886,12 @@ pub fn build() -> Result<BuildResult, String> {
         .map(|e| e.title.clone())
         .collect();
 
-    let lu = read_chapters(&racine);
-    let mut corpora = assemble(&skeleton, &lu.chapters, &book_names);
+    let lu = read_chapters(&corpus);
+    // Les libellés des sections que la table publique ne connaît pas — celles
+    // de l'atelier —, lus dans le vault qu'on construit. Voir
+    // `config::read_declared_sections`.
+    let declared_sections = crate::config::read_declared_sections(&racine);
+    let mut corpora = assemble(&skeleton, &lu.chapters, &book_names, &declared_sections);
 
     // **Les renvois se lient après l'assemblage, et il n'y a pas le choix.**
     //
@@ -1180,7 +1230,7 @@ pub fn build() -> Result<BuildResult, String> {
     // jamais dans la valeur publiée, donc aucun chemin d'écriture ne peut le
     // reprendre par mégarde. Voir l'en-tête du module pour la décision de
     // l'auteur et sa raison.
-    let chuqqot = chuqqot::lire(&racine, &arbres());
+    let chuqqot = chuqqot::lire(&corpus, &arbres());
 
     let indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index);
 
@@ -1635,6 +1685,7 @@ pub fn build() -> Result<BuildResult, String> {
     let liens_morts = controles::liens_morts(&unites_publiees, &glossary, &shemot);
     let hors_de_portee = controles::hors_de_portee(&unites_publiees);
     let formes_partagees = controles::formes_a_deux_proprietaires(&glossary);
+    let deux_couches = controles::lemmes_des_deux_couches(&glossary, &shemot);
     // **Les introductions sont hors de ce contrôle, et par construction.**
     //
     // Le §2.7 leur donne exactement la fonction inverse : elles portent le
@@ -1686,6 +1737,7 @@ pub fn build() -> Result<BuildResult, String> {
             fiches_orphelines: &fiches_orphelines,
             ors_morts: &ors_morts,
             proses_dans_les_formes: &proses_dans_les_formes,
+            formes_disputees: &formes_disputees,
             shemot_sans_fiche: &shemot_sans_fiche,
             niveau_trois: &restes_du_niveau_trois,
             chuqqot_en_attente: &chuqqot.en_attente,
@@ -1693,6 +1745,7 @@ pub fn build() -> Result<BuildResult, String> {
             densites: &densites,
             hors_de_portee,
             formes_partagees: &formes_partagees,
+            deux_couches: &deux_couches,
         },
         &racine,
     );
@@ -1706,6 +1759,53 @@ pub fn build() -> Result<BuildResult, String> {
     // la main le relevé au lieu du seul nombre.
     if ecarts_d_emission.iter().any(|e| e.rouge()) {
         return Err(emissions::dire_l_echec(&ecarts_d_emission));
+    }
+
+    // Le même cliquet que les deux précédents, et posé pour la même raison :
+    // après l'écriture du rapport, pour que celui qui reçoit l'échec ait le
+    // relevé sous la main au lieu du seul nombre.
+    //
+    // **On refuse les corps différents, pas le recouvrement.** Refuser tout
+    // recouvrement arrêterait le corpus d'aujourd'hui sur `moreh`, dont les
+    // deux couches rendent les mêmes 63 blocs — une décision du vault qui se
+    // tient. Ne rien refuser laisserait passer le cas où le lecteur ouvre une
+    // définition qui n'est pas celle du mot touché.
+    let couches_divergentes: Vec<&controles::LemmeDesDeuxCouches> =
+        deux_couches.iter().filter(|d| !d.memes_blocs).collect();
+    if !couches_divergentes.is_empty() {
+        let liste: Vec<String> = couches_divergentes
+            .iter()
+            .map(|d| {
+                format!(
+                    "  {} — glossaire « {} », Shem « {} »",
+                    d.lemme, d.titre_au_glossaire, d.titre_chez_les_shemot
+                )
+            })
+            .collect();
+        return Err(format!(
+            "{} lemme(s) vivent dans les deux couches avec des corps DIFFERENTS :\n\
+             \n\
+             {}\n\
+             \n\
+             Le lecteur touche un mot et reçoit la fiche de l'autre sens, sans que\n\
+             rien ne rougisse : `liens_morts` demande « ce lemme a-t-il une entrée ? »,\n\
+             jamais « a-t-il LA BONNE ? ». Un contrôle qui vérifie chaque élément\n\
+             contre l'ensemble ne voit jamais deux éléments qui se percutent entre eux.\n\
+             \n\
+             `dist/report.md` vient d'être écrit, section « Lemmes portés par les deux\n\
+             couches ».\n\
+             \n\
+             Deux remèdes, et c'est le vault qui tranche :\n\
+             — scinder la fiche en deux, sous deux lemmes distincts, si ce sont deux\n\
+             mots (c'est le cas quand `## Source` déclare deux Strongs) ;\n\
+             — ou n'en garder qu'une couche, en retirant le nom propre du corpus ou\n\
+             l'entrée du glossaire.\n\
+             \n\
+             Un recouvrement de corps IDENTIQUE ne passe pas par ici : il est seulement\n\
+             rapporté. C'est le cas de `moreh`, et il se tient.",
+            couches_divergentes.len(),
+            liste.join("\n")
+        ));
     }
 
     let occurrences_mortes: usize = liens_morts.iter().map(|l| l.occurrences).sum();
@@ -1864,6 +1964,9 @@ struct Anomalies<'a> {
     ///
     /// `(fiche, ligne)` — pour qu'on sache où corriger sans chercher.
     proses_dans_les_formes: &'a [(String, String)],
+    /// Les formes que plusieurs fiches déclarent, laissées inertes — voir
+    /// `forms_declared_by_cards`. `(forme, fiches)`.
+    formes_disputees: &'a [(String, Vec<String>)],
     /// Les Shemot que le corpus nomme et pour lesquels aucune fiche n'existe.
     ///
     /// **Ils étaient comptés, triés, dédoublonnés — puis seul `.len()`
@@ -1887,6 +1990,12 @@ struct Anomalies<'a> {
     hors_de_portee: usize,
     /// Les formes que deux entrées revendiquent.
     formes_partagees: &'a [(String, Vec<String>)],
+    /// Les lemmes que `glossary.json` et `shemot.json` portent tous les deux.
+    ///
+    /// Rapportés quand les deux couches rendent le même corps — c'est le cas de
+    /// `moreh`, et il se tient. Le build **refuse** quand les corps diffèrent :
+    /// un seul des deux sens atteindrait alors le lecteur.
+    deux_couches: &'a [controles::LemmeDesDeuxCouches],
     /// Les chuqqot écrites qui attendent leur validation.
     ///
     /// **Ce n'est pas une anomalie, c'est du travail en cours** — et c'est
@@ -1933,6 +2042,7 @@ fn format_report(
         fiches_orphelines,
         ors_morts,
         proses_dans_les_formes,
+        formes_disputees,
         shemot_sans_fiche,
         niveau_trois: restes_du_niveau_trois,
         chuqqot_en_attente,
@@ -1940,6 +2050,7 @@ fn format_report(
         densites,
         hors_de_portee,
         formes_partagees,
+        deux_couches,
     } = *a;
     let books: Vec<&Book> = corpora
         .iter()
@@ -2041,6 +2152,25 @@ fn format_report(
         ]);
         for f in fiches_orphelines {
             l.push(format!("- `lexique/{f}.md`"));
+        }
+    }
+
+    // Une forme que deux fiches déclarent ne se tranche pas ici : choisir
+    // serait deviner, et le lecteur arriverait sur une fiche sans savoir que
+    // l'autre existait. Elle reste inerte jusqu'à ce que le vault la laisse à
+    // une seule fiche.
+    if !formes_disputees.is_empty() {
+        l.extend([
+            String::new(),
+            "## Formes que plusieurs fiches déclarent".into(),
+            String::new(),
+            "Ces formes restent inertes : le pipeline ne choisit pas entre deux".into(),
+            "fiches. Garder chacune dans la section `## Formes` d'une seule fiche.".into(),
+            String::new(),
+        ]);
+        for (forme, fiches) in formes_disputees {
+            let fiches: Vec<String> = fiches.iter().map(|f| format!("`lexique/{f}.md`")).collect();
+            l.push(format!("- `{forme}` — {}", fiches.join(", ")));
         }
     }
 
@@ -2338,6 +2468,49 @@ fn format_report(
         }
     }
 
+    // Un lemme présent dans les deux couches livrées. La section existe même
+    // quand tout va bien, parce que c'est le cas « tout va bien » qui demande
+    // une explication : un recouvrement se lit comme une anomalie, et celui-ci
+    // est une décision du vault.
+    if !deux_couches.is_empty() {
+        let divergents = deux_couches.iter().filter(|d| !d.memes_blocs).count();
+        l.extend([
+            String::new(),
+            "## Lemmes portés par les deux couches".into(),
+            String::new(),
+            "`glossary.json` et `shemot.json` se construisent par deux critères".into(),
+            "distincts sur la **même** table de fiches : rien n'interdit à une fiche".into(),
+            "de satisfaire les deux. Ce qui suit n'est donc pas forcément une faute —".into(),
+            "le vault réunit parfois deux Strongs sur une fiche, et la majuscule du".into(),
+            "titre distingue alors le nom propre du concept.".into(),
+            String::new(),
+            "Le corps est ce qui compte : identique, le lecteur lit la même chose par".into(),
+            "les deux chemins. Différent, **un seul des deux sens l'atteint** — et le".into(),
+            "build s'arrête, parce qu'aucun autre contrôle ne le verrait.".into(),
+            String::new(),
+        ]);
+        for d in deux_couches {
+            let verdict = if d.memes_blocs {
+                "même corps"
+            } else {
+                "**corps différents**"
+            };
+            l.push(format!(
+                "- `{}` — glossaire « {} », Shem « {} » · {verdict}",
+                d.lemme, d.titre_au_glossaire, d.titre_chez_les_shemot
+            ));
+        }
+        if divergents > 0 {
+            l.extend([
+                String::new(),
+                format!(
+                    "**{divergents} de ces lemmes portent des corps différents.** Le build \
+                     refuse : voir la sortie d'erreur."
+                ),
+            ]);
+        }
+    }
+
     if !densites.is_empty() {
         let reference = densites.iter().find(|d| d.unite == controles::REFERENCE);
         l.extend([
@@ -2628,6 +2801,7 @@ mod tests {
                 fiches_orphelines: &[],
                 ors_morts: &[],
                 proses_dans_les_formes: &[],
+                formes_disputees: &[],
                 chuqqot_en_attente: &[],
                 niveau_trois: &niveau_trois::Restes::default(),
                 shemot_sans_fiche: &sans,
@@ -2635,6 +2809,7 @@ mod tests {
                 densites: &[],
                 hors_de_portee: 0,
                 formes_partagees: &[],
+                deux_couches: &[],
             },
             Path::new("/vault"),
         );
@@ -2663,6 +2838,7 @@ mod tests {
                 fiches_orphelines: &[],
                 ors_morts: &[],
                 proses_dans_les_formes: &[],
+                formes_disputees: &[],
                 chuqqot_en_attente: &[],
                 niveau_trois: &niveau_trois::Restes::default(),
                 shemot_sans_fiche: &[],
@@ -2670,6 +2846,7 @@ mod tests {
                 densites: &[],
                 hors_de_portee: 0,
                 formes_partagees: &[],
+                deux_couches: &[],
             },
             Path::new("/vault"),
         );
@@ -2718,5 +2895,54 @@ mod tests {
     #[test]
     fn une_forme_egale_a_son_lemme_n_est_pas_une_piste() {
         assert_eq!(guess_lemma("chesed", ["chesed"].into_iter()), None);
+    }
+
+    fn publies(lemmes: &[&str]) -> HashSet<String> {
+        lemmes.iter().map(|l| (*l).to_string()).collect()
+    }
+
+    /// Une forme qu'une seule fiche déclare ouvre cette fiche.
+    #[test]
+    fn une_forme_declaree_une_seule_fois_ouvre_sa_fiche() {
+        let formes = vec!["vayomer".to_string()];
+        let (declarees, disputees) =
+            forms_declared_by_cards([("amar", formes.as_slice())], &publies(&["amar"]));
+        assert_eq!(declarees.get("vayomer"), Some(&"amar".to_string()));
+        assert!(disputees.is_empty());
+    }
+
+    /// **Deux fiches, une forme : inerte, et nommée — dans les deux ordres.**
+    ///
+    /// L'ordre inversé est l'épreuve : c'est lui que la `HashMap` de
+    /// `read_fiches` changeait d'une exécution à l'autre.
+    #[test]
+    fn une_forme_que_deux_fiches_declarent_reste_inerte_quel_que_soit_l_ordre() {
+        let communes = vec!["vayomer bilibbo".to_string()];
+        let publiees = publies(&["lev", "amar"]);
+        let a = forms_declared_by_cards(
+            [("lev", communes.as_slice()), ("amar", communes.as_slice())],
+            &publiees,
+        );
+        let b = forms_declared_by_cards(
+            [("amar", communes.as_slice()), ("lev", communes.as_slice())],
+            &publiees,
+        );
+        assert_eq!(a, b);
+        let (declarees, disputees) = a;
+        assert!(declarees.is_empty(), "{declarees:?}");
+        assert_eq!(disputees.len(), 1);
+        assert_eq!(disputees[0].1, vec!["amar".to_string(), "lev".to_string()]);
+    }
+
+    /// Une fiche non publiée ne revendique rien : elle ne crée pas de litige.
+    #[test]
+    fn une_fiche_non_publiee_ne_dispute_pas_une_forme() {
+        let communes = vec!["vayomer bilibbo".to_string()];
+        let (declarees, disputees) = forms_declared_by_cards(
+            [("lev", communes.as_slice()), ("sim", communes.as_slice())],
+            &publies(&["lev"]),
+        );
+        assert!(disputees.is_empty());
+        assert_eq!(declarees.values().next(), Some(&"lev".to_string()));
     }
 }

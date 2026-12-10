@@ -1,4 +1,12 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pillow"]
+# ///
+#
+# Les affiches se composent avec Pillow, que le python du système ne porte pas.
+# Déclaré ici, et non supposé : `captures.sh` et `captures-mac.sh` appellent ce
+# fichier par son chemin, donc par son shebang.
 
 """Les captures brutes deviennent des affiches.
 

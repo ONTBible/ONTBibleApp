@@ -57,6 +57,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use super::nom_d_usage::NomDUsage;
 use super::token::UserId;
 
 /// Une chose qu'un compte a le droit de voir, nommée par une clé stable.
@@ -215,6 +216,48 @@ impl Sujet {
         }
     }
 
+    /// Le sujet tel qu'on l'écrirait dans `ONT_DROITS` — `@nom`, ou
+    /// l'identifiant nu.
+    pub fn ecriture(&self) -> String {
+        match self {
+            Self::Identifiant(id) => id.clone(),
+            Self::NomDUsage(nom) => format!("@{nom}"),
+        }
+    }
+
+    /// Lit un sujet **saisi dans une app**, plus strictement que la déclaration.
+    ///
+    /// ## Pourquoi deux lectures
+    ///
+    /// [`Self::lire`] reste tolérante, parce qu'elle lit `ONT_DROITS` au
+    /// démarrage : une faute y devient une anomalie tracée, jamais un arrêt.
+    /// Une saisie, elle, a quelqu'un en face pour la corriger. Laisser passer
+    /// `@gl` ou un identifiant tronqué poserait un droit qui ne désigne
+    /// personne — le registre afficherait « non », mais le droit serait écrit.
+    /// Refuser tout de suite coûte une phrase ; accepter coûte une enquête.
+    ///
+    /// ## Et la forme rangée est la forme **normalisée**
+    ///
+    /// Un nom passe par [`NomDUsage::lire`] et se range sous sa **clé** — en
+    /// minuscules —, un identifiant doit être un UUID et se range en minuscules
+    /// aussi. Sans quoi `@Gloiiire_` et `@gloiiire_` feraient deux lignes du
+    /// registre pour un même compte, et retirer l'une laisserait l'autre.
+    pub fn lire_une_saisie(brut: &str) -> Result<Self, String> {
+        let brut = brut.trim();
+        if let Some(nom) = brut.strip_prefix('@') {
+            return NomDUsage::lire(nom)
+                .map(|nom| Self::NomDUsage(nom.cle().to_owned()))
+                .map_err(|refus| format!("nom d'usage refusé : {}", refus.phrase()));
+        }
+        uuid::Uuid::parse_str(brut)
+            .map(|id| Self::Identifiant(id.to_string()))
+            .map_err(|_| {
+                "un sujet est un nom d'usage précédé de « @ », ou l'identifiant \
+                 complet d'un compte"
+                    .to_owned()
+            })
+    }
+
     /// Lit un sujet de déclaration — `@nom` ou un identifiant.
     pub fn lire(brut: &str) -> Option<Self> {
         let brut = brut.trim();
@@ -225,6 +268,21 @@ impl Sujet {
             (!brut.is_empty()).then(|| Self::Identifiant(brut.to_owned()))
         }
     }
+}
+
+/// Un changement des droits accordés — une ligne du journal.
+///
+/// **Ce qui était et ce qui est**, pas seulement le geste : « a retiré
+/// `atelier` » ne dit rien si l'on ne sait pas ce que le sujet portait avant.
+/// Et `par` est le compte qui a fait le changement, résolu par son jeton —
+/// jamais ce que le corps de la requête prétendrait.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangementDeDroits {
+    pub quand: time::OffsetDateTime,
+    pub par: UserId,
+    pub sujet: Sujet,
+    pub avant: BTreeSet<Droit>,
+    pub apres: BTreeSet<Droit>,
 }
 
 /// Qui porte quoi — lu une fois au démarrage, puis seulement consulté.
@@ -297,12 +355,67 @@ impl Registre {
             .cloned()
             .unwrap_or_default();
 
-        if let Some(nom) = nom_d_usage.map(str::trim).filter(|n| !n.is_empty()) {
-            if let Some(par_nom) = self.0.get(&Sujet::NomDUsage(nom.to_owned())) {
-                droits.extend(par_nom.iter().copied());
+        // **Par la clé normalisée, et non par l'écriture.** La comparaison
+        // était une égalité de chaînes : `@Gloiiire_` dans la déclaration ne
+        // rencontrait pas le profil `gloiiire_` — alors que l'écran du registre,
+        // qui résout par `NomDUsage::lire(…).cle()`, affichait « désigne un
+        // compte : oui ». Le registre disait oui, le droit disait non. Relevé le
+        // 10 décembre 2026 en ouvrant la gestion des droits depuis les apps, où
+        // une saisie à la main rendrait l'écart courant.
+        if let Some(cle) = nom_d_usage
+            .and_then(|nom| NomDUsage::lire(nom).ok())
+            .map(|nom| nom.cle().to_owned())
+        {
+            for (sujet, par_nom) in &self.0 {
+                if let Sujet::NomDUsage(declare) = sujet {
+                    let meme = NomDUsage::lire(declare)
+                        .map(|d| d.cle() == cle)
+                        .unwrap_or(false);
+                    if meme {
+                        droits.extend(par_nom.iter().copied());
+                    }
+                }
             }
         }
         droits
+    }
+
+    /// Un registre fait de paires déjà lues — ce que rend le stockage.
+    ///
+    /// Un sujet sans droit n'entre pas : une ligne vide dans le registre
+    /// afficherait un sujet qui ne porte rien, et le retirer ne changerait
+    /// rien de visible.
+    pub fn depuis(paires: impl IntoIterator<Item = (Sujet, BTreeSet<Droit>)>) -> Self {
+        Self(
+            paires
+                .into_iter()
+                .filter(|(_, droits)| !droits.is_empty())
+                .collect(),
+        )
+    }
+
+    /// Ce que ce sujet porte, **tel qu'écrit** — sans résoudre de compte.
+    pub fn du_sujet(&self, sujet: &Sujet) -> BTreeSet<Droit> {
+        self.0.get(sujet).cloned().unwrap_or_default()
+    }
+
+    /// La réunion de deux registres : le socle de `ONT_DROITS`, et ce que
+    /// l'administration a accordé depuis les apps.
+    ///
+    /// **Une réunion, jamais un remplacement.** Ce qui est accordé ne peut
+    /// qu'ajouter au socle : aucune écriture depuis une app ne retire un droit
+    /// que `ONT_DROITS` donne. C'est ce qui rend impossible de s'enfermer
+    /// dehors — le dernier administrateur du socle le reste, quoi que fasse
+    /// l'écran.
+    pub fn reunion(&self, autre: &Registre) -> Registre {
+        let mut table = self.0.clone();
+        for (sujet, droits) in &autre.0 {
+            table
+                .entry(sujet.clone())
+                .or_default()
+                .extend(droits.iter().copied());
+        }
+        Self(table)
     }
 
     /// Ce compte porte-t-il ce droit ?
@@ -364,6 +477,78 @@ mod tests {
         let (registre, anomalies) = Registre::lire("@gloiiire=atelier");
         assert!(anomalies.is_empty(), "{anomalies:?}");
         assert!(registre.porte(&qui("peu-importe"), Some("gloiiire"), Droit::LireLAtelier));
+    }
+
+    /// **La casse ne sépare pas un nom de son compte.**
+    ///
+    /// La comparaison était une égalité de chaînes : `@Gloiiire_` déclaré ne
+    /// rencontrait pas le profil `gloiiire_`, alors que l'écran du registre —
+    /// qui résout par la clé normalisée — affichait « désigne un compte : oui ».
+    /// Cette épreuve rougit contre l'ancienne comparaison.
+    #[test]
+    fn un_nom_declare_en_majuscules_accorde_le_droit_au_compte() {
+        let (registre, _) = Registre::lire("@Gloiiire_=atelier");
+        assert!(registre.porte(&qui("peu-importe"), Some("gloiiire_"), Droit::LireLAtelier));
+        // Et l'inverse : le compte écrit avec des majuscules, la déclaration non.
+        let (registre, _) = Registre::lire("@gloiiire_=atelier");
+        assert!(registre.porte(&qui("peu-importe"), Some("Gloiiire_"), Droit::LireLAtelier));
+    }
+
+    /// Le témoin négatif de la précédente : la normalisation ne fait pas
+    /// rencontrer deux noms **différents**.
+    #[test]
+    fn deux_noms_differents_ne_se_rencontrent_pas() {
+        let (registre, _) = Registre::lire("@gloiiire_=atelier");
+        assert!(!registre.porte(&qui("peu-importe"), Some("gloiiire"), Droit::LireLAtelier));
+    }
+
+    /// Ce qui est accordé **ajoute** au socle, sans jamais rien lui retirer.
+    #[test]
+    fn la_reunion_ajoute_sans_retirer() {
+        let (socle, _) = Registre::lire("a=administration");
+        let accordes = Registre::depuis([
+            (
+                Sujet::Identifiant("a".into()),
+                BTreeSet::from([Droit::LireLAtelier]),
+            ),
+            (
+                Sujet::Identifiant("b".into()),
+                BTreeSet::from([Droit::LireLAtelier]),
+            ),
+        ]);
+        let effectif = socle.reunion(&accordes);
+        assert_eq!(
+            effectif.de(&qui("a"), None),
+            BTreeSet::from([Droit::LireLAdministration, Droit::LireLAtelier])
+        );
+        assert!(effectif.porte(&qui("b"), None, Droit::LireLAtelier));
+        // Une ligne accordée vide n'entre même pas au registre.
+        let vide = Registre::depuis([(Sujet::Identifiant("c".into()), BTreeSet::new())]);
+        assert_eq!(vide.comptes(), 0);
+    }
+
+    /// Une saisie depuis une app est lue **plus strictement** que la
+    /// déclaration, et rangée sous sa forme normalisée.
+    #[test]
+    fn une_saisie_se_lit_strictement_et_se_range_normalisee() {
+        assert_eq!(
+            Sujet::lire_une_saisie(" @Gloiiire_ "),
+            Ok(Sujet::NomDUsage("gloiiire_".into()))
+        );
+        assert_eq!(
+            Sujet::lire_une_saisie("EDCD7CB1-C715-4007-9CF5-E678B7B8B6B0"),
+            Ok(Sujet::Identifiant(
+                "edcd7cb1-c715-4007-9cf5-e678b7b8b6b0".into()
+            ))
+        );
+        // Sans arobase, ce doit être un identifiant complet : un nom tapé sans
+        // son « @ » n'est pas pris pour un identifiant qui ne désignerait
+        // personne.
+        assert!(Sujet::lire_une_saisie("gloiiire_").is_err());
+        assert!(Sujet::lire_une_saisie("edcd7cb1-c715").is_err());
+        // Et un nom que la réservation refuserait est refusé ici aussi.
+        assert!(Sujet::lire_une_saisie("@g").is_err());
+        assert!(Sujet::lire_une_saisie("@").is_err());
     }
 
     /// **L'arobase n'est pas décorative.**

@@ -184,6 +184,18 @@ public sealed interface LienProfond {
          * Le segment de langue n'est pas vérifié : une seule existe, et un
          * lien d'une autre langue doit quand même ouvrir le passage.
          */
+        /**
+         * Les arbres du site dont `bible/` est un passage. Une liste **fermée** :
+         * un arbre qu'on n'a pas nommé ici n'ouvre rien.
+         *
+         * Ce n'est **pas** ce que l'app réclame au système : le manifeste
+         * borne les App Links à `lire` et `liseuse/bible` (#420). Lire une
+         * adresse et la réclamer sont deux choses — ce qui arrive par la
+         * bannière du site, un lien collé ou un intent se lit ici, quel que soit
+         * le filtre.
+         */
+        private val ARBRES_DE_LECTURE: Set<String> = setOf("liseuse", "reader", "webapp")
+
         private fun lectureVisee(segments: List<String>): Pair<String, String?>? {
             // `/<langue>/lire/<livre>[/<unité>]` — et `read`, que le site sert
             // aussi.
@@ -191,9 +203,25 @@ public sealed interface LienProfond {
                 return segments[2] to segments.getOrNull(3)
             }
 
-            // `/<langue>/liseuse/bible/<livre>[/<unité>]` — le canonique.
-            // Deux égalités, et non une.
-            if (segments.size >= 4 && segments[1] == "liseuse" && segments[2] == "bible") {
+            // `/<langue>/<arbre>/bible/<livre>[/<unité>]` — les arbres de lecture.
+            //
+            // Deux égalités, et non une : l'arbre seul ne dit pas qu'on lit, il
+            // dit qu'on est dans l'app web. C'est `bible` qui désigne le corpus.
+            //
+            // **Trois noms d'arbre, tous nommés — jamais un préfixe** (`readerx`
+            // n'est pas `reader`). Le pendant exact de `Router.arbresDeLecture`
+            // côté iOS, PR #445 :
+            //
+            //     liseuse   le canonique jusqu'au 10 décembre 2026, gardé pour
+            //               toujours : un lien partagé hier doit encore s'ouvrir
+            //     reader    le canonique depuis la PR #204 du site, dont la
+            //               bannière transmet l'adresse canonique à l'app
+            //     webapp    l'autre habillage du même lecteur, que ni l'une ni
+            //               l'autre app ne lisait
+            //
+            // La langue n'est pas vérifiée : `/en/` et `/zh/` ouvrent le même
+            // passage que `/fr/`.
+            if (segments.size >= 4 && segments[1] in ARBRES_DE_LECTURE && segments[2] == "bible") {
                 return segments[3] to segments.getOrNull(4)
             }
 

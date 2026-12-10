@@ -11,6 +11,56 @@ import SwiftUI
 /// tiers est proposé — c'est une règle de l'App Store, pas une préférence,
 /// d'où sa place en premier.
 public struct YouTab: View {
+    // ── Les crédits de fonte, en un seul endroit ────────────────────────────
+    //
+    // **Lus par l'écran et par l'épreuve.** C'est tout l'objet de cette
+    // constante : un crédit écrit en dur dans la vue ne peut être comparé à
+    // rien, et c'est ainsi que « Frank Ruhl Libre » a survécu quatre mois à
+    // la fonte qu'elle nommait.
+    //
+    //   Ce qui dit la vérité sur le code sans être lu par le code finit par
+    //   mentir.
+    //
+    // La famille des titres se **dérive** du jeton plutôt que de se recopier :
+    // changer `ONTFonts.display` change le crédit, sans que personne ait à y
+    // penser. C'est la seule forme qui ne se périme pas.
+
+    /// La famille qui rend les titres, lue là où elle est décidée.
+    public static var fonteDesTitres: String {
+        ONTFonts.display.split(separator: "-").first.map(String.init) ?? ONTFonts.display
+    }
+
+    /// Les familles de corps **embarquées**, celles entre lesquelles le
+    /// lecteur choisit. Georgia n'y est pas : Apple la livre, nous ne la
+    /// distribuons pas, et l'OFL ne porte que sur ce qu'on distribue.
+    public static let fontesDuCorps = [
+        "Literata", "EB Garamond", "Spectral",
+        "Source Serif 4", "Newsreader", "Jost",
+    ]
+
+    /// Les familles **embarquées sans rôle actif**.
+    ///
+    /// Frank Ruhl Libre a rendu les titres jusqu'en août 2026, puis Jost l'a
+    /// remplacée. Elle reste dans le bundle sur décision de l'auteur du
+    /// 10 décembre 2026 — et c'est précisément pour ça qu'elle doit figurer
+    /// ici : **l'OFL porte sur ce qu'on distribue, pas sur ce qu'on emploie.**
+    /// Une fonte qui voyage dans l'app sans être nommée est un manquement,
+    /// qu'elle dessine quelque chose à l'écran ou non.
+    ///
+    /// Elle est tenue à part des deux autres listes parce qu'un crédit doit
+    /// dire **ce qui est vrai** : la ranger sous « Titres » reproduirait
+    /// exactement l'erreur qu'on vient de corriger, et la ranger sous
+    /// « Corps » ferait croire au lecteur qu'il peut la choisir.
+    public static let fontesEmbarqueesSansRole = ["Frank Ruhl Libre"]
+
+    /// Tout ce que l'écran crédite — hébreu compris.
+    public static var creditsDesFontes: [String] {
+        (["Ezra SIL", fonteDesTitres] + fontesDuCorps + fontesEmbarqueesSansRole)
+            .reduce(into: []) { liste, nom in
+                if !liste.contains(nom) { liste.append(nom) }
+            }
+    }
+
     @Environment(YouModel.self) private var model
     @Environment(AccountModel.self) private var account
     @Environment(ReadingModel.self) private var reading
@@ -36,212 +86,330 @@ public struct YouTab: View {
     public var body: some View {
         @Bindable var reading = reading
 
-        return NavigationStack {
-            List {
-                AccountSection()
-                .ontApparition(0)
+        // Le contenu est le même des deux côtés ; seul ce qui le porte
+        // diffère, et c'est une divergence mesurée — voir `ONTPileAnimee`.
+        let contenu = List {
+            AccountSection()
+            .ontApparition(0)
 
-                // **Ce qui interrompt le lecteur est rangé à part.**
-                //
-                // Les deux réglages ci-dessous ne servaient qu'à un seul
-                // écran, « Verset du jour », rangé sous « Lecture ». Accepter
-                // d'envoyer un identifiant d'appareil à un serveur se faisait
-                // donc au troisième niveau d'une section qui parle de
-                // typographie. Le verset du jour y était mal rangé aussi : il
-                // interrompt, il ne se lit pas.
-                Section(header: Text("Notifications").font(ONTUI.enteteDeListe)) {
-                    NavigationLink {
-                        DailyVerseSettings(onChange: onDailyChange)
-                    } label: {
-                        Label("Verset du jour", systemImage: "sun.horizon")
-                            .ontCarteDeLigne()
-                    }
-                    NavigationLink {
-                        ParutionsSettings(onParutions: onParutions)
-                    } label: {
-                        Label("Parutions", systemImage: "book.closed")
-                            .ontCarteDeLigne()
-                    }
-                }
-                .ontLigneDeCarte()
-                .ontApparition(1)
-
-                Section(header: Text("Lecture").font(ONTUI.enteteDeListe)) {
-                    NavigationLink {
-                        ReadingSettingsSheet()
-                    } label: {
-                        Label("Réglages de lecture", systemImage: "textformat.size")
-                            .ontCarteDeLigne()
-                    }
-                    // **Ce que le lecteur a marqué lui appartient**, et c'était
-                    // jusqu'ici la seule chose de l'app qu'il ne pouvait pas
-                    // revoir : les surlignages n'existaient que là où ils
-                    // avaient été posés, un verset à la fois, dans un chapitre
-                    // qu'il fallait retrouver de mémoire.
-                    // **Ici et non dans la barre de partage.**
-                    //
-                    // Le moment où l'on veut ces réglages est celui du partage
-                    // — mais la barre de lecture porte déjà quatre tuiles, et
-                    // une cinquième pour un écran qu'on ouvre trois fois dans
-                    // sa vie coûterait la place de celles qu'on touche tous les
-                    // jours.
-                    NavigationLink {
-                        OptionsDePartage()
-                    } label: {
-                        Label("Options de partage", systemImage: "square.and.arrow.up")
-                            .ontCarteDeLigne()
-                    }
-                    NavigationLink {
-                        MesSurlignages()
-                    } label: {
-                        LabeledContent {
-                            Text("\(nombreDeSurlignages)").monospacedDigit()
-                                .font(ONTUI.ligneDeListe)
-                        } label: {
-                            Label("Surlignages", systemImage: "highlighter")
-                        }
-                        .ontCarteDeLigne()
-                    }
-                }
-                .ontLigneDeCarte()
-                .ontApparition(2)
-
-                // **Le registre ouvre la section du corpus, et ne s'y confond pas.**
-                //
-                // Il était rangé dans les réglages de lecture, entre la
-                // disposition des versets et la taille du texte. C'était le
-                // ranger avec la typographie : or il ne change pas la façon
-                // dont le texte se présente, il change **ce que les livres
-                // sont appelés** — donc le corpus lui-même, tel que le lecteur
-                // le rencontre.
-                //
-                // Sa propre carte, détachée des trois compteurs, parce que ce
-                // n'est pas une mesure : c'est le seul réglage de cet écran
-                // qui décide de ce qu'on lit plutôt que de son état.
-                Section {
-                    Toggle(isOn: $reading.preferences.french) {
-                        Label("Le français reçu", systemImage: "character.book.closed")
-                    }
-                    .ontCarteDeLigne()
-                } header: {
-                    Text("Le Corpus")
-                        .font(ONTUI.enteteDeListe)
-                } footer: {
-                    Text(
-                        "Allumé, les livres portent le nom qu'on leur connaît — "
-                            + "« Apocalypse », « la Loi », « Chapitre 7 ». Éteint, ils "
-                            + "portent ce que leur nom hébreu veut dire : « le machazeh "
-                            + "de Yohanan », « la Fondation », « Parashah 7 ».\n\n"
-                            + "L'écart entre les deux n'est pas une nuance de traduction. "
-                            + "La torah est l'instruction qui vise ; le grec l'a rendue par "
-                            + "nomos, le code qui contraint, et le français en a hérité "
-                            + "« la Loi ».\n\n"
-                            + "Ce réglage est une béquille, et il est allumé pour qu'on "
-                            + "puisse marcher avant de savoir. En l'éteignant, des mots "
-                            + "apparaissent que vous n'avez peut-être jamais lus — parashah, "
-                            + "la division que le scribe hébreu traçait en laissant un blanc, "
-                            + "mille ans avant qu'on numérote des chapitres."
-                    )
-                        .font(ONTUI.piedDeListe)
-                }
-                .ontLigneDeCarte()
-                .ontApparition(3)
-
-                Section {
-                    LabeledContent("Slots rédigés") {
-                        Text("\(model.writtenBooks) / \(model.allBooks)")
-                            .monospacedDigit()
-                            .font(ONTUI.ligneDeListe)
-                    }
-                    .ontCarteDeLigne()
-                    LabeledContent("Versets") {
-                        Text("\(totalVerses)").monospacedDigit()
-                            .font(ONTUI.ligneDeListe)
-                    }
-                    .ontCarteDeLigne()
-                    LabeledContent("Entrées de lexique") {
-                        Text("\(model.glossaryCount)").monospacedDigit()
-                            .font(ONTUI.ligneDeListe)
-                    }
-                    .ontCarteDeLigne()
-                } footer: {
-                    Text(
-                        "La Bible ONT est une restitution en cours. Le corpus s'étend "
-                            + "à mesure que les "
-                            + LibelleDUnite.noms(french: reading.preferences.french)
-                            + " sont verrouillés."
-                    )
-                        .font(ONTUI.piedDeListe)
-                }
-                .ontLigneDeCarte()
-                .ontApparition(4)
-
-                #if DEBUG
-                Section {
-                    NavigationLink {
-                        DSCatalog()
-                    } label: {
-                        Label("Design system", systemImage: "paintpalette")
-                            .ontCarteDeLigne()
-                    }
-                    // L'éditeur n'existe qu'une fois connecté, et une
-                    // connexion réelle demande un fournisseur, un compte et un
-                    // aller-retour réseau. Cette entrée le rend visible sans
-                    // rien simuler : le profil est **local**, il se remplit et
-                    // se relit à l'identique.
-                    NavigationLink {
-                        EditeurDuProfil()
-                    } label: {
-                        Label("Profil", systemImage: "person.crop.circle")
-                            .ontCarteDeLigne()
-                    }
-                    // `EntreeDesComptesLies` était ici, et seulement ici.
-                    // Elle vit désormais dans la section « Compte », visible
-                    // en production. La laisser aux deux endroits ferait deux
-                    // portes vers le même écran, dont une seule existe selon
-                    // la configuration — et personne ne saurait laquelle il
-                    // vient d'emprunter.
-                } header: {
-                    Text("Développement")
-                        .font(ONTUI.enteteDeListe)
-                } footer: {
-                    Text(
-                        "Le catalogue des jetons et composants. Un composant ajouté sans sa "
-                            + "ligne de catalogue est un composant qu'on oubliera."
-                    )
-                        .font(ONTUI.piedDeListe)
-                }
-                .ontLigneDeCarte()
-                .ontApparition(5)
-                #endif
-
-                Section(header: Text("Crédits").font(ONTUI.enteteDeListe)) {
-                    // Le nom public, et jamais le nom fonctionnel.
-                    //
-                    // « Sha'eliel » est interne au vault : c'est le nom sous
-                    // lequel l'auteur travaille, pas celui sous lequel il
-                    // signe. Cet écran est la seule page de l'app où le crédit
-                    // paraît, donc le seul endroit où la confusion se voyait.
-                    LabeledContent("Traduction", value: "Gloire Bikouta").ontCarteDeLigne()
-                    LabeledContent("Hébreu", value: "Ezra SIL — SIL Open Font License")
-                        .ontCarteDeLigne()
-                    LabeledContent("Titres", value: "Frank Ruhl Libre — OFL").ontCarteDeLigne()
-                }
-                .ontLigneDeCarte()
-                .ontApparition(6)
-            }
-            .ontListeDeCartes()
-            .ontScreen()
-            .navigationTitle("Vous")
-            // Demander à l'ouverture de l'onglet, pas au lancement de l'app :
-            // c'est le seul écran qui s'en sert, et un lecteur qui n'y vient
-            // jamais n'a pas à payer un appel réseau.
+            // **Ce qui interrompt le lecteur est rangé à part.**
             //
-            // `.task` et non `.onAppear` : il s'annule si le lecteur repart
-            // avant la réponse, et il ne relance pas à chaque retour.
-            .task { await account.negocier() }
+            // Les deux réglages ci-dessous ne servaient qu'à un seul
+            // écran, « Verset du jour », rangé sous « Lecture ». Accepter
+            // d'envoyer un identifiant d'appareil à un serveur se faisait
+            // donc au troisième niveau d'une section qui parle de
+            // typographie. Le verset du jour y était mal rangé aussi : il
+            // interrompt, il ne se lit pas.
+            Section(header: Text("Notifications").font(ONTUI.enteteDeListe)) {
+                ONTLienDePile(RouteDeVous.versetDuJour) {
+                    Label("Verset du jour", systemImage: "sun.horizon")
+                        .ontCarteDeLigne()
+                }
+                ONTLienDePile(RouteDeVous.parutions) {
+                    Label("Parutions", systemImage: "book.closed")
+                        .ontCarteDeLigne()
+                }
+            }
+            .ontLigneDeCarte()
+            .ontApparition(1)
+
+            Section(header: Text("Lecture").font(ONTUI.enteteDeListe)) {
+                ONTLienDePile(RouteDeVous.reglagesDeLecture) {
+                    Label("Réglages de lecture", systemImage: "textformat.size")
+                        .ontCarteDeLigne()
+                }
+                // **Ce que le lecteur a marqué lui appartient**, et c'était
+                // jusqu'ici la seule chose de l'app qu'il ne pouvait pas
+                // revoir : les surlignages n'existaient que là où ils
+                // avaient été posés, un verset à la fois, dans un chapitre
+                // qu'il fallait retrouver de mémoire.
+                // **Ici et non dans la barre de partage.**
+                //
+                // Le moment où l'on veut ces réglages est celui du partage
+                // — mais la barre de lecture porte déjà quatre tuiles, et
+                // une cinquième pour un écran qu'on ouvre trois fois dans
+                // sa vie coûterait la place de celles qu'on touche tous les
+                // jours.
+                ONTLienDePile(RouteDeVous.optionsDePartage) {
+                    Label("Options de partage", systemImage: "square.and.arrow.up")
+                        .ontCarteDeLigne()
+                }
+                ONTLienDePile(RouteDeVous.surlignages) {
+                    LabeledContent {
+                        Text("\(nombreDeSurlignages)").monospacedDigit()
+                            .font(ONTUI.ligneDeListe)
+                    } label: {
+                        Label("Surlignages", systemImage: "highlighter")
+                    }
+                    .ontCarteDeLigne()
+                }
+            }
+            .ontLigneDeCarte()
+            .ontApparition(2)
+
+            // **Le registre ouvre la section du corpus, et ne s'y confond pas.**
+            //
+            // Il était rangé dans les réglages de lecture, entre la
+            // disposition des versets et la taille du texte. C'était le
+            // ranger avec la typographie : or il ne change pas la façon
+            // dont le texte se présente, il change **ce que les livres
+            // sont appelés** — donc le corpus lui-même, tel que le lecteur
+            // le rencontre.
+            //
+            // Sa propre carte, détachée des trois compteurs, parce que ce
+            // n'est pas une mesure : c'est le seul réglage de cet écran
+            // qui décide de ce qu'on lit plutôt que de son état.
+            Section {
+                Toggle(isOn: $reading.preferences.french) {
+                    Label("Le français reçu", systemImage: "character.book.closed")
+                }
+                .ontCarteDeLigne()
+            } header: {
+                Text("Le Corpus")
+                    .font(ONTUI.enteteDeListe)
+            } footer: {
+                Text(
+                    """
+                        Allumé, les livres portent le nom qu'on leur connaît — \
+                        « Apocalypse », « la Loi », « Chapitre 7 ». Éteint, ils \
+                        portent ce que leur nom hébreu veut dire : « le machazeh \
+                        de Yohanan », « la Fondation », « Parashah 7 ».\n\n\
+                        L'écart entre les deux n'est pas une nuance de traduction. \
+                        La torah est l'instruction qui vise ; le grec l'a rendue par \
+                        nomos, le code qui contraint, et le français en a hérité \
+                        « la Loi ».\n\n\
+                        Ce réglage est une béquille, et il est allumé pour qu'on \
+                        puisse marcher avant de savoir. En l'éteignant, des mots \
+                        apparaissent que vous n'avez peut-être jamais lus — parashah, \
+                        la division que le scribe hébreu traçait en laissant un blanc, \
+                        mille ans avant qu'on numérote des chapitres.
+                        """
+                )
+                    .font(ONTUI.piedDeListe)
+            }
+            .ontLigneDeCarte()
+            .ontApparition(3)
+
+            Section {
+                LabeledContent("Slots rédigés") {
+                    Text("\(model.writtenBooks) / \(model.allBooks)")
+                        .monospacedDigit()
+                        .font(ONTUI.ligneDeListe)
+                }
+                .ontCarteDeLigne()
+                LabeledContent("Versets") {
+                    Text("\(totalVerses)").monospacedDigit()
+                        .font(ONTUI.ligneDeListe)
+                }
+                .ontCarteDeLigne()
+                LabeledContent("Entrées de lexique") {
+                    Text("\(model.glossaryCount)").monospacedDigit()
+                        .font(ONTUI.ligneDeListe)
+                }
+                .ontCarteDeLigne()
+            } footer: {
+                Text(
+                    """
+                        La Bible ONT est une restitution en cours. Le corpus s'étend \
+                        à mesure que les \(LibelleDUnite.noms(french: reading.preferences.french)) \
+                        sont verrouillés.
+                        """
+                )
+                    .font(ONTUI.piedDeListe)
+            }
+            .ontLigneDeCarte()
+            .ontApparition(4)
+
+            #if DEBUG
+            Section {
+                ONTLienDePile(RouteDeVous.catalogue) {
+                    Label("Design system", systemImage: "paintpalette")
+                        .ontCarteDeLigne()
+                }
+                // L'éditeur n'existe qu'une fois connecté, et une
+                // connexion réelle demande un fournisseur, un compte et un
+                // aller-retour réseau. Cette entrée le rend visible sans
+                // rien simuler : le profil est **local**, il se remplit et
+                // se relit à l'identique.
+                ONTLienDePile(RouteDeVous.profil) {
+                    Label("Profil", systemImage: "person.crop.circle")
+                        .ontCarteDeLigne()
+                }
+                // `EntreeDesComptesLies` était ici, et seulement ici.
+                // Elle vit désormais dans la section « Compte », visible
+                // en production. La laisser aux deux endroits ferait deux
+                // portes vers le même écran, dont une seule existe selon
+                // la configuration — et personne ne saurait laquelle il
+                // vient d'emprunter.
+            } header: {
+                Text("Développement")
+                    .font(ONTUI.enteteDeListe)
+            } footer: {
+                Text(
+                    "Le catalogue des jetons et composants. Un composant ajouté sans sa "
+                        + "ligne de catalogue est un composant qu'on oubliera."
+                )
+                    .font(ONTUI.piedDeListe)
+            }
+            .ontLigneDeCarte()
+            .ontApparition(5)
+            #endif
+
+            Section(header: Text("Crédits").font(ONTUI.enteteDeListe)) {
+                // Le nom public, et jamais le nom fonctionnel.
+                //
+                // « Sha'eliel » est interne au vault : c'est le nom sous
+                // lequel l'auteur travaille, pas celui sous lequel il
+                // signe. Cet écran est la seule page de l'app où le crédit
+                // paraît, donc le seul endroit où la confusion se voyait.
+                LabeledContent("Traduction", value: "Gloire Bikouta").ontCarteDeLigne()
+                LabeledContent("Hébreu", value: "Ezra SIL — SIL Open Font License")
+                    .ontCarteDeLigne()
+                // **Les crédits de fonte disent ce que l'app embarque,
+                // pas ce qu'elle embarquait.**
+                //
+                // Cette ligne a annoncé « Titres — Frank Ruhl Libre »
+                // jusqu'au 10 décembre 2026, alors que `ONTFonts.display`
+                // vaut `Jost-SemiBold` depuis août. La fonte a changé, le
+                // crédit non, et rien ne pouvait le dire : un crédit est
+                // du texte, et aucun compilateur ne lit un texte.
+                //
+                // Ce n'est pas un détail de présentation. **L'OFL demande
+                // que la licence accompagne la fonte distribuée** : une
+                // fonte embarquée et non créditée est un manquement, et
+                // une fonte créditée et non embarquée est une affirmation
+                // fausse sur ce que le lecteur tient.
+                //
+                // Les six familles de corps sont nommées parce que c'est
+                // **le lecteur qui choisit la sienne** — en nommer une
+                // seule dirait de quoi est fait l'écran de celui qui a
+                // écrit la ligne. Georgia n'y est pas : Apple la livre,
+                // nous ne la distribuons pas.
+                LabeledContent("Titres", value: "\(Self.fonteDesTitres) — OFL")
+                    .ontCarteDeLigne()
+                LabeledContent(
+                    "Corps",
+                    value: Self.fontesDuCorps.joined(separator: ", ") + " — OFL"
+                )
+                .ontCarteDeLigne()
+                LabeledContent(
+                    "Également embarquée",
+                    value: Self.fontesEmbarqueesSansRole.joined(separator: ", ") + " — OFL"
+                )
+                .ontCarteDeLigne()
+            }
+            .ontLigneDeCarte()
+            .ontApparition(6)
         }
-        .ontColumn()
+        .ontListeDeCartes()
+        .ontScreen()
+        // « Compte » et non plus « Vous » — l'auteur, le 10 décembre 2026,
+        // avec la décision de traduire l'interface : « compte en FR,
+        // account en EN ». Le libellé est une clé du catalogue
+        // `Localizable.xcstrings`, qui porte les deux langues.
+        //
+        // **Pas de `navigationTitle` ici sur le Mac.** La pile le pose, et
+        // un titre déclaré par la racine serait plus profond que le sien :
+        // il l'emporterait, et la fenêtre garderait « Compte » pendant qu'on
+        // lit « Surlignages ». Mesuré à l'écran, pas déduit.
+        #if os(iOS)
+            .navigationTitle("Compte")
+        #endif
+        // Demander à l'ouverture de l'onglet, pas au lancement de l'app :
+        // c'est le seul écran qui s'en sert, et un lecteur qui n'y vient
+        // jamais n'a pas à payer un appel réseau.
+        //
+        // `.task` et non `.onAppear` : il s'annule si le lecteur repart
+        // avant la réponse, et il ne relance pas à chaque retour.
+        .task { await account.negocier() }
+        // ## Les droits se demandent ICI, et pas sur la section qu'ils ouvrent
+        //
+        // **Le défaut du 10 décembre 2026, sur l'iPhone de l'auteur.** Ce
+        // `.task` était posé sur `AdministrationSection()` elle-même. Or
+        // cette section ne rend **aucune ligne** tant que `canAdminister`
+        // est faux — c'est-à-dire au départ. Dans une `List`, une vue sans
+        // ligne n'apparaît jamais ; sa tâche ne part donc jamais ; les
+        // droits restent vides ; et la section ne paraît jamais.
+        //
+        //   Une condition ne peut pas se charger depuis la vue qu'elle fait
+        //   apparaître.
+        //
+        // Les cinq épreuves d'`AccountRightsTests` passaient pendant ce
+        // temps : elles appellent `refreshRights()` directement, et aucune
+        // ne demande si quelque chose l'appelle. Elles entrent **en aval**
+        // du défaut. Seul l'appareil l'a montré.
+        //
+        // `id: account.state` : un compte qui vient de se connecter voit son
+        // entrée sans relancer l'app, et un compte qui se déconnecte la perd
+        // aussitôt — `signOut()` vide déjà les droits, ceci les redemande.
+        .task(id: account.state) { await account.refreshRights() }
+
+        #if os(macOS)
+            // La pile du Mac est à nous : SwiftUI n'anime pas une
+            // `NavigationStack` logée dans un détail de `NavigationSplitView`.
+            // `String(localized:)` et non le littéral : `titreRacine` est une
+            // `String`, et `navigationTitle(String)` ne traduit pas. Même clé,
+            // même catalogue que le `navigationTitle("Compte")` d'iOS.
+            return ONTPileAnimee(
+                chemin: $chemin, titreRacine: String(localized: "Compte"), titre: \.titre
+            ) {
+                contenu
+            } destination: { route in
+                destination(route)
+            }
+            // Les lignes poussent sans connaître la pile — y compris celles
+            // que `ProfilDuLecteur` et `ComptesLies` posent de leur côté.
+            .environment(
+                \.ontPousser,
+                ONTPoussee { valeur in
+                    guard let route = valeur as? RouteDeVous else { return }
+                    ONTMouvement.avec(reduireLeMouvement, ONTMouvement.navigation) {
+                        chemin.append(route)
+                    }
+                })
+            .ontColumn()
+        #else
+            // iOS pousse et glisse de lui-même : on ne lui reprend rien.
+            return NavigationStack(path: $chemin) {
+                contenu
+                    .navigationDestination(for: RouteDeVous.self) { route in
+                        destination(route)
+                    }
+            }
+            .ontColumn()
+        #endif
+    }
+
+    /// Ce que l'onglet a poussé. Il appartient à l'app, et c'est tout
+    /// l'enjeu : une poussée devient un changement d'état, donc une chose
+    /// qu'on peut animer — voir `RouteDeVous` et `ontNavigationAnimee()`.
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
+
+    @State private var chemin: [RouteDeVous] = []
+
+    /// L'écran que chaque route désigne — en un seul endroit, pour qu'on
+    /// puisse lire d'un coup tout ce que cet onglet ouvre.
+    @ViewBuilder
+    private func destination(_ route: RouteDeVous) -> some View {
+        switch route {
+        case .versetDuJour: DailyVerseSettings(onChange: onDailyChange)
+        case .parutions: ParutionsSettings(onParutions: onParutions)
+        case .reglagesDeLecture: ReadingSettingsSheet()
+        case .optionsDePartage: OptionsDePartage()
+        case .surlignages: MesSurlignages()
+        case .comptesLies: EcranDesComptesLies()
+        case .profil: EditeurDuProfil()
+        case .registreDesDroits: RightsRegistryScreen()
+        case .catalogue:
+            // Le cas existe toujours ; seule la vue dépend de la
+            // configuration. Sans la branche `#else`, le `switch` ne rendrait
+            // rien en Release et ne compilerait pas.
+            #if DEBUG
+                DSCatalog()
+            #else
+                EmptyView()
+            #endif
+        }
     }
 
     private var totalVerses: Int { model.verses }
@@ -341,9 +509,11 @@ private struct AccountSection: View {
                             .background(theme.dangerSurface, in: .rect(cornerRadius: ONTRadius.refus))
                     }
                     Text(
-                        "La lecture, les surlignages et les notes fonctionnent entièrement "
-                            + "sans compte. La connexion ne sert qu'à les retrouver sur un "
-                            + "autre appareil."
+                        """
+                            La lecture, les surlignages et les notes fonctionnent entièrement \
+                            sans compte. La connexion ne sert qu'à les retrouver sur un \
+                            autre appareil.
+                            """
                     )
                         .font(ONTUI.piedDeListe)
                 }
@@ -401,6 +571,14 @@ private struct AccountSection: View {
             }
             .ontLigneDeCarte()
 
+            // ── L'administration, au-dessus du compte ───────────────────────
+            //
+            // Placée par l'auteur le 10 décembre 2026 : « juste en haut de la
+            // section compte ». Elle ne rend **rien** pour un compte sans le
+            // droit `administration` — ni titre ni marge. Voir
+            // `AdministrationSection`.
+            AdministrationSection()
+
             Section {
                 // Le consentement est explicite et séparé : les annotations
                 // d'un lecteur de Bible révèlent des convictions religieuses
@@ -441,10 +619,12 @@ private struct AccountSection: View {
                 // pire, parce que c'est ce qu'un réglage de confidentialité
                 // lui apprend à faire.
                 Text(
-                    "Vos surlignages et vos notes disent ce que vous lisez et ce qui vous "
-                        + "arrête. Tant que cet interrupteur est éteint, ils ne quittent pas "
-                        + "cet appareil. Votre nom et votre portrait, eux, suivent votre "
-                        + "compte sur tous vos appareils."
+                    """
+                        Vos surlignages et vos notes disent ce que vous lisez et ce qui vous \
+                        arrête. Tant que cet interrupteur est éteint, ils ne quittent pas \
+                        cet appareil. Votre nom et votre portrait, eux, suivent votre \
+                        compte sur tous vos appareils.
+                        """
                 )
                     .font(ONTUI.piedDeListe)
             }
@@ -496,8 +676,10 @@ private struct AccountSection: View {
                 .ontCarteDeLigne()
             } footer: {
                 Text(
-                    "La suppression efface la copie sur le serveur. Vos annotations restent "
-                        + "sur cet appareil."
+                    """
+                        La suppression efface la copie sur le serveur. Vos annotations restent \
+                        sur cet appareil.
+                        """
                 )
                     .font(ONTUI.piedDeListe)
             }
@@ -538,9 +720,11 @@ extension View {
             Button("Annuler", role: .cancel) {}
         } message: {
             Text(
-                "La copie de vos annotations sur le serveur sera effacée définitivement, "
-                    + "ainsi que votre profil sur cet appareil — photo, nom et bio. "
-                    + "Vos surlignages, eux, restent sur l'appareil."
+                """
+                    La copie de vos annotations sur le serveur sera effacée définitivement, \
+                    ainsi que votre profil sur cet appareil — photo, nom et bio. \
+                    Vos surlignages, eux, restent sur l'appareil.
+                    """
             )
                 .font(ONTUI.ligneDeListe)
         }

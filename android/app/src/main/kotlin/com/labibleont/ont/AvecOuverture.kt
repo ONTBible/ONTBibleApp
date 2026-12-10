@@ -58,7 +58,10 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
  * elle devait se poser.
  */
 @Composable
-internal fun AvecOuverture(contenu: @Composable () -> Unit) {
+internal fun AvecOuverture(
+    afterOpening: () -> Unit = {},
+    contenu: @Composable () -> Unit,
+) {
     // ## Une fois par **lancement**, pas une fois par composition
     //
     // `remember` seul rejouait l'ouverture à chaque rotation : une rotation
@@ -157,7 +160,22 @@ internal fun AvecOuverture(contenu: @Composable () -> Unit) {
         avancement.animateTo(1f, tween((duree * 1000).toInt(), easing = LinearEasing))
         ouverte = false
     }
+
+    // Ce qui attend la fin de l'ouverture — la demande des notifications. Une
+    // boîte de dialogue posée **pendant** l'ouverture la couperait en plein
+    // mouvement, et le lecteur répondrait avant d'avoir vu l'app (#473).
+    //
+    // Une fois par lancement, pour la même raison que l'ouverture : une
+    // rotation recompose avec `ouverte` déjà faux, et redemanderait.
+    LaunchedEffect(ouverte) {
+        if (ouverte || afterOpeningDone) return@LaunchedEffect
+        afterOpeningDone = true
+        afterOpening()
+    }
 }
+
+/** Vrai dès que ce qui suit l'ouverture est parti dans ce processus. */
+private var afterOpeningDone = false
 
 /**
  * Vrai dès que l'ouverture a joué dans ce processus.
