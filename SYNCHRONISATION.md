@@ -512,7 +512,6 @@ qui vivait en fichier non suivi, dont les deux « exemplaires de réserve »
 |---|---|---|
 | `ONTBibleTranslation` | **le vault** | arbre principal — leadeuse du dépôt |
 | `.herdr/worktrees/…/astra` | **Astra** | la KB et ses raccordements |
-| `ONTBibleTranslation-carte` | la manageuse | la carte et le registre, PR #122 |
 | `ONTBibleTranslation-android` | la manageuse | PR #125 |
 | `ONTBibleApp` | **iOS** | arbre principal — leadeuse du dépôt |
 | `ONTBibleApp-android` | **Android** | le portage — `ontkit`, `ontdata`, `ontdesignsystem`, `ontfeatures`, `app`. Le démonter coupe la seule session qui compile du Kotlin |
