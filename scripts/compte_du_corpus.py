@@ -5,6 +5,11 @@ endroits — `fiche.py`, `soumettre.py` deux fois, `vitrine.py` — pendant qu'i
 en avait **cinq**. Le chiffre datait du 19 août 2026 ; le cinquième livre est
 entré le 11 septembre, et personne n'a pensé aux quatre phrases.
 
+*(Depuis le 10 décembre 2026, `fiche.py` et `soumettre.py` n'existent plus :
+leurs textes vivent dans `app/AppStore/fiche.json`, où le compte s'écrit
+`{{phrase}}` et que `scripts/engendrer-la-fiche.py` remplit par `phrase()` —
+c'est `pommier` qui les pousse. `vitrine.py`, lui, est toujours là.)*
+
 L'ironie est dans la phrase elle-même : « Le compte est public, et il est tenu
 par le corpus lui-même. » Il l'était partout sauf là où on l'annonçait.
 
