@@ -133,6 +133,30 @@ else
     exit 1
 fi
 
+# La fonction et sa région, nommées ici et non à l'endroit où l'on pousse.
+#
+# `eprouver-le-backend.sh` porte déjà les mêmes valeurs par défaut : deux
+# endroits, et c'est volontaire — ce script-là se lance aussi tout seul, sur
+# une fonction qu'on nomme en argument. Ce qui compte est qu'ils s'accordent,
+# et l'épreuve qui suit le déploiement interroge précisément ce qu'on vient de
+# pousser.
+#
+# **La région est explicite.** Un `aws` sans `--region` prend celle du profil,
+# et le 9 décembre 2026 un `us-east-1` par défaut a rendu une erreur que j'ai
+# affichée comme un succès.
+#
+# **Ces deux lignes ont été effacées le 10 décembre à 06h10**, par un patch
+# qui remplaçait un intervalle de texte sans regarder ce qu'il emportait. Le
+# script a compilé, envoyé ses symboles, dépouillé, préparé son archive, lancé
+# Terraform — et s'est arrêté à la dernière ligne sur « FONCTION: unbound
+# variable », après dix minutes de travail.
+#
+#   Remplacer un intervalle n'est pas remplacer ce qu'on y a mis. Un patch
+#   qui vise des bornes emporte tout ce qui est entre elles, y compris ce
+#   qu'on n'a pas lu.
+FONCTION="${ONT_LAMBDA:-ont-api}"
+REGION="${AWS_REGION:-eu-west-3}"
+
 # ── 1. Construction, symboles compris ────────────────────────────────────────
 titre "Construction"
 cd "$RACINE/backend"
