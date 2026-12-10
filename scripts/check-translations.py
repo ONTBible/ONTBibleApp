@@ -106,7 +106,7 @@ TARGET_LANGUAGES: tuple[str, ...] = ("en", "ja", "de", "es", "he", "zh-Hans")
 # y ajoute le sien, dans son diff : le contrôle mord dès la première, et ne
 # peut plus régresser sur ce qui est fait. Quand la liste couvrira tout, elle
 # disparaîtra au profit de « partout ».
-ENFORCED_PACKAGES: frozenset[str] = frozenset({"App", "Widget"})
+ENFORCED_PACKAGES: frozenset[str] = frozenset({"App", "Widget", "YouFeature"})
 
 
 # ── Ce que les API SwiftUI traduisent d'elles-mêmes ──────────────────────────
@@ -180,6 +180,16 @@ FORMAT_SPECIFIER = re.compile(r"%(?:\d+\$)?(?:lld|llu|ld|lu|d|u|lf|f|@|lx|x|c|s)
 IF_DIRECTIVE = re.compile(r"^\s*#(if|elseif|else|endif)\b(.*)$")
 
 CONCATENATED_TITLE = "concaténé : SwiftUI reçoit une String"
+
+# Un nom propre, une licence, un nom de fonte : une `String` du code qui
+# s'affiche et ne se traduit jamais. Il n'y a pas d'équivalent de
+# `Text(verbatim:)` pour une constante ; le marqueur se pose donc **au site**,
+# sur la ligne ou sur une ligne de commentaire juste au-dessus, avec sa raison :
+#
+#     // ne se traduit pas : noms de fontes
+#
+# Le prochain lecteur du code voit pourquoi sans ouvrir ce script.
+VERBATIM_MARK = "ne se traduit pas"
 
 # Les titres non littéraux déjà présents, chacun avec le paquet qui le
 # réglera. La forme est refusée partout ailleurs, dès maintenant ; un site de
@@ -549,6 +559,24 @@ def declaration_name(stack: list[tuple[dict, str | None]], below: int) -> str | 
     return None
 
 
+LOCALIZED_RESULT_TYPES = {"LocalizedStringKey", "LocalizedStringResource"}
+
+
+def returns_localized_key(stack: list[tuple[dict, str | None]], i: int) -> bool:
+    """Le littéral est-il rendu par une fonction qui renvoie une clé ?
+
+    On remonte jusqu'à la `func` qui l'enferme. Une closure rencontrée avant
+    elle rend sa propre valeur, dont on ne sait pas le type : on s'arrête.
+    """
+    for j in range(i, -1, -1):
+        node, kind = stack[j]
+        if kind == "closure_expr":
+            return False
+        if kind == "func_decl":
+            return (node.get("result") or {}).get("id") in LOCALIZED_RESULT_TYPES
+    return False
+
+
 def classify(stack: list[tuple[dict, str | None]], value: str) -> tuple[str, str]:
     """La classe d'un littéral, et ce qui le reçoit, d'après ses ancêtres."""
     if HEBREW.search(value):
@@ -557,6 +585,7 @@ def classify(stack: list[tuple[dict, str | None]], value: str) -> tuple[str, str
     # La forme de l'expression qui porte le littéral, si c'est une séquence
     # d'opérateurs : elle décide si un titre reçoit une clé ou une `String`.
     typed: str | None = None
+    nested_in_interpolation = False
 
     for i in range(len(stack) - 1, -1, -1):
         node, kind = stack[i]
@@ -581,6 +610,13 @@ def classify(stack: list[tuple[dict, str | None]], value: str) -> tuple[str, str
             if call is None:
                 continue
             name, base = callee_of(call)
+            if name == "appendInterpolation":
+                # `"profil \(x ? "absent" : "reçu")"` : le littéral entre dans
+                # une chaîne interpolée ; c'est ce qui reçoit **cette** chaîne
+                # qui décide — un journal reste un journal. Sous un titre, il y
+                # entre comme `String`, par `%@`, et n'est pas traduit.
+                nested_in_interpolation = True
+                continue
             context = f"{base + '.' if base else ''}{name}({label + ':' if label else ''})"
 
             if name == "Text" and label == "verbatim":
@@ -595,10 +631,21 @@ def classify(stack: list[tuple[dict, str | None]], value: str) -> tuple[str, str
             if (label in TITLE_LABELS and (is_title_api or name == "searchable")) or (
                 not label and is_title_api
             ):
+                if nested_in_interpolation:
+                    return (("built" if looks_like_ui_text(value) else "ignored"),
+                            f"{context} — interpolé : entre comme String, non traduit")
                 if typed == CONCATENATED_TITLE or (typed and LETTER.search(value)):
                     return "built", f"{context} — {typed}"
                 return "title", context
             return ("built" if looks_like_ui_text(value) else "ignored"), context
+
+        if kind in ("return_stmt", "func_decl") and returns_localized_key(stack, i):
+            # `func message() -> LocalizedStringKey { "…" }` : le littéral **est**
+            # une clé, que le type de retour a construite. RightsRegistry écrit
+            # ainsi ses messages d'erreur (#461) ; les prendre pour des `String`
+            # refusait du texte bel et bien traduit.
+            context = declaration_name(stack, i) or kind
+            return "localized", f"{context} -> clé"
 
         if kind in ("return_stmt", "var_decl", "pattern_binding_decl",
                     "assign_expr", "func_decl", "accessor_decl"):
@@ -699,6 +746,23 @@ def literals_of(source: SourceFile) -> list[Literal]:
         MISALIGNED.append(f"{source.path} — arbre {expected}, lexer {len(tokens)}")
         return []
 
+    source_lines = text.splitlines()
+
+    def marked_verbatim(line: int) -> str | None:
+        """La raison du marqueur qui couvre cette ligne, s'il y en a un."""
+        def comment(n: int) -> str | None:
+            if not 1 <= n <= len(source_lines):
+                return None
+            code, sep, rest = source_lines[n - 1].partition("//")
+            return rest if sep and VERBATIM_MARK in rest else None
+        same = comment(line)
+        if same is not None:
+            return same.strip()
+        above = comment(line - 1)
+        if above is not None and not source_lines[line - 2].split("//")[0].strip():
+            return above.strip()
+        return None
+
     literals: list[Literal] = []
     cursor = 0
     for value, cls, context, interpolated, weight in found:
@@ -709,6 +773,8 @@ def literals_of(source: SourceFile) -> list[Literal]:
             continue
         if line in debug_lines:
             cls, context = "ignored", f"#if DEBUG — {context}"
+        elif cls == "built" and (reason := marked_verbatim(line)) is not None:
+            cls, context = "verbatim", reason
         literals.append(Literal(
             package=package_of(source.path), file=source.path, line=line,
             value=value, kind=cls, context=context, interpolated=interpolated,

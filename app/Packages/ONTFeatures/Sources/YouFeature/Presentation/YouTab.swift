@@ -34,8 +34,8 @@ public struct YouTab: View {
     /// lecteur choisit. Georgia n'y est pas : Apple la livre, nous ne la
     /// distribuons pas, et l'OFL ne porte que sur ce qu'on distribue.
     public static let fontesDuCorps = [
-        "Literata", "EB Garamond", "Spectral",
-        "Source Serif 4", "Newsreader", "Jost",
+        "Literata", "EB Garamond", "Spectral",  // ne se traduit pas : noms de fontes
+        "Source Serif 4", "Newsreader", "Jost",  // ne se traduit pas : noms de fontes
     ]
 
     /// Les familles **embarquées sans rôle actif**.
@@ -51,11 +51,11 @@ public struct YouTab: View {
     /// dire **ce qui est vrai** : la ranger sous « Titres » reproduirait
     /// exactement l'erreur qu'on vient de corriger, et la ranger sous
     /// « Corps » ferait croire au lecteur qu'il peut la choisir.
-    public static let fontesEmbarqueesSansRole = ["Frank Ruhl Libre"]
+    public static let fontesEmbarqueesSansRole = ["Frank Ruhl Libre"]  // ne se traduit pas : nom de fonte
 
     /// Tout ce que l'écran crédite — hébreu compris.
     public static var creditsDesFontes: [String] {
-        (["Ezra SIL", fonteDesTitres] + fontesDuCorps + fontesEmbarqueesSansRole)
+        (["Ezra SIL", fonteDesTitres] + fontesDuCorps + fontesEmbarqueesSansRole)  // ne se traduit pas : nom de fonte
             .reduce(into: []) { liste, nom in
                 if !liste.contains(nom) { liste.append(nom) }
             }
@@ -262,8 +262,8 @@ public struct YouTab: View {
                 // lequel l'auteur travaille, pas celui sous lequel il
                 // signe. Cet écran est la seule page de l'app où le crédit
                 // paraît, donc le seul endroit où la confusion se voyait.
-                LabeledContent("Traduction", value: "Gloire Bikouta").ontCarteDeLigne()
-                LabeledContent("Hébreu", value: "Ezra SIL — SIL Open Font License")
+                LabeledContent("Traduction", value: "Gloire Bikouta").ontCarteDeLigne()  // ne se traduit pas : nom de l'auteur
+                LabeledContent("Hébreu", value: "Ezra SIL — SIL Open Font License")  // ne se traduit pas : fonte et licence
                     .ontCarteDeLigne()
                 // **Les crédits de fonte disent ce que l'app embarque,
                 // pas ce qu'elle embarquait.**
@@ -285,16 +285,16 @@ public struct YouTab: View {
                 // seule dirait de quoi est fait l'écran de celui qui a
                 // écrit la ligne. Georgia n'y est pas : Apple la livre,
                 // nous ne la distribuons pas.
-                LabeledContent("Titres", value: "\(Self.fonteDesTitres) — OFL")
+                LabeledContent("Titres", value: "\(Self.fonteDesTitres) — OFL")  // ne se traduit pas : fonte et licence
                     .ontCarteDeLigne()
                 LabeledContent(
                     "Corps",
-                    value: Self.fontesDuCorps.joined(separator: ", ") + " — OFL"
+                    value: Self.fontesDuCorps.joined(separator: ", ") + " — OFL"  // ne se traduit pas : licence
                 )
                 .ontCarteDeLigne()
                 LabeledContent(
                     "Également embarquée",
-                    value: Self.fontesEmbarqueesSansRole.joined(separator: ", ") + " — OFL"
+                    value: Self.fontesEmbarqueesSansRole.joined(separator: ", ") + " — OFL"  // ne se traduit pas : licence
                 )
                 .ontCarteDeLigne()
             }
