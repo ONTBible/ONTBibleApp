@@ -38,9 +38,39 @@ ok()    { printf '%s✓%s %s\n' "$vert" "$fin" "$1"; }
 ko()    { printf '%s✗%s %s\n' "$rouge" "$fin" "$1" >&2; }
 note()  { printf '%s  %s%s\n' "$gris" "$1" "$fin"; }
 
+# ── Les deux outils du dehors, et ce qui peut les emporter ───────────────────
+#
+# Ce script dépend de `llvm-objcopy` et de `sentry-cli` sans qu'aucun fichier ne
+# les déclare. Les deux gardes ci-dessous rendent l'absence lisible — mais il y
+# a un cas où l'outil part sans que personne ne le demande.
+#
+# **Le 10 décembre 2026.** `brew uninstall rust` a entraîné le nettoyage de ses
+# dépendances devenues orphelines, et `llvm` en était une : aucune formule ne
+# l'avait installé « à la demande ». Il a été réinstallé dans la minute, et
+# marqué à la demande cette fois-ci, donc un prochain `brew autoremove` ne le
+# reprendra plus.
+#
+#   Un script qui marche parce qu'un paquet se trouve là n'est pas un script qui
+#   déclare ce qu'il lui faut.
+#
+# On ne peut pas déclarer une formule depuis un script shell. Ce qu'on peut, et
+# qui vaut mieux qu'un silence : **le dire avant qu'un nettoyage ne l'emporte**.
+# Un avertissement qui ne coûte rien tant qu'il ne se produit pas.
 OBJCOPY="$(command -v llvm-objcopy || echo "$(brew --prefix llvm 2>/dev/null)/bin/llvm-objcopy")"
-[ -x "$OBJCOPY" ] || { ko "llvm-objcopy introuvable — brew install llvm"; exit 1; }
+[ -x "$OBJCOPY" ] || {
+    ko "llvm-objcopy introuvable — brew install llvm"
+    echo "   Il a déjà disparu une fois sans qu'on y touche : un \`brew autoremove\`" >&2
+    echo "   emporte une formule qui n'a été installée que comme dépendance." >&2
+    exit 1
+}
 command -v sentry-cli >/dev/null || { ko "sentry-cli introuvable — brew install getsentry/tools/sentry-cli"; exit 1; }
+
+# Présent, mais à la merci du prochain ménage ? On le dit, on ne s'arrête pas :
+# le déploiement d'aujourd'hui marche, c'est celui d'après qui tomberait.
+if ! brew list --installed-on-request 2>/dev/null | grep -qx llvm; then
+    note "llvm n'est installé que comme dépendance — un \`brew autoremove\` l'emportera."
+    note "remède : brew install llvm (le marque « à la demande », sans rien recompiler)"
+fi
 
 CIBLE="$RACINE/backend/target/lambda/ont-backend"
 
