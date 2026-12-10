@@ -9180,3 +9180,96 @@ Elle rend `false` sur toute panne — l'inverse du registre, et pour une raison 
 Ce n'est pas une garde : `/admin` revérifie le droit chez le backend à chaque
 chargement. La section de l'app est demandée à la session iOS, et c'est l'app
 qui fixe les libellés.
+
+## 10 décembre 2026, après-midi — Android ouvre l'administration, et ferme la course qu'elle aurait ouverte
+
+PR #441, le pendant Android de #440. Sur deux décisions de Gloire relayées par
+iOS avec ses mots : une section « Administration » au-dessus de « Compte » pour
+qui porte le droit `administration`, et l'onglet « Vous » qui devient « Compte »
+— « compte en FR, account en EN ».
+
+### Un deuxième appelant authentifié rend une course atteignable
+
+Le backend fait tourner le jeton long : chacun ne sert qu'une fois
+(`consume_refresh`). Android efface le coffre sur un rafraîchissement refusé.
+Tant que `/sync` était le seul appelant authentifié, rien ne se croisait ;
+`/droits` en ajoute un second, lancé à l'ouverture de l'onglet pendant que la
+synchronisation de lancement tourne peut-être encore.
+
+```
+synchronisation : R → accepté, R2 écrit
+onglet Compte   : R → refusé → effacer()   ← emporte R2 avec lui
+```
+
+`ServiceDeCompte.jetonValide()` est devenu l'unique chemin, sous verrou, avec
+une seconde lecture sous le verrou. Retiré, l'épreuve répond
+`expected:<1> but was:<2>`.
+
+> ==Un défaut de concurrence n'existe pas tant qu'il n'y a qu'un appelant.== Il
+> naît du deuxième, dans un commit qui ne touche pas au code fautif.
+
+**L'état des trois clients, ce jour :**
+
+| client | un seul rafraîchissement à la fois | ce qu'un refus coûte |
+|---|---|---|
+| iOS | oui — `refreshTask` dans `APIClient.jetonValide()` | — |
+| Android | **oui depuis #441** — verrou dans `ServiceDeCompte` | effaçait le coffre : déconnexion |
+| site | **non, et nommé** dans `src/api.rs` : borné à un par requête, pas entre requêtes parallèles | la requête se comporte « sans compte » |
+
+Le site ne peut pas le réparer comme les deux apps : elles sont **un processus**,
+où un verrou suffit ; lui sert des requêtes concurrentes sans mémoire partagée
+entre elles. Ce n'est pas un retard, c'est une autre forme du problème.
+
+### La langue par défaut est l'anglais, sur les deux apps
+
+Première localisation d'Android : vingt clés, celles du catalogue iOS au mot
+près. Pour une langue tierce, Gloire a choisi l'anglais — « comme iOS » —, en
+sachant que le reste de l'app est encore écrit en français : un téléphone
+allemand voit « Account » au-dessus d'écrans en français. Sa note : « chacun sa
+langue ».
+
+Sur Android, ça **inverse** le défaut habituel : `values/` porte l'anglais, et
+le français vit dans `values-fr/`. Vérifié à l'écran : `en-US` → Account,
+`fr-FR` → Compte, `de-DE` → Account.
+
+### Trois rôles de couleur que seul iOS avait
+
+Succès, danger, avertissement, portés de `ONTGamme.swift` **en flottants**, au
+bit près — une conversion hexadécimale arrondit, et deux plateformes qui
+prétendent la même teinte à un cran près ne la portent plus. iOS les avait
+vérifiés sur deux fonds ; Android a quatre peaux, et `ContrastesTest` les
+éprouve toutes, **page et carte** — c'est dans une carte qu'ils s'affichent.
+Le plus bas : 4,64:1.
+
+### Ce qui n'a pas été vu
+
+La section et l'écran du registre exigent une session qui porte le droit
+`administration` ; l'émulateur n'en a pas. Ils sont gardés par leurs épreuves,
+pas par un regard.
+
+### Le même défaut, un cran plus loin — trouvé par iOS en portant le premier
+
+En portant la course chez elle, la session iOS a trouvé autre chose : son
+chemin unique de renouvellement **jetait la session sur toute erreur**, réseau
+coupé compris. Elle a demandé à Android de vérifier si « refus » voulait bien
+dire 401 dans son code, et pas « exception ».
+
+Il ne le voulait pas. `poster` rendait `null` sur toute exception **et** sur
+tout statut autre que 200, et le rafraîchissement effaçait le coffre sur ce
+`null`. Un lecteur qui ouvrait l'app **hors ligne**, jeton d'accès expiré, était
+déconnecté par la synchronisation de lancement.
+
+Ce qu'est un refus, lu côté backend et non supposé : `consume_refresh` rend
+`SessionInvalid` → **401** ; une panne de la base rend `Storage` → **500**.
+`poster` rend désormais trois issues — reçue, statut, coupure — et **seul un
+401 efface**. Le même aplatissement faisait annoncer « connexion refusée » à
+un lecteur simplement hors ligne ; il lit maintenant « injoignable ».
+
+`RefusOuCoupureTest`, écrite avant le correctif et lancée contre l'ancien
+code : trois rouges (coupure, 500, connexion hors ligne), deux verts — dont le
+témoin inverse, un 401 efface toujours.
+
+> ==Une coupure réseau ne dit rien de ce qu'elle empêche de savoir.== (iOS)
+>
+> Et un type qui fusionne deux issues ne peut pas être lu par l'appelant comme
+> deux. `SessionDto?` disait « refusé » et « injoignable » avec le même `null`.

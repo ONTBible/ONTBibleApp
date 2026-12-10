@@ -44,6 +44,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.stringResource
+import com.labibleont.ont.features.R as FeaturesR
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,8 +101,11 @@ import com.labibleont.ont.kit.reader.Partage
 import com.labibleont.ont.compte.FluxDeConnexion
 import com.labibleont.ont.data.account.CoffreDeJetons
 import com.labibleont.ont.data.account.ServiceDeCompte
+import com.labibleont.ont.data.account.ServiceDesDroits
 import com.labibleont.ont.data.account.ServiceDeSynchronisation
+import com.labibleont.ont.kit.account.DroitsAffiches
 import com.labibleont.ont.kit.account.Fournisseur
+import com.labibleont.ont.kit.account.RightsRepository
 import com.labibleont.ont.kit.account.RetourDAutorisation
 import com.labibleont.ont.observabilite.SentryReporter
 import com.labibleont.ont.features.reading.SelectionBar
@@ -108,6 +115,7 @@ import com.labibleont.ont.features.you.DailyVerseSettings
 import com.labibleont.ont.features.you.DestinationVous
 import com.labibleont.ont.features.you.ParutionsSettings
 import com.labibleont.ont.features.you.ReadingSettings
+import com.labibleont.ont.features.you.RegistreDesDroits
 import com.labibleont.ont.features.you.YouTab
 import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.reader.LienPublic
@@ -141,7 +149,24 @@ private enum class Onglet(val titre: String) {
     QAHAL("Qahal"),
     BIBLE("Bible"),
     LEXIQUE("Lexique"),
-    VOUS("Vous"),
+    // Le nom de la constante reste `VOUS` : `OngletSaver` range l'onglet par ce
+    // nom, et le renommer renverrait sur Bible quiconque avait l'onglet ouvert
+    // au moment de la mise à jour. Seul le **libellé** change — voir `libelle()`.
+    VOUS("Compte"),
+}
+
+/**
+ * Le libellé affiché sous l'icône.
+ *
+ * Traduit pour l'onglet Compte — « compte en FR, account en EN », décision de
+ * Gloire du 10 décembre 2026. Les trois autres sont des noms que l'iPhone ne
+ * traduit pas non plus : `Qahal`, `Bible`, `Lexique` restent tels quels dans
+ * les deux langues.
+ */
+@Composable
+private fun Onglet.libelle(): String = when (this) {
+    Onglet.VOUS -> stringResource(FeaturesR.string.compte)
+    else -> titre
 }
 
 /**
@@ -319,6 +344,11 @@ public class MainActivity : ComponentActivity() {
         // range, le service parle au backend, le flux ouvre le navigateur.
         val coffre = CoffreDeJetons(applicationContext, rapporteur)
         val compte = ServiceDeCompte(getString(R.string.api_base), coffre)
+        // Les droits du compte, et le registre. Le jeton vient de
+        // `compte.jetonValide()` — **le seul** chemin de rafraîchissement : le
+        // backend n'accepte qu'une présentation de chaque jeton long, et un
+        // second chemin aurait pu déconnecter le lecteur.
+        val droitsDuCompte = ServiceDesDroits(getString(R.string.api_base), compte::jetonValide)
         val synchronisation = ServiceDeSynchronisation(
             racine = getString(R.string.api_base),
             compte = compte,
@@ -412,6 +442,7 @@ public class MainActivity : ComponentActivity() {
                     onAdresseSuivie = { adresseRecue.value = null },
                     coffre = coffre,
                     compte = compte,
+                    droitsDuCompte = droitsDuCompte,
                     flux = flux,
                 )
                 }
@@ -439,6 +470,7 @@ private fun Racine(
     onPreferences: (ReadingPreferences) -> Unit,
     coffre: CoffreDeJetons,
     compte: ServiceDeCompte,
+    droitsDuCompte: RightsRepository,
     flux: FluxDeConnexion,
 ) {
     val theme = LocalReadingTheme.current
@@ -497,6 +529,12 @@ private fun Racine(
     // chaque lecture, et cet état est consulté à chaque recomposition de
     // l'onglet « Vous ».
     var fournisseurConnecte by remember { mutableStateOf(coffre.fournisseur()) }
+
+    // Les droits du compte connecté — `GET /droits`. **Vides par défaut, et
+    // vides sur toute panne** : ce n'est pas une garde, le serveur refuse le
+    // registre en 403 à qui n'a pas le droit. Une panne ne peut donc que
+    // masquer l'entrée « Administration », jamais en ouvrir une.
+    var droits by remember { mutableStateOf(emptySet<String>()) }
     val portee = rememberCoroutineScope()
 
     LaunchedEffect(Unit) { lecture.chargerLArborescence() }
@@ -613,6 +651,22 @@ private fun Racine(
         if (onglet == Onglet.QAHAL) qahal.choisir()
     }
 
+    // ## Relire les droits en ouvrant l'onglet Compte, et à chaque connexion
+    //
+    // À l'ouverture de l'onglet, pas au lancement de l'app : c'est le seul écran
+    // qui s'en sert, et un lecteur qui n'y vient jamais n'a pas à payer un appel
+    // réseau. iOS fait de même (`.task(id: account.state)`).
+    //
+    // Le résultat **remplace** l'ensemble au lieu de s'y ajouter : une lecture
+    // qui échoue retire donc une entrée déjà affichée. C'est la règle qui compte
+    // le plus, et elle tient par construction — voir `DroitsAffiches`.
+    LaunchedEffect(onglet, fournisseurConnecte) {
+        if (onglet != Onglet.VOUS) return@LaunchedEffect
+        droits = withContext(Dispatchers.IO) {
+            DroitsAffiches.lire(connecte = fournisseurConnecte != null, service = droitsDuCompte)
+        }
+    }
+
     val demanderLaPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) {
@@ -679,6 +733,7 @@ private fun Racine(
             DestinationVous.VERSET_DU_JOUR -> "Verset du jour"
             DestinationVous.PARUTIONS -> "Parutions"
             DestinationVous.CATALOGUE -> "Design system"
+            DestinationVous.REGISTRE_DES_DROITS -> stringResource(FeaturesR.string.registre_titre)
         }
         Ecran.Onglets -> null
     }
@@ -715,10 +770,10 @@ private fun Racine(
                                     Onglet.LEXIQUE -> Icons.Filled.Translate
                                     Onglet.VOUS -> Icons.Filled.Person
                                 },
-                                contentDescription = o.titre,
+                                contentDescription = o.libelle(),
                             )
                         },
-                        label = { Text(o.titre) },
+                        label = { Text(o.libelle()) },
                         colors = couleursDeSuite,
                     )
                 }
@@ -924,6 +979,12 @@ private fun Racine(
                     )
                     DestinationVous.PARUTIONS -> ParutionsSettings()
                     DestinationVous.CATALOGUE -> DSCatalog()
+                    // Le registre se lit hors du fil principal : le service est
+                    // bloquant. Le serveur revérifie le droit à chaque lecture —
+                    // un 403 s'affiche, il ne se contourne pas.
+                    DestinationVous.REGISTRE_DES_DROITS -> RegistreDesDroits(
+                        charger = { withContext(Dispatchers.IO) { droitsDuCompte.registre() } },
+                    )
                 }
 
                 ecran is Ecran.Lecture -> {
@@ -1153,6 +1214,7 @@ private fun Racine(
                     versets = lecture.versets,
                     entreesDeLexique = lexique.entrees.size,
                     fournisseurConnecte = fournisseurConnecte,
+                    peutAdministrer = DroitsAffiches.peutAdministrer(droits),
                     onAller = { ecran = Ecran.Reglage(it) },
                     onConnecter = { cle ->
                         val fournisseur = Fournisseur.entries.first { it.cle == cle }
@@ -1166,6 +1228,10 @@ private fun Racine(
                     onDeconnecter = {
                         compte.fermer()
                         fournisseurConnecte = null
+                        // Les droits appartiennent au compte, pas à l'appareil :
+                        // un lecteur qui se connecte ensuite ne doit pas hériter,
+                        // même le temps d'une image, de l'entrée du précédent.
+                        droits = emptySet()
                         portee.launch { messages.showSnackbar("Vous êtes déconnecté.") }
                     },
                     enDeveloppement = BuildConfig.DEBUG,
