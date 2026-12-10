@@ -24,26 +24,61 @@ public struct BookTab: View {
 
     @State private var path: [Router.Destination] = []
 
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
+
     public var body: some View {
-        NavigationStack(path: $path) {
-            BookView(bookId: bookId)
-                .navigationDestination(for: Router.Destination.self) { destination in
-                    switch destination {
-                    case .book(let id):
-                        BookView(bookId: id)
-                    case .chapter(let book, let chapter):
-                        ChapterLoader(bookId: book, chapterId: chapter)
-                    case .verses(let book, let chapter):
-                        ChoixDuVerset(book: book, chapter: chapter) { verse in
-                            router.open(book: book, chapter: chapter, verse: verse)
-                        }
+        #if os(macOS)
+            // Même raison que dans `BibleTab` : cette pile vit dans le détail
+            // d'une `NavigationSplitView`, qui ne transmet aucune demande
+            // d'animation. Voir `ONTPileAnimee`.
+            //
+            // `titreRacine` est vide et non le nom du livre : `BookView`
+            // l'annonce lui-même par `ontTitreDEcran`, et il est le seul à
+            // savoir de quel livre il s'agit. Une chaîne écrite ici serait un
+            // second nom à tenir à jour.
+            return ONTPileAnimee(
+                chemin: $path, titreRacine: "", titre: { _ in "" }
+            ) {
+                BookView(bookId: bookId)
+            } destination: { destination in
+                ecran(destination)
+            }
+            .environment(
+                \.ontPousser,
+                ONTPoussee { valeur in
+                    guard let cible = valeur as? Router.Destination else { return }
+                    ONTMouvement.avec(reduireLeMouvement, ONTMouvement.navigation) {
+                        path.append(cible)
                     }
-                }
+                })
+            // Pleine largeur pendant la lecture, pour la même raison que dans
+            // `BibleTab` : le pli du glissement est le bord de la page, et il
+            // ne part de l'extrémité de l'écran que si la page y arrive.
+            .ontColumn(bornee: !enLecture)
+        #else
+            return NavigationStack(path: $path) {
+                BookView(bookId: bookId)
+                    .navigationDestination(for: Router.Destination.self) { destination in
+                        ecran(destination)
+                    }
+            }
+            .ontColumn(bornee: !enLecture)
+        #endif
+    }
+
+    /// L'écran qu'une destination désigne — le même des deux côtés.
+    @ViewBuilder
+    private func ecran(_ destination: Router.Destination) -> some View {
+        switch destination {
+        case .book(let id):
+            BookView(bookId: id)
+        case .chapter(let book, let chapter):
+            ChapterLoader(bookId: book, chapterId: chapter)
+        case .verses(let book, let chapter):
+            ChoixDuVerset(book: book, chapter: chapter) { verse in
+                router.open(book: book, chapter: chapter, verse: verse)
+            }
         }
-        // Pleine largeur pendant la lecture, pour la même raison que dans
-        // `BibleTab` : le pli du glissement est le bord de la page, et il ne
-        // part de l'extrémité de l'écran que si la page y arrive.
-        .ontColumn(bornee: !enLecture)
     }
 
     private var enLecture: Bool {
