@@ -210,3 +210,91 @@ struct AccentuationTests {
         #expect(UIFont(name: ONTFonts.display, size: 20) != nil, "\(ONTFonts.display) ne répond pas")
     }
 }
+
+/// Le **style de fond** d'un bloc — et ce qu'il n'a pas le droit d'écraser.
+///
+/// ## Ce que ces épreuves gardent, et contre quoi elles rougissent
+///
+/// Avant le 10 décembre 2026, `compose` ne prenait pas de fond : deux
+/// appelants enveloppaient leur `Text` d'un `.font()` qui ne peignait rien,
+/// puisque `run(_:_:)` pose déjà la fonte **sur chaque morceau** et qu'un
+/// attribut de morceau passe devant le modificateur du `Text`.
+///
+/// La première épreuve rougit contre cet état : sans `fond:`, le texte sort en
+/// `corpus` et non dans la fonte demandée.
+///
+/// **La seconde est celle qui compte, et elle garde l'avenir.** Un fond qui
+/// repeindrait les morceaux après coup ferait passer la première et casserait
+/// tout le reste en silence : l'intraduisible perdrait son or, l'hébreu sa
+/// fonte, et le texte s'afficherait — simplement uniforme.
+///
+/// > Une épreuve qui ne mesure que l'effet voulu valide aussi l'excès qui le
+/// > produit.
+struct FondDUnBlocTests {
+    private static let fond = ONTTextStyle(
+        font: .system(size: 42, weight: .black),
+        color: ONTColors.accentuation(.sombre)
+    )
+
+    @Test("le fond descend sur le texte ordinaire")
+    func fondAtteintLeTexte() throws {
+        let n: [Inline] = [.text("Noach trouve grâce")]
+        let avec = ONTTextRenderer.compose(n, theme: ONTTheme(), fond: Self.fond)
+        let sans = ONTTextRenderer.compose(n, theme: ONTTheme())
+
+        #expect(avec.runs.allSatisfy { $0.font == Self.fond.font })
+        // Le témoin négatif : sans fond, la même entrée ne rend pas cette
+        // fonte. Sans lui, l'épreuve passerait même si `fond:` était ignoré
+        // et que `corpus` se trouvait être identique.
+        #expect(sans.runs.allSatisfy { $0.font != Self.fond.font })
+    }
+
+    @Test("un intraduisible garde sa couleur, et ne prend que la fonte")
+    func leRoleSurvitAuFond() throws {
+        let n: [Inline] = [.term("Elohim", lemma: "elohim")]
+        let theme = ONTTheme()
+        let composed = ONTTextRenderer.compose(n, theme: theme, fond: Self.fond)
+
+        let couleurs = composed.runs.compactMap(\.foregroundColor)
+        #expect(
+            couleurs.contains(theme.type.term.color),
+            "l'or de l'intraduisible est son rôle, pas son style — un fond ne le prend pas"
+        )
+        #expect(!couleurs.contains(Self.fond.color), "le fond ne peint pas ce qui porte un rôle")
+        #expect(composed.runs.allSatisfy { $0.font == Self.fond.font })
+        #expect(composed.runs.contains { $0.link != nil }, "et il se touche toujours")
+    }
+
+    @Test("l'hébreu garde sa fonte, qui n'est pas un choix de style")
+    func lHebreuNeSuitPasLeFond() throws {
+        let n: [Inline] = [.hebrew("בְּרֵאשִׁית")]
+        let theme = ONTTheme()
+        let composed = ONTTextRenderer.compose(n, theme: theme, fond: Self.fond)
+        // Une fonte latine sur de l'hébreu n'est pas une nuance de goût :
+        // c'est un texte qui ne se rend pas.
+        #expect(composed.runs.allSatisfy { $0.font != Self.fond.font })
+    }
+
+    @Test("une glose dans un intertitre reste une glose")
+    func laGlosePrimeSurLeFond() throws {
+        let n: [Inline] = [.gloss([.text("c'est-à-dire")])]
+        let theme = ONTTheme()
+        let composed = ONTTextRenderer.compose(n, theme: theme, fond: Self.fond)
+        #expect(
+            composed.runs.contains { $0.font == theme.type.gloss.font },
+            "le fond ne prime pas sur l'appareil critique"
+        )
+    }
+
+    @Test("sans fond, rien ne change pour personne")
+    func sansFondLeRenduEstIdentique() throws {
+        // La garde de non-régression : `fond:` est facultatif, et son absence
+        // doit laisser les quinze appelants existants exactement où ils sont.
+        let n: [Inline] = [.text("au commencement "), .term("Elohim", lemma: "elohim")]
+        let avant = ONTTextRenderer.compose(n, theme: ONTTheme())
+        let apres = ONTTextRenderer.compose(n, theme: ONTTheme(), fond: nil)
+        #expect(String(avant.characters) == String(apres.characters))
+        #expect(avant.runs.map(\.font) == apres.runs.map(\.font))
+        #expect(avant.runs.map(\.foregroundColor) == apres.runs.map(\.foregroundColor))
+    }
+}
