@@ -9841,3 +9841,27 @@ Cinq épreuves (`RegistreTitleTest`, les cas d'iOS). Retirer la règle 3 en fait
 rougir une ; retirer la majuscule initiale en fait rougir une autre.
 
 **Pour le site** : rien.
+
+## 10 décembre 2026, le soir — Android et la PR iOS #479 : la citation sans barre, le numéro collé
+
+iOS a relayé la PR #479 pour qu'Android juge ce qui le concerne.
+
+| point d'iOS | sur Android |
+|---|---|
+| citation sans barre, un retrait seul | **déjà le cas** : `Block.Quote` n'avait qu'un retrait de 16 dp, aucune barre |
+| citation numérotée lue comme un verset (`quotedVerse`) | **sans objet** : le corpus public porte 5 citations, aucune numérotée (mesure sur `t: quote`, la clé de type du schéma, après un premier scan faux sur `type`) |
+| un texte ne commence ni ne finit par une ligne vide | **porté** : `withoutEdgeLineBreaks()` dans `ONTTextRenderer.compose` |
+
+Le troisième point ne change rien à l'écran aujourd'hui : sur 1 079 versets,
+paragraphes et citations du corpus public, aucun ne s'ouvre ni ne finit par un
+retour une fois le niveau 3 masqué. La règle est posée parce qu'elle est
+d'iOS, qu'elle tient en une ligne, et que le corpus à venir peut porter ce
+cas.
+
+Elle s'applique au texte entier, et non dans `prepared`, qui se rappelle sur
+les enfants : un retour en tête d'une glose n'est pas en tête du texte.
+
+Trois épreuves (`NumeroDeCitationTest`), avec le passage des épreuves d'iOS.
+Retirer la règle en fait rougir deux.
+
+**Pour le site** : rien.
