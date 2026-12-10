@@ -10020,3 +10020,8 @@ français.
   lit les deux et rougit sinon. Les sept ponts de section de #488 y sont déjà.
 - **Le corpus embarqué** (`app/Resources/data`, 28 novembre) ne porte pas encore
   les ponts de #488 ; le contrôle les lit dans le pipeline, pas là.
+- **`Ponts.xcstrings` a deux lecteurs** : l'app, et **Android**, qui l'embarque
+  tel quel depuis sa PR #589. Sa forme est donc un contrat : clé = le `french`
+  du corpus, `localizations.<langue>.stringUnit.value`. Changer cette forme
+  — une table renommée, des variantes, un autre format — casse Android sans
+  que rien rougisse ici.
