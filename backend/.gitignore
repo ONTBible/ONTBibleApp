@@ -14,3 +14,31 @@ terraform/secrets.env
 # `backend/backend/terraform/oauth.env` : les secrets Google et GitHub
 # n'étaient pas ignorés du tout.
 terraform/oauth.env
+
+# Les secrets du terraform vivent dans un `*.auto.tfvars`, que terraform
+# charge tout seul et que git ne voit jamais.
+#
+# **Pourquoi la regle est posee sur le motif et non sur un nom.** Le
+# 10 decembre 2026, `terraform.tfvars` etait SUIVI dans ce depot PUBLIC.
+# La version commitee ne portait que `domaine` et `api_domaine` — deux
+# valeurs publiques — mais une reprise des secrets de la Lambda venait d'en
+# ecrire dix-neuf de plus dans l'arbre de travail. Un seul `git add -A`
+# les publiait, et l'auteur commite pendant qu'une session travaille.
+#
+#   Un fichier qui porte parfois un secret est un fichier qui le portera
+#   le jour ou personne ne regarde.
+#
+# D'ou la separation par le NOM du fichier plutot que par discipline : ce
+# qui est secret ne peut plus etre range dans un fichier que git suit.
+terraform/*.auto.tfvars
+
+# Et les sauvegardes du fichier de variables, qui en portent le contenu.
+#
+# La scission du 10 decembre 2026 a elle-meme laisse un
+# `terraform.tfvars.avant-scission-0729` non suivi, portant les dix-neuf
+# secrets qu'on venait d'en sortir. Le motif tient donc aussi les copies :
+# `terraform.tfvars` reste suivi, tout ce qui s'appelle
+# `terraform.tfvars.<quelque chose>` ne l'est pas.
+#
+#   Un geste qui met un secret a l'abri en depose une copie a cote.
+terraform/terraform.tfvars.*
