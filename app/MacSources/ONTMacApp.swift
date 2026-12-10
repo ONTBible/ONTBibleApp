@@ -203,6 +203,20 @@ struct ONTMacApp: App {
         //
         // ⌘, reste : il désigne maintenant la ligne du bas au lieu d'ouvrir une
         // fenêtre. Le geste que le lecteur connaît mène au même endroit.
+        // ## Cette table a un lecteur hors du dépôt
+        //
+        // `ontbible.com` reprend ces raccourcis pour les siens, et une épreuve
+        // du site — `src/interface/raccourcis.rs`, module `contrat_avec_l_app` —
+        // **lit ce fichier** : pour quinze libellés, elle exige le `Button` ou
+        // le `Toggle`, puis son `.keyboardShortcut` exact dans les trois lignes
+        // qui suivent.
+        //
+        // Donc renommer un libellé ou déplacer un raccourci **fait rougir la CI
+        // du site, pas la nôtre**. La divergence se voit après notre fusion, et
+        // chez quelqu'un qui n'a rien cassé.
+        //
+        // Prévenir la session du site avant de toucher à cette table, pour que
+        // la correction parte avec le changement plutôt qu'après lui.
         .commands {
             // Le Mac attend qu'on puisse changer de thème au clavier — et
             // avec un kératocône, on en change souvent, selon la lumière de
