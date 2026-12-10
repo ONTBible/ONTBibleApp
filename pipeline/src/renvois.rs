@@ -22,7 +22,7 @@
 //! le site — ce qui marche —, une app à jour reconnaît son propre domaine et
 //! navigue au-dedans.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use regex::Regex;
 use std::sync::LazyLock;
@@ -112,6 +112,16 @@ pub struct Index {
     /// Identifiant du livre → ses unités, avec leur plage et leur nombre de
     /// versets. Le compte sert à **vérifier** le calcul de l'indice interne.
     plages: HashMap<String, Vec<(String, Plage, u32)>>,
+    /// Identifiant du livre → ses unités **par numéro**, avec les versets
+    /// qu'elles portent — pour les livres dont aucune unité n'a de plage reçue.
+    ///
+    /// Une restitution n'a pas de chapitres reçus : sa seule numérotation est
+    /// celle de ses unités, et c'est elle qu'écrivent les textes qui la citent
+    /// — « Livre 10:17 » y désigne l'unité 10, verset 17. Sans cette table,
+    /// `resoudre` cherchait une plage qui n'existe pas, et tout renvoi vers une
+    /// restitution restait du texte. Mesuré le 10 décembre 2026 : neuf renvois
+    /// de l'atelier, écrits « restitution ONT », que personne ne pouvait suivre.
+    unit_numbered: HashMap<String, BTreeMap<u32, (String, BTreeSet<u32>)>>,
 }
 
 impl Index {
@@ -119,6 +129,7 @@ impl Index {
     pub fn nouveau(corpora: &[crate::schema::Corpus]) -> Self {
         let mut livres = HashMap::new();
         let mut plages: HashMap<String, Vec<(String, Plage, u32)>> = HashMap::new();
+        let mut unit_numbered = HashMap::new();
 
         for corpus in corpora {
             for mode in &corpus.modes {
@@ -139,11 +150,11 @@ impl Index {
                     // ce qu'il y a à faire : la prochaine lecture de ce module
                     // n'aura pas à redécouvrir ce que le module voisin sait
                     // déjà.
-                    livres.insert(livre.title.clone(), livre.id.clone());
+                    livres.insert(normalize_name(&livre.title), livre.id.clone());
                     // Le pont français aussi : une glose peut écrire
                     // « Genèse 1:4 » comme « Bereshit 1:4 ».
                     if !livre.french.is_empty() {
-                        livres.insert(livre.french.clone(), livre.id.clone());
+                        livres.insert(normalize_name(&livre.french), livre.id.clone());
                     }
                     let unites: Vec<(String, Plage, u32)> = livre
                         .chapters
@@ -161,16 +172,36 @@ impl Index {
                             Some((u.id.clone(), lire_plage(r)?, versets))
                         })
                         .collect();
+                    let no_received_numbering = livre.chapters.iter().all(|u| {
+                        u.subtitle
+                            .as_ref()
+                            .and_then(|s| s.reference.as_ref())
+                            .is_none()
+                    });
+                    if no_received_numbering && !livre.chapters.is_empty() {
+                        unit_numbered.insert(
+                            livre.id.clone(),
+                            livre
+                                .chapters
+                                .iter()
+                                .map(|u| (u.n, (u.id.clone(), verse_numbers(u))))
+                                .collect::<BTreeMap<_, _>>(),
+                        );
+                    }
                     plages.insert(livre.id.clone(), unites);
                 }
             }
         }
-        Self { livres, plages }
+        Self {
+            livres,
+            plages,
+            unit_numbered,
+        }
     }
 
     /// L'identifiant du livre que ce nom désigne — nom ONT ou nom français.
     fn livre(&self, nom: &str) -> Option<&String> {
-        self.livres.get(nom)
+        self.livres.get(&normalize_name(nom))
     }
 
     /// Vrai quand le corpus porte cette unité.
@@ -184,11 +215,18 @@ impl Index {
         self.plages
             .get(livre)
             .is_some_and(|u| u.iter().any(|(id, _, _)| id == unite))
+            || self
+                .unit_numbered
+                .get(livre)
+                .is_some_and(|u| u.values().any(|(id, _)| id == unite))
     }
 
     /// L'unité qui contient ce renvoi, s'il en existe une.
     fn resoudre(&self, livre: &str, chapitre: u32, verset: Option<u32>) -> Option<Cible> {
-        let id = self.livres.get(livre)?;
+        let id = self.livre(livre)?;
+        if let Some(unites) = self.unit_numbered.get(id) {
+            return in_unit_numbering(id, unites, chapitre, verset);
+        }
         let v = verset.unwrap_or(1);
         let point = (chapitre, v);
         let (unite, plage, compte) = self
@@ -204,14 +242,64 @@ impl Index {
     }
 }
 
+/// Un renvoi vers un livre qui n'a que la numérotation de ses unités.
+///
+/// **Rien à traduire, tout à vérifier.** Le verset est déjà interne, mais rien
+/// ne garantit que le texte qui cite emploie cette numérotation-là : un verset
+/// que l'unité ne porte pas la dément. On ne pose alors **aucun** lien — pas
+/// même vers l'unité, que plus rien ne confirme. C'est la différence avec une
+/// plage reçue, où l'unité reste sûre quand seul l'indice interne vacille.
+fn in_unit_numbering(
+    livre: &str,
+    unites: &BTreeMap<u32, (String, BTreeSet<u32>)>,
+    chapitre: u32,
+    verset: Option<u32>,
+) -> Option<Cible> {
+    let (unite, versets) = unites.get(&chapitre)?;
+    if verset.is_some_and(|v| !versets.contains(&v)) {
+        return None;
+    }
+    Some(Cible {
+        livre: livre.to_string(),
+        unite: unite.clone(),
+        verset,
+    })
+}
+
+/// Les numéros de verset qu'une unité porte — ceux que la liseuse ancre.
+fn verse_numbers(unite: &Chapter) -> BTreeSet<u32> {
+    unite
+        .blocks
+        .iter()
+        .flat_map(|b| match b {
+            Block::Verses { verses } => verses.iter().map(|v| v.n).collect(),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+/// Un nom de livre ramené à une seule graphie d'espace.
+///
+/// Le texte composé met une espace insécable entre « 1 » et « Rois » ; la
+/// table, elle, est écrite à la main. Sans cette normalisation, « 1 Rois »
+/// écrit des deux façons ferait deux clés, et l'une ne trouverait rien.
+fn normalize_name(nom: &str) -> String {
+    nom.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// Un renvoi dans du texte courant — « Bereshit 1:4 », « Yeshayahu 11 ».
 ///
 /// Le nom de livre doit commencer par une capitale et peut porter des
 /// apostrophes ou des traits d'union — *Ya'aqov*, *Shir Hashirim*,
 /// *Bereshit ha-Yohanan*. Le verset est facultatif : un renvoi à un chapitre
 /// entier mène à l'unité qui l'ouvre.
+///
+/// Un chiffre peut ouvrir le nom — *1 Rois*, *2 Hénoch* — et il en fait
+/// partie : « 2 Hénoch » est un autre livre que « Hénoch », jamais sa
+/// variante. Sans lui, le motif ne voyait que « Rois » ou « Hénoch », et un
+/// livre numéroté ne pouvait être lié par personne.
 static RENVOI: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b([A-ZÉÈ][\p{L}'’-]*(?:\s+[a-z]{2,3}-[\p{L}'’-]+|\s+[A-ZÉÈ][\p{L}'’-]*)?)\s+(\d{1,3})(?::(\d{1,3}))?\b")
+    Regex::new(r"\b((?:[1-3]\s+)?[A-ZÉÈ][\p{L}'’-]*(?:\s+[a-z]{2,3}-[\p{L}'’-]+|\s+[A-ZÉÈ][\p{L}'’-]*)?)\s+(\d{1,3})(?::(\d{1,3}))?\b")
         .expect("le motif des renvois")
 });
 
@@ -415,11 +503,37 @@ fn lier_inline(noeuds: Vec<Inline>, index: &Index, origine: &str) -> Vec<Inline>
 /// propre domaine et navigue au-dedans.
 const SITE: &str = "https://ontbible.com";
 
+/// Remplace chaque renvoi résolu de ce texte par un lien.
+///
+/// ## Un échec ne consomme que son premier mot
+///
+/// Le motif prend jusqu'à deux mots capitalisés, pour *Shir Hashirim*. En
+/// début de phrase, il prend donc aussi le mot qui précède le livre :
+/// « En Genèse 2:7 » se lisait comme un livre nommé « En Genèse », que la
+/// table ignore — et l'itération reprenait **après** le renvoi entier, sans
+/// jamais essayer « Genèse 2:7 ». Mesuré le 10 décembre 2026 dans l'atelier.
+///
+/// Après un échec, on reprend donc un caractère plus loin : le motif exige
+/// une frontière de mot suivie d'une capitale, et retombe sur le mot suivant.
+///
+/// **Sauf derrière un chiffre.** « 2 Hénoch » qui échoue ne doit jamais
+/// retomber sur « Hénoch » — voir `RENVOI` : on saute alors le nom entier.
 fn decouper(texte: &str, index: &Index, origine: &str, sortie: &mut Vec<Inline>) {
     let mut curseur = 0usize;
-    for m in RENVOI.captures_iter(texte) {
+    let mut search_from = 0usize;
+    while let Some(m) = RENVOI.captures_at(texte, search_from) {
         let entier = m.get(0).expect("le groupe entier");
-        let livre = m.get(1).expect("le livre").as_str().trim();
+        let nom = m.get(1).expect("le livre");
+        search_from = if nom.as_str().starts_with(|c: char| c.is_ascii_digit()) {
+            nom.end()
+        } else {
+            entier.start()
+                + texte[entier.start()..]
+                    .chars()
+                    .next()
+                    .map_or(1, char::len_utf8)
+        };
+        let livre = nom.as_str().trim();
         let chapitre: u32 = match m.get(2).expect("le chapitre").as_str().parse() {
             Ok(n) => n,
             Err(_) => continue,
@@ -453,6 +567,7 @@ fn decouper(texte: &str, index: &Index, origine: &str, sortie: &mut Vec<Inline>)
             },
         });
         curseur = entier.end();
+        search_from = entier.end();
     }
     if curseur < texte.len() {
         sortie.push(Inline::Text {
@@ -494,6 +609,7 @@ mod tests {
         let index = Index {
             livres: HashMap::from([("Bereshit".into(), "bereshit".into())]),
             plages: HashMap::from([("bereshit".to_string(), plages)]),
+            unit_numbered: HashMap::new(),
         };
         assert_eq!(
             index.resoudre("Bereshit", 9, Some(5)).unwrap().unite,
@@ -522,6 +638,7 @@ mod tests {
                     ("bereshit-2".to_string(), lire_plage("2:4-25").unwrap(), 22),
                 ],
             )]),
+            unit_numbered: HashMap::new(),
         }
     }
 
@@ -1070,5 +1187,133 @@ mod essai_de_l_epreuve {
         assert!(constat.mesurees.is_empty());
         assert!(constat.non_mesurees.is_empty());
         assert!(constat.discordances.is_empty());
+    }
+}
+
+/// Les renvois du texte courant que `decouper` manquait, mesurés le
+/// 10 décembre 2026 dans l'atelier : une restitution, un mot de phrase devant
+/// le livre, un nom qui commence par un chiffre.
+///
+/// Les livres sont fictifs ou publics — jamais un titre de l'atelier.
+#[cfg(test)]
+mod essai_des_renvois_du_texte {
+    use super::*;
+
+    fn index() -> Index {
+        Index {
+            livres: HashMap::from([
+                ("Genèse".into(), "bereshit".into()),
+                ("Sefer ha-Dugma".into(), "sefer-ha-dugma".into()),
+                ("1 Rois".into(), "melakhim-alef".into()),
+                ("Hénoch".into(), "chanokh".into()),
+            ]),
+            plages: HashMap::from([
+                (
+                    "bereshit".to_string(),
+                    vec![("bereshit-2".to_string(), lire_plage("2:4-25").unwrap(), 22)],
+                ),
+                (
+                    "melakhim-alef".to_string(),
+                    vec![(
+                        "melakhim-alef-22".to_string(),
+                        lire_plage("22").unwrap(),
+                        53,
+                    )],
+                ),
+                (
+                    "chanokh".to_string(),
+                    vec![("chanokh-6".to_string(), lire_plage("6").unwrap(), 8)],
+                ),
+            ]),
+            unit_numbered: HashMap::from([(
+                "sefer-ha-dugma".to_string(),
+                BTreeMap::from([
+                    (1, ("sefer-ha-dugma-1".to_string(), (1..=18).collect())),
+                    (2, ("sefer-ha-dugma-2".to_string(), (1..=20).collect())),
+                ]),
+            )]),
+        }
+    }
+
+    /// Les liens que `decouper` pose dans ce texte : (texte lié, adresse).
+    fn liens(texte: &str) -> Vec<(String, String)> {
+        let mut sortie = Vec::new();
+        decouper(texte, &index(), "ailleurs-1", &mut sortie);
+        sortie
+            .into_iter()
+            .filter_map(|noeud| match noeud {
+                Inline::Link { children, href } => match children.as_slice() {
+                    [Inline::Text { v }] => Some((v.clone(), href)),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn une_restitution_se_lit_dans_la_numerotation_de_ses_unites() {
+        assert_eq!(
+            liens("(Sefer ha-Dugma 2:17-19, restitution)"),
+            vec![(
+                "Sefer ha-Dugma 2:17".to_string(),
+                format!("{SITE}/fr/lire/sefer-ha-dugma/sefer-ha-dugma-2?v=17#v17")
+            )]
+        );
+        assert_eq!(
+            liens("Sefer ha-Dugma 1"),
+            vec![(
+                "Sefer ha-Dugma 1".to_string(),
+                format!("{SITE}/fr/lire/sefer-ha-dugma/sefer-ha-dugma-1")
+            )]
+        );
+    }
+
+    #[test]
+    fn une_restitution_ne_lie_que_ce_qu_elle_porte() {
+        // Un verset que l'unité ne porte pas dément la numérotation : l'unité
+        // n'est plus confirmée, et aucun lien ne vaut mieux qu'un lien faux.
+        assert!(liens("Sefer ha-Dugma 2:21").is_empty());
+        assert!(liens("Sefer ha-Dugma 2:0").is_empty());
+        assert!(liens("Sefer ha-Dugma 3:1").is_empty());
+    }
+
+    #[test]
+    fn un_mot_de_phrase_ne_cache_pas_le_livre_qui_le_suit() {
+        let mut sortie = Vec::new();
+        decouper(
+            "En Genèse 2:7, la poussière",
+            &index(),
+            "ailleurs-1",
+            &mut sortie,
+        );
+        assert!(matches!(sortie.as_slice(), [
+            Inline::Text { v: avant },
+            Inline::Link { href, .. },
+            Inline::Text { v: apres },
+        ] if avant == "En "
+            && href == &format!("{SITE}/fr/lire/bereshit/bereshit-2?v=4#v4")
+            && apres == ", la poussière"));
+        assert_eq!(liens("Et Genèse 2:7").len(), 1);
+    }
+
+    #[test]
+    fn un_ouvrage_qui_porte_le_nom_d_un_livre_ne_s_y_lie_pas() {
+        // Le midrash n'est pas le livre qu'il commente : le repli abandonne le
+        // premier mot, jamais le second.
+        assert!(liens("Genèse Rabba 68:9").is_empty());
+    }
+
+    #[test]
+    fn un_chiffre_fait_partie_du_nom() {
+        assert_eq!(liens("(1 Rois 22:21)").len(), 1);
+        assert_eq!(
+            liens("1\u{a0}Rois\u{a0}22:21").len(),
+            1,
+            "l'insécable du texte composé"
+        );
+        // « 2 Hénoch » est un autre livre que « Hénoch » : jamais de repli.
+        assert!(liens("2 Hénoch 6:1").is_empty());
+        assert_eq!(liens("Hénoch 6:1").len(), 1);
     }
 }
