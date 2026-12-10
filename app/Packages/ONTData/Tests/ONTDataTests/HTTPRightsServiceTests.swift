@@ -25,13 +25,20 @@ struct HTTPRightsServiceTests {
         token: String? = "jeton",
         _ answer: @escaping @Sendable () -> (Int, Data)
     ) -> HTTPRightsService {
+        service(tokenResult: { token }, answer)
+    }
+
+    private func service(
+        tokenResult: @escaping @Sendable () async throws -> String?,
+        _ answer: @escaping @Sendable () -> (Int, Data)
+    ) -> HTTPRightsService {
         let host = "\(UUID().uuidString.lowercased()).invalide"
         StubbedRightsServer.register(host, answer)
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StubbedRightsServer.self]
         return HTTPRightsService(
             origin: URL(string: "https://\(host)")!,
-            token: { token },
+            token: tokenResult,
             session: URLSession(configuration: config)
         )
     }
@@ -111,6 +118,33 @@ struct HTTPRightsServiceTests {
     func unreadableBodyThrows() async {
         let sut = service { (200, Data(#"{"autre":1}"#.utf8)) }
         await #expect(throws: RightsError.server(200)) { try await sut.registry() }
+    }
+
+    /// Le défaut relevé par Android le 10 décembre 2026, et présent ici :
+    /// hors ligne, jeton expiré, le renouvellement lève `.offline` — que la
+    /// première forme écrasait en `nil`, donc en « La session a expiré ».
+    @Test("hors ligne au renouvellement, le registre dit hors ligne")
+    func offlineRenewalSaysOffline() async {
+        let sut = service(tokenResult: { throw AccountError.offline }) {
+            Issue.record("une requête est partie sans jeton")
+            return (200, Data())
+        }
+        await #expect(throws: RightsError.offline) { try await sut.registry() }
+    }
+
+    /// Le témoin inverse : un vrai refus reste « non connecté ». Sans lui, une
+    /// correction qui rendrait `.offline` sur toute erreur passerait l'épreuve
+    /// du dessus — et dirait « le serveur n'a pas répondu » à une session morte.
+    @Test("un renouvellement refusé dit « non connecté »")
+    func refusedRenewalSaysNotSignedIn() async {
+        let sut = service(tokenResult: { throw AccountError.unauthorized }) { (200, Data()) }
+        await #expect(throws: RightsError.notSignedIn) { try await sut.ownRights() }
+    }
+
+    @Test("une panne du serveur au renouvellement garde son statut")
+    func serverFailureAtRenewalKeepsItsStatus() async {
+        let sut = service(tokenResult: { throw AccountError.server(503) }) { (200, Data()) }
+        await #expect(throws: RightsError.server(503)) { try await sut.ownRights() }
     }
 
     @Test("sans jeton, rien ne part")
