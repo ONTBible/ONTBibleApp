@@ -81,6 +81,46 @@
         }
       }
     },
+    "%@ introuvable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nicht gefunden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ not found"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no encontrado"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⁨%@⁩ לא נמצא"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@が見つかりません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到%@"
+          }
+        }
+      }
+    },
     "%@ n'est pas encore traduit. Le renvoi est là, le texte viendra.": {
       "localizations": {
         "de": {
@@ -240,6 +280,9 @@
           }
         }
       }
+    },
+    "%@:%lld": {
+      "shouldTranslate": false
     },
     "%lld": {
       "shouldTranslate": false
@@ -575,6 +618,52 @@
         }
       }
     },
+    "%lld v.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld V."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld vv."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld vv."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld פס׳"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld節"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld节"
+          }
+        }
+      }
+    },
+    "%lld.": {
+      "shouldTranslate": false
+    },
+    "%lld/%lld": {
+      "shouldTranslate": false
+    },
     "@": {
       "shouldTranslate": false
     },
@@ -778,6 +867,46 @@
         }
       }
     },
+    "Agrandir la fiche": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eintrag vergrößern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand entry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ampliar la ficha"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הרחבת הערך"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "項目を拡大"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开词条"
+          }
+        }
+      }
+    },
     "Ajouter": {
       "localizations": {
         "de": {
@@ -938,6 +1067,166 @@
         }
       }
     },
+    "Aller au passage": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Stelle"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to passage"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir al pasaje"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעבר לקטע"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "箇所へ移動"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转到段落"
+          }
+        }
+      }
+    },
+    "Aller au verset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Vers"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to verse"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir al versículo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעבר לפסוק"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "節へ移動"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转到经节"
+          }
+        }
+      }
+    },
+    "Aller à": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gehe zu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go To"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir a"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעבר אל"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移動"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往"
+          }
+        }
+      }
+    },
+    "Aller à un autre passage — actuellement %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu einer anderen Stelle — derzeit %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to another passage — currently %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ir a otro pasaje — actualmente %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מעבר לקטע אחר — כעת ⁨%@⁩"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別の箇所へ移動 — 現在：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转到其他段落 — 当前：%@"
+          }
+        }
+      }
+    },
     "Allumé, les livres portent le nom qu'on leur connaît — « Apocalypse », « la Loi », « Chapitre 7 ». Éteint, ils portent ce que leur nom hébreu veut dire : « le machazeh de Yohanan », « la Fondation », « Parashah 7 ».\n\nL'écart entre les deux n'est pas une nuance de traduction. La torah est l'instruction qui vise ; le grec l'a rendue par nomos, le code qui contraint, et le français en a hérité « la Loi ».\n\nCe réglage est une béquille, et il est allumé pour qu'on puisse marcher avant de savoir. En l'éteignant, des mots apparaissent que vous n'avez peut-être jamais lus — parashah, la division que le scribe hébreu traçait en laissant un blanc, mille ans avant qu'on numérote des chapitres.": {
       "localizations": {
         "de": {
@@ -1014,6 +1303,166 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消"
+          }
+        }
+      }
+    },
+    "Aperçu": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista previa"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תצוגה מקדימה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビュー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览"
+          }
+        }
+      }
+    },
+    "Aperçu de %@ avec les réglages en cours": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau von %@ mit den aktuellen Einstellungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview of %@ with the current settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista previa de %@ con los ajustes actuales"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תצוגה מקדימה של ⁨%@⁩ בהגדרות הנוכחיות"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "現在の設定での%@のプレビュー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以当前设置预览%@"
+          }
+        }
+      }
+    },
+    "Aperçu du partage. %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau der Freigabe. %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share preview. %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista previa del contenido compartido. %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תצוגה מקדימה של השיתוף. ⁨%@⁩"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有のプレビュー。%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享预览。%@"
+          }
+        }
+      }
+    },
+    "Aperçu — %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau — %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview — %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista previa — %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תצוגה מקדימה — ⁨%@⁩"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビュー — %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览 — %@"
           }
         }
       }
@@ -1538,6 +1987,86 @@
         }
       }
     },
+    "Ce livre n'est pas encore rédigé.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Buch ist noch nicht verfasst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This book has not been written yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este libro aún no está redactado."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ספר זה עדיין לא נכתב."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この書はまだ執筆されていません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此书尚未撰写。"
+          }
+        }
+      }
+    },
+    "Ce mot n'a pas encore de fiche ONT.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Wort hat noch keinen ONT-Eintrag."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This word has no ONT entry yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta palabra aún no tiene ficha ONT."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "למילה זו אין עדיין ערך ONT."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この語にはまだ ONT の項目がありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此词尚无 ONT 词条。"
+          }
+        }
+      }
+    },
     "Ce par quoi les autres lecteurs vous nommeront, au Qahal.": {
       "localizations": {
         "de": {
@@ -1738,6 +2267,46 @@
         }
       }
     },
+    "Cette fiche n'a pas encore de définition.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Eintrag hat noch keine Definition."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This entry has no definition yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta ficha aún no tiene definición."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לערך זה אין עדיין הגדרה."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この項目にはまだ定義がありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此词条尚无释义。"
+          }
+        }
+      }
+    },
     "Cette image n'a pas pu être préparée.": {
       "localizations": {
         "de": {
@@ -1774,6 +2343,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法处理此图像。"
+          }
+        }
+      }
+    },
+    "Cette taille s'ajoute au réglage système : agrandir le texte dans Réglages › Affichage agrandit aussi celui-ci.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Größe kommt zur Systemeinstellung hinzu: Wenn Sie den Text unter Einstellungen › Anzeige vergrößern, wird auch dieser größer."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This size adds to the system setting: making text larger in Settings › Display also enlarges this text."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este tamaño se suma al ajuste del sistema: agrandar el texto en Ajustes › Pantalla también agranda este."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הגודל הזה מתווסף להגדרת המערכת: הגדלת הטקסט ב״הגדרות› תצוגה״ מגדילה גם אותו."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このサイズはシステムの設定に加算されます。「設定」›「画面表示」で文字を大きくすると、この文字も大きくなります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此大小叠加在系统设置之上：在“设置”›“显示”中放大文字，也会放大这里的文字。"
           }
         }
       }
@@ -1854,6 +2463,166 @@
           "stringUnit": {
             "state": "translated",
             "value": "第%lld章"
+          }
+        }
+      }
+    },
+    "Chapitres": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapitel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chapters"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Capítulos"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פרקים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "章"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "章"
+          }
+        }
+      }
+    },
+    "Chaque nom est composé dans sa propre fonte : ce que vous voyez est ce que vous lirez.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Name ist in seiner eigenen Schrift gesetzt: Was Sie sehen, ist das, was Sie lesen werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each name is set in its own font: what you see is what you will read."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cada nombre está compuesto en su propia fuente: lo que ve es lo que leerá."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כל שם מוצג בגופן שלו: מה שרואים הוא מה שיקראו."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各名称はそれぞれのフォントで表示されます。見たとおりの文字で読むことになります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每个名称都以其自身字体显示：所见即所读。"
+          }
+        }
+      }
+    },
+    "Chercher un livre": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buch suchen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search for a book"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar un libro"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש ספר"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書を探す"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查找书卷"
+          }
+        }
+      }
+    },
+    "Choisir un verset — %lld dans ce %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vers wählen — %lld in diesem Abschnitt (%@)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a verse — %lld in this %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elegir un versículo — %lld en este %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בחירת פסוק — ⁨%lld⁩ ב⁨%@⁩ הזה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "節を選ぶ — この%2$@に%1$lld節"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择经节 — 此%2$@共%1$lld节"
           }
         }
       }
@@ -2138,6 +2907,46 @@
         }
       }
     },
+    "Copier": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiar"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "העתקה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コピー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝"
+          }
+        }
+      }
+    },
     "Corps": {
       "localizations": {
         "de": {
@@ -2174,6 +2983,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "正文"
+          }
+        }
+      }
+    },
+    "Couper les mots": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silbentrennung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hyphenate"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividir palabras"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מקף מילים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "単語を分割"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断词"
           }
         }
       }
@@ -2218,6 +3067,46 @@
         }
       }
     },
+    "Disposition": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Darstellung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Layout"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disposición"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פריסה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レイアウト"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排版"
+          }
+        }
+      }
+    },
     "Droits": {
       "localizations": {
         "de": {
@@ -2258,6 +3147,46 @@
         }
       }
     },
+    "Décisions terminologiques": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminologische Entscheidungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminology decisions"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Decisiones terminológicas"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החלטות מינוח"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用語の決定"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "术语决定"
+          }
+        }
+      }
+    },
     "Désigne un compte": {
       "localizations": {
         "de": {
@@ -2294,6 +3223,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "对应一个账户"
+          }
+        }
+      }
+    },
+    "Désélectionner": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswahl aufheben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deselect"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deseleccionar"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ביטול בחירה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択解除"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消选择"
+          }
+        }
+      }
+    },
+    "Enregistrer": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שמירה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储"
           }
         }
       }
@@ -2418,6 +3427,86 @@
         }
       }
     },
+    "Fonte": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schrift"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Font"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fuente"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גופן"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォント"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字体"
+          }
+        }
+      }
+    },
+    "Gloses": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glossen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glosses"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glosas"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ביאורים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "注解"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "注释"
+          }
+        }
+      }
+    },
     "Gravatar a répondu autre chose qu'une image.": {
       "localizations": {
         "de": {
@@ -2494,6 +3583,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gravatar 没有响应。请检查网络连接。"
+          }
+        }
+      }
+    },
+    "Guillemets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anführungszeichen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quotation marks"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comillas"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מירכאות"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "かぎ括弧"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "引号"
+          }
+        }
+      }
+    },
+    "Heure": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uhrzeit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hora"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שעה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時刻"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间"
           }
         }
       }
@@ -2578,6 +3747,46 @@
         }
       }
     },
+    "Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagen"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תמונה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图片"
+          }
+        }
+      }
+    },
     "Importer depuis Gravatar": {
       "localizations": {
         "de": {
@@ -2614,6 +3823,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "从 Gravatar 导入"
+          }
+        }
+      }
+    },
+    "Interligne": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeilenabstand"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line spacing"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interlineado"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ריווח שורות"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "行間"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "行距"
+          }
+        }
+      }
+    },
+    "Introduction": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einleitung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduction"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introducción"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מבוא"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "序文"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导言"
           }
         }
       }
@@ -2814,6 +4103,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器上的批注副本将被永久删除，此设备上的个人资料（照片、姓名和简介）也将一并删除。您的标记会保留在设备上。"
+          }
+        }
+      }
+    },
+    "La forme": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Form"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formato"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התבנית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "形式"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "格式"
           }
         }
       }
@@ -3098,6 +4427,46 @@
         }
       }
     },
+    "Le corps de la traduction reste toujours visible. Les gloses explicitent l'implicite hébreu ; le niveau 3 donne le mot original.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Grundtext der Übersetzung bleibt immer sichtbar. Die Glossen machen das im Hebräischen Mitgemeinte ausdrücklich; Ebene 3 zeigt das Originalwort."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The body of the translation is always visible. Glosses make the implicit Hebrew explicit; level 3 gives the original word."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El cuerpo de la traducción siempre está visible. Las glosas hacen explícito lo implícito del hebreo; el nivel 3 da la palabra original."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גוף התרגום נשאר תמיד גלוי. הביאורים מפרשים את הסמוי בעברית; הרובד השלישי מביא את המילה המקורית."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻訳の本文は常に表示されます。注解はヘブライ語に含まれる暗黙の意味を明らかにし、第3階層は原語を示します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "译文正文始终显示。注释阐明希伯来文中隐含的意思；第 3 层给出原文用词。"
+          }
+        }
+      }
+    },
     "Le français reçu": {
       "localizations": {
         "de": {
@@ -3214,6 +4583,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "词典扩充了"
+          }
+        }
+      }
+    },
+    "Le lien ouvre le passage entier dans un navigateur, pour qui n'a pas l'application. Dans un message à un proche, il encombre autant qu'il sert.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Link öffnet die ganze Stelle im Browser, für alle ohne die App. In einer Nachricht an Vertraute stört er ebenso, wie er nützt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link opens the whole passage in a browser, for those who don't have the app. In a message to someone close, it clutters as much as it helps."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El enlace abre el pasaje completo en un navegador, para quien no tiene la app. En un mensaje a alguien cercano, estorba tanto como ayuda."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקישור פותח את הקטע כולו בדפדפן, למי שאין לו את האפליקציה. בהודעה לאדם קרוב הוא מכביד כמו שהוא מועיל."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクはアプリを持っていない人のために、ブラウザで箇所全体を開きます。親しい人へのメッセージでは、役に立つのと同じくらい邪魔にもなります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接会在浏览器中打开整个段落，方便没有安装应用的人。但在发给亲友的消息里，它的干扰和用处一样多。"
+          }
+        }
+      }
+    },
+    "Le lien voyage à part : votre application de messagerie en fait un aperçu, au lieu d'une adresse noyée dans le texte.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Link wird separat gesendet: Ihre Nachrichten-App macht daraus eine Vorschau statt einer im Text versteckten Adresse."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link travels separately: your messaging app turns it into a preview instead of an address buried in the text."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El enlace viaja aparte: su app de mensajería lo convierte en una vista previa, en lugar de una dirección perdida en el texto."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקישור נשלח בנפרד: אפליקציית ההודעות הופכת אותו לתצוגה מקדימה, במקום כתובת שקועה בטקסט."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクは別に送られます。メッセージアプリがそれをプレビューにするので、アドレスが本文に埋もれません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接会单独发送：您的信息应用会将其显示为预览，而不是埋在文字中的网址。"
           }
         }
       }
@@ -3458,6 +4907,46 @@
         }
       }
     },
+    "Le témoin ne couvre pas encore ce passage.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Textzeuge deckt diese Stelle noch nicht ab."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The witness does not yet cover this passage."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El testimonio aún no cubre este pasaje."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "עד הנוסח עדיין אינו מכסה קטע זה."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底本はまだこの箇所を収録していません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "底本尚未涵盖此段落。"
+          }
+        }
+      }
+    },
     "Lecture": {
       "localizations": {
         "de": {
@@ -3578,6 +5067,86 @@
         }
       }
     },
+    "Les notifications sont refusées pour La Bible ONT. Elles s'autorisent dans Réglages › Notifications.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilungen sind für die ONT-Bibel deaktiviert. Sie lassen sich unter Einstellungen › Mitteilungen erlauben."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are turned off for ONT Bible. You can allow them in Settings › Notifications."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las notificaciones están desactivadas para La Biblia ONT. Se permiten en Ajustes › Notificaciones."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ההתראות חסומות עבור התנ״ך ONT. ניתן לאשר אותן ב״הגדרות› התראות״."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ONT聖書 の通知は許可されていません。「設定」›「通知」で許可できます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ONT圣经 的通知已被关闭。可在“设置”›“通知”中允许。"
+          }
+        }
+      }
+    },
+    "Les vibrations qui répondent à vos gestes sur le texte. Chacune se coupe séparément ci-dessous.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Vibrationen, die auf Ihre Gesten im Text antworten. Jede lässt sich unten einzeln ausschalten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vibrations that respond to your gestures on the text. Each one can be turned off separately below."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las vibraciones que responden a sus gestos sobre el texto. Cada una se desactiva por separado más abajo."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הרטטים שמגיבים למחוות על הטקסט. כל אחד מהם נכבה בנפרד למטה."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本文上の操作に応える振動です。下でそれぞれ個別にオフにできます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对您在经文上的手势作出回应的振动。可在下方分别关闭。"
+          }
+        }
+      }
+    },
     "Lexique": {
       "localizations": {
         "de": {
@@ -3614,6 +5183,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "词典"
+          }
+        }
+      }
+    },
+    "Lien vers ontbible.com": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link zu ontbible.com"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link to ontbible.com"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlace a ontbible.com"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קישור ל־ontbible.com"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ontbible.com へのリンク"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ontbible.com 链接"
           }
         }
       }
@@ -3694,6 +5303,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "关联账户后，可以用其中任一账户登录，并看到相同的标记。已关联到其他地方的账户无法转移。"
+          }
+        }
+      }
+    },
+    "Livre introuvable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buch nicht gefunden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Book not found"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Libro no encontrado"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הספר לא נמצא"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書が見つかりません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到此书"
           }
         }
       }
@@ -3818,6 +5467,46 @@
         }
       }
     },
+    "Mystique est la peau du site ontbible.com — nuit aubergine et or.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mystique ist das Erscheinungsbild der Website ontbible.com — Auberginennacht und Gold."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mystique is the look of the ontbible.com website — aubergine night and gold."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mystique es el aspecto del sitio ontbible.com: noche berenjena y oro."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mystique הוא המראה של האתר ontbible.com — לילה חציל וזהב."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mystique は ontbible.com サイトの外観です。茄子紺の夜と金。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mystique 是 ontbible.com 网站的外观——茄紫之夜与金色。"
+          }
+        }
+      }
+    },
     "Nature": {
       "localizations": {
         "de": {
@@ -3854,6 +5543,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "类型"
+          }
+        }
+      }
+    },
+    "Niveaux du texte": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Textebenen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text levels"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niveles del texto"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רובדי הטקסט"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本文の階層"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文本层级"
           }
         }
       }
@@ -4018,6 +5747,126 @@
         }
       }
     },
+    "Nom de l'application": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-Name"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App name"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de la app"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם האפליקציה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリ名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用名称"
+          }
+        }
+      }
+    },
+    "Note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notiz"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nota"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הערה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メモ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "笔记"
+          }
+        }
+      }
+    },
+    "Noter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Note"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anotar"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הערה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メモ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "记笔记"
+          }
+        }
+      }
+    },
     "Notifications": {
       "localizations": {
         "de": {
@@ -4054,6 +5903,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "通知"
+          }
+        }
+      }
+    },
+    "Numéros de versets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versnummern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verse numbers"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Números de versículo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מספרי פסוקים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "節番号"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "节号"
           }
         }
       }
@@ -4178,6 +6067,46 @@
         }
       }
     },
+    "Origine": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ursprung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Origen"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מקור"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原典"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原文"
+          }
+        }
+      }
+    },
     "Ouvre le passage": {
       "localizations": {
         "de": {
@@ -4214,6 +6143,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开该段经文"
+          }
+        }
+      }
+    },
+    "Ouvrez une unité : elle vous attendra ici la prochaine fois.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen Sie eine Einheit: Sie wartet beim nächsten Mal hier auf Sie."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a unit: it will be waiting for you here next time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abra una unidad: la próxima vez le esperará aquí."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פתחו יחידה: היא תחכה כאן בפעם הבאה."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "単元を開くと、次回ここで続きから読めます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开一个单元，下次它会在这里等您。"
           }
         }
       }
@@ -4258,6 +6227,46 @@
         }
       }
     },
+    "Partager": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שיתוף"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共有"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享"
+          }
+        }
+      }
+    },
     "Parutions": {
       "localizations": {
         "de": {
@@ -4294,6 +6303,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "新发布"
+          }
+        }
+      }
+    },
+    "Pas de texte source pour cette unité": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Quelltext für diese Einheit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No source text for this unit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay texto fuente para esta unidad"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין טקסט מקור ליחידה זו"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この単元には原典がありません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此单元没有原文"
           }
         }
       }
@@ -4658,6 +6707,126 @@
         }
       }
     },
+    "Ramène disposition, niveaux, corps, fonte et thème à leur état de départ. Le rappel du verset du jour n'est pas touché.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setzt Darstellung, Ebenen, Größe, Schrift und Design auf den Ausgangszustand zurück. Die Erinnerung an den Vers des Tages bleibt unverändert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Returns layout, levels, size, font and theme to their original state. The Verse of the Day reminder is not affected."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devuelve la disposición, los niveles, el tamaño, la fuente y el tema a su estado inicial. El recordatorio del versículo del día no cambia."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מחזיר את הפריסה, הרבדים, הגודל, הגופן וערכת הנושא למצבם ההתחלתי. התזכורת לפסוק היום אינה משתנה."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レイアウト、階層、サイズ、フォント、テーマを初期状態に戻します。「今日の一節」の通知は変わりません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将排版、层级、字号、字体和主题恢复为初始状态。“每日经文”提醒不受影响。"
+          }
+        }
+      }
+    },
+    "Recevoir le verset du jour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vers des Tages erhalten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Receive the Verse of the Day"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibir el versículo del día"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קבלת פסוק היום"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「今日の一節」を受け取る"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接收每日经文"
+          }
+        }
+      }
+    },
+    "Rechercher": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suchen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיפוש"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検索"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索"
+          }
+        }
+      }
+    },
     "Registre des droits": {
       "localizations": {
         "de": {
@@ -4898,6 +7067,46 @@
         }
       }
     },
+    "Retirer le surlignage": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markierung entfernen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove highlight"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar el resaltado"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסרת ההדגשה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ハイライトを削除"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除高亮"
+          }
+        }
+      }
+    },
     "Retirer « %@ » à %@ ?": {
       "localizations": {
         "de": {
@@ -4978,6 +7187,126 @@
         }
       }
     },
+    "Retour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atrás"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חזרה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻る"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        }
+      }
+    },
+    "Retour haptique": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haptisches Feedback"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haptic Feedback"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respuesta háptica"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "משוב הפטי"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "触覚フィードバック"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "触感反馈"
+          }
+        }
+      }
+    },
+    "Revenir aux réglages de départ ?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu den Ausgangseinstellungen zurückkehren?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Return to the original settings?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Volver a los ajustes iniciales?"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לחזור להגדרות ההתחלתיות?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "初期設定に戻しますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要恢复初始设置吗？"
+          }
+        }
+      }
+    },
     "Rien en %@": {
       "localizations": {
         "de": {
@@ -5018,6 +7347,46 @@
         }
       }
     },
+    "Rien à reprendre": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts fortzusetzen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to resume"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada que continuar"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אין מה להמשיך"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "続きはありません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有可继续的内容"
+          }
+        }
+      }
+    },
     "Rose": {
       "localizations": {
         "de": {
@@ -5054,6 +7423,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "玫瑰"
+          }
+        }
+      }
+    },
+    "Réduire la fiche": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eintrag verkleinern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse entry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contraer la ficha"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כיווץ הערך"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "項目を縮小"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起词条"
           }
         }
       }
@@ -5134,6 +7543,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "阅读设置"
+          }
+        }
+      }
+    },
+    "Réinitialiser": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurücksetzen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "איפוס"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リセット"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还原"
+          }
+        }
+      }
+    },
+    "Réinitialiser les réglages": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen zurücksetzen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restablecer ajustes"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "איפוס ההגדרות"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定をリセット"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还原设置"
           }
         }
       }
@@ -5294,6 +7783,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "已撰写的位置"
+          }
+        }
+      }
+    },
+    "Strong %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strong %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strong’s %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strong %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סטרונג ⁨%@⁩"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ストロング番号 %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "斯特朗编号 %@"
           }
         }
       }
@@ -5538,6 +8067,46 @@
         }
       }
     },
+    "Taille": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Größe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamaño"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גודל"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サイズ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大小"
+          }
+        }
+      }
+    },
     "Terme": {
       "localizations": {
         "de": {
@@ -5574,6 +8143,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "术语"
+          }
+        }
+      }
+    },
+    "Thème": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theme"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tema"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ערכת נושא"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テーマ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主题"
           }
         }
       }
@@ -5618,6 +8227,46 @@
         }
       }
     },
+    "Toucher pour désélectionner": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippen, um die Auswahl aufzuheben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to deselect"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque para deseleccionar"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקשה לביטול הבחירה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タップして選択解除"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点以取消选择"
+          }
+        }
+      }
+    },
     "Toucher pour lier ce compte": {
       "localizations": {
         "de": {
@@ -5654,6 +8303,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "轻点以关联此账户"
+          }
+        }
+      }
+    },
+    "Toucher pour sélectionner": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippen zum Auswählen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to select"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque para seleccionar"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הקשה לבחירה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タップして選択"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点以选择"
           }
         }
       }
@@ -5898,6 +8587,46 @@
         }
       }
     },
+    "Translittération et hébreu": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transliteration und Hebräisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transliteration and Hebrew"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transliteración y hebreo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תעתיק ועברית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻字とヘブライ語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音译与希伯来文"
+          }
+        }
+      }
+    },
     "Un courriel quand une unité paraît ou qu'une traduction est révisée. Jamais rien d'autre, et vous pouvez éteindre cet interrupteur à tout moment.": {
       "localizations": {
         "de": {
@@ -5934,6 +8663,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "当有单元发布或译文修订时发送邮件。绝不发送其他内容，您可以随时关闭此开关。"
+          }
+        }
+      }
+    },
+    "Un livre, un chapitre ou un terme du lexique qui paraît vous est signalé aussitôt.\n\nCe réglage envoie à La Bible ONT un identifiant d'appareil fourni par Apple. Il n'est rattaché à aucun compte, et rien de ce que vous lisez n'est transmis. Le couper l'efface de nos serveurs.\n\nSans lui, vous serez prévenu quand même — mais seulement à l'ouverture de l'app, ou lorsque iOS la réveille.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Buch, ein Kapitel oder ein Lexikonbegriff wird Ihnen gemeldet, sobald er erscheint.\n\nDiese Einstellung sendet der ONT-Bibel eine von Apple bereitgestellte Gerätekennung. Sie ist mit keinem Konto verknüpft, und nichts von dem, was Sie lesen, wird übertragen. Wenn Sie sie ausschalten, wird sie von unseren Servern gelöscht.\n\nOhne sie werden Sie trotzdem benachrichtigt — aber nur beim Öffnen der App oder wenn iOS sie aufweckt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A book, a chapter or a lexicon term is announced to you as soon as it is published.\n\nThis setting sends ONT Bible a device identifier provided by Apple. It is not tied to any account, and nothing you read is transmitted. Turning it off erases it from our servers.\n\nWithout it, you will still be notified — but only when you open the app, or when iOS wakes it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un libro, un capítulo o un término del léxico se le anuncia en cuanto se publica.\n\nEste ajuste envía a La Biblia ONT un identificador de dispositivo proporcionado por Apple. No está vinculado a ninguna cuenta y no se transmite nada de lo que lee. Desactivarlo lo borra de nuestros servidores.\n\nSin él, recibirá avisos de todos modos, pero solo al abrir la app o cuando iOS la active."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ספר, פרק או מונח במילון שמתפרסם — מודיעים עליו מיד.\n\nהגדרה זו שולחת ל־התנ״ך ONT מזהה מכשיר שמספקת Apple. הוא אינו מקושר לשום חשבון, ושום דבר ממה שקוראים אינו מועבר. כיבוי ההגדרה מוחק אותו מהשרתים שלנו.\n\nבלעדיה עדיין יגיעו הודעות — אבל רק בפתיחת האפליקציה, או כש־iOS מעירה אותה."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書、章、辞典の用語が公開されると、すぐにお知らせします。\n\nこの設定は、Apple が提供する端末識別子を ONT聖書 に送信します。識別子はどのアカウントにも紐づかず、あなたが読む内容は送信されません。オフにすると、サーバーから削除されます。\n\nオフでも通知は届きますが、アプリを開いたときか、iOS がアプリを起動したときに限られます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书卷、章节或词典条目一经发布，便会立即通知您。\n\n此设置会向 ONT圣经 发送一个由 Apple 提供的设备标识符。它不与任何账户关联，您阅读的任何内容都不会被传输。关闭此设置会将其从我们的服务器中删除。\n\n关闭后您仍会收到通知，但仅在打开应用或 iOS 唤醒应用时。"
           }
         }
       }
@@ -6018,6 +8787,126 @@
         }
       }
     },
+    "Un verset différent chaque jour, tiré du corpus rédigé. Le rappel est préparé sur l'appareil : il fonctionne sans réseau, et rien de ce que vous lisez n'est envoyé nulle part.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeden Tag ein anderer Vers aus dem fertiggestellten Korpus. Die Erinnerung wird auf dem Gerät vorbereitet: Sie funktioniert ohne Netz, und nichts von dem, was Sie lesen, wird irgendwohin gesendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A different verse every day, drawn from the written corpus. The reminder is prepared on the device: it works without a network, and nothing you read is sent anywhere."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un versículo distinto cada día, tomado del corpus redactado. El recordatorio se prepara en el dispositivo: funciona sin red, y nada de lo que lee se envía a ninguna parte."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פסוק אחר בכל יום, מתוך הקורפוס שנכתב. התזכורת מוכנה במכשיר: היא פועלת בלי רשת, ושום דבר ממה שקוראים אינו נשלח לשום מקום."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "毎日違う一節を、完成した本文から選びます。通知は端末上で準備されるため、ネットワークなしで動作し、あなたが読む内容はどこにも送信されません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天一节不同的经文，选自已完成的语料。提醒在设备上生成：无需网络即可使用，您阅读的任何内容都不会被发送。"
+          }
+        }
+      }
+    },
+    "Verrouillée": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Festgelegt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bloqueada"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נעולה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確定"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已锁定"
+          }
+        }
+      }
+    },
+    "Verset d'origine": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ursprungsvers"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source verse"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versículo original"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פסוק המקור"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原典の節"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原文经节"
+          }
+        }
+      }
+    },
     "Verset du Jour :": {
       "localizations": {
         "de": {
@@ -6098,6 +8987,86 @@
         }
       }
     },
+    "Verset précédent": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorheriger Vers"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous verse"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versículo anterior"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפסוק הקודם"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前の節"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上一节"
+          }
+        }
+      }
+    },
+    "Verset suivant": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächster Vers"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next verse"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versículo siguiente"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפסוק הבא"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次の節"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一节"
+          }
+        }
+      }
+    },
     "Versets": {
       "localizations": {
         "de": {
@@ -6134,6 +9103,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "经节"
+          }
+        }
+      }
+    },
+    "Versets à la suite": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortlaufende Verse"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuous verses"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versículos seguidos"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פסוקים ברצף"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "節を続けて表示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经文连排"
           }
         }
       }
@@ -6254,6 +9263,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "您的标记和笔记反映了您在读什么、在哪里停下。只要此开关关闭，它们就不会离开此设备。而您的名字和头像会随账户出现在您的所有设备上。"
+          }
+        }
+      }
+    },
+    "Votre taille de texte, votre fonte et votre thème reviennent au départ.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Textgröße, Schrift und Ihr Design werden zurückgesetzt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your text size, font and theme return to their original state."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El tamaño del texto, la fuente y el tema vuelven a su estado inicial."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גודל הטקסט, הגופן וערכת הנושא חוזרים למצבם ההתחלתי."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字サイズ、フォント、テーマが初期状態に戻ります。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "您的文字大小、字体和主题将恢复为初始状态。"
           }
         }
       }
@@ -6417,6 +9466,9 @@
           }
         }
       }
+    },
+    "https://ontbible.com/fr/lire/bereshit/bereshit-1?v=1-2": {
+      "shouldTranslate": false
     },
     "le sommaire": {
       "localizations": {
@@ -6818,6 +9870,46 @@
         }
       }
     },
+    "verset %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vers %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "verse %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "versículo %lld"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פסוק ⁨%lld⁩"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld節"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第 %lld 节"
+          }
+        }
+      }
+    },
     "vous@exemple.com": {
       "localizations": {
         "de": {
@@ -6854,6 +9946,246 @@
           "stringUnit": {
             "state": "translated",
             "value": "you@example.com"
+          }
+        }
+      }
+    },
+    "« %@ » n'est pas dans ce livre.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist nicht in diesem Buch."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is not in this book."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» no está en este libro."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "״⁨%@⁩״ אינו בספר הזה."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」はこの書にありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”不在此书中。"
+          }
+        }
+      }
+    },
+    "« %@ » n'est pas dans le corpus.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ist nicht im Korpus."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is not in the corpus."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@» no está en el corpus."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "״⁨%@⁩״ אינו בקורפוס."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」はコーパスにありません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”不在语料库中。"
+          }
+        }
+      }
+    },
+    "« Le doigt se pose » répond à chaque contact sur le texte, défilement compris — c'est le prix d'une réponse immédiate.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Finger setzt auf“ reagiert auf jede Berührung des Textes, auch beim Scrollen — der Preis einer sofortigen Rückmeldung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Finger down” responds to every touch on the text, scrolling included — the price of an immediate response."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«El dedo se posa» responde a cada contacto con el texto, incluido el desplazamiento: es el precio de una respuesta inmediata."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "״האצבע נוגעת״ מגיב לכל מגע בטקסט, כולל גלילה — זה המחיר של תגובה מיידית."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「指が触れたとき」はスクロールを含め本文へのすべての接触に反応します。即座に応答するための代償です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“手指触碰”会响应对经文的每次触碰，包括滚动——这是即时响应的代价。"
+          }
+        }
+      }
+    },
+    "· Version %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· Version %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· Version %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· Versión %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· גרסה ⁨%@⁩"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· バージョン %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· 版本 %@"
+          }
+        }
+      }
+    },
+    "À la suite, les versets coulent en prose et leurs numéros passent en exposant — c'est la lecture suivie. En blocs, chaque verset se tient seul : c'est le mode d'étude.\n\nCouper les mots resserre la justification et supprime les lézardes blanches d'une colonne étroite. Éteint par défaut : la césure hache les mots, et qui grossit le texte pour le voir se retrouve avec plus de coupures, pas moins.\n\nAllumée, elle coupe **en français** — les motifs de coupure sont propres à chaque langue, et sans le déclarer un téléphone réglé en anglais couperait « pro-blème » au lieu de « pro-blè-me ».": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortlaufend fließen die Verse wie Prosa, ihre Nummern werden hochgestellt — zum durchgehenden Lesen. In Blöcken steht jeder Vers für sich — zum Studieren.\n\nDie Silbentrennung strafft den Blocksatz und beseitigt die weißen Lücken einer schmalen Spalte. Standardmäßig aus: Sie zerhackt die Wörter, und wer den Text vergrößert, um ihn zu sehen, bekommt mehr Trennungen, nicht weniger.\n\nEingeschaltet trennt sie **auf Französisch**, der Sprache des Textes — Trennregeln sind in jeder Sprache anders, und ohne diese Angabe würde ein auf Deutsch eingestelltes Gerät französische Wörter nach deutschen Regeln trennen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuous: the verses flow as prose and their numbers become superscripts — for reading straight through. In blocks, each verse stands on its own — for study.\n\nHyphenation tightens justified text and removes the white gaps of a narrow column. Off by default: it chops words up, and anyone who enlarges the text to see it ends up with more breaks, not fewer.\n\nWhen on, it hyphenates **in French**, the language of the text — hyphenation patterns differ from one language to the next, and without saying so a phone set to English would split French words by English rules."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguidos, los versículos fluyen como prosa y sus números pasan a superíndice: es la lectura continua. En bloques, cada versículo queda aislado: es el modo de estudio.\n\nDividir palabras ajusta la justificación y elimina los huecos blancos de una columna estrecha. Desactivado por defecto: la división corta las palabras, y quien agranda el texto para verlo acaba con más cortes, no menos.\n\nActivado, divide **en francés**, el idioma del texto: las reglas de división son propias de cada idioma y, sin indicarlo, un teléfono configurado en español cortaría las palabras francesas según las reglas del español."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ברצף, הפסוקים זורמים כפרוזה ומספריהם עולים לכתב עילי — לקריאה רציפה. בגושים, כל פסוק עומד לעצמו — ללימוד.\n\nמקף מילים מהדק את היישור ומסיר את הרווחים הלבנים של טור צר. כבוי כברירת מחדל: המקף מקצץ מילים, ומי שמגדיל את הטקסט כדי לראותו מקבל יותר חיתוכים, לא פחות.\n\nכשהוא מופעל, החיתוך נעשה **לפי הצרפתית**, שפת הטקסט — כללי החיתוך שונים משפה לשפה, ובלי לציין זאת מכשיר שמוגדר לשפה אחרת היה חותך מילים צרפתיות לפי כללים זרים."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "続けて表示では、節が散文のように流れ、節番号は上付きになります。通読向けです。ブロック表示では、各節が独立します。学習向けです。\n\n単語の分割は両端揃えを詰め、狭い列にできる白い隙間をなくします。初期設定はオフです。単語が細切れになり、文字を大きくして読む人ほど分割が増えるためです。\n\nオンにすると、本文の言語である**フランス語**の規則で分割します。分割の規則は言語ごとに異なり、指定しなければ英語に設定された端末はフランス語の単語を英語の規則で区切ってしまいます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连排时，经文如散文般连续，节号变为上标，适合通读。分块时，每节单独成段，适合研读。\n\n断词能收紧两端对齐的文字，消除窄栏中的空白缝隙。默认关闭：断词会把单词切碎，而放大文字阅读的人反而会遇到更多断行。\n\n开启后，按经文所用的**法语**规则断词——各语言的断词规则不同，若不指明，设为中文的设备会用其他规则切分法语单词。"
+          }
+        }
+      }
+    },
+    "À valider": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu prüfen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pending"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Por validar"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ממתינה לאישור"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要確認"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待确认"
           }
         }
       }
@@ -6897,6 +10229,92 @@
           }
         }
       }
+    },
+    "Être prévenu des parutions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über Neuerscheinungen benachrichtigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get notified of new releases"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recibir avisos de publicaciones"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קבלת הודעה על פרסומים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい公開を通知"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接收新发布通知"
+          }
+        }
+      }
+    },
+    "à venir": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "demnächst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "coming soon"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "próximamente"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בקרוב"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "近日公開"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即将推出"
+          }
+        }
+      }
+    },
+    "—": {
+      "shouldTranslate": false
+    },
+    "⁨%@⁩": {
+      "shouldTranslate": false
     }
   },
   "version": "1.0"

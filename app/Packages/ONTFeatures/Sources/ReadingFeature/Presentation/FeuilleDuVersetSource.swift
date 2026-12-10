@@ -296,12 +296,12 @@ public struct FeuilleDuVersetSource: View {
 
     private var pagination: some View {
         HStack {
-            bouton("Verset précédent", "chevron.left", actif: position > 0) {
+            bouton(String(localized: "Verset précédent"), "chevron.left", actif: position > 0) {
                 changerDeVerset(-1)
             }
             Spacer()
             bouton(
-                "Verset suivant", "chevron.right",
+                String(localized: "Verset suivant"), "chevron.right",
                 actif: position + 1 < versets.count
             ) {
                 changerDeVerset(+1)

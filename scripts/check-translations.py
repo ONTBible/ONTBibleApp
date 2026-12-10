@@ -106,7 +106,7 @@ TARGET_LANGUAGES: tuple[str, ...] = ("en", "ja", "de", "es", "he", "zh-Hans")
 # y ajoute le sien, dans son diff : le contrôle mord dès la première, et ne
 # peut plus régresser sur ce qui est fait. Quand la liste couvrira tout, elle
 # disparaîtra au profit de « partout ».
-ENFORCED_PACKAGES: frozenset[str] = frozenset({"App", "Widget", "YouFeature"})
+ENFORCED_PACKAGES: frozenset[str] = frozenset({"App", "Widget", "YouFeature", "ReadingFeature"})
 
 
 # ── Ce que les API SwiftUI traduisent d'elles-mêmes ──────────────────────────
@@ -118,6 +118,10 @@ TITLE_VIEWS = {
     "ShareLink", "GroupBox", "DisclosureGroup", "ControlGroup", "Section",
     "Tab", "CommandMenu", "Window", "WindowGroup", "MenuBarExtra",
     "ColorPicker", "Gauge",
+    # Composants maison qui reçoivent un `LocalizedStringKey` : leur littéral est
+    # une clé. `ONTHero` pris pour une `String` a fait réécrire « Reprendre » en
+    # `String(localized:)`, que le compilateur a refusé.
+    "ONTHero",
 }
 TITLE_MODIFIERS = {
     "navigationTitle", "navigationSubtitle", "navigationBarTitle", "help",
@@ -127,7 +131,7 @@ TITLE_MODIFIERS = {
     # Le widget : son nom et sa description dans la galerie.
     "configurationDisplayName", "description",
 }
-TITLE_LABELS = {"prompt", "named", "titleKey", "label"}
+TITLE_LABELS = {"prompt", "named", "titleKey", "label", "sousTitre"}
 
 # ── Ce qui n'est jamais un texte d'interface ─────────────────────────────────
 IGNORED_CALLEES = {
@@ -195,9 +199,8 @@ VERBATIM_MARK = "ne se traduit pas"
 # réglera. La forme est refusée partout ailleurs, dès maintenant ; un site de
 # cette liste qui disparaît fait rougir, pour qu'on l'en retire.
 KNOWN_DYNAMIC_TITLES: dict[tuple[str, str], str] = {
-    ("app/Packages/ONTFeatures/Sources/ReadingFeature/Presentation/BibleTab.swift", "Chapitres"):
-        "`Registre.second(…) ?? \"Chapitres\"` : se règle en localisant `Registre.second`, "
-        "avec ONTKit et Reading",
+    # Vide depuis la traduction de Reading : `BibleTab` passe désormais
+    # `String(localized: "Chapitres")` des deux côtés du `??`.
 }
 # `x ?? "défaut"`, ou un ternaire dont une branche est du code : le littéral
 # prend le type `String` de l'autre opérande, et `Text` l'affiche tel quel. À
