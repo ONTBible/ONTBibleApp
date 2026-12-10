@@ -205,6 +205,12 @@ final class Composition {
                 CorpusUpdater.dossierParDefaut()
             }
 
+        // Un atelier neuf ne se relit sans relancement que si les lecteurs
+        // tiennent déjà `actif` : la bascule remplace ce dossier-là, et aucun
+        // autre. Voir `AtelierModel`.
+        let readsWorkshop = dossierDuCorpus == AtelierUpdater.dossierParDefaut()
+            .appendingPathComponent("actif", isDirectory: true)
+
         let corpus = DiskCorpusRepository(
             dossier: dossierDuCorpus, socle: BundleCorpusRepository(bundle: source))
         daily = BundleDailyVerseRepository()
@@ -419,12 +425,30 @@ final class Composition {
         // c'est la génération réellement affichée. Celle que `synchroniser`
         // posera ensuite n'est active qu'au prochain lancement, et les
         // confondre ferait annoncer comme actif un corpus que personne ne lit.
+        // Le geste de la mise à jour du corpus public au lancement, à
+        // l'identique : oublier les caches, puis le dire aux vues. Typé à part :
+        // en ternaire avec `nil`, la fermeture faisait renoncer le compilateur
+        // (« failed to produce diagnostic for expression »).
+        let reloadWorkshop: @MainActor () -> Void = {
+            [corpusSurDisque, lexiqueSurDisque, shemotSurDisque, rechercheSurDisque,
+             chuqqotSurDisque, sourcesSurDisque, reading, lexicon, chuqqot] in
+            corpusSurDisque.oublier()
+            lexiqueSurDisque.oublier()
+            shemotSurDisque.oublier()
+            rechercheSurDisque.oublier()
+            chuqqotSurDisque.oublier()
+            sourcesSurDisque.oublier()
+            reading.corpusChanged()
+            lexicon.glossaryChanged()
+            chuqqot.corpusChanged()
+        }
         atelier = AtelierModel(
             updater: AtelierUpdater(
                 origine: baseURL,
                 jeton: { [api] in try? await api.jetonValide() }
             ),
-            lu: atelierPose
+            lu: atelierPose,
+            reloadFromDisk: readsWorkshop ? reloadWorkshop : nil
         )
 
         // Le corpus est embarqué : s'il ne se charge pas, c'est un défaut de

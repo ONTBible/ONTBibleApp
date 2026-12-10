@@ -6,35 +6,42 @@ import SwiftUI
 
 /// Ce que l'app a à dire de l'atelier, et quand.
 ///
-/// # Le cycle, tel que l'auteur l'a décrit
+/// # Le cycle
 ///
 /// ```text
 /// lancement       le dossier est choisi une fois, ici              ← figé
-///     │
+///     │           et la montagne couvre l'écran (5,5 s)
 ///     └─ en tâche de fond : le manifeste, puis les octets s'il faut
 ///                │
 ///                └─ bascule atomique dans Application Support/atelier
-///     ↓
-///   notification : « Atelier mis à jour — actif à la prochaine ouverture »
-///     ↓
-/// lancement suivant   le disque recouvre le bundle                 ← 225 chapitres
+///                         │
+///          la montagne couvre-t-elle encore l'écran ?
+///            oui → les lecteurs relisent `actif` : lu dès cette ouverture
+///            non → notification : « actif à la prochaine ouverture »
 /// ```
 ///
-/// # Pourquoi « à la prochaine ouverture » et non tout de suite
+/// # Pourquoi tout de suite, et seulement sous la montagne
 ///
-/// `Composition` choisit le dossier du corpus **une fois**, au démarrage, et le
-/// passe à sept lecteurs de disque. Basculer à chaud demanderait de les
-/// reconstruire tous, de vider l'index de recherche en mémoire et de rafraîchir
-/// chaque vue ouverte — pour une donnée qui change au plus quelques fois par
-/// jour.
+/// Gloire, le 10 décembre 2026, devant « ouvre l'app deux fois » : « pas moyen
+/// de régler ça ? c'est horrible en termes d'UX ».
 ///
-/// Le coût serait permanent, le gain occasionnel. Et le risque est celui qu'on
-/// ne voit pas : un écran qui garde une référence vers l'ancien corpus pendant
-/// qu'un autre lit le neuf, donc deux versions d'un même verset à l'écran en
-/// même temps.
+/// `Composition` choisit toujours le dossier du corpus **une fois**, au
+/// démarrage. Mais la bascule remplace `actif` d'un bloc (`replaceItemAt`,
+/// atomique sur APFS) : le dossier des sept lecteurs reste le même, seul son
+/// contenu change. Il suffit donc de leur faire oublier leurs caches et de le
+/// dire aux vues — le geste que la mise à jour du corpus public fait déjà au
+/// lancement.
 ///
-/// ==Un état qu'on ne recharge qu'au démarrage est un état qu'on ne peut pas
-/// trouver à moitié rechargé.==
+/// Le risque que l'ancienne règle écartait reste écarté — deux versions d'un
+/// même verset à l'écran : le rechargement n'a lieu **que** tant que la
+/// montagne couvre l'écran. Passé ce moment, la règle d'avant revient.
+///
+/// ==Un état qu'on ne recharge que sous la montagne est un état qu'on ne voit
+/// jamais à moitié rechargé.==
+///
+/// Deux cas gardent la règle d'avant, faute de rechargement possible : un
+/// premier atelier (le lancement lisait le corpus public, un autre dossier),
+/// et le Mac, qui n'a pas de montagne.
 ///
 /// # La notification informe, elle n'exige pas
 ///
@@ -64,9 +71,23 @@ public final class AtelierModel {
     /// Le manifeste de l'atelier **actuellement lu**, relevé au lancement.
     ///
     /// Distinct de celui que `synchroniser` vient de poser : entre les deux il y
-    /// a un lancement. Les confondre ferait annoncer comme actif un corpus que
+    /// a un lancement — sauf sous la montagne, où le rechargement les fait
+    /// coïncider. Les confondre ferait annoncer comme actif un corpus que
     /// personne ne lit encore — exactement ce que l'annonce existe pour éviter.
-    public let lu: AtelierUpdater.Manifeste?
+    public private(set) var lu: AtelierUpdater.Manifeste?
+
+    /// Vrai tant que la montagne couvre l'écran — `AvecOuverture` le dit.
+    /// Faux par défaut : un modèle qu'on n'a pas prévenu, comme celui du Mac,
+    /// garde la règle d'avant.
+    public private(set) var isCoveredByOpening = false
+
+    /// Ce qui fait relire le disque aux lecteurs et le dit aux vues ; `nil`
+    /// quand le lancement ne lit pas l'atelier.
+    private let reloadFromDisk: (@MainActor () -> Void)?
+
+    /// Le passage auprès du serveur — l'`updater`, ou une doublure qui rend un
+    /// résultat sans réseau dans les épreuves.
+    private let fetch: @MainActor () async throws -> AtelierUpdater.Resultat
 
     private let updater: AtelierUpdater
 
@@ -91,11 +112,15 @@ public final class AtelierModel {
         notifier: @escaping @MainActor (Notification) async -> Void = { notification in
             await SystemNotifications.post(
                 id: notification.id, title: notification.title, body: notification.body)
-        }
+        },
+        reloadFromDisk: (@MainActor () -> Void)? = nil,
+        fetch: (@MainActor () async throws -> AtelierUpdater.Resultat)? = nil
     ) {
         self.updater = updater
         self.lu = lu ?? AtelierUpdater.manifestePose()
         self.notifier = notifier
+        self.reloadFromDisk = reloadFromDisk
+        self.fetch = fetch ?? { [updater] in try await updater.synchroniser() }
         if let force = Self.annonceForcee() {
             annonce = force
             Logger(subsystem: "com.labibleont.ONT", category: "atelier")
@@ -167,10 +192,22 @@ public final class AtelierModel {
         }
 
         do {
-            switch try await updater.synchroniser() {
+            switch try await fetch() {
             case .pasConcerne, .dejaAJour:
                 annonce = nil
             case .posee(let manifeste):
+                // **Sous la montagne, l'atelier neuf est lu tout de suite.** Les
+                // lecteurs relisent `actif`, que la bascule vient de remplacer
+                // d'un bloc, et personne ne voit l'entre-deux. Rien à annoncer :
+                // le lecteur le verra en ouvrant.
+                if isCoveredByOpening, let reloadFromDisk {
+                    reloadFromDisk()
+                    lu = manifeste
+                    annonce = nil
+                    Logger(subsystem: "com.labibleont.ONT", category: "atelier")
+                        .info("atelier \(manifeste.genere, privacy: .public) lu dès cette ouverture")
+                    return
+                }
                 // Le cas où le corpus posé est **celui qu'on lit déjà** : il
                 // vient d'être réécrit à l'identique — même empreinte, donc
                 // `dejaAJour` l'aurait intercepté. S'il arrive ici, c'est que
@@ -192,6 +229,11 @@ public final class AtelierModel {
             Logger(subsystem: "com.labibleont.ONT", category: "atelier")
                 .warning("atelier non mis à jour : \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    /// `AvecOuverture` dit quand la montagne couvre l'écran, et quand elle cesse.
+    public func setCoveredByOpening(_ covered: Bool) {
+        isCoveredByOpening = covered
     }
 
     /// La notification à poser, ou `nil` quand il n'y a rien à dire.

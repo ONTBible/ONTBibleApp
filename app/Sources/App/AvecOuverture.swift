@@ -41,13 +41,19 @@ struct AvecOuverture<Contenu: View>: View {
     /// lecteur répondrait à une question avant d'avoir vu l'app.
     private let afterOpening: (@MainActor () async -> Void)?
 
+    /// Ce qui veut savoir quand la montagne couvre l'écran, et quand elle cesse :
+    /// un atelier neuf s'y relit sans que personne voie l'entre-deux.
+    private let onCoverChange: (@MainActor (Bool) -> Void)?
+
     init(
         theme: ReadingTheme,
+        onCoverChange: (@MainActor (Bool) -> Void)? = nil,
         afterOpening: (@MainActor () async -> Void)? = nil,
         @ViewBuilder contenu: () -> Contenu
     ) {
         self.theme = theme
         self.afterOpening = afterOpening
+        self.onCoverChange = onCoverChange
         self.contenu = contenu()
     }
 
@@ -89,6 +95,7 @@ struct AvecOuverture<Contenu: View>: View {
             // Le lecteur qui a demandé moins de mouvement voit la montagne, pas
             // le balayage — et il la voit moins longtemps : l'attente et la
             // rémanence n'ont plus rien à accompagner.
+            onCoverChange?(true)
             let duree = reduireLeMouvement ? 1.2 : ONTSplash.Minutage.total
             try? await Task.sleep(for: .seconds(duree))
             fermer()
@@ -97,6 +104,7 @@ struct AvecOuverture<Contenu: View>: View {
 
     private func fermer() {
         guard ouverte else { return }
+        onCoverChange?(false)
         withAnimation(ONTMouvement.fermetureDeLOuverture) { ouverte = false }
         if let afterOpening { Task { await afterOpening() } }
     }
