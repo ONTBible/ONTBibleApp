@@ -11,11 +11,13 @@ public enum HighlightColor: String, Codable, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .gold: "Or"
-        case .olive: "Olive"
-        case .sky: "Ciel"
-        case .rose: "Rose"
-        case .violet: "Violet"
+        // Le libellé affiché suit la langue du lecteur ; la `rawValue`, elle,
+        // est persistée et ne change jamais.
+        case .gold: String(localized: "Or")
+        case .olive: String(localized: "Olive")
+        case .sky: String(localized: "Ciel")
+        case .rose: String(localized: "Rose")
+        case .violet: String(localized: "Violet")
         }
     }
 }

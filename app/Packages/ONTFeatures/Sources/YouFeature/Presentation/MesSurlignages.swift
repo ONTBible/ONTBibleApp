@@ -188,7 +188,7 @@ private struct FiltreDeCouleur: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                Pastille(titre: "Tout", couleur: nil, actif: choisie == nil) { choisie = nil }
+                Pastille(titre: String(localized: "Tout"), couleur: nil, actif: choisie == nil) { choisie = nil }
                 ForEach(couleurs, id: \.0) { couleur, n in
                     Pastille(
                         titre: "\(couleur.label) \(n)", couleur: couleur,
