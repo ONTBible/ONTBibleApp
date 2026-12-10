@@ -325,6 +325,27 @@ public struct YouTab: View {
             // `.task` et non `.onAppear` : il s'annule si le lecteur repart
             // avant la réponse, et il ne relance pas à chaque retour.
             .task { await account.negocier() }
+            // ## Les droits se demandent ICI, et pas sur la section qu'ils ouvrent
+            //
+            // **Le défaut du 10 décembre 2026, sur l'iPhone de l'auteur.** Ce
+            // `.task` était posé sur `AdministrationSection()` elle-même. Or
+            // cette section ne rend **aucune ligne** tant que `canAdminister`
+            // est faux — c'est-à-dire au départ. Dans une `List`, une vue sans
+            // ligne n'apparaît jamais ; sa tâche ne part donc jamais ; les
+            // droits restent vides ; et la section ne paraît jamais.
+            //
+            //   Une condition ne peut pas se charger depuis la vue qu'elle fait
+            //   apparaître.
+            //
+            // Les cinq épreuves d'`AccountRightsTests` passaient pendant ce
+            // temps : elles appellent `refreshRights()` directement, et aucune
+            // ne demande si quelque chose l'appelle. Elles entrent **en aval**
+            // du défaut. Seul l'appareil l'a montré.
+            //
+            // `id: account.state` : un compte qui vient de se connecter voit son
+            // entrée sans relancer l'app, et un compte qui se déconnecte la perd
+            // aussitôt — `signOut()` vide déjà les droits, ceci les redemande.
+            .task(id: account.state) { await account.refreshRights() }
         }
         .ontColumn()
     }
@@ -493,10 +514,6 @@ private struct AccountSection: View {
             // droit `administration` — ni titre ni marge. Voir
             // `AdministrationSection`.
             AdministrationSection()
-                // Redemander à chaque changement d'état : un compte qui vient
-                // de se connecter doit voir son entrée sans relancer l'app, et
-                // un compte qui se déconnecte la perd aussitôt.
-                .task(id: account.state) { await account.refreshRights() }
 
             Section {
                 // Le consentement est explicite et séparé : les annotations
