@@ -46,92 +46,24 @@ CIBLE="$RACINE/backend/target/lambda/ont-backend"
 
 # ── La chaîne Rust, choisie parce qu'elle COMPILE ────────────────────────────
 #
-# **Le défaut, le 10 décembre 2026 à 05h45.** Le déploiement s'est arrêté sur :
+# La règle de tri vit dans `choisir-la-chaine-rust.sh`, qui porte le récit de
+# l'incident du 10 décembre 2026 et la raison de chaque candidat. Elle a été
+# sortie d'ici parce que le site rencontre le même piège sur `wasm32` : une
+# règle commune à deux dépôts ne vit pas dans le script d'un seul.
 #
-#     error[E0463]: can't find crate for `std`
-#       = note: the `aarch64-unknown-linux-gnu` target may not be installed
-#
-# Deux chaînes cohabitent sur ce Mac, et le `PATH` décide laquelle répond :
-#
-#     /opt/homebrew/bin/rustc              formule `rust` — ne sait PAS cibler
-#     /opt/homebrew/opt/rustup/bin/rustc   rustup — sait cibler
-#
-#   Un outil installé deux fois n'est pas redondant : c'est celui qui gagne le
-#   `PATH` qui décide, et il décide en silence.
-#
-# ## On ne désinstalle rien
-#
-# `brew uninstall rust` a été tenté et **refusé, à raison** : les formules
-# `pommier` et `vm` le déclarent en `depends_on "rust" => :build`, et toutes
-# deux compilent depuis leurs sources. Le forçage aurait cassé leur prochain
-# `brew upgrade`.
-#
-# ## La première garde était fausse, et voici comment
-#
-# Elle demandait `rustup target list --installed`, puis mettait
-# `dirname "$(command -v rustup)"` en tête du `PATH`. Trois erreurs dans trois
-# lignes :
-#
-#     command -v rustup   →  /opt/homebrew/bin/rustup   (le lien Homebrew)
-#     dirname             →  /opt/homebrew/bin          ← le dossier du MAUVAIS
-#                                                          rustc, déjà en tête
-#     rustc --version     →  1.100.1 pour les DEUX, depuis `rustup update`
-#
-# Elle a donc annoncé « chaîne : 1.100.1 — cible présente » et laissé passer
-# une compilation qui a échoué trente secondes plus tard. Et son témoin était
-# devenu aveugle **au moment même où on le posait** : avant la mise à jour de
-# rustup, le numéro de version aurait distingué les deux chaînes ; après, non.
-#
-#   ==Demander à un gestionnaire ce qu'il a installé n'est pas demander au
-#   compilateur ce qu'il sait faire.== Vérifier la cible n'est pas vérifier
-#   l'effet.
-#
-# ## Ce qu'on mesure désormais : une compilation
-#
-# On essaie chaque chaîne candidate en lui faisant **compiler réellement**
-# `fn main(){}` vers la cible. C'est le seul test qu'aucune déclaration ne
-# peut rendre faux — et il a aussi écarté deux tests intermédiaires qui
-# mentaient :
-#
-#     rustup target list --installed      liste la cible, sans garantir le std
-#     rustc --print target-libdir         imprime un chemin, existe ou non
-#     rustc … -o /dev/null                échoue sur le dossier temporaire,
-#                                         pas sur la cible
+# **Mais déplacer une garde la retire de là où elle était.** Si le fichier
+# manque, on s'arrête : un déploiement qui compile avec la chaîne que le `PATH`
+# a choisie est exactement le défaut que cette garde existe pour empêcher.
+TRI="$RACINE/scripts/choisir-la-chaine-rust.sh"
+[ -r "$TRI" ] || { ko "garde absente : $TRI"; exit 1; }
+# shellcheck source=./choisir-la-chaine-rust.sh
+source "$TRI"
+
 CHAINE="aarch64-unknown-linux-gnu"
-
-sait_compiler() {
-    local dossier="$1" bac
-    [ -x "$dossier/rustc" ] || return 1
-    bac="$(mktemp -d)" || return 1
-    printf 'fn main(){}\n' > "$bac/essai.rs"
-    "$dossier/rustc" --target "$CHAINE" --emit=metadata \
-        "$bac/essai.rs" -o "$bac/essai.rmeta" >/dev/null 2>&1
-    local verdict=$?
-    rm -rf "$bac"
-    return $verdict
-}
-
-CHOISIE=""
-for candidat in \
-    "$(rustup which rustc 2>/dev/null | xargs dirname 2>/dev/null)" \
-    "/opt/homebrew/opt/rustup/bin" \
-    "$HOME/.cargo/bin" \
-    "$(dirname "$(command -v rustc 2>/dev/null || echo /nulle/part)")"
-do
-    [ -n "$candidat" ] || continue
-    if sait_compiler "$candidat"; then CHOISIE="$candidat"; break; fi
-done
-
-if [ -n "$CHOISIE" ]; then
-    PATH="$CHOISIE:$PATH"
-    export PATH
-    ok "chaîne : $CHOISIE — compile vers $CHAINE (vérifié, pas déclaré)"
-else
-    ko "aucune chaîne joignable ne compile vers $CHAINE"
-    echo "   essayées : rustup which · /opt/homebrew/opt/rustup/bin · ~/.cargo/bin · PATH" >&2
-    echo "   remède   : rustup target add $CHAINE" >&2
-    exit 1
-fi
+choisir_la_chaine "$CHAINE" || exit 1
+PATH="$CHAINE_CHOISIE:$PATH"
+export PATH
+ok "chaîne : $CHAINE_CHOISIE — compile vers $CHAINE (vérifié, pas déclaré)"
 
 # La fonction et sa région, nommées ici et non à l'endroit où l'on pousse.
 #
