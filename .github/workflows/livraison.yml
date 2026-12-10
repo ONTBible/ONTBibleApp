@@ -371,19 +371,30 @@ jobs:
           POMMIER_APP: com.labibleont.ONT
         run: |
           set -euo pipefail
-          # La version publique, lue là où elle fait déjà foi : la première
-          # `CFBundleShortVersionString` d'`app/project.yml` (celle d'ONT).
-          numero=$(sed -nE 's/^[[:space:]]*CFBundleShortVersionString:[[:space:]]*"([^"]+)".*/\1/p' app/project.yml | head -1)
-          [ -n "$numero" ] || { echo "::error::CFBundleShortVersionString introuvable dans app/project.yml"; exit 1; }
-          # `pommier available` répond 0 (libre), 3 (pris), 1 (on ne sait pas).
-          # **Une panne n'apprend rien sur le numéro** : elle avertit et laisse
-          # passer, comme `version_libre.py` le faisait.
+          # La version publique, lue là où elle fait déjà foi : les
+          # `CFBundleShortVersionString` d'`app/project.yml` — ONT, ONTWidget,
+          # ONTMac. **Toutes, et égales** : en prendre la première serait un
+          # rang là où un nom est promis (le job macOS vérifierait le numéro
+          # d'ONT), et une divergence partirait chez Apple sans qu'on la voie.
+          numeros=$(sed -nE 's/^[[:space:]]*CFBundleShortVersionString:[[:space:]]*"([^"]+)".*/\1/p' app/project.yml | sort -u)
+          [ -n "$numeros" ] || { echo "::error::CFBundleShortVersionString introuvable dans app/project.yml"; exit 1; }
+          [ "$(printf '%s\n' "$numeros" | wc -l)" -eq 1 ] || {
+            echo "::error::Les cibles d'app/project.yml ne portent pas le même CFBundleShortVersionString : $(echo $numeros)"; exit 1; }
+          numero=$numeros
+          # `pommier available` répond 0 (libre), 3 (pris), 1 (on ne sait pas :
+          # Apple injoignable, identifiants refusés). **Une panne d'Apple
+          # n'apprend rien sur le numéro** : elle avertit et laisse passer,
+          # comme `version_libre.py` le faisait. Tout autre code — 2, un appel
+          # mal écrit ou un drapeau renommé — est une panne de l'INSTRUMENT :
+          # rangée avec « Apple n'a pas répondu », elle ferait de cette garde
+          # un avertissement pour toujours.
           code=0
           pommier available "$numero" --platform ios || code=$?
           case "$code" in
             0) ;;
             3) echo "::error::$numero est déjà acquis chez Apple (iOS) — monter CFBundleShortVersionString"; exit 1 ;;
-            *) echo "::warning::App Store Connect n'a pas répondu — $numero n'est pas vérifié" ;;
+            1) echo "::warning::App Store Connect n'a pas répondu — $numero n'est pas vérifié" ;;
+            *) echo "::error::pommier a échoué (code $code) — l'instrument, pas Apple : la garde ne vérifie plus rien"; exit 1 ;;
           esac
 
       - name: Le corpus et le projet
@@ -857,19 +868,30 @@ jobs:
           POMMIER_APP: com.labibleont.ONT
         run: |
           set -euo pipefail
-          # La version publique, lue là où elle fait déjà foi : la première
-          # `CFBundleShortVersionString` d'`app/project.yml` (celle d'ONT).
-          numero=$(sed -nE 's/^[[:space:]]*CFBundleShortVersionString:[[:space:]]*"([^"]+)".*/\1/p' app/project.yml | head -1)
-          [ -n "$numero" ] || { echo "::error::CFBundleShortVersionString introuvable dans app/project.yml"; exit 1; }
-          # `pommier available` répond 0 (libre), 3 (pris), 1 (on ne sait pas).
-          # **Une panne n'apprend rien sur le numéro** : elle avertit et laisse
-          # passer, comme `version_libre.py` le faisait.
+          # La version publique, lue là où elle fait déjà foi : les
+          # `CFBundleShortVersionString` d'`app/project.yml` — ONT, ONTWidget,
+          # ONTMac. **Toutes, et égales** : en prendre la première serait un
+          # rang là où un nom est promis (le job macOS vérifierait le numéro
+          # d'ONT), et une divergence partirait chez Apple sans qu'on la voie.
+          numeros=$(sed -nE 's/^[[:space:]]*CFBundleShortVersionString:[[:space:]]*"([^"]+)".*/\1/p' app/project.yml | sort -u)
+          [ -n "$numeros" ] || { echo "::error::CFBundleShortVersionString introuvable dans app/project.yml"; exit 1; }
+          [ "$(printf '%s\n' "$numeros" | wc -l)" -eq 1 ] || {
+            echo "::error::Les cibles d'app/project.yml ne portent pas le même CFBundleShortVersionString : $(echo $numeros)"; exit 1; }
+          numero=$numeros
+          # `pommier available` répond 0 (libre), 3 (pris), 1 (on ne sait pas :
+          # Apple injoignable, identifiants refusés). **Une panne d'Apple
+          # n'apprend rien sur le numéro** : elle avertit et laisse passer,
+          # comme `version_libre.py` le faisait. Tout autre code — 2, un appel
+          # mal écrit ou un drapeau renommé — est une panne de l'INSTRUMENT :
+          # rangée avec « Apple n'a pas répondu », elle ferait de cette garde
+          # un avertissement pour toujours.
           code=0
           pommier available "$numero" --platform macos || code=$?
           case "$code" in
             0) ;;
             3) echo "::error::$numero est déjà acquis chez Apple (macOS) — monter CFBundleShortVersionString"; exit 1 ;;
-            *) echo "::warning::App Store Connect n'a pas répondu — $numero n'est pas vérifié" ;;
+            1) echo "::warning::App Store Connect n'a pas répondu — $numero n'est pas vérifié" ;;
+            *) echo "::error::pommier a échoué (code $code) — l'instrument, pas Apple : la garde ne vérifie plus rien"; exit 1 ;;
           esac
 
       - name: Le corpus et le projet

@@ -85,75 +85,34 @@ Chacune est une divergence en attente. Les toucher d'un côté oblige à l'autre
 
 ## Ce qui consomme ces dépôts du dehors
 
-**Posé le 9 décembre 2026.** Les sections précédentes décrivent ce qui circule
-*entre* les trois dépôts. Celle-ci décrit ce qui part **vers l'extérieur** — et
-qui, jusqu'ici, n'était écrit nulle part.
+**Posé le 9 décembre 2026, retourné le lendemain.** Les sections précédentes
+décrivent ce qui circule *entre* les trois dépôts. Celle-ci décrit ce qui
+franchit leur bord.
 
-`ONTBibleApp/.github/scripts/` — neuf fichiers, 3 233 lignes, **tous important
-`asc.py`** — est devenu une bibliothèque sans l'avoir décidé. Elle a maintenant
-deux lecteurs qui ne vivent pas sous `~/ONTBible/` :
+Jusqu'au 10 décembre 2026, `ONTBibleApp/.github/scripts/` — neuf fichiers,
+3 233 lignes, tous important `asc.py` — était une bibliothèque sans l'avoir
+décidé, avec deux lecteurs hors de `~/ONTBible/` : Pinkha, qui en avait porté
+huit fichiers, et `pommier`, qui les réécrivait en Rust. **PR #431 l'a
+retirée** : l'app ne fournit plus ce code, elle **consomme** `pommier`.
 
-| qui lit | où il vit | ce qu'il en a pris |
+**La flèche s'est retournée.**
+
+    avant   App/.github/scripts ──► pinkha (copie) · pommier (réécriture)
+    après   pommier ──► App         épinglé : action à son commit, binaire à son SHA-256
+            pinkha                  sa copie, sans ancêtre à suivre
+
+| qui | où il vit | ce qui le lie à l'app, maintenant |
 |---|---|---|
-| [`pinkha-app/pinkha`](https://github.com/pinkha-app/pinkha) | branche `app-store`, `.github/scripts/` | **huit fichiers, portés le 1ᵉʳ décembre 2026** (pinkha #278) — **divergents depuis, sans aucun suivi automatique** |
-| `pommier` | `/Volumes/Workspace/Projectground/Doneground/pommier` | un binaire Rust qui réécrit `asc.py` en typé — `src/asc/{client,token}.rs` |
+| `pommier` | `/Volumes/Workspace/Projectground/Doneground/pommier`, public | **un fournisseur** : `uses: gloiiire/pommier@<commit> # v1.0.4` dans `livraison.yml`, `fiche.yml` et `signature-diagnostic.yml` ; la fiche qu'il lit est `app/AppStore/fiche.json` |
+| [`pinkha-app/pinkha`](https://github.com/pinkha-app/pinkha) | branche `app-store`, `.github/scripts/` | **plus rien** : huit fichiers portés le 1ᵉʳ décembre 2026 (pinkha #278), divergents depuis, et désormais sans ancêtre — `pommier` lui est destiné aussi |
 
-Relevé le même jour, et c'est le fait qui compte : **aucun des deux n'est
-visible depuis l'app, et l'app n'est pas visible depuis eux.** Un changement de
-forme dans `asc.py` les périme tous les deux en silence.
+**Monter `pommier` est un commit de l'app**, relu comme les autres : le
+commit de l'action et `version:` ensemble, dans chaque workflow. Une version
+de `pommier` n'est taguée qu'après un passage réel contre Apple.
 
-**Et « copie » serait déjà faux.** Pinkha a ses propres écarts, qu'elle a
-nommés elle-même : la clé en base 64 et le jeton renouvelé dans `asc.py`, la
-catégorie, l'âge et le prix dans `fiche.py`, les contacts de revue dans
-`soumettre.py`, la relance sur le 404 de propagation dans `beta.py`, et une
-`bibliotheque.py` qui ne soumet pas seule. Deux fichiers d'ici n'y sont pas :
-`accessibilite.py`, arrivé le 4 décembre — **après** le portage, donc jamais
-oublié —, et `revue.py`, présent ici depuis le 16 août, dont personne ne sait
-aujourd'hui si son absence fut un choix.
-
-    Ce n'est pas une copie qui prend du retard, ce sont deux versions d'un
-    même ancêtre. Un portage sans suivi ne vieillit pas, il bifurque.
-
-### Pourquoi « Ajouter un dépôt » ne s'applique pas ici
-
-La tentation est de les traiter en quatrième et cinquième dépôts. Les cinq
-gestes de la section suivante le refusent d'eux-mêmes : ils demandent de cloner
-sous `~/ONTBible/`, d'y copier **ce fichier à l'octet près**, et d'y poser le
-rappel en tête d'un `CLAUDE.md`.
-
-Rien de cela ne convient. `pommier` parle à l'API d'Apple pour **n'importe
-quel** projet — Pinkha s'en servira aussi —, et il vit délibérément sur le SSD,
-à côté de `cocker` et de `vm`. Y verser 400 Ko de règles sur la traduction de la
-Bible ferait un dépôt que personne ne lirait, et une copie de plus à tenir.
-
-> **La dépendance est réelle, le raccordement ne l'est pas.** Ce qui doit être
-> inscrit, c'est le **sens de la flèche** — pas une ligne de plus dans le
-> tableau des dépôts.
-
-    Translation ──► App ──► Webapp          entre nous, versionné, revu
-                     │
-                     └──► pinkha · pommier  vers le dehors, rien ne le tient
-
-### La règle, et pourquoi elle ne suffit pas
-
-**Qui change `.github/scripts/` le dit aux deux.** Ce n'est pas une politesse :
-`pinkha-app/pinkha` porte une copie figée au jour du portage, et `pommier` se
-compare aux fichiers d'ici pour prouver qu'il les remplace sans rien perdre. Une
-comparaison contre une source qui a bougé ne prouve plus rien, **et elle rend
-vert**.
-
-Mais une règle écrite de plus n'aurait rien tenu — c'est la leçon de
-`concorder-la-synchronisation.py`, qui existe pour la même raison :
-
-> *Trois règles écrites ne l'avaient pas empêchée. Une quatrième n'y ferait
-> rien : ce qui manquait n'était pas une consigne mais un **contrôle** —
-> quelque chose qui ne peut pas oublier de regarder.*
-
-D'où `.github/workflows/consommateurs-des-scripts.yml`, qui annote toute pull
-request touchant `.github/scripts/` en nommant les deux. Il ne barre rien : il
-ne sait pas si l'auteur a prévenu, et un contrôle qui rougit sans savoir
-désensibilise à tous les rouges. Il rend la dépendance **visible au moment où
-elle est engagée**, ce qu'aucun des deux côtés ne peut faire seul.
+`consommateurs-des-scripts.yml`, qui annotait toute PR touchant
+`.github/scripts/`, est parti dans la même PR : il n'avait plus rien à
+surveiller, et il aurait nommé des lecteurs de fichiers disparus.
 
 ### Ce que ça n'autorise pas
 
@@ -9059,3 +9018,38 @@ s'il veut une exception ; rien ne l'y oblige.
 Et le glossaire de `moreh` est dans les `unusedEntries` du manifeste : aucune
 occurrence balisée. Le recouvrement était **inerte d'un côté**, ce qui explique
 qu'il ait tenu sans que personne le voie.
+
+## 10 décembre 2026, après-midi — la bibliothèque App Store Connect retirée, la flèche retournée *(local)*
+
+PR #431 remplace les neuf scripts de `.github/scripts/` (et `exigences.txt`)
+par `pommier`, un binaire Rust statique, épinglé par commit et vérifié par
+SHA-256. Il ne reste dans le dossier qu'`ACCESSIBILITE.md`.
+
+**Ce qui change de sens.** L'app fournissait du code à deux lecteurs du
+dehors ; elle consomme maintenant un outil du dehors. La section « Ce qui
+consomme ces dépôts du dehors » est réécrite en ce sens, et
+`consommateurs-des-scripts.yml` retiré — dans la même PR, pour qu'aucune
+fenêtre ne laisse `device` décrire un dossier disparu.
+
+**Ce que la fusion avec `device` a demandé.** `eprouver-les-dependances-python.sh`
+exemptait `.github/scripts/` tant qu'`exigences.txt` y déclarait, et rougissait
+si le fichier disparaissait. L'exemption part avec son motif.
+
+**Ce que la relecture d'iOS a trouvé**, sur la garde du numéro public :
+
+- `pommier available` rend 2 sur un appel mal formé. Rangé avec « Apple n'a pas
+  répondu », un drapeau renommé aurait fait de la garde un avertissement pour
+  toujours. Désormais : 1 avertit, tout code inconnu **rougit**.
+- le numéro était lu par `head -1` — la cible ONT — y compris dans le job macOS.
+  Les trois `CFBundleShortVersionString` sont maintenant relevés, et des valeurs
+  différentes arrêtent la livraison.
+
+    Un rang là où un nom est promis : le défaut qui a fait naître `pommier`
+    s'était glissé dans le workflow qui l'appelle.
+
+**Une référence laissée telle quelle.** L'entrée « Et l'adresse est posée »
+nomme `ADRESSE` dans `.github/scripts/accessibilite.py` comme la tenue de
+l'adresse d'accessibilité côté app. Elle vit désormais dans `fiche.yml`
+(`pommier accessibility --url …`). L'entrée est datée, on ne la réécrit pas ;
+le geste qu'elle décrit — corriger l'adresse, puis relancer `fiche.yml` — reste
+juste.
