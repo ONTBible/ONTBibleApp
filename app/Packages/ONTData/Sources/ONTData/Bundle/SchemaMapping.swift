@@ -130,6 +130,7 @@ extension Status {
         switch dto {
         case .locked: self = .locked
         case .brouillon: self = .brouillon
+        case .atelier: self = .atelier
         }
     }
 }

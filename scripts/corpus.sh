@@ -168,6 +168,44 @@ else
 fi
 cargo run --manifest-path pipeline/Cargo.toml --bin ont-pipeline --release --quiet
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Le corpus publié ne porte pas d'atelier
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# `in-writing/` porte le travail en cours — 183 unités au 9 décembre 2026,
+# contre 60 publiées. Elles ne sont relues par personne, et ce qui part dans
+# `dist/` part sur `ontbible.com`, **en clair et sans jeton** : l'app le tire
+# d'une simple URL (`SourcesUpdater.swift`). Une sortie accidentelle n'est donc
+# pas rattrapable — on ne reprend pas un fichier servi.
+#
+# ## La garde mesure le produit, non l'intention
+#
+# Le réflexe serait de vérifier `ONT_ATELIER`. Ce serait mesurer **ce qu'on a
+# demandé**, pas ce qui a été écrit : un défaut dans `arbres()`, un défaut
+# ailleurs, ou un `dist/` laissé par une construction d'atelier précédente
+# passeraient tous les trois.
+#
+# C'est la même faute que le dépôt connaît déjà : « un contrôle qui lit du code
+# mesure la façon d'écrire, pas ce qui est écrit ». Ici, on lit le JSON.
+#
+# ## Pourquoi un grep et non un parseur
+#
+# `"status":"atelier"` est la forme exacte que `serde` écrit — l'enum porte
+# `#[serde(rename_all = "lowercase")]`, et le sérialiseur n'insère pas
+# d'espaces. Une épreuve Rust fixe cette forme, pour qu'un changement de
+# sérialisation fasse rougir au lieu de rendre ce grep muet.
+echo "→ le corpus publié ne porte pas d'atelier"
+if ATELIER_TROUVE="$(grep -rl '"status":"atelier"' dist/ 2>/dev/null)"; then
+  echo "::error::Le corpus construit porte des unités d'atelier — rien n'est publié." >&2
+  echo "Fichiers en cause :" >&2
+  printf '  %s\n' $ATELIER_TROUVE >&2
+  echo >&2
+  echo "in-writing/ ne doit jamais atteindre dist/, qui est servi en clair sur" >&2
+  echo "ontbible.com. Reconstruire sans ONT_ATELIER :" >&2
+  echo "    unset ONT_ATELIER && rm -rf dist && ./scripts/corpus.sh" >&2
+  exit 1
+fi
+
 # Les DTO Swift, engendrés depuis `schema.rs`.
 #
 # **Inconditionnel, et c'est le point.** Aucun déclencheur à écrire, donc aucun

@@ -27,11 +27,11 @@ public struct Profil: Codable, Hashable, Sendable {
     /// **Le seul champ du profil qui soit un identifiant** : les autres
     /// décrivent, celui-ci désigne. C'est par lui qu'un lecteur en nommera un
     /// autre le jour où le Qahal ouvrira. Ses règles vivent dans `NomDUsage`.
-    public var nomDUsage: String
-    public var prenom: String
-    public var nom: String
+    public var nomDUsage: String { didSet { toucher() } }
+    public var prenom: String { didSet { toucher() } }
+    public var nom: String { didSet { toucher() } }
     /// Quelques lignes, libres.
-    public var bio: String
+    public var bio: String { didSet { toucher() } }
     /// L'adresse à laquelle on peut joindre le lecteur.
     ///
     /// **Elle n'est pas celle de la connexion**, et c'est tout l'intérêt.
@@ -47,7 +47,7 @@ public struct Profil: Codable, Hashable, Sendable {
     /// Vide tant qu'il n'en a pas saisi : on ne recopie pas celle de la
     /// session à sa place. Une adresse pré-remplie qu'il n'a pas relue est une
     /// adresse qu'il croira avoir validée.
-    public var courriel: String
+    public var courriel: String { didSet { toucher() } }
     /// **Quand** le lecteur a accepté d'être prévenu par courriel — et `nil`
     /// s'il ne l'a pas fait.
     ///
@@ -55,14 +55,14 @@ public struct Profil: Codable, Hashable, Sendable {
     /// désynchronise, et il faut alors deviner lequel des deux croire. Le RGPD
     /// demande de pouvoir **prouver** un consentement, pas seulement de le
     /// détenir : sans date, il n'y a rien à montrer.
-    public var courrielsConsentis: Date?
+    public var courrielsConsentis: Date? { didSet { toucher() } }
     /// Le nom du fichier du portrait dans le dossier des données, jamais son
     /// contenu.
     ///
     /// Une image dans le même fichier que le reste ferait un JSON de plusieurs
     /// centaines de kilo-octets, relu et réécrit à chaque changement de
     /// réglage. Le portrait vit à côté ; ceci n'en garde que l'adresse.
-    public var portrait: String?
+    public var portrait: String? { didSet { toucher() } }
     /// Quand il a changé pour la dernière fois.
     ///
     /// **C'est ce qui arbitre entre deux appareils** — dernier écrit gagné,
@@ -84,6 +84,50 @@ public struct Profil: Codable, Hashable, Sendable {
         self.courrielsConsentis = courrielsConsentis
         self.portrait = portrait
         self.updatedAt = updatedAt
+    }
+
+    /// **Dater l'écriture, et le faire ici plutôt que dans la vue.**
+    ///
+    /// ## Le défaut que ça répare
+    ///
+    /// `updatedAt` arbitre entre deux appareils — dernier écrit gagné. Mais
+    /// **rien ne le touchait** : la vue du profil écrit directement dans les
+    /// champs par des liaisons SwiftUI, et l'horodatage restait celui de la
+    /// dernière connexion.
+    ///
+    /// Un profil modifié partait donc avec une date ancienne, et
+    /// `fusionnerLeProfil` le jetait en silence :
+    ///
+    /// ```swift
+    /// guard let recu, recu.updatedAt > profil.updatedAt else { return }
+    /// ```
+    ///
+    /// Signalé par l'auteur : *« Quand je modifie mon profil sur mon iPhone,
+    /// iPad ou web, les infos se syncent pas. »*
+    ///
+    /// ## La règle était écrite, et au mauvais endroit
+    ///
+    /// `AccountModel.swift` la porte déjà, dans `reconnaitreLeProprietaire` :
+    /// *« La date suit l'écriture, comme partout ailleurs : c'est elle qui
+    /// arbitre entre deux appareils, et un profil modifié sans elle perdrait
+    /// sa fusion au prochain échange. »*
+    ///
+    /// ==Elle énonçait la règle là où elle était déjà respectée==, trente
+    /// lignes avant l'endroit où le lecteur écrit vraiment.
+    ///
+    /// ## Pourquoi ici et non dans la vue
+    ///
+    /// Posée dans la vue, la règle dépend de **qui écrit** : le prochain
+    /// formulaire qui touche au profil devrait y penser, et personne ne le
+    /// saurait avant la prochaine fusion perdue. Posée sur le type, elle est
+    /// vraie pour toute écriture, y compris celles qu'on n'a pas encore
+    /// écrites.
+    ///
+    /// `didSet` ne se déclenche **pas** dans un initialiseur — ni le mémberwise,
+    /// ni `init(from:)`. Un profil décodé garde donc la date qu'il portait,
+    /// ce qui est exactement ce qu'il faut : ==décoder n'est pas modifier.==
+    private mutating func toucher() {
+        updatedAt = Date()
     }
 
     /// Le nom tel qu'on l'affiche, ou `nil` quand il n'y en a pas.

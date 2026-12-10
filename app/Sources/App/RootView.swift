@@ -33,6 +33,53 @@ struct RootView: View {
     var body: some View {
         @Bindable var router = router
 
+        #if DEBUG
+            // ## Un écran seul, pour pouvoir le regarder
+            //
+            // `simctl` ne sait pas toucher l'écran : atteindre « Vous →
+            // Développement → Comptes liés » demanderait trois gestes que rien
+            // ne peut faire à notre place.
+            //
+            //     xcrun simctl launch <sim> com.labibleont.ONT -ecran comptes-lies
+            //
+            // Le patron des drapeaux de vitrine, et la même raison : ==ce qu'on
+            // ne peut pas regarder sans tout monter ne se regarde jamais.==
+            //
+            // En DEBUG seulement. Un chemin qui remplace la racine de l'app n'a
+            // rien à faire dans ce qui part chez un lecteur.
+            if EcranSeul.nom() != nil {
+                EcranSeul.demande()
+            } else {
+                pile
+            }
+        #else
+            pile
+        #endif
+    }
+
+    @ViewBuilder
+    private var pile: some View {
+        VStack(spacing: 0) {
+            // ## Le bandeau est **dans** la pile, et non en `safeAreaInset`
+            //
+            // Posé de l'extérieur par `safeAreaInset`, il ne s'affichait pas :
+            // un `TabView` gère ses propres marges de sécurité et absorbe
+            // l'inset d'un parent.
+            //
+            // Mesuré **à la capture, et seulement là** : la compilation passait,
+            // les épreuves passaient, et l'écran était vide. Un bandeau qui ne
+            // s'affiche pas ne fait rougir aucun contrôle — il n'y a rien à
+            // mesurer dans une vue absente.
+            BandeauDeLAtelier(modele: composition.atelier)
+
+            tabs
+        }
+    }
+
+    @ViewBuilder
+    private var tabs: some View {
+        @Bindable var router = router
+
         TabView(selection: $router.tab) {
             OngletsFixes(
                 enBarreLaterale: largeur == .regular,

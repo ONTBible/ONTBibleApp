@@ -5,13 +5,16 @@ use std::sync::Arc;
 
 use time::OffsetDateTime;
 
+use crate::domain::atelier::Atelier;
 use crate::domain::capacites::Capacite;
+use crate::domain::droits::Registre;
+use crate::domain::nom_d_usage::{NomDUsage, Reservation};
 use crate::domain::ports::{
     AppareilRepository, Clock, IdentityProvider, Notificateur, SyncRepository, UserRepository,
 };
 use crate::domain::sync::{resolve, ProfilLecteur, PullResponse, PushRequest};
 use crate::domain::token::{RefreshToken, TokenIssuer, UserId, REFRESH_TTL};
-use crate::domain::{DomainError, ExternalIdentity, Origine, Provider};
+use crate::domain::{DomainError, ExternalIdentity, LienDIdentite, Origine, Provider};
 
 /// Ce qu'une connexion réussie rend au client.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -56,6 +59,20 @@ pub struct App {
     /// pas pendant la vie du processus, et une valeur figée est une valeur
     /// qu'on peut comparer d'un appel à l'autre.
     pub capacites: BTreeSet<Capacite>,
+    /// Qui porte quels droits — lu une fois au démarrage, comme `capacites`.
+    ///
+    /// Ici plutôt que relu à chaque requête, et pour la même raison : la
+    /// configuration ne change pas pendant la vie du processus. Mais la
+    /// conséquence est plus forte que pour les capacités — **il n'existe aucun
+    /// chemin par lequel un droit s'obtiendrait à l'exécution.** Ni route, ni
+    /// écran, ni écriture en table. Accorder un droit demande un déploiement.
+    pub droits: Registre,
+    /// Le corpus d'atelier, chargé une fois au démarrage.
+    ///
+    /// `None` est un état valide — le patron d'`appareils`, et pour la même
+    /// raison : lire le corpus public ne dépend pas de savoir servir l'atelier.
+    /// `GET /atelier` répond alors `503`, **après** la garde du droit.
+    pub atelier: Option<Arc<Atelier>>,
 }
 
 impl App {
@@ -83,11 +100,158 @@ impl App {
             None => (self.users.create(&identity).await?, true),
         };
 
+        // ── La ligne de compte doit exister, et on le vérifie ici ────────────
+        //
+        // ## Le défaut, mesuré le 9 décembre 2026
+        //
+        // Le compte de l'auteur portait 31 lignes — son profil du 30 novembre,
+        // sa position, 29 jetons de rafraîchissement — et **pas la ligne
+        // `PROFILE`**, celle qui dit « ce compte existe ».
+        //
+        // `authentifier` la lit à chaque requête :
+        //
+        // ```rust
+        // if !app.users.exists(&user).await? { return Err(Unauthorized) }
+        // ```
+        //
+        // Donc `/sync` rendait `401` sur un jeton que `/auth/refresh` venait
+        // d'émettre **1,2 seconde plus tôt**. La session du site l'a relevé avec
+        // ses quatre nombres, et ce décalage entre deux routes est ce qui a
+        // écarté l'expiration, le secret et la forme de l'en-tête.
+        //
+        // ## Pourquoi c'est sûr de la reposer
+        //
+        // `erase` supprime **toute** la partition, lien d'identité compris.
+        // Après une suppression de compte, `find_by_identity` ne trouve donc
+        // rien et `create` refait tout. Il n'existe aucun état légitime où le
+        // lien existe sans sa ligne de compte.
+        //
+        // > ==Un lien qui désigne un compte sans ligne de compte est une
+        // > incohérence, pas un état.== La reposer ne ressuscite rien ; elle
+        // > rend cohérent ce qui ne pouvait pas l'être.
+        //
+        // ## Et pourquoi ici plutôt qu'au premier `401`
+        //
+        // Réparer à la lecture ferait d'`authentifier` un écrivain — une route
+        // de lecture qui modifie la table sous la charge, et une garde qui se
+        // désarme elle-même. Ici, c'est le point où l'on sait **qui** se
+        // connecte et par quelle identité, et il est traversé une fois par
+        // session, non à chaque requête.
+        //
+        // ## Appelé à **chaque** connexion, et non seulement quand la ligne
+        // ## manque
+        //
+        // Mon premier jet le conditionnait à `!exists()`. Il reposait donc la
+        // ligne de compte, et **jamais le miroir d'identité** — puisque dès que
+        // la ligne revient, la condition cesse d'être vraie.
+        //
+        // Mesuré une heure plus tard chez l'auteur : ligne de compte revenue,
+        // zéro miroir, et son écran « Comptes liés » affichant « Lier » devant
+        // le fournisseur par lequel il venait d'ouvrir sa session.
+        //
+        // > ==Une réparation conditionnée par un seul de ses symptômes ne
+        // > répare que celui-là.== La condition mesurait l'un des deux états,
+        // > et je l'ai écrite comme si elle les mesurait tous.
+        //
+        // Les deux écritures sont conditionnées par `attribute_not_exists` :
+        // les appeler à chaque fois ne coûte que deux refus de condition, et ne
+        // remplace jamais ce qui est déjà là.
+        if !created {
+            self.users
+                .reposer_la_ligne_de_compte(&user, &identity)
+                .await?;
+        }
+
         if created {
             self.amorcer_le_profil(&user, &identity).await;
         }
 
         self.open_session(user, created, identity.email).await
+    }
+
+    /// Rattache une seconde identité à un compte déjà connecté.
+    ///
+    /// ## Le défaut que ça répare
+    ///
+    /// `find_by_identity` cherche par `IDP#<fournisseur>#<sujet>`. Se connecter
+    /// par Google après s'être créé un compte par Apple ne retrouvait rien, et
+    /// `sign_in` fabriquait **un second compte** : autres annotations, autre
+    /// position de lecture, autres droits. Trois fournisseurs installés, jusqu'à
+    /// trois comptes pour une seule personne — et rien ne le disait.
+    ///
+    /// ## L'échange a lieu **avant** la liaison, et il est entier
+    ///
+    /// Le code d'autorisation passe par `exchange`, comme à la connexion. Lier
+    /// sur un `sub` reçu du client, sans l'échanger, laisserait n'importe qui
+    /// rattacher à son compte l'identité d'un autre en devinant un identifiant
+    /// — et les droits suivraient le compte.
+    ///
+    /// **C'est la seule garantie qui compte ici :** l'identité liée est celle que
+    /// le fournisseur vient de confirmer, et non celle que la requête affirme.
+    ///
+    /// ## Ce qui n'est pas fait, et pourquoi
+    ///
+    /// Le profil **n'est pas réamorcé**. `amorcer_le_profil` ne s'exécute qu'à la
+    /// création, pour la raison écrite plus bas : le lecteur verrait le nom qu'il
+    /// a corrigé chez nous remplacé par celui de son compte GitHub. Lier une
+    /// identité n'est pas une création, et ne doit pas en avoir les effets.
+    pub async fn lier_une_identite(
+        &self,
+        user: &UserId,
+        provider: Provider,
+        origine: Origine,
+        code: &str,
+        redirect_uri: &str,
+        verifier: Option<&str>,
+    ) -> Result<LienDIdentite, DomainError> {
+        let identity = self
+            .identity
+            .exchange(provider, origine, code, redirect_uri, verifier)
+            .await?;
+
+        self.users.link_identity(user, &identity).await
+    }
+
+    /// Réserve le nom d'usage d'un profil entrant, s'il en porte un.
+    ///
+    /// ## Un profil sans nom passe
+    ///
+    /// Le champ est facultatif — un compte sans nom d'usage est un compte
+    /// valide, et c'est celui de tous jusqu'à ce qu'on en choisisse un. Exiger
+    /// un nom ici bloquerait la synchronisation de tout lecteur qui n'a jamais
+    /// ouvert son profil.
+    ///
+    /// ## Et un nom inchangé ne se re-réserve pas pour rien
+    ///
+    /// Si le nom entrant est le même que celui déjà enregistré — casse
+    /// comprise — il n'y a rien à faire. Le cas est le plus fréquent de tous :
+    /// chaque synchronisation renvoie le profil entier, nom inclus.
+    async fn reserver_le_nom_du_profil(
+        &self,
+        user: &UserId,
+        entrant: &ProfilLecteur,
+        serveur: Option<&ProfilLecteur>,
+    ) -> Result<(), DomainError> {
+        let brut = entrant.nom_dusage.trim();
+        if brut.is_empty() {
+            return Ok(());
+        }
+
+        let ancien = serveur
+            .map(|p| p.nom_dusage.trim())
+            .filter(|n| !n.is_empty());
+        if ancien.is_some_and(|a| a == brut) {
+            return Ok(());
+        }
+
+        let nom = NomDUsage::lire(brut).map_err(DomainError::NomRefuse)?;
+        match self.users.reserver_le_nom(user, &nom, ancien).await? {
+            Reservation::Prise => {
+                tracing::info!(nom = nom.affiche(), "nom d'usage réservé");
+            }
+            Reservation::DejaAMoi => {}
+        }
+        Ok(())
     }
 
     /// Pose ce que le fournisseur sait du lecteur, **à la création seulement**.
@@ -222,11 +386,25 @@ impl App {
                 );
                 return Err(DomainError::PortraitTropGrand);
             }
-            let accepte = match self.sync.profil(user).await? {
+            let serveur = self.sync.profil(user).await?;
+            let accepte = match &serveur {
                 Some(serveur) => entrant.updated_at > serveur.updated_at,
                 None => true,
             };
             if accepte {
+                // ── Le nom se réserve **avant** que le profil s'écrive ────────
+                //
+                // L'ordre est toute la garantie. Écrire d'abord et réserver
+                // ensuite laisserait, entre les deux, un profil portant un nom
+                // qui appartient à quelqu'un d'autre — et si la réservation
+                // échoue, il y resterait.
+                //
+                // Un nom refusé fait donc **échouer la synchronisation
+                // entière**. C'est volontaire : un profil à moitié accepté —
+                // la bio oui, le nom non — serait pire, parce que le lecteur
+                // verrait sa bio changer et croirait que tout est passé.
+                self.reserver_le_nom_du_profil(user, entrant, serveur.as_ref())
+                    .await?;
                 self.sync.set_profil(user, entrant).await?;
             }
         }

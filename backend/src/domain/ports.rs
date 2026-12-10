@@ -8,9 +8,10 @@
 use async_trait::async_trait;
 
 use super::diffusion::{Annonce, Appareil};
+use super::nom_d_usage::{NomDUsage, Reservation};
 use super::sync::{Highlight, Position, ProfilLecteur};
 use super::token::UserId;
-use super::{DomainError, ExternalIdentity, Origine, Provider};
+use super::{DomainError, ExternalIdentity, LienDIdentite, Origine, Provider};
 
 /// Échange un code d'autorisation contre une identité.
 ///
@@ -39,6 +40,113 @@ pub trait UserRepository: Send + Sync {
 
     /// Crée le compte et le lie à l'identité externe.
     async fn create(&self, identity: &ExternalIdentity) -> Result<UserId, DomainError>;
+
+    /// Rattache une identité externe à un compte **qui existe déjà**.
+    ///
+    /// ## Ce que ça répare
+    ///
+    /// `find_by_identity` cherche par `IDP#<fournisseur>#<sujet>`. Se connecter
+    /// par Google après s'être créé un compte par Apple ne retrouvait donc rien,
+    /// et `create` fabriquait **un second compte** — autre `UserId`, autres
+    /// annotations, autres droits. Trois fournisseurs installés, jusqu'à trois
+    /// comptes pour une seule personne, sans que rien ne le dise.
+    ///
+    /// ## Les trois réponses, et pourquoi la troisième est un refus
+    ///
+    /// | l'identité est… | la réponse |
+    /// |---|---|
+    /// | libre | [`LienDIdentite::Neuf`] |
+    /// | déjà à ce compte | [`LienDIdentite::DejaAuMien`] — idempotent |
+    /// | déjà à un autre | [`DomainError::IdentiteDejaLiee`] |
+    ///
+    /// Le troisième cas ne doit **jamais** déplacer un lien. Le faire volerait
+    /// l'identité d'un autre lecteur, et le volerait par un chemin que personne
+    /// ne regarde : une connexion ordinaire.
+    ///
+    /// ## L'implémentation doit être atomique
+    ///
+    /// Deux appareils qui lient la même identité au même instant ne doivent pas
+    /// poser deux liens. Une lecture suivie d'une écriture laisse cette fenêtre
+    /// ouverte ; l'écriture doit être **conditionnée** à l'absence du lien, et
+    /// le cas « déjà posé » déduit de l'échec de la condition.
+    async fn link_identity(
+        &self,
+        user: &UserId,
+        identity: &ExternalIdentity,
+    ) -> Result<LienDIdentite, DomainError>;
+
+    /// Repose la ligne de compte d'un compte qui l'a perdue.
+    ///
+    /// ## Quand ça sert
+    ///
+    /// `exists` lit une ligne précise — celle que `create` écrit à
+    /// l'inscription. Un compte qui l'a perdue garde tout le reste (profil,
+    /// position, jetons) et se fait pourtant refuser par `authentifier`, qui
+    /// rend `401` sur un jeton parfaitement valide.
+    ///
+    /// Mesuré le 9 décembre 2026 sur le compte de l'auteur : 31 lignes, et pas
+    /// celle-là.
+    ///
+    /// ## Idempotent, et sans rien écraser
+    ///
+    /// Si la ligne est déjà là, l'implémentation ne doit rien changer : la
+    /// connexion passe par ce chemin à chaque fois, et un écrasement
+    /// remplacerait la date d'inscription à chaque ouverture de session.
+    async fn reposer_la_ligne_de_compte(
+        &self,
+        user: &UserId,
+        identity: &ExternalIdentity,
+    ) -> Result<(), DomainError>;
+
+    /// Réserve un nom d'usage pour ce compte.
+    ///
+    /// ## Ce que ça ferme
+    ///
+    /// Avant, le nom était un champ du profil : chacun écrivait le sien, et
+    /// rien n'empêchait deux comptes de porter le même. Un droit accordé par
+    /// `@nom` suivait alors **le nom**, non la personne — et quelqu'un qui
+    /// reprenait un nom libéré héritait de ce droit.
+    ///
+    /// ## Les trois réponses
+    ///
+    /// | le nom est… | la réponse |
+    /// |---|---|
+    /// | libre | [`Reservation::Prise`] |
+    /// | déjà à ce compte | [`Reservation::DejaAMoi`] — changement de casse |
+    /// | à un autre | [`DomainError::NomDejaPris`] |
+    ///
+    /// ## L'écriture doit être conditionnée
+    ///
+    /// Deux comptes qui demandent le même nom au même instant ne doivent pas
+    /// l'obtenir tous les deux. Une lecture suivie d'une écriture laisse cette
+    /// fenêtre ouverte — c'est exactement la course que `link_identity` ferme
+    /// par `attribute_not_exists`, et la même parade vaut ici.
+    ///
+    /// ## Et l'ancien nom se libère
+    ///
+    /// Changer de nom rend le précédent. Le garder ferait d'un compte un
+    /// collectionneur : chaque renommage retirerait un nom du monde sans que
+    /// personne ne le porte.
+    async fn reserver_le_nom(
+        &self,
+        user: &UserId,
+        nom: &NomDUsage,
+        ancien: Option<&str>,
+    ) -> Result<Reservation, DomainError>;
+
+    /// À qui appartient ce nom, s'il est pris.
+    ///
+    /// Sert à la vérification en direct pendant la saisie : l'app demande, et
+    /// répond « libre » ou « pris » avant que le lecteur ait validé.
+    async fn qui_porte_le_nom(&self, cle: &str) -> Result<Option<UserId>, DomainError>;
+
+    /// Les identités rattachées à ce compte, par leur clé `IDP#…`.
+    ///
+    /// Sert à l'effacement : sans cette liste, `erase` ne connaîtrait qu'un seul
+    /// lien — celui que `create` a recopié sur le profil — et les autres
+    /// survivraient au compte. C'est exactement le défaut que l'attribut `idp`
+    /// avait déjà corrigé pour un lien unique.
+    async fn identities(&self, user: &UserId) -> Result<Vec<String>, DomainError>;
 
     /// Enregistre l'empreinte d'un jeton de rafraîchissement.
     async fn store_refresh(
