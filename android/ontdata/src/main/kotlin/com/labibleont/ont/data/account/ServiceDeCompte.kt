@@ -4,6 +4,7 @@ import com.labibleont.ont.kit.account.EchecDeConnexion
 import com.labibleont.ont.kit.account.Fournisseur
 import com.labibleont.ont.kit.account.Session
 import com.labibleont.ont.kit.ports.AccountRepository
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.serialization.SerialName
@@ -131,8 +132,16 @@ public class ServiceDeCompte(
         val corps = json.encodeToString(
             DemandeDeConnexion(code, adresseDeRetour, verificateur),
         )
-        val dto = poster("/auth/${fournisseur.cle}", corps)
-            ?: throw ErreurDeCompte(EchecDeConnexion.Refusee)
+        val dto = when (val r = poster("/auth/${fournisseur.cle}", corps)) {
+            is Reponse.Recue -> r.dto
+            // 502 « fournisseur injoignable », 503 « non configuré », 500 : rien
+            // n'a été refusé. Le dire « refusée » ferait chercher la faute chez
+            // le lecteur ou son compte.
+            is Reponse.Statut -> throw ErreurDeCompte(
+                if (r.code >= 500) EchecDeConnexion.Injoignable else EchecDeConnexion.Refusee,
+            )
+            Reponse.Coupure -> throw ErreurDeCompte(EchecDeConnexion.Injoignable)
+        }
         return dto.versDomaine(horloge()).also(coffre::ecrire)
     }
 
@@ -148,36 +157,77 @@ public class ServiceDeCompte(
         val corps = json.encodeToString(
             DemandeDeRafraichissement(actuelle.jetonDeRafraichissement),
         )
-        val dto = poster("/auth/refresh", corps)
-        if (dto == null) {
-            // Le jeton long lui-même n'est plus bon : garder les anciens
-            // jetons ferait boucler chaque requête sur un rafraîchissement qui
-            // échoue. On oublie, et le lecteur se reconnecte une fois.
-            coffre.effacer()
-            return null
+        return when (val r = poster("/auth/refresh", corps)) {
+            is Reponse.Recue -> r.dto.versDomaine(horloge()).also(coffre::ecrire)
+            // **Un 401, et lui seul, est un refus** : `consume_refresh` rend
+            // `SessionInvalid` pour un jeton long inconnu, consommé ou expiré,
+            // et le backend le traduit en 401. Garder ces jetons ferait boucler
+            // chaque requête sur un rafraîchissement qui échoue : on oublie, et
+            // le lecteur se reconnecte une fois.
+            is Reponse.Statut -> {
+                if (r.code == 401) coffre.effacer()
+                null
+            }
+            // ## Une coupure ne dit rien de ce qu'elle empêche de savoir
+            //
+            // Réseau coupé, 500 de la base, corps illisible : **rien n'a été
+            // refusé**. Effacer ici déconnectait tout lecteur qui ouvrait l'app
+            // hors ligne avec un jeton d'accès expiré — la synchronisation de
+            // lancement demandait un jeton, et le coffre partait avec la panne.
+            // Trouvé par la session iOS le 10 décembre 2026, qui avait le même
+            // défaut par un autre chemin. On garde la session ; le prochain
+            // appel réessaiera.
+            Reponse.Coupure -> null
         }
-        return dto.versDomaine(horloge()).also(coffre::ecrire)
     }
 
     override fun fermer(): Unit = coffre.effacer()
 
-    private fun poster(chemin: String, corps: String): SessionDto? = runCatching {
-        val connexion = (URL(racine + chemin).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 15_000
-            readTimeout = 30_000
-            doOutput = true
-            setRequestProperty("Content-Type", "application/json")
+    /**
+     * Ce qu'un `POST` d'authentification a rendu — **trois** issues, pas deux.
+     *
+     * L'ancienne forme rendait `SessionDto?` : un `null` pour un refus comme
+     * pour une coupure. C'est cette fusion qui déconnectait le lecteur hors
+     * ligne — l'appelant ne pouvait plus distinguer « ce jeton ne vaut plus »
+     * de « je n'ai pas pu demander ».
+     */
+    private sealed interface Reponse {
+        data class Recue(val dto: SessionDto) : Reponse
+
+        /** Le serveur a répondu, autre chose que 200. Le code dit quoi. */
+        data class Statut(val code: Int) : Reponse
+
+        /** Pas de réponse exploitable : réseau, délai, ou corps illisible. */
+        data object Coupure : Reponse
+    }
+
+    private fun poster(chemin: String, corps: String): Reponse {
+        val connexion = try {
+            (URL(racine + chemin).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+        } catch (_: IOException) {
+            return Reponse.Coupure
         }
-        try {
+        return try {
             connexion.outputStream.use { it.write(corps.toByteArray()) }
-            if (connexion.responseCode != 200) return@runCatching null
+            val code = connexion.responseCode
+            if (code != 200) return Reponse.Statut(code)
             val texte = connexion.inputStream.use { it.readBytes().decodeToString() }
-            json.decodeFromString<SessionDto>(texte)
+            // Un 200 au corps illisible n'est pas un refus : le serveur a dit
+            // oui, on n'a pas su le lire. On ne jette rien sur cette foi-là.
+            runCatching { Reponse.Recue(json.decodeFromString<SessionDto>(texte)) }
+                .getOrElse { Reponse.Coupure }
+        } catch (_: IOException) {
+            Reponse.Coupure
         } finally {
             connexion.disconnect()
         }
-    }.getOrNull()
+    }
 }
 
 /**

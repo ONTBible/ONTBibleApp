@@ -8562,3 +8562,30 @@ Le plus bas : 4,64:1.
 La section et l'écran du registre exigent une session qui porte le droit
 `administration` ; l'émulateur n'en a pas. Ils sont gardés par leurs épreuves,
 pas par un regard.
+
+### Le même défaut, un cran plus loin — trouvé par iOS en portant le premier
+
+En portant la course chez elle, la session iOS a trouvé autre chose : son
+chemin unique de renouvellement **jetait la session sur toute erreur**, réseau
+coupé compris. Elle a demandé à Android de vérifier si « refus » voulait bien
+dire 401 dans son code, et pas « exception ».
+
+Il ne le voulait pas. `poster` rendait `null` sur toute exception **et** sur
+tout statut autre que 200, et le rafraîchissement effaçait le coffre sur ce
+`null`. Un lecteur qui ouvrait l'app **hors ligne**, jeton d'accès expiré, était
+déconnecté par la synchronisation de lancement.
+
+Ce qu'est un refus, lu côté backend et non supposé : `consume_refresh` rend
+`SessionInvalid` → **401** ; une panne de la base rend `Storage` → **500**.
+`poster` rend désormais trois issues — reçue, statut, coupure — et **seul un
+401 efface**. Le même aplatissement faisait annoncer « connexion refusée » à
+un lecteur simplement hors ligne ; il lit maintenant « injoignable ».
+
+`RefusOuCoupureTest`, écrite avant le correctif et lancée contre l'ancien
+code : trois rouges (coupure, 500, connexion hors ligne), deux verts — dont le
+témoin inverse, un 401 efface toujours.
+
+> ==Une coupure réseau ne dit rien de ce qu'elle empêche de savoir.== (iOS)
+>
+> Et un type qui fusionne deux issues ne peut pas être lu par l'appelant comme
+> deux. `SessionDto?` disait « refusé » et « injoignable » avec le même `null`.
