@@ -9423,3 +9423,67 @@ empaquetage depuis un vault public sur `main`, et le déploiement par la CI, qui
 n'embarquait aucun corpus. Le cliquet vit dans `scripts/workshop-corpus.sh` et
 lit la vérité dans le paquet de la Lambda elle-même ; il est éprouvé par
 `test-workshop-corpus.sh`, qui rougit contre trois mutants. PRO-273.
+
+## 10 décembre 2026, l'après-midi — l'interface de l'app se traduit, et vingt-neuf phrases ne l'auraient jamais été
+
+**Demande de l'auteur**, son iPhone réglé en anglais : « Account » dans la barre
+d'onglets, et tout le reste en français. Le catalogue (`Localizable.xcstrings`,
+français en langue source) est posé par #440 ; ce chantier le remplit, un
+paquet à la fois.
+
+**L'inventaire, mesuré et non estimé : 402 textes distincts** — 193 titres
+SwiftUI qu'une entrée au catalogue suffit à traduire, 229 `String` construites
+dans le code qu'il faut d'abord changer. Le relevé par motif en annonçait 202 :
+il ne voyait ni ONTKit ni ONTData, qui portent 92 textes sans aucune vue —
+erreurs, couleurs de surlignage, thèmes, « Chapitre %@ ».
+
+### Vingt-neuf phrases qu'aucun catalogue n'aurait traduites
+
+    Text("Les chuqqot sont écrites et attendent leur validation. "
+         + "Elles paraîtront ici une à une…")
+
+`+` n'existe pas pour `LocalizedStringKey`. L'expression est donc une `String`,
+et `swiftc -dump-ast` le montre : `Text` choisit `init<S: StringProtocol>(_:)`,
+l'affichage tel quel, et non `init(_:tableName:bundle:comment:)`.
+
+> ==Une forme qui paraît traduisible et ne l'est pas ne se voit qu'en
+> changeant de langue.== Et l'on ne change de langue qu'à la fin.
+
+28 étaient entièrement littérales et ont été réécrites mécaniquement en un
+seul littéral — multiligne, avec `\` en fin de ligne, là où la phrase est
+longue. La 29ᵉ mêlait du code (`"…les " + LibelleDUnite.noms(…) + " sont
+verrouillés."`) : réécrite à la main en interpolation. Chacune a été **relue
+par l'arbre du compilateur** après réécriture : même valeur exacte, désormais
+classée titre. Le contrôle `scripts/check-translations.py`, dans le job
+`tests`, refuse désormais la trentième, partout.
+
+Le premier compte disait 28, parce que l'outil ne reconnaissait que les
+concaténations **entièrement** littérales. La forme voisine — `x ?? "défaut"`,
+un ternaire dont une branche est du code — donne aussi une `String`. Elle est
+inventoriée, et se règle avec son paquet : le remède n'est pas mécanique.
+
+### L'instrument a menti quatre fois, sans erreur
+
+`swiftc -dump-parse` (6.4.2) : il n'écrit jamais le contenu d'un `#if` ; après un
+`typealias` à type attribué, il range les déclarations suivantes sous une même
+clé vide, qu'un `dict` réduit à la dernière ; il écrit deux fois chaque
+`let x = "…"` et chaque cas d'`enum`. Le premier relevé était faux de ces
+quatre façons, et bien formé.
+
+D'où un lexer indépendant, et une règle : **l'arbre et le lexer comptent
+autant de littéraux, fichier par fichier**, ou le contrôle échoue.
+
+> ==Un second instrument qui doit concorder avec le premier vaut mieux que
+> n'importe quelle relecture du premier.== Aucune des quatre fautes ne se
+> voyait dans la sortie ; toutes se voyaient dans le désaccord.
+
+### Ce qui traverse, et à qui
+
+| dépôt | ce qui le concerne |
+|---|---|
+| `ONTBibleApp` | le contrôle, les 28 phrases, puis les catalogues paquet par paquet |
+| `ONTBibleWebapp`, Android | **une table de terminologie FR → EN** viendra avec le premier catalogue, pour que les trois clients disent les mêmes mots |
+| `ONTBibleTranslation` | rien — le corpus reste français, c'est l'objet de l'app |
+
+Ce qui ne se traduit jamais : le corpus, les termes hébreux et ONT, les clés de
+contrat (`atelier`, `administration`), les identifiants, les noms d'usage.
