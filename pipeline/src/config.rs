@@ -86,8 +86,15 @@ fn collect_markdown(dir: &Path, out: &mut Vec<PathBuf>) {
         return;
     };
     for entry in entries.flatten() {
+        // `file_type` ne suit pas les liens symboliques, quand `Path::is_dir`
+        // les suit : un lien qui ramène vers un parent ferait redescendre dans
+        // le vault entier, et compter ses unités comme des restes. Relevé par
+        // iOS à la relecture de #469.
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
         let path = entry.path();
-        if path.is_dir() {
+        if kind.is_dir() {
             collect_markdown(&path, out);
         } else if path.extension().is_some_and(|e| e == "md") {
             out.push(path);
@@ -979,6 +986,19 @@ mod tests_du_rangement {
         v.write("corpus/locked/livre/unite-1.md");
         std::fs::create_dir_all(v.0.join("in-writing/livre")).expect("le dossier");
         std::fs::write(v.0.join("in-writing/.DS_Store"), "").expect("le fichier");
+        assert_eq!(corpus_root(&v.0), Ok(v.0.join(CORPUS)));
+    }
+
+    /// **Un lien symbolique ne se descend pas.** Un lien vers la racine du
+    /// vault, laissé dans un ancien arbre, ferait relire tout `corpus/` à
+    /// travers lui, et la garde prendrait ces unités pour des restes.
+    #[cfg(unix)]
+    #[test]
+    fn un_lien_vers_un_parent_ne_se_descend_pas() {
+        let v = Scratch::new();
+        v.write("corpus/locked/livre/unite-1.md");
+        std::fs::create_dir_all(v.0.join("locked")).expect("le dossier");
+        std::os::unix::fs::symlink(&v.0, v.0.join("locked/boucle")).expect("le lien");
         assert_eq!(corpus_root(&v.0), Ok(v.0.join(CORPUS)));
     }
 
