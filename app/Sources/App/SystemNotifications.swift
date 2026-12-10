@@ -134,7 +134,10 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, S
             #if canImport(UIKit)
                 UIApplication.shared.open(url)
             #elseif canImport(AppKit)
-                NSWorkspace.shared.open(url)
+                // `open` rend un `Bool` sur macOS, et rien sur iOS : le jeter ici
+                // garde la fermeture `Void` des deux côtés, donc `MainActor.run`
+                // ne rend rien qu'on oublierait de lire.
+                _ = NSWorkspace.shared.open(url)
             #endif
         }
     }
