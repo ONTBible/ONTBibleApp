@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Repris du catalogue d'iOS (app/Resources/Localizable.xcstrings), non retraduit. -->
+<resources>
+    <string name="compte">账户</string>
+    <string name="administration">管理</string>
+    <string name="registre_titre">权限登记册</string>
+    <string name="registre_sous_titre">谁拥有哪项权限</string>
+    <string name="registre_vide">未声明任何权限。</string>
+    <string name="registre_vide_pied">权限在服务器的 ONT_DROITS 变量中授予。</string>
+    <string name="registre_refuse">此账户无权读取登记册。</string>
+    <string name="registre_session_expiree">您的登录已过期。请重新登录以读取登记册。</string>
+    <string name="registre_injoignable">服务器没有响应。</string>
+    <string name="registre_serveur">服务器未能返回登记册。</string>
+    <string name="reessayer">重试</string>
+    <string name="registre_nature">类型</string>
+    <string name="registre_droits">权限</string>
+    <string name="registre_designe">对应一个账户</string>
+    <string name="registre_nom_actuel">当前名称</string>
+    <string name="nature_nom">用户名</string>
+    <string name="nature_identifiant">标识符</string>
+    <string name="oui">是</string>
+    <string name="non">否</string>
+    <string name="non_verifie">未验证</string>
+    <string name="droit_atelier">工作室</string>
+    <string name="droit_administration">管理</string>
+    <string name="socle">基础</string>
+    <string name="socle_description">由服务器设置：无法在应用中移除。</string>
+    <string name="autres_droits">其他权限</string>
+    <string name="ajouter_une_personne">添加用户</string>
+    <string name="champ_sujet">用户名（带 @）或完整标识符</string>
+    <string name="ajouter">添加</string>
+    <string name="accord_echoue">服务器未能保存此更改。</string>
+    <string name="journal_des_changements">更改日志</string>
+    <string name="journal_vide">尚未通过界面进行任何更改。</string>
+    <string name="journal_par">由%1$s</string>
+    <string name="retirer_titre">要从%2$s移除“%1$s”吗？</string>
+    <string name="retirer">移除</string>
+    <string name="annuler">取消</string>
+</resources>

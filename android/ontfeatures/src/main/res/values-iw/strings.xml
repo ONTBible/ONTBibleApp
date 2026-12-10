@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Repris du catalogue d'iOS (app/Resources/Localizable.xcstrings), non retraduit. -->
+<resources>
+    <string name="compte">חשבון</string>
+    <string name="administration">ניהול</string>
+    <string name="registre_titre">מרשם ההרשאות</string>
+    <string name="registre_sous_titre">מי מחזיק באיזו הרשאה</string>
+    <string name="registre_vide">לא הוצהרו הרשאות.</string>
+    <string name="registre_vide_pied">ההרשאות מוענקות במשתנה ONT_DROITS של השרת.</string>
+    <string name="registre_refuse">לחשבון זה אין הרשאה לקרוא את המרשם.</string>
+    <string name="registre_session_expiree">תוקף ההתחברות פג. יש להתחבר מחדש כדי לקרוא את המרשם.</string>
+    <string name="registre_injoignable">השרת לא הגיב.</string>
+    <string name="registre_serveur">השרת לא הצליח להחזיר את המרשם.</string>
+    <string name="reessayer">לנסות שוב</string>
+    <string name="registre_nature">סוג</string>
+    <string name="registre_droits">הרשאות</string>
+    <string name="registre_designe">תואם חשבון</string>
+    <string name="registre_nom_actuel">שם נוכחי</string>
+    <string name="nature_nom">שם משתמש</string>
+    <string name="nature_identifiant">מזהה</string>
+    <string name="oui">כן</string>
+    <string name="non">לא</string>
+    <string name="non_verifie">לא אומת</string>
+    <string name="droit_atelier">סדנה</string>
+    <string name="droit_administration">ניהול</string>
+    <string name="socle">בסיס</string>
+    <string name="socle_description">הוגדר בשרת: לא ניתן להסיר מהאפליקציה.</string>
+    <string name="autres_droits">הרשאות אחרות</string>
+    <string name="ajouter_une_personne">הוספת אדם</string>
+    <string name="champ_sujet">שם משתמש (עם @) או מזהה מלא</string>
+    <string name="ajouter">הוספה</string>
+    <string name="accord_echoue">השרת לא הצליח לשמור את השינוי.</string>
+    <string name="journal_des_changements">יומן שינויים</string>
+    <string name="journal_vide">עדיין לא בוצע שינוי ממסך.</string>
+    <string name="journal_par">על ידי ⁨%1$s⁩</string>
+    <string name="retirer_titre">להסיר את ״⁨%1$s⁩״ מ־⁨%2$s⁩?</string>
+    <string name="retirer">הסרה</string>
+    <string name="annuler">ביטול</string>
+</resources>

@@ -9936,3 +9936,49 @@ entrée datée ne se réécrit pas, celle-ci la périme.
 - **Le vault** n'a rien à changer : ses dossiers portent les gloses, que la
   décision garde.
 - Restent : les résultats de recherche et le raccourci « Reprendre » de l'icône.
+
+## 11 décembre 2026, la nuit — Android : les textes déjà en ressources passent en sept langues
+
+Signal « langues prêtes » de l'assistante iOS (wE:p4), en fusionnant #588, et
+confirmé par iOS. Les 35 textes que `ontfeatures` tenait déjà en ressources
+reçoivent le japonais, l'allemand, l'espagnol, l'hébreu et le chinois
+simplifié, **repris du catalogue d'iOS, non retraduits**.
+
+- **34 textes** sont repris de `app/Resources/Localizable.xcstrings`, par leur
+  texte français.
+  - Quatre textes Android ont été **alignés sur les clés d'iOS**, en français
+    et en anglais, pour reprendre ses valeurs telles quelles. Par exemple,
+    « Accordé par le serveur, ne se retire pas d'ici » devient « Vient du
+    serveur : ne se retire pas depuis l'app. ».
+  - L'autrice du catalogue a validé ces alignements.
+- **« Autres droits »** n'a pas d'équivalent sur iOS : ses valeurs viennent de
+  l'autrice du catalogue (wE:p4), sur la terminologie du catalogue (権限,
+  Recht, permiso, הרשאה, 权限).
+- **Hébreu** : sans voyelles. Les valeurs insérées (`%1$s`) y sont isolées
+  entre FSI et PDI (U+2068 / U+2069), pour qu'un `@nom` latin ne déplace pas
+  la ponctuation de la phrase.
+- **Gardes** :
+  - le lint `MissingTranslation` refuse la compilation dès qu'une langue manque
+    une clé, et il a bien rougi avant la réponse de wE:p4 ;
+  - les placeholders de chaque langue concordent avec ceux de `values/`
+    (vérifié).
+
+**Ce qui reste, et c'est l'essentiel.** Sur Android, l'interface n'est passée
+en ressources que pour ces 35 textes. Au moins 90 autres sont encore écrits en
+français dans le code : « Verset du jour », « Réglages de lecture », les
+boutons de connexion… (relevé par un motif de phrases de plusieurs mots,
+validé sur « Verset du jour » ; c'est donc un minimum). Ils restent en
+français dans toutes les langues.
+
+En hébreu, l'écran montre deux symptômes du texte non localisé dans une mise
+en page de droite à gauche :
+- le point final passe en tête de phrase ;
+- un compteur s'affiche « 70 / 5 » au lieu de « 5 / 70 ».
+
+Passer ces textes en ressources est le chantier suivant ; il reprendra les
+valeurs d'iOS comme celui-ci.
+
+Mesuré sur `ONT-Pixel9`, thème sombre, langue de l'app en hébreu puis en
+japonais : l'onglet Compte s'intitule « חשבון » et « アカウント ».
+
+**Pour le site** : rien.

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Repris du catalogue d'iOS (app/Resources/Localizable.xcstrings), non retraduit. -->
+<resources>
+    <string name="compte">アカウント</string>
+    <string name="administration">管理</string>
+    <string name="registre_titre">権限の登録簿</string>
+    <string name="registre_sous_titre">誰がどの権限を持つか</string>
+    <string name="registre_vide">宣言された権限はありません。</string>
+    <string name="registre_vide_pied">権限はサーバーの ONT_DROITS 変数で付与されます。</string>
+    <string name="registre_refuse">このアカウントには登録簿を読む権限がありません。</string>
+    <string name="registre_session_expiree">セッションの有効期限が切れました。登録簿を読むには再度サインインしてください。</string>
+    <string name="registre_injoignable">サーバーが応答しませんでした。</string>
+    <string name="registre_serveur">サーバーが登録簿を返せませんでした。</string>
+    <string name="reessayer">再試行</string>
+    <string name="registre_nature">種類</string>
+    <string name="registre_droits">権限</string>
+    <string name="registre_designe">アカウントに対応</string>
+    <string name="registre_nom_actuel">現在の名前</string>
+    <string name="nature_nom">ユーザー名</string>
+    <string name="nature_identifiant">識別子</string>
+    <string name="oui">はい</string>
+    <string name="non">いいえ</string>
+    <string name="non_verifie">未確認</string>
+    <string name="droit_atelier">工房</string>
+    <string name="droit_administration">管理</string>
+    <string name="socle">基盤</string>
+    <string name="socle_description">サーバーで設定されています。アプリからは外せません。</string>
+    <string name="autres_droits">その他の権限</string>
+    <string name="ajouter_une_personne">ユーザーを追加</string>
+    <string name="champ_sujet">ユーザー名（@付き）または完全な識別子</string>
+    <string name="ajouter">追加</string>
+    <string name="accord_echoue">サーバーがこの変更を保存できませんでした。</string>
+    <string name="journal_des_changements">変更履歴</string>
+    <string name="journal_vide">画面からの変更はまだありません。</string>
+    <string name="journal_par">%1$sによる</string>
+    <string name="retirer_titre">%2$sから「%1$s」を外しますか？</string>
+    <string name="retirer">外す</string>
+    <string name="annuler">キャンセル</string>
+</resources>
