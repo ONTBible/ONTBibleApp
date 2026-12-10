@@ -173,6 +173,20 @@ public struct Chapter: Hashable, Sendable, Identifiable {
             return verses
         }
     }
+
+    /// Les versets de l'unité **et** ses citations numérotées, dans l'ordre du
+    /// texte — voir `Block.quotedVerse`.
+    ///
+    /// Distinct de `verses`, à dessein : les positions du « verset d'origine »
+    /// se comptent dans les seuls blocs de versets, et y glisser les citations
+    /// décalerait chaque verset qui les suit.
+    public var versesWithQuotes: [Verse] {
+        blocks.flatMap { block -> [Verse] in
+            if case .verses(let verses) = block { return verses }
+            if let quoted = block.quotedVerse { return [quoted] }
+            return []
+        }
+    }
 }
 
 /// Comment une unité se nomme devant le lecteur — le seul endroit où le mot

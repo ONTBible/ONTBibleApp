@@ -681,6 +681,17 @@ extension [Inline] {
             return .text(tightened)
         }
 
+        // **Un texte ne commence ni ne finit par une ligne vide.**
+        //
+        // Une citation numérotée peut s'ouvrir sur sa ligne d'hébreu : « ⁶³ » + hébreu
+        // + deux retours + la phrase française. Quand le niveau 3 est masqué,
+        // `prepared` retire l'hébreu et laisse ses retours : le numéro restait
+        // seul sur sa ligne, loin de la phrase. Gloire, le 10 décembre 2026 :
+        // « je veux que le numéro de verset soit à côté, pas loin comme il
+        // l'est ». Les retours de tête et de queue n'ont rien à séparer — les
+        // blocs ont déjà leur espace entre eux.
+        while case .lineBreak? = output.first { output.removeFirst() }
+        while case .lineBreak? = output.last { output.removeLast() }
         if case .text(let first) = output.first {
             let trimmed = String(first.drop { $0 == " " })
             if trimmed.isEmpty { output.removeFirst() } else { output[0] = .text(trimmed) }

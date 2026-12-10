@@ -107,7 +107,7 @@ public final class ReadingModel {
                 guard
                     let unite = livre(marque.bookId)?
                         .chapters.first(where: { $0.id == marque.chapterId }),
-                    let verset = unite.verses.first(where: { $0.n == marque.verse })
+                    let verset = unite.versesWithQuotes.first(where: { $0.n == marque.verse })
                 else { return nil }
 
                 return (
