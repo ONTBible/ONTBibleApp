@@ -10,9 +10,9 @@ import Testing
 /// ne bougent pas.
 struct QuotedVerseTests {
     @Test("le numéro en tête devient celui du verset, et quitte le texte")
-    func leNumeroDevientCeluiDuVerset() {
-        let bloc = Block.quote([.text("⁶³ "), .hebrew("בְּרֵאשִׁית"), .text(" — Genèse 1:1")])
-        let verset = bloc.quotedVerse
+    func theNumberBecomesTheVerseNumber() {
+        let block = Block.quote([.text("⁶³ "), .hebrew("בְּרֵאשִׁית"), .text(" — Genèse 1:1")])
+        let verset = block.quotedVerse
         #expect(verset?.n == 63)
         // Le seul texte du premier nœud était le numéro : il disparaît, et
         // l'hébreu ouvre le verset.
@@ -21,22 +21,22 @@ struct QuotedVerseTests {
     }
 
     @Test("le texte qui suit le numéro reste, sans son blanc")
-    func leTexteQuiSuitReste() {
-        let bloc = Block.quote([.text("⁷⁵\u{00A0}« Au commencement")])
-        #expect(bloc.quotedVerse?.n == 75)
-        #expect(bloc.quotedVerse?.nodes == [.text("« Au commencement")])
+    func theFollowingTextStays() {
+        let block = Block.quote([.text("⁷⁵\u{00A0}« Au commencement")])
+        #expect(block.quotedVerse?.n == 75)
+        #expect(block.quotedVerse?.nodes == [.text("« Au commencement")])
     }
 
-    /// `¹`, `²` et `³` vivent dans Latin-1 ; les autres dans le bloc des
+    /// `¹`, `²` et `³` vivent dans Latin-1 ; les autres dans le block des
     /// exposants. Un numéro qui mêle les deux tables se lit quand même.
     @Test("les deux tables d'exposants se lisent ensemble")
-    func lesDeuxTablesSeLisent() {
+    func bothTablesAreRead() {
         #expect(Block.quote([.text("¹²³ x")]).quotedVerse?.n == 123)
         #expect(Block.quote([.text("⁴⁰⁹ x")]).quotedVerse?.n == 409)
     }
 
     @Test("sans numéro, une citation n'est pas un verset")
-    func sansNumeroPasDeVerset() {
+    func withoutNumberThereIsNoVerse() {
         #expect(Block.quote([.text("Comme il est écrit")]).quotedVerse == nil)
         #expect(Block.quote([.hebrew("בְּרֵאשִׁית")]).quotedVerse == nil)
         #expect(Block.quote([]).quotedVerse == nil)
@@ -49,15 +49,15 @@ struct QuotedVerseTests {
     /// ajoute les citations, dans l'ordre du texte. Si le premier changeait,
     /// chaque verset qui suit une citation pointerait vers la mauvaise source.
     @Test("verses garde ses positions, versesWithQuotes suit le texte")
-    func lesPositionsNeBougentPas() {
-        let unite = Chapter(
+    func originPositionsDoNotMove() {
+        let unit = Chapter(
             id: "livre-1", bookId: "livre", kind: .chapter, n: 1, title: "Livre 1",
             blocks: [
                 .verses([Verse(n: 62, nodes: [.text("Premier verset.")])]),
                 .quote([.text("⁶³ "), .text("« Une citation »")]),
                 .verses([Verse(n: 64, nodes: [.text("Verset suivant.")])]),
             ])
-        #expect(unite.verses.map(\.n) == [62, 64])
-        #expect(unite.versesWithQuotes.map(\.n) == [62, 63, 64])
+        #expect(unit.verses.map(\.n) == [62, 64])
+        #expect(unit.versesWithQuotes.map(\.n) == [62, 63, 64])
     }
 }
