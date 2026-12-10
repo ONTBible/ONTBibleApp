@@ -115,7 +115,7 @@ public struct ReferencePicker: View {
                     switch chemin.last {
                     case nil:
                         VStack(spacing: 0) {
-                            ONTChampDeRecherche($recherche, invite: "Chercher un livre")
+                            ONTChampDeRecherche($recherche, invite: String(localized: "Chercher un livre"))
                                 .padding(.horizontal, spacing.m)
                                 .padding(.vertical, spacing.s)
                             livresSansRecherche
@@ -312,7 +312,7 @@ public struct ReferencePicker: View {
                 }
                 .padding(spacing.m)
             } else {
-                Indisponible(message: "Ce livre n'est pas encore rédigé.")
+                Indisponible(message: String(localized: "Ce livre n'est pas encore rédigé."))
             }
         }
         .ontTitreDEcran(livre.map { Registre.title(ont: $0.title, french: $0.french, receivedFrench: model.preferences.french) } ?? bookId)

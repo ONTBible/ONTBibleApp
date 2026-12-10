@@ -60,13 +60,13 @@ public struct BibleTab: View {
         // La racine du sommaire, identique des deux côtés.
         let sommaireMonte = sommaire
             .ontScreen()
-            .ontTitreDEcran("La Bible ONT")
+            .ontTitreDEcran(String(localized: "La Bible ONT"))
             .toolbar {
                 ToolbarItem(placement: ONTPlacement.principale) {
                     Button("Rechercher", systemImage: "magnifyingglass") { searching = true }
                 }
             }
-            .ontFeuille(presentee: $searching, titre: "Rechercher") { search() }
+            .ontFeuille(presentee: $searching, titre: String(localized: "Rechercher")) { search() }
 
         #if os(macOS)
             // La pile du Mac est à nous : SwiftUI n'anime pas une
@@ -74,7 +74,7 @@ public struct BibleTab: View {
             // et toute la racine macOS en est une. Voir `ONTPileAnimee`.
             return ONTPileAnimee(
                 chemin: $router.biblePath,
-                titreRacine: "La Bible ONT",
+                titreRacine: String(localized: "La Bible ONT"),
                 // Repli seul : chaque écran annonce son titre par
                 // `ontTitreDEcran`, et la lecture en veut un **vide** la
                 // plupart du temps. Une table le remplirait à tort.
@@ -572,9 +572,10 @@ struct BookView: View {
             // parenthèse de plus, onze fois, alourdirait sans rien apprendre.
             Section(
                 Registre.second(
-                    french: "Chapitres", glose: "Parashiot",
+                    french: String(localized: "Chapitres"),
+                    glose: "Parashiot",  // ne se traduit pas : glose ONT
                     francaisRecu: model.preferences.french
-                ) ?? "Chapitres"
+                ) ?? String(localized: "Chapitres")
             ) {
                 ForEach(Array(outline.chapters.enumerated()), id: \.element.id) { rang, chapter in
                     // **Deux gestes, deux intentions.**
@@ -623,7 +624,7 @@ struct BookView: View {
         // choisir son livre et son unité dans la page qui est dessous ; les
         // deux premières étapes du sélecteur lui redemanderaient ce qu'il
         // vient de dire.
-        .ontFeuille(objet: $versetsDe, titre: "Aller au verset") { cible in
+        .ontFeuille(objet: $versetsDe, titre: String(localized: "Aller au verset")) { cible in
             ReferencePicker(book: cible.book, chapter: cible.chapter)
                 .ontTheme(from: model.preferences)
         }
