@@ -338,6 +338,16 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-statuts.sh
 
+      # Dans l'onglet Compte, une ligne qui ouvre un écran passe par la pile.
+      #
+      # Sur le Mac, cet onglet n'a pas de `NavigationStack` (`ONTPileAnimee`
+      # la remplace, #422) : un `NavigationLink` s'y affiche et le clic ne
+      # fait rien. « Registre des droits » (#440) l'a fait le 10 décembre 2026,
+      # **sans qu'aucun conflit git le dise**. Ajouté sur décision de l'auteur.
+      - name: Dans l'onglet Compte, une ligne qui ouvre un écran passe par la pile
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-les-liens-de-pile.sh
+
       # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
       # celui de tous les jours, et c'est celui qu'on veut.
 
