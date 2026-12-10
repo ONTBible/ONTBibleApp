@@ -9584,3 +9584,38 @@ fassent la même chose :
 | un 422 montre le message du serveur (`{"error": …}`) | c'est lui qui sait ce qu'il a refusé |
 
 Rien à porter côté vault : il n'a pas d'écran.
+
+## 10 décembre 2026, le soir — le pipeline lit le corpus sous `corpus/`, avant que le vault y déménage
+
+**Gloire range `locked/`, `brouillons/` et `in-writing/` du vault sous un
+dossier `corpus/`**, pour qu'une recherche dans le texte ne ramasse plus les
+outils, les sources et les notes. Le pipeline lit ces chemins exacts, et le
+vault de `main` est construit par **toutes** ses branches : la CI du vault
+juge contre `app-store`, le site se déploie contre `dev`, et chaque branche
+de l'app construit le vault de `main`. L'ordre est donc le receveur d'abord :
+
+    1  le pipeline lit les deux rangements        cette entrée, sur device
+    2  promu dev → beta-test → app-store          Gloire
+    3  le vault déménage                          PR du vault
+    4  le dépôt privé suit                        git mv explicite des fichiers
+                                                  propres au privé : un essai a
+                                                  montré que git ne les déplace pas
+    5  l'ancien rangement est abandonné           plus tard
+
+**`config::corpus_root`** lit `corpus/` s'il existe, sinon la racine du
+vault. Les chemins émis (`source`) restent relatifs à cette racine-ci :
+`dist/` est **identique à l'octet** entre le vault d'avant et le même vault
+déménagé (`diff -r`). La seule différence est la ligne `Vault :` du rapport,
+qui porte le chemin absolu. Si `corpus/` existe et qu'un `.md` reste dans un
+ancien arbre à la racine, la construction **s'arrête et nomme le fichier** :
+sans cela, une PR ouverte avant le déménagement perdrait ses unités sans un mot.
+
+| qui | ce que ça change |
+|---|---|
+| **iOS, Android** | rien : `dist/` ne bouge pas |
+| **site** | rien à porter, mais ne rien fusionner côté vault avant l'étape 2 : `deployer.yml` construit avec le pipeline de `dev` |
+| **vault** | il attend l'étape 2. Son contrôle « La propagation suit ce que le pipeline lit » ne voyait plus `locked` ni `brouillons` depuis que `TREES` porte des `(Status, &str)` ; il est réparé dans sa PR |
+| **empaquetage de l'atelier** | `empaqueter-l-atelier.sh` compte les unités sous l'un ou l'autre rangement |
+
+> ==Un dépôt lu par plusieurs branches d'un autre ne déménage qu'après la plus
+> lente d'entre elles.== Ici, c'est `app-store`.
