@@ -488,6 +488,84 @@ pub fn formes_a_deux_proprietaires(glossaire: &[GlossaryEntry]) -> Vec<(String, 
     qui.into_iter().filter(|(_, l)| l.len() > 1).collect()
 }
 
+/// Un lemme que `glossary.json` **et** `shemot.json` portent tous les deux.
+///
+/// ## Le défaut que ce contrôle tient
+///
+/// Les deux couches se construisent par deux critères distincts sur la **même**
+/// table de fiches : une entrée du glossaire est un intraduisible du §2.5, un
+/// Shem est un nom propre employé dans le corpus et doté d'une fiche. Rien
+/// n'interdit à une fiche de satisfaire les deux — et rien ne le disait.
+///
+/// Relevé le 10 décembre 2026 par la session du site, qui comparait ses deux
+/// fichiers : `moreh` est dans les deux, avec les **mêmes 63 blocs**. Sa fiche
+/// déclare `strong = "4175 + 4176"` — deux numéros, donc deux mots : מוֹרֶה
+/// « celui qui enseigne » (4175) et Moreh, le lieu d'Elon Moreh (4176). Le
+/// vault a délibérément réuni les deux sur une fiche.
+///
+/// ## Ce qui est bénin et ce qui ne l'est pas
+///
+/// Le recouvrement en soi ne trompe personne : les deux couches rendent le même
+/// corps, donc le lecteur lit la même chose par les deux chemins. Seul le titre
+/// diverge — `moreh` au glossaire, `Moreh` chez les Shemot —, et cette
+/// divergence est **juste** : la majuscule distingue le lieu du concept.
+///
+/// Le cas dangereux est l'autre : **deux fiches de sens différents sur un même
+/// slug**. Le lecteur ouvrirait alors une définition qui n'est pas celle du mot
+/// qu'il a touché, et rien ne rougirait — `liens_morts` demande « ce lemme a-t-il
+/// une entrée ? », jamais « a-t-il **la bonne** ? ».
+///
+///   Un contrôle qui vérifie chaque élément contre l'ensemble ne voit jamais
+///   deux éléments qui se percutent entre eux.
+///
+/// D'où la forme de ce contrôle : il **rapporte** un recouvrement de contenu
+/// identique, et le build **refuse** un recouvrement de contenus différents.
+/// Un refus sur le cas bénin aurait arrêté le corpus d'aujourd'hui sur une
+/// décision du vault qui se tient ; un simple rapport sur le cas dangereux
+/// l'aurait laissé passer.
+///
+/// ## Ce qu'il ne décide pas
+///
+/// Quelle couche gagne. C'est déjà tranché, deux fois et dans le même sens :
+/// `niveau_trois::Index::cible` essaie le glossaire avant les Shemot, et le
+/// site dédoublonne en gardant le glossaire. Ce contrôle garde la cohérence
+/// **du contenu** ; l'arbitrage de la cible vit là où il est déjà éprouvé.
+#[derive(Debug, PartialEq, Eq)]
+pub struct LemmeDesDeuxCouches {
+    pub lemme: String,
+    pub titre_au_glossaire: String,
+    pub titre_chez_les_shemot: String,
+    /// Faux quand les deux couches rendent un corps différent — le cas qui
+    /// arrête le build, parce qu'alors un seul des deux sens atteint le lecteur.
+    pub memes_blocs: bool,
+}
+
+pub fn lemmes_des_deux_couches(
+    glossaire: &[GlossaryEntry],
+    shemot: &[ShemEntry],
+) -> Vec<LemmeDesDeuxCouches> {
+    let par_shem: BTreeMap<&str, &ShemEntry> =
+        shemot.iter().map(|s| (s.lemma.as_str(), s)).collect();
+    let mut trouves: Vec<LemmeDesDeuxCouches> = glossaire
+        .iter()
+        .filter_map(|g| {
+            let s = par_shem.get(g.lemma.as_str())?;
+            Some(LemmeDesDeuxCouches {
+                lemme: g.lemma.clone(),
+                titre_au_glossaire: g.title.clone(),
+                titre_chez_les_shemot: s.title.clone(),
+                // Une entrée de glossaire sans définition ne porte pas le même
+                // corps qu'une fiche de Shem qui en a une : l'absence compte
+                // comme une différence, et c'est voulu — un intraduisible du §3
+                // est traduit dans le corps, le Shem s'ouvre.
+                memes_blocs: g.definition.as_deref() == Some(s.definition.as_slice()),
+            })
+        })
+        .collect();
+    trouves.sort_by(|a, b| a.lemme.cmp(&b.lemme));
+    trouves
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Contrôle 2 — la densité de glose, §4.1
 // ─────────────────────────────────────────────────────────────────────────────
@@ -685,6 +763,83 @@ mod tests {
 
     fn texte(s: &str) -> Inline {
         Inline::Text { v: s.into() }
+    }
+
+    fn shem(lemma: &str, title: &str, definition: Vec<Block>) -> ShemEntry {
+        ShemEntry {
+            lemma: lemma.into(),
+            title: title.into(),
+            definition,
+            strong: None,
+            hebrew: None,
+        }
+    }
+
+    fn para(s: &str) -> Block {
+        Block::Para {
+            nodes: vec![texte(s)],
+        }
+    }
+
+    // ── Le recouvrement des deux couches ────────────────────────────────────
+
+    #[test]
+    fn un_lemme_des_deux_couches_au_meme_corps_est_rapporte_sans_divergence() {
+        // Le cas réel de `moreh` : le vault réunit deux Strongs sur une fiche,
+        // les deux couches rendent le même corps, et seul le titre distingue le
+        // nom propre du concept. Ça se rapporte, ça n'arrête rien.
+        let corps = vec![para("celui qui enseigne")];
+        let mut g = entree("moreh", "moreh", &[]);
+        g.definition = Some(corps.clone());
+        let trouves = lemmes_des_deux_couches(&[g], &[shem("moreh", "Moreh", corps)]);
+        assert_eq!(trouves.len(), 1);
+        assert_eq!(trouves[0].titre_au_glossaire, "moreh");
+        assert_eq!(trouves[0].titre_chez_les_shemot, "Moreh");
+        assert!(
+            trouves[0].memes_blocs,
+            "des corps identiques ne doivent pas arrêter le build"
+        );
+    }
+
+    #[test]
+    fn deux_corps_differents_sur_un_lemme_sont_signales_comme_divergents() {
+        // Le cas dangereux : le lecteur touche un mot et reçoit l'autre sens.
+        let mut g = entree("qeren", "qeren", &[]);
+        g.definition = Some(vec![para("la corne, la puissance")]);
+        let trouves = lemmes_des_deux_couches(
+            &[g],
+            &[shem("qeren", "Qeren", vec![para("une ville de Moab")])],
+        );
+        assert_eq!(trouves.len(), 1);
+        assert!(
+            !trouves[0].memes_blocs,
+            "deux corps différents doivent être signalés : c'est ce qui arrête le build"
+        );
+    }
+
+    #[test]
+    fn une_entree_sans_definition_ne_porte_pas_le_corps_du_shem() {
+        // Un intraduisible du §3 est traduit dans le corps et n'a pas de
+        // définition livrée. Son absence n'est pas « le même corps » : le
+        // lecteur qui touche le nom propre reçoit la fiche du Shem, et rien ne
+        // dit que c'est le bon sens.
+        let trouves = lemmes_des_deux_couches(
+            &[entree("bara", "bara", &[])],
+            &[shem("bara", "Bara", vec![para("un roi de Sodome")])],
+        );
+        assert_eq!(trouves.len(), 1);
+        assert!(!trouves[0].memes_blocs);
+    }
+
+    #[test]
+    fn sans_recouvrement_le_controle_ne_rend_rien() {
+        // Le témoin négatif : sans lui, les trois épreuves ci-dessus passeraient
+        // avec un contrôle qui signale tout lemme du glossaire.
+        let trouves = lemmes_des_deux_couches(
+            &[entree("chesed", "chesed", &[])],
+            &[shem("qayin", "Qayin", vec![para("le premier né")])],
+        );
+        assert!(trouves.is_empty());
     }
 
     fn unite(blocks: Vec<Block>) -> Chapter {

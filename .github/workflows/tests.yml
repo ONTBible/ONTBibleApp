@@ -199,6 +199,57 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-scripts.sh
 
+      # ## La garde de chaîne Rust sait-elle encore écarter ?
+      #
+      # `choisir-la-chaine-rust.sh` essaie quatre dossiers et retient le premier
+      # dont le `rustc` compile vraiment vers la cible. Jusqu'au 10 décembre
+      # 2026 au matin, l'un des quatre échouait sur la machine de l'auteur —
+      # `/opt/homebrew/bin`, la formule `rust` sans cible croisée — et prouvait
+      # donc, à chaque déploiement, que la boucle trie.
+      #
+      # Un `brew unlink rust` l'a retiré, et c'était le bon geste : `uninstall`
+      # est refusé, `pommier` et `vm` déclarant `depends_on "rust" => :build`.
+      # Mais les quatre candidats se valent depuis, et la garde passe sans plus
+      # rien démontrer.
+      #
+      #   Éteindre une voie éteint ses contrôles, et l'extinction est muette.
+      #
+      # Ici le témoin n'avait de toute façon jamais existé : aucun runner n'a
+      # jamais porté de `rustc` dans `/opt/homebrew/bin`. L'épreuve **fabrique**
+      # donc ses candidats, par `ONT_CANDIDATS_CHAINE` — et son `rustc` de
+      # pacotille exige `--target` et un fichier source, pour mesurer le contrat
+      # plutôt que l'appel.
+      #
+      # Elle ne dit pas que ce runner sache compiler vers la Lambda ; c'est le
+      # job `Le backend` qui le dit, en construisant.
+      - name: La garde de chaîne Rust écarte ce qui ne compile pas
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-le-tri-de-la-chaine.sh
+      # ## Un script Python qui importe un paquet tiers le déclare
+      #
+      # Quatre scripts importaient `yaml` ou `PIL` sans rien déclarer, et
+      # marchaient — par accident : `/opt/homebrew/bin/python3` porte Pillow,
+      # `/usr/bin/python3` n'a aucun paquet et PEP 668 lui interdit d'en
+      # recevoir. La chance tenait à l'ordre du `PATH` de qui appelle.
+      #
+      #   Un script qui marche parce qu'un paquet se trouve là n'est pas un
+      #   script qui déclare ce qu'il lui faut.
+      #
+      # **Le cas de `eprouver-la-ci.py` est celui qui justifie cette étape.**
+      # Son défaut ne se voyait *que hors de la CI* — l'étape juste en dessous
+      # lui montait un venv et y posait `pyyaml`. La déclaration existait donc,
+      # dans le workflow, pas dans le script : deux endroits pour une même
+      # chose, et c'est celui qui ne tourne jamais chez l'auteur qui la
+      # portait. Un contrôle de CI cassé hors de la CI est un contrôle que
+      # personne ne lance pour vérifier son propre travail.
+      #
+      # `.github/scripts/` est exempté parce qu'`exigences.txt` déclare pour
+      # lui, épinglé — et le contrôle vérifie que ce fichier existe encore,
+      # pour que l'exemption ne survive pas à son motif.
+      - name: Chaque script Python déclare les paquets tiers qu'il importe
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-les-dependances-python.sh
+
       # ## La CI s'éprouve elle-même, avant de s'exécuter
       #
       # Dans la nuit du 3 au 4 décembre 2026, la bascule des cinq jobs macOS
