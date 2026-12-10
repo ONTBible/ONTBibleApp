@@ -1,12 +1,12 @@
 {
   "sourceLanguage": "fr",
   "strings": {
-    "@nom ou identifiant": {
+    "@nom": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "@name or identifier"
+            "value": "@name"
           }
         }
       }
@@ -71,12 +71,12 @@
         }
       }
     },
-    "Aucun changement pour l'instant.": {
+    "Aucun changement n'a encore été fait depuis un écran.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No changes yet."
+            "value": "No change has been made from a screen yet."
           }
         }
       }
@@ -107,6 +107,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "This account isn't allowed to change the registry."
+          }
+        }
+      }
+    },
+    "Ce que le serveur sait des droits, au moment où cette page a été demandée.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the server knows about rights, as of when this page was requested."
           }
         }
       }
@@ -311,6 +321,16 @@
         }
       }
     },
+    "Nom d'usage (avec @) ou identifiant complet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Username (with @) or full identifier"
+          }
+        }
+      }
+    },
     "Qui porte quel droit": {
       "localizations": {
         "en": {
@@ -391,12 +411,12 @@
         }
       }
     },
-    "Un @nom d'usage, ou l'identifiant complet d'un compte.": {
+    "Un sujet qui ne désigne personne n'est pas une erreur de configuration visible : il entre dans le registre sans déclencher aucune alerte, et les journaux du serveur diront que tout va bien. Cet écran est le seul endroit où ça se voit.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A @username, or an account's full identifier."
+            "value": "A subject that matches no one isn't a visible configuration error: it enters the registry without raising any alert, and the server logs will say all is well. This screen is the only place it shows."
           }
         }
       }
@@ -417,6 +437,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "no change"
+          }
+        }
+      }
+    },
+    "cet écran": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this screen"
+          }
+        }
+      }
+    },
+    "le texte non relu": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the unreviewed text"
           }
         }
       }

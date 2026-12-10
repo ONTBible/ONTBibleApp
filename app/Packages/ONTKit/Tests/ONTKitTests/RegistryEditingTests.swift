@@ -96,6 +96,16 @@ struct RegistryEditingTests {
         )
     }
 
+    @Test("le nom actuel s'écrit avec son arobase, une seule")
+    func currentNameIsWrittenWithItsAt() {
+        let sans = RegistryEntry(subject: "u-1", rawKind: "identifiant", rights: [], designates: true,
+                                 currentName: "gloiiire_")
+        let avec = RegistryEntry(subject: "u-1", rawKind: "identifiant", rights: [], designates: true,
+                                 currentName: "@gloiiire_")
+        #expect(sans.currentNameAsWritten == "@gloiiire_")
+        #expect(avec.currentNameAsWritten == "@gloiiire_")
+    }
+
     @Test("ajouter une personne absente n'envoie que ses droits")
     func addingANewcomer() {
         let registre = [entry(base: [], granted: [AccountRight.workshop])]

@@ -89,6 +89,13 @@ public struct RegistryEntry: Sendable, Equatable, Identifiable {
 
     public var id: String { "\(rawKind):\(subject)" }
 
+    /// Le nom actuel tel qu'un nom d'usage s'écrit, avec son arobase. Le
+    /// serveur le rend sans (`gloiiire_`, mesuré le 10 décembre 2026 sur
+    /// l'écran de Gloire), alors que partout ailleurs on écrit `@gloiiire_`.
+    public var currentNameAsWritten: String? {
+        currentName.map { $0.hasPrefix("@") ? $0 : "@\($0)" }
+    }
+
     /// La ligne dit d'où viennent ses droits : elle peut se modifier.
     public var isEditable: Bool { baseRights != nil && grantedRights != nil }
 

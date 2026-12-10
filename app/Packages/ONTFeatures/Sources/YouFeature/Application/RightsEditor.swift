@@ -134,7 +134,7 @@ final class RightsEditor {
         let named = entries.first {
             $0.kind == .identifier && $0.subject.lowercased() == author.lowercased()
         }
-        if let name = named?.currentName { return name }
+        if let name = named?.currentNameAsWritten { return name }
         return author.count > 8 ? String(author.prefix(8)) + "…" : author
     }
 

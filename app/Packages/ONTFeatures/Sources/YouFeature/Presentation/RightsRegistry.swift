@@ -124,9 +124,11 @@ struct RightsRegistryScreen: View {
                 .ontLigneDeCarte()
 
             case .loaded:
+                introduction
                 ForEach(editor.entries) { entry in
                     entrySection(entry)
                 }
+                designationNote
                 addSection
                 journalSection
 
@@ -173,27 +175,58 @@ struct RightsRegistryScreen: View {
         }
     }
 
+    // MARK: - Ce que le site dit aussi
+
+    /// Mis à hauteur de la page d'administration du site, le 10 décembre 2026 :
+    /// « y a plus de détail sur la webapp que sur l'app, règle ça ».
+    private var introduction: some View {
+        Section {
+            Text("Ce que le serveur sait des droits, au moment où cette page a été demandée.")
+                .font(ONTUI.piedDeListe)
+                .foregroundStyle(.secondary)
+                .listRowInsets(.init(top: 4, leading: 16, bottom: 4, trailing: 16))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+        }
+    }
+
+    private var designationNote: some View {
+        Section {
+            Text(
+                "Un sujet qui ne désigne personne n'est pas une erreur de configuration visible : il entre dans le registre sans déclencher aucune alerte, et les journaux du serveur diront que tout va bien. Cet écran est le seul endroit où ça se voit."
+            )
+            .font(ONTUI.piedDeListe)
+            .foregroundStyle(.secondary)
+            .listRowInsets(.init(top: 4, leading: 16, bottom: 4, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        }
+    }
+
     // MARK: - Une personne du registre
 
     private func entrySection(_ entry: RegistryEntry) -> some View {
         Section {
+            LabeledContent("Nature") {
+                kindLabel(of: entry).font(ONTUI.ligneDeListe)
+            }
+            .ontCarteDeLigne()
+
+            if let currentName = entry.currentNameAsWritten {
+                LabeledContent("Nom actuel") {
+                    Text(verbatim: currentName).font(ONTUI.ligneDeListe)
+                }
+                .ontCarteDeLigne()
+            }
+
+            LabeledContent("Désigne un compte") {
+                designation(of: entry).font(ONTUI.ligneDeListe)
+            }
+            .ontCarteDeLigne()
+
             ForEach(displayedRights(of: entry), id: \.self) { right in
                 rightRow(right, of: entry)
                     .ontCarteDeLigne()
-            }
-
-            if entry.designates != true {
-                LabeledContent("Désigne un compte") {
-                    designation(of: entry).font(ONTUI.ligneDeListe)
-                }
-                .ontCarteDeLigne()
-            }
-
-            if let currentName = entry.currentName {
-                LabeledContent("Nom actuel") {
-                    Text(currentName).font(ONTUI.ligneDeListe)
-                }
-                .ontCarteDeLigne()
             }
         } header: {
             // L'identifiant se lit au caractère près, et se copie : c'est lui
@@ -221,15 +254,25 @@ struct RightsRegistryScreen: View {
         AccountRight.all + entry.rights.filter { !AccountRight.all.contains($0) }.sorted()
     }
 
+    // ## Des rangées tracées à la main, et non un `LabeledContent`
+    //
+    // Le premier jet posait un `Label` (cadenas et « socle ») dans le contenu
+    // d'un `LabeledContent`. Sur l'iPhone de Gloire, en grande taille de texte,
+    // chaque rangée verrouillée prenait trois fois sa hauteur, le vide sous le
+    // titre (capture du 10 décembre 2026). Une `HStack` explicite se dispose
+    // pareil à toutes les tailles.
     @ViewBuilder
     private func rightRow(_ right: String, of entry: RegistryEntry) -> some View {
         if entry.baseRights?.contains(right) == true {
-            LabeledContent {
-                Label("socle", systemImage: "lock.fill")
-                    .font(ONTUI.ligneDeListe)
-                    .foregroundStyle(.secondary)
-            } label: {
-                rightName(right).font(ONTUI.ligneDeListe)
+            HStack(alignment: .firstTextBaseline, spacing: spacing.m) {
+                rightTitle(right)
+                Spacer(minLength: spacing.m)
+                HStack(spacing: spacing.xs) {
+                    Image(systemName: "lock.fill").imageScale(.small)
+                    Text("socle")
+                }
+                .font(ONTUI.ligneDeListe)
+                .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
             .accessibilityHint("Vient du serveur : ne se retire pas depuis l'app.")
@@ -245,7 +288,7 @@ struct RightsRegistryScreen: View {
                 }
             )) {
                 HStack(spacing: spacing.s) {
-                    rightName(right).font(ONTUI.ligneDeListe)
+                    rightTitle(right)
                     if editor.isInFlight(right, for: entry) {
                         ProgressView().controlSize(.small)
                     }
@@ -253,13 +296,41 @@ struct RightsRegistryScreen: View {
             }
             .disabled(editor.isBusy(entry))
         } else {
-            LabeledContent {
+            HStack(alignment: .firstTextBaseline, spacing: spacing.m) {
+                rightTitle(right)
+                Spacer(minLength: spacing.m)
                 Image(systemName: entry.rights.contains(right) ? "checkmark" : "minus")
                     .foregroundStyle(.secondary)
                     .accessibilityLabel(entry.rights.contains(right) ? Text("oui") : Text("non"))
-            } label: {
-                rightName(right).font(ONTUI.ligneDeListe)
             }
+        }
+    }
+
+    /// Le droit, et ce qu'il ouvre — comme le site l'écrit.
+    private func rightTitle(_ right: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            rightName(right).font(ONTUI.ligneDeListe)
+            if let description = rightDescription(right) {
+                description
+                    .font(ONTUI.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func rightDescription(_ right: String) -> Text? {
+        switch right {
+        case AccountRight.workshop: Text("le texte non relu")
+        case AccountRight.administration: Text("cet écran")
+        default: nil
+        }
+    }
+
+    private func kindLabel(of entry: RegistryEntry) -> Text {
+        switch entry.kind {
+        case .name: Text("Nom d'usage")
+        case .identifier: Text("Identifiant")
+        case nil: Text(verbatim: entry.rawKind)
         }
     }
 
@@ -279,13 +350,18 @@ struct RightsRegistryScreen: View {
 
     private var addSection: some View {
         Section {
-            TextField("@nom ou identifiant", text: $newSubject)
-                .font(ONTUI.ligneDeListe)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                #endif
-                .ontCarteDeLigne()
+            VStack(alignment: .leading, spacing: spacing.xs) {
+                Text("Nom d'usage (avec @) ou identifiant complet")
+                    .font(ONTUI.caption)
+                    .foregroundStyle(.secondary)
+                TextField("@nom", text: $newSubject)
+                    .font(ONTUI.ligneDeListe)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+            }
+            .ontCarteDeLigne()
 
             ForEach(AccountRight.all, id: \.self) { right in
                 Toggle(isOn: Binding(
@@ -294,7 +370,7 @@ struct RightsRegistryScreen: View {
                         if on { newRights.insert(right) } else { newRights.remove(right) }
                     }
                 )) {
-                    rightName(right).font(ONTUI.ligneDeListe)
+                    rightTitle(right)
                 }
                 .ontCarteDeLigne()
             }
@@ -323,9 +399,6 @@ struct RightsRegistryScreen: View {
                 writeMessage(for: failure)
                     .font(ONTUI.piedDeListe)
                     .foregroundStyle(theme.danger)
-            } else {
-                Text("Un @nom d'usage, ou l'identifiant complet d'un compte.")
-                    .font(ONTUI.piedDeListe)
             }
         }
         .ontLigneDeCarte()
@@ -342,7 +415,7 @@ struct RightsRegistryScreen: View {
     private var journalSection: some View {
         Section {
             if editor.journal.isEmpty, editor.journalFailure == nil {
-                Text("Aucun changement pour l'instant.")
+                Text("Aucun changement n'a encore été fait depuis un écran.")
                     .font(ONTUI.ligneDeListe)
                     .foregroundStyle(.secondary)
                     .ontCarteDeLigne()
