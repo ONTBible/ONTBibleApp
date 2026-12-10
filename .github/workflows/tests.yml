@@ -225,6 +225,17 @@ jobs:
       - name: La garde de chaîne Rust écarte ce qui ne compile pas
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-le-tri-de-la-chaine.sh
+      # ## L'atelier ne recule pas sans qu'on le demande
+      #
+      # `workshop-corpus.sh` décide ce qu'un déploiement embarque, et refuse ce
+      # qui servirait moins que l'atelier en service. Le 10 décembre 2026, deux
+      # chemins l'auraient amputé en silence : un empaquetage depuis le vault
+      # public, et le déploiement par la CI, qui n'en embarquait aucun. Un faux
+      # `aws` sert une archive fabriquée ; l'épreuve rougit contre trois mutants
+      # de la bibliothèque, mesuré à l'écriture.
+      - name: Le cliquet de l'atelier refuse de servir moins
+        working-directory: ONTBibleApp
+        run: ./scripts/test-workshop-corpus.sh
       # ## Un script Python qui importe un paquet tiers le déclare
       #
       # Quatre scripts importaient `yaml` ou `PIL` sans rien déclarer, et

@@ -33,6 +33,29 @@
 # Ce script fige donc une référence dans un worktree détaché avant de lire, et
 # le démonte en sortant. Sans ça, il mesure un instant qu'il ne peut pas
 # reproduire.
+#
+# ## La référence par défaut est `prive/main`, et non plus `HEAD`
+#
+# Mesuré le 10 décembre 2026 : 183 des 225 unités servies n'existent que dans
+# le dépôt privé du vault. `HEAD` lisait l'arbre de travail du vault public, qui
+# ne les porte pas — un vault sur `main` rendait un atelier amputé, en silence.
+#
+# Le vault tient l'invariant qui rend une seule référence suffisante : **le
+# public descend dans le privé, jamais l'inverse.** `prive/main` est donc un
+# sur-ensemble du vault public, et l'atelier s'y lit en entier.
+#
+# Le dépôt privé se lit par le distant `prive` du vault existant, **jamais par
+# un clone sous `~/ONTBible/`** : `concorder-la-synchronisation.py` y compte
+# chaque dossier qui porte un `SYNCHRONISATION.md`, et le privé deviendrait une
+# quatrième copie en divergence permanente.
+#
+# ## Le cliquet
+#
+# Le corpus se construit à part, et ne remplace le paquet qu'après une
+# comparaison : **il ne compte pas moins d'unités que celui qui est servi** — ou,
+# si la Lambda ne répond pas, que le paquet précédent. Une mauvaise référence ou
+# un clone neuf se voient ici, et non le jour où l'atelier manque. Voir
+# `workshop-corpus.sh`.
 
 set -euo pipefail
 
@@ -43,9 +66,23 @@ cd "$RACINE" || { echo "::error::impossible d'entrer dans $RACINE" >&2; exit 1; 
 
 SORTIE="${1:-$RACINE/dist-atelier}"
 VAULT="${ONT_VAULT:-$RACINE/../ONTBibleTranslation}"
-REFERENCE="${ONT_ATELIER_REF:-HEAD}"
+REFERENCE="${ONT_ATELIER_REF:-prive/main}"
 
 [ -d "$VAULT/.git" ] || { echo "::error::pas de vault git en $VAULT" >&2; exit 1; }
+case "$REFERENCE" in
+  prive/*)
+    git -C "$VAULT" remote get-url prive >/dev/null 2>&1 || {
+      echo "::error::le vault n'a pas de distant « prive » — l'atelier se lit dans le dépôt privé" >&2
+      echo "  git -C \"$VAULT\" remote add prive https://github.com/ONTBible/ONTBibleTranslation-prive.git" >&2
+      echo "  (jamais un clone sous ~/ONTBible/ : la concordance du journal le compterait)" >&2
+      exit 1
+    }
+    # Une référence distante périmée rendrait l'atelier d'hier sous l'estampille
+    # d'aujourd'hui.
+    git -C "$VAULT" fetch -q prive "${REFERENCE#prive/}" || {
+      echo "::error::impossible de rafraîchir $REFERENCE" >&2; exit 1; }
+    ;;
+esac
 
 # ── Figer la référence ──────────────────────────────────────────────────────
 SHA="$(git -C "$VAULT" rev-parse "$REFERENCE")"
@@ -116,16 +153,18 @@ fi
 # Toute l'arborescence dans un seul JSON. Le détail et les raisons sont en tête
 # de `enveloppe-de-l-atelier.py` ; en un mot : `corpus.json` ne pèse que 48 Ko,
 # le texte vit dans `books/` et `search.json`.
-mkdir -p "$SORTIE"
-python3 "$RACINE/scripts/enveloppe-de-l-atelier.py" "$BRUT" "$SORTIE"
+# Construit à part : le paquet en place n'est remplacé qu'après le cliquet.
+PAQUET="$FIXE/paquet"
+mkdir -p "$PAQUET"
+python3 "$RACINE/scripts/enveloppe-de-l-atelier.py" "$BRUT" "$PAQUET"
 
 # Gzippé une fois, ici. Le serveur rend ces octets tels quels : comprimer à
 # chaque requête coûterait du processeur sur une fonction à 256 Mo pour un
 # résultat identique à chaque fois.
-gzip -9 -c "$SORTIE/atelier.json" > "$SORTIE/atelier.json.gz"
-AVANT="$(wc -c < "$SORTIE/atelier.json" | tr -d ' ')"
-APRES="$(wc -c < "$SORTIE/atelier.json.gz" | tr -d ' ')"
-rm -f "$SORTIE/atelier.json"
+gzip -9 -c "$PAQUET/atelier.json" > "$PAQUET/atelier.json.gz"
+AVANT="$(wc -c < "$PAQUET/atelier.json" | tr -d ' ')"
+APRES="$(wc -c < "$PAQUET/atelier.json.gz" | tr -d ' ')"
+rm -f "$PAQUET/atelier.json"
 
 python3 -c "
 a, b = $AVANT, $APRES
@@ -139,4 +178,26 @@ if marge < 20:
     print('::warning::moins de 20 % de marge — prévoir le passage au stockage signé')
 "
 
-echo "✓ $SORTIE/atelier.json.gz et atelier-manifeste.json"
+# shellcheck source=workshop-corpus.sh
+. "$RACINE/scripts/workshop-corpus.sh"
+if fetch_served_workshop "$FIXE/servi" "${ONT_LAMBDA:-ont-api}" "${AWS_REGION:-eu-west-3}"; then
+  REFERENCE_DU_CLIQUET="$FIXE/servi"
+  echo "→ cliquet : contre le corpus servi ($(workshop_units "$FIXE/servi/atelier-manifeste.json" || echo "?") unités)"
+elif [ -f "$SORTIE/atelier-manifeste.json" ]; then
+  REFERENCE_DU_CLIQUET="$SORTIE"
+  echo "→ cliquet : contre le paquet précédent — le corpus servi n'a pas pu être lu"
+else
+  REFERENCE_DU_CLIQUET=""
+  echo "::warning::ni corpus servi lisible, ni paquet précédent : rien à quoi comparer" >&2
+fi
+if [ -n "$REFERENCE_DU_CLIQUET" ]; then
+  refuse_workshop_shrink "$PAQUET/atelier-manifeste.json" \
+    "$REFERENCE_DU_CLIQUET/atelier-manifeste.json" || {
+    echo "::error::rien n'a été écrit en $SORTIE — le paquet précédent est intact" >&2
+    exit 1
+  }
+fi
+
+mkdir -p "$SORTIE"
+mv -f "$PAQUET/atelier.json.gz" "$PAQUET/atelier-manifeste.json" "$SORTIE/"
+echo "✓ $SORTIE/atelier.json.gz et atelier-manifeste.json — $(workshop_units "$SORTIE/atelier-manifeste.json" || echo "?") unités"

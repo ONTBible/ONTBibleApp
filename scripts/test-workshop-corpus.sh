@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+#
+# Éprouve scripts/workshop-corpus.sh — et d'abord ce qu'il refuse.
+#
+#   ./scripts/test-workshop-corpus.sh
+#
+# Un faux `aws` rend une adresse file:// vers une archive fabriquée ici ;
+# `curl` et `unzip` sont les vrais. Le cliquet n'a de valeur que par ses refus :
+# chacun a son témoin, à commencer par le cas réel du 10 décembre 2026 — un
+# vault sur `main`, qui rend un atelier amputé, plus récent mais plus petit.
+#
+# `WORKSHOP_CORPUS_LIB` désigne une autre bibliothèque : c'est ce qui permet de
+# vérifier que cette épreuve rougit contre une version mutée.
+
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=workshop-corpus.sh
+. "${WORKSHOP_CORPUS_LIB:-$ROOT/scripts/workshop-corpus.sh}"
+
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+failures=0
+pass() { printf '✓ %s\n' "$1"; }
+fail() { printf '✗ %s\n' "$1" >&2; failures=$((failures + 1)); }
+
+# Le code de sortie d'une commande, sans que `set -e` l'interrompe.
+status_of() { if "$@" >/dev/null 2>&1; then echo 0; else echo $?; fi; }
+
+make_package() {  # dossier unités estampille
+  mkdir -p "$1"
+  printf '{"genere": "%s", "unites": %s}\n' "$3" "$2" >"$1/atelier-manifeste.json"
+  printf 'corpus %s\n' "$2" | gzip -c >"$1/atelier.json.gz"
+}
+
+make_served_zip() {  # archive avec-atelier [unités estampille]
+  local box
+  box="$(mktemp -d "$WORK/box.XXXXXX")"
+  printf 'binaire' >"$box/bootstrap"
+  if [ "$2" = 1 ]; then make_package "$box" "$3" "$4"; fi
+  (cd "$box" && zip -q -r "$1" .)
+}
+
+mkdir -p "$WORK/bin"
+cat >"$WORK/bin/aws" <<'FAKE'
+#!/usr/bin/env bash
+if [ "${FAKE_AWS_FAILS:-}" = 1 ]; then
+  echo "An error occurred (AccessDeniedException)" >&2
+  exit 254
+fi
+printf 'file://%s\n' "$FAKE_ZIP"
+FAKE
+chmod +x "$WORK/bin/aws"
+export PATH="$WORK/bin:$PATH"
+
+SERVED_DATE=2026-12-09T15:37:59Z
+
+# ── Lire le corpus servi ─────────────────────────────────────────────────────
+
+make_served_zip "$WORK/with.zip" 1 225 "$SERVED_DATE"
+export FAKE_ZIP="$WORK/with.zip"
+s="$(status_of fetch_served_workshop "$WORK/got" ont-api eu-west-3)"
+if [ "$s" = 0 ] && [ "$(workshop_units "$WORK/got/atelier-manifeste.json")" = 225 ] \
+   && [ -f "$WORK/got/atelier.json.gz" ]; then
+  pass "le corpus servi est copié, manifeste et corps"
+else fail "le corpus servi n'est pas copié (état $s)"; fi
+
+make_served_zip "$WORK/without.zip" 0
+export FAKE_ZIP="$WORK/without.zip"
+s="$(status_of fetch_served_workshop "$WORK/got-none" ont-api eu-west-3)"
+if [ "$s" = 3 ]; then pass "un paquet servi sans atelier rend 3, pas une panne"
+else fail "un paquet servi sans atelier rend $s, et non 3"; fi
+
+export FAKE_ZIP="$WORK/absent.zip"
+s="$(status_of fetch_served_workshop "$WORK/got-absent" ont-api eu-west-3)"
+if [ "$s" = 1 ]; then pass "une archive introuvable est une panne (1)"
+else fail "une archive introuvable rend $s, et non 1"; fi
+
+export FAKE_ZIP="$WORK/with.zip" FAKE_AWS_FAILS=1
+s="$(status_of fetch_served_workshop "$WORK/got-denied" ont-api eu-west-3)"
+if [ "$s" = 1 ]; then pass "un refus d'AWS est une panne (1), pas « rien n'est servi »"
+else fail "un refus d'AWS rend $s, et non 1"; fi
+unset FAKE_AWS_FAILS
+
+# ── Choisir ce qu'un déploiement embarque ────────────────────────────────────
+
+make_package "$WORK/served" 225 "$SERVED_DATE"
+make_package "$WORK/same" 225 "$SERVED_DATE"
+make_package "$WORK/update" 240 2026-12-11T09:00:00Z
+make_package "$WORK/stale" 225 2026-12-01T00:00:00Z
+make_package "$WORK/amputated" 42 2026-12-11T09:00:00Z
+
+expect_pick() {  # libellé attendu local servi état
+  local got code
+  if got="$(pick_workshop_package "$3" "$4" "$5" 2>/dev/null)"; then code=0; else code=$?; fi
+  if [ "$code" = 0 ] && [ "$got" = "$2" ]; then pass "$1"
+  else fail "$1 — rendu « $got », état $code"; fi
+}
+expect_refusal() {  # libellé local servi état
+  local got code
+  if got="$(pick_workshop_package "$2" "$3" "$4" 2>/dev/null)"; then code=0; else code=$?; fi
+  if [ "$code" != 0 ] && [ -z "$got" ]; then pass "$1"
+  else fail "$1 — accepté : « $got »"; fi
+}
+
+expect_pick "sans paquet local, le servi est repris (la CI)" \
+  "$WORK/served" "$WORK/nowhere" "$WORK/served" 0
+expect_pick "un local identique au servi est embarqué" \
+  "$WORK/same" "$WORK/same" "$WORK/served" 0
+expect_pick "un local plus récent et plus grand est une mise à jour" \
+  "$WORK/update" "$WORK/update" "$WORK/served" 0
+expect_pick "un local plus ancien cède la place au servi" \
+  "$WORK/served" "$WORK/stale" "$WORK/served" 0
+expect_refusal "un local plus récent mais plus petit est refusé (le vault sur main)" \
+  "$WORK/amputated" "$WORK/served" 0
+expect_refusal "un corpus servi illisible refuse le déploiement" \
+  "$WORK/update" "$WORK/served" 1
+expect_pick "rien n'est servi : le local est embarqué" \
+  "$WORK/update" "$WORK/update" "$WORK/nowhere" 3
+expect_pick "rien n'est servi et rien en local : rien" \
+  "" "$WORK/nowhere" "$WORK/nowhere" 3
+
+export ONT_ALLOW_WORKSHOP_REGRESSION=1
+expect_pick "un recul demandé passe" \
+  "$WORK/amputated" "$WORK/amputated" "$WORK/served" 0
+unset ONT_ALLOW_WORKSHOP_REGRESSION
+
+# ── Le cliquet de l'empaquetage ──────────────────────────────────────────────
+
+s="$(status_of refuse_workshop_shrink "$WORK/amputated/atelier-manifeste.json" "$WORK/served/atelier-manifeste.json")"
+if [ "$s" != 0 ]; then pass "l'empaquetage refuse un corpus plus petit que la référence"
+else fail "l'empaquetage a accepté 42 unités contre 225"; fi
+
+s="$(status_of refuse_workshop_shrink "$WORK/same/atelier-manifeste.json" "$WORK/served/atelier-manifeste.json")"
+if [ "$s" = 0 ]; then pass "l'empaquetage accepte un corpus de même taille"
+else fail "l'empaquetage refuse un corpus de même taille (état $s)"; fi
+
+printf 'pas du json' >"$WORK/broken.json"
+s="$(status_of refuse_workshop_shrink "$WORK/broken.json" "$WORK/served/atelier-manifeste.json")"
+if [ "$s" != 0 ]; then pass "un manifeste illisible est refusé, pas compté pour zéro"
+else fail "un manifeste illisible est passé"; fi
+
+echo
+if [ "$failures" -gt 0 ]; then
+  echo "✗ $failures épreuve(s) en échec" >&2
+  exit 1
+fi
+echo "✓ le cliquet de l'atelier tient"

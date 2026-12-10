@@ -258,6 +258,39 @@ jobs:
           role-to-assume: arn:aws:iam::274399924176:role/ont-api-github
           aws-region: ${{ env.REGION }}
 
+      # ## Le corpus d'atelier en service, repris
+      #
+      # Il ne vit dans aucun dépôt public : il se construit depuis le dépôt
+      # privé du vault, par `empaqueter-l-atelier.sh`, sur un poste. Ce job n'en
+      # a donc aucun, et jusqu'au 10 décembre 2026 il déployait sans — le
+      # premier déploiement réussi aurait retiré l'atelier de la production, sans
+      # un mot.
+      #
+      # On reprend donc celui qui est servi, par `lambda:GetFunction`, que le
+      # rôle porte déjà : aucun accès au dépôt privé, aucun secret de plus. Le
+      # choix passe par la même fonction que le déploiement depuis un poste —
+      # ici sans paquet local, donc « le servi, ou rien s'il n'y en a pas » ; et
+      # un servi illisible arrête tout, plutôt que de retirer ce qu'on ne voit
+      # pas.
+      - name: Le corpus d'atelier en service
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          . ../scripts/workshop-corpus.sh
+          servi="$(mktemp -d)"
+          if fetch_served_workshop "$servi" "$FONCTION" "$REGION"; then etat=0; else etat=$?; fi
+          if ! atelier="$(pick_workshop_package "$(mktemp -d)" "$servi" "$etat")"; then
+            echo "::error::le corpus d'atelier servi est illisible — ce déploiement le retirerait"
+            exit 1
+          fi
+          if [ -n "$atelier" ]; then
+            zip -q -9 -j target/lambda/ont-backend/bootstrap.zip \
+              "$atelier/atelier.json.gz" "$atelier/atelier-manifeste.json"
+            echo "corpus d'atelier repris : $(workshop_units "$atelier/atelier-manifeste.json") unités, du $(workshop_field "$atelier/atelier-manifeste.json" genere)"
+          else
+            echo "le paquet servi ne porte pas d'atelier — rien à reprendre"
+          fi
+
       - name: Le code
         working-directory: backend
         run: |

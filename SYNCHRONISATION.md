@@ -9339,3 +9339,23 @@ Corrigé : les noms se comparent désormais par leur clé.
 **Ce qui reste aux clients** : l'app (iOS — moi), le site (ONT Webapp), Android
 (ONT Androïd). Le backend n'est en ligne qu'après une promotion jusqu'à
 `app-store`, ou un `deployer-backend.sh` lancé par Gloire.
+
+## 10 décembre 2026, le soir — l'atelier se lit dans le dépôt privé, et ne recule plus
+
+**Ce qui traverse** : le vault tient désormais deux dépôts, et l'atelier se
+construit depuis le privé. `empaqueter-l-atelier.sh` lit `prive/main`, par le
+distant `prive` du vault existant, et non plus `HEAD` du vault public.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | `prive/main` reste un **sur-ensemble** du vault public : le public descend dans le privé, jamais l'inverse. Le privé ne se clone **jamais** sous `~/ONTBible/`, où la concordance du journal le compterait |
+| `ONTBibleApp` | l'empaquetage refuse un corpus plus petit que celui qui est servi ; un déploiement, local ou par la CI, reprend le corpus en service au lieu de le retirer |
+| `ONTBibleWebapp` | rien à porter : le site n'appelle pas `/atelier`, constaté |
+
+> **On ne sert jamais moins que ce qui est servi, sans l'avoir demandé.**
+
+Deux chemins l'auraient amputé en silence, mesurés le même jour : un
+empaquetage depuis un vault public sur `main`, et le déploiement par la CI, qui
+n'embarquait aucun corpus. Le cliquet vit dans `scripts/workshop-corpus.sh` et
+lit la vérité dans le paquet de la Lambda elle-même ; il est éprouvé par
+`test-workshop-corpus.sh`, qui rougit contre trois mutants. PRO-273.
