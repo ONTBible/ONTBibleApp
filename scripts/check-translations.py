@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import unicodedata
 import re
 import subprocess
 import sys
@@ -89,6 +90,9 @@ EXCLUDED_PARTS = ("/Tests/", "/UITests/", "/MacTests/", "Package.swift")
 # donc dans celui de l'app ; le widget est une autre extension, donc un autre
 # `Bundle.main`, et il lui faut le sien.
 APP_CATALOG = "app/Resources/Localizable.xcstrings"
+# Les ponts du corpus (« la Loi », « Romains »…), dans chaque langue. Pas de
+# littéral Swift derrière : les clés sont les `french` de `corpus.json`.
+BRIDGE_CATALOG = "app/Resources/Ponts.xcstrings"
 WIDGET_CATALOG = "app/Widget/Resources/Localizable.xcstrings"
 # Les noms affichés — sous l'icône, dans la barre des menus du Mac. Mêmes
 # règles : chaque clé, chaque langue.
@@ -875,7 +879,7 @@ def check(literals: list[Literal], sources: list[SourceFile], ref: str | None) -
 
     # 1. Chaque clé est traduite.
     keys_of: dict[str, set[str]] = {}
-    for path in (APP_CATALOG, WIDGET_CATALOG, *INFOPLIST_CATALOGS):
+    for path in (APP_CATALOG, WIDGET_CATALOG, *INFOPLIST_CATALOGS, BRIDGE_CATALOG):
         catalog = read_catalog(path, ref) or {}
         entries = catalog.get("strings", {})
         keys_of[path] = {normalized_key(k) for k in entries}
@@ -883,6 +887,28 @@ def check(literals: list[Literal], sources: list[SourceFile], ref: str | None) -
             if entry.get("shouldTranslate") is False:
                 continue
             faults += [f"{path} : {fault}" for fault in untranslated(key, entry)]
+
+    # 1 bis. Chaque pont du corpus public a sa ligne dans la table des ponts.
+    #    Sans elle, `Registre.bridge` rend le français sans rien dire : un
+    #    livre ajouté par le vault paraîtrait traduit partout sauf là. Le
+    #    corpus **public** seulement — l'atelier ne passe jamais par ici.
+    corpus_file = REPO / "app/Resources/data/corpus.json"
+    if corpus_file.exists() and not ref:
+        bridges: set[str] = set()
+        def collect(node: object) -> None:
+            if isinstance(node, dict):
+                if isinstance(node.get("french"), str) and node["french"].strip():
+                    bridges.add(unicodedata.normalize("NFC", node["french"]))
+                for value in node.values():
+                    collect(value)
+            elif isinstance(node, list):
+                for value in node:
+                    collect(value)
+        collect(json.loads(corpus_file.read_text()))
+        bridge_catalog = read_catalog(BRIDGE_CATALOG, None) or {"strings": {}}
+        known = {unicodedata.normalize("NFC", k) for k in bridge_catalog["strings"]}
+        for missing in sorted(bridges - known):
+            faults.append(f"{BRIDGE_CATALOG} : le pont « {missing} » du corpus n'a pas de ligne")
 
     # 2. Les titres des paquets du cliquet ont leur clé.
     for lit in literals:

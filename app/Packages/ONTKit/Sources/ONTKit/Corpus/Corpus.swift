@@ -208,7 +208,12 @@ public enum LibelleDUnite {
         // « Chapitre » est le mot reçu — un pont, qui suit la langue du
         // lecteur ; « Parashah » est le nom ONT, qui ne se traduit qu'en
         // hébreu. Les deux passent par le catalogue, qui le sait.
-        french ? String(localized: "Chapitre \(n)") : String(localized: "Parashah \(n)")
+        // « Chapitre 7 » est un pont : il suit la langue du pont, pas celle de
+        // l'interface (`Registre.bridgeBundle`). « Parashah 7 » est le registre
+        // ONT, et suit l'interface.
+        french
+            ? String(localized: "Chapitre \(n)", bundle: Registre.bridgeBundle)
+            : String(localized: "Parashah \(n)")
     }
 
     /// **Le rang seul, pour la pastille de la barre de lecture.**

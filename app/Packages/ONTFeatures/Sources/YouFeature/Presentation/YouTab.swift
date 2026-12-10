@@ -161,9 +161,24 @@ public struct YouTab: View {
             // qui décide de ce qu'on lit plutôt que de son état.
             Section {
                 Toggle(isOn: $reading.preferences.french) {
-                    Label("Le français reçu", systemImage: "character.book.closed")
+                    Label("Le nom reçu", systemImage: "character.book.closed")
                 }
                 .ontCarteDeLigne()
+                // La langue du pont, à part de celle de l'interface : on peut
+                // lire l'app en anglais et garder les ponts en français.
+                // Demande de Gloire, 10 décembre 2026. Éteint, il n'y a pas de
+                // pont, donc rien à choisir : la ligne disparaît.
+                if reading.preferences.french {
+                    Picker(selection: $reading.preferences.bridgeLanguage) {
+                        Text("Comme l'interface").tag(String?.none)
+                        ForEach(Registre.bridgeLanguages) { langue in
+                            Text(verbatim: langue.name).tag(Optional(langue.code))
+                        }
+                    } label: {
+                        Label("Langue du pont", systemImage: "globe")
+                    }
+                    .ontCarteDeLigne()
+                }
             } header: {
                 Text("Le Corpus")
                     .font(ONTUI.enteteDeListe)

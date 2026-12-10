@@ -572,7 +572,8 @@ struct BookView: View {
             // parenthèse de plus, onze fois, alourdirait sans rien apprendre.
             Section(
                 Registre.second(
-                    french: String(localized: "Chapitres"),
+                    // Le pont de l'en-tête : il suit la langue du pont.
+                    french: String(localized: "Chapitres", bundle: Registre.bridgeBundle),
                     glose: "Parashiot",  // ne se traduit pas : glose ONT
                     francaisRecu: model.preferences.french
                 ) ?? String(localized: "Chapitres")

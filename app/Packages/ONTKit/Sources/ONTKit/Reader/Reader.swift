@@ -298,6 +298,15 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
     /// `Codable` avec une valeur par défaut : un réglage enregistré avant
     /// l'arrivée de ce champ doit se relire sans erreur.
     public var french: Bool
+    /// La langue du pont, quand `french` est allumé — un code de langue
+    /// (`fr`, `en`, `zh-Hans`…), ou `nil` pour suivre l'interface.
+    ///
+    /// Le pont n'est pas la traduction ONT : c'est le nom que le lecteur
+    /// connaît déjà, dans *sa* tradition — « la Loi », *the Law*, 律法. Il
+    /// peut vouloir une interface en anglais et des ponts en français :
+    /// demande de Gloire, 10 décembre 2026, francophone qui teste en anglais.
+    /// La glose, elle, ne se traduit jamais.
+    public var bridgeLanguage: String?
     /// Couper les mots en fin de ligne.
     ///
     /// **Éteinte par défaut**, et c'est une décision de l'auteur. La césure
@@ -342,6 +351,7 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
         // fatalité.
         continuous: Bool = true,
         french: Bool = true,
+        bridgeLanguage: String? = nil,
         hyphenation: Bool = false,
         // Toutes allumées : c'est l'app telle qu'elle a toujours été, et un
         // réglage ne s'introduit pas en éteignant quelque chose.
@@ -352,6 +362,7 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
         self.showLevel3 = showLevel3
         self.partage = partage
         self.french = french
+        self.bridgeLanguage = bridgeLanguage
         self.hyphenation = hyphenation
         self.haptiques = haptiques
         self.textSize = textSize
@@ -378,6 +389,7 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
         bodyFont = try c.decodeIfPresent(ReadingFont.self, forKey: .bodyFont) ?? defauts.bodyFont
         continuous = try c.decodeIfPresent(Bool.self, forKey: .continuous) ?? defauts.continuous
         french = try c.decodeIfPresent(Bool.self, forKey: .french) ?? defauts.french
+        bridgeLanguage = try c.decodeIfPresent(String.self, forKey: .bridgeLanguage)
         hyphenation = try c.decodeIfPresent(Bool.self, forKey: .hyphenation)
             ?? defauts.hyphenation
         haptiques = try c.decodeIfPresent(Set<RetourHaptique>.self, forKey: .haptiques)

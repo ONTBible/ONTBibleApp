@@ -136,6 +136,13 @@ final class EtatMac {
     /// Un `Toggle` plutôt qu'un `Button` : le menu montre alors l'état par une
     /// coche. Un raccourci qui bascule sans qu'on puisse voir dans quel sens
     /// oblige à regarder le texte pour savoir ce qu'on vient de faire.
+    /// La langue du pont — `nil` : celle de l'interface.
+    var langueDuPont: Binding<String?> {
+        Binding(
+            get: { self.composition.reading.preferences.bridgeLanguage },
+            set: { self.composition.reading.preferences.bridgeLanguage = $0 })
+    }
+
     func option(_ chemin: WritableKeyPath<ReadingPreferences, Bool>) -> Binding<Bool> {
         Binding(
             get: { self.composition.reading.preferences[keyPath: chemin] },
