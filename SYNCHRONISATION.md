@@ -10469,3 +10469,33 @@ relevé.
 Mesuré sur `ONT-Pixel9`, en sombre : « lumiere » donne 31 passages, et le
 titre « Jour-Un — La Lumière » s'affiche « Genèse 1 : 3 », puis ouvre
 Genèse 1 sur le verset 3. Aucun plantage relevé.
+
+### Android, parité de #608, lot D : le focus d'arrivée
+
+« Comme Pinkha », iOS #608.
+
+- **Le déclenchement** : une arrivée **visée** — un résultat de recherche,
+  « Reprendre », un verset choisi dans le sélecteur (qui reçoit désormais le
+  focus au lieu d'une sélection). Un renvoi suivi défile, sans focus. Les
+  cartes de Récents s'y ajouteront avec le lot C.
+- **Le mouvement** :
+  - le verset est amené à 0,35 de la hauteur ;
+  - 150 ms plus tard, le reste s'estompe à 45 % en 0,35 s, avec un flou de
+    3 dp à partir d'Android 12 ;
+  - une seconde visée, sans animation, rattrape la mise en page ;
+  - « réduire les animations » : ni ressort ni flou.
+- **La fin** : il s'éteint au premier glissement **du doigt** (un
+  `DragInteraction`, pas les défilements que l'app pose), ou à la première
+  sélection.
+- **Jamais d'estompe sur une vue haute** : la règle d'iOS, où un flou posé sur
+  une colonne entière rendait l'écran noir. L'estompe se fait verset par
+  verset, et bloc court par bloc court pour les titres et la prose. En prose
+  continue, un seul texte porte les versets : l'estompe y est au verset près,
+  par la couleur, sans flou. `SuiviDeLecture.borne` donne la position du
+  verset.
+
+Mesuré sur `ONT-Pixel9`, en sombre :
+- « Reprendre » allume son verset et floute le précédent et le titre ;
+- un glissement du doigt l'éteint ;
+- « luminaires » dans la recherche allume Genèse 1:14 ;
+- aucun plantage relevé.
