@@ -220,6 +220,10 @@ public enum ONTUI {
     /// Récents. Jost SemiBold, la voix des en-têtes. Écrit en dur cinq fois
     /// avant d'avoir un nom (audit du 11 décembre 2026).
     public static var etiquette: Font { .custom(ONTFonts.display, size: points(15)) }
+    /// **La page en miniature** — le texte d'une vignette d'onglet, dans la
+    /// fonte de lecture : une carte de Récents se reconnaît comme la page
+    /// qu'elle rouvre, à la manière des vignettes de Safari.
+    public static var vignette: Font { .custom(ONTFonts.body, size: points(12), relativeTo: .caption) }
 
     /// L'intitulé d'une `Section`.
     public static var enteteDeListe: Font? {

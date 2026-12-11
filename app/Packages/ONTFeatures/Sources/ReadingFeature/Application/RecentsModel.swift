@@ -37,6 +37,31 @@ public final class RecentsModel {
     public func close(_ tabId: UUID) { change { $0.close(tabId) } }
     public func closeAll() { change { $0.closeAll() } }
     public func addGroup(named name: String) { change { $0.addGroup(named: name) } }
+
+    /// Un groupe neuf qui **reçoit** des onglets — « Déplacer vers › Nouveau
+    /// groupe… ». On reste où l'on était : les onglets partent, pas le lecteur.
+    public func addGroup(named name: String, moving tabIds: Set<UUID>) {
+        change { tabs in
+            let from = tabs.currentGroupId
+            guard let created = tabs.addGroup(named: name) else { return }
+            guard !tabIds.isEmpty else { return }
+            tabs.select(group: from)
+            tabs.move(tabIds, toGroup: created)
+        }
+    }
     public func select(group groupId: UUID) { change { $0.select(group: groupId) } }
     public func delete(group groupId: UUID) { change { $0.delete(group: groupId) } }
+
+    // Les gestes de Safari (#629).
+    public func close(_ tabIds: Set<UUID>) { change { $0.close(tabIds) } }
+    public func closeOthers(than tabId: UUID) { change { $0.closeOthers(than: tabId) } }
+    public func setPinned(_ tabId: UUID, _ isPinned: Bool) { change { $0.setPinned(tabId, isPinned) } }
+    public func duplicate(_ tabId: UUID) { change { $0.duplicate(tabId) } }
+    public func move(_ tabId: UUID, to destination: Int) { change { $0.move(tabId, to: destination) } }
+    public func move(_ tabIds: Set<UUID>, toGroup groupId: UUID) {
+        change { $0.move(tabIds, toGroup: groupId) }
+    }
+    public func arrange(by order: ReadingTabOrder, bookRank: [String: Int]) {
+        change { $0.arrange(by: order, bookRank: bookRank) }
+    }
 }

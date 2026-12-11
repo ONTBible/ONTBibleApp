@@ -1,6 +1,7 @@
 import ONTDesignSystem
 import ONTKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 #if os(iOS)
     import UIKit
@@ -12,21 +13,43 @@ import SwiftUI
 /// Strong ; un résultat de recherche en ouvre toujours une nouvelle. Le titre
 /// est le groupe courant, et c'est par lui qu'on change de groupe — le menu de
 /// titre du système.
+///
+/// **Et la grille se manie comme celle de Safari** (#629, Gloire, 11 décembre
+/// 2026, vidéo à l'appui) : un appui long soulève la carte et ouvre son menu,
+/// on la glisse pour la ranger ailleurs, on en sélectionne plusieurs, on en
+/// épingle. Tout reste en SwiftUI : son menu contextuel *est* celui de Safari
+/// (`UIContextMenuInteraction`), et le glisser-déposer s'y enchaîne seul.
 public struct RecentsTab: View {
     @Environment(RecentsModel.self) private var recents
     @Environment(Router.self) private var router
+    @Environment(ReadingModel.self) private var reading
+    @Environment(\.ontTabFilter) private var tabFilter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.ontTheme) private var theme
+    private var spacing = ONTSpacing()
 
     @State private var isNamingGroup = false
     @State private var newGroupName = ""
+    /// Les onglets qui partiront dans le groupe qu'on est en train de nommer —
+    /// « Déplacer vers › Nouveau groupe… ». Vide pour un groupe créé seul.
+    @State private var movingToNewGroup: Set<UUID> = []
     @State private var isShowingGroups = false
     /// Le cadre, à l'écran, de chaque carte — d'où part l'agrandissement.
     @State private var cardFrames: [CardID: CGRect] = [:]
     /// L'ouverture en cours : la surface née sur la carte, et si elle couvre
     /// déjà l'écran.
     @State private var opening: (card: CardID, isCovering: Bool)?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.ontTheme) private var theme
-    private var spacing = ONTSpacing()
+    /// La sélection multiple : `nil` hors du mode, un ensemble (vide compris)
+    /// dedans.
+    @State private var selection: Set<UUID>?
+    /// La carte qu'on est en train de glisser pour la ranger.
+    @State private var dragging: UUID?
+    /// La carte soulevée par un glissement : elle passe au-dessus de ses
+    /// voisines, qu'elle survole en allant vers la gauche.
+    @State private var lifted: UUID?
+    /// Ce qui fait vibrer la copie — un compteur, pour que deux copies de
+    /// suite vibrent deux fois.
+    @State private var copies = 0
 
     /// Une carte d'onglet, ou la carte « + ».
     enum CardID: Hashable { case tab(UUID), new }
@@ -37,72 +60,42 @@ public struct RecentsTab: View {
         NavigationStack {
             content
                 .ontScreen()
-                .ontTitreDEcran(Self.title(of: recents.current))
-                .toolbarTitleMenu {
-                    ForEach(recents.tabs.groups) { group in
-                        Button {
-                            recents.select(group: group.id)
-                        } label: {
-                            if group.id == recents.current.id {
-                                Label(Self.title(of: group), systemImage: "checkmark")
-                            } else {
-                                Text(Self.title(of: group))
-                            }
-                        }
-                    }
-                }
-                .toolbar {
-                    ToolbarItem(placement: ONTPlacement.principale) {
-                        Menu {
-                            Button("Nouveau groupe", systemImage: "plus.square.on.square") {
-                                isNamingGroup = true
-                            }
-                            Button("Mes groupes", systemImage: "square.stack") {
-                                isShowingGroups = true
-                            }
-                            Divider()
-                            Button(role: .destructive) {
-                                recents.closeAll()
-                                // La Bible revient au sommaire : une lecture
-                                // restée affichée sans onglet n'en recréait pas.
-                                router.biblePath = []
-                            } label: {
-                                // **L'icône en rouge, comme le texte.** Le menu
-                                // est dessiné par UIKit, qui repeint chaque
-                                // icône à la teinte de l'app et ignore un
-                                // `foregroundStyle` : la croix restait dorée
-                                // (Gloire, deux essais). Une image « d'origine »
-                                // n'est pas repeinte.
-                                Label {
-                                    Text("Fermer tous les onglets")
-                                } icon: {
-                                    dangerIcon("xmark")
-                                }
-                            }
-                            .disabled(recents.current.tabs.isEmpty)
-                        } label: {
-                            Label("Options", systemImage: "ellipsis")
-                        }
-                    }
-                }
+                .ontTitreDEcran(screenTitle)
+                .toolbarTitleMenu { groupsMenu }
+                .toolbar { toolbarContent }
                 .ontDrawerButton()
+                #if os(iOS)
+                    // Comme Safari : en sélection, la barre du bas porte les
+                    // actions, et la barre d'onglets s'efface pour elles.
+                    .toolbar(selection == nil ? .automatic : .hidden, for: .tabBar)
+                #endif
                 .alert("Nouveau groupe", isPresented: $isNamingGroup) {
                     TextField("Nom du groupe", text: $newGroupName)
                     Button("Créer") {
-                        recents.addGroup(named: newGroupName)
+                        withAnimation(ONTMouvement.ressort) {
+                            recents.addGroup(named: newGroupName, moving: movingToNewGroup)
+                        }
+                        if !movingToNewGroup.isEmpty { selection = nil }
                         newGroupName = ""
+                        movingToNewGroup = []
                     }
-                    Button("Annuler", role: .cancel) { newGroupName = "" }
+                    Button("Annuler", role: .cancel) {
+                        newGroupName = ""
+                        movingToNewGroup = []
+                    }
                 }
-                .ontFeuille(presentee: $isShowingGroups, titre: String(localized: "Mes groupes")) {
+                .ontFeuille(presentee: $isShowingGroups, titre: String(localized: "Groupes d'onglets")) {
                     GroupsList()
                 }
                 .onAppear(perform: adoptTheOpenReading)
+                // Changer de groupe referme la sélection : elle portait sur
+                // les cartes d'un autre.
+                .onChange(of: recents.current.id) { selection = nil }
+                .sensoryFeedback(.success, trigger: copies)
         }
     }
 
-    @Environment(ReadingModel.self) private var reading
-    @Environment(\.ontTabFilter) private var tabFilter
+    // MARK: - Ce qu'on voit
 
     /// Les cartes que le champ de la barre laisse voir — par le nom du livre,
     /// comme dans la Bible (voir `ONTTabFilter`).
@@ -113,47 +106,312 @@ public struct RecentsTab: View {
         }
     }
 
+    private var pinnedTabs: [ReadingTab] { visibleTabs.filter(\.isPinned) }
+    private var gridTabs: [ReadingTab] { visibleTabs.filter { !$0.isPinned } }
+
+    /// On ne range pas une liste filtrée : la place d'une carte n'y dit rien
+    /// de sa place réelle.
+    private var canReorder: Bool { selection == nil && !ONTTabFilter.isActive(tabFilter) }
+
+    private var screenTitle: String {
+        guard let selection else { return Self.title(of: recents.current) }
+        return selection.isEmpty
+            ? String(localized: "Sélectionner des onglets")
+            : String(localized: "Sélection : \(selection.count)")
+    }
+
     /// **La grille, toujours — la carte « + » avec elle.** Vide, Récents
     /// montrait un écran « Aucun onglet » sans carte « + » : plus moyen d'en
     /// ouvrir un (relevé par Gloire). Le mot d'aide passe sous la grille.
     private var content: some View {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m)], spacing: spacing.m) {
-                    // Dans l'ordre d'ouverture, la carte « + » en dernier —
-                    // comme les onglets de Safari.
-                    ForEach(Array(visibleTabs.enumerated()), id: \.element.id) { rang, tab in
-                        TabCard(
-                            tab: tab,
-                            isActive: tab.id == recents.current.activeTabId,
-                            open: { enter(.tab(tab.id)) },
-                            close: { withAnimation(ONTMouvement.ressort) { recents.close(tab.id) } })
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                            cardFrames[.tab(tab.id)] = $0
-                        }
-                        // Les cartes arrivent en cascade, comme les rangées des
-                        // autres onglets — absente au premier essai, relevé
-                        // par Gloire.
+        ScrollView {
+            if !pinnedTabs.isEmpty { pinnedRow }
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m)],
+                spacing: spacing.m
+            ) {
+                // Dans l'ordre des onglets, la carte « + » en dernier — comme
+                // les onglets de Safari.
+                ForEach(Array(gridTabs.enumerated()), id: \.element.id) { rang, tab in
+                    card(tab)
+                        // Les cartes arrivent en cascade, comme les rangées
+                        // des autres onglets.
                         .ontApparition(rang)
-                    }
+                }
+                if selection == nil {
                     NewTabCard { enter(.new) }
-                        .ontApparition(visibleTabs.count)
+                        .ontApparition(gridTabs.count)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                             cardFrames[.new] = $0
                         }
                 }
-                .padding(.horizontal, spacing.l)
-                .padding(.vertical, spacing.m)
+            }
+            .padding(.horizontal, spacing.l)
+            .padding(.vertical, spacing.m)
 
-                if recents.current.tabs.isEmpty {
-                    Text("Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours.")
-                        .font(ONTUI.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, spacing.xxl)
-                        .padding(.top, spacing.s)
+            if recents.current.tabs.isEmpty {
+                Text("Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours.")
+                    .font(ONTUI.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, spacing.xxl)
+                    .padding(.top, spacing.s)
+            }
+        }
+        // **Le fond, plus sombre** : Safari pose ses onglets sur le fond
+        // d'écran flouté, qu'aucune app n'a le droit de lire. Gloire a choisi
+        // à la place un fond assombri (11 décembre 2026) — en thème sombre
+        // seulement : sur le parchemin, un voile noir salirait la page.
+        .background(Color.black.opacity(theme.mode.isDark ? 0.45 : 0).ignoresSafeArea())
+        .overlay { openingSurface }
+    }
+
+    private func card(_ tab: ReadingTab) -> some View {
+        TabCard(
+            tab: tab,
+            isSelected: selection.map { $0.contains(tab.id) },
+            open: { tapped(tab) },
+            close: { close([tab.id]) },
+            lift: { isLifted in lifted = isLifted ? tab.id : (lifted == tab.id ? nil : lifted) }
+        )
+        .zIndex(lifted == tab.id ? 1 : 0)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+            cardFrames[.tab(tab.id)] = $0
+        }
+        .contextMenu { if selection == nil { cardMenu(tab) } }
+        .modifier(Reorderable(tab: tab.id, isEnabled: canReorder, dragging: $dragging, recents: recents))
+        // Fermée, la carte file hors de l'écran, à gauche — dans le sens du
+        // glissement, depuis là où le doigt l'a laissée — et les autres se
+        // resserrent en ressort derrière elle.
+        .transition(
+            .asymmetric(
+                insertion: .scale(scale: 0.92).combined(with: .opacity),
+                removal: .offset(x: -TabCard.flight).combined(with: .opacity)))
+    }
+
+    /// **Les épinglés, en tête**, à part de la grille — la rangée de Safari.
+    private var pinnedRow: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: spacing.s) {
+                ForEach(pinnedTabs) { tab in
+                    PinnedPill(
+                        tab: tab,
+                        isSelected: selection.map { $0.contains(tab.id) },
+                        open: { tapped(tab) }
+                    )
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                        cardFrames[.tab(tab.id)] = $0
+                    }
+                    .contextMenu { if selection == nil { cardMenu(tab) } }
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
             }
-            .overlay { openingSurface }
+            .padding(.horizontal, spacing.l)
+            .padding(.top, spacing.s)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    // MARK: - Les menus
+
+    @ViewBuilder
+    private var groupsMenu: some View {
+        ForEach(recents.tabs.groups) { group in
+            Button {
+                recents.select(group: group.id)
+            } label: {
+                if group.id == recents.current.id {
+                    Label(Self.title(of: group), systemImage: "checkmark")
+                } else {
+                    Text(Self.title(of: group))
+                }
+            }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarContent: some ToolbarContent {
+        if let selection {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Terminé") { withAnimation(ONTMouvement.ressort) { self.selection = nil } }
+            }
+            #if os(iOS)
+                ToolbarItemGroup(placement: .bottomBar) { selectionActions(selection) }
+            #else
+                ToolbarItemGroup(placement: .automatic) { selectionActions(selection) }
+            #endif
+        } else {
+            ToolbarItem(placement: ONTPlacement.principale) { optionsMenu }
+        }
+    }
+
+    /// Le menu « … » — celui de la barre de Safari, à nos mesures.
+    private var optionsMenu: some View {
+        Menu {
+            let all = Set(recents.current.tabs.map(\.id))
+            Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
+                .disabled(all.isEmpty)
+            Menu {
+                Button("Ordre du canon", systemImage: "book") { arrange(.canon) }
+                Button("Ordre d'ouverture", systemImage: "clock") { arrange(.recentlyOpened) }
+            } label: {
+                Label("Trier par", systemImage: "arrow.up.arrow.down")
+            }
+            .disabled(all.count < 2)
+            Button("Copier les références", systemImage: "doc.on.doc") { copy(all) }
+                .disabled(all.isEmpty)
+            Divider()
+            Button("Nouveau groupe", systemImage: "plus.square.on.square") { isNamingGroup = true }
+            Button("Gérer les groupes", systemImage: "list.bullet") { isShowingGroups = true }
+            Divider()
+            Button(role: .destructive) {
+                withAnimation(ONTMouvement.ressort) { recents.closeAll() }
+                // La Bible revient au sommaire : une lecture restée affichée
+                // sans onglet n'en recréait pas.
+                router.biblePath = []
+            } label: {
+                // **L'icône en rouge, comme le texte.** Le menu est dessiné
+                // par UIKit, qui repeint chaque icône à la teinte de l'app et
+                // ignore un `foregroundStyle` : la croix restait dorée
+                // (Gloire, deux essais). Une image « d'origine » n'est pas
+                // repeinte.
+                Label {
+                    Text("Fermer tous les onglets")
+                } icon: {
+                    dangerIcon("xmark")
+                }
+            }
+            .disabled(all.isEmpty)
+        } label: {
+            Label("Options", systemImage: "ellipsis")
+        }
+    }
+
+    /// Le menu de l'appui long sur une carte — celui de Safari, dans son ordre.
+    @ViewBuilder
+    private func cardMenu(_ tab: ReadingTab) -> some View {
+        Button("Copier la référence", systemImage: "link") { copy([tab.id]) }
+        if tab.isPinned {
+            Button("Désépingler", systemImage: "pin.slash") {
+                withAnimation(ONTMouvement.ressort) { recents.setPinned(tab.id, false) }
+            }
+        } else {
+            Button("Épingler", systemImage: "pin") {
+                withAnimation(ONTMouvement.ressort) { recents.setPinned(tab.id, true) }
+            }
+        }
+        Button("Dupliquer", systemImage: "plus.square.on.square") {
+            withAnimation(ONTMouvement.ressort) { recents.duplicate(tab.id) }
+        }
+        Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: tab.id) }
+        moveMenu([tab.id])
+        Divider()
+        Button(role: .destructive) {
+            close([tab.id])
+        } label: {
+            Label {
+                Text("Fermer l'onglet")
+            } icon: {
+                dangerIcon("xmark")
+            }
+        }
+        Button(role: .destructive) {
+            withAnimation(ONTMouvement.ressort) { recents.closeOthers(than: tab.id) }
+        } label: {
+            Label {
+                Text("Fermer les autres onglets")
+            } icon: {
+                dangerIcon("xmark.square")
+            }
+        }
+        .disabled(recents.current.tabs.count < 2)
+    }
+
+    /// « Déplacer vers » : les autres groupes, puis un groupe neuf.
+    private func moveMenu(_ ids: Set<UUID>) -> some View {
+        Menu {
+            ForEach(recents.tabs.groups.filter { $0.id != recents.current.id }) { group in
+                Button(Self.title(of: group)) {
+                    withAnimation(ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
+                    selection = nil
+                }
+            }
+            Divider()
+            Button("Nouveau groupe…", systemImage: "plus") {
+                movingToNewGroup = ids
+                isNamingGroup = true
+            }
+        } label: {
+            Label("Déplacer vers", systemImage: "arrow.right.square")
+        }
+        .disabled(ids.isEmpty)
+    }
+
+    /// La barre du bas, en sélection : copier, déplacer, fermer.
+    @ViewBuilder
+    private func selectionActions(_ ids: Set<UUID>) -> some View {
+        Button("Copier", systemImage: "doc.on.doc") { copy(ids) }
+            .disabled(ids.isEmpty)
+        moveMenu(ids)
+        Spacer()
+        Button(role: .destructive) {
+            close(ids)
+            selection = nil
+        } label: {
+            Label {
+                Text("Fermer")
+            } icon: {
+                dangerIcon("xmark")
+            }
+        }
+        .disabled(ids.isEmpty)
+    }
+
+    // MARK: - Les gestes
+
+    private func tapped(_ tab: ReadingTab) {
+        guard var current = selection else { return enter(.tab(tab.id)) }
+        if current.contains(tab.id) { current.remove(tab.id) } else { current.insert(tab.id) }
+        selection = current
+    }
+
+    private func startSelecting(with tabId: UUID?) {
+        withAnimation(ONTMouvement.ressort) { selection = tabId.map { [$0] } ?? [] }
+    }
+
+    private func close(_ ids: Set<UUID>) {
+        // Le ressort de Pinkha, qui donne aux cartes restantes leur rebond en
+        // se resserrant.
+        withAnimation(.spring(duration: 0.55, bounce: 0.28)) {
+            if ids.count == 1, let id = ids.first { recents.close(id) } else { recents.close(ids) }
+        }
+        if recents.current.tabs.isEmpty { router.biblePath = [] }
+    }
+
+    private func arrange(_ order: ReadingTabOrder) {
+        let rank = Dictionary(
+            reading.allBooks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        withAnimation(.spring(duration: 0.55, bounce: 0.2)) { recents.arrange(by: order, bookRank: rank) }
+    }
+
+    /// **Copier, c'est copier une référence qui se relit ailleurs** : le nom du
+    /// livre dans le registre du lecteur, l'adresse, et le lien public quand il
+    /// y en a un — dans l'ordre des onglets.
+    private func copy(_ ids: Set<UUID>) {
+        let lines = recents.current.tabs.filter { ids.contains($0.id) }.map(reference)
+        guard !lines.isEmpty else { return }
+        ONTPressePapier.poser(lines.joined(separator: "\n\n"))
+        copies += 1
+    }
+
+    private func reference(_ tab: ReadingTab) -> String {
+        let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
+        let locator = tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
+        let name = reading.outline(tab.bookId).map {
+            Registre.title(ont: $0.title, french: $0.french, receivedFrench: reading.preferences.french)
+        } ?? tab.bookId
+        let link = Router.webLink(book: tab.bookId, chapter: tab.chapterId, verses: tab.verse.map { "\($0)" })
+        return Partage.avecLien("\(name) \(locator)", link)
     }
 
     /// **Entrer dans une carte.** La surface naît sur la carte, s'agrandit en
@@ -255,93 +513,233 @@ public struct RecentsTab: View {
 /// verset où l'on en est — de quoi reconnaître un passage sans l'ouvrir.
 private struct TabCard: View {
     let tab: ReadingTab
-    let isActive: Bool
+    /// `nil` hors de la sélection ; sinon, si cette carte en fait partie.
+    let isSelected: Bool?
     let open: () -> Void
     let close: () -> Void
+    /// Dit à la grille que la carte est soulevée — elle la passe au-dessus.
+    let lift: (Bool) -> Void
 
     @Environment(ReadingModel.self) private var model
     @Environment(\.ontTheme) private var theme
     private var spacing = ONTSpacing()
 
+    /// Assez loin pour sortir de l'écran depuis n'importe quelle colonne.
+    static let flight: CGFloat = 900
+
     /// Une carte ne descend pas sous cette largeur : la grille en range autant
     /// qu'il en tient — deux sur un iPhone, davantage sur un iPad.
     static let minimumWidth: CGFloat = 150
-    /// Assez haut pour le nom, la ref et cinq lignes d'extrait, et qui suit
-    /// Dynamic Type comme le texte qu'il porte.
-    @ScaledMetric(relativeTo: .footnote) private var minimumHeight: CGFloat = 170
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Le déplacement du doigt vers la gauche, pendant un glissement.
     @State private var swipe: CGFloat = 0
     @State private var width: CGFloat = 0
+    /// Au-delà du seuil, lâcher ferme : on le sent passer, comme dans Safari.
+    @State private var isPastThreshold = false
+    /// **Soulevée dès le contact**, comme dans Safari (relevé image par image
+    /// sur une vidéo de Gloire) : un peu plus grande, une ombre, au-dessus de
+    /// ses voisines — et pleinement opaque, jamais estompée.
+    @State private var isLifted = false
+
+    /// **Il faut vraiment la pousser**, comme dans Safari (Gloire, vidéo du
+    /// 11 décembre 2026) : poussée aux trois quarts sur sa voisine, ou à moitié
+    /// hors de l'écran, elle revient. Seul un lancer la ferme — ou une carte
+    /// menée plus loin que sa propre largeur.
+    private static let closingFraction: CGFloat = 1.1
+    private static let flingSpeed: CGFloat = 700
+
+    /// Un liseré pour les cartes choisies, en sélection — et rien d'autre :
+    /// l'onglet actif portait un liseré doré, retiré à la demande de Gloire
+    /// (11 décembre 2026), comme Safari qui n'en met pas.
+    private var outline: Color {
+        isSelected == true ? ONTColors.accent(theme.mode) : .clear
+    }
+
+    @Environment(\.ontReceivedFrench) private var receivedFrench
+    /// Le rond de la croix, qui suit la taille du texte.
+    @ScaledMetric(relativeTo: .caption) private var closeDiameter: CGFloat = 28
 
     var body: some View {
+        // **La référence sous la carte, comme le titre d'une page sous sa
+        // vignette dans Safari** (Gloire, 11 décembre 2026). Elle bouge avec
+        // la carte : on glisse l'onglet entier, pas sa seule vignette.
+        VStack(alignment: .leading, spacing: spacing.s) {
+            face.overlay(alignment: .topTrailing) { corner }
+            reference
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(isSelected == true ? .isSelected : [])
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .scaleEffect(isLifted ? 1.05 : 1)
+        .shadow(color: .black.opacity(isLifted ? 0.35 : 0), radius: 18, y: 10)
+        .offset(x: swipe)
+        .sensoryFeedback(.impact(weight: .medium), trigger: isPastThreshold) { _, now in now }
+        #if os(iOS)
+            .gesture(swipeToClose)
+        #endif
+    }
+
+    /// Le nom du livre selon le registre et l'adresse, sur une ligne — le nom
+    /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais.
+    private var reference: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "book.closed.fill")
+                .font(ONTUI.caption)
+                .foregroundStyle(ONTColors.accent(theme.mode))
+                .accessibilityHidden(true)
+            if let book = model.outline(tab.bookId) {
+                Text(Registre.title(ont: book.title, french: book.french, receivedFrench: receivedFrench))
+                    .italic(!Registre.frenchIsTitle(french: book.french, receivedFrench: receivedFrench))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else {
+                Text(tab.bookId).lineLimit(1)
+            }
+            Text(locator)
+                .monospacedDigit()
+                .foregroundStyle(ONTColors.accent(theme.mode))
+                .fixedSize()
+                .layoutPriority(1)
+        }
+        // Un cran sous le corps : « moins gros le texte sous la carte »,
+        // Gloire, 11 décembre 2026.
+        .font(ONTUI.subheadline.weight(.semibold))
+        .foregroundStyle(.primary)
+        .padding(.horizontal, spacing.xs)
+    }
+
+    /// **La vignette : la page en miniature**, comme celles de Safari — le
+    /// second nom du livre en tête, puis les versets à partir de celui où l'on
+    /// en est, dans la fonte de lecture, numéros dorés. Plus haute que large,
+    /// comme un écran : la proportion des vignettes de Safari.
+    private var face: some View {
         Button(action: open) {
-            VStack(alignment: .leading, spacing: spacing.s) {
-                if let book = model.outline(tab.bookId) {
-                    ONTBookName(ont: book.title, french: book.french, gloss: book.glose, style: .label) {
-                        Text(locator)
-                            .font(ONTUI.etiquette)
-                            .monospacedDigit()
-                            .foregroundStyle(ONTColors.accent(theme.mode))
+            Color.clear
+                .aspectRatio(Self.pageRatio, contentMode: .fit)
+                .overlay(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: spacing.s) {
+                        if let book = model.outline(tab.bookId),
+                            let second = Registre.subtitle(
+                                ont: book.title, french: book.french, gloss: book.glose,
+                                receivedFrench: receivedFrench)
+                        {
+                            Text(second)
+                                .italic(Registre.frenchIsTitle(french: book.french, receivedFrench: receivedFrench))
+                                .font(ONTUI.caption)
+                                .foregroundStyle(.tertiary)
+                                .lineLimit(1)
+                                // La croix flotte dans le coin : la ligne du
+                                // haut lui laisse sa place.
+                                .padding(.trailing, spacing.xl)
+                        }
+                        page
+                            .font(ONTUI.vignette)
+                            .foregroundStyle(theme.ink.opacity(0.85))
                     }
-                } else {
-                    Text(tab.bookId).font(ONTUI.body)
+                    .padding(spacing.m)
                 }
-                Text(excerpt)
-                    .font(ONTUI.footnote)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(5)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-            }
-            .padding(spacing.m)
-            // La croix de fermeture flotte dans le coin : le texte lui laisse sa place.
-            .padding(.trailing, spacing.l)
-            .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous).fill(theme.surface))
-            .overlay {
-                // L'onglet que montre la Bible porte un liseré doré.
-                RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
-                    .strokeBorder(isActive ? ONTColors.accent(theme.mode) : .clear, lineWidth: 2)
-            }
-            .contentShape(.rect(cornerRadius: ONTRadius.card))
+                .background(theme.background)
+                .clipShape(.rect(cornerRadius: ONTRadius.card, style: .continuous))
+                .overlay {
+                    // Les cartes choisies, en sélection — rien d'autre.
+                    RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
+                        .strokeBorder(outline, lineWidth: 2.5)
+                }
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
         .buttonStyle(.plain)
-        .overlay(alignment: .topTrailing) {
+    }
+
+    /// Largeur sur hauteur — celle des vignettes de Safari, relevée sur la
+    /// capture de Gloire.
+    static let pageRatio: CGFloat = 0.72
+
+    /// Les versets de la page, à partir du verset de l'onglet — assez pour
+    /// remplir la vignette, qui coupe le reste.
+    private var page: Text {
+        guard let chapter = model.chapter(book: tab.bookId, id: tab.chapterId) else { return Text(verbatim: "") }
+        let start = chapter.verses.firstIndex { $0.n == tab.verse } ?? 0
+        return chapter.verses[start...].prefix(8).reduce(Text(verbatim: "")) { page, verse in
+            page
+                + Text(verbatim: "\(verse.n)\u{2009}").foregroundStyle(ONTColors.accent(theme.mode))
+                + Text(verbatim: verse.nodes.plainText() + " ")
+        }
+    }
+
+    #if os(iOS)
+        private var swipeToClose: LeftSwipe {
+                LeftSwipe(
+                    isEnabled: isSelected == nil,
+                    onChange: { translation in
+                        if !isLifted {
+                            lift(true)
+                            withAnimation(.spring(duration: 0.25, bounce: 0.2)) { isLifted = true }
+                        }
+                        swipe = min(translation, 0)
+                        isPastThreshold = -swipe > width * Self.closingFraction
+                    },
+                    onEnd: { translation, velocity in
+                        isPastThreshold = false
+                        let projected = translation + velocity * 0.25
+                        let isFlung = velocity < -Self.flingSpeed && -projected > width * 0.5
+                        guard isFlung || -translation > width * Self.closingFraction else {
+                            settle()
+                            return
+                        }
+                        // **Retirée tout de suite** (leçon de Pinkha) : la
+                        // carte quitte la grille pendant que les autres se
+                        // resserrent, et sa transition de sortie la fait
+                        // filer depuis là où le doigt l'a laissée.
+                        close()
+                    },
+                    onCancel: {
+                        isPastThreshold = false
+                        settle()
+                    })
+        }
+    #endif
+
+    /// **Le retour de Safari** : tranquille, presque sans rebond, pendant que
+    /// la carte redescend.
+    private func settle() {
+        withAnimation(.spring(duration: 0.5, bounce: 0.12)) {
+            swipe = 0
+            isLifted = false
+        } completion: {
+            lift(false)
+        }
+    }
+
+    /// La croix pour fermer ; en sélection, la coche à la place.
+    @ViewBuilder
+    private var corner: some View {
+        if let isSelected {
+            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                .font(ONTUI.body)
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(
+                    isSelected ? theme.background : .secondary,
+                    isSelected ? ONTColors.accent(theme.mode) : .clear
+                )
+                .frame(width: closeDiameter, height: closeDiameter)
+                .padding(spacing.s)
+                .contentTransition(.symbolEffect(.replace))
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+        } else {
             Button(action: close) {
-                Image(systemName: "xmark.circle.fill")
-                    .font(ONTUI.body)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(.secondary)
-                    .padding(spacing.xs + 2)
+                Image(systemName: "xmark")
+                    .font(ONTUI.caption.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .frame(width: closeDiameter, height: closeDiameter)
+                    .background(.regularMaterial, in: Circle())
+                    .padding(spacing.s)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Fermer l'onglet"))
         }
-        .accessibilityElement(children: .contain)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .offset(x: swipe)
-        .opacity(width > 0 ? 1 - min(-swipe / width, 1) * 0.6 : 1)
-        #if os(iOS)
-            .gesture(
-                LeftSwipe(
-                    onChange: { swipe = min($0, 0) },
-                    onEnd: { translation, velocity in
-                        let closes = -translation > width * 0.35 || velocity < -600
-                        guard closes else {
-                            withAnimation(ONTMouvement.ressort) { swipe = 0 }
-                            return
-                        }
-                        guard !reduceMotion else { return close() }
-                        withAnimation(.easeOut(duration: 0.18)) { swipe = -width * 1.2 }
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(180))
-                            close()
-                        }
-                    },
-                    onCancel: { withAnimation(ONTMouvement.ressort) { swipe = 0 } }))
-        #endif
     }
 
     private var locator: String {
@@ -356,12 +754,121 @@ private struct TabCard: View {
     }
 }
 
+/// Un onglet épinglé : une pastille en tête de grille, le nom court du livre
+/// et l'adresse — comme les onglets épinglés de Safari.
+private struct PinnedPill: View {
+    let tab: ReadingTab
+    let isSelected: Bool?
+    let open: () -> Void
+
+    @Environment(ReadingModel.self) private var model
+    @Environment(\.ontTheme) private var theme
+    private var spacing = ONTSpacing()
+    @ScaledMetric(relativeTo: .caption) private var pinDiameter: CGFloat = 26
+
+    /// Un liseré pour les cartes choisies, en sélection — et rien d'autre :
+    /// l'onglet actif portait un liseré doré, retiré à la demande de Gloire
+    /// (11 décembre 2026), comme Safari qui n'en met pas.
+    private var outline: Color {
+        isSelected == true ? ONTColors.accent(theme.mode) : .clear
+    }
+
+    var body: some View {
+        Button(action: open) {
+            // **La capsule de Safari : pleine, à contre-thème**, le nom en
+            // demi-gras, l'épingle dans un rond à droite. L'encre devient le
+            // fond et le fond l'encre : sombre sur parchemin, claire la nuit.
+            HStack(spacing: spacing.s) {
+                Image(systemName: "book.closed.fill")
+                    .font(ONTUI.caption)
+                    .foregroundStyle(ONTColors.accent(theme.mode))
+                Text(name).lineLimit(1)
+                Text(locator)
+                    .monospacedDigit()
+                    .foregroundStyle(ONTColors.accent(theme.mode))
+                Image(systemName: isSelected == true ? "checkmark" : "pin.fill")
+                    .font(ONTUI.caption2.weight(.bold))
+                    .frame(width: pinDiameter, height: pinDiameter)
+                    .background(theme.background.opacity(0.18), in: Circle())
+            }
+            .font(ONTUI.body.weight(.semibold))
+            .foregroundStyle(theme.background)
+            .padding(.leading, spacing.m)
+            .padding(.trailing, spacing.xs)
+            .padding(.vertical, spacing.xs)
+            .background(Capsule().fill(theme.ink))
+            .overlay(Capsule().strokeBorder(outline, lineWidth: 2))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected == true ? .isSelected : [])
+    }
+
+    private var name: String {
+        guard let book = model.outline(tab.bookId) else { return tab.bookId }
+        return book.short ?? book.title
+    }
+
+    private var locator: String {
+        let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
+        return tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
+    }
+}
+
+/// **Glisser une carte pour la ranger** — l'appui long la soulève (le menu
+/// s'ouvre), et dès que le doigt bouge elle se détache et suit : chaque carte
+/// survolée lui cède sa place, en ressort, comme dans Safari.
+private struct Reorderable: ViewModifier {
+    let tab: UUID
+    let isEnabled: Bool
+    @Binding var dragging: UUID?
+    let recents: RecentsModel
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content
+                .onDrag {
+                    dragging = tab
+                    return NSItemProvider(object: tab.uuidString as NSString)
+                }
+                .onDrop(of: [.text], delegate: TakeThePlace(target: tab, dragging: $dragging, recents: recents))
+        } else {
+            content
+        }
+    }
+}
+
+private struct TakeThePlace: DropDelegate {
+    let target: UUID
+    @Binding var dragging: UUID?
+    let recents: RecentsModel
+
+    func dropEntered(info: DropInfo) {
+        guard let moving = dragging, moving != target,
+            let place = recents.current.tabs.firstIndex(where: { $0.id == target })
+        else { return }
+        withAnimation(ONTMouvement.ressort) { recents.move(moving, to: place) }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragging = nil
+        return true
+    }
+}
+
 /// La liste des groupes — choisir, supprimer. Le groupe principal ne se
 /// supprime pas.
 private struct GroupsList: View {
     @Environment(RecentsModel.self) private var recents
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.ontTheme) private var theme
 
+    // **L'écran « Gérer les groupes » de Safari** (Gloire, 11 décembre 2026,
+    // captures à l'appui) : « Modifier » à gauche, le titre, la coche ronde à
+    // droite ; le groupe principal sous l'icône du téléphone avec son nombre
+    // d'onglets, les autres sous les deux carrés, une coche sur le courant.
     var body: some View {
         NavigationStack {
             List {
@@ -370,32 +877,54 @@ private struct GroupsList: View {
                         recents.select(group: group.id)
                         dismiss()
                     } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(RecentsTab.title(of: group)).font(ONTUI.body)
-                                Text(verbatim: "\(group.tabs.count)")
-                                    .font(ONTUI.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
+                        HStack(spacing: 14) {
+                            Image(systemName: group.isMain ? "iphone" : "square.on.square")
+                                .font(ONTUI.title3)
+                                .foregroundStyle(ONTColors.accent(theme.mode))
+                                .frame(width: 32)
+                                .accessibilityHidden(true)
+                            HStack(spacing: 0) {
+                                Text(RecentsTab.title(of: group))
+                                if group.isMain {
+                                    Text(verbatim: " — \(group.tabs.count)")
+                                        .foregroundStyle(.secondary)
+                                        .monospacedDigit()
+                                }
                             }
+                            .font(ONTUI.body)
+                            .lineLimit(1)
                             Spacer()
                             if group.id == recents.current.id {
-                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                                Image(systemName: "checkmark")
+                                    .font(ONTUI.body.weight(.semibold))
+                                    .foregroundStyle(ONTColors.accent(theme.mode))
                             }
                         }
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(group.id == recents.current.id ? .isSelected : [])
                     .deleteDisabled(group.isMain)
                 }
                 .onDelete { offsets in
                     for i in offsets { recents.delete(group: recents.tabs.groups[i].id) }
                 }
             }
-            .navigationTitle("Mes groupes")
+            .navigationTitle("Groupes d'onglets")
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
+                #if os(iOS)
+                    ToolbarItem(placement: .cancellationAction) { EditButton() }
+                #endif
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Fermer") { dismiss() }
+                    // La coche ronde et pleine d'iOS 26 ; avant, un « OK ».
+                    if #available(iOS 26.0, macOS 26.0, *) {
+                        Button(role: .confirm) { dismiss() }
+                    } else {
+                        Button("OK") { dismiss() }
+                    }
                 }
             }
         }
@@ -406,14 +935,18 @@ private struct GroupsList: View {
 private struct NewTabCard: View {
     let open: () -> Void
     @Environment(\.ontTheme) private var theme
-    @ScaledMetric(relativeTo: .footnote) private var minimumHeight: CGFloat = 170
 
     var body: some View {
         Button(action: open) {
-            Image(systemName: "plus")
-                .font(ONTUI.title.weight(.light))
-                .foregroundStyle(ONTColors.accent(theme.mode))
-                .frame(maxWidth: .infinity, minHeight: minimumHeight)
+            // De la proportion des vignettes : la carte « + » tient sa place
+            // dans la grille comme un onglet de plus.
+            Color.clear
+                .aspectRatio(TabCard.pageRatio, contentMode: .fit)
+                .overlay {
+                    Image(systemName: "plus")
+                        .font(ONTUI.title.weight(.light))
+                        .foregroundStyle(ONTColors.accent(theme.mode))
+                }
                 .background(
                     RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
                         .strokeBorder(theme.ink.opacity(0.18), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
@@ -434,6 +967,8 @@ private struct NewTabCard: View {
     /// pour un mouvement nettement horizontal, et un défilement vertical attend
     /// son verdict — la grille défile comme avant.
     private struct LeftSwipe: UIGestureRecognizerRepresentable {
+        /// Coupé en sélection : toucher choisit, glisser ne ferme rien.
+        let isEnabled: Bool
         let onChange: (CGFloat) -> Void
         let onEnd: (_ translation: CGFloat, _ velocity: CGFloat) -> Void
         let onCancel: () -> Void
@@ -441,7 +976,12 @@ private struct NewTabCard: View {
         func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
             let recognizer = UIPanGestureRecognizer()
             recognizer.delegate = context.coordinator
+            recognizer.isEnabled = isEnabled
             return recognizer
+        }
+
+        func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+            recognizer.isEnabled = isEnabled
         }
 
         func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {

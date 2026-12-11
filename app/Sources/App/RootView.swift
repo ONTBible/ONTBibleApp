@@ -691,7 +691,7 @@ private struct OngletsFixes: TabContent {
         }
         // **Récents** — les passages ouverts et leurs groupes, juste après la
         // Bible qu'ils alimentent. Voir `RecentsTab`.
-        Tab("Récents", systemImage: "square.on.square", value: Router.TabID.recents) {
+        Tab("Récents", systemImage: "book.pages.fill", value: Router.TabID.recents) {
             AtterrissageDeLOnglet(id: .recents) { RecentsTab() }
         }
         Tab("Lexique", systemImage: "character.book.closed.fill", value: Router.TabID.lexicon) {
@@ -709,7 +709,7 @@ private struct OngletsFixes: TabContent {
         // iOS replierait le surplus derrière « Plus », ce qui enterrerait le
         // dernier arrivé. C'est donc le dernier qui puisse s'ajouter sans
         // qu'on repense la barre entière.
-        Tab("Chuqqot", systemImage: "square.stack.3d.up.fill", value: Router.TabID.chuqqot) {
+        Tab("Chuqqot", systemImage: "books.vertical.fill", value: Router.TabID.chuqqot) {
             AtterrissageDeLOnglet(id: .chuqqot) { ChuqqotTab() }
         }
         // **La recherche, l'onglet du système.** Sur iOS 26, un onglet de rôle

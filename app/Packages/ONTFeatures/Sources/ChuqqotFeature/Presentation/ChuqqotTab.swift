@@ -307,7 +307,7 @@ private struct EnAttenteDeValidation: View {
     // ne dit pas « il n'y a rien » d'une autre voix que les autres.
     var body: some View {
         VStack(alignment: .leading, spacing: spacing.s) {
-            Image(systemName: "square.stack.3d.up.fill")
+            Image(systemName: "books.vertical.fill")
                 .font(.system(size: ONTUI.points(28), weight: .light))
                 .foregroundStyle(ONTColors.brandInk(theme.mode))
                 .ontApparition(0)
