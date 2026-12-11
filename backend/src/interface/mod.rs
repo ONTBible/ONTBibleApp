@@ -55,6 +55,18 @@ pub fn router(app: App) -> Router {
         .route("/atelier", get(atelier))
         .route("/atelier/manifeste", get(atelier_manifeste))
         .route("/identites", get(identites))
+        // Les passkeys — ONTBibleApp/backend, 11 décembre 2026. Les cérémonies
+        // sous `/auth/passkey/…`, plus longues que `/auth/{provider}` d'un
+        // segment au moins, donc sans collision avec lui ; la gestion à part.
+        .route("/auth/passkey/register/start", post(passkey_register_start))
+        .route(
+            "/auth/passkey/register/finish",
+            post(passkey_register_finish),
+        )
+        .route("/auth/passkey/login/start", post(passkey_login_start))
+        .route("/auth/passkey/login/finish", post(passkey_login_finish))
+        .route("/passkeys", get(passkeys))
+        .route("/passkeys/{id}", delete(remove_passkey))
         .route("/noms/{nom}", get(nom_disponible))
         .route("/identites/{provider}", post(lier))
         // Les appareils à joindre. **Sans compte, et c'est le point** : un
@@ -752,6 +764,113 @@ async fn nom_disponible(
 /// Le `sub` d'Apple ou de Google n'a aucun usage côté client, et c'est une
 /// donnée d'identité : la rendre serait l'exposer à qui lit le trafic d'une
 /// app, pour rien. L'app affiche « Apple · lié », pas l'identifiant.
+/// Ce que le client renvoie d'une cérémonie — la forme JSON de WebAuthn
+/// (`PublicKeyCredential.toJSON()`), en base64url. Les champs que le serveur
+/// n'emploie pas sont ignorés.
+#[derive(Deserialize)]
+struct PasskeyResponse {
+    #[serde(rename = "clientDataJSON")]
+    client_data_json: String,
+    #[serde(rename = "attestationObject", default)]
+    attestation_object: Option<String>,
+    #[serde(rename = "authenticatorData", default)]
+    authenticator_data: Option<String>,
+    #[serde(default)]
+    signature: Option<String>,
+    #[serde(rename = "userHandle", default)]
+    user_handle: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PasskeyCredentialBody {
+    #[serde(default)]
+    id: String,
+    response: PasskeyResponse,
+    /// Le nom que le lecteur donne à sa passkey, à la création.
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct PasskeyStartBody {
+    #[serde(default)]
+    display_name: Option<String>,
+}
+
+fn bytes_of(field: Option<&str>) -> Result<Vec<u8>, ApiError> {
+    let text = field.ok_or(ApiError::Domain(DomainError::PasskeyRefused))?;
+    crate::domain::passkey::unb64(text).map_err(|_| ApiError::Domain(DomainError::PasskeyRefused))
+}
+
+async fn passkey_register_start(
+    State(app): State<App>,
+    headers: HeaderMap,
+    body: Option<Json<PasskeyStartBody>>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    let body = body.map(|Json(b)| b).unwrap_or_default();
+    let options = app
+        .passkey_register_start(&user, body.display_name.as_deref().unwrap_or(""))
+        .await?;
+    Ok(Json(options).into_response())
+}
+
+async fn passkey_register_finish(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(body): Json<PasskeyCredentialBody>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    let client_data = bytes_of(Some(&body.response.client_data_json))?;
+    let attestation = bytes_of(body.response.attestation_object.as_deref())?;
+    let stored = app
+        .passkey_register_finish(&user, &client_data, &attestation, body.name.as_deref())
+        .await?;
+    Ok((StatusCode::CREATED, Json(stored)).into_response())
+}
+
+async fn passkey_login_start(State(app): State<App>) -> Result<Response, ApiError> {
+    Ok(Json(app.passkey_login_start().await?).into_response())
+}
+
+async fn passkey_login_finish(
+    State(app): State<App>,
+    Json(body): Json<PasskeyCredentialBody>,
+) -> Result<Response, ApiError> {
+    let client_data = bytes_of(Some(&body.response.client_data_json))?;
+    let authenticator = bytes_of(body.response.authenticator_data.as_deref())?;
+    let signature = bytes_of(body.response.signature.as_deref())?;
+    let handle = match body.response.user_handle.as_deref() {
+        Some(h) if !h.is_empty() => Some(bytes_of(Some(h))?),
+        _ => None,
+    };
+    let session = app
+        .passkey_login_finish(
+            &body.id,
+            &client_data,
+            &authenticator,
+            &signature,
+            handle.as_deref(),
+        )
+        .await?;
+    Ok(Json(session).into_response())
+}
+
+async fn passkeys(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    Ok(Json(app.passkeys(&user).await?).into_response())
+}
+
+async fn remove_passkey(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    app.remove_passkey(&user, &id).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
 async fn identites(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
     let user = authentifier(&app, &headers).await?;
     let cles = app.users.identities(&user).await?;
@@ -1233,6 +1352,12 @@ impl IntoResponse for ApiError {
             }
             Self::Domain(DomainError::SessionInvalid) => {
                 (StatusCode::UNAUTHORIZED, "session expirée")
+            }
+            Self::Domain(DomainError::PasskeyRefused) => {
+                (StatusCode::UNAUTHORIZED, "passkey refusée")
+            }
+            Self::Domain(DomainError::PasskeysUnavailable) => {
+                (StatusCode::SERVICE_UNAVAILABLE, "passkeys indisponibles")
             }
             Self::Domain(DomainError::ProviderUnreachable) => {
                 (StatusCode::BAD_GATEWAY, "fournisseur injoignable")

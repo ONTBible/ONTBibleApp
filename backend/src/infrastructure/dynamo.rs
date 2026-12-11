@@ -40,13 +40,16 @@
 use std::collections::{BTreeSet, HashMap};
 
 use async_trait::async_trait;
-use aws_sdk_dynamodb::types::{AttributeValue, Delete, Put, TransactWriteItem};
+use aws_sdk_dynamodb::types::{AttributeValue, Delete, Put, ReturnValue, TransactWriteItem};
 use aws_sdk_dynamodb::Client;
 
 use crate::domain::diffusion::{Appareil, Environnement};
 use crate::domain::droits::{ChangementDeDroits, Droit, Registre, Sujet};
 use crate::domain::nom_d_usage::{NomDUsage, Reservation};
-use crate::domain::ports::{AppareilRepository, DroitsRepository, SyncRepository, UserRepository};
+use crate::domain::passkey::{PasskeyPurpose, StoredPasskey};
+use crate::domain::ports::{
+    AppareilRepository, DroitsRepository, PasskeyRepository, SyncRepository, UserRepository,
+};
 use crate::domain::sync::{Highlight, Position, ProfilLecteur};
 use crate::domain::token::UserId;
 use crate::domain::{DomainError, ExternalIdentity, LienDIdentite};
@@ -412,6 +415,221 @@ impl AppareilRepository for Dynamo {
             }
         }
         Ok(appareils)
+    }
+}
+
+/// Les passkeys et leurs défis.
+///
+/// ## Où vit chaque ligne
+///
+/// - **une passkey** : `USER#<id>` / `PASSKEY#<identifiant>` — dans la partition
+///   du compte, qu'`erase` supprime en entier ;
+/// - **un défi** : `PASSKEY_CHALLENGE#<défi>` / `CHALLENGE`, avec un `ttl` —
+///   relu **et** supprimé d'un seul geste.
+///
+/// ## Retrouver un compte par sa passkey, sans index neuf
+///
+/// À la connexion, l'appareil ne présente que l'identifiant de sa passkey. Il
+/// faut donc retrouver une ligne sans connaître le lecteur — exactement le
+/// besoin pour lequel l'index `by-digest` existe (les jetons de
+/// rafraîchissement). La passkey y figure sous `passkey:<identifiant>` : le
+/// préfixe la sépare des empreintes de jetons, qui sont de l'hexadécimal.
+/// Aucune table ni aucun index à créer, donc rien à appliquer par Terraform.
+fn passkey_sort(id: &str) -> String {
+    format!("PASSKEY#{id}")
+}
+
+fn passkey_lookup(id: &str) -> String {
+    format!("passkey:{id}")
+}
+
+fn challenge_key(challenge: &str) -> HashMap<String, AttributeValue> {
+    Dynamo::key(&format!("PASSKEY_CHALLENGE#{challenge}"), "CHALLENGE")
+}
+
+fn stored_passkey(item: &HashMap<String, AttributeValue>) -> Option<StoredPasskey> {
+    Some(StoredPasskey {
+        id: string(item, "passkey")?,
+        cose_key: string(item, "cose")?,
+        counter: u32::try_from(number(item, "counter")?).ok()?,
+        name: string(item, "name").unwrap_or_default(),
+        created_at: number(item, "created_at")?,
+        last_used_at: number(item, "last_used_at"),
+    })
+}
+
+#[async_trait]
+impl PasskeyRepository for Dynamo {
+    async fn store_challenge(
+        &self,
+        challenge: &str,
+        purpose: PasskeyPurpose,
+        user: Option<&UserId>,
+        expires_at: i64,
+    ) -> Result<(), DomainError> {
+        let mut item = challenge_key(challenge);
+        item.insert("purpose".into(), AttributeValue::S(purpose.as_str().into()));
+        if let Some(user) = user {
+            item.insert("user".into(), AttributeValue::S(user.0.clone()));
+        }
+        item.insert("ttl".into(), AttributeValue::N(expires_at.to_string()));
+        self.client
+            .put_item()
+            .table_name(&self.table)
+            .set_item(Some(item))
+            .send()
+            .await
+            .map_err(|_| DomainError::Storage)?;
+        Ok(())
+    }
+
+    async fn consume_challenge(
+        &self,
+        challenge: &str,
+    ) -> Result<(PasskeyPurpose, Option<UserId>, i64), DomainError> {
+        // **Un seul geste**, et c'est la règle : supprimer en rendant l'ancienne
+        // ligne. Deux tentatives simultanées ne peuvent pas lire le même défi —
+        // la seconde trouve la ligne partie, et la condition la refuse.
+        let removed = self
+            .client
+            .delete_item()
+            .table_name(&self.table)
+            .set_key(Some(challenge_key(challenge)))
+            .condition_expression("attribute_exists(pk)")
+            .return_values(ReturnValue::AllOld)
+            .send()
+            .await
+            .map_err(|_| DomainError::PasskeyRefused)?;
+        let item = removed.attributes().ok_or(DomainError::PasskeyRefused)?;
+        let purpose = string(item, "purpose")
+            .and_then(|p| PasskeyPurpose::parse(&p))
+            .ok_or(DomainError::PasskeyRefused)?;
+        let expires_at = number(item, "ttl").ok_or(DomainError::PasskeyRefused)?;
+        Ok((purpose, string(item, "user").map(UserId), expires_at))
+    }
+
+    async fn store_passkey(
+        &self,
+        user: &UserId,
+        passkey: &StoredPasskey,
+    ) -> Result<(), DomainError> {
+        let mut item = Self::key(&Self::user_key(user), &passkey_sort(&passkey.id));
+        item.insert("user".into(), AttributeValue::S(user.0.clone()));
+        item.insert(
+            "digest".into(),
+            AttributeValue::S(passkey_lookup(&passkey.id)),
+        );
+        item.insert("passkey".into(), AttributeValue::S(passkey.id.clone()));
+        item.insert("cose".into(), AttributeValue::S(passkey.cose_key.clone()));
+        item.insert(
+            "counter".into(),
+            AttributeValue::N(passkey.counter.to_string()),
+        );
+        item.insert("name".into(), AttributeValue::S(passkey.name.clone()));
+        item.insert(
+            "created_at".into(),
+            AttributeValue::N(passkey.created_at.to_string()),
+        );
+        self.client
+            .put_item()
+            .table_name(&self.table)
+            .set_item(Some(item))
+            .condition_expression("attribute_not_exists(pk)")
+            .send()
+            .await
+            .map_err(|_| DomainError::PasskeyRefused)?;
+        Ok(())
+    }
+
+    async fn find_passkey(&self, id: &str) -> Result<Option<(UserId, StoredPasskey)>, DomainError> {
+        let found = self
+            .client
+            .query()
+            .table_name(&self.table)
+            .index_name("by-digest")
+            .key_condition_expression("digest = :digest")
+            .expression_attribute_values(":digest", AttributeValue::S(passkey_lookup(id)))
+            .limit(1)
+            .send()
+            .await
+            .map_err(|_| DomainError::Storage)?;
+        let Some(user) = found.items().first().and_then(|item| string(item, "user")) else {
+            return Ok(None);
+        };
+        let user = UserId(user);
+        // L'index ne projette que `user` : la ligne entière se relit dans la
+        // partition du compte, qui fait foi.
+        let item = self
+            .client
+            .get_item()
+            .table_name(&self.table)
+            .set_key(Some(Self::key(&Self::user_key(&user), &passkey_sort(id))))
+            .consistent_read(true)
+            .send()
+            .await
+            .map_err(|_| DomainError::Storage)?;
+        Ok(item
+            .item()
+            .and_then(stored_passkey)
+            .map(|passkey| (user, passkey)))
+    }
+
+    async fn touch_passkey(
+        &self,
+        user: &UserId,
+        id: &str,
+        counter: u32,
+        used_at: i64,
+    ) -> Result<(), DomainError> {
+        self.client
+            .update_item()
+            .table_name(&self.table)
+            .set_key(Some(Self::key(&Self::user_key(user), &passkey_sort(id))))
+            .update_expression("SET #counter = :counter, last_used_at = :used")
+            .condition_expression("attribute_exists(pk)")
+            .expression_attribute_names("#counter", "counter")
+            .expression_attribute_values(":counter", AttributeValue::N(counter.to_string()))
+            .expression_attribute_values(":used", AttributeValue::N(used_at.to_string()))
+            .send()
+            .await
+            .map_err(|_| DomainError::Storage)?;
+        Ok(())
+    }
+
+    async fn passkeys(&self, user: &UserId) -> Result<Vec<StoredPasskey>, DomainError> {
+        let mut found = Vec::new();
+        let mut depuis = None;
+        loop {
+            let page = self
+                .client
+                .query()
+                .table_name(&self.table)
+                .key_condition_expression("pk = :pk AND begins_with(sk, :prefix)")
+                .expression_attribute_values(":pk", AttributeValue::S(Self::user_key(user)))
+                .expression_attribute_values(":prefix", AttributeValue::S("PASSKEY#".into()))
+                .set_exclusive_start_key(depuis)
+                .send()
+                .await
+                .map_err(|_| DomainError::Storage)?;
+            found.extend(page.items().iter().filter_map(stored_passkey));
+            depuis = page.last_evaluated_key().cloned();
+            if depuis.is_none() {
+                break;
+            }
+        }
+        found.sort_by_key(|p| p.created_at);
+        Ok(found)
+    }
+
+    async fn remove_passkey(&self, user: &UserId, id: &str) -> Result<(), DomainError> {
+        self.client
+            .delete_item()
+            .table_name(&self.table)
+            .set_key(Some(Self::key(&Self::user_key(user), &passkey_sort(id))))
+            .send()
+            .await
+            .map_err(|_| DomainError::Storage)?;
+        Ok(())
     }
 }
 

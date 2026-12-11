@@ -156,6 +156,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             .as_ref()
             .map(|_| dynamo.clone() as Arc<dyn AppareilRepository>),
         notificateur,
+        passkeys: Some(dynamo.clone() as Arc<dyn ont_backend::domain::ports::PasskeyRepository>),
         secret_diffusion: config.secret_diffusion.clone(),
         tokens: TokenIssuer::new(&config.jwt_secret),
         clock: Arc::new(SystemClock),

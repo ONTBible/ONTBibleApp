@@ -5,6 +5,7 @@ pub mod capacites;
 pub mod diffusion;
 pub mod droits;
 pub mod nom_d_usage;
+pub mod passkey;
 pub mod ports;
 pub mod sync;
 pub mod token;
@@ -168,6 +169,14 @@ pub enum DomainError {
     ProviderUnreachable,
     #[error("session inconnue ou révoquée")]
     SessionInvalid,
+    /// Une cérémonie de passkey refusée — défi inconnu ou périmé, signature,
+    /// origine, compteur. La raison exacte va au journal, pas au client : lui
+    /// dire laquelle des règles a refusé aiderait surtout qui les essaie.
+    #[error("passkey refusée")]
+    PasskeyRefused,
+    /// Le déploiement ne branche pas le stockage des passkeys.
+    #[error("passkeys indisponibles")]
+    PasskeysUnavailable,
     /// L'identité externe est déjà rattachée à **un autre** compte.
     ///
     /// ## Pourquoi un refus, et non une fusion
