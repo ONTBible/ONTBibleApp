@@ -73,14 +73,17 @@ struct GroupSwitcherBar: View {
     /// Le rythme du prochain changement de groupe : 0,32 s pour un toucher
     /// (mesuré chez Safari), celui des pages sinon.
     @State private var rowAnimation: Animation? = ONTMouvement.pageDeGroupe
-    /// La largeur du nom choisi au départ du geste : la lentille la garde
-    /// tout le défilement, comme celle de Safari.
-    @State private var lensBaseWidth: CGFloat?
+    /// **La taille du verre**, distincte du grossissement des noms : au
+    /// lâcher, chez Safari, le verre passe 6 % sous sa taille de repos et
+    /// revient (369 → 211 → 225 px en 0,43 s, vidéo de 18 h 40), alors que les
+    /// noms se rétractent d'un trait.
+    @State private var glassLift: CGFloat = 1
 
     /// **×1,14** : la pastille et toute la rangée des noms grossissent
     /// ensemble au départ du geste — mesuré sur Safari, la pastille passe de
     /// 370 à 420 px et « Bokutachi » de 285 à 325 px, en 0,13 s.
     private static let lift: CGFloat = 1.14
+    private static let minimumLensWidth: CGFloat = 123
     private var lift: CGFloat { isLensShown ? Self.lift : 1 }
     /// **La largeur de chaque libellé — et rien d'autre.** Mesurer leur
     /// position bouclait : la position réécrivait un état, qui redessinait la
@@ -171,19 +174,9 @@ struct GroupSwitcherBar: View {
             let lensLabelWidth = scrollDX == nil
                 ? (widths[recents.current.id] ?? 80)
                 : interpolatedLabelWidth(at: width / 2 - offset)
-            let selectedWidth = widths[recents.current.id] ?? 80
             // La pastille sur le groupe courant, là où la rangée calée le met.
             let pillX = (centers[recents.current.id] ?? width / 2) + offset
             ZStack(alignment: .leading) {
-                // Le groupe courant porte une pastille teintée, au centre ; la
-                // lentille la remplace le temps du geste.
-                Capsule()
-                    .fill(ONTColors.accent(theme.mode).opacity(0.28))
-                    .frame(width: selectedWidth + spacing.xl, height: height - 7)
-                    .opacity(isLensShown ? 0 : 1)
-                    .position(x: pillX, y: box.size.height / 2)
-                    .animation(rowAnimation, value: recents.current.id)
-                    .allowsHitTesting(false)
                 labels(measured: true)
                     .offset(x: offset)
                     .animation(rowAnimation, value: recents.current.id)
@@ -211,7 +204,8 @@ struct GroupSwitcherBar: View {
                 // **Toujours là, gonflée ou dégonflée** : une vue retirée se
                 // fige dans son dernier état pendant sa sortie, et la copie des
                 // noms restait en arrière de la rangée — les noms se doublaient.
-                lens(width: width, offset: offset, selectedWidth: lensLabelWidth)
+                lens(width: width, offset: offset, selectedWidth: lensLabelWidth,
+                     x: scrollDX == nil ? pillX : width / 2)
                     .allowsHitTesting(false)
             }
             .contentShape(Capsule())
@@ -281,18 +275,29 @@ struct GroupSwitcherBar: View {
         .padding(.horizontal, spacing.l)
     }
 
-    /// Le verre au centre, et la rangée grossie de 12 % autour de ce centre,
-    /// découpée à la forme de la lentille.
-    private func lens(width: CGFloat, offset: CGFloat, selectedWidth: CGFloat) -> some View {
-        // **La pastille, agrandie** : même forme, ×1,14, sa largeur figée au
-        // départ du geste — ~139 pt pour « Bokutachi » chez Safari.
-        let lensWidth = (selectedWidth + spacing.xl) * lift
-        let lensHeight = (height - 7) * lift
+    /// **Un seul verre, de la pastille à la lentille.** Au repos, il est la
+    /// pastille du groupe courant, transparente comme chez Safari ; sous le
+    /// doigt, il gonfle et devient la lentille, fixe au centre ; au lâcher, il
+    /// se dégonfle en rebondissant. Deux objets en fondu l'un dans l'autre —
+    /// une pastille teintée, une lentille de verre — faisaient un cran.
+    private func lens(width: CGFloat, offset: CGFloat, selectedWidth: CGFloat, x: CGFloat) -> some View {
+        // **La lentille ne descend pas sous 123 pt** : chez Safari, elle fait
+        // 369 px sur « Scan » (pastille de 225 px) et 417 px sur
+        // « Bokutachi » (×1,14 la pastille). D'où, sur un nom court, un grand
+        // dégonflement et un rebond bien visible. La largeur suit le même
+        // ressort que la hauteur, rebond compris.
+        let restWidth = selectedWidth + spacing.xl
+        let lensWidth = max(restWidth * Self.lift, Self.minimumLensWidth)
+        let inflation = (glassLift - 1) / (Self.lift - 1)
+        let glassWidth = restWidth + (lensWidth - restWidth) * inflation
+        let glassHeight = (height - 7) * glassLift
+        let shift = x - width / 2
         return ZStack {
             Capsule()
                 .fill(.clear)
-                .frame(width: lensWidth, height: lensHeight)
+                .frame(width: glassWidth, height: glassHeight)
                 .modifier(GlassShape(shape: Capsule(), isInteractive: true))
+                .offset(x: shift)
             // La rangée, au même grossissement que celle de fond, nette par
             // dessus le verre et découpée à sa forme.
             labels(measured: false)
@@ -300,10 +305,9 @@ struct GroupSwitcherBar: View {
                 .animation(rowAnimation, value: recents.current.id)
                 .frame(width: width, height: height, alignment: .leading)
                 .scaleEffect(lift, anchor: .center)
-                .mask(Capsule().frame(width: lensWidth, height: lensHeight))
+                .mask(Capsule().frame(width: glassWidth, height: glassHeight).offset(x: shift))
         }
         .frame(width: width, height: height)
-        .opacity(isLensShown ? 1 : 0)
     }
 
     /// Le centre de chaque libellé dans la rangée : la marge, puis les
@@ -396,8 +400,10 @@ struct GroupSwitcherBar: View {
                     // tenue : rien ne saute sous le doigt.
                     heldOffset = offset
                     holdsCenter = false
-                    lensBaseWidth = widths[recents.current.id]
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) { isLensShown = true }
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
+                        isLensShown = true
+                        glassLift = Self.lift
+                    }
                 }
                 if scrollDX == nil {
                     // **Le doigt bouge : la capsule s'élargit.** Avant, rien
@@ -462,12 +468,18 @@ struct GroupSwitcherBar: View {
                 // **Le doigt se lève : la lentille se dégonfle.**
                 withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
                     isLensShown = false
-                } completion: {
-                    lensBaseWidth = nil
                 }
                 withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
                     scrollDX = nil
                     anchor = nil
+                }
+                // **Le verre, lui, rebondit** : 0,24 s jusqu'au creux, sous sa
+                // taille de repos, posé à 0,43 s. Lancé en dernier : sa largeur
+                // dépend aussi du nom sous la lentille, et c'est la dernière
+                // transaction qui anime un attribut — avant, le ressort sans
+                // rebond du défilement écrasait celui-ci.
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.5, bounce: 0.41)) {
+                    glassLift = 1
                 }
                 // La page se pose sur le groupe choisi, sans dépassement.
                 let index = Double(recents.tabs.groups.firstIndex { $0.id == recents.current.id } ?? 0)
