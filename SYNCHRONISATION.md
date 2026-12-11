@@ -10025,6 +10025,49 @@ japonais : l'onglet Compte s'intitule « חשבון » et « アカウント ».
 
 **Pour le site** : rien.
 
+## 11 décembre 2026, la nuit — l'interface de l'app en sept langues, et le pont dans une langue à lui (#482, #490, #583, #587, #588)
+
+L'interface iOS, iPadOS et macOS suit la langue de l'appareil : **français**
+(source), **anglais**, **japonais**, **allemand**, **espagnol**, **hébreu**,
+**chinois simplifié**. `scripts/check-translations.py` tient **tous** les
+paquets au cliquet : un texte d'interface sans clé, ou une clé sans ses six
+langues, rougit.
+
+**Ce qui ne se traduit pas — règle de Gloire, 10 décembre** :
+
+| | ce que c'est | se traduit ? |
+|---|---|---|
+| le texte biblique, **la glose** (« la Fondation ») | la traduction ONT | **jamais** — c'est le corpus, donc le vault |
+| **le pont** (« la Loi », « Romains », « Chapitre 7 ») | le nom que le lecteur connaît, qui le mène vers la traduction ONT | **oui** — le nom *reçu* de sa tradition, jamais un calque |
+
+**Le pont suit une langue à lui.** Sous l'interrupteur « Le nom reçu » (ex
+« Le français reçu »), une ligne « Langue du pont » : comme l'interface (défaut)
+ou l'une des sept. `ReadingPreferences.bridgeLanguage`, local à l'appareil —
+aucun contrat avec le backend.
+
+**La table des ponts** — `app/Resources/Ponts.xcstrings`, clé = le `french` du
+corpus, 88 ponts × 6 langues, d'après trois audits des conventions de chaque
+pays. En hébreu, **le pont est le nom reçu, pas le terme ONT** : מחזה יוחנן se
+lit « la pièce de théâtre de Jean », צואת לוי « l'ordure de Lévi ». Choix de
+Gloire : « le Rassemblement » → כתבי הקדש ; « 2 Ezra » partout, comme le
+français.
+
+### Ce que ça change pour les voisins
+
+- **Le site et Android** affichent les mêmes ponts : la table et la règle
+  « nom reçu, jamais le terme ONT » valent pour eux, le jour où ils suivront la
+  langue. Les valeurs sont dans `Ponts.xcstrings`, prêtes à reprendre.
+- **Le vault** n'a rien à changer : les gloses et le texte restent les siens.
+  Mais **un pont renommé** dans le vault ou dans `pipeline/src/config.rs`
+  (`SECTIONS`) demande sa ligne dans `Ponts.xcstrings` — `check-translations.py`
+  lit les deux et rougit sinon. Les sept ponts de section de #488 y sont déjà.
+- **Le corpus embarqué** (`app/Resources/data`, 28 novembre) ne porte pas encore
+  les ponts de #488 ; le contrôle les lit dans le pipeline, pas là.
+- **`Ponts.xcstrings` a deux lecteurs** : l'app, et **Android**, qui l'embarque
+  tel quel depuis sa PR #589. Sa forme est donc un contrat : clé = le `french`
+  du corpus, `localizations.<langue>.stringUnit.value`. Changer cette forme
+  — une table renommée, des variantes, un autre format — casse Android sans
+  que rien rougisse ici.
 ## 11 décembre 2026, la nuit — Android : toute l'interface en sept langues, sous un cliquet
 
 iOS a demandé de traduire toute l'interface Android, pour la parité : iOS est

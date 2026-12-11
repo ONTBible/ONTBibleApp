@@ -2899,6 +2899,48 @@
         }
       }
     },
+    "Torah": {
+      "comment": "Pont : le nom reçu de ce livre ou de cette section, dans la langue du lecteur. Jamais la glose ONT.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tora"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torah"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Torá"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תורה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トーラー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "妥拉"
+          }
+        }
+      }
+    },
     "Vie d'Adam et Ève": {
       "comment": "Pont : le nom reçu de ce livre ou de cette section, dans la langue du lecteur. Jamais la glose ONT.",
       "extractionState": "manual",
@@ -2983,6 +3025,48 @@
         }
       }
     },
+    "l'Ancienne Alliance": {
+      "comment": "Pont : le nom reçu de ce livre ou de cette section, dans la langue du lecteur. Jamais la glose ONT.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Alte Bund"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the Old Covenant"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la Antigua Alianza"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תנ״ך"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧約"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旧约"
+          }
+        }
+      }
+    },
     "la Loi": {
       "comment": "Pont : le nom reçu de ce livre ou de cette section, dans la langue du lecteur. Jamais la glose ONT.",
       "extractionState": "manual",
@@ -3021,6 +3105,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "律法"
+          }
+        }
+      }
+    },
+    "la Nouvelle Alliance": {
+      "comment": "Pont : le nom reçu de ce livre ou de cette section, dans la langue du lecteur. Jamais la glose ONT.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Neue Bund"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the New Covenant"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la Nueva Alianza"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הברית החדשה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新約"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新约"
           }
         }
       }
@@ -3109,6 +3235,48 @@
         }
       }
     },
+    "les Prophètes": {
+      "comment": "Pont : le nom reçu de ce livre ou de cette section, dans la langue du lecteur. Jamais la glose ONT.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Propheten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the Prophets"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "los Profetas"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "נביאים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "預言者"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先知书"
+          }
+        }
+      }
+    },
     "les trois témoins": {
       "comment": "Pont : le nom reçu de ce livre ou de cette section, dans la langue du lecteur. Jamais la glose ONT.",
       "extractionState": "manual",
@@ -3147,6 +3315,132 @@
           "stringUnit": {
             "state": "translated",
             "value": "三位见证人"
+          }
+        }
+      }
+    },
+    "les Écrits": {
+      "comment": "Pont : le nom reçu de ce livre ou de cette section, dans la langue du lecteur. Jamais la glose ONT.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Schriften"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the Writings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "los Escritos"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כתובים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "諸書"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "圣卷"
+          }
+        }
+      }
+    },
+    "les Écrits Apocalyptiques": {
+      "comment": "Pont : le nom reçu de ce livre ou de cette section, dans la langue du lecteur. Jamais la glose ONT.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die apokalyptischen Schriften"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the Apocalyptic Writings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "los Escritos apocalípticos"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כתבים אפוקליפטיים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "黙示文書"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启示文学"
+          }
+        }
+      }
+    },
+    "les Évangiles": {
+      "comment": "Pont : le nom reçu de ce livre ou de cette section, dans la langue du lecteur. Jamais la glose ONT.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Evangelien"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the Gospels"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "los Evangelios"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בשורות"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "福音書"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "福音书"
           }
         }
       }
