@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -75,6 +76,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -102,6 +104,7 @@ import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
 import com.labibleont.ont.data.remote.DiskShemotRepository
 import com.labibleont.ont.data.store.FileReaderStore
+import com.labibleont.ont.data.store.FileReadingTabsStore
 import com.labibleont.ont.designsystem.catalog.DSCatalog
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.surfaces.ontScreen
@@ -123,6 +126,8 @@ import com.labibleont.ont.features.reading.ReadingModel
 import com.labibleont.ont.features.reading.ReadingSettingsSheet
 import com.labibleont.ont.features.reading.ReferencePicker
 import com.labibleont.ont.features.reading.SelectionBar
+import com.labibleont.ont.features.recents.RecentsModel
+import com.labibleont.ont.features.recents.RecentsTab
 import com.labibleont.ont.features.search.SearchModel
 import com.labibleont.ont.features.search.SearchScreen
 import com.labibleont.ont.features.text.ClavierQuiSeRange
@@ -160,18 +165,21 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Les onglets, dans l'ordre de la liseuse iOS. */
-private enum class Onglet(val titre: String) {
-    QAHAL("Qahal"),
-    BIBLE("Bible"),
-    LEXIQUE("Lexique"),
+private enum class Onglet {
+    QAHAL,
+    BIBLE,
+    // Récents, juste après la Bible (iOS #608) : les onglets de lecture, en
+    // cartes. Rangé par son nom (`OngletSaver`), il n'en déplace aucun autre.
+    RECENTS,
+    LEXIQUE,
     // La recherche est un onglet depuis le 11 décembre 2026 (iOS, #608), et
     // non plus un écran poussé par une loupe : l'onglet de rôle « recherche »
     // d'iOS 26. Son champ prend le focus à l'arrivée (`SearchScreen`).
-    RECHERCHE("Rechercher"),
+    RECHERCHE,
     // Le nom de la constante reste `VOUS` : `OngletSaver` range l'onglet par ce
     // nom, et le renommer renverrait sur Bible quiconque avait l'onglet ouvert
     // au moment de la mise à jour. Seul le **libellé** change — voir `libelle()`.
-    VOUS("Compte"),
+    VOUS,
 }
 
 /**
@@ -186,6 +194,7 @@ private enum class Onglet(val titre: String) {
 private fun Onglet.libelle(): String = when (this) {
     Onglet.QAHAL -> stringResource(FeaturesR.string.tab_qahal)
     Onglet.BIBLE -> stringResource(FeaturesR.string.tab_bible)
+    Onglet.RECENTS -> stringResource(FeaturesR.string.recents)
     Onglet.LEXIQUE -> stringResource(FeaturesR.string.tab_lexicon)
     Onglet.RECHERCHE -> stringResource(FeaturesR.string.search)
     Onglet.VOUS -> stringResource(FeaturesR.string.compte)
@@ -240,7 +249,7 @@ private data class RetourDeLecture(
 )
 
 /** Sur téléphone, la barre ne garde que ceux-ci : Qahal et le compte ont leur panneau. */
-private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.LEXIQUE, Onglet.RECHERCHE)
+private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.RECENTS, Onglet.LEXIQUE, Onglet.RECHERCHE)
 
 private sealed interface Ecran {
     data object Onglets : Ecran
@@ -457,6 +466,10 @@ public class MainActivity : ComponentActivity() {
                 key = "recherche",
                 factory = fabrique { SearchModel(index, glossaire, corpus) },
             )
+            val recents: RecentsModel = viewModel(
+                key = "recents",
+                factory = fabrique { RecentsModel(FileReadingTabsStore(applicationContext, rapporteur)) },
+            )
 
             // Une seule source de vérité pour les réglages : celle du modèle.
             // Une copie locale ici avait paru inoffensive tant que la feuille
@@ -488,6 +501,7 @@ public class MainActivity : ComponentActivity() {
                     lexique = lexique,
                     shemot = shemot,
                     recherche = recherche,
+                    recents = recents,
                     qahal = qahal,
                     preferences = preferences,
                     onPreferences = { lecture.changerLesPreferences(it) },
@@ -519,6 +533,7 @@ private fun Racine(
     lexique: LexiconModel,
     shemot: ShemotRepository,
     recherche: SearchModel,
+    recents: RecentsModel,
     qahal: QahalModel,
     preferences: ReadingPreferences,
     onPreferences: (ReadingPreferences) -> Unit,
@@ -601,6 +616,27 @@ private fun Racine(
     // « Reprendre », sélecteur — et reçoit le focus d'arrivée (iOS #608). Un
     // renvoi suivi le remet à faux : il défile, sans focus.
     var focusVise by remember { mutableStateOf(false) }
+
+    // ## Récents et les champs d'onglet (iOS #608)
+    //
+    // Un texte **par onglet** : la Bible et Récents gardent chacun le leur, la
+    // recherche le sien (`SearchModel`).
+    var filtreDeLaBible by rememberSaveable { mutableStateOf("") }
+    var filtreDeRecents by rememberSaveable { mutableStateOf("") }
+    // Vrai entre un livre touché au sommaire et l'unité choisie : cette
+    // arrivée-là crée une carte de Récents, les autres la font suivre.
+    var depuisLeSommaire by remember { mutableStateOf(false) }
+    val gestionDuFocus = LocalFocusManager.current
+    val mouvementReduit = remember {
+        android.provider.Settings.Global.getFloat(
+            contexte.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+        ) == 0f
+    }
+    // Tout le reste fait suivre la carte active — changer d'unité, défiler —,
+    // dès le lancement : sans carte active, la lecture en devient une.
+    LaunchedEffect(lecture.derniereLue) {
+        lecture.derniereLue?.let { recents.follow(it.bookId, it.chapterId, it.verse) }
+    }
 
     // ## La pile des renvois suivis
     //
@@ -941,12 +977,19 @@ private fun Racine(
                 for (o in Onglet.entries.filter { !compact || it in ONGLETS_DE_LA_BARRE }) {
                     item(
                         selected = onglet == o,
-                        onClick = { onglet = o },
+                        // Le champ de l'onglet s'éteint **avant** le
+                        // changement : sinon le clavier rouvrait dans le
+                        // suivant (iOS #608, point 8).
+                        onClick = {
+                            gestionDuFocus.clearFocus()
+                            onglet = o
+                        },
                         icon = {
                             Icon(
                                 when (o) {
                                     Onglet.QAHAL -> Icons.Filled.Groups
                                     Onglet.BIBLE -> Icons.AutoMirrored.Filled.MenuBook
+                                    Onglet.RECENTS -> Icons.Filled.Tab
                                     Onglet.LEXIQUE -> Icons.Filled.Translate
                                     Onglet.RECHERCHE -> Icons.Filled.Search
                                     Onglet.VOUS -> Icons.Filled.Person
@@ -1010,7 +1053,8 @@ private fun Racine(
                                     livre == null -> ""
                                     Registre.frenchIsTitle(livre.french, lecture.preferences.french) ->
                                         Registre.title(livre.title, livre.french, receivedFrench = true)
-                                    else -> livre.title
+                                    // Pont éteint : le nom court du vault s'il y en a un.
+                                    else -> livre.short ?: livre.title
                                 }
                                 val rang = " · ${u.n}"
                                 nom to if (lecture.selection.isEmpty()) {
@@ -1147,6 +1191,10 @@ private fun Racine(
                     uniteCourante = lecture.chapitre?.id,
                     livreImpose = (ecran as Ecran.Selecteur).livre,
                     onAller = { livre, unite, verset ->
+                        // Un livre ouvert depuis le sommaire crée une carte ;
+                        // le reste fait suivre la carte active (iOS #608).
+                        if (depuisLeSommaire) recents.open(livre, unite, verset)
+                        depuisLeSommaire = false
                         lecture.ouvrir(livre, unite)
                         // Un verset choisi dans le sélecteur est une arrivée
                         // visée : le focus, et non plus une sélection.
@@ -1388,8 +1436,8 @@ private fun Racine(
                 onglet == Onglet.BIBLE -> BibleTab(
                     model = lecture,
                     position = lecture.reprendre(),
-                    filtre = recherche.requete,
-                    onFiltre = recherche::saisir,
+                    filtre = filtreDeLaBible,
+                    onFiltre = { filtreDeLaBible = it },
                     onReprendre = { position ->
                         lecture.ouvrir(position.bookId, position.chapterId)
                         versetVise = position.verse
@@ -1402,6 +1450,7 @@ private fun Racine(
                             // saute pas à la première. C'était le manque :
                             // aucun chemin vers un autre chapitre depuis le
                             // sommaire.
+                            depuisLeSommaire = true
                             ecran = Ecran.Selecteur(livre)
                         } else {
                             lecture.ouvrir(livre, unite)
@@ -1410,12 +1459,36 @@ private fun Racine(
                     },
                 )
 
+                onglet == Onglet.RECENTS -> RecentsTab(
+                    model = recents,
+                    livreDe = lecture::esquisse,
+                    extraitDe = { lecture.extrait(it.bookId, it.chapterId, it.verse) },
+                    francaisRecu = preferences.french,
+                    filtre = filtreDeRecents,
+                    onFiltre = { filtreDeRecents = it },
+                    onOuvrir = { tab ->
+                        lecture.ouvrir(tab.bookId, tab.chapterId)
+                        versetVise = tab.verse
+                        focusVise = tab.verse != null
+                        onglet = Onglet.BIBLE
+                        ecran = Ecran.Lecture
+                    },
+                    onNouvelOnglet = {
+                        onglet = Onglet.BIBLE
+                        ecran = Ecran.Onglets
+                    },
+                    onToutFermer = { if (ecran == Ecran.Lecture) ecran = Ecran.Onglets },
+                    mouvementReduit = mouvementReduit,
+                )
+
                 onglet == Onglet.RECHERCHE -> SearchScreen(
                     model = recherche,
                     francaisRecu = preferences.french,
                     livresRediges = lecture.slotsRediges,
                     livresTotal = lecture.slotsTotal,
                     onOuvrir = { livre, unite, verset ->
+                        // Un résultat de recherche ouvre une carte de Récents.
+                        recents.open(livre, unite, verset)
                         lecture.ouvrir(livre, unite)
                         // Le verset du résultat — ou celui qu'ouvre un titre —
                         // reçoit le focus d'arrivée.

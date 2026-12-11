@@ -144,7 +144,9 @@ internal fun PanneauDecouvert(
         // 1 découvert, et une ombre qui le noie à 70 % tant que la carte le
         // couvre (spécification finale validée par Gloire sur iPhone).
         val decouvert = avancement.value.coerceIn(0f, 1f)
-        Box(
+        // **Fermé, il n'est pas monté** (iOS #608) : monté derrière la lecture,
+        // même invisible, il restait lu par TalkBack et par les épreuves.
+        if (ouvert || avancement.value > 0f) Box(
             Modifier
                 .align(Alignment.TopStart)
                 .width(largeur)

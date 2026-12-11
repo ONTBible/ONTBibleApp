@@ -38,8 +38,10 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -50,6 +52,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,6 +93,7 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.reader.ReadingTab
 import com.labibleont.ont.kit.reader.ReadingTabGroup
@@ -108,6 +112,7 @@ import kotlinx.coroutines.launch
  * l'écran, puis la Bible s'ouvre sur le passage, avec le focus d'arrivée.
  * Glisser une carte vers la gauche la ferme.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 public fun RecentsTab(
     model: RecentsModel,
@@ -118,6 +123,7 @@ public fun RecentsTab(
     francaisRecu: Boolean,
     /** Le filtre du champ de l'onglet : les cartes par nom de livre. */
     filtre: String,
+    onFiltre: (String) -> Unit,
     /** Ouvrir l'onglet : la Bible sur son passage, avec le focus. */
     onOuvrir: (ReadingTab) -> Unit,
     /** La carte « + » : retour au sommaire, le prochain livre ouvert remplit la carte. */
@@ -227,6 +233,26 @@ public fun RecentsTab(
                     }
                 }
             }
+
+            // Le champ de l'onglet : il filtre les cartes par nom de livre, et
+            // garde son texte à lui (iOS #608, point 8).
+            OutlinedTextField(
+                value = filtre,
+                onValueChange = onFiltre,
+                placeholder = { Text(stringResource(R.string.search)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                singleLine = true,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = ONTColors.surface(theme),
+                    unfocusedContainerColor = ONTColors.surface(theme),
+                    focusedIndicatorColor = ONTColors.accent(theme),
+                    unfocusedIndicatorColor = ONTColors.separator(theme),
+                    cursorColor = ONTColors.accent(theme),
+                    focusedLeadingIconColor = ONTColors.inkSoft(theme),
+                    unfocusedLeadingIconColor = ONTColors.inkSoft(theme),
+                ),
+                modifier = Modifier.zoneDeSaisie().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
 
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(150.dp),

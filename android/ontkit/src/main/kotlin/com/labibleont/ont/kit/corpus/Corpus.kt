@@ -291,6 +291,12 @@ public data class BookOutline(
     public val empty: Boolean,
     public val intro: ChapterStub?,
     public val chapters: kotlin.collections.List<ChapterStub>,
+    /**
+     * Le nom court que le vault déclare — « Divrei » pour « Divrei Hayamim » —,
+     * ou `null`. La pastille de lecture l'emploie quand le pont est éteint
+     * (iOS #608, décision de Gloire du 11 décembre 2026).
+     */
+    public val short: String? = null,
 ) {
     public val verseCount: Int
         get() = chapters.sumOf { it.verseCount }
@@ -309,6 +315,8 @@ public data class Book(
     public val chapters: kotlin.collections.List<Chapter>,
     public val intro: Chapter?,
     public val empty: Boolean,
+    /** Le nom court — voir [BookOutline.short]. */
+    public val short: String? = null,
 )
 
 /**
