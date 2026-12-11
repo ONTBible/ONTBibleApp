@@ -46,7 +46,7 @@
     <string name="daily_verse">今日の一節</string>
     <string name="nothing_to_read">まだ読めるものはありません</string>
     <string name="not_translated_yet">%1$sはまだ翻訳されていません。参照先は用意されており、本文はこれから加わります。</string>
-    <string name="tab_qahal">Qahal</string>
+    <string name="tab_qahal">カハル</string>
     <string name="tab_bible">聖書</string>
     <string name="tab_lexicon">辞典</string>
     <string name="lexicon_prompt">用語、フランス語の単語、ヘブライ語…</string>
@@ -60,7 +60,7 @@
     <string name="everywhere">すべて</string>
     <string name="in_the_text">本文中</string>
     <string name="in_the_glosses">注解中</string>
-    <string name="qahal_kept">Qahal が選んだもの</string>
+    <string name="qahal_kept">カハルが選んだもの</string>
     <string name="qahal_needs_server">これらの機能にはサーバーが必要です。閲読は完全にオフラインで利用できます。</string>
     <string name="comment_passage">箇所にコメントする</string>
     <string name="most_quoted_verses">最もよく引かれる節</string>
@@ -78,11 +78,11 @@
     <string name="book_not_written">この書はまだ執筆されていません。</string>
     <string name="find_book">書を探す</string>
     <string name="introduction">序文</string>
-    <string name="parashah_n">Parashah %1$d</string>
+    <string name="parashah_n">パラシャー %1$d</string>
     <string name="whole_chapter">章全体</string>
-    <string name="whole_parashah">parashah全体</string>
+    <string name="whole_parashah">パラシャー全体</string>
     <string name="chapters_noun">章</string>
-    <string name="parashiot_noun">parashiot</string>
+    <string name="parashiot_noun">パラシヨート</string>
     <string name="status_draft">下書き — 確認待ち</string>
     <string name="status_workshop">工房 — 執筆中</string>
     <string name="search_prompt">単語、翻訳不能語、またはヘブライ語</string>
@@ -93,7 +93,7 @@
     <string name="hint_untranslatable">翻訳不能語 — ヘブライ語だけの箇所も見つかります</string>
     <string name="hint_french_word">翻訳本文のフランス語の単語</string>
     <string name="hint_expression">語句 — 注解のほうに多くあります</string>
-    <string name="received_name_explanation">オンにすると、書物は一般に知られた名前で表示されます――「ヨハネの黙示録」「律法」「第7章」。オフにすると、ヘブライ語の名前が意味するものが表示されます――「ヨハナンの machazeh」「基礎」「Parashah 7」。\n\n両者の隔たりは、訳語の微妙な違いではありません。torah とは目指すところを持つ教えです。ギリシア語はそれを nomos、つまり縛る掟と訳し、日本語は「律法」を受け継ぎました。\n\nこの設定は松葉杖のようなもので、知る前に歩けるようオンになっています。オフにすると、読んだことのないかもしれない言葉が現れます――parashah、章に番号が振られる千年前、ヘブライの書記が余白を残して記した区切りです。</string>
+    <string name="received_name_explanation">オンにすると、書物は一般に知られた名前で表示されます――「ヨハネの黙示録」「律法」「第7章」。オフにすると、ヘブライ語の名前が意味するものが表示されます――「ヨハナンのマハゼー」「基礎」「パラシャー 7」。\n\n両者の隔たりは、訳語の微妙な違いではありません。トーラーとは目指すところを持つ教えです。ギリシア語はそれをノモス、つまり縛る掟と訳し、日本語は「律法」を受け継ぎました。\n\nこの設定は松葉杖のようなもので、知る前に歩けるようオンになっています。オフにすると、読んだことのないかもしれない言葉が現れます――パラシャー、章に番号が振られる千年前、ヘブライの書記が余白を残して記した区切りです。</string>
     <string name="like_interface">インターフェイスと同じ</string>
     <string name="the_reading">閲読</string>
     <string name="bridge_language">通称の言語</string>
@@ -145,7 +145,7 @@
     <string name="sign_in_with_sync">サインインは同期とともに使います。閲読には必要ありません。</string>
     <string name="marks_stay">マークはこの端末に残ります。サインアウトしても消えません。</string>
     <string name="close_without_changing">箇所を変えずに閉じる</string>
-    <string name="chuqqah_not_readable">「%1$s」はまだここでは読めないチュッカーです。</string>
+    <string name="chuqqah_not_readable">「%1$s」はまだここでは読めないフッカーです。</string>
     <string name="expand">展開</string>
     <string name="collapse">折りたたむ</string>
     <string name="unit_without_verses">この単元には節がありません。</string>
@@ -182,4 +182,8 @@
     <string name="remove">外す</string>
     <string name="gloss_badge">注解</string>
     <string name="back">戻る</string>
+    <string name="close">閉じる</string>
+    <string name="no_results_for">“%1$s”の検索結果なし</string>
+    <string name="no_results_hint">スペルをチェックするか、新規検索をしてみてください。</string>
+    <string name="droit_essai">プレビュー</string>
 </resources>

@@ -82,6 +82,12 @@ reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-feature
 jsonwebtoken = "9"
 sha2 = "0.10"
 base64 = "0.22"
+# Les passkeys : vérifier les signatures WebAuthn sans OpenSSL — `ring` est déjà
+# dans l'arbre par `jsonwebtoken`, et `ciborium` lit le CBOR des authentificateurs.
+# `webauthn-rs` a été écarté : il tire OpenSSL, que la compilation croisée
+# vers Lambda (zig) devrait reconstruire.
+ring = "0.17"
+ciborium = "0.2"
 
 # `rt-tokio` n'est pas facultatif malgré les apparences : sans lui, le SDK
 # n'a pas d'implémentation de temporisation pour ses réessais et panique au
@@ -92,6 +98,9 @@ aws-config = { version = "1", default-features = false, features = [
   "rt-tokio",
 ] }
 aws-sdk-dynamodb = { version = "1", default-features = false, features = ["rustls", "rt-tokio"] }
+# Les deux canaux de l'atelier, lus dans S3 (#605). Mêmes fonctionnalités que
+# DynamoDB, et pour les mêmes raisons.
+aws-sdk-s3 = { version = "1", default-features = false, features = ["rustls", "rt-tokio"] }
 
 # Sentry. `default-features = false` puis rustls explicitement : la variante
 # par défaut tire native-tls (donc OpenSSL), que la compilation croisée depuis

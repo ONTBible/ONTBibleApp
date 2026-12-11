@@ -72,6 +72,19 @@ pub struct Manifeste {
     pub octets: usize,
 }
 
+/// Les deux canaux de l'atelier, depuis #601 : ce que lit chaque droit.
+///
+/// Un canal n'est pas un lieu de stockage. C'est ce qu'un droit **reçoit** ;
+/// d'où viennent les octets — le zip de la Lambda ou S3 — est l'affaire de
+/// [`crate::domain::ports::WorkshopStore`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WorkshopChannel {
+    /// Le canal publié, lu par le droit `atelier` : les testeurs.
+    Published,
+    /// Le canal essai, lu par le droit `atelier-essai` : l'auteur.
+    Preview,
+}
+
 /// Le corpus d'atelier chargé en mémoire, prêt à être recopié.
 #[derive(Debug, Clone)]
 pub struct Atelier {
@@ -124,18 +137,33 @@ impl Atelier {
             })
             .ok()?;
 
+        Self::from_parts(octets, annonce.genere, annonce.unites)
+    }
+
+    /// Assemble un paquet à partir de ses octets et de ce que son manifeste
+    /// annonce.
+    ///
+    /// C'est le passage obligé des deux sources — le dossier du zip et S3
+    /// (#605) —, pour que l'empreinte reste **mesurée sur les octets**, quelle
+    /// que soit leur provenance. Des octets vides ne font pas un paquet.
+    pub fn from_parts(octets: Vec<u8>, genere: String, unites: usize) -> Option<Self> {
+        if octets.is_empty() {
+            tracing::error!("corpus d'atelier vide — ignoré");
+            return None;
+        }
+
         let empreinte = empreinte_de(&octets);
         tracing::info!(
-            unites = annonce.unites,
-            genere = %annonce.genere,
+            unites,
+            genere = %genere,
             octets = octets.len(),
             %empreinte,
             "corpus d'atelier chargé"
         );
 
         let manifeste = Manifeste {
-            genere: annonce.genere,
-            unites: annonce.unites,
+            genere,
+            unites,
             octets: octets.len(),
             empreinte,
         };
@@ -379,5 +407,23 @@ mod tests {
             a.deja_vu(Some(&a.etag())),
             "notre propre ETag n'est pas reconnu"
         );
+    }
+
+    /// **Les deux sources passent par le même calcul.** Un paquet venu de S3
+    /// et le même venu du zip ont la même empreinte : c'est elle que le client
+    /// compare, et un changement de source ne doit pas lui faire tout
+    /// retélécharger.
+    #[test]
+    fn from_parts_mesure_l_empreinte_comme_le_dossier() {
+        let dossier = poser(b"octets", MANIFESTE);
+        let depuis_le_dossier = Atelier::charger(dossier.path()).expect("un atelier");
+        let assemble = Atelier::from_parts(b"octets".to_vec(), "2026-12-09T11:55:00Z".into(), 225)
+            .expect("un atelier");
+        assert_eq!(depuis_le_dossier.manifeste, assemble.manifeste);
+    }
+
+    #[test]
+    fn from_parts_refuse_des_octets_vides() {
+        assert!(Atelier::from_parts(Vec::new(), String::new(), 225).is_none());
     }
 }

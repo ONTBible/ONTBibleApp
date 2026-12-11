@@ -246,6 +246,11 @@ jobs:
       - name: Le cliquet de l'atelier refuse de servir moins
         working-directory: ONTBibleApp
         run: ./scripts/test-workshop-corpus.sh
+      # Le même cliquet à la publication dans S3 (#605) : un faux `aws` imite le
+      # bucket, et l'épreuve rougit si l'on retire la garde.
+      - name: La publication d'un canal refuse de servir moins
+        working-directory: ONTBibleApp
+        run: ./scripts/test-publish-workshop.sh
       # ## Un script Python qui importe un paquet tiers le déclare
       #
       # Quatre scripts importaient `yaml` ou `PIL` sans rien déclarer, et

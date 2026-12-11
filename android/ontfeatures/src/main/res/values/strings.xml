@@ -184,4 +184,8 @@
     <string name="remove">Remove</string>
     <string name="gloss_badge">gloss</string>
     <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="no_results_for">No Results for “%1$s”</string>
+    <string name="no_results_hint">Check the spelling or try a new search.</string>
+    <string name="droit_essai">Preview</string>
 </resources>

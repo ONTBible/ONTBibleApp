@@ -28,6 +28,17 @@ public object DroitDuCompte {
      * le texte de l'auteur, le registre expose des données **d'autres comptes**.
      */
     public const val ADMINISTRATION: String = "administration"
+
+    /**
+     * Lire l'atelier **avant les testeurs** — le pendant de
+     * `AccountRight.workshopPreview` d'iOS (#623, `Droit::PreviewWorkshop` au
+     * backend).
+     *
+     * Connu pour être **nommé** (« Essai »), pas pour être accordé : il reste
+     * hors de [GestionDesDroits.DROITS_CONNUS] tant que Gloire n'a pas décidé
+     * que l'écran le propose.
+     */
+    public const val ATELIER_ESSAI: String = "atelier-essai"
 }
 
 /**

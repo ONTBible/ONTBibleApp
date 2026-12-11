@@ -9,12 +9,13 @@ use std::sync::Arc;
 use ont_backend::application::App;
 use ont_backend::domain::atelier::Atelier;
 use ont_backend::domain::diffusion::Environnement;
-use ont_backend::domain::ports::{AppareilRepository, Notificateur, SystemClock};
+use ont_backend::domain::ports::{AppareilRepository, Notificateur, SystemClock, WorkshopStore};
 use ont_backend::domain::token::TokenIssuer;
 use ont_backend::infrastructure::apns::Apns;
 use ont_backend::infrastructure::config::Config;
 use ont_backend::infrastructure::dynamo::Dynamo;
 use ont_backend::infrastructure::providers::HttpIdentityProvider;
+use ont_backend::infrastructure::workshop_s3::{CachedWorkshopStore, S3Objects, REVALIDATE_AFTER};
 use ont_backend::interface::router;
 
 /// Vide la file d'envoi de Sentry avant que la réponse ne parte.
@@ -155,6 +156,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             .as_ref()
             .map(|_| dynamo.clone() as Arc<dyn AppareilRepository>),
         notificateur,
+        passkeys: Some(dynamo.clone() as Arc<dyn ont_backend::domain::ports::PasskeyRepository>),
         secret_diffusion: config.secret_diffusion.clone(),
         tokens: TokenIssuer::new(&config.jwt_secret),
         clock: Arc::new(SystemClock),
@@ -177,6 +179,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // Le canal d'essai vit dans `preview/`, à côté du publié.
         workshop_preview: Atelier::charger(&dossier_de_l_atelier().join("preview"))
             .map(std::sync::Arc::new),
+        // Les deux canaux lus dans S3 quand un bucket est configuré (#605) ;
+        // les paquets du zip ci-dessus restent le repli.
+        workshop_store: std::env::var("ONT_ATELIER_BUCKET")
+            .ok()
+            .filter(|bucket| !bucket.trim().is_empty())
+            .map(|bucket| {
+                tracing::info!(%bucket, "paquets de l'atelier lus dans S3");
+                Arc::new(CachedWorkshopStore::new(
+                    S3Objects::new(aws_sdk_s3::Client::new(&aws), bucket),
+                    REVALIDATE_AFTER,
+                )) as Arc<dyn WorkshopStore>
+            }),
     };
 
     // Les couches Sentry enveloppent chaque requête : une transaction par

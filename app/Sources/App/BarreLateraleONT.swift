@@ -33,14 +33,17 @@ struct BarreLateraleONT: View {
                     cible: .reprendre, titre: String(localized: "Reprendre"), symbole: "bookmark.fill")
             }
             Section {
-                LigneDeBarre(cible: .qahal, titre: String(localized: "Qahal"), symbole: "person.2.fill")
+                LigneDeBarre(
+                    cible: .qahal, titre: String(localized: "Qahal"), symbole: "person.2.fill",
+                    latin: "Qahal")  // ne se traduit pas : la forme latine, au survol
                 LigneDeBarre(cible: .bible, titre: String(localized: "Bible"), symbole: "book.closed.fill")
                 LigneDeBarre(
                     cible: .lexicon, titre: String(localized: "Lexique"),
                     symbole: "character.book.closed.fill")
                 LigneDeBarre(
                     cible: .chuqqot, titre: String(localized: "Chuqqot"),
-                    symbole: "square.stack.3d.up.fill")
+                    symbole: "square.stack.3d.up.fill",
+                    latin: "Chuqqot")  // ne se traduit pas : la forme latine, au survol
             }
             // Seulement les corpus qui ont un livre à proposer : un en-tête
             // « Berit Hadashah » suivi de rien annoncerait un rayon vide.
@@ -238,6 +241,10 @@ struct LigneDeBarre: View {
     let cible: Router.TabID
     let titre: String
     let icone: IconeDeLigne
+    /// La forme latine d'une notion ONT, montrée au survol quand le titre est
+    /// écrit dans une autre écriture — カハル, 卡哈尔. Décision de Gloire,
+    /// 11 décembre 2026 : kana et caractères dans le titre, le latin au survol.
+    let latin: String?
 
     @Environment(Router.self) private var router
     @Environment(\.ontTheme) private var theme
@@ -245,15 +252,16 @@ struct LigneDeBarre: View {
     private var espace = ONTSpacing()
     private var échelle = ONTScaled()
 
-    init(cible: Router.TabID, titre: String, icone: IconeDeLigne) {
+    init(cible: Router.TabID, titre: String, icone: IconeDeLigne, latin: String? = nil) {
         self.cible = cible
         self.titre = titre
         self.icone = icone
+        self.latin = latin
     }
 
     /// Le raccourci du cas courant.
-    init(cible: Router.TabID, titre: String, symbole: String) {
-        self.init(cible: cible, titre: titre, icone: .symbole(symbole))
+    init(cible: Router.TabID, titre: String, symbole: String, latin: String? = nil) {
+        self.init(cible: cible, titre: titre, icone: .symbole(symbole), latin: latin)
     }
 
     private var choisie: Bool { router.tab == cible }
@@ -295,6 +303,8 @@ struct LigneDeBarre: View {
             .contentShape(.rect)
         }
         .buttonStyle(.ontLigne)
+        // Le survol ne dit rien quand le titre est déjà la forme latine.
+        .help(latin.flatMap { $0 == titre ? nil : Text(verbatim: $0) } ?? Text(verbatim: ""))
         .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)

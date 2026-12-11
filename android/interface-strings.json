@@ -639,15 +639,15 @@
     },
     {
       "name": "chuqqah_not_readable",
-      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026 ; ja et zh-Hans repris le 11 décembre 2026 : les notions ONT ne restent plus en lettres latines (décision de Gloire, formes de wE:p4)",
       "values": {
         "fr": "« %1$s » est une chuqqah qui n'est pas encore lisible ici.",
         "en": "“%1$s” is a chuqqah that can't be read here yet.",
-        "ja": "「%1$s」はまだここでは読めないチュッカーです。",
+        "ja": "「%1$s」はまだここでは読めないフッカーです。",
         "de": "„%1$s“ ist eine Chuqqah, die hier noch nicht lesbar ist.",
         "es": "«%1$s» es una chuqqah que aún no se puede leer aquí.",
         "he": "״%1$s״ היא חקה שעדיין אינה קריאה כאן.",
-        "zh-Hans": "“%1$s”是一条尚无法在此阅读的 chuqqah。"
+        "zh-Hans": "“%1$s”是一条尚无法在此阅读的胡卡。"
       }
     },
     {
@@ -1070,6 +1070,40 @@
     {
       "name": "back",
       "ios": "Revenir"
+    },
+    {
+      "name": "close",
+      "ios": "Fermer"
+    },
+    {
+      "name": "no_results_for",
+      "source": "propre à Android ; formulations d'Apple (ContentUnavailableView.search, SwiftUI.framework de macOS 27), relevées par l'assistante iOS (wE:p4), 11 décembre 2026 — tutoiement allemand et espagnol d'Apple gardé, pour la parité exacte avec iOS",
+      "values": {
+        "fr": "Aucun résultat pour « %1$s »",
+        "en": "No Results for “%1$s”",
+        "ja": "“%1$s”の検索結果なし",
+        "de": "Keine Ergebnisse für „%1$s“",
+        "es": "No hay resultados para “%1$s”",
+        "he": "לא נמצאו תוצאות עם ״%1$s״.",
+        "zh-Hans": "未找到“%1$s”的相关结果"
+      }
+    },
+    {
+      "name": "no_results_hint",
+      "source": "propre à Android ; formulations d'Apple (ContentUnavailableView.search, SwiftUI.framework de macOS 27), relevées par l'assistante iOS (wE:p4), 11 décembre 2026 — tutoiement allemand et espagnol d'Apple gardé, pour la parité exacte avec iOS",
+      "values": {
+        "fr": "Vérifiez l’orthographe ou lancez une nouvelle recherche.",
+        "en": "Check the spelling or try a new search.",
+        "ja": "スペルをチェックするか、新規検索をしてみてください。",
+        "de": "Überprüfe die Schreibweise oder starte eine neue Suche.",
+        "es": "Comprueba la ortografía o prueba con una nueva búsqueda.",
+        "he": "יש לבדוק את האיות או לנסות חיפוש חדש.",
+        "zh-Hans": "检查拼写或尝试新搜索词。"
+      }
+    },
+    {
+      "name": "droit_essai",
+      "ios": "Essai"
     }
   ]
 }

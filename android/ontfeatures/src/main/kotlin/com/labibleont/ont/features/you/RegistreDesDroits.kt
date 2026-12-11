@@ -55,6 +55,7 @@ import com.labibleont.ont.designsystem.surfaces.ONTSectionHeader
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.account.ChangementDeDroits
 import com.labibleont.ont.kit.account.DroitDuCompte
 import com.labibleont.ont.kit.account.EchecDeDroits
@@ -320,6 +321,7 @@ private fun Echec(motif: EchecDeDroits, onReessayer: () -> Unit) {
 private fun libelle(droit: String): String = when (droit) {
     DroitDuCompte.ATELIER -> stringResource(R.string.droit_atelier)
     DroitDuCompte.ADMINISTRATION -> stringResource(R.string.droit_administration)
+    DroitDuCompte.ATELIER_ESSAI -> stringResource(R.string.droit_essai)
     // Une clé qu'un serveur plus récent connaît et pas nous : brute.
     else -> droit
 }
@@ -374,7 +376,9 @@ private fun Carte(
             // montré, jamais proposé.
             val autres = entree.droits.filter { it !in GestionDesDroits.DROITS_CONNUS }
             if (autres.isNotEmpty()) {
-                Ligne(stringResource(R.string.autres_droits)) { Valeur(autres.joinToString(" · ")) }
+                // Nommés quand l'app connaît leur nom (« Essai »), bruts sinon.
+                val noms = autres.map { libelle(it) }
+                Ligne(stringResource(R.string.autres_droits)) { Valeur(noms.joinToString(" · ")) }
             }
         }
 
@@ -487,7 +491,8 @@ private fun AjouterUnePersonne(
                 unfocusedIndicatorColor = ONTColors.separator(theme),
                 cursorColor = ONTColors.accent(theme),
             ),
-            modifier = Modifier.fillMaxWidth().padding(espace.m),
+            modifier = Modifier
+                .zoneDeSaisie().fillMaxWidth().padding(espace.m),
         )
         // Un 422 se dit **sous le champ**, avec le message du serveur.
         echec?.let {

@@ -46,7 +46,7 @@
     <string name="daily_verse">每日经文</string>
     <string name="nothing_to_read">暂时没有可读的内容</string>
     <string name="not_translated_yet">%1$s尚未翻译。参照已就位，正文随后就到。</string>
-    <string name="tab_qahal">Qahal</string>
+    <string name="tab_qahal">卡哈尔</string>
     <string name="tab_bible">圣经</string>
     <string name="tab_lexicon">词典</string>
     <string name="lexicon_prompt">术语、法语单词、希伯来文…</string>
@@ -60,7 +60,7 @@
     <string name="everywhere">全部</string>
     <string name="in_the_text">在经文中</string>
     <string name="in_the_glosses">注释中</string>
-    <string name="qahal_kept">Qahal 所留存的</string>
+    <string name="qahal_kept">卡哈尔所留存的</string>
     <string name="qahal_needs_server">这些功能需要服务器。阅读则完全可以离线进行。</string>
     <string name="comment_passage">评论一段经文</string>
     <string name="most_quoted_verses">最常被引用的经节</string>
@@ -78,11 +78,11 @@
     <string name="book_not_written">此书尚未撰写。</string>
     <string name="find_book">查找书卷</string>
     <string name="introduction">导言</string>
-    <string name="parashah_n">Parashah %1$d</string>
+    <string name="parashah_n">第%1$d帕拉沙</string>
     <string name="whole_chapter">整章</string>
-    <string name="whole_parashah">整个 parashah</string>
+    <string name="whole_parashah">整个帕拉沙</string>
     <string name="chapters_noun">章</string>
-    <string name="parashiot_noun">parashiot</string>
+    <string name="parashiot_noun">帕拉沙</string>
     <string name="status_draft">草稿——等待审定</string>
     <string name="status_workshop">工作室——撰写中</string>
     <string name="search_prompt">单词、不可译词或希伯来文</string>
@@ -93,7 +93,7 @@
     <string name="hint_untranslatable">不可译词——也能找到只有希伯来文的段落</string>
     <string name="hint_french_word">译文正文中的法语单词</string>
     <string name="hint_expression">短语——多见于注释中</string>
-    <string name="received_name_explanation">开启时，书卷使用人们熟知的名称——“启示录”“律法”“第7章”。关闭时，显示其希伯来名称的本义——“约哈难的 machazeh”“根基”“Parashah 7”。\n\n两者之间的差距并非翻译上的细微差别。torah 是有所指向的教导；希腊语将其译为 nomos，即约束人的法典，中文则由此承袭了“律法”。\n\n这个设置是一根拐杖，它默认开启，好让人在明白之前也能行走。关闭它，便会出现您也许从未读过的词——parashah，即希伯来文士以空白标出的段落划分，比给章节编号早了一千年。</string>
+    <string name="received_name_explanation">开启时，书卷使用人们熟知的名称——“启示录”“律法”“第7章”。关闭时，显示其希伯来名称的本义——“约哈南的马哈泽”“根基”“第7帕拉沙”。\n\n两者之间的差距并非翻译上的细微差别。妥拉是有所指向的教导；希腊语将其译为诺莫斯，即约束人的法典，中文则由此承袭了“律法”。\n\n这个设置是一根拐杖，它默认开启，好让人在明白之前也能行走。关闭它，便会出现您也许从未读过的词——帕拉沙，即希伯来文士以空白标出的段落划分，比给章节编号早了一千年。</string>
     <string name="like_interface">与界面相同</string>
     <string name="the_reading">阅读</string>
     <string name="bridge_language">常用名称的语言</string>
@@ -145,7 +145,7 @@
     <string name="sign_in_with_sync">登录用于同步。阅读无需登录。</string>
     <string name="marks_stay">您的标记保留在此设备上。退出登录不会删除它们。</string>
     <string name="close_without_changing">关闭且不更换段落</string>
-    <string name="chuqqah_not_readable">“%1$s”是一条尚无法在此阅读的 chuqqah。</string>
+    <string name="chuqqah_not_readable">“%1$s”是一条尚无法在此阅读的胡卡。</string>
     <string name="expand">展开</string>
     <string name="collapse">收起</string>
     <string name="unit_without_verses">此单元没有经节。</string>
@@ -182,4 +182,8 @@
     <string name="remove">移除</string>
     <string name="gloss_badge">注释</string>
     <string name="back">返回</string>
+    <string name="close">关闭</string>
+    <string name="no_results_for">未找到“%1$s”的相关结果</string>
+    <string name="no_results_hint">检查拼写或尝试新搜索词。</string>
+    <string name="droit_essai">预览</string>
 </resources>

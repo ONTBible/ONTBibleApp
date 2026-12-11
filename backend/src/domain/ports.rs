@@ -5,8 +5,11 @@
 //! réseau ni compte AWS. Les implémentations réelles vivent dans
 //! `infrastructure/`.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 
+use super::atelier::{Atelier, WorkshopChannel};
 use super::diffusion::{Annonce, Appareil};
 use super::nom_d_usage::{NomDUsage, Reservation};
 use super::sync::{Highlight, Position, ProfilLecteur};
@@ -251,6 +254,56 @@ pub trait AppareilRepository: Send + Sync {
     async fn tous(&self) -> Result<Vec<Appareil>, DomainError>;
 }
 
+/// Les passkeys d'un lecteur, et les défis en cours.
+///
+/// Une passkey vit dans la partition de son compte : effacer le compte
+/// l'emporte avec lui, sans ligne orpheline qui désignerait un compte disparu.
+#[async_trait]
+pub trait PasskeyRepository: Send + Sync {
+    async fn store_challenge(
+        &self,
+        challenge: &str,
+        purpose: crate::domain::passkey::PasskeyPurpose,
+        user: Option<&UserId>,
+        expires_at: i64,
+    ) -> Result<(), DomainError>;
+
+    /// Lit **et supprime** le défi : il ne sert qu'une fois, échéance ou pas.
+    /// `PasskeyRefused` s'il n'existe pas — jamais émis, déjà servi.
+    async fn consume_challenge(
+        &self,
+        challenge: &str,
+    ) -> Result<(crate::domain::passkey::PasskeyPurpose, Option<UserId>, i64), DomainError>;
+
+    async fn store_passkey(
+        &self,
+        user: &UserId,
+        passkey: &crate::domain::passkey::StoredPasskey,
+    ) -> Result<(), DomainError>;
+
+    /// Le compte qui détient une passkey, retrouvé par son seul identifiant —
+    /// c'est tout ce que l'appareil présente à la connexion.
+    async fn find_passkey(
+        &self,
+        id: &str,
+    ) -> Result<Option<(UserId, crate::domain::passkey::StoredPasskey)>, DomainError>;
+
+    async fn touch_passkey(
+        &self,
+        user: &UserId,
+        id: &str,
+        counter: u32,
+        used_at: i64,
+    ) -> Result<(), DomainError>;
+
+    async fn passkeys(
+        &self,
+        user: &UserId,
+    ) -> Result<Vec<crate::domain::passkey::StoredPasskey>, DomainError>;
+
+    async fn remove_passkey(&self, user: &UserId, id: &str) -> Result<(), DomainError>;
+}
+
 /// L'envoi proprement dit, chez Apple.
 #[async_trait]
 pub trait Notificateur: Send + Sync {
@@ -303,4 +356,15 @@ impl Clock for SystemClock {
     fn now(&self) -> time::OffsetDateTime {
         time::OffsetDateTime::now_utc()
     }
+}
+
+/// D'où viennent les paquets de l'atelier — S3 en production (#605).
+///
+/// Il remplace le **chargement**, pas le choix : c'est toujours `workshop_for`
+/// qui décide quel canal un droit lit. Rendre `None` veut dire « je n'ai rien
+/// pour ce canal » ; l'appelant retombe alors sur le paquet du zip de la
+/// Lambda, qui reste le repli.
+#[async_trait]
+pub trait WorkshopStore: Send + Sync {
+    async fn package(&self, channel: WorkshopChannel) -> Option<Arc<Atelier>>;
 }

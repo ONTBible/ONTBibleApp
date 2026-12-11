@@ -185,4 +185,8 @@
     <string name="remove">Quitar</string>
     <string name="gloss_badge">glosa</string>
     <string name="back">Atrás</string>
+    <string name="close">Cerrar</string>
+    <string name="no_results_for">No hay resultados para “%1$s”</string>
+    <string name="no_results_hint">Comprueba la ortografía o prueba con una nueva búsqueda.</string>
+    <string name="droit_essai">Vista previa</string>
 </resources>

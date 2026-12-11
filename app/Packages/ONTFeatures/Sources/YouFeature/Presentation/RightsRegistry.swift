@@ -357,6 +357,7 @@ struct RightsRegistryScreen: View {
         switch right {
         case AccountRight.workshop: Text("le texte non relu")
         case AccountRight.administration: Text("cet écran")
+        case AccountRight.workshopPreview: Text("l'atelier avant les testeurs")
         default: nil
         }
     }
@@ -522,6 +523,7 @@ struct RightsRegistryScreen: View {
         switch right {
         case AccountRight.workshop: Text("Atelier")
         case AccountRight.administration: Text("Administration")
+        case AccountRight.workshopPreview: Text("Essai")
         default: Text(verbatim: right)
         }
     }

@@ -1500,13 +1500,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オンにすると、書物は一般に知られた名前で表示されます――「ヨハネの黙示録」「律法」「第7章」。オフにすると、ヘブライ語の名前が意味するものが表示されます――「ヨハナンの machazeh」「基礎」「Parashah 7」。\n\n両者の隔たりは、訳語の微妙な違いではありません。torah とは目指すところを持つ教えです。ギリシア語はそれを nomos、つまり縛る掟と訳し、日本語は「律法」を受け継ぎました。\n\nこの設定は松葉杖のようなもので、知る前に歩けるようオンになっています。オフにすると、読んだことのないかもしれない言葉が現れます――parashah、章に番号が振られる千年前、ヘブライの書記が余白を残して記した区切りです。"
+            "value": "オンにすると、書物は一般に知られた名前で表示されます――「ヨハネの黙示録」「律法」「第7章」。オフにすると、ヘブライ語の名前が意味するものが表示されます――「ヨハナンのマハゼー」「基礎」「パラシャー 7」。\n\n両者の隔たりは、訳語の微妙な違いではありません。トーラーとは目指すところを持つ教えです。ギリシア語はそれをノモス、つまり縛る掟と訳し、日本語は「律法」を受け継ぎました。\n\nこの設定は松葉杖のようなもので、知る前に歩けるようオンになっています。オフにすると、読んだことのないかもしれない言葉が現れます――パラシャー、章に番号が振られる千年前、ヘブライの書記が余白を残して記した区切りです。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开启时，书卷使用人们熟知的名称——“启示录”“律法”“第7章”。关闭时，显示其希伯来名称的本义——“约哈难的 machazeh”“根基”“Parashah 7”。\n\n两者之间的差距并非翻译上的细微差别。torah 是有所指向的教导；希腊语将其译为 nomos，即约束人的法典，中文则由此承袭了“律法”。\n\n这个设置是一根拐杖，它默认开启，好让人在明白之前也能行走。关闭它，便会出现您也许从未读过的词——parashah，即希伯来文士以空白标出的段落划分，比给章节编号早了一千年。"
+            "value": "开启时，书卷使用人们熟知的名称——“启示录”“律法”“第7章”。关闭时，显示其希伯来名称的本义——“约哈南的马哈泽”“根基”“第7帕拉沙”。\n\n两者之间的差距并非翻译上的细微差别。妥拉是有所指向的教导；希腊语将其译为诺莫斯，即约束人的法典，中文则由此承袭了“律法”。\n\n这个设置是一根拐杖，它默认开启，好让人在明白之前也能行走。关闭它，便会出现您也许从未读过的词——帕拉沙，即希伯来文士以空白标出的段落划分，比给章节编号早了一千年。"
           }
         }
       }
@@ -2820,13 +2820,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Qahalで他の読者があなたを呼ぶ名前です。"
+            "value": "カハルで他の読者があなたを呼ぶ名前です。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在 Qahal 中其他读者称呼您的名字。"
+            "value": "在卡哈尔中其他读者称呼您的名字。"
           }
         }
       }
@@ -2940,13 +2940,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Qahal が選んだもの"
+            "value": "カハルが選んだもの"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Qahal 所留存的"
+            "value": "卡哈尔所留存的"
           }
         }
       }
@@ -3660,13 +3660,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chuqqot"
+            "value": "フッコート"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chuqqot"
+            "value": "胡科特"
           }
         }
       }
@@ -4747,6 +4747,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "词典条目"
+          }
+        }
+      }
+    },
+    "Essai": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preview"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista previa"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תצוגה מקדימה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビュー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预览"
           }
         }
       }
@@ -7340,13 +7380,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "チュコットは書き上げられ、確認を待っています。確定したものから、ここに一つずつ公開されます。"
+            "value": "フッコートは書き上げられ、確認を待っています。確定したものから、ここに一つずつ公開されます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chuqqot 已经写成，正在等待审定。一经确定，便会逐条在此发布。"
+            "value": "胡科特已经写成，正在等待审定。一经确定，便会逐条在此发布。"
           }
         }
       }
@@ -9580,13 +9620,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parashah %lld"
+            "value": "パラシャー %lld"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parashah %lld"
+            "value": "第%lld帕拉沙"
           }
         }
       }
@@ -10060,13 +10100,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この情報はほかの誰にも見えません。あなたのアカウントに保存され、Qahal（読者の集い）が開かれる日にあなたのプロフィールになります。"
+            "value": "この情報はほかの誰にも見えません。あなたのアカウントに保存され、カハル（読者の集い）が開かれる日にあなたのプロフィールになります。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "其他人看不到这些信息。它们保存在您的账户中，并将在 Qahal（读者的聚会）开放之日成为您的个人资料。"
+            "value": "其他人看不到这些信息。它们保存在您的账户中，并将在卡哈尔（读者的聚会）开放之日成为您的个人资料。"
           }
         }
       }
@@ -10380,13 +10420,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Qahal"
+            "value": "カハル"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Qahal"
+            "value": "卡哈尔"
           }
         }
       }
@@ -11860,13 +11900,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shem"
+            "value": "シェム"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shem"
+            "value": "谢姆"
           }
         }
       }
@@ -11900,13 +11940,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shemot"
+            "value": "シェモート"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shemot"
+            "value": "谢莫特"
           }
         }
       }
@@ -12900,13 +12940,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "parashah全体"
+            "value": "パラシャー全体"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整个 parashah"
+            "value": "整个帕拉沙"
           }
         }
       }
@@ -14514,6 +14554,46 @@
     "https://ontbible.com/fr/lire/bereshit/bereshit-1?v=1-2": {
       "shouldTranslate": false
     },
+    "l'atelier avant les testeurs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Werkstatt vor den Testern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the workshop ahead of the testers"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "el taller antes que los probadores"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הסדנה לפני הבודקים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テスターより先の工房"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先于测试者的工作室"
+          }
+        }
+      }
+    },
     "le sommaire": {
       "localizations": {
         "de": {
@@ -14903,13 +14983,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "parashah"
+            "value": "パラシャー"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "parashah"
+            "value": "帕拉沙"
           }
         }
       }
@@ -14943,13 +15023,13 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "parashiot"
+            "value": "パラシヨート"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "parashiot"
+            "value": "帕拉沙"
           }
         }
       }
