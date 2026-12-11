@@ -10033,7 +10033,7 @@ désormais traduit en entier. Première pièce : la garde, avant la migration.
 `scripts/check-android-strings.py`, dans le job `Android`, avant Gradle,
 est le pendant de `check-translations.py`.
 `android/hardcoded-strings.json` liste, fichier par fichier, les textes
-d'interface encore écrits en français dans le code. Il y en a **159, dans 25
+d'interface encore écrits en français dans le code. Il y en a **149, dans 25
 fichiers**. Le contrôle échoue :
 - si un texte **nouveau** apparaît : il va dans `strings.xml`, avec ses sept
   langues reprises du catalogue d'iOS ;
@@ -10046,7 +10046,10 @@ Ce qui n'est pas de l'interface est exempté, avec sa raison :
 - les portées OAuth ;
 - l'écran de développement du design system (iOS ne traduit pas non plus le
   sien) ;
-- les endonymes, les noms propres, les noms de fonte, et « La Bible ONT ».
+- les endonymes, les noms propres, les noms de fonte, et « La Bible ONT » ;
+- la section Développement, visible seulement en développement ;
+- les textes passés à `report(`, `require(`, `error(` ou `Log`, jamais
+  affichés.
 
 Une exemption dont le fichier a disparu fait échouer le contrôle.
 

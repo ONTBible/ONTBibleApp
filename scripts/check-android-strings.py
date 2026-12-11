@@ -72,7 +72,15 @@ EXEMPT_LITERALS = {
     "Source Serif": "nom de fonte",
     "Ezra SIL — SIL Open Font License": "nom de fonte et de licence",
     "Frank Ruhl Libre — OFL": "nom de fonte et de licence",
+    "Google": "marque",
+    "Hant": "code de script ISO 15924, pas du texte",
+    "Développement": "section visible seulement en développement (`enDeveloppement`)",
+    "Design system": "écran de développement",
+    "jetons, surfaces, fontes, rendu": "écran de développement",
 }
+
+# Des appels dont le texte ne s'affiche pas : erreurs, préconditions, journal.
+NOT_DISPLAYED = re.compile(r'\b(require|check|error|report|reportError|Log\.[dewiv])\(|throw ')
 
 UI_POSITION = re.compile(
     r'(Text\(|titre\s*=|detail\s*=|label\s*=|placeholder|contentDescription\s*=|SectionCaption\('
@@ -88,6 +96,7 @@ SELF_TEST = (
     'Text("Taille du texte")\n'
     'ONTRow(titre = "Parutions")\n'
     'val cle = "verset-du-jour"\n'
+    'require(ok) { "heure hors bornes : $h" }\n'
     'Text(\n    "Allumé, les livres " +\n        "portent un nom.",\n)\n'
 )
 SELF_TEST_EXPECTED = ["Taille du texte", "Parutions", "Allumé, les livres portent un nom."]
@@ -103,6 +112,8 @@ def literals(text: str) -> list[str]:
     found = []
     for line in joined.splitlines():
         code = re.sub(r"\s//\s.*$", "", line)
+        if NOT_DISPLAYED.search(code):
+            continue
         for m in LITERAL.finditer(code):
             s = m.group(1)
             if not re.search(r"[A-Za-zÀ-ÿ]", s):

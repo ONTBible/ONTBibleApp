@@ -6,7 +6,6 @@
     "${reference.livre} n'est pas encore traduit. Le renvoi est là, le texte viendra.",
     "Aller à",
     "Aller à un autre passage",
-    "Design system",
     "Fermer sans changer de passage",
     "La connexion arrive avec la synchronisation. La lecture n'en a pas besoin.",
     "La connexion n'a pas abouti.",
@@ -18,8 +17,6 @@
     "Verset du jour",
     "Vous êtes connecté.",
     "Vous êtes déconnecté.",
-    "synchronisation des marques",
-    "synchronisation du corpus",
     "« $cible » est une chuqqah qui n'est pas encore lisible ici."
   ],
   "app/src/main/kotlin/com/labibleont/ont/ONTApplication.kt": [
@@ -149,10 +146,7 @@
     "Continuer avec GitHub",
     "Continuer avec Google",
     "Crédits",
-    "Design system",
-    "Développement",
     "Entrées de lexique",
-    "Google",
     "Hébreu",
     "La Bible ONT est une restitution en cours. Le corpus s'étend à mesure que les ${LibelleDUnite.noms(preferences.french)} sont verrouillés.",
     "La lecture, les surlignages et les notes fonctionnent entièrement sans compte. La connexion ne sert qu'à les retrouver sur un autre appareil.",
@@ -168,7 +162,6 @@
     "Verset du jour",
     "Versets",
     "Vos marques restent sur cet appareil. Se déconnecter ne les efface pas.",
-    "jetons, surfaces, fontes, rendu",
     "niveaux, taille, thème, fonte",
     "quand un livre paraît",
     "à %02d:%02d",
@@ -189,7 +182,6 @@
     "Capítulo $n",
     "Chapitre $n",
     "Chapter $n",
-    "Hant",
     "Kapitel $n",
     "פרק $n"
   ],
@@ -200,8 +192,6 @@
     "La lettre du livre imprimé classique",
     "Neutre, elle s'efface derrière le texte",
     "Ouverte et franche, tient les petites tailles",
-    "heure hors bornes : $hour",
-    "minute hors bornes : $minute",
     "Étroite, plus de texte par écran"
   ],
   "ontkit/src/main/kotlin/com/labibleont/ont/kit/search/Search.kt": [
