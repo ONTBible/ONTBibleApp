@@ -88,6 +88,9 @@ pub struct App {
     /// raison : lire le corpus public ne dépend pas de savoir servir l'atelier.
     /// `GET /atelier` répond alors `503`, **après** la garde du droit.
     pub atelier: Option<Arc<Atelier>>,
+    /// Le canal d'essai de l'atelier, servi à qui porte `atelier-essai`.
+    /// Absent, le publié répond à tous.
+    pub workshop_preview: Option<Arc<Atelier>>,
 }
 
 impl App {

@@ -130,7 +130,9 @@ struct ChapterView: View {
     /// Une introduction garde son titre : elle n'a pas de rang à traduire.
     private var pastille: String {
         guard chapter.n > 0 else { return chapter.title }
-        let livre = model.outline(chapter.bookId)?.title ?? chapter.bookId
+        let livre = model.outline(chapter.bookId).map {
+            Registre.title(ont: $0.title, french: $0.french, receivedFrench: model.preferences.french)
+        } ?? chapter.bookId
         let situe = "\(livre) · \(LibelleDUnite.rangCourt(chapter.n))"
         // **Ce que le lecteur a désigné passe devant le nom de la division.**
         //
@@ -455,11 +457,11 @@ struct ChapterView: View {
         // cette pose, elle repeignait ses surfaces mais gardait le schéma de
         // couleurs du départ, et les commandes d'iOS devenaient illisibles —
         // « Thème » en noir sur l'aubergine. Il fallait relancer l'app.
-        .ontFeuille(presentee: $showingPicker, titre: "Aller au passage") {
+        .ontFeuille(presentee: $showingPicker, titre: String(localized: "Aller au passage")) {
             ReferencePicker(current: chapter)
                 .ontTheme(from: model.preferences)
         }
-        .ontFeuille(presentee: $showingSettings, titre: "Lecture") {
+        .ontFeuille(presentee: $showingSettings, titre: String(localized: "Lecture")) {
             // Le thème est reposé **ici aussi**, au plus près du contenu.
             //
             // Posé seulement autour de la pile, il repeignait les surfaces
@@ -504,13 +506,13 @@ struct ChapterView: View {
                 ? .impact(flexibility: .rigid, intensity: 0.7)
                 : nil
         }
-        .ontFeuille(objet: $sourceDemandee, titre: "Verset d'origine", paliers: .pleine) { ou in
+        .ontFeuille(objet: $sourceDemandee, titre: String(localized: "Verset d'origine"), paliers: .pleine) { ou in
             FeuilleDuVersetSource(
                 titreDeLUnite: chapter.title, position: ou, sources: model.sources
             )
             .ontTheme(from: theme.preferences)
         }
-        .ontFeuille(objet: $noteTarget, titre: "Note", paliers: .mesures([.medium])) { selection in
+        .ontFeuille(objet: $noteTarget, titre: String(localized: "Note"), paliers: .mesures([.medium])) { selection in
             NoteEditor(chapter: chapter, verse: selection.id)
                 .ontTheme(from: model.preferences)
         }
@@ -560,7 +562,7 @@ struct ChapterView: View {
         let demande = pourNous
             ?? (model.position?.chapterId == chapter.id ? model.position?.verse : nil)
         let vise = demande.flatMap { n in
-            chapter.verses.contains(where: { $0.n == n }) ? n : nil
+            chapter.versesWithQuotes.contains(where: { $0.n == n }) ? n : nil
         }
         // **Un verset hors bornes se dit, au lieu de s'évanouir.**
         //
@@ -674,7 +676,7 @@ struct ChapterView: View {
             if case .verses(let versets) = bloc {
                 return versets.contains { $0.n == verse }
             }
-            return false
+            return bloc.quotedVerse?.n == verse
         }
     }
 
@@ -852,7 +854,7 @@ private struct VerseRow: View {
         .ontAppuiLong(sentirLeContact: model.preferences.haptiques.contains(.contact)) { _ in
             sourceDemandee = position(de: verse, dans: chapter)
         }
-        .ontFeuille(objet: $sourceDemandee, titre: "Verset d'origine", paliers: .pleine) { ou in
+        .ontFeuille(objet: $sourceDemandee, titre: String(localized: "Verset d'origine"), paliers: .pleine) { ou in
             FeuilleDuVersetSource(
                 titreDeLUnite: chapter.title,
                 position: ou,
@@ -991,7 +993,7 @@ private struct VerseActionBar: View {
                     }
                 }
         )
-        .ontFeuille(objet: $partage, titre: "Partager") { item in
+        .ontFeuille(objet: $partage, titre: String(localized: "Partager")) { item in
             ONTActivityView(items: item.items)
         }
         .task {
@@ -1110,7 +1112,7 @@ private struct VerseActionBar: View {
             // porter une sur un intervalle, et faire semblant en écrivant le
             // même texte partout produirait cinq notes à corriger une à une.
             if selection.count == 1, let only = selection.first {
-                ActionTile(title: "Noter", icon: "square.and.pencil") {
+                ActionTile(title: String(localized: "Noter"), icon: "square.and.pencil") {
                     noteTarget = VerseSelection(only)
                 }
                 .frame(maxWidth: .infinity)
@@ -1130,13 +1132,13 @@ private struct VerseActionBar: View {
                 //
                 // Deux chemins pour un geste, et c'est le patron d'iOS : un qui
                 // s'apprend, un qui va vite.
-                ActionTile(title: "Origine", icon: "character.book.closed") {
+                ActionTile(title: String(localized: "Origine"), icon: "character.book.closed") {
                     sourceDemandee = positionDuVerset(only)
                     selection.removeAll()
                 }
                 .frame(maxWidth: .infinity)
             }
-            ActionTile(title: "Copier", icon: "doc.on.doc") {
+            ActionTile(title: String(localized: "Copier"), icon: "doc.on.doc") {
                 // **Le lien vient aussi.**
                 //
                 // Le partage l'emportait, le presse-papier non — et rien ne le
@@ -1154,7 +1156,7 @@ private struct VerseActionBar: View {
             }
             .frame(maxWidth: .infinity)
 
-            ActionTile(title: "Partager", icon: "square.and.arrow.up") {
+            ActionTile(title: String(localized: "Partager"), icon: "square.and.arrow.up") {
                 // Le lien accompagne le texte quand il en existe un. Deux
                 // objets dans la même feuille : la messagerie prend le texte,
                 // et les applications qui savent lire une URL en tirent un
@@ -1163,7 +1165,7 @@ private struct VerseActionBar: View {
             }
             .frame(maxWidth: .infinity)
 
-            ActionTile(title: "Image", icon: "photo") {
+            ActionTile(title: String(localized: "Image"), icon: "photo") {
                 let choisis = chapterVerses.filter { selection.contains($0.n) }
                 guard let image = ONTShareImage.render(
                     verses: choisis,
@@ -1177,7 +1179,7 @@ private struct VerseActionBar: View {
             }
             .frame(maxWidth: .infinity)
 
-            ActionTile(title: "Tout", icon: "checklist") {
+            ActionTile(title: String(localized: "Tout"), icon: "checklist") {
                 selection = Set(chapterVerses.map(\.n))
             }
             .frame(maxWidth: .infinity)
@@ -1189,6 +1191,7 @@ private struct VerseActionBar: View {
         chapter.blocks
             .compactMap { block -> [Verse]? in
                 if case .verses(let group) = block { return group }
+                if let quoted = block.quotedVerse { return [quoted] }
                 return nil
             }
             .flatMap(\.self)
@@ -1793,7 +1796,9 @@ private struct BlockView: View {
     /// Les versets gèrent leur propre opacité, verset par verset.
     private var isVerses: Bool {
         if case .verses = block { return true }
-        return false
+        // Une citation-verset s'estompe comme un verset, et non comme un bloc :
+        // sinon, sélectionnée, elle serait atténuée par-dessus sa propre sélection.
+        return block.quotedVerse != nil
     }
 
     @ViewBuilder
@@ -1841,12 +1846,31 @@ private struct BlockView: View {
                 .textSelection(.enabled)
 
         case .quote(let nodes):
-            Text(ONTTextRenderer.compose(nodes, theme: theme))
-                .lineSpacing(theme.lineSpacing)
-                .padding(.leading, spacing.m)
-                .overlay(alignment: .leading) {
-                    Rectangle().fill(ONTColors.gold).frame(width: 3)
+            // ## Une citation, et non plus un encart
+            //
+            // La barre dorée est partie. Gloire, le 10 décembre 2026 : « je veux
+            // que tu enlèves la barre jaune, juste une indentation c'est
+            // suffisant et rends-la cliquable ». Le retrait suffit à dire
+            // « ceci est cité ».
+            //
+            // Et une citation numérotée est un verset de l'unité : elle passe
+            // par `VerseRow`, comme les autres — sélection, surlignage, partage,
+            // numéro posé comme celui de ses voisins.
+            Group {
+                if let verse = block.quotedVerse {
+                    VerseRow(
+                        verse: verse,
+                        chapter: chapter,
+                        noteTarget: $noteTarget,
+                        selection: $selection,
+                        sourceDemandee: $sourceDemandee
+                    )
+                } else {
+                    Text(ONTTextRenderer.compose(nodes, theme: theme))
+                        .lineSpacing(theme.lineSpacing)
                 }
+            }
+            .padding(.leading, spacing.l)
 
         case .list(let ordered, let items):
             VStack(alignment: .leading, spacing: spacing.s) {
@@ -1907,7 +1931,7 @@ private struct FooterView: View {
             .foregroundStyle(ONTColors.accent(theme.mode))
 
             if !footer.notes.isEmpty {
-                SectionCaption("Décisions terminologiques")
+                SectionCaption(String(localized: "Décisions terminologiques"))
                 ForEach(Array(footer.notes.enumerated()), id: \.offset) { _, note in
                     Text(plain(note)).font(ONTUI.footnote).foregroundStyle(.secondary)
                 }

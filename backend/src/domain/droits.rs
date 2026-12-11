@@ -100,6 +100,15 @@ pub enum Droit {
     /// portées différentes demandent deux clés — sans quoi l'une se donne en
     /// croyant donner l'autre.
     LireLAdministration,
+
+    /// Lire le canal d'**essai** de l'atelier : un paquet que l'auteur regarde
+    /// avant ses testeurs.
+    ///
+    /// Décision de Gloire, le 11 décembre 2026, à la place d'un second backend
+    /// de staging : deux paquets dans la même Lambda, et la route choisit selon
+    /// le droit. Qui porte celui-ci reçoit l'essai quand il y en a un, et le
+    /// publié sinon : il n'a donc rien à perdre à le porter.
+    PreviewWorkshop,
 }
 
 impl Droit {
@@ -109,12 +118,17 @@ impl Droit {
         match self {
             Self::LireLAtelier => "atelier",
             Self::LireLAdministration => "administration",
+            Self::PreviewWorkshop => "atelier-essai",
         }
     }
 
     /// Tous les droits, pour qu'une épreuve puisse les parcourir sans en
     /// recopier la liste — une liste recopiée vieillit en silence.
-    pub const CONNUS: [Self; 2] = [Self::LireLAtelier, Self::LireLAdministration];
+    pub const CONNUS: [Self; 3] = [
+        Self::LireLAtelier,
+        Self::LireLAdministration,
+        Self::PreviewWorkshop,
+    ];
 
     /// Le droit que nomme cette clé, ou `None` si aucune ne correspond.
     ///
@@ -777,7 +791,25 @@ mod tests {
         // par une virgule — sans quoi la forme documentée ne marcherait pas.
         let (les_deux, anomalies) = Registre::lire("u-1=atelier,administration");
         assert!(anomalies.is_empty(), "{anomalies:?}");
-        assert_eq!(les_deux.de(&gloire, None).len(), Droit::CONNUS.len());
+        // Deux déclarés, deux portés. Ce n'est plus `CONNUS.len()` : depuis
+        // `atelier-essai`, il y a trois droits, et l'épreuve dit ce qu'elle
+        // déclare, pas ce qui existe.
+        assert_eq!(les_deux.de(&gloire, None).len(), 2);
+
+        // Le droit d'essai n'ouvre ni l'administration ni, par lui-même, le
+        // canal publié : c'est la route de l'atelier qui décide de ce qu'il
+        // reçoit, pas le registre qui l'étend.
+        let (essai_seul, anomalies) = Registre::lire("u-1=atelier-essai");
+        assert!(anomalies.is_empty(), "{anomalies:?}");
+        assert!(essai_seul.porte(&gloire, None, Droit::PreviewWorkshop));
+        assert!(
+            !essai_seul.porte(&gloire, None, Droit::LireLAdministration),
+            "le droit d'essai a ouvert l'administration"
+        );
+        assert!(
+            !essai_seul.porte(&gloire, None, Droit::LireLAtelier),
+            "le droit d'essai s'est fait passer pour le droit d'atelier"
+        );
     }
 
     /// **Un nom libéré emporte-t-il le droit ?** Oui, et c'est écrit.

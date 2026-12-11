@@ -150,16 +150,16 @@ public data class ReadingPosition(
 public enum class ReadingFont(
     public val cle: String,
     public val label: String,
-    /** Ce que la fonte apporte, en une ligne — de quoi choisir sans être typographe. */
-    public val note: String,
 ) {
-    LITERATA("literata", "Literata", "Dessinée pour la lecture longue à l'écran"),
-    EB_GARAMOND("ebGaramond", "EB Garamond", "La lettre du livre imprimé classique"),
-    SPECTRAL("spectral", "Spectral", "Ouverte et franche, tient les petites tailles"),
-    SOURCE_SERIF("sourceSerif", "Source Serif", "Neutre, elle s'efface derrière le texte"),
-    NEWSREADER("newsreader", "Newsreader", "Étroite, plus de texte par écran"),
-    JOST("jost", "Jost", "Géométrique — la fonte de l'édition imprimée"),
-    GEORGIA("georgia", "Georgia", "La fonte du système, robuste et familière");
+    // Ce que chaque fonte apporte, en une ligne, est un texte d'interface :
+    // il vit dans les ressources (`font_*_note`), pas dans le domaine.
+    LITERATA("literata", "Literata"),
+    EB_GARAMOND("ebGaramond", "EB Garamond"),
+    SPECTRAL("spectral", "Spectral"),
+    SOURCE_SERIF("sourceSerif", "Source Serif"),
+    NEWSREADER("newsreader", "Newsreader"),
+    JOST("jost", "Jost"),
+    GEORGIA("georgia", "Georgia");
 
     public companion object {
         public fun depuis(cle: String?): ReadingFont =
@@ -253,6 +253,17 @@ public data class ReadingPreferences(
      * ce que fait le `decodeIfPresent` d'iOS, ici gratuitement.
      */
     public val french: Boolean = true,
+    /**
+     * La langue du nom reçu quand [french] est allumé — un code (`fr`, `en`,
+     * `zh-Hans`…), ou `null` pour suivre l'interface.
+     *
+     * Le nom reçu est celui que le lecteur connaît par sa tradition — « la
+     * Loi », *the Law*, 律法 —, pas la traduction ONT : la glose ne se traduit
+     * jamais. Demande de Gloire, 10 décembre 2026 (iOS, #587) : on peut lire
+     * l'interface en anglais et garder les noms en français. Local à
+     * l'appareil, comme sur iOS.
+     */
+    public val bridgeLanguage: String? = null,
     /**
      * Le rappel quotidien.
      *

@@ -81,12 +81,12 @@ public struct ChuqqotTab: View {
             }
         }
         .ontScreen()
-        .ontTitreDEcran("Chuqqot")
+        .ontTitreDEcran(String(localized: "Chuqqot"))
         .ontTitreCompact()
 
         #if os(macOS)
             return ONTPileAnimee(
-                chemin: $chemin, titreRacine: "Chuqqot", titre: { $0.titre }
+                chemin: $chemin, titreRacine: String(localized: "Chuqqot"), titre: { $0.titre }
             ) {
                 racine
             } destination: { chuqqah in

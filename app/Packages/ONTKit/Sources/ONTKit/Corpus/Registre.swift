@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Le choix entre les deux seconds noms — le pont français ou la glose.
 ///
@@ -48,6 +49,108 @@ public enum Registre {
     public static let vitrine = ProcessInfo.processInfo.arguments
         .contains(argumentDeLaVitrine)
 
+    // MARK: - La langue du pont
+
+    /// La langue dans laquelle le pont s'affiche — `nil` : celle de
+    /// l'interface. Posée par l'app depuis `ReadingPreferences.bridgeLanguage`.
+    ///
+    /// **Le pont se traduit, la glose jamais.** Le pont est le nom que le
+    /// lecteur connaît par sa tradition (« la Loi », *the Law*, 律法) ; la glose
+    /// est la traduction ONT elle-même. Règle de Gloire, 10 décembre 2026.
+    ///
+    /// Un état partagé plutôt qu'un paramètre de plus : `title`, `subtitle` et
+    /// `second` ont une vingtaine d'appelants, et un appelant oublié
+    /// afficherait un pont dans la mauvaise langue sans que rien le dise —
+    /// exactement le défaut que ce type existe pour empêcher (voir plus haut).
+    public static var bridgeLanguage: String? {
+        get { langueDuPont.withLock { $0 } }
+        set { langueDuPont.withLock { $0 = newValue } }
+    }
+
+    private static let langueDuPont = OSAllocatedUnfairLock<String?>(initialState: nil)
+
+    /// Les langues proposées pour le pont — celles de l'interface. Chacune
+    /// porte son nom **dans sa propre langue** (endonyme), comme le
+    /// sélecteur de langue du système : on cherche « 日本語 », pas « japonais ».
+    public struct BridgeLanguage: Sendable, Hashable, Identifiable {
+        public let code: String
+        public let name: String
+        public var id: String { code }
+    }
+
+    public static let bridgeLanguages: [BridgeLanguage] = [
+        .init(code: "fr", name: "Français"),  // ne se traduit pas : endonyme
+        .init(code: "en", name: "English"),  // ne se traduit pas : endonyme
+        .init(code: "ja", name: "日本語"),
+        .init(code: "de", name: "Deutsch"),  // ne se traduit pas : endonyme
+        .init(code: "es", name: "Español"),  // ne se traduit pas : endonyme
+        .init(code: "he", name: "עברית"),
+        .init(code: "zh-Hans", name: "简体中文"),
+    ]
+
+    /// Le bundle de la langue du pont : celui de la langue choisie, ou le
+    /// bundle principal, qui suit l'interface.
+    ///
+    /// Sert aussi aux libellés d'unité — « Chapitre 7 » est un pont.
+    public static var bridgeBundle: Bundle { bundle(for: bridgeLanguage) }
+
+    /// Le bundle d'une langue donnée — `nil` : le principal, qui suit
+    /// l'interface. Une langue sans dossier `.lproj` retombe sur lui.
+    public static func bundle(for language: String?, in main: Bundle = .main) -> Bundle {
+        guard let language,
+            let path = main.path(forResource: language, ofType: "lproj"),
+            let bundle = Bundle(path: path)
+        else { return main }
+        return bundle
+    }
+
+    /// Le pont dans la langue choisie, depuis la table `Ponts` de l'app — la
+    /// clé est le pont français du corpus. Sans traduction, le français.
+    public static func bridge(_ french: String?) -> String? {
+        bridge(french, in: bridgeLanguage)
+    }
+
+    /// La même chose pour une langue donnée, sans toucher à l'état partagé :
+    /// c'est elle que les épreuves interrogent, en parallèle.
+    ///
+    /// **L'atelier d'abord.** Une section pas encore parue n'est pas — et ne doit jamais être — dans la table
+    /// publique : le dépôt est public, l'atelier ne l'est pas. Ses ponts
+    /// traduits voyagent donc dans le paquet privé de l'atelier
+    /// (`ponts.json`), et passent avant la table. Décision de Gloire,
+    /// 11 décembre 2026.
+    public static func bridge(
+        _ french: String?, in language: String?, main: Bundle = .main,
+        workshop: [String: [String: String]]? = nil
+    ) -> String? {
+        guard let french = vide(french) else { return nil }
+        let code = language ?? main.preferredLocalizations.first ?? "fr"  // ne se traduit pas : code de langue
+        if code != "fr", let traduit = (workshop ?? workshopBridges)[french]?[code] {  // ne se traduit pas : code de langue
+            return traduit
+        }
+        return bundle(for: language, in: main)
+            .localizedString(forKey: french, value: french, table: "Ponts")  // ne se traduit pas : nom de table
+    }
+
+    /// Les ponts traduits du paquet de l'atelier — `pont français` →
+    /// `langue` → `nom reçu`. Vide hors de l'atelier.
+    public static var workshopBridges: [String: [String: String]] {
+        get { pontsDeLAtelier.withLock { $0 } }
+        set { pontsDeLAtelier.withLock { $0 = newValue } }
+    }
+
+    private static let pontsDeLAtelier = OSAllocatedUnfairLock<[String: [String: String]]>(
+        initialState: [:])
+
+    /// Lit `ponts.json` d'un paquet d'atelier. Absent ou illisible : aucun
+    /// pont d'atelier, et la table publique répond — un fichier abîmé ne doit
+    /// pas vider l'écran de ses noms.
+    public static func workshopBridges(from file: URL) -> [String: [String: String]] {
+        guard let data = try? Data(contentsOf: file),
+            let table = try? JSONDecoder().decode([String: [String: String]].self, from: data)
+        else { return [:] }
+        return table
+    }
+
     /// Le second nom à afficher, ou `nil` quand il n'y a rien à dire.
     ///
     /// **Le français par défaut** : un lecteur qui arrive doit pouvoir se
@@ -68,7 +171,7 @@ public enum Registre {
     public static func second(
         french: String?, glose: String?, francaisRecu: Bool, lesDeux: Bool = vitrine
     ) -> String? {
-        let pont = vide(french)
+        let pont = bridge(french)
         let dit = vide(glose)
 
         guard lesDeux else {
@@ -81,6 +184,64 @@ public enum Registre {
         guard let dit, let pont else { return dit ?? pont }
         guard !redit(dit, pont) else { return pont }
         return "\(dit) (\(pont))"
+    }
+
+    /// **Le titre d'un livre ou d'une section**, selon le registre du lecteur.
+    ///
+    /// « Le français reçu » allumé met le nom français **en titre**, et
+    /// l'hébreu passe dessous. Décision de Gloire du 10 décembre 2026, prise au
+    /// sélecteur : il trouvait que le réglage « ne met pas le nom des livres en
+    /// fr ». C'est une **exception assumée** à la §2.6 de la charte du vault —
+    /// « le nom hébreu translittéré est le vrai titre du livre » — pour qui
+    /// allume le réglage. Éteint, rien ne change.
+    ///
+    /// Les sections suivent la même règle — « tu as oublié de faire la même
+    /// chose pour les sections », le même soir —, avec les noms qu'il a donnés
+    /// pour leur pont : « l'Ancienne Alliance », « la Nouvelle Alliance »…
+    ///
+    /// La vitrine garde l'hébreu en titre : ses captures montrent les deux
+    /// registres dessous, et un titre français les ferait mentir.
+    public static func title(
+        ont: String, french: String?, receivedFrench: Bool, bothRegisters: Bool = vitrine
+    ) -> String {
+        guard frenchIsTitle(french: french, receivedFrench: receivedFrench, bothRegisters: bothRegisters),
+            let french = bridge(french)
+        else { return ont }
+        return withCapitalInitial(french)
+    }
+
+    /// Le nom sous le titre : l'hébreu quand le français est en titre, sinon le
+    /// second nom du registre choisi (`second`).
+    ///
+    /// Un pont qui redit le nom hébreu ne ponte rien : « Torah reste Torah »,
+    /// a dit Gloire. Il est alors tenu pour absent — sinon on lirait « Torah »
+    /// sous « Torah », et la vitrine « la Fondation (Torah) » sous « Torah ».
+    public static func subtitle(
+        ont: String, french: String?, gloss: String?, receivedFrench: Bool,
+        bothRegisters: Bool = vitrine
+    ) -> String? {
+        let bridge = vide(french).flatMap { redit($0, ont) ? nil : $0 }
+        if frenchIsTitle(french: bridge, receivedFrench: receivedFrench, bothRegisters: bothRegisters) {
+            return ont
+        }
+        return second(french: bridge, glose: gloss, francaisRecu: receivedFrench, lesDeux: bothRegisters)
+    }
+
+    /// Vrai quand le titre affiché est le nom français — qui ne prend donc pas
+    /// l'italique de la translittération.
+    public static func frenchIsTitle(
+        french: String?, receivedFrench: Bool, bothRegisters: Bool = vitrine
+    ) -> Bool {
+        receivedFrench && !bothRegisters && vide(french) != nil
+    }
+
+    /// Un titre commence par une majuscule. Les ponts des sections s'écrivent
+    /// « la Nouvelle Alliance », « les Écrits » : faits pour se lire *sous*
+    /// l'hébreu, ils portent l'article en minuscule. En titre, « La Nouvelle
+    /// Alliance ». Seule l'initiale change.
+    private static func withCapitalInitial(_ text: String) -> String {
+        guard let first = text.first, first.isLowercase else { return text }
+        return first.uppercased() + text.dropFirst()
     }
 
     private static func vide(_ texte: String?) -> String? {

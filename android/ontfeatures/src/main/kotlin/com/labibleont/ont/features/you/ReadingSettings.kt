@@ -1,6 +1,7 @@
 package com.labibleont.ont.features.you
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,12 +10,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.surfaces.ONTGroup
@@ -25,10 +33,14 @@ import com.labibleont.ont.designsystem.surfaces.ONTSectionHeader
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.interligne
+import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.labelRes
+import com.labibleont.ont.features.text.noteRes
+import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.ReadingTheme
-import com.labibleont.ont.designsystem.typography.interligne
 
 /**
  * Les réglages de lecture.
@@ -62,11 +74,11 @@ public fun ReadingSettings(
             .then(if (defilant) Modifier.verticalScroll(rememberScrollState()) else Modifier),
     ) {
         ONTPage {
-            ONTSectionHeader("Les niveaux du texte")
+            ONTSectionHeader(stringResource(R.string.text_levels))
             ONTGroup {
                 ONTRow(
-                    titre = "Les gloses",
-                    detail = "Niveau 2 — la voix du projet, entre crochets",
+                    titre = stringResource(R.string.glosses),
+                    detail = stringResource(R.string.level_2_subtitle),
                     fin = {
                         Switch(
                             checked = preferences.showGloss,
@@ -76,8 +88,8 @@ public fun ReadingSettings(
                 )
                 ONTGroupDivider()
                 ONTRow(
-                    titre = "Translittération et hébreu",
-                    detail = "Niveau 3 — entre parenthèses",
+                    titre = stringResource(R.string.translit_and_hebrew),
+                    detail = stringResource(R.string.level_3_subtitle),
                     fin = {
                         Switch(
                             checked = preferences.showLevel3,
@@ -89,11 +101,11 @@ public fun ReadingSettings(
 
             Spacer(Modifier.height(espace.xl))
 
-            ONTSectionHeader("La lecture")
+            ONTSectionHeader(stringResource(R.string.the_reading))
             ONTGroup {
                 ONTRow(
-                    titre = "Versets à la suite",
-                    detail = "En prose continue plutôt qu'un verset par bloc",
+                    titre = stringResource(R.string.verses_inline),
+                    detail = stringResource(R.string.verses_inline_subtitle),
                     fin = {
                         Switch(
                             checked = preferences.continuous,
@@ -105,13 +117,13 @@ public fun ReadingSettings(
                 Column(modifier = Modifier.padding(espace.l)) {
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "Taille du texte",
+                            stringResource(R.string.size),
                             color = ONTColors.ink(theme),
                             fontSize = 16.sp,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            "${preferences.textSize.toInt()} pt",
+                            stringResource(R.string.text_size_pt, preferences.textSize.toInt()),
                             color = ONTColors.accent(theme),
                             fontSize = 15.sp,
                         )
@@ -121,7 +133,7 @@ public fun ReadingSettings(
                         // réglage est la taille de base, pas la taille finale.
                         // Le dire évite qu'on le croie plafonné quand c'est
                         // l'inverse.
-                        "L'accessibilité du système s'y ajoute",
+                        stringResource(R.string.system_accessibility_adds),
                         color = ONTColors.inkSoft(theme),
                         fontSize = 13.sp,
                     )
@@ -144,7 +156,7 @@ public fun ReadingSettings(
                 Column(modifier = Modifier.padding(espace.l)) {
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            "Interligne",
+                            stringResource(R.string.line_spacing),
                             color = ONTColors.ink(theme),
                             fontSize = 16.sp,
                             modifier = Modifier.weight(1f),
@@ -152,13 +164,15 @@ public fun ReadingSettings(
                         Text(
                             // L'interligne total, pas le réglage brut : « 0,5 »
                             // ne dit rien, « 1,74 × » se compare à ce qu'on voit.
-                            "%.2f ×".format(interligne(preferences.lineSpacing)),
+                            // Isolé de gauche à droite (LRI … PDI) : dans une ligne hébraïque,
+                            // « 1,74 × » s'afficherait « × 1,74 ».
+                            "\u2066%.2f ×\u2069".format(interligne(preferences.lineSpacing)),
                             color = ONTColors.accent(theme),
                             fontSize = 15.sp,
                         )
                     }
                     Text(
-                        "L'air entre les lignes, et entre les versets",
+                        stringResource(R.string.line_spacing_subtitle),
                         color = ONTColors.inkSoft(theme),
                         fontSize = 13.sp,
                     )
@@ -175,10 +189,10 @@ public fun ReadingSettings(
 
             Spacer(Modifier.height(espace.xl))
 
-            ONTSectionHeader("Nom des livres")
+            ONTSectionHeader(stringResource(R.string.book_names))
             ONTGroup {
                 ONTRow(
-                    titre = "Le français reçu",
+                    titre = stringResource(R.string.received_name),
                     fin = {
                         Switch(
                             checked = preferences.french,
@@ -186,25 +200,24 @@ public fun ReadingSettings(
                         )
                     },
                 )
+                // La langue du nom reçu, à part de celle de l'interface : on
+                // peut lire l'app en anglais et garder les noms en français.
+                // Demande de Gloire, 10 décembre 2026 (iOS, #587). Éteint, il
+                // n'y a pas de nom reçu, donc rien à choisir : la ligne part.
+                if (preferences.french) {
+                    ONTGroupDivider()
+                    LangueDuPont(
+                        choisie = preferences.bridgeLanguage,
+                        onChoix = { onChange(preferences.copy(bridgeLanguage = it)) },
+                    )
+                }
             }
             // Le texte d'iOS, mot pour mot. `Form` lui donne un bas de section ;
             // Compose n'en a pas, donc il se pose sous le groupe — mais il ne
             // se résume pas : c'est le seul endroit où le lecteur apprend
             // pourquoi le réglage existe.
             Text(
-                "Allumé, les livres portent le nom qu'on leur connaît — " +
-                    "« Apocalypse », « la Loi », « Chapitre 7 ». Éteint, ils " +
-                    "portent ce que leur nom hébreu veut dire : « le machazeh " +
-                    "de Yohanan », « la Fondation », « Parashah 7 ».\n\n" +
-                    "L'écart entre les deux n'est pas une nuance de traduction. " +
-                    "La torah est l'instruction qui vise ; le grec l'a rendue par " +
-                    "nomos, le code qui contraint, et le français en a hérité " +
-                    "« la Loi ».\n\n" +
-                    "Ce réglage est une béquille, et il est allumé pour qu'on " +
-                    "puisse marcher avant de savoir. En l'éteignant, des mots " +
-                    "apparaissent que vous n'avez peut-être jamais lus — parashah, " +
-                    "la division que le scribe hébreu traçait en laissant un blanc, " +
-                    "mille ans avant qu'on numérote des chapitres.",
+                stringResource(R.string.received_name_explanation),
                 color = ONTColors.inkSoft(theme),
                 fontSize = 13.sp,
                 modifier = Modifier.padding(
@@ -216,7 +229,7 @@ public fun ReadingSettings(
 
             Spacer(Modifier.height(espace.xl))
 
-            ONTSectionHeader("La peau")
+            ONTSectionHeader(stringResource(R.string.theme))
             ONTGroup {
                 Column(modifier = Modifier.padding(espace.m)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(espace.s)) {
@@ -224,7 +237,7 @@ public fun ReadingSettings(
                             FilterChip(
                                 selected = preferences.theme == t,
                                 onClick = { onChange(preferences.copy(theme = t)) },
-                                label = { Text(t.label, fontSize = 13.sp) },
+                                label = { Text(stringResource(t.labelRes()), fontSize = 13.sp) },
                             )
                         }
                     }
@@ -233,13 +246,13 @@ public fun ReadingSettings(
 
             Spacer(Modifier.height(espace.xl))
 
-            ONTSectionHeader("La fonte du corps")
+            ONTSectionHeader(stringResource(R.string.font))
             ONTGroup {
                 ReadingFont.entries.forEachIndexed { i, f ->
                     if (i > 0) ONTGroupDivider()
                     ONTRow(
                         titre = f.label,
-                        detail = f.note,
+                        detail = stringResource(f.noteRes()),
                         onClick = { onChange(preferences.copy(bodyFont = f)) },
                         fin = {
                             // Un aperçu de la fonte à côté de son nom : on
@@ -260,6 +273,37 @@ public fun ReadingSettings(
             }
 
             Spacer(Modifier.height(espace.xxl))
+        }
+    }
+}
+
+/**
+ * « Langue du pont » : comme l'interface, ou l'une des sept langues, chacune
+ * nommée dans sa propre langue — on cherche « 日本語 », pas « japonais ».
+ */
+@Composable
+private fun LangueDuPont(choisie: String?, onChoix: (String?) -> Unit) {
+    var ouvert by remember { mutableStateOf(false) }
+    val likeInterface = stringResource(R.string.like_interface)
+    val nomDe: (String?) -> String = { code ->
+        Registre.bridgeLanguages.firstOrNull { it.code == code }?.name ?: likeInterface
+    }
+    Box {
+        ONTRow(
+            titre = stringResource(R.string.bridge_language),
+            detail = nomDe(choisie),
+            onClick = { ouvert = true },
+        )
+        DropdownMenu(expanded = ouvert, onDismissRequest = { ouvert = false }) {
+            (listOf<String?>(null) + Registre.bridgeLanguages.map { it.code }).forEach { code ->
+                DropdownMenuItem(
+                    text = { Text(nomDe(code)) },
+                    onClick = {
+                        ouvert = false
+                        onChoix(code)
+                    },
+                )
+            }
         }
     }
 }

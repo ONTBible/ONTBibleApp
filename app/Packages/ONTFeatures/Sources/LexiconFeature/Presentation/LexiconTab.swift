@@ -56,7 +56,7 @@ public struct LexiconTab: View {
                     // de navigation reste visible — ce que l'insert écrasait.
                     ONTSegments(
                         selection: $scope,
-                        segments: LexiconModel.Scope.allCases.map { ($0, $0.rawValue) }
+                        segments: LexiconModel.Scope.allCases.map { ($0, $0.label) }
                     )
                     .padding(.vertical, 6)
                     .textCase(nil)
@@ -201,7 +201,7 @@ public struct LexiconTab: View {
             .ontFeuille(objet: $nomChoisi) { choix in
                 ShemSheet(lemma: choix.id, shemot: model.depotDesNoms)
             }
-            .ontFeuille(presentee: $feuilleOuverte, titre: "Prononciation") {
+            .ontFeuille(presentee: $feuilleOuverte, titre: String(localized: "Prononciation")) {
                 FeuilleDePrononciationView(feuille: model.prononciation)
             }
             .overlay {

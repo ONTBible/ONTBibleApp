@@ -1,5 +1,9 @@
 package com.labibleont.ont.features.you
 
+import androidx.compose.runtime.remember
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +18,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.surfaces.ONTGroup
@@ -24,8 +30,13 @@ import com.labibleont.ont.designsystem.surfaces.ONTSectionHeader
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.reader.DailyVerseSchedule
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import kotlin.math.abs
 
 /**
  * Le verset du jour.
@@ -51,14 +62,16 @@ public fun DailyVerseSettings(
 ) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
+    val locale = LocalConfiguration.current.locales[0]
+    val durees = remember(locale) { MeasureFormat.getInstance(locale, MeasureFormat.FormatWidth.SHORT) }
     val rappel = preferences.daily
 
     Column(modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         ONTPage {
             ONTGroup {
                 ONTRow(
-                    titre = "Le verset du jour",
-                    detail = "Posé par l'appareil, à l'heure que vous choisissez",
+                    titre = stringResource(R.string.daily_verse),
+                    detail = stringResource(R.string.daily_verse_subtitle),
                     fin = {
                         Switch(
                             checked = rappel.enabled,
@@ -70,7 +83,9 @@ public fun DailyVerseSettings(
                     ONTGroupDivider()
                     Column(modifier = Modifier.padding(espace.l)) {
                         Text(
-                            "%02d:%02d".format(rappel.hour, rappel.minute),
+                            LocalTime.of(rappel.hour, rappel.minute).format(
+                                DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale),
+                            ),
                             fontFamily = ONTFonts.display,
                             fontSize = 34.sp,
                             color = ONTColors.accent(theme),
@@ -79,8 +94,7 @@ public fun DailyVerseSettings(
                             // À la minute près, parce que la minute est ce qui
                             // rend le rappel utilisable : 7 h 00 tombe dans le
                             // réveil, 7 h 12 dans le trajet.
-                            "À la minute près — 7 h 00 tombe dans le réveil, " +
-                                "7 h 12 dans le trajet.",
+                            stringResource(R.string.to_the_minute),
                             color = ONTColors.inkSoft(theme),
                             fontSize = 13.sp,
                             modifier = Modifier.padding(bottom = espace.s),
@@ -102,11 +116,16 @@ public fun DailyVerseSettings(
                                     },
                                     label = {
                                         Text(
-                                            if (pas > 0) {
-                                                "+${if (pas == 60) "1 h" else "$pas min"}"
-                                            } else {
-                                                "−${if (pas == -60) "1 h" else "${-pas} min"}"
-                                            },
+                                            // La durée dans la forme de la langue
+                                            // (« 1 h », « 10 min », « 1時間 ») : ICU
+                                            // la sait, rien n'est à traduire.
+                                            (if (pas > 0) "+" else "−") + durees.format(
+                                                if (abs(pas) == 60) {
+                                                    Measure(1, MeasureUnit.HOUR)
+                                                } else {
+                                                    Measure(abs(pas), MeasureUnit.MINUTE)
+                                                },
+                                            ),
                                             fontSize = 13.sp,
                                         )
                                     },
@@ -120,7 +139,7 @@ public fun DailyVerseSettings(
             Spacer(Modifier.height(espace.xl))
 
             apercu?.let {
-                ONTSectionHeader("Aujourd'hui")
+                ONTSectionHeader(stringResource(R.string.today))
                 ONTGroup {
                     Text(
                         it,
@@ -133,11 +152,7 @@ public fun DailyVerseSettings(
             }
 
             Text(
-                "Le verset est calculé sur l'appareil, à partir de la date. " +
-                    "Aucune requête, aucun horaire de lecture ne quitte votre " +
-                    "téléphone.\n\nLes parutions sont un canal séparé : vous " +
-                    "pouvez couper l'un sans l'autre depuis les réglages " +
-                    "d'Android.",
+                stringResource(R.string.daily_verse_explanation),
                 color = ONTColors.inkSoft(theme),
                 fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = espace.l),
@@ -184,19 +199,14 @@ public fun ParutionsSettings(modifier: Modifier = Modifier) {
         ONTPage {
             ONTGroup {
                 ONTRow(
-                    titre = "Parutions",
-                    detail = "Quand un livre ou un chapitre paraît",
+                    titre = stringResource(R.string.new_releases),
+                    detail = stringResource(R.string.new_releases_subtitle),
                     fin = { Switch(checked = false, onCheckedChange = null, enabled = false) },
                 )
             }
             Spacer(Modifier.height(espace.l))
             Text(
-                "Cette notification vient du serveur, pas de l'appareil. " +
-                    "Elle ne demande aucun compte — le serveur retient " +
-                    "l'appareil, jamais la personne — mais il ne sait pour " +
-                    "l'instant joindre que les iPhone.\n\nElle a son propre " +
-                    "canal Android : le jour venu, vous pourrez la régler sans " +
-                    "toucher au verset du jour.",
+                stringResource(R.string.new_releases_explanation),
                 color = ONTColors.inkSoft(theme),
                 fontSize = 13.sp,
                 modifier = Modifier.padding(horizontal = espace.l),

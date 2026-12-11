@@ -72,14 +72,14 @@ public struct QahalTab: View {
                 Array(
                     [
                         (
-                            "heart.text.square", "Ce que le Qahal a retenu",
-                            "les versets les plus repris"
+                            "heart.text.square", String(localized: "Ce que le Qahal a retenu"),
+                            String(localized: "les versets les plus repris")
                         ),
                         (
-                            "bubble.left.and.text.bubble.right", "Échanges",
-                            "commenter un passage"
+                            "bubble.left.and.text.bubble.right", String(localized: "Échanges"),
+                            String(localized: "commenter un passage")
                         ),
-                        ("book.pages", "Parcours", "lire le corpus à plusieurs"),
+                        ("book.pages", String(localized: "Parcours"), String(localized: "lire le corpus à plusieurs")),
                     ].enumerated()),
                 id: \.element.0
             ) { rang, entree in

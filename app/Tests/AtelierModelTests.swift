@@ -93,7 +93,8 @@ struct AtelierModelTests {
         // remplace au lieu de s'empiler dans le centre de notifications.
         #expect(n?.id == "atelier-2026-12-10T19:02:00Z")
 
-        let lisible = AtelierModel.lisible("2026-12-09T12:12:37Z")
+        let lisible = AtelierModel.lisible(
+            "2026-12-09T12:12:37Z", locale: Locale(identifier: "fr_FR"))
 
         #expect(lisible.contains("9"), "pas de jour dans « \(lisible) »")
         #expect(
@@ -103,6 +104,24 @@ struct AtelierModelTests {
         #expect(
             !lisible.contains("T") || !lisible.contains("Z"),
             "l'estampille brute est affichée telle quelle : « \(lisible) »")
+    }
+
+    /// **La date suit la langue du lecteur.**
+    ///
+    /// La locale était fixée à `fr_FR` : un appareil en anglais lisait
+    /// « 9 décembre » au milieu d'un bandeau anglais. L'épreuve en anglais est
+    /// celle qui rougit contre le code d'avant ; celle du dessus ne le pouvait
+    /// pas, puisqu'elle demandait du français à un code qui n'en rendait pas
+    /// d'autre.
+    @Test("la date de la notification suit la langue du lecteur")
+    func laDateSuitLaLangue() {
+        let anglais = AtelierModel.lisible(
+            "2026-12-09T12:12:37Z", locale: Locale(identifier: "en_US"))
+
+        #expect(anglais.contains("December"), "pas de mois anglais dans « \(anglais) »")
+        #expect(
+            !anglais.lowercased().contains("décembre"),
+            "le mois est resté français : « \(anglais) »")
     }
 
     /// Une estampille illisible s'affiche **telle quelle**.
@@ -240,5 +259,90 @@ struct DemandeAuLancementTests {
         #expect(
             !SystemNotifications.shouldAskAtLaunch(
                 arguments: ["ONT", Registre.argumentDeLaVitrine], environment: [:]))
+    }
+}
+
+/// Un atelier neuf arrivé **sous la montagne** est lu dès cette ouverture.
+///
+/// Gloire, le 10 décembre 2026, devant « ouvre l'app deux fois » : « pas moyen
+/// de régler ça ? c'est horrible en termes d'UX ». Ces épreuves tiennent les
+/// trois issues d'une arrivée : relue tout de suite, remise à la prochaine
+/// ouverture parce que la montagne est partie, ou remise faute de lecteurs qui
+/// tiennent l'atelier.
+@MainActor
+struct WorkshopUnderOpeningTests {
+    @MainActor
+    private final class Recorder {
+        var reloads = 0
+        var notifications: [AtelierModel.Notification] = []
+    }
+
+    private static let current = AtelierUpdater.Manifeste(
+        genere: "2026-12-10T19:43:50Z", unites: 215, empreinte: "ancienne", octets: 2_700_000)
+    private static let arriving = AtelierUpdater.Manifeste(
+        genere: "2026-12-10T21:43:43Z", unites: 215, empreinte: "neuve", octets: 2_700_000)
+
+    private static func model(
+        recorder: Recorder, canReload: Bool = true
+    ) -> AtelierModel {
+        // Typées à part : en ternaire avec `nil`, la fermeture faisait renoncer
+        // le compilateur, comme dans `Composition`.
+        let reload: @MainActor () -> Void = { recorder.reloads += 1 }
+        let fetch: @MainActor () async throws -> AtelierUpdater.Resultat = {
+            AtelierUpdater.Resultat.posee(arriving)
+        }
+        return AtelierModel(
+            updater: AtelierUpdater(
+                origine: URL(string: "https://exemple.invalid/")!,
+                dossier: URL(fileURLWithPath: NSTemporaryDirectory())
+                    .appendingPathComponent("ont-atelier-test-\(UUID().uuidString)"),
+                jeton: { nil }
+            ),
+            lu: current,
+            notifier: { recorder.notifications.append($0) },
+            reloadFromDisk: canReload ? reload : nil,
+            fetch: fetch
+        )
+    }
+
+    @Test("sous la montagne, l'atelier neuf est lu tout de suite, sans notification")
+    func underTheOpeningItIsReadAtOnce() async {
+        let recorder = Recorder()
+        let m = Self.model(recorder: recorder)
+        m.setCoveredByOpening(true)
+
+        await m.synchroniser()
+
+        #expect(recorder.reloads == 1, "les lecteurs n'ont pas relu le disque")
+        #expect(m.lu == Self.arriving, "la génération lue n'est pas la neuve")
+        #expect(m.annonce == nil)
+        #expect(recorder.notifications.isEmpty, "une notification annonce ce qu'on voit déjà")
+    }
+
+    @Test("la montagne partie, il attend la prochaine ouverture et le dit")
+    func afterTheOpeningItWaitsForTheNextLaunch() async {
+        let recorder = Recorder()
+        let m = Self.model(recorder: recorder)
+        m.setCoveredByOpening(true)
+        m.setCoveredByOpening(false)
+
+        await m.synchroniser()
+
+        #expect(recorder.reloads == 0, "un rechargement a eu lieu sous les yeux du lecteur")
+        #expect(m.lu == Self.current)
+        #expect(m.annonce == .posee(unites: 215, genere: Self.arriving.genere))
+        #expect(recorder.notifications.count == 1)
+    }
+
+    @Test("sans lecteurs qui tiennent l'atelier, il attend la prochaine ouverture")
+    func withoutWorkshopReadersItWaits() async {
+        let recorder = Recorder()
+        let m = Self.model(recorder: recorder, canReload: false)
+        m.setCoveredByOpening(true)
+
+        await m.synchroniser()
+
+        #expect(m.lu == Self.current)
+        #expect(recorder.notifications.count == 1)
     }
 }

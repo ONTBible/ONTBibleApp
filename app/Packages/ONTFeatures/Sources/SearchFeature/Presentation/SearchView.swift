@@ -41,7 +41,7 @@ public struct SearchView: View {
                     // tout le reste. Mesuré sur capture. Ici, un champ posé où
                     // l'œil est déjà.
                     Section {
-                        ONTChampDeRecherche($model.query, invite: "Un mot, un intraduisible, ou de l'hébreu")
+                        ONTChampDeRecherche($model.query, invite: String(localized: "Un mot, un intraduisible, ou de l'hébreu"))
                             .listRowInsets(.init(top: 6, leading: 16, bottom: 2, trailing: 16))
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
@@ -52,14 +52,14 @@ public struct SearchView: View {
                     // lisant les résultats : elle reste à l'écran.
                     ONTSegments(
                         selection: $model.scope,
-                        segments: SearchScope.allCases.map { ($0, $0.rawValue) }
+                        segments: SearchScope.allCases.map { ($0, $0.label) }
                     )
                     .listRowInsets(.init(top: 6, leading: 16, bottom: 6, trailing: 16))
                     .ontRow()
                 }
 
                 if !model.hits.isEmpty {
-                    Section(header: Text("\(model.hits.count) passage\(model.hits.count > 1 ? "s" : "")").font(ONTUI.enteteDeListe)) {
+                    Section(header: Text("\(model.hits.count) passages").font(ONTUI.enteteDeListe)) {
                         ForEach(Array(model.hits.enumerated()), id: \.element.id) { rang, hit in
                             Button { open(hit) } label: {
                                 HitRow(hit: hit, title: model.bookTitle(hit.record.bookId),
@@ -201,10 +201,10 @@ private struct Hints: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing.l) {
-            hint("chesed", "un intraduisible — trouve aussi les passages en hébreu seul")
-            hint("חסד", "de l'hébreu sans voyelles — trouve le texte vocalisé")
-            hint("alliance", "un mot français du corps de la traduction")
-            hint("temple cosmique", "une expression, plutôt dans les gloses")
+            hint("chesed", String(localized: "un intraduisible — trouve aussi les passages en hébreu seul"))
+            hint("חסד", String(localized: "de l'hébreu sans voyelles — trouve le texte vocalisé"))
+            hint("alliance", String(localized: "un mot français du corps de la traduction"))
+            hint("temple cosmique", String(localized: "une expression, plutôt dans les gloses"))  // ne se traduit pas : exemple de recherche dans le corpus français
         }
         .padding(spacing.xxl)
     }

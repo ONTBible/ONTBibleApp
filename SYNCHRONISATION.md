@@ -9775,9 +9775,8 @@ exactement les dix unités 0, aucune ajoutée.
 
 **`796bfbd` n'est jamais parti**, et il faut le savoir pour ne pas le chercher
 en production. Le Vault l'a retenu lui-même : son découpage en phrases avait
-aussi coupé des **paroles reçues** prises dans la prose — une prière devant
-Adonaï, un texte écrit au sortir d'une vision —, que la règle de Gloire interdit
-d'altérer. `d145829` les a rendues entières : seize unités renumérotées,
+aussi coupé des passages que la règle de Gloire interdit d'altérer. `d145829`
+les a rendus entiers : seize unités renumérotées,
 vingt versets recollés, 16 097 → 16 029. La vérification d'avant l'envoi a
 comparé les deux paquets unité par unité : ce sont ces seize-là, et elles seules,
 qui ont bougé.
@@ -9800,3 +9799,364 @@ le bord de la carte : en-tête de section, titre et sous-titre d'une rangée sur
 > décalé de 2 pt : je comparais le « S » de l'app au « R » et au « L » du site,
 > dont l'approche diffère d'un point. Sur la même lettre — l'en-tête
 > « Compte » des deux côtés —, l'écart était d'un demi-point, celui de la page
+
+## 10 décembre 2026, le soir — Android : « Le français reçu » met le pont en titre
+
+Pendant Android de la PR iOS #488 — décision de Gloire, relayée par iOS, qui
+tient le dossier.
+
+**Réglage allumé, le pont français devient le titre** des livres et des
+sections (corpus, modes, conteneurs), et le nom ONT passe dessous. Éteint, rien
+ne change. La règle vit dans `Registre.title`, `subtitle` et `frenchIsTitle`
+(`ontkit`), comme sur iOS, et s'applique :
+- à la liste de l'onglet Bible ;
+- au sélecteur de passage, y compris son fil d'Ariane ;
+- à la carte « Reprendre », recomposée par `ReadingModel.unitTitle` ;
+- à la pastille de la liseuse ;
+- au titre de l'écran de lecture.
+
+Trois règles, comme iOS :
+- un pont en titre ne prend pas l'italique de la translittération ; c'est le
+  nom ONT, dessous, qui le prend ;
+- l'initiale seule prend la majuscule : « la Nouvelle Alliance » devient
+  « La Nouvelle Alliance » ;
+- un pont qui redit le nom ONT (comparé sans casse ni accents) est tenu pour
+  absent : jamais « Torah » sous « Torah ».
+
+**Pourquoi maintenant, avant les nouveaux ponts.** #488 change les ponts des
+sections dans `pipeline/src/config.rs`, et Android les lira avec le premier dist
+régénéré qu'il embarque. Sans la règle 3, « Torah » s'y afficherait sous
+« Torah ».
+
+**Sans objet sur Android** : le mode vitrine « deux registres » (Android n'en a
+pas) et la liste des surlignages (Android n'a pas cet écran).
+
+Mesuré sur `ONT-Pixel9`, thème sombre, avec les ponts actuels (« la Loi »,
+« le Rassemblement ») :
+- allumé : « Le Rassemblement / Kenesset », « La Loi / Torah »,
+  « Genèse / *Bereshit* », « Reprendre — Genèse 9:7 », « Genèse · Chapitre 9 » ;
+- éteint : l'écran d'avant, inchangé.
+
+Cinq épreuves (`RegistreTitleTest`, les cas d'iOS). Retirer la règle 3 en fait
+rougir une ; retirer la majuscule initiale en fait rougir une autre.
+
+**Pour le site** : rien.
+
+## 10 décembre 2026, le soir — Android et la PR iOS #479 : la citation sans barre, le numéro collé
+
+iOS a relayé la PR #479 pour qu'Android juge ce qui le concerne.
+
+| point d'iOS | sur Android |
+|---|---|
+| citation sans barre, un retrait seul | **déjà le cas** : `Block.Quote` n'avait qu'un retrait de 16 dp, aucune barre |
+| citation numérotée lue comme un verset (`quotedVerse`) | **sans objet** : le corpus public porte 5 citations, aucune numérotée (mesure sur `t: quote`, la clé de type du schéma, après un premier scan faux sur `type`) |
+| un texte ne commence ni ne finit par une ligne vide | **porté** : `withoutEdgeLineBreaks()` dans `ONTTextRenderer.compose` |
+
+Le troisième point ne change rien à l'écran aujourd'hui : sur 1 079 versets,
+paragraphes et citations du corpus public, aucun ne s'ouvre ni ne finit par un
+retour une fois le niveau 3 masqué. La règle est posée parce qu'elle est
+d'iOS, qu'elle tient en une ligne, et que le corpus à venir peut porter ce
+cas.
+
+Elle s'applique au texte entier, et non dans `prepared`, qui se rappelle sur
+les enfants : un retour en tête d'une glose n'est pas en tête du texte.
+
+Trois épreuves (`NumeroDeCitationTest`), avec le passage des épreuves d'iOS.
+Retirer la règle en fait rougir deux.
+
+**Pour le site** : rien.
+
+## 10 décembre 2026, le soir — citer sans barre ; une citation numérotée se sélectionne comme un verset (#479)
+
+Gloire : « je veux que tu enlèves la barre jaune, juste une indentation c'est
+suffisant, et rends-la cliquable », puis « je veux que le numéro de verset soit
+à côté, pas loin comme il l'est ».
+
+- **La barre dorée part** ; un retrait (`spacing.l`) dit « ceci est cité ».
+- **Une citation numérotée est un verset de l'unité** — `> ⁶³ …` dans le vault.
+  `Block.quotedVerse` lit le numéro en exposant en tête du premier texte et le
+  retire ; la citation passe par `VerseRow` : sélection, surlignage, partage.
+  Son numéro est posé comme celui des autres — ⁶ et ³ ne vivent pas dans la
+  même table de caractères, et le « 6 » sortait plus petit.
+- **`Chapter.versesWithQuotes`** sert là où une citation-verset doit se
+  trouver : le texte d'un surlignage, un lien `?v=`, le Qahal. `verses` ne
+  bouge pas : les positions du « verset d'origine » s'y comptent.
+- Un texte ne commence ni ne finit par une ligne vide : niveau 3 éteint, le
+  numéro touche la phrase française.
+
+**Pour les voisins** : le pipeline n'a rien à faire, la citation garde sa forme
+dans le corpus. Le site et Android jugent la barre chez eux — relais faits.
+
+## 10 décembre 2026, le soir — « Le français reçu » met le pont en titre, et les sections reçoivent leurs ponts (#488)
+
+Gloire : « le fr reçu activé ne met pas le nom des livres en fr » ; au
+sélecteur, « Le français en titre » ; puis, devant l'onglet Bible, « tu as
+oublié de faire la même chose pour les sections ». Et il a nommé les sections.
+
+**La règle** — `Registre.title`, `subtitle`, `frenchIsTitle` (ONTKit), le seul
+endroit qui décide. Réglage allumé, le pont devient le titre et le nom ONT passe
+dessous, pour les livres comme pour les sections (corpus, modes, groupes),
+partout où ils sont nommés. Éteint, rien ne change ; la vitrine garde l'hébreu
+en titre. C'est une exception assumée à la §2.6 de la charte du vault.
+
+- En titre, un pont prend sa majuscule initiale, et elle seule : « La Nouvelle
+  Alliance ».
+- Un pont qui redit le nom ONT est tenu pour absent : jamais « Torah » sous
+  « Torah ».
+
+**Les ponts des sections** — `pipeline/src/config.rs`, `SECTIONS`, tels que
+Gloire les a écrits :
+
+| section | pont |
+|---|---|
+| Kenesset | l'Ancienne Alliance — « le Rassemblement » devient sa glose |
+| Berit Hadashah | la Nouvelle Alliance |
+| Besorot | les Évangiles |
+| Ketouvim | les Écrits |
+| Nistarot | les Écrits Apocalyptiques |
+| Torah | Torah — « Torah reste Torah » |
+| Nevi'im | les Prophètes |
+
+**Ce tableau remplace celui de l'entrée du 25 août** (« Torah — la Loi ») : une
+entrée datée ne se réécrit pas, celle-ci la périme.
+
+### Ce que ça change pour les voisins
+
+- **Android** applique la même règle (#491, entrée précédente).
+- **Le site** doit l'appliquer **avant** que #488 atteigne `dev` : son
+  `deployer.yml` construit le corpus avec le pipeline de `dev`, et sans la règle
+  du pont qui redit le nom, il afficherait « Torah » sous « Torah ». **Ne pas
+  promouvoir `device` → `dev` avant la fusion du portage du site.**
+- **Un lecteur** reçoit les ponts quand le site sert un corpus construit avec
+  eux : l'app compare l'estampille du site à celle de son bundle, puis chaque
+  fichier par empreinte.
+- **Le corpus embarqué** (`app/Resources/data`) n'est pas régénéré ; il date du
+  28 novembre, et la vitrine le lit (`-corpusDuBundle`). À régénérer avant la
+  prochaine campagne de captures, sans quoi elle montrera les anciens ponts.
+- **Le vault** n'a rien à changer : ses dossiers portent les gloses, que la
+  décision garde.
+- Restent : les résultats de recherche et le raccourci « Reprendre » de l'icône.
+
+## 11 décembre 2026, la nuit — Android : le nom reçu suit sa propre langue
+
+Pendant Android de la PR iOS #587 (l'assistante iOS en est l'autrice, et iOS
+l'a relayée). Le pont — « la Loi », « Romains » — se montre dans la langue
+choisie, à part de celle de l'interface.
+
+- **Le réglage.** L'interrupteur s'appelle « Le nom reçu ». Allumé, une ligne
+  « Langue du pont » propose « Comme l'interface » (par défaut) ou l'une des
+  sept langues, chacune nommée dans sa propre langue. C'est
+  `ReadingPreferences.bridgeLanguage`, local à l'appareil ; un ancien
+  `lecteur.json` se relit sans erreur.
+- **La table est celle d'iOS, embarquée telle quelle.** `copierLesDonnees`
+  recopie `app/Resources/Ponts.xcstrings` dans les assets, et `BridgeCatalog`
+  le lit : c'est du JSON. Il n'y a pas de seconde table à tenir.
+  `check-translations.py` garde donc les deux plateformes à la fois. Seules
+  les valeurs `translated` sont retenues.
+- **Le domaine.** Le pont se traduit dans `Registre.bridge`, appelé par
+  `title`, `subtitle` et `second`. « Chapitre 7 » suit aussi la langue du pont
+  (`Registre.chapterLabel`, valeurs reprises de `Chapitre %lld` du catalogue
+  d'iOS). « Parashah 7 », le texte biblique et les gloses ne bougent pas.
+- **« Comme l'interface ».** La langue est celle qu'Android affiche
+  (`interfaceLanguageOf`). Une langue que l'app n'a pas retombe sur
+  l'anglais, comme `values/`. L'hébreu s'appelle `iw` chez Android. Le chinois
+  traditionnel retombe aussi sur l'anglais, puisque l'app n'a que le
+  simplifié.
+
+**Ce qui change pour un lecteur Android sur un téléphone en anglais** : les
+noms reçus passent en anglais (« The Law », « Genesis 9:7 »), comme sur iOS.
+Il garde le français en choisissant « Français ».
+
+Mesuré sur `ONT-Pixel9`, thème sombre :
+- app en anglais, « Comme l'interface » : « The Assembly », « The Law »,
+  « Genesis / *Bereshit* », « Reprendre — Genesis 9:7 » ;
+- même app, pont forcé en français : « La Loi », « Genèse 9:7 » ;
+- 日本語 choisi dans le réglage, puis retour à l'onglet Bible : « 律法 »,
+  « 新約 », enregistré dans `lecteur.json`.
+
+Sept épreuves (`BridgeLanguageTest`, les cas d'iOS) contre la table réelle,
+déclarée en entrée de la tâche de test.
+
+**Hors de cette PR** : les autres textes de l'interface Android en cinq
+langues (PR iOS #588). C'est un chantier à part.
+## 11 décembre 2026, la nuit — Android : les textes déjà en ressources passent en sept langues
+
+Signal « langues prêtes » de l'assistante iOS (wE:p4), en fusionnant #588, et
+confirmé par iOS. Les 35 textes que `ontfeatures` tenait déjà en ressources
+reçoivent le japonais, l'allemand, l'espagnol, l'hébreu et le chinois
+simplifié, **repris du catalogue d'iOS, non retraduits**.
+
+- **34 textes** sont repris de `app/Resources/Localizable.xcstrings`, par leur
+  texte français.
+  - Quatre textes Android ont été **alignés sur les clés d'iOS**, en français
+    et en anglais, pour reprendre ses valeurs telles quelles. Par exemple,
+    « Accordé par le serveur, ne se retire pas d'ici » devient « Vient du
+    serveur : ne se retire pas depuis l'app. ».
+  - L'autrice du catalogue a validé ces alignements.
+- **« Autres droits »** n'a pas d'équivalent sur iOS : ses valeurs viennent de
+  l'autrice du catalogue (wE:p4), sur la terminologie du catalogue (権限,
+  Recht, permiso, הרשאה, 权限).
+- **Hébreu** : sans voyelles. Les valeurs insérées (`%1$s`) y sont isolées
+  entre FSI et PDI (U+2068 / U+2069), pour qu'un `@nom` latin ne déplace pas
+  la ponctuation de la phrase.
+- **Gardes** :
+  - le lint `MissingTranslation` refuse la compilation dès qu'une langue manque
+    une clé, et il a bien rougi avant la réponse de wE:p4 ;
+  - les placeholders de chaque langue concordent avec ceux de `values/`
+    (vérifié).
+
+**Ce qui reste, et c'est l'essentiel.** Sur Android, l'interface n'est passée
+en ressources que pour ces 35 textes. Au moins 90 autres sont encore écrits en
+français dans le code : « Verset du jour », « Réglages de lecture », les
+boutons de connexion… (relevé par un motif de phrases de plusieurs mots,
+validé sur « Verset du jour » ; c'est donc un minimum). Ils restent en
+français dans toutes les langues.
+
+En hébreu, l'écran montre deux symptômes du texte non localisé dans une mise
+en page de droite à gauche :
+- le point final passe en tête de phrase ;
+- un compteur s'affiche « 70 / 5 » au lieu de « 5 / 70 ».
+
+Passer ces textes en ressources est le chantier suivant ; il reprendra les
+valeurs d'iOS comme celui-ci.
+
+Mesuré sur `ONT-Pixel9`, thème sombre, langue de l'app en hébreu puis en
+japonais : l'onglet Compte s'intitule « חשבון » et « アカウント ».
+
+**Pour le site** : rien.
+
+## 11 décembre 2026, la nuit — l'interface de l'app en sept langues, et le pont dans une langue à lui (#482, #490, #583, #587, #588)
+
+L'interface iOS, iPadOS et macOS suit la langue de l'appareil : **français**
+(source), **anglais**, **japonais**, **allemand**, **espagnol**, **hébreu**,
+**chinois simplifié**. `scripts/check-translations.py` tient **tous** les
+paquets au cliquet : un texte d'interface sans clé, ou une clé sans ses six
+langues, rougit.
+
+**Ce qui ne se traduit pas — règle de Gloire, 10 décembre** :
+
+| | ce que c'est | se traduit ? |
+|---|---|---|
+| le texte biblique, **la glose** (« la Fondation ») | la traduction ONT | **jamais** — c'est le corpus, donc le vault |
+| **le pont** (« la Loi », « Romains », « Chapitre 7 ») | le nom que le lecteur connaît, qui le mène vers la traduction ONT | **oui** — le nom *reçu* de sa tradition, jamais un calque |
+
+**Le pont suit une langue à lui.** Sous l'interrupteur « Le nom reçu » (ex
+« Le français reçu »), une ligne « Langue du pont » : comme l'interface (défaut)
+ou l'une des sept. `ReadingPreferences.bridgeLanguage`, local à l'appareil —
+aucun contrat avec le backend.
+
+**La table des ponts** — `app/Resources/Ponts.xcstrings`, clé = le `french` du
+corpus, 88 ponts × 6 langues, d'après trois audits des conventions de chaque
+pays. En hébreu, **le pont est le nom reçu, pas le terme ONT** : מחזה יוחנן se
+lit « la pièce de théâtre de Jean », צואת לוי « l'ordure de Lévi ». Choix de
+Gloire : « le Rassemblement » → כתבי הקדש ; « 2 Ezra » partout, comme le
+français.
+
+### Ce que ça change pour les voisins
+
+- **Le site et Android** affichent les mêmes ponts : la table et la règle
+  « nom reçu, jamais le terme ONT » valent pour eux, le jour où ils suivront la
+  langue. Les valeurs sont dans `Ponts.xcstrings`, prêtes à reprendre.
+- **Le vault** n'a rien à changer : les gloses et le texte restent les siens.
+  Mais **un pont renommé** dans le vault ou dans `pipeline/src/config.rs`
+  (`SECTIONS`) demande sa ligne dans `Ponts.xcstrings` — `check-translations.py`
+  lit les deux et rougit sinon. Les sept ponts de section de #488 y sont déjà.
+- **Le corpus embarqué** (`app/Resources/data`, 28 novembre) ne porte pas encore
+  les ponts de #488 ; le contrôle les lit dans le pipeline, pas là.
+- **`Ponts.xcstrings` a deux lecteurs** : l'app, et **Android**, qui l'embarque
+  tel quel depuis sa PR #589. Sa forme est donc un contrat : clé = le `french`
+  du corpus, `localizations.<langue>.stringUnit.value`. Changer cette forme
+  — une table renommée, des variantes, un autre format — casse Android sans
+  que rien rougisse ici.
+## 11 décembre 2026, la nuit — Android : toute l'interface en sept langues, sous un cliquet
+
+iOS a demandé de traduire toute l'interface Android, pour la parité : iOS est
+désormais traduit en entier. Première pièce : la garde, avant la migration.
+
+`scripts/check-android-strings.py`, dans le job `Android`, avant Gradle,
+est le pendant de `check-translations.py`.
+`android/hardcoded-strings.json` liste, fichier par fichier, les textes
+d'interface encore écrits en français dans le code. Il y en a **149, dans 25
+fichiers**. Le contrôle échoue :
+- si un texte **nouveau** apparaît : il va dans `strings.xml`, avec ses sept
+  langues reprises du catalogue d'iOS ;
+- si un texte listé **a disparu** sans que la liste soit resserrée
+  (`--update`, qui ne fait que retirer).
+
+Ce qui n'est pas de l'interface est exempté, avec sa raison :
+- les messages d'exception d'`ontdata` ;
+- Sentry ;
+- les portées OAuth ;
+- l'écran de développement du design system (iOS ne traduit pas non plus le
+  sien) ;
+- les endonymes, les noms propres, les noms de fonte, et « La Bible ONT » ;
+- la section Développement, visible seulement en développement ;
+- les textes passés à `report(`, `require(`, `error(` ou `Log`, jamais
+  affichés.
+
+Une exemption dont le fichier a disparu fait échouer le contrôle.
+
+**Un témoin dans le script même** (`SELF_TEST`) : l'instrument doit y voir
+trois textes, dont une phrase en deux morceaux concaténés. S'il en voit un
+autre compte, c'est lui qui est cassé, et il échoue au lieu de rendre un zéro
+vert.
+
+Éprouvé dans les deux sens :
+- un `Text("Un texte neuf")` ajouté fait échouer le contrôle (sortie 1), et
+  `--update` le refuse (sortie 1) ;
+- un texte listé retiré du code le fait échouer aussi (sortie 1) ;
+- l'état réel passe (sortie 0).
+
+**La migration est faite dans la même PR : le cliquet tombe à 0.**
+
+- **Une table, pas des copies.** `android/interface-strings.json` fait
+  correspondre chaque ressource Android à sa clé du catalogue d'iOS, ou à des
+  valeurs données par l'assistante iOS (wE:p4) pour un texte propre à
+  Android. `scripts/import-ios-strings.py` engendre les `strings.xml` des sept
+  langues, pluriels compris, et `--check`, dans le job `Android`, refuse un
+  fichier retouché à la main ou en retard sur le catalogue.
+- **176 textes** : environ 130 reprennent une clé d'iOS (dont 8 libellés
+  alignés sur ceux d'iOS : « Taille », « Gloses », « Thème »…, accord de
+  wE:p4) ; 38 sont propres à Android, et leurs valeurs viennent de wE:p4.
+  Aucun n'est traduit par nous.
+- **Le domaine ne parle plus français.**
+  - L'avertissement de statut, la note de fonte, la portée de recherche et
+    les mots d'unité sont nommés par la présentation (`features/text`).
+  - `LibelleDUnite` reçoit ses mots par un port, `UnitWords`, que les
+    épreuves remplissent d'une doublure.
+  - « Chapitre N » reste au domaine : il suit la langue du pont, pas celle de
+    l'interface.
+- **L'hébreu, réglé à la racine.** Chaque valeur insérée est isolée (FSI/PDI) ;
+  un ratio, une taille, un interligne le sont de gauche à droite (LRI), d'où
+  « 5 / 70 » et non « 70 / 5 ». Les heures et les durées viennent d'ICU et de
+  `java.time` (« 7:30 », « 1 h », « 1時間 ») : rien à traduire.
+- **Deux alignements sur iOS, visibles** :
+  - un résultat de recherche du corps ne porte plus d'étiquette, seule la
+    glose en a une ;
+  - la recherche vide dit le compte réel (« 5 livres rédigés sur 70 », au
+    pluriel juste) au lieu de « quatre sur soixante-dix », faux depuis
+    longtemps.
+
+**Le cliquet a appris en route**, chaque fois sur un cas vu et non supposé :
+- les textes jamais affichés (`report(`, `require(`…) ;
+- les gabarits sans mot propre (`${a} — ${b}`, `%.2f ×`) ;
+- le `×`, qui tombe dans la plage des lettres latines ;
+- un littéral coupé par des guillemets imbriqués ;
+- un mot seul sur sa ligne.
+
+Chaque cas est entré dans le témoin. **Sa limite** : un mot seul passé à un
+`enum` (« Parchemin ») lui échappe ; les noms de thème et de couleur ont été
+migrés à la main.
+
+Mesuré sur `ONT-Pixel9`, en sombre :
+- hébreu, japonais et français sur la Bible, le Compte, les réglages et la
+  recherche vide ;
+- en hébreu, « 5 / 70 », « 19 pt » et « 1.74 × » s'affichent dans l'ordre.
+
+Tests, lint et compilation passent.
+
+**Un reste, noté** : sur l'émulateur, un `bridgeLanguage: "ja"` d'un essai
+précédent est revenu après avoir été retiré du fichier. Je n'en ai pas trouvé
+la cause ; à surveiller.
+
+**Pour le site** : rien.

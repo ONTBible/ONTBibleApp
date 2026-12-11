@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.labibleont.ont.kit.corpus.Book
+import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.Corpus
@@ -80,9 +81,16 @@ public class ReadingModel(
     public var preferences: ReadingPreferences by mutableStateOf(preferencesRepository.preferences)
         private set
 
+    init {
+        Registre.bridgeLanguage = preferences.bridgeLanguage
+    }
+
     /** Enregistre et publie — les deux, toujours ensemble. */
     public fun changerLesPreferences(valeur: ReadingPreferences) {
         preferencesRepository.preferences = valeur
+        // Avant de publier : les vues relisent `Registre` en se recomposant, et
+        // il doit déjà parler la nouvelle langue quand elles le font.
+        Registre.bridgeLanguage = valeur.bridgeLanguage
         preferences = valeur
     }
 
@@ -253,6 +261,23 @@ public class ReadingModel(
             .flatMap { it.modes.asSequence() }
             .flatMap { it.books.asSequence() }
             .firstOrNull { it.id == bookId }
+
+    /** Le nom d'un livre tel que le registre du lecteur le titre — voir [Registre.title]. */
+    public fun bookTitle(book: Book): String =
+        Registre.title(book.title, book.french, preferences.french)
+
+    /**
+     * Le titre d'une unité retenue — « Genèse 9 » en français reçu.
+     *
+     * La position garde le titre écrit au moment où on l'a quittée : le relire
+     * tel quel figerait le registre d'alors. On le recompose depuis l'esquisse,
+     * et l'on rend l'enregistré quand on ne peut pas (introduction, livre absent).
+     */
+    public fun unitTitle(bookId: String, chapterId: String, recorded: String): String {
+        val book = esquisse(bookId) ?: return recorded
+        val unit = book.chapters.firstOrNull { it.id == chapterId }?.takeIf { it.n > 0 } ?: return recorded
+        return "${Registre.title(book.title, book.french, preferences.french)} ${unit.n}"
+    }
 
     /** Tous les livres, dans l'ordre canonique des slots. */
     public fun tousLesLivres(): kotlin.collections.List<BookOutline> =

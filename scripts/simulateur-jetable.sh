@@ -3,7 +3,7 @@
 # Un simulateur le temps d'un travail, puis plus rien.
 #
 #   eval "$(./scripts/simulateur-jetable.sh --prendre)"   # pose $SIM_UDID
-#   ./scripts/simulateur-jetable.sh --rendre              # le reprend
+#   ./scripts/simulateur-jetable.sh --rendre              # le supprime, par $SIM_UDID
 #
 # Ou, le plus souvent, par `eprouver-l-app.sh` qui s'en sert tout seul.
 #
@@ -52,55 +52,77 @@
 # Le rangement ne se fie donc pas au nom : il retient l'**UDID** qu'il a créé,
 # et ne supprime que celui-là. Un `ONT SIM` que l'auteur aurait fait lui-même
 # n'est jamais touché.
+#
+# ## Une marque par simulateur, jamais un fichier commun
+#
+# `--prendre` **crée toujours** son simulateur, et pose une marque à son UDID
+# dans `$MARQUES`. `--rendre` reprend l'UDID que `--prendre` a exporté —
+# `$SIM_UDID`, ou un UDID passé en argument — et ne supprime que s'il porte une
+# marque. Rien n'est jamais déduit d'un nom, ni d'un fichier qu'une autre
+# session pourrait réécrire.
+#
+# Jusqu'au 10 décembre 2026, la marque était **un seul fichier par
+# utilisateur**, et `--prendre` **empruntait** un `ONT SIM` existant au lieu
+# d'en créer un. Deux défauts, et le même soir ils ont tué deux campagnes :
+#
+#   - la marque commune gardait le dernier qui l'avait écrite. Une session a
+#     rendu le simulateur d'une autre, en plein `xcodebuild test` — « Invalid
+#     device state… server died », à 128 épreuves sur 285 ;
+#   - l'emprunt faisait de deux sessions les locataires d'un même appareil :
+#     la première qui rendait supprimait celui où l'autre tournait encore.
+#
+# > **On ne rend que ce qu'on a créé, et on ne le retrouve que par son UDID.**
+#
+# Un homonyme — le simulateur de l'auteur, ou celui d'une session voisine — fait
+# renommer le nôtre en `ONT SIM · <udid court>` : deux appareils du même nom
+# rendraient ambiguë la résolution par nom des autres scripts.
+#
+# `scripts/test-disposable-simulator.sh` l'éprouve contre un faux `xcrun`, et
+# rougit contre la version d'avant.
 
 set -euo pipefail
 
-RACINE="$(cd "$(dirname "$0")/.." && pwd)"
-# Hors du dépôt, et par utilisateur : deux sessions qui travaillent en même
-# temps ne doivent pas se rendre le simulateur l'une de l'autre.
-readonly MARQUE="${TMPDIR:-/tmp}/ont-simulateur-jetable-$(id -u)"
+readonly MARQUES="${TMPDIR:-/tmp}/ont-simulateur-jetable-$(id -u).d"
 
 readonly NOM="${ONT_SIM_NOM:-ONT SIM}"
 readonly MODELE="${ONT_SIM_MODELE:-com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro}"
 readonly RUNTIME="${ONT_SIM_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-27-2}"
 
-prendre() {
-  # **Un simulateur qui porte déjà ce nom est emprunté, non remplacé.**
-  #
-  # L'auteur peut en avoir un ouvert, ou une session voisine. Le supprimer pour
-  # le recréer lui retirerait son écran sous les yeux — et c'est exactement ce
-  # qu'il a signalé le 9 décembre, dans l'autre sens.
-  local existant
-  existant="$(xcrun simctl list devices available -j | python3 -c "
+homonymes() {
+  xcrun simctl list devices available -j | python3 -c "
 import json, sys
-nom = '''$NOM'''
-trouve = [d for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'] == nom]
-print(trouve[0]['udid'] if trouve else '')
-")"
+nom = sys.argv[1]
+print(sum(d['name'] == nom for v in json.load(sys.stdin)['devices'].values() for d in v))
+" "$NOM"
+}
 
-  if [ -n "$existant" ]; then
-    # Pas de marque posée : on ne rendra pas ce qu'on n'a pas pris.
-    echo "export SIM_UDID='$existant'"
-    echo "# « $NOM » existait déjà — emprunté, il ne sera pas supprimé." >&2
-    return 0
+prendre() {
+  local udid nom="$NOM"
+  udid="$(xcrun simctl create "$NOM" "$MODELE" "$RUNTIME")"
+
+  # La marque avant tout le reste : si la suite échoue, `--rendre` sait encore
+  # que ce simulateur est le nôtre.
+  mkdir -p "$MARQUES"
+  : > "$MARQUES/$udid"
+
+  if [ "$(homonymes)" -gt 1 ]; then
+    nom="$NOM · ${udid:0:8}"
+    xcrun simctl rename "$udid" "$nom"
   fi
 
-  local udid
-  udid="$(xcrun simctl create "$NOM" "$MODELE" "$RUNTIME")"
-  printf '%s' "$udid" > "$MARQUE"
   echo "export SIM_UDID='$udid'"
-  echo "# « $NOM » créé (${udid:0:8}) — il sera rendu à la fin." >&2
+  echo "# « $nom » créé (${udid:0:8}) — il sera rendu à la fin." >&2
 }
 
 rendre() {
-  if [ ! -f "$MARQUE" ]; then
-    echo "  rien à rendre — le simulateur n'avait pas été créé ici"
+  local udid="${1:-${SIM_UDID:-}}"
+
+  if [ -z "$udid" ] || [ ! -f "$MARQUES/$udid" ]; then
+    echo "  rien à rendre — ${udid:+${udid:0:8} }n'a pas été créé par --prendre"
     return 0
   fi
 
-  local udid
-  udid="$(cat "$MARQUE")"
-  rm -f "$MARQUE"
+  rm -f "$MARQUES/$udid"
 
   # Éteindre avant de supprimer : un simulateur amorcé garde ses fichiers
   # ouverts, et la place revient alors plus tard — ou pas du tout. C'est la
@@ -108,41 +130,24 @@ rendre() {
   # invisibles au `du`.
   xcrun simctl shutdown "$udid" 2>/dev/null || true
   if xcrun simctl delete "$udid" 2>/dev/null; then
-    echo "  rendu : « $NOM » (${udid:0:8})"
+    echo "  rendu : ${udid:0:8}"
   else
-    echo "::warning::« $NOM » (${udid:0:8}) n'a pas pu être rendu" >&2
+    echo "::warning::${udid:0:8} n'a pas pu être rendu" >&2
   fi
 
-  # **Et rien d'autre.**
-  #
-  # Un premier jet rangeait aussi tout appareil nommé « <base> · <hôte> », les
-  # prenant pour des clones de `xcodebuild`. C'était une méprise, signalée par
-  # Pinkha et confirmée par la manageuse sur trois sources : `tests.yml` crée
-  # délibérément un exemplaire **par runner**, sous ce nom-là.
-  #
-  #     tests.yml : « Nommer un simulateur unique le rend partagé. »
-  #
-  # Le 4 décembre 2026 à 12h22, deux commits ont pris le même `ONT SIM` et le
-  # second l'a réinitialisé pendant que le premier s'y connectait. Le suffixe
-  # `· <runner>` **est le correctif** ; mon script le prenait pour la fuite, et
-  # l'aurait supprimé en plein job.
-  #
-  # Et aucun motif de nom ne peut les séparer : le runner s'appelle
-  # littéralement `m3max-ont-2`, donc son nom finit par `-2` comme finirait un
-  # clone.
-  #
-  # > **Ce qui sépare les deux n'est pas une forme, c'est une origine.**
-  #
-  # D'où la seule règle sûre : ne supprimer que l'UDID qu'on a soi-même écrit
-  # dans la marque. Elle ne dépend d'aucune convention de nom, et vaut quel que
-  # soit le runner qui travaille à côté.
+  # **Et rien d'autre.** Un premier jet rangeait aussi tout appareil nommé
+  # « <base> · <hôte> », les prenant pour des clones de `xcodebuild`. Or
+  # `tests.yml` crée délibérément un exemplaire **par runner** sous ce nom-là
+  # (« Nommer un simulateur unique le rend partagé »), et le runner s'appelle
+  # `m3max-ont-2`. Ce qui sépare les deux n'est pas une forme, c'est une
+  # origine — d'où la marque.
 }
 
 case "${1:-}" in
   --prendre) prendre ;;
-  --rendre)  rendre ;;
+  --rendre)  shift; rendre "$@" ;;
   *)
-    echo "usage : $0 --prendre | --rendre" >&2
+    echo "usage : $0 --prendre | --rendre [udid]" >&2
     exit 64
     ;;
 esac

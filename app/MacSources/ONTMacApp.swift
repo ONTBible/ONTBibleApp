@@ -330,8 +330,15 @@ struct ONTMacApp: App {
                 Divider()
                 // Sous les niveaux et non avec eux : il ne change pas ce qui est
                 // dit, mais le nom sous lequel on le cherche.
-                Toggle("Le français reçu", isOn: etat.option(\.french))
+                Toggle("Le nom reçu", isOn: etat.option(\.french))
                     .keyboardShortcut("f", modifiers: [.command, .option])
+                Picker("Langue du pont", selection: etat.langueDuPont) {
+                    Text("Comme l'interface").tag(String?.none)
+                    ForEach(Registre.bridgeLanguages) { langue in
+                        Text(verbatim: langue.name).tag(Optional(langue.code))
+                    }
+                }
+                .disabled(!etat.composition.reading.preferences.french)
             }
 
             // ── « La lecture » — la forme que le texte prend sous l'œil
@@ -442,8 +449,8 @@ struct ONTMacApp: App {
         panneau.canChooseDirectories = true
         panneau.canChooseFiles = false
         panneau.allowsMultipleSelection = false
-        panneau.prompt = "Suivre"
-        panneau.message = "Le dossier du vault — celui qui contient les brouillons."
+        panneau.prompt = "Suivre"  // ne se traduit pas : mode vault, réservé à l'auteur
+        panneau.message = "Le dossier du vault — celui qui contient les brouillons."  // ne se traduit pas : mode vault, réservé à l'auteur
         if panneau.runModal() == .OK, let url = panneau.url {
             vault.suivre(url)
         }
@@ -500,9 +507,9 @@ struct BandeauDuVault: View {
     private var libelle: String {
         switch mode.etat {
         case .eteint: "—"
-        case .enAttente: "en attente d'une pause dans l'écriture"
+        case .enAttente: "en attente d'une pause dans l'écriture"  // ne se traduit pas : mode vault, réservé à l'auteur
         case .enCours: "reconstruction…"
-        case .fait(let unites, let versets): "\(unites) unités, \(versets) versets"
+        case .fait(let unites, let versets): "\(unites) unités, \(versets) versets"  // ne se traduit pas : mode vault, réservé à l'auteur
         case .echec(let raison): raison
         }
     }
@@ -647,6 +654,6 @@ final class DelegueMac: NSObject, NSApplicationDelegate {
         _ application: NSApplication,
         didFailToRegisterForRemoteNotificationsWithError erreur: Error
     ) {
-        journal.error("inscription aux notifications refusée — \(erreur.localizedDescription)")
+        journal.error("inscription aux notifications refusée — \(erreur.localizedDescription)")  // ne se traduit pas : journal
     }
 }

@@ -22,7 +22,7 @@ name: Tests
 
 on:
   push:
-    branches: [device, dev, beta-test, app-store]
+    branches: [device, webapp, dev, beta-test, app-store]
   pull_request:
   workflow_dispatch:
 
@@ -225,6 +225,16 @@ jobs:
       - name: La garde de chaîne Rust écarte ce qui ne compile pas
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-le-tri-de-la-chaine.sh
+      # ## Un simulateur jetable ne rend que le sien
+      #
+      # Le 10 décembre 2026, deux sessions se sont supprimé leur simulateur
+      # l'une l'autre en pleine campagne : la marque était un fichier commun,
+      # et `--prendre` empruntait un `ONT SIM` existant. Un faux `xcrun` tient
+      # le registre — aucun vrai simulateur n'est créé ; l'épreuve rougit
+      # contre la version d'avant et contre trois mutants, mesuré à l'écriture.
+      - name: Le simulateur jetable ne rend que le sien
+        working-directory: ONTBibleApp
+        run: ./scripts/test-disposable-simulator.sh
       # ## L'atelier ne recule pas sans qu'on le demande
       #
       # `workshop-corpus.sh` décide ce qu'un déploiement embarque, et refuse ce
@@ -990,6 +1000,17 @@ jobs:
           # l'autre sur ce qui est livré.
           ref: main
           path: ONTBibleTranslation
+
+      # Le pendant Android de `check-translations.py` : aucun texte
+      # d'interface neuf écrit dans le code, et la liste de ce qui reste ne
+      # fait que descendre. Avant Gradle : il ne lit que la source.
+      - name: Les textes d'interface en ressources
+        working-directory: ONTBibleApp
+        run: |
+          ./scripts/check-android-strings.py
+          # Les strings.xml d'ontfeatures sont engendrés depuis le catalogue
+          # d'iOS : retouchés à la main, ou en retard sur lui, ils rougissent.
+          ./scripts/import-ios-strings.py --check
 
       - name: Java
         uses: actions/setup-java@v4

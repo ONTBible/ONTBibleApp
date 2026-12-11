@@ -55,7 +55,7 @@
                 items.append(
                     raccourci(
                         type: "verset-du-jour",
-                        titre: "Verset du jour",
+                        titre: String(localized: "Verset du jour"),
                         sousTitre: versetDuJour.r,
                         symbole: "sun.horizon",
                         url: "ont://read/\(versetDuJour.bookId)/\(versetDuJour.chapterId)"
@@ -68,7 +68,7 @@
                 items.append(
                     raccourci(
                         type: "reprendre",
-                        titre: "Reprendre",
+                        titre: String(localized: "Reprendre"),
                         sousTitre: "\(position.chapterTitle) · \(position.verse)",
                         symbole: "arrow.turn.down.right",
                         url: "ont://read/\(position.bookId)/\(position.chapterId)"
@@ -79,11 +79,15 @@
 
             items.append(
                 raccourci(
-                    type: "bible", titre: "La Bible", sousTitre: "le sommaire",
+                    type: "bible", titre: String(localized: "La Bible"),
+                    sousTitre: String(localized: "le sommaire"),
                     symbole: "book.closed.fill", url: "ont://onglet/bible"
                 )
             )
 
+            // Les titres sont rendus **ici**, dans la langue de cet instant :
+            // un raccourci posé reste dans sa langue jusqu'au prochain
+            // `poser`, c'est-à-dire au prochain lancement.
             UIApplication.shared.shortcutItems = Array(items.prefix(4))
         }
 

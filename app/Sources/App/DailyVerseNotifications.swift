@@ -100,7 +100,12 @@ enum DailyVerseNotifications {
             // française, et c'est celle que le pipeline applique déjà au
             // corps du texte. Une app qui restitue l'hébreu avec ce soin ne
             // peut pas coller sa ponctuation dans ses propres alertes.
-            contenu.title = "Verset du Jour\u{202F}:"
+            //
+            // Chaque langue porte la sienne au catalogue : aucune espace en
+            // anglais, le deux-points pleine chasse en japonais et en chinois.
+            // Le titre est rendu à la programmation : un rappel déjà posé
+            // garde sa langue jusqu'à la prochaine replanification.
+            contenu.title = String(localized: "Verset du Jour\u{202F}:")
             contenu.subtitle = verse.reference
             contenu.body = verse.text
             contenu.sound = .default

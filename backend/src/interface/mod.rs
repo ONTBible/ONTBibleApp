@@ -508,6 +508,33 @@ async fn authentifier(app: &App, headers: &HeaderMap) -> Result<UserId, ApiError
 ///
 /// C'est la même forme que la datation du profil réparée dans PRO-175 : la règle
 /// se pose sur le passage obligé, pas sur chacun de ceux qui l'empruntent.
+/// Le paquet d'atelier que reçoit l'appelant, ou `None` si le déploiement
+/// n'en porte aucun.
+///
+/// **Deux canaux**, décision de Gloire du 11 décembre 2026 : l'essai pour qui
+/// porte `atelier-essai`, le publié pour qui porte `atelier`. L'app ne sait
+/// rien des canaux, c'est ici qu'on choisit. Un essai absent du déploiement
+/// laisse le publié répondre : porter le droit d'essai ne retire rien.
+async fn workshop_for(
+    app: &App,
+    headers: &HeaderMap,
+) -> Result<Option<std::sync::Arc<crate::domain::atelier::Atelier>>, ApiError> {
+    let user = authentifier(app, headers).await?;
+    let registre = app.registre_effectif().await;
+    let nom = nom_d_usage_si_utile(app, &registre, &user).await;
+    let preview = registre.porte(&user, nom.as_deref(), Droit::PreviewWorkshop);
+    if !preview && !registre.porte(&user, nom.as_deref(), Droit::LireLAtelier) {
+        tracing::info!(droit = Droit::LireLAtelier.cle(), "droit refusé");
+        return Err(ApiError::Forbidden);
+    }
+    if preview {
+        if let Some(essai) = app.workshop_preview.clone() {
+            return Ok(Some(essai));
+        }
+    }
+    Ok(app.atelier.clone())
+}
+
 async fn autoriser(app: &App, headers: &HeaderMap, droit: Droit) -> Result<UserId, ApiError> {
     let user = authentifier(app, headers).await?;
     // **Le registre effectif**, socle et accords réunis : un administrateur
@@ -601,9 +628,7 @@ async fn nom_d_usage_si_utile(
 /// aucune donnée d'atelier ne pourra être servie par une route sans droit, parce
 /// que la route existe déjà avec sa garde.
 async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
-    let _ = autoriser(&app, &headers, Droit::LireLAtelier).await?;
-
-    let Some(atelier) = app.atelier.as_ref() else {
+    let Some(atelier) = workshop_for(&app, &headers).await? else {
         return Ok((
             StatusCode::SERVICE_UNAVAILABLE,
             "le corpus d'atelier n'est pas installé sur ce déploiement",
@@ -774,9 +799,7 @@ async fn atelier_manifeste(
     State(app): State<App>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let _ = autoriser(&app, &headers, Droit::LireLAtelier).await?;
-
-    let Some(atelier) = app.atelier.as_ref() else {
+    let Some(atelier) = workshop_for(&app, &headers).await? else {
         return Ok((
             StatusCode::SERVICE_UNAVAILABLE,
             "le corpus d'atelier n'est pas installé sur ce déploiement",
@@ -1730,6 +1753,86 @@ mod tests {
         let mut app = app_avec_droits(declaration);
         app.atelier = Some(std::sync::Arc::new(atelier_de_test(octets)));
         app
+    }
+
+    /// Un backend qui porte les deux canaux d'atelier.
+    fn app_avec_deux_canaux(declaration: &str, publie: &[u8], essai: &[u8]) -> App {
+        let mut app = app_avec_atelier(declaration, publie);
+        app.workshop_preview = Some(std::sync::Arc::new(atelier_de_test(essai)));
+        app
+    }
+
+    async fn statut_et_corps(app: App, chemin: &str, jeton: &str) -> (StatusCode, Vec<u8>) {
+        let vue = reponse(app, chemin, Some(jeton), None).await;
+        let statut = vue.status();
+        let corps = axum::body::to_bytes(vue.into_body(), usize::MAX)
+            .await
+            .expect("un corps");
+        (statut, corps.to_vec())
+    }
+
+    /// **Chaque compte reçoit son canal.** L'essai va à qui porte le droit
+    /// d'essai, le publié aux autres. Décision de Gloire, 11 décembre 2026.
+    #[tokio::test]
+    async fn chaque_compte_recoit_son_canal() {
+        let app = app_avec_deux_canaux(
+            "u-1=atelier,atelier-essai; u-2=atelier",
+            b"publie",
+            b"essai",
+        );
+        let auteur = jeton_de(&app, "u-1").await;
+        let testeur = jeton_de(&app, "u-2").await;
+        assert_eq!(
+            statut_et_corps(app.clone(), "/atelier", &auteur).await,
+            (StatusCode::OK, b"essai".to_vec()),
+            "l'auteur n'a pas reçu l'essai"
+        );
+        assert_eq!(
+            statut_et_corps(app, "/atelier", &testeur).await,
+            (StatusCode::OK, b"publie".to_vec()),
+            "un testeur a reçu autre chose que le publié"
+        );
+    }
+
+    /// Sans essai installé, le droit d'essai reçoit le publié : le porter ne
+    /// retire rien.
+    #[tokio::test]
+    async fn sans_essai_le_droit_d_essai_recoit_le_publie() {
+        let app = app_avec_atelier("u-1=atelier-essai", b"publie");
+        let auteur = jeton_de(&app, "u-1").await;
+        assert_eq!(
+            statut_et_corps(app, "/atelier", &auteur).await,
+            (StatusCode::OK, b"publie".to_vec())
+        );
+    }
+
+    /// **Le manifeste suit le même canal que les octets.** Sinon l'app
+    /// comparerait la génération d'un paquet et en téléchargerait un autre.
+    /// `atelier_de_test` inscrit la taille des octets dans le manifeste : deux
+    /// paquets de tailles différentes se reconnaissent à elle.
+    #[tokio::test]
+    async fn le_manifeste_suit_le_canal() {
+        let app = app_avec_deux_canaux(
+            "u-1=atelier-essai; u-2=atelier",
+            b"publie",
+            b"un-essai-plus-long",
+        );
+        let auteur = jeton_de(&app, "u-1").await;
+        let testeur = jeton_de(&app, "u-2").await;
+        let taille = |corps: Vec<u8>| -> u64 {
+            serde_json::from_slice::<serde_json::Value>(&corps).expect("un manifeste")["octets"]
+                .as_u64()
+                .expect("une taille")
+        };
+        let (s1, m1) = statut_et_corps(app.clone(), "/atelier/manifeste", &auteur).await;
+        let (s2, m2) = statut_et_corps(app, "/atelier/manifeste", &testeur).await;
+        assert_eq!((s1, s2), (StatusCode::OK, StatusCode::OK));
+        assert_eq!(
+            taille(m1),
+            b"un-essai-plus-long".len() as u64,
+            "le manifeste de l'essai"
+        );
+        assert_eq!(taille(m2), b"publie".len() as u64, "le manifeste du publié");
     }
 
     /// Un `Atelier` monté à la main, sans passer par le disque.

@@ -1,72 +1,74 @@
 package com.labibleont.ont.features.reading
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.clickable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.TextLayoutResult
+import com.labibleont.ont.designsystem.metrics.ontSpacing
+import com.labibleont.ont.designsystem.surfaces.GoldRule
+import com.labibleont.ont.designsystem.surfaces.SectionCaption
 import com.labibleont.ont.designsystem.text.ONTTextRenderer
-import com.labibleont.ont.designsystem.text.pointille
 import com.labibleont.ont.designsystem.text.plagesDeReference
+import com.labibleont.ont.designsystem.text.pointille
 import com.labibleont.ont.designsystem.text.pointilleDesReferences
-import com.labibleont.ont.designsystem.text.soulignerLesReferences
 import com.labibleont.ont.designsystem.text.soulignerEnPointille
+import com.labibleont.ont.designsystem.text.soulignerLesReferences
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.ONTProse
 import com.labibleont.ont.designsystem.typography.ONTTypography
+import com.labibleont.ont.designsystem.typography.interligne
+import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.corpus.Chapter
+import com.labibleont.ont.kit.corpus.Footer
+import com.labibleont.ont.kit.corpus.Inline
 import com.labibleont.ont.kit.corpus.fusingConsecutiveVerses
 import com.labibleont.ont.kit.reader.HighlightColor
 import com.labibleont.ont.kit.reader.ReadingPreferences
-import com.labibleont.ont.designsystem.typography.interligne
-import com.labibleont.ont.designsystem.typography.ONTProse
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.withStyle
-import com.labibleont.ont.designsystem.surfaces.GoldRule
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.Alignment
-import com.labibleont.ont.designsystem.surfaces.SectionCaption
-import com.labibleont.ont.designsystem.metrics.ontSpacing
-import com.labibleont.ont.kit.corpus.Footer
-import com.labibleont.ont.kit.corpus.Inline
 
 /**
  * La lecture d'une unité.
@@ -725,8 +727,8 @@ private fun PiedDUnite(pied: Footer, typo: ONTTypography, preferences: ReadingPr
             )
             Text(
                 buildString {
-                    append(if (pied.locked) "Verrouillée" else "À valider")
-                    pied.version?.let { append(" · Version ").append(it) }
+                    append(stringResource(if (pied.locked) R.string.locked else R.string.to_validate))
+                    pied.version?.let { append(" ").append(stringResource(R.string.version_suffix, it)) }
                 },
                 fontSize = 12.sp,
                 color = ONTColors.accent(theme),
@@ -734,7 +736,7 @@ private fun PiedDUnite(pied: Footer, typo: ONTTypography, preferences: ReadingPr
         }
 
         if (pied.notes.isNotEmpty()) {
-            SectionCaption("Décisions terminologiques")
+            SectionCaption(stringResource(R.string.terminology_decisions))
             pied.notes.forEach { note ->
                 Text(
                     ONTTextRenderer.compose(

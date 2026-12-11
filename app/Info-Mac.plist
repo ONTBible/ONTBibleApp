@@ -37,6 +37,8 @@
 	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.reference</string>
+	<key>LSHasLocalizedDisplayName</key>
+	<true/>
 	<key>ONTAPIBaseURL</key>
 	<string>https://j451hq8d3k.execute-api.eu-west-3.amazonaws.com</string>
 	<key>ONTGitHubClientID</key>

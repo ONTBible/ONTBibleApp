@@ -60,7 +60,7 @@ public final class DiskCorpusRepository: CorpusRepository, @unchecked Sendable {
 
         if let cached = cachedBooks[id] { return cached }
         let book: Book
-        if let dto: ONTSchema.Book = lire("books/\(id).json") {
+        if let dto: ONTSchema.Book = lire("books/\(id).json") {  // ne se traduit pas : chemin de fichier
             book = Book(dto)
         } else {
             book = try socle.book(id)

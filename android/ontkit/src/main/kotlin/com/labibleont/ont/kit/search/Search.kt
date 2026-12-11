@@ -49,10 +49,11 @@ public data class SearchRecord(
  * « Où le texte dit-il **chesed** » et « où l'explique-t-on » sont deux
  * questions distinctes (§2.1), et l'une ne doit pas noyer l'autre.
  */
-public enum class SearchScope(public val label: String) {
-    BODY("Dans le texte"),
-    GLOSS("Dans les gloses"),
-    ALL("Partout"),
+public enum class SearchScope {
+    // Leurs noms à l'écran vivent dans les ressources (`in_the_text`…).
+    BODY,
+    GLOSS,
+    ALL,
 }
 
 public data class SearchHit(

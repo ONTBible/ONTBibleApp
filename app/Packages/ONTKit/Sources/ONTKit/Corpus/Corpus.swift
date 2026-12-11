@@ -73,8 +73,8 @@ extension Status {
     public var avertissement: String? {
         switch self {
         case .locked: nil
-        case .brouillon: "Brouillon — en attente de validation"
-        case .atelier: "Atelier — en cours d'écriture"
+        case .brouillon: String(localized: "Brouillon — en attente de validation")
+        case .atelier: String(localized: "Atelier — en cours d'écriture")
         }
     }
 
@@ -173,6 +173,20 @@ public struct Chapter: Hashable, Sendable, Identifiable {
             return verses
         }
     }
+
+    /// Les versets de l'unité **et** ses citations numérotées, dans l'ordre du
+    /// texte — voir `Block.quotedVerse`.
+    ///
+    /// Distinct de `verses`, à dessein : les positions du « verset d'origine »
+    /// se comptent dans les seuls blocs de versets, et y glisser les citations
+    /// décalerait chaque verset qui les suit.
+    public var versesWithQuotes: [Verse] {
+        blocks.flatMap { block -> [Verse] in
+            if case .verses(let verses) = block { return verses }
+            if let quoted = block.quotedVerse { return [quoted] }
+            return []
+        }
+    }
 }
 
 /// Comment une unité se nomme devant le lecteur — le seul endroit où le mot
@@ -191,7 +205,15 @@ public enum LibelleDUnite {
     /// attestée à Qumrân, et elle *ouvre* — le scribe laisse le reste de la
     /// ligne blanc.
     public static func rang(_ n: Int, french: Bool) -> String {
-        french ? "Chapitre \(n)" : "Parashah \(n)"
+        // « Chapitre » est le mot reçu — un pont, qui suit la langue du
+        // lecteur ; « Parashah » est le nom ONT, qui ne se traduit qu'en
+        // hébreu. Les deux passent par le catalogue, qui le sait.
+        // « Chapitre 7 » est un pont : il suit la langue du pont, pas celle de
+        // l'interface (`Registre.bridgeBundle`). « Parashah 7 » est le registre
+        // ONT, et suit l'interface.
+        french
+            ? String(localized: "Chapitre \(n)", bundle: Registre.bridgeBundle)
+            : String(localized: "Parashah \(n)")
     }
 
     /// **Le rang seul, pour la pastille de la barre de lecture.**
@@ -218,7 +240,7 @@ public enum LibelleDUnite {
     /// milieu d'une phrase. Les rares points d'appel qui ouvrent une ligne
     /// avec — un intertitre de sommaire — le capitalisent eux-mêmes.
     public static func nom(french: Bool) -> String {
-        french ? "chapitre" : "parashah"
+        french ? String(localized: "chapitre") : String(localized: "parashah")
     }
 
     /// Le pluriel — « chapitres » ou **« parashiot »**.
@@ -228,7 +250,7 @@ public enum LibelleDUnite {
     /// §2.5. Écrire « parashahs » serait franciser un intraduisible, ce qui est
     /// exactement ce que le réglage cherche à défaire.
     public static func noms(french: Bool) -> String {
-        french ? "chapitres" : "parashiot"
+        french ? String(localized: "chapitres") : String(localized: "parashiot")
     }
 
     /// « Tout le chapitre » / « Toute la parashah » — le nom **et son genre**.
@@ -236,7 +258,7 @@ public enum LibelleDUnite {
     /// Le genre voyage avec le mot, sinon le point d'appel doit l'accorder
     /// lui-même — et il l'oubliera le jour où le second registre s'ajoutera.
     public static func toutLe(french: Bool) -> String {
-        french ? "Tout le chapitre" : "Toute la parashah"
+        french ? String(localized: "Tout le chapitre") : String(localized: "Toute la parashah")
     }
 
     /// « Bereshit · Chapitre 7 » — le livre **et** le rang.

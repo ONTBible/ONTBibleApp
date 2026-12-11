@@ -153,6 +153,21 @@ if [ "$UNITES" -gt 0 ] && [ "$TROUVE" -eq 0 ]; then
   exit 1
 fi
 
+# ## Les ponts traduits des sections pas encore parues
+#
+# Ils voyagent dans le paquet privé, jamais dans le dépôt public : le vault
+# privé les porte dans `atelier/ponts.json`, l'enveloppe les prend avec les
+# autres `.json`, et l'app les lit dans `atelier/actif/ponts.json` avant la
+# table publique. Un vault qui n'en a pas ne retire rien : l'app retombe sur la
+# table publique. Décision de Gloire, le 11 décembre 2026.
+#
+# Un `if`, et non `[ -f … ] && cp …` : sous `set -e`, la forme courte rend 1
+# quand le fichier manque, et suffit à faire tomber un appelant qui la lirait.
+if [ -f "$FIXE/vault/atelier/ponts.json" ]; then
+  cp "$FIXE/vault/atelier/ponts.json" "$BRUT/ponts.json"
+  echo "→ ponts traduits de l'atelier : joints au paquet"
+fi
+
 # ── Empaqueter ──────────────────────────────────────────────────────────────
 #
 # Toute l'arborescence dans un seul JSON. Le détail et les raisons sont en tête

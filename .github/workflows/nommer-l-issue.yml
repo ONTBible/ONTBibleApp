@@ -1,4 +1,5 @@
-# Signaler une pull request qui ne nomme pas son issue Linear.
+# Signaler une pull request qui ne nomme pas son issue — GitHub (« Closes #N »)
+# depuis le 10 décembre 2026, ou Linear (PRO-nnn) pour les chantiers déjà ouverts.
 #
 # ## Le défaut qu'il attrape
 #
@@ -83,7 +84,7 @@ jobs:
     name: Nommer l'issue
     runs-on: ubuntu-latest
     steps:
-      - name: Chercher un PRO-nnn dans le titre et le corps
+      - name: Chercher une issue dans le titre et le corps
         env:
           TITRE: ${{ github.event.pull_request.title }}
           CORPS: ${{ github.event.pull_request.body }}
@@ -124,6 +125,27 @@ jobs:
           DANS_TITRE=$(printf '%s\n' "$TITRE" | grep -Eo 'PRO-[0-9]+' | sort -u | tr '\n' ' ') || true
           DANS_CORPS=$(printf '%s\n' "$CORPS" | grep -Eo 'PRO-[0-9]+' | sort -u | tr '\n' ' ') || true
 
+          # **Une issue GitHub vaut une issue Linear, depuis le 10 décembre
+          # 2026** : le plan gratuit de Linear a atteint sa limite d'issues, et
+          # l'auteur a tranché — « pour les issues utilise ceux de github ».
+          # GitHub lie par un mot-clé suivi de `#N` (`Closes #483`, `Fixes
+          # ONTBible/ONTBibleApp#12`, `Refs #9`). Le mot-clé est exigé : un
+          # `#478` nu cite une PR voisine aussi souvent qu'une issue ; et il est
+          # ancré : `prefix #3` contient `fix #3` (relevé par le Vault). L'URL
+          # complète d'une issue (`github.com/…/issues/N`) vaut aussi : c'est un
+          # lien, et elle ne peut pas désigner une PR.
+          #
+          # Sur `device`, `Closes` ne ferme rien — GitHub ne ferme qu'à la
+          # fusion dans la branche par défaut. L'issue se ferme à la main.
+          MOTIF_GITHUB='(^|[^[:alnum:]_])(close[sd]?|fix(e[sd])?|resolve[sd]?|refs?)[[:space:]]*:?[[:space:]]+([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+|github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[0-9]+'
+          DANS_GITHUB=$(printf '%s\n%s\n' "$TITRE" "$CORPS" | grep -Eio "$MOTIF_GITHUB" | sort -u | tr '\n' ' ') || true
+
+          if [ -n "${DANS_GITHUB// /}" ]; then
+              echo "::notice::Issue GitHub nommée : $DANS_GITHUB"
+              echo "✅ Issue GitHub nommée : $DANS_GITHUB" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+          fi
+
           if [ -n "${DANS_TITRE// /}" ]; then
               echo "::notice::Issue nommée : $DANS_TITRE"
               echo "✅ Linear liera cette PR à : $DANS_TITRE" >> "$GITHUB_STEP_SUMMARY"
@@ -147,7 +169,7 @@ jobs:
               exit 0
           fi
 
-          echo "::warning::Aucun PRO-nnn dans le titre ni dans le corps — Linear ne saura rien de cette PR."
+          echo "::warning::Aucune issue nommée — ni « Closes #N » (GitHub), ni PRO-nnn (Linear) dans le titre ou le corps."
           {
             echo "### Aucune issue nommée"
             echo

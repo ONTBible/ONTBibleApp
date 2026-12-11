@@ -90,3 +90,34 @@ extension Array where Element == Block {
         return resultat
     }
 }
+
+extension Block {
+    /// La citation qui est aussi un verset de l'unité — `> ⁶³ …` dans le vault.
+    ///
+    /// Une unité peut numéroter ses citations de l'Écriture dans la suite de
+    /// ses versets, mais le numéro n'existe qu'en texte, en tête du premier
+    /// nœud : « ⁶³ ». On le lit et on le retire, pour que la liseuse traite la
+    /// citation comme un verset — sélection, surlignage, partage — et pose son
+    /// numéro comme celui des autres.
+    ///
+    /// Laissé en texte, il mêlait deux tables de caractères : `⁶` (U+2076) et
+    /// `³` (U+00B3) n'ont pas la même taille dans la police de lecture. C'est le
+    /// « 6 » plus petit que le « 3 » que Gloire voyait.
+    public var quotedVerse: Verse? {
+        guard case .quote(let nodes) = self, case .text(let first)? = nodes.first else {
+            return nil
+        }
+        let superscriptDigits: [Character: Int] = [
+            "⁰": 0, "¹": 1, "²": 2, "³": 3, "⁴": 4, "⁵": 5, "⁶": 6, "⁷": 7, "⁸": 8, "⁹": 9,
+        ]
+        let isBlank: (Character) -> Bool = { $0 == " " || $0 == "\u{00A0}" || $0 == "\u{202F}" }
+        let head = first.drop(while: isBlank)
+        let digits = head.prefix(while: { superscriptDigits[$0] != nil })
+        guard !digits.isEmpty, digits.count <= 4 else { return nil }
+        let number = digits.compactMap { superscriptDigits[$0] }.reduce(0) { $0 * 10 + $1 }
+        let rest = String(head.dropFirst(digits.count).drop(while: isBlank))
+        var body = Array(nodes.dropFirst())
+        if !rest.isEmpty { body.insert(.text(rest), at: 0) }
+        return Verse(n: number, nodes: body)
+    }
+}

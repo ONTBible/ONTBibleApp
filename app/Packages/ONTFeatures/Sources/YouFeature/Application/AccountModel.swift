@@ -323,7 +323,7 @@ public final class AccountModel {
     /// plus bas : le lecteur verrait le nom qu'il a corrigé chez nous remplacé
     /// par celui de son compte GitHub. Lier n'est pas créer.
     public func lier(_ provider: AuthProvider) async -> Liaison {
-        guard let session = store.session else { return .echec("Aucune session.") }
+        guard let session = store.session else { return .echec(String(localized: "Aucune session.")) }
         do {
             let grant = try await flow.grant(for: provider)
             _ = try await auth.lier(
@@ -343,7 +343,7 @@ public final class AccountModel {
             reporter.report(error, context: "liaison \(provider.rawValue)")
             return .echec(
                 (error as? LocalizedError)?.errorDescription
-                    ?? "La liaison n'a pas abouti.")
+                    ?? String(localized: "La liaison n'a pas abouti."))
         }
     }
 
