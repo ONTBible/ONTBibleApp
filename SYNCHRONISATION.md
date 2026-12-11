@@ -9937,6 +9937,48 @@ entrée datée ne se réécrit pas, celle-ci la périme.
   décision garde.
 - Restent : les résultats de recherche et le raccourci « Reprendre » de l'icône.
 
+## 11 décembre 2026, la nuit — Android : le nom reçu suit sa propre langue
+
+Pendant Android de la PR iOS #587 (l'assistante iOS en est l'autrice, et iOS
+l'a relayée). Le pont — « la Loi », « Romains » — se montre dans la langue
+choisie, à part de celle de l'interface.
+
+- **Le réglage.** L'interrupteur s'appelle « Le nom reçu ». Allumé, une ligne
+  « Langue du pont » propose « Comme l'interface » (par défaut) ou l'une des
+  sept langues, chacune nommée dans sa propre langue. C'est
+  `ReadingPreferences.bridgeLanguage`, local à l'appareil ; un ancien
+  `lecteur.json` se relit sans erreur.
+- **La table est celle d'iOS, embarquée telle quelle.** `copierLesDonnees`
+  recopie `app/Resources/Ponts.xcstrings` dans les assets, et `BridgeCatalog`
+  le lit : c'est du JSON. Il n'y a pas de seconde table à tenir.
+  `check-translations.py` garde donc les deux plateformes à la fois. Seules
+  les valeurs `translated` sont retenues.
+- **Le domaine.** Le pont se traduit dans `Registre.bridge`, appelé par
+  `title`, `subtitle` et `second`. « Chapitre 7 » suit aussi la langue du pont
+  (`Registre.chapterLabel`, valeurs reprises de `Chapitre %lld` du catalogue
+  d'iOS). « Parashah 7 », le texte biblique et les gloses ne bougent pas.
+- **« Comme l'interface ».** La langue est celle qu'Android affiche
+  (`interfaceLanguageOf`). Une langue que l'app n'a pas retombe sur
+  l'anglais, comme `values/`. L'hébreu s'appelle `iw` chez Android. Le chinois
+  traditionnel retombe aussi sur l'anglais, puisque l'app n'a que le
+  simplifié.
+
+**Ce qui change pour un lecteur Android sur un téléphone en anglais** : les
+noms reçus passent en anglais (« The Law », « Genesis 9:7 »), comme sur iOS.
+Il garde le français en choisissant « Français ».
+
+Mesuré sur `ONT-Pixel9`, thème sombre :
+- app en anglais, « Comme l'interface » : « The Assembly », « The Law »,
+  « Genesis / *Bereshit* », « Reprendre — Genesis 9:7 » ;
+- même app, pont forcé en français : « La Loi », « Genèse 9:7 » ;
+- 日本語 choisi dans le réglage, puis retour à l'onglet Bible : « 律法 »,
+  « 新約 », enregistré dans `lecteur.json`.
+
+Sept épreuves (`BridgeLanguageTest`, les cas d'iOS) contre la table réelle,
+déclarée en entrée de la tâche de test.
+
+**Hors de cette PR** : les autres textes de l'interface Android en cinq
+langues (PR iOS #588). C'est un chantier à part.
 ## 11 décembre 2026, la nuit — Android : les textes déjà en ressources passent en sept langues
 
 Signal « langues prêtes » de l'assistante iOS (wE:p4), en fusionnant #588, et

@@ -81,9 +81,16 @@ public class ReadingModel(
     public var preferences: ReadingPreferences by mutableStateOf(preferencesRepository.preferences)
         private set
 
+    init {
+        Registre.bridgeLanguage = preferences.bridgeLanguage
+    }
+
     /** Enregistre et publie — les deux, toujours ensemble. */
     public fun changerLesPreferences(valeur: ReadingPreferences) {
         preferencesRepository.preferences = valeur
+        // Avant de publier : les vues relisent `Registre` en se recomposant, et
+        // il doit déjà parler la nouvelle langue quand elles le font.
+        Registre.bridgeLanguage = valeur.bridgeLanguage
         preferences = valeur
     }
 
