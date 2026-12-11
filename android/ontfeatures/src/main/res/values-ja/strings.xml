@@ -145,7 +145,7 @@
     <string name="sign_in_with_sync">サインインは同期とともに使います。閲読には必要ありません。</string>
     <string name="marks_stay">マークはこの端末に残ります。サインアウトしても消えません。</string>
     <string name="close_without_changing">箇所を変えずに閉じる</string>
-    <string name="chuqqah_not_readable">「%1$s」はまだここでは読めないチュッカーです。</string>
+    <string name="chuqqah_not_readable">「%1$s」はまだここでは読めないフッカーです。</string>
     <string name="expand">展開</string>
     <string name="collapse">折りたたむ</string>
     <string name="unit_without_verses">この単元には節がありません。</string>

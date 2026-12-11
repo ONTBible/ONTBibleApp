@@ -10283,3 +10283,21 @@ Mesuré sur `ONT-Pixel9`, en sombre :
 Réglage de Gloire ce matin, téléphone en main, relayé par iOS (#608) : à
 90 % et 430 dp, la carte rangée partait trop loin. `PanneauDecouvert` passe à
 min(86 % de l'écran, 410 dp). Le reste de la spécification ne change pas.
+
+### Android : les notions ONT en japonais et en chinois
+
+Décision de Gloire, prise au sélecteur et relayée par l'assistante iOS
+(wE:p4) : en japonais et en chinois, les notions ONT ne restent plus en
+lettres latines (カハル / 卡哈尔, フッカー / 胡卡…).
+
+Sur Android, les valeurs reprises du catalogue d'iOS suivront d'elles-mêmes à
+la fusion de sa PR, par `import-ios-strings.py`. Une seule valeur propre à
+Android portait une notion ONT : « « %1$s » est une chuqqah… ». Elle passe en
+フッカー et en 胡卡, aux formes de wE:p4.
+
+**Couplage à connaître** : le job `Android` lance
+`import-ios-strings.py --check` sur **chaque** PR. Une PR qui change
+`Localizable.xcstrings` fait donc rougir ce contrôle tant que les
+`strings.xml` d'Android ne sont pas réengendrés. Le geste : lancer
+`./scripts/import-ios-strings.py` sur la branche de la PR, et committer ce
+qu'il réécrit.

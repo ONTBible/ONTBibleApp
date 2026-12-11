@@ -145,7 +145,7 @@
     <string name="sign_in_with_sync">登录用于同步。阅读无需登录。</string>
     <string name="marks_stay">您的标记保留在此设备上。退出登录不会删除它们。</string>
     <string name="close_without_changing">关闭且不更换段落</string>
-    <string name="chuqqah_not_readable">“%1$s”是一条尚无法在此阅读的 chuqqah。</string>
+    <string name="chuqqah_not_readable">“%1$s”是一条尚无法在此阅读的胡卡。</string>
     <string name="expand">展开</string>
     <string name="collapse">收起</string>
     <string name="unit_without_verses">此单元没有经节。</string>
