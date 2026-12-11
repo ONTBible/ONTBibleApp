@@ -65,7 +65,9 @@ public struct RecentsTab: View {
         NavigationStack {
             content
                 .ontScreen()
-                .ontTitreDEcran(screenTitle)
+                // Hors sélection, le titre est dans la page et glisse avec
+                // elle ; la barre n'en porte pas.
+                .ontTitreDEcran(selection == nil ? "" : screenTitle)
                 .toolbarTitleMenu { groupsMenu }
                 .toolbar { toolbarContent }
                 .ontDrawerButton()
@@ -190,6 +192,18 @@ public struct RecentsTab: View {
     /// Une page : les épinglés, la grille, la carte « + ».
     private func groupPage(_ group: ReadingTabGroup) -> some View {
         ScrollView {
+            // **Le titre du groupe, dans sa page** : il glisse avec elle d'un
+            // groupe à l'autre, comme « Bokutachi » dans Safari — dans la
+            // barre de navigation, il changeait d'un coup.
+            if selection == nil {
+                Text(Self.title(of: group))
+                    .font(ONTUI.grandTitre)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, spacing.l)
+                    .accessibilityAddTraits(.isHeader)
+            }
             if !pinnedTabs(group).isEmpty { pinnedRow(group) }
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m)],

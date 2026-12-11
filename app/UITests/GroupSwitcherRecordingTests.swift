@@ -1,0 +1,24 @@
+import XCTest
+
+/// **Le geste de la barre des groupes, filmé** — pour le comparer image par
+/// image à celui de Safari (#629). Le simulateur se filme pendant ce test
+/// (`simctl io recordVideo`) ; le test ne fait que le geste, lentement, comme
+/// le doigt de la vidéo de référence. Il ne vérifie rien : c'est une prise.
+final class GroupSwitcherRecordingTests: XCTestCase {
+    func testDragAcrossTheGroups() {
+        let app = XCUIApplication.ont()
+        app.launchArguments += ["-ongletInitial", "recents"]
+        app.launch()
+        let capsule = app.descendants(matching: .any)["group-switcher"]
+        XCTAssertTrue(capsule.waitForExistence(timeout: 20), "la barre des groupes est introuvable")
+        sleep(2)
+        let start = capsule.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        // Vers la gauche : le défilement est inversé, la sélection recule.
+        let left = capsule.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: left, withVelocity: 180, thenHoldForDuration: 0.4)
+        sleep(2)
+        let right = capsule.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: right, withVelocity: 180, thenHoldForDuration: 0.4)
+        sleep(2)
+    }
+}

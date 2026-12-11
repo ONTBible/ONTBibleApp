@@ -220,6 +220,11 @@ public enum ONTUI {
     /// Récents. Jost SemiBold, la voix des en-têtes. Écrit en dur cinq fois
     /// avant d'avoir un nom (audit du 11 décembre 2026).
     public static var etiquette: Font { .custom(ONTFonts.display, size: points(15)) }
+    /// **Le grand titre d'un écran, posé dans le contenu** — la même coupe et
+    /// la même taille que le grand titre de la barre de navigation (Jost, 34,
+    /// échelle `.largeTitle`), pour un titre qui doit défiler avec sa page :
+    /// celui d'un groupe de Récents, qui glisse avec lui comme dans Safari.
+    public static var grandTitre: Font { .custom(ONTFonts.display, size: points(34), relativeTo: .largeTitle) }
     /// **La page en miniature** — le texte d'une vignette d'onglet, dans la
     /// fonte de lecture : une carte de Récents se reconnaît comme la page
     /// qu'elle rouvre, à la manière des vignettes de Safari.
