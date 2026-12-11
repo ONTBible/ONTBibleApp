@@ -69,12 +69,12 @@ public struct RecentsTab: View {
     /// état à part, animé explicitement : l'animation implicite sur
     /// `isSearchingTabs` attendait la mise en page du clavier, 0,17 s.
     @State private var areTopButtonsAway = false
-    /// **Du cadre du titre au haut des cartes : 2 pt**, soit 44 px (15 pt)
-    /// entre le bas des glyphes du titre et les cartes, comme Safari — mesuré
-    /// au milieu des cartes, sur ONT TEST. Une première mesure lisait leur coin
-    /// arrondi et croyait l'écart atteint à −13 : les cartes touchaient presque
-    /// le titre (« trop proche », Gloire, 11/12/26). Il suit le Dynamic Type.
-    @ScaledMetric(relativeTo: .largeTitle) private var titleToGrid: CGFloat = 2
+    /// **Du cadre du titre au haut des cartes : 17 pt**, soit ~90 px (30 pt)
+    /// entre le bas des glyphes du titre et les cartes — le double de Safari.
+    /// À ses 44 px, c'était « beaucoup trop proche » sur l'iPhone de Gloire ;
+    /// au départ, à 185 px, trop loin (11/12/26). Mesuré au milieu des cartes,
+    /// sur ONT TEST. Il suit le Dynamic Type, comme le titre.
+    @ScaledMetric(relativeTo: .largeTitle) private var titleToGrid: CGFloat = 17
     @State private var tabQuery = ""
     @FocusState private var isTabQueryFocused: Bool
 
