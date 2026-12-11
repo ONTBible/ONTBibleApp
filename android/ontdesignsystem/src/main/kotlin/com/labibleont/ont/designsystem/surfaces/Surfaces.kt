@@ -21,8 +21,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,8 +35,6 @@ import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 
 /**
  * L'écran type de l'ONT.
@@ -51,12 +52,20 @@ import androidx.compose.ui.semantics.semantics
  * opacité.
  */
 @Composable
-public fun Modifier.ontScreen(): Modifier {
+public fun Modifier.ontScreen(
+    /**
+     * Le voile des écrans d'onglet ([ONTColors.screenVeil]) — par-dessus le fond
+     * **et** le grain, sous le contenu. Faux pour la page de lecture.
+     */
+    voile: Boolean = true,
+): Modifier {
     val theme = LocalReadingTheme.current
+    val couleur = if (voile) ONTColors.screenVeil(theme) else null
     return this
         .fillMaxSize()
         .background(ONTColors.background(theme))
         .then(ONTGrain.modifier(theme))
+        .then(if (couleur != null) Modifier.drawBehind { drawRect(couleur) } else Modifier)
 }
 
 /**

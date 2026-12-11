@@ -1014,7 +1014,8 @@ private fun Racine(
         // Transparent : le fond et son grain sont posés par `ontScreen`, en un
         // seul endroit, pour qu'ils ne puissent ni manquer ni se doubler.
         containerColor = Color.Transparent,
-        modifier = Modifier.ontScreen(),
+        // Le voile partout, sauf sur la page de lecture (iOS 9e5a350).
+        modifier = Modifier.ontScreen(voile = ecran != Ecran.Lecture),
         snackbarHost = { SnackbarHost(messages) },
         topBar = {
             if (titreDeLEcran != null) {
@@ -1516,7 +1517,7 @@ private fun Racine(
         ModalBottomSheet(
             onDismissRequest = { compteOuvert = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ONTColors.background(theme),
+            containerColor = ONTColors.screenBackground(theme),
         ) {
             ecranDuCompte()
         }
@@ -1526,7 +1527,7 @@ private fun Racine(
         ModalBottomSheet(
             onDismissRequest = { reglagesOuverts = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ONTColors.background(theme),
+            containerColor = ONTColors.screenBackground(theme),
         ) {
             ReadingSettingsSheet(
                 chapitre = lecture.chapitre,

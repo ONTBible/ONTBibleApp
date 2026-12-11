@@ -10547,3 +10547,24 @@ Mesuré sur `ONT-Pixel9`, en sombre :
 - la grille, une carte fermée en glissant, le menu « … » ;
 - une carte touchée ouvre son passage avec le focus ;
 - aucun plantage relevé.
+
+### Android : le fond des écrans d'onglet s'assombrit
+
+Décision de Gloire du 11 décembre 2026, pour le contraste (« ça me réussit de
+ouf »), portée depuis iOS (9e5a350, branche `recents-a-la-safari`).
+
+- **`ONTColors.screenVeil`** : un noir de 45 % posé sur le fond du thème, fond
+  et grain compris. Il ne vaut qu'en thème sombre, sur la nuit et le sombre ;
+  rien sur le parchemin ni le clair.
+- **`ontScreen(voile = …)`** le pose sur tous les écrans d'onglet, le panneau
+  Qahal et les feuilles (`screenBackground`). La **page de lecture garde le
+  fond du thème** : les cartes de Récents en sont des miniatures, plus claires
+  que le fond.
+- **Sans objet ici, pour l'instant** : les marges de la colonne bornée sur
+  tablette. La page de lecture est entière, et son fond n'est pas voilé.
+
+Épreuve : la nuit voilée rejoint la mesure d'iOS, (24, 9, 13) devenant
+(13, 5, 7). À l'écran, sur `ONT-Pixel9` en Mystique :
+- le fond du sommaire mesure (13–16, 5–8, 7–10) avec le grain, pour (15, 7, 9)
+  sur iOS ;
+- la lecture reste à (24, 9, 13).
