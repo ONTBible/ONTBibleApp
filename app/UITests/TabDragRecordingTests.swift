@@ -8,7 +8,7 @@ final class TabDragRecordingTests: XCTestCase {
         let app = XCUIApplication.ont()
         app.launchArguments += ["-ongletInitial", "recents"]
         app.launch()
-        XCTAssertTrue(app.buttons["select-tabs-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
+        XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
         let window = app.windows.firstMatch
         let first = window.coordinate(withNormalizedOffset: CGVector(dx: 0.27, dy: 0.24))
@@ -17,7 +17,7 @@ final class TabDragRecordingTests: XCTestCase {
         sleep(1)
         // Une prise, mais pas sans filet : le geste ne doit pas emporter l'app.
         XCTAssertEqual(app.state, .runningForeground, "l'app n'est plus au premier plan après le glisser")
-        XCTAssertTrue(app.buttons["select-tabs-button"].exists, "Récents n'est plus à l'écran après le glisser")
+        XCTAssertTrue(app.buttons["tab-search-button"].exists, "Récents n'est plus à l'écran après le glisser")
         sleep(2)
     }
 
@@ -27,7 +27,7 @@ final class TabDragRecordingTests: XCTestCase {
         let app = XCUIApplication.ont()
         app.launchArguments += ["-ongletInitial", "recents"]
         app.launch()
-        let select = app.buttons["select-tabs-button"]
+        let select = app.buttons["tab-search-button"]
         XCTAssertTrue(select.waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.27, dy: 0.24)).tap()
@@ -45,7 +45,7 @@ final class TabDragRecordingTests: XCTestCase {
         let app = XCUIApplication.ont()
         app.launchArguments += ["-ongletInitial", "recents"]
         app.launch()
-        XCTAssertTrue(app.buttons["select-tabs-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
+        XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
         let window = app.windows.firstMatch
         let first = window.coordinate(withNormalizedOffset: CGVector(dx: 0.27, dy: 0.24))

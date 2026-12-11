@@ -112,11 +112,6 @@ public struct RecentsTab: View {
                 .toolbar { toolbarContent }
                 .ontDrawerButton(isHidden: isRenamingGroup || isSearchingTabs)
                 #if os(iOS)
-                    // Comme Safari : en sélection, la barre du bas porte les
-                    // actions, et la barre d'onglets s'efface pour elles. En
-                    // recherche, elle reste : le clavier la couvre — la masquer
-                    // retardait le flou de 0,2 s.
-                    .toolbar(selection == nil ? .automatic : .hidden, for: .tabBar)
                     // **Pas de barre de navigation, dans aucun mode** : ses
                     // boutons flottent sur la page, comme ceux de Safari. Le
                     // champ de recherche que la `TabView` déroulait dans cette
@@ -351,14 +346,6 @@ public struct RecentsTab: View {
                             .focused($isTitleFocused)
                             .submitLabel(.done)
                             .onSubmit(commitRenaming)
-                    } else if selection != nil {
-                        Text(screenTitle)
-                            .lineLimit(1)
-                            // « Sélectionner des onglets » ne tient pas à la
-                            // taille du grand titre : il rétrécit plutôt que
-                            // de se couper.
-                            .minimumScaleFactor(0.6)
-                            .accessibilityAddTraits(.isHeader)
                     } else {
                         Text(Self.title(of: group))
                             .lineLimit(1)
@@ -374,6 +361,23 @@ public struct RecentsTab: View {
                 // suit la taille du texte, et le titre glissait de 3 pt à
                 // droite de celui des autres onglets au curseur XXL.
                 .padding(.horizontal, ONTLayout.largeTitleMargin)
+                // **Le compte de la sélection, posé sur le titre** — la
+                // pastille « 1 selected » de Safari, à 143 pt du bord, par-
+                // dessus la fin du nom du groupe (capture de Gloire, 22 h 46).
+                .overlay(alignment: .leading) {
+                    if let selection, !selection.isEmpty, group.id == recents.current.id {
+                        Text("Sélection : \(selection.count)")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, spacing.m)
+                            .padding(.vertical, spacing.xs + 2)
+                            .modifier(GlassShape(shape: Capsule(), isInteractive: false))
+                            // 143 pt du bord de l'écran, marge du titre déduite.
+                            .padding(.leading, 143 - ONTLayout.largeTitleMargin)
+                            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                            .accessibilityIdentifier("selection-count")
+                    }
+                }
             }
             if !pinnedTabs(group).isEmpty { pinnedRow(group) }
             LazyVGrid(
@@ -651,11 +655,11 @@ public struct RecentsTab: View {
                     Button("Terminé", action: endSelecting)
                 }
             }
-            #if os(iOS)
-                ToolbarItemGroup(placement: .bottomBar) { selectionActions(selection) }
-            #else
+            // Sur iPhone et iPad, les actions sont dans la capsule du haut,
+            // comme chez Safari.
+            if !hasFloatingButtons {
                 ToolbarItemGroup(placement: .automatic) { selectionActions(selection) }
-            #endif
+            }
         } else if !hasFloatingButtons {
             ToolbarItem(placement: ONTPlacement.principale) { optionsMenu }
         }
@@ -700,14 +704,16 @@ public struct RecentsTab: View {
                     roundBarButton("Qahal", systemImage: "line.3.horizontal") { openDrawer() }
                 }
                 Spacer()
-                // **Safari, en sélection** : rien ne part ; un `✓` plein
-                // s'ajoute tout à droite et pousse le reste — d'une image à
-                // l'autre, sans animation (vidéo de 20 h 45).
+                // **Safari, en sélection** (captures de Gloire, 22 h 45,
+                // 11/12/26) : une capsule « Fermer · Déplacer · … » et un `✓`
+                // plein tout à droite — d'une image à l'autre, sans animation.
                 HStack(spacing: 12) {
-                    browsingButtons
-                    if selection != nil {
+                    if let selection {
+                        selectionButtons(selection)
                         roundBarButton("Terminé", systemImage: "checkmark", isProminent: true, action: endSelecting)
                             .accessibilityIdentifier("done-selecting-button")
+                    } else {
+                        browsingButtons
                     }
                 }
                 .animation(nil, value: selection == nil)
@@ -747,46 +753,91 @@ public struct RecentsTab: View {
         .modifier(GlassShape(shape: Circle(), isInteractive: true))
     }
 
-    /// Hors sélection et renommage : la recherche et la sélection soudées,
-    /// puis le menu.
+    /// Hors sélection et renommage : la loupe et « … » dans un même verre
+    /// (Gloire, 11/12/26). « Sélectionner » est dans le menu, comme chez
+    /// Safari.
     private var browsingButtons: some View {
-        Group {
-            // **Comme Apple Music** (capture de Gloire, 11/12/26) : deux
-            // boutons soudés dans un verre — la loupe, puis « Sélectionner »,
-            // sorti du menu pour qu'un toucher suffise —, puis « … » seul dans
-            // son rond, tout à droite. Mesuré sur sa capture : 55 pt par
-            // bouton du groupe, 12 pt entre le groupe et le rond.
-            HStack(spacing: 12) {
-                HStack(spacing: 0) {
-                    Button(action: openTabSearch) {
-                        Label("Rechercher dans les onglets", systemImage: "magnifyingglass")
-                            .labelStyle(.iconOnly)
-                            .frame(width: barButton.size + 11, height: barButton.size)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(recents.current.tabs.isEmpty || selection != nil)
-                    .accessibilityIdentifier("tab-search-button")
-                    // En sélection, il est plein, et le toucher en sort.
-                    Button { if selection == nil { startSelecting(with: nil) } else { endSelecting() } } label: {
-                        Label(
-                            "Sélectionner des onglets",
-                            systemImage: selection == nil ? "checkmark.circle" : "checkmark.circle.fill")
-                            .labelStyle(.iconOnly)
-                            .frame(width: barButton.size + 11, height: barButton.size)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(recents.current.tabs.isEmpty)
-                    .accessibilityIdentifier("select-tabs-button")
-                }
-                .modifier(GlassShape(shape: Capsule(), isInteractive: true))
-                optionsMenu
+        HStack(spacing: 0) {
+            Button(action: openTabSearch) {
+                Label("Rechercher dans les onglets", systemImage: "magnifyingglass")
                     .labelStyle(.iconOnly)
-                    .frame(width: barButton.size, height: barButton.size)
-                    .contentShape(Circle())
-                    .modifier(GlassShape(shape: Circle(), isInteractive: true))
+                    .frame(width: barButton.size + 11, height: barButton.size)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .disabled(recents.current.tabs.isEmpty)
+            .accessibilityIdentifier("tab-search-button")
+            optionsMenu
+                .labelStyle(.iconOnly)
+                .frame(width: barButton.size + 11, height: barButton.size)
+                .contentShape(Rectangle())
+                .accessibilityIdentifier("options-menu")
+        }
+        .modifier(GlassShape(shape: Capsule(), isInteractive: true))
+    }
+
+    /// **En sélection : « Fermer · Déplacer · … »**, la capsule de Safari.
+    /// Grisée tant que rien n'est choisi ; ce qu'elle fait porte sur les
+    /// cartes choisies.
+    private func selectionButtons(_ ids: Set<UUID>) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                close(ids)
+                selection = nil
+            } label: {
+                Text("Fermer")
+                    .padding(.horizontal, spacing.m)
+                    .frame(height: barButton.size)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Menu {
+                moveDestinations(ids)
+            } label: {
+                Text("Déplacer")
+                    .padding(.horizontal, spacing.m)
+                    .frame(height: barButton.size)
+                    .contentShape(Rectangle())
+            }
+            Menu {
+                let arePinned = recents.current.tabs.filter { ids.contains($0.id) }.allSatisfy(\.isPinned)
+                Button(arePinned ? "Désépingler" : "Épingler", systemImage: arePinned ? "pin.slash" : "pin") {
+                    withAnimation(ONTMouvement.ressort) { ids.forEach { recents.setPinned($0, !arePinned) } }
+                }
+                Button("Copier les références", systemImage: "link") { copy(ids) }
+            } label: {
+                Label("Options", systemImage: "ellipsis")
+                    .labelStyle(.iconOnly)
+                    .frame(width: barButton.size + 4, height: barButton.size)
+                    .contentShape(Rectangle())
+            }
+        }
+        .disabled(ids.isEmpty)
+        .opacity(ids.isEmpty ? 0.35 : 1)
+        .padding(.horizontal, spacing.xs)
+        .modifier(GlassShape(shape: Capsule(), isInteractive: true))
+        .accessibilityIdentifier("selection-actions")
+    }
+
+    /// **« Déplacer vers… », comme le menu de Safari** : tous les groupes sous
+    /// leur icône, une coche devant celui où l'on est ; puis un groupe neuf.
+    @ViewBuilder
+    private func moveDestinations(_ ids: Set<UUID>) -> some View {
+        Section("Déplacer vers…") {
+            ForEach(recents.tabs.groups) { group in
+                if group.id == recents.current.id {
+                    Toggle(Self.title(of: group), systemImage: "square.on.square", isOn: .constant(true))
+                } else {
+                    Button(Self.title(of: group), systemImage: "square.on.square") {
+                        withAnimation(ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
+                        selection = nil
+                    }
+                }
+            }
+        }
+        Button("Nouveau groupe…", systemImage: "plus") {
+            movingToNewGroup = ids
+            isNamingGroup = true
         }
     }
 
@@ -798,12 +849,8 @@ public struct RecentsTab: View {
         Menu {
             let all = Set(recents.current.tabs.map(\.id))
             Button("Gérer les groupes", systemImage: "list.bullet") { isShowingGroups = true }
-            #if !os(iOS)
-                // Sur iPhone et iPad, « Sélectionner » a son bouton, soudé à
-                // la loupe ; le Mac n'a que ce menu.
-                Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
-                    .disabled(all.isEmpty)
-            #endif
+            Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
+                .disabled(all.isEmpty)
             Divider()
             if !recents.current.isMain {
                 Button("Renommer le groupe", systemImage: "pencil") { startRenaming() }
@@ -1288,9 +1335,9 @@ private struct TabCard: View {
                                 .font(ONTUI.caption)
                                 .foregroundStyle(.tertiary)
                                 .lineLimit(1)
-                                // La croix flotte dans le coin : la ligne du
-                                // haut lui laisse sa place.
-                                .padding(.trailing, spacing.xl)
+                                // En sélection, la coche flotte dans le coin :
+                                // la ligne du haut lui laisse sa place.
+                                .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
                         }
                         page
                             .font(ONTUI.vignette)
@@ -1303,12 +1350,16 @@ private struct TabCard: View {
                 .overlay {
                     // Les cartes choisies, en sélection — rien d'autre.
                     RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
-                        .strokeBorder(outline, lineWidth: 2.5)
+                        // 3 pt, comme le contour des onglets choisis de Safari.
+                        .strokeBorder(outline, lineWidth: 3)
                 }
                 .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("tab-card")
+        // Sans croix à l'écran, la voix garde un moyen de fermer la carte.
+        .accessibilityAction(named: Text("Fermer l'onglet"), close)
     }
 
     /// Largeur sur hauteur — celle des vignettes de Safari, relevée sur la
@@ -1371,7 +1422,10 @@ private struct TabCard: View {
         }
     }
 
-    /// La croix pour fermer ; en sélection, la coche à la place.
+    /// **En sélection, la coche ; au repos, rien.** La croix qui fermait la
+    /// carte est retirée à la demande de Gloire (11/12/26), comme sur les
+    /// onglets de son Safari : une carte se ferme d'un balayage vers la
+    /// gauche, ou par le menu de l'appui long.
     @ViewBuilder
     private var corner: some View {
         if let isSelected {
@@ -1387,18 +1441,6 @@ private struct TabCard: View {
                 .contentTransition(.symbolEffect(.replace))
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
-        } else {
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(ONTUI.caption.weight(.bold))
-                    .foregroundStyle(.primary)
-                    .frame(width: closeDiameter, height: closeDiameter)
-                    .background(.regularMaterial, in: Circle())
-                    .padding(spacing.s)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("Fermer l'onglet"))
         }
     }
 
