@@ -201,6 +201,7 @@ struct RacineMac: View {
             // L'onglet de recherche d'iOS : sur le Mac, la vue elle-même, sans
             // métamorphose — la loupe de la Bible y reste le chemin ordinaire.
             case .search: SearchView()
+            case .recents: RecentsTab()
             case .book(let id): BookTab(bookId: id)
             }
         }

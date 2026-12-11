@@ -27,6 +27,7 @@ struct RootView: View {
     @Environment(Router.self) private var router
     @Environment(ReadingModel.self) private var reading
     @Environment(Composition.self) private var composition
+    @Environment(RecentsModel.self) private var recents
     @Environment(\.horizontalSizeClass) private var largeur
     @State private var compteOuvert = false
     @State private var isDrawerOpen = false
@@ -210,6 +211,21 @@ struct RootView: View {
             routeToPanel(previous: .bible)
         }
         .onChange(of: router.tab) { previous, _ in routeToPanel(previous: previous) }
+        // **La lecture alimente Récents.** L'arrivée d'un résultat de recherche
+        // ouvre un nouvel onglet ; toute autre lecture fait suivre l'onglet
+        // actif, comme dans Bible Strong — la Bible est l'un des onglets.
+        // **Dès le lancement** (`initial`) : sans quoi rouvrir le passage où
+        // l'on en était — la même position — ne déclenchait rien, et Récents
+        // restait vide (relevé par Gloire au premier essai).
+        .onChange(of: reading.position, initial: true) { _, position in
+            guard let position else { return }
+            if router.opensInNewTab {
+                router.opensInNewTab = false
+                recents.open(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
+            } else {
+                recents.follow(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
+            }
+        }
         // Le thème découle des réglages du lecteur, et suit Dynamic Type.
         .ontTheme(from: reading.preferences)
         // Le registre du lecteur, pour chaque nom de livre — voir `ONTBookName`.
@@ -632,6 +648,11 @@ private struct OngletsFixes: TabContent {
         }
         Tab("Bible", systemImage: "book.closed.fill", value: Router.TabID.bible) {
             AtterrissageDeLOnglet(id: .bible) { BibleTab { SearchView() } }
+        }
+        // **Récents** — les passages ouverts et leurs groupes, juste après la
+        // Bible qu'ils alimentent. Voir `RecentsTab`.
+        Tab("Récents", systemImage: "square.on.square", value: Router.TabID.recents) {
+            AtterrissageDeLOnglet(id: .recents) { RecentsTab() }
         }
         Tab("Lexique", systemImage: "character.book.closed.fill", value: Router.TabID.lexicon) {
             AtterrissageDeLOnglet(id: .lexicon) { LexiconTab() }

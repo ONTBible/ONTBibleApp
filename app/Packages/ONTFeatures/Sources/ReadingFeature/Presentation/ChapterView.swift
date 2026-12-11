@@ -175,40 +175,24 @@ struct ChapterView: View {
     /// sous les yeux.
     ///
     /// Une introduction garde son titre : elle n'a pas de rang à traduire.
-    private var pastille: String {
-        guard chapter.n > 0 else { return chapter.title }
+    /// La pastille en deux morceaux : le nom du livre, qui peut se couper, et
+    /// la suite — le rang, puis la plage désignée —, qui ne se coupe jamais.
+    ///
+    /// **Ce que le lecteur a désigné passe devant le nom de la division** : la
+    /// plage sélectionnée, qui change à chaque geste, prend la place d'un
+    /// « Parashah » qu'il a lui-même réglé. `VerseRange.label` et non un second
+    /// formatage : deux règles pour une même chose finissent par diverger.
+    private var pastilleParts: (livre: String, suite: String) {
+        guard chapter.n > 0 else { return (chapter.title, "") }
         let livre = model.outline(chapter.bookId).map {
             Registre.title(ont: $0.title, french: $0.french, receivedFrench: model.preferences.french)
         } ?? chapter.bookId
-        let situe = "\(livre) · \(LibelleDUnite.rangCourt(chapter.n))"
-        // **Ce que le lecteur a désigné passe devant le nom de la division.**
-        //
-        // La pastille disait « Bereshit · Parashah 1 » — juste, et deux fois
-        // plus long que nécessaire pour une information que le lecteur a
-        // lui-même réglée. La place gagnée porte la plage sélectionnée, qui,
-        // elle, change à chaque geste.
-        //
-        // `VerseRange.label` et non un second formatage : « 1-3, 7 » s'écrit
-        // déjà quelque part, et deux règles de mise en forme pour une même
-        // chose finissent toujours par diverger.
-        guard !selection.isEmpty else { return situe }
-        // **Sans « v. ».** Le séparateur dit déjà qu'on descend d'un cran —
-        // livre, puis unité, puis verset —, et la pastille se lit de gauche à
-        // droite comme une adresse. Deux caractères et une espace de moins,
-        // dans le seul endroit de l'app où la place est comptée.
-        return "\(situe) · \(VerseRange.label(selection))"
+        let rang = " · \(LibelleDUnite.rangCourt(chapter.n))"
+        guard !selection.isEmpty else { return (livre, rang) }
+        return (livre, "\(rang) · \(VerseRange.label(selection))")
     }
 
-    /// Le second nom du livre lu, selon le registre — le pont, ou le nom ONT
-    /// quand le français est en titre. Voir `ONTBookName`.
-    private var secondName: (text: String, isItalic: Bool)? {
-        guard let book = model.outline(chapter.bookId),
-            let text = Registre.subtitle(
-                ont: book.title, french: book.french, gloss: book.glose,
-                receivedFrench: model.preferences.french)
-        else { return nil }
-        return (text, Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french))
-    }
+    private var pastille: String { pastilleParts.livre + pastilleParts.suite }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -484,19 +468,27 @@ struct ChapterView: View {
             ToolbarItem(placement: ONTPlacement.retrait) {
                 Button { showingPicker = true } label: {
                     HStack(spacing: 4) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(pastille)
-                                .font(ONTUI.subheadline.weight(.semibold))
+                        // **Une ligne, le seul nom du registre** — le pont
+                        // quand il est allumé. Un second nom y a vécu une
+                        // matinée : « il prend de la place pour rien », Gloire,
+                        // 11 décembre 2026. Les deux noms sont dans l'en-tête.
+                        // **Un plafond, et le nom du livre qui cède.** Sans
+                        // lui, un nom long — « Apocalypse of Abraham · 2 » —
+                        // rendait la pastille plus large que la barre, et
+                        // iOS 26 repliait tout dans un menu « ••• » : plus de
+                        // pastille, plus de « AA », sauf en paysage. Relevé
+                        // par Gloire le 11 décembre 2026. Le rang et la
+                        // sélection restent entiers ; seul le nom se coupe.
+                        HStack(spacing: 0) {
+                            Text(pastilleParts.livre)
                                 .lineLimit(1)
-                            // Le second nom du livre — le pont —, à la typo du
-                            // sommaire : c'est le seul nom que le lecteur
-                            // croise pendant qu'il lit. Demandé par Gloire le
-                            // 11 décembre 2026.
-                            if let second = secondName {
-                                ONTSecondName.line(second.text, italic: second.isItalic)
-                                    .lineLimit(1)
-                            }
+                                .truncationMode(.tail)
+                            Text(pastilleParts.suite)
+                                .lineLimit(1)
+                                .fixedSize()
                         }
+                        .font(ONTUI.subheadline.weight(.semibold))
+                        .frame(maxWidth: 210, alignment: .leading)
                         Image(systemName: "chevron.down")
                             .font(.system(size: echelle(10), weight: .bold))
                     }
@@ -529,7 +521,7 @@ struct ChapterView: View {
                     .contentShape(.capsule)
                 }
                 .buttonStyle(.ontPresse)
-                .accessibilityLabel("Aller à un autre passage — actuellement \(pastille)\(secondName.map { ", \($0.text)" } ?? "")")
+                .accessibilityLabel("Aller à un autre passage — actuellement \(pastille)")
             }
             ToolbarItem(placement: ONTPlacement.principale) {
                 Button("Lecture", systemImage: "textformat.size") { showingSettings = true }
@@ -688,7 +680,8 @@ struct ChapterView: View {
         // Un passage **visé** — résultat de recherche, lien vers un verset —
         // s'allume ; une simple reprise de lecture, non. Ni quand l'arrivée
         // porte déjà une sélection, qui fait son propre estompage.
-        let aAllumer = pourNous != nil && selection.isEmpty ? vise : nil
+        let aAllumer = pourNous != nil && selection.isEmpty && router.spotlightRequested ? vise : nil
+        if pourNous != nil { router.spotlightRequested = false }
         spotlight = nil
 
         guard let vise, vise > 1 else {
@@ -824,10 +817,28 @@ struct ChapterView: View {
         VerseRange.reference(selection, chapterTitle: chapter.title)
     }
 
+    /// **Les deux noms de l'en-tête, selon le registre** — et non le titre
+    /// figé du `.md`. Allumé, le pont passe en titre (« Genesis 4 », traduit
+    /// dans la langue du pont) et le nom ONT descend dessous ; éteint, c'est
+    /// l'inverse. Demandé par Gloire le 11 décembre 2026 : le sommaire suivait
+    /// le registre, l'en-tête du chapitre non. Une introduction n'a pas de
+    /// rang : elle garde le titre que la presse lui donne.
+    private var headerNames: (title: String, second: String?) {
+        guard chapter.n > 0, let book = model.outline(chapter.bookId) else {
+            return (chapter.title, chapter.subtitle?.french)
+        }
+        let recu = model.preferences.french
+        return (
+            "\(Registre.title(ont: book.title, french: book.french, receivedFrench: recu)) \(chapter.n)",
+            Registre.subtitle(ont: book.title, french: book.french, gloss: book.glose, receivedFrench: recu)
+                ?? chapter.subtitle?.french
+        )
+    }
+
     @ViewBuilder
     private var header: some View {
         VStack(alignment: .leading, spacing: spacing.s) {
-            Text(chapter.title)
+            Text(headerNames.title)
                 .font(theme.type.display.font)
                 .foregroundStyle(theme.type.display.color)
                 // Le titre de l'unité : le premier repère du rotor, et celui
@@ -836,9 +847,10 @@ struct ChapterView: View {
 
             if let subtitle = chapter.subtitle {
                 HStack(spacing: spacing.s) {
-                    // Le pont de navigation : le nom français et le renvoi
-                    // biblique, jamais la désignation principale (§2.6).
-                    Text(subtitle.french).font(ONTUI.callout.italic())
+                    // Le second nom selon le registre — le pont, ou le nom
+                    // ONT quand le français est en titre —, puis l'hébreu et
+                    // le renvoi biblique.
+                    Text(headerNames.second ?? subtitle.french).font(ONTUI.callout.italic())
                     Text(subtitle.hebrew).font(theme.type.hebrew.font)
                     if let reference = subtitle.reference {
                         Text(reference).font(ONTUI.callout.monospacedDigit())

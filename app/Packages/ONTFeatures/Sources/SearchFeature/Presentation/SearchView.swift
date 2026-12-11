@@ -112,7 +112,7 @@ public struct SearchView: View {
     }
 
     private func open(_ hit: SearchHit) {
-        router.open(
+        router.openFromSearch(
             book: hit.record.bookId,
             chapter: hit.record.chapterId,
             verse: model.verse(of: hit)

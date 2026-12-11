@@ -121,7 +121,7 @@ public struct BibleTab: View {
             // sommaire ne savait pas faire : arriver à un verset précis sans
             // traverser la page pour le trouver.
             ChoixDuVerset(book: book, chapter: chapter) { verse in
-                router.open(book: book, chapter: chapter, verse: verse)
+                router.openWithSpotlight(book: book, chapter: chapter, verse: verse)
             }
         }
     }
@@ -144,7 +144,7 @@ public struct BibleTab: View {
     /// L'action de « Reprendre » — le verset, explicitement : la promesse est
     /// de rendre l'endroit, pas le chapitre.
     private func reprendre(_ position: ReadingPosition) {
-        router.open(
+        router.openWithSpotlight(
             book: position.bookId,
             chapter: position.chapterId,
             verse: position.verse

@@ -330,7 +330,7 @@ public struct ReferencePicker: View {
     }
 
     private func aller(book: String, chapter: String, verse: Int?) {
-        router.open(book: book, chapter: chapter, verse: verse)
+        router.openWithSpotlight(book: book, chapter: chapter, verse: verse)
         dismiss()
     }
 

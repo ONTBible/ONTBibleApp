@@ -1,0 +1,317 @@
+import ONTDesignSystem
+import ONTKit
+import SwiftUI
+
+/// **L'onglet « Récents »** — les passages ouverts, en cartes, groupe par groupe.
+///
+/// Toucher une carte rouvre son passage dans l'onglet Bible, comme Bible
+/// Strong ; un résultat de recherche en ouvre toujours une nouvelle. Le titre
+/// est le groupe courant, et c'est par lui qu'on change de groupe — le menu de
+/// titre du système.
+public struct RecentsTab: View {
+    @Environment(RecentsModel.self) private var recents
+    @Environment(Router.self) private var router
+
+    @State private var isNamingGroup = false
+    @State private var newGroupName = ""
+    @State private var isShowingGroups = false
+    /// Le cadre, à l'écran, de chaque carte — d'où part l'agrandissement.
+    @State private var cardFrames: [CardID: CGRect] = [:]
+    /// L'ouverture en cours : la surface née sur la carte, et si elle couvre
+    /// déjà l'écran.
+    @State private var opening: (card: CardID, isCovering: Bool)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.ontTheme) private var theme
+
+    /// Une carte d'onglet, ou la carte « + ».
+    enum CardID: Hashable { case tab(UUID), new }
+
+    public init() {}
+
+    public var body: some View {
+        NavigationStack {
+            content
+                .ontScreen()
+                .navigationTitle(Self.title(of: recents.current))
+                .toolbarTitleMenu {
+                    ForEach(recents.tabs.groups) { group in
+                        Button {
+                            recents.select(group: group.id)
+                        } label: {
+                            if group.id == recents.current.id {
+                                Label(Self.title(of: group), systemImage: "checkmark")
+                            } else {
+                                Text(Self.title(of: group))
+                            }
+                        }
+                    }
+                }
+                .toolbar {
+                    ToolbarItem(placement: ONTPlacement.principale) {
+                        Menu {
+                            Button("Nouveau groupe", systemImage: "plus.square.on.square") {
+                                isNamingGroup = true
+                            }
+                            Button("Mes groupes", systemImage: "square.stack") {
+                                isShowingGroups = true
+                            }
+                            Divider()
+                            Button("Fermer tous les onglets", systemImage: "xmark", role: .destructive) {
+                                recents.closeAll()
+                            }
+                            .disabled(recents.current.tabs.isEmpty)
+                        } label: {
+                            Label("Options", systemImage: "ellipsis")
+                        }
+                    }
+                }
+                .ontDrawerButton()
+                .alert("Nouveau groupe", isPresented: $isNamingGroup) {
+                    TextField("Nom du groupe", text: $newGroupName)
+                    Button("Créer") {
+                        recents.addGroup(named: newGroupName)
+                        newGroupName = ""
+                    }
+                    Button("Annuler", role: .cancel) { newGroupName = "" }
+                }
+                .sheet(isPresented: $isShowingGroups) {
+                    GroupsList()
+                }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if recents.current.tabs.isEmpty {
+            ContentUnavailableView(
+                "Aucun onglet",
+                systemImage: "square.on.square",
+                description: Text("Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours."))
+        } else {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                    // Dans l'ordre d'ouverture, la carte « + » en dernier —
+                    // comme les onglets de Safari.
+                    ForEach(recents.current.tabs) { tab in
+                        TabCard(
+                            tab: tab,
+                            isActive: tab.id == recents.current.activeTabId,
+                            open: { enter(.tab(tab.id)) },
+                            close: { withAnimation(ONTMouvement.ressort) { recents.close(tab.id) } })
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                            cardFrames[.tab(tab.id)] = $0
+                        }
+                    }
+                    NewTabCard { enter(.new) }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                            cardFrames[.new] = $0
+                        }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+            .overlay { openingSurface }
+        }
+    }
+
+    /// **Entrer dans une carte.** La surface naît sur la carte, s'agrandit en
+    /// ressort jusqu'à couvrir l'écran, puis la Bible prend la main dessous —
+    /// de la même couleur, on a l'impression d'entrer dans la carte. Gloire,
+    /// le 11 décembre 2026 : « de jolies anim, que ce soit quand j'ouvre une
+    /// carte déjà là ou une nouvelle ». Sous Reduce Motion, on y va tout droit.
+    private func enter(_ card: CardID) {
+        guard !reduceMotion, cardFrames[card] != nil else {
+            land(card)
+            return
+        }
+        opening = (card, false)
+        Task { @MainActor in
+            // Un tour pour que la surface soit posée sur la carte avant de
+            // grandir : sans lui, elle naîtrait déjà grande.
+            try? await Task.sleep(for: .milliseconds(16))
+            withAnimation(.spring(duration: 0.4, bounce: 0.12)) { opening = (card, true) }
+            try? await Task.sleep(for: .milliseconds(380))
+            land(card)
+            // La surface appartient à Récents, désormais caché : on la retire
+            // sans animation, pour la prochaine visite.
+            try? await Task.sleep(for: .milliseconds(250))
+            opening = nil
+        }
+    }
+
+    /// Ce que fait l'ouverture, une fois l'écran couvert.
+    private func land(_ card: CardID) {
+        switch card {
+        case .tab(let id):
+            guard let tab = recents.current.tabs.first(where: { $0.id == id }) else { return }
+            recents.activate(id)
+            router.open(book: tab.bookId, chapter: tab.chapterId, verse: tab.verse)
+        case .new:
+            // Un onglet neuf part du sommaire : le prochain passage ouvert
+            // le remplit (voir `Router.opensInNewTab`).
+            router.opensInNewTab = true
+            router.biblePath = []
+            router.tab = .bible
+        }
+    }
+
+    @ViewBuilder
+    private var openingSurface: some View {
+        if let opening, let from = cardFrames[opening.card] {
+            GeometryReader { screen in
+                let full = screen.frame(in: .global)
+                let target = opening.isCovering ? full : from
+                RoundedRectangle(cornerRadius: opening.isCovering ? 0 : 16, style: .continuous)
+                    .fill(theme.background)
+                    .frame(width: target.width, height: target.height)
+                    .position(x: target.midX - full.minX, y: target.midY - full.minY)
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// Le groupe principal porte un nom traduit ; les autres, celui qu'on leur
+    /// a donné.
+    static func title(of group: ReadingTabGroup) -> String {
+        group.isMain ? String(localized: "Récents") : group.name
+    }
+}
+
+/// Une carte : le livre comme dans la recherche, l'adresse, et le début du
+/// verset où l'on en est — de quoi reconnaître un passage sans l'ouvrir.
+private struct TabCard: View {
+    let tab: ReadingTab
+    let isActive: Bool
+    let open: () -> Void
+    let close: () -> Void
+
+    @Environment(ReadingModel.self) private var model
+    @Environment(\.ontTheme) private var theme
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let book = model.outline(tab.bookId) {
+                    ONTBookName(ont: book.title, french: book.french, gloss: book.glose, style: .label) {
+                        Text(locator)
+                            .font(.custom(ONTFonts.display, size: ONTUI.points(15)))
+                            .monospacedDigit()
+                            .foregroundStyle(ONTColors.accent(theme.mode))
+                    }
+                } else {
+                    Text(tab.bookId).font(ONTUI.body)
+                }
+                Text(excerpt)
+                    .font(ONTUI.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(5)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .padding(.trailing, 18)
+            .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.surface))
+            .overlay {
+                // L'onglet que montre la Bible porte un liseré doré.
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(isActive ? ONTColors.accent(theme.mode) : .clear, lineWidth: 2)
+            }
+            .contentShape(.rect(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .topTrailing) {
+            Button(action: close) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(ONTUI.body)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.secondary)
+                    .padding(6)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Fermer l'onglet"))
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var locator: String {
+        let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
+        return tab.verse.map { "\(unit):\($0)" } ?? unit
+    }
+
+    private var excerpt: String {
+        guard let chapter = model.chapter(book: tab.bookId, id: tab.chapterId) else { return "" }
+        let verse = chapter.verses.first { $0.n == tab.verse } ?? chapter.verses.first
+        return verse?.nodes.plainText() ?? chapter.title
+    }
+}
+
+/// La liste des groupes — choisir, supprimer. Le groupe principal ne se
+/// supprime pas.
+private struct GroupsList: View {
+    @Environment(RecentsModel.self) private var recents
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(recents.tabs.groups) { group in
+                    Button {
+                        recents.select(group: group.id)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(RecentsTab.title(of: group)).font(ONTUI.body)
+                                Text(verbatim: "\(group.tabs.count)")
+                                    .font(ONTUI.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            Spacer()
+                            if group.id == recents.current.id {
+                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                            }
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .deleteDisabled(group.isMain)
+                }
+                .onDelete { offsets in
+                    for i in offsets { recents.delete(group: recents.tabs.groups[i].id) }
+                }
+            }
+            .navigationTitle("Mes groupes")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Fermer") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+/// La carte « + » : un onglet neuf, qui part du sommaire de la Bible.
+private struct NewTabCard: View {
+    let open: () -> Void
+    @Environment(\.ontTheme) private var theme
+
+    var body: some View {
+        Button(action: open) {
+            Image(systemName: "plus")
+                .font(.system(size: 28, weight: .light))
+                .foregroundStyle(ONTColors.accent(theme.mode))
+                .frame(maxWidth: .infinity, minHeight: 170)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(theme.ink.opacity(0.18), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
+                )
+                .contentShape(.rect(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Nouvel onglet"))
+    }
+}

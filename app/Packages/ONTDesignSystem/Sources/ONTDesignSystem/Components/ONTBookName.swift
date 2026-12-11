@@ -109,10 +109,10 @@ extension ONTBookName where TitleAccessory == EmptyView {
 }
 
 /// Le second nom d'un livre seul, à la typo du sommaire — pour qui compose sa
-/// propre première ligne, comme la pastille de lecture.
+/// propre première ligne.
 @MainActor
-public enum ONTSecondName {
-    public static func line(_ text: String, italic: Bool) -> some View {
+enum ONTSecondName {
+    static func line(_ text: String, italic: Bool) -> some View {
         Text(text)
             .italic(italic)
             .font(ONTUI.caption)
