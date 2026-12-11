@@ -10277,3 +10277,9 @@ Mesuré sur `ONT-Pixel9`, en sombre :
 - aucun plantage relevé.
 
 **Pour le site** : rien.
+
+### Android : la carte rangée à min(86 %, 410 dp)
+
+Réglage de Gloire ce matin, téléphone en main, relayé par iOS (#608) : à
+90 % et 430 dp, la carte rangée partait trop loin. `PanneauDecouvert` passe à
+min(86 % de l'écran, 410 dp). Le reste de la spécification ne change pas.
