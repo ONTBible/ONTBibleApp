@@ -19,14 +19,40 @@ public struct ReadingTab: Codable, Hashable, Sendable, Identifiable {
     public var chapterId: String
     public var verse: Int?
     public var openedAt: Date
+    /// Épinglé : rangé en tête, à part, et épargné par « Fermer les autres ».
+    public var isPinned: Bool
 
-    public init(id: UUID = UUID(), bookId: String, chapterId: String, verse: Int?, openedAt: Date) {
+    public init(
+        id: UUID = UUID(), bookId: String, chapterId: String, verse: Int?, openedAt: Date,
+        isPinned: Bool = false
+    ) {
         self.id = id
         self.bookId = bookId
         self.chapterId = chapterId
         self.verse = verse
         self.openedAt = openedAt
+        self.isPinned = isPinned
     }
+
+    /// `isPinned` est arrivé après les premiers fichiers : son absence vaut
+    /// « non épinglé », pas un fichier illisible.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        bookId = try c.decode(String.self, forKey: .bookId)
+        chapterId = try c.decode(String.self, forKey: .chapterId)
+        verse = try c.decodeIfPresent(Int.self, forKey: .verse)
+        openedAt = try c.decode(Date.self, forKey: .openedAt)
+        isPinned = try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
+    }
+}
+
+/// L'ordre dans lequel « Trier par » range les onglets.
+public enum ReadingTabOrder: String, CaseIterable, Sendable {
+    /// L'ordre des livres du corpus, puis des unités, puis des versets.
+    case canon
+    /// Le plus récemment ouvert en premier.
+    case recentlyOpened
 }
 
 /// Un jeu d'onglets, autour d'un sujet d'étude — ou le groupe principal.
@@ -140,6 +166,86 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
     public mutating func closeAll() {
         groups[currentIndex].tabs.removeAll()
         groups[currentIndex].activeTabId = nil
+    }
+
+    /// Fermer une sélection — la sélection multiple, comme dans Safari.
+    /// L'actif fermé passe la main au premier onglet qui reste.
+    public mutating func close(_ tabIds: Set<UUID>) {
+        let i = currentIndex
+        let wasActive = groups[i].activeTabId.map(tabIds.contains) ?? false
+        groups[i].tabs.removeAll { tabIds.contains($0.id) }
+        if wasActive { groups[i].activeTabId = groups[i].tabs.first?.id }
+    }
+
+    /// **Les épinglés survivent**, comme dans Safari : épingler, c'est
+    /// justement dire « celui-là reste ».
+    public mutating func closeOthers(than tabId: UUID) {
+        let i = currentIndex
+        guard groups[i].tabs.contains(where: { $0.id == tabId }) else { return }
+        groups[i].tabs.removeAll { $0.id != tabId && !$0.isPinned }
+        if let active = groups[i].activeTabId, !groups[i].tabs.contains(where: { $0.id == active }) {
+            groups[i].activeTabId = tabId
+        }
+    }
+
+    public mutating func setPinned(_ tabId: UUID, _ isPinned: Bool) {
+        let i = currentIndex
+        guard let t = groups[i].tabs.firstIndex(where: { $0.id == tabId }) else { return }
+        groups[i].tabs[t].isPinned = isPinned
+    }
+
+    /// La copie se range juste après l'original, sans lui voler l'actif.
+    @discardableResult
+    public mutating func duplicate(_ tabId: UUID, now: Date = .now) -> UUID? {
+        let i = currentIndex
+        guard let t = groups[i].tabs.firstIndex(where: { $0.id == tabId }) else { return nil }
+        let original = groups[i].tabs[t]
+        let copy = ReadingTab(
+            bookId: original.bookId, chapterId: original.chapterId, verse: original.verse, openedAt: now)
+        groups[i].tabs.insert(copy, at: t + 1)
+        return copy.id
+    }
+
+    /// Glisser-déposer : l'onglet prend la place `destination` dans la liste
+    /// **après** son retrait — la convention d'un tableau qu'on réordonne.
+    public mutating func move(_ tabId: UUID, to destination: Int) {
+        let i = currentIndex
+        guard let t = groups[i].tabs.firstIndex(where: { $0.id == tabId }) else { return }
+        let tab = groups[i].tabs.remove(at: t)
+        groups[i].tabs.insert(tab, at: max(0, min(destination, groups[i].tabs.count)))
+    }
+
+    /// Déplacer vers un autre groupe. Les onglets s'ajoutent à la fin du
+    /// groupe d'arrivée, dans leur ordre ; le courant ne change pas.
+    public mutating func move(_ tabIds: Set<UUID>, toGroup groupId: UUID) {
+        let i = currentIndex
+        guard groupId != currentGroupId, let g = groups.firstIndex(where: { $0.id == groupId }) else { return }
+        let moving = groups[i].tabs.filter { tabIds.contains($0.id) }
+        guard !moving.isEmpty else { return }
+        let wasActive = groups[i].activeTabId.map(tabIds.contains) ?? false
+        groups[i].tabs.removeAll { tabIds.contains($0.id) }
+        if wasActive { groups[i].activeTabId = groups[i].tabs.first?.id }
+        groups[g].tabs.append(contentsOf: moving)
+        if groups[g].activeTabId == nil { groups[g].activeTabId = moving.first?.id }
+    }
+
+    /// Trier le groupe courant. `bookRank` donne la place de chaque livre dans
+    /// le corpus ; un livre inconnu passe après les autres.
+    public mutating func arrange(by order: ReadingTabOrder, bookRank: [String: Int] = [:]) {
+        let i = currentIndex
+        switch order {
+        case .recentlyOpened:
+            groups[i].tabs.sort { $0.openedAt > $1.openedAt }
+        case .canon:
+            groups[i].tabs.sort { a, b in
+                let ra = bookRank[a.bookId] ?? .max, rb = bookRank[b.bookId] ?? .max
+                if ra != rb { return ra < rb }
+                if a.chapterId != b.chapterId {
+                    return a.chapterId.localizedStandardCompare(b.chapterId) == .orderedAscending
+                }
+                return (a.verse ?? 0) < (b.verse ?? 0)
+            }
+        }
     }
 
     // MARK: - Les groupes

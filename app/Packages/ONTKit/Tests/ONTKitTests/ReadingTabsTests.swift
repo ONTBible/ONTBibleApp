@@ -114,4 +114,91 @@ struct ReadingTabsTests {
         let back = try JSONDecoder().decode(ReadingTabs.self, from: JSONEncoder().encode(tabs))
         #expect(back == tabs)
     }
+
+    // MARK: - À la Safari (#629)
+
+    private func three() -> (ReadingTabs, UUID, UUID, UUID) {
+        var tabs = ReadingTabs.initial(now: t0)
+        let a = tabs.open(bookId: "shemot", chapterId: "shemot-2", verse: 1, now: t0)
+        let b = tabs.open(bookId: "bereshit", chapterId: "bereshit-10", verse: 4, now: t0.addingTimeInterval(20))
+        let c = tabs.open(bookId: "bereshit", chapterId: "bereshit-2", verse: 9, now: t0.addingTimeInterval(10))
+        return (tabs, a, b, c)
+    }
+
+    @Test("fermer une sélection garde le reste, et l'actif fermé passe la main au premier")
+    func closeASelection() {
+        var (tabs, a, b, c) = three()
+        tabs.close([b, c])
+        #expect(tabs.current.tabs.map(\.id) == [a])
+        #expect(tabs.current.activeTabId == a)
+    }
+
+    @Test("fermer les autres épargne les épinglés")
+    func closeOthersSparesThePinned() {
+        var (tabs, a, b, c) = three()
+        tabs.setPinned(a, true)
+        tabs.closeOthers(than: b)
+        #expect(tabs.current.tabs.map(\.id) == [a, b])
+        #expect(tabs.current.activeTabId == b)
+        _ = c
+    }
+
+    @Test("dupliquer range la copie juste après, sans changer l'actif")
+    func duplicateLandsRightAfter() throws {
+        var (tabs, a, b, c) = three()
+        let duplicated = tabs.duplicate(a, now: t0)
+        let copy = try #require(duplicated)
+        #expect(tabs.current.tabs.map(\.id) == [a, copy, b, c])
+        #expect(tabs.current.tabs[1].chapterId == "shemot-2")
+        #expect(tabs.current.activeTabId == c)
+    }
+
+    @Test("glisser-déposer : la destination se compte après le retrait")
+    func moveWithinTheGroup() {
+        var (tabs, a, b, c) = three()
+        tabs.move(a, to: 2)
+        #expect(tabs.current.tabs.map(\.id) == [b, c, a])
+        tabs.move(a, to: 0)
+        #expect(tabs.current.tabs.map(\.id) == [a, b, c])
+        tabs.move(c, to: 99)
+        #expect(tabs.current.tabs.map(\.id) == [a, b, c])
+    }
+
+    @Test("déplacer vers un groupe : ils partent, dans leur ordre, et le courant ne change pas")
+    func moveToAnotherGroup() throws {
+        var (tabs, a, b, c) = three()
+        let main = tabs.currentGroupId
+        let added = tabs.addGroup(named: "Étude", now: t0)
+        let study = try #require(added)
+        tabs.select(group: main)
+        tabs.move([c, a], toGroup: study)
+        #expect(tabs.current.tabs.map(\.id) == [b])
+        #expect(tabs.current.activeTabId == b)
+        #expect(tabs.currentGroupId == main)
+        let arrived = try #require(tabs.groups.first { $0.id == study })
+        #expect(arrived.tabs.map(\.id) == [a, c])
+        #expect(arrived.activeTabId == a)
+    }
+
+    @Test("trier par canon : le livre, puis l'unité en ordre naturel, puis le verset")
+    func arrangeByCanon() {
+        var (tabs, a, b, c) = three()
+        tabs.arrange(by: .canon, bookRank: ["bereshit": 0, "shemot": 1])
+        #expect(tabs.current.tabs.map(\.id) == [c, b, a])
+    }
+
+    @Test("trier par ouverture : le plus récent d'abord")
+    func arrangeByRecentlyOpened() {
+        var (tabs, a, b, c) = three()
+        tabs.arrange(by: .recentlyOpened)
+        #expect(tabs.current.tabs.map(\.id) == [b, c, a])
+    }
+
+    @Test("un fichier d'avant l'épinglage se lit, rien n'y est épinglé")
+    func decodesAFileWithoutPins() throws {
+        let json = #"{"id":"00000000-0000-0000-0000-000000000001","bookId":"bereshit","chapterId":"bereshit-1","openedAt":0}"#
+        let tab = try JSONDecoder().decode(ReadingTab.self, from: Data(json.utf8))
+        #expect(!tab.isPinned)
+        #expect(tab.verse == nil)
+    }
 }
