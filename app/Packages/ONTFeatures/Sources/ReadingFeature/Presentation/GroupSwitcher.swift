@@ -2,6 +2,10 @@ import ONTDesignSystem
 import ONTKit
 import SwiftUI
 
+#if os(iOS)
+    import UIKit
+#endif
+
 /// **La barre des groupes de Safari, au-dessus de la barre d'onglets** (#629).
 ///
 /// Relevée image par image sur une vidéo de Gloire, le 11 décembre 2026 :
@@ -27,8 +31,27 @@ struct GroupSwitcherBar: View {
         self.done = done
     }
 
-    /// Le doigt sur la capsule : elle s'élargit, la lentille le suit.
-    @State private var lensX: CGFloat?
+    /// **Les deux gestes de Safari sur la capsule**, relevés image par image :
+    /// partir de la pastille, c'est la saisir — une lentille de verre suit le
+    /// doigt ; partir ailleurs, c'est faire défiler la rangée, qui suit le
+    /// doigt comme tout écran tactile (doigt vers la droite, le groupe de
+    /// gauche vient au centre). Un simple toucher choisit le groupe touché.
+    private enum Interaction: Equatable {
+        case lens(x: CGFloat)
+        case scroll(dx: CGFloat)
+    }
+
+    @State private var interaction: Interaction?
+    /// Le petit rebond de la pastille quand on touche un groupe.
+    @State private var isPulsing = false
+    private var lensX: CGFloat? {
+        if case .lens(let x) = interaction { return x }
+        return nil
+    }
+    private var scrollDX: CGFloat {
+        if case .scroll(let dx) = interaction { return dx }
+        return 0
+    }
     /// **La largeur de chaque libellé — et rien d'autre.** Mesurer leur
     /// position bouclait : la position réécrivait un état, qui redessinait la
     /// rangée, qui se remesurait ; l'app se figeait au lancement, et iOS la
@@ -43,7 +66,9 @@ struct GroupSwitcherBar: View {
 
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 48
 
-    private var isScrubbing: Bool { lensX != nil }
+    /// Saisie ou défilement : la capsule s'élargit et chasse `+` et `✓`.
+    private var isScrubbing: Bool { interaction != nil }
+    private var isLens: Bool { lensX != nil }
 
     @ScaledMetric(relativeTo: .body) private var buttonDiameter: CGFloat = 48
 
@@ -79,16 +104,23 @@ struct GroupSwitcherBar: View {
 
     private var capsule: some View {
         GeometryReader { box in
-            let offset = centeredOffset(on: anchor ?? recents.current.id, in: box.size.width)
-            let selectedX = (centers[recents.current.id] ?? box.size.width / 2) + offset
+            let base = centeredOffset(on: anchor ?? recents.current.id, in: box.size.width)
+            let offset = base + scrollDX
             let selectedWidth = widths[recents.current.id] ?? 80
+            // En défilement, la pastille reste au centre et les noms passent
+            // dessous ; sinon elle est sur le groupe courant.
+            let selectedX = interaction.map { if case .scroll = $0 { true } else { false } } == true
+                ? box.size.width / 2
+                : (centers[recents.current.id] ?? box.size.width / 2) + offset
             ZStack(alignment: .leading) {
-                if !isScrubbing {
-                    // Au repos, le groupe courant porte une pastille teintée.
+                if !isLens {
+                    // Le groupe courant porte une pastille teintée.
                     Capsule()
                         .fill(ONTColors.accent(theme.mode).opacity(0.28))
                         .frame(width: selectedWidth + spacing.xl, height: height - 10)
+                        .scaleEffect(isPulsing ? 1.12 : 1)
                         .position(x: selectedX, y: box.size.height / 2)
+                        .animation(spring, value: recents.current.id)
                         .allowsHitTesting(false)
                 }
                 labels
@@ -111,7 +143,7 @@ struct GroupSwitcherBar: View {
             // elle déborde en haut et en bas, et grossit le libellé qu'elle
             // couvre. Elle saute d'un groupe à l'autre en ressort.
             .overlay(alignment: .topLeading) {
-                if isScrubbing {
+                if isLens {
                     ZStack {
                         Capsule()
                             .fill(.clear)
@@ -131,7 +163,33 @@ struct GroupSwitcherBar: View {
                 }
             }
             .contentShape(Capsule())
-            .gesture(scrub(width: box.size.width, offset: offset))
+            .gesture(
+                gestures(
+                    width: box.size.width, base: base, offset: offset,
+                    selectedX: selectedX, selectedWidth: selectedWidth))
+            // L'appui long de Safari : « Fermer les N onglets ».
+            .contextMenu {
+                Button(role: .destructive) {
+                    withAnimation(spring) { recents.closeAll() }
+                } label: {
+                    // La croix au rouge du texte destructif : le menu, dessiné
+                    // par UIKit, la repeindrait sinon à l'or de l'app.
+                    Label {
+                        Text("Fermer tous les onglets")
+                    } icon: {
+                        #if os(iOS)
+                            Image(
+                                uiImage: (UIImage(
+                                    systemName: "xmark",
+                                    withConfiguration: UIImage.SymbolConfiguration(textStyle: .body)) ?? UIImage())
+                                    .withTintColor(.systemRed, renderingMode: .alwaysOriginal))
+                        #else
+                            Image(systemName: "xmark")
+                        #endif
+                    }
+                }
+                .disabled(recents.current.tabs.isEmpty)
+            }
             .onAppear { trackWidth = box.size.width }
             .onChange(of: box.size.width) { _, new in trackWidth = new }
         }
@@ -153,7 +211,7 @@ struct GroupSwitcherBar: View {
                     .font(ONTUI.body.weight(isCurrent ? .semibold : .regular))
                     .foregroundStyle(isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     // Sous la lentille, c'est elle qui montre le libellé, grossi.
-                    .opacity(isCurrent && isScrubbing ? 0 : 1)
+                    .opacity(isCurrent && isLens ? 0 : 1)
                     .lineLimit(1)
                     .fixedSize()
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
@@ -186,31 +244,64 @@ struct GroupSwitcherBar: View {
 
     // MARK: - Le glissement
 
-    private func scrub(width: CGFloat, offset: CGFloat) -> some Gesture {
+    private func gestures(
+        width: CGFloat, base: CGFloat, offset: CGFloat, selectedX: CGFloat, selectedWidth: CGFloat
+    ) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                if anchor == nil { anchor = recents.current.id }
-                let x = min(max(value.location.x, 0), width)
-                if lensX == nil {
-                    withAnimation(spring) { lensX = x }
-                } else {
-                    lensX = x
+                if interaction == nil {
+                    if anchor == nil { anchor = recents.current.id }
+                    let onPill = abs(value.startLocation.x - selectedX) <= selectedWidth / 2 + spacing.m
+                    if onPill {
+                        withAnimation(spring) { interaction = .lens(x: value.startLocation.x) }
+                    } else if abs(value.translation.width) > 6 {
+                        withAnimation(spring) { interaction = .scroll(dx: 0) }
+                    } else {
+                        return  // peut-être un simple toucher
+                    }
                 }
-                // Le groupe dont le libellé est le plus proche du doigt devient
-                // le courant — en direct, la grille suit.
-                let inRow = x - offset
-                if let nearest = centers.min(by: { abs($0.value - inRow) < abs($1.value - inRow) })?.key,
-                    nearest != recents.current.id
-                {
-                    withAnimation(.easeOut(duration: 0.2)) { recents.select(group: nearest) }
+                switch interaction {
+                case .lens:
+                    let x = min(max(value.location.x, 0), width)
+                    interaction = .lens(x: x)
+                    select(nearestTo: x - base)
+                case .scroll:
+                    interaction = .scroll(dx: value.translation.width)
+                    select(nearestTo: width / 2 - (base + value.translation.width))
+                case nil:
+                    break
                 }
             }
-            .onEnded { _ in
+            .onEnded { value in
+                switch interaction {
+                case nil:
+                    // Un toucher : le groupe touché, et sa pastille rebondit.
+                    select(nearestTo: value.location.x - offset)
+                    withAnimation(.spring(duration: 0.2)) { isPulsing = true }
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(140))
+                        withAnimation(spring) { isPulsing = false }
+                    }
+                case .scroll:
+                    // L'élan continue, puis se cale sur un nom.
+                    select(nearestTo: width / 2 - (base + value.predictedEndTranslation.width))
+                case .lens:
+                    break
+                }
                 withAnimation(spring) {
-                    lensX = nil
+                    interaction = nil
                     anchor = nil
                 }
             }
+    }
+
+    /// Le groupe dont le nom est le plus proche de ce point de la rangée
+    /// devient le courant — en direct, la grille suit.
+    private func select(nearestTo inRow: CGFloat) {
+        guard let nearest = centers.min(by: { abs($0.value - inRow) < abs($1.value - inRow) })?.key,
+            nearest != recents.current.id
+        else { return }
+        withAnimation(.easeOut(duration: 0.2)) { recents.select(group: nearest) }
     }
 
     private func step(_ delta: Int) {
