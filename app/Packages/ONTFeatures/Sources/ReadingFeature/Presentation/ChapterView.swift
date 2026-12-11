@@ -189,8 +189,13 @@ struct ChapterView: View {
     /// formatage : deux règles pour une même chose finissent par diverger.
     private var pastilleParts: (livre: String, suite: String) {
         guard chapter.n > 0 else { return (chapter.title, "") }
-        let livre = model.outline(chapter.bookId).map {
-            Registre.title(ont: $0.title, french: $0.french, receivedFrench: model.preferences.french)
+        // Le pont allumé : le pont. Éteint : le **nom court** du livre quand le
+        // vault en déclare un (« Divrei » pour « Divrei Hayamim »), sinon le titre ONT — décision
+        // de Gloire, 11 décembre 2026.
+        let livre = model.outline(chapter.bookId).map { book in
+            Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french)
+                ? Registre.title(ont: book.title, french: book.french, receivedFrench: true)
+                : book.short ?? book.title
         } ?? chapter.bookId
         let rang = " · \(LibelleDUnite.rangCourt(chapter.n))"
         guard !selection.isEmpty else { return (livre, rang) }

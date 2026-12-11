@@ -80,19 +80,27 @@ public struct RecentsTab: View {
         }
     }
 
-    @ViewBuilder
+    @Environment(ReadingModel.self) private var reading
+    @Environment(\.ontTabFilter) private var tabFilter
+
+    /// Les cartes que le champ de la barre laisse voir — par le nom du livre,
+    /// comme dans la Bible (voir `ONTTabFilter`).
+    private var visibleTabs: [ReadingTab] {
+        recents.current.tabs.filter { tab in
+            guard let book = reading.outline(tab.bookId) else { return true }
+            return ONTTabFilter.matches(tabFilter, book.title, book.french)
+        }
+    }
+
+    /// **La grille, toujours — la carte « + » avec elle.** Vide, Récents
+    /// montrait un écran « Aucun onglet » sans carte « + » : plus moyen d'en
+    /// ouvrir un (relevé par Gloire). Le mot d'aide passe sous la grille.
     private var content: some View {
-        if recents.current.tabs.isEmpty {
-            ContentUnavailableView(
-                "Aucun onglet",
-                systemImage: "square.on.square",
-                description: Text("Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours."))
-        } else {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                     // Dans l'ordre d'ouverture, la carte « + » en dernier —
                     // comme les onglets de Safari.
-                    ForEach(recents.current.tabs) { tab in
+                    ForEach(visibleTabs) { tab in
                         TabCard(
                             tab: tab,
                             isActive: tab.id == recents.current.activeTabId,
@@ -109,9 +117,17 @@ public struct RecentsTab: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
+
+                if recents.current.tabs.isEmpty {
+                    Text("Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours.")
+                        .font(ONTUI.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 32)
+                        .padding(.top, 8)
+                }
             }
             .overlay { openingSurface }
-        }
     }
 
     /// **Entrer dans une carte.** La surface naît sur la carte, s'agrandit en
