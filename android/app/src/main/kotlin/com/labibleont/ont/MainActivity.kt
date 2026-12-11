@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +78,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -144,6 +146,8 @@ import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
 import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.ReadingTheme
+import com.labibleont.ont.kit.reader.ReferenceStyle
+import com.labibleont.ont.kit.reader.VerseRange
 import com.labibleont.ont.notifications.LaunchNotificationPrompt
 import com.labibleont.ont.notifications.VersetDuJourWorker
 import com.labibleont.ont.observabilite.SentryReporter
@@ -985,19 +989,31 @@ private fun Racine(
                             //
                             // Une introduction garde son titre : elle n'a pas
                             // de rang à traduire.
+                            // ## Une ligne, le seul nom du registre (iOS #608)
+                            //
+                            // Pont allumé : le pont ; éteint : le nom ONT. Puis
+                            // le rang seul (« · 9 »), et la sélection en
+                            // référence (« · 9 : 5 »). Une introduction garde
+                            // son titre. Seul le nom du livre se coupe.
+                            val (livreDeLaPastille, suiteDeLaPastille) = lecture.chapitre?.let { u ->
+                                if (u.n <= 0) return@let u.title to ""
+                                val livre = lecture.livre
+                                val nom = when {
+                                    livre == null -> ""
+                                    Registre.frenchIsTitle(livre.french, lecture.preferences.french) ->
+                                        Registre.title(livre.title, livre.french, receivedFrench = true)
+                                    else -> livre.title
+                                }
+                                val rang = " · ${u.n}"
+                                nom to if (lecture.selection.isEmpty()) {
+                                    rang
+                                } else {
+                                    rang + ReferenceStyle.CHAPTER_VERSE_SEPARATOR + VerseRange.label(lecture.selection)
+                                }
+                            } ?: (lecture.livre?.let(lecture::bookTitle).orEmpty() to "")
                             PastilleDeRenvoi(
-                                renvoi = lecture.chapitre?.let { u ->
-                                    if (u.n > 0) {
-                                        LibelleDUnite.situe(
-                                            lecture.livre?.let(lecture::bookTitle).orEmpty(),
-                                            u.n,
-                                            lecture.preferences.french,
-                                            rememberUnitWords(),
-                                        )
-                                    } else {
-                                        u.title
-                                    }
-                                } ?: lecture.livre?.let(lecture::bookTitle).orEmpty(),
+                                livre = livreDeLaPastille,
+                                suite = suiteDeLaPastille,
                                 onClick = { ecran = Ecran.Selecteur() },
                             )
                         } else {
@@ -1081,7 +1097,7 @@ private fun Racine(
         bottomBar = {
             if (ecran == Ecran.Lecture && lecture.selection.isNotEmpty()) {
                 SelectionBar(
-                    renvoi = lecture.renvoi(),
+                    renvoi = lecture.renvoiAffiche(),
                     dejaMarquee = lecture.selectionEstMarquee(),
                     onCouleur = lecture::surligner,
                     onEffacer = lecture::effacerLesMarques,
@@ -1183,6 +1199,7 @@ private fun Racine(
                         ChapterScreen(
                             chapitre = chapitre,
                             preferences = preferences,
+                            livre = lecture.esquisse(chapitre.bookId),
                             versetVise = versetVise,
                             etatListe = etatDeLecture,
                             selection = lecture.selection,
@@ -1469,7 +1486,7 @@ private fun Racine(
  * elle se lirait comme un titre, et personne ne penserait à la toucher.
  */
 @Composable
-private fun PastilleDeRenvoi(renvoi: String, onClick: () -> Unit) {
+private fun PastilleDeRenvoi(livre: String, suite: String, onClick: () -> Unit) {
     val theme = LocalReadingTheme.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1479,7 +1496,20 @@ private fun PastilleDeRenvoi(renvoi: String, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
     ) {
-        Text(renvoi, color = ONTColors.brandInk(theme), fontSize = 16.sp)
+        // **Un plafond, et le nom du livre qui cède** (170 dp, iOS #608) : un nom
+        // long — « Apocalypse of Abraham · 2 » — poussait la pastille hors de
+        // la barre. Le rang et la sélection restent entiers.
+        Row(Modifier.widthIn(max = 170.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                livre,
+                color = ONTColors.brandInk(theme),
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(suite, color = ONTColors.brandInk(theme), fontSize = 16.sp, maxLines = 1, softWrap = false)
+        }
         Icon(
             Icons.Filled.ExpandMore,
             contentDescription = stringResource(FeaturesR.string.go_to_passage),
