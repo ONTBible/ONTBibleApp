@@ -118,6 +118,9 @@ struct GroupSwitcherBar: View {
                 .offset(x: isScrubbing ? buttonDiameter + spacing.xl : 0)
             }
             capsule
+                // **Courte, la rangée resserre la capsule** à sa taille, comme
+                // Safari ; élargie pendant le geste, elle prend tout.
+                .frame(maxWidth: isScrubbing ? .infinity : max(rowWidth, height * 2))
                 .ontApparition(1)
                 // 16 pt entre un bouton et la capsule — 18 relevés sur Safari.
                 // Élargie, elle garde 40 pt du bord — 40,7 mesurés sur Safari.
@@ -145,8 +148,10 @@ struct GroupSwitcherBar: View {
             let base = centeredOffset(on: anchor ?? recents.current.id, in: width)
             // Pendant le geste, la rangée suit le défilement ; au repos, elle
             // se recentre en ressort sur le groupe courant.
-            let offset = scrollDX.map { base + $0 } ?? centeredOffset(on: recents.current.id, in: width)
+            let offset = scrollDX.map { base + $0 } ?? restingOffset(in: width)
             let selectedWidth = widths[recents.current.id] ?? 80
+            // La pastille sur le groupe courant, là où la rangée calée le met.
+            let pillX = (centers[recents.current.id] ?? width / 2) + offset
             ZStack(alignment: .leading) {
                 // Le groupe courant porte une pastille teintée, au centre ; la
                 // lentille la remplace le temps du geste.
@@ -154,7 +159,8 @@ struct GroupSwitcherBar: View {
                     .fill(ONTColors.accent(theme.mode).opacity(0.28))
                     .frame(width: selectedWidth + spacing.xl, height: height - 7)
                     .opacity(isLensShown ? 0 : 1)
-                    .position(x: width / 2, y: box.size.height / 2)
+                    .position(x: pillX, y: box.size.height / 2)
+                    .animation(ONTMouvement.pageDeGroupe, value: recents.current.id)
                     .allowsHitTesting(false)
                 labels(measured: true)
                     .offset(x: offset)
@@ -291,6 +297,23 @@ struct GroupSwitcherBar: View {
         return result
     }
 
+    /// La largeur de la rangée : ses marges, ses noms et leurs intervalles.
+    private var rowWidth: CGFloat {
+        let groups = recents.tabs.groups
+        let names = groups.reduce(CGFloat(0)) { $0 + (widths[$1.id] ?? 0) }
+        return spacing.l * 2 + names + labelGap * CGFloat(max(groups.count - 1, 0))
+    }
+
+    /// **Au repos, la rangée se cale** : le groupe courant au centre quand
+    /// c'est possible, mais jamais de vide au bord — au premier groupe elle
+    /// s'appuie à gauche, au dernier à droite, comme Safari (capture de
+    /// Gloire, 11/12/26 : « ça n'occupe pas correctement »).
+    private func restingOffset(in width: CGFloat) -> CGFloat {
+        let centered = centeredOffset(on: recents.current.id, in: width)
+        let lowest = min(0, width - rowWidth)
+        return min(max(centered, lowest), 0)
+    }
+
     /// Ce groupe au centre de la capsule.
     private func centeredOffset(on group: UUID, in width: CGFloat) -> CGFloat {
         guard let center = centers[group] else { return 0 }
@@ -320,7 +343,9 @@ struct GroupSwitcherBar: View {
                     guard abs(value.translation.width) > 4 else { return }
                     anchor = recents.current.id
                     isSwitching = true
-                    scrollDX = 0
+                    // Calée contre un bord au repos, la rangée se recentre en
+                    // ressort sous la lentille.
+                    withAnimation(spring) { scrollDX = 0 }
                     if !isExpanded {
                         withAnimation(spring) { isExpanded = true }
                     }
