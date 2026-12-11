@@ -69,11 +69,12 @@ public struct RecentsTab: View {
     /// état à part, animé explicitement : l'animation implicite sur
     /// `isSearchingTabs` attendait la mise en page du clavier, 0,17 s.
     @State private var areTopButtonsAway = false
-    /// **Du cadre du titre au haut des cartes : −4 pt.** Le cadre de Jost
-    /// descend bien sous ses glyphes. Calé d'abord sur les 15 pt de Safari
-    /// (−13), c'était trop serré sur l'iPhone de Gloire : « trop proche,
-    /// augmente l'espace » (11/12/26). Il suit le Dynamic Type, comme le titre.
-    @ScaledMetric(relativeTo: .largeTitle) private var titleToGrid: CGFloat = -4
+    /// **Du cadre du titre au haut des cartes : 2 pt**, soit 44 px (15 pt)
+    /// entre le bas des glyphes du titre et les cartes, comme Safari — mesuré
+    /// au milieu des cartes, sur ONT TEST. Une première mesure lisait leur coin
+    /// arrondi et croyait l'écart atteint à −13 : les cartes touchaient presque
+    /// le titre (« trop proche », Gloire, 11/12/26). Il suit le Dynamic Type.
+    @ScaledMetric(relativeTo: .largeTitle) private var titleToGrid: CGFloat = 2
     @State private var tabQuery = ""
     @FocusState private var isTabQueryFocused: Bool
 
