@@ -183,4 +183,6 @@
     <string name="gloss_badge">注释</string>
     <string name="back">返回</string>
     <string name="close">关闭</string>
+    <string name="no_results_for">未找到“%1$s”的相关结果</string>
+    <string name="no_results_hint">检查拼写或尝试新搜索词。</string>
 </resources>

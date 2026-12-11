@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -70,8 +71,10 @@ import kotlinx.coroutines.launch
  *
  * ## Le mouvement
  *
- * - largeur du panneau : min(84 % de l'écran, 380 dp) ;
- * - le panneau suit à **1/5** de la vitesse de la carte (parallaxe) ;
+ * - largeur : min(90 % de l'écran, 430 dp) ;
+ * - le panneau ne coulisse pas, il **recule** : échelle 0,90 couvert → 1
+ *   découvert, sous une ombre de 70 % qui se lève ;
+ * - la carte rangée : voile de 60 %, coins de 40, ombre, liseré de lumière ;
  * - un ressort léger ; « réduire les animations » donne un fondu court, sans
  *   glissement ;
  * - en hébreu (de droite à gauche), tout se retourne : le panneau est à droite.
@@ -120,7 +123,7 @@ internal fun PanneauDecouvert(
     BackHandler(enabled = ouvert) { onOuvertChange(false) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val largeur = min(maxWidth * 0.84f, 380.dp)
+        val largeur = min(maxWidth * 0.90f, 430.dp)
         val largeurPx = with(densite) { largeur.toPx() }
 
         val relacher: suspend (Float) -> Unit = { vitesse ->
@@ -137,18 +140,25 @@ internal fun PanneauDecouvert(
             portee.launch { avancement.snapTo((avancement.value + sens * d / largeurPx).coerceIn(0f, 1f)) }
         }
 
-        // Le panneau, au fond, en retard d'un cinquième sur la carte.
+        // Le panneau, au fond. Il ne coulisse pas, il **recule** : 0,90 couvert,
+        // 1 découvert, et une ombre qui le noie à 70 % tant que la carte le
+        // couvre (spécification finale validée par Gloire sur iPhone).
+        val decouvert = avancement.value.coerceIn(0f, 1f)
         Box(
             Modifier
                 .align(Alignment.TopStart)
                 .width(largeur)
                 .fillMaxHeight()
-                // `offset {}` se retourne seul en droite-à-gauche : pas de `sens` ici.
-                .offset {
-                    IntOffset(((avancement.value - 1f) * largeurPx / 5f).roundToInt(), 0)
-                }
-                .graphicsLayer { alpha = if (avancement.value > 0f) fondu.value.coerceIn(0f, 1f) else 0f },
-        ) { panneau() }
+                .graphicsLayer {
+                    val echelle = 0.90f + 0.10f * decouvert
+                    scaleX = echelle
+                    scaleY = echelle
+                    alpha = if (avancement.value > 0f) fondu.value.coerceIn(0f, 1f) else 0f
+                },
+        ) {
+            panneau()
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.70f * (1f - decouvert))))
+        }
 
         // La carte : la vue principale, barre comprise.
         //
@@ -158,7 +168,7 @@ internal fun PanneauDecouvert(
         // (« Corner size in Px can't be negative ») : mesuré sur l'émulateur,
         // le 11 décembre 2026, au premier toucher qui refermait la carte.
         val ouverture = avancement.value.coerceIn(0f, 1f)
-        val coin = 28.dp * ouverture
+        val coin = 40.dp * ouverture
         Box(
             Modifier
                 .fillMaxSize()
@@ -213,7 +223,26 @@ internal fun PanneauDecouvert(
                     shape = RoundedCornerShape(coin)
                     clip = ouverture > 0f
                     shadowElevation = 24.dp.toPx() * ouverture
-                },
+                }
+                // Le liseré de lumière sur la bordure de la carte rangée : un
+                // dégradé blanc, 38 % en haut, 6 % en bas, d'un point, qui
+                // paraît avec l'avancement.
+                .then(
+                    if (ouverture > 0f) {
+                        Modifier.border(
+                            1.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.38f * ouverture),
+                                    Color.White.copy(alpha = 0.06f * ouverture),
+                                ),
+                            ),
+                            RoundedCornerShape(coin),
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             contenu()
             if (ouverture > 0f) {
@@ -223,7 +252,7 @@ internal fun PanneauDecouvert(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.32f * ouverture * fondu.value))
+                        .background(Color.Black.copy(alpha = 0.60f * ouverture * fondu.value))
                         .pointerInput(largeurPx, sens) {
                             // **Mesuré à l'écran, pas dans la carte.** La carte
                             // suit le doigt : dans ses propres coordonnées, le

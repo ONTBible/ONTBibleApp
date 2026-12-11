@@ -123,6 +123,7 @@ import com.labibleont.ont.features.reading.ReferencePicker
 import com.labibleont.ont.features.reading.SelectionBar
 import com.labibleont.ont.features.search.SearchModel
 import com.labibleont.ont.features.search.SearchScreen
+import com.labibleont.ont.features.text.ClavierQuiSeRange
 import com.labibleont.ont.features.text.rememberUnitWords
 import com.labibleont.ont.features.you.DailyVerseSettings
 import com.labibleont.ont.features.you.DestinationVous
@@ -154,11 +155,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Les quatre onglets, dans l'ordre de la liseuse iOS. */
+/** Les onglets, dans l'ordre de la liseuse iOS. */
 private enum class Onglet(val titre: String) {
     QAHAL("Qahal"),
     BIBLE("Bible"),
     LEXIQUE("Lexique"),
+    // La recherche est un onglet depuis le 11 décembre 2026 (iOS, #608), et
+    // non plus un écran poussé par une loupe : l'onglet de rôle « recherche »
+    // d'iOS 26. Son champ prend le focus à l'arrivée (`SearchScreen`).
+    RECHERCHE("Rechercher"),
     // Le nom de la constante reste `VOUS` : `OngletSaver` range l'onglet par ce
     // nom, et le renommer renverrait sur Bible quiconque avait l'onglet ouvert
     // au moment de la mise à jour. Seul le **libellé** change — voir `libelle()`.
@@ -178,6 +183,7 @@ private fun Onglet.libelle(): String = when (this) {
     Onglet.QAHAL -> stringResource(FeaturesR.string.tab_qahal)
     Onglet.BIBLE -> stringResource(FeaturesR.string.tab_bible)
     Onglet.LEXIQUE -> stringResource(FeaturesR.string.tab_lexicon)
+    Onglet.RECHERCHE -> stringResource(FeaturesR.string.search)
     Onglet.VOUS -> stringResource(FeaturesR.string.compte)
 }
 
@@ -229,10 +235,12 @@ private data class RetourDeLecture(
     val decalage: Int,
 )
 
+/** Sur téléphone, la barre ne garde que ceux-ci : Qahal et le compte ont leur panneau. */
+private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.LEXIQUE, Onglet.RECHERCHE)
+
 private sealed interface Ecran {
     data object Onglets : Ecran
     data object Lecture : Ecran
-    data object Recherche : Ecran
     data class Selecteur(val livre: String? = null) : Ecran
     data class Reglage(val ou: DestinationVous) : Ecran
 }
@@ -267,7 +275,6 @@ private val EcranSaver: Saver<Ecran, Any> = listSaver(
         when (ecran) {
             Ecran.Onglets -> listOf("onglets", null)
             Ecran.Lecture -> listOf("lecture", null)
-            Ecran.Recherche -> listOf("recherche", null)
             is Ecran.Selecteur -> listOf("selecteur", ecran.livre)
             is Ecran.Reglage -> listOf("reglage", ecran.ou.name)
         }
@@ -277,7 +284,9 @@ private val EcranSaver: Saver<Ecran, Any> = listSaver(
         when (enregistre.getOrNull(0)) {
             "onglets" -> Ecran.Onglets
             "lecture" -> Ecran.Lecture
-            "recherche" -> Ecran.Recherche
+            // L'ancien écran poussé : un état enregistré avant l'onglet
+            // retombe sur les onglets plutôt que de se perdre.
+            "recherche" -> Ecran.Onglets
             "selecteur" -> Ecran.Selecteur(argument)
             "reglage" ->
                 DestinationVous.entries.firstOrNull { it.name == argument }
@@ -469,6 +478,7 @@ public class MainActivity : ComponentActivity() {
                         }
                     },
                 ) {
+                ClavierQuiSeRange {
                 Racine(
                     lecture = lecture,
                     lexique = lexique,
@@ -484,6 +494,7 @@ public class MainActivity : ComponentActivity() {
                     droitsDuCompte = droitsDuCompte,
                     flux = flux,
                 )
+                }
                 }
             }
         }
@@ -552,7 +563,7 @@ private fun Racine(
     var ongletDeLaBarre by rememberSaveable(stateSaver = OngletSaver) { mutableStateOf(Onglet.BIBLE) }
     LaunchedEffect(compact, onglet) {
         when {
-            onglet == Onglet.BIBLE || onglet == Onglet.LEXIQUE -> ongletDeLaBarre = onglet
+            onglet in ONGLETS_DE_LA_BARRE -> ongletDeLaBarre = onglet
             !compact -> Unit
             onglet == Onglet.QAHAL -> {
                 panneauOuvert = true
@@ -810,7 +821,6 @@ private fun Racine(
 
     val titreDeLEcran = when (val e = ecran) {
         Ecran.Lecture -> lecture.livre?.let(lecture::bookTitle).orEmpty()
-        Ecran.Recherche -> stringResource(FeaturesR.string.search)
         is Ecran.Selecteur -> stringResource(FeaturesR.string.go_to)
         is Ecran.Reglage -> when (e.ou) {
             DestinationVous.LECTURE -> stringResource(FeaturesR.string.reading_settings)
@@ -916,7 +926,7 @@ private fun Racine(
         navigationSuiteItems = {
             if (ecran == Ecran.Onglets) {
                 // Sur téléphone, Qahal et le compte ont quitté la barre.
-                for (o in Onglet.entries.filter { !compact || it == Onglet.BIBLE || it == Onglet.LEXIQUE }) {
+                for (o in Onglet.entries.filter { !compact || it in ONGLETS_DE_LA_BARRE }) {
                     item(
                         selected = onglet == o,
                         onClick = { onglet = o },
@@ -926,6 +936,7 @@ private fun Racine(
                                     Onglet.QAHAL -> Icons.Filled.Groups
                                     Onglet.BIBLE -> Icons.AutoMirrored.Filled.MenuBook
                                     Onglet.LEXIQUE -> Icons.Filled.Translate
+                                    Onglet.RECHERCHE -> Icons.Filled.Search
                                     Onglet.VOUS -> Icons.Filled.Person
                                 },
                                 contentDescription = o.libelle(),
@@ -1044,7 +1055,7 @@ private fun Racine(
                         actionIconContentColor = ONTColors.brandInk(theme),
                     ),
                 )
-            } else if (onglet == Onglet.BIBLE || compact) {
+            } else if (compact) {
                 TopAppBar(
                     title = {},
                     // ☰ en tête, à la racine de chaque onglet : il découvre
@@ -1058,11 +1069,6 @@ private fun Racine(
                         }
                     },
                     actions = {
-                        if (onglet == Onglet.BIBLE) {
-                            IconButton(onClick = { ecran = Ecran.Recherche }) {
-                                Icon(Icons.Filled.Search, contentDescription = stringResource(FeaturesR.string.search))
-                            }
-                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Transparent,
@@ -1119,16 +1125,6 @@ private fun Racine(
                     onAller = { livre, unite, verset ->
                         lecture.ouvrir(livre, unite)
                         verset?.let { lecture.basculer(it) }
-                        ecran = Ecran.Lecture
-                    },
-                )
-
-                ecran is Ecran.Recherche -> SearchScreen(
-                    model = recherche,
-                    livresRediges = lecture.slotsRediges,
-                    livresTotal = lecture.slotsTotal,
-                    onOuvrir = { livre, unite ->
-                        lecture.ouvrir(livre, unite)
                         ecran = Ecran.Lecture
                     },
                 )
@@ -1362,6 +1358,8 @@ private fun Racine(
                 onglet == Onglet.BIBLE -> BibleTab(
                     model = lecture,
                     position = lecture.reprendre(),
+                    filtre = recherche.requete,
+                    onFiltre = recherche::saisir,
                     onOuvrir = { livre, unite ->
                         if (unite == null) {
                             // Toucher un livre montre **ses unités**, il ne
@@ -1373,6 +1371,16 @@ private fun Racine(
                             lecture.ouvrir(livre, unite)
                             ecran = Ecran.Lecture
                         }
+                    },
+                )
+
+                onglet == Onglet.RECHERCHE -> SearchScreen(
+                    model = recherche,
+                    livresRediges = lecture.slotsRediges,
+                    livresTotal = lecture.slotsTotal,
+                    onOuvrir = { livre, unite ->
+                        lecture.ouvrir(livre, unite)
+                        ecran = Ecran.Lecture
                     },
                 )
 

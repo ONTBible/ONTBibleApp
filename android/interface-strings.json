@@ -1074,6 +1074,32 @@
     {
       "name": "close",
       "ios": "Fermer"
+    },
+    {
+      "name": "no_results_for",
+      "source": "propre à Android ; formulations d'Apple (ContentUnavailableView.search, SwiftUI.framework de macOS 27), relevées par l'assistante iOS (wE:p4), 11 décembre 2026 — tutoiement allemand et espagnol d'Apple gardé, pour la parité exacte avec iOS",
+      "values": {
+        "fr": "Aucun résultat pour « %1$s »",
+        "en": "No Results for “%1$s”",
+        "ja": "“%1$s”の検索結果なし",
+        "de": "Keine Ergebnisse für „%1$s“",
+        "es": "No hay resultados para “%1$s”",
+        "he": "לא נמצאו תוצאות עם ״%1$s״.",
+        "zh-Hans": "未找到“%1$s”的相关结果"
+      }
+    },
+    {
+      "name": "no_results_hint",
+      "source": "propre à Android ; formulations d'Apple (ContentUnavailableView.search, SwiftUI.framework de macOS 27), relevées par l'assistante iOS (wE:p4), 11 décembre 2026 — tutoiement allemand et espagnol d'Apple gardé, pour la parité exacte avec iOS",
+      "values": {
+        "fr": "Vérifiez l’orthographe ou lancez une nouvelle recherche.",
+        "en": "Check the spelling or try a new search.",
+        "ja": "スペルをチェックするか、新規検索をしてみてください。",
+        "de": "Überprüfe die Schreibweise oder starte eine neue Suche.",
+        "es": "Comprueba la ortografía o prueba con una nueva búsqueda.",
+        "he": "יש לבדוק את האיות או לנסות חיפוש חדש.",
+        "zh-Hans": "检查拼写或尝试新搜索词。"
+      }
     }
   ]
 }

@@ -185,4 +185,6 @@
     <string name="gloss_badge">Glosse</string>
     <string name="back">Zurück</string>
     <string name="close">Schließen</string>
+    <string name="no_results_for">Keine Ergebnisse für „%1$s“</string>
+    <string name="no_results_hint">Überprüfe die Schreibweise oder starte eine neue Suche.</string>
 </resources>

@@ -54,6 +54,7 @@ import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.rememberUnitWords
+import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.ChapterStub
 import com.labibleont.ont.kit.corpus.LibelleDUnite
@@ -184,7 +185,8 @@ private fun EtapeDesLivres(
                     unfocusedIndicatorColor = ONTColors.separator(theme),
                     cursorColor = ONTColors.accent(theme),
                 ),
-                modifier = Modifier.fillMaxWidth().padding(vertical = espace.s),
+                modifier = Modifier
+                    .zoneDeSaisie().fillMaxWidth().padding(vertical = espace.s),
             )
 
             for (corpus in model.corpora.sortedBy { it.order }) {

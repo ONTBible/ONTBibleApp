@@ -183,4 +183,6 @@
     <string name="gloss_badge">注解</string>
     <string name="back">戻る</string>
     <string name="close">閉じる</string>
+    <string name="no_results_for">“%1$s”の検索結果なし</string>
+    <string name="no_results_hint">スペルをチェックするか、新規検索をしてみてください。</string>
 </resources>
