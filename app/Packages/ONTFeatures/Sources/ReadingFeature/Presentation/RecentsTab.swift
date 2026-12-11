@@ -94,7 +94,7 @@ public struct RecentsTab: View {
                     }
                     Button("Annuler", role: .cancel) { newGroupName = "" }
                 }
-                .sheet(isPresented: $isShowingGroups) {
+                .ontFeuille(presentee: $isShowingGroups, titre: String(localized: "Mes groupes")) {
                     GroupsList()
                 }
                 .onAppear(perform: adoptTheOpenReading)
