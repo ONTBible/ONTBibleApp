@@ -43,8 +43,9 @@ struct GroupSwitcherBar: View {
     /// **Les deux gestes de Safari sur la capsule**, relevés image par image :
     /// partir de la pastille, c'est la saisir — une lentille de verre suit le
     /// doigt ; partir ailleurs, c'est faire défiler la rangée, qui suit le
-    /// doigt comme tout écran tactile (doigt vers la droite, le groupe de
-    /// gauche vient au centre). Un simple toucher choisit le groupe touché.
+    /// doigt — doigt vers la droite, le groupe de
+    /// droite vient au centre, à l'inverse d'un écran tactile — voulu par
+    /// Gloire). Un simple toucher choisit le groupe touché.
     private enum Interaction: Equatable {
         case lens(x: CGFloat)
         case scroll(dx: CGFloat)
@@ -298,8 +299,12 @@ struct GroupSwitcherBar: View {
                     interaction = .lens(x: x)
                     follow(x - base)
                 case .scroll:
-                    interaction = .scroll(dx: value.translation.width)
-                    follow(width / 2 - (base + value.translation.width))
+                    // **Inversé**, voulu par Gloire : doigt vers la droite, la
+                    // rangée part à gauche — on pousse la sélection vers les
+                    // groupes de droite, comme on pousserait un curseur.
+                    let dx = -value.translation.width
+                    interaction = .scroll(dx: dx)
+                    follow(width / 2 - (base + dx))
                 case nil:
                     break
                 }
@@ -316,7 +321,7 @@ struct GroupSwitcherBar: View {
                     }
                 case .scroll:
                     // L'élan continue, puis se cale sur un nom.
-                    select(nearestTo: width / 2 - (base + value.predictedEndTranslation.width))
+                    select(nearestTo: width / 2 - (base - value.predictedEndTranslation.width))
                 case .lens:
                     break
                 }
