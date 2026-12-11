@@ -71,7 +71,7 @@ import kotlinx.coroutines.launch
  *
  * ## Le mouvement
  *
- * - largeur : min(90 % de l'écran, 430 dp) ;
+ * - largeur : min(86 % de l'écran, 410 dp) — réglée par Gloire téléphone en main, le 11 décembre 2026 : 90 % poussait la carte trop loin ;
  * - le panneau ne coulisse pas, il **recule** : échelle 0,90 couvert → 1
  *   découvert, sous une ombre de 70 % qui se lève ;
  * - la carte rangée : voile de 60 %, coins de 40, ombre, liseré de lumière ;
@@ -123,7 +123,7 @@ internal fun PanneauDecouvert(
     BackHandler(enabled = ouvert) { onOuvertChange(false) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val largeur = min(maxWidth * 0.90f, 430.dp)
+        val largeur = min(maxWidth * 0.86f, 410.dp)
         val largeurPx = with(densite) { largeur.toPx() }
 
         val relacher: suspend (Float) -> Unit = { vitesse ->
