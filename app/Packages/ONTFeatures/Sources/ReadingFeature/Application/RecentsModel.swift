@@ -54,6 +54,10 @@ public final class RecentsModel {
     }
     public func select(group groupId: UUID) { change { $0.select(group: groupId) } }
     public func delete(group groupId: UUID) { change { $0.delete(group: groupId) } }
+    public func rename(group groupId: UUID, to name: String) { change { $0.rename(group: groupId, to: name) } }
+    public func moveGroups(fromOffsets source: IndexSet, toOffset destination: Int) {
+        change { $0.moveGroups(fromOffsets: source, toOffset: destination) }
+    }
 
     // Les gestes de Safari (#629).
     public func close(_ tabIds: Set<UUID>) { change { $0.close(tabIds) } }

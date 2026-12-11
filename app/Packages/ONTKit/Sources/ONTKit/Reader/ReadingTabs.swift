@@ -275,6 +275,22 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         groups[g].name = trimmed
     }
 
+    /// Réordonner les groupes — les poignées de « Gérer les groupes ». Le
+    /// groupe principal reste en tête, quoi qu'on fasse : c'est là que Safari
+    /// garde le sien.
+    public mutating func moveGroups(fromOffsets source: IndexSet, toOffset destination: Int) {
+        // La sémantique de `List.onMove` : la destination se compte avant le
+        // retrait. Écrite à la main — `move(fromOffsets:)` est à SwiftUI, et
+        // le domaine n'en dépend pas.
+        let moving = source.map { groups[$0] }
+        let before = source.filter { $0 < destination }.count
+        for index in source.sorted(by: >) { groups.remove(at: index) }
+        groups.insert(contentsOf: moving, at: max(0, min(destination - before, groups.count)))
+        if let main = groups.firstIndex(where: \.isMain), main != 0 {
+            groups.insert(groups.remove(at: main), at: 0)
+        }
+    }
+
     /// Le groupe principal ne se supprime pas : il faut toujours un endroit où
     /// les résultats de recherche arrivent. Supprimer le courant ramène au
     /// principal.

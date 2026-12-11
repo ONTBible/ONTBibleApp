@@ -92,7 +92,14 @@ public struct RecentsTab: View {
                     }
                 }
                 .ontFeuille(presentee: $isShowingGroups, titre: String(localized: "Groupes d'onglets")) {
-                    GroupsList()
+                    GroupsList(
+                        references: { group in group.tabs.map(reference).joined(separator: "\n\n") },
+                        label: { tab in shortReference(tab) },
+                        open: { group, tab in
+                            recents.select(group: group.id)
+                            isShowingGroups = false
+                            enter(.tab(tab.id))
+                        })
                 }
                 .onAppear(perform: adoptTheOpenReading)
                 // Changer de groupe referme la sélection : elle portait sur
@@ -486,6 +493,17 @@ public struct RecentsTab: View {
         guard !lines.isEmpty else { return }
         ONTPressePapier.poser(lines.joined(separator: "\n\n"))
         copies += 1
+    }
+
+    /// Le nom du livre et l'adresse, sans lien — l'intitulé d'un onglet dans
+    /// un menu.
+    private func shortReference(_ tab: ReadingTab) -> String {
+        let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
+        let locator = tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
+        let name = reading.outline(tab.bookId).map {
+            Registre.title(ont: $0.title, french: $0.french, receivedFrench: reading.preferences.french)
+        } ?? tab.bookId
+        return "\(name) \(locator)"
     }
 
     private func reference(_ tab: ReadingTab) -> String {
@@ -945,6 +963,13 @@ private struct TakeThePlace: DropDelegate {
 /// La liste des groupes — choisir, supprimer. Le groupe principal ne se
 /// supprime pas.
 private struct GroupsList: View {
+    /// Les références d'un groupe, prêtes à partager ou copier.
+    let references: (ReadingTabGroup) -> String
+    /// L'intitulé d'un onglet dans le menu d'un groupe.
+    let label: (ReadingTab) -> String
+    /// Ouvrir un onglet d'un groupe — depuis la liste du menu.
+    let open: (ReadingTabGroup, ReadingTab) -> Void
+
     @Environment(RecentsModel.self) private var recents
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
@@ -953,6 +978,12 @@ private struct GroupsList: View {
     @State private var name = ""
     /// Le groupe neuf emporte-t-il les onglets ouverts ?
     @State private var takesOpenTabs = false
+    /// **« Modifier », comme Safari** : la coche passe à gauche, chaque groupe
+    /// reçoit un « … » et une poignée pour le ranger.
+    @State private var isEditing = false
+    /// Le groupe qu'on renomme, et son nouveau nom.
+    @State private var renaming: ReadingTabGroup?
+    @State private var newName = ""
 
     // **L'écran « Gérer les groupes » de Safari** (Gloire, 11 décembre 2026,
     // captures à l'appui) : « Modifier » à gauche, le titre, la coche ronde à
@@ -983,7 +1014,16 @@ private struct GroupsList: View {
                             .font(ONTUI.body)
                             .lineLimit(1)
                             Spacer()
-                            if group.id == recents.current.id {
+                            if isEditing {
+                                Menu {
+                                    groupMenu(group, withTabs: false)
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
+                                        .font(ONTUI.title3)
+                                        .foregroundStyle(ONTColors.accent(theme.mode))
+                                }
+                                .accessibilityLabel(Text("Options"))
+                            } else if group.id == recents.current.id {
                                 Image(systemName: "checkmark")
                                     .font(ONTUI.body.weight(.semibold))
                                     .foregroundStyle(ONTColors.accent(theme.mode))
@@ -992,11 +1032,14 @@ private struct GroupsList: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .disabled(isEditing)
                     .accessibilityAddTraits(group.id == recents.current.id ? .isSelected : [])
-                    .deleteDisabled(group.isMain)
+                    .moveDisabled(group.isMain)
+                    .contextMenu { if !isEditing { groupMenu(group, withTabs: true) } }
                 }
-                .onDelete { offsets in
-                    for i in offsets { recents.delete(group: recents.tabs.groups[i].id) }
+                // Pas de balayage pour supprimer : Safari passe par le menu.
+                .onMove { source, destination in
+                    recents.moveGroups(fromOffsets: source, toOffset: destination)
                 }
 
                 // Les boutons de Safari, sous la liste (Gloire, 11/12/26).
@@ -1041,6 +1084,17 @@ private struct GroupsList: View {
                     }
                 }
             }
+            .alert(
+                "Renommer le groupe",
+                isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })
+            ) {
+                TextField("Nom du groupe", text: $newName)
+                Button("Renommer") {
+                    if let group = renaming { recents.rename(group: group.id, to: newName) }
+                    renaming = nil
+                }
+                Button("Annuler", role: .cancel) { renaming = nil }
+            }
             .alert("Nouveau groupe", isPresented: $isNaming) {
                 TextField("Nom du groupe", text: $name)
                 Button("Créer") {
@@ -1055,10 +1109,22 @@ private struct GroupsList: View {
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif
+            #if os(iOS)
+                .environment(\.editMode, .constant(isEditing ? .active : .inactive))
+            #endif
             .toolbar {
-                #if os(iOS)
-                    ToolbarItem(placement: .cancellationAction) { EditButton() }
-                #endif
+                ToolbarItem(placement: .cancellationAction) {
+                    if isEditing {
+                        if #available(iOS 26.0, macOS 26.0, *) {
+                            Button(role: .confirm) { withAnimation { isEditing = false } }
+                        } else {
+                            Button("OK") { withAnimation { isEditing = false } }
+                        }
+                    } else {
+                        Button("Modifier") { withAnimation { isEditing = true } }
+                    }
+                }
+                if !isEditing {
                 ToolbarItem(placement: .confirmationAction) {
                     // La coche ronde et pleine d'iOS 26 ; avant, un « OK ».
                     if #available(iOS 26.0, macOS 26.0, *) {
@@ -1067,12 +1133,58 @@ private struct GroupsList: View {
                         Button("OK") { dismiss() }
                     }
                 }
+                }
             }
         }
     }
 }
 
 extension GroupsList {
+    /// **Le menu de l'appui long sur un groupe**, celui de Safari : partager,
+    /// copier les références ; renommer, supprimer ; puis les onglets du
+    /// groupe, à ouvrir d'un toucher. Le groupe principal ne se renomme ni ne
+    /// se supprime. (« Déplacer vers un profil » viendra avec les profils.)
+    @ViewBuilder
+    fileprivate func groupMenu(_ group: ReadingTabGroup, withTabs: Bool) -> some View {
+        let text = references(group)
+        ShareLink(item: text) {
+            Label("Partager", systemImage: "square.and.arrow.up")
+        }
+        .disabled(group.tabs.isEmpty)
+        Button("Copier les références", systemImage: "link") { ONTPressePapier.poser(text) }
+            .disabled(group.tabs.isEmpty)
+        if !group.isMain {
+            Divider()
+            Button("Renommer", systemImage: "pencil") {
+                newName = group.name
+                renaming = group
+            }
+            Button(role: .destructive) {
+                recents.delete(group: group.id)
+            } label: {
+                Label {
+                    Text("Supprimer")
+                } icon: {
+                    #if os(iOS)
+                        Image(
+                            uiImage: (UIImage(
+                                systemName: "trash",
+                                withConfiguration: UIImage.SymbolConfiguration(textStyle: .body)) ?? UIImage())
+                                .withTintColor(.systemRed, renderingMode: .alwaysOriginal))
+                    #else
+                        Image(systemName: "trash")
+                    #endif
+                }
+            }
+        }
+        if withTabs && !group.tabs.isEmpty {
+            Divider()
+            ForEach(group.tabs) { tab in
+                Button(label(tab)) { open(group, tab) }
+            }
+        }
+    }
+
     fileprivate func newGroupLabel(_ title: Text) -> some View {
         HStack(spacing: 14) {
             Image(systemName: "plus")

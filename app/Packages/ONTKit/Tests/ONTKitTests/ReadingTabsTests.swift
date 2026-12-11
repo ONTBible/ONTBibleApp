@@ -201,4 +201,16 @@ struct ReadingTabsTests {
         #expect(!tab.isPinned)
         #expect(tab.verse == nil)
     }
+
+    @Test("réordonner les groupes garde le principal en tête")
+    func moveGroupsKeepsTheMainFirst() throws {
+        var tabs = ReadingTabs.initial(now: t0)
+        let main = tabs.currentGroupId
+        let a = tabs.addGroup(named: "A", now: t0)
+        let b = tabs.addGroup(named: "B", now: t0)
+        tabs.moveGroups(fromOffsets: [2], toOffset: 1)
+        #expect(tabs.groups.map(\.id) == [main, b, a])
+        tabs.moveGroups(fromOffsets: [2], toOffset: 0)
+        #expect(tabs.groups.first?.id == main)
+    }
 }
