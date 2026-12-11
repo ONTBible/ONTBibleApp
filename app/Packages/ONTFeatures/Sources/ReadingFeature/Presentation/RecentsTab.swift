@@ -218,11 +218,8 @@ public struct RecentsTab: View {
             .offset(x: -pagePosition * screen.size.width)
             .frame(width: screen.size.width, alignment: .leading)
         }
-        // **Le fond, plus sombre** : Safari pose ses onglets sur le fond
-        // d'écran flouté, qu'aucune app n'a le droit de lire. Gloire a choisi
-        // à la place un fond assombri (11 décembre 2026) — en thème sombre
-        // seulement : sur le parchemin, un voile noir salirait la page.
-        .background(Color.black.opacity(theme.mode.isDark ? 0.45 : 0).ignoresSafeArea())
+        // Le fond plus sombre de Safari vient d'`ontScreen()` : né ici, il est
+        // devenu le jeton `screenVeil` de tous les écrans d'onglet.
         #if os(iOS)
             // La place des boutons du haut, réservée : ils sont dessinés plus
             // bas, hors du flou de la page.

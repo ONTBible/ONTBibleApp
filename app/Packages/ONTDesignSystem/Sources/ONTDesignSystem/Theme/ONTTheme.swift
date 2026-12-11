@@ -24,6 +24,7 @@ public struct ONTTheme: Sendable, Equatable {
 
     public var mode: ReadingTheme { preferences.theme }
     public var background: Color { ONTColors.background(mode) }
+    public var screenVeil: Color { ONTColors.screenVeil(mode) }
     public var ink: Color { ONTColors.ink(mode) }
     public var surface: Color { ONTColors.surface(mode) }
     public var separator: Color { ONTColors.separator(mode) }

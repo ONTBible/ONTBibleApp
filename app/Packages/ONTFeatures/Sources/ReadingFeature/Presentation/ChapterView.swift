@@ -412,7 +412,7 @@ struct ChapterView: View {
         // system dit que tout écran de premier niveau l'applique ; la liseuse
         // ne le faisait pas, ce qui n'avait pas de conséquence tant que le fond
         // était un aplat — et en aurait eu une dès le grain, qui vit là.
-        .ontScreen()
+        .ontReadingScreen()
         .safeAreaInset(edge: .bottom) {
             if !selection.isEmpty {
                 VerseActionBar(

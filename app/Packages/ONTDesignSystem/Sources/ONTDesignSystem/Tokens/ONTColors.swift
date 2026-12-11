@@ -123,6 +123,19 @@ public enum ONTColors {
         }
     }
 
+    /// **Le voile des écrans d'onglet**, posé sur le fond du thème : du noir à
+    /// 45 %, en thème sombre seulement — sur le parchemin et le clair, un voile
+    /// noir salirait la page.
+    ///
+    /// Né dans Récents (11 décembre 2026), étendu à tous les écrans à la
+    /// demande de Gloire le même soir : « ça crée un plus grand écart, ça
+    /// augmente le contraste, et pour mes yeux ça me réussit ». La page de
+    /// lecture ne le prend pas — décision prise au sélecteur : les cartes de
+    /// Récents en sont les miniatures, et doivent rester plus claires que lui.
+    public static func screenVeil(_ theme: ReadingTheme) -> Color {
+        theme.isDark ? Color.black.opacity(0.45) : .clear
+    }
+
     public static func ink(_ theme: ReadingTheme) -> Color {
         switch theme {
         case .parchment: Color(red: 0.16, green: 0.13, blue: 0.11)
