@@ -523,31 +523,51 @@ public struct RecentsTab: View {
                 .modifier(GlassShape(shape: Circle(), isInteractive: true))
             }
             Spacer()
-            HStack(spacing: 0) {
-                Button(action: openTabSearch) {
-                    Label("Rechercher dans les onglets", systemImage: "magnifyingglass")
-                        .labelStyle(.iconOnly)
-                        .frame(width: barButton.size + 4, height: barButton.size)
-                        .contentShape(Rectangle())
+            // **Comme Apple Music** (capture de Gloire, 11/12/26) : deux
+            // boutons soudés dans un verre — la loupe, puis « Sélectionner »,
+            // sorti du menu pour qu'un toucher suffise —, puis « … » seul dans
+            // son rond, tout à droite. Mesuré sur sa capture : 55 pt par
+            // bouton du groupe, 12 pt entre le groupe et le rond.
+            HStack(spacing: 12) {
+                HStack(spacing: 0) {
+                    Button(action: openTabSearch) {
+                        Label("Rechercher dans les onglets", systemImage: "magnifyingglass")
+                            .labelStyle(.iconOnly)
+                            .frame(width: barButton.size + 11, height: barButton.size)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(recents.current.tabs.isEmpty)
+                    .accessibilityIdentifier("tab-search-button")
+                    Button { startSelecting(with: nil) } label: {
+                        Label("Sélectionner des onglets", systemImage: "checkmark.circle")
+                            .labelStyle(.iconOnly)
+                            .frame(width: barButton.size + 11, height: barButton.size)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(recents.current.tabs.isEmpty)
+                    .accessibilityIdentifier("select-tabs-button")
                 }
-                .buttonStyle(.plain)
-                .disabled(recents.current.tabs.isEmpty)
-                .accessibilityIdentifier("tab-search-button")
+                .modifier(GlassShape(shape: Capsule(), isInteractive: true))
                 optionsMenu
                     .labelStyle(.iconOnly)
-                    .frame(width: barButton.size + 4, height: barButton.size)
-                    .contentShape(Rectangle())
+                    .frame(width: barButton.size, height: barButton.size)
+                    .contentShape(Circle())
+                    .modifier(GlassShape(shape: Circle(), isInteractive: true))
             }
-            .padding(.horizontal, spacing.xs)
-            .modifier(GlassShape(shape: Capsule(), isInteractive: true))
         }
         // Le rond du système grandit autour de son centre ; celui-ci, vers le
         // bas — on le remonte de la moitié de ce qu'il a pris.
         .offset(y: -barButton.growthBeyondBase / 2)
         .font(.body.weight(.medium))
         .imageScale(.large)
-        .foregroundStyle(ONTColors.accent(theme.mode))
-        .tint(ONTColors.accent(theme.mode))
+        // **L'encre des boutons de la barre du système**, mesurée
+        // (`ONTColors.barButtonInk`) : l'or d'`accent`, posé ici avant, les
+        // rendait plus ternes qu'ailleurs sur la nuit, et dorés au lieu de
+        // bordeaux sur le parchemin (Gloire, 11/12/26).
+        .foregroundStyle(ONTColors.barButtonInk(theme.mode))
+        .tint(ONTColors.barButtonInk(theme.mode))
         .padding(.horizontal, ONTLayout.largeTitleMargin)
         // 10 pt sous un rond de 44 : quand le rond grandit, le titre du
         // système ne descend pas — la marge rend ce que le rond a pris.
@@ -562,8 +582,12 @@ public struct RecentsTab: View {
         Menu {
             let all = Set(recents.current.tabs.map(\.id))
             Button("Gérer les groupes", systemImage: "list.bullet") { isShowingGroups = true }
-            Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
-                .disabled(all.isEmpty)
+            #if !os(iOS)
+                // Sur iPhone et iPad, « Sélectionner » a son bouton, soudé à
+                // la loupe ; le Mac n'a que ce menu.
+                Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
+                    .disabled(all.isEmpty)
+            #endif
             Divider()
             if !recents.current.isMain {
                 Button("Renommer le groupe", systemImage: "pencil") { startRenaming() }

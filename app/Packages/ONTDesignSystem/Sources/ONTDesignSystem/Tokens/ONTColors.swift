@@ -468,6 +468,23 @@ public enum ONTColors {
         theme.isDark ? gold : burgundy
     }
 
+    /// **L'encre d'un bouton de barre, telle que la barre du système la
+    /// rend** — pour un bouton posé à la main qui doit se confondre avec les
+    /// siens (les boutons flottants de Récents).
+    ///
+    /// La barre de navigation ne dessine pas la teinte telle quelle : sur fond
+    /// sombre, elle l'éclaircit. Mesuré sur ONT TEST le 11 décembre 2026, sur
+    /// le ☰ du Lexique : l'or de `brandInk`, (205, 190, 131), y sort à
+    /// (232, 213, 155). Ni `.foregroundStyle(.tint)` ni le style de bouton
+    /// `.glass` ne reproduisent ce traitement — essayés. Sur les thèmes
+    /// clairs, l'écart est de 2 à 5 niveaux : `brandInk` y suffit.
+    ///
+    /// Gloire avait vu la différence à l'œil : « elles sont pas exactement de
+    /// la même couleur que sur Bible ou Chuqqot ».
+    public static func barButtonInk(_ theme: ReadingTheme) -> Color {
+        theme.isDark ? Color(red: 0.910, green: 0.835, blue: 0.608) : brandInk(theme)
+    }
+
     /// Ce qui se pose **sur** un aplat de marque — texte et symboles.
     ///
     /// La couleur du fond de la page, retournée contre elle-même : encre claire
