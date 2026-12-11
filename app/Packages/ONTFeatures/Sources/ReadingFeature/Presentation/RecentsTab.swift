@@ -267,11 +267,14 @@ public struct RecentsTab: View {
                 if isSearchingTabs {
                     TabSearchBar(query: $tabQuery, isFocused: $isTabQueryFocused, close: closeTabSearch)
                         .transition(.identity)
-                } else if selection == nil {
+                } else {
+                    // Elle reste en sélection, comme celle de Safari : élargie,
+                    // ses deux boutons partis sur les côtés.
                     GroupSwitcherBar(
                         pagePosition: $pagePosition, isSwitching: $isSwitching,
                         newTab: { enter(.new) }, done: backToReading,
-                        manageGroups: { isShowingGroups = true }
+                        manageGroups: { isShowingGroups = true },
+                        isSelecting: selection != nil
                     )
                     // Safari : la barre part d'un coup quand la recherche
                     // s'ouvre, et remonte de ~52 pt quand elle se ferme.
@@ -544,20 +547,17 @@ public struct RecentsTab: View {
                     roundBarButton("Qahal", systemImage: "line.3.horizontal") { openDrawer() }
                 }
                 Spacer()
-                if selection != nil {
-                    Button(action: endSelecting) {
-                        Text("Terminé")
-                            .fontWeight(.semibold)
-                            .padding(.horizontal, spacing.l)
-                            .frame(height: barButton.size)
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .modifier(GlassShape(shape: Capsule(), isInteractive: true))
-                    .accessibilityIdentifier("done-selecting-button")
-                } else {
+                // **Safari, en sélection** : rien ne part ; un `✓` plein
+                // s'ajoute tout à droite et pousse le reste — d'une image à
+                // l'autre, sans animation (vidéo de 20 h 45).
+                HStack(spacing: 12) {
                     browsingButtons
+                    if selection != nil {
+                        roundBarButton("Terminé", systemImage: "checkmark", isProminent: true, action: endSelecting)
+                            .accessibilityIdentifier("done-selecting-button")
+                    }
                 }
+                .animation(nil, value: selection == nil)
             }
         }
         // Le rond du système grandit autour de son centre ; celui-ci, vers le
@@ -612,10 +612,13 @@ public struct RecentsTab: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .disabled(recents.current.tabs.isEmpty)
+                    .disabled(recents.current.tabs.isEmpty || selection != nil)
                     .accessibilityIdentifier("tab-search-button")
-                    Button { startSelecting(with: nil) } label: {
-                        Label("Sélectionner des onglets", systemImage: "checkmark.circle")
+                    // En sélection, il est plein, et le toucher en sort.
+                    Button { if selection == nil { startSelecting(with: nil) } else { endSelecting() } } label: {
+                        Label(
+                            "Sélectionner des onglets",
+                            systemImage: selection == nil ? "checkmark.circle" : "checkmark.circle.fill")
                             .labelStyle(.iconOnly)
                             .frame(width: barButton.size + 11, height: barButton.size)
                             .contentShape(Rectangle())

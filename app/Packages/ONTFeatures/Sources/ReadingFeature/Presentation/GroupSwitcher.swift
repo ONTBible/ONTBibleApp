@@ -26,6 +26,11 @@ struct GroupSwitcherBar: View {
     let done: () -> Void
     /// Toucher le groupe déjà choisi ouvre « Gérer les groupes », comme Safari.
     let manageGroups: () -> Void
+    /// **En sélection, la barre reste, élargie** : son `+` et son `✓` partent
+    /// sur les côtés, le groupe courant au centre — exactement l'état du
+    /// défilement, et aux mêmes temps (vidéo de Gloire, 20 h 45, 60 i/s : le
+    /// `+` y revient de 49 à 187 px en 0,6 s, la courbe du lâcher).
+    let isSelecting: Bool
 
     @Environment(RecentsModel.self) private var recents
     @Environment(\.ontTheme) private var theme
@@ -34,13 +39,36 @@ struct GroupSwitcherBar: View {
 
     init(
         pagePosition: Binding<Double>, isSwitching: Binding<Bool>,
-        newTab: @escaping () -> Void, done: @escaping () -> Void, manageGroups: @escaping () -> Void
+        newTab: @escaping () -> Void, done: @escaping () -> Void, manageGroups: @escaping () -> Void,
+        isSelecting: Bool = false
     ) {
         _pagePosition = pagePosition
         _isSwitching = isSwitching
         self.newTab = newTab
         self.done = done
         self.manageGroups = manageGroups
+        self.isSelecting = isSelecting
+    }
+
+    /// Entrer en sélection ouvre la barre comme un geste ; en sortir la
+    /// referme comme un lâcher — la capsule d'abord, la translation ensuite.
+    private func followSelection(_ selecting: Bool) {
+        gestureNumber += 1
+        if selecting {
+            withAnimation(spring) {
+                isExpanded = true
+                holdsCenter = true
+                heldOffset = nil
+            }
+        } else {
+            let number = gestureNumber
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.53, bounce: 0)) { isExpanded = false }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 450))
+                guard number == gestureNumber, scrollDX == nil else { return }
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.52, bounce: 0)) { holdsCenter = false }
+            }
+        }
     }
 
     /// **Le geste de Safari sur la capsule**, relevé à 60 i/s : dès que le
@@ -216,7 +244,12 @@ struct GroupSwitcherBar: View {
                     .allowsHitTesting(false)
             }
             .contentShape(Capsule())
-            .gesture(gestures(width: width, base: base, offset: offset, capsuleMinX: box.frame(in: .global).minX))
+            .gesture(
+                gestures(width: width, base: base, offset: offset, capsuleMinX: box.frame(in: .global).minX),
+                // En sélection, la barre ne change pas de groupe : changer
+                // de groupe referme la sélection, et un glissement de trop
+                // la ferait perdre.
+                isEnabled: !isSelecting)
             // L'appui long de Safari : « Fermer les N onglets ».
             .contextMenu {
                 Button(role: .destructive) {
@@ -241,6 +274,8 @@ struct GroupSwitcherBar: View {
                 .disabled(recents.current.tabs.isEmpty)
             }
             .onAppear { trackWidth = box.size.width }
+            .onAppear { if isSelecting { isExpanded = true; holdsCenter = true } }
+            .onChange(of: isSelecting) { _, selecting in followSelection(selecting) }
             .onChange(of: box.size.width) { _, new in trackWidth = new }
         }
         .frame(height: height)
