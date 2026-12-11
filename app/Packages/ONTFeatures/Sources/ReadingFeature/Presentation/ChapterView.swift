@@ -201,7 +201,7 @@ struct ChapterView: View {
         guard !selection.isEmpty else { return (livre, rang) }
         // « 13:5 », la notation qu'on lit partout — pas « 13 · 5 » (Gloire,
         // 11 décembre 2026).
-        return (livre, "\(rang):\(VerseRange.label(selection))")
+        return (livre, rang + ReferenceStyle.chapterVerseSeparator + VerseRange.label(selection))
     }
 
     private var pastille: String { pastilleParts.livre + pastilleParts.suite }

@@ -169,7 +169,7 @@ public struct BibleTab: View {
     private func enteteDeCorpus(_ corpus: Corpus) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: model.preferences.french))
-                .font(.custom(ONTFonts.display, size: ONTUI.points(15)))
+                .font(ONTUI.etiquette)
                 .textCase(nil)
                 .foregroundStyle(ONTColors.brandInk(theme.mode))
             // Rien ne s'affiche quand il n'y a rien à dire — une section dont

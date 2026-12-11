@@ -63,7 +63,7 @@ public struct ONTBookName<TitleAccessory: View>: View {
     private var titleFont: Font {
         switch style {
         case .row: ONTUI.body
-        case .label: .custom(ONTFonts.display, size: ONTUI.points(15))
+        case .label: ONTUI.etiquette
         }
     }
 

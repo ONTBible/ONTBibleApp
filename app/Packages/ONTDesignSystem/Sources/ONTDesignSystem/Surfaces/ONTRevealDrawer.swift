@@ -119,11 +119,11 @@ private struct DrawerButton: ViewModifier {
                                 closingSurface(width: width, sign: sign, progress: progress)
                             }
                         }
-                        .clipShape(.rect(cornerRadius: 40 * progress, style: .continuous))
+                        .clipShape(.rect(cornerRadius: ONTRadius.feuille * progress, style: .continuous))
                         // La tranche de la carte accroche la lumière, du haut
                         // vers le bas, comme une plaque de verre.
                         .overlay {
-                            RoundedRectangle(cornerRadius: 40 * progress, style: .continuous)
+                            RoundedRectangle(cornerRadius: ONTRadius.feuille * progress, style: .continuous)
                                 .strokeBorder(
                                     LinearGradient(
                                         colors: [.white.opacity(0.38), .white.opacity(0.06)],
@@ -192,7 +192,7 @@ private struct DrawerButton: ViewModifier {
         /// Un rebond léger — le choix de Gloire pour les mouvements de l'app —,
         /// et rien qu'un fondu court quand le lecteur a réduit les animations.
         private var curve: Animation {
-            reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.42, bounce: 0.16)
+            reduceMotion ? .easeOut(duration: 0.2) : ONTMouvement.arrivee
         }
 
         private func settle(open: Bool) {

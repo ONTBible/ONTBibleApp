@@ -22,6 +22,7 @@ public struct RecentsTab: View {
     @State private var opening: (card: CardID, isCovering: Bool)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ontTheme) private var theme
+    private var spacing = ONTSpacing()
 
     /// Une carte d'onglet, ou la carte « + ».
     enum CardID: Hashable { case tab(UUID), new }
@@ -32,7 +33,7 @@ public struct RecentsTab: View {
         NavigationStack {
             content
                 .ontScreen()
-                .navigationTitle(Self.title(of: recents.current))
+                .ontTitreDEcran(Self.title(of: recents.current))
                 .toolbarTitleMenu {
                     ForEach(recents.tabs.groups) { group in
                         Button {
@@ -101,10 +102,10 @@ public struct RecentsTab: View {
     /// ouvrir un (relevé par Gloire). Le mot d'aide passe sous la grille.
     private var content: some View {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m)], spacing: spacing.m) {
                     // Dans l'ordre d'ouverture, la carte « + » en dernier —
                     // comme les onglets de Safari.
-                    ForEach(visibleTabs) { tab in
+                    ForEach(Array(visibleTabs.enumerated()), id: \.element.id) { rang, tab in
                         TabCard(
                             tab: tab,
                             isActive: tab.id == recents.current.activeTabId,
@@ -113,22 +114,27 @@ public struct RecentsTab: View {
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                             cardFrames[.tab(tab.id)] = $0
                         }
+                        // Les cartes arrivent en cascade, comme les rangées des
+                        // autres onglets — absente au premier essai, relevé
+                        // par Gloire.
+                        .ontApparition(rang)
                     }
                     NewTabCard { enter(.new) }
+                        .ontApparition(visibleTabs.count)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                             cardFrames[.new] = $0
                         }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.horizontal, spacing.l)
+                .padding(.vertical, spacing.m)
 
                 if recents.current.tabs.isEmpty {
                     Text("Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours.")
                         .font(ONTUI.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
-                        .padding(.top, 8)
+                        .padding(.horizontal, spacing.xxl)
+                        .padding(.top, spacing.s)
                 }
             }
             .overlay { openingSurface }
@@ -149,7 +155,7 @@ public struct RecentsTab: View {
             // Un tour pour que la surface soit posée sur la carte avant de
             // grandir : sans lui, elle naîtrait déjà grande.
             try? await Task.sleep(for: .milliseconds(16))
-            withAnimation(.spring(duration: 0.4, bounce: 0.12)) { opening = (card, true) }
+            withAnimation(ONTMouvement.arrivee) { opening = (card, true) }
             try? await Task.sleep(for: .milliseconds(380))
             land(card)
             // La surface appartient à Récents, désormais caché : on la retire
@@ -195,7 +201,7 @@ public struct RecentsTab: View {
             GeometryReader { screen in
                 let full = screen.frame(in: .global)
                 let target = opening.isCovering ? full : from
-                RoundedRectangle(cornerRadius: opening.isCovering ? 0 : 16, style: .continuous)
+                RoundedRectangle(cornerRadius: opening.isCovering ? 0 : ONTRadius.card, style: .continuous)
                     .fill(theme.background)
                     .frame(width: target.width, height: target.height)
                     .position(x: target.midX - full.minX, y: target.midY - full.minY)
@@ -222,14 +228,22 @@ private struct TabCard: View {
 
     @Environment(ReadingModel.self) private var model
     @Environment(\.ontTheme) private var theme
+    private var spacing = ONTSpacing()
+
+    /// Une carte ne descend pas sous cette largeur : la grille en range autant
+    /// qu'il en tient — deux sur un iPhone, davantage sur un iPad.
+    static let minimumWidth: CGFloat = 150
+    /// Assez haut pour le nom, la ref et cinq lignes d'extrait, et qui suit
+    /// Dynamic Type comme le texte qu'il porte.
+    @ScaledMetric(relativeTo: .footnote) private var minimumHeight: CGFloat = 170
 
     var body: some View {
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: spacing.s) {
                 if let book = model.outline(tab.bookId) {
                     ONTBookName(ont: book.title, french: book.french, gloss: book.glose, style: .label) {
                         Text(locator)
-                            .font(.custom(ONTFonts.display, size: ONTUI.points(15)))
+                            .font(ONTUI.etiquette)
                             .monospacedDigit()
                             .foregroundStyle(ONTColors.accent(theme.mode))
                     }
@@ -243,16 +257,17 @@ private struct TabCard: View {
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }
-            .padding(12)
-            .padding(.trailing, 18)
-            .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.surface))
+            .padding(spacing.m)
+            // La croix de fermeture flotte dans le coin : le texte lui laisse sa place.
+            .padding(.trailing, spacing.l)
+            .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous).fill(theme.surface))
             .overlay {
                 // L'onglet que montre la Bible porte un liseré doré.
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
                     .strokeBorder(isActive ? ONTColors.accent(theme.mode) : .clear, lineWidth: 2)
             }
-            .contentShape(.rect(cornerRadius: 16))
+            .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
         .buttonStyle(.plain)
         .overlay(alignment: .topTrailing) {
@@ -261,7 +276,7 @@ private struct TabCard: View {
                     .font(ONTUI.body)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.secondary)
-                    .padding(6)
+                    .padding(spacing.xs + 2)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -272,7 +287,7 @@ private struct TabCard: View {
 
     private var locator: String {
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
-        return tab.verse.map { "\(unit):\($0)" } ?? unit
+        return tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
     }
 
     private var excerpt: String {
@@ -332,18 +347,19 @@ private struct GroupsList: View {
 private struct NewTabCard: View {
     let open: () -> Void
     @Environment(\.ontTheme) private var theme
+    @ScaledMetric(relativeTo: .footnote) private var minimumHeight: CGFloat = 170
 
     var body: some View {
         Button(action: open) {
             Image(systemName: "plus")
-                .font(.system(size: 28, weight: .light))
+                .font(ONTUI.title.weight(.light))
                 .foregroundStyle(ONTColors.accent(theme.mode))
-                .frame(maxWidth: .infinity, minHeight: 170)
+                .frame(maxWidth: .infinity, minHeight: minimumHeight)
                 .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
                         .strokeBorder(theme.ink.opacity(0.18), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
                 )
-                .contentShape(.rect(cornerRadius: 16))
+                .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Nouvel onglet"))

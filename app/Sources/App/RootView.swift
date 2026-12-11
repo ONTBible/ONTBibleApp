@@ -30,6 +30,7 @@ struct RootView: View {
     @Environment(RecentsModel.self) private var recents
     @Environment(\.horizontalSizeClass) private var largeur
     @State private var compteOuvert = false
+    private var espace = ONTSpacing()
     @State private var isDrawerOpen = false
     /// Le champ de la barre d'onglets est-il actif ? Voir `SystemSearchField`.
     @State private var isSearchPresented = false
@@ -147,8 +148,8 @@ struct RootView: View {
                     Spacer()
                     AccountButton { compteOuvert = true }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 8)
+                .padding(.horizontal, espace.page)
+                .padding(.bottom, espace.s)
             }
     }
 

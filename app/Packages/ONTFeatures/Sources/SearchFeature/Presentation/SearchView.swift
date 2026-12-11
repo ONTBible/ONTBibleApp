@@ -185,7 +185,7 @@ private struct HitRow: View {
         // Dans la typo et la graisse du titre : « Genèse 4:25 » se lit d'un
         // seul trait — demandé par Gloire le 11 décembre 2026.
         Text(locator)
-            .font(.custom(ONTFonts.display, size: ONTUI.points(15)))
+            .font(ONTUI.etiquette)
             .monospacedDigit()
             .foregroundStyle(ONTColors.accent(theme.mode))
         if hit.level == .gloss {
@@ -198,7 +198,7 @@ private struct HitRow: View {
         let unit = hit.record.chapterId
             .replacingOccurrences(of: "\(hit.record.bookId)-", with: "")
         guard let verse else { return unit }
-        return "\(unit):\(verse)"
+        return ReferenceStyle.chapterVerse(unit, "\(verse)")
     }
 
     /// Met la correspondance en évidence dans l'extrait.
