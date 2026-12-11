@@ -1,0 +1,188 @@
+import Foundation
+
+// **Les onglets de lecture — « Récents ».**
+//
+// Gloire, le 11 décembre 2026, devant Bible Strong : un onglet de la barre qui
+// garde plusieurs passages ouverts, chaque résultat de recherche en ouvrant un
+// nouveau, et des **groupes** — un jeu d'onglets par sujet d'étude. Toucher
+// une carte rouvre son passage dans l'onglet Bible. C'était le chantier
+// convenu le 15 août 2026 (« plusieurs unités ouvertes, à la Safari »).
+//
+// Le domaine est une valeur : chaque opération est une mutation pure,
+// éprouvée sans disque ni interface. Le modèle de l'app la porte, le dépôt la
+// garde.
+
+/// Un passage ouvert : un livre, une unité, et le verset où l'on en est.
+public struct ReadingTab: Codable, Hashable, Sendable, Identifiable {
+    public let id: UUID
+    public var bookId: String
+    public var chapterId: String
+    public var verse: Int?
+    public var openedAt: Date
+
+    public init(id: UUID = UUID(), bookId: String, chapterId: String, verse: Int?, openedAt: Date) {
+        self.id = id
+        self.bookId = bookId
+        self.chapterId = chapterId
+        self.verse = verse
+        self.openedAt = openedAt
+    }
+}
+
+/// Un jeu d'onglets, autour d'un sujet d'étude — ou le groupe principal.
+public struct ReadingTabGroup: Codable, Hashable, Sendable, Identifiable {
+    public let id: UUID
+    /// Vide pour le groupe principal, qui porte un nom traduit à l'affichage.
+    public var name: String
+    public var tabs: [ReadingTab]
+    /// L'onglet que l'onglet Bible montre quand ce groupe est le courant.
+    public var activeTabId: UUID?
+    public let createdAt: Date
+
+    public var isMain: Bool { name.isEmpty }
+
+    public init(
+        id: UUID = UUID(), name: String, tabs: [ReadingTab] = [], activeTabId: UUID? = nil,
+        createdAt: Date
+    ) {
+        self.id = id
+        self.name = name
+        self.tabs = tabs
+        self.activeTabId = activeTabId
+        self.createdAt = createdAt
+    }
+
+    public var activeTab: ReadingTab? {
+        tabs.first { $0.id == activeTabId }
+    }
+}
+
+/// Tous les groupes, et celui qu'on regarde.
+public struct ReadingTabs: Codable, Hashable, Sendable {
+    public private(set) var groups: [ReadingTabGroup]
+    public private(set) var currentGroupId: UUID
+
+    /// Un seul groupe, le principal, sans onglet.
+    public static func initial(now: Date = .now) -> ReadingTabs {
+        let main = ReadingTabGroup(name: "", createdAt: now)
+        return ReadingTabs(groups: [main], currentGroupId: main.id)
+    }
+
+    private init(groups: [ReadingTabGroup], currentGroupId: UUID) {
+        self.groups = groups
+        self.currentGroupId = currentGroupId
+    }
+
+    /// **Toujours un groupe courant qui existe.** Un fichier abîmé — groupe
+    /// courant disparu, aucun groupe — est réparé à la lecture plutôt que de
+    /// faire tomber l'écran : on retombe sur le premier groupe, ou sur un
+    /// principal neuf.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        var groups = try c.decodeIfPresent([ReadingTabGroup].self, forKey: .groups) ?? []
+        if groups.isEmpty { groups = [ReadingTabGroup(name: "", createdAt: .now)] }
+        let wanted = try c.decodeIfPresent(UUID.self, forKey: .currentGroupId)
+        self.groups = groups
+        self.currentGroupId = groups.contains { $0.id == wanted } ? wanted ?? groups[0].id : groups[0].id
+    }
+
+    private enum CodingKeys: String, CodingKey { case groups, currentGroupId }
+
+    private var currentIndex: Int {
+        groups.firstIndex { $0.id == currentGroupId } ?? 0
+    }
+
+    public var current: ReadingTabGroup { groups[currentIndex] }
+
+    // MARK: - Les onglets du groupe courant
+
+    /// **Un nouvel onglet, toujours** — un résultat de recherche ne remplace
+    /// jamais la lecture en cours (décision de Gloire). Il devient l'actif.
+    @discardableResult
+    public mutating func open(bookId: String, chapterId: String, verse: Int?, now: Date = .now) -> UUID {
+        let tab = ReadingTab(bookId: bookId, chapterId: chapterId, verse: verse, openedAt: now)
+        groups[currentIndex].tabs.append(tab)
+        groups[currentIndex].activeTabId = tab.id
+        return tab.id
+    }
+
+    /// **L'onglet actif suit la lecture**, comme dans Bible Strong : la Bible
+    /// est l'un des onglets. Sans onglet actif, la lecture en devient un.
+    public mutating func follow(bookId: String, chapterId: String, verse: Int?, now: Date = .now) {
+        let i = currentIndex
+        guard let id = groups[i].activeTabId,
+            let t = groups[i].tabs.firstIndex(where: { $0.id == id })
+        else {
+            open(bookId: bookId, chapterId: chapterId, verse: verse, now: now)
+            return
+        }
+        groups[i].tabs[t].bookId = bookId
+        groups[i].tabs[t].chapterId = chapterId
+        groups[i].tabs[t].verse = verse
+    }
+
+    public mutating func activate(_ tabId: UUID) {
+        guard current.tabs.contains(where: { $0.id == tabId }) else { return }
+        groups[currentIndex].activeTabId = tabId
+    }
+
+    /// Fermer l'actif désigne son voisin — le suivant, sinon le précédent —,
+    /// pour que la Bible ait toujours un onglet à montrer tant qu'il en reste.
+    public mutating func close(_ tabId: UUID) {
+        let i = currentIndex
+        guard let t = groups[i].tabs.firstIndex(where: { $0.id == tabId }) else { return }
+        groups[i].tabs.remove(at: t)
+        guard groups[i].activeTabId == tabId else { return }
+        let tabs = groups[i].tabs
+        groups[i].activeTabId = tabs.isEmpty ? nil : tabs[min(t, tabs.count - 1)].id
+    }
+
+    public mutating func closeAll() {
+        groups[currentIndex].tabs.removeAll()
+        groups[currentIndex].activeTabId = nil
+    }
+
+    // MARK: - Les groupes
+
+    /// Un groupe neuf, vide, qui devient le courant. Un nom vide est refusé :
+    /// il est réservé au groupe principal.
+    @discardableResult
+    public mutating func addGroup(named name: String, now: Date = .now) -> UUID? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let group = ReadingTabGroup(name: trimmed, createdAt: now)
+        groups.append(group)
+        currentGroupId = group.id
+        return group.id
+    }
+
+    public mutating func select(group groupId: UUID) {
+        guard groups.contains(where: { $0.id == groupId }) else { return }
+        currentGroupId = groupId
+    }
+
+    public mutating func rename(group groupId: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let g = groups.firstIndex(where: { $0.id == groupId }),
+            !groups[g].isMain
+        else { return }
+        groups[g].name = trimmed
+    }
+
+    /// Le groupe principal ne se supprime pas : il faut toujours un endroit où
+    /// les résultats de recherche arrivent. Supprimer le courant ramène au
+    /// principal.
+    public mutating func delete(group groupId: UUID) {
+        guard let g = groups.firstIndex(where: { $0.id == groupId }), !groups[g].isMain else { return }
+        groups.remove(at: g)
+        if currentGroupId == groupId {
+            currentGroupId = groups.first(where: \.isMain)?.id ?? groups[0].id
+        }
+    }
+}
+
+/// Où les onglets survivent au redémarrage.
+public protocol ReadingTabsRepository: AnyObject {
+    var tabs: ReadingTabs { get }
+    func save(_ tabs: ReadingTabs)
+}

@@ -510,6 +510,12 @@ pub struct Book {
     /// une modalité de vision qu'« Apocalypse » ne porte pas.
     #[serde(default)]
     pub glose: Option<String>,
+    /// Le nom court — « Divrei » plutôt que « Divrei Hayamim » —,
+    /// déclaré dans la colonne `Court` de `corpus-order.md`. Absent du JSON
+    /// quand il n'y en a pas : le corpus public n'en déclare aucun et sort
+    /// inchangé. Voir `config::read_short_names`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
     /// Le titre en écriture hébraïque, quand il est connu.
     pub hebrew: Option<String>,
     pub corpus_id: String,
@@ -889,6 +895,9 @@ pub struct BookOutline {
     /// Ce que le nom ONT veut dire — voir `Book::glose`.
     #[serde(default)]
     pub glose: Option<String>,
+    /// Le nom court — voir `Book::short`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
     pub hebrew: Option<String>,
     pub group_id: Option<String>,
     pub empty: bool,

@@ -195,6 +195,7 @@ struct ONTApp: App {
             }
                 .environment(composition.router)
                 .environment(composition.reading)
+                .environment(composition.recents)
                 .environment(composition.lexicon)
                 .environment(composition.search)
                 .environment(composition.chuqqot)

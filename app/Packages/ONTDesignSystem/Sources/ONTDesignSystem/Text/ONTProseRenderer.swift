@@ -54,19 +54,26 @@ public struct ONTProseRenderer: TextRenderer, Equatable {
     private let trait: Color
     /// Le corps du texte, qui donne l'échelle du pointillé.
     private let corps: CGFloat
+    /// Le flou des fragments estompés — `0` pour la sélection, quelques
+    /// points pour le focus d'arrivée (voir `SpotlightDimming`). Appliqué
+    /// fragment par fragment, dans le texte même : la vue entière n'est pas
+    /// floutée, et ne passe par aucune texture de plus.
+    private let flou: CGFloat
 
     public init(
         selection: Set<Int>,
         uneSelectionExiste: Bool,
         estompe: Double,
         trait: Color,
-        corps: CGFloat
+        corps: CGFloat,
+        flou: CGFloat = 0
     ) {
         self.selection = selection
         self.uneSelectionExiste = uneSelectionExiste
         self.estompe = estompe
         self.trait = trait
         self.corps = corps
+        self.flou = flou
     }
 
     public func draw(layout: Text.Layout, in context: inout GraphicsContext) {
@@ -81,6 +88,7 @@ public struct ONTProseRenderer: TextRenderer, Equatable {
                 var couche = context
                 if uneSelectionExiste && !designe {
                     couche.opacity = estompe
+                    if flou > 0 { couche.addFilter(.blur(radius: flou)) }
                 }
                 couche.draw(piece)
 

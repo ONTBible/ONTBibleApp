@@ -117,6 +117,7 @@ struct ONTMacApp: App {
             }
                 .environment(etat.composition.router)
                 .environment(etat.composition.reading)
+                .environment(etat.composition.recents)
                 .environment(etat.composition.lexicon)
                 .environment(etat.composition.search)
                 .environment(etat.composition.chuqqot)

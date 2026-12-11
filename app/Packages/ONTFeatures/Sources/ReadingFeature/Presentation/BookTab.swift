@@ -76,7 +76,7 @@ public struct BookTab: View {
             ChapterLoader(bookId: book, chapterId: chapter)
         case .verses(let book, let chapter):
             ChoixDuVerset(book: book, chapter: chapter) { verse in
-                router.open(book: book, chapter: chapter, verse: verse)
+                router.openWithSpotlight(book: book, chapter: chapter, verse: verse)
             }
         }
     }

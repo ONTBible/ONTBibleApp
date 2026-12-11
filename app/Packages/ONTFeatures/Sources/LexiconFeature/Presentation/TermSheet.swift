@@ -217,6 +217,6 @@ public struct TermSheet: View {
             .replacingOccurrences(of: "-", with: " ")
             .replacingOccurrences(of: " 0 intro", with: " — intro")
         guard let verse = occurrence.verse else { return unit }
-        return "\(unit):\(verse)"
+        return ReferenceStyle.chapterVerse(unit, "\(verse)")
     }
 }

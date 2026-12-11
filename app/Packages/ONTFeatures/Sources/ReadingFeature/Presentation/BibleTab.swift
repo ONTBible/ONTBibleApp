@@ -41,6 +41,7 @@ public struct BibleTab: View {
     @Environment(\.ontTheme) private var theme
     @Environment(ReadingModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(\.ontTabFilter) private var tabFilter
 
     var spacing = ONTSpacing()
 
@@ -61,12 +62,8 @@ public struct BibleTab: View {
         let sommaireMonte = sommaire
             .ontScreen()
             .ontTitreDEcran(String(localized: "La Bible ONT"))
-            .toolbar {
-                ToolbarItem(placement: ONTPlacement.principale) {
-                    Button("Rechercher", systemImage: "magnifyingglass") { searching = true }
-                }
-            }
-            .ontFeuille(presentee: $searching, titre: String(localized: "Rechercher")) { search() }
+            .macSearchEntry(searching: $searching, search: search)
+            .ontDrawerButton()
 
         #if os(macOS)
             // La pile du Mac est à nous : SwiftUI n'anime pas une
@@ -100,6 +97,19 @@ public struct BibleTab: View {
                         ecran(destination)
                     }
             }
+            // **Ouvrir un livre depuis le sommaire, c'est ouvrir une carte** dans
+            // Récents — décision de Gloire, 11 décembre 2026. On le reconnaît à
+            // la pile qui passe de vide à un livre seul : une recherche, une
+            // carte ou une reprise posent d'un coup livre ET chapitre. Le
+            // chapitre choisi ensuite remplit la carte (`Router.opensInNewTab`) ;
+            // changer de chapitre dans la lecture fait suivre la carte en cours.
+            // Un premier essai écoutait le toucher de la ligne : il avalait le
+            // toucher du lien, et plus aucun livre ne s'ouvrait.
+            .onChange(of: router.biblePath) { avant, apres in
+                if avant.isEmpty, apres.count == 1, case .book = apres[0] {
+                    router.opensInNewTab = true
+                }
+            }
             .ontColumn(bornee: !enLecture)
         #endif
     }
@@ -124,7 +134,7 @@ public struct BibleTab: View {
             // sommaire ne savait pas faire : arriver à un verset précis sans
             // traverser la page pour le trouver.
             ChoixDuVerset(book: book, chapter: chapter) { verse in
-                router.open(book: book, chapter: chapter, verse: verse)
+                router.openWithSpotlight(book: book, chapter: chapter, verse: verse)
             }
         }
     }
@@ -147,7 +157,7 @@ public struct BibleTab: View {
     /// L'action de « Reprendre » — le verset, explicitement : la promesse est
     /// de rendre l'endroit, pas le chapitre.
     private func reprendre(_ position: ReadingPosition) {
-        router.open(
+        router.openWithSpotlight(
             book: position.bookId,
             chapter: position.chapterId,
             verse: position.verse
@@ -159,7 +169,7 @@ public struct BibleTab: View {
     private func enteteDeCorpus(_ corpus: Corpus) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: model.preferences.french))
-                .font(.custom(ONTFonts.display, size: ONTUI.points(15)))
+                .font(ONTUI.etiquette)
                 .textCase(nil)
                 .foregroundStyle(ONTColors.brandInk(theme.mode))
             // Rien ne s'affiche quand il n'y a rien à dire — une section dont
@@ -224,8 +234,49 @@ public struct BibleTab: View {
             }
         }
     #else
-        /// Le sommaire d'iOS — la `List` du système, qui a déjà ses réponses.
+        /// Le sommaire d'iOS, ou les livres que filtre le champ de la barre
+        /// d'onglets — voir `ONTTabFilter`.
+        /// **Le filtre ne vaut qu'à la racine.** Le champ de la barre d'onglets
+        /// est un seul champ du système : en quittant la recherche par un
+        /// résultat, il garde ce qu'on y a tapé et le réécrit dans le filtre
+        /// de la Bible. Le sommaire se vidait alors — « No Results » — et
+        /// changeait de vue racine **pendant** qu'on y empilait le passage :
+        /// un écran noir, une fois sur deux, relevé par Gloire. Un passage
+        /// empilé fige la racine sur le sommaire complet.
+        private var activeFilter: String {
+            router.biblePath.isEmpty ? tabFilter : ""
+        }
+
+        @ViewBuilder
         private var sommaire: some View {
+            if ONTTabFilter.isActive(activeFilter) {
+                matchingBooks
+            } else {
+                fullContents
+            }
+        }
+
+        /// Les livres dont le nom — ONT ou français — contient la requête, à
+        /// plat : on cherche un livre, pas une place dans l'arbre des modes.
+        private var matchingBooks: some View {
+            let books = model.corpora
+                .flatMap { $0.modes.sorted { $0.order < $1.order }.flatMap(\.books) }
+                .filter { ONTTabFilter.matches(activeFilter, $0.title, $0.french) }
+            return List {
+                Section {
+                    ForEach(books, id: \.id) { book in
+                        BookRow(book: book).ontRow()
+                    }
+                }
+            }
+            .listStyle(ONTPlacement.listeGroupee)
+            .overlay {
+                if books.isEmpty { ContentUnavailableView.search(text: activeFilter) }
+            }
+        }
+
+        /// Le sommaire d'iOS — la `List` du système, qui a déjà ses réponses.
+        private var fullContents: some View {
             List {
                 // **Le sommaire arrive lui aussi.**
                 //
@@ -461,6 +512,7 @@ private struct BookRow: View {
     @Environment(ReadingModel.self) private var model
     let book: BookOutline
 
+    @ViewBuilder
     var body: some View {
         if book.empty {
             LabeledContent {
@@ -481,38 +533,21 @@ private struct BookRow: View {
         }
     }
 
+    /// Le rang, puis le nom sur deux lignes — `ONTBookName`, que la recherche
+    /// et la pastille de lecture partagent depuis le 11 décembre 2026.
+    ///
+    /// Le titre suit le registre (allumé, le français reçu passe en titre :
+    /// décision du 10 décembre 2026, exception assumée à la §2.6), et le second
+    /// nom suit le registre choisi. **C'est ici que le registre comptait le
+    /// plus** : les livres sont soixante-dix lignes, et ce sont elles qu'on
+    /// parcourt.
     private var title: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Text("\(book.slot)")
-                    .font(ONTUI.caption2.monospacedDigit())
-                    .foregroundStyle(.tertiary)
-                    .frame(minWidth: 20, alignment: .trailing)
-                // Le titre suit le registre — voir `Registre.titre` : allumé,
-                // le français reçu passe en titre (décision du 10 décembre
-                // 2026, exception assumée à la §2.6). L'italique reste à la
-                // translittération.
-                Text(Registre.title(ont: book.title, french: book.french, receivedFrench: model.preferences.french))
-                    .font(ONTUI.body)
-                    .italic(!Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french))
-                    .foregroundStyle(book.empty ? .secondary : .primary)
-            }
-            // Le second nom, dans le registre choisi. Le français n'est qu'un
-            // pont de navigation pour le lecteur occidental — jamais la
-            // désignation principale.
-            //
-            // **C'est ici que le registre comptait le plus, et c'est ici qu'il
-            // manquait.** Les corpus et les modes tiennent en huit lignes ; les
-            // livres en soixante-dix, et ce sont eux qu'on parcourt. Registre
-            // éteint, la liste disait encore « Actes des Apôtres » là où le
-            // site disait « les gevurot de YHWH par ses neviim ».
-            if let second = Registre.subtitle(ont: book.title, french: book.french, gloss: book.glose, receivedFrench: model.preferences.french) {
-                Text(second)
-                    .italic(Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french))
-                    .font(ONTUI.caption)
-                    .foregroundStyle(.tertiary)
-                    .padding(.leading, 28)
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(book.slot)")
+                .font(ONTUI.caption2.monospacedDigit())
+                .foregroundStyle(.tertiary)
+                .frame(minWidth: 20, alignment: .trailing)
+            ONTBookName(ont: book.title, french: book.french, gloss: book.glose, isDimmed: book.empty)
         }
     }
 }
@@ -831,3 +866,23 @@ private struct ConteneurLabel: View {
     }
 }
 
+extension View {
+    /// **La loupe de la Bible, sur le Mac seulement.** Sur iOS, la recherche est
+    /// un onglet du système (`Tab(role: .search)`), qui se change en champ dans
+    /// la barre d'onglets — une loupe ici la doublerait.
+    @ViewBuilder
+    fileprivate func macSearchEntry(
+        searching: Binding<Bool>, search: @escaping () -> AnyView
+    ) -> some View {
+        #if os(macOS)
+            toolbar {
+                ToolbarItem(placement: ONTPlacement.principale) {
+                    Button("Rechercher", systemImage: "magnifyingglass") { searching.wrappedValue = true }
+                }
+            }
+            .ontFeuille(presentee: searching, titre: String(localized: "Rechercher")) { search() }
+        #else
+            self
+        #endif
+    }
+}
