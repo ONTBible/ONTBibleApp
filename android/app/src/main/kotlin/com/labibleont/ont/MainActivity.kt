@@ -14,8 +14,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Translate
@@ -69,15 +73,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.window.core.layout.WindowSizeClass
 import com.labibleont.ont.compte.FluxDeConnexion
 import com.labibleont.ont.data.account.CoffreDeJetons
 import com.labibleont.ont.data.account.ServiceDeCompte
@@ -118,6 +123,7 @@ import com.labibleont.ont.features.reading.ReferencePicker
 import com.labibleont.ont.features.reading.SelectionBar
 import com.labibleont.ont.features.search.SearchModel
 import com.labibleont.ont.features.search.SearchScreen
+import com.labibleont.ont.features.text.ClavierQuiSeRange
 import com.labibleont.ont.features.text.rememberUnitWords
 import com.labibleont.ont.features.you.DailyVerseSettings
 import com.labibleont.ont.features.you.DestinationVous
@@ -149,11 +155,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Les quatre onglets, dans l'ordre de la liseuse iOS. */
+/** Les onglets, dans l'ordre de la liseuse iOS. */
 private enum class Onglet(val titre: String) {
     QAHAL("Qahal"),
     BIBLE("Bible"),
     LEXIQUE("Lexique"),
+    // La recherche est un onglet depuis le 11 décembre 2026 (iOS, #608), et
+    // non plus un écran poussé par une loupe : l'onglet de rôle « recherche »
+    // d'iOS 26. Son champ prend le focus à l'arrivée (`SearchScreen`).
+    RECHERCHE("Rechercher"),
     // Le nom de la constante reste `VOUS` : `OngletSaver` range l'onglet par ce
     // nom, et le renommer renverrait sur Bible quiconque avait l'onglet ouvert
     // au moment de la mise à jour. Seul le **libellé** change — voir `libelle()`.
@@ -173,6 +183,7 @@ private fun Onglet.libelle(): String = when (this) {
     Onglet.QAHAL -> stringResource(FeaturesR.string.tab_qahal)
     Onglet.BIBLE -> stringResource(FeaturesR.string.tab_bible)
     Onglet.LEXIQUE -> stringResource(FeaturesR.string.tab_lexicon)
+    Onglet.RECHERCHE -> stringResource(FeaturesR.string.search)
     Onglet.VOUS -> stringResource(FeaturesR.string.compte)
 }
 
@@ -224,10 +235,12 @@ private data class RetourDeLecture(
     val decalage: Int,
 )
 
+/** Sur téléphone, la barre ne garde que ceux-ci : Qahal et le compte ont leur panneau. */
+private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.LEXIQUE, Onglet.RECHERCHE)
+
 private sealed interface Ecran {
     data object Onglets : Ecran
     data object Lecture : Ecran
-    data object Recherche : Ecran
     data class Selecteur(val livre: String? = null) : Ecran
     data class Reglage(val ou: DestinationVous) : Ecran
 }
@@ -262,7 +275,6 @@ private val EcranSaver: Saver<Ecran, Any> = listSaver(
         when (ecran) {
             Ecran.Onglets -> listOf("onglets", null)
             Ecran.Lecture -> listOf("lecture", null)
-            Ecran.Recherche -> listOf("recherche", null)
             is Ecran.Selecteur -> listOf("selecteur", ecran.livre)
             is Ecran.Reglage -> listOf("reglage", ecran.ou.name)
         }
@@ -272,7 +284,9 @@ private val EcranSaver: Saver<Ecran, Any> = listSaver(
         when (enregistre.getOrNull(0)) {
             "onglets" -> Ecran.Onglets
             "lecture" -> Ecran.Lecture
-            "recherche" -> Ecran.Recherche
+            // L'ancien écran poussé : un état enregistré avant l'onglet
+            // retombe sur les onglets plutôt que de se perdre.
+            "recherche" -> Ecran.Onglets
             "selecteur" -> Ecran.Selecteur(argument)
             "reglage" ->
                 DestinationVous.entries.firstOrNull { it.name == argument }
@@ -464,6 +478,7 @@ public class MainActivity : ComponentActivity() {
                         }
                     },
                 ) {
+                ClavierQuiSeRange {
                 Racine(
                     lecture = lecture,
                     lexique = lexique,
@@ -479,6 +494,7 @@ public class MainActivity : ComponentActivity() {
                     droitsDuCompte = droitsDuCompte,
                     flux = flux,
                 )
+                }
                 }
             }
         }
@@ -531,6 +547,37 @@ private fun Racine(
     var ecran: Ecran by rememberSaveable(stateSaver = EcranSaver) {
         mutableStateOf(Ecran.Onglets)
     }
+
+    // ## Le panneau Qahal et la feuille du compte, sur téléphone
+    //
+    // `compact` est la largeur de **fenêtre** sous le seuil moyen — la même
+    // mesure que `NavigationSuiteScaffold`, pour que la barre et le panneau
+    // basculent ensemble.
+    val compact = !currentWindowAdaptiveInfo().windowSizeClass
+        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    var panneauOuvert by rememberSaveable { mutableStateOf(false) }
+    var compteOuvert by rememberSaveable { mutableStateOf(false) }
+    // L'onglet de la barre qu'on retrouve quand Qahal ou le compte, visés
+    // comme onglet (état enregistré, tablette repliée en téléphone), s'ouvrent
+    // en panneau ou en feuille : l'onglet d'avant reste sélectionné.
+    var ongletDeLaBarre by rememberSaveable(stateSaver = OngletSaver) { mutableStateOf(Onglet.BIBLE) }
+    LaunchedEffect(compact, onglet) {
+        when {
+            onglet in ONGLETS_DE_LA_BARRE -> ongletDeLaBarre = onglet
+            !compact -> Unit
+            onglet == Onglet.QAHAL -> {
+                panneauOuvert = true
+                onglet = ongletDeLaBarre
+            }
+            onglet == Onglet.VOUS -> {
+                compteOuvert = true
+                onglet = ongletDeLaBarre
+            }
+        }
+    }
+    // Hors de la racine, le panneau n'a pas de sens : un passage ouvert, un
+    // réglage poussé le referment.
+    LaunchedEffect(ecran) { if (ecran != Ecran.Onglets) panneauOuvert = false }
     var terme: String? by rememberSaveable { mutableStateOf(null) }
     // La feuille de prononciation. Un booléen et non un contenu : la feuille
     // est unique, et son texte vit déjà dans le modèle.
@@ -694,6 +741,10 @@ private fun Racine(
         if (onglet == Onglet.LEXIQUE || onglet == Onglet.VOUS) lexique.charger()
         if (onglet == Onglet.QAHAL) qahal.choisir()
     }
+    LaunchedEffect(panneauOuvert, compteOuvert) {
+        if (compteOuvert) lexique.charger()
+        if (panneauOuvert) qahal.choisir()
+    }
 
     // ## Relire les droits en ouvrant l'onglet Compte, et à chaque connexion
     //
@@ -704,8 +755,8 @@ private fun Racine(
     // Le résultat **remplace** l'ensemble au lieu de s'y ajouter : une lecture
     // qui échoue retire donc une entrée déjà affichée. C'est la règle qui compte
     // le plus, et elle tient par construction — voir `DroitsAffiches`.
-    LaunchedEffect(onglet, fournisseurConnecte) {
-        if (onglet != Onglet.VOUS) return@LaunchedEffect
+    LaunchedEffect(onglet, compteOuvert, fournisseurConnecte) {
+        if (onglet != Onglet.VOUS && !compteOuvert) return@LaunchedEffect
         droits = withContext(Dispatchers.IO) {
             DroitsAffiches.lire(connecte = fournisseurConnecte != null, service = droitsDuCompte)
         }
@@ -770,7 +821,6 @@ private fun Racine(
 
     val titreDeLEcran = when (val e = ecran) {
         Ecran.Lecture -> lecture.livre?.let(lecture::bookTitle).orEmpty()
-        Ecran.Recherche -> stringResource(FeaturesR.string.search)
         is Ecran.Selecteur -> stringResource(FeaturesR.string.go_to)
         is Ecran.Reglage -> when (e.ou) {
             DestinationVous.LECTURE -> stringResource(FeaturesR.string.reading_settings)
@@ -780,6 +830,54 @@ private fun Racine(
             DestinationVous.REGISTRE_DES_DROITS -> stringResource(FeaturesR.string.registre_titre)
         }
         Ecran.Onglets -> null
+    }
+
+    // L'écran du compte, posé à deux endroits : l'onglet (tablette) et la
+    // feuille du compte (téléphone). Une seule écriture, pour qu'ils ne
+    // divergent pas.
+    val ecranDuCompte: @Composable () -> Unit = {
+        YouTab(
+            preferences = preferences,
+            slotsRediges = lecture.slotsRediges,
+            slotsTotal = lecture.slotsTotal,
+            versets = lecture.versets,
+            entreesDeLexique = lexique.entrees.size,
+            fournisseurConnecte = fournisseurConnecte,
+            peutAdministrer = DroitsAffiches.peutAdministrer(droits),
+            onAller = {
+            // Depuis la feuille du compte : on la referme, et le réglage
+            // s'ouvre en plein écran comme depuis l'onglet.
+            compteOuvert = false
+            panneauOuvert = false
+            ecran = Ecran.Reglage(it)
+        },
+            onConnecter = { cle ->
+                val fournisseur = Fournisseur.entries.first { it.cle == cle }
+                // Ranger **avant** d'ouvrir : le lecteur quitte l'app,
+                // et le processus peut mourir pendant qu'il est chez le
+                // fournisseur.
+                val pkce = flux.preparer()
+                coffre.poserEnAttente(cle, pkce.verificateur)
+                flux.ouvrir(contexte, fournisseur, pkce.defi)
+            },
+            onDeconnecter = {
+                compte.fermer()
+                fournisseurConnecte = null
+                // Les droits appartiennent au compte, pas à l'appareil :
+                // un lecteur qui se connecte ensuite ne doit pas hériter,
+                // même le temps d'une image, de l'entrée du précédent.
+                droits = emptySet()
+                portee.launch { messages.showSnackbar(ressources.getString(FeaturesR.string.signed_out)) }
+            },
+            enDeveloppement = BuildConfig.DEBUG,
+            onPasEncore = {
+                portee.launch {
+                    messages.showSnackbar(
+                        ressources.getString(FeaturesR.string.sign_in_with_sync),
+                    )
+                }
+            },
+        )
     }
 
     // ## La barre devient un rail quand l'écran s'élargit
@@ -799,10 +897,36 @@ private fun Racine(
     // de destination à proposer, et un rail vide sur le côté d'un chapitre
     // n'est qu'une bande perdue.
     val couleursDeSuite = suiteCouleurs(theme)
+    // ## Sur téléphone, Qahal et le compte quittent la barre (11 décembre 2026)
+    //
+    // Décision de Gloire, portée depuis iOS : la barre garde Bible et Lexique ;
+    // Qahal devient un panneau découvert sous la vue principale (☰, ou un
+    // glissement depuis le bord à la racine), et le compte un bouton rond en
+    // bas du panneau, qui ouvre sa feuille. Sur tablette, rien ne change.
+    PanneauDecouvert(
+        ouvert = panneauOuvert,
+        onOuvertChange = { panneauOuvert = it },
+        bordActif = compact && ecran == Ecran.Onglets,
+        panneau = {
+            Box(Modifier.fillMaxSize().ontScreen().windowInsetsPadding(WindowInsets.systemBars)) {
+                QahalTab(
+                    chapitre = qahal.chapitre,
+                    verset = qahal.verset,
+                    preferences = preferences,
+                    onPartager = { partager(contexte, it) },
+                )
+                BoutonDuCompte(
+                    onClick = { compteOuvert = true },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                )
+            }
+        },
+    ) {
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             if (ecran == Ecran.Onglets) {
-                for (o in Onglet.entries) {
+                // Sur téléphone, Qahal et le compte ont quitté la barre.
+                for (o in Onglet.entries.filter { !compact || it in ONGLETS_DE_LA_BARRE }) {
                     item(
                         selected = onglet == o,
                         onClick = { onglet = o },
@@ -812,6 +936,7 @@ private fun Racine(
                                     Onglet.QAHAL -> Icons.Filled.Groups
                                     Onglet.BIBLE -> Icons.AutoMirrored.Filled.MenuBook
                                     Onglet.LEXIQUE -> Icons.Filled.Translate
+                                    Onglet.RECHERCHE -> Icons.Filled.Search
                                     Onglet.VOUS -> Icons.Filled.Person
                                 },
                                 contentDescription = o.libelle(),
@@ -930,16 +1055,24 @@ private fun Racine(
                         actionIconContentColor = ONTColors.brandInk(theme),
                     ),
                 )
-            } else if (onglet == Onglet.BIBLE) {
+            } else if (compact) {
                 TopAppBar(
                     title = {},
-                    actions = {
-                        IconButton(onClick = { ecran = Ecran.Recherche }) {
-                            Icon(Icons.Filled.Search, contentDescription = stringResource(FeaturesR.string.search))
+                    // ☰ en tête, à la racine de chaque onglet : il découvre
+                    // le panneau Qahal. Son nom pour le lecteur d'écran est
+                    // celui du panneau, comme sur iOS.
+                    navigationIcon = {
+                        if (compact) {
+                            IconButton(onClick = { panneauOuvert = true }) {
+                                Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
+                            }
                         }
+                    },
+                    actions = {
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Transparent,
+                        navigationIconContentColor = ONTColors.brandInk(theme),
                         actionIconContentColor = ONTColors.brandInk(theme),
                     ),
                 )
@@ -992,16 +1125,6 @@ private fun Racine(
                     onAller = { livre, unite, verset ->
                         lecture.ouvrir(livre, unite)
                         verset?.let { lecture.basculer(it) }
-                        ecran = Ecran.Lecture
-                    },
-                )
-
-                ecran is Ecran.Recherche -> SearchScreen(
-                    model = recherche,
-                    livresRediges = lecture.slotsRediges,
-                    livresTotal = lecture.slotsTotal,
-                    onOuvrir = { livre, unite ->
-                        lecture.ouvrir(livre, unite)
                         ecran = Ecran.Lecture
                     },
                 )
@@ -1235,6 +1358,8 @@ private fun Racine(
                 onglet == Onglet.BIBLE -> BibleTab(
                     model = lecture,
                     position = lecture.reprendre(),
+                    filtre = recherche.requete,
+                    onFiltre = recherche::saisir,
                     onOuvrir = { livre, unite ->
                         if (unite == null) {
                             // Toucher un livre montre **ses unités**, il ne
@@ -1249,51 +1374,38 @@ private fun Racine(
                     },
                 )
 
+                onglet == Onglet.RECHERCHE -> SearchScreen(
+                    model = recherche,
+                    livresRediges = lecture.slotsRediges,
+                    livresTotal = lecture.slotsTotal,
+                    onOuvrir = { livre, unite ->
+                        lecture.ouvrir(livre, unite)
+                        ecran = Ecran.Lecture
+                    },
+                )
+
                 onglet == Onglet.LEXIQUE -> LexiconTab(
                     model = lexique,
                     onOuvrir = { terme = it },
                     onOuvrirLaPrononciation = { prononciationOuverte = true },
                 )
 
-                else -> YouTab(
-                    preferences = preferences,
-                    slotsRediges = lecture.slotsRediges,
-                    slotsTotal = lecture.slotsTotal,
-                    versets = lecture.versets,
-                    entreesDeLexique = lexique.entrees.size,
-                    fournisseurConnecte = fournisseurConnecte,
-                    peutAdministrer = DroitsAffiches.peutAdministrer(droits),
-                    onAller = { ecran = Ecran.Reglage(it) },
-                    onConnecter = { cle ->
-                        val fournisseur = Fournisseur.entries.first { it.cle == cle }
-                        // Ranger **avant** d'ouvrir : le lecteur quitte l'app,
-                        // et le processus peut mourir pendant qu'il est chez le
-                        // fournisseur.
-                        val pkce = flux.preparer()
-                        coffre.poserEnAttente(cle, pkce.verificateur)
-                        flux.ouvrir(contexte, fournisseur, pkce.defi)
-                    },
-                    onDeconnecter = {
-                        compte.fermer()
-                        fournisseurConnecte = null
-                        // Les droits appartiennent au compte, pas à l'appareil :
-                        // un lecteur qui se connecte ensuite ne doit pas hériter,
-                        // même le temps d'une image, de l'entrée du précédent.
-                        droits = emptySet()
-                        portee.launch { messages.showSnackbar(ressources.getString(FeaturesR.string.signed_out)) }
-                    },
-                    enDeveloppement = BuildConfig.DEBUG,
-                    onPasEncore = {
-                        portee.launch {
-                            messages.showSnackbar(
-                                ressources.getString(FeaturesR.string.sign_in_with_sync),
-                            )
-                        }
-                    },
-                )
+                else -> ecranDuCompte()
             }
         }
     }
+    }
+    }
+
+    // La feuille du compte, pleine, qui monte par le bas.
+    if (compteOuvert) {
+        ModalBottomSheet(
+            onDismissRequest = { compteOuvert = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = ONTColors.background(theme),
+        ) {
+            ecranDuCompte()
+        }
     }
 
     if (reglagesOuverts) {

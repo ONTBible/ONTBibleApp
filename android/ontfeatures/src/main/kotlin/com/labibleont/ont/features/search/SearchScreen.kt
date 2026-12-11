@@ -39,6 +39,7 @@ import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.labelRes
+import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
 import com.labibleont.ont.kit.reader.ReadingTheme
 import com.labibleont.ont.kit.search.SearchHit
@@ -87,6 +88,7 @@ public fun SearchScreen(
                 cursorColor = ONTColors.accent(theme),
             ),
             modifier = Modifier
+                .zoneDeSaisie()
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .focusRequester(focus),

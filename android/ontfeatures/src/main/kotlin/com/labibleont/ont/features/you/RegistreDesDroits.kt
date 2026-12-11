@@ -55,6 +55,7 @@ import com.labibleont.ont.designsystem.surfaces.ONTSectionHeader
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.account.ChangementDeDroits
 import com.labibleont.ont.kit.account.DroitDuCompte
 import com.labibleont.ont.kit.account.EchecDeDroits
@@ -487,7 +488,8 @@ private fun AjouterUnePersonne(
                 unfocusedIndicatorColor = ONTColors.separator(theme),
                 cursorColor = ONTColors.accent(theme),
             ),
-            modifier = Modifier.fillMaxWidth().padding(espace.m),
+            modifier = Modifier
+                .zoneDeSaisie().fillMaxWidth().padding(espace.m),
         )
         // Un 422 se dit **sous le champ**, avec le message du serveur.
         echec?.let {
