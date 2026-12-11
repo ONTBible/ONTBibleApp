@@ -472,10 +472,10 @@ private struct AccountButton: View {
 
     var body: some View {
         Button(action: action) {
-            // **Une roue dentée**, comme le bouton de réglages de ChatGPT —
+            // **Une roue dentée** (`gear`, choisie par Gloire), comme le bouton de réglages de ChatGPT —
             // choisie par Gloire le 11 décembre 2026, à la place du portrait
             // (`Portrait(profil:octets:taille: diameter - 14)`), puis agrandie.
-            Image(systemName: "gearshape")
+            Image(systemName: "gear")
                 .font(ONTUI.title2)
                 .foregroundStyle(theme.ink)
                 .frame(width: diameter, height: diameter)
