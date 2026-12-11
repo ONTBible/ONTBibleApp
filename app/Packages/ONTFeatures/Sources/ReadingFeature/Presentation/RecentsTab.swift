@@ -59,7 +59,7 @@ public struct RecentsTab: View {
     @State private var dragOrigin: CGRect?
     /// L'instant du dernier échange de places — hors de l'état observé : le
     /// noter ne doit rien rafraîchir.
-    @State private var swapClock = SwapClock()
+    @State private var dragBox = DragBox()
     /// Lâchée, la vignette du système glisse encore vers sa case : la carte
     /// reste cachée dessous, mais son titre peut déjà revenir.
     @State private var isHeldCardDropped = false
@@ -305,7 +305,7 @@ public struct RecentsTab: View {
             .overlay {
                 DropCatcher(
                     isActive: dragging != nil,
-                    moved: { moveHeldCard(over: $0) },
+                    moved: { moveHeldCard(fingerAt: $0) },
                     slotCenter: { heldSlotCenter },
                     dropped: { dropHeldCard() },
                     landed: { endDragging() }
@@ -469,6 +469,12 @@ public struct RecentsTab: View {
                     tab: tab.id, canDrag: canReorder,
                     image: { liftImage(of: tab) },
                     menu: { selection == nil ? cardUIMenu(tab) : nil },
+                    lifted: { touch in
+                        // Du doigt au centre de la vignette : où on l'a saisie.
+                        if let center = faceCenter(of: tab.id) {
+                            dragBox.grab = CGSize(width: center.x - touch.x, height: center.y - touch.y)
+                        }
+                    },
                     began: { beginDragging(tab.id) },
                     ended: { endDragging() },
                     slotCenter: { faceCenter(of: tab.id) }
@@ -533,20 +539,30 @@ public struct RecentsTab: View {
         return CGPoint(x: frame.midX, y: frame.minY + frame.width / TabCard.pageRatio / 2)
     }
 
-    /// La carte sur laquelle passe le doigt cède sa place à celle qu'on tient
-    /// — en 0,3 s, sans dépassement (~0,27 s chez Safari, vidéo de 20 h 50).
-    private func moveHeldCard(over point: CGPoint) {
+    /// **La case la plus proche de la vignette tenue lui revient** : dès que
+    /// son centre est plus près d'une autre case que de la sienne, la carte
+    /// qui s'y trouve lui cède sa place — en 0,3 s, sans dépassement (~0,27 s
+    /// chez Safari, vidéo de 20 h 50).
+    ///
+    /// La vignette, et non le doigt. On saisit rarement une carte par son
+    /// centre, et on la porte à moitié sur sa voisine : jugé au doigt,
+    /// l'échange n'arrivait jamais — la carte revenait à sa place (vidéo de
+    /// Gloire, 22 h 57, 11/12/26).
+    private func moveHeldCard(fingerAt finger: CGPoint) {
         guard let held = dragging else { return }
         // Les cadres bougent pendant l'échange : on attend qu'il soit posé
         // avant d'en déclencher un autre, sans quoi deux cartes se
         // renverraient la place.
-        if let swapped = swapClock.last, ContinuousClock.now - swapped < .milliseconds(250) { return }
-        guard
-            let place = recents.current.tabs.firstIndex(where: {
-                $0.id != held && !$0.isPinned && cardFrames[.tab($0.id)]?.contains(point) == true
-            })
+        if let swapped = dragBox.swappedAt, ContinuousClock.now - swapped < .milliseconds(250) { return }
+        let center = CGPoint(x: finger.x + dragBox.grab.width, y: finger.y + dragBox.grab.height)
+        func distance(_ id: UUID) -> CGFloat {
+            faceCenter(of: id).map { hypot($0.x - center.x, $0.y - center.y) } ?? .infinity
+        }
+        let slots = recents.current.tabs.filter { !$0.isPinned }
+        guard let nearest = slots.min(by: { distance($0.id) < distance($1.id) }), nearest.id != held,
+            let place = recents.current.tabs.firstIndex(where: { $0.id == nearest.id })
         else { return }
-        swapClock.last = .now
+        dragBox.swappedAt = .now
         withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) { recents.move(held, to: place) }
     }
 
@@ -1518,8 +1534,11 @@ private struct PinnedPill: View {
 }
 
 @MainActor
-private final class SwapClock {
-    var last: ContinuousClock.Instant?
+private final class DragBox {
+    /// L'instant du dernier échange de places.
+    var swappedAt: ContinuousClock.Instant?
+    /// Du doigt au centre de la vignette, au moment où on l'a saisie.
+    var grab: CGSize = .zero
 }
 
 #if os(iOS)
@@ -1552,6 +1571,12 @@ private final class SwapClock {
         let image: @MainActor () -> UIImage?
         /// Le menu de la carte ; `nil` quand elle n'en a pas — en sélection.
         let menu: @MainActor () -> UIMenu?
+        /// La carte se soulève ; le doigt est là, à l'écran. **Au soulèvement,
+        /// pas au départ du glisser** : le système ne déclare celui-ci
+        /// commencé qu'après un bon bout de chemin — une centaine de points
+        /// sur ONT TEST —, et la prise mesurée là plaçait la vignette du
+        /// mauvais côté du doigt.
+        let lifted: @MainActor (CGPoint) -> Void
         let began: @MainActor () -> Void
         /// Le glisser est fini, où que le doigt ait lâché.
         let ended: @MainActor () -> Void
@@ -1659,6 +1684,9 @@ private final class SwapClock {
             func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: any UIDragSession)
                 -> [UIDragItem]
             {
+                if let view = interaction.view {
+                    host.lifted(view.convert(session.location(in: view), to: nil))
+                }
                 let item = UIDragItem(itemProvider: NSItemProvider(object: host.tab.uuidString as NSString))
                 item.localObject = host.tab
                 return [item]
@@ -2095,7 +2123,7 @@ private struct NewTabCard: View {
         let onCancel: () -> Void
 
         func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-            let recognizer = UIPanGestureRecognizer()
+            let recognizer = QuickPan()
             recognizer.delegate = context.coordinator
             recognizer.isEnabled = isEnabled
             return recognizer
@@ -2120,6 +2148,12 @@ private struct NewTabCard: View {
         final class Coordinator: NSObject, UIGestureRecognizerDelegate {
             func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
                 guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+                // **Un balayage part tout de suite.** Un doigt qui a tenu la
+                // carte la soulève — menu, puis glisser — et ne la balaie
+                // pas : sans ça, la vraie carte filait à gauche avec son
+                // titre pendant que la vignette partait sous le doigt (vidéo
+                // de Gloire, 22 h 57, 11/12/26).
+                if let quick = pan as? QuickPan, quick.hasBeenHeld { return false }
                 let v = pan.velocity(in: nil)
                 return v.x < 0 && abs(v.x) > abs(v.y) * 1.5
             }
@@ -2132,6 +2166,27 @@ private struct NewTabCard: View {
                 guard let scroll = other.view as? UIScrollView else { return false }
                 return other === scroll.panGestureRecognizer
             }
+        }
+    }
+
+    /// Un glissement qui sait depuis quand le doigt est posé.
+    private final class QuickPan: UIPanGestureRecognizer {
+        private var touchedAt: TimeInterval?
+
+        /// Le doigt est là depuis plus de 0,25 s : c'est un appui, plus un
+        /// balayage — le soulèvement du système commence vers 0,3 s.
+        var hasBeenHeld: Bool {
+            touchedAt.map { ProcessInfo.processInfo.systemUptime - $0 > 0.25 } ?? false
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            if touchedAt == nil { touchedAt = touches.first?.timestamp }
+            super.touchesBegan(touches, with: event)
+        }
+
+        override func reset() {
+            touchedAt = nil
+            super.reset()
         }
     }
 #endif

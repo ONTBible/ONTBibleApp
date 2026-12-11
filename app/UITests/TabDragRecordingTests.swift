@@ -21,6 +21,30 @@ final class TabDragRecordingTests: XCTestCase {
         sleep(2)
     }
 
+    /// **Le geste de Gloire** (vidéo de 22 h 57, 11/12/26) : saisir la
+    /// deuxième carte par son bord droit et la porter à moitié sur la
+    /// première. Le doigt ne quitte pas la case de départ ; c'est la vignette
+    /// qui recouvre la voisine — et les deux cartes doivent s'échanger.
+    func testCarryingACardHalfwayOverItsNeighbourSwapsThem() {
+        let app = XCUIApplication.ont()
+        app.launchArguments += ["-ongletInitial", "recents"]
+        app.launch()
+        XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
+        sleep(5)
+        let cards = app.buttons.matching(identifier: "tab-card")
+        XCTAssertGreaterThanOrEqual(cards.count, 2, "il faut deux cartes")
+        let firstBefore = cards.element(boundBy: 0).label
+        let secondBefore = cards.element(boundBy: 1).label
+        XCTAssertNotEqual(firstBefore, secondBefore, "les deux cartes ne se distinguent pas")
+        let window = app.windows.firstMatch
+        let grip = window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.24))
+        let halfway = window.coordinate(withNormalizedOffset: CGVector(dx: 0.56, dy: 0.24))
+        grip.press(forDuration: 0.7, thenDragTo: halfway, withVelocity: 200, thenHoldForDuration: 0.5)
+        sleep(2)
+        XCTAssertEqual(cards.element(boundBy: 0).label, secondBefore, "la carte portée n'a pas pris la première place")
+        XCTAssertEqual(cards.element(boundBy: 1).label, firstBefore, "la carte survolée n'a pas cédé sa place")
+    }
+
     /// La carte est logée dans une vue UIKit pour son menu et son glisser :
     /// un toucher doit toujours l'ouvrir.
     func testTappingACardStillOpensIt() {
