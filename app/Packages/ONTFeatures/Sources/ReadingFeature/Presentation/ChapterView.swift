@@ -124,6 +124,11 @@ struct ChapterView: View {
     @State private var selection: Set<Int> = []
     /// Le verset en lumière à l'arrivée — voir `SpotlightDimming`.
     @State private var spotlight: Int?
+    /// La largeur que demanderait la pastille entière — voir la pastille.
+    @State private var largeurDePastille: CGFloat = 0
+    /// Ce que la pastille ne dépasse jamais : elle tient à côté du retour et
+    /// de « AA » sur le plus petit iPhone, sans que la barre se replie.
+    static let plafondDePastille: CGFloat = 170
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Posé par la pastille « Partager » du widget : l'ouverture enchaîne sur
     /// la feuille de partage sans un geste de plus.
@@ -189,7 +194,9 @@ struct ChapterView: View {
         } ?? chapter.bookId
         let rang = " · \(LibelleDUnite.rangCourt(chapter.n))"
         guard !selection.isEmpty else { return (livre, rang) }
-        return (livre, "\(rang) · \(VerseRange.label(selection))")
+        // « 13:5 », la notation qu'on lit partout — pas « 13 · 5 » (Gloire,
+        // 11 décembre 2026).
+        return (livre, "\(rang):\(VerseRange.label(selection))")
     }
 
     private var pastille: String { pastilleParts.livre + pastilleParts.suite }
@@ -488,7 +495,32 @@ struct ChapterView: View {
                                 .fixedSize()
                         }
                         .font(ONTUI.subheadline.weight(.semibold))
-                        .frame(maxWidth: 210, alignment: .leading)
+                        // **Une largeur explicite, mesurée.** Une barre d'outils
+                        // demande la taille idéale de ses boutons, et un
+                        // `maxWidth` ne la plafonne pas : le premier essai
+                        // débordait encore. On mesure le texte entier sur une
+                        // copie invisible, puis on pose min(mesure, plafond).
+                        // Deux corrections, relevées sur l'iPhone de Gloire :
+                        // avant la mesure, le **plafond** et jamais la longueur
+                        // entière — la barre décide de se replier au premier
+                        // passage et n'y revient pas ; et 2 pt de marge, car la
+                        // mesure porte sur un texte et l'affichage sur deux
+                        // (« Gene… · 1 » se coupait sans raison).
+                        .frame(
+                            width: largeurDePastille > 0
+                                ? min(largeurDePastille + 2, Self.plafondDePastille)
+                                : Self.plafondDePastille,
+                            alignment: .leading)
+                        .background {
+                            Text(pastille)
+                                .font(ONTUI.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                                .fixedSize()
+                                .hidden()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                                    largeurDePastille = $0
+                                }
+                        }
                         Image(systemName: "chevron.down")
                             .font(.system(size: echelle(10), weight: .bold))
                     }
