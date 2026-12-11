@@ -10155,8 +10155,71 @@ Mesuré sur `ONT-Pixel9`, en sombre :
 
 Tests, lint et compilation passent.
 
-**Un reste, noté** : sur l'émulateur, un `bridgeLanguage: "ja"` d'un essai
-précédent est revenu après avoir été retiré du fichier. Je n'en ai pas trouvé
-la cause ; à surveiller.
+**Un reste, noté puis expliqué** : sur l'émulateur, un `bridgeLanguage: "ja"`
+retiré à la main revenait. Ce n'était pas l'app : l'émulateur se lance avec
+`-no-snapshot-save`, donc chaque démarrage repart de l'instantané enregistré,
+et tout réglage fait pendant une séance se perd à l'extinction. (Corrigé dans
+l'entrée suivante.)
+
+**Pour le site** : rien.
+
+## 11 décembre 2026, la nuit — Android : sur téléphone, Qahal devient un panneau découvert
+
+Pendant Android du commit iOS 43836d5 (branche `qahal-dans-un-panneau`).
+Décision de Gloire, vers 3 h, devant les apps Claude et ChatGPT, relayée par
+iOS, qui tient le dossier.
+
+**En largeur compacte seulement** (la largeur de fenêtre, la même mesure que
+`NavigationSuiteScaffold`) :
+- la barre ne garde que Bible et Lexique (Android n'a pas d'onglet Chuqqot) ;
+- un ☰ en tête de la barre, à la racine de chaque onglet, a pour nom « Qahal »
+  au lecteur d'écran ;
+- `PanneauDecouvert` :
+  - la vue principale, barre comprise, glisse comme une carte (coins
+    arrondis, ombre, voile) ;
+  - le panneau, dessous, suit à 1/5 de la vitesse ;
+  - largeur min(84 %, 380 dp), ressort léger, fondu seul sous « réduire les
+    animations » ;
+  - retourné en droite-à-gauche ;
+  - toucher ou glisser la carte la referme, le retour du système aussi ;
+  - un passage ou un réglage ouvert le referme ;
+- le panneau contient `QahalTab` tel quel, et en bas un bouton rond en verre
+  qui ouvre la **feuille du compte**, pleine. Le bouton montre la silhouette :
+  Android ne reçoit ni portrait ni nom ;
+- un onglet Qahal ou Compte restauré (état enregistré, tablette repliée)
+  ouvre le panneau ou la feuille, et l'onglet de barre d'avant reste
+  sélectionné ;
+- l'écran du compte est écrit une fois (`ecranDuCompte`), pour l'onglet de
+  tablette et pour la feuille. Depuis la feuille, un réglage se pousse en
+  plein écran, comme depuis l'onglet.
+
+**Largeur régulière (tablette)** : rien ne change.
+
+**Un écart imposé par Android, à arbitrer par iOS : le bord.** En navigation
+par gestes, glisser depuis le bord est le **retour du système**. Mesuré : le
+geste sortait de l'app au lieu d'ouvrir le panneau. Android laisse une app
+reprendre **200 dp au plus** par bord (`systemGestureExclusion`). Ils sont
+pris au milieu du bord : là, le glissement ouvre le panneau ; ailleurs, le
+retour du système garde le bord. Le ☰ reste le chemin sûr.
+
+**Un défaut trouvé à l'écran et corrigé** : le ressort dépasse sa cible au
+retour, `avancement` passe un instant sous 0, et un rayon de coin négatif
+faisait planter Compose au premier toucher qui refermait la carte. La forme,
+l'ombre et le voile lisent désormais une valeur bornée ; la position garde
+son rebond.
+
+**Sans objet sur Android** :
+- la carte du verset du jour n'ouvre pas de passage (l'écran Qahal d'Android
+  n'a que « Partager ») ;
+- Android n'a pas de lien `ont://onglet/…` ni d'argument d'onglet initial.
+
+Mesuré sur `ONT-Pixel9`, en sombre :
+- en français : ☰, panneau, feuille du compte, fermeture au toucher et au
+  glissement, ouverture par le milieu du bord, fondu sous « réduire les
+  animations » ;
+- en hébreu : le panneau à droite, la carte vers la gauche ;
+- aucun plantage relevé.
+
+Aucun texte neuf : « Fermer » vient de la clé d'iOS.
 
 **Pour le site** : rien.

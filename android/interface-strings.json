@@ -1070,6 +1070,10 @@
     {
       "name": "back",
       "ios": "Revenir"
+    },
+    {
+      "name": "close",
+      "ios": "Fermer"
     }
   ]
 }

@@ -182,4 +182,5 @@
     <string name="remove">移除</string>
     <string name="gloss_badge">注释</string>
     <string name="back">返回</string>
+    <string name="close">关闭</string>
 </resources>
