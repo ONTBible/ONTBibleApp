@@ -212,6 +212,8 @@ struct RootView: View {
         .onChange(of: router.tab) { previous, _ in routeToPanel(previous: previous) }
         // Le thème découle des réglages du lecteur, et suit Dynamic Type.
         .ontTheme(from: reading.preferences)
+        // Le registre du lecteur, pour chaque nom de livre — voir `ONTBookName`.
+        .environment(\.ontReceivedFrench, reading.preferences.french)
         // Jost dans les barres de navigation, comme le site. Une seule fois, à
         // la racine : le proxy d'apparence d'UIKit est global, l'appliquer plus
         // bas le ferait poser autant de fois qu'il y a d'écrans.
@@ -465,15 +467,32 @@ private struct FloatingGlass: ViewModifier {
 /// propre champ.
 private struct SystemSearchField: ViewModifier {
     @Environment(SearchModel.self) private var model
+    @Environment(Router.self) private var router
+    /// Le filtre de chaque onglet — la Bible, les Chuqqot.
+    @State private var filters: [Router.TabID: String] = [:]
+
+    /// **Un texte par onglet.** Le champ est unique — c'est le système qui le
+    /// pose —, mais il lit et écrit le texte de l'onglet affiché : la requête
+    /// dans l'onglet de recherche, un filtre à part ailleurs. Partagé, le
+    /// texte suivait le lecteur : un résultat ouvert depuis la recherche
+    /// amenait « Lui » dans le filtre de la Bible, dont le sommaire se vidait
+    /// pendant qu'on y empilait le passage — un écran noir, relevé par Gloire
+    /// le 11 décembre 2026.
+    private var text: Binding<String> {
+        Binding(
+            get: { router.tab == .search ? model.query : filters[router.tab, default: ""] },
+            set: { nouveau in
+                if router.tab == .search { model.query = nouveau } else { filters[router.tab] = nouveau }
+            })
+    }
 
     func body(content: Content) -> some View {
-        @Bindable var model = model
         #if os(iOS)
             if #available(iOS 26.0, *) {
                 content
-                    .searchable(text: $model.query, prompt: Text("Un mot, un intraduisible, ou de l'hébreu"))
+                    .searchable(text: text, prompt: Text("Un mot, un intraduisible, ou de l'hébreu"))
                     .tabViewSearchActivation(.searchTabSelection)
-                    .environment(\.ontTabFilter, model.query)
+                    .environment(\.ontTabFilter, filters[router.tab, default: ""])
             } else {
                 content
             }

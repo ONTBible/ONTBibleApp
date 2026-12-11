@@ -69,7 +69,7 @@ public struct SearchView: View {
                     Section(header: Text("\(model.hits.count) passages").font(ONTUI.enteteDeListe)) {
                         ForEach(Array(model.hits.enumerated()), id: \.element.id) { rang, hit in
                             Button { open(hit) } label: {
-                                HitRow(hit: hit, title: model.bookTitle(hit.record.bookId),
+                                HitRow(hit: hit, book: model.book(hit.record.bookId), verse: model.verse(of: hit),
                                        query: model.query)
                                     // Toute la rangée répond : viser un mot du
                                     // résultat pour l'ouvrir serait un jeu
@@ -115,7 +115,7 @@ public struct SearchView: View {
         router.open(
             book: hit.record.bookId,
             chapter: hit.record.chapterId,
-            verse: hit.record.verse
+            verse: model.verse(of: hit)
         )
         dismiss()
     }
@@ -151,17 +151,27 @@ private struct HitRow: View {
     @Environment(\.ontTheme) private var theme
 
     let hit: SearchHit
-    let title: String
+    let book: BookOutline?
+    /// Le verset du résultat, ou celui qu'ouvre un titre — voir `SearchModel.verse(of:)`.
+    let verse: Int?
     let query: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
-                Text(reference)
-                    .font(ONTUI.caption.monospaced())
-                    .foregroundStyle(ONTColors.accent(theme.mode))
-                if hit.level == .gloss {
-                    StatusPill("glose", tint: .gray)
+            // **Le livre comme dans la Bible** — ses deux noms, le pont
+            // compris, à la même typo ; l'adresse dans le livre à droite, en
+            // doré. Demandé par Gloire le 11 décembre 2026 : le nom ONT seul ne
+            // disait pas de quel livre on parlait.
+            // Le titre, l'adresse et la pastille se suivent sur une ligne, dans
+            // la même couleur : ils se lisent d'un trait, « Genèse 4:25 ».
+            if let book {
+                ONTBookName(ont: book.title, french: book.french, gloss: book.glose, style: .label) {
+                    locatorAndPill
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(hit.record.bookId).font(ONTUI.body)
+                    locatorAndPill
                 }
             }
             Text(highlighted).font(ONTUI.callout).lineLimit(3)
@@ -170,11 +180,25 @@ private struct HitRow: View {
         .contentShape(.rect)
     }
 
-    private var reference: String {
+    @ViewBuilder
+    private var locatorAndPill: some View {
+        // Dans la typo et la graisse du titre : « Genèse 4:25 » se lit d'un
+        // seul trait — demandé par Gloire le 11 décembre 2026.
+        Text(locator)
+            .font(.custom(ONTFonts.display, size: ONTUI.points(15)))
+            .monospacedDigit()
+            .foregroundStyle(ONTColors.accent(theme.mode))
+        if hit.level == .gloss {
+            StatusPill("glose", tint: .gray)
+        }
+    }
+
+    /// L'adresse dans le livre — « 4:25 », ou l'unité seule.
+    private var locator: String {
         let unit = hit.record.chapterId
             .replacingOccurrences(of: "\(hit.record.bookId)-", with: "")
-        guard let verse = hit.record.verse else { return "\(title) \(unit)" }
-        return "\(title) \(unit):\(verse)"
+        guard let verse else { return unit }
+        return "\(unit):\(verse)"
     }
 
     /// Met la correspondance en évidence dans l'extrait.

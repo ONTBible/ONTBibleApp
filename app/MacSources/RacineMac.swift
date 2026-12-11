@@ -111,6 +111,8 @@ struct RacineMac: View {
         // voyait plus. Vu à l'écran, invisible à la lecture.
         .ontPorteLesFeuilles(feuilles)
         .ontTheme(from: reading.preferences)
+        // Le registre du lecteur, pour chaque nom de livre — voir `ONTBookName`.
+        .environment(\.ontReceivedFrench, reading.preferences.french)
         .ontNavigationChrome()
         // Toucher un intraduisible n'ouvre pas une page : ça soulève une fiche
         // par-dessus la lecture, qu'on referme sans perdre sa place.

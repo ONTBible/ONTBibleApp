@@ -223,9 +223,20 @@ public struct BibleTab: View {
     #else
         /// Le sommaire d'iOS, ou les livres que filtre le champ de la barre
         /// d'onglets — voir `ONTTabFilter`.
+        /// **Le filtre ne vaut qu'à la racine.** Le champ de la barre d'onglets
+        /// est un seul champ du système : en quittant la recherche par un
+        /// résultat, il garde ce qu'on y a tapé et le réécrit dans le filtre
+        /// de la Bible. Le sommaire se vidait alors — « No Results » — et
+        /// changeait de vue racine **pendant** qu'on y empilait le passage :
+        /// un écran noir, une fois sur deux, relevé par Gloire. Un passage
+        /// empilé fige la racine sur le sommaire complet.
+        private var activeFilter: String {
+            router.biblePath.isEmpty ? tabFilter : ""
+        }
+
         @ViewBuilder
         private var sommaire: some View {
-            if ONTTabFilter.isActive(tabFilter) {
+            if ONTTabFilter.isActive(activeFilter) {
                 matchingBooks
             } else {
                 fullContents
@@ -237,7 +248,7 @@ public struct BibleTab: View {
         private var matchingBooks: some View {
             let books = model.corpora
                 .flatMap { $0.modes.sorted { $0.order < $1.order }.flatMap(\.books) }
-                .filter { ONTTabFilter.matches(tabFilter, $0.title, $0.french) }
+                .filter { ONTTabFilter.matches(activeFilter, $0.title, $0.french) }
             return List {
                 Section {
                     ForEach(books, id: \.id) { book in
@@ -247,7 +258,7 @@ public struct BibleTab: View {
             }
             .listStyle(ONTPlacement.listeGroupee)
             .overlay {
-                if books.isEmpty { ContentUnavailableView.search(text: tabFilter) }
+                if books.isEmpty { ContentUnavailableView.search(text: activeFilter) }
             }
         }
 
@@ -508,38 +519,21 @@ private struct BookRow: View {
         }
     }
 
+    /// Le rang, puis le nom sur deux lignes — `ONTBookName`, que la recherche
+    /// et la pastille de lecture partagent depuis le 11 décembre 2026.
+    ///
+    /// Le titre suit le registre (allumé, le français reçu passe en titre :
+    /// décision du 10 décembre 2026, exception assumée à la §2.6), et le second
+    /// nom suit le registre choisi. **C'est ici que le registre comptait le
+    /// plus** : les livres sont soixante-dix lignes, et ce sont elles qu'on
+    /// parcourt.
     private var title: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Text("\(book.slot)")
-                    .font(ONTUI.caption2.monospacedDigit())
-                    .foregroundStyle(.tertiary)
-                    .frame(minWidth: 20, alignment: .trailing)
-                // Le titre suit le registre — voir `Registre.titre` : allumé,
-                // le français reçu passe en titre (décision du 10 décembre
-                // 2026, exception assumée à la §2.6). L'italique reste à la
-                // translittération.
-                Text(Registre.title(ont: book.title, french: book.french, receivedFrench: model.preferences.french))
-                    .font(ONTUI.body)
-                    .italic(!Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french))
-                    .foregroundStyle(book.empty ? .secondary : .primary)
-            }
-            // Le second nom, dans le registre choisi. Le français n'est qu'un
-            // pont de navigation pour le lecteur occidental — jamais la
-            // désignation principale.
-            //
-            // **C'est ici que le registre comptait le plus, et c'est ici qu'il
-            // manquait.** Les corpus et les modes tiennent en huit lignes ; les
-            // livres en soixante-dix, et ce sont eux qu'on parcourt. Registre
-            // éteint, la liste disait encore « Actes des Apôtres » là où le
-            // site disait « les gevurot de YHWH par ses neviim ».
-            if let second = Registre.subtitle(ont: book.title, french: book.french, gloss: book.glose, receivedFrench: model.preferences.french) {
-                Text(second)
-                    .italic(Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french))
-                    .font(ONTUI.caption)
-                    .foregroundStyle(.tertiary)
-                    .padding(.leading, 28)
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(book.slot)")
+                .font(ONTUI.caption2.monospacedDigit())
+                .foregroundStyle(.tertiary)
+                .frame(minWidth: 20, alignment: .trailing)
+            ONTBookName(ont: book.title, french: book.french, gloss: book.glose, isDimmed: book.empty)
         }
     }
 }
