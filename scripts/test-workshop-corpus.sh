@@ -202,6 +202,41 @@ if [ "$(grep -c -E '^refuse_package_from_other_branch "\$(ATELIER_LOCAL" publish
   pass "deployer-backend.sh vérifie la branche des deux paquets locaux"
 else fail "deployer-backend.sh n'appelle pas la garde de branche pour les deux canaux"; fi
 
+# ── L'identité AWS : celle de l'ONT, jamais par-dessus une autre ─────────────
+#
+# La sourcer pose `AWS_PROFILE=ont` quand rien n'est posé. Condition d'iOS du
+# 11 décembre 2026 : un `AWS_PROFILE` explicite n'est jamais écrasé.
+identity_after_sourcing() {  # identity_after_sourcing [VAR=valeur …]
+  env -i PATH="$PATH" HOME="$HOME" "$@" bash -c \
+    '. "$1"; printf "%s" "${AWS_PROFILE:-<aucun>}"' _ \
+    "${WORKSHOP_CORPUS_LIB:-$ROOT/scripts/workshop-corpus.sh}"
+}
+if [ "$(identity_after_sourcing)" = ont ]; then
+  pass "sans identité posée, les scripts prennent le profil ont"
+else fail "sans identité posée, le profil n'est pas ont : $(identity_after_sourcing)"; fi
+if [ "$(identity_after_sourcing AWS_PROFILE=autre)" = autre ]; then
+  pass "un AWS_PROFILE explicite n'est jamais écrasé"
+else fail "un AWS_PROFILE explicite a été écrasé : $(identity_after_sourcing AWS_PROFILE=autre)"; fi
+if [ "$(identity_after_sourcing GITHUB_ACTIONS=true)" = "<aucun>" ]; then
+  pass "en CI, aucun profil n'est posé"
+else fail "en CI, un profil a été posé : $(identity_after_sourcing GITHUB_ACTIONS=true)"; fi
+if [ "$(identity_after_sourcing AWS_ACCESS_KEY_ID=EXEMPLE)" = "<aucun>" ]; then
+  pass "des identifiants explicites ne sont pas recouverts par un profil"
+else fail "un profil recouvre des identifiants explicites"; fi
+
+# ── Un refus d'accès S3 se nomme ─────────────────────────────────────────────
+#
+# Sans le code, le déploiement refusait en annonçant « il retirerait tout ou
+# partie de l'atelier ». Un message trompeur sur une garde, c'est une garde
+# qu'on finit par contourner.
+if erreur_s3="$(export ONT_ATELIER_BUCKET=bac-d-essai FAKE_AWS_FAILS=1
+     fetch_served_channel "$WORK/refuse" published ont-api eu-west-3 2>&1 >/dev/null)"; then
+  fail "une lecture S3 refusée a été prise pour un succès"
+elif printf '%s' "$erreur_s3" | grep -q 'AccessDeniedException' \
+     && printf '%s' "$erreur_s3" | grep -q 'AWS_PROFILE=ont'; then
+  pass "une lecture S3 refusée nomme son code et la remédiation"
+else fail "une lecture S3 refusée ne dit pas pourquoi : ${erreur_s3:-<rien>}"; fi
+
 echo
 if [ "$failures" -gt 0 ]; then
   echo "✗ $failures épreuve(s) en échec" >&2

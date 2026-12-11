@@ -14,6 +14,9 @@
 #                                                         ce à quoi le cliquet compare
 #   refuse_package_from_other_branch <dossier> <canal>    un paquet local d'une autre branche
 #
+# La sourcer pose aussi l'identité AWS du projet, `AWS_PROFILE=ont`, quand
+# aucune n'est posée et hors CI — voir « L'identité AWS » plus bas.
+#
 # ## Pourquoi
 #
 # Le 10 décembre 2026, la production servait 225 unités d'atelier, dont 183
@@ -44,6 +47,26 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   echo "workshop-corpus.sh se source, il ne se lance pas :" >&2
   echo "  . scripts/workshop-corpus.sh" >&2
   exit 64
+fi
+
+# ## L'identité AWS : celle de l'ONT, comme Terraform
+#
+# `backend/terraform/main.tf` pose l'identité du projet : le profil `ont`,
+# « surtout pas celle de Pinkha », bornée aux ressources `ont-*`. Ces scripts,
+# eux, appelaient `aws` avec le profil par défaut du poste — une autre
+# identité, qui ne lit pas le bucket de l'atelier. Depuis le passage à S3
+# (#605), un déploiement lancé ainsi se faisait refuser en annonçant un atelier
+# amputé, là où il n'y avait qu'un accès refusé. Mesuré le 11 décembre 2026.
+#
+# On aligne les scripts sur Terraform, sans rien écraser :
+#
+#   AWS_PROFILE déjà posé       il l'emporte, toujours
+#   AWS_ACCESS_KEY_ID posé      des identifiants explicites : on ne pose rien
+#   en CI (GITHUB_ACTIONS)      le rôle OIDC fournit l'identité, et un profil
+#                               nommé y serait introuvable
+#   sinon                       AWS_PROFILE=ont
+if [ -z "${AWS_PROFILE:-}" ] && [ -z "${AWS_ACCESS_KEY_ID:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
+  export AWS_PROFILE=ont
 fi
 
 # Copie dans <dossier> le corpus d'atelier que la Lambda sert en ce moment.
@@ -157,6 +180,12 @@ MANIFESTE
       rm -rf "$work"
       return 1
     elif ! grep -q -E 'NoSuchKey|\(404\)|Not Found' "$work/erreur"; then
+      # Refus d'accès, réseau, région : le dire. Sans ça, l'appelant annonce un
+      # atelier amputé là où il n'y a qu'un accès refusé. Le code seul : le
+      # message d'AWS porte des ARN, et le journal de la CI est public.
+      local code
+      code="$(grep -o -E '\(([A-Za-z]+|[0-9]{3})\)' "$work/erreur" | head -1 | tr -d '()')" || true
+      echo "✗ lecture S3 du canal $channel en échec : ${code:-erreur sans code} — l'identité AWS employée lit-elle le bucket de l'atelier ? Sur un poste : AWS_PROFILE=ont" >&2
       rm -rf "$work"
       return 1
     fi
