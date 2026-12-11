@@ -169,7 +169,8 @@ public struct RecentsTab: View {
                 if selection == nil {
                     GroupSwitcherBar(
                         pagePosition: $pagePosition, isSwitching: $isSwitching,
-                        newTab: { enter(.new) }, done: backToReading
+                        newTab: { enter(.new) }, done: backToReading,
+                        manageGroups: { isShowingGroups = true }
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }

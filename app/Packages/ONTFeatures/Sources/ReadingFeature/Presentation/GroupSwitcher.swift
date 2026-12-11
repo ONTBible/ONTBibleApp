@@ -24,6 +24,8 @@ struct GroupSwitcherBar: View {
     @Binding var isSwitching: Bool
     let newTab: () -> Void
     let done: () -> Void
+    /// Toucher le groupe déjà choisi ouvre « Gérer les groupes », comme Safari.
+    let manageGroups: () -> Void
 
     @Environment(RecentsModel.self) private var recents
     @Environment(\.ontTheme) private var theme
@@ -32,12 +34,13 @@ struct GroupSwitcherBar: View {
 
     init(
         pagePosition: Binding<Double>, isSwitching: Binding<Bool>,
-        newTab: @escaping () -> Void, done: @escaping () -> Void
+        newTab: @escaping () -> Void, done: @escaping () -> Void, manageGroups: @escaping () -> Void
     ) {
         _pagePosition = pagePosition
         _isSwitching = isSwitching
         self.newTab = newTab
         self.done = done
+        self.manageGroups = manageGroups
     }
 
     /// **Le geste de Safari sur la capsule**, relevé à 60 i/s : dès que le
@@ -230,7 +233,10 @@ struct GroupSwitcherBar: View {
                 let isCurrent = group.id == recents.current.id
                 Text(RecentsTab.title(of: group))
                     .font(ONTUI.barreDeGroupes)
-                    .foregroundStyle(isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                    // Au repos, le courant en blanc ; pendant le geste, tous du
+                    // même gris, comme chez Safari — seul le verre de la
+                    // lentille éclaire ce qui passe dessous.
+                    .foregroundStyle(isCurrent && !isLensShown ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     .lineLimit(1)
                     .fixedSize()
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
@@ -319,17 +325,27 @@ struct GroupSwitcherBar: View {
                 // centre. Une inversion demandée quand le bogue des
                 // coordonnées faussait le sens s'était ajoutée à sa
                 // correction (Gloire : « toujours inversé »).
-                let dx = rubberBand(value.translation.width, width: width, base: base)
+                // **Exactement sous le doigt** : la rangée est grossie de ×1,14
+                // autour du centre, donc un déplacement s'y voit ×1,14. On le
+                // divise d'autant — sinon elle allait plus vite que le doigt
+                // (« trop rapide, il faut qu'il suive exactement le doigt »).
+                let dx = rubberBand(value.translation.width / Self.lift, width: width, base: base)
                 scrollDX = dx
                 follow(width / 2 - (base + dx))
             }
             .onEnded { value in
                 if scrollDX == nil {
-                    // Un toucher : le groupe touché.
-                    select(nearestTo: value.location.x - capsuleMinX - offset)
+                    // Un toucher : le groupe touché — ou, si c'est déjà le
+                    // courant, l'écran qui gère les groupes, comme Safari.
+                    let touched = nearest(to: value.location.x - capsuleMinX - offset)
+                    if touched == recents.current.id {
+                        manageGroups()
+                    } else {
+                        select(nearestTo: value.location.x - capsuleMinX - offset)
+                    }
                 } else {
                     // L'élan continue, puis se cale sur un nom.
-                    select(nearestTo: width / 2 - (base + value.predictedEndTranslation.width))
+                    select(nearestTo: width / 2 - (base + value.predictedEndTranslation.width / Self.lift))
                 }
                 // **Le doigt se lève : la lentille se dégonfle.**
                 withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
@@ -394,10 +410,12 @@ struct GroupSwitcherBar: View {
 
     /// Le groupe dont le nom est le plus proche de ce point de la rangée
     /// devient le courant — en direct, la grille suit.
+    private func nearest(to inRow: CGFloat) -> UUID? {
+        centers.min(by: { abs($0.value - inRow) < abs($1.value - inRow) })?.key
+    }
+
     private func select(nearestTo inRow: CGFloat) {
-        guard let nearest = centers.min(by: { abs($0.value - inRow) < abs($1.value - inRow) })?.key,
-            nearest != recents.current.id
-        else { return }
+        guard let nearest = nearest(to: inRow), nearest != recents.current.id else { return }
         withAnimation(.easeOut(duration: 0.2)) { recents.select(group: nearest) }
     }
 
