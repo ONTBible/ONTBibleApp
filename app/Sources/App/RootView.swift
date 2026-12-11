@@ -348,11 +348,13 @@ struct RootView: View {
     /// La feature ne fait que dire « le lecteur a changé d'avis ».
     private func appliquer(_ schedule: DailyVerseSchedule) async -> Bool {
         guard schedule.enabled else {
-            await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool)
+            await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool,
+                references: composition.reading.displayReferences(composition.dailyPool))
             return true
         }
         guard await DailyVerseNotifications.requestAuthorization() else { return false }
-        await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool)
+        await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool,
+                references: composition.reading.displayReferences(composition.dailyPool))
         return true
     }
 

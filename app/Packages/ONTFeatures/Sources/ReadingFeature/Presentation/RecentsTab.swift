@@ -30,9 +30,12 @@ public struct RecentsTab: View {
 
     @State private var isNamingGroup = false
     @State private var newGroupName = ""
-    /// « Renommer le groupe », du menu « … » — hors groupe principal.
+    /// **Renommer sur place, comme Safari** : le titre du groupe devient un
+    /// champ, son nom sélectionné et le clavier ouvert ; la barre porte ✕ et ✓.
     @State private var isRenamingGroup = false
     @State private var renamedGroupName = ""
+    @State private var renameSelection: TextSelection?
+    @FocusState private var isTitleFocused: Bool
     /// Les onglets qui partiront dans le groupe qu'on est en train de nommer —
     /// « Déplacer vers › Nouveau groupe… ». Vide pour un groupe créé seul.
     @State private var movingToNewGroup: Set<UUID> = []
@@ -73,17 +76,12 @@ public struct RecentsTab: View {
                 .ontTitreDEcran(selection == nil ? "" : screenTitle)
                 .toolbarTitleMenu { groupsMenu }
                 .toolbar { toolbarContent }
-                .ontDrawerButton()
+                .ontDrawerButton(isHidden: isRenamingGroup)
                 #if os(iOS)
                     // Comme Safari : en sélection, la barre du bas porte les
                     // actions, et la barre d'onglets s'efface pour elles.
                     .toolbar(selection == nil ? .automatic : .hidden, for: .tabBar)
                 #endif
-                .alert("Renommer le groupe", isPresented: $isRenamingGroup) {
-                    TextField("Nom du groupe", text: $renamedGroupName)
-                    Button("Renommer") { recents.rename(group: recents.current.id, to: renamedGroupName) }
-                    Button("Annuler", role: .cancel) {}
-                }
                 .alert("Nouveau groupe", isPresented: $isNamingGroup) {
                     TextField("Nom du groupe", text: $newGroupName)
                     Button("Créer") {
@@ -212,13 +210,24 @@ public struct RecentsTab: View {
             // groupe à l'autre, comme « Bokutachi » dans Safari — dans la
             // barre de navigation, il changeait d'un coup.
             if selection == nil {
-                Text(Self.title(of: group))
-                    .font(ONTUI.grandTitre)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, spacing.l)
-                    .accessibilityAddTraits(.isHeader)
+                Group {
+                    if isRenamingGroup && group.id == recents.current.id {
+                        TextField("Nom du groupe", text: $renamedGroupName, selection: $renameSelection)
+                            .focused($isTitleFocused)
+                            .submitLabel(.done)
+                            .onSubmit(commitRenaming)
+                    } else {
+                        Text(Self.title(of: group))
+                            .lineLimit(1)
+                            .accessibilityAddTraits(.isHeader)
+                            // Toucher le nom le renomme, comme dans Safari.
+                            .onTapGesture { if group.id == recents.current.id { startRenaming() } }
+                    }
+                }
+                .font(ONTUI.grandTitre)
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, spacing.l)
             }
             if !pinnedTabs(group).isEmpty { pinnedRow(group) }
             LazyVGrid(
@@ -253,6 +262,26 @@ public struct RecentsTab: View {
                     .padding(.top, spacing.s)
             }
         }
+    }
+
+    /// Le titre devient un champ, son nom tout sélectionné, le clavier ouvert.
+    /// Le groupe principal ne se renomme pas.
+    private func startRenaming() {
+        guard !recents.current.isMain, selection == nil else { return }
+        renamedGroupName = recents.current.name
+        renameSelection = TextSelection(range: renamedGroupName.startIndex..<renamedGroupName.endIndex)
+        withAnimation(ONTMouvement.ressort) { isRenamingGroup = true }
+        Task { @MainActor in isTitleFocused = true }
+    }
+
+    private func commitRenaming() {
+        recents.rename(group: recents.current.id, to: renamedGroupName)
+        endRenaming()
+    }
+
+    private func endRenaming() {
+        isTitleFocused = false
+        withAnimation(ONTMouvement.ressort) { isRenamingGroup = false }
     }
 
     /// Le `✓` de Safari : refermer la grille et retrouver sa lecture — l'onglet
@@ -330,7 +359,18 @@ public struct RecentsTab: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        if let selection {
+        if isRenamingGroup {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Annuler", systemImage: "xmark") { endRenaming() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                if #available(iOS 26.0, macOS 26.0, *) {
+                    Button(role: .confirm, action: commitRenaming)
+                } else {
+                    Button("OK", action: commitRenaming)
+                }
+            }
+        } else if let selection {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Terminé") { withAnimation(ONTMouvement.ressort) { self.selection = nil } }
             }
@@ -356,10 +396,7 @@ public struct RecentsTab: View {
                 .disabled(all.isEmpty)
             Divider()
             if !recents.current.isMain {
-                Button("Renommer le groupe", systemImage: "pencil") {
-                    renamedGroupName = recents.current.name
-                    isRenamingGroup = true
-                }
+                Button("Renommer le groupe", systemImage: "pencil") { startRenaming() }
             }
             ShareLink(item: recents.current.tabs.map(reference).joined(separator: "\n\n")) {
                 Label("Partager", systemImage: "square.and.arrow.up")
