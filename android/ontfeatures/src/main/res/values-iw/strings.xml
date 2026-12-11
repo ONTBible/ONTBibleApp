@@ -190,4 +190,5 @@
     <string name="close">סגירה</string>
     <string name="no_results_for">לא נמצאו תוצאות עם ״⁨%1$s⁩״.</string>
     <string name="no_results_hint">יש לבדוק את האיות או לנסות חיפוש חדש.</string>
+    <string name="droit_essai">תצוגה מקדימה</string>
 </resources>
