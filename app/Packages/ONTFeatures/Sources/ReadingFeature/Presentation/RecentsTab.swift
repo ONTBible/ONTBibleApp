@@ -489,11 +489,17 @@ public struct RecentsTab: View {
     /// d'`onDrag` à chaque rafraîchissement de la vue — des dizaines de fois
     /// pendant un seul glisser, et encore une fois juste après le dépôt
     /// (relevé au journal, 11/12/26). Un rappel pendant le geste ne fait
-    /// rien ; un rappel dans la demi-seconde qui suit le dépôt non plus —
-    /// celui-là recachait la carte qu'on venait de poser.
+    /// rien ; un rappel dans l'instant qui suit le dépôt non plus — celui-là
+    /// recachait la carte qu'on venait de poser.
     private func beginDragging(_ tab: UUID) {
         dragTracker.liveSessions += 1
-        if let ended = dragTracker.endedAt, ContinuousClock.now - ended < .milliseconds(700) { return }
+        // **100 ms, pas davantage.** Le rappel d'après-dépôt arrive une
+        // dizaine de millisecondes après la fin ; à 700 ms, la garde avalait
+        // aussi le vrai début d'un glisser repris aussitôt — la vignette se
+        // soulevait, la carte restait à sa place et rien ne s'échangeait
+        // (Gloire, 11/12/26 ; relevé au journal : début ignoré 550 ms après
+        // la fin du geste précédent).
+        if let ended = dragTracker.endedAt, ContinuousClock.now - ended < .milliseconds(100) { return }
         guard dragging != tab else { return }
         dragging = tab
         dragOrigin = cardFrames[.tab(tab)]

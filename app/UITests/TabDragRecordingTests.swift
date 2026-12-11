@@ -20,4 +20,21 @@ final class TabDragRecordingTests: XCTestCase {
         XCTAssertTrue(app.buttons["select-tabs-button"].exists, "Récents n'est plus à l'écran après le glisser")
         sleep(2)
     }
+
+    /// Deux glissers enchaînés : reprendre une carte aussitôt après en avoir
+    /// posé une ne doit pas donner un geste mort.
+    func testTwoDragsInARow() {
+        let app = XCUIApplication.ont()
+        app.launchArguments += ["-ongletInitial", "recents"]
+        app.launch()
+        XCTAssertTrue(app.buttons["select-tabs-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
+        sleep(5)
+        let window = app.windows.firstMatch
+        let first = window.coordinate(withNormalizedOffset: CGVector(dx: 0.27, dy: 0.24))
+        let second = window.coordinate(withNormalizedOffset: CGVector(dx: 0.73, dy: 0.24))
+        first.press(forDuration: 0.6, thenDragTo: second, withVelocity: 400, thenHoldForDuration: 0.1)
+        first.press(forDuration: 0.6, thenDragTo: second, withVelocity: 400, thenHoldForDuration: 0.1)
+        sleep(2)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
 }
