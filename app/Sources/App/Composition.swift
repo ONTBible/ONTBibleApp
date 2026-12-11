@@ -211,6 +211,12 @@ final class Composition {
         let readsWorkshop = dossierDuCorpus == AtelierUpdater.dossierParDefaut()
             .appendingPathComponent("actif", isDirectory: true)
 
+        // Les ponts traduits des sections que seul l'atelier porte : ils
+        // voyagent dans son paquet privé, jamais dans la table publique.
+        Registre.workshopBridges = readsWorkshop
+            ? Registre.workshopBridges(from: dossierDuCorpus.appendingPathComponent("ponts.json"))  // ne se traduit pas : nom de fichier
+            : [:]
+
         let corpus = DiskCorpusRepository(
             dossier: dossierDuCorpus, socle: BundleCorpusRepository(bundle: source))
         daily = BundleDailyVerseRepository()

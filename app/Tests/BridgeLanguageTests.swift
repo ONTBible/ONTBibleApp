@@ -56,3 +56,52 @@ struct BridgeLanguageTests {
         }
     }
 }
+
+/// Les ponts de l'atelier passent avant la table publique, et ne la
+/// remplacent pas : une section que seul l'atelier porte se traduit par son
+/// paquet, un livre public garde sa table.
+@Suite("Les ponts de l'atelier")
+struct WorkshopBridgeTests {
+    private let workshop = ["Une section de demain": ["en": "A Section of Tomorrow"]]
+
+    @Test("un pont de l'atelier se traduit par son paquet")
+    func workshopBridgeComesFromThePackage() {
+        #expect(Registre.bridge("Une section de demain", in: "en", workshop: workshop)
+            == "A Section of Tomorrow")
+    }
+
+    @Test("sans traduction dans le paquet, la table publique répond")
+    func publicTableStillAnswers() {
+        #expect(Registre.bridge("la Loi", in: "en", workshop: workshop) == "the Law")
+    }
+
+    @Test("en français, le pont reste celui du corpus")
+    func frenchIgnoresTheWorkshopTable() {
+        #expect(Registre.bridge("Une section de demain", in: "fr", workshop: workshop)
+            == "Une section de demain")
+    }
+
+    @Test("un paquet sans ponts.json n'en a aucun")
+    func missingFileMeansNoBridges() {
+        let absent = URL(fileURLWithPath: "/nonexistent/ponts.json")
+        #expect(Registre.workshopBridges(from: absent).isEmpty)
+    }
+
+    @Test("un ponts.json illisible n'efface rien")
+    func unreadableFileMeansNoBridges() throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ponts-\(UUID().uuidString).json")
+        try Data("pas du json".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(Registre.workshopBridges(from: file).isEmpty)
+    }
+
+    @Test("un ponts.json bien formé se lit")
+    func wellFormedFileIsRead() throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ponts-\(UUID().uuidString).json")
+        try JSONEncoder().encode(workshop).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(Registre.workshopBridges(from: file) == workshop)
+    }
+}
