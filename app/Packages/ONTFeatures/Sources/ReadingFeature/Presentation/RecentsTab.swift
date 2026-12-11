@@ -100,12 +100,16 @@ public struct RecentsTab: View {
                     // recherche, elle reste : le clavier la couvre — la masquer
                     // retardait le flou de 0,2 s.
                     .toolbar(selection == nil ? .automatic : .hidden, for: .tabBar)
-                    // **Hors sélection et renommage, pas de barre de
-                    // navigation** : ses boutons flottent sur la page, comme
-                    // ceux de Safari. Le champ de recherche que la `TabView`
-                    // déroulait dans cette barre part avec elle — ni
-                    // `.toolbar(removing: .search)` ni `.hidden()` ne l'ôtaient
-                    // (mesuré sur ONT TEST, 11/12/26).
+                    // **Pas de barre de navigation, dans aucun mode** : ses
+                    // boutons flottent sur la page, comme ceux de Safari. Le
+                    // champ de recherche que la `TabView` déroulait dans cette
+                    // barre part avec elle — ni `.toolbar(removing: .search)`
+                    // ni `.hidden()` ne l'ôtaient (mesuré sur ONT TEST).
+                    //
+                    // La sélection et le renommage la gardaient : y entrer
+                    // ramenait la barre, donc le champ, et la page sautait
+                    // sous deux titres superposés (vidéo de Gloire, 20 h 25,
+                    // 11/12/26).
                     .toolbar(hasFloatingButtons ? .hidden : .automatic, for: .navigationBar)
                 #endif
                 .alert("Nouveau groupe", isPresented: $isNamingGroup) {
@@ -303,13 +307,23 @@ public struct RecentsTab: View {
             // **Le titre du groupe, dans sa page** : il glisse avec elle d'un
             // groupe à l'autre, comme « Bokutachi » dans Safari — dans la
             // barre de navigation, il changeait d'un coup.
-            if selection == nil {
+            // En sélection, il dit la sélection — « Sélectionner des
+            // onglets », puis leur nombre —, à la même place.
+            if hasFloatingButtons || selection == nil {
                 Group {
                     if isRenamingGroup && group.id == recents.current.id {
                         TextField("Nom du groupe", text: $renamedGroupName, selection: $renameSelection)
                             .focused($isTitleFocused)
                             .submitLabel(.done)
                             .onSubmit(commitRenaming)
+                    } else if selection != nil {
+                        Text(screenTitle)
+                            .lineLimit(1)
+                            // « Sélectionner des onglets » ne tient pas à la
+                            // taille du grand titre : il rétrécit plutôt que
+                            // de se couper.
+                            .minimumScaleFactor(0.6)
+                            .accessibilityAddTraits(.isHeader)
                     } else {
                         Text(Self.title(of: group))
                             .lineLimit(1)
@@ -351,7 +365,7 @@ public struct RecentsTab: View {
             }
             .padding(.horizontal, spacing.l)
             // En sélection, pas de titre dans la page : la marge d'avant.
-            .padding(.top, selection == nil ? titleToGrid : spacing.m)
+            .padding(.top, hasFloatingButtons || selection == nil ? titleToGrid : spacing.m)
             .padding(.bottom, spacing.m)
 
             if group.tabs.isEmpty {
@@ -463,19 +477,23 @@ public struct RecentsTab: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         if isRenamingGroup {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Annuler", systemImage: "xmark") { endRenaming() }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                if #available(iOS 26.0, macOS 26.0, *) {
-                    Button(role: .confirm, action: commitRenaming)
-                } else {
-                    Button("OK", action: commitRenaming)
+            if !hasFloatingButtons {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Annuler", systemImage: "xmark") { endRenaming() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if #available(iOS 26.0, macOS 26.0, *) {
+                        Button(role: .confirm, action: commitRenaming)
+                    } else {
+                        Button("OK", action: commitRenaming)
+                    }
                 }
             }
         } else if let selection {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Terminé") { withAnimation(ONTMouvement.ressort) { self.selection = nil } }
+            if !hasFloatingButtons {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Terminé", action: endSelecting)
+                }
             }
             #if os(iOS)
                 ToolbarItemGroup(placement: .bottomBar) { selectionActions(selection) }
@@ -487,14 +505,18 @@ public struct RecentsTab: View {
         }
     }
 
-    /// Sur iPhone et iPad, hors sélection et renommage, les boutons du haut
-    /// flottent sur la page.
+    /// Sur iPhone et iPad, les boutons du haut flottent sur la page — dans
+    /// tous les modes.
     private var hasFloatingButtons: Bool {
         #if os(iOS)
-            selection == nil && !isRenamingGroup
+            true
         #else
             false
         #endif
+    }
+
+    private func endSelecting() {
+        withAnimation(ONTMouvement.ressort) { selection = nil }
     }
 
     /// **☰ à gauche ; la loupe et « … » dans un même verre, à droite**
@@ -512,17 +534,70 @@ public struct RecentsTab: View {
     /// l'animation du système.
     private var floatingButtons: some View {
         HStack {
-            if let openDrawer {
-                Button { openDrawer() } label: {
-                    Label("Qahal", systemImage: "line.3.horizontal")
-                        .labelStyle(.iconOnly)
-                        .frame(width: barButton.size, height: barButton.size)
-                        .contentShape(Circle())
+            if isRenamingGroup {
+                // Renommer, comme Safari : ✕ à gauche, ✓ à droite.
+                roundBarButton("Annuler", systemImage: "xmark", action: endRenaming)
+                Spacer()
+                roundBarButton("OK", systemImage: "checkmark", isProminent: true, action: commitRenaming)
+            } else {
+                if let openDrawer {
+                    roundBarButton("Qahal", systemImage: "line.3.horizontal") { openDrawer() }
                 }
-                .buttonStyle(.plain)
-                .modifier(GlassShape(shape: Circle(), isInteractive: true))
+                Spacer()
+                if selection != nil {
+                    Button(action: endSelecting) {
+                        Text("Terminé")
+                            .fontWeight(.semibold)
+                            .padding(.horizontal, spacing.l)
+                            .frame(height: barButton.size)
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .modifier(GlassShape(shape: Capsule(), isInteractive: true))
+                    .accessibilityIdentifier("done-selecting-button")
+                } else {
+                    browsingButtons
+                }
             }
-            Spacer()
+        }
+        // Le rond du système grandit autour de son centre ; celui-ci, vers le
+        // bas — on le remonte de la moitié de ce qu'il a pris.
+        .offset(y: -barButton.growthBeyondBase / 2)
+        .font(.body.weight(.medium))
+        .imageScale(.large)
+        // **L'encre des boutons de la barre du système**, mesurée
+        // (`ONTColors.barButtonInk`) : l'or d'`accent`, posé ici avant, les
+        // rendait plus ternes qu'ailleurs sur la nuit, et dorés au lieu de
+        // bordeaux sur le parchemin (Gloire, 11/12/26).
+        .foregroundStyle(ONTColors.barButtonInk(theme.mode))
+        .tint(ONTColors.barButtonInk(theme.mode))
+        .padding(.horizontal, ONTLayout.largeTitleMargin)
+        // 10 pt sous un rond de 44 : quand le rond grandit, le titre du
+        // système ne descend pas — la marge rend ce que le rond a pris.
+        .padding(.bottom, 10 - barButton.growthBeyondBase)
+    }
+
+    /// Un bouton rond de la barre flottante. `isProminent` : plein, à l'encre
+    /// des boutons — le ✓ qui confirme.
+    private func roundBarButton(
+        _ title: LocalizedStringKey, systemImage: String, isProminent: Bool = false, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .labelStyle(.iconOnly)
+                .foregroundStyle(isProminent ? AnyShapeStyle(theme.background) : AnyShapeStyle(ONTColors.barButtonInk(theme.mode)))
+                .frame(width: barButton.size, height: barButton.size)
+                .background { if isProminent { Circle().fill(ONTColors.barButtonInk(theme.mode)) } }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .modifier(GlassShape(shape: Circle(), isInteractive: true))
+    }
+
+    /// Hors sélection et renommage : la recherche et la sélection soudées,
+    /// puis le menu.
+    private var browsingButtons: some View {
+        Group {
             // **Comme Apple Music** (capture de Gloire, 11/12/26) : deux
             // boutons soudés dans un verre — la loupe, puis « Sélectionner »,
             // sorti du menu pour qu'un toucher suffise —, puis « … » seul dans
@@ -557,21 +632,6 @@ public struct RecentsTab: View {
                     .modifier(GlassShape(shape: Circle(), isInteractive: true))
             }
         }
-        // Le rond du système grandit autour de son centre ; celui-ci, vers le
-        // bas — on le remonte de la moitié de ce qu'il a pris.
-        .offset(y: -barButton.growthBeyondBase / 2)
-        .font(.body.weight(.medium))
-        .imageScale(.large)
-        // **L'encre des boutons de la barre du système**, mesurée
-        // (`ONTColors.barButtonInk`) : l'or d'`accent`, posé ici avant, les
-        // rendait plus ternes qu'ailleurs sur la nuit, et dorés au lieu de
-        // bordeaux sur le parchemin (Gloire, 11/12/26).
-        .foregroundStyle(ONTColors.barButtonInk(theme.mode))
-        .tint(ONTColors.barButtonInk(theme.mode))
-        .padding(.horizontal, ONTLayout.largeTitleMargin)
-        // 10 pt sous un rond de 44 : quand le rond grandit, le titre du
-        // système ne descend pas — la marge rend ce que le rond a pris.
-        .padding(.bottom, 10 - barButton.growthBeyondBase)
     }
 
     /// Le menu « … » — celui de la barre de Safari, à nos mesures.
