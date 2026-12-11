@@ -10396,3 +10396,20 @@ raisonnement.
 les sorties ; la ligne « Apply complete » passe avant elles. Le plan complet,
 refait juste après avec l'environnement exact du script, a rendu « No changes »
 : c'est lui la preuve, pas le relevé.
+
+### Android : le droit `atelier-essai` porte son nom, « Essai »
+
+Pendant de la PR iOS #623, demandé par le Vault. L'écran des droits d'Android
+montrait ce droit **en clé brute**, sur la ligne « Autres droits » : le même
+défaut qu'iOS.
+
+- `DroitDuCompte.ATELIER_ESSAI` est le pendant de `AccountRight.workshopPreview`.
+- La ligne « Autres droits » nomme ce qu'elle connaît (« Essai », « Preview »,
+  « プレビュー »…) et laisse brut ce qu'elle ne connaît pas.
+- Les valeurs viennent de la clé `Essai` du catalogue d'iOS, par
+  `import-ios-strings.py` ; aucune n'est recopiée.
+
+Le droit reste **hors de la liste à accorder** : c'est à décider par Gloire.
+Une épreuve garde cette exclusion.
+
+**Pour le site** : rien.
