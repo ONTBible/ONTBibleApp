@@ -261,7 +261,7 @@ public struct BibleTab: View {
         private var matchingBooks: some View {
             let books = model.corpora
                 .flatMap { $0.modes.sorted { $0.order < $1.order }.flatMap(\.books) }
-                .filter { ONTTabFilter.matches(activeFilter, $0.title, $0.french) }
+                .filter { ONTTabFilter.matches(activeFilter, in: $0.searchableNames) }
             return List {
                 Section {
                     ForEach(books, id: \.id) { book in

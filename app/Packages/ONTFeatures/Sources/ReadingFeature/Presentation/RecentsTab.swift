@@ -65,6 +65,10 @@ public struct RecentsTab: View {
     /// **La recherche dans les onglets, comme Safari** : la loupe du haut
     /// ouvre un champ à la place de la barre des groupes, posé sur le clavier.
     @State private var isSearchingTabs = false
+    /// Les boutons du haut, partis par le haut le temps de la recherche — un
+    /// état à part, animé explicitement : l'animation implicite sur
+    /// `isSearchingTabs` attendait la mise en page du clavier, 0,17 s.
+    @State private var areTopButtonsAway = false
     @State private var tabQuery = ""
     @FocusState private var isTabQueryFocused: Bool
 
@@ -138,7 +142,7 @@ public struct RecentsTab: View {
         let query = isSearchingTabs ? tabQuery : tabFilter
         return group.tabs.filter { tab in
             guard let book = reading.outline(tab.bookId) else { return true }
-            return ONTTabFilter.matches(query, book.title, book.french)
+            return ONTTabFilter.matches(query, in: book.searchableNames)
         }
     }
 
@@ -150,6 +154,7 @@ public struct RecentsTab: View {
         // Safari : le flou et le champ sont là dès l'image suivante, sans
         // fondu ; le champ monte ensuite avec le clavier.
         isSearchingTabs = true
+        withAnimation(reduceMotion ? nil : .easeIn(duration: 0.12)) { areTopButtonsAway = true }
         isTabQueryFocused = true
     }
 
@@ -161,6 +166,7 @@ public struct RecentsTab: View {
             isSearchingTabs = false
             tabQuery = ""
         }
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.15)) { areTopButtonsAway = false }
     }
 
     private func pinnedTabs(_ group: ReadingTabGroup) -> [ReadingTab] { visibleTabs(group).filter(\.isPinned) }
@@ -212,13 +218,30 @@ public struct RecentsTab: View {
         // seulement : sur le parchemin, un voile noir salirait la page.
         .background(Color.black.opacity(theme.mode.isDark ? 0.45 : 0).ignoresSafeArea())
         #if os(iOS)
+            // La place des boutons du haut, réservée : ils sont dessinés plus
+            // bas, hors du flou de la page.
             .safeAreaInset(edge: .top, spacing: 0) {
-                if hasFloatingButtons { floatingButtons }
+                if hasFloatingButtons { floatingButtons.hidden() }
             }
         #endif
         // **Le voile de la recherche** : la grille floutée et assombrie tant
         // que rien n'est tapé ; un toucher dessus referme la recherche.
         .blur(radius: isGridVeiled ? 16 : 0)
+        #if os(iOS)
+            // **Safari : les boutons du haut sortent par le haut** en même
+            // temps que le flou arrive — 0,12 s, en accélérant — et reviennent
+            // en 0,2 s, avec un point de dépassement (vidéo de 19 h 07,
+            // 60 i/s). Hors du `.blur` de la page : il dessine dans un calque
+            // borné à son cadre, et les boutons s'y effaçaient sur place au
+            // lieu de monter (prise 38).
+            .overlay(alignment: .top) {
+                if hasFloatingButtons {
+                    floatingButtons
+                        .blur(radius: areTopButtonsAway ? 16 : 0)
+                        .offset(y: areTopButtonsAway ? -120 : 0)
+                }
+            }
+        #endif
         .overlay {
             if isGridVeiled {
                 Color.black.opacity(theme.mode.isDark ? 0.35 : 0.15)
@@ -305,7 +328,9 @@ public struct RecentsTab: View {
                         // des autres onglets.
                         .ontApparition(rang)
                 }
-                if selection == nil {
+                // Ni en sélection, ni en recherche : la carte « + » n'est pas
+                // un résultat.
+                if selection == nil && !isSearchingTabs {
                     NewTabCard { enter(.new) }
                         .ontApparition(gridTabs(group).count)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
@@ -1457,3 +1482,13 @@ private struct NewTabCard: View {
         }
     }
 #endif
+
+extension BookOutline {
+    /// **Les noms sous lesquels on cherche un livre** : l'hébreu, le pont
+    /// français, le pont dans la langue de l'interface — celui que la carte
+    /// affiche — et le nom court. Sans le pont traduit, « life » ne trouvait
+    /// pas « Life of Adam and Eve » dans l'app en anglais (Gloire, 11/12/26).
+    var searchableNames: [String] {
+        [title, french, Registre.bridge(french), short].compactMap { $0 }
+    }
+}
