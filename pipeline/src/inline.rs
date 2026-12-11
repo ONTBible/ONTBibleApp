@@ -216,6 +216,23 @@ pub(crate) fn decomposer_public(input: &str) -> String {
     decomposer(input)
 }
 
+/// L'identifiant de dossier d'un livre, à partir de son titre : [`slugify`],
+/// puis **toutes** les marques repliées — lettres savantes comprises — et les
+/// demi-anneaux ôtés.
+///
+/// Les identifiants de livre sont de l'ASCII écrit à la main
+/// (`bereshit`, `divrei-hayamim`), quand `slugify` garde `ḥ` et `ʿ` exprès, pour que
+/// deux fiches de lexique ne tombent pas sur une clé. Mesuré le 11 décembre
+/// 2026 : avec `slugify` seul, aucun nom court déclaré n'atteignait son livre.
+pub(crate) fn book_id_slug(input: &str) -> String {
+    let decomposed = decomposer(&slugify(input));
+    COMBINING_MARK
+        .replace_all(&decomposed, "")
+        .chars()
+        .filter(|c| !matches!(c, '\u{02BF}' | '\u{02BE}'))
+        .collect()
+}
+
 /// Les lettres de la translittération savante dont la marque **distingue une
 /// consonne de l'hébreu**, et qui doivent donc survivre au slug.
 ///

@@ -613,7 +613,7 @@ pub fn declared_sections(text: &str) -> BTreeMap<String, DeclaredSection> {
 /// le seul registre par livre des deux côtés du vault, et le privé a le droit
 /// de le faire diverger — le chemin des sections (`read_declared_sections`).
 /// Le livre est la cellule `Livre`, italique retirée, ramenée à l'identifiant
-/// par `slugify`. **Une cellule vide n'est pas un nom** : le titre ONT reste.
+/// de son dossier par `inline::book_id_slug`. **Une cellule vide n'est pas un nom** : le titre ONT reste.
 pub fn read_short_names(root: &Path) -> BTreeMap<String, String> {
     std::fs::read_to_string(root.join("corpus-order.md"))
         .map(|text| short_names(&text))
@@ -660,7 +660,7 @@ pub fn short_names(text: &str) -> BTreeMap<String, String> {
                 let (Some(name), Some(value)) = (cells.get(book), cells.get(short)) else {
                     continue;
                 };
-                let id = crate::inline::slugify(name.trim_matches('*').trim());
+                let id = crate::inline::book_id_slug(name.trim_matches('*').trim());
                 if !id.is_empty() && !value.is_empty() {
                     names.insert(id, (*value).to_string());
                 }
@@ -825,6 +825,9 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
 |---|---|---|---|
 | 35 | *Divrei Hayamim* | דִּבְרֵי הַיָּמִים | Divrei |
 | 36 | *Sefer ha-Dugma* | | |
+| 37 | *Sefer ha-ʿEdut* | | ʿEdut |
+| 38 | *Sefer ha-ʾOt* | | ʾOt |
+| 39 | *Sefer ha-Ruaḥ* | | Ruaḥ |
 
 | # | Livre | Court |
 |---|---|---|
@@ -837,6 +840,21 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
             names.get("divrei-hayamim").map(String::as_str),
             Some("Divrei")
         );
+    }
+
+    /// Les identifiants de livre sont de l'ASCII : ni demi-anneau ni lettre
+    /// savante. La clé non plus, sinon un titre à ayin, à alef ou à het
+    /// n'atteint jamais son livre.
+    #[test]
+    fn a_short_name_key_has_the_form_of_a_book_id() {
+        let names = short_names(SHORT_NAMES);
+        assert_eq!(
+            names.get("sefer-ha-edut").map(String::as_str),
+            Some("ʿEdut")
+        );
+        assert_eq!(names.get("sefer-ha-ot").map(String::as_str), Some("ʾOt"));
+        assert_eq!(names.get("sefer-ha-ruah").map(String::as_str), Some("Ruaḥ"));
+        assert!(names.keys().all(|k| k.is_ascii()), "{names:?}");
     }
 
     #[test]
