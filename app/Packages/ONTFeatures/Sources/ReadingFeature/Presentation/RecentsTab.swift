@@ -70,8 +70,8 @@ public struct RecentsTab: View {
     /// `isSearchingTabs` attendait la mise en page du clavier, 0,17 s.
     @State private var areTopButtonsAway = false
     /// **Du cadre du titre au haut des cartes : −13 pt.** Le cadre de Jost
-    /// descend bien sous ses lettres ; chez Safari, 15 pt séparent le bas des
-    /// lettres du titre et les cartes (44 px à ×3). Mesuré sur ONT TEST :
+    /// descend bien sous ses glyphes ; chez Safari, 15 pt séparent le bas des
+    /// glyphes du titre et les cartes (44 px à ×3). Mesuré sur ONT TEST :
     /// 82 px à 0, d'où −13. Il suit le Dynamic Type, comme le titre.
     @ScaledMetric(relativeTo: .largeTitle) private var titleToGrid: CGFloat = -13
     @State private var tabQuery = ""
