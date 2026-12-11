@@ -5,8 +5,11 @@
 //! réseau ni compte AWS. Les implémentations réelles vivent dans
 //! `infrastructure/`.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 
+use super::atelier::{Atelier, WorkshopChannel};
 use super::diffusion::{Annonce, Appareil};
 use super::nom_d_usage::{NomDUsage, Reservation};
 use super::sync::{Highlight, Position, ProfilLecteur};
@@ -303,4 +306,15 @@ impl Clock for SystemClock {
     fn now(&self) -> time::OffsetDateTime {
         time::OffsetDateTime::now_utc()
     }
+}
+
+/// D'où viennent les paquets de l'atelier — S3 en production (#605).
+///
+/// Il remplace le **chargement**, pas le choix : c'est toujours `workshop_for`
+/// qui décide quel canal un droit lit. Rendre `None` veut dire « je n'ai rien
+/// pour ce canal » ; l'appelant retombe alors sur le paquet du zip de la
+/// Lambda, qui reste le repli.
+#[async_trait]
+pub trait WorkshopStore: Send + Sync {
+    async fn package(&self, channel: WorkshopChannel) -> Option<Arc<Atelier>>;
 }

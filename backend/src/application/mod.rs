@@ -5,13 +5,13 @@ use std::sync::Arc;
 
 use time::OffsetDateTime;
 
-use crate::domain::atelier::Atelier;
+use crate::domain::atelier::{Atelier, WorkshopChannel};
 use crate::domain::capacites::Capacite;
 use crate::domain::droits::{ChangementDeDroits, Droit, Registre, Sujet};
 use crate::domain::nom_d_usage::{NomDUsage, Reservation};
 use crate::domain::ports::{
     AppareilRepository, Clock, DroitsRepository, IdentityProvider, Notificateur, SyncRepository,
-    UserRepository,
+    UserRepository, WorkshopStore,
 };
 use crate::domain::sync::{resolve, ProfilLecteur, PullResponse, PushRequest};
 use crate::domain::token::{RefreshToken, TokenIssuer, UserId, REFRESH_TTL};
@@ -91,9 +91,30 @@ pub struct App {
     /// Le canal d'essai de l'atelier, servi à qui porte `atelier-essai`.
     /// Absent, le publié répond à tous.
     pub workshop_preview: Option<Arc<Atelier>>,
+    /// Le stockage des paquets de l'atelier — S3 en production (#605).
+    ///
+    /// Il passe **avant** les deux paquets du zip ci-dessus, qui restent le
+    /// repli : un canal que le stockage ne connaît pas, ou qu'il ne sait pas
+    /// lire, est servi depuis le zip. `None` quand aucun bucket n'est
+    /// configuré — le déploiement d'avant #605.
+    pub workshop_store: Option<Arc<dyn WorkshopStore>>,
 }
 
 impl App {
+    /// Le paquet servi sur un canal : celui du stockage s'il en a un, sinon
+    /// celui du zip.
+    pub async fn workshop_package(&self, channel: WorkshopChannel) -> Option<Arc<Atelier>> {
+        if let Some(store) = &self.workshop_store {
+            if let Some(package) = store.package(channel).await {
+                return Some(package);
+            }
+        }
+        match channel {
+            WorkshopChannel::Published => self.atelier.clone(),
+            WorkshopChannel::Preview => self.workshop_preview.clone(),
+        }
+    }
+
     /// Les droits **effectifs** : le socle, réuni à ce qui a été accordé.
     ///
     /// ## Une panne retire, elle n'ajoute jamais

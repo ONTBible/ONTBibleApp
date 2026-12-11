@@ -379,6 +379,8 @@ resource "aws_lambda_function" "api" {
       # backend qui refuserait de démarrer sans cette variable ferait d'un
       # réglage facultatif une panne.
       ONT_DROITS = var.ont_droits
+      # Les deux canaux de l'atelier, lus dans S3 (#605) — voir workshop.tf.
+      ONT_ATELIER_BUCKET = aws_s3_bucket.workshop.bucket
     }
   }
 

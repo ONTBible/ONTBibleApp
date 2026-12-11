@@ -194,7 +194,10 @@ chmod +x "$BOITE/bootstrap"
 #
 # shellcheck source=workshop-corpus.sh
 . "$RACINE/scripts/workshop-corpus.sh"
-if fetch_served_workshop "$SERVI" "$FONCTION" "$REGION"; then ETAT_SERVI=0; else ETAT_SERVI=$?; fi
+# Ce qui est servi sur chaque canal : l'objet S3 quand il existe, sinon le zip
+# (#605). Embarquer **ce** paquet fait du repli du zip le servi du moment — une
+# instance froide pendant une panne de S3 ne reculera pas.
+if fetch_served_channel "$SERVI" published "$FONCTION" "$REGION"; then ETAT_SERVI=0; else ETAT_SERVI=$?; fi
 ATELIER_LOCAL="${ONT_ATELIER_PAQUET:-$RACINE/dist-atelier}"
 if ! ATELIER="$(pick_workshop_package "$ATELIER_LOCAL" "$SERVI" "$ETAT_SERVI")"; then
   ko "déploiement refusé : il retirerait tout ou partie de l'atelier"
@@ -226,7 +229,7 @@ fi
 # un essai local plus récent et pas plus petit, sinon celui qui est servi, et
 # un refus plutôt qu'un essai retiré sans un mot.
 ESSAI_LOCAL="${ONT_ATELIER_ESSAI_PAQUET:-$RACINE/dist-atelier/preview}"
-ETAT_ESSAI="$(served_preview_status "$SERVI" "$ETAT_SERVI")"
+if fetch_served_channel "$SERVI/preview" preview "$FONCTION" "$REGION"; then ETAT_ESSAI=0; else ETAT_ESSAI=$?; fi
 if ! ESSAI="$(pick_workshop_package "$ESSAI_LOCAL" "$SERVI/preview" "$ETAT_ESSAI")"; then
   ko "déploiement refusé : il retirerait tout ou partie de l'atelier d'essai"
   exit 1

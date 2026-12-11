@@ -23,6 +23,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 
 use crate::application::App;
+use crate::domain::atelier::WorkshopChannel;
 use crate::domain::diffusion::{Annonce, Appareil, Environnement};
 use crate::domain::droits::{Droit, Sujet};
 use crate::domain::nom_d_usage::NomDUsage;
@@ -528,11 +529,11 @@ async fn workshop_for(
         return Err(ApiError::Forbidden);
     }
     if preview {
-        if let Some(essai) = app.workshop_preview.clone() {
+        if let Some(essai) = app.workshop_package(WorkshopChannel::Preview).await {
             return Ok(Some(essai));
         }
     }
-    Ok(app.atelier.clone())
+    Ok(app.workshop_package(WorkshopChannel::Published).await)
 }
 
 async fn autoriser(app: &App, headers: &HeaderMap, droit: Droit) -> Result<UserId, ApiError> {
@@ -1760,6 +1761,51 @@ mod tests {
         let mut app = app_avec_atelier(declaration, publie);
         app.workshop_preview = Some(std::sync::Arc::new(atelier_de_test(essai)));
         app
+    }
+
+    /// Un stockage qui rend un paquet fixe par canal — ce que S3 rendrait.
+    struct StockageFixe(
+        std::collections::HashMap<WorkshopChannel, std::sync::Arc<crate::domain::atelier::Atelier>>,
+    );
+
+    #[async_trait::async_trait]
+    impl crate::domain::ports::WorkshopStore for StockageFixe {
+        async fn package(
+            &self,
+            channel: WorkshopChannel,
+        ) -> Option<std::sync::Arc<crate::domain::atelier::Atelier>> {
+            self.0.get(&channel).cloned()
+        }
+    }
+
+    /// **Le stockage passe avant le zip, canal par canal** (#605). Le publié
+    /// vient de S3 ; l'essai, que S3 n'a pas encore, vient du zip. Et le choix
+    /// du canal selon le droit ne change pas.
+    #[tokio::test]
+    async fn le_stockage_passe_avant_le_zip_canal_par_canal() {
+        let mut app = app_avec_deux_canaux(
+            "u-1=atelier,atelier-essai; u-2=atelier",
+            b"zip-publie",
+            b"zip-essai",
+        );
+        app.workshop_store = Some(std::sync::Arc::new(StockageFixe(
+            std::collections::HashMap::from([(
+                WorkshopChannel::Published,
+                std::sync::Arc::new(atelier_de_test(b"s3-publie")),
+            )]),
+        )));
+        let auteur = jeton_de(&app, "u-1").await;
+        let testeur = jeton_de(&app, "u-2").await;
+        assert_eq!(
+            statut_et_corps(app.clone(), "/atelier", &testeur).await,
+            (StatusCode::OK, b"s3-publie".to_vec()),
+            "le publié n'est pas venu du stockage"
+        );
+        assert_eq!(
+            statut_et_corps(app, "/atelier", &auteur).await,
+            (StatusCode::OK, b"zip-essai".to_vec()),
+            "l'essai absent du stockage n'est pas retombé sur le zip"
+        );
     }
 
     async fn statut_et_corps(app: App, chemin: &str, jeton: &str) -> (StatusCode, Vec<u8>) {

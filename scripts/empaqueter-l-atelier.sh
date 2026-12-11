@@ -34,20 +34,37 @@
 # le démonte en sortant. Sans ça, il mesure un instant qu'il ne peut pas
 # reproduire.
 #
-# ## La référence par défaut est `prive/main`, et non plus `HEAD`
+# ## La référence par défaut est `prive/lambda-atelier`, et non plus `HEAD`
 #
 # Mesuré le 10 décembre 2026 : 183 des 225 unités servies n'existent que dans
 # le dépôt privé du vault. `HEAD` lisait l'arbre de travail du vault public, qui
 # ne les porte pas — un vault sur `main` rendait un atelier amputé, en silence.
 #
 # Le vault tient l'invariant qui rend une seule référence suffisante : **le
-# public descend dans le privé, jamais l'inverse.** `prive/main` est donc un
-# sur-ensemble du vault public, et l'atelier s'y lit en entier.
+# public descend dans le privé, jamais l'inverse.** Chaque branche du privé est
+# donc un sur-ensemble du vault public, et l'atelier s'y lit en entier. Depuis
+# le 11 décembre, il y en a une par canal : `lambda-atelier` pour le publié,
+# `lambda-atelier-essai` pour l'essai — avant, c'était `prive/main`.
 #
-# Le dépôt privé se lit par le distant `prive` du vault existant, **jamais par
-# un clone sous `~/ONTBible/`** : `concorder-la-synchronisation.py` y compte
-# chaque dossier qui porte un `SYNCHRONISATION.md`, et le privé deviendrait une
-# quatrième copie en divergence permanente.
+# ## Le privé se lit dans son propre clone — 11 décembre 2026
+#
+# `${ONT_PRIVE:-$HOME/ONTBible-prive}`, dont le **seul** distant est le privé.
+# Jusque-là, il se lisait par un distant `prive` ajouté au vault public : les
+# objets privés entraient dans le `.git` public et dans toutes ses worktrees.
+# `prive/<branche>` garde son sens — le préfixe nomme le dépôt, la suite la
+# branche : `prive/lambda-atelier` (les testeurs), `prive/lambda-atelier-essai`
+# (l'auteur).
+#
+# **Jamais un clone sous `~/ONTBible/`** : `concorder-la-synchronisation.py` y
+# compte chaque dossier qui porte un `SYNCHRONISATION.md`, et le privé
+# deviendrait une quatrième copie en divergence permanente. Le script le refuse.
+#
+# ## Le privé doit contenir tout le public
+#
+# Sinon l'atelier, qui **remplace** le corpus quand il est actif, servirait
+# moins que l'app publique. La pointe de `lambda-corpus` doit être un ancêtre de
+# la référence ; à défaut, le script refuse et renvoie à la descente
+# (`PRIVE.md` du dépôt privé, « Une seule règle »).
 #
 # ## Le cliquet
 #
@@ -65,36 +82,60 @@ cd "$RACINE" || { echo "::error::impossible d'entrer dans $RACINE" >&2; exit 1; 
   echo "::error::$RACINE n'est pas la racine du dépôt" >&2; exit 1; }
 
 SORTIE="${1:-$RACINE/dist-atelier}"
-VAULT="${ONT_VAULT:-$RACINE/../ONTBibleTranslation}"
+PRIVE="${ONT_PRIVE:-$HOME/ONTBible-prive}"
 REFERENCE="${ONT_ATELIER_REF:-prive/lambda-atelier}"
+BRANCHE="${REFERENCE#prive/}"
+PUBLIC_URL="${ONT_PUBLIC_URL:-https://github.com/ONTBible/ONTBibleTranslation.git}"
 
-[ -d "$VAULT/.git" ] || { echo "::error::pas de vault git en $VAULT" >&2; exit 1; }
-case "$REFERENCE" in
-  prive/*)
-    git -C "$VAULT" remote get-url prive >/dev/null 2>&1 || {
-      echo "::error::le vault n'a pas de distant « prive » — l'atelier se lit dans le dépôt privé" >&2
-      echo "  git -C \"$VAULT\" remote add prive https://github.com/ONTBible/ONTBibleTranslation-prive.git" >&2
-      echo "  (jamais un clone sous ~/ONTBible/ : la concordance du journal le compterait)" >&2
-      exit 1
-    }
-    # Une référence distante périmée rendrait l'atelier d'hier sous l'estampille
-    # d'aujourd'hui.
-    git -C "$VAULT" fetch -q prive "${REFERENCE#prive/}" || {
-      echo "::error::impossible de rafraîchir $REFERENCE" >&2; exit 1; }
-    ;;
+[ -d "$PRIVE/.git" ] || {
+  echo "::error::pas de clone du dépôt privé en $PRIVE" >&2
+  echo "  git clone https://github.com/ONTBible/ONTBibleTranslation-prive.git \"$PRIVE\"" >&2
+  exit 1
+}
+RACINE_ONT="$(cd "$RACINE/.." && pwd -P)"
+case "$(cd "$PRIVE" && pwd -P)/" in
+  "$RACINE_ONT"/*)
+    echo "::error::$PRIVE est sous $RACINE_ONT — la concordance du journal le compterait" >&2
+    echo "  le clone privé vit hors de ce dossier, par défaut ~/ONTBible-prive" >&2
+    exit 1 ;;
 esac
 
+# Une référence distante périmée rendrait l'atelier d'hier sous l'estampille
+# d'aujourd'hui.
+git -C "$PRIVE" fetch -q origin "$BRANCHE" || {
+  echo "::error::impossible de rafraîchir $BRANCHE dans $PRIVE" >&2; exit 1; }
+
 # ── Figer la référence ──────────────────────────────────────────────────────
-SHA="$(git -C "$VAULT" rev-parse "$REFERENCE")"
+#
+# `FETCH_HEAD`, et non `origin/$BRANCHE` : un clone `--single-branch` ne range
+# pas une autre branche sous `refs/remotes`, et l'on lirait une pointe périmée
+# — ou rien.
+SHA="$(git -C "$PRIVE" rev-parse FETCH_HEAD)"
+
+# ── Le privé contient-il tout le public ? ───────────────────────────────────
+#
+# `ls-remote` lit la pointe publique sans rien écrire dans le clone privé. Une
+# pointe absente du clone n'a jamais été descendue : elle n'est donc l'ancêtre
+# de rien, et la garde refuse pour la même raison.
+PUBLIC_SHA="$(git ls-remote "$PUBLIC_URL" refs/heads/lambda-corpus | cut -f1)"
+[ -n "$PUBLIC_SHA" ] || {
+  echo "::error::impossible de lire lambda-corpus sur $PUBLIC_URL" >&2; exit 1; }
+if ! git -C "$PRIVE" merge-base --is-ancestor "$PUBLIC_SHA" "$SHA" 2>/dev/null; then
+  echo "::error::$REFERENCE (${SHA:0:12}) ne contient pas tout le vault public (lambda-corpus = ${PUBLIC_SHA:0:12})." >&2
+  echo "  L'atelier servirait moins que l'app publique. Descendre d'abord le public dans le privé :" >&2
+  echo "  PRIVE.md du dépôt privé, section « Une seule règle »." >&2
+  exit 1
+fi
+
 FIXE="$(mktemp -d)"
 nettoyer() {
-  git -C "$VAULT" worktree remove --force "$FIXE/vault" 2>/dev/null || true
+  git -C "$PRIVE" worktree remove --force "$FIXE/vault" 2>/dev/null || true
   rm -rf "$FIXE"
 }
 trap nettoyer EXIT
 
-echo "→ référence figée : ${REFERENCE} = ${SHA:0:12}"
-git -C "$VAULT" worktree add -q --detach "$FIXE/vault" "$SHA"
+echo "→ référence figée : ${REFERENCE} = ${SHA:0:12} (contient lambda-corpus ${PUBLIC_SHA:0:12})"
+git -C "$PRIVE" worktree add -q --detach "$FIXE/vault" "$SHA"
 
 # Le vault range ses arbres sous `corpus/` depuis décembre 2026 ; une
 # référence d'avant le déménagement les porte encore à la racine. Même règle
@@ -116,9 +157,9 @@ fi
 #
 # Prise sur la **référence figée**, non sur l'arbre de travail du vault : c'est
 # le point qu'on lit, donc c'est lui qui date.
-EPOCH_VAULT="$(git -C "$VAULT" log -1 --format=%ct "$SHA" 2>/dev/null || true)"
+EPOCH_VAULT="$(git -C "$PRIVE" log -1 --format=%ct "$SHA" 2>/dev/null || true)"
 EPOCH_PIPELINE="$(git -C "$RACINE" log -1 --format=%ct -- pipeline 2>/dev/null || true)"
-DATANT="$VAULT"; DATANT_REF="$SHA"
+DATANT="$PRIVE"; DATANT_REF="$SHA"
 if [ -n "$EPOCH_PIPELINE" ] && [ -n "$EPOCH_VAULT" ] \
    && [ "$EPOCH_PIPELINE" -gt "$EPOCH_VAULT" ]; then
   DATANT="$RACINE"; DATANT_REF="HEAD"
@@ -200,9 +241,14 @@ if marge < 20:
 
 # shellcheck source=workshop-corpus.sh
 . "$RACINE/scripts/workshop-corpus.sh"
-if fetch_served_workshop "$FIXE/servi" "${ONT_LAMBDA:-ont-api}" "${AWS_REGION:-eu-west-3}"; then
+# **Le canal se lit sur la branche** : chaque branche du privé est un canal, et
+# le cliquet compare au paquet servi **sur ce canal** — l'objet S3, sinon le zip
+# (#605). Comparer un essai au publié refuserait un essai plus petit à tort.
+CANAL=published
+if [ "$BRANCHE" = lambda-atelier-essai ]; then CANAL=preview; fi
+if fetch_served_channel "$FIXE/servi" "$CANAL" "${ONT_LAMBDA:-ont-api}" "${AWS_REGION:-eu-west-3}"; then
   REFERENCE_DU_CLIQUET="$FIXE/servi"
-  echo "→ cliquet : contre le corpus servi ($(workshop_units "$FIXE/servi/atelier-manifeste.json" || echo "?") unités)"
+  echo "→ cliquet du canal $CANAL : contre le paquet servi ($(workshop_units "$FIXE/servi/atelier-manifeste.json" || echo "?") unités)"
 elif [ -f "$SORTIE/atelier-manifeste.json" ]; then
   REFERENCE_DU_CLIQUET="$SORTIE"
   echo "→ cliquet : contre le paquet précédent — le corpus servi n'a pas pu être lu"

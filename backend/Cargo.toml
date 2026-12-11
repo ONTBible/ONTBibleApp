@@ -92,6 +92,9 @@ aws-config = { version = "1", default-features = false, features = [
   "rt-tokio",
 ] }
 aws-sdk-dynamodb = { version = "1", default-features = false, features = ["rustls", "rt-tokio"] }
+# Les deux canaux de l'atelier, lus dans S3 (#605). Mêmes fonctionnalités que
+# DynamoDB, et pour les mêmes raisons.
+aws-sdk-s3 = { version = "1", default-features = false, features = ["rustls", "rt-tokio"] }
 
 # Sentry. `default-features = false` puis rustls explicitement : la variante
 # par défaut tire native-tls (donc OpenSSL), que la compilation croisée depuis

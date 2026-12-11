@@ -8,6 +8,9 @@
 #   served_preview_status <dossier> <état>                l'état du canal d'essai servi
 #   pick_workshop_package <local> <servi> <état>          lequel embarquer
 #   refuse_workshop_shrink <candidat> <référence>         le cliquet de l'empaquetage
+#   fetch_served_channel <dossier> <canal> <fonction> <région>
+#                                                         le paquet servi sur un canal :
+#                                                         l'objet S3, sinon le zip (#605)
 #
 # ## Pourquoi
 #
@@ -79,6 +82,84 @@ fetch_served_workshop() {
         unzip -q -o "$work/served.zip" atelier.json.gz atelier-manifeste.json \
           -d "$dest" 2>/dev/null || result=1
       fi
+    fi
+  fi
+  rm -rf "$work"
+  return "$result"
+}
+
+# Le bucket des deux canaux (#605) : `ONT_ATELIER_BUCKET`, sinon le nom que le
+# Terraform lui donne, `ont-atelier-<compte>`. Rien n'est lu dans l'état
+# Terraform, qui vit sur un seul poste.
+workshop_bucket() {
+  if [ -n "${ONT_ATELIER_BUCKET:-}" ]; then
+    echo "$ONT_ATELIER_BUCKET"
+    return 0
+  fi
+  local account
+  account="$(aws sts get-caller-identity --query Account --output text 2>/dev/null)" || return 1
+  { [ -n "$account" ] && [ "$account" != "None" ]; } || return 1
+  echo "ont-atelier-$account"
+}
+
+# La clé S3 d'un canal : le nom de sa branche dans le dépôt privé.
+workshop_channel_key() {
+  case "$1" in
+    published) echo "lambda-atelier/atelier.json.gz" ;;
+    preview) echo "lambda-atelier-essai/atelier.json.gz" ;;
+    *) return 1 ;;
+  esac
+}
+
+# Copie dans <dossier> le paquet **servi** sur un canal — `published` ou
+# `preview` — et le manifeste qui le décrit.
+#
+# Depuis #605, la Lambda sert l'objet S3 du canal quand il existe, et le paquet
+# de son zip sinon. Le cliquet doit lire **la même chose** : comparer au zip
+# seul laisserait passer un paquet plus petit que ce que S3 sert déjà.
+#
+#   0  copié
+#   3  rien n'est servi sur ce canal
+#   1  on ne sait pas — S3 ou la Lambda illisibles : on ne retire rien
+fetch_served_channel() {
+  local dest="$1" channel="$2" function_name="$3" region="$4"
+  local key bucket work result
+  key="$(workshop_channel_key "$channel")" || return 1
+  work="$(mktemp -d)"
+  if bucket="$(workshop_bucket)"; then
+    if aws s3api get-object --bucket "$bucket" --key "$key" --region "$region" \
+         --output json "$work/atelier.json.gz" >"$work/tete.json" 2>"$work/erreur"; then
+      mkdir -p "$dest"
+      if python3 - "$work/tete.json" "$dest/atelier-manifeste.json" <<'MANIFESTE'
+import json, sys
+meta = json.load(open(sys.argv[1])).get("Metadata", {})
+if not str(meta.get("unites", "")).isdigit():
+    sys.exit(1)
+json.dump({"genere": meta.get("genere", ""), "unites": int(meta["unites"])}, open(sys.argv[2], "w"))
+MANIFESTE
+      then
+        mv "$work/atelier.json.gz" "$dest/atelier.json.gz"
+        rm -rf "$work"
+        return 0
+      fi
+      rm -rf "$work"
+      return 1
+    elif ! grep -q -E 'NoSuchKey|NoSuchBucket|\(404\)|Not Found' "$work/erreur"; then
+      rm -rf "$work"
+      return 1
+    fi
+  fi
+  # Rien dans S3 pour ce canal, ou pas encore de bucket : la Lambda sert son zip.
+  if fetch_served_workshop "$work/zip" "$function_name" "$region"; then result=0; else result=$?; fi
+  if [ "$result" != 1 ]; then
+    local source_dir="$work/zip"
+    [ "$channel" = preview ] && source_dir="$work/zip/preview"
+    if [ -f "$source_dir/atelier.json.gz" ] && [ -f "$source_dir/atelier-manifeste.json" ]; then
+      mkdir -p "$dest"
+      cp "$source_dir/atelier.json.gz" "$source_dir/atelier-manifeste.json" "$dest/"
+      result=0
+    else
+      result=3
     fi
   fi
   rm -rf "$work"
