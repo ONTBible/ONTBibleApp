@@ -449,9 +449,7 @@ public struct RecentsTab: View {
             close: { close([tab.id]) },
             lift: { isLifted in lifted = isLifted ? tab.id : (lifted == tab.id ? nil : lifted) },
             referenceLanding: landing?.tab == tab.id ? landing?.from : nil,
-            // **Sa place reste vide tant qu'on la tient**, comme chez
-            // Safari : c'est la vignette soulevée qu'on voit, pas deux cartes.
-            isFaceHidden: dragging == tab.id,
+            isHeld: dragging == tab.id,
             isReferenceHidden: dragging == tab.id && !isHeldCardDropped
         )
         .zIndex(lifted == tab.id ? 1 : 0)
@@ -462,20 +460,24 @@ public struct RecentsTab: View {
         .modifier(
             Reorderable(
                 tab: tab.id, isEnabled: canReorder,
-                begin: { beginDragging(tab.id) }, sessionEnded: { dragSessionEnded() }
-            ) {
-                // Un aperçu à part, et non la photo de la carte : on la cache
-                // à l'instant où le système la photographierait, et il n'en
-                // gardait qu'un rectangle sombre (prise 50). Il vit hors de
-                // l'arbre des vues : on lui redonne le modèle et le thème.
-                TabCard(
-                    tab: tab, isSelected: nil, open: {}, close: {}, lift: { _ in }, isDragPreview: true
-                )
-                .frame(width: cardFrames[.tab(tab.id)]?.width ?? TabCard.minimumWidth)
-                .environment(reading)
-                .environment(\.ontTheme, theme)
-                .environment(\.ontReceivedFrench, reading.preferences.french)
-            })
+                begin: { beginDragging(tab.id) }, sessionEnded: { dragSessionEnded() }))
+        // **Sa place paraît vide tant qu'on la tient**, comme chez Safari —
+        // par un cache à la couleur du fond, posé *par-dessus* elle et hors
+        // de ce que le doigt emporte. La vignette du système est un reflet
+        // vivant de la carte : la cacher la rendait noire (prise 50), et lui
+        // fournir un aperçu à part le faisait rétrécir, sauter sous le doigt
+        // et clignoter à chaque rafraîchissement (vidéo de Gloire, 22 h 10,
+        // contre celle de Safari, 22 h 09).
+        .overlay(alignment: .top) {
+            if dragging == tab.id {
+                ZStack {
+                    theme.background
+                    theme.screenVeil
+                }
+                .aspectRatio(TabCard.pageRatio, contentMode: .fit)
+                .allowsHitTesting(false)
+            }
+        }
         // Fermée, la carte file hors de l'écran, à gauche — dans le sens du
         // glissement, depuis là où le doigt l'a laissée — et les autres se
         // resserrent en ressort derrière elle.
@@ -1086,11 +1088,10 @@ private struct TabCard: View {
     /// Le titre revient d'ailleurs — de l'ancienne place d'une carte qu'on
     /// vient de poser — et n'est pas encore là. `nil` : il est à sa place.
     var referenceLanding: CGSize?
-    /// **Ce que le doigt emporte** : la vignette seule — ni croix, ni titre —,
-    /// comme la carte soulevée de Safari.
-    var isDragPreview = false
-    /// La vignette est ailleurs — sous le doigt, ou en route vers sa case.
-    var isFaceHidden = false
+    /// La carte est tenue — sous le doigt, ou en route vers sa case. Elle
+    /// perd sa croix et son ombre : la vignette du système, qui la reflète,
+    /// a les siennes.
+    var isHeld = false
     var isReferenceHidden = false
 
     @Environment(ReadingModel.self) private var model
@@ -1139,14 +1140,11 @@ private struct TabCard: View {
         // vignette dans Safari** (Gloire, 11 décembre 2026). Elle bouge avec
         // la carte : on glisse l'onglet entier, pas sa seule vignette.
         VStack(alignment: .leading, spacing: spacing.s) {
-            face.overlay(alignment: .topTrailing) { if !isDragPreview { corner } }
-                .opacity(isFaceHidden ? 0 : 1)
-            if !isDragPreview {
-                reference
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { referenceHeight = $0 }
-                    .offset(referenceLanding ?? .zero)
-                    .opacity(referenceLanding == nil && !isReferenceHidden ? 1 : 0)
-            }
+            face.overlay(alignment: .topTrailing) { corner.opacity(isHeld ? 0 : 1) }
+            reference
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { referenceHeight = $0 }
+                .offset(referenceLanding ?? .zero)
+                .opacity(referenceLanding == nil && !isReferenceHidden ? 1 : 0)
         }
         // **Seule la vignette se soulève**, comme chez Safari : ni le titre,
         // ni l'espace sous elle ne partent avec le doigt.
@@ -1231,7 +1229,7 @@ private struct TabCard: View {
                     RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
                         .strokeBorder(outline, lineWidth: 2.5)
                 }
-                .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                .shadow(color: .black.opacity(isHeld ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
         .buttonStyle(.plain)
@@ -1408,24 +1406,22 @@ private struct PinnedPill: View {
 /// menu ouvert, la carte ne se détachait plus (prise 63).
 ///
 /// Ici, la **source** seulement. Ce qui reçoit la carte est `DropCatcher`.
-private struct Reorderable<Preview: View>: ViewModifier {
+private struct Reorderable: ViewModifier {
     let tab: UUID
     let isEnabled: Bool
     let begin: () -> Void
     let sessionEnded: @MainActor @Sendable () -> Void
-    @ViewBuilder let preview: () -> Preview
 
     func body(content: Content) -> some View {
         if isEnabled {
-            content
-                .onDrag {
-                    begin()
-                    let session = DragSession(object: tab.uuidString as NSString)
-                    session.onEnd = sessionEnded
-                    return session
-                } preview: {
-                    preview()
-                }
+            // **Pas d'aperçu à part** : c'est la carte elle-même qui se
+            // soulève, à sa taille et là où elle est, comme chez Safari.
+            content.onDrag {
+                begin()
+                let session = DragSession(object: tab.uuidString as NSString)
+                session.onEnd = sessionEnded
+                return session
+            }
         } else {
             content
         }
