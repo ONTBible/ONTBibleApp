@@ -10413,3 +10413,41 @@ Le droit reste **hors de la liste à accorder** : c'est à décider par Gloire.
 Une épreuve garde cette exclusion.
 
 **Pour le site** : rien.
+
+## 11 décembre 2026 — Android, parité de #608, lot A : le nom du livre, la référence, la pastille, l'en-tête
+
+Ce que Gloire a validé sur iPhone aujourd'hui (iOS #608) est porté en quatre
+PR, du socle vers le plus risqué (plan validé par iOS). Celle-ci est le
+lot A : rien de neuf à traduire.
+
+- **`ONTBookName`** (design system), le nom d'un livre sur deux lignes selon
+  le registre, en deux styles :
+  - « row » : le sommaire de la Bible, qui l'emploie désormais ;
+  - « label » : police de la marque, 15, dorée, sur une ligne coupée par
+    « … », suivie d'un accessoire (la référence, la pastille « glose »). Il
+    servira à la recherche (lot B) et aux cartes de Récents (lot C).
+- **La référence s'écrit « 9 : 7 » à l'écran** (`ReferenceStyle`, U+202F des
+  deux côtés), sur :
+  - « Reprendre » ;
+  - la carte du Qahal ;
+  - la barre de sélection (`renvoiAffiche`) ;
+  - les occurrences du Lexique.
+  Le texte partagé garde « 9:7 » (`renvoi`, `Partage`), et une épreuve tient
+  les deux formes.
+- **La pastille de lecture tient sur une ligne** :
+  - le pont, ou le nom ONT si le pont est éteint ;
+  - puis le rang seul (« Genèse · 9 »), et la sélection en référence
+    (« Genèse · 9 : 1 ») ;
+  - plafond de 170 dp : seul le nom du livre se coupe.
+- **L'en-tête d'un chapitre suit le registre** : « Genèse 9 », puis
+  « Bereshit » en second nom, et l'inverse pont éteint. Une introduction garde
+  son titre.
+
+**Après la fusion de #608** : le nom court (`short`), que la pastille
+emploiera pont éteint. Le champ arrive par le schéma de #608, qu'Android
+n'engendre qu'à partir de `device`.
+
+Mesuré sur `ONT-Pixel9`, en sombre, pont allumé puis éteint ; aucun plantage
+relevé.
+
+**Pour le site** : rien.

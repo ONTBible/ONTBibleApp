@@ -6,10 +6,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.labibleont.ont.kit.corpus.Book
-import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.Corpus
+import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.ports.CorpusRepository
 import com.labibleont.ont.kit.ports.HighlightRepository
 import com.labibleont.ont.kit.ports.PositionRepository
@@ -18,6 +18,7 @@ import com.labibleont.ont.kit.reader.Highlight
 import com.labibleont.ont.kit.reader.HighlightColor
 import com.labibleont.ont.kit.reader.ReadingPosition
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.reader.VerseRange
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -170,6 +171,13 @@ public class ReadingModel(
     /** Le renvoi de la sélection — « Bereshit 1:1-3, 7 ». */
     public fun renvoi(): String =
         VerseRange.reference(selection, chapitre?.title.orEmpty())
+
+    /** Le même renvoi **à l'écran** — « Bereshit 1 : 1-3, 7 » (`ReferenceStyle`). */
+    public fun renvoiAffiche(): String {
+        val titre = chapitre?.title.orEmpty()
+        val plage = VerseRange.label(selection)
+        return if (plage.isEmpty()) titre else ReferenceStyle.chapterVerse(titre, plage)
+    }
 
     // ── Les surlignages ─────────────────────────────────────────────────
 

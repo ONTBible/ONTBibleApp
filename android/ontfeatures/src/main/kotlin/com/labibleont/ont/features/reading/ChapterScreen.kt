@@ -63,9 +63,11 @@ import com.labibleont.ont.designsystem.typography.ONTTypography
 import com.labibleont.ont.designsystem.typography.interligne
 import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Block
+import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.Footer
 import com.labibleont.ont.kit.corpus.Inline
+import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.fusingConsecutiveVerses
 import com.labibleont.ont.kit.reader.HighlightColor
 import com.labibleont.ont.kit.reader.ReadingPreferences
@@ -91,6 +93,8 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
 public fun ChapterScreen(
     chapitre: Chapter,
     preferences: ReadingPreferences,
+    /** Le livre du chapitre, pour un en-tête qui suit le registre (iOS #608). */
+    livre: BookOutline? = null,
     onTerme: (String) -> Unit,
     /** Le nom propre touché — voir `Inline.Shem`. */
     onShem: (String) -> Unit = {},
@@ -225,7 +229,7 @@ public fun ChapterScreen(
             bottom = espace(48),
         ),
     ) {
-        item { EnTete(chapitre, typo) }
+        item { EnTete(chapitre, typo, livre, preferences.french) }
 
         itemsIndexed(blocs) { bloc ->
             BlocDeTexte(
@@ -267,11 +271,25 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexed(
  * est.
  */
 @Composable
-private fun EnTete(chapitre: Chapter, typo: ONTTypography) {
+private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, francaisRecu: Boolean) {
     val theme = LocalReadingTheme.current
+    // **Les deux noms selon le registre**, et non le titre figé du `.md` :
+    // allumé, « Genèse 4 » en titre et le nom ONT dessous ; éteint, l'inverse.
+    // Demandé par Gloire le 11 décembre 2026 (iOS #608) : le sommaire suivait
+    // le registre, l'en-tête non. Une introduction garde son titre.
+    val titre = if (chapitre.n > 0 && livre != null) {
+        "${Registre.title(livre.title, livre.french, francaisRecu)} ${chapitre.n}"
+    } else {
+        chapitre.title
+    }
+    val second = if (chapitre.n > 0 && livre != null) {
+        Registre.subtitle(livre.title, livre.french, livre.glose, francaisRecu)
+    } else {
+        null
+    }
     Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
         Text(
-            chapitre.title,
+            titre,
             fontFamily = ONTFonts.display,
             fontSize = (typo.size * 1.7f).sp,
             color = ONTColors.inkStrong(theme),
@@ -305,7 +323,7 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography) {
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                        append(sous.french)
+                        append(second ?: sous.french)
                     }
                     if (sous.hebrew.isNotBlank()) {
                         append(" ")

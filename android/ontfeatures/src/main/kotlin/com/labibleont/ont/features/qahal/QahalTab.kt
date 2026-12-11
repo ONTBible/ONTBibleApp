@@ -44,6 +44,7 @@ import com.labibleont.ont.kit.corpus.Verse
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.ReferenceStyle
 
 /**
  * **Qahal** (קָהָל) — l'assemblée. La part communautaire.
@@ -120,7 +121,10 @@ private fun CarteDuVersetDuJour(
 ) {
     val theme = LocalReadingTheme.current
     val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    // Deux écritures : « 8\u202F:\u202F5 » à l'écran, « 8:5 » dans le texte
+    // partagé (`ReferenceStyle`).
     val renvoi = "${chapitre.title}:${verset.n}"
+    val renvoiAffiche = ReferenceStyle.chapterVerse(chapitre.title, verset.n.toString())
     val texte = ONTTextRenderer.composeBare(verset.nodes, typo, ink = ONTColors.gold)
 
     Column(
@@ -169,7 +173,7 @@ private fun CarteDuVersetDuJour(
         // Le renvoi est **gras**, pas italique : c'est une étiquette qu'on
         // repère, pas une citation dans une citation.
         Text(
-            renvoi,
+            renvoiAffiche,
             color = ONTColors.gold,
             fontFamily = ONTFonts.display,
             fontSize = 15.sp,
