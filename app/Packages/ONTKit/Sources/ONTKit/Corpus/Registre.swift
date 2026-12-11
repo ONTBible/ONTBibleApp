@@ -112,10 +112,43 @@ public enum Registre {
 
     /// La même chose pour une langue donnée, sans toucher à l'état partagé :
     /// c'est elle que les épreuves interrogent, en parallèle.
-    public static func bridge(_ french: String?, in language: String?, main: Bundle = .main) -> String? {
+    ///
+    /// **L'atelier d'abord.** Une section pas encore parue n'est pas — et ne doit jamais être — dans la table
+    /// publique : le dépôt est public, l'atelier ne l'est pas. Ses ponts
+    /// traduits voyagent donc dans le paquet privé de l'atelier
+    /// (`ponts.json`), et passent avant la table. Décision de Gloire,
+    /// 11 décembre 2026.
+    public static func bridge(
+        _ french: String?, in language: String?, main: Bundle = .main,
+        workshop: [String: [String: String]]? = nil
+    ) -> String? {
         guard let french = vide(french) else { return nil }
+        let code = language ?? main.preferredLocalizations.first ?? "fr"  // ne se traduit pas : code de langue
+        if code != "fr", let traduit = (workshop ?? workshopBridges)[french]?[code] {  // ne se traduit pas : code de langue
+            return traduit
+        }
         return bundle(for: language, in: main)
             .localizedString(forKey: french, value: french, table: "Ponts")  // ne se traduit pas : nom de table
+    }
+
+    /// Les ponts traduits du paquet de l'atelier — `pont français` →
+    /// `langue` → `nom reçu`. Vide hors de l'atelier.
+    public static var workshopBridges: [String: [String: String]] {
+        get { pontsDeLAtelier.withLock { $0 } }
+        set { pontsDeLAtelier.withLock { $0 = newValue } }
+    }
+
+    private static let pontsDeLAtelier = OSAllocatedUnfairLock<[String: [String: String]]>(
+        initialState: [:])
+
+    /// Lit `ponts.json` d'un paquet d'atelier. Absent ou illisible : aucun
+    /// pont d'atelier, et la table publique répond — un fichier abîmé ne doit
+    /// pas vider l'écran de ses noms.
+    public static func workshopBridges(from file: URL) -> [String: [String: String]] {
+        guard let data = try? Data(contentsOf: file),
+            let table = try? JSONDecoder().decode([String: [String: String]].self, from: data)
+        else { return [:] }
+        return table
     }
 
     /// Le second nom à afficher, ou `nil` quand il n'y a rien à dire.
