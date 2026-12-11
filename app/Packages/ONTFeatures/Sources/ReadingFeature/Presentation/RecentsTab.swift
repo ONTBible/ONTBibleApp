@@ -163,7 +163,28 @@ public struct RecentsTab: View {
         // à la place un fond assombri (11 décembre 2026) — en thème sombre
         // seulement : sur le parchemin, un voile noir salirait la page.
         .background(Color.black.opacity(theme.mode.isDark ? 0.45 : 0).ignoresSafeArea())
+        #if os(iOS)
+            // La barre des groupes de Safari, posée au-dessus de la barre
+            // d'onglets — sauf en sélection, où la barre du bas porte les
+            // actions.
+            .safeAreaInset(edge: .bottom) {
+                if selection == nil {
+                    GroupSwitcherBar(newTab: { enter(.new) }, done: backToReading)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+        #endif
         .overlay { openingSurface }
+    }
+
+    /// Le `✓` de Safari : refermer la grille et retrouver sa lecture — l'onglet
+    /// actif s'il y en a un, sinon la Bible telle qu'on l'a laissée.
+    private func backToReading() {
+        if let active = recents.current.activeTabId {
+            enter(.tab(active))
+        } else {
+            router.tab = .bible
+        }
     }
 
     private func card(_ tab: ReadingTab) -> some View {
@@ -862,8 +883,13 @@ private struct TakeThePlace: DropDelegate {
 /// supprime pas.
 private struct GroupsList: View {
     @Environment(RecentsModel.self) private var recents
+    @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
     @Environment(\.ontTheme) private var theme
+    @State private var isNaming = false
+    @State private var name = ""
+    /// Le groupe neuf emporte-t-il les onglets ouverts ?
+    @State private var takesOpenTabs = false
 
     // **L'écran « Gérer les groupes » de Safari** (Gloire, 11 décembre 2026,
     // captures à l'appui) : « Modifier » à gauche, le titre, la coche ronde à
@@ -909,6 +935,58 @@ private struct GroupsList: View {
                 .onDelete { offsets in
                     for i in offsets { recents.delete(group: recents.tabs.groups[i].id) }
                 }
+
+                // Les boutons de Safari, sous la liste (Gloire, 11/12/26).
+                Section {
+                    Button {
+                        takesOpenTabs = false
+                        isNaming = true
+                    } label: {
+                        newGroupLabel(Text("Nouveau groupe vide"))
+                    }
+                    Button {
+                        takesOpenTabs = true
+                        isNaming = true
+                    } label: {
+                        newGroupLabel(Text("Nouveau groupe avec les onglets ouverts"))
+                    }
+                    .disabled(recents.current.tabs.isEmpty)
+                }
+
+                // Le « Profil » de Safari : chez nous, le compte. La feuille se
+                // referme, puis l'onglet Vous ouvre le compte — sur iPhone,
+                // sa feuille (voir `routeToPanel`).
+                Section {
+                    Button {
+                        dismiss()
+                        router.tab = .you
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "person.crop.rectangle.stack")
+                                .font(ONTUI.title3)
+                                .foregroundStyle(ONTColors.accent(theme.mode))
+                                .frame(width: 32)
+                                .accessibilityHidden(true)
+                            Text("Compte").font(ONTUI.body).foregroundStyle(.primary)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(ONTUI.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                                .accessibilityHidden(true)
+                        }
+                        .contentShape(.rect)
+                    }
+                }
+            }
+            .alert("Nouveau groupe", isPresented: $isNaming) {
+                TextField("Nom du groupe", text: $name)
+                Button("Créer") {
+                    let ids = takesOpenTabs ? Set(recents.current.tabs.map(\.id)) : []
+                    recents.addGroup(named: name, moving: ids, andOpen: true)
+                    name = ""
+                    dismiss()
+                }
+                Button("Annuler", role: .cancel) { name = "" }
             }
             .navigationTitle("Groupes d'onglets")
             #if os(iOS)
@@ -928,6 +1006,20 @@ private struct GroupsList: View {
                 }
             }
         }
+    }
+}
+
+extension GroupsList {
+    fileprivate func newGroupLabel(_ title: Text) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: "plus")
+                .font(ONTUI.title3)
+                .foregroundStyle(ONTColors.accent(theme.mode))
+                .frame(width: 32)
+                .accessibilityHidden(true)
+            title.font(ONTUI.body).foregroundStyle(.primary)
+        }
+        .contentShape(.rect)
     }
 }
 

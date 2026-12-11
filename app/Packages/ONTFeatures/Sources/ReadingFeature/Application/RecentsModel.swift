@@ -40,13 +40,16 @@ public final class RecentsModel {
 
     /// Un groupe neuf qui **reçoit** des onglets — « Déplacer vers › Nouveau
     /// groupe… ». On reste où l'on était : les onglets partent, pas le lecteur.
-    public func addGroup(named name: String, moving tabIds: Set<UUID>) {
+    /// `andOpen` : on suit les onglets dans leur groupe neuf — « Nouveau groupe
+    /// avec les onglets ouverts » de Safari.
+    public func addGroup(named name: String, moving tabIds: Set<UUID>, andOpen: Bool = false) {
         change { tabs in
             let from = tabs.currentGroupId
             guard let created = tabs.addGroup(named: name) else { return }
             guard !tabIds.isEmpty else { return }
             tabs.select(group: from)
             tabs.move(tabIds, toGroup: created)
+            if andOpen { tabs.select(group: created) }
         }
     }
     public func select(group groupId: UUID) { change { $0.select(group: groupId) } }
