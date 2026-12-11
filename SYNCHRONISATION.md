@@ -10301,3 +10301,98 @@ Android portait une notion ONT : « « %1$s » est une chuqqah… ». Elle passe
 `strings.xml` d'Android ne sont pas réengendrés. Le geste : lancer
 `./scripts/import-ios-strings.py` sur la branche de la PR, et committer ce
 qu'il réécrit.
+
+## 11 décembre 2026, la nuit — `main` devient `lambda-corpus`, et l'atelier a deux canaux
+
+**Ce qui traverse** : la branche du vault public s'appelle désormais
+`lambda-corpus`. Décision de l'auteur, prise au sélecteur après une discussion
+d'architecture avec la session iOS : ==une branche porte le nom de ce qu'elle
+livre==, comme `device` ou `app-store` dans l'app. Celle-ci livre le corpus que
+sert `ontbible.com/corpus/`, où les apps installées prennent leurs mises à jour.
+
+Le dépôt privé suit la même règle, avec une branche par canal de l'atelier — le
+serveur en sert deux depuis la PR #601 de l'app :
+
+    lambda-corpus  ⊆  lambda-atelier  ⊆  lambda-atelier-essai
+    (public)          (droit atelier :    (droit atelier-essai :
+                       les testeurs)       l'auteur)
+
+Le travail privé entre par l'essai. La promotion vers `lambda-atelier` est un
+fast-forward, sur décision de l'auteur. Les descentes du public entrent dans
+`lambda-atelier`, qui se fusionne ensuite dans l'essai. ==Ce qu'un canal sert
+est la pointe d'une branche== : au départ, d45dd81 pour les testeurs, et
+c400f79 pour l'essai.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | renommé par l'API de GitHub : la branche par défaut, le ruleset (il vise `~DEFAULT_BRANCH`) et les six PR ouvertes ont suivi. `journal.yml` et `propager.yml` déclenchent sur `lambda-corpus` ; `concorder-la-synchronisation.py` et `cartographier-la-flotte.py` lisent `origin/lambda-corpus`. Dans un worktree : `git fetch --prune`, puis base `origin/lambda-corpus` |
+| `ONTBibleApp` | #604 : les cinq checkouts du vault passent à `ref: lambda-corpus`, et l'empaquetage lit `prive/lambda-atelier` — le canal essai, `ONT_ATELIER_REF=prive/lambda-atelier-essai`. Les paliers de `webapp` à `app-store` le reçoivent par promotion |
+| `ONTBibleWebapp` | #257 : `deployer.yml`, `eprouver.yml`, `veiller.yml`, et l'adresse brute de `journal.yml`. Son `main` à lui ne change pas |
+
+**Pourquoi l'ordre comptait.** Un renommage ne réécrit aucun fichier : il
+déplace la branche, et tout ce qui la nomme ==continue de nommer l'ancienne==.
+Le 31 août, l'app avait renommé `main` en `app-store` ; une condition AWS est
+restée sur `main`, et le backend s'est déployé à la main pendant des jours sans
+que personne le voie (`backend/terraform/ci.tf`). Cette fois, l'app et le site
+ont préparé leur PR avant le renommage, et les fusions de corpus du vault sont
+restées gelées jusqu'à la leur.
+
+**Un plafond d'affichage a caché un consommateur.** L'inventaire du vault
+comptait seize endroits ; le site en a trouvé un dix-septième, `veiller.yml`,
+qui clone le vault chaque nuit. Le relevé passait par `head -10` et rendait
+quatorze lignes : ==les quatre dernières ont été coupées sans un mot==. Un
+plafond d'affichage n'est pas une mesure — compter avant de tronquer.
+
+## 11 décembre 2026, midi — l'atelier est servi depuis S3, et pousser n'est plus publier
+
+**Ce qui traverse** : le backend sert chaque canal de l'atelier depuis un objet
+S3, et non plus depuis le seul zip de la Lambda. App #606, en production depuis
+11:21Z. ==Une publication atteint les lecteurs dans la minute, sans
+redéploiement== ; un déploiement embarque toujours les deux paquets dans le zip,
+en repli si S3 était injoignable.
+
+    canal     branche du dépôt privé    objet S3
+    publié    lambda-atelier            lambda-atelier/atelier.json.gz
+    essai     lambda-atelier-essai      lambda-atelier-essai/atelier.json.gz
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | ==pousser sur une branche du dépôt privé ne change plus rien pour les lecteurs== : le canal suit quand on le publie — `empaqueter-l-atelier.sh`, puis `publish-workshop.sh <canal>`. Une promotion se termine donc par la publication du canal publié. Écrit dans le `PRIVE.md` du dépôt privé |
+| `ONTBibleApp` | #606 : le port `WorkshopStore` et son adaptateur S3 — une copie par canal, revalidée par ETag toutes les 60 s, des délais de 2 et 3 s, le paquet servi gardé sur toute erreur. Les cliquets de l'empaquetage, de la publication et du déploiement lisent le servi de chaque canal, et un paquet ne part que sur le canal de sa branche. #612 : les scripts prennent l'identité AWS du projet. #614 : chaque revalidation se dit au journal, et la minute se compte à l'heure murale. Le droit S3 d'`ont-app` vit dans `ont-deploy`, à côté de celui du site |
+| `ONTBibleWebapp` | rien à porter pour qu'il continue de marcher, constaté avec la session du site : il n'appelle `/atelier` nulle part. Son écran `/admin` ==ne propose pas encore le droit `atelier-essai` à l'octroi==, et c'est sans danger — *« If the backend gains a key, the screen simply does not offer it yet »* ; `granted_with` conserve les clés qu'il n'affiche pas. L'y ajouter revient au porteur de `/admin` (PRO-269) |
+
+**Deux identités pour une même infrastructure.** Terraform employait le profil
+`ont`, que `backend/terraform/main.tf` pose comme l'identité du projet ; les
+scripts appelaient `aws` avec le profil par défaut du poste. Rien ne le montrait
+tant qu'ils ne lisaient que la Lambda. Le bucket l'a rendu visible, et de la
+pire façon : ==le déploiement refusait en annonçant un atelier amputé, là où il
+n'y avait qu'un accès refusé==. La session iOS l'a dit en une ligne : *« un
+message trompeur sur une garde, c'est une garde qu'on finit par contourner »*.
+#612 aligne les scripts sur Terraform — jamais par-dessus un `AWS_PROFILE` déjà
+posé, rien en CI —, et le refus nomme désormais son code.
+
+**Une réussite qui ne dit pas d'où elle vient ne prouve rien.** Le zip de repli
+portait les mêmes octets que S3 : une réponse réussie ne disait pas sa source,
+et un objet introuvable retombe sur le zip sans une ligne de journal. Le journal
+de la Lambda, lui, n'écrivait que les échecs — zéro erreur sur quarante
+invocations ne disait donc rien de plus. On a republié l'essai sous une
+estampille neuve, que seul S3 avait ; l'app ne l'a pas annoncée, et rien ne
+permettait de savoir pourquoi. Les durées s'accordaient avec une relecture —
+315 ms sur un environnement chaud, 751 ms sur un neuf —, ==mais une durée n'est
+pas une source==. #614 rend la preuve permanente : chaque revalidation écrit sa
+source, son ETag et son estampille. La première ligne est arrivée à 12:30:23Z, une seconde après une relance de l'app de l'auteur : ==« atelier : relu dans S3 »==, sur la clé de l'essai, avec l'estampille 12:04:13Z et l'ETag de l'objet servi. La ligne dit sa source elle-même. Les deux écarts d'horloge manquaient encore — c'était la première lecture de cet environnement — : la revalidation suivante les portera.
+
+**Une horloge qui ne compte peut-être pas le gel.** La minute de revalidation
+se mesurait avec `Instant`, c'est-à-dire CLOCK_MONOTONIC. Lambda gèle un
+environnement entre deux invocations, et personne — ni iOS, ni le vault — ne
+savait si l'horloge de l'invité compte ce temps-là. S'il ne le comptait pas, un
+environnement peu sollicité ne relirait presque jamais. #614 décide à l'heure
+murale, ce qui ne coûte rien si la crainte était vaine, et ==garde les deux
+écarts au journal== : la question se tranchera sur pièce, et non par
+raisonnement.
+
+**Un relevé qui garde trois lignes ne prouve pas l'étape d'avant.**
+`deployer-backend.sh` ne garde de `terraform apply` que `tail -3`, c'est-à-dire
+les sorties ; la ligne « Apply complete » passe avant elles. Le plan complet,
+refait juste après avec l'environnement exact du script, a rendu « No changes »
+: c'est lui la preuve, pas le relevé.
