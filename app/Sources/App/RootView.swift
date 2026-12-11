@@ -31,6 +31,8 @@ struct RootView: View {
     @Environment(\.horizontalSizeClass) private var largeur
     @State private var compteOuvert = false
     @State private var isDrawerOpen = false
+    /// Le champ de la barre d'onglets est-il actif ? Voir `SystemSearchField`.
+    @State private var isSearchPresented = false
     /// Compte les ouvertures du panneau : Qahal y rejoue son arrivée, comme
     /// il la jouait quand il était un onglet.
     @State private var drawerOpenings = 0
@@ -154,7 +156,15 @@ struct RootView: View {
     private var tabView: some View {
         @Bindable var router = router
 
-        TabView(selection: $router.tab) {
+        // **Éteindre le champ avant de changer d'onglet, pas après.** Éteint
+        // après, le nouvel onglet recevait une image de champ actif : le
+        // clavier s'ouvrait puis se refermait (relevé par Gloire).
+        TabView(selection: Binding(
+            get: { router.tab },
+            set: { onglet in
+                if onglet != .search { isSearchPresented = false }
+                router.tab = onglet
+            })) {
             OngletsFixes(
                 enBarreLaterale: largeur == .regular,
                 appliquer: appliquer,
@@ -168,7 +178,7 @@ struct RootView: View {
         }
 
         .tabViewStyle(.sidebarAdaptable)
-        .modifier(SystemSearchField())
+        .modifier(SystemSearchField(isPresented: $isSearchPresented))
         // **Le compte en bas de la barre, comme Apple Music.**
         //
         // `tabViewSidebarBottomBar` est la seule façon d'épingler quelque chose
@@ -486,6 +496,11 @@ private struct SystemSearchField: ViewModifier {
     @Environment(Router.self) private var router
     /// Le filtre de chaque onglet — la Bible, les Chuqqot.
     @State private var filters: [Router.TabID: String] = [:]
+    /// Le champ est-il actif ? Tenu par `RootView`, et non laissé au système :
+    /// le champ est unique, et son état « actif » suivait le lecteur d'un
+    /// onglet à l'autre — annuler la recherche puis changer d'onglet rouvrait
+    /// le clavier dans l'onglet suivant (relevé par Gloire, 11 décembre 2026).
+    @Binding var isPresented: Bool
 
     /// **Un texte par onglet.** Le champ est unique — c'est le système qui le
     /// pose —, mais il lit et écrit le texte de l'onglet affiché : la requête
@@ -506,8 +521,15 @@ private struct SystemSearchField: ViewModifier {
         #if os(iOS)
             if #available(iOS 26.0, *) {
                 content
-                    .searchable(text: text, prompt: Text("Un mot, un intraduisible, ou de l'hébreu"))
+                    .searchable(
+                        text: text, isPresented: $isPresented,
+                        prompt: Text("Un mot, un intraduisible, ou de l'hébreu"))
                     .tabViewSearchActivation(.searchTabSelection)
+                    // Filet : un changement d'onglet venu d'ailleurs qu'un
+                    // toucher — un lien, un résultat — éteint aussi le champ.
+                    .onChange(of: router.tab) { _, onglet in
+                        if onglet != .search { isPresented = false }
+                    }
                     .environment(\.ontTabFilter, filters[router.tab, default: ""])
             } else {
                 content
