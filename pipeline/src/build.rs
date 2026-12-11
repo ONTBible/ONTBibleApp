@@ -896,8 +896,13 @@ pub fn build() -> Result<BuildResult, String> {
     let declared_sections = crate::config::read_declared_sections(&racine);
     // Les noms courts, lus au même endroit — voir `config::read_short_names`.
     let short_names = crate::config::read_short_names(&racine);
-    let mut corpora =
-        assemble(&skeleton, &lu.chapters, &book_names, &declared_sections, &short_names);
+    let mut corpora = assemble(
+        &skeleton,
+        &lu.chapters,
+        &book_names,
+        &declared_sections,
+        &short_names,
+    );
 
     // **Les renvois se lient après l'assemblage, et il n'y a pas le choix.**
     //

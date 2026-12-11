@@ -833,7 +833,10 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
     #[test]
     fn a_short_name_comes_from_the_court_column() {
         let names = short_names(SHORT_NAMES);
-        assert_eq!(names.get("divrei-hayamim").map(String::as_str), Some("Divrei"));
+        assert_eq!(
+            names.get("divrei-hayamim").map(String::as_str),
+            Some("Divrei")
+        );
     }
 
     #[test]
