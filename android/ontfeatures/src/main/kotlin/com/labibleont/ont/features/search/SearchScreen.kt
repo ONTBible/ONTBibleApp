@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,14 +35,18 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.components.ONTBookName
+import com.labibleont.ont.designsystem.components.ONTBookNameStyle
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.labelRes
 import com.labibleont.ont.features.text.zoneDeSaisie
+import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
 import com.labibleont.ont.kit.reader.ReadingTheme
+import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.search.SearchHit
 import com.labibleont.ont.kit.search.SearchScope
 
@@ -63,7 +68,10 @@ import com.labibleont.ont.kit.search.SearchScope
 @Composable
 public fun SearchScreen(
     model: SearchModel,
-    onOuvrir: (bookId: String, chapterId: String) -> Unit,
+    /** Le verset du résultat, ou celui qu'ouvre un titre — voir `SearchModel.verseOf`. */
+    onOuvrir: (bookId: String, chapterId: String, verse: Int?) -> Unit,
+    /** Le registre du lecteur, pour les noms du livre. */
+    francaisRecu: Boolean,
     /** Les livres rédigés et le total, pour dire ce que le corpus couvre quand rien ne répond. */
     livresRediges: Int,
     livresTotal: Int,
@@ -147,7 +155,14 @@ public fun SearchScreen(
                 model.resultats,
                 key = { rang, hit -> "$rang-${hit.id}" },
             ) { _, hit ->
-                LigneDeResultat(hit = hit, requete = model.requete, onOuvrir = onOuvrir)
+                LigneDeResultat(
+                    hit = hit,
+                    requete = model.requete,
+                    francaisRecu = francaisRecu,
+                    livreDe = model::book,
+                    versetDe = model::verseOf,
+                    onOuvrir = onOuvrir,
+                )
             }
             // Ce qu'on peut chercher, tant qu'on n'a pas assez tapé pour
             // chercher quoi que ce soit. Quatre exemples plutôt qu'une phrase :
@@ -174,35 +189,61 @@ public fun SearchScreen(
 private fun LigneDeResultat(
     hit: SearchHit,
     requete: String,
-    onOuvrir: (String, String) -> Unit,
+    francaisRecu: Boolean,
+    livreDe: (String) -> BookOutline?,
+    versetDe: (SearchHit) -> Int?,
+    onOuvrir: (String, String, Int?) -> Unit,
 ) {
     val theme = LocalReadingTheme.current
+
+    val livre = livreDe(hit.record.bookId)
+    val verset = versetDe(hit)
+    // L'adresse dans le livre — « 9 : 7 », ou l'unité seule.
+    val unite = hit.record.chapterId.removePrefix("${hit.record.bookId}-")
+    val adresse = verset?.let { ReferenceStyle.chapterVerse(unite, it.toString()) } ?: unite
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onOuvrir(hit.record.b, hit.record.c) }
+            .clickable { onOuvrir(hit.record.b, hit.record.c, verset) }
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
+        // **Le livre comme dans la Bible** (iOS #608) : ses deux noms, en
+        // étiquette ; puis l'adresse dorée, et la pastille « glose ». Le nom
+        // ONT seul ne disait pas de quel livre on parlait.
+        val apres: @Composable RowScope.() -> Unit = {
             Text(
-                listOfNotNull(hit.record.c, hit.record.verse?.toString()).joinToString(":"),
+                adresse,
                 fontFamily = ONTFonts.display,
-                fontSize = 13.sp,
-                color = ONTColors.brandInk(theme),
-                modifier = Modifier.weight(1f),
+                fontSize = 15.sp,
+                color = ONTColors.accent(theme),
+                maxLines = 1,
+                softWrap = false,
             )
-            // Dire **où** la correspondance a été trouvée : un résultat de
-            // glose n'a pas la même valeur qu'un résultat de corps, et le
-            // lecteur doit pouvoir le voir sans ouvrir.
-            // Comme iOS : seule une glose porte une étiquette ; le corps est
-            // le cas ordinaire, et le marquer aussi diluerait le signal.
+            // Comme iOS : seule une glose porte une étiquette.
             if (hit.level != OccurrenceLevel.BODY) {
                 Text(
                     stringResource(R.string.gloss_badge),
                     fontSize = 11.sp,
                     color = ONTColors.inkSoft(theme),
+                    maxLines = 1,
+                    softWrap = false,
                 )
+            }
+        }
+        if (livre != null) {
+            ONTBookName(
+                ont = livre.title,
+                french = livre.french,
+                gloss = livre.glose,
+                receivedFrench = francaisRecu,
+                style = ONTBookNameStyle.LABEL,
+                accessory = apres,
+            )
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(hit.record.bookId, color = ONTColors.ink(theme))
+                apres()
             }
         }
         Spacer(Modifier.height(4.dp))

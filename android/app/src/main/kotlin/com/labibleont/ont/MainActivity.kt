@@ -455,7 +455,7 @@ public class MainActivity : ComponentActivity() {
             )
             val recherche: SearchModel = viewModel(
                 key = "recherche",
-                factory = fabrique { SearchModel(index, glossaire) },
+                factory = fabrique { SearchModel(index, glossaire, corpus) },
             )
 
             // Une seule source de vérité pour les réglages : celle du modèle.
@@ -1393,10 +1393,14 @@ private fun Racine(
 
                 onglet == Onglet.RECHERCHE -> SearchScreen(
                     model = recherche,
+                    francaisRecu = preferences.french,
                     livresRediges = lecture.slotsRediges,
                     livresTotal = lecture.slotsTotal,
-                    onOuvrir = { livre, unite ->
+                    onOuvrir = { livre, unite, verset ->
                         lecture.ouvrir(livre, unite)
+                        // Le verset du résultat — ou celui qu'ouvre un titre —
+                        // vient à l'écran (lot D : le focus d'arrivée).
+                        versetVise = verset
                         ecran = Ecran.Lecture
                     },
                 )
