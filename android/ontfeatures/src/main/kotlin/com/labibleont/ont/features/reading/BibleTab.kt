@@ -90,6 +90,8 @@ public fun BibleTab(
      */
     filtre: String = "",
     onFiltre: (String) -> Unit = {},
+    /** « Reprendre » : une arrivée **visée**, qui reçoit le focus (iOS #608). */
+    onReprendre: (ReadingPosition) -> Unit = { onOuvrir(it.bookId, it.chapterId) },
     modifier: Modifier = Modifier,
 ) {
     val espace = ontSpacing
@@ -148,7 +150,7 @@ public fun BibleTab(
             }
 
             position?.let {
-                CarteReprendre(it, model.unitTitle(it.bookId, it.chapterId, it.chapterTitle), onOuvrir)
+                CarteReprendre(it, model.unitTitle(it.bookId, it.chapterId, it.chapterTitle), onReprendre)
             }
 
             for (corpus in model.corpora.sortedBy { it.order }) {
@@ -199,7 +201,7 @@ public fun BibleTab(
  * entrées serait lui demander de refaire chaque jour le chemin qu'il connaît.
  */
 @Composable
-private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onOuvrir: (String, String?) -> Unit) {
+private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onReprendre: (ReadingPosition) -> Unit) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
 
@@ -208,7 +210,7 @@ private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onOuvri
             .fillMaxWidth()
             .clip(RoundedCornerShape(ONTRadius.block))
             .background(ONTColors.surface(theme))
-            .clickable { onOuvrir(position.bookId, position.chapterId) }
+            .clickable { onReprendre(position) }
             .padding(espace.l),
         verticalAlignment = Alignment.CenterVertically,
     ) {

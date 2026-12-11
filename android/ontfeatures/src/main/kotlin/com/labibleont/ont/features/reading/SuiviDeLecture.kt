@@ -90,6 +90,9 @@ public class SuiviDeLecture {
      * d'événements. Il faut donc la prendre là où elle se manifeste : quand le
      * composable est mis au rebut.
      */
+    /** Les bornes d'un verset à l'écran, en coordonnées de la racine — pour le focus d'arrivée. */
+    public fun borne(verset: Int): ClosedFloatingPointRange<Float>? = bornes[verset]
+
     public fun oublier(versets: Iterable<Int>) {
         versets.forEach(bornes::remove)
     }
