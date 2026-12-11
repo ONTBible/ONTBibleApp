@@ -453,6 +453,7 @@ fn app_avec(identite: ExternalIdentity, accept: bool) -> (App, Arc<FakeUsers>, A
         accordes: None,
         atelier: None,
         workshop_preview: None,
+        workshop_store: None,
         // La diffusion n'est pas branchée dans ces tests : ils portent sur
         // l'authentification et la synchronisation, où un appareil n'a rien à
         // faire. `None` est ici l'état correct, pas un raccourci.
@@ -485,6 +486,7 @@ fn app_multi() -> (App, Arc<FakeUsers>) {
         accordes: None,
         atelier: None,
         workshop_preview: None,
+        workshop_store: None,
         appareils: None,
         notificateur: None,
         secret_diffusion: None,
@@ -918,6 +920,7 @@ pub(crate) fn app_de_test(
         accordes: None,
         atelier: None,
         workshop_preview: None,
+        workshop_store: None,
         appareils: None,
         notificateur: None,
         secret_diffusion: None,
