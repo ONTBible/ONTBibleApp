@@ -12,6 +12,7 @@
 #                                                         l'objet S3, sinon le zip (#605)
 #   fetch_ratchet_reference <dossier> <canal> <fonction> <région>
 #                                                         ce à quoi le cliquet compare
+#   refuse_package_from_other_branch <dossier> <canal>    un paquet local d'une autre branche
 #
 # ## Pourquoi
 #
@@ -189,6 +190,33 @@ fetch_ratchet_reference() {
     if fetch_served_channel "$dest" published "$function_name" "$region"; then return 0; else return $?; fi
   fi
   return "$status"
+}
+
+# Un paquet **local** dit-il la branche de son canal ?
+#
+# Le déploiement embarque `dist-atelier/` et `dist-atelier/preview/` dans le
+# zip de la Lambda, qui reste le repli de S3. Un essai rangé par erreur dans
+# `dist-atelier/` y partirait sur le canal publié, et les testeurs le
+# recevraient à chaque repli. Même garde que `publish-workshop.sh`.
+#
+#   0  il dit la branche du canal — ou il n'y a pas de paquet local
+#   1  il ne la dit pas, ou en dit une autre
+refuse_package_from_other_branch() {
+  local dir="$1" channel="$2" expected found
+  [ -f "$dir/atelier-manifeste.json" ] || return 0
+  expected="$(workshop_channel_branch "$channel")" || return 1
+  found="$(workshop_field "$dir/atelier-manifeste.json" branche)" || {
+    echo "✗ manifeste illisible : $dir" >&2
+    return 1
+  }
+  if [ -z "$found" ]; then
+    echo "✗ le paquet de $dir ne dit pas sa branche — réempaqueter avec empaqueter-l-atelier.sh, ou le retirer" >&2
+    return 1
+  fi
+  if [ "$found" != "$expected" ]; then
+    echo "✗ le paquet de $dir vient de $found : il ne part pas sur le canal $channel, qui sert $expected" >&2
+    return 1
+  fi
 }
 
 # La branche du dépôt privé dont un canal est tiré.

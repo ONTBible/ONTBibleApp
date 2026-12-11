@@ -123,10 +123,12 @@ VERSION="$(printf '%s' "$ECRIT" | python3 -c 'import json,sys; print(json.load(s
 
 RELU="$(aws s3api head-object --bucket "$BUCKET" --key "$CLE" --region "$REGION" --output json)"
 OCTETS="$(wc -c < "$PAQUET" | tr -d ' ')"
-python3 - "$RELU" "$UNITES" "$OCTETS" <<'VERIFIER'
+python3 - "$RELU" "$UNITES" "$OCTETS" "$BRANCHE" <<'VERIFIER'
 import json, sys
-tete, unites, octets = json.loads(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+tete, unites, octets, branche = json.loads(sys.argv[1]), sys.argv[2], int(sys.argv[3]), sys.argv[4]
 ecart = []
+if tete.get("Metadata", {}).get("branche") != branche:
+    ecart.append(f"branche {tete.get('Metadata', {}).get('branche')!r} au lieu de {branche!r}")
 if tete.get("Metadata", {}).get("unites") != unites:
     ecart.append(f"unités {tete.get('Metadata', {}).get('unites')!r} au lieu de {unites!r}")
 if int(tete.get("ContentLength", -1)) != octets:

@@ -168,6 +168,40 @@ s="$(status_of refuse_workshop_shrink "$WORK/broken.json" "$WORK/served/atelier-
 if [ "$s" != 0 ]; then pass "un manifeste illisible est refusé, pas compté pour zéro"
 else fail "un manifeste illisible est passé"; fi
 
+# ── Un paquet local ne part que sur le canal de sa branche ──────────────────
+local_package() {  # local_package <dossier> <branche | ->
+  mkdir -p "$1"
+  if [ "$2" = - ]; then
+    printf '{"genere":"2026-12-11T05:00:00Z","unites":225}' > "$1/atelier-manifeste.json"
+  else
+    printf '{"genere":"2026-12-11T05:00:00Z","unites":225,"branche":"%s"}' "$2" > "$1/atelier-manifeste.json"
+  fi
+}
+local_package "$WORK/local-publie" lambda-atelier
+local_package "$WORK/local-essai" lambda-atelier-essai
+local_package "$WORK/local-sans-branche" -
+
+if [ "$(status_of refuse_package_from_other_branch "$WORK/nulle-part" published)" = 0 ]; then
+  pass "sans paquet local, rien à vérifier"
+else fail "l'absence de paquet local a été refusée"; fi
+if [ "$(status_of refuse_package_from_other_branch "$WORK/local-publie" published)" = 0 ] \
+   && [ "$(status_of refuse_package_from_other_branch "$WORK/local-essai" preview)" = 0 ]; then
+  pass "chaque paquet passe sur le canal de sa branche"
+else fail "un paquet a été refusé sur le canal de sa branche"; fi
+if [ "$(status_of refuse_package_from_other_branch "$WORK/local-essai" published)" = 1 ]; then
+  pass "un paquet de lambda-atelier-essai est refusé sur le canal publié"
+else fail "un essai passerait sur le canal publié"; fi
+if [ "$(status_of refuse_package_from_other_branch "$WORK/local-sans-branche" published)" = 1 ]; then
+  pass "un paquet local qui ne dit pas sa branche est refusé"
+else fail "un paquet sans branche passerait"; fi
+if [ "$(ONT_ALLOW_WORKSHOP_REGRESSION=1 status_of refuse_package_from_other_branch "$WORK/local-essai" published)" = 1 ]; then
+  pass "ONT_ALLOW_WORKSHOP_REGRESSION ne lève pas la garde de branche"
+else fail "ONT_ALLOW_WORKSHOP_REGRESSION a laissé passer un essai sur le publié"; fi
+# La garde ne vaut que si le déploiement l'appelle, pour les deux canaux.
+if [ "$(grep -c -E '^refuse_package_from_other_branch "\$(ATELIER_LOCAL" published|ESSAI_LOCAL" preview)' "$ROOT/scripts/deployer-backend.sh")" = 2 ]; then
+  pass "deployer-backend.sh vérifie la branche des deux paquets locaux"
+else fail "deployer-backend.sh n'appelle pas la garde de branche pour les deux canaux"; fi
+
 echo
 if [ "$failures" -gt 0 ]; then
   echo "✗ $failures épreuve(s) en échec" >&2

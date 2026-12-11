@@ -142,6 +142,8 @@ attendre "ONT_ALLOW_WORKSHOP_REGRESSION=1 le force, comme partout ailleurs" 0 $?
 paquet "$BAC/essai230" 230 lambda-atelier-essai
 "$PUBLIER" published "$BAC/essai230" >/dev/null 2>&1
 attendre "un paquet de lambda-atelier-essai est refusé sur le canal publié" 1 $? '[ "$(servi $PUBLIE)" = 220 ]'
+ONT_ALLOW_WORKSHOP_REGRESSION=1 "$PUBLIER" published "$BAC/essai230" >/dev/null 2>&1
+attendre "ONT_ALLOW_WORKSHOP_REGRESSION ne lève pas la garde de branche" 1 $? '[ "$(servi $PUBLIE)" = 220 ]'
 
 paquet "$BAC/sans-branche" 230 -
 "$PUBLIER" published "$BAC/sans-branche" >/dev/null 2>&1
