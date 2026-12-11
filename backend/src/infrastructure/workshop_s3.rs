@@ -24,10 +24,28 @@
 //! par [`REVALIDATE_AFTER`], un `HeadObject` demande si l'objet a changé ; s'il a
 //! changé, un `GetObject` le recharge. **Une erreur de S3 garde le paquet déjà
 //! servi** : une panne passagère ne retire rien à personne.
+//!
+//! # La minute se compte à l'horloge murale
+//!
+//! Lambda gèle un environnement entre deux invocations, et rien ne garantit que
+//! l'horloge monotone de l'invité — celle d'`Instant` — compte ce temps-là. Si
+//! elle ne le comptait pas, la minute se mesurerait en temps d'exécution, et un
+//! environnement peu sollicité servirait l'ancien paquet pendant des heures.
+//! L'heure murale décide donc ; une heure qui recule fait relire, ce qui coûte
+//! au pire une revalidation de plus.
+//!
+//! # Chaque revalidation se dit
+//!
+//! Une ligne au journal par revalidation d'un canal : relu, inchangé ou absent,
+//! avec l'ETag, l'estampille et les deux écarts depuis la dernière, mural et
+//! monotone. Une réponse réussie ne dit pas d'où elle vient — le zip de repli
+//! porte les mêmes octets —, et le 11 décembre 2026 on n'a pas pu prouver, après
+//! une publication, que la Lambda l'avait lue. Les deux écarts tranchent aussi
+//! la question du gel : s'ils divergent, l'horloge monotone ne le compte pas.
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use async_trait::async_trait;
 use tokio::sync::Mutex;
@@ -84,21 +102,33 @@ pub trait ObjectSource: Send + Sync {
 struct Entry {
     package: Option<Arc<Atelier>>,
     etag: Option<String>,
-    checked_at: Option<Instant>,
+    /// La dernière vérification, à l'heure murale : c'est elle qui décide.
+    checked_at: Option<SystemTime>,
+    /// La même, à l'horloge monotone : pour le journal seulement.
+    checked_monotonic: Option<Instant>,
 }
+
+/// L'heure murale, injectée pour que les épreuves fassent passer le temps.
+type WallClock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
 
 /// Un paquet par canal, gardé en mémoire et relu quand son objet change.
 pub struct CachedWorkshopStore<S> {
     source: S,
     revalidate_after: Duration,
+    clock: WallClock,
     entries: Mutex<HashMap<WorkshopChannel, Entry>>,
 }
 
 impl<S: ObjectSource> CachedWorkshopStore<S> {
     pub fn new(source: S, revalidate_after: Duration) -> Self {
+        Self::with_clock(source, revalidate_after, Arc::new(SystemTime::now))
+    }
+
+    fn with_clock(source: S, revalidate_after: Duration, clock: WallClock) -> Self {
         Self {
             source,
             revalidate_after,
+            clock,
             entries: Mutex::new(HashMap::new()),
         }
     }
@@ -113,24 +143,57 @@ impl<S: ObjectSource> WorkshopStore for CachedWorkshopStore<S> {
             package: None,
             etag: None,
             checked_at: None,
+            checked_monotonic: None,
         });
 
-        if let Some(checked_at) = entry.checked_at {
-            if checked_at.elapsed() < self.revalidate_after {
-                return entry.package.clone();
-            }
+        // Aucun écart lisible — première fois, ou heure qui recule — fait relire.
+        let now = (self.clock)();
+        let since_wall = entry
+            .checked_at
+            .and_then(|checked_at| now.duration_since(checked_at).ok());
+        if since_wall.is_some_and(|elapsed| elapsed < self.revalidate_after) {
+            return entry.package.clone();
         }
-        entry.checked_at = Some(Instant::now());
+        let mural_s = since_wall.map(|elapsed| elapsed.as_secs());
+        let monotone_s = entry
+            .checked_monotonic
+            .map(|checked| checked.elapsed().as_secs());
+        entry.checked_at = Some(now);
+        entry.checked_monotonic = Some(Instant::now());
 
         match self.source.etag(key).await {
             Ok(None) => {
                 entry.package = None;
                 entry.etag = None;
+                tracing::info!(
+                    key,
+                    ?mural_s,
+                    ?monotone_s,
+                    "atelier : aucun objet dans S3 — le zip de la Lambda sert ce canal"
+                );
             }
-            Ok(Some(etag)) if entry.etag.as_deref() == Some(etag.as_str()) => {}
+            Ok(Some(etag)) if entry.etag.as_deref() == Some(etag.as_str()) => {
+                tracing::info!(
+                    key,
+                    %etag,
+                    genere = ?entry.package.as_ref().map(|atelier| atelier.manifeste.genere.as_str()),
+                    ?mural_s,
+                    ?monotone_s,
+                    "atelier : S3 inchangé"
+                );
+            }
             Ok(Some(_)) => match self.source.get(key).await {
                 Ok(Some(object)) => match package_from(object.bytes, &object.metadata) {
                     Some(atelier) => {
+                        tracing::info!(
+                            key,
+                            etag = %object.etag,
+                            genere = %atelier.manifeste.genere,
+                            unites = atelier.manifeste.unites,
+                            ?mural_s,
+                            ?monotone_s,
+                            "atelier : relu dans S3"
+                        );
                         entry.package = Some(Arc::new(atelier));
                         entry.etag = Some(object.etag);
                     }
@@ -148,6 +211,10 @@ impl<S: ObjectSource> WorkshopStore for CachedWorkshopStore<S> {
                 Ok(None) => {
                     entry.package = None;
                     entry.etag = None;
+                    tracing::info!(
+                        key,
+                        "atelier : objet disparu entre HEAD et GET — le zip de la Lambda sert ce canal"
+                    );
                 }
                 Err(error) => tracing::error!(
                     key,
@@ -322,6 +389,84 @@ mod tests {
     }
 
     const PUBLISHED: &str = "lambda-atelier/atelier.json.gz";
+
+    /// Une heure murale qu'on déplace à la main.
+    fn fake_clock() -> (Arc<StdMutex<SystemTime>>, WallClock) {
+        let now = Arc::new(StdMutex::new(
+            SystemTime::UNIX_EPOCH + Duration::from_secs(1_765_400_000),
+        ));
+        let read = now.clone();
+        (now, Arc::new(move || *read.lock().expect("verrou")))
+    }
+
+    fn advance(now: &StdMutex<SystemTime>, by: Duration) {
+        *now.lock().expect("verrou") += by;
+    }
+
+    fn rewind(now: &StdMutex<SystemTime>, by: Duration) {
+        *now.lock().expect("verrou") -= by;
+    }
+
+    /// **La minute se compte à l'heure murale, pas en temps d'exécution.** Un
+    /// environnement Lambda gelé entre deux requêtes ne doit pas servir l'ancien
+    /// paquet au-delà, que son horloge monotone ait compté le gel ou non.
+    #[tokio::test]
+    async fn l_heure_murale_decide_de_la_relecture() {
+        let bucket = Arc::new(FakeBucket::default());
+        bucket.put(PUBLISHED, b"avant", "\"e1\"", Some("225"));
+        let (now, clock) = fake_clock();
+        let store = CachedWorkshopStore::with_clock(bucket.clone(), REVALIDATE_AFTER, clock);
+        let avant = store
+            .package(WorkshopChannel::Published)
+            .await
+            .expect("un paquet");
+        assert_eq!(avant.octets, b"avant");
+
+        bucket.put(PUBLISHED, b"apres", "\"e2\"", Some("225"));
+        advance(&now, Duration::from_secs(59));
+        let encore = store
+            .package(WorkshopChannel::Published)
+            .await
+            .expect("un paquet");
+        assert_eq!(
+            encore.octets, b"avant",
+            "dans la minute, rien n'est redemandé"
+        );
+        assert_eq!(bucket.heads.load(Ordering::SeqCst), 1);
+
+        advance(&now, Duration::from_secs(2));
+        let apres = store
+            .package(WorkshopChannel::Published)
+            .await
+            .expect("un paquet");
+        assert_eq!(
+            apres.octets, b"apres",
+            "passé la minute, la publication est servie"
+        );
+        assert_eq!(bucket.heads.load(Ordering::SeqCst), 2);
+    }
+
+    /// Une heure murale qui recule fait relire : au pire une revalidation de
+    /// plus, jamais un paquet figé.
+    #[tokio::test]
+    async fn une_heure_qui_recule_fait_relire() {
+        let bucket = Arc::new(FakeBucket::default());
+        bucket.put(PUBLISHED, b"avant", "\"e1\"", Some("225"));
+        let (now, clock) = fake_clock();
+        let store = CachedWorkshopStore::with_clock(bucket.clone(), REVALIDATE_AFTER, clock);
+        store
+            .package(WorkshopChannel::Published)
+            .await
+            .expect("un paquet");
+
+        bucket.put(PUBLISHED, b"apres", "\"e2\"", Some("225"));
+        rewind(&now, Duration::from_secs(3600));
+        let apres = store
+            .package(WorkshopChannel::Published)
+            .await
+            .expect("un paquet");
+        assert_eq!(apres.octets, b"apres");
+    }
 
     /// **Les clés portent le nom des branches.** C'est le contrat avec le dépôt
     /// privé et avec le script de publication : le changer ici seul ferait lire

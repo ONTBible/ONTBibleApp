@@ -109,10 +109,21 @@ impl App {
                 return Some(package);
             }
         }
-        match channel {
+        let zip = match channel {
             WorkshopChannel::Published => self.atelier.clone(),
             WorkshopChannel::Preview => self.workshop_preview.clone(),
+        };
+        // Avec un stockage branché, le zip est un repli : il se dit, avec ce
+        // qu'il sert, pour qu'une publication qui n'arrive pas se voie au
+        // journal (11 décembre 2026).
+        if self.workshop_store.is_some() {
+            tracing::info!(
+                canal = ?channel,
+                genere = ?zip.as_deref().map(|atelier| atelier.manifeste.genere.as_str()),
+                "atelier : servi depuis le zip de la Lambda"
+            );
         }
+        zip
     }
 
     /// Les droits **effectifs** : le socle, réuni à ce qui a été accordé.
