@@ -581,7 +581,7 @@ struct GroupSwitcherBar: View {
 
 /// Un rond de verre — `+` et `✓` de la barre de Safari. Le `✓` est plein, à
 /// l'accent.
-private struct RoundGlassButton: View {
+struct RoundGlassButton: View {
     let systemImage: String
     let label: Text
     var isProminent = false
@@ -608,7 +608,7 @@ private struct RoundGlassButton: View {
 }
 
 /// Le verre du système là où il existe — iOS 26 —, sa matière avant.
-private struct GlassShape<S: Shape>: ViewModifier {
+struct GlassShape<S: Shape>: ViewModifier {
     let shape: S
     let isInteractive: Bool
 

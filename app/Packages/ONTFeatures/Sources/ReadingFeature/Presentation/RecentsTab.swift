@@ -26,6 +26,7 @@ public struct RecentsTab: View {
     @Environment(\.ontTabFilter) private var tabFilter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ontTheme) private var theme
+    @Environment(\.ontOpenDrawer) private var openDrawer
     private var spacing = ONTSpacing()
 
     @State private var isNamingGroup = false
@@ -61,6 +62,11 @@ public struct RecentsTab: View {
     /// Ce qui fait vibrer la copie — un compteur, pour que deux copies de
     /// suite vibrent deux fois.
     @State private var copies = 0
+    /// **La recherche dans les onglets, comme Safari** : la loupe du haut
+    /// ouvre un champ à la place de la barre des groupes, posé sur le clavier.
+    @State private var isSearchingTabs = false
+    @State private var tabQuery = ""
+    @FocusState private var isTabQueryFocused: Bool
 
     /// Une carte d'onglet, ou la carte « + ».
     enum CardID: Hashable { case tab(UUID), new }
@@ -76,11 +82,20 @@ public struct RecentsTab: View {
                 .ontTitreDEcran(selection == nil ? "" : screenTitle)
                 .toolbarTitleMenu { groupsMenu }
                 .toolbar { toolbarContent }
-                .ontDrawerButton(isHidden: isRenamingGroup)
+                .ontDrawerButton(isHidden: isRenamingGroup || isSearchingTabs)
                 #if os(iOS)
                     // Comme Safari : en sélection, la barre du bas porte les
-                    // actions, et la barre d'onglets s'efface pour elles.
+                    // actions, et la barre d'onglets s'efface pour elles. En
+                    // recherche, elle reste : le clavier la couvre — la masquer
+                    // retardait le flou de 0,2 s.
                     .toolbar(selection == nil ? .automatic : .hidden, for: .tabBar)
+                    // **Hors sélection et renommage, pas de barre de
+                    // navigation** : ses boutons flottent sur la page, comme
+                    // ceux de Safari. Le champ de recherche que la `TabView`
+                    // déroulait dans cette barre part avec elle — ni
+                    // `.toolbar(removing: .search)` ni `.hidden()` ne l'ôtaient
+                    // (mesuré sur ONT TEST, 11/12/26).
+                    .toolbar(hasFloatingButtons ? .hidden : .automatic, for: .navigationBar)
                 #endif
                 .alert("Nouveau groupe", isPresented: $isNamingGroup) {
                     TextField("Nom du groupe", text: $newGroupName)
@@ -120,9 +135,31 @@ public struct RecentsTab: View {
     /// Les cartes que le champ de la barre laisse voir — par le nom du livre,
     /// comme dans la Bible (voir `ONTTabFilter`).
     private func visibleTabs(_ group: ReadingTabGroup) -> [ReadingTab] {
-        group.tabs.filter { tab in
+        let query = isSearchingTabs ? tabQuery : tabFilter
+        return group.tabs.filter { tab in
             guard let book = reading.outline(tab.bookId) else { return true }
-            return ONTTabFilter.matches(tabFilter, book.title, book.french)
+            return ONTTabFilter.matches(query, book.title, book.french)
+        }
+    }
+
+    /// Tant que rien n'est tapé, la grille est floutée et assombrie, comme
+    /// chez Safari ; dès le premier caractère, elle se montre, filtrée.
+    private var isGridVeiled: Bool { isSearchingTabs && tabQuery.isEmpty }
+
+    private func openTabSearch() {
+        // Safari : le flou et le champ sont là dès l'image suivante, sans
+        // fondu ; le champ monte ensuite avec le clavier.
+        isSearchingTabs = true
+        isTabQueryFocused = true
+    }
+
+    private func closeTabSearch() {
+        isTabQueryFocused = false
+        // Safari : le champ part d'un coup ; le flou se dissipe et la barre
+        // des groupes remonte de ~52 pt en ~0,3 s, sans rebond.
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) {
+            isSearchingTabs = false
+            tabQuery = ""
         }
     }
 
@@ -175,19 +212,45 @@ public struct RecentsTab: View {
         // seulement : sur le parchemin, un voile noir salirait la page.
         .background(Color.black.opacity(theme.mode.isDark ? 0.45 : 0).ignoresSafeArea())
         #if os(iOS)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if hasFloatingButtons { floatingButtons }
+            }
+        #endif
+        // **Le voile de la recherche** : la grille floutée et assombrie tant
+        // que rien n'est tapé ; un toucher dessus referme la recherche.
+        .blur(radius: isGridVeiled ? 16 : 0)
+        .overlay {
+            if isGridVeiled {
+                Color.black.opacity(theme.mode.isDark ? 0.35 : 0.15)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: closeTabSearch)
+                    .transition(.opacity)
+            }
+        }
+        #if os(iOS)
             // La barre des groupes de Safari, posée au-dessus de la barre
             // d'onglets — sauf en sélection, où la barre du bas porte les
             // actions.
             .safeAreaInset(edge: .bottom) {
-                if selection == nil {
+                if isSearchingTabs {
+                    TabSearchBar(query: $tabQuery, isFocused: $isTabQueryFocused, close: closeTabSearch)
+                        .transition(.identity)
+                } else if selection == nil {
                     GroupSwitcherBar(
                         pagePosition: $pagePosition, isSwitching: $isSwitching,
                         newTab: { enter(.new) }, done: backToReading,
                         manageGroups: { isShowingGroups = true }
                     )
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    // Safari : la barre part d'un coup quand la recherche
+                    // s'ouvre, et remonte de ~52 pt quand elle se ferme.
+                    .transition(.asymmetric(insertion: .offset(y: 52).combined(with: .opacity), removal: .identity))
                 }
             }
+            // **Hors recherche, la barre ne suit pas le clavier** : à la
+            // fermeture, elle remonte à sa place pendant que le clavier
+            // descend, au lieu de descendre avec lui.
+            .ignoresSafeArea(.keyboard, edges: isSearchingTabs ? [] : .bottom)
         #endif
         .overlay { openingSurface }
         .onAppear { pagePosition = currentIndex }
@@ -379,9 +442,60 @@ public struct RecentsTab: View {
             #else
                 ToolbarItemGroup(placement: .automatic) { selectionActions(selection) }
             #endif
-        } else {
+        } else if !hasFloatingButtons {
             ToolbarItem(placement: ONTPlacement.principale) { optionsMenu }
         }
+    }
+
+    /// Sur iPhone et iPad, hors sélection et renommage, les boutons du haut
+    /// flottent sur la page.
+    private var hasFloatingButtons: Bool {
+        #if os(iOS)
+            selection == nil && !isRenamingGroup
+        #else
+            false
+        #endif
+    }
+
+    /// **☰ à gauche ; la loupe et « … » dans un même verre, à droite**
+    /// (Gloire, 11/12/26) — aux mesures des boutons de la barre qu'ils
+    /// remplacent : 44 pt, à 16 pt du bord.
+    private var floatingButtons: some View {
+        HStack {
+            if let openDrawer {
+                Button { openDrawer() } label: {
+                    Label("Qahal", systemImage: "line.3.horizontal")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .modifier(GlassShape(shape: Circle(), isInteractive: true))
+            }
+            Spacer()
+            HStack(spacing: 0) {
+                Button(action: openTabSearch) {
+                    Label("Rechercher dans les onglets", systemImage: "magnifyingglass")
+                        .labelStyle(.iconOnly)
+                        .frame(width: 48, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(recents.current.tabs.isEmpty)
+                .accessibilityIdentifier("tab-search-button")
+                optionsMenu
+                    .labelStyle(.iconOnly)
+                    .frame(width: 48, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .padding(.horizontal, spacing.xs)
+            .modifier(GlassShape(shape: Capsule(), isInteractive: true))
+        }
+        .font(ONTUI.title3.weight(.medium))
+        .foregroundStyle(ONTColors.accent(theme.mode))
+        .tint(ONTColors.accent(theme.mode))
+        .padding(.horizontal, spacing.l)
+        .padding(.bottom, spacing.s)
     }
 
     /// Le menu « … » — celui de la barre de Safari, à nos mesures.
