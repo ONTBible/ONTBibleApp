@@ -75,6 +75,7 @@ public struct RecentsTab: View {
     /// au départ, à 185 px, trop loin (11/12/26). Mesuré au milieu des cartes,
     /// sur ONT TEST. Il suit le Dynamic Type, comme le titre.
     @ScaledMetric(relativeTo: .largeTitle) private var titleToGrid: CGFloat = 17
+    private var barButton = ONTBarButtonMetrics()
     @State private var tabQuery = ""
     @FocusState private var isTabQueryFocused: Bool
 
@@ -320,7 +321,10 @@ public struct RecentsTab: View {
                 .font(ONTUI.grandTitre)
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, spacing.l)
+                // La marge du grand titre du système, fixe : `spacing.l`
+                // suit la taille du texte, et le titre glissait de 3 pt à
+                // droite de celui des autres onglets au curseur XXL.
+                .padding(.horizontal, ONTLayout.largeTitleMargin)
             }
             if !pinnedTabs(group).isEmpty { pinnedRow(group) }
             LazyVGrid(
@@ -494,15 +498,25 @@ public struct RecentsTab: View {
     }
 
     /// **☰ à gauche ; la loupe et « … » dans un même verre, à droite**
-    /// (Gloire, 11/12/26) — aux mesures des boutons de la barre qu'ils
-    /// remplacent : 44 pt, à 16 pt du bord.
+    /// (Gloire, 11/12/26) — aux mesures des boutons de la barre du système
+    /// qu'ils remplacent, relevées sur ONT TEST à deux tailles de texte : le
+    /// rond de 44 pt à 16 pt du bord, le trait à l'échelle du texte courant
+    /// (`.body`, ×1,25 de la taille par défaut à XXL), et sous eux une marge
+    /// **fixe** — celle qui suivait le curseur décalait le titre de 2 pt.
+    ///
+    /// La barre du système ne peut pas les porter : elle déroule dans Récents
+    /// le champ de recherche de la `TabView`, et rien ne l'en retire —
+    /// `.toolbar(removing: .search)`, `.hidden()`, un champ local en
+    /// `.sidebar`, en `.toolbar` réduit, ou le titre en `.inline`, tous
+    /// essayés (11/12/26). Sa loupe réduite, interceptée, lançait quand même
+    /// l'animation du système.
     private var floatingButtons: some View {
         HStack {
             if let openDrawer {
                 Button { openDrawer() } label: {
                     Label("Qahal", systemImage: "line.3.horizontal")
                         .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 44)
+                        .frame(width: barButton.size, height: barButton.size)
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -513,7 +527,7 @@ public struct RecentsTab: View {
                 Button(action: openTabSearch) {
                     Label("Rechercher dans les onglets", systemImage: "magnifyingglass")
                         .labelStyle(.iconOnly)
-                        .frame(width: 48, height: 44)
+                        .frame(width: barButton.size + 4, height: barButton.size)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -521,17 +535,23 @@ public struct RecentsTab: View {
                 .accessibilityIdentifier("tab-search-button")
                 optionsMenu
                     .labelStyle(.iconOnly)
-                    .frame(width: 48, height: 44)
+                    .frame(width: barButton.size + 4, height: barButton.size)
                     .contentShape(Rectangle())
             }
             .padding(.horizontal, spacing.xs)
             .modifier(GlassShape(shape: Capsule(), isInteractive: true))
         }
-        .font(ONTUI.title3.weight(.medium))
+        // Le rond du système grandit autour de son centre ; celui-ci, vers le
+        // bas — on le remonte de la moitié de ce qu'il a pris.
+        .offset(y: -barButton.growthBeyondBase / 2)
+        .font(.body.weight(.medium))
+        .imageScale(.large)
         .foregroundStyle(ONTColors.accent(theme.mode))
         .tint(ONTColors.accent(theme.mode))
-        .padding(.horizontal, spacing.l)
-        .padding(.bottom, spacing.s)
+        .padding(.horizontal, ONTLayout.largeTitleMargin)
+        // 10 pt sous un rond de 44 : quand le rond grandit, le titre du
+        // système ne descend pas — la marge rend ce que le rond a pris.
+        .padding(.bottom, 10 - barButton.growthBeyondBase)
     }
 
     /// Le menu « … » — celui de la barre de Safari, à nos mesures.

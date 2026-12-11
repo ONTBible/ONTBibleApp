@@ -179,6 +179,13 @@ public enum ONTLayout {
     /// tassait sans rien gagner en lisibilité.
     public static let pageWidth: CGFloat = 850
 
+    /// **La marge du grand titre de la barre de navigation**, fixe : le
+    /// système ne la fait pas suivre la taille du texte. Un grand titre posé
+    /// dans le contenu — celui d'un groupe de Récents — la reprend, pour tomber
+    /// à l'aplomb de ceux des autres onglets à toutes les tailles (mesuré sur
+    /// ONT TEST, 11/12/26 : 3 pt d'écart au curseur XXL avec `spacing.l`).
+    public static let largeTitleMargin: CGFloat = 16
+
     /// La largeur d'une carte — celle qu'elle a sur iPhone.
     ///
     /// Un iPhone de 402 points moins ses deux marges de vingt : la carte du
@@ -190,4 +197,25 @@ public enum ONTLayout {
     /// qui la maintient jumelle de la pastille du widget, qui ne s'étire pas
     /// non plus.
     public static let cardWidth: CGFloat = 362
+}
+
+/// **Les mesures d'un bouton de la barre de navigation du système**, pour
+/// qui doit en poser un à la main — les boutons flottants de Récents, que la
+/// barre ne peut pas porter (elle y déroule le champ de recherche de la
+/// `TabView`).
+///
+/// Relevées sur ONT TEST le 11 décembre 2026, contre le ☰ du Lexique : le rond
+/// fait 44 pt à la taille de texte par défaut et 45,7 pt au curseur XXL
+/// (132 → 137 px). Il grandit, mais bien moins que le texte : 36,8 pt fixes et
+/// 7,2 pt à l'échelle de `.body` tombent sur les deux. Le trait suit `.body`.
+public struct ONTBarButtonMetrics: DynamicProperty {
+    @ScaledMetric(relativeTo: .body) private var growth: CGFloat = 7.2
+
+    public init() {}
+
+    /// Le diamètre du rond.
+    public var size: CGFloat { 36.8 + growth }
+    /// Ce que le rond a pris au-delà de 44 pt — le titre du système, lui, ne
+    /// descend pas, et le rond grandit autour de son centre.
+    public var growthBeyondBase: CGFloat { size - 44 }
 }
