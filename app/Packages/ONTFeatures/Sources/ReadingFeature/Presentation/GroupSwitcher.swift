@@ -227,8 +227,13 @@ struct GroupSwitcherBar: View {
 
     /// La rangée des noms. Seule la rangée de fond mesure ses largeurs ; la
     /// copie grossie de la lentille ne fait que la redessiner.
+    /// **32 pt entre deux noms** — ~100 px au repos de part et d'autre de
+    /// « Bokutachi » chez Safari, approche des lettres comprise ; à 24, la
+    /// rangée était trop serrée et n'occupait pas l'espace comme la sienne.
+    private var labelGap: CGFloat { spacing.xxl }
+
     private func labels(measured: Bool) -> some View {
-        HStack(spacing: spacing.xl) {
+        HStack(spacing: labelGap) {
             ForEach(recents.tabs.groups) { group in
                 let isCurrent = group.id == recents.current.id
                 Text(RecentsTab.title(of: group))
@@ -281,7 +286,7 @@ struct GroupSwitcherBar: View {
         for group in recents.tabs.groups {
             let width = widths[group.id] ?? 0
             result[group.id] = x + width / 2
-            x += width + spacing.xl
+            x += width + labelGap
         }
         return result
     }
