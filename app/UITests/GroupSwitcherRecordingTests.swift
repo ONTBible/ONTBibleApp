@@ -15,10 +15,10 @@ final class GroupSwitcherRecordingTests: XCTestCase {
         let start = capsule.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         // Vers la gauche : le défilement est inversé, la sélection recule.
         let left = capsule.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: left, withVelocity: 180, thenHoldForDuration: 0.4)
+        start.press(forDuration: 0.25, thenDragTo: left, withVelocity: 180, thenHoldForDuration: 0.4)
         sleep(2)
         let right = capsule.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: right, withVelocity: 180, thenHoldForDuration: 0.4)
+        start.press(forDuration: 0.25, thenDragTo: right, withVelocity: 180, thenHoldForDuration: 0.4)
         sleep(2)
     }
 }

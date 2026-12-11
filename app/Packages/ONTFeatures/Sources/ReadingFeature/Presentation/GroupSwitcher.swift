@@ -66,8 +66,6 @@ struct GroupSwitcherBar: View {
     /// 370 à 420 px et « Bokutachi » de 285 à 325 px, en 0,13 s.
     private static let lift: CGFloat = 1.14
     private var lift: CGFloat { isLensShown ? Self.lift : 1 }
-    /// Le petit rebond de la pastille quand on touche un groupe.
-    @State private var isPulsing = false
     /// **La largeur de chaque libellé — et rien d'autre.** Mesurer leur
     /// position bouclait : la position réécrivait un état, qui redessinait la
     /// rangée, qui se remesurait ; l'app se figeait au lancement, et iOS la
@@ -153,7 +151,6 @@ struct GroupSwitcherBar: View {
                 Capsule()
                     .fill(ONTColors.accent(theme.mode).opacity(0.28))
                     .frame(width: selectedWidth + spacing.xl, height: height - 8)
-                    .scaleEffect(isPulsing ? 1.12 : 1)
                     .opacity(isLensShown ? 0 : 1)
                     .position(x: width / 2, y: box.size.height / 2)
                     .allowsHitTesting(false)
@@ -299,21 +296,23 @@ struct GroupSwitcherBar: View {
         // l'opposé — relevé sur le film d'ONT TEST.
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
+                // **Le doigt se pose : la lentille gonfle** — chez Safari, à
+                // 3,43 s, avant tout défilement. Un simple toucher la fait
+                // gonfler puis dégonfler : c'est le rebond de la pastille.
+                if !isLensShown && scrollDX == nil {
+                    gestureNumber += 1
+                    lensBaseWidth = widths[recents.current.id]
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) { isLensShown = true }
+                }
                 if scrollDX == nil {
-                    // Un toucher ne déclenche rien tant que le doigt n'a pas
-                    // bougé : l'appui long garde son menu.
+                    // **Le doigt bouge : la capsule s'élargit.** Avant, rien
+                    // d'autre : l'appui long garde son menu.
                     guard abs(value.translation.width) > 4 else { return }
                     anchor = recents.current.id
                     isSwitching = true
                     scrollDX = 0
-                    gestureNumber += 1
-                    lensBaseWidth = widths[recents.current.id]
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) { isLensShown = true }
-                    // 0,2 s après la lentille : mesuré sur Safari, la lentille
-                    // part à 3,43 s et le `+` à 3,64 s. Encore large d'un geste
-                    // précédent, elle le reste.
                     if !isExpanded {
-                        withAnimation(spring?.delay(0.2)) { isExpanded = true }
+                        withAnimation(spring) { isExpanded = true }
                     }
                 }
                 // **Inversé**, voulu par Gloire : doigt vers la droite, la
@@ -324,31 +323,17 @@ struct GroupSwitcherBar: View {
             }
             .onEnded { value in
                 if scrollDX == nil {
-                    // Un toucher : le groupe touché, et sa pastille rebondit.
+                    // Un toucher : le groupe touché.
                     select(nearestTo: value.location.x - capsuleMinX - offset)
-                    withAnimation(.spring(duration: 0.2)) { isPulsing = true }
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(140))
-                        withAnimation(spring) { isPulsing = false }
-                    }
                 } else {
                     // L'élan continue, puis se cale sur un nom.
                     select(nearestTo: width / 2 - (base - value.predictedEndTranslation.width))
                 }
-                // Le retour, en deux temps : la lentille, puis la capsule.
+                // **Le doigt se lève : la lentille se dégonfle.**
                 withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
                     isLensShown = false
                 } completion: {
                     lensBaseWidth = nil
-                }
-                // **Le retour mesuré sur Safari** : ~1 s plus tard, puis 0,6 s
-                // en décélérant, sans le moindre dépassement — le `+` passe de
-                // 42 à 180 px et s'y pose.
-                let number = gestureNumber
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 1000))
-                    guard number == gestureNumber, scrollDX == nil else { return }
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0)) { isExpanded = false }
                 }
                 withAnimation(ONTMouvement.pageDeGroupe) {
                     scrollDX = nil
@@ -358,6 +343,17 @@ struct GroupSwitcherBar: View {
                 let index = Double(recents.tabs.groups.firstIndex { $0.id == recents.current.id } ?? 0)
                 withAnimation(ONTMouvement.pageDeGroupe) { pagePosition = index }
                 isSwitching = false
+                // **Le retour mesuré sur Safari** : ~1 s plus tard, puis 0,6 s
+                // en décélérant, sans le moindre dépassement — le `+` passe de
+                // 42 à 180 px et s'y pose. Un nouveau geste entre-temps la
+                // garde ouverte.
+                guard isExpanded else { return }
+                let number = gestureNumber
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 1000))
+                    guard number == gestureNumber, scrollDX == nil else { return }
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0)) { isExpanded = false }
+                }
             }
     }
 
