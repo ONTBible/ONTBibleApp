@@ -9,21 +9,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
@@ -35,8 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -51,6 +52,7 @@ import androidx.compose.ui.zIndex
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.features.R as FeaturesR
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -74,10 +76,11 @@ import kotlinx.coroutines.launch
  *   glissement ;
  * - en hébreu (de droite à gauche), tout se retourne : le panneau est à droite.
  *
- * ## Le bord
+ * ## Le geste
  *
- * Glisser depuis le bord l'ouvre, mais seulement quand [bordActif] : hors de
- * la racine d'un onglet, le bord appartient au retour de la pile. Toucher ou
+ * Glisser vers l'ouverture, **n'importe où**, l'ouvre — seulement quand
+ * [bordActif], c'est-à-dire à la racine d'un onglet ; ailleurs, le geste
+ * appartient à la pile. Le bord reste au retour du système. Toucher ou
  * glisser la carte la referme, le retour du système aussi.
  */
 @Composable
@@ -120,9 +123,6 @@ internal fun PanneauDecouvert(
         val largeur = min(maxWidth * 0.84f, 380.dp)
         val largeurPx = with(densite) { largeur.toPx() }
 
-        val glisser = rememberDraggableState { delta ->
-            portee.launch { avancement.snapTo((avancement.value + sens * delta / largeurPx).coerceIn(0f, 1f)) }
-        }
         val relacher: suspend (Float) -> Unit = { vitesse ->
             val voulu = when {
                 sens * vitesse > 800f -> true
@@ -130,6 +130,11 @@ internal fun PanneauDecouvert(
                 else -> avancement.value > 0.5f
             }
             if (voulu == ouvert) allerA(if (voulu) 1f else 0f) else onOuvertChange(voulu)
+        }
+        // Le doigt pose l'avancement : `d` est un déplacement **à l'écran**,
+        // en pixels physiques ; en droite-à-gauche, ouvrir va vers la gauche.
+        val suivre: (Float) -> Unit = { d ->
+            portee.launch { avancement.snapTo((avancement.value + sens * d / largeurPx).coerceIn(0f, 1f)) }
         }
 
         // Le panneau, au fond, en retard d'un cinquième sur la carte.
@@ -158,6 +163,51 @@ internal fun PanneauDecouvert(
             Modifier
                 .fillMaxSize()
                 .zIndex(1f)
+                // **N'importe où sur l'écran**, comme dans Claude — décision
+                // de Gloire au premier essai sur iPhone, le 11 décembre 2026 :
+                // un mouvement nettement horizontal vers l'ouverture
+                // (|vx| > 1,5 × |vy|), à la racine seulement. Le bord reste au
+                // retour du système.
+                //
+                // Posé **avant** le décalage, donc dans l'espace de l'écran,
+                // et **seulement fermé** : ouvert, sa zone couvrirait le
+                // panneau et lui volerait ses touchers.
+                .then(
+                    if (!ouvert && bordActif) {
+                        Modifier.pointerInput(largeurPx, sens) {
+                            awaitEachGesture {
+                                val premier = awaitFirstDown(requireUnconsumed = false)
+                                var dx = 0f
+                                var dy = 0f
+                                var pris = false
+                                val vitesses = VelocityTracker()
+                                while (true) {
+                                    // Passe `Main` : les enfants voient le
+                                    // mouvement d'abord. Un carrousel ou une
+                                    // liste qui le consomme l'emporte.
+                                    val evenement = awaitPointerEvent(PointerEventPass.Main)
+                                    val doigt = evenement.changes.firstOrNull { it.id == premier.id } ?: break
+                                    if (!doigt.pressed) break
+                                    val delta = doigt.positionChange()
+                                    vitesses.addPosition(doigt.uptimeMillis, doigt.position)
+                                    if (!pris) {
+                                        if (doigt.isConsumed) break
+                                        dx += delta.x
+                                        dy += delta.y
+                                        if (abs(dx) + abs(dy) < viewConfiguration.touchSlop) continue
+                                        if (sens * dx > 0f && abs(dx) > 1.5f * abs(dy)) pris = true else break
+                                    } else {
+                                        suivre(delta.x)
+                                    }
+                                    doigt.consume()
+                                }
+                                if (pris) portee.launch { relacher(vitesses.calculateVelocity().x) }
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .offset { IntOffset((avancement.value * largeurPx).roundToInt(), 0) }
                 .graphicsLayer {
                     shape = RoundedCornerShape(coin)
@@ -174,34 +224,39 @@ internal fun PanneauDecouvert(
                     Modifier
                         .fillMaxSize()
                         .background(Color.Black.copy(alpha = 0.32f * ouverture * fondu.value))
-                        .draggable(glisser, Orientation.Horizontal, onDragStopped = { relacher(it) })
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { onOuvertChange(false) }
+                        .pointerInput(largeurPx, sens) {
+                            // **Mesuré à l'écran, pas dans la carte.** La carte
+                            // suit le doigt : dans ses propres coordonnées, le
+                            // doigt ne bouge presque pas, et la carte ne se
+                            // refermait jamais — le défaut trouvé sur iOS. On
+                            // rajoute donc son décalage courant à chaque
+                            // position.
+                            awaitEachGesture {
+                                val premier = awaitFirstDown()
+                                fun aLEcran(x: Float) = x + sens * avancement.value * largeurPx
+                                var dernier = aLEcran(premier.position.x)
+                                var parcouru = 0f
+                                val vitesses = VelocityTracker()
+                                while (true) {
+                                    val evenement = awaitPointerEvent()
+                                    val doigt = evenement.changes.firstOrNull { it.id == premier.id } ?: break
+                                    if (!doigt.pressed) break
+                                    val x = aLEcran(doigt.position.x)
+                                    val d = x - dernier
+                                    dernier = x
+                                    parcouru += abs(d)
+                                    vitesses.addPosition(doigt.uptimeMillis, Offset(x, 0f))
+                                    if (parcouru > viewConfiguration.touchSlop) suivre(d)
+                                    doigt.consume()
+                                }
+                                if (parcouru <= viewConfiguration.touchSlop) {
+                                    onOuvertChange(false) // un toucher
+                                } else {
+                                    portee.launch { relacher(vitesses.calculateVelocity().x) }
+                                }
+                            }
+                        }
                         .semantics { contentDescription = fermer },
-                )
-            }
-            // Après le voile, donc au-dessus : pendant qu'un doigt tire depuis
-            // le bord, le voile apparaît déjà, et c'est ce bandeau qui doit
-            // garder le geste jusqu'au bout.
-            if (!ouvert && bordActif) {
-                // Le bord qui ouvre — vingt points, assez pour le pouce, pas
-                // assez pour voler les touchers du contenu.
-                //
-                // **Le bord appartient à Android.** En navigation par gestes,
-                // glisser depuis le bord est le retour du système : mesuré sur
-                // l'émulateur le 11 décembre 2026, le geste sortait de l'app au
-                // lieu d'ouvrir le panneau. Android laisse une app reprendre
-                // **200 dp au plus** par bord : on les prend au milieu, où le
-                // pouce passe, et le retour du système garde le reste.
-                Box(
-                    Modifier
-                        .align(Alignment.CenterStart)
-                        .width(20.dp)
-                        .height(200.dp)
-                        .systemGestureExclusion()
-                        .draggable(glisser, Orientation.Horizontal, onDragStopped = { relacher(it) }),
                 )
             }
         }

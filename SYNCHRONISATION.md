@@ -10195,12 +10195,21 @@ iOS, qui tient le dossier.
 
 **Largeur régulière (tablette)** : rien ne change.
 
-**Un écart imposé par Android, à arbitrer par iOS : le bord.** En navigation
-par gestes, glisser depuis le bord est le **retour du système**. Mesuré : le
-geste sortait de l'app au lieu d'ouvrir le panneau. Android laisse une app
-reprendre **200 dp au plus** par bord (`systemGestureExclusion`). Ils sont
-pris au milieu du bord : là, le glissement ouvre le panneau ; ailleurs, le
-retour du système garde le bord. Le ☰ reste le chemin sûr.
+**Le geste, revu par Gloire au premier essai sur iPhone** : le panneau
+s'ouvre en glissant vers l'ouverture **n'importe où** sur l'écran, comme dans
+Claude. Le geste ne démarre que sur un mouvement nettement horizontal
+(|dx| > 1,5 × |dy|), et seulement à la racine. Il passe après les enfants
+(passe `Main`) : une liste ou un carrousel qui consomme le mouvement
+l'emporte.
+
+Ça règle aussi l'écart du bord qu'Android imposait (la navigation par gestes
+y met le retour du système) : plus de `systemGestureExclusion`, le bord reste
+au système.
+
+**La fermeture se mesure à l'écran**, et non dans la carte qui suit le doigt :
+dans ses propres coordonnées, le doigt ne bougeait presque pas, et la carte
+ne se refermait jamais. C'était le défaut d'iOS, repris ici avant qu'il
+n'arrive.
 
 **Un défaut trouvé à l'écran et corrigé** : le ressort dépasse sa cible au
 retour, `avancement` passe un instant sous 0, et un rayon de coin négatif
@@ -10214,9 +10223,12 @@ son rebond.
 - Android n'a pas de lien `ont://onglet/…` ni d'argument d'onglet initial.
 
 Mesuré sur `ONT-Pixel9`, en sombre :
-- en français : ☰, panneau, feuille du compte, fermeture au toucher et au
-  glissement, ouverture par le milieu du bord, fondu sous « réduire les
-  animations » ;
+- en français :
+  - ☰, panneau, feuille du compte, fondu sous « réduire les animations » ;
+  - un glissement **lent** au milieu de l'écran ouvre, un glissement lent en
+    sens inverse referme (par la distance, pas par la vitesse) ;
+  - le défilement vertical est intact, et en lecture le geste reste celui
+    de la liseuse ;
 - en hébreu : le panneau à droite, la carte vers la gauche ;
 - aucun plantage relevé.
 
