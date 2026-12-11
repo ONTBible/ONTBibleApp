@@ -81,6 +81,47 @@ if [ "$s" = 1 ]; then pass "un refus d'AWS est une panne (1), pas « rien n'est 
 else fail "un refus d'AWS rend $s, et non 1"; fi
 unset FAKE_AWS_FAILS
 
+# ── Le canal d'essai servi ───────────────────────────────────────────────────
+#
+# Deux canaux, décision de Gloire du 11 décembre 2026 : `preview/` à côté du
+# publié. Un déploiement doit le reprendre comme il reprend le publié, sans
+# quoi il retirerait l'essai sans un mot.
+
+make_served_zip_with_preview() {  # archive unités estampille unités-essai estampille-essai
+  local box
+  box="$(mktemp -d "$WORK/box.XXXXXX")"
+  printf 'binaire' >"$box/bootstrap"
+  make_package "$box" "$2" "$3"
+  make_package "$box/preview" "$4" "$5"
+  (cd "$box" && zip -q -r "$1" .)
+}
+
+make_served_zip_with_preview "$WORK/with-preview.zip" 225 "$SERVED_DATE" 230 2026-12-11T00:11:23Z
+export FAKE_ZIP="$WORK/with-preview.zip"
+s="$(status_of fetch_served_workshop "$WORK/got-preview" ont-api eu-west-3)"
+if [ "$s" = 0 ] && [ "$(workshop_units "$WORK/got-preview/preview/atelier-manifeste.json")" = 230 ] \
+   && [ -f "$WORK/got-preview/preview/atelier.json.gz" ] \
+   && [ "$(workshop_units "$WORK/got-preview/atelier-manifeste.json")" = 225 ]; then
+  pass "le canal d'essai servi est copié dans preview/, et le publié à côté"
+else fail "le canal d'essai servi n'est pas copié (état $s)"; fi
+
+if [ "$(served_preview_status "$WORK/got-preview" 0)" = 0 ]; then
+  pass "un essai servi et copié rend 0"
+else fail "un essai servi et copié ne rend pas 0"; fi
+
+if [ "$(served_preview_status "$WORK/got" 0)" = 3 ]; then
+  pass "un paquet servi sans essai rend 3, l'état normal"
+else fail "un paquet servi sans essai ne rend pas 3"; fi
+
+if [ "$(served_preview_status "$WORK/got-preview" 1)" = 1 ]; then
+  pass "une lecture du servi en panne rend 1 pour l'essai aussi"
+else fail "une lecture en panne ne rend pas 1 pour l'essai"; fi
+
+# Le cas qui compte : un déploiement sans essai local reprend l'essai servi.
+if [ "$(pick_workshop_package "$WORK/nul-part" "$WORK/got-preview/preview" 0)" = "$WORK/got-preview/preview" ]; then
+  pass "sans essai local, le déploiement reprend l'essai servi"
+else fail "sans essai local, l'essai servi serait retiré"; fi
+
 # ── Choisir ce qu'un déploiement embarque ────────────────────────────────────
 
 make_package "$WORK/served" 225 "$SERVED_DATE"
