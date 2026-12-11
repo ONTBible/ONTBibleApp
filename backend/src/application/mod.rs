@@ -9,9 +9,10 @@ use crate::domain::atelier::{Atelier, WorkshopChannel};
 use crate::domain::capacites::Capacite;
 use crate::domain::droits::{ChangementDeDroits, Droit, Registre, Sujet};
 use crate::domain::nom_d_usage::{NomDUsage, Reservation};
+use crate::domain::passkey::{self as webauthn, PasskeyPurpose, StoredPasskey};
 use crate::domain::ports::{
-    AppareilRepository, Clock, DroitsRepository, IdentityProvider, Notificateur, SyncRepository,
-    UserRepository, WorkshopStore,
+    AppareilRepository, Clock, DroitsRepository, IdentityProvider, Notificateur, PasskeyRepository,
+    SyncRepository, UserRepository, WorkshopStore,
 };
 use crate::domain::sync::{resolve, ProfilLecteur, PullResponse, PushRequest};
 use crate::domain::token::{RefreshToken, TokenIssuer, UserId, REFRESH_TTL};
@@ -47,6 +48,8 @@ pub struct App {
     /// fournie : les routes répondent alors `503`, et le reste du backend
     /// fonctionne — une notification manquante ne doit pas empêcher de lire.
     pub appareils: Option<Arc<dyn AppareilRepository>>,
+    /// Les passkeys — `None` dans les épreuves qui n'en ont pas l'usage.
+    pub passkeys: Option<Arc<dyn PasskeyRepository>>,
     pub notificateur: Option<Arc<dyn Notificateur>>,
     /// Le secret que le déploiement présente pour déclencher une diffusion.
     pub secret_diffusion: Option<String>,
@@ -288,7 +291,7 @@ impl App {
             self.amorcer_le_profil(&user, &identity).await;
         }
 
-        self.open_session(user, created, identity.email).await
+        self.open_session(user, created, identity.email, true).await
     }
 
     /// Rattache une seconde identité à un compte déjà connecté.
@@ -483,6 +486,222 @@ impl App {
         let _ = self.sync.set_profil(user, &profil).await;
     }
 
+    // ── Les passkeys ─────────────────────────────────────────────────────────
+    //
+    // Décision de Gloire du 11 décembre 2026 : une passkey **s'ajoute** à un
+    // compte ouvert par Apple, Google ou GitHub, et ne crée jamais un compte
+    // seule. Elle vaut sur le site comme dans l'app — une seule origine,
+    // `https://ontbible.com`. La vérification vit dans `domain::passkey`.
+
+    fn passkey_store(&self) -> Result<&Arc<dyn PasskeyRepository>, DomainError> {
+        self.passkeys
+            .as_ref()
+            .ok_or(DomainError::PasskeysUnavailable)
+    }
+
+    async fn new_challenge(
+        &self,
+        purpose: PasskeyPurpose,
+        user: Option<&UserId>,
+    ) -> Result<String, DomainError> {
+        use ring::rand::SecureRandom;
+        let mut challenge = [0u8; 32];
+        ring::rand::SystemRandom::new()
+            .fill(&mut challenge)
+            .map_err(|_| DomainError::Storage)?;
+        let challenge = webauthn::b64(&challenge);
+        let expires_at = self.clock.now().unix_timestamp() + PASSKEY_CHALLENGE_TTL;
+        self.passkey_store()?
+            .store_challenge(&challenge, purpose, user, expires_at)
+            .await?;
+        Ok(challenge)
+    }
+
+    /// Le défi annoncé par le client, **consommé** : il ne servira plus.
+    async fn take_challenge(
+        &self,
+        client_data_json: &[u8],
+        purpose: PasskeyPurpose,
+    ) -> Result<(Vec<u8>, Option<UserId>), DomainError> {
+        let announced = webauthn::announced_challenge(client_data_json).map_err(passkey_refused)?;
+        let (stored, owner, expires_at) =
+            self.passkey_store()?.consume_challenge(&announced).await?;
+        // Le `ttl` de la table n'efface qu'avec retard : l'échéance se vérifie
+        // ici, à la lecture, comme pour les jetons de rafraîchissement.
+        if stored != purpose || expires_at <= self.clock.now().unix_timestamp() {
+            return Err(DomainError::PasskeyRefused);
+        }
+        Ok((webauthn::unb64(&announced).map_err(passkey_refused)?, owner))
+    }
+
+    /// Les options de création, au format JSON de WebAuthn — celles que
+    /// `PublicKeyCredential.parseCreationOptionsFromJSON` lit telles quelles.
+    pub async fn passkey_register_start(
+        &self,
+        user: &UserId,
+        display_name: &str,
+        signed_in_at: Option<i64>,
+    ) -> Result<serde_json::Value, DomainError> {
+        // **Une connexion récente, et pas seulement un jeton valide.** Le
+        // défi de création ne s'émet que si le jeton date d'une connexion de
+        // moins de dix minutes : un jeton volé ne pose pas de passkey.
+        let now = self.clock.now().unix_timestamp();
+        if !signed_in_at.is_some_and(|at| at <= now && now - at <= RECENT_SIGN_IN) {
+            return Err(DomainError::ReauthenticationRequired);
+        }
+        let challenge = self
+            .new_challenge(PasskeyPurpose::Register, Some(user))
+            .await?;
+        // Les passkeys déjà posées sur ce compte : l'appareil qui en tient une
+        // refuse d'en créer une seconde, au lieu d'en empiler.
+        let exclude: Vec<serde_json::Value> = self
+            .passkey_store()?
+            .passkeys(user)
+            .await?
+            .into_iter()
+            .map(|p| serde_json::json!({ "type": "public-key", "id": p.id }))
+            .collect();
+        let name = display_name.trim();
+        let name = if name.is_empty() {
+            "La Bible ONT"
+        } else {
+            name
+        };
+        Ok(serde_json::json!({
+            "challenge": challenge,
+            "rp": { "id": webauthn::RP_ID, "name": "La Bible ONT" },
+            "user": {
+                "id": webauthn::b64(user.0.as_bytes()),
+                "name": name,
+                "displayName": name,
+            },
+            "pubKeyCredParams": [
+                { "type": "public-key", "alg": webauthn::ALG_ES256 },
+                { "type": "public-key", "alg": webauthn::ALG_RS256 },
+            ],
+            "timeout": PASSKEY_CHALLENGE_TTL * 1000,
+            "attestation": "none",
+            "authenticatorSelection": {
+                "residentKey": "required",
+                "requireResidentKey": true,
+                "userVerification": "required",
+            },
+            "excludeCredentials": exclude,
+        }))
+    }
+
+    pub async fn passkey_register_finish(
+        &self,
+        user: &UserId,
+        client_data_json: &[u8],
+        attestation_object: &[u8],
+        name: Option<&str>,
+    ) -> Result<StoredPasskey, DomainError> {
+        let (challenge, owner) = self
+            .take_challenge(client_data_json, PasskeyPurpose::Register)
+            .await?;
+        // Le défi a été émis pour **ce** compte : un défi volé à un autre
+        // lecteur ne pose pas de passkey ici.
+        if owner.as_ref() != Some(user) {
+            return Err(DomainError::PasskeyRefused);
+        }
+        let credential =
+            webauthn::verify_registration(client_data_json, attestation_object, &challenge)
+                .map_err(passkey_refused)?;
+        let id = webauthn::b64(&credential.id);
+        // L'unicité de l'identifiant ne se vérifie pas ici par une lecture
+        // préalable : le stockage la garantit **à l'écriture**, d'un seul geste,
+        // et refuse le doublon — sur ce compte comme sur un autre.
+        let name: String = name
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .unwrap_or("Passkey")
+            .chars()
+            .take(64)
+            .collect();
+        let stored = StoredPasskey {
+            id,
+            cose_key: webauthn::b64(&credential.cose_key),
+            counter: credential.counter,
+            name,
+            created_at: self.clock.now().unix_timestamp(),
+            last_used_at: None,
+        };
+        self.passkey_store()?.store_passkey(user, &stored).await?;
+        Ok(stored)
+    }
+
+    /// Les options de connexion : sans liste de passkeys permises — elles sont
+    /// découvrables, c'est l'appareil qui propose les siennes, et c'est ce qui
+    /// permet le remplissage automatique.
+    pub async fn passkey_login_start(&self) -> Result<serde_json::Value, DomainError> {
+        let challenge = self.new_challenge(PasskeyPurpose::Login, None).await?;
+        Ok(serde_json::json!({
+            "challenge": challenge,
+            "rpId": webauthn::RP_ID,
+            "timeout": PASSKEY_CHALLENGE_TTL * 1000,
+            "userVerification": "required",
+            "allowCredentials": [],
+        }))
+    }
+
+    pub async fn passkey_login_finish(
+        &self,
+        id: &str,
+        client_data_json: &[u8],
+        authenticator_data: &[u8],
+        signature: &[u8],
+        user_handle: Option<&[u8]>,
+    ) -> Result<Session, DomainError> {
+        let (challenge, _) = self
+            .take_challenge(client_data_json, PasskeyPurpose::Login)
+            .await?;
+        let (user, stored) = self
+            .passkey_store()?
+            .find_passkey(id)
+            .await?
+            .ok_or(DomainError::PasskeyRefused)?;
+        // Le compte que l'appareil annonce doit être celui qui détient la clé.
+        // En flux découvrable, l'appareil le donne toujours (§7.2) : son
+        // absence est un refus, pas une tolérance.
+        if user_handle != Some(user.0.as_bytes()) {
+            return Err(DomainError::PasskeyRefused);
+        }
+        if !self.users.exists(&user).await? {
+            return Err(DomainError::PasskeyRefused);
+        }
+        let credential = webauthn::Credential {
+            id: webauthn::unb64(&stored.id).map_err(passkey_refused)?,
+            cose_key: webauthn::unb64(&stored.cose_key).map_err(passkey_refused)?,
+            counter: stored.counter,
+        };
+        let counter = webauthn::verify_assertion(
+            client_data_json,
+            authenticator_data,
+            signature,
+            &challenge,
+            &credential,
+        )
+        .map_err(passkey_refused)?;
+        self.passkey_store()?
+            .touch_passkey(
+                &user,
+                &stored.id,
+                counter,
+                self.clock.now().unix_timestamp(),
+            )
+            .await?;
+        self.open_session(user, false, None, true).await
+    }
+
+    pub async fn passkeys(&self, user: &UserId) -> Result<Vec<StoredPasskey>, DomainError> {
+        self.passkey_store()?.passkeys(user).await
+    }
+
+    pub async fn remove_passkey(&self, user: &UserId, id: &str) -> Result<(), DomainError> {
+        self.passkey_store()?.remove_passkey(user, id).await
+    }
+
     /// Rafraîchissement : un jeton long contre une nouvelle paire.
     ///
     /// Le jeton présenté est consommé — il ne resservira pas. Si quelqu'un
@@ -491,7 +710,7 @@ impl App {
     pub async fn refresh(&self, token: &str) -> Result<Session, DomainError> {
         let digest = RefreshToken(token.to_string()).digest();
         let user = self.users.consume_refresh(&digest).await?;
-        self.open_session(user, false, None).await
+        self.open_session(user, false, None, false).await
     }
 
     async fn open_session(
@@ -499,13 +718,18 @@ impl App {
         user: UserId,
         created: bool,
         email: Option<String>,
+        signed_in: bool,
     ) -> Result<Session, DomainError> {
         let now = self.clock.now();
 
-        let access = self
-            .tokens
-            .issue(&user, now)
-            .map_err(|_| DomainError::SessionInvalid)?;
+        // Une vraie connexion date le jeton (`auth_time`) ; un rafraîchissement
+        // ne le date pas — ajouter une passkey redemandera alors une connexion.
+        let access = if signed_in {
+            self.tokens.issue_after_sign_in(&user, now)
+        } else {
+            self.tokens.issue(&user, now)
+        }
+        .map_err(|_| DomainError::SessionInvalid)?;
 
         let refresh = RefreshToken::generate();
         let expires_at = (now + REFRESH_TTL).unix_timestamp();
@@ -637,3 +861,15 @@ fn millis(time: OffsetDateTime) -> i64 {
 /// à corriger ailleurs.
 #[cfg(test)]
 pub(crate) mod tests;
+
+/// Le temps d'une cérémonie de passkey : cinq minutes pour toucher l'écran.
+const PASSKEY_CHALLENGE_TTL: i64 = 300;
+
+/// Ajouter une passkey : une connexion de moins de dix minutes.
+const RECENT_SIGN_IN: i64 = 600;
+
+/// La règle qui a refusé va au journal ; le client n'apprend que le refus.
+fn passkey_refused(error: webauthn::PasskeyError) -> DomainError {
+    tracing::warn!(?error, "passkey refusée");
+    DomainError::PasskeyRefused
+}

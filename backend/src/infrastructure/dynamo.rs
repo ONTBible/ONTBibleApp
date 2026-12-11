@@ -40,13 +40,16 @@
 use std::collections::{BTreeSet, HashMap};
 
 use async_trait::async_trait;
-use aws_sdk_dynamodb::types::{AttributeValue, Delete, Put, TransactWriteItem};
+use aws_sdk_dynamodb::types::{AttributeValue, Delete, Put, ReturnValue, TransactWriteItem};
 use aws_sdk_dynamodb::Client;
 
 use crate::domain::diffusion::{Appareil, Environnement};
 use crate::domain::droits::{ChangementDeDroits, Droit, Registre, Sujet};
 use crate::domain::nom_d_usage::{NomDUsage, Reservation};
-use crate::domain::ports::{AppareilRepository, DroitsRepository, SyncRepository, UserRepository};
+use crate::domain::passkey::{PasskeyPurpose, StoredPasskey};
+use crate::domain::ports::{
+    AppareilRepository, DroitsRepository, PasskeyRepository, SyncRepository, UserRepository,
+};
 use crate::domain::sync::{Highlight, Position, ProfilLecteur};
 use crate::domain::token::UserId;
 use crate::domain::{DomainError, ExternalIdentity, LienDIdentite};
@@ -412,6 +415,309 @@ impl AppareilRepository for Dynamo {
             }
         }
         Ok(appareils)
+    }
+}
+
+/// Les passkeys et leurs défis.
+///
+/// ## Où vit chaque ligne
+///
+/// - **une passkey** : `USER#<id>` / `PASSKEY#<identifiant>` — dans la partition
+///   du compte, qu'`erase` supprime en entier ;
+/// - **son unicité** : `PASSKEY_ID#<identifiant>` / `PASSKEY`, qui nomme le
+///   compte. Écrite dans **la même transaction** que la passkey, sous condition
+///   d'absence : deux comptes ne peuvent pas tenir le même identifiant, même
+///   écrits au même instant. C'est aussi elle qu'on lit à la connexion, en
+///   lecture forte — l'index `by-digest`, d'abord employé, ne lit qu'en
+///   éventuel, et ne garantissait rien à l'écriture (relecture de #617) ;
+/// - **un défi** : `PASSKEY_CHALLENGE#<défi>` / `CHALLENGE`, avec un `ttl` —
+///   relu **et** supprimé d'un seul geste.
+///
+/// Un compte effacé laisse sa ligne d'unicité : elle ne désigne plus rien, et
+/// la connexion relit la passkey dans la partition du compte, qui n'existe
+/// plus. Aucune table ni aucun index à créer.
+fn passkey_sort(id: &str) -> String {
+    format!("PASSKEY#{id}")
+}
+
+fn passkey_unique(id: &str) -> HashMap<String, AttributeValue> {
+    Dynamo::key(&format!("PASSKEY_ID#{id}"), "PASSKEY")
+}
+
+fn challenge_key(challenge: &str) -> HashMap<String, AttributeValue> {
+    Dynamo::key(&format!("PASSKEY_CHALLENGE#{challenge}"), "CHALLENGE")
+}
+
+fn stored_passkey(item: &HashMap<String, AttributeValue>) -> Option<StoredPasskey> {
+    Some(StoredPasskey {
+        id: string(item, "passkey")?,
+        cose_key: string(item, "cose")?,
+        counter: u32::try_from(number(item, "counter")?).ok()?,
+        name: string(item, "name").unwrap_or_default(),
+        created_at: number(item, "created_at")?,
+        last_used_at: number(item, "last_used_at"),
+    })
+}
+
+/// Une condition refusée est un refus de passkey (`401`) ; toute autre panne
+/// rend les passkeys indisponibles (`503`) — jamais un refus.
+fn refused_or_storage(refused: bool, what: &str) -> DomainError {
+    if refused {
+        DomainError::PasskeyRefused
+    } else {
+        tracing::error!(what, "stockage des passkeys indisponible");
+        DomainError::PasskeysUnavailable
+    }
+}
+
+/// Une transaction annulée l'est-elle **seulement** par ses conditions ?
+///
+/// `TransactionCanceledException` couvre aussi la contention et l'étranglement :
+/// les lire comme un refus rendrait `401` à une panne passagère. On ne garde
+/// le refus que si chaque raison est une condition refusée — ou rien.
+fn only_conditions_failed(
+    error: &aws_sdk_dynamodb::operation::transact_write_items::TransactWriteItemsError,
+) -> bool {
+    use aws_sdk_dynamodb::operation::transact_write_items::TransactWriteItemsError;
+    let TransactWriteItemsError::TransactionCanceledException(cancelled) = error else {
+        return false;
+    };
+    let reasons = cancelled.cancellation_reasons();
+    reasons
+        .iter()
+        .any(|r| r.code() == Some("ConditionalCheckFailed"))
+        && reasons.iter().all(|r| {
+            matches!(
+                r.code(),
+                None | Some("None") | Some("ConditionalCheckFailed")
+            )
+        })
+}
+
+#[async_trait]
+impl PasskeyRepository for Dynamo {
+    async fn store_challenge(
+        &self,
+        challenge: &str,
+        purpose: PasskeyPurpose,
+        user: Option<&UserId>,
+        expires_at: i64,
+    ) -> Result<(), DomainError> {
+        let mut item = challenge_key(challenge);
+        item.insert("purpose".into(), AttributeValue::S(purpose.as_str().into()));
+        if let Some(user) = user {
+            item.insert("user".into(), AttributeValue::S(user.0.clone()));
+        }
+        item.insert("ttl".into(), AttributeValue::N(expires_at.to_string()));
+        self.client
+            .put_item()
+            .table_name(&self.table)
+            .set_item(Some(item))
+            .send()
+            .await
+            .map_err(|_| DomainError::Storage)?;
+        Ok(())
+    }
+
+    async fn consume_challenge(
+        &self,
+        challenge: &str,
+    ) -> Result<(PasskeyPurpose, Option<UserId>, i64), DomainError> {
+        // **Un seul geste**, et c'est la règle : supprimer en rendant l'ancienne
+        // ligne. Deux tentatives simultanées ne peuvent pas lire le même défi —
+        // la seconde trouve la ligne partie, et la condition la refuse.
+        let removed = self
+            .client
+            .delete_item()
+            .table_name(&self.table)
+            .set_key(Some(challenge_key(challenge)))
+            .condition_expression("attribute_exists(pk)")
+            .return_values(ReturnValue::AllOld)
+            .send()
+            .await
+            .map_err(|error| {
+                let refused = error
+                    .into_service_error()
+                    .is_conditional_check_failed_exception();
+                refused_or_storage(refused, "défi")
+            })?;
+        let item = removed.attributes().ok_or(DomainError::PasskeyRefused)?;
+        let purpose = string(item, "purpose")
+            .and_then(|p| PasskeyPurpose::parse(&p))
+            .ok_or(DomainError::PasskeyRefused)?;
+        let expires_at = number(item, "ttl").ok_or(DomainError::PasskeyRefused)?;
+        Ok((purpose, string(item, "user").map(UserId), expires_at))
+    }
+
+    async fn store_passkey(
+        &self,
+        user: &UserId,
+        passkey: &StoredPasskey,
+    ) -> Result<(), DomainError> {
+        let mut item = Self::key(&Self::user_key(user), &passkey_sort(&passkey.id));
+        item.insert("user".into(), AttributeValue::S(user.0.clone()));
+        item.insert("passkey".into(), AttributeValue::S(passkey.id.clone()));
+        item.insert("cose".into(), AttributeValue::S(passkey.cose_key.clone()));
+        item.insert(
+            "counter".into(),
+            AttributeValue::N(passkey.counter.to_string()),
+        );
+        item.insert("name".into(), AttributeValue::S(passkey.name.clone()));
+        item.insert(
+            "created_at".into(),
+            AttributeValue::N(passkey.created_at.to_string()),
+        );
+        let mut unique = passkey_unique(&passkey.id);
+        unique.insert("user".into(), AttributeValue::S(user.0.clone()));
+
+        let put =
+            |item: HashMap<String, AttributeValue>| -> Result<TransactWriteItem, DomainError> {
+                Ok(TransactWriteItem::builder()
+                    .put(
+                        Put::builder()
+                            .table_name(&self.table)
+                            .set_item(Some(item))
+                            .condition_expression("attribute_not_exists(pk)")
+                            .build()
+                            .map_err(|_| DomainError::Storage)?,
+                    )
+                    .build())
+            };
+        self.client
+            .transact_write_items()
+            .transact_items(put(item)?)
+            .transact_items(put(unique)?)
+            .send()
+            .await
+            .map_err(|error| {
+                let refused = only_conditions_failed(&error.into_service_error());
+                refused_or_storage(refused, "passkey")
+            })?;
+        Ok(())
+    }
+
+    async fn find_passkey(&self, id: &str) -> Result<Option<(UserId, StoredPasskey)>, DomainError> {
+        let owner = self
+            .client
+            .get_item()
+            .table_name(&self.table)
+            .set_key(Some(passkey_unique(id)))
+            .consistent_read(true)
+            .send()
+            .await
+            .map_err(|_| DomainError::Storage)?;
+        let Some(user) = owner.item().and_then(|item| string(item, "user")) else {
+            return Ok(None);
+        };
+        let user = UserId(user);
+        // La passkey se relit dans la partition du compte, qui fait foi : un
+        // compte effacé n'a plus de passkey, même si sa ligne d'unicité reste.
+        let item = self
+            .client
+            .get_item()
+            .table_name(&self.table)
+            .set_key(Some(Self::key(&Self::user_key(&user), &passkey_sort(id))))
+            .consistent_read(true)
+            .send()
+            .await
+            .map_err(|_| DomainError::Storage)?;
+        Ok(item
+            .item()
+            .and_then(stored_passkey)
+            .map(|passkey| (user, passkey)))
+    }
+
+    async fn touch_passkey(
+        &self,
+        user: &UserId,
+        id: &str,
+        counter: u32,
+        used_at: i64,
+    ) -> Result<(), DomainError> {
+        // **Le compteur n'avance que vers l'avant**, et c'est la condition qui
+        // le tient, pas la lecture d'avant : deux connexions simultanées ne
+        // peuvent pas toutes deux poser la même valeur, et une écriture tardive
+        // ne peut pas le faire reculer. Le 0 des passkeys synchronisées passe.
+        self.client
+            .update_item()
+            .table_name(&self.table)
+            .set_key(Some(Self::key(&Self::user_key(user), &passkey_sort(id))))
+            .update_expression("SET #counter = :counter, last_used_at = :used")
+            .condition_expression(
+                "attribute_exists(pk) AND (#counter < :counter OR (#counter = :zero AND :counter = :zero))",
+            )
+            .expression_attribute_names("#counter", "counter")
+            .expression_attribute_values(":counter", AttributeValue::N(counter.to_string()))
+            .expression_attribute_values(":zero", AttributeValue::N("0".into()))
+            .expression_attribute_values(":used", AttributeValue::N(used_at.to_string()))
+            .send()
+            .await
+            .map_err(|error| {
+                let refused = error
+                    .into_service_error()
+                    .is_conditional_check_failed_exception();
+                refused_or_storage(refused, "compteur")
+            })?;
+        Ok(())
+    }
+
+    async fn passkeys(&self, user: &UserId) -> Result<Vec<StoredPasskey>, DomainError> {
+        let mut found = Vec::new();
+        let mut depuis = None;
+        loop {
+            let page = self
+                .client
+                .query()
+                .table_name(&self.table)
+                .key_condition_expression("pk = :pk AND begins_with(sk, :prefix)")
+                .expression_attribute_values(":pk", AttributeValue::S(Self::user_key(user)))
+                .expression_attribute_values(":prefix", AttributeValue::S("PASSKEY#".into()))
+                .set_exclusive_start_key(depuis)
+                .send()
+                .await
+                .map_err(|_| DomainError::Storage)?;
+            found.extend(page.items().iter().filter_map(stored_passkey));
+            depuis = page.last_evaluated_key().cloned();
+            if depuis.is_none() {
+                break;
+            }
+        }
+        found.sort_by_key(|p| p.created_at);
+        Ok(found)
+    }
+
+    async fn remove_passkey(&self, user: &UserId, id: &str) -> Result<(), DomainError> {
+        // La passkey et sa ligne d'unicité partent ensemble. L'unicité ne
+        // s'efface que si elle nomme bien ce compte : un lecteur ne libère pas
+        // l'identifiant d'un autre en devinant sa valeur.
+        let delete = |key: HashMap<String, AttributeValue>,
+                      guard: bool|
+         -> Result<TransactWriteItem, DomainError> {
+            let mut builder = Delete::builder().table_name(&self.table).set_key(Some(key));
+            if guard {
+                builder = builder
+                    .condition_expression("attribute_not_exists(pk) OR #user = :user")
+                    .expression_attribute_names("#user", "user")
+                    .expression_attribute_values(":user", AttributeValue::S(user.0.clone()));
+            }
+            Ok(TransactWriteItem::builder()
+                .delete(builder.build().map_err(|_| DomainError::Storage)?)
+                .build())
+        };
+        self.client
+            .transact_write_items()
+            .transact_items(delete(
+                Self::key(&Self::user_key(user), &passkey_sort(id)),
+                false,
+            )?)
+            .transact_items(delete(passkey_unique(id), true)?)
+            .send()
+            .await
+            .map_err(|error| {
+                let refused = only_conditions_failed(&error.into_service_error());
+                refused_or_storage(refused, "retrait de passkey")
+            })?;
+        Ok(())
     }
 }
 
@@ -1073,6 +1379,26 @@ impl UserRepository for Dynamo {
                 .await
                 .map_err(|error| {
                     tracing::error!(?error, %lien, "effacement du lien d'identité");
+                    DomainError::Storage
+                })?;
+        }
+
+        // Les lignes d'unicité des passkeys vivent hors de la partition : elles
+        // nomment le compte, et doivent partir avec lui (article 17). On les
+        // liste **avant** d'effacer la partition, qui seule dit lesquelles.
+        // Chacune ne part que si elle nomme bien ce compte.
+        for passkey in PasskeyRepository::passkeys(self, user).await? {
+            self.client
+                .delete_item()
+                .table_name(&self.table)
+                .set_key(Some(passkey_unique(&passkey.id)))
+                .condition_expression("attribute_not_exists(pk) OR #user = :user")
+                .expression_attribute_names("#user", "user")
+                .expression_attribute_values(":user", AttributeValue::S(user.0.clone()))
+                .send()
+                .await
+                .map_err(|error| {
+                    tracing::error!(?error, "effacement de l'unicité d'une passkey");
                     DomainError::Storage
                 })?;
         }

@@ -430,6 +430,21 @@ resource "aws_apigatewayv2_route" "any" {
   target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
 }
 
+# Le début d'une connexion par passkey a sa route à lui, et c'est pour sa
+# limite. Il est anonyme, et chaque appel écrit un défi : sans borne propre,
+# seule la limite globale le tiendrait — cent écritures par seconde pour
+# quiconque boucle dessus (relecture de #617).
+#
+# La limite d'API Gateway est **par route**, pas par adresse : un abus la
+# sature pour tout le monde pendant qu'il dure. C'est le prix accepté — la
+# facture et la table restent bornées, et une connexion par passkey refusée
+# un instant se rejoue, ou passe par un fournisseur.
+resource "aws_apigatewayv2_route" "passkey_login_start" {
+  api_id    = aws_apigatewayv2_api.api.id
+  route_key = "POST /auth/passkey/login/start"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+}
+
 resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.api.id
   name        = "$default"
@@ -441,6 +456,12 @@ resource "aws_apigatewayv2_stage" "default" {
   default_route_settings {
     throttling_burst_limit = 200
     throttling_rate_limit  = 100
+  }
+
+  route_settings {
+    route_key              = aws_apigatewayv2_route.passkey_login_start.route_key
+    throttling_burst_limit = 20
+    throttling_rate_limit  = 10
   }
 }
 

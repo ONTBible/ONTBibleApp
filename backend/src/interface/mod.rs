@@ -55,6 +55,18 @@ pub fn router(app: App) -> Router {
         .route("/atelier", get(atelier))
         .route("/atelier/manifeste", get(atelier_manifeste))
         .route("/identites", get(identites))
+        // Les passkeys — ONTBibleApp/backend, 11 décembre 2026. Les cérémonies
+        // sous `/auth/passkey/…`, plus longues que `/auth/{provider}` d'un
+        // segment au moins, donc sans collision avec lui ; la gestion à part.
+        .route("/auth/passkey/register/start", post(passkey_register_start))
+        .route(
+            "/auth/passkey/register/finish",
+            post(passkey_register_finish),
+        )
+        .route("/auth/passkey/login/start", post(passkey_login_start))
+        .route("/auth/passkey/login/finish", post(passkey_login_finish))
+        .route("/passkeys", get(passkeys))
+        .route("/passkeys/{id}", delete(remove_passkey))
         .route("/noms/{nom}", get(nom_disponible))
         .route("/identites/{provider}", post(lier))
         // Les appareils à joindre. **Sans compte, et c'est le point** : un
@@ -738,6 +750,131 @@ async fn nom_disponible(
     .into_response())
 }
 
+/// Ce que le client renvoie d'une cérémonie — la forme JSON de WebAuthn
+/// (`PublicKeyCredential.toJSON()`), en base64url. Les champs que le serveur
+/// n'emploie pas sont ignorés.
+#[derive(Deserialize)]
+struct PasskeyResponse {
+    #[serde(rename = "clientDataJSON")]
+    client_data_json: String,
+    #[serde(rename = "attestationObject", default)]
+    attestation_object: Option<String>,
+    #[serde(rename = "authenticatorData", default)]
+    authenticator_data: Option<String>,
+    #[serde(default)]
+    signature: Option<String>,
+    #[serde(rename = "userHandle", default)]
+    user_handle: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PasskeyCredentialBody {
+    #[serde(default)]
+    id: String,
+    response: PasskeyResponse,
+    /// Le nom que le lecteur donne à sa passkey, à la création.
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct PasskeyStartBody {
+    #[serde(default)]
+    display_name: Option<String>,
+}
+
+fn bytes_of(field: Option<&str>) -> Result<Vec<u8>, ApiError> {
+    let text = field.ok_or(ApiError::Domain(DomainError::PasskeyRefused))?;
+    crate::domain::passkey::unb64(text).map_err(|_| ApiError::Domain(DomainError::PasskeyRefused))
+}
+
+async fn passkey_register_start(
+    State(app): State<App>,
+    headers: HeaderMap,
+    body: Option<Json<PasskeyStartBody>>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    // L'heure de la dernière vraie connexion, lue dans le jeton même que
+    // `authentifier` vient d'accepter.
+    let signed_in_at = headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .and_then(|token| app.tokens.authenticated_at(token).ok())
+        .flatten();
+    let body = body.map(|Json(b)| b).unwrap_or_default();
+    let options = app
+        .passkey_register_start(
+            &user,
+            body.display_name.as_deref().unwrap_or(""),
+            signed_in_at,
+        )
+        .await?;
+    Ok(Json(options).into_response())
+}
+
+async fn passkey_register_finish(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(body): Json<PasskeyCredentialBody>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    let client_data = bytes_of(Some(&body.response.client_data_json))?;
+    let attestation = bytes_of(body.response.attestation_object.as_deref())?;
+    let stored = app
+        .passkey_register_finish(&user, &client_data, &attestation, body.name.as_deref())
+        .await?;
+    Ok((StatusCode::CREATED, Json(stored)).into_response())
+}
+
+async fn passkey_login_start(State(app): State<App>) -> Result<Response, ApiError> {
+    Ok(Json(app.passkey_login_start().await?).into_response())
+}
+
+async fn passkey_login_finish(
+    State(app): State<App>,
+    Json(body): Json<PasskeyCredentialBody>,
+) -> Result<Response, ApiError> {
+    // Un identifiant hors des bornes de WebAuthn ne va pas jusqu'au stockage,
+    // qui le refuserait par une erreur de validation — donc un 500.
+    let longest = crate::domain::passkey::MAX_CREDENTIAL_ID.div_ceil(3) * 4;
+    if body.id.is_empty() || body.id.len() > longest || bytes_of(Some(&body.id)).is_err() {
+        return Err(ApiError::Domain(DomainError::PasskeyRefused));
+    }
+    let client_data = bytes_of(Some(&body.response.client_data_json))?;
+    let authenticator = bytes_of(body.response.authenticator_data.as_deref())?;
+    let signature = bytes_of(body.response.signature.as_deref())?;
+    let handle = match body.response.user_handle.as_deref() {
+        Some(h) if !h.is_empty() => Some(bytes_of(Some(h))?),
+        _ => None,
+    };
+    let session = app
+        .passkey_login_finish(
+            &body.id,
+            &client_data,
+            &authenticator,
+            &signature,
+            handle.as_deref(),
+        )
+        .await?;
+    Ok(Json(session).into_response())
+}
+
+async fn passkeys(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    Ok(Json(app.passkeys(&user).await?).into_response())
+}
+
+async fn remove_passkey(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    app.remove_passkey(&user, &id).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
 /// Les fournisseurs rattachés à ce compte.
 ///
 /// ## Pourquoi l'app en a besoin
@@ -1234,6 +1371,18 @@ impl IntoResponse for ApiError {
             Self::Domain(DomainError::SessionInvalid) => {
                 (StatusCode::UNAUTHORIZED, "session expirée")
             }
+            Self::Domain(DomainError::PasskeyRefused) => {
+                (StatusCode::UNAUTHORIZED, "passkey refusée")
+            }
+            Self::Domain(DomainError::PasskeysUnavailable) => {
+                (StatusCode::SERVICE_UNAVAILABLE, "passkeys indisponibles")
+            }
+            // `403` et non `401` : rafraîchir le jeton ne donnerait pas une
+            // connexion récente, et l'app bouclerait. Le client doit refaire
+            // une vraie connexion, puis recommencer.
+            Self::Domain(DomainError::ReauthenticationRequired) => {
+                (StatusCode::FORBIDDEN, "reconnexion requise")
+            }
             Self::Domain(DomainError::ProviderUnreachable) => {
                 (StatusCode::BAD_GATEWAY, "fournisseur injoignable")
             }
@@ -1357,6 +1506,47 @@ mod tests {
             prenom: None,
             nom: None,
             bio: None,
+        }
+    }
+
+    /// **La vraie barrière** : la route lit `auth_time` dans le jeton présenté.
+    /// Sans cette épreuve, un handler qui passerait « maintenant » à la place
+    /// laisserait un jeton volé poser une passkey, et rien ne casserait.
+    #[tokio::test]
+    async fn adding_a_passkey_needs_a_token_from_a_recent_sign_in() {
+        let mut app = app_offrant(BTreeSet::new());
+        app.passkeys = Some(std::sync::Arc::new(
+            crate::application::tests::passkeys::FakePasskeys::default(),
+        ));
+        let rafraichi = jeton_de(&app, "lecteur").await;
+        let user = crate::domain::token::UserId("lecteur".into());
+        let maintenant = time::OffsetDateTime::now_utc();
+        let ancien = app
+            .tokens
+            .issue_after_sign_in(&user, maintenant - time::Duration::minutes(11))
+            .unwrap();
+        let recent = app.tokens.issue_after_sign_in(&user, maintenant).unwrap();
+
+        let demande = |jeton: &str| {
+            Request::builder()
+                .method("POST")
+                .uri("/auth/passkey/register/start")
+                .header("authorization", format!("Bearer {jeton}"))
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap()
+        };
+        for (jeton, attendu) in [
+            (&rafraichi, StatusCode::FORBIDDEN),
+            (&ancien, StatusCode::FORBIDDEN),
+            (&recent, StatusCode::OK),
+        ] {
+            let statut = router(app.clone())
+                .oneshot(demande(jeton))
+                .await
+                .expect("une réponse")
+                .status();
+            assert_eq!(statut, attendu);
         }
     }
 

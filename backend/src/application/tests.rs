@@ -458,6 +458,7 @@ fn app_avec(identite: ExternalIdentity, accept: bool) -> (App, Arc<FakeUsers>, A
         // l'authentification et la synchronisation, où un appareil n'a rien à
         // faire. `None` est ici l'état correct, pas un raccourci.
         appareils: None,
+        passkeys: None,
         notificateur: None,
         secret_diffusion: None,
         identity: Arc::new(FakeProvider {
@@ -488,6 +489,7 @@ fn app_multi() -> (App, Arc<FakeUsers>) {
         workshop_preview: None,
         workshop_store: None,
         appareils: None,
+        passkeys: None,
         notificateur: None,
         secret_diffusion: None,
         identity: Arc::new(FakeProviders),
@@ -922,6 +924,7 @@ pub(crate) fn app_de_test(
         workshop_preview: None,
         workshop_store: None,
         appareils: None,
+        passkeys: None,
         notificateur: None,
         secret_diffusion: None,
         identity: Arc::new(FakeProvider {
@@ -1762,5 +1765,473 @@ mod gerer_les_droits {
             )
             .await
             .is_err());
+    }
+}
+
+/// Les passkeys de bout en bout : une vraie clé P-256, un faux stockage qui
+/// tient les mêmes promesses que DynamoDB — un défi se supprime en se lisant,
+/// une passkey ne s'écrit pas deux fois.
+pub(crate) mod passkeys {
+    use super::*;
+    use crate::domain::passkey::{StoredPasskey, ORIGIN, RP_ID};
+    use ring::digest::{digest, SHA256};
+    use ring::rand::SystemRandom;
+    use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};
+
+    type Pending = (PasskeyPurpose, Option<UserId>, i64);
+
+    #[derive(Default)]
+    pub(crate) struct FakePasskeys {
+        challenges: Mutex<HashMap<String, Pending>>,
+        keys: Mutex<Vec<(UserId, StoredPasskey)>>,
+    }
+
+    #[async_trait::async_trait]
+    impl PasskeyRepository for FakePasskeys {
+        async fn store_challenge(
+            &self,
+            challenge: &str,
+            purpose: PasskeyPurpose,
+            user: Option<&UserId>,
+            expires_at: i64,
+        ) -> Result<(), DomainError> {
+            self.challenges
+                .lock()
+                .unwrap()
+                .insert(challenge.to_string(), (purpose, user.cloned(), expires_at));
+            Ok(())
+        }
+        async fn consume_challenge(
+            &self,
+            challenge: &str,
+        ) -> Result<(PasskeyPurpose, Option<UserId>, i64), DomainError> {
+            self.challenges
+                .lock()
+                .unwrap()
+                .remove(challenge)
+                .ok_or(DomainError::PasskeyRefused)
+        }
+        async fn store_passkey(&self, user: &UserId, p: &StoredPasskey) -> Result<(), DomainError> {
+            let mut keys = self.keys.lock().unwrap();
+            if keys.iter().any(|(_, k)| k.id == p.id) {
+                return Err(DomainError::PasskeyRefused);
+            }
+            keys.push((user.clone(), p.clone()));
+            Ok(())
+        }
+        async fn find_passkey(
+            &self,
+            id: &str,
+        ) -> Result<Option<(UserId, StoredPasskey)>, DomainError> {
+            Ok(self
+                .keys
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(_, k)| k.id == id)
+                .cloned())
+        }
+        async fn touch_passkey(
+            &self,
+            user: &UserId,
+            id: &str,
+            counter: u32,
+            used_at: i64,
+        ) -> Result<(), DomainError> {
+            for (u, k) in self.keys.lock().unwrap().iter_mut() {
+                if u == user && k.id == id {
+                    // La condition de DynamoDB : avancer, ou rester à 0.
+                    if !(k.counter < counter || (k.counter == 0 && counter == 0)) {
+                        return Err(DomainError::PasskeyRefused);
+                    }
+                    k.counter = counter;
+                    k.last_used_at = Some(used_at);
+                }
+            }
+            Ok(())
+        }
+        async fn passkeys(&self, user: &UserId) -> Result<Vec<StoredPasskey>, DomainError> {
+            Ok(self
+                .keys
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(u, _)| u == user)
+                .map(|(_, k)| k.clone())
+                .collect())
+        }
+        async fn remove_passkey(&self, user: &UserId, id: &str) -> Result<(), DomainError> {
+            self.keys
+                .lock()
+                .unwrap()
+                .retain(|(u, k)| !(u == user && k.id == id));
+            Ok(())
+        }
+    }
+
+    struct Device {
+        key: EcdsaKeyPair,
+        rng: SystemRandom,
+    }
+
+    impl Device {
+        fn new() -> Self {
+            let rng = SystemRandom::new();
+            let pkcs8 =
+                EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng).unwrap();
+            let key =
+                EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &rng)
+                    .unwrap();
+            Self { key, rng }
+        }
+
+        fn client_data(&self, kind: &str, challenge: &str) -> Vec<u8> {
+            format!(r#"{{"type":"{kind}","challenge":"{challenge}","origin":"{ORIGIN}"}}"#)
+                .into_bytes()
+        }
+
+        fn auth_data(&self, extra: &[u8], with_attested: bool) -> Vec<u8> {
+            let mut out = digest(&SHA256, RP_ID.as_bytes()).as_ref().to_vec();
+            out.push(0x01 | 0x04 | if with_attested { 0x40 } else { 0 });
+            out.extend_from_slice(&0u32.to_be_bytes());
+            out.extend_from_slice(extra);
+            out
+        }
+
+        /// `(clientDataJSON, attestationObject)` pour un défi de création.
+        fn create(&self, challenge: &str) -> (Vec<u8>, Vec<u8>) {
+            use ciborium::value::Value;
+            let point = self.key.public_key().as_ref();
+            let cose = Value::Map(vec![
+                (Value::Integer(1.into()), Value::Integer(2.into())),
+                (Value::Integer(3.into()), Value::Integer((-7).into())),
+                (Value::Integer((-1).into()), Value::Integer(1.into())),
+                (
+                    Value::Integer((-2).into()),
+                    Value::Bytes(point[1..33].to_vec()),
+                ),
+                (
+                    Value::Integer((-3).into()),
+                    Value::Bytes(point[33..65].to_vec()),
+                ),
+            ]);
+            let mut cose_bytes = Vec::new();
+            ciborium::into_writer(&cose, &mut cose_bytes).unwrap();
+            let id = b"cle-de-test";
+            let mut attested = vec![0u8; 16];
+            attested.extend_from_slice(&(id.len() as u16).to_be_bytes());
+            attested.extend_from_slice(id);
+            attested.extend_from_slice(&cose_bytes);
+            let object = Value::Map(vec![
+                (Value::Text("fmt".into()), Value::Text("none".into())),
+                (Value::Text("attStmt".into()), Value::Map(vec![])),
+                (
+                    Value::Text("authData".into()),
+                    Value::Bytes(self.auth_data(&attested, true)),
+                ),
+            ]);
+            let mut out = Vec::new();
+            ciborium::into_writer(&object, &mut out).unwrap();
+            (self.client_data("webauthn.create", challenge), out)
+        }
+
+        /// `(clientDataJSON, authenticatorData, signature)` pour un défi de connexion.
+        fn get(&self, challenge: &str) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+            let cd = self.client_data("webauthn.get", challenge);
+            let ad = self.auth_data(&[], false);
+            let mut message = ad.clone();
+            message.extend_from_slice(digest(&SHA256, &cd).as_ref());
+            let sig = self
+                .key
+                .sign(&self.rng, &message)
+                .unwrap()
+                .as_ref()
+                .to_vec();
+            (cd, ad, sig)
+        }
+    }
+
+    async fn setup() -> (App, Arc<FakeUsers>, Arc<FakePasskeys>, UserId) {
+        let (mut app, users, _) = app(true);
+        let store = Arc::new(FakePasskeys::default());
+        app.passkeys = Some(store.clone());
+        let user = users.create(&identity()).await.unwrap();
+        (app, users, store, user)
+    }
+
+    fn challenge_of(options: &serde_json::Value) -> String {
+        options["challenge"].as_str().unwrap().to_string()
+    }
+
+    async fn registered(app: &App, user: &UserId, device: &Device) -> StoredPasskey {
+        let options = app
+            .passkey_register_start(user, "Gloire", Some(app.clock.now().unix_timestamp()))
+            .await
+            .unwrap();
+        let (cd, ao) = device.create(&challenge_of(&options));
+        app.passkey_register_finish(user, &cd, &ao, Some("iPhone"))
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_passkey_added_to_an_account_then_opens_a_session() {
+        let (app, _, store, user) = setup().await;
+        let device = Device::new();
+        let stored = registered(&app, &user, &device).await;
+        assert_eq!(stored.name, "iPhone");
+
+        let options = app.passkey_login_start().await.unwrap();
+        assert_eq!(options["rpId"], RP_ID);
+        let (cd, ad, sig) = device.get(&challenge_of(&options));
+        let session = app
+            .passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
+            .await
+            .expect("la passkey ouvre une session");
+        assert!(
+            !session.created,
+            "une passkey n'ouvre jamais un compte neuf"
+        );
+        assert!(store.passkeys(&user).await.unwrap()[0]
+            .last_used_at
+            .is_some());
+    }
+
+    /// Un défi ne sert qu'une fois — rejouer la même signature est refusé.
+    #[tokio::test]
+    async fn a_challenge_cannot_be_replayed() {
+        let (app, _, _, user) = setup().await;
+        let device = Device::new();
+        let stored = registered(&app, &user, &device).await;
+        let options = app.passkey_login_start().await.unwrap();
+        let (cd, ad, sig) = device.get(&challenge_of(&options));
+        assert!(app
+            .passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
+            .await
+            .is_ok());
+        assert!(matches!(
+            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
+                .await,
+            Err(DomainError::PasskeyRefused)
+        ));
+    }
+
+    /// Un défi de création émis pour un autre compte ne pose rien ici.
+    #[tokio::test]
+    async fn a_challenge_issued_to_another_account_is_refused() {
+        let (app, users, _, user) = setup().await;
+        let other = users
+            .create(&ExternalIdentity {
+                subject: "quelqu-un-d-autre".into(),
+                ..identity()
+            })
+            .await
+            .unwrap();
+        let options = app
+            .passkey_register_start(&other, "", Some(app.clock.now().unix_timestamp()))
+            .await
+            .unwrap();
+        let (cd, ao) = Device::new().create(&challenge_of(&options));
+        assert!(matches!(
+            app.passkey_register_finish(&user, &cd, &ao, None).await,
+            Err(DomainError::PasskeyRefused)
+        ));
+    }
+
+    /// Un défi de connexion ne sert pas à créer, ni l'inverse.
+    #[tokio::test]
+    async fn a_login_challenge_does_not_register() {
+        let (app, _, _, user) = setup().await;
+        let options = app.passkey_login_start().await.unwrap();
+        let (cd, ao) = Device::new().create(&challenge_of(&options));
+        assert!(matches!(
+            app.passkey_register_finish(&user, &cd, &ao, None).await,
+            Err(DomainError::PasskeyRefused)
+        ));
+    }
+
+    #[tokio::test]
+    async fn an_expired_challenge_is_refused() {
+        let (app, _, store, user) = setup().await;
+        let device = Device::new();
+        let stored = registered(&app, &user, &device).await;
+        let options = app.passkey_login_start().await.unwrap();
+        let challenge = challenge_of(&options);
+        store
+            .challenges
+            .lock()
+            .unwrap()
+            .get_mut(&challenge)
+            .unwrap()
+            .2 = 0;
+        let (cd, ad, sig) = device.get(&challenge);
+        assert!(matches!(
+            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
+                .await,
+            Err(DomainError::PasskeyRefused)
+        ));
+    }
+
+    /// L'appareil annonce un autre compte que celui qui détient la clé.
+    #[tokio::test]
+    async fn a_mismatched_user_handle_is_refused() {
+        let (app, _, _, user) = setup().await;
+        let device = Device::new();
+        let stored = registered(&app, &user, &device).await;
+        let options = app.passkey_login_start().await.unwrap();
+        let (cd, ad, sig) = device.get(&challenge_of(&options));
+        assert!(matches!(
+            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(b"un-autre"))
+                .await,
+            Err(DomainError::PasskeyRefused)
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_removed_passkey_no_longer_opens_anything() {
+        let (app, _, _, user) = setup().await;
+        let device = Device::new();
+        let stored = registered(&app, &user, &device).await;
+        app.remove_passkey(&user, &stored.id).await.unwrap();
+        assert!(app.passkeys(&user).await.unwrap().is_empty());
+        let options = app.passkey_login_start().await.unwrap();
+        let (cd, ad, sig) = device.get(&challenge_of(&options));
+        assert!(matches!(
+            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
+                .await,
+            Err(DomainError::PasskeyRefused)
+        ));
+    }
+
+    #[tokio::test]
+    async fn without_storage_passkeys_say_so() {
+        let (app, _, _) = app(true);
+        assert!(matches!(
+            app.passkey_login_start().await,
+            Err(DomainError::PasskeysUnavailable)
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_missing_user_handle_is_refused() {
+        let (app, _, _, user) = setup().await;
+        let device = Device::new();
+        let stored = registered(&app, &user, &device).await;
+        let options = app.passkey_login_start().await.unwrap();
+        let (cd, ad, sig) = device.get(&challenge_of(&options));
+        assert!(matches!(
+            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, None)
+                .await,
+            Err(DomainError::PasskeyRefused)
+        ));
+    }
+
+    /// Un compte effacé n'ouvre plus rien, même si sa passkey a survécu ailleurs.
+    #[tokio::test]
+    async fn an_erased_account_cannot_sign_in() {
+        let (app, _, _, user) = setup().await;
+        let device = Device::new();
+        let stored = registered(&app, &user, &device).await;
+        app.erase(&user).await.unwrap();
+        let options = app.passkey_login_start().await.unwrap();
+        let (cd, ad, sig) = device.get(&challenge_of(&options));
+        assert!(matches!(
+            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
+                .await,
+            Err(DomainError::PasskeyRefused)
+        ));
+    }
+
+    /// Le même identifiant ne s'enregistre pas sur deux comptes.
+    #[tokio::test]
+    async fn an_identifier_held_by_another_account_is_refused() {
+        let (app, users, _, user) = setup().await;
+        let device = Device::new();
+        registered(&app, &user, &device).await;
+        let other = users
+            .create(&ExternalIdentity {
+                subject: "quelqu-un-d-autre".into(),
+                ..identity()
+            })
+            .await
+            .unwrap();
+        let options = app
+            .passkey_register_start(&other, "", Some(app.clock.now().unix_timestamp()))
+            .await
+            .unwrap();
+        let (cd, ao) = device.create(&challenge_of(&options));
+        assert!(matches!(
+            app.passkey_register_finish(&other, &cd, &ao, None).await,
+            Err(DomainError::PasskeyRefused)
+        ));
+    }
+
+    /// Ajouter une passkey demande une connexion de moins de dix minutes —
+    /// un jeton valide ne suffit pas.
+    #[tokio::test]
+    async fn adding_a_passkey_needs_a_recent_sign_in() {
+        let (app, _, _, user) = setup().await;
+        let now = app.clock.now().unix_timestamp();
+        for signed_in_at in [None, Some(now - 601), Some(now + 60)] {
+            assert!(
+                matches!(
+                    app.passkey_register_start(&user, "", signed_in_at).await,
+                    Err(DomainError::ReauthenticationRequired)
+                ),
+                "{signed_in_at:?}"
+            );
+        }
+        assert!(app
+            .passkey_register_start(&user, "", Some(now - 599))
+            .await
+            .is_ok());
+    }
+
+    /// Une connexion par fournisseur ou par passkey date le jeton ; un
+    /// rafraîchissement ne le date pas.
+    #[tokio::test]
+    async fn only_a_real_sign_in_dates_the_token() {
+        let (app, _, _, user) = setup().await;
+        let device = Device::new();
+        let stored = registered(&app, &user, &device).await;
+        let options = app.passkey_login_start().await.unwrap();
+        let (cd, ad, sig) = device.get(&challenge_of(&options));
+        let session = app
+            .passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
+            .await
+            .unwrap();
+        assert!(app
+            .tokens
+            .authenticated_at(&session.access_token)
+            .unwrap()
+            .is_some());
+        let refreshed = app.refresh(&session.refresh_token).await.unwrap();
+        assert_eq!(
+            app.tokens
+                .authenticated_at(&refreshed.access_token)
+                .unwrap(),
+            None
+        );
+    }
+
+    /// Une connexion par fournisseur date le jeton, comme une passkey.
+    #[tokio::test]
+    async fn a_provider_sign_in_dates_the_token() {
+        let (app, _, _) = app(true);
+        let session = app
+            .sign_in(
+                Provider::Apple,
+                Origine::App,
+                "code",
+                "ontbible://retour",
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(app
+            .tokens
+            .authenticated_at(&session.access_token)
+            .unwrap()
+            .is_some());
     }
 }
