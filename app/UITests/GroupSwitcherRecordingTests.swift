@@ -11,7 +11,8 @@ final class GroupSwitcherRecordingTests: XCTestCase {
         app.launch()
         let capsule = app.descendants(matching: .any)["group-switcher"]
         XCTAssertTrue(capsule.waitForExistence(timeout: 20), "la barre des groupes est introuvable")
-        sleep(2)
+        // Le premier lancement analyse le corpus : on laisse l'app se poser.
+        sleep(5)
         let start = capsule.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         // Vers la gauche : le défilement est inversé, la sélection recule.
         let left = capsule.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5))

@@ -42,10 +42,9 @@ struct GroupSwitcherBar: View {
 
     /// **Le geste de Safari sur la capsule**, relevé à 60 i/s : dès que le
     /// doigt glisse, la pastille gonfle sur place en lentille de verre, **qui
-    /// reste au centre** ; ce sont les noms qui défilent dessous, et elle
-    /// grossit ce qui passe — même à cheval sur deux noms. Le défilement va à
-    /// l'inverse du doigt, voulu par Gloire. Un simple toucher choisit le
-    /// groupe touché ; l'appui long ouvre le menu.
+    /// reste au centre** ; ce sont les noms qui défilent dessous, en suivant
+    /// le doigt. Un simple toucher choisit le groupe touché ; l'appui long
+    /// ouvre le menu.
     @State private var scrollDX: CGFloat?
     /// **Deux temps, dans l'ordre de Safari** (60 i/s) : la pastille gonfle
     /// d'abord en lentille, puis la capsule s'élargit ; au lâcher, la lentille
@@ -315,9 +314,12 @@ struct GroupSwitcherBar: View {
                         withAnimation(spring) { isExpanded = true }
                     }
                 }
-                // **Inversé**, voulu par Gloire : doigt vers la droite, la
-                // rangée part à gauche et le groupe de droite vient au centre.
-                let dx = rubberBand(-value.translation.width, width: width, base: base)
+                // **La rangée suit le doigt**, comme chez Safari : doigt vers
+                // la droite, elle part à droite et le groupe de gauche vient au
+                // centre. Une inversion demandée quand le bogue des
+                // coordonnées faussait le sens s'était ajoutée à sa
+                // correction (Gloire : « toujours inversé »).
+                let dx = rubberBand(value.translation.width, width: width, base: base)
                 scrollDX = dx
                 follow(width / 2 - (base + dx))
             }
@@ -327,7 +329,7 @@ struct GroupSwitcherBar: View {
                     select(nearestTo: value.location.x - capsuleMinX - offset)
                 } else {
                     // L'élan continue, puis se cale sur un nom.
-                    select(nearestTo: width / 2 - (base - value.predictedEndTranslation.width))
+                    select(nearestTo: width / 2 - (base + value.predictedEndTranslation.width))
                 }
                 // **Le doigt se lève : la lentille se dégonfle.**
                 withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
