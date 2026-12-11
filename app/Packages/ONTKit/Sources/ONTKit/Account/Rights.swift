@@ -21,6 +21,13 @@ public enum AccountRight {
     /// le texte de l'auteur, le registre expose des données **d'autres
     /// comptes**.
     public static let administration = "administration"
+    /// Lire le canal **essai** de l'atelier — celui de l'auteur, en avance sur
+    /// les testeurs (branche `lambda-atelier-essai` du dépôt privé).
+    ///
+    /// Absent de ``all`` : l'écran le nomme quand un compte le porte, sans
+    /// proposer de l'accorder. L'accorder depuis l'app reste à décider par
+    /// l'auteur.
+    public static let workshopPreview = "atelier-essai"
 
     /// Les droits que l'écran du registre propose, dans l'ordre où il les
     /// montre.
