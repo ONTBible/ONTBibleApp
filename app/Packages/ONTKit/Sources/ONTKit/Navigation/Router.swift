@@ -25,6 +25,8 @@ public final class Router {
     /// dernier onglet reste une seule chaîne dans les réglages.
     public enum TabID: RawRepresentable, Hashable, Sendable {
         case qahal, bible, lexicon, chuqqot, you
+        case search
+        case recents
         /// **Où l'on en était** — un onglet du Mac seulement.
         ///
         /// Sur un téléphone, « Reprendre » est une carte en tête de la Bible :
@@ -46,6 +48,8 @@ public final class Router {
             case "lexicon": self = .lexicon
             case "chuqqot": self = .chuqqot
             case "you": self = .you
+            case "search": self = .search
+            case "recents": self = .recents
             default:
                 guard rawValue.hasPrefix("book:") else { return nil }
                 self = .book(String(rawValue.dropFirst(5)))
@@ -60,6 +64,8 @@ public final class Router {
             case .lexicon: "lexicon"
             case .chuqqot: "chuqqot"
             case .you: "you"
+            case .search: "search"
+            case .recents: "recents"
             case .book(let id): "book:\(id)"
             }
         }
@@ -492,6 +498,29 @@ public final class Router {
         tab = .bible
         biblePath = [.book(book), .chapter(book: book, chapter: chapter)]
         pendingVerse = VerseVise(chapter, verse)
+    }
+
+    /// L'arrivée suivante en lecture ouvre un **nouvel** onglet dans Récents,
+    /// au lieu de faire suivre l'actif. Posé par la recherche seulement ;
+    /// consommé par qui tient les onglets.
+    public var opensInNewTab = false
+
+    /// L'arrivée suivante met le verset visé en lumière.
+    public var spotlightRequested = false
+
+    /// **Ouvrir un verset qu'on a visé** — résultat de recherche, « Reprendre »,
+    /// grille des versets, carte de Récents : le verset est mis en lumière à l'arrivée (Gloire,
+    /// 11 décembre 2026). Sans verset — « tout le chapitre » —, rien à allumer.
+    public func openWithSpotlight(book: String, chapter: String, verse: Int?) {
+        spotlightRequested = verse != nil
+        open(book: book, chapter: chapter, verse: verse)
+    }
+
+    /// **Ouvrir un résultat de recherche** : toujours un nouvel onglet dans
+    /// Récents, et le verset trouvé mis en lumière.
+    public func openFromSearch(book: String, chapter: String, verse: Int?) {
+        opensInNewTab = true
+        openWithSpotlight(book: book, chapter: chapter, verse: verse)
     }
 
     /// Traite un lien public `https://ontbible.com/fr/lire/<livre>/<unité>?v=1-3`.

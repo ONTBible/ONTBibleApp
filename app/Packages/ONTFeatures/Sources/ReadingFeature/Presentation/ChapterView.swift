@@ -16,6 +16,50 @@ private struct VerseAnchor: Hashable {
 }
 
 /// La lecture d'une unité ONT.
+extension EnvironmentValues {
+    /// Le verset mis en lumière à l'arrivée sur un passage visé — `nil` hors
+    /// de ce moment. Voir `SpotlightDimming`.
+    @Entry var readingSpotlight: Int? = nil
+}
+
+/// **Le focus d'arrivée, repris de Pinkha.**
+///
+/// On arrive d'un résultat de recherche, ou d'un lien qui vise un verset : le
+/// verset visé reste net, tout le reste se floute et s'estompe, le temps que
+/// l'œil le trouve. Gloire, le 11 décembre 2026 : « utilise le même système
+/// que Pinkha » — flou de 3 pt, opacité 0,45, 0,35 s ; et, après un essai sans
+/// flou : « je préférais le flou ».
+///
+/// **Jamais sur une vue plus haute qu'une texture.** Flouter ou estomper un
+/// groupe, c'est le dessiner hors écran ; au-delà de la plus grande texture,
+/// le dessin rend du **noir** — l'écran de lecture entier, une fois sur deux,
+/// relevé par Gloire. D'où deux règles : on n'estompe jamais un bloc de
+/// versets en entier, mais ses versets ou ses morceaux ; et chaque vue mesure
+/// sa hauteur et renonce au-delà de `ONTTampon` — elle reste alors nette,
+/// plutôt que noire. Même piège que `plafondDuTampon` dans `FlowingVerses`.
+/// Reduce Motion retire le flou et le ressort : il reste un fondu court.
+private struct SpotlightDimming: ViewModifier {
+    let isDimmed: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
+    @State private var height: CGFloat = 0
+
+    private var fitsATexture: Bool {
+        height > 0 && height <= ONTTampon.plafondEnPoints(echelle: displayScale)
+    }
+
+    func body(content: Content) -> some View {
+        let dims = isDimmed && fitsATexture
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .blur(radius: dims && !reduceMotion ? 3 : 0)
+            .opacity(dims ? 0.45 : 1)
+            .animation(
+                reduceMotion ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.35),
+                value: dims)
+    }
+}
+
 struct ChapterView: View {
     @Environment(ReadingModel.self) private var model
     @Environment(Router.self) private var router
@@ -78,6 +122,14 @@ struct ChapterView: View {
     /// sélection ne survit pas au chapitre qu'on quitte, et n'a rien à faire
     /// dans le modèle ni sur le disque.
     @State private var selection: Set<Int> = []
+    /// Le verset en lumière à l'arrivée — voir `SpotlightDimming`.
+    @State private var spotlight: Int?
+    /// La largeur que demanderait la pastille entière — voir la pastille.
+    @State private var largeurDePastille: CGFloat = 0
+    /// Ce que la pastille ne dépasse jamais : elle tient à côté du retour et
+    /// de « AA » sur le plus petit iPhone, sans que la barre se replie.
+    static let plafondDePastille: CGFloat = 170
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Posé par la pastille « Partager » du widget : l'ouverture enchaîne sur
     /// la feuille de partage sans un geste de plus.
     @State private var autoShare = false
@@ -128,29 +180,31 @@ struct ChapterView: View {
     /// sous les yeux.
     ///
     /// Une introduction garde son titre : elle n'a pas de rang à traduire.
-    private var pastille: String {
-        guard chapter.n > 0 else { return chapter.title }
-        let livre = model.outline(chapter.bookId).map {
-            Registre.title(ont: $0.title, french: $0.french, receivedFrench: model.preferences.french)
+    /// La pastille en deux morceaux : le nom du livre, qui peut se couper, et
+    /// la suite — le rang, puis la plage désignée —, qui ne se coupe jamais.
+    ///
+    /// **Ce que le lecteur a désigné passe devant le nom de la division** : la
+    /// plage sélectionnée, qui change à chaque geste, prend la place d'un
+    /// « Parashah » qu'il a lui-même réglé. `VerseRange.label` et non un second
+    /// formatage : deux règles pour une même chose finissent par diverger.
+    private var pastilleParts: (livre: String, suite: String) {
+        guard chapter.n > 0 else { return (chapter.title, "") }
+        // Le pont allumé : le pont. Éteint : le **nom court** du livre quand le
+        // vault en déclare un (« Divrei » pour « Divrei Hayamim »), sinon le titre ONT — décision
+        // de Gloire, 11 décembre 2026.
+        let livre = model.outline(chapter.bookId).map { book in
+            Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french)
+                ? Registre.title(ont: book.title, french: book.french, receivedFrench: true)
+                : book.short ?? book.title
         } ?? chapter.bookId
-        let situe = "\(livre) · \(LibelleDUnite.rangCourt(chapter.n))"
-        // **Ce que le lecteur a désigné passe devant le nom de la division.**
-        //
-        // La pastille disait « Bereshit · Parashah 1 » — juste, et deux fois
-        // plus long que nécessaire pour une information que le lecteur a
-        // lui-même réglée. La place gagnée porte la plage sélectionnée, qui,
-        // elle, change à chaque geste.
-        //
-        // `VerseRange.label` et non un second formatage : « 1-3, 7 » s'écrit
-        // déjà quelque part, et deux règles de mise en forme pour une même
-        // chose finissent toujours par diverger.
-        guard !selection.isEmpty else { return situe }
-        // **Sans « v. ».** Le séparateur dit déjà qu'on descend d'un cran —
-        // livre, puis unité, puis verset —, et la pastille se lit de gauche à
-        // droite comme une adresse. Deux caractères et une espace de moins,
-        // dans le seul endroit de l'app où la place est comptée.
-        return "\(situe) · \(VerseRange.label(selection))"
+        let rang = " · \(LibelleDUnite.rangCourt(chapter.n))"
+        guard !selection.isEmpty else { return (livre, rang) }
+        // « 13:5 », la notation qu'on lit partout — pas « 13 · 5 » (Gloire,
+        // 11 décembre 2026).
+        return (livre, rang + ReferenceStyle.chapterVerseSeparator + VerseRange.label(selection))
     }
+
+    private var pastille: String { pastilleParts.livre + pastilleParts.suite }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -200,6 +254,7 @@ struct ChapterView: View {
                     // page pleine. C'est le cas qui avait cassé.
                     LazyVStack(alignment: .leading, spacing: spacing.xl) {
                         header
+                            .modifier(SpotlightDimming(isDimmed: spotlight != nil))
 
                         ForEach(Array(blocs.enumerated()), id: \.offset) { _, block in
                             BlockView(
@@ -209,12 +264,21 @@ struct ChapterView: View {
                                 selection: $selection,
                                 sourceDemandee: $sourceDemandee
                             )
+                            // **Jamais un bloc de versets en entier** — il peut
+                            // dépasser une texture. Ses versets (`VerseRow`) et
+                            // ses morceaux (`FlowingVerses`) s'estompent seuls ;
+                            // ici, seulement les titres, paragraphes et listes.
+                            .modifier(SpotlightDimming(
+                                isDimmed: spotlight != nil && !Self.isVerses(block)
+                                    && !Self.block(block, holds: spotlight ?? 0)))
                         }
 
                         if let footer = chapter.footer {
                             FooterView(footer: footer).opacity(dim)
+                                .modifier(SpotlightDimming(isDimmed: spotlight != nil))
                         }
                     }
+                    .environment(\.readingSpotlight, spotlight)
                     // Ce qui désigne les cibles que `.scrollPosition(id:)` peut
                     // viser : les enfants directs de cette pile, donc les blocs.
                     //
@@ -261,6 +325,15 @@ struct ChapterView: View {
             // la vue disparaît, donc un défilement en cours ne poursuit pas
             // une page qu'on vient de quitter.
             .task(id: chapter.id) { await restore(using: proxy) }
+            // Le focus tombe au premier défilement **du doigt** — `.interacting`,
+            // que le défilement programmé de l'arrivée ne produit pas. Pinkha
+            // avait besoin d'une fenêtre de grâce de 0,6 s pour les distinguer.
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting, spotlight != nil { spotlight = nil }
+            }
+            .onChange(of: selection) { _, choisis in
+                if !choisis.isEmpty, spotlight != nil { spotlight = nil }
+            }
             // Le cas que `.onAppear` ne couvre pas : demander un autre verset
             // de l'unité **déjà ouverte**. La vue n'apparaît pas une seconde
             // fois, donc rien ne se déclencherait.
@@ -407,9 +480,52 @@ struct ChapterView: View {
             ToolbarItem(placement: ONTPlacement.retrait) {
                 Button { showingPicker = true } label: {
                     HStack(spacing: 4) {
-                        Text(pastille)
-                            .font(ONTUI.subheadline.weight(.semibold))
-                            .lineLimit(1)
+                        // **Une ligne, le seul nom du registre** — le pont
+                        // quand il est allumé. Un second nom y a vécu une
+                        // matinée : « il prend de la place pour rien », Gloire,
+                        // 11 décembre 2026. Les deux noms sont dans l'en-tête.
+                        // **Un plafond, et le nom du livre qui cède.** Sans
+                        // lui, un nom long — « Apocalypse of Abraham · 2 » —
+                        // rendait la pastille plus large que la barre, et
+                        // iOS 26 repliait tout dans un menu « ••• » : plus de
+                        // pastille, plus de « AA », sauf en paysage. Relevé
+                        // par Gloire le 11 décembre 2026. Le rang et la
+                        // sélection restent entiers ; seul le nom se coupe.
+                        HStack(spacing: 0) {
+                            Text(pastilleParts.livre)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Text(pastilleParts.suite)
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
+                        .font(ONTUI.subheadline.weight(.semibold))
+                        // **Une largeur explicite, mesurée.** Une barre d'outils
+                        // demande la taille idéale de ses boutons, et un
+                        // `maxWidth` ne la plafonne pas : le premier essai
+                        // débordait encore. On mesure le texte entier sur une
+                        // copie invisible, puis on pose min(mesure, plafond).
+                        // Deux corrections, relevées sur l'iPhone de Gloire :
+                        // avant la mesure, le **plafond** et jamais la longueur
+                        // entière — la barre décide de se replier au premier
+                        // passage et n'y revient pas ; et 2 pt de marge, car la
+                        // mesure porte sur un texte et l'affichage sur deux
+                        // (« Gene… · 1 » se coupait sans raison).
+                        .frame(
+                            width: largeurDePastille > 0
+                                ? min(largeurDePastille + 2, Self.plafondDePastille)
+                                : Self.plafondDePastille,
+                            alignment: .leading)
+                        .background {
+                            Text(pastille)
+                                .font(ONTUI.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                                .fixedSize()
+                                .hidden()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                                    largeurDePastille = $0
+                                }
+                        }
                         Image(systemName: "chevron.down")
                             .font(.system(size: echelle(10), weight: .bold))
                     }
@@ -598,8 +714,16 @@ struct ChapterView: View {
         // d'effacer ce qu'on allait viser.
         model.remember(chapter: chapter, verse: vise ?? chapter.verses.first?.n ?? 1)
 
+        // Un passage **visé** — résultat de recherche, lien vers un verset —
+        // s'allume ; une simple reprise de lecture, non. Ni quand l'arrivée
+        // porte déjà une sélection, qui fait son propre estompage.
+        let aAllumer = pourNous != nil && selection.isEmpty && router.spotlightRequested ? vise : nil
+        if pourNous != nil { router.spotlightRequested = false }
+        spotlight = nil
+
         guard let vise, vise > 1 else {
-            // Rien à viser.
+            // Rien à faire défiler — mais le premier verset s'allume quand même.
+            await allumer(aAllumer, using: proxy)
             return
         }
 
@@ -643,6 +767,45 @@ struct ChapterView: View {
         try? await Task.sleep(for: .milliseconds(120))
         guard !Task.isCancelled else { return }
         proxy.scrollTo(VerseAnchor(n: vise), anchor: .top)
+        await allumer(aAllumer, using: proxy)
+    }
+
+    /// Amène le verset au tiers haut de l'écran, puis l'allume — comme
+    /// Pinkha, 150 ms après.
+    ///
+    /// **Pas en haut.** Visé par `.top`, il se posait sous la pastille et le
+    /// bouton retour, à moitié caché — relevé par Gloire au premier essai,
+    /// capture à l'appui. Pinkha centre ; au tiers, l'œil le trouve là où il
+    /// lit, et le texte qui suit reste en vue.
+    private func allumer(_ verset: Int?, using proxy: ScrollViewProxy) async {
+        guard let verset else { return }
+        let ancre = UnitPoint(x: 0.5, y: 0.35)
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+            proxy.scrollTo(VerseAnchor(n: verset), anchor: ancre)
+        }
+        try? await Task.sleep(for: .milliseconds(150))
+        guard !Task.isCancelled else { return }
+        spotlight = verset
+        // **Une seconde visée, une fois la mise en page posée.** La pile est
+        // paresseuse : les versets se mesurent en apparaissant, et la position
+        // visée glisse pendant l'animation — le verset n'arrivait pas deux fois
+        // au même endroit, relevé par Gloire. Sans animation, et seulement si
+        // le lecteur n'a pas déjà repris la main.
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled, spotlight == verset else { return }
+        proxy.scrollTo(VerseAnchor(n: verset), anchor: ancre)
+    }
+
+    /// Un bloc de versets — il s'estompe verset par verset, jamais en entier.
+    static func isVerses(_ block: Block) -> Bool {
+        if case .verses = block { return true }
+        return false
+    }
+
+    /// Le bloc porte-t-il ce verset ?
+    static func block(_ block: Block, holds verse: Int) -> Bool {
+        if case .verses(let versets) = block { return versets.contains { $0.n == verse } }
+        return block.quotedVerse?.n == verse
     }
 
     /// Les blocs tels qu'ils sont rendus.
@@ -691,10 +854,28 @@ struct ChapterView: View {
         VerseRange.reference(selection, chapterTitle: chapter.title)
     }
 
+    /// **Les deux noms de l'en-tête, selon le registre** — et non le titre
+    /// figé du `.md`. Allumé, le pont passe en titre (« Genesis 4 », traduit
+    /// dans la langue du pont) et le nom ONT descend dessous ; éteint, c'est
+    /// l'inverse. Demandé par Gloire le 11 décembre 2026 : le sommaire suivait
+    /// le registre, l'en-tête du chapitre non. Une introduction n'a pas de
+    /// rang : elle garde le titre que la presse lui donne.
+    private var headerNames: (title: String, second: String?) {
+        guard chapter.n > 0, let book = model.outline(chapter.bookId) else {
+            return (chapter.title, chapter.subtitle?.french)
+        }
+        let recu = model.preferences.french
+        return (
+            "\(Registre.title(ont: book.title, french: book.french, receivedFrench: recu)) \(chapter.n)",
+            Registre.subtitle(ont: book.title, french: book.french, gloss: book.glose, receivedFrench: recu)
+                ?? chapter.subtitle?.french
+        )
+    }
+
     @ViewBuilder
     private var header: some View {
         VStack(alignment: .leading, spacing: spacing.s) {
-            Text(chapter.title)
+            Text(headerNames.title)
                 .font(theme.type.display.font)
                 .foregroundStyle(theme.type.display.color)
                 // Le titre de l'unité : le premier repère du rotor, et celui
@@ -703,9 +884,10 @@ struct ChapterView: View {
 
             if let subtitle = chapter.subtitle {
                 HStack(spacing: spacing.s) {
-                    // Le pont de navigation : le nom français et le renvoi
-                    // biblique, jamais la désignation principale (§2.6).
-                    Text(subtitle.french).font(ONTUI.callout.italic())
+                    // Le second nom selon le registre — le pont, ou le nom
+                    // ONT quand le français est en titre —, puis l'hébreu et
+                    // le renvoi biblique.
+                    Text(headerNames.second ?? subtitle.french).font(ONTUI.callout.italic())
                     Text(subtitle.hebrew).font(theme.type.hebrew.font)
                     if let reference = subtitle.reference {
                         Text(reference).font(ONTUI.callout.monospacedDigit())
@@ -736,6 +918,7 @@ struct ChapterView: View {
 
 /// L'unité que le lecteur surligne, note et partage.
 private struct VerseRow: View {
+    @Environment(\.readingSpotlight) private var spotlight
     @Environment(\.ontSuivi) private var suivi
     @Environment(ReadingModel.self) private var model
     @Environment(\.ontTheme) private var theme
@@ -825,6 +1008,7 @@ private struct VerseRow: View {
         // Toute la boîte répond, pas seulement les lettres : viser un mot pour
         // désigner un verset serait un jeu d'adresse.
         .opacity(dim)
+        .modifier(SpotlightDimming(isDimmed: spotlight.map { $0 != verse.n } ?? false))
         .contentShape(.rect)
         .onTapGesture {
             if selected {
@@ -1392,6 +1576,8 @@ private struct Prose: View, Equatable {
 /// les numéros sont là, en exposant — mais elle ne coupe plus la phrase.
 /// C'est la lecture suivie ; le bloc par verset reste le mode d'étude.
 private struct FlowingVerses: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.readingSpotlight) private var spotlight
     @Environment(\.ontSuivi) private var suivi
     @Environment(ReadingModel.self) private var model
     @Environment(Router.self) private var router
@@ -1510,6 +1696,42 @@ private struct FlowingVerses: View {
         !selection.isEmpty && hauteur > 0 && hauteur <= plafondDuTampon
     }
 
+    /// Le verset trouvé, s'il est dans ce bloc — voir `SpotlightDimming`.
+    private var spotlightLocal: Set<Int> {
+        guard let spotlight, verses.contains(where: { $0.n == spotlight }) else { return [] }
+        return [spotlight]
+    }
+
+    /// **Le focus au verset près, dans le texte continu.** Un morceau porte
+    /// plusieurs versets : l'estomper ou non laissait les voisins du verset
+    /// trouvé aussi nets que lui — relevé par Gloire sur un premier verset. Le moteur
+    /// qui estompe déjà les versets non sélectionnés le fait ici pour le seul
+    /// verset trouvé, sans trait de sélection.
+    private var peutAllumer: Bool {
+        selection.isEmpty && !spotlightLocal.isEmpty && hauteur > 0 && hauteur <= plafondDuTampon
+    }
+
+    private var moteurDEstompage: ONTProseRenderer? {
+        if peutEstomper {
+            return ONTProseRenderer(
+                selection: selectionLocale,
+                uneSelectionExiste: true,
+                estompe: ONTColors.dimmedOpacity,
+                trait: ONTColors.accent(theme.mode).opacity(0.8),
+                corps: theme.scaledTextSize)
+        }
+        if peutAllumer {
+            return ONTProseRenderer(
+                selection: spotlightLocal,
+                uneSelectionExiste: true,
+                estompe: 0.45,
+                trait: .clear,
+                corps: theme.scaledTextSize,
+                flou: reduceMotion ? 0 : 3)
+        }
+        return nil
+    }
+
     /// En combien de morceaux rendre ce bloc — calibré sur la hauteur mesurée.
     /// **La hauteur visée par morceau, et pourquoi ce n'est plus le tampon.**
     ///
@@ -1606,6 +1828,11 @@ private struct FlowingVerses: View {
                 )
                 .equatable()
                 .opacity(selection.isEmpty || !designes.isEmpty ? 1 : ONTColors.dimmedOpacity)
+                // Le paragraphe continu est un seul texte, qu'on ne floute pas
+                // en partie : le focus estompe les **morceaux** qui ne portent
+                // pas le verset trouvé.
+                .modifier(SpotlightDimming(
+                    isDimmed: spotlight.map { verset in !groupe.contains { $0.n == verset } } ?? false))
             }
         }
         // **L'appui long, en prose continue.** Il n'y a pas de vue par verset
@@ -1674,13 +1901,7 @@ private struct FlowingVerses: View {
         // la largeur de l'écran. Une estimation se tromperait exactement là où
         // le lecteur a le plus grossi son texte.
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hauteur = $0 }
-        .modifier(Estompage(moteur: peutEstomper ? ONTProseRenderer(
-            selection: selectionLocale,
-            uneSelectionExiste: true,
-            estompe: ONTColors.dimmedOpacity,
-            trait: ONTColors.accent(theme.mode).opacity(0.8),
-            corps: theme.scaledTextSize
-        ) : nil))
+        .modifier(Estompage(moteur: moteurDEstompage))
         .padding(.horizontal, spacing.xs)
         // Des ancres invisibles, une par verset, **derrière** la prose.
         //

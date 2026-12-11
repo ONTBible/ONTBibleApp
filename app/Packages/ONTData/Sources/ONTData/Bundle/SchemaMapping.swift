@@ -198,6 +198,7 @@ extension BookOutline {
             title: dto.title,
             french: dto.french,
             glose: dto.glose,
+            short: dto.short,
             hebrew: dto.hebrew,
             groupId: dto.groupId,
             empty: dto.empty,

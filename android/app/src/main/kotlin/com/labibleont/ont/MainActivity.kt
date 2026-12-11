@@ -455,7 +455,7 @@ public class MainActivity : ComponentActivity() {
             )
             val recherche: SearchModel = viewModel(
                 key = "recherche",
-                factory = fabrique { SearchModel(index, glossaire) },
+                factory = fabrique { SearchModel(index, glossaire, corpus) },
             )
 
             // Une seule source de vérité pour les réglages : celle du modèle.
@@ -597,6 +597,10 @@ private fun Racine(
     // Arriver dans une unité de trente versets sans que rien ne marque celui
     // qu'on venait chercher, c'est arriver nulle part.
     var versetVise: Int? by remember { mutableStateOf(null) }
+    // Vrai quand [versetVise] vient d'une arrivée **visée** — recherche,
+    // « Reprendre », sélecteur — et reçoit le focus d'arrivée (iOS #608). Un
+    // renvoi suivi le remet à faux : il défile, sans focus.
+    var focusVise by remember { mutableStateOf(false) }
 
     // ## La pile des renvois suivis
     //
@@ -1144,7 +1148,10 @@ private fun Racine(
                     livreImpose = (ecran as Ecran.Selecteur).livre,
                     onAller = { livre, unite, verset ->
                         lecture.ouvrir(livre, unite)
-                        verset?.let { lecture.basculer(it) }
+                        // Un verset choisi dans le sélecteur est une arrivée
+                        // visée : le focus, et non plus une sélection.
+                        versetVise = verset
+                        focusVise = verset != null
                         ecran = Ecran.Lecture
                     },
                 )
@@ -1205,6 +1212,7 @@ private fun Racine(
                             preferences = preferences,
                             livre = lecture.esquisse(chapitre.bookId),
                             versetVise = versetVise,
+                            focusVise = focusVise,
                             etatListe = etatDeLecture,
                             selection = lecture.selection,
                             onVerset = { n ->
@@ -1354,6 +1362,7 @@ private fun Racine(
                                             // nous s'ouvre avec elle.
                                             lecture.basculer(n)
                                             versetVise = n
+                                            focusVise = false
                                         } else {
                                             versetVise = null
                                         }
@@ -1381,6 +1390,12 @@ private fun Racine(
                     position = lecture.reprendre(),
                     filtre = recherche.requete,
                     onFiltre = recherche::saisir,
+                    onReprendre = { position ->
+                        lecture.ouvrir(position.bookId, position.chapterId)
+                        versetVise = position.verse
+                        focusVise = true
+                        ecran = Ecran.Lecture
+                    },
                     onOuvrir = { livre, unite ->
                         if (unite == null) {
                             // Toucher un livre montre **ses unités**, il ne
@@ -1397,10 +1412,15 @@ private fun Racine(
 
                 onglet == Onglet.RECHERCHE -> SearchScreen(
                     model = recherche,
+                    francaisRecu = preferences.french,
                     livresRediges = lecture.slotsRediges,
                     livresTotal = lecture.slotsTotal,
-                    onOuvrir = { livre, unite ->
+                    onOuvrir = { livre, unite, verset ->
                         lecture.ouvrir(livre, unite)
+                        // Le verset du résultat — ou celui qu'ouvre un titre —
+                        // reçoit le focus d'arrivée.
+                        versetVise = verset
+                        focusVise = verset != null
                         ecran = Ecran.Lecture
                     },
                 )

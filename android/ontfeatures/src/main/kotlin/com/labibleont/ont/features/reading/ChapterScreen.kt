@@ -1,6 +1,12 @@
 package com.labibleont.ont.features.reading
 
+import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,19 +27,24 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -71,6 +82,7 @@ import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.fusingConsecutiveVerses
 import com.labibleont.ont.kit.reader.HighlightColor
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import kotlinx.coroutines.delay
 
 /**
  * La lecture d'une unité.
@@ -141,6 +153,12 @@ public fun ChapterScreen(
      */
     versetVise: Int? = null,
     /**
+     * Vrai quand l'arrivée est **visée** — un résultat de recherche, « Reprendre »,
+     * un verset choisi dans le sélecteur : [versetVise] reçoit alors le focus
+     * d'arrivée (iOS #608). Faux pour un renvoi suivi, qui défile seulement.
+     */
+    focusVise: Boolean = false,
+    /**
      * L'état de défilement, **hissé** parce que quelqu'un d'autre en a besoin.
      *
      * Suivre un renvoi empile : le retour doit rendre la lecture d'avant, au
@@ -199,14 +217,73 @@ public fun ChapterScreen(
     // peut viser un numéro que l'unité ne porte pas si le corpus embarqué est
     // plus ancien que celui qui l'a produite. Défiler vers le vide serait pire
     // que de laisser le lecteur en tête d'unité.
-    LaunchedEffect(chapitre.id, versetVise, blocs) {
+    // ## Le focus d'arrivée (iOS #608, « comme Pinkha »)
+    //
+    // Une arrivée **visée** amène le verset au tiers haut de l'écran (ancre
+    // 0,35), puis, 150 ms plus tard, estompe le reste à 45 % — et le floute de
+    // 3 dp là où Android sait flouter (12 et plus) — en 0,35 s ; une seconde
+    // visée, sans animation, rattrape la mise en page. Il s'éteint au premier
+    // défilement **du doigt**, ou à la première sélection.
+    //
+    // **Jamais d'estompe ni de flou sur une vue haute** : sur iOS, un flou posé
+    // sur une colonne entière dépassait la taille d'une texture et rendait
+    // l'écran noir. Ici aussi, verset par verset, et bloc court par bloc court.
+    val contexte = LocalContext.current
+    val mouvementReduit = remember {
+        android.provider.Settings.Global.getFloat(
+            contexte.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+        ) == 0f
+    }
+    var focus by remember(chapitre.id) { mutableStateOf<Int?>(null) }
+    val allumage = remember { Animatable(0f) }
+
+    suspend fun amener(n: Int, anime: Boolean) {
+        val borne = suivi.borne(n) ?: return
+        val (haut, bas) = fenetre
+        val ecart = borne.start - (haut + 0.35f * (bas - haut))
+        if (anime) etatListe.animateScrollBy(ecart) else etatListe.scrollBy(ecart)
+    }
+
+    // Les éléments de la liste sont des **blocs**, pas des versets : on cherche
+    // donc le bloc qui porte le verset, et le `+ 1` saute l'en-tête, qui est
+    // l'élément 0. Un verset introuvable ne fait rien — et c'est la bonne
+    // réponse : défiler vers le vide serait pire que de rester en tête.
+    LaunchedEffect(chapitre.id, versetVise, blocs, focusVise) {
         val n = versetVise ?: return@LaunchedEffect
         val rang = blocs.indexOfFirst { bloc ->
             bloc is Block.Verses && bloc.verses.any { it.n == n }
         }
-        if (rang >= 0) etatListe.animateScrollToItem(rang + 1)
+        if (rang < 0) return@LaunchedEffect
+        if (!focusVise) {
+            etatListe.animateScrollToItem(rang + 1)
+            return@LaunchedEffect
+        }
+        focus = null
+        allumage.snapTo(0f)
+        etatListe.scrollToItem(rang + 1)
+        // Deux images : le bloc se pose, puis ses versets disent leurs bornes.
+        withFrameNanos {}
+        withFrameNanos {}
+        amener(n, anime = !mouvementReduit)
+        focus = n
+        delay(150)
+        if (mouvementReduit) allumage.snapTo(1f) else allumage.animateTo(1f, tween(350))
+        delay(300)
+        amener(n, anime = false)
     }
+    // Il s'éteint au premier défilement du doigt — un glissement, pas les
+    // défilements que l'app pose elle-même —, et à la première sélection.
+    LaunchedEffect(etatListe) {
+        etatListe.interactionSource.interactions.collect {
+            if (it is DragInteraction.Start) focus = null
+        }
+    }
+    LaunchedEffect(selection) { if (selection.isNotEmpty()) focus = null }
+    LaunchedEffect(focus) { if (focus == null) allumage.animateTo(0f, tween(200)) }
 
+    CompositionLocalProvider(
+        LocalFocusDeLecture provides FocusDeLecture(focus, allumage.value, flou = !mouvementReduit),
+    ) {
     LazyColumn(
         state = etatListe,
         // La mesure est bornée, et les marges suivent le curseur
@@ -232,6 +309,9 @@ public fun ChapterScreen(
         item { EnTete(chapitre, typo, livre, preferences.french) }
 
         itemsIndexed(blocs) { bloc ->
+            // Un titre, un paragraphe, une liste : courts, ils s'estompent en
+            // bloc. Un bloc de versets, jamais — ses versets le font seuls.
+            Box(if (bloc is Block.Verses) Modifier else Modifier.estompeDuFocus(null)) {
             BlocDeTexte(
                 bloc = bloc,
                 typo = typo,
@@ -245,11 +325,13 @@ public fun ChapterScreen(
                 marque = marque,
                 suivi = suivi,
             )
+            }
         }
 
         chapitre.footer?.let { pied ->
             item { PiedDUnite(pied, typo, preferences) }
         }
+    }
     }
 }
 
@@ -481,7 +563,11 @@ private fun BlocDeTexte(
                 // changer le bloc : une liste de valeurs comparables suffit à
                 // le rendre visible, là où la lambda `marque` ne le serait pas.
                 val marques = bloc.verses.map { marque(it.n) }
-                val texte = remember(bloc, typo, preferences, selection, marques, theme) {
+                // En prose continue, un seul texte porte tous les versets : pas
+                // de flou par verset possible, l'estompe se fait par la couleur.
+                val focusContinu = LocalFocusDeLecture.current
+                val focusEteintOuAllume = focusContinu.verset to (focusContinu.allumage > 0.5f)
+                val texte = remember(bloc, typo, preferences, selection, marques, theme, focusEteintOuAllume) {
                     plages.clear()
                     ancres.clear()
                     androidx.compose.ui.text.buildAnnotatedString {
@@ -498,7 +584,8 @@ private fun BlocDeTexte(
                 onReference = onReference,
                                 onVerset = onVerset,
                                 fond = fondDe(marque(verset.n), theme),
-                                estompe = selection.isNotEmpty() && verset.n !in selection,
+                                estompe = (selection.isNotEmpty() && verset.n !in selection) ||
+                                    (focusContinu.verset != null && focusContinu.allumage > 0.5f && verset.n != focusContinu.verset),
                                 fondDuTheme = ONTColors.background(theme),
                             ),
                         )
@@ -585,6 +672,7 @@ private fun BlocDeTexte(
                             // le verset **entier**, l'or des intraduisibles et
                             // l'encre douce des gloses comprises.
                             .alpha(if (estompe) ONTColors.DIMMED_OPACITY else 1f)
+                            .estompeDuFocus(verset.n)
                             // L'ambre d'abord, la désignation ensuite : deux
                             // `drawBehind` chaînés, chacun sa teinte. Un seul
                             // appel ne pourrait pas porter les deux couleurs.
@@ -793,4 +881,22 @@ private fun aplatir(bloc: Block): List<Inline> = when (bloc) {
         if (i == 0) item else listOf(Inline.LineBreak) + item
     }
     else -> emptyList()
+}
+
+/** L'état du focus d'arrivée, descendu jusqu'aux versets. */
+private class FocusDeLecture(val verset: Int?, val allumage: Float, val flou: Boolean)
+
+private val LocalFocusDeLecture = compositionLocalOf { FocusDeLecture(null, 0f, flou = false) }
+
+/**
+ * Estompe ce qui n'est pas le verset du focus : 45 % d'opacité, et un flou de
+ * 3 dp sur Android 12 et plus. [n] nul : un bloc qui n'est pas un verset.
+ */
+@Composable
+private fun Modifier.estompeDuFocus(n: Int?): Modifier {
+    val f = LocalFocusDeLecture.current
+    if (f.verset == null || n == f.verset || f.allumage <= 0f) return this
+    val a = f.allumage
+    val flou = if (f.flou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur((3f * a).dp) else Modifier
+    return this.alpha(1f - 0.55f * a).then(flou)
 }

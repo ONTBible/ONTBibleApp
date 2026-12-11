@@ -215,6 +215,12 @@ public enum ONTUI {
         #endif
     }
 
+    /// **L'étiquette** — un nom qui situe plutôt qu'il ne se lit : l'en-tête
+    /// d'un corpus, le livre d'un résultat de recherche ou d'une carte de
+    /// Récents. Jost SemiBold, la voix des en-têtes. Écrit en dur cinq fois
+    /// avant d'avoir un nom (audit du 11 décembre 2026).
+    public static var etiquette: Font { .custom(ONTFonts.display, size: points(15)) }
+
     /// L'intitulé d'une `Section`.
     public static var enteteDeListe: Font? {
         #if os(macOS)

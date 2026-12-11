@@ -328,6 +328,7 @@ fn assemble(
     chapters: &[Chapter],
     names: &HashMap<String, BookName>,
     declared_sections: &BTreeMap<String, DeclaredSection>,
+    short_names: &BTreeMap<String, String>,
 ) -> Vec<Corpus> {
     let mut by_book: HashMap<&str, Vec<&Chapter>> = HashMap::new();
     for chapter in chapters {
@@ -381,6 +382,7 @@ fn assemble(
                 .map(|s| s.french.clone())
                 .unwrap_or_else(|| entry.french.clone()),
             glose: glose(&entry.id).map(str::to_string),
+            short: short_names.get(&entry.id).cloned(),
             hebrew: declared
                 .map(|d| d.hebrew.clone())
                 .or_else(|| from_subtitle.as_ref().map(|s| s.hebrew.clone())),
@@ -612,6 +614,7 @@ fn outline(book: &Book) -> BookOutline {
         title: book.title.clone(),
         french: book.french.clone(),
         glose: book.glose.clone(),
+        short: book.short.clone(),
         hebrew: book.hebrew.clone(),
         group_id: book.group_id.clone(),
         empty: book.empty,
@@ -891,7 +894,15 @@ pub fn build() -> Result<BuildResult, String> {
     // de l'atelier —, lus dans le vault qu'on construit. Voir
     // `config::read_declared_sections`.
     let declared_sections = crate::config::read_declared_sections(&racine);
-    let mut corpora = assemble(&skeleton, &lu.chapters, &book_names, &declared_sections);
+    // Les noms courts, lus au même endroit — voir `config::read_short_names`.
+    let short_names = crate::config::read_short_names(&racine);
+    let mut corpora = assemble(
+        &skeleton,
+        &lu.chapters,
+        &book_names,
+        &declared_sections,
+        &short_names,
+    );
 
     // **Les renvois se lient après l'assemblage, et il n'y a pas le choix.**
     //
@@ -2724,6 +2735,7 @@ mod tests {
             title: "Chazon Avraham".into(),
             french: "Apocalypse d'Abraham".into(),
             glose: None,
+            short: None,
             hebrew: None,
             corpus_id: "nistarot".into(),
             mode_id: "nistarot".into(),

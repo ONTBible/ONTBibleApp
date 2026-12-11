@@ -232,7 +232,7 @@ public struct ReferencePicker: View {
                         }
                     } header: {
                         Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: model.preferences.french))
-                            .font(.custom(ONTFonts.display, size: ONTUI.points(15)))
+                            .font(ONTUI.etiquette)
                             .textCase(nil)
                             .foregroundStyle(ONTColors.brandInk(theme.mode))
                     }
@@ -330,7 +330,7 @@ public struct ReferencePicker: View {
     }
 
     private func aller(book: String, chapter: String, verse: Int?) {
-        router.open(book: book, chapter: chapter, verse: verse)
+        router.openWithSpotlight(book: book, chapter: chapter, verse: verse)
         dismiss()
     }
 
