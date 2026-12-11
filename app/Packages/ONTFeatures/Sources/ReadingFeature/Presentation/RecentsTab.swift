@@ -489,20 +489,6 @@ public struct RecentsTab: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
             cardFrames[.tab(tab.id)] = $0
         }
-        // **Sa place paraît vide tant qu'on la tient**, comme chez Safari —
-        // par un cache à la couleur du fond, posé *par-dessus* elle et hors
-        // de ce que le doigt emporte. La vignette du système est un reflet
-        // vivant de la carte : la cacher la rendait noire (prise 50).
-        .overlay(alignment: .top) {
-            if dragging == tab.id {
-                ZStack {
-                    theme.background
-                    theme.screenVeil
-                }
-                .aspectRatio(TabCard.pageRatio, contentMode: .fit)
-                .allowsHitTesting(false)
-            }
-        }
         // Fermée, la carte file hors de l'écran, à gauche — dans le sens du
         // glissement, depuis là où le doigt l'a laissée — et les autres se
         // resserrent en ressort derrière elle.
@@ -1283,7 +1269,17 @@ private struct TabCard: View {
         // vignette dans Safari** (Gloire, 11 décembre 2026). Elle bouge avec
         // la carte : on glisse l'onglet entier, pas sa seule vignette.
         VStack(alignment: .leading, spacing: spacing.s) {
-            face.overlay(alignment: .topTrailing) { if !isLiftImage { corner.opacity(isHeld ? 0 : 1) } }
+            // **Sa place paraît vide tant qu'on la tient**, comme chez Safari :
+            // la vignette est simplement invisible. Ce que le doigt emporte
+            // est une image à part (`CardHost`), que rien ici n'éteint.
+            //
+            // Pas un cache à la couleur du fond posé sur la case : pendant un
+            // échange, il passait devant la carte qui la croise, noire un
+            // instant (vidéo de Gloire, 23 h 28, 11/12/26) — et `zIndex` ne
+            // l'en empêchait pas, l'ordre s'inversant à mi-parcours dans la
+            // grille (relevé en rafale sur un échange ralenti à 3 s).
+            face.opacity(isHeld ? 0 : 1)
+                .overlay(alignment: .topTrailing) { if !isLiftImage { corner.opacity(isHeld ? 0 : 1) } }
             if !isLiftImage {
                 reference
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { referenceHeight = $0 }
