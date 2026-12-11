@@ -92,8 +92,8 @@ struct RootView: View {
     ///
     /// Décision de Gloire, le 11 décembre 2026, devant les apps Claude et
     /// ChatGPT : la barre d'onglets glisse comme une carte et découvre Qahal
-    /// dessous — par le bouton ☰ de chaque onglet, ou d'un glissement depuis le
-    /// bord quand l'onglet est à sa racine. Le compte est le bouton rond en bas
+    /// dessous — par le bouton ☰ de chaque onglet, ou d'un glissement vers la
+    /// droite n'importe où sur l'écran, quand l'onglet est à sa racine. Le compte est le bouton rond en bas
     /// à droite du panneau, et sa feuille monte par le bas.
     ///
     /// La barre d'onglets y gagne une place, et Qahal devient joignable depuis
@@ -103,14 +103,14 @@ struct RootView: View {
     private var revealHost: some View {
         #if os(iOS)
             let compact = largeur == .compact
-            ONTRevealDrawer(isOpen: $isDrawerOpen, isEnabled: compact) {
+            ONTRevealDrawer(
+                isOpen: $isDrawerOpen, isEnabled: compact,
+                onReveal: { drawerOpenings += 1 }
+            ) {
                 tabView
                     .environment(\.ontOpenDrawer, drawerOpener)
             } panel: {
                 if compact { qahalPanel }
-            }
-            .onChange(of: isDrawerOpen) { _, open in
-                if open { drawerOpenings += 1 }
             }
             // Un passage ouvert depuis Qahal — la carte du verset du jour —
             // ramène la carte principale : sans quoi le passage s'ouvrirait
@@ -136,6 +136,9 @@ struct RootView: View {
     private var qahalPanel: some View {
         QahalTab()
             .environment(\.ontArrivee, drawerOpenings)
+            // Sa barre de défilement longeait le bord de la carte, comme une
+            // couture entre les deux vues — retirée à la demande de Gloire.
+            .scrollIndicators(.hidden)
             .safeAreaInset(edge: .bottom) {
                 HStack {
                     Spacer()

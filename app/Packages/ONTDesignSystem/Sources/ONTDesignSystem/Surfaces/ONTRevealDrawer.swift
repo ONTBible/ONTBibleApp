@@ -60,6 +60,9 @@ private struct DrawerButton: ViewModifier {
         /// changerait de parent à la rotation perdrait ses piles —, seul le
         /// panneau s'éteint.
         private let isEnabled: Bool
+        /// Appelé dès que le panneau commence à paraître — au premier point du
+        /// glissement, pas au relâcher : c'est là que son contenu doit entrer.
+        private let onReveal: (() -> Void)?
         private let main: Main
         private let panel: Panel
 
@@ -71,11 +74,13 @@ private struct DrawerButton: ViewModifier {
         public init(
             isOpen: Binding<Bool>,
             isEnabled: Bool = true,
+            onReveal: (() -> Void)? = nil,
             @ViewBuilder main: () -> Main,
             @ViewBuilder panel: () -> Panel
         ) {
             _isOpen = isOpen
             self.isEnabled = isEnabled
+            self.onReveal = onReveal
             self.main = main()
             self.panel = panel()
         }
@@ -91,9 +96,18 @@ private struct DrawerButton: ViewModifier {
                     panel
                         .frame(width: width)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        // Le panneau suit à un cinquième de la vitesse : il
-                        // semble venir de sous la carte, pas glisser avec elle.
-                        .offset(x: sign * (progress - 1) * width * 0.2)
+                        // **La profondeur, pas le coulissement.** Le panneau
+                        // ne glisse pas : il recule quand la carte le couvre et
+                        // revient quand elle s'écarte — et il passe dans son
+                        // ombre. C'est ce que fait l'app Claude, relevé image
+                        // par image sur l'enregistrement de Gloire : le texte
+                        // du panneau converge vers son centre en se fermant.
+                        .scaleEffect(Self.panelScale(progress: progress))
+                        .overlay {
+                            Color.black
+                                .opacity(Self.panelShade(progress: progress))
+                                .allowsHitTesting(false)
+                        }
                         .allowsHitTesting(isOpen)
                         .accessibilityHidden(!isOpen)
 
@@ -106,11 +120,23 @@ private struct DrawerButton: ViewModifier {
                             }
                         }
                         .clipShape(.rect(cornerRadius: 40 * progress, style: .continuous))
+                        // La tranche de la carte accroche la lumière, du haut
+                        // vers le bas, comme une plaque de verre.
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 40 * progress, style: .continuous)
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: [.white.opacity(0.38), .white.opacity(0.06)],
+                                        startPoint: .top, endPoint: .bottom),
+                                    lineWidth: 1)
+                                .opacity(progress)
+                                .allowsHitTesting(false)
+                        }
                         .shadow(color: .black.opacity(0.3 * progress), radius: 24 * progress)
                         .offset(x: sign * shift)
                         .gesture(
-                            EdgeReveal(
-                                edge: layoutDirection == .rightToLeft ? .right : .left,
+                            RevealPan(
+                                isRightToLeft: layoutDirection == .rightToLeft,
                                 enabled: isEnabled && !isOpen,
                                 onChange: { drag = max($0 * sign, 0) },
                                 onEnd: { translation, velocity in
@@ -125,6 +151,11 @@ private struct DrawerButton: ViewModifier {
             // Le bouton ☰ écrit `isOpen` de l'extérieur : c'est ici que ce
             // changement s'anime, pour qu'aucun appelant n'ait à le savoir.
             .animation(curve, value: isOpen)
+            // `isOpen` seul ne bascule qu'au relâcher du doigt : le contenu du
+            // panneau n'entrait qu'une fois le geste fini — relevé par Gloire.
+            .onChange(of: isOpen || drag > 0) { _, revealing in
+                if revealing { onReveal?() }
+            }
             .onChange(of: isEnabled) { _, enabled in
                 if !enabled { isOpen = false }
             }
@@ -133,11 +164,18 @@ private struct DrawerButton: ViewModifier {
         /// Ce qui recouvre la carte quand elle est poussée : un voile qui la
         /// dit inactive, un toucher qui la ramène, un glissement qui la referme.
         private func closingSurface(width: CGFloat, sign: CGFloat, progress: CGFloat) -> some View {
-            Color.black.opacity(0.18 * progress)
+            // 60 % : la carte rangée passe au second plan, et Qahal est seul
+            // éclairé — 18 % puis 45 % ne la distinguaient pas assez, relevé
+            // par Gloire sur deux essais.
+            Color.black.opacity(0.60 * progress)
                 .contentShape(.rect)
                 .onTapGesture { settle(open: false) }
                 .gesture(
-                    DragGesture(minimumDistance: 8)
+                    // **Mesuré dans l'espace de l'écran, pas dans la carte.**
+                    // La carte suit le doigt : mesuré chez elle, le déplacement
+                    // restait proche de zéro, et le glissement inverse ne
+                    // refermait jamais — relevé par Gloire au premier essai.
+                    DragGesture(minimumDistance: 8, coordinateSpace: .global)
                         .onChanged { drag = min($0.translation.width * sign, 0) }
                         .onEnded { value in
                             let closing = -value.translation.width * sign
@@ -164,11 +202,23 @@ private struct DrawerButton: ViewModifier {
             }
         }
 
-        /// Plus de 84 % de l'écran ne laisserait rien de la carte à toucher pour
-        /// la refermer ; au-delà de 380 pt, sur un grand téléphone couché, le
-        /// panneau deviendrait une page.
+        /// 90 % de l'écran, au plus 430 pt : la carte rangée ne laisse que sa
+        /// tranche à toucher pour revenir. Réglé par Gloire, téléphone en main,
+        /// en quatre essais : 84 %, 88 %, 92 % — un peu trop —, puis ici.
         static func panelWidth(screen: CGFloat) -> CGFloat {
-            min(screen * 0.84, 380)
+            min(screen * 0.90, 430)
+        }
+
+        /// 0,90 au loin, 1 à découvert — « plus marqué », demandé par Gloire après
+        /// un premier essai à 0,94. Borné : le ressort dépasse 1 en
+        /// rebondissant, et un panneau plus grand que lui-même déborderait.
+        static func panelScale(progress: CGFloat) -> CGFloat {
+            0.90 + 0.10 * min(max(progress, 0), 1)
+        }
+
+        /// L'ombre de la carte sur le panneau : 70 % couvert, rien à découvert.
+        static func panelShade(progress: CGFloat) -> Double {
+            0.70 * (1 - min(max(progress, 0), 1))
         }
 
         /// Ouvert si le doigt a parcouru plus de 40 % du chemin, ou s'il a été
@@ -180,42 +230,45 @@ private struct DrawerButton: ViewModifier {
         }
     }
 
-    /// **Le glissement depuis le bord, seulement là où il n'a pas d'autre sens.**
+    /// **Un glissement vers la droite, n'importe où sur la carte — à la racine.**
     ///
-    /// Le même bord sert au retour d'une pile. Ce geste-ci attend donc l'échec de
-    /// celui de la pile : UIKit le fait échouer à la racine — il n'y a rien vers
-    /// quoi revenir — et le laisse gagner partout ailleurs. Aucun onglet n'a ainsi
-    /// à dire s'il est à sa racine : c'est la pile elle-même qui le sait.
-    private struct EdgeReveal: UIGestureRecognizerRepresentable {
-        let edge: UIRectEdge
+    /// Sur tout l'écran, comme dans Claude : Gloire l'a demandé au premier essai,
+    /// le geste de bord seul ne lui suffisait pas. Trois règles le gardent de
+    /// prendre ce qui n'est pas à lui :
+    ///
+    /// - il ne démarre que pour un mouvement **nettement horizontal**, vers
+    ///   l'ouverture ;
+    /// - seulement si la pile que le doigt touche est **à sa racine** — on le
+    ///   demande au `UINavigationController` lui-même ; ailleurs, le même geste
+    ///   est un retour ;
+    /// - un **carrousel horizontal** garde la priorité ; un **défilement
+    ///   vertical** attend son verdict, qui tombe dès les premiers points.
+    private struct RevealPan: UIGestureRecognizerRepresentable {
+        let isRightToLeft: Bool
         let enabled: Bool
         let onChange: (CGFloat) -> Void
         let onEnd: (_ translation: CGFloat, _ velocity: CGFloat) -> Void
         let onCancel: () -> Void
 
-        func makeUIGestureRecognizer(context: Context) -> UIScreenEdgePanGestureRecognizer {
-            let recognizer = UIScreenEdgePanGestureRecognizer()
-            recognizer.edges = edge
+        func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+            let recognizer = UIPanGestureRecognizer()
             recognizer.delegate = context.coordinator
             return recognizer
         }
 
-        func updateUIGestureRecognizer(
-            _ recognizer: UIScreenEdgePanGestureRecognizer, context: Context
-        ) {
-            recognizer.edges = edge
+        func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+            context.coordinator.isRightToLeft = isRightToLeft
             recognizer.isEnabled = enabled
         }
 
-        func handleUIGestureRecognizerAction(
-            _ recognizer: UIScreenEdgePanGestureRecognizer, context: Context
-        ) {
-            let translation = recognizer.translation(in: recognizer.view).x
+        func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+            // L'espace de la fenêtre : la carte bouge sous le doigt.
+            let translation = recognizer.translation(in: nil).x
             switch recognizer.state {
             case .began, .changed:
                 onChange(translation)
             case .ended:
-                onEnd(translation, recognizer.velocity(in: recognizer.view).x)
+                onEnd(translation, recognizer.velocity(in: nil).x)
             case .cancelled, .failed:
                 onCancel()
             default:
@@ -228,14 +281,58 @@ private struct DrawerButton: ViewModifier {
         }
 
         final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-            /// Le retour d'une pile — `interactivePopGestureRecognizer`, et sur
-            /// iOS 26 le retour par tout le contenu — est posé sur la vue du
-            /// `UINavigationController` ; c'est à lui qu'on cède.
+            var isRightToLeft = false
+
+            func gestureRecognizer(
+                _ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch
+            ) -> Bool {
+                var responder: UIResponder? = touch.view
+                while let current = responder {
+                    if let stack = current as? UINavigationController {
+                        return stack.viewControllers.count <= 1
+                    }
+                    responder = current.next
+                }
+                return true
+            }
+
+            func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+                guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+                let velocity = pan.velocity(in: nil)
+                let towardOpening = isRightToLeft ? -velocity.x : velocity.x
+                return towardOpening > 0 && abs(velocity.x) > abs(velocity.y) * 1.5
+            }
+
+            /// Le retour d'une pile, et un carrousel horizontal, passent d'abord.
             func gestureRecognizer(
                 _ gestureRecognizer: UIGestureRecognizer,
                 shouldRequireFailureOf other: UIGestureRecognizer
             ) -> Bool {
-                other.view?.next is UINavigationController
+                if other.view?.next is UINavigationController { return true }
+                if let scroll = Self.scrollView(panning: other) {
+                    return Self.scrollsHorizontally(scroll)
+                }
+                return false
+            }
+
+            /// Un défilement vertical attend notre verdict.
+            func gestureRecognizer(
+                _ gestureRecognizer: UIGestureRecognizer,
+                shouldBeRequiredToFailBy other: UIGestureRecognizer
+            ) -> Bool {
+                guard let scroll = Self.scrollView(panning: other) else { return false }
+                return !Self.scrollsHorizontally(scroll)
+            }
+
+            private static func scrollView(panning recognizer: UIGestureRecognizer) -> UIScrollView? {
+                guard let scroll = recognizer.view as? UIScrollView,
+                    recognizer === scroll.panGestureRecognizer
+                else { return nil }
+                return scroll
+            }
+
+            private static func scrollsHorizontally(_ scroll: UIScrollView) -> Bool {
+                scroll.contentSize.width > scroll.bounds.width + 1
             }
         }
     }
