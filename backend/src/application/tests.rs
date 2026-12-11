@@ -1771,7 +1771,7 @@ mod gerer_les_droits {
 /// Les passkeys de bout en bout : une vraie clé P-256, un faux stockage qui
 /// tient les mêmes promesses que DynamoDB — un défi se supprime en se lisant,
 /// une passkey ne s'écrit pas deux fois.
-mod passkeys {
+pub(crate) mod passkeys {
     use super::*;
     use crate::domain::passkey::{StoredPasskey, ORIGIN, RP_ID};
     use ring::digest::{digest, SHA256};
@@ -1781,7 +1781,7 @@ mod passkeys {
     type Pending = (PasskeyPurpose, Option<UserId>, i64);
 
     #[derive(Default)]
-    struct FakePasskeys {
+    pub(crate) struct FakePasskeys {
         challenges: Mutex<HashMap<String, Pending>>,
         keys: Mutex<Vec<(UserId, StoredPasskey)>>,
     }
@@ -1841,7 +1841,7 @@ mod passkeys {
             for (u, k) in self.keys.lock().unwrap().iter_mut() {
                 if u == user && k.id == id {
                     // La condition de DynamoDB : avancer, ou rester à 0.
-                    if !(k.counter < counter || counter == 0) {
+                    if !(k.counter < counter || (k.counter == 0 && counter == 0)) {
                         return Err(DomainError::PasskeyRefused);
                     }
                     k.counter = counter;
@@ -2212,5 +2212,26 @@ mod passkeys {
                 .unwrap(),
             None
         );
+    }
+
+    /// Une connexion par fournisseur date le jeton, comme une passkey.
+    #[tokio::test]
+    async fn a_provider_sign_in_dates_the_token() {
+        let (app, _, _) = app(true);
+        let session = app
+            .sign_in(
+                Provider::Apple,
+                Origine::App,
+                "code",
+                "ontbible://retour",
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(app
+            .tokens
+            .authenticated_at(&session.access_token)
+            .unwrap()
+            .is_some());
     }
 }

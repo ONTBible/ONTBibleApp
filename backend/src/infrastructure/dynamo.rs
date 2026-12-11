@@ -459,15 +459,39 @@ fn stored_passkey(item: &HashMap<String, AttributeValue>) -> Option<StoredPasske
     })
 }
 
-/// Une condition refusée est un refus de passkey ; toute autre panne est une
-/// panne de stockage, qui doit se dire `503` et non `401`.
+/// Une condition refusée est un refus de passkey (`401`) ; toute autre panne
+/// rend les passkeys indisponibles (`503`) — jamais un refus.
 fn refused_or_storage(refused: bool, what: &str) -> DomainError {
     if refused {
         DomainError::PasskeyRefused
     } else {
         tracing::error!(what, "stockage des passkeys indisponible");
-        DomainError::Storage
+        DomainError::PasskeysUnavailable
     }
+}
+
+/// Une transaction annulée l'est-elle **seulement** par ses conditions ?
+///
+/// `TransactionCanceledException` couvre aussi la contention et l'étranglement :
+/// les lire comme un refus rendrait `401` à une panne passagère. On ne garde
+/// le refus que si chaque raison est une condition refusée — ou rien.
+fn only_conditions_failed(
+    error: &aws_sdk_dynamodb::operation::transact_write_items::TransactWriteItemsError,
+) -> bool {
+    use aws_sdk_dynamodb::operation::transact_write_items::TransactWriteItemsError;
+    let TransactWriteItemsError::TransactionCanceledException(cancelled) = error else {
+        return false;
+    };
+    let reasons = cancelled.cancellation_reasons();
+    reasons
+        .iter()
+        .any(|r| r.code() == Some("ConditionalCheckFailed"))
+        && reasons.iter().all(|r| {
+            matches!(
+                r.code(),
+                None | Some("None") | Some("ConditionalCheckFailed")
+            )
+        })
 }
 
 #[async_trait]
@@ -566,9 +590,7 @@ impl PasskeyRepository for Dynamo {
             .send()
             .await
             .map_err(|error| {
-                let refused = error
-                    .into_service_error()
-                    .is_transaction_canceled_exception();
+                let refused = only_conditions_failed(&error.into_service_error());
                 refused_or_storage(refused, "passkey")
             })?;
         Ok(())
@@ -622,7 +644,7 @@ impl PasskeyRepository for Dynamo {
             .set_key(Some(Self::key(&Self::user_key(user), &passkey_sort(id))))
             .update_expression("SET #counter = :counter, last_used_at = :used")
             .condition_expression(
-                "attribute_exists(pk) AND (#counter < :counter OR :counter = :zero)",
+                "attribute_exists(pk) AND (#counter < :counter OR (#counter = :zero AND :counter = :zero))",
             )
             .expression_attribute_names("#counter", "counter")
             .expression_attribute_values(":counter", AttributeValue::N(counter.to_string()))
@@ -692,9 +714,7 @@ impl PasskeyRepository for Dynamo {
             .send()
             .await
             .map_err(|error| {
-                let refused = error
-                    .into_service_error()
-                    .is_transaction_canceled_exception();
+                let refused = only_conditions_failed(&error.into_service_error());
                 refused_or_storage(refused, "retrait de passkey")
             })?;
         Ok(())
@@ -1359,6 +1379,26 @@ impl UserRepository for Dynamo {
                 .await
                 .map_err(|error| {
                     tracing::error!(?error, %lien, "effacement du lien d'identité");
+                    DomainError::Storage
+                })?;
+        }
+
+        // Les lignes d'unicité des passkeys vivent hors de la partition : elles
+        // nomment le compte, et doivent partir avec lui (article 17). On les
+        // liste **avant** d'effacer la partition, qui seule dit lesquelles.
+        // Chacune ne part que si elle nomme bien ce compte.
+        for passkey in PasskeyRepository::passkeys(self, user).await? {
+            self.client
+                .delete_item()
+                .table_name(&self.table)
+                .set_key(Some(passkey_unique(&passkey.id)))
+                .condition_expression("attribute_not_exists(pk) OR #user = :user")
+                .expression_attribute_names("#user", "user")
+                .expression_attribute_values(":user", AttributeValue::S(user.0.clone()))
+                .send()
+                .await
+                .map_err(|error| {
+                    tracing::error!(?error, "effacement de l'unicité d'une passkey");
                     DomainError::Storage
                 })?;
         }

@@ -1509,6 +1509,47 @@ mod tests {
         }
     }
 
+    /// **La vraie barrière** : la route lit `auth_time` dans le jeton présenté.
+    /// Sans cette épreuve, un handler qui passerait « maintenant » à la place
+    /// laisserait un jeton volé poser une passkey, et rien ne casserait.
+    #[tokio::test]
+    async fn adding_a_passkey_needs_a_token_from_a_recent_sign_in() {
+        let mut app = app_offrant(BTreeSet::new());
+        app.passkeys = Some(std::sync::Arc::new(
+            crate::application::tests::passkeys::FakePasskeys::default(),
+        ));
+        let rafraichi = jeton_de(&app, "lecteur").await;
+        let user = crate::domain::token::UserId("lecteur".into());
+        let maintenant = time::OffsetDateTime::now_utc();
+        let ancien = app
+            .tokens
+            .issue_after_sign_in(&user, maintenant - time::Duration::minutes(11))
+            .unwrap();
+        let recent = app.tokens.issue_after_sign_in(&user, maintenant).unwrap();
+
+        let demande = |jeton: &str| {
+            Request::builder()
+                .method("POST")
+                .uri("/auth/passkey/register/start")
+                .header("authorization", format!("Bearer {jeton}"))
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap()
+        };
+        for (jeton, attendu) in [
+            (&rafraichi, StatusCode::FORBIDDEN),
+            (&ancien, StatusCode::FORBIDDEN),
+            (&recent, StatusCode::OK),
+        ] {
+            let statut = router(app.clone())
+                .oneshot(demande(jeton))
+                .await
+                .expect("une réponse")
+                .status();
+            assert_eq!(statut, attendu);
+        }
+    }
+
     /// Le statut rendu par une route, avec ou sans jeton.
     async fn statut(app: App, chemin: &str, jeton: Option<&str>) -> StatusCode {
         let mut requete = Request::builder().uri(chemin);

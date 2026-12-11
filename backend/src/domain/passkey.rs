@@ -69,8 +69,13 @@ const FLAG_USER_VERIFIED: u8 = 0x04;
 const FLAG_ATTESTED_DATA: u8 = 0x40;
 const FLAG_EXTENSIONS: u8 = 0x80;
 
-/// La plus longue des identifiants de passkey que WebAuthn admet (§5.4.3).
-pub const MAX_CREDENTIAL_ID: usize = 1023;
+/// Le plus long identifiant de passkey accepté, en octets.
+///
+/// WebAuthn en admet 1023 (§5.4.3), mais la clé de tri `PASSKEY#<base64url>`
+/// doit tenir dans les 1024 octets de DynamoDB : au-delà de ~760 octets, le
+/// stockage répondrait par une erreur de validation, donc un 500. 700 laisse
+/// de la marge ; les passkeys réelles en font 16 à 64.
+pub const MAX_CREDENTIAL_ID: usize = 700;
 
 /// À quoi un défi a été émis : on ne connecte pas avec un défi de création.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -812,6 +817,24 @@ mod tests {
                 &client_data("webauthn.create", CHALLENGE, ORIGIN),
                 &object,
                 CHALLENGE
+            ),
+            Err(PasskeyError::Malformed("identifiant de passkey"))
+        );
+    }
+
+    /// Un identifiant trop long pour la clé de tri du stockage est refusé à la
+    /// création, au lieu d'atteindre DynamoDB et d'y faire un 500.
+    #[test]
+    fn an_identifier_too_long_for_storage_is_refused() {
+        let device = Device {
+            id: vec![7; MAX_CREDENTIAL_ID + 1],
+            ..Device::new()
+        };
+        assert_eq!(
+            verify_registration(
+                &client_data("webauthn.create", CHALLENGE, ORIGIN),
+                &attestation(&device, "none", UP_UV),
+                CHALLENGE,
             ),
             Err(PasskeyError::Malformed("identifiant de passkey"))
         );
