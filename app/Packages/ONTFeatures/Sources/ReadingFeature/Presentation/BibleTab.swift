@@ -97,6 +97,19 @@ public struct BibleTab: View {
                         ecran(destination)
                     }
             }
+            // **Ouvrir un livre depuis le sommaire, c'est ouvrir une carte** dans
+            // Récents — décision de Gloire, 11 décembre 2026. On le reconnaît à
+            // la pile qui passe de vide à un livre seul : une recherche, une
+            // carte ou une reprise posent d'un coup livre ET chapitre. Le
+            // chapitre choisi ensuite remplit la carte (`Router.opensInNewTab`) ;
+            // changer de chapitre dans la lecture fait suivre la carte en cours.
+            // Un premier essai écoutait le toucher de la ligne : il avalait le
+            // toucher du lien, et plus aucun livre ne s'ouvrait.
+            .onChange(of: router.biblePath) { avant, apres in
+                if avant.isEmpty, apres.count == 1, case .book = apres[0] {
+                    router.opensInNewTab = true
+                }
+            }
             .ontColumn(bornee: !enLecture)
         #endif
     }
@@ -499,6 +512,7 @@ private struct BookRow: View {
     @Environment(ReadingModel.self) private var model
     let book: BookOutline
 
+    @ViewBuilder
     var body: some View {
         if book.empty {
             LabeledContent {
