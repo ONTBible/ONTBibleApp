@@ -44,6 +44,11 @@ public struct RecentsTab: View {
     @State private var selection: Set<UUID>?
     /// La carte qu'on est en train de glisser pour la ranger.
     @State private var dragging: UUID?
+    /// **La page montrée, en indice fractionnaire** — 2,4, c'est 40 % du
+    /// chemin entre la page 2 et la page 3. La capsule la tient sous le doigt.
+    @State private var pagePosition: Double = 0
+    /// Le doigt est sur la capsule : c'est elle qui mène la page.
+    @State private var isSwitching = false
     /// La carte soulevée par un glissement : elle passe au-dessus de ses
     /// voisines, qu'elle survole en allant vers la gauche.
     @State private var lifted: UUID?
@@ -99,15 +104,15 @@ public struct RecentsTab: View {
 
     /// Les cartes que le champ de la barre laisse voir — par le nom du livre,
     /// comme dans la Bible (voir `ONTTabFilter`).
-    private var visibleTabs: [ReadingTab] {
-        recents.current.tabs.filter { tab in
+    private func visibleTabs(_ group: ReadingTabGroup) -> [ReadingTab] {
+        group.tabs.filter { tab in
             guard let book = reading.outline(tab.bookId) else { return true }
             return ONTTabFilter.matches(tabFilter, book.title, book.french)
         }
     }
 
-    private var pinnedTabs: [ReadingTab] { visibleTabs.filter(\.isPinned) }
-    private var gridTabs: [ReadingTab] { visibleTabs.filter { !$0.isPinned } }
+    private func pinnedTabs(_ group: ReadingTabGroup) -> [ReadingTab] { visibleTabs(group).filter(\.isPinned) }
+    private func gridTabs(_ group: ReadingTabGroup) -> [ReadingTab] { visibleTabs(group).filter { !$0.isPinned } }
 
     /// On ne range pas une liste filtrée : la place d'une carte n'y dit rien
     /// de sa place réelle.
@@ -124,39 +129,30 @@ public struct RecentsTab: View {
     /// montrait un écran « Aucun onglet » sans carte « + » : plus moyen d'en
     /// ouvrir un (relevé par Gloire). Le mot d'aide passe sous la grille.
     private var content: some View {
-        ScrollView {
-            if !pinnedTabs.isEmpty { pinnedRow }
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m)],
-                spacing: spacing.m
-            ) {
-                // Dans l'ordre des onglets, la carte « + » en dernier — comme
-                // les onglets de Safari.
-                ForEach(Array(gridTabs.enumerated()), id: \.element.id) { rang, tab in
-                    card(tab)
-                        // Les cartes arrivent en cascade, comme les rangées
-                        // des autres onglets.
-                        .ontApparition(rang)
-                }
-                if selection == nil {
-                    NewTabCard { enter(.new) }
-                        .ontApparition(gridTabs.count)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                            cardFrames[.new] = $0
+        // **Les groupes sont des pages posées côte à côte**, dans l'ordre de
+        // la capsule — relevé image par image sur Safari (Gloire, 11/12/26).
+        // La rangée se décale d'un indice *fractionnaire* que la capsule tient
+        // sous le doigt : passer d'un groupe à l'autre fait glisser les deux
+        // pages ensemble, en continu, puis elles se posent en ressort.
+        GeometryReader { screen in
+            let groups = recents.tabs.groups
+            HStack(spacing: 0) {
+                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                    Group {
+                        // Seules les pages voisines de la position sont
+                        // dessinées : les autres sont hors de l'écran.
+                        if abs(Double(index) - pagePosition) < 1.5 {
+                            groupPage(group)
+                        } else {
+                            Color.clear
                         }
+                    }
+                    .frame(width: screen.size.width)
+                    .allowsHitTesting(group.id == recents.current.id)
                 }
             }
-            .padding(.horizontal, spacing.l)
-            .padding(.vertical, spacing.m)
-
-            if recents.current.tabs.isEmpty {
-                Text("Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours.")
-                    .font(ONTUI.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, spacing.xxl)
-                    .padding(.top, spacing.s)
-            }
+            .offset(x: -pagePosition * screen.size.width)
+            .frame(width: screen.size.width, alignment: .leading)
         }
         // **Le fond, plus sombre** : Safari pose ses onglets sur le fond
         // d'écran flouté, qu'aucune app n'a le droit de lire. Gloire a choisi
@@ -169,12 +165,64 @@ public struct RecentsTab: View {
             // actions.
             .safeAreaInset(edge: .bottom) {
                 if selection == nil {
-                    GroupSwitcherBar(newTab: { enter(.new) }, done: backToReading)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    GroupSwitcherBar(
+                        pagePosition: $pagePosition, isSwitching: $isSwitching,
+                        newTab: { enter(.new) }, done: backToReading
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
         #endif
         .overlay { openingSurface }
+        .onAppear { pagePosition = currentIndex }
+        // Hors du doigt — menu de titre, « Gérer les groupes », groupe neuf —,
+        // la page rejoint le groupe courant en ressort.
+        .onChange(of: recents.current.id) {
+            guard !isSwitching else { return }
+            withAnimation(ONTMouvement.pageDeGroupe) { pagePosition = currentIndex }
+        }
+    }
+
+    private var currentIndex: Double {
+        Double(recents.tabs.groups.firstIndex { $0.id == recents.current.id } ?? 0)
+    }
+
+    /// Une page : les épinglés, la grille, la carte « + ».
+    private func groupPage(_ group: ReadingTabGroup) -> some View {
+        ScrollView {
+            if !pinnedTabs(group).isEmpty { pinnedRow(group) }
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m)],
+                spacing: spacing.m
+            ) {
+                // Dans l'ordre des onglets, la carte « + » en dernier — comme
+                // les onglets de Safari.
+                ForEach(Array(gridTabs(group).enumerated()), id: \.element.id) { rang, tab in
+                    card(tab)
+                        // Les cartes arrivent en cascade, comme les rangées
+                        // des autres onglets.
+                        .ontApparition(rang)
+                }
+                if selection == nil {
+                    NewTabCard { enter(.new) }
+                        .ontApparition(gridTabs(group).count)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                            cardFrames[.new] = $0
+                        }
+                }
+            }
+            .padding(.horizontal, spacing.l)
+            .padding(.vertical, spacing.m)
+
+            if group.tabs.isEmpty {
+                Text("Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours.")
+                    .font(ONTUI.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, spacing.xxl)
+                    .padding(.top, spacing.s)
+            }
+        }
     }
 
     /// Le `✓` de Safari : refermer la grille et retrouver sa lecture — l'onglet
@@ -211,10 +259,10 @@ public struct RecentsTab: View {
     }
 
     /// **Les épinglés, en tête**, à part de la grille — la rangée de Safari.
-    private var pinnedRow: some View {
+    private func pinnedRow(_ group: ReadingTabGroup) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: spacing.s) {
-                ForEach(pinnedTabs) { tab in
+                ForEach(pinnedTabs(group)) { tab in
                     PinnedPill(
                         tab: tab,
                         isSelected: selection.map { $0.contains(tab.id) },

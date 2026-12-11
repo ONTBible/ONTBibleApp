@@ -74,6 +74,12 @@ public enum ONTMouvement {
     /// chemin eurent été mesurés : l'animation elle-même.
     public static let barreDActions = Animation.snappy(duration: 0.14)
 
+    /// **Le passage d'un groupe d'onglets à l'autre** — mesuré sur Safari à
+    /// 60 i/s, le 11 décembre 2026 : la page se pose en ~0,55 s au lâcher,
+    /// **sans le moindre dépassement**, en reprenant l'élan du doigt. Un
+    /// ressort sans rebond, donc ; `ressort` dépassait.
+    public static let pageDeGroupe = Animation.spring(duration: 0.55, bounce: 0)
+
     /// **La carte qu'on relâche** — elle reprend sa place d'où le doigt l'a
     /// laissée.
     public static let retourDeCarte = Animation.spring(response: 0.3, dampingFraction: 0.8)

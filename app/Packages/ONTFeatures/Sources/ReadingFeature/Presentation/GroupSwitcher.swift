@@ -18,6 +18,10 @@ import SwiftUI
 ///   change sous le doigt ;
 /// - au lâcher, la lentille se pose sur lui et la capsule se rétracte.
 struct GroupSwitcherBar: View {
+    /// La page montrée, en indice fractionnaire : la barre la mène pendant le
+    /// geste, et la pose sur le groupe choisi au lâcher.
+    @Binding var pagePosition: Double
+    @Binding var isSwitching: Bool
     let newTab: () -> Void
     let done: () -> Void
 
@@ -26,7 +30,12 @@ struct GroupSwitcherBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var spacing = ONTSpacing()
 
-    init(newTab: @escaping () -> Void, done: @escaping () -> Void) {
+    init(
+        pagePosition: Binding<Double>, isSwitching: Binding<Bool>,
+        newTab: @escaping () -> Void, done: @escaping () -> Void
+    ) {
+        _pagePosition = pagePosition
+        _isSwitching = isSwitching
         self.newTab = newTab
         self.done = done
     }
@@ -64,13 +73,18 @@ struct GroupSwitcherBar: View {
     /// restent centrés pendant que la capsule s'élargit.
     @State private var anchor: UUID?
 
-    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 48
+    /// **46 pt, fixes — la barre de Safari**, mesurée sur la capture de
+    /// Gloire : 137 px à l'échelle 3. Elle ne grandit pas avec la taille du
+    /// texte ; ses libellés, si. À 48 pt suivant Dynamic Type, la nôtre
+    /// montait à 55 (« ma barre est grande en hauteur », 11/12/26).
+    private let height: CGFloat = Self.barHeight
+    static let barHeight: CGFloat = 46
 
     /// Saisie ou défilement : la capsule s'élargit et chasse `+` et `✓`.
     private var isScrubbing: Bool { interaction != nil }
     private var isLens: Bool { lensX != nil }
 
-    @ScaledMetric(relativeTo: .body) private var buttonDiameter: CGFloat = 48
+    private let buttonDiameter: CGFloat = Self.barHeight
 
     /// Le ressort de la barre — l'élargissement, la lentille, le retour.
     private var spring: Animation? { reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.18) }
@@ -104,8 +118,16 @@ struct GroupSwitcherBar: View {
 
     private var capsule: some View {
         GeometryReader { box in
+            // Le doigt se lit toujours par rapport à la rangée du départ
+            // (`base`) : sinon la rangée qui bouge changerait le choix sous lui.
             let base = centeredOffset(on: anchor ?? recents.current.id, in: box.size.width)
-            let offset = base + scrollDX
+            // Ce qu'on voit : en défilement, la rangée suit le doigt ; sinon
+            // elle se recentre en ressort sur le groupe choisi — c'est ce
+            // glissement des noms que montre Safari sous la lentille.
+            let shown = scrollDX != 0 || interaction.map({ if case .scroll = $0 { true } else { false } }) == true
+                ? base + scrollDX
+                : centeredOffset(on: recents.current.id, in: box.size.width)
+            let offset = shown
             let selectedWidth = widths[recents.current.id] ?? 80
             // En défilement, la pastille reste au centre et les noms passent
             // dessous ; sinon elle est sur le groupe courant.
@@ -125,6 +147,7 @@ struct GroupSwitcherBar: View {
                 }
                 labels
                     .offset(x: offset)
+                    .animation(ONTMouvement.pageDeGroupe, value: recents.current.id)
                     .frame(maxHeight: .infinity)
             }
             .frame(width: box.size.width, height: box.size.height, alignment: .leading)
@@ -251,6 +274,7 @@ struct GroupSwitcherBar: View {
             .onChanged { value in
                 if interaction == nil {
                     if anchor == nil { anchor = recents.current.id }
+                    isSwitching = true
                     let onPill = abs(value.startLocation.x - selectedX) <= selectedWidth / 2 + spacing.m
                     if onPill {
                         withAnimation(spring) { interaction = .lens(x: value.startLocation.x) }
@@ -264,10 +288,10 @@ struct GroupSwitcherBar: View {
                 case .lens:
                     let x = min(max(value.location.x, 0), width)
                     interaction = .lens(x: x)
-                    select(nearestTo: x - base)
+                    follow(x - base)
                 case .scroll:
                     interaction = .scroll(dx: value.translation.width)
-                    select(nearestTo: width / 2 - (base + value.translation.width))
+                    follow(width / 2 - (base + value.translation.width))
                 case nil:
                     break
                 }
@@ -292,7 +316,29 @@ struct GroupSwitcherBar: View {
                     interaction = nil
                     anchor = nil
                 }
+                // La page se pose sur le groupe choisi, en ressort.
+                let index = Double(recents.tabs.groups.firstIndex { $0.id == recents.current.id } ?? 0)
+                withAnimation(ONTMouvement.pageDeGroupe) { pagePosition = index }
+                isSwitching = false
             }
+    }
+
+    /// Le doigt mène tout : la page suit sa position **continue** entre deux
+    /// noms, et le groupe le plus proche devient le courant.
+    private func follow(_ inRow: CGFloat) {
+        pagePosition = fractionalIndex(at: inRow)
+        select(nearestTo: inRow)
+    }
+
+    /// 2,4 : à 40 % du chemin entre le nom 2 et le nom 3 de la rangée.
+    private func fractionalIndex(at inRow: CGFloat) -> Double {
+        let points = recents.tabs.groups.compactMap { centers[$0.id] }
+        guard let first = points.first, let last = points.last, points.count > 1 else { return 0 }
+        if inRow <= first { return 0 }
+        if inRow >= last { return Double(points.count - 1) }
+        let i = points.lastIndex { $0 <= inRow } ?? 0
+        let span = points[i + 1] - points[i]
+        return Double(i) + Double(span > 0 ? (inRow - points[i]) / span : 0)
     }
 
     /// Le groupe dont le nom est le plus proche de ce point de la rangée
@@ -321,7 +367,7 @@ private struct RoundGlassButton: View {
     let action: () -> Void
 
     @Environment(\.ontTheme) private var theme
-    @ScaledMetric(relativeTo: .body) private var diameter: CGFloat = 48
+    private let diameter: CGFloat = GroupSwitcherBar.barHeight
 
     var body: some View {
         Button(action: action) {
