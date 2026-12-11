@@ -55,6 +55,9 @@ public struct RecentsTab: View {
     @State private var dragOrigin: CGRect?
     /// Ce que le glisser-déposer ne dit pas de lui-même (voir `DragTracker`).
     @State private var dragTracker = DragTracker()
+    /// Lâchée, la vignette du système glisse encore vers sa case : la carte
+    /// reste cachée dessous, mais son titre peut déjà revenir.
+    @State private var isHeldCardDropped = false
     /// **Le titre de la carte qu'on vient de poser**, encore en chemin : chez
     /// Safari il revient avec un temps de retard, en partant de l'ancienne
     /// place (vidéo de Gloire, 20 h 50, 60 i/s : carte posée à 3,83 s, titre
@@ -296,6 +299,21 @@ public struct RecentsTab: View {
             .ignoresSafeArea(.keyboard, edges: isSearchingTabs ? [] : .bottom)
         #endif
         .overlay { openingSurface }
+        #if os(iOS)
+            // **Le récepteur du dépôt, par-dessus tout, le temps d'un
+            // glisser** — voir `DropCatcher`.
+            .overlay {
+                DropCatcher(
+                    isActive: dragging != nil,
+                    moved: { moveHeldCard(over: $0) },
+                    slotCenter: { heldSlotCenter },
+                    dropped: { dropHeldCard() },
+                    landed: { endDragging() }
+                )
+                .ignoresSafeArea()
+                .allowsHitTesting(dragging != nil)
+            }
+        #endif
         .onAppear { pagePosition = currentIndex }
         // Hors du doigt — menu de titre, « Gérer les groupes », groupe neuf —,
         // la page rejoint le groupe courant en ressort.
@@ -390,11 +408,6 @@ public struct RecentsTab: View {
             }
           }
         }
-        // **Toute la page reçoit le dépôt**, derrière les cartes : la carte
-        // qu'on tient est cachée à sa nouvelle place, donc le doigt y lâche
-        // « dans le vide ». Sans cette cible, le système tenait le geste pour
-        // annulé et la carte ne revenait que 0,6 s plus tard.
-        .onDrop(of: [.text], delegate: EndTheDrag(end: { endDragging() }))
     }
 
 
@@ -435,26 +448,21 @@ public struct RecentsTab: View {
             open: { tapped(tab) },
             close: { close([tab.id]) },
             lift: { isLifted in lifted = isLifted ? tab.id : (lifted == tab.id ? nil : lifted) },
-            referenceLanding: landing?.tab == tab.id ? landing?.from : nil
+            referenceLanding: landing?.tab == tab.id ? landing?.from : nil,
+            // **Sa place reste vide tant qu'on la tient**, comme chez
+            // Safari : c'est la vignette soulevée qu'on voit, pas deux cartes.
+            isFaceHidden: dragging == tab.id,
+            isReferenceHidden: dragging == tab.id && !isHeldCardDropped
         )
         .zIndex(lifted == tab.id ? 1 : 0)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
             cardFrames[.tab(tab.id)] = $0
         }
         .contextMenu { if selection == nil { cardMenu(tab) } }
-        // **Sa place reste vide tant qu'on la tient**, comme chez Safari :
-        // c'est la vignette soulevée qu'on voit, pas deux cartes. Cachée
-        // **dès le début**, sans délai : un changement d'état en plein geste
-        // faisait perdre au système le suivi du dépôt, et les cartes ne
-        // s'échangeaient plus (prises 52 et 53). Une vue cachée ne reçoit pas
-        // le dépôt — ni à 0, ni à 0,001 (prises 51 et 55) : c'est la page,
-        // derrière, qui le reçoit (`EndTheDrag`).
-        .opacity(dragging == tab.id ? 0 : 1)
         .modifier(
             Reorderable(
-                tab: tab.id, isEnabled: canReorder, dragging: dragging,
-                begin: { beginDragging(tab.id) }, sessionEnded: { dragSessionEnded() },
-                drop: { endDragging() }, recents: recents
+                tab: tab.id, isEnabled: canReorder,
+                begin: { beginDragging(tab.id) }, sessionEnded: { dragSessionEnded() }
             ) {
                 // Un aperçu à part, et non la photo de la carte : on la cache
                 // à l'instant où le système la photographierait, et il n'en
@@ -501,37 +509,68 @@ public struct RecentsTab: View {
         if dragTracker.liveSessions == 0 { endDragging() }
     }
 
-    /// La carte est posée — ou le geste abandonné. Elle réapparaît d'un coup,
-    /// là où elle est ; son titre la rejoint 0,13 s plus tard, depuis
-    /// l'ancienne place, en 0,25 s.
-    ///
-    /// **Sans dire laquelle** : c'est la carte sous le doigt qui reçoit le
-    /// dépôt, pas forcément celle qu'on tient. Quand la fin portait le nom de
-    /// la carte qui la signalait, un dépôt sur une voisine était ignoré — et
-    /// comme le système le tenait pour réussi, rien d'autre ne venait rendre
-    /// la carte, qui restait cachée (prise 54).
-    private func endDragging() {
-        guard let tab = dragging else { return }
-        dragTracker.endedAt = .now
-        let origin = dragOrigin
-        let now = cardFrames[.tab(tab)]
+    /// La carte sur laquelle passe le doigt cède sa place à celle qu'on tient
+    /// — en 0,3 s, sans dépassement (~0,27 s chez Safari, vidéo de 20 h 50).
+    private func moveHeldCard(over point: CGPoint) {
+        guard let held = dragging else { return }
+        // Les cadres bougent pendant l'échange : on attend qu'il soit posé
+        // avant d'en déclencher un autre, sans quoi deux cartes se
+        // renverraient la place.
+        if let swapped = dragTracker.swappedAt, ContinuousClock.now - swapped < .milliseconds(250) { return }
+        guard
+            let place = recents.current.tabs.firstIndex(where: {
+                $0.id != held && !$0.isPinned && cardFrames[.tab($0.id)]?.contains(point) == true
+            })
+        else { return }
+        dragTracker.swappedAt = .now
+        withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) { recents.move(held, to: place) }
+    }
+
+    /// Le centre, à l'écran, de la vignette de la carte qu'on tient — là où
+    /// elle est rangée maintenant : c'est là que le lâcher l'envoie.
+    private var heldSlotCenter: CGPoint? {
+        guard let held = dragging, let frame = cardFrames[.tab(held)] else { return nil }
+        return CGPoint(x: frame.midX, y: frame.minY + frame.width / TabCard.pageRatio / 2)
+    }
+
+    /// **Le doigt lâche.** La vignette du système part vers sa case ; le
+    /// titre, lui, n'attend pas qu'elle ait fini : chez Safari il revient
+    /// 0,27 s après le lâcher, depuis l'ancienne place (vidéo de 20 h 50 :
+    /// lâcher à 3,70 s, titre de 3,97 à 4,10 s).
+    private func dropHeldCard() {
+        guard let tab = dragging, !isHeldCardDropped else { return }
+        isHeldCardDropped = true
+        returnReference(of: tab)
+    }
+
+    private func returnReference(of tab: UUID) {
+        guard let origin = dragOrigin, let now = cardFrames[.tab(tab)], origin.origin != now.origin, !reduceMotion
+        else { return }
         var instantly = Transaction()
         instantly.disablesAnimations = true
         withTransaction(instantly) {
-            dragOrigin = nil
-            if let origin, let now, origin.origin != now.origin, !reduceMotion {
-                landing = (tab, CGSize(width: origin.minX - now.minX, height: origin.minY - now.minY))
-            }
+            landing = (tab, CGSize(width: origin.minX - now.minX, height: origin.minY - now.minY))
         }
-        // La carte reparaît en un fondu court : la vignette que le système
-        // emporte se résorbe sur place au lâcher, au lieu de glisser dans sa
-        // case comme celle de Safari — le fondu évite qu'elle surgisse.
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { dragging = nil }
-        guard landing != nil else { return }
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(130))
+            try? await Task.sleep(for: .milliseconds(250))
             guard landing?.tab == tab else { return }
-            withAnimation(.spring(duration: 0.25, bounce: 0)) { landing = nil }
+            withAnimation(.spring(duration: 0.2, bounce: 0)) { landing = nil }
+        }
+    }
+
+    /// La vignette est posée — ou le geste abandonné : la carte reparaît
+    /// d'un coup, exactement sous la vignette qui vient de s'y poser.
+    private func endDragging() {
+        guard let tab = dragging else { return }
+        dragTracker.endedAt = .now
+        // Abandonné sans dépôt : le titre n'est pas encore parti.
+        if !isHeldCardDropped { returnReference(of: tab) }
+        var instantly = Transaction()
+        instantly.disablesAnimations = true
+        withTransaction(instantly) {
+            dragging = nil
+            dragOrigin = nil
+            isHeldCardDropped = false
         }
     }
 
@@ -1044,6 +1083,9 @@ private struct TabCard: View {
     /// **Ce que le doigt emporte** : la vignette seule — ni croix, ni titre —,
     /// comme la carte soulevée de Safari.
     var isDragPreview = false
+    /// La vignette est ailleurs — sous le doigt, ou en route vers sa case.
+    var isFaceHidden = false
+    var isReferenceHidden = false
 
     @Environment(ReadingModel.self) private var model
     @Environment(\.ontTheme) private var theme
@@ -1092,11 +1134,12 @@ private struct TabCard: View {
         // la carte : on glisse l'onglet entier, pas sa seule vignette.
         VStack(alignment: .leading, spacing: spacing.s) {
             face.overlay(alignment: .topTrailing) { if !isDragPreview { corner } }
+                .opacity(isFaceHidden ? 0 : 1)
             if !isDragPreview {
                 reference
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { referenceHeight = $0 }
                     .offset(referenceLanding ?? .zero)
-                    .opacity(referenceLanding == nil ? 1 : 0)
+                    .opacity(referenceLanding == nil && !isReferenceHidden ? 1 : 0)
             }
         }
         // **Seule la vignette se soulève**, comme chez Safari : ni le titre,
@@ -1353,20 +1396,17 @@ private struct PinnedPill: View {
 }
 
 /// **Glisser une carte pour la ranger**, comme dans Safari — le glisser-
-/// déposer du système, que Safari emploie aussi. L'appui long soulève la
-/// vignette (le menu s'ouvre) ; dès que le doigt bouge elle se détache et
-/// suit, et chaque carte survolée lui cède sa place.
+/// déposer du système, que Safari emploie aussi, et pour la même raison :
+/// l'appui long soulève la vignette et ouvre le menu, et le doigt qui part
+/// ensuite l'emporte. Un geste fait main perdait ce passage — une fois le
+/// menu ouvert, la carte ne se détachait plus (prise 63).
 ///
-/// Relevé à 60 i/s sur la vidéo de Gloire (20 h 50, 11/12/26) : la carte qui
-/// cède glisse vers la place libre en ~0,27 s, sans dépassement.
+/// Ici, la **source** seulement. Ce qui reçoit la carte est `DropCatcher`.
 private struct Reorderable<Preview: View>: ViewModifier {
     let tab: UUID
     let isEnabled: Bool
-    let dragging: UUID?
     let begin: () -> Void
     let sessionEnded: @MainActor @Sendable () -> Void
-    let drop: @MainActor @Sendable () -> Void
-    let recents: RecentsModel
     @ViewBuilder let preview: () -> Preview
 
     func body(content: Content) -> some View {
@@ -1380,9 +1420,6 @@ private struct Reorderable<Preview: View>: ViewModifier {
                 } preview: {
                     preview()
                 }
-                .onDrop(
-                    of: [.text],
-                    delegate: TakeThePlace(target: tab, dragging: dragging, end: drop, recents: recents))
         } else {
             content
         }
@@ -1396,6 +1433,7 @@ private struct Reorderable<Preview: View>: ViewModifier {
 private final class DragTracker {
     var liveSessions = 0
     var endedAt: ContinuousClock.Instant?
+    var swappedAt: ContinuousClock.Instant?
 }
 
 /// **Ce que le doigt emporte, et la seule preuve que le geste est fini.**
@@ -1412,38 +1450,95 @@ private final class DragSession: NSItemProvider, @unchecked Sendable {
     }
 }
 
-private struct TakeThePlace: DropDelegate {
-    let target: UUID
-    let dragging: UUID?
-    let end: @MainActor @Sendable () -> Void
-    let recents: RecentsModel
+#if os(iOS)
+    /// **Ce qui reçoit la carte qu'on range** — un récepteur UIKit posé
+    /// par-dessus la grille le temps d'un glisser, parce que SwiftUI n'expose
+    /// pas la seule chose qui compte au lâcher : **où le système envoie la
+    /// vignette**.
+    ///
+    /// Avec `onDrop`, la vignette se résorbait sur place et la carte
+    /// reparaissait ensuite. Chez Safari, elle glisse dans sa case (vidéo de
+    /// Gloire, 20 h 50 : 3,70 → 3,83 s). C'est `previewForDropping` qui le
+    /// permet : on rend au système la vignette, visée sur la case, et c'est
+    /// lui qui l'y mène.
+    ///
+    /// Il suit aussi le doigt, pour que les cartes survolées cèdent leur
+    /// place : posé par-dessus, il reçoit le survol à leur place.
+    private struct DropCatcher: UIViewRepresentable {
+        /// Vrai le temps d'un glisser : hors de là, il ne reçoit rien et ne
+        /// gêne aucun toucher.
+        let isActive: Bool
+        /// Le doigt, à l'écran.
+        let moved: @MainActor (CGPoint) -> Void
+        /// Le centre, à l'écran, de la case où poser la vignette.
+        let slotCenter: @MainActor () -> CGPoint?
+        /// Le doigt a lâché : la vignette part vers sa case.
+        let dropped: @MainActor () -> Void
+        /// La vignette est posée.
+        let landed: @MainActor () -> Void
 
-    func dropEntered(info: DropInfo) {
-        guard let moving = dragging, moving != target,
-            let place = recents.current.tabs.firstIndex(where: { $0.id == target })
-        else { return }
-        withAnimation(.spring(duration: 0.3, bounce: 0)) { recents.move(moving, to: place) }
+        func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+        func makeUIView(context: Context) -> UIView {
+            let view = UIView()
+            view.backgroundColor = .clear
+            view.isUserInteractionEnabled = isActive
+            view.addInteraction(UIDropInteraction(delegate: context.coordinator))
+            return view
+        }
+
+        func updateUIView(_ view: UIView, context: Context) {
+            context.coordinator.catcher = self
+            view.isUserInteractionEnabled = isActive
+        }
+
+        @MainActor
+        final class Coordinator: NSObject, UIDropInteractionDelegate {
+            var catcher: DropCatcher
+
+            init(_ catcher: DropCatcher) { self.catcher = catcher }
+
+            func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
+                // Les cartes de l'app seulement : rien de ce qui vient d'ailleurs.
+                session.localDragSession != nil
+            }
+
+            func dropInteraction(
+                _ interaction: UIDropInteraction, sessionDidUpdate session: any UIDropSession
+            ) -> UIDropProposal {
+                if let view = interaction.view {
+                    catcher.moved(view.convert(session.location(in: view), to: nil))
+                }
+                return UIDropProposal(operation: .move)
+            }
+
+            func dropInteraction(_ interaction: UIDropInteraction, performDrop session: any UIDropSession) {
+                catcher.dropped()
+            }
+
+            func dropInteraction(
+                _ interaction: UIDropInteraction, previewForDropping item: UIDragItem,
+                withDefault defaultPreview: UITargetedDragPreview
+            ) -> UITargetedDragPreview? {
+                guard let view = interaction.view, let center = catcher.slotCenter() else { return defaultPreview }
+                return defaultPreview.retargetedPreview(
+                    with: UIDragPreviewTarget(container: view, center: view.convert(center, from: nil)))
+            }
+
+            func dropInteraction(
+                _ interaction: UIDropInteraction, item: UIDragItem, willAnimateDropWith animator: any UIDragAnimating
+            ) {
+                animator.addCompletion { [weak self] _ in self?.catcher.landed() }
+            }
+
+            /// Le filet : si le système n'a rien animé, la carte est rendue
+            /// quand même.
+            func dropInteraction(_ interaction: UIDropInteraction, concludeDrop session: any UIDropSession) {
+                catcher.landed()
+            }
+        }
     }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-
-    func performDrop(info: DropInfo) -> Bool {
-        end()
-        return true
-    }
-}
-
-/// La page, derrière les cartes : elle accepte le dépôt et clôt le geste.
-private struct EndTheDrag: DropDelegate {
-    let end: @MainActor @Sendable () -> Void
-
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-
-    func performDrop(info: DropInfo) -> Bool {
-        end()
-        return true
-    }
-}
+#endif
 
 /// La vignette d'une carte, sans ce qui est dessous : la forme de ce qui se
 /// soulève.
