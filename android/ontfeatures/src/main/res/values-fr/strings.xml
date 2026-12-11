@@ -189,4 +189,14 @@
     <string name="no_results_for">Aucun résultat pour « %1$s »</string>
     <string name="no_results_hint">Vérifiez l’orthographe ou lancez une nouvelle recherche.</string>
     <string name="droit_essai">Essai</string>
+    <string name="recents">Récents</string>
+    <string name="new_group">Nouveau groupe</string>
+    <string name="my_groups">Mes groupes</string>
+    <string name="close_all_tabs">Fermer tous les onglets</string>
+    <string name="options">Options</string>
+    <string name="group_name">Nom du groupe</string>
+    <string name="create">Créer</string>
+    <string name="close_tab">Fermer l\'onglet</string>
+    <string name="new_tab">Nouvel onglet</string>
+    <string name="recents_hint">Les résultats de recherche s\'ouvrent ici, à côté de la lecture en cours.</string>
 </resources>

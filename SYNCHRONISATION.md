@@ -10499,3 +10499,51 @@ Mesuré sur `ONT-Pixel9`, en sombre :
 - un glissement du doigt l'éteint ;
 - « luminaires » dans la recherche allume Genèse 1:14 ;
 - aucun plantage relevé.
+
+### Android, parité de #608, lot C : Récents, le texte par onglet, le nom court
+
+Le dernier lot, fait après la fusion de #608 : ses textes viennent du
+catalogue d'iOS, par `import-ios-strings.py`.
+
+- **Récents, un onglet juste après la Bible.**
+  - Le domaine `ReadingTabs` est pur et immuable : dix épreuves, les cas
+    d'iOS.
+  - Le stockage `FileReadingTabsStore` est local, et un fichier abîmé se
+    répare à la lecture : trois épreuves.
+  - `RecentsModel` enregistre chaque geste.
+- **Qui crée une carte** : un résultat de recherche, et un livre ouvert depuis
+  le sommaire. Tout le reste fait suivre la carte active, dès le lancement.
+- **L'écran** :
+  - une grille adaptative (150 dp au minimum), avec le livre en étiquette
+    (`ONTBookName`), son adresse, cinq lignes d'extrait et un liseré doré sur
+    la carte active ;
+  - une croix sur chaque carte, une apparition en cascade, et la carte « + »
+    toujours là, avec son mot d'aide ;
+  - toucher une carte fait grandir une surface couleur de page jusqu'à
+    l'écran, puis la Bible s'ouvre sur le passage, avec le focus.
+- **Glisser une carte vers la gauche la ferme** : au-delà de 35 % ou sur un
+  geste vif, sinon elle revient en ressort. Elle quitte le modèle tout de
+  suite, et une copie s'anime à part (le piège de Pinkha).
+- **Le titre et les menus** :
+  - le titre est le groupe courant, avec son menu pour en changer ;
+  - « … » propose Nouveau groupe (avec un nom), Mes groupes (choisir ou
+    supprimer, jamais le principal) et Fermer tous les onglets, la croix et
+    le texte dans le même rouge (`colorScheme.error`) ;
+  - le champ de l'onglet filtre les cartes par nom de livre.
+- **Un texte par onglet** : la Bible, Récents et la recherche ont chacun le
+  leur, et le champ perd le focus avant tout changement d'onglet.
+- **Le nom court** (`short`, schéma de #608) : la pastille l'emploie quand le
+  pont est éteint.
+- **Les ajouts de 2fbb3b9** :
+  - le bouton du compte est une roue dentée de 48 dp, plafonnée à 56, en bas
+    à gauche, aligné sur le « Q » de Qahal (20 dp ici) ;
+  - fermé, le panneau Qahal n'est plus monté : TalkBack ne le lit plus
+    (vérifié dans l'arbre d'accessibilité : aucune trace fermé).
+- **Sans objet sur Android** : « en arrivant dans Récents alors que la Bible
+  montre un chapitre ». La barre d'Android disparaît pendant la lecture, et
+  la carte active suit déjà la lecture.
+
+Mesuré sur `ONT-Pixel9`, en sombre :
+- la grille, une carte fermée en glissant, le menu « … » ;
+- une carte touchée ouvre son passage avec le focus ;
+- aucun plantage relevé.

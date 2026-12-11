@@ -186,4 +186,14 @@
     <string name="no_results_for">“%1$s”の検索結果なし</string>
     <string name="no_results_hint">スペルをチェックするか、新規検索をしてみてください。</string>
     <string name="droit_essai">プレビュー</string>
+    <string name="recents">最近</string>
+    <string name="new_group">新規グループ</string>
+    <string name="my_groups">マイグループ</string>
+    <string name="close_all_tabs">すべてのタブを閉じる</string>
+    <string name="options">オプション</string>
+    <string name="group_name">グループ名</string>
+    <string name="create">作成</string>
+    <string name="close_tab">タブを閉じる</string>
+    <string name="new_tab">新規タブ</string>
+    <string name="recents_hint">検索結果は、いま読んでいる箇所と並んでここに開きます。</string>
 </resources>

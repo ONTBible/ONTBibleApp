@@ -1104,6 +1104,46 @@
     {
       "name": "droit_essai",
       "ios": "Essai"
+    },
+    {
+      "name": "recents",
+      "ios": "Récents"
+    },
+    {
+      "name": "new_group",
+      "ios": "Nouveau groupe"
+    },
+    {
+      "name": "my_groups",
+      "ios": "Mes groupes"
+    },
+    {
+      "name": "close_all_tabs",
+      "ios": "Fermer tous les onglets"
+    },
+    {
+      "name": "options",
+      "ios": "Options"
+    },
+    {
+      "name": "group_name",
+      "ios": "Nom du groupe"
+    },
+    {
+      "name": "create",
+      "ios": "Créer"
+    },
+    {
+      "name": "close_tab",
+      "ios": "Fermer l'onglet"
+    },
+    {
+      "name": "new_tab",
+      "ios": "Nouvel onglet"
+    },
+    {
+      "name": "recents_hint",
+      "ios": "Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours."
     }
   ]
 }
