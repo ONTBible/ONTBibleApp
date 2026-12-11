@@ -324,12 +324,18 @@ struct GroupSwitcherBar: View {
     private var maxCapsuleWidth: CGFloat { max(0, barWidth - 2 * (buttonDiameter + spacing.s)) }
 
     /// **Ce que la capsule doit montrer au repos** : la rangée depuis son
-    /// début jusqu'au bout de la pastille du groupe choisi, plus le liseré de
-    /// la pastille — mesuré chez Safari, la capsule finit 10 px après « 3 Tabs ».
+    /// début, au moins jusqu'au deuxième groupe, et jusqu'au groupe choisi
+    /// s'il est plus loin — avec sa marge de fin. Mesuré chez Safari : avec
+    /// « Private » comme avec « 3 Tabs » choisi, la capsule montre les deux et
+    /// fait 305 → 878 px ; elle finit 16 pt après le dernier nom. Un groupe
+    /// seul n'apparaît seul que s'il n'y en a pas d'autre (Gloire, 11/12/26).
     private var neededWidth: CGFloat {
-        let center = centers[recents.current.id] ?? 0
-        let half = (widths[recents.current.id] ?? 0) / 2
-        return center + half + spacing.xl / 2 + 3.5
+        let groups = recents.tabs.groups
+        guard let selected = groups.firstIndex(where: { $0.id == recents.current.id }) else { return 0 }
+        let last = groups[max(selected, min(1, groups.count - 1))].id
+        let center = centers[last] ?? 0
+        let half = (widths[last] ?? 0) / 2
+        return center + half + spacing.l
     }
 
     private var capsuleWidth: CGFloat {
