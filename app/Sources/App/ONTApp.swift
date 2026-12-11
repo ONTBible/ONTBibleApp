@@ -212,7 +212,7 @@ struct ONTApp: App {
                     await DailyVerseNotifications.reschedule(
                         composition.reading.preferences.daily,
                         pool: composition.dailyPool,
-                references: composition.reading.displayReferences(composition.dailyPool)
+                        references: composition.reading.displayReferences(composition.dailyPool)
                     )
                 }
         }

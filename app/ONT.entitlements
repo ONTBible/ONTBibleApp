@@ -23,6 +23,14 @@
 
 	     Nécessite que l'App ID porte la capacité Push Notifications sur le
 	     portail développeur, et une clé APNs (.p8) côté backend. -->
+	<!-- Le groupe d'apps partagé avec le widget du verset du jour : l'app y
+	     écrit les références selon le registre du lecteur (le pont quand il
+	     est allumé), que le widget, processus à part, ne saurait pas composer
+	     seul. Décidé par Gloire le 11 décembre 2026. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.labibleont.ONT</string>
+	</array>
 	<key>aps-environment</key>
 	<string>$(APS_ENVIRONMENT)</string>
 	<key>com.apple.developer.associated-domains</key>

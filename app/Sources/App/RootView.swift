@@ -1,11 +1,13 @@
 import ChuqqotFeature
 import LexiconFeature
+import ONTData
 import ONTDesignSystem
 import ONTKit
 import QahalFeature
 import ReadingFeature
 import SearchFeature
 import SwiftUI
+import WidgetKit
 import YouFeature
 
 /// La racine de l'app.
@@ -234,6 +236,14 @@ struct RootView: View {
         // **Dès le lancement** (`initial`) : sans quoi rouvrir le passage où
         // l'on en était — la même position — ne déclenchait rien, et Récents
         // restait vide (relevé par Gloire au premier essai).
+        // **Le widget suit le registre du lecteur** : au lancement et à chaque
+        // bascule du pont, l'app compose les références du vivier et les
+        // dépose dans le groupe d'apps, puis demande au widget de se
+        // redessiner (voir `SharedDailyReferences`).
+        .onChange(of: reading.preferences.french, initial: true) {
+            SharedDailyReferences.write(reading.displayReferences(composition.dailyPool))
+            WidgetCenter.shared.reloadAllTimelines()
+        }
         .onChange(of: reading.position, initial: true) { _, position in
             guard let position else { return }
             if router.opensInNewTab {

@@ -326,6 +326,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.labibleont.ONT.widget
+        # Le groupe d'apps : les références du verset du jour selon le
+        # registre du lecteur, écrites par l'app (voir `SharedDailyReferences`).
+        CODE_SIGN_ENTITLEMENTS: Widget/ONTWidget.entitlements
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
 
