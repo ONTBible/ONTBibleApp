@@ -67,6 +67,7 @@ public struct BibleTab: View {
                 }
             }
             .ontFeuille(presentee: $searching, titre: String(localized: "Rechercher")) { search() }
+            .ontDrawerButton()
 
         #if os(macOS)
             // La pile du Mac est à nous : SwiftUI n'anime pas une

@@ -188,6 +188,7 @@ public struct LexiconTab: View {
             }
             .ontScreen()
             .navigationTitle("Lexique")
+            .ontDrawerButton()
             .searchable(
                 text: $search,
                 prompt: "Un terme, un mot français, de l'hébreu…"

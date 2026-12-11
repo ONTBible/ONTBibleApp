@@ -83,6 +83,7 @@ public struct ChuqqotTab: View {
         .ontScreen()
         .ontTitreDEcran(String(localized: "Chuqqot"))
         .ontTitreCompact()
+        .ontDrawerButton()
 
         #if os(macOS)
             return ONTPileAnimee(
