@@ -218,6 +218,32 @@ else
   echo "  (aucun corpus d'atelier, ni en $ATELIER_LOCAL ni en service — GET /atelier répondra 503)"
 fi
 
+# ── Le canal d'essai : `preview/`, le même choix, la même garde ─────────────
+#
+# Deux canaux, décision de Gloire du 11 décembre 2026 : l'essai pour qui porte
+# `atelier-essai`, le publié pour les autres. Le backend le cherche dans
+# `preview/`, à côté de `bootstrap` (`main.rs`). Le choix est celui du publié :
+# un essai local plus récent et pas plus petit, sinon celui qui est servi, et
+# un refus plutôt qu'un essai retiré sans un mot.
+ESSAI_LOCAL="${ONT_ATELIER_ESSAI_PAQUET:-$RACINE/dist-atelier/preview}"
+ETAT_ESSAI="$(served_preview_status "$SERVI" "$ETAT_SERVI")"
+if ! ESSAI="$(pick_workshop_package "$ESSAI_LOCAL" "$SERVI/preview" "$ETAT_ESSAI")"; then
+  ko "déploiement refusé : il retirerait tout ou partie de l'atelier d'essai"
+  exit 1
+fi
+if [ -n "$ESSAI" ]; then
+  mkdir -p "$BOITE/preview"
+  cp "$ESSAI/atelier.json.gz" "$ESSAI/atelier-manifeste.json" "$BOITE/preview/"
+  UNITES_ESSAI="$(workshop_units "$ESSAI/atelier-manifeste.json" || echo "?")"
+  if [ "$ESSAI" = "$SERVI/preview" ]; then
+    ok "canal d'essai en service repris — ${UNITES_ESSAI} unités"
+  else
+    ok "canal d'essai embarqué — ${UNITES_ESSAI} unités"
+  fi
+else
+  echo "  (aucun canal d'essai, ni en $ESSAI_LOCAL ni en service — l'essai voit le publié)"
+fi
+
 ( cd "$BOITE" && zip -q -9 -r bootstrap.zip . )
 mv "$BOITE/bootstrap.zip" "$CIBLE/bootstrap.zip"
 rm -f "$CIBLE/bootstrap.strip"

@@ -4,6 +4,8 @@
 #
 #   . "$RACINE/scripts/workshop-corpus.sh"
 #   fetch_served_workshop <dossier> <fonction> <région>   copie le corpus servi
+#                                                         (et `preview/`, s'il est servi)
+#   served_preview_status <dossier> <état>                l'état du canal d'essai servi
 #   pick_workshop_package <local> <servi> <état>          lequel embarquer
 #   refuse_workshop_shrink <candidat> <référence>         le cliquet de l'empaquetage
 #
@@ -57,16 +59,47 @@ fetch_served_workshop() {
     result=1
   elif ! unzip -Z1 "$work/served.zip" >"$work/entries" 2>/dev/null; then
     result=1
-  elif ! grep -qx 'atelier-manifeste.json' "$work/entries" \
-       || ! grep -qx 'atelier.json.gz' "$work/entries"; then
-    result=3
   else
-    mkdir -p "$dest"
-    unzip -q -o "$work/served.zip" atelier.json.gz atelier-manifeste.json \
-      -d "$dest" 2>/dev/null || result=1
+    # **Le canal d'essai, quand il est servi** : `preview/`, à côté du publié.
+    # Deux canaux, décision de Gloire du 11 décembre 2026. Copié pour lui-même
+    # et avant le publié : un déploiement qui l'ignorerait le retirerait sans
+    # un mot, exactement le défaut que ce fichier existe pour empêcher.
+    if grep -qx 'preview/atelier-manifeste.json' "$work/entries" \
+       && grep -qx 'preview/atelier.json.gz' "$work/entries"; then
+      mkdir -p "$dest"
+      unzip -q -o "$work/served.zip" preview/atelier.json.gz preview/atelier-manifeste.json \
+        -d "$dest" 2>/dev/null || result=1
+    fi
+    if [ "$result" = 0 ]; then
+      if ! grep -qx 'atelier-manifeste.json' "$work/entries" \
+         || ! grep -qx 'atelier.json.gz' "$work/entries"; then
+        result=3
+      else
+        mkdir -p "$dest"
+        unzip -q -o "$work/served.zip" atelier.json.gz atelier-manifeste.json \
+          -d "$dest" 2>/dev/null || result=1
+      fi
+    fi
   fi
   rm -rf "$work"
   return "$result"
+}
+
+# L'état du canal d'essai servi, d'après ce que `fetch_served_workshop` a copié
+# et l'état qu'elle a rendu — les mêmes codes, pour que `pick_workshop_package`
+# serve aux deux canaux :
+#   0  copié
+#   3  pas d'essai servi — l'état normal
+#   1  la lecture du servi a échoué : on ne sait pas, donc on ne retire rien
+served_preview_status() {
+  local dest="$1" served_status="$2"
+  if [ "$served_status" = 1 ]; then
+    echo 1
+  elif [ -f "$dest/preview/atelier.json.gz" ] && [ -f "$dest/preview/atelier-manifeste.json" ]; then
+    echo 0
+  else
+    echo 3
+  fi
 }
 
 # Un champ du manifeste. Échoue sur un JSON illisible ; un champ absent rend

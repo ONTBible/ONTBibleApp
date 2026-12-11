@@ -174,6 +174,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // lié la compilation du backend à la présence du corpus — un backend
         // qui ne compile plus faute de texte serait un couplage absurde.
         atelier: Atelier::charger(&dossier_de_l_atelier()).map(std::sync::Arc::new),
+        // Le canal d'essai vit dans `preview/`, à côté du publié.
+        workshop_preview: Atelier::charger(&dossier_de_l_atelier().join("preview"))
+            .map(std::sync::Arc::new),
     };
 
     // Les couches Sentry enveloppent chaque requête : une transaction par
