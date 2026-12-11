@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.components.ONTBookName
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.surfaces.ONTGroup
@@ -57,6 +58,7 @@ import com.labibleont.ont.kit.corpus.Mode
 import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.reader.ReadingPosition
+import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.search.SearchEngine
 
 /**
@@ -88,6 +90,8 @@ public fun BibleTab(
      */
     filtre: String = "",
     onFiltre: (String) -> Unit = {},
+    /** « Reprendre » : une arrivée **visée**, qui reçoit le focus (iOS #608). */
+    onReprendre: (ReadingPosition) -> Unit = { onOuvrir(it.bookId, it.chapterId) },
     modifier: Modifier = Modifier,
 ) {
     val espace = ontSpacing
@@ -146,7 +150,7 @@ public fun BibleTab(
             }
 
             position?.let {
-                CarteReprendre(it, model.unitTitle(it.bookId, it.chapterId, it.chapterTitle), onOuvrir)
+                CarteReprendre(it, model.unitTitle(it.bookId, it.chapterId, it.chapterTitle), onReprendre)
             }
 
             for (corpus in model.corpora.sortedBy { it.order }) {
@@ -197,7 +201,7 @@ public fun BibleTab(
  * entrées serait lui demander de refaire chaque jour le chemin qu'il connaît.
  */
 @Composable
-private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onOuvrir: (String, String?) -> Unit) {
+private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onReprendre: (ReadingPosition) -> Unit) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
 
@@ -206,14 +210,14 @@ private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onOuvri
             .fillMaxWidth()
             .clip(RoundedCornerShape(ONTRadius.block))
             .background(ONTColors.surface(theme))
-            .clickable { onOuvrir(position.bookId, position.chapterId) }
+            .clickable { onReprendre(position) }
             .padding(espace.l),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.resume), color = ONTColors.ink(theme), fontSize = 16.sp)
             Text(
-                "$unitTitle:${position.verse}",
+                ReferenceStyle.chapterVerse(unitTitle, position.verse.toString()),
                 color = ONTColors.inkSoft(theme),
                 fontSize = 13.sp,
             )
@@ -331,33 +335,17 @@ private fun LigneDeLivre(
             textAlign = TextAlign.End,
             modifier = Modifier.padding(end = espace.m),
         )
-        Column(modifier = Modifier.weight(1f)) {
-            // L'italique reste à la translittération : un pont en titre est du
-            // français, il se lit droit.
-            Text(
-                Registre.title(livre.title, livre.french, francaisRecu),
-                fontFamily = ONTFonts.family(ReadingFont.LITERATA),
-                fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Normal else FontStyle.Italic,
-                fontSize = 17.sp,
-                // Un livre à venir s'efface, mais reste lisible : il dit
-                // l'architecture, il ne doit pas être un fantôme.
-                color = if (lisible) ONTColors.ink(theme) else ONTColors.inkSoft(theme),
-            )
-            // Le second nom du livre suit le registre, comme partout ailleurs
-            // dans cette liste. Il ne le suivait **pas** : la ligne affichait le
-            // français en dur, si bien qu'un lecteur ayant éteint le français
-            // reçu voyait « Actes des Apôtres » là où le site dit « les gevurot
-            // de YHWH par ses neviim ». Le corpus porte la glose sur
-            // vingt-quatre livres ; l'app la jetait.
-            Registre.subtitle(livre.title, livre.french, livre.glose, francaisRecu)?.let {
-                Text(
-                    it,
-                    fontSize = 13.sp,
-                    fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Italic else FontStyle.Normal,
-                    color = ONTColors.inkSoft(theme),
-                )
-            }
-        }
+        // Le nom sur deux lignes, selon le registre — un seul composant pour le
+        // sommaire, la recherche et Récents (`ONTBookName`, iOS #608). Un
+        // livre à venir s'efface, mais reste lisible : il dit l'architecture.
+        ONTBookName(
+            ont = livre.title,
+            french = livre.french,
+            gloss = livre.glose,
+            receivedFrench = francaisRecu,
+            dimmed = !lisible,
+            modifier = Modifier.weight(1f),
+        )
         Text(
             if (lisible) stringResource(R.string.verse_count, livre.verseCount) else stringResource(R.string.coming),
             fontSize = 12.sp,

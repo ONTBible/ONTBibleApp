@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,9 +76,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -100,6 +104,7 @@ import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
 import com.labibleont.ont.data.remote.DiskShemotRepository
 import com.labibleont.ont.data.store.FileReaderStore
+import com.labibleont.ont.data.store.FileReadingTabsStore
 import com.labibleont.ont.designsystem.catalog.DSCatalog
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.surfaces.ontScreen
@@ -121,6 +126,8 @@ import com.labibleont.ont.features.reading.ReadingModel
 import com.labibleont.ont.features.reading.ReadingSettingsSheet
 import com.labibleont.ont.features.reading.ReferencePicker
 import com.labibleont.ont.features.reading.SelectionBar
+import com.labibleont.ont.features.recents.RecentsModel
+import com.labibleont.ont.features.recents.RecentsTab
 import com.labibleont.ont.features.search.SearchModel
 import com.labibleont.ont.features.search.SearchScreen
 import com.labibleont.ont.features.text.ClavierQuiSeRange
@@ -144,6 +151,8 @@ import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
 import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.ReadingTheme
+import com.labibleont.ont.kit.reader.ReferenceStyle
+import com.labibleont.ont.kit.reader.VerseRange
 import com.labibleont.ont.notifications.LaunchNotificationPrompt
 import com.labibleont.ont.notifications.VersetDuJourWorker
 import com.labibleont.ont.observabilite.SentryReporter
@@ -156,18 +165,21 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Les onglets, dans l'ordre de la liseuse iOS. */
-private enum class Onglet(val titre: String) {
-    QAHAL("Qahal"),
-    BIBLE("Bible"),
-    LEXIQUE("Lexique"),
+private enum class Onglet {
+    QAHAL,
+    BIBLE,
+    // Récents, juste après la Bible (iOS #608) : les onglets de lecture, en
+    // cartes. Rangé par son nom (`OngletSaver`), il n'en déplace aucun autre.
+    RECENTS,
+    LEXIQUE,
     // La recherche est un onglet depuis le 11 décembre 2026 (iOS, #608), et
     // non plus un écran poussé par une loupe : l'onglet de rôle « recherche »
     // d'iOS 26. Son champ prend le focus à l'arrivée (`SearchScreen`).
-    RECHERCHE("Rechercher"),
+    RECHERCHE,
     // Le nom de la constante reste `VOUS` : `OngletSaver` range l'onglet par ce
     // nom, et le renommer renverrait sur Bible quiconque avait l'onglet ouvert
     // au moment de la mise à jour. Seul le **libellé** change — voir `libelle()`.
-    VOUS("Compte"),
+    VOUS,
 }
 
 /**
@@ -182,6 +194,7 @@ private enum class Onglet(val titre: String) {
 private fun Onglet.libelle(): String = when (this) {
     Onglet.QAHAL -> stringResource(FeaturesR.string.tab_qahal)
     Onglet.BIBLE -> stringResource(FeaturesR.string.tab_bible)
+    Onglet.RECENTS -> stringResource(FeaturesR.string.recents)
     Onglet.LEXIQUE -> stringResource(FeaturesR.string.tab_lexicon)
     Onglet.RECHERCHE -> stringResource(FeaturesR.string.search)
     Onglet.VOUS -> stringResource(FeaturesR.string.compte)
@@ -236,7 +249,7 @@ private data class RetourDeLecture(
 )
 
 /** Sur téléphone, la barre ne garde que ceux-ci : Qahal et le compte ont leur panneau. */
-private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.LEXIQUE, Onglet.RECHERCHE)
+private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.RECENTS, Onglet.LEXIQUE, Onglet.RECHERCHE)
 
 private sealed interface Ecran {
     data object Onglets : Ecran
@@ -451,7 +464,11 @@ public class MainActivity : ComponentActivity() {
             )
             val recherche: SearchModel = viewModel(
                 key = "recherche",
-                factory = fabrique { SearchModel(index, glossaire) },
+                factory = fabrique { SearchModel(index, glossaire, corpus) },
+            )
+            val recents: RecentsModel = viewModel(
+                key = "recents",
+                factory = fabrique { RecentsModel(FileReadingTabsStore(applicationContext, rapporteur)) },
             )
 
             // Une seule source de vérité pour les réglages : celle du modèle.
@@ -484,6 +501,7 @@ public class MainActivity : ComponentActivity() {
                     lexique = lexique,
                     shemot = shemot,
                     recherche = recherche,
+                    recents = recents,
                     qahal = qahal,
                     preferences = preferences,
                     onPreferences = { lecture.changerLesPreferences(it) },
@@ -515,6 +533,7 @@ private fun Racine(
     lexique: LexiconModel,
     shemot: ShemotRepository,
     recherche: SearchModel,
+    recents: RecentsModel,
     qahal: QahalModel,
     preferences: ReadingPreferences,
     onPreferences: (ReadingPreferences) -> Unit,
@@ -593,6 +612,31 @@ private fun Racine(
     // Arriver dans une unité de trente versets sans que rien ne marque celui
     // qu'on venait chercher, c'est arriver nulle part.
     var versetVise: Int? by remember { mutableStateOf(null) }
+    // Vrai quand [versetVise] vient d'une arrivée **visée** — recherche,
+    // « Reprendre », sélecteur — et reçoit le focus d'arrivée (iOS #608). Un
+    // renvoi suivi le remet à faux : il défile, sans focus.
+    var focusVise by remember { mutableStateOf(false) }
+
+    // ## Récents et les champs d'onglet (iOS #608)
+    //
+    // Un texte **par onglet** : la Bible et Récents gardent chacun le leur, la
+    // recherche le sien (`SearchModel`).
+    var filtreDeLaBible by rememberSaveable { mutableStateOf("") }
+    var filtreDeRecents by rememberSaveable { mutableStateOf("") }
+    // Vrai entre un livre touché au sommaire et l'unité choisie : cette
+    // arrivée-là crée une carte de Récents, les autres la font suivre.
+    var depuisLeSommaire by remember { mutableStateOf(false) }
+    val gestionDuFocus = LocalFocusManager.current
+    val mouvementReduit = remember {
+        android.provider.Settings.Global.getFloat(
+            contexte.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
+        ) == 0f
+    }
+    // Tout le reste fait suivre la carte active — changer d'unité, défiler —,
+    // dès le lancement : sans carte active, la lecture en devient une.
+    LaunchedEffect(lecture.derniereLue) {
+        lecture.derniereLue?.let { recents.follow(it.bookId, it.chapterId, it.verse) }
+    }
 
     // ## La pile des renvois suivis
     //
@@ -915,9 +959,13 @@ private fun Racine(
                     preferences = preferences,
                     onPartager = { partager(contexte, it) },
                 )
+                // En bas à gauche, aligné sur le « Q » du titre Qahal, 28 dp
+                // au-dessus de la zone sûre (iOS 2fbb3b9). iOS dit 16 dp, sa
+                // marge ; ici le titre est à 20 dp (`QahalTab`) — c'est
+                // l'alignement qui compte.
                 BoutonDuCompte(
                     onClick = { compteOuvert = true },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 28.dp),
                 )
             }
         },
@@ -929,12 +977,19 @@ private fun Racine(
                 for (o in Onglet.entries.filter { !compact || it in ONGLETS_DE_LA_BARRE }) {
                     item(
                         selected = onglet == o,
-                        onClick = { onglet = o },
+                        // Le champ de l'onglet s'éteint **avant** le
+                        // changement : sinon le clavier rouvrait dans le
+                        // suivant (iOS #608, point 8).
+                        onClick = {
+                            gestionDuFocus.clearFocus()
+                            onglet = o
+                        },
                         icon = {
                             Icon(
                                 when (o) {
                                     Onglet.QAHAL -> Icons.Filled.Groups
                                     Onglet.BIBLE -> Icons.AutoMirrored.Filled.MenuBook
+                                    Onglet.RECENTS -> Icons.Filled.Tab
                                     Onglet.LEXIQUE -> Icons.Filled.Translate
                                     Onglet.RECHERCHE -> Icons.Filled.Search
                                     Onglet.VOUS -> Icons.Filled.Person
@@ -985,19 +1040,32 @@ private fun Racine(
                             //
                             // Une introduction garde son titre : elle n'a pas
                             // de rang à traduire.
+                            // ## Une ligne, le seul nom du registre (iOS #608)
+                            //
+                            // Pont allumé : le pont ; éteint : le nom ONT. Puis
+                            // le rang seul (« · 9 »), et la sélection en
+                            // référence (« · 9 : 5 »). Une introduction garde
+                            // son titre. Seul le nom du livre se coupe.
+                            val (livreDeLaPastille, suiteDeLaPastille) = lecture.chapitre?.let { u ->
+                                if (u.n <= 0) return@let u.title to ""
+                                val livre = lecture.livre
+                                val nom = when {
+                                    livre == null -> ""
+                                    Registre.frenchIsTitle(livre.french, lecture.preferences.french) ->
+                                        Registre.title(livre.title, livre.french, receivedFrench = true)
+                                    // Pont éteint : le nom court du vault s'il y en a un.
+                                    else -> livre.short ?: livre.title
+                                }
+                                val rang = " · ${u.n}"
+                                nom to if (lecture.selection.isEmpty()) {
+                                    rang
+                                } else {
+                                    rang + ReferenceStyle.CHAPTER_VERSE_SEPARATOR + VerseRange.label(lecture.selection)
+                                }
+                            } ?: (lecture.livre?.let(lecture::bookTitle).orEmpty() to "")
                             PastilleDeRenvoi(
-                                renvoi = lecture.chapitre?.let { u ->
-                                    if (u.n > 0) {
-                                        LibelleDUnite.situe(
-                                            lecture.livre?.let(lecture::bookTitle).orEmpty(),
-                                            u.n,
-                                            lecture.preferences.french,
-                                            rememberUnitWords(),
-                                        )
-                                    } else {
-                                        u.title
-                                    }
-                                } ?: lecture.livre?.let(lecture::bookTitle).orEmpty(),
+                                livre = livreDeLaPastille,
+                                suite = suiteDeLaPastille,
                                 onClick = { ecran = Ecran.Selecteur() },
                             )
                         } else {
@@ -1081,7 +1149,7 @@ private fun Racine(
         bottomBar = {
             if (ecran == Ecran.Lecture && lecture.selection.isNotEmpty()) {
                 SelectionBar(
-                    renvoi = lecture.renvoi(),
+                    renvoi = lecture.renvoiAffiche(),
                     dejaMarquee = lecture.selectionEstMarquee(),
                     onCouleur = lecture::surligner,
                     onEffacer = lecture::effacerLesMarques,
@@ -1123,8 +1191,15 @@ private fun Racine(
                     uniteCourante = lecture.chapitre?.id,
                     livreImpose = (ecran as Ecran.Selecteur).livre,
                     onAller = { livre, unite, verset ->
+                        // Un livre ouvert depuis le sommaire crée une carte ;
+                        // le reste fait suivre la carte active (iOS #608).
+                        if (depuisLeSommaire) recents.open(livre, unite, verset)
+                        depuisLeSommaire = false
                         lecture.ouvrir(livre, unite)
-                        verset?.let { lecture.basculer(it) }
+                        // Un verset choisi dans le sélecteur est une arrivée
+                        // visée : le focus, et non plus une sélection.
+                        versetVise = verset
+                        focusVise = verset != null
                         ecran = Ecran.Lecture
                     },
                 )
@@ -1183,7 +1258,9 @@ private fun Racine(
                         ChapterScreen(
                             chapitre = chapitre,
                             preferences = preferences,
+                            livre = lecture.esquisse(chapitre.bookId),
                             versetVise = versetVise,
+                            focusVise = focusVise,
                             etatListe = etatDeLecture,
                             selection = lecture.selection,
                             onVerset = { n ->
@@ -1333,6 +1410,7 @@ private fun Racine(
                                             // nous s'ouvre avec elle.
                                             lecture.basculer(n)
                                             versetVise = n
+                                            focusVise = false
                                         } else {
                                             versetVise = null
                                         }
@@ -1358,14 +1436,21 @@ private fun Racine(
                 onglet == Onglet.BIBLE -> BibleTab(
                     model = lecture,
                     position = lecture.reprendre(),
-                    filtre = recherche.requete,
-                    onFiltre = recherche::saisir,
+                    filtre = filtreDeLaBible,
+                    onFiltre = { filtreDeLaBible = it },
+                    onReprendre = { position ->
+                        lecture.ouvrir(position.bookId, position.chapterId)
+                        versetVise = position.verse
+                        focusVise = true
+                        ecran = Ecran.Lecture
+                    },
                     onOuvrir = { livre, unite ->
                         if (unite == null) {
                             // Toucher un livre montre **ses unités**, il ne
                             // saute pas à la première. C'était le manque :
                             // aucun chemin vers un autre chapitre depuis le
                             // sommaire.
+                            depuisLeSommaire = true
                             ecran = Ecran.Selecteur(livre)
                         } else {
                             lecture.ouvrir(livre, unite)
@@ -1374,12 +1459,41 @@ private fun Racine(
                     },
                 )
 
+                onglet == Onglet.RECENTS -> RecentsTab(
+                    model = recents,
+                    livreDe = lecture::esquisse,
+                    extraitDe = { lecture.extrait(it.bookId, it.chapterId, it.verse) },
+                    francaisRecu = preferences.french,
+                    filtre = filtreDeRecents,
+                    onFiltre = { filtreDeRecents = it },
+                    onOuvrir = { tab ->
+                        lecture.ouvrir(tab.bookId, tab.chapterId)
+                        versetVise = tab.verse
+                        focusVise = tab.verse != null
+                        onglet = Onglet.BIBLE
+                        ecran = Ecran.Lecture
+                    },
+                    onNouvelOnglet = {
+                        onglet = Onglet.BIBLE
+                        ecran = Ecran.Onglets
+                    },
+                    onToutFermer = { if (ecran == Ecran.Lecture) ecran = Ecran.Onglets },
+                    mouvementReduit = mouvementReduit,
+                )
+
                 onglet == Onglet.RECHERCHE -> SearchScreen(
                     model = recherche,
+                    francaisRecu = preferences.french,
                     livresRediges = lecture.slotsRediges,
                     livresTotal = lecture.slotsTotal,
-                    onOuvrir = { livre, unite ->
+                    onOuvrir = { livre, unite, verset ->
+                        // Un résultat de recherche ouvre une carte de Récents.
+                        recents.open(livre, unite, verset)
                         lecture.ouvrir(livre, unite)
+                        // Le verset du résultat — ou celui qu'ouvre un titre —
+                        // reçoit le focus d'arrivée.
+                        versetVise = verset
+                        focusVise = verset != null
                         ecran = Ecran.Lecture
                     },
                 )
@@ -1469,7 +1583,7 @@ private fun Racine(
  * elle se lirait comme un titre, et personne ne penserait à la toucher.
  */
 @Composable
-private fun PastilleDeRenvoi(renvoi: String, onClick: () -> Unit) {
+private fun PastilleDeRenvoi(livre: String, suite: String, onClick: () -> Unit) {
     val theme = LocalReadingTheme.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1479,7 +1593,20 @@ private fun PastilleDeRenvoi(renvoi: String, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
     ) {
-        Text(renvoi, color = ONTColors.brandInk(theme), fontSize = 16.sp)
+        // **Un plafond, et le nom du livre qui cède** (170 dp, iOS #608) : un nom
+        // long — « Apocalypse of Abraham · 2 » — poussait la pastille hors de
+        // la barre. Le rang et la sélection restent entiers.
+        Row(Modifier.widthIn(max = 170.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                livre,
+                color = ONTColors.brandInk(theme),
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(suite, color = ONTColors.brandInk(theme), fontSize = 16.sp, maxLines = 1, softWrap = false)
+        }
         Icon(
             Icons.Filled.ExpandMore,
             contentDescription = stringResource(FeaturesR.string.go_to_passage),

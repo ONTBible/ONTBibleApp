@@ -188,4 +188,14 @@
     <string name="no_results_for">Keine Ergebnisse für „%1$s“</string>
     <string name="no_results_hint">Überprüfe die Schreibweise oder starte eine neue Suche.</string>
     <string name="droit_essai">Vorschau</string>
+    <string name="recents">Zuletzt</string>
+    <string name="new_group">Neue Gruppe</string>
+    <string name="my_groups">Meine Gruppen</string>
+    <string name="close_all_tabs">Alle Tabs schließen</string>
+    <string name="options">Optionen</string>
+    <string name="group_name">Gruppenname</string>
+    <string name="create">Erstellen</string>
+    <string name="close_tab">Tab schließen</string>
+    <string name="new_tab">Neuer Tab</string>
+    <string name="recents_hint">Suchergebnisse öffnen sich hier, neben deiner aktuellen Lektüre.</string>
 </resources>

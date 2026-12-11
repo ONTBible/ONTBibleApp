@@ -1,15 +1,17 @@
 package com.labibleont.ont.features.reading
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.labibleont.ont.kit.corpus.Book
-import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.Corpus
+import com.labibleont.ont.kit.corpus.Registre
+import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.ports.CorpusRepository
 import com.labibleont.ont.kit.ports.HighlightRepository
 import com.labibleont.ont.kit.ports.PositionRepository
@@ -18,6 +20,7 @@ import com.labibleont.ont.kit.reader.Highlight
 import com.labibleont.ont.kit.reader.HighlightColor
 import com.labibleont.ont.kit.reader.ReadingPosition
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.reader.VerseRange
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -171,6 +174,13 @@ public class ReadingModel(
     public fun renvoi(): String =
         VerseRange.reference(selection, chapitre?.title.orEmpty())
 
+    /** Le même renvoi **à l'écran** — « Bereshit 1 : 1-3, 7 » (`ReferenceStyle`). */
+    public fun renvoiAffiche(): String {
+        val titre = chapitre?.title.orEmpty()
+        val plage = VerseRange.label(selection)
+        return if (plage.isEmpty()) titre else ReferenceStyle.chapterVerse(titre, plage)
+    }
+
     // ── Les surlignages ─────────────────────────────────────────────────
 
     /**
@@ -237,14 +247,14 @@ public class ReadingModel(
      */
     public fun retenir(verset: Int) {
         val unite = chapitre ?: return
-        positionRepository.remember(
-            ReadingPosition(
-                bookId = unite.bookId,
-                chapterId = unite.id,
-                chapterTitle = unite.title,
-                verse = verset,
-            ),
+        val position = ReadingPosition(
+            bookId = unite.bookId,
+            chapterId = unite.id,
+            chapterTitle = unite.title,
+            verse = verset,
         )
+        positionRepository.remember(position)
+        noterLaLecture(position)
     }
 
     public fun reprendre(): ReadingPosition? = positionRepository.position
@@ -303,4 +313,42 @@ public class ReadingModel(
 
     public val versets: Int
         get() = corpora.sumOf { c -> c.modes.sumOf { m -> m.books.sumOf { it.verseCount } } }
+
+    // ── Récents (iOS #608) ──────────────────────────────────────────────
+
+    /** La dernière position retenue : Récents fait suivre sa carte active. */
+    public var derniereLue: ReadingPosition? by mutableStateOf(positionRepository.position)
+        private set
+
+    internal fun noterLaLecture(position: ReadingPosition) {
+        derniereLue = position
+    }
+
+    /** Les extraits des cartes de Récents, par unité — lus hors du fil principal, une fois. */
+    private val unitesLues = mutableStateMapOf<String, Chapter?>()
+    private val unitesEnCours = mutableSetOf<String>()
+
+    /**
+     * L'extrait d'une carte : le verset de l'onglet, ou le premier de l'unité,
+     * en texte nu. `null` tant que l'unité n'est pas lue — l'écran se recompose
+     * quand elle arrive.
+     */
+    public fun extrait(bookId: String, chapterId: String, verse: Int?): String? {
+        if (!unitesLues.containsKey(chapterId)) {
+            if (unitesEnCours.add(chapterId)) {
+                viewModelScope.launch {
+                    unitesLues[chapterId] = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val livre = corpusRepository.book(bookId)
+                            (listOfNotNull(livre.intro) + livre.chapters).firstOrNull { it.id == chapterId }
+                        }.getOrNull()
+                    }
+                }
+            }
+            return null
+        }
+        val unite = unitesLues[chapterId] ?: return null
+        val v = unite.verses.firstOrNull { it.n == verse } ?: unite.verses.firstOrNull()
+        return v?.nodes?.plainText() ?: unite.title
+    }
 }

@@ -189,4 +189,14 @@
     <string name="no_results_for">No hay resultados para “%1$s”</string>
     <string name="no_results_hint">Comprueba la ortografía o prueba con una nueva búsqueda.</string>
     <string name="droit_essai">Vista previa</string>
+    <string name="recents">Recientes</string>
+    <string name="new_group">Nuevo grupo</string>
+    <string name="my_groups">Mis grupos</string>
+    <string name="close_all_tabs">Cerrar todas las pestañas</string>
+    <string name="options">Opciones</string>
+    <string name="group_name">Nombre del grupo</string>
+    <string name="create">Crear</string>
+    <string name="close_tab">Cerrar pestaña</string>
+    <string name="new_tab">Nueva pestaña</string>
+    <string name="recents_hint">Los resultados de búsqueda se abren aquí, junto a tu lectura actual.</string>
 </resources>

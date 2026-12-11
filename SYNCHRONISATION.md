@@ -10413,3 +10413,137 @@ Le droit reste **hors de la liste à accorder** : c'est à décider par Gloire.
 Une épreuve garde cette exclusion.
 
 **Pour le site** : rien.
+
+## 11 décembre 2026 — Android, parité de #608, lot A : le nom du livre, la référence, la pastille, l'en-tête
+
+Ce que Gloire a validé sur iPhone aujourd'hui (iOS #608) est porté en quatre
+PR, du socle vers le plus risqué (plan validé par iOS). Celle-ci est le
+lot A : rien de neuf à traduire.
+
+- **`ONTBookName`** (design system), le nom d'un livre sur deux lignes selon
+  le registre, en deux styles :
+  - « row » : le sommaire de la Bible, qui l'emploie désormais ;
+  - « label » : police de la marque, 15, dorée, sur une ligne coupée par
+    « … », suivie d'un accessoire (la référence, la pastille « glose »). Il
+    servira à la recherche (lot B) et aux cartes de Récents (lot C).
+- **La référence s'écrit « 9 : 7 » à l'écran** (`ReferenceStyle`, U+202F des
+  deux côtés), sur :
+  - « Reprendre » ;
+  - la carte du Qahal ;
+  - la barre de sélection (`renvoiAffiche`) ;
+  - les occurrences du Lexique.
+  Le texte partagé garde « 9:7 » (`renvoi`, `Partage`), et une épreuve tient
+  les deux formes.
+- **La pastille de lecture tient sur une ligne** :
+  - le pont, ou le nom ONT si le pont est éteint ;
+  - puis le rang seul (« Genèse · 9 »), et la sélection en référence
+    (« Genèse · 9 : 1 ») ;
+  - plafond de 170 dp : seul le nom du livre se coupe.
+- **L'en-tête d'un chapitre suit le registre** : « Genèse 9 », puis
+  « Bereshit » en second nom, et l'inverse pont éteint. Une introduction garde
+  son titre.
+
+**Après la fusion de #608** : le nom court (`short`), que la pastille
+emploiera pont éteint. Le champ arrive par le schéma de #608, qu'Android
+n'engendre qu'à partir de `device`.
+
+Mesuré sur `ONT-Pixel9`, en sombre, pont allumé puis éteint ; aucun plantage
+relevé.
+
+**Pour le site** : rien.
+
+### Android, parité de #608, lot B : la recherche nomme le livre, et un titre mène à son verset
+
+- **Un résultat de recherche** porte le livre en étiquette (`ONTBookName`,
+  style « label » : ses deux noms selon le registre), puis l'adresse dorée
+  (« 1 : 3 »), puis la pastille « glose », puis l'extrait. Il montrait
+  jusque-là l'identifiant brut du chapitre (`bereshit-1:3`).
+- **Un titre de section trouvé reçoit le verset qu'il ouvre** : le premier
+  verset qui le suit dans l'unité, retrouvé par le texte plié du titre
+  (`HeadingVerses`, trois épreuves), et non par son rang. La prose sans
+  versets n'en reçoit pas. `SearchModel` lit l'unité hors du fil principal,
+  une fois, et garde le résultat.
+- **Ouvrir un résultat** amène son verset à l'écran. Le focus d'arrivée
+  viendra avec le lot D.
+
+Mesuré sur `ONT-Pixel9`, en sombre : « lumiere » donne 31 passages, et le
+titre « Jour-Un — La Lumière » s'affiche « Genèse 1 : 3 », puis ouvre
+Genèse 1 sur le verset 3. Aucun plantage relevé.
+
+### Android, parité de #608, lot D : le focus d'arrivée
+
+« Comme Pinkha », iOS #608.
+
+- **Le déclenchement** : une arrivée **visée** — un résultat de recherche,
+  « Reprendre », un verset choisi dans le sélecteur (qui reçoit désormais le
+  focus au lieu d'une sélection). Un renvoi suivi défile, sans focus. Les
+  cartes de Récents s'y ajouteront avec le lot C.
+- **Le mouvement** :
+  - le verset est amené à 0,35 de la hauteur ;
+  - 150 ms plus tard, le reste s'estompe à 45 % en 0,35 s, avec un flou de
+    3 dp à partir d'Android 12 ;
+  - une seconde visée, sans animation, rattrape la mise en page ;
+  - « réduire les animations » : ni ressort ni flou.
+- **La fin** : il s'éteint au premier glissement **du doigt** (un
+  `DragInteraction`, pas les défilements que l'app pose), ou à la première
+  sélection.
+- **Jamais d'estompe sur une vue haute** : la règle d'iOS, où un flou posé sur
+  une colonne entière rendait l'écran noir. L'estompe se fait verset par
+  verset, et bloc court par bloc court pour les titres et la prose. En prose
+  continue, un seul texte porte les versets : l'estompe y est au verset près,
+  par la couleur, sans flou. `SuiviDeLecture.borne` donne la position du
+  verset.
+
+Mesuré sur `ONT-Pixel9`, en sombre :
+- « Reprendre » allume son verset et floute le précédent et le titre ;
+- un glissement du doigt l'éteint ;
+- « luminaires » dans la recherche allume Genèse 1:14 ;
+- aucun plantage relevé.
+
+### Android, parité de #608, lot C : Récents, le texte par onglet, le nom court
+
+Le dernier lot, fait après la fusion de #608 : ses textes viennent du
+catalogue d'iOS, par `import-ios-strings.py`.
+
+- **Récents, un onglet juste après la Bible.**
+  - Le domaine `ReadingTabs` est pur et immuable : dix épreuves, les cas
+    d'iOS.
+  - Le stockage `FileReadingTabsStore` est local, et un fichier abîmé se
+    répare à la lecture : trois épreuves.
+  - `RecentsModel` enregistre chaque geste.
+- **Qui crée une carte** : un résultat de recherche, et un livre ouvert depuis
+  le sommaire. Tout le reste fait suivre la carte active, dès le lancement.
+- **L'écran** :
+  - une grille adaptative (150 dp au minimum), avec le livre en étiquette
+    (`ONTBookName`), son adresse, cinq lignes d'extrait et un liseré doré sur
+    la carte active ;
+  - une croix sur chaque carte, une apparition en cascade, et la carte « + »
+    toujours là, avec son mot d'aide ;
+  - toucher une carte fait grandir une surface couleur de page jusqu'à
+    l'écran, puis la Bible s'ouvre sur le passage, avec le focus.
+- **Glisser une carte vers la gauche la ferme** : au-delà de 35 % ou sur un
+  geste vif, sinon elle revient en ressort. Elle quitte le modèle tout de
+  suite, et une copie s'anime à part (le piège de Pinkha).
+- **Le titre et les menus** :
+  - le titre est le groupe courant, avec son menu pour en changer ;
+  - « … » propose Nouveau groupe (avec un nom), Mes groupes (choisir ou
+    supprimer, jamais le principal) et Fermer tous les onglets, la croix et
+    le texte dans le même rouge (`colorScheme.error`) ;
+  - le champ de l'onglet filtre les cartes par nom de livre.
+- **Un texte par onglet** : la Bible, Récents et la recherche ont chacun le
+  leur, et le champ perd le focus avant tout changement d'onglet.
+- **Le nom court** (`short`, schéma de #608) : la pastille l'emploie quand le
+  pont est éteint.
+- **Les ajouts de 2fbb3b9** :
+  - le bouton du compte est une roue dentée de 48 dp, plafonnée à 56, en bas
+    à gauche, aligné sur le « Q » de Qahal (20 dp ici) ;
+  - fermé, le panneau Qahal n'est plus monté : TalkBack ne le lit plus
+    (vérifié dans l'arbre d'accessibilité : aucune trace fermé).
+- **Sans objet sur Android** : « en arrivant dans Récents alors que la Bible
+  montre un chapitre ». La barre d'Android disparaît pendant la lecture, et
+  la carte active suit déjà la lecture.
+
+Mesuré sur `ONT-Pixel9`, en sombre :
+- la grille, une carte fermée en glissant, le menu « … » ;
+- une carte touchée ouvre son passage avec le focus ;
+- aucun plantage relevé.

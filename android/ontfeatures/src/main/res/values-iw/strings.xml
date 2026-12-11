@@ -191,4 +191,14 @@
     <string name="no_results_for">לא נמצאו תוצאות עם ״⁨%1$s⁩״.</string>
     <string name="no_results_hint">יש לבדוק את האיות או לנסות חיפוש חדש.</string>
     <string name="droit_essai">תצוגה מקדימה</string>
+    <string name="recents">אחרונים</string>
+    <string name="new_group">קבוצה חדשה</string>
+    <string name="my_groups">הקבוצות שלי</string>
+    <string name="close_all_tabs">סגירת כל הכרטיסיות</string>
+    <string name="options">אפשרויות</string>
+    <string name="group_name">שם הקבוצה</string>
+    <string name="create">יצירה</string>
+    <string name="close_tab">סגירת הכרטיסייה</string>
+    <string name="new_tab">כרטיסייה חדשה</string>
+    <string name="recents_hint">תוצאות החיפוש נפתחות כאן, לצד הקריאה הנוכחית.</string>
 </resources>

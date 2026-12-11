@@ -31,6 +31,7 @@ import com.labibleont.ont.designsystem.typography.ONTTypography
 import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.ReferenceStyle
 
 /**
  * La fiche d'un intraduisible.
@@ -211,7 +212,7 @@ public fun TermSheet(
             Column(modifier = Modifier.padding(bottom = 10.dp)) {
                 Text(
                     listOfNotNull(occurrence.chapterId, occurrence.verse?.toString())
-                        .joinToString(":"),
+                        .joinToString(ReferenceStyle.CHAPTER_VERSE_SEPARATOR),
                     fontSize = 12.sp,
                     color = ONTColors.accent(theme),
                 )
