@@ -63,6 +63,12 @@ struct GroupSwitcherBar: View {
     /// un toucher ou un lâcher, elle ne se recale qu'avec la rétractation de
     /// la capsule (Gloire, vidéo du 11/12/26 contre celle de Safari, à 60 i/s).
     @State private var heldOffset: CGFloat?
+    /// La largeur de toute la barre, boutons compris : de quoi borner la
+    /// capsule au repos et élargie.
+    @State private var barWidth: CGFloat = 0
+    /// Le rythme du prochain changement de groupe : 0,32 s pour un toucher
+    /// (mesuré chez Safari), celui des pages sinon.
+    @State private var rowAnimation: Animation? = ONTMouvement.pageDeGroupe
     /// La largeur du nom choisi au départ du geste : la lentille la garde
     /// tout le défilement, comme celle de Safari.
     @State private var lensBaseWidth: CGFloat?
@@ -122,15 +128,16 @@ struct GroupSwitcherBar: View {
                 .offset(x: isScrubbing ? buttonDiameter + spacing.xl : 0)
             }
             capsule
-                // **Courte, la rangée resserre la capsule** à sa taille, comme
-                // Safari ; élargie pendant le geste, elle prend tout.
-                .frame(maxWidth: isScrubbing ? .infinity : max(rowWidth, height * 2))
+                // **La capsule épouse ce qu'elle montre**, comme Safari : sur
+                // les premiers groupes elle finit juste après la pastille, et la
+                // navigation rétrécit ; élargie pendant le geste, elle garde
+                // 40 pt du bord (40,7 mesurés).
+                .frame(width: barWidth > 0 ? capsuleWidth : nil)
+                .animation(rowAnimation, value: recents.current.id)
                 .ontApparition(1)
-                // 16 pt entre un bouton et la capsule — 18 relevés sur Safari.
-                // Élargie, elle garde 40 pt du bord — 40,7 mesurés sur Safari.
-                .padding(.horizontal, isScrubbing ? spacing.xs : buttonDiameter + spacing.s)  // 8 pt du bouton : 24 px chez Safari
                 .zIndex(1)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { barWidth = $0 }
         // **36 pt du bord**, comme Safari (le `+` y est centré à 60 pt) :
         // à 16, la barre était plus large que la sienne.
         .padding(.horizontal, spacing.xxl + spacing.xs)
@@ -153,6 +160,11 @@ struct GroupSwitcherBar: View {
             // Pendant le geste, la rangée suit le défilement ; au repos, elle
             // se recentre en ressort sur le groupe courant.
             let offset = scrollDX.map { base + $0 } ?? heldOffset ?? restingOffset(in: width)
+            // La lentille prend la largeur du nom qui passe dessous, d'un nom à
+            // l'autre en continu (vidéo de Gloire, 18 h 07).
+            let lensLabelWidth = scrollDX == nil
+                ? (widths[recents.current.id] ?? 80)
+                : interpolatedLabelWidth(at: width / 2 - offset)
             let selectedWidth = widths[recents.current.id] ?? 80
             // La pastille sur le groupe courant, là où la rangée calée le met.
             let pillX = (centers[recents.current.id] ?? width / 2) + offset
@@ -164,11 +176,11 @@ struct GroupSwitcherBar: View {
                     .frame(width: selectedWidth + spacing.xl, height: height - 7)
                     .opacity(isLensShown ? 0 : 1)
                     .position(x: pillX, y: box.size.height / 2)
-                    .animation(ONTMouvement.pageDeGroupe, value: recents.current.id)
+                    .animation(rowAnimation, value: recents.current.id)
                     .allowsHitTesting(false)
                 labels(measured: true)
                     .offset(x: offset)
-                    .animation(ONTMouvement.pageDeGroupe, value: recents.current.id)
+                    .animation(rowAnimation, value: recents.current.id)
                     .frame(width: width, height: box.size.height, alignment: .leading)
                     // Autour du centre, où se tient la lentille : le nom choisi
                     // y reste, et ses voisins s'écartent.
@@ -193,7 +205,7 @@ struct GroupSwitcherBar: View {
                 // **Toujours là, gonflée ou dégonflée** : une vue retirée se
                 // fige dans son dernier état pendant sa sortie, et la copie des
                 // noms restait en arrière de la rangée — les noms se doublaient.
-                lens(width: width, offset: offset, selectedWidth: selectedWidth)
+                lens(width: width, offset: offset, selectedWidth: lensLabelWidth)
                     .allowsHitTesting(false)
             }
             .contentShape(Capsule())
@@ -268,7 +280,7 @@ struct GroupSwitcherBar: View {
     private func lens(width: CGFloat, offset: CGFloat, selectedWidth: CGFloat) -> some View {
         // **La pastille, agrandie** : même forme, ×1,14, sa largeur figée au
         // départ du geste — ~139 pt pour « Bokutachi » chez Safari.
-        let lensWidth = ((lensBaseWidth ?? selectedWidth) + spacing.xl) * lift
+        let lensWidth = (selectedWidth + spacing.xl) * lift
         let lensHeight = (height - 7) * lift
         return ZStack {
             Capsule()
@@ -279,7 +291,7 @@ struct GroupSwitcherBar: View {
             // dessus le verre et découpée à sa forme.
             labels(measured: false)
                 .offset(x: offset)
-                .animation(ONTMouvement.pageDeGroupe, value: recents.current.id)
+                .animation(rowAnimation, value: recents.current.id)
                 .frame(width: width, height: height, alignment: .leading)
                 .scaleEffect(lift, anchor: .center)
                 .mask(Capsule().frame(width: lensWidth, height: lensHeight))
@@ -308,14 +320,44 @@ struct GroupSwitcherBar: View {
         return spacing.l * 2 + names + labelGap * CGFloat(max(groups.count - 1, 0))
     }
 
-    /// **Au repos, la rangée se cale** : le groupe courant au centre quand
-    /// c'est possible, mais jamais de vide au bord — au premier groupe elle
-    /// s'appuie à gauche, au dernier à droite, comme Safari (capture de
-    /// Gloire, 11/12/26 : « ça n'occupe pas correctement »).
+    /// La place maximale de la capsule au repos : entre les deux boutons.
+    private var maxCapsuleWidth: CGFloat { max(0, barWidth - 2 * (buttonDiameter + spacing.s)) }
+
+    /// **Ce que la capsule doit montrer au repos** : la rangée depuis son
+    /// début jusqu'au bout de la pastille du groupe choisi, plus le liseré de
+    /// la pastille — mesuré chez Safari, la capsule finit 10 px après « 3 Tabs ».
+    private var neededWidth: CGFloat {
+        let center = centers[recents.current.id] ?? 0
+        let half = (widths[recents.current.id] ?? 0) / 2
+        return center + half + spacing.xl / 2 + 3.5
+    }
+
+    private var capsuleWidth: CGFloat {
+        if isScrubbing { return max(0, barWidth - 2 * spacing.xs) }
+        return min(maxCapsuleWidth, max(neededWidth, height * 2))
+    }
+
+    /// **Au repos, la rangée se cale** : sur les premiers groupes elle part du
+    /// bord gauche et la capsule s'arrête après la pastille ; plus loin, le
+    /// groupe est au centre, sans jamais laisser de vide au bout de la rangée
+    /// (vidéo de Gloire, 18 h 07, à 60 i/s).
     private func restingOffset(in width: CGFloat) -> CGFloat {
+        if neededWidth <= maxCapsuleWidth { return 0 }
         let centered = centeredOffset(on: recents.current.id, in: width)
         let lowest = min(0, width - rowWidth)
         return min(max(centered, lowest), 0)
+    }
+
+    /// La largeur du nom sous un point de la rangée, interpolée entre les deux
+    /// noms qui l'encadrent.
+    private func interpolatedLabelWidth(at inRow: CGFloat) -> CGFloat {
+        let ordered = recents.tabs.groups.map { widths[$0.id] ?? 0 }
+        guard !ordered.isEmpty else { return 80 }
+        let position = fractionalIndex(at: inRow)
+        let i = min(Int(position), ordered.count - 1)
+        let next = min(i + 1, ordered.count - 1)
+        let t = CGFloat(position - Double(i))
+        return ordered[i] + (ordered[next] - ordered[i]) * t
     }
 
     /// Ce groupe au centre de la capsule.
@@ -379,7 +421,18 @@ struct GroupSwitcherBar: View {
                     if touched == recents.current.id {
                         manageGroups()
                     } else {
-                        select(nearestTo: value.location.x - capsuleMinX - offset)
+                        // **La rangée défile vers le groupe touché**, en 0,32 s
+                        // sans dépassement — mesuré chez Safari (1,20 → 1,52 s).
+                        let tap = Animation.spring(duration: 0.32, bounce: 0)
+                        rowAnimation = tap
+                        withAnimation(tap) {
+                            heldOffset = nil
+                            select(nearestTo: value.location.x - capsuleMinX - offset)
+                        }
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(400))
+                            rowAnimation = ONTMouvement.pageDeGroupe
+                        }
                     }
                 } else {
                     // L'élan continue, puis se cale sur un nom — qu'on tient
