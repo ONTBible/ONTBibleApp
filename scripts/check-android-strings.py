@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Keep hardcoded interface text out of the Android app — a ratchet.
+
+    ./scripts/check-android-strings.py            contrôler (le job `Android`)
+    ./scripts/check-android-strings.py --update   resserrer la liste après une migration
+    ./scripts/check-android-strings.py --list     ce qui reste, fichier par fichier
+
+## Pourquoi
+
+L'interface d'iOS est traduite en sept langues, et `check-translations.py`
+l'y tient. Android avait 35 textes en ressources et plus de cent écrits en
+français dans le code (relevé du 11 décembre 2026) : ils restaient en
+français dans toutes les langues, et en hébreu, ils cassaient la mise en page
+de droite à gauche.
+
+## Le cliquet
+
+`android/hardcoded-strings.json` liste, fichier par fichier, les textes
+d'interface encore écrits dans le code. Le contrôle échoue :
+
+1. si un texte **nouveau** apparaît — il va dans `strings.xml`, avec ses sept
+   langues reprises du catalogue d'iOS ;
+2. si un texte listé **a disparu** — la migration est faite, `--update`
+   resserre la liste. Une liste qui garde un texte parti laisserait la place à
+   un autre, qui passerait sans bruit.
+
+`--update` ne fait que retirer : il refuse d'ajouter.
+
+## Comment il lit le code
+
+Un motif sur la source, et non un arbre : Kotlin n'a pas ici d'équivalent
+léger à `swiftc -dump-parse`. Les commentaires sont retirés, les
+concaténations `"a" +` / `"b"` recollées, et un littéral est retenu s'il a
+l'allure d'un texte (une espace ou une lettre accentuée), ou s'il est un mot
+capitalisé placé en position d'interface (`Text(`, `titre =`…).
+
+**Sa limite, écrite ici plutôt que découverte** : c'est une présomption sur
+l'allure, pas une preuve de destination. D'où le témoin `SELF_TEST`, qui doit
+être vu, et les exemptions, qui doivent chacune tenir à leur raison.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ANDROID = ROOT / "android"
+BASELINE = ANDROID / "hardcoded-strings.json"
+
+# Des fichiers entiers qui ne parlent pas au lecteur — chacun avec sa raison.
+EXEMPT_FILES = {
+    "ontdata/": "messages d'exception et de journal, jamais affichés tels quels",
+    "app/src/main/kotlin/com/labibleont/ont/observabilite/": "Sentry : des clés, pas du texte",
+    "app/src/main/kotlin/com/labibleont/ont/compte/FluxDeConnexion.kt": "portées OAuth (`openid email`)",
+    "ontkit/src/main/kotlin/com/labibleont/ont/kit/ports/Reporter.kt": "journal d'erreurs expurgé",
+    "ontdesignsystem/src/main/kotlin/com/labibleont/ont/designsystem/catalog/": (
+        "écran de développement ; iOS ne traduit pas non plus son catalogue"
+    ),
+}
+
+# Des littéraux précis qui ne se traduisent pas, avec leur raison.
+EXEMPT_LITERALS = {
+    "Français": "endonyme : chaque langue se nomme dans la sienne",
+    "Español": "endonyme",
+    "Gloire Bikouta": "nom propre",
+    "La Bible ONT": "nom de la traduction, signature d'un partage — décision de Gloire",
+    "EB Garamond": "nom de fonte",
+    "Source Serif": "nom de fonte",
+    "Ezra SIL — SIL Open Font License": "nom de fonte et de licence",
+    "Frank Ruhl Libre — OFL": "nom de fonte et de licence",
+}
+
+UI_POSITION = re.compile(
+    r'(Text\(|titre\s*=|detail\s*=|label\s*=|placeholder|contentDescription\s*=|SectionCaption\('
+    r'|ONTSectionHeader\(|ONTLargeTitle\(|FilDAriane\(|intitule\s*=|title\s*=|description\s*='
+    r'|"\s*->|->\s*"|setContentTitle|setContentText|NotificationChannel\()'
+)
+LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+
+# Le témoin : l'instrument doit y voir exactement ces textes. S'il n'en voit
+# aucun, c'est lui qui est cassé, pas le code — et un zéro passerait au vert.
+SELF_TEST = (
+    '// Text("commentaire ignoré")\n'
+    'Text("Taille du texte")\n'
+    'ONTRow(titre = "Parutions")\n'
+    'val cle = "verset-du-jour"\n'
+    'Text(\n    "Allumé, les livres " +\n        "portent un nom.",\n)\n'
+)
+SELF_TEST_EXPECTED = ["Taille du texte", "Parutions", "Allumé, les livres portent un nom."]
+
+
+def strip_comments(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group().count("\n"), text, flags=re.S)
+    return re.sub(r"(?m)^\s*//.*$", "", text)
+
+
+def literals(text: str) -> list[str]:
+    joined = re.sub(r'"\s*\+\s*\n\s*"', "", strip_comments(text))
+    found = []
+    for line in joined.splitlines():
+        code = re.sub(r"\s//\s.*$", "", line)
+        for m in LITERAL.finditer(code):
+            s = m.group(1)
+            if not re.search(r"[A-Za-zÀ-ÿ]", s):
+                continue
+            looks_like_text = re.search(r"[À-ÿ]", s) or " " in s.strip()
+            ui_word = re.match(r"^[A-ZÀ-Ý][a-zà-ÿ’']+$", s) and UI_POSITION.search(code)
+            if not (looks_like_text or ui_word):
+                continue
+            if re.match(r"^(https?:|ont:|/|[a-z_.:-]+$)", s):
+                continue
+            if s in EXEMPT_LITERALS:
+                continue
+            found.append(s)
+    return found
+
+
+def exempt(rel: str) -> bool:
+    return any(rel.startswith(prefix) for prefix in EXEMPT_FILES)
+
+
+def scan() -> dict[str, list[str]]:
+    result = {}
+    for path in sorted(ANDROID.glob("*/src/main/kotlin/**/*.kt")):
+        rel = path.relative_to(ANDROID).as_posix()
+        if exempt(rel):
+            continue
+        found = literals(path.read_text(encoding="utf-8"))
+        if found:
+            result[rel] = sorted(set(found))
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--update", action="store_true", help="resserrer la liste (retirer seulement)")
+    parser.add_argument("--list", action="store_true", help="ce qui reste, fichier par fichier")
+    args = parser.parse_args()
+
+    seen = literals(SELF_TEST)
+    if seen != SELF_TEST_EXPECTED:
+        print(f"L'instrument est cassé : témoin vu {seen}, attendu {SELF_TEST_EXPECTED}.")
+        return 2
+
+    for prefix in EXEMPT_FILES:
+        if not list(ANDROID.glob(prefix + "**/*.kt")) and not (ANDROID / prefix).is_file():
+            print(f"Exemption sans objet : {prefix} n'existe plus. Retirez-la.")
+            return 1
+
+    current = scan()
+    baseline = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.exists() else {}
+
+    if args.list:
+        total = 0
+        for rel, items in current.items():
+            print(f"{rel} ({len(items)})")
+            for s in items:
+                print(f"    {s}")
+            total += len(items)
+        print(f"\n{total} textes d'interface encore écrits dans le code.")
+        return 0
+
+    new = {rel: [s for s in items if s not in baseline.get(rel, [])] for rel, items in current.items()}
+    new = {rel: items for rel, items in new.items() if items}
+    gone = {rel: [s for s in items if s not in current.get(rel, [])] for rel, items in baseline.items()}
+    gone = {rel: items for rel, items in gone.items() if items}
+
+    if args.update:
+        if new:
+            print("--update ne fait que retirer. Ces textes sont nouveaux : passez-les en ressources.")
+            for rel, items in new.items():
+                for s in items:
+                    print(f"  {rel} : « {s} »")
+            return 1
+        BASELINE.write_text(json.dumps(current, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        removed = sum(len(v) for v in gone.values())
+        print(f"Liste resserrée : {removed} texte(s) retiré(s), {sum(len(v) for v in current.values())} restants.")
+        return 0
+
+    status = 0
+    if new:
+        status = 1
+        print("Texte d'interface écrit dans le code — il va dans strings.xml, avec ses sept langues")
+        print("reprises du catalogue d'iOS (app/Resources/Localizable.xcstrings) :")
+        for rel, items in new.items():
+            for s in items:
+                print(f"  {rel} : « {s} »")
+    if gone:
+        status = 1
+        print("Des textes listés ont quitté le code — resserrez le cliquet : ./scripts/check-android-strings.py --update")
+        for rel, items in gone.items():
+            for s in items:
+                print(f"  {rel} : « {s} »")
+    if status == 0:
+        print(f"Cliquet tenu : {sum(len(v) for v in current.values())} textes encore dans le code, aucun nouveau.")
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())
