@@ -224,11 +224,11 @@ public enum ONTUI {
     /// la même taille que le grand titre de la barre de navigation (Jost, 34,
     /// échelle `.largeTitle`), pour un titre qui doit défiler avec sa page :
     /// celui d'un groupe de Récents, qui glisse avec lui comme dans Safari.
-    /// **Les noms de la barre des groupes de Récents** — 22 pt demi-gras, à
+    /// **Les noms de la barre des groupes de Récents** — 21,3 pt demi-gras, à
     /// taille fixe comme ceux de Safari (capitale de 50 px à l'échelle 3,
     /// mesurée) : la capsule a une hauteur fixe, un nom qui suivrait la taille
     /// du texte en déborderait.
-    public static var barreDeGroupes: Font { .system(size: points(22), weight: .semibold) }
+    public static var barreDeGroupes: Font { .system(size: points(21.3), weight: .semibold) }
     public static var grandTitre: Font { .custom(ONTFonts.display, size: points(34), relativeTo: .largeTitle) }
     /// **La page en miniature** — le texte d'une vignette d'onglet, dans la
     /// fonte de lecture : une carte de Récents se reconnaît comme la page

@@ -30,6 +30,9 @@ public struct RecentsTab: View {
 
     @State private var isNamingGroup = false
     @State private var newGroupName = ""
+    /// « Renommer le groupe », du menu « … » — hors groupe principal.
+    @State private var isRenamingGroup = false
+    @State private var renamedGroupName = ""
     /// Les onglets qui partiront dans le groupe qu'on est en train de nommer —
     /// « Déplacer vers › Nouveau groupe… ». Vide pour un groupe créé seul.
     @State private var movingToNewGroup: Set<UUID> = []
@@ -76,6 +79,11 @@ public struct RecentsTab: View {
                     // actions, et la barre d'onglets s'efface pour elles.
                     .toolbar(selection == nil ? .automatic : .hidden, for: .tabBar)
                 #endif
+                .alert("Renommer le groupe", isPresented: $isRenamingGroup) {
+                    TextField("Nom du groupe", text: $renamedGroupName)
+                    Button("Renommer") { recents.rename(group: recents.current.id, to: renamedGroupName) }
+                    Button("Annuler", role: .cancel) {}
+                }
                 .alert("Nouveau groupe", isPresented: $isNamingGroup) {
                     TextField("Nom du groupe", text: $newGroupName)
                     Button("Créer") {
@@ -338,10 +346,25 @@ public struct RecentsTab: View {
 
     /// Le menu « … » — celui de la barre de Safari, à nos mesures.
     private var optionsMenu: some View {
+        // **Dans l'ordre du menu de Safari** (capture de Gloire, 11/12/26) :
+        // gérer les groupes, sélectionner ; renommer le groupe (hors groupe
+        // principal), partager, trier, copier.
         Menu {
             let all = Set(recents.current.tabs.map(\.id))
+            Button("Gérer les groupes", systemImage: "list.bullet") { isShowingGroups = true }
             Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
                 .disabled(all.isEmpty)
+            Divider()
+            if !recents.current.isMain {
+                Button("Renommer le groupe", systemImage: "pencil") {
+                    renamedGroupName = recents.current.name
+                    isRenamingGroup = true
+                }
+            }
+            ShareLink(item: recents.current.tabs.map(reference).joined(separator: "\n\n")) {
+                Label("Partager", systemImage: "square.and.arrow.up")
+            }
+            .disabled(all.isEmpty)
             Menu {
                 Button("Ordre du canon", systemImage: "book") { arrange(.canon) }
                 Button("Ordre d'ouverture", systemImage: "clock") { arrange(.recentlyOpened) }
@@ -351,10 +374,11 @@ public struct RecentsTab: View {
             .disabled(all.count < 2)
             Button("Copier les références", systemImage: "doc.on.doc") { copy(all) }
                 .disabled(all.isEmpty)
+            #if os(macOS)
+            // Le Mac n'a pas la capsule : son appui long et « Gérer les
+            // groupes » portent ces deux-là sur iPhone.
             Divider()
             Button("Nouveau groupe", systemImage: "plus.square.on.square") { isNamingGroup = true }
-            Button("Gérer les groupes", systemImage: "list.bullet") { isShowingGroups = true }
-            Divider()
             Button(role: .destructive) {
                 withAnimation(ONTMouvement.ressort) { recents.closeAll() }
                 // La Bible revient au sommaire : une lecture restée affichée
@@ -373,6 +397,7 @@ public struct RecentsTab: View {
                 }
             }
             .disabled(all.isEmpty)
+            #endif
         } label: {
             Label("Options", systemImage: "ellipsis")
         }

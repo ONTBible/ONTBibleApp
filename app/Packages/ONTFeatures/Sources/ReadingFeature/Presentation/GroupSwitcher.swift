@@ -93,7 +93,7 @@ struct GroupSwitcherBar: View {
     private let buttonDiameter: CGFloat = Self.buttonDiameter
     /// 140 px à l'échelle 3 sur la capture de Safari : un peu plus que la
     /// capsule, qu'ils encadrent.
-    static let buttonDiameter: CGFloat = 47
+    static let buttonDiameter: CGFloat = 49  // 146 px chez Safari, au repos
 
     /// Le ressort de la barre — l'élargissement, la lentille, le retour.
     private var spring: Animation? { reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.18) }
@@ -121,7 +121,7 @@ struct GroupSwitcherBar: View {
                 .ontApparition(1)
                 // 16 pt entre un bouton et la capsule — 18 relevés sur Safari.
                 // Élargie, elle garde 40 pt du bord — 40,7 mesurés sur Safari.
-                .padding(.horizontal, isScrubbing ? spacing.xs : buttonDiameter + spacing.l)
+                .padding(.horizontal, isScrubbing ? spacing.xs : buttonDiameter + spacing.s)  // 8 pt du bouton : 24 px chez Safari
                 .zIndex(1)
         }
         // **36 pt du bord**, comme Safari (le `+` y est centré à 60 pt) :
@@ -152,7 +152,7 @@ struct GroupSwitcherBar: View {
                 // lentille la remplace le temps du geste.
                 Capsule()
                     .fill(ONTColors.accent(theme.mode).opacity(0.28))
-                    .frame(width: selectedWidth + spacing.xl, height: height - 8)
+                    .frame(width: selectedWidth + spacing.xl, height: height - 7)
                     .opacity(isLensShown ? 0 : 1)
                     .position(x: width / 2, y: box.size.height / 2)
                     .allowsHitTesting(false)
@@ -254,7 +254,7 @@ struct GroupSwitcherBar: View {
         // **La pastille, agrandie** : même forme, ×1,14, sa largeur figée au
         // départ du geste — ~139 pt pour « Bokutachi » chez Safari.
         let lensWidth = ((lensBaseWidth ?? selectedWidth) + spacing.xl) * lift
-        let lensHeight = (height - 8) * lift
+        let lensHeight = (height - 7) * lift
         return ZStack {
             Capsule()
                 .fill(.clear)
