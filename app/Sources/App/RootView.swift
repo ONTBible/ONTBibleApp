@@ -136,7 +136,7 @@ struct RootView: View {
         return { isDrawerOpen = true }
     }
 
-    /// Qahal, avec le bouton du compte qui flotte en bas à droite.
+    /// Qahal, avec le bouton du compte qui flotte en bas à gauche.
     private var qahalPanel: some View {
         QahalTab()
             .environment(\.ontArrivee, drawerOpenings)
@@ -144,12 +144,18 @@ struct RootView: View {
             // couture entre les deux vues — retirée à la demande de Gloire.
             .scrollIndicators(.hidden)
             .safeAreaInset(edge: .bottom) {
+                // En bas à gauche — d'abord à droite, comme ChatGPT, puis
+                // déplacé par Gloire le 11 décembre 2026 après essai.
                 HStack {
-                    Spacer()
                     AccountButton { compteOuvert = true }
+                    Spacer()
                 }
-                .padding(.horizontal, espace.page)
-                .padding(.bottom, espace.s)
+                // **Aligné sur le « Q » du titre Qahal**, à 16 pt du bord, et
+                // 28 pt au-dessus de la zone sûre — réglé par Gloire le
+                // 11 décembre 2026, téléphone en main, en partant de la place
+                // du bouton « New » de ChatGPT.
+                .padding(.leading, espace.l)
+                .padding(.bottom, espace.xl + espace.xs)
             }
     }
 
@@ -447,20 +453,31 @@ struct RootView: View {
 }
 
 
-/// **Le compte, en bas à droite du panneau — comme ChatGPT.**
+/// **Le compte, en bas à gauche du panneau.**
 ///
 /// Un rond qui flotte au-dessus de Qahal : le portrait du lecteur, ses
 /// initiales, ou la silhouette s'il n'a pas de compte. Il ouvre la feuille du
 /// compte, qui monte par le bas.
 private struct AccountButton: View {
+    @Environment(\.ontTheme) private var theme
     let action: () -> Void
 
     @Environment(AccountModel.self) private var compte
-    @ScaledMetric(relativeTo: .body) private var diameter: CGFloat = 56
+    /// 48 pt, qui suit la taille du texte mais plafonne à 56 : à 56 et sans
+    /// plafond, le rond montait vers 70 pt avec un grand texte. Réglé par
+    /// Gloire le 11 décembre 2026 : « trop gros », puis 44 « un tout petit peu
+    /// plus gros ».
+    @ScaledMetric(relativeTo: .body) private var scaledDiameter: CGFloat = 48
+    private var diameter: CGFloat { min(scaledDiameter, 56) }
 
     var body: some View {
         Button(action: action) {
-            Portrait(profil: compte.profil, octets: compte.portrait(), taille: diameter - 12)
+            // **Une roue dentée**, comme le bouton de réglages de ChatGPT —
+            // choisie par Gloire le 11 décembre 2026, à la place du portrait
+            // (`Portrait(profil:octets:taille: diameter - 14)`), puis agrandie.
+            Image(systemName: "gearshape")
+                .font(ONTUI.title2)
+                .foregroundStyle(theme.ink)
                 .frame(width: diameter, height: diameter)
                 .contentShape(.circle)
         }

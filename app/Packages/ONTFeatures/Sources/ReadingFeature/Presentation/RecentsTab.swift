@@ -2,6 +2,10 @@ import ONTDesignSystem
 import ONTKit
 import SwiftUI
 
+#if os(iOS)
+    import UIKit
+#endif
+
 /// **L'onglet « Récents »** — les passages ouverts, en cartes, groupe par groupe.
 ///
 /// Toucher une carte rouvre son passage dans l'onglet Bible, comme Bible
@@ -57,11 +61,23 @@ public struct RecentsTab: View {
                                 isShowingGroups = true
                             }
                             Divider()
-                            Button("Fermer tous les onglets", systemImage: "xmark", role: .destructive) {
+                            Button(role: .destructive) {
                                 recents.closeAll()
                                 // La Bible revient au sommaire : une lecture
                                 // restée affichée sans onglet n'en recréait pas.
                                 router.biblePath = []
+                            } label: {
+                                // **L'icône en rouge, comme le texte.** Le menu
+                                // est dessiné par UIKit, qui repeint chaque
+                                // icône à la teinte de l'app et ignore un
+                                // `foregroundStyle` : la croix restait dorée
+                                // (Gloire, deux essais). Une image « d'origine »
+                                // n'est pas repeinte.
+                                Label {
+                                    Text("Fermer tous les onglets")
+                                } icon: {
+                                    dangerIcon("xmark")
+                                }
                             }
                             .disabled(recents.current.tabs.isEmpty)
                         } label: {
@@ -165,6 +181,23 @@ public struct RecentsTab: View {
         }
     }
 
+    /// Un symbole déjà peint au **rouge système** — celui dont UIKit peint le
+    /// texte d'un bouton destructif dans un menu, `#FF453A` en sombre.
+    ///
+    /// Pas le rouge de marque (`ONTColors.danger`) : le texte du menu, on ne le
+    /// colore pas, et une terre cuite à côté de ce rouge faisait deux rouges
+    /// (Gloire, 11 décembre 2026). `.systemRed` est dynamique, l'image suit le
+    /// passage clair/sombre. Correctif repris de Pinkha (PR #152).
+    private func dangerIcon(_ name: String) -> Image {
+        #if os(iOS)
+            let symbole = UIImage(
+                systemName: name, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body)) ?? UIImage()
+            return Image(uiImage: symbole.withTintColor(.systemRed, renderingMode: .alwaysOriginal))
+        #else
+            return Image(systemName: name)
+        #endif
+    }
+
     /// **Un chapitre ouvert a toujours sa carte.** Sans onglet actif — tout
     /// fermé, groupe vidé —, la lecture que la Bible montre encore devient une
     /// carte en arrivant ici : sa position n'ayant pas bougé, rien d'autre ne
@@ -236,6 +269,10 @@ private struct TabCard: View {
     /// Assez haut pour le nom, la ref et cinq lignes d'extrait, et qui suit
     /// Dynamic Type comme le texte qu'il porte.
     @ScaledMetric(relativeTo: .footnote) private var minimumHeight: CGFloat = 170
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Le déplacement du doigt vers la gauche, pendant un glissement.
+    @State private var swipe: CGFloat = 0
+    @State private var width: CGFloat = 0
 
     var body: some View {
         Button(action: open) {
@@ -283,6 +320,28 @@ private struct TabCard: View {
             .accessibilityLabel(Text("Fermer l'onglet"))
         }
         .accessibilityElement(children: .contain)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .offset(x: swipe)
+        .opacity(width > 0 ? 1 - min(-swipe / width, 1) * 0.6 : 1)
+        #if os(iOS)
+            .gesture(
+                LeftSwipe(
+                    onChange: { swipe = min($0, 0) },
+                    onEnd: { translation, velocity in
+                        let closes = -translation > width * 0.35 || velocity < -600
+                        guard closes else {
+                            withAnimation(ONTMouvement.ressort) { swipe = 0 }
+                            return
+                        }
+                        guard !reduceMotion else { return close() }
+                        withAnimation(.easeOut(duration: 0.18)) { swipe = -width * 1.2 }
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(180))
+                            close()
+                        }
+                    },
+                    onCancel: { withAnimation(ONTMouvement.ressort) { swipe = 0 } }))
+        #endif
     }
 
     private var locator: String {
@@ -365,3 +424,53 @@ private struct NewTabCard: View {
         .accessibilityLabel(Text("Nouvel onglet"))
     }
 }
+
+#if os(iOS)
+    /// **Glisser une carte vers la gauche la ferme** — comme la grille d'onglets
+    /// de Safari ; demandé par Gloire le 11 décembre 2026.
+    ///
+    /// Vers la gauche seulement : vers la droite, le même geste ouvre le panneau
+    /// de Qahal. Un geste UIKit plutôt qu'un `DragGesture` : il ne démarre que
+    /// pour un mouvement nettement horizontal, et un défilement vertical attend
+    /// son verdict — la grille défile comme avant.
+    private struct LeftSwipe: UIGestureRecognizerRepresentable {
+        let onChange: (CGFloat) -> Void
+        let onEnd: (_ translation: CGFloat, _ velocity: CGFloat) -> Void
+        let onCancel: () -> Void
+
+        func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+            let recognizer = UIPanGestureRecognizer()
+            recognizer.delegate = context.coordinator
+            return recognizer
+        }
+
+        func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+            let translation = recognizer.translation(in: nil).x
+            switch recognizer.state {
+            case .began, .changed: onChange(translation)
+            case .ended: onEnd(translation, recognizer.velocity(in: nil).x)
+            case .cancelled, .failed: onCancel()
+            default: break
+            }
+        }
+
+        func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+        final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+            func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+                guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+                let v = pan.velocity(in: nil)
+                return v.x < 0 && abs(v.x) > abs(v.y) * 1.5
+            }
+
+            /// Le défilement de la grille attend notre verdict.
+            func gestureRecognizer(
+                _ gestureRecognizer: UIGestureRecognizer,
+                shouldBeRequiredToFailBy other: UIGestureRecognizer
+            ) -> Bool {
+                guard let scroll = other.view as? UIScrollView else { return false }
+                return other === scroll.panGestureRecognizer
+            }
+        }
+    }
+#endif
