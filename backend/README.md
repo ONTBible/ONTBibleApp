@@ -144,9 +144,11 @@ répond, `/health` fonctionne, et vous obtenez l'URL nécessaire pour configurer
 les trois fournisseurs. Deuxième `apply` ensuite, avec les secrets.
 
 Le compte IAM utilisé (`ont-app`, profil local `[ont]`) a besoin des droits de
-création sur DynamoDB, Lambda, IAM, API Gateway et CloudWatch Logs — c'est la
-politique `ont-deploy`, la même qui sert au site, **étendue** plutôt que
-doublée.
+création sur DynamoDB, Lambda, IAM, API Gateway et CloudWatch Logs, et de S3 sur
+les buckets `ont-site-*` et `ont-atelier-*` — c'est la politique `ont-deploy`, la
+même qui sert au site, **étendue** plutôt que doublée. Le bucket de l'atelier y
+est entré le 11 décembre 2026 (instruction `SeauDeLAtelier`), et les scripts de
+l'atelier emploient ce même profil (#612).
 
 **L'état Terraform vit en local**, et il n'y a pas de dépôt distant. C'est ce
 qui interdit à la CI d'exécuter Terraform : un job qui le ferait travaillerait
