@@ -44,21 +44,6 @@ public enum class Status(public val cle: String) {
     public val porteUnAvertissement: Boolean
         get() = !faitReference
 
-    /**
-     * Ce que l'avertissement dit, ou `null` quand il n'y en a pas.
-     *
-     * Deux libellés distincts : un brouillon est rédigé et attend sa relecture ;
-     * une unité d'atelier est **en cours d'écriture** et peut changer sous les
-     * yeux du lecteur. Les confondre ferait prendre un chantier pour un texte
-     * fini.
-     */
-    public val avertissement: String?
-        get() = when (this) {
-            LOCKED -> null
-            BROUILLON -> "Brouillon — en attente de validation"
-            ATELIER -> "Atelier — en cours d'écriture"
-        }
-
     /** Ce texte peut-il être servi au public ? */
     public val publiable: Boolean
         get() = when (this) {
@@ -149,21 +134,30 @@ public enum class ChapterKind(public val cle: String) {
  * Le réglage ne change donc pas un mot contre un autre, il fait passer d'un
  * découpage à l'autre. C'est le projet lui-même, rendu touchable.
  */
+/**
+ * Les mots d'unité dans la langue de l'interface — un port.
+ *
+ * Le domaine sait **quel** mot employer (chapitre ou parashah, selon le
+ * registre) ; il ne sait pas **comment** il s'écrit en japonais. La
+ * présentation remplit ce port depuis les ressources Android, qui reprennent
+ * le catalogue d'iOS ; les épreuves JVM en passent une doublure.
+ *
+ * « Chapitre 7 » n'y figure pas : c'est un nom reçu, qui suit la langue du
+ * pont (`Registre.chapterLabel`), pas celle de l'interface.
+ */
+public interface UnitWords {
+    public fun parashah(n: Int): String
+    public val wholeChapter: String
+    public val wholeParashah: String
+    public val chaptersNoun: String
+    public val parashiotNoun: String
+}
+
 public object LibelleDUnite {
 
     /** « Chapitre 7 » ou « Parashah 7 ». */
-    public fun rang(n: Int, francaisRecu: Boolean): String =
-        if (francaisRecu) Registre.chapterLabel(n) else "Parashah $n"
-
-    /**
-     * Le nom de l'unité, seul — « chapitre » ou « parashah ».
-     *
-     * En minuscules : c'est un nom commun, et il paraît le plus souvent au
-     * milieu d'une phrase. Les rares points d'appel qui ouvrent une ligne avec
-     * le capitalisent eux-mêmes.
-     */
-    public fun nom(francaisRecu: Boolean): String =
-        if (francaisRecu) "chapitre" else "parashah"
+    public fun rang(n: Int, francaisRecu: Boolean, words: UnitWords): String =
+        if (francaisRecu) Registre.chapterLabel(n) else words.parashah(n)
 
     /**
      * Le pluriel — « chapitres » ou **« parashiot »**.
@@ -173,8 +167,8 @@ public object LibelleDUnite {
      * ainsi. Écrire « parashahs » franciserait un intraduisible, ce qui est
      * exactement ce que le réglage cherche à défaire.
      */
-    public fun noms(francaisRecu: Boolean): String =
-        if (francaisRecu) "chapitres" else "parashiot"
+    public fun noms(francaisRecu: Boolean, words: UnitWords): String =
+        if (francaisRecu) words.chaptersNoun else words.parashiotNoun
 
     /**
      * « Tout le chapitre » / « Toute la parashah » — le nom **et son genre**.
@@ -184,8 +178,8 @@ public object LibelleDUnite {
      * Android écrivait « Toute l'unité », un troisième mot qui n'appartient à
      * aucun des deux registres et ne dit rien au lecteur de ce qu'il a choisi.
      */
-    public fun toutLe(francaisRecu: Boolean): String =
-        if (francaisRecu) "Tout le chapitre" else "Toute la parashah"
+    public fun toutLe(francaisRecu: Boolean, words: UnitWords): String =
+        if (francaisRecu) words.wholeChapter else words.wholeParashah
 
     /**
      * « Bereshit · Chapitre 7 » — le livre **et** le rang.
@@ -195,8 +189,8 @@ public object LibelleDUnite {
      * qui ne portait que le nom du livre — « Bereshit », sans jamais dire
      * laquelle de ses unités on lisait.
      */
-    public fun situe(livre: String, rang: Int, francaisRecu: Boolean): String =
-        "$livre · ${rang(rang, francaisRecu)}"
+    public fun situe(livre: String, rang: Int, francaisRecu: Boolean, words: UnitWords): String =
+        "$livre · ${rang(rang, francaisRecu, words)}"
 }
 
 /**
@@ -230,8 +224,8 @@ public data class Chapter(
      * Une introduction garde son titre : elle n'a pas de rang à traduire, et
      * sans ce cas l'écran annoncerait « Chapitre 0 ».
      */
-    public fun label(francaisRecu: Boolean): String =
-        if (n > 0) LibelleDUnite.rang(n, francaisRecu) else title
+    public fun label(francaisRecu: Boolean, words: UnitWords): String =
+        if (n > 0) LibelleDUnite.rang(n, francaisRecu, words) else title
 }
 
 /**
@@ -266,8 +260,8 @@ public data class ChapterStub(
      * que le stub, l'écran de lecture ne connaît que l'unité pleine, et leur
      * faire converger vers un même type coûterait plus que la ligne recopiée.
      */
-    public fun label(francaisRecu: Boolean): String =
-        if (n > 0) LibelleDUnite.rang(n, francaisRecu) else title
+    public fun label(francaisRecu: Boolean, words: UnitWords): String =
+        if (n > 0) LibelleDUnite.rang(n, francaisRecu, words) else title
 }
 
 /** Un livre — un des 70 slots de `corpus-order.md`. */

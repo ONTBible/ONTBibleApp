@@ -1,7 +1,5 @@
 package com.labibleont.ont.features.reading
 
-import androidx.compose.ui.res.stringResource
-import com.labibleont.ont.features.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,12 +42,13 @@ import com.labibleont.ont.designsystem.surfaces.SectionCaption
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Conteneur
 import com.labibleont.ont.kit.corpus.Mode
+import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.reader.ReadingPosition
-import com.labibleont.ont.kit.corpus.Registre
 
 /**
  * L'onglet Bible — l'arborescence du corpus.
@@ -151,7 +151,7 @@ private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onOuvri
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text("Reprendre", color = ONTColors.ink(theme), fontSize = 16.sp)
+            Text(stringResource(R.string.resume), color = ONTColors.ink(theme), fontSize = 16.sp)
             Text(
                 "$unitTitle:${position.verse}",
                 color = ONTColors.inkSoft(theme),
@@ -213,7 +213,7 @@ private fun SectionDeMode(
             )
             Icon(
                 if (deplie) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                contentDescription = if (deplie) "Replier" else "Déplier",
+                contentDescription = stringResource(if (deplie) R.string.collapse else R.string.expand),
                 tint = ONTColors.inkSoft(theme),
             )
         }
@@ -299,7 +299,7 @@ private fun LigneDeLivre(
             }
         }
         Text(
-            if (lisible) "${livre.verseCount} v." else "à venir",
+            if (lisible) stringResource(R.string.verse_count, livre.verseCount) else stringResource(R.string.coming),
             fontSize = 12.sp,
             color = ONTColors.inkSoft(theme),
         )

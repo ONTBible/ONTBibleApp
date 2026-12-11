@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,6 +28,7 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.ONTTypography
+import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.reader.ReadingPreferences
 
@@ -63,15 +65,14 @@ public fun TermSheet(
     ) {
         if (entree == null) {
             Text(
-                "Terme non documenté",
+                stringResource(R.string.undocumented_term),
                 fontFamily = ONTFonts.display,
                 fontSize = 22.sp,
                 color = ONTColors.inkStrong(theme),
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "« $lemme » est balisé dans le texte mais n'a pas encore " +
-                    "d'entrée dans le glossaire.",
+                stringResource(R.string.tagged_without_entry, lemme),
                 color = ONTColors.inkSoft(theme),
             )
             return@Column
@@ -114,7 +115,7 @@ public fun TermSheet(
 
         entree.firstUse?.let {
             Spacer(Modifier.height(6.dp))
-            Text("Premier emploi — $it", fontSize = 13.sp, color = ONTColors.inkSoft(theme))
+            Text("${stringResource(R.string.first_use)} — $it", fontSize = 13.sp, color = ONTColors.inkSoft(theme))
         }
 
         // « Dans les gloses », que la fiche taisait.
@@ -125,7 +126,7 @@ public fun TermSheet(
         // mot que le projet commente — iOS la nomme, il fallait la porter.
         Spacer(Modifier.height(6.dp))
         Text(
-            "Dans les gloses — ${entree.glossCount}",
+            "${stringResource(R.string.in_the_glosses)} — ${entree.glossCount}",
             fontSize = 13.sp,
             color = ONTColors.inkSoft(theme),
         )
@@ -136,7 +137,7 @@ public fun TermSheet(
         if (!entree.tagged) {
             Spacer(Modifier.height(6.dp))
             Text(
-                "Vocabulaire fixé — traduit dans le corps du texte",
+                stringResource(R.string.fixed_vocabulary),
                 fontSize = 13.sp,
                 color = ONTColors.inkSoft(theme).copy(alpha = 0.8f),
             )
@@ -164,7 +165,7 @@ public fun TermSheet(
         entree.taggingNote?.let { blocs ->
             Spacer(Modifier.height(20.dp))
             Text(
-                "Règle de balisage",
+                stringResource(R.string.tagging_rule),
                 fontFamily = ONTFonts.display,
                 fontSize = 18.sp,
                 color = ONTColors.brandInk(theme),
@@ -182,7 +183,7 @@ public fun TermSheet(
 
         Spacer(Modifier.height(20.dp))
         Text(
-            "Où il paraît",
+            stringResource(R.string.where_it_appears),
             fontFamily = ONTFonts.display,
             fontSize = 18.sp,
             color = ONTColors.brandInk(theme),
@@ -195,13 +196,13 @@ public fun TermSheet(
             FilterChip(
                 selected = corpsSeulement,
                 onClick = { corpsSeulement = true },
-                label = { Text("Dans le texte (${entree.bodyCount})") },
+                label = { Text("${stringResource(R.string.in_the_text)} (${entree.bodyCount})") },
             )
             Spacer(Modifier.padding(4.dp))
             FilterChip(
                 selected = !corpsSeulement,
                 onClick = { corpsSeulement = false },
-                label = { Text("Partout (${entree.count})") },
+                label = { Text("${stringResource(R.string.everywhere)} (${entree.count})") },
             )
         }
 

@@ -77,6 +77,13 @@ EXEMPT_LITERALS = {
     "Développement": "section visible seulement en développement (`enDeveloppement`)",
     "Design system": "écran de développement",
     "jetons, surfaces, fontes, rendu": "écran de développement",
+    "Aa": "aperçu d'une fonte, pas un mot",
+    "temple cosmique": "exemple de recherche : le corpus est en français, et c'est lui qu'on cherche",
+    "Chapitre $n": "langue du pont, pas de l'interface — valeurs de `Chapitre %lld` d'iOS (Registre.chapterLabel)",
+    "Chapter $n": "idem",
+    "Kapitel $n": "idem",
+    "Capítulo $n": "idem",
+    "פרק $n": "idem",
 }
 
 # Des appels dont le texte ne s'affiche pas : erreurs, préconditions, journal.
@@ -97,9 +104,12 @@ SELF_TEST = (
     'ONTRow(titre = "Parutions")\n'
     'val cle = "verset-du-jour"\n'
     'require(ok) { "heure hors bornes : $h" }\n'
+    'Text("${a} — ${b}")\n'
+    'Text("%.2f ×".format(x))\n'
+    'Text(\n    "Interligne",\n)\n'
     'Text(\n    "Allumé, les livres " +\n        "portent un nom.",\n)\n'
 )
-SELF_TEST_EXPECTED = ["Taille du texte", "Parutions", "Allumé, les livres portent un nom."]
+SELF_TEST_EXPECTED = ["Taille du texte", "Parutions", "Allumé, les livres portent un nom.", "Interligne"]
 
 
 def strip_comments(text: str) -> str:
@@ -119,12 +129,24 @@ def literals(text: str) -> list[str]:
             if not re.search(r"[A-Za-zÀ-ÿ]", s):
                 continue
             looks_like_text = re.search(r"[À-ÿ]", s) or " " in s.strip()
-            ui_word = re.match(r"^[A-ZÀ-Ý][a-zà-ÿ’']+$", s) and UI_POSITION.search(code)
+            # Un mot capitalisé en position d'interface, ou seul sur sa ligne
+            # comme argument (`    "Interligne",`) — la forme d'un `Text(` écrit
+            # sur plusieurs lignes, que le motif de position ne voit pas.
+            alone = re.fullmatch(r'\s*"[^"]*",?\s*', code)
+            ui_word = re.match(r"^[A-ZÀ-Ý][a-zà-ÿ’']+$", s) and (UI_POSITION.search(code) or alone)
             if not (looks_like_text or ui_word):
                 continue
             if re.match(r"^(https?:|ont:|/|[a-z_.:-]+$)", s):
                 continue
             if s in EXEMPT_LITERALS:
+                continue
+            # Un gabarit — des valeurs insérées et de la ponctuation, sans un
+            # mot à lui (« ${a} — ${b} », « %.2f × ») — n'a rien à traduire :
+            # ses morceaux le sont déjà, ou ce sont des nombres.
+            # (`×` et `÷` sont dans la plage Latin-1 mais ne sont pas des
+            # lettres ; un `${` non refermé est un littéral coupé par des
+            # guillemets imbriqués : le reste est du code.)
+            if not re.search(r"[A-Za-zÀ-ÖØ-öø-ÿ\u0590-\u05ff]", re.sub(r"\$\{[^}]*\}|\$\{.*$|\$\w+|%[\d.$]*[sdf]|\\u[0-9a-fA-F]{4}", "", s)):
                 continue
             found.append(s)
     return found
@@ -153,7 +175,7 @@ def main() -> int:
     args = parser.parse_args()
 
     seen = literals(SELF_TEST)
-    if seen != SELF_TEST_EXPECTED:
+    if sorted(seen) != sorted(SELF_TEST_EXPECTED):
         print(f"L'instrument est cassé : témoin vu {seen}, attendu {SELF_TEST_EXPECTED}.")
         return 2
 

@@ -1,0 +1,1075 @@
+{
+  "strings": [
+    {
+      "name": "compte",
+      "ios": "Compte"
+    },
+    {
+      "name": "administration",
+      "ios": "Administration"
+    },
+    {
+      "name": "registre_titre",
+      "ios": "Registre des droits"
+    },
+    {
+      "name": "registre_sous_titre",
+      "ios": "Qui porte quel droit"
+    },
+    {
+      "name": "registre_vide",
+      "ios": "Aucun droit n'est déclaré."
+    },
+    {
+      "name": "registre_vide_pied",
+      "ios": "Les droits s'accordent dans la variable ONT_DROITS du serveur."
+    },
+    {
+      "name": "registre_refuse",
+      "ios": "Ce compte n'a pas le droit de lire le registre."
+    },
+    {
+      "name": "registre_session_expiree",
+      "ios": "La session a expiré. Reconnectez-vous pour lire le registre."
+    },
+    {
+      "name": "registre_injoignable",
+      "ios": "Le serveur n'a pas répondu."
+    },
+    {
+      "name": "registre_serveur",
+      "ios": "Le serveur n'a pas pu rendre le registre."
+    },
+    {
+      "name": "reessayer",
+      "ios": "Réessayer"
+    },
+    {
+      "name": "registre_nature",
+      "ios": "Nature"
+    },
+    {
+      "name": "registre_droits",
+      "ios": "Droits"
+    },
+    {
+      "name": "registre_designe",
+      "ios": "Désigne un compte"
+    },
+    {
+      "name": "registre_nom_actuel",
+      "ios": "Nom actuel"
+    },
+    {
+      "name": "nature_nom",
+      "ios": "Nom d'usage"
+    },
+    {
+      "name": "nature_identifiant",
+      "ios": "Identifiant"
+    },
+    {
+      "name": "oui",
+      "ios": "oui"
+    },
+    {
+      "name": "non",
+      "ios": "non"
+    },
+    {
+      "name": "non_verifie",
+      "ios": "non vérifié"
+    },
+    {
+      "name": "droit_atelier",
+      "ios": "Atelier"
+    },
+    {
+      "name": "droit_administration",
+      "ios": "Administration"
+    },
+    {
+      "name": "socle",
+      "ios": "socle"
+    },
+    {
+      "name": "socle_description",
+      "ios": "Vient du serveur : ne se retire pas depuis l'app."
+    },
+    {
+      "name": "autres_droits",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Autres droits",
+        "en": "Other rights",
+        "ja": "その他の権限",
+        "de": "Weitere Rechte",
+        "es": "Otros permisos",
+        "he": "הרשאות אחרות",
+        "zh-Hans": "其他权限"
+      }
+    },
+    {
+      "name": "ajouter_une_personne",
+      "ios": "Ajouter une personne"
+    },
+    {
+      "name": "champ_sujet",
+      "ios": "Nom d'usage (avec @) ou identifiant complet"
+    },
+    {
+      "name": "ajouter",
+      "ios": "Ajouter"
+    },
+    {
+      "name": "accord_echoue",
+      "ios": "Le serveur n'a pas pu enregistrer ce changement."
+    },
+    {
+      "name": "journal_des_changements",
+      "ios": "Journal des changements"
+    },
+    {
+      "name": "journal_vide",
+      "ios": "Aucun changement n'a encore été fait depuis un écran."
+    },
+    {
+      "name": "journal_par",
+      "ios": "par %@"
+    },
+    {
+      "name": "retirer_titre",
+      "ios": "Retirer « %@ » à %@ ?"
+    },
+    {
+      "name": "retirer",
+      "ios": "Retirer"
+    },
+    {
+      "name": "annuler",
+      "ios": "Annuler"
+    },
+    {
+      "name": "skip_opening",
+      "ios": "Passer l'ouverture"
+    },
+    {
+      "name": "go_to",
+      "ios": "Aller à"
+    },
+    {
+      "name": "go_to_passage",
+      "ios": "Aller au passage"
+    },
+    {
+      "name": "new_releases",
+      "ios": "Parutions"
+    },
+    {
+      "name": "search",
+      "ios": "Rechercher"
+    },
+    {
+      "name": "reading_settings",
+      "ios": "Réglages de lecture"
+    },
+    {
+      "name": "daily_verse",
+      "ios": "Verset du jour"
+    },
+    {
+      "name": "nothing_to_read",
+      "ios": "Rien à lire pour l'instant"
+    },
+    {
+      "name": "not_translated_yet",
+      "ios": "%@ n'est pas encore traduit. Le renvoi est là, le texte viendra."
+    },
+    {
+      "name": "tab_qahal",
+      "ios": "Qahal"
+    },
+    {
+      "name": "tab_bible",
+      "ios": "Bible"
+    },
+    {
+      "name": "tab_lexicon",
+      "ios": "Lexique"
+    },
+    {
+      "name": "lexicon_prompt",
+      "ios": "Un terme, un mot français, de l'hébreu…"
+    },
+    {
+      "name": "how_to_pronounce",
+      "ios": "Comment ça se prononce"
+    },
+    {
+      "name": "five_sounds",
+      "ios": "Les cinq sons que le français n'a pas"
+    },
+    {
+      "name": "tagging_rule",
+      "ios": "Règle de balisage"
+    },
+    {
+      "name": "undocumented_term",
+      "ios": "Terme non documenté"
+    },
+    {
+      "name": "fixed_vocabulary",
+      "ios": "Vocabulaire fixé — traduit dans le corps du texte"
+    },
+    {
+      "name": "tagged_without_entry",
+      "ios": "« %@ » est balisé dans le texte mais n'a pas encore d'entrée dans le glossaire."
+    },
+    {
+      "name": "first_use",
+      "ios": "Premier emploi"
+    },
+    {
+      "name": "everywhere",
+      "ios": "Partout"
+    },
+    {
+      "name": "in_the_text",
+      "ios": "Dans le texte"
+    },
+    {
+      "name": "in_the_glosses",
+      "ios": "Dans les gloses"
+    },
+    {
+      "name": "qahal_kept",
+      "ios": "Ce que le Qahal a retenu"
+    },
+    {
+      "name": "qahal_needs_server",
+      "ios": "Ces fonctions demandent un serveur. La lecture, elle, fonctionne entièrement hors ligne."
+    },
+    {
+      "name": "comment_passage",
+      "ios": "commenter un passage"
+    },
+    {
+      "name": "most_quoted_verses",
+      "ios": "les versets les plus repris"
+    },
+    {
+      "name": "read_together",
+      "ios": "lire le corpus à plusieurs"
+    },
+    {
+      "name": "exchanges",
+      "ios": "Échanges"
+    },
+    {
+      "name": "coming_soon",
+      "ios": "À venir"
+    },
+    {
+      "name": "verse_count",
+      "ios": "%lld v."
+    },
+    {
+      "name": "resume",
+      "ios": "Reprendre"
+    },
+    {
+      "name": "coming",
+      "ios": "à venir"
+    },
+    {
+      "name": "terminology_decisions",
+      "ios": "Décisions terminologiques"
+    },
+    {
+      "name": "locked",
+      "ios": "Verrouillée"
+    },
+    {
+      "name": "to_validate",
+      "ios": "À valider"
+    },
+    {
+      "name": "version_suffix",
+      "ios": "· Version %@"
+    },
+    {
+      "name": "preview_of",
+      "ios": "Aperçu — %@"
+    },
+    {
+      "name": "book_not_written",
+      "ios": "Ce livre n'est pas encore rédigé."
+    },
+    {
+      "name": "find_book",
+      "ios": "Chercher un livre"
+    },
+    {
+      "name": "introduction",
+      "ios": "Introduction"
+    },
+    {
+      "name": "parashah_n",
+      "ios": "Parashah %lld"
+    },
+    {
+      "name": "whole_chapter",
+      "ios": "Tout le chapitre"
+    },
+    {
+      "name": "whole_parashah",
+      "ios": "Toute la parashah"
+    },
+    {
+      "name": "chapters_noun",
+      "ios": "chapitres"
+    },
+    {
+      "name": "parashiot_noun",
+      "ios": "parashiot"
+    },
+    {
+      "name": "status_draft",
+      "ios": "Brouillon — en attente de validation"
+    },
+    {
+      "name": "status_workshop",
+      "ios": "Atelier — en cours d'écriture"
+    },
+    {
+      "name": "search_prompt",
+      "ios": "Un mot, un intraduisible, ou de l'hébreu"
+    },
+    {
+      "name": "passages_count",
+      "ios": "%lld passages"
+    },
+    {
+      "name": "hint_unvoweled",
+      "ios": "de l'hébreu sans voyelles — trouve le texte vocalisé"
+    },
+    {
+      "name": "hint_untranslatable",
+      "ios": "un intraduisible — trouve aussi les passages en hébreu seul"
+    },
+    {
+      "name": "hint_french_word",
+      "ios": "un mot français du corps de la traduction"
+    },
+    {
+      "name": "hint_expression",
+      "ios": "une expression, plutôt dans les gloses"
+    },
+    {
+      "name": "received_name_explanation",
+      "ios": "Allumé, les livres portent le nom qu'on leur connaît — « Apocalypse », « la Loi », « Chapitre 7 ». Éteint, ils portent ce que leur nom hébreu veut dire : « le machazeh de Yohanan », « la Fondation », « Parashah 7 ».\n\nL'écart entre les deux n'est pas une nuance de traduction. La torah est l'instruction qui vise ; le grec l'a rendue par nomos, le code qui contraint, et le français en a hérité « la Loi ».\n\nCe réglage est une béquille, et il est allumé pour qu'on puisse marcher avant de savoir. En l'éteignant, des mots apparaissent que vous n'avez peut-être jamais lus — parashah, la division que le scribe hébreu traçait en laissant un blanc, mille ans avant qu'on numérote des chapitres."
+    },
+    {
+      "name": "like_interface",
+      "ios": "Comme l'interface"
+    },
+    {
+      "name": "the_reading",
+      "ios": "La lecture"
+    },
+    {
+      "name": "bridge_language",
+      "ios": "Langue du pont"
+    },
+    {
+      "name": "received_name",
+      "ios": "Le nom reçu"
+    },
+    {
+      "name": "translit_and_hebrew",
+      "ios": "Translittération et hébreu"
+    },
+    {
+      "name": "verses_inline",
+      "ios": "Versets à la suite"
+    },
+    {
+      "name": "size",
+      "ios": "Taille"
+    },
+    {
+      "name": "glosses",
+      "ios": "Gloses"
+    },
+    {
+      "name": "font",
+      "ios": "Fonte"
+    },
+    {
+      "name": "theme",
+      "ios": "Thème"
+    },
+    {
+      "name": "text_levels",
+      "ios": "Niveaux du texte"
+    },
+    {
+      "name": "line_spacing",
+      "ios": "Interligne"
+    },
+    {
+      "name": "theme_parchment",
+      "ios": "Parchemin"
+    },
+    {
+      "name": "theme_light",
+      "ios": "Clair"
+    },
+    {
+      "name": "theme_dark",
+      "ios": "Sombre"
+    },
+    {
+      "name": "theme_mystique",
+      "ios": "Mystique"
+    },
+    {
+      "name": "font_literata_note",
+      "ios": "Dessinée pour la lecture longue à l'écran"
+    },
+    {
+      "name": "font_garamond_note",
+      "ios": "La lettre du livre imprimé classique"
+    },
+    {
+      "name": "font_spectral_note",
+      "ios": "Ouverte et franche, tient les petites tailles"
+    },
+    {
+      "name": "font_source_serif_note",
+      "ios": "Neutre, elle s'efface derrière le texte"
+    },
+    {
+      "name": "font_newsreader_note",
+      "ios": "Étroite, plus de texte par écran"
+    },
+    {
+      "name": "font_jost_note",
+      "ios": "Géométrique — la fonte de l'édition imprimée"
+    },
+    {
+      "name": "font_georgia_note",
+      "ios": "La fonte du système, robuste et familière"
+    },
+    {
+      "name": "color_gold",
+      "ios": "Or"
+    },
+    {
+      "name": "color_olive",
+      "ios": "Olive"
+    },
+    {
+      "name": "color_sky",
+      "ios": "Ciel"
+    },
+    {
+      "name": "color_rose",
+      "ios": "Rose"
+    },
+    {
+      "name": "color_violet",
+      "ios": "Violet"
+    },
+    {
+      "name": "slots_ratio",
+      "ios": "%lld / %lld",
+      "ltr": true
+    },
+    {
+      "name": "signed_in_with",
+      "ios": "Connecté avec %@"
+    },
+    {
+      "name": "continue_with",
+      "ios": "Continuer avec %@"
+    },
+    {
+      "name": "credits",
+      "ios": "Crédits"
+    },
+    {
+      "name": "lexicon_entries",
+      "ios": "Entrées de lexique"
+    },
+    {
+      "name": "hebrew",
+      "ios": "Hébreu"
+    },
+    {
+      "name": "restitution_in_progress",
+      "ios": "La Bible ONT est une restitution en cours. Le corpus s'étend à mesure que les %@ sont verrouillés."
+    },
+    {
+      "name": "no_account_needed",
+      "ios": "La lecture, les surlignages et les notes fonctionnent entièrement sans compte. La connexion ne sert qu'à les retrouver sur un autre appareil."
+    },
+    {
+      "name": "reading",
+      "ios": "Lecture"
+    },
+    {
+      "name": "notifications",
+      "ios": "Notifications"
+    },
+    {
+      "name": "sign_out",
+      "ios": "Se déconnecter"
+    },
+    {
+      "name": "slots_written",
+      "ios": "Slots rédigés"
+    },
+    {
+      "name": "titles",
+      "ios": "Titres"
+    },
+    {
+      "name": "translation",
+      "ios": "Traduction"
+    },
+    {
+      "name": "verses",
+      "ios": "Versets"
+    },
+    {
+      "name": "the_corpus",
+      "ios": "Le Corpus"
+    },
+    {
+      "name": "signed_in",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Vous êtes connecté.",
+        "en": "You're signed in.",
+        "ja": "サインインしました。",
+        "de": "Sie sind angemeldet.",
+        "es": "Ha iniciado sesión.",
+        "he": "ההתחברות הצליחה.",
+        "zh-Hans": "您已登录。"
+      }
+    },
+    {
+      "name": "signed_out",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Vous êtes déconnecté.",
+        "en": "You're signed out.",
+        "ja": "サインアウトしました。",
+        "de": "Sie sind abgemeldet.",
+        "es": "Ha cerrado sesión.",
+        "he": "ההתנתקות הצליחה.",
+        "zh-Hans": "您已退出登录。"
+      }
+    },
+    {
+      "name": "sign_in_failed",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "La connexion n'a pas abouti.",
+        "en": "Sign-in didn't work.",
+        "ja": "サインインに失敗しました。",
+        "de": "Die Anmeldung ist fehlgeschlagen.",
+        "es": "No se pudo iniciar sesión.",
+        "he": "ההתחברות לא הצליחה.",
+        "zh-Hans": "登录未成功。"
+      }
+    },
+    {
+      "name": "connection_dropped",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "La connexion s'est perdue en chemin. Réessayez.",
+        "en": "The connection dropped along the way. Try again.",
+        "ja": "途中で接続が切れました。もう一度お試しください。",
+        "de": "Die Verbindung ist unterwegs abgebrochen. Versuchen Sie es erneut.",
+        "es": "La conexión se perdió por el camino. Vuelva a intentarlo.",
+        "he": "החיבור נקטע בדרך. כדאי לנסות שוב.",
+        "zh-Hans": "连接中途断开。请重试。"
+      }
+    },
+    {
+      "name": "sign_in_with_sync",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "La connexion arrive avec la synchronisation. La lecture n'en a pas besoin.",
+        "en": "Signing in comes with sync. Reading doesn't need it.",
+        "ja": "サインインは同期とともに使います。閲読には必要ありません。",
+        "de": "Die Anmeldung dient der Synchronisierung. Zum Lesen ist sie nicht nötig.",
+        "es": "El inicio de sesión sirve para la sincronización. La lectura no lo necesita.",
+        "he": "ההתחברות נדרשת לסנכרון. הקריאה אינה צריכה אותה.",
+        "zh-Hans": "登录用于同步。阅读无需登录。"
+      }
+    },
+    {
+      "name": "marks_stay",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Vos marques restent sur cet appareil. Se déconnecter ne les efface pas.",
+        "en": "Your marks stay on this device. Signing out doesn't erase them.",
+        "ja": "マークはこの端末に残ります。サインアウトしても消えません。",
+        "de": "Ihre Markierungen bleiben auf diesem Gerät. Die Abmeldung löscht sie nicht.",
+        "es": "Sus marcas se quedan en este dispositivo. Cerrar sesión no las borra.",
+        "he": "הסימונים נשארים במכשיר הזה. ההתנתקות אינה מוחקת אותם.",
+        "zh-Hans": "您的标记保留在此设备上。退出登录不会删除它们。"
+      }
+    },
+    {
+      "name": "close_without_changing",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Fermer sans changer de passage",
+        "en": "Close without changing passage",
+        "ja": "箇所を変えずに閉じる",
+        "de": "Schließen, ohne die Stelle zu wechseln",
+        "es": "Cerrar sin cambiar de pasaje",
+        "he": "סגירה בלי להחליף קטע",
+        "zh-Hans": "关闭且不更换段落"
+      }
+    },
+    {
+      "name": "chuqqah_not_readable",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "« %1$s » est une chuqqah qui n'est pas encore lisible ici.",
+        "en": "“%1$s” is a chuqqah that can't be read here yet.",
+        "ja": "「%1$s」はまだここでは読めないチュッカーです。",
+        "de": "„%1$s“ ist eine Chuqqah, die hier noch nicht lesbar ist.",
+        "es": "«%1$s» es una chuqqah que aún no se puede leer aquí.",
+        "he": "״%1$s״ היא חקה שעדיין אינה קריאה כאן.",
+        "zh-Hans": "“%1$s”是一条尚无法在此阅读的 chuqqah。"
+      }
+    },
+    {
+      "name": "expand",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Déplier",
+        "en": "Expand",
+        "ja": "展開",
+        "de": "Aufklappen",
+        "es": "Desplegar",
+        "he": "הרחבה",
+        "zh-Hans": "展开"
+      }
+    },
+    {
+      "name": "collapse",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Replier",
+        "en": "Collapse",
+        "ja": "折りたたむ",
+        "de": "Zuklappen",
+        "es": "Plegar",
+        "he": "כיווץ",
+        "zh-Hans": "收起"
+      }
+    },
+    {
+      "name": "unit_without_verses",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Cette unité ne porte pas de versets.",
+        "en": "This unit has no verses.",
+        "ja": "この単元には節がありません。",
+        "de": "Diese Einheit enthält keine Verse.",
+        "es": "Esta unidad no contiene versículos.",
+        "he": "ביחידה זו אין פסוקים.",
+        "zh-Hans": "此单元没有经节。"
+      }
+    },
+    {
+      "name": "previous_step",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Revenir à l'étape précédente",
+        "en": "Back to the previous step",
+        "ja": "前の手順に戻る",
+        "de": "Zurück zum vorherigen Schritt",
+        "es": "Volver al paso anterior",
+        "he": "חזרה לשלב הקודם",
+        "zh-Hans": "返回上一步"
+      }
+    },
+    {
+      "name": "clear_selection",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Ne plus rien désigner",
+        "en": "Clear the selection",
+        "ja": "選択を解除",
+        "de": "Auswahl aufheben",
+        "es": "Quitar la selección",
+        "he": "ניקוי הבחירה",
+        "zh-Hans": "清除选择"
+      }
+    },
+    {
+      "name": "share_passage",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Partager le passage",
+        "en": "Share the passage",
+        "ja": "箇所を共有",
+        "de": "Stelle teilen",
+        "es": "Compartir el pasaje",
+        "he": "שיתוף הקטע",
+        "zh-Hans": "分享段落"
+      }
+    },
+    {
+      "name": "occurrences_text_glosses",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "%1$d dans le texte · %2$d dans les gloses",
+        "en": "%1$d in the text · %2$d in the glosses",
+        "ja": "本文中 %1$d · 注解中 %2$d",
+        "de": "%1$d im Text · %2$d in den Glossen",
+        "es": "%1$d en el texto · %2$d en las glosas",
+        "he": "%1$d בטקסט · %2$d בביאורים",
+        "zh-Hans": "经文中 %1$d · 注释中 %2$d"
+      }
+    },
+    {
+      "name": "no_term_matches",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Aucun terme ne répond à cette recherche.",
+        "en": "No term matches this search.",
+        "ja": "この検索に一致する用語はありません。",
+        "de": "Kein Begriff passt zu dieser Suche.",
+        "es": "Ningún término coincide con esta búsqueda.",
+        "he": "אין מונח שמתאים לחיפוש הזה.",
+        "zh-Hans": "没有与此搜索匹配的术语。"
+      }
+    },
+    {
+      "name": "translated_not_tagged",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Traduit dans le texte, non balisé",
+        "en": "Translated in the text, not tagged",
+        "ja": "本文で翻訳、タグなし",
+        "de": "Im Text übersetzt, nicht markiert",
+        "es": "Traducido en el texto, sin marcar",
+        "he": "מתורגם בטקסט, לא מסומן",
+        "zh-Hans": "在经文中译出，未标注"
+      }
+    },
+    {
+      "name": "where_it_appears",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Où il paraît",
+        "en": "Where it appears",
+        "ja": "出現箇所",
+        "de": "Wo es vorkommt",
+        "es": "Dónde aparece",
+        "he": "היכן הוא מופיע",
+        "zh-Hans": "出现之处"
+      }
+    },
+    {
+      "name": "today",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Aujourd'hui",
+        "en": "Today",
+        "ja": "今日",
+        "de": "Heute",
+        "es": "Hoy",
+        "he": "היום",
+        "zh-Hans": "今天"
+      }
+    },
+    {
+      "name": "daily_verse_subtitle",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Posé par l'appareil, à l'heure que vous choisissez",
+        "en": "Set by the device, at the time you choose",
+        "ja": "端末が設定、お好きな時刻に",
+        "de": "Vom Gerät geplant, zur von Ihnen gewählten Zeit",
+        "es": "Programado por el dispositivo, a la hora que elija",
+        "he": "נקבע במכשיר, בשעה שבוחרים",
+        "zh-Hans": "由设备安排，在您选择的时间"
+      }
+    },
+    {
+      "name": "new_releases_subtitle",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Quand un livre ou un chapitre paraît",
+        "en": "When a book or chapter is published",
+        "ja": "書や章が公開されたとき",
+        "de": "Wenn ein Buch oder Kapitel erscheint",
+        "es": "Cuando se publica un libro o un capítulo",
+        "he": "כשמתפרסם ספר או פרק",
+        "zh-Hans": "书卷或章节发布时"
+      }
+    },
+    {
+      "name": "to_the_minute",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "À la minute près — 7 h 00 tombe dans le réveil, 7 h 12 dans le trajet.",
+        "en": "To the minute — 7:00 falls in the alarm, 7:12 on the commute.",
+        "ja": "分単位で — 7:00は目覚まし、7:12は通勤中。",
+        "de": "Auf die Minute genau — 7:00 Uhr fällt in den Wecker, 7:12 Uhr in den Arbeitsweg.",
+        "es": "Al minuto: las 7:00 caen en el despertador, las 7:12 en el trayecto.",
+        "he": "עד הדקה — 7:00 נופל בשעון המעורר, 7:12 בדרך.",
+        "zh-Hans": "精确到分钟——7:00 赶上闹钟，7:12 正在通勤路上。"
+      }
+    },
+    {
+      "name": "daily_verse_explanation",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Le verset est calculé sur l'appareil, à partir de la date. Aucune requête, aucun horaire de lecture ne quitte votre téléphone.\n\nLes parutions sont un canal séparé : vous pouvez couper l'un sans l'autre depuis les réglages d'Android.",
+        "en": "The verse is computed on the device, from the date. No request and no reading time ever leaves your phone.\n\nNew releases are a separate channel: you can turn off one without the other in Android settings.",
+        "ja": "節は日付をもとに端末で算出されます。リクエストも閲読時刻も、スマートフォンの外には出ません。\n\n新しい公開の通知は別のチャンネルです。Android の設定で、片方だけをオフにできます。",
+        "de": "Der Vers wird auf dem Gerät aus dem Datum berechnet. Keine Anfrage und keine Lesezeit verlässt Ihr Telefon.\n\nNeuerscheinungen sind ein eigener Kanal: In den Android-Einstellungen lässt sich das eine ohne das andere ausschalten.",
+        "es": "El versículo se calcula en el dispositivo a partir de la fecha. Ninguna solicitud ni hora de lectura sale de su teléfono.\n\nLas publicaciones son un canal aparte: puede desactivar uno sin el otro en los ajustes de Android.",
+        "he": "הפסוק מחושב במכשיר, לפי התאריך. שום בקשה ושום שעת קריאה אינן יוצאות מהטלפון.\n\nהפרסומים הם ערוץ נפרד: אפשר לכבות אחד בלי השני בהגדרות של Android.",
+        "zh-Hans": "经文在设备上根据日期计算。任何请求、任何阅读时间都不会离开您的手机。\n\n新发布是单独的通知渠道：您可以在 Android 设置中单独关闭其中之一。"
+      }
+    },
+    {
+      "name": "new_releases_explanation",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Cette notification vient du serveur, pas de l'appareil. Elle ne demande aucun compte — le serveur retient l'appareil, jamais la personne — mais il ne sait pour l'instant joindre que les iPhone.\n\nElle a son propre canal Android : le jour venu, vous pourrez la régler sans toucher au verset du jour.",
+        "en": "This notification comes from the server, not the device. It needs no account — the server remembers the device, never the person — but for now it can only reach iPhones.\n\nIt has its own Android channel: when the day comes, you'll be able to adjust it without touching the Verse of the Day.",
+        "ja": "この通知は端末ではなくサーバーから届きます。アカウントは不要です — サーバーが記憶するのは端末であって、人ではありません — が、今のところ届けられるのは iPhone だけです。\n\nAndroid では専用のチャンネルがあるので、その日が来たら「今日の一節」に触れずに設定できます。",
+        "de": "Diese Mitteilung kommt vom Server, nicht vom Gerät. Sie braucht kein Konto — der Server merkt sich das Gerät, nie die Person —, kann aber vorerst nur iPhones erreichen.\n\nSie hat einen eigenen Android-Kanal: Wenn es so weit ist, können Sie sie einstellen, ohne den Vers des Tages anzurühren.",
+        "es": "Esta notificación viene del servidor, no del dispositivo. No requiere cuenta —el servidor recuerda el dispositivo, nunca a la persona—, pero por ahora solo llega a los iPhone.\n\nTiene su propio canal de Android: cuando llegue el día, podrá ajustarla sin tocar el versículo del día.",
+        "he": "ההתראה הזו מגיעה מהשרת, לא מהמכשיר. היא אינה דורשת חשבון — השרת זוכר את המכשיר, אף פעם לא את האדם — אבל כרגע היא מגיעה רק למכשירי iPhone.\n\nיש לה ערוץ Android משלה: כשיגיע היום, אפשר יהיה לכוונן אותה בלי לגעת בפסוק היום.",
+        "zh-Hans": "此通知来自服务器，而非设备。它无需账户——服务器记住的是设备，从不是人——但目前只能推送到 iPhone。\n\n它有独立的 Android 通知渠道：届时您可以单独调整，而不影响“每日经文”。"
+      }
+    },
+    {
+      "name": "daily_verse_channel_description",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Un passage chaque matin, à l'heure que vous choisissez.",
+        "en": "A passage every morning, at the time you choose.",
+        "ja": "毎朝、お好きな時刻に一節を。",
+        "de": "Jeden Morgen eine Stelle, zur von Ihnen gewählten Zeit.",
+        "es": "Un pasaje cada mañana, a la hora que elija.",
+        "he": "קטע בכל בוקר, בשעה שבוחרים.",
+        "zh-Hans": "每天早上一段经文，在您选择的时间。"
+      }
+    },
+    {
+      "name": "when_book_published",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "quand un livre paraît",
+        "en": "when a book is published",
+        "ja": "書が公開されたとき",
+        "de": "wenn ein Buch erscheint",
+        "es": "cuando se publica un libro",
+        "he": "כשמתפרסם ספר",
+        "zh-Hans": "书卷发布时"
+      }
+    },
+    {
+      "name": "off",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "éteint",
+        "en": "off",
+        "ja": "オフ",
+        "de": "aus",
+        "es": "desactivado",
+        "he": "כבוי",
+        "zh-Hans": "已关闭"
+      }
+    },
+    {
+      "name": "at_time",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "à %1$s",
+        "en": "at %1$s",
+        "ja": "%1$s",
+        "de": "um %1$s",
+        "es": "a las %1$s",
+        "he": "ב־%1$s",
+        "zh-Hans": "%1$s"
+      }
+    },
+    {
+      "name": "book_names",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Nom des livres",
+        "en": "Book names",
+        "ja": "書名",
+        "de": "Buchnamen",
+        "es": "Nombres de los libros",
+        "he": "שמות הספרים",
+        "zh-Hans": "书名"
+      }
+    },
+    {
+      "name": "level_2_subtitle",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Niveau 2 — la voix du projet, entre crochets",
+        "en": "Level 2 — the project's voice, in brackets",
+        "ja": "第2階層 — 角括弧内のプロジェクトの声",
+        "de": "Ebene 2 — die Stimme des Projekts, in eckigen Klammern",
+        "es": "Nivel 2: la voz del proyecto, entre corchetes",
+        "he": "רובד 2 — קול הפרויקט, בסוגריים מרובעים",
+        "zh-Hans": "第 2 层——项目之声，置于方括号中"
+      }
+    },
+    {
+      "name": "level_3_subtitle",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "Niveau 3 — entre parenthèses",
+        "en": "Level 3 — in parentheses",
+        "ja": "第3階層 — 丸括弧内",
+        "de": "Ebene 3 — in runden Klammern",
+        "es": "Nivel 3: entre paréntesis",
+        "he": "רובד 3 — בסוגריים",
+        "zh-Hans": "第 3 层——置于圆括号中"
+      }
+    },
+    {
+      "name": "verses_inline_subtitle",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "En prose continue plutôt qu'un verset par bloc",
+        "en": "As continuous prose rather than one verse per block",
+        "ja": "一節ずつのブロックではなく、続いた散文で",
+        "de": "Als fortlaufende Prosa statt eines Verses pro Block",
+        "es": "En prosa continua en lugar de un versículo por bloque",
+        "he": "כפרוזה רציפה במקום פסוק בכל גוש",
+        "zh-Hans": "以连续散文呈现，而非每节一块"
+      }
+    },
+    {
+      "name": "system_accessibility_adds",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "L'accessibilité du système s'y ajoute",
+        "en": "The system's accessibility setting adds to it",
+        "ja": "システムのアクセシビリティ設定が加算されます",
+        "de": "Die Bedienungshilfen des Systems kommen hinzu",
+        "es": "Se suma la accesibilidad del sistema",
+        "he": "הגדרות הנגישות של המערכת מתווספות לכך",
+        "zh-Hans": "系统的辅助功能设置会叠加于此"
+      }
+    },
+    {
+      "name": "line_spacing_subtitle",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "L'air entre les lignes, et entre les versets",
+        "en": "The air between lines, and between verses",
+        "ja": "行と行、節と節のあいだの余白",
+        "de": "Der Raum zwischen den Zeilen und zwischen den Versen",
+        "es": "El aire entre las líneas y entre los versículos",
+        "he": "המרווח בין השורות, ובין הפסוקים",
+        "zh-Hans": "行与行、节与节之间的空白"
+      }
+    },
+    {
+      "name": "reading_settings_subtitle",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "niveaux, taille, thème, fonte",
+        "en": "levels, size, theme, font",
+        "ja": "階層、サイズ、テーマ、フォント",
+        "de": "Ebenen, Größe, Design, Schrift",
+        "es": "niveles, tamaño, tema, fuente",
+        "he": "רבדים, גודל, ערכת נושא, גופן",
+        "zh-Hans": "层级、大小、主题、字体"
+      }
+    },
+    {
+      "name": "text_size_pt",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": "%1$d pt",
+        "en": "%1$d pt",
+        "ja": "%1$d pt",
+        "de": "%1$d pt",
+        "es": "%1$d pt",
+        "he": "%1$d pt",
+        "zh-Hans": "%1$d 磅"
+      },
+      "ltr": true
+    },
+    {
+      "name": "search_nothing_found",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 11 décembre 2026",
+      "values": {
+        "fr": {
+          "one": "Rien trouvé. Le corpus compte %1$d livre rédigé sur %2$d.",
+          "many": "Rien trouvé. Le corpus compte %1$d livres rédigés sur %2$d.",
+          "other": "Rien trouvé. Le corpus compte %1$d livres rédigés sur %2$d."
+        },
+        "en": {
+          "one": "Nothing found. The corpus has %1$d book written out of %2$d.",
+          "other": "Nothing found. The corpus has %1$d books written out of %2$d."
+        },
+        "ja": {
+          "other": "見つかりませんでした。本文は%2$d書のうち%1$d書が執筆済みです。"
+        },
+        "de": {
+          "one": "Nichts gefunden. Der Korpus umfasst %1$d verfasstes von %2$d Büchern.",
+          "other": "Nichts gefunden. Der Korpus umfasst %1$d verfasste von %2$d Büchern."
+        },
+        "es": {
+          "one": "No se encontró nada. El corpus tiene %1$d libro redactado de %2$d.",
+          "many": "No se encontró nada. El corpus tiene %1$d libros redactados de %2$d.",
+          "other": "No se encontró nada. El corpus tiene %1$d libros redactados de %2$d."
+        },
+        "he": {
+          "one": "לא נמצא דבר. בקורפוס נכתב ספר אחד מתוך %2$d.",
+          "two": "לא נמצא דבר. בקורפוס נכתבו שני ספרים מתוך %2$d.",
+          "many": "לא נמצא דבר. בקורפוס נכתבו %1$d ספרים מתוך %2$d.",
+          "other": "לא נמצא דבר. בקורפוס נכתבו %1$d ספרים מתוך %2$d."
+        },
+        "zh-Hans": {
+          "other": "未找到结果。语料共 %2$d 卷，已撰写 %1$d 卷。"
+        }
+      }
+    },
+    {
+      "name": "share",
+      "ios": "Partager"
+    },
+    {
+      "name": "journeys",
+      "ios": "Parcours"
+    },
+    {
+      "name": "remove",
+      "ios": "Retirer"
+    },
+    {
+      "name": "gloss_badge",
+      "ios": "glose"
+    },
+    {
+      "name": "back",
+      "ios": "Revenir"
+    }
+  ]
+}

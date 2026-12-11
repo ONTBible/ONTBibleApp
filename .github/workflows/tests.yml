@@ -1006,7 +1006,11 @@ jobs:
       # fait que descendre. Avant Gradle : il ne lit que la source.
       - name: Les textes d'interface en ressources
         working-directory: ONTBibleApp
-        run: ./scripts/check-android-strings.py
+        run: |
+          ./scripts/check-android-strings.py
+          # Les strings.xml d'ontfeatures sont engendrés depuis le catalogue
+          # d'iOS : retouchés à la main, ou en retard sur lui, ils rougissent.
+          ./scripts/import-ios-strings.py --check
 
       - name: Java
         uses: actions/setup-java@v4

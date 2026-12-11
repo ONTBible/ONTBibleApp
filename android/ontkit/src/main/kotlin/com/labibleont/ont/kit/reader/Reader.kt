@@ -150,16 +150,16 @@ public data class ReadingPosition(
 public enum class ReadingFont(
     public val cle: String,
     public val label: String,
-    /** Ce que la fonte apporte, en une ligne — de quoi choisir sans être typographe. */
-    public val note: String,
 ) {
-    LITERATA("literata", "Literata", "Dessinée pour la lecture longue à l'écran"),
-    EB_GARAMOND("ebGaramond", "EB Garamond", "La lettre du livre imprimé classique"),
-    SPECTRAL("spectral", "Spectral", "Ouverte et franche, tient les petites tailles"),
-    SOURCE_SERIF("sourceSerif", "Source Serif", "Neutre, elle s'efface derrière le texte"),
-    NEWSREADER("newsreader", "Newsreader", "Étroite, plus de texte par écran"),
-    JOST("jost", "Jost", "Géométrique — la fonte de l'édition imprimée"),
-    GEORGIA("georgia", "Georgia", "La fonte du système, robuste et familière");
+    // Ce que chaque fonte apporte, en une ligne, est un texte d'interface :
+    // il vit dans les ressources (`font_*_note`), pas dans le domaine.
+    LITERATA("literata", "Literata"),
+    EB_GARAMOND("ebGaramond", "EB Garamond"),
+    SPECTRAL("spectral", "Spectral"),
+    SOURCE_SERIF("sourceSerif", "Source Serif"),
+    NEWSREADER("newsreader", "Newsreader"),
+    JOST("jost", "Jost"),
+    GEORGIA("georgia", "Georgia");
 
     public companion object {
         public fun depuis(cle: String?): ReadingFont =
