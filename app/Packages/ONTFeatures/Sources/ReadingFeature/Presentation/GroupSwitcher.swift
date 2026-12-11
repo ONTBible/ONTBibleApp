@@ -52,6 +52,11 @@ struct GroupSwitcherBar: View {
     /// se dégonfle, puis la capsule se rétracte.
     @State private var isLensShown = false
     @State private var isExpanded = false
+    /// **La capsule reste large ~1 s après le lâcher**, mesuré sur les trois
+    /// gestes de la vidéo de Safari (0,7 à 1,3 s) ; un nouveau geste pendant
+    /// ce temps la garde ouverte. Chaque geste prend un numéro : la
+    /// rétractation attendue n'a lieu que si aucun autre n'a commencé.
+    @State private var gestureNumber = 0
     /// Le petit rebond de la pastille quand on touche un groupe.
     @State private var isPulsing = false
     /// **La largeur de chaque libellé — et rien d'autre.** Mesurer leur
@@ -71,7 +76,7 @@ struct GroupSwitcherBar: View {
     /// texte ; ses libellés, si. À 48 pt suivant Dynamic Type, la nôtre
     /// montait à 55 (« ma barre est grande en hauteur », 11/12/26).
     private let height: CGFloat = Self.barHeight
-    static let barHeight: CGFloat = 46
+    static let barHeight: CGFloat = 48
 
     /// Le doigt glisse : la capsule s'élargit et chasse `+` et `✓`.
     private var isScrubbing: Bool { isExpanded }
@@ -105,14 +110,19 @@ struct GroupSwitcherBar: View {
             }
             capsule
                 .ontApparition(1)
-                .padding(.horizontal, isScrubbing ? 0 : buttonDiameter + spacing.m)
+                // 16 pt entre un bouton et la capsule — 18 relevés sur Safari.
+                // Élargie, elle garde 40 pt du bord — 40,7 mesurés sur Safari.
+                .padding(.horizontal, isScrubbing ? spacing.xs : buttonDiameter + spacing.l)
                 .zIndex(1)
         }
-        .padding(.horizontal, spacing.l)
+        // **36 pt du bord**, comme Safari (le `+` y est centré à 60 pt) :
+        // à 16, la barre était plus large que la sienne.
+        .padding(.horizontal, spacing.xxl + spacing.xs)
         // Un peu au-dessus de la barre d'onglets : à 8 pt, elle la touchait
         // presque (« monte un peu cette ligne », Gloire, 11/12/26).
         .padding(.bottom, spacing.l)
-        .animation(spring, value: isExpanded)
+        // Pas d'animation implicite ici : elle écrasait les deux temps
+        // explicites, mesurés sur Safari — le retour durait 0,2 s au lieu de 0,6.
         .sensoryFeedback(.selection, trigger: recents.current.id)
     }
 
@@ -133,14 +143,14 @@ struct GroupSwitcherBar: View {
                 // lentille la remplace le temps du geste.
                 Capsule()
                     .fill(ONTColors.accent(theme.mode).opacity(0.28))
-                    .frame(width: selectedWidth + spacing.xl, height: height - 10)
+                    .frame(width: selectedWidth + spacing.xl, height: height - 8)
                     .scaleEffect(isPulsing ? 1.12 : 1)
                     .opacity(isLensShown ? 0 : 1)
                     .position(x: width / 2, y: box.size.height / 2)
                     .allowsHitTesting(false)
                 labels(measured: true)
                     .offset(x: offset)
-                    .animation(scrollDX == nil ? ONTMouvement.pageDeGroupe : nil, value: offset)
+                    .animation(ONTMouvement.pageDeGroupe, value: recents.current.id)
                     .frame(maxHeight: .infinity)
             }
             .frame(width: width, height: box.size.height, alignment: .leading)
@@ -211,7 +221,7 @@ struct GroupSwitcherBar: View {
             ForEach(recents.tabs.groups) { group in
                 let isCurrent = group.id == recents.current.id
                 Text(RecentsTab.title(of: group))
-                    .font(ONTUI.body.weight(isCurrent ? .semibold : .regular))
+                    .font(ONTUI.barreDeGroupes)
                     .foregroundStyle(isCurrent ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                     .lineLimit(1)
                     .fixedSize()
@@ -227,10 +237,11 @@ struct GroupSwitcherBar: View {
     /// Le verre au centre, et la rangée grossie de 12 % autour de ce centre,
     /// découpée à la forme de la lentille.
     private func lens(width: CGFloat, offset: CGFloat, selectedWidth: CGFloat) -> some View {
-        // Gonflée : plus large et plus haute que la capsule. Dégonflée : la
-        // taille exacte de la pastille, où elle s'efface.
-        let lensWidth = isLensShown ? max(selectedWidth + spacing.xxl + spacing.m, height * 2.4) : selectedWidth + spacing.xl
-        let lensHeight = isLensShown ? height + 8 : height - 10
+        // **Mesurée sur Safari** : 138 pt de large, la hauteur exacte de la
+        // capsule — elle ne déborde pas. Dégonflée : la pastille, où elle
+        // s'efface.
+        let lensWidth = isLensShown ? max(138, selectedWidth + spacing.xxl + spacing.xs) : selectedWidth + spacing.xl
+        let lensHeight = isLensShown ? height : height - 8
         return ZStack {
             Capsule()
                 .fill(.clear)
@@ -240,9 +251,10 @@ struct GroupSwitcherBar: View {
                 .offset(x: offset)
                 // Au même rythme que la rangée de fond : sinon, au lâcher,
                 // la copie sautait à sa place et les noms se doublaient.
-                .animation(scrollDX == nil ? ONTMouvement.pageDeGroupe : nil, value: offset)
+                .animation(ONTMouvement.pageDeGroupe, value: recents.current.id)
                 .frame(width: width, height: height, alignment: .leading)
-                .scaleEffect(isLensShown ? 1.12 : 1, anchor: .center)
+                // Pas de grossissement : Safari n'en montre aucun, seulement
+                // la réfraction du verre sur les bords.
                 .mask(Capsule().frame(width: lensWidth, height: lensHeight))
         }
         .frame(width: width, height: height)
@@ -284,8 +296,14 @@ struct GroupSwitcherBar: View {
                     anchor = recents.current.id
                     isSwitching = true
                     scrollDX = 0
+                    gestureNumber += 1
                     withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.2)) { isLensShown = true }
-                    withAnimation(spring?.delay(0.1)) { isExpanded = true }
+                    // 0,2 s après la lentille : mesuré sur Safari, la lentille
+                    // part à 3,43 s et le `+` à 3,64 s. Encore large d'un geste
+                    // précédent, elle le reste.
+                    if !isExpanded {
+                        withAnimation(spring?.delay(0.2)) { isExpanded = true }
+                    }
                 }
                 // **Inversé**, voulu par Gloire : doigt vers la droite, la
                 // rangée part à gauche et le groupe de droite vient au centre.
@@ -310,7 +328,15 @@ struct GroupSwitcherBar: View {
                 withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0)) {
                     isLensShown = false
                 }
-                withAnimation(spring?.delay(0.12)) { isExpanded = false }
+                // **Le retour mesuré sur Safari** : ~1 s plus tard, puis 0,6 s
+                // en décélérant, sans le moindre dépassement — le `+` passe de
+                // 42 à 180 px et s'y pose.
+                let number = gestureNumber
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 1000))
+                    guard number == gestureNumber, scrollDX == nil else { return }
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0)) { isExpanded = false }
+                }
                 withAnimation(ONTMouvement.pageDeGroupe) {
                     scrollDX = nil
                     anchor = nil
