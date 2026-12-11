@@ -105,18 +105,6 @@ if [ "$s" = 0 ] && [ "$(workshop_units "$WORK/got-preview/preview/atelier-manife
   pass "le canal d'essai servi est copié dans preview/, et le publié à côté"
 else fail "le canal d'essai servi n'est pas copié (état $s)"; fi
 
-if [ "$(served_preview_status "$WORK/got-preview" 0)" = 0 ]; then
-  pass "un essai servi et copié rend 0"
-else fail "un essai servi et copié ne rend pas 0"; fi
-
-if [ "$(served_preview_status "$WORK/got" 0)" = 3 ]; then
-  pass "un paquet servi sans essai rend 3, l'état normal"
-else fail "un paquet servi sans essai ne rend pas 3"; fi
-
-if [ "$(served_preview_status "$WORK/got-preview" 1)" = 1 ]; then
-  pass "une lecture du servi en panne rend 1 pour l'essai aussi"
-else fail "une lecture en panne ne rend pas 1 pour l'essai"; fi
-
 # Le cas qui compte : un déploiement sans essai local reprend l'essai servi.
 if [ "$(pick_workshop_package "$WORK/nul-part" "$WORK/got-preview/preview" 0)" = "$WORK/got-preview/preview" ]; then
   pass "sans essai local, le déploiement reprend l'essai servi"

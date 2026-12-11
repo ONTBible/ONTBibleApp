@@ -23,6 +23,13 @@
 # plus petit est refusé ; `ONT_ALLOW_WORKSHOP_REGRESSION=1` le force, comme
 # partout ailleurs. Un servi illisible refuse aussi.
 #
+# ## Un paquet ne part que sur le canal de sa branche
+#
+# `empaqueter-l-atelier.sh` inscrit au manifeste la branche et le commit lus. Un
+# paquet de `lambda-atelier-essai` ne se publie pas sur le canal publié, ni
+# l'inverse : sans cette garde, l'essai de l'auteur partirait chez les testeurs
+# dès qu'on se tromperait de dossier. Un paquet sans branche est refusé.
+#
 # ## Une écriture qui ne passe que sur ce qu'on a lu
 #
 # `--if-match` sur l'ETag lu, ou `--if-none-match '*'` sur un canal vide : si
@@ -59,6 +66,17 @@ UNITES="$(workshop_units "$MANIFESTE")" || {
   exit 1
 }
 GENERE="$(workshop_field "$MANIFESTE" genere)"
+BRANCHE="$(workshop_field "$MANIFESTE" branche)"
+COMMIT="$(workshop_field "$MANIFESTE" commit)"
+ATTENDUE="$(workshop_channel_branch "$CANAL")"
+if [ -z "$BRANCHE" ]; then
+  echo "::error::$MANIFESTE ne dit pas de quelle branche vient le paquet — réempaqueter avec empaqueter-l-atelier.sh" >&2
+  exit 1
+fi
+if [ "$BRANCHE" != "$ATTENDUE" ]; then
+  echo "::error::ce paquet vient de $BRANCHE : il ne part pas sur le canal $CANAL, qui sert $ATTENDUE" >&2
+  exit 1
+fi
 
 TRAVAIL="$(mktemp -d)"
 trap 'rm -rf "$TRAVAIL"' EXIT
@@ -76,7 +94,7 @@ else
 fi
 
 # ── Le cliquet, contre ce que la Lambda sert sur ce canal ───────────────────
-if fetch_served_channel "$TRAVAIL/servi" "$CANAL" "${ONT_LAMBDA:-ont-api}" "$REGION"; then ETAT=0; else ETAT=$?; fi
+if fetch_ratchet_reference "$TRAVAIL/servi" "$CANAL" "${ONT_LAMBDA:-ont-api}" "$REGION"; then ETAT=0; else ETAT=$?; fi
 case "$ETAT" in
   0)
     echo "→ servi sur le canal $CANAL : $(workshop_units "$TRAVAIL/servi/atelier-manifeste.json" || echo "?") unités"
@@ -89,7 +107,7 @@ case "$ETAT" in
 esac
 
 # ── Publier, puis relire ce qui a été écrit ─────────────────────────────────
-METADONNEES="$(python3 -c 'import json,sys; print(json.dumps({"genere": sys.argv[1], "unites": sys.argv[2]}))' "$GENERE" "$UNITES")"
+METADONNEES="$(python3 -c 'import json,sys; print(json.dumps({"genere": sys.argv[1], "unites": sys.argv[2], "branche": sys.argv[3], "commit": sys.argv[4]}))' "$GENERE" "$UNITES" "$BRANCHE" "$COMMIT")"
 if ! ECRIT="$(aws s3api put-object --bucket "$BUCKET" --key "$CLE" --region "$REGION" --body "$PAQUET" \
      --content-type application/gzip --metadata "$METADONNEES" "${CONDITION[@]}" \
      --output json 2>"$TRAVAIL/erreur")"; then
@@ -117,5 +135,5 @@ if ecart:
     sys.exit("::error::l'objet relu ne correspond pas au paquet : " + " ; ".join(ecart))
 VERIFIER
 
-echo "✓ canal $CANAL : s3://$BUCKET/$CLE — $UNITES unités, $OCTETS octets${VERSION:+, version $VERSION}"
+echo "✓ canal $CANAL : s3://$BUCKET/$CLE — $UNITES unités, $OCTETS octets, $BRANCHE@${COMMIT:0:12}${VERSION:+, version $VERSION}"
 echo "  la Lambda le servira dans la minute"

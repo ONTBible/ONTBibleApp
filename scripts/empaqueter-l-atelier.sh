@@ -81,10 +81,21 @@ cd "$RACINE" || { echo "::error::impossible d'entrer dans $RACINE" >&2; exit 1; 
 [ "$(git rev-parse --show-toplevel)" = "$RACINE" ] || {
   echo "::error::$RACINE n'est pas la racine du dépôt" >&2; exit 1; }
 
-SORTIE="${1:-$RACINE/dist-atelier}"
 PRIVE="${ONT_PRIVE:-$HOME/ONTBible-prive}"
 REFERENCE="${ONT_ATELIER_REF:-prive/lambda-atelier}"
 BRANCHE="${REFERENCE#prive/}"
+
+# **Le canal se lit sur la branche**, et la sortie par défaut suit le canal :
+# l'essai s'écrit dans `dist-atelier/preview`, jamais à la place du publié. La
+# vraie garde est ailleurs — la branche inscrite au manifeste, que
+# `publish-workshop.sh` vérifie — ; ceci n'est qu'une commodité.
+CANAL=published
+SORTIE_PAR_DEFAUT="$RACINE/dist-atelier"
+if [ "$BRANCHE" = lambda-atelier-essai ]; then
+  CANAL=preview
+  SORTIE_PAR_DEFAUT="$RACINE/dist-atelier/preview"
+fi
+SORTIE="${1:-$SORTIE_PAR_DEFAUT}"
 PUBLIC_URL="${ONT_PUBLIC_URL:-https://github.com/ONTBible/ONTBibleTranslation.git}"
 
 [ -d "$PRIVE/.git" ] || {
@@ -219,6 +230,18 @@ PAQUET="$FIXE/paquet"
 mkdir -p "$PAQUET"
 python3 "$RACINE/scripts/enveloppe-de-l-atelier.py" "$BRUT" "$PAQUET"
 
+# **Le paquet dit d'où il vient** : la branche et le commit lus. C'est la garde
+# qui empêche un essai de partir chez les testeurs — `publish-workshop.sh`
+# refuse un paquet dont la branche n'est pas celle du canal visé. Le backend
+# ne lit que `genere` et `unites`, et ignore le reste.
+python3 - "$PAQUET/atelier-manifeste.json" "$BRANCHE" "$SHA" <<'MARQUER'
+import json, sys
+chemin, branche, commit = sys.argv[1:4]
+manifeste = json.load(open(chemin, encoding="utf-8"))
+manifeste["branche"], manifeste["commit"] = branche, commit
+json.dump(manifeste, open(chemin, "w", encoding="utf-8"), ensure_ascii=False)
+MARQUER
+
 # Gzippé une fois, ici. Le serveur rend ces octets tels quels : comprimer à
 # chaque requête coûterait du processeur sur une fonction à 256 Mo pour un
 # résultat identique à chaque fois.
@@ -241,12 +264,10 @@ if marge < 20:
 
 # shellcheck source=workshop-corpus.sh
 . "$RACINE/scripts/workshop-corpus.sh"
-# **Le canal se lit sur la branche** : chaque branche du privé est un canal, et
-# le cliquet compare au paquet servi **sur ce canal** — l'objet S3, sinon le zip
-# (#605). Comparer un essai au publié refuserait un essai plus petit à tort.
-CANAL=published
-if [ "$BRANCHE" = lambda-atelier-essai ]; then CANAL=preview; fi
-if fetch_served_channel "$FIXE/servi" "$CANAL" "${ONT_LAMBDA:-ont-api}" "${AWS_REGION:-eu-west-3}"; then
+# Le cliquet compare au paquet servi **sur ce canal** — l'objet S3, sinon le zip
+# (#605) ; pour un essai qui n'existe nulle part, au publié, que le compte
+# d'essai recevait jusque-là.
+if fetch_ratchet_reference "$FIXE/servi" "$CANAL" "${ONT_LAMBDA:-ont-api}" "${AWS_REGION:-eu-west-3}"; then
   REFERENCE_DU_CLIQUET="$FIXE/servi"
   echo "→ cliquet du canal $CANAL : contre le paquet servi ($(workshop_units "$FIXE/servi/atelier-manifeste.json" || echo "?") unités)"
 elif [ -f "$SORTIE/atelier-manifeste.json" ]; then

@@ -46,6 +46,11 @@ cible = racine / opt("--bucket") / opt("--key")
 meta, etag = cible.with_name(cible.name + ".meta"), cible.with_name(cible.name + ".etag")
 if os.environ.get("FAKE_S3_DENY") == "1":
     erreur("403", "Forbidden")
+if os.environ.get("FAKE_S3_NO_BUCKET") == "1":
+    # Comme S3 : un HEAD n'a pas de corps et ne dit que 404 ; un GET nomme l'erreur.
+    if args[:2] == ["s3api", "head-object"]:
+        erreur("404", "Not Found")
+    erreur("NoSuchBucket", "The specified bucket does not exist")
 
 def tete():
     return {"ContentLength": cible.stat().st_size, "ETag": etag.read_text(),
@@ -88,14 +93,14 @@ chmod +x "$BAC/bin/aws"
 
 export PATH="$BAC/bin:$PATH" FAKE_S3="$BAC/s3" ONT_ATELIER_BUCKET="bac-d-essai"
 
-paquet() {  # paquet <dossier> <unités | vide>
+paquet() {  # paquet <dossier> <unités | vide> [branche | -]
   mkdir -p "$1"
   head -c 2048 /dev/urandom > "$1/atelier.json.gz"
-  if [ -n "$2" ]; then
-    printf '{"genere":"2026-12-11T04:00:00Z","unites":%s}' "$2" > "$1/atelier-manifeste.json"
-  else
-    printf '{"genere":"2026-12-11T04:00:00Z"}' > "$1/atelier-manifeste.json"
-  fi
+  local branche="${3:-lambda-atelier}" champs
+  champs='"genere":"2026-12-11T04:00:00Z"'
+  if [ -n "$2" ]; then champs="$champs,\"unites\":$2"; fi
+  if [ "$branche" != - ]; then champs="$champs,\"branche\":\"$branche\",\"commit\":\"0123456789ab\""; fi
+  printf '{%s}' "$champs" > "$1/atelier-manifeste.json"
 }
 zip_servi() {  # zip_servi <archive> [unités du publié]
   local boite; boite="$(mktemp -d)"
@@ -133,8 +138,22 @@ attendre "un paquet plus petit que l'objet S3 servi est refusé, et l'objet ne b
 ONT_ALLOW_WORKSHOP_REGRESSION=1 "$PUBLIER" published "$BAC/p220" >/dev/null 2>&1
 attendre "ONT_ALLOW_WORKSHOP_REGRESSION=1 le force, comme partout ailleurs" 0 $? '[ "$(servi $PUBLIE)" = 220 ]'
 
-FAKE_LAMBDA_ZIP="$BAC/servi-225.zip" "$PUBLIER" preview "$BAC/p220" >/dev/null 2>&1
-attendre "l'essai vide dans S3 se compare au zip, qui ne sert pas d'essai : il passe" 0 $? '[ "$(servi $ESSAI)" = 220 ]'
+# L'essai de l'auteur ne part jamais sur le canal des testeurs.
+paquet "$BAC/essai230" 230 lambda-atelier-essai
+"$PUBLIER" published "$BAC/essai230" >/dev/null 2>&1
+attendre "un paquet de lambda-atelier-essai est refusé sur le canal publié" 1 $? '[ "$(servi $PUBLIE)" = 220 ]'
+
+paquet "$BAC/sans-branche" 230 -
+"$PUBLIER" published "$BAC/sans-branche" >/dev/null 2>&1
+attendre "un paquet qui ne dit pas sa branche est refusé" 1 $? '[ "$(servi $PUBLIE)" = 220 ]'
+
+# Un essai absent partout se compare au publié, que le compte d'essai recevait.
+paquet "$BAC/essai210" 210 lambda-atelier-essai
+"$PUBLIER" preview "$BAC/essai210" >/dev/null 2>&1
+attendre "un essai absent partout se compare au publié : plus petit, il est refusé" 1 $? '[ "$(servi $ESSAI)" = - ]'
+paquet "$BAC/essai220" 220 lambda-atelier-essai
+"$PUBLIER" preview "$BAC/essai220" >/dev/null 2>&1
+attendre "un essai à hauteur du publié passe, sous lambda-atelier-essai/" 0 $? '[ "$(servi $ESSAI)" = 220 ]'
 
 rm -f "$FAKE_S3/bac-d-essai/$PUBLIE" "$FAKE_S3/bac-d-essai/$PUBLIE".*
 FAKE_LAMBDA_ZIP="$BAC/servi-225.zip" "$PUBLIER" published "$BAC/p220" >/dev/null 2>&1
@@ -144,6 +163,9 @@ attendre "canal vide dans S3 : un paquet plus petit que le zip servi est refusé
 FAKE_S3_DENY=1 "$PUBLIER" published "$BAC/p225" >/dev/null 2>&1
 attendre "un canal illisible refuse, sans rien écrire" 1 $? '! grep -q put-object "$FAKE_S3/appels.log"'
 
+FAKE_S3_NO_BUCKET=1 "$PUBLIER" published "$BAC/p225" >/dev/null 2>&1
+attendre "un bucket introuvable est une erreur, pas un canal vide" 1 $? '[ "$(servi $PUBLIE)" = - ]'
+
 FAKE_S3_RACE=1 "$PUBLIER" published "$BAC/p225" >/dev/null 2>&1
 attendre "une publication croisée est refusée par S3 (412), et l'autre reste" 1 $? '[ "$(servi $PUBLIE)" = 999 ]'
 rm -f "$FAKE_S3/bac-d-essai/$PUBLIE" "$FAKE_S3/bac-d-essai/$PUBLIE".*
@@ -151,7 +173,7 @@ rm -f "$FAKE_S3/bac-d-essai/$PUBLIE" "$FAKE_S3/bac-d-essai/$PUBLIE".*
 "$PUBLIER" tout "$BAC/p225" >/dev/null 2>&1
 attendre "un canal inconnu est refusé" 2 $?
 
-paquet "$BAC/sans-unites" ""
+paquet "$BAC/sans-unites" "" lambda-atelier
 "$PUBLIER" published "$BAC/sans-unites" >/dev/null 2>&1
 attendre "un manifeste sans unités est refusé" 1 $? '[ "$(servi $PUBLIE)" = - ]'
 

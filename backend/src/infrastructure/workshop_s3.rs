@@ -47,10 +47,13 @@ pub const REVALIDATE_AFTER: Duration = Duration::from_secs(60);
 /// La relecture d'un canal tient son verrou pendant l'appel : sans délai, un S3
 /// lent **mais pas en erreur** ferait attendre les requêtes jusqu'à la coupure
 /// de la Lambda, à 15 s — des `502` au lieu du cache. Deux secondes pour savoir
-/// si l'objet a changé ; cinq pour le télécharger (2,7 Mo depuis la même
+/// si l'objet a changé ; trois pour le télécharger (2,7 Mo depuis la même
 /// région prennent quelques centaines de millisecondes).
+///
+/// Le pire cas tient sous la coupure : l'essai (2 + 3 s), puis le repli sur le
+/// publié (2 + 3 s), soit 10 s, avec la marge du registre des droits.
 pub const HEAD_TIMEOUT: Duration = Duration::from_secs(2);
-pub const GET_TIMEOUT: Duration = Duration::from_secs(5);
+pub const GET_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// La clé de l'objet d'un canal, préfixée du nom de sa branche.
 pub fn object_key(channel: WorkshopChannel) -> &'static str {

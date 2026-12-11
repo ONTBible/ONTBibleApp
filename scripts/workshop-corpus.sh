@@ -5,12 +5,13 @@
 #   . "$RACINE/scripts/workshop-corpus.sh"
 #   fetch_served_workshop <dossier> <fonction> <région>   copie le corpus servi
 #                                                         (et `preview/`, s'il est servi)
-#   served_preview_status <dossier> <état>                l'état du canal d'essai servi
 #   pick_workshop_package <local> <servi> <état>          lequel embarquer
 #   refuse_workshop_shrink <candidat> <référence>         le cliquet de l'empaquetage
 #   fetch_served_channel <dossier> <canal> <fonction> <région>
 #                                                         le paquet servi sur un canal :
 #                                                         l'objet S3, sinon le zip (#605)
+#   fetch_ratchet_reference <dossier> <canal> <fonction> <région>
+#                                                         ce à quoi le cliquet compare
 #
 # ## Pourquoi
 #
@@ -135,7 +136,11 @@ import json, sys
 meta = json.load(open(sys.argv[1])).get("Metadata", {})
 if not str(meta.get("unites", "")).isdigit():
     sys.exit(1)
-json.dump({"genere": meta.get("genere", ""), "unites": int(meta["unites"])}, open(sys.argv[2], "w"))
+manifeste = {"genere": meta.get("genere", ""), "unites": int(meta["unites"])}
+for champ in ("branche", "commit"):
+    if meta.get(champ):
+        manifeste[champ] = meta[champ]
+json.dump(manifeste, open(sys.argv[2], "w"))
 MANIFESTE
       then
         mv "$work/atelier.json.gz" "$dest/atelier.json.gz"
@@ -144,7 +149,13 @@ MANIFESTE
       fi
       rm -rf "$work"
       return 1
-    elif ! grep -q -E 'NoSuchKey|NoSuchBucket|\(404\)|Not Found' "$work/erreur"; then
+    elif grep -q NoSuchBucket "$work/erreur"; then
+      # Une erreur de configuration, pas un canal vide : comparer au zip
+      # laisserait passer un paquet plus petit que ce que S3 servira.
+      echo "✗ le bucket $bucket n'existe pas — appliquer le Terraform, ou corriger ONT_ATELIER_BUCKET" >&2
+      rm -rf "$work"
+      return 1
+    elif ! grep -q -E 'NoSuchKey|\(404\)|Not Found' "$work/erreur"; then
       rm -rf "$work"
       return 1
     fi
@@ -166,21 +177,27 @@ MANIFESTE
   return "$result"
 }
 
-# L'état du canal d'essai servi, d'après ce que `fetch_served_workshop` a copié
-# et l'état qu'elle a rendu — les mêmes codes, pour que `pick_workshop_package`
-# serve aux deux canaux :
-#   0  copié
-#   3  pas d'essai servi — l'état normal
-#   1  la lecture du servi a échoué : on ne sait pas, donc on ne retire rien
-served_preview_status() {
-  local dest="$1" served_status="$2"
-  if [ "$served_status" = 1 ]; then
-    echo 1
-  elif [ -f "$dest/preview/atelier.json.gz" ] && [ -f "$dest/preview/atelier-manifeste.json" ]; then
-    echo 0
-  else
-    echo 3
+# Le paquet auquel le cliquet compare un nouveau paquet de ce canal.
+#
+# Le servi du canal. **Pour un essai qui n'existe nulle part, le publié** : le
+# compte d'essai le recevait jusque-là, et un essai plus petit le ferait reculer.
+#   codes : ceux de `fetch_served_channel`
+fetch_ratchet_reference() {
+  local dest="$1" channel="$2" function_name="$3" region="$4" status
+  if fetch_served_channel "$dest" "$channel" "$function_name" "$region"; then return 0; else status=$?; fi
+  if [ "$status" = 3 ] && [ "$channel" = preview ]; then
+    if fetch_served_channel "$dest" published "$function_name" "$region"; then return 0; else return $?; fi
   fi
+  return "$status"
+}
+
+# La branche du dépôt privé dont un canal est tiré.
+workshop_channel_branch() {
+  case "$1" in
+    published) echo "lambda-atelier" ;;
+    preview) echo "lambda-atelier-essai" ;;
+    *) return 1 ;;
+  esac
 }
 
 # Un champ du manifeste. Échoue sur un JSON illisible ; un champ absent rend
