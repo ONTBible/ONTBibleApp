@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Repris du catalogue d'iOS (app/Resources/Localizable.xcstrings), non retraduit. -->
+<resources>
+    <string name="compte">Konto</string>
+    <string name="administration">Verwaltung</string>
+    <string name="registre_titre">Rechteregister</string>
+    <string name="registre_sous_titre">Wer welches Recht hat</string>
+    <string name="registre_vide">Es sind keine Rechte deklariert.</string>
+    <string name="registre_vide_pied">Rechte werden in der Variablen ONT_DROITS des Servers vergeben.</string>
+    <string name="registre_refuse">Dieses Konto darf das Register nicht lesen.</string>
+    <string name="registre_session_expiree">Ihre Sitzung ist abgelaufen. Melden Sie sich erneut an, um das Register zu lesen.</string>
+    <string name="registre_injoignable">Der Server hat nicht geantwortet.</string>
+    <string name="registre_serveur">Der Server konnte das Register nicht liefern.</string>
+    <string name="reessayer">Erneut versuchen</string>
+    <string name="registre_nature">Art</string>
+    <string name="registre_droits">Rechte</string>
+    <string name="registre_designe">Entspricht einem Konto</string>
+    <string name="registre_nom_actuel">Aktueller Name</string>
+    <string name="nature_nom">Benutzername</string>
+    <string name="nature_identifiant">Kennung</string>
+    <string name="oui">ja</string>
+    <string name="non">nein</string>
+    <string name="non_verifie">nicht geprüft</string>
+    <string name="droit_atelier">Werkstatt</string>
+    <string name="droit_administration">Verwaltung</string>
+    <string name="socle">Basis</string>
+    <string name="socle_description">Vom Server gesetzt: lässt sich nicht in der App entfernen.</string>
+    <string name="autres_droits">Weitere Rechte</string>
+    <string name="ajouter_une_personne">Person hinzufügen</string>
+    <string name="champ_sujet">Benutzername (mit @) oder vollständige Kennung</string>
+    <string name="ajouter">Hinzufügen</string>
+    <string name="accord_echoue">Der Server konnte diese Änderung nicht speichern.</string>
+    <string name="journal_des_changements">Änderungsprotokoll</string>
+    <string name="journal_vide">Über einen Bildschirm wurde noch keine Änderung vorgenommen.</string>
+    <string name="journal_par">von %1$s</string>
+    <string name="retirer_titre">„%1$s“ von %2$s entfernen?</string>
+    <string name="retirer">Entfernen</string>
+    <string name="annuler">Abbrechen</string>
+</resources>

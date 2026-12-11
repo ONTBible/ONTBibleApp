@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Repris du catalogue d'iOS (app/Resources/Localizable.xcstrings), non retraduit. -->
+<resources>
+    <string name="compte">Cuenta</string>
+    <string name="administration">Administración</string>
+    <string name="registre_titre">Registro de permisos</string>
+    <string name="registre_sous_titre">Quién tiene qué permiso</string>
+    <string name="registre_vide">No hay permisos declarados.</string>
+    <string name="registre_vide_pied">Los permisos se conceden en la variable ONT_DROITS del servidor.</string>
+    <string name="registre_refuse">Esta cuenta no tiene permiso para leer el registro.</string>
+    <string name="registre_session_expiree">Su sesión ha caducado. Vuelva a iniciar sesión para leer el registro.</string>
+    <string name="registre_injoignable">El servidor no respondió.</string>
+    <string name="registre_serveur">El servidor no pudo devolver el registro.</string>
+    <string name="reessayer">Reintentar</string>
+    <string name="registre_nature">Tipo</string>
+    <string name="registre_droits">Permisos</string>
+    <string name="registre_designe">Corresponde a una cuenta</string>
+    <string name="registre_nom_actuel">Nombre actual</string>
+    <string name="nature_nom">Nombre de usuario</string>
+    <string name="nature_identifiant">Identificador</string>
+    <string name="oui">sí</string>
+    <string name="non">no</string>
+    <string name="non_verifie">no verificado</string>
+    <string name="droit_atelier">Taller</string>
+    <string name="droit_administration">Administración</string>
+    <string name="socle">base</string>
+    <string name="socle_description">Establecido en el servidor: no se puede quitar desde la app.</string>
+    <string name="autres_droits">Otros permisos</string>
+    <string name="ajouter_une_personne">Añadir una persona</string>
+    <string name="champ_sujet">Nombre de usuario (con @) o identificador completo</string>
+    <string name="ajouter">Añadir</string>
+    <string name="accord_echoue">El servidor no pudo guardar este cambio.</string>
+    <string name="journal_des_changements">Historial de cambios</string>
+    <string name="journal_vide">Aún no se ha hecho ningún cambio desde una pantalla.</string>
+    <string name="journal_par">por %1$s</string>
+    <string name="retirer_titre">¿Quitar «%1$s» a %2$s?</string>
+    <string name="retirer">Quitar</string>
+    <string name="annuler">Cancelar</string>
+</resources>
