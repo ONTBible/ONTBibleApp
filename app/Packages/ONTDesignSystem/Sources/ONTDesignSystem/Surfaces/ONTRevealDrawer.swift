@@ -202,11 +202,12 @@ private struct DrawerButton: ViewModifier {
             }
         }
 
-        /// 90 % de l'écran, au plus 430 pt : la carte rangée ne laisse que sa
-        /// tranche à toucher pour revenir. Réglé par Gloire, téléphone en main,
-        /// en quatre essais : 84 %, 88 %, 92 % — un peu trop —, puis ici.
+        /// 86 % de l'écran, au plus 410 pt : la carte rangée reste visible sur
+        /// sa tranche, et facile à toucher pour revenir. Réglé par Gloire,
+        /// téléphone en main : 84 %, 88 %, 92 % — trop —, 90 %, puis ici le
+        /// lendemain matin, « ramène encore un peu ».
         static func panelWidth(screen: CGFloat) -> CGFloat {
-            min(screen * 0.90, 430)
+            min(screen * 0.86, 410)
         }
 
         /// 0,90 au loin, 1 à découvert — « plus marqué », demandé par Gloire après
