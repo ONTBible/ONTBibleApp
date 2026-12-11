@@ -59,6 +59,10 @@ struct GroupSwitcherBar: View {
     /// ce temps la garde ouverte. Chaque geste prend un numéro : la
     /// rétractation attendue n'a lieu que si aucun autre n'a commencé.
     @State private var gestureNumber = 0
+    /// **La rangée reste où le doigt l'a laissée**, le temps d'une pause : après
+    /// un toucher ou un lâcher, elle ne se recale qu'avec la rétractation de
+    /// la capsule (Gloire, vidéo du 11/12/26 contre celle de Safari, à 60 i/s).
+    @State private var heldOffset: CGFloat?
     /// La largeur du nom choisi au départ du geste : la lentille la garde
     /// tout le défilement, comme celle de Safari.
     @State private var lensBaseWidth: CGFloat?
@@ -148,7 +152,7 @@ struct GroupSwitcherBar: View {
             let base = centeredOffset(on: anchor ?? recents.current.id, in: width)
             // Pendant le geste, la rangée suit le défilement ; au repos, elle
             // se recentre en ressort sur le groupe courant.
-            let offset = scrollDX.map { base + $0 } ?? restingOffset(in: width)
+            let offset = scrollDX.map { base + $0 } ?? heldOffset ?? restingOffset(in: width)
             let selectedWidth = widths[recents.current.id] ?? 80
             // La pastille sur le groupe courant, là où la rangée calée le met.
             let pillX = (centers[recents.current.id] ?? width / 2) + offset
@@ -334,6 +338,9 @@ struct GroupSwitcherBar: View {
                 // gonfler puis dégonfler : c'est le rebond de la pastille.
                 if !isLensShown && scrollDX == nil {
                     gestureNumber += 1
+                    // Ce qu'on voit au moment du contact devient la position
+                    // tenue : rien ne saute sous le doigt.
+                    heldOffset = offset
                     lensBaseWidth = widths[recents.current.id]
                     withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) { isLensShown = true }
                 }
@@ -365,8 +372,9 @@ struct GroupSwitcherBar: View {
             }
             .onEnded { value in
                 if scrollDX == nil {
-                    // Un toucher : le groupe touché — ou, si c'est déjà le
-                    // courant, l'écran qui gère les groupes, comme Safari.
+                    // Un toucher : le groupe touché — la pastille y va, la
+                    // rangée ne bouge pas — ou, si c'est déjà le courant,
+                    // l'écran qui gère les groupes, comme Safari.
                     let touched = nearest(to: value.location.x - capsuleMinX - offset)
                     if touched == recents.current.id {
                         manageGroups()
@@ -374,8 +382,12 @@ struct GroupSwitcherBar: View {
                         select(nearestTo: value.location.x - capsuleMinX - offset)
                     }
                 } else {
-                    // L'élan continue, puis se cale sur un nom.
+                    // L'élan continue, puis se cale sur un nom — qu'on tient
+                    // au centre, sous la lentille, là où le doigt l'a amené.
                     select(nearestTo: width / 2 - (base + value.predictedEndTranslation.width / Self.lift))
+                    withAnimation(ONTMouvement.pageDeGroupe) {
+                        heldOffset = centeredOffset(on: recents.current.id, in: width)
+                    }
                 }
                 // **Le doigt se lève : la lentille se dégonfle.**
                 withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
@@ -395,12 +407,16 @@ struct GroupSwitcherBar: View {
                 // en décélérant, sans le moindre dépassement — le `+` passe de
                 // 42 à 180 px et s'y pose. Un nouveau geste entre-temps la
                 // garde ouverte.
-                guard isExpanded else { return }
+                // **Après la pause**, tout se pose ensemble : la capsule se
+                // rétracte et la rangée glisse vers sa place de repos.
                 let number = gestureNumber
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 1000))
                     guard number == gestureNumber, scrollDX == nil else { return }
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0)) { isExpanded = false }
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0)) {
+                        isExpanded = false
+                        heldOffset = nil
+                    }
                 }
             }
     }
