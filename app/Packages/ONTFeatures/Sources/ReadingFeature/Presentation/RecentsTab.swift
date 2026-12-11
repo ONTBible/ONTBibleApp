@@ -69,6 +69,11 @@ public struct RecentsTab: View {
     /// état à part, animé explicitement : l'animation implicite sur
     /// `isSearchingTabs` attendait la mise en page du clavier, 0,17 s.
     @State private var areTopButtonsAway = false
+    /// **Du cadre du titre au haut des cartes : −13 pt.** Le cadre de Jost
+    /// descend bien sous ses lettres ; chez Safari, 15 pt séparent le bas des
+    /// lettres du titre et les cartes (44 px à ×3). Mesuré sur ONT TEST :
+    /// 82 px à 0, d'où −13. Il suit le Dynamic Type, comme le titre.
+    @ScaledMetric(relativeTo: .largeTitle) private var titleToGrid: CGFloat = -13
     @State private var tabQuery = ""
     @FocusState private var isTabQueryFocused: Bool
 
@@ -292,6 +297,10 @@ public struct RecentsTab: View {
     /// Une page : les épinglés, la grille, la carte « + ».
     private func groupPage(_ group: ReadingTabGroup) -> some View {
         ScrollView {
+          // **Pas d'espacement implicite** entre le titre et la grille : celui
+          // de la pile par défaut et la marge de la grille faisaient 70 pt sous
+          // le titre, contre 15 chez Safari (captures de Gloire, 11/12/26).
+          VStack(spacing: 0) {
             // **Le titre du groupe, dans sa page** : il glisse avec elle d'un
             // groupe à l'autre, comme « Bokutachi » dans Safari — dans la
             // barre de navigation, il changeait d'un coup.
@@ -339,7 +348,9 @@ public struct RecentsTab: View {
                 }
             }
             .padding(.horizontal, spacing.l)
-            .padding(.vertical, spacing.m)
+            // En sélection, pas de titre dans la page : la marge d'avant.
+            .padding(.top, selection == nil ? titleToGrid : spacing.m)
+            .padding(.bottom, spacing.m)
 
             if group.tabs.isEmpty {
                 Text("Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours.")
@@ -349,8 +360,10 @@ public struct RecentsTab: View {
                     .padding(.horizontal, spacing.xxl)
                     .padding(.top, spacing.s)
             }
+          }
         }
     }
+
 
     /// Le titre devient un champ, son nom tout sélectionné, le clavier ouvert.
     /// Le groupe principal ne se renomme pas.
