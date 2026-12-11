@@ -84,7 +84,10 @@ struct GroupSwitcherBar: View {
     private var isScrubbing: Bool { interaction != nil }
     private var isLens: Bool { lensX != nil }
 
-    private let buttonDiameter: CGFloat = Self.barHeight
+    private let buttonDiameter: CGFloat = Self.buttonDiameter
+    /// 140 px à l'échelle 3 sur la capture de Safari : un peu plus que la
+    /// capsule, qu'ils encadrent.
+    static let buttonDiameter: CGFloat = 47
 
     /// Le ressort de la barre — l'élargissement, la lentille, le retour.
     private var spring: Animation? { reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.18) }
@@ -97,14 +100,19 @@ struct GroupSwitcherBar: View {
         ZStack {
             HStack {
                 RoundGlassButton(systemImage: "plus", label: Text("Nouvel onglet"), action: newTab)
+                    // Dans la cascade d'apparition de Récents : `+`, la
+                    // capsule, puis `✓`.
+                    .ontApparition(0)
                     .offset(x: isScrubbing ? -(buttonDiameter + spacing.xl) : 0)
                 Spacer(minLength: 0)
                 RoundGlassButton(
                     systemImage: "checkmark", label: Text("Terminé"), isProminent: true, action: done
                 )
+                .ontApparition(2)
                 .offset(x: isScrubbing ? buttonDiameter + spacing.xl : 0)
             }
             capsule
+                .ontApparition(1)
                 .padding(.horizontal, isScrubbing ? 0 : buttonDiameter + spacing.m)
                 .zIndex(1)
         }
@@ -367,7 +375,7 @@ private struct RoundGlassButton: View {
     let action: () -> Void
 
     @Environment(\.ontTheme) private var theme
-    private let diameter: CGFloat = GroupSwitcherBar.barHeight
+    private let diameter: CGFloat = GroupSwitcherBar.buttonDiameter
 
     var body: some View {
         Button(action: action) {
