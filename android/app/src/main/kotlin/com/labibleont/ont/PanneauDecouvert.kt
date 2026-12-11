@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -295,17 +295,20 @@ internal fun PanneauDecouvert(
 /**
  * Le compte, en bouton rond flottant au bas du panneau, en verre.
  *
- * iOS y montre le portrait, ou les initiales, ou la silhouette. Android ne
- * reçoit ni l'un ni les autres — le backend ne rend que des jetons à la
- * connexion (voir `YouTab`) : c'est donc la silhouette, toujours.
+ * **Une roue dentée** (iOS #608, 2fbb3b9, validé par Gloire sur l'iPhone) :
+ * iOS y montre le portrait quand il en a un ; Android n'en reçoit pas — le
+ * backend ne rend que des jetons —, c'est donc la roue, toujours.
+ *
+ * 48 dp qui suivent la taille du texte, plafonnés à 56.
  */
 @Composable
 internal fun BoutonDuCompte(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val theme = LocalReadingTheme.current
     val nom = stringResource(FeaturesR.string.compte)
+    val cote = (48f * LocalDensity.current.fontScale).coerceAtMost(56f).dp
     Box(
         modifier
-            .size(56.dp)
+            .size(cote)
             .shadow(8.dp, CircleShape)
             .clip(CircleShape)
             // Le verre : la surface du thème, translucide, et un liseré clair
@@ -316,6 +319,11 @@ internal fun BoutonDuCompte(onClick: () -> Unit, modifier: Modifier = Modifier) 
             .semantics { contentDescription = nom },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Filled.Person, contentDescription = null, tint = ONTColors.brandInk(theme))
+        Icon(
+            Icons.Filled.Settings,
+            contentDescription = null,
+            tint = ONTColors.brandInk(theme),
+            modifier = Modifier.size(cote * 0.5f),
+        )
     }
 }

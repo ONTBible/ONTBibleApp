@@ -919,9 +919,13 @@ private fun Racine(
                     preferences = preferences,
                     onPartager = { partager(contexte, it) },
                 )
+                // En bas à gauche, aligné sur le « Q » du titre Qahal, 28 dp
+                // au-dessus de la zone sûre (iOS 2fbb3b9). iOS dit 16 dp, sa
+                // marge ; ici le titre est à 20 dp (`QahalTab`) — c'est
+                // l'alignement qui compte.
                 BoutonDuCompte(
                     onClick = { compteOuvert = true },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 28.dp),
                 )
             }
         },
