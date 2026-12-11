@@ -117,7 +117,7 @@ jobs:
           # contre celui qu'on est en train d'écrire. C'est le symétrique exact
           # du `ref: app-store` que le vault a posé de son côté : chacun juge
           # l'autre sur ce qui est livré.
-          ref: main
+          ref: lambda-corpus
           path: ONTBibleTranslation
 
       # ## Les scripts de livraison, que rien n'éprouvait
@@ -998,7 +998,7 @@ jobs:
           # contre celui qu'on est en train d'écrire. C'est le symétrique exact
           # du `ref: app-store` que le vault a posé de son côté : chacun juge
           # l'autre sur ce qui est livré.
-          ref: main
+          ref: lambda-corpus
           path: ONTBibleTranslation
 
       # Le pendant Android de `check-translations.py` : aucun texte

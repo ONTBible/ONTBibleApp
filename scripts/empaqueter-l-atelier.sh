@@ -66,7 +66,7 @@ cd "$RACINE" || { echo "::error::impossible d'entrer dans $RACINE" >&2; exit 1; 
 
 SORTIE="${1:-$RACINE/dist-atelier}"
 VAULT="${ONT_VAULT:-$RACINE/../ONTBibleTranslation}"
-REFERENCE="${ONT_ATELIER_REF:-prive/main}"
+REFERENCE="${ONT_ATELIER_REF:-prive/lambda-atelier}"
 
 [ -d "$VAULT/.git" ] || { echo "::error::pas de vault git en $VAULT" >&2; exit 1; }
 case "$REFERENCE" in
