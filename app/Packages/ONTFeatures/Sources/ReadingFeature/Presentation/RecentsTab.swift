@@ -476,7 +476,7 @@ public struct RecentsTab: View {
                         }
                     },
                     began: { beginDragging(tab.id) },
-                    ended: { endDragging() },
+                    ended: { endDragging(of: tab.id) },
                     slotCenter: { faceCenter(of: tab.id) }
                 ) {
                     card.environment(\.self, environment)
@@ -581,8 +581,9 @@ public struct RecentsTab: View {
     }
 
     private func returnReference(of tab: UUID) {
-        guard let origin = dragOrigin, let now = cardFrames[.tab(tab)], origin.origin != now.origin, !reduceMotion
-        else { return }
+        // Même revenue à sa case de départ, la carte n'y est pas encore : le
+        // titre attend, puis reparaît sur place.
+        guard let origin = dragOrigin, let now = cardFrames[.tab(tab)], !reduceMotion else { return }
         var instantly = Transaction()
         instantly.disablesAnimations = true
         withTransaction(instantly) {
@@ -595,10 +596,15 @@ public struct RecentsTab: View {
         }
     }
 
-    /// La vignette est posée — ou le geste abandonné : la carte reparaît
-    /// d'un coup, exactement sous la vignette qui vient de s'y poser.
-    private func endDragging() {
-        guard let tab = dragging else { return }
+    /// **La vignette est arrivée** : la carte reparaît d'un coup, exactement
+    /// sous elle. Pas avant — rendue à la fin du geste, elle se montrait dans
+    /// sa case, titre compris, pendant que la vignette y revenait encore
+    /// (vidéo de Gloire, 23 h 09, 11/12/26).
+    ///
+    /// `of:` : la fin d'une carte ne clôt pas le geste d'une autre, repris
+    /// entre-temps.
+    private func endDragging(of card: UUID? = nil) {
+        guard let tab = dragging, card == nil || card == tab else { return }
         // Abandonné sans dépôt : le titre n'est pas encore parti.
         if !isHeldCardDropped { returnReference(of: tab) }
         var instantly = Transaction()
@@ -1578,7 +1584,7 @@ private final class DragBox {
         /// mauvais côté du doigt.
         let lifted: @MainActor (CGPoint) -> Void
         let began: @MainActor () -> Void
-        /// Le glisser est fini, où que le doigt ait lâché.
+        /// La vignette est revenue à sa case, où que le doigt ait lâché.
         let ended: @MainActor () -> Void
         /// Le centre de la vignette à l'écran, là où la carte est rangée.
         let slotCenter: @MainActor () -> CGPoint?
@@ -1726,10 +1732,25 @@ private final class DragBox {
                 host.began()
             }
 
+            /// Annulé : la carte est rendue quand la vignette est rentrée.
+            func dragInteraction(
+                _ interaction: UIDragInteraction, item: UIDragItem, willAnimateCancelWith animator: any UIDragAnimating
+            ) {
+                animator.addCompletion { [weak self] _ in self?.host.ended() }
+            }
+
+            /// **La fin du geste n'est pas l'arrivée de la vignette** : elle
+            /// vole encore vers sa case. Ce sont les animations — celle du
+            /// dépôt, côté `DropCatcher`, celle de l'annulation, ci-dessus —
+            /// qui rendent la carte. Ici, seulement le filet, pour le cas où
+            /// aucune n'aurait eu lieu.
             func dragInteraction(
                 _ interaction: UIDragInteraction, session: any UIDragSession, didEndWith operation: UIDropOperation
             ) {
-                host.ended()
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(900))
+                    self?.host.ended()
+                }
             }
         }
     }

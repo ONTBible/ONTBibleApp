@@ -45,6 +45,33 @@ final class TabDragRecordingTests: XCTestCase {
         XCTAssertEqual(cards.element(boundBy: 1).label, firstBefore, "la carte survolée n'a pas cédé sa place")
     }
 
+    /// **Lâcher sans avoir rien échangé** (vidéo de Gloire, 23 h 09) : la carte
+    /// soulevée, à peine déplacée, revient à sa case. Rien ne change de place —
+    /// et, au film, la vraie carte ne doit pas se montrer sous la vignette
+    /// qui rentre.
+    func testLettingGoWithoutSwappingBringsTheCardBack() {
+        let app = XCUIApplication.ont()
+        app.launchArguments += ["-ongletInitial", "recents"]
+        app.launch()
+        XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
+        sleep(5)
+        let cards = app.buttons.matching(identifier: "tab-card")
+        let firstBefore = cards.element(boundBy: 0).label
+        let secondBefore = cards.element(boundBy: 1).label
+        let window = app.windows.firstMatch
+        // Vers le haut : loin du menu de l'appui long, qui s'ouvre sous la
+        // carte — y glisser, c'est y choisir une entrée, pas emporter la
+        // carte. Assez loin pour que le système lance le glisser (une
+        // centaine de points sur le simulateur), sans approcher d'une autre
+        // case.
+        let grip = window.coordinate(withNormalizedOffset: CGVector(dx: 0.73, dy: 0.30))
+        let nearby = window.coordinate(withNormalizedOffset: CGVector(dx: 0.73, dy: 0.15))
+        grip.press(forDuration: 0.7, thenDragTo: nearby, withVelocity: 250, thenHoldForDuration: 0.3)
+        sleep(2)
+        XCTAssertEqual(cards.element(boundBy: 0).label, firstBefore, "la première carte a bougé")
+        XCTAssertEqual(cards.element(boundBy: 1).label, secondBefore, "la carte lâchée n'est pas revenue à sa case")
+    }
+
     /// La carte est logée dans une vue UIKit pour son menu et son glisser :
     /// un toucher doit toujours l'ouvrir.
     func testTappingACardStillOpensIt() {
