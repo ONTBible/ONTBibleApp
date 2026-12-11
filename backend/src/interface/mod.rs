@@ -750,20 +750,6 @@ async fn nom_disponible(
     .into_response())
 }
 
-/// Les fournisseurs rattachés à ce compte.
-///
-/// ## Pourquoi l'app en a besoin
-///
-/// L'écran des comptes liés montre les trois fournisseurs installés et dit
-/// lesquels sont rattachés. Sans cette route il devrait les deviner — et la
-/// seule chose qu'il saurait est **par lequel on s'est connecté cette fois**,
-/// ce qui ne dit rien des autres.
-///
-/// ## Elle rend des noms de fournisseur, jamais les sujets
-///
-/// Le `sub` d'Apple ou de Google n'a aucun usage côté client, et c'est une
-/// donnée d'identité : la rendre serait l'exposer à qui lit le trafic d'une
-/// app, pour rien. L'app affiche « Apple · lié », pas l'identifiant.
 /// Ce que le client renvoie d'une cérémonie — la forme JSON de WebAuthn
 /// (`PublicKeyCredential.toJSON()`), en base64url. Les champs que le serveur
 /// n'emploie pas sont ignorés.
@@ -808,9 +794,21 @@ async fn passkey_register_start(
     body: Option<Json<PasskeyStartBody>>,
 ) -> Result<Response, ApiError> {
     let user = authentifier(&app, &headers).await?;
+    // L'heure de la dernière vraie connexion, lue dans le jeton même que
+    // `authentifier` vient d'accepter.
+    let signed_in_at = headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .and_then(|token| app.tokens.authenticated_at(token).ok())
+        .flatten();
     let body = body.map(|Json(b)| b).unwrap_or_default();
     let options = app
-        .passkey_register_start(&user, body.display_name.as_deref().unwrap_or(""))
+        .passkey_register_start(
+            &user,
+            body.display_name.as_deref().unwrap_or(""),
+            signed_in_at,
+        )
         .await?;
     Ok(Json(options).into_response())
 }
@@ -837,6 +835,12 @@ async fn passkey_login_finish(
     State(app): State<App>,
     Json(body): Json<PasskeyCredentialBody>,
 ) -> Result<Response, ApiError> {
+    // Un identifiant hors des bornes de WebAuthn ne va pas jusqu'au stockage,
+    // qui le refuserait par une erreur de validation — donc un 500.
+    let longest = crate::domain::passkey::MAX_CREDENTIAL_ID.div_ceil(3) * 4;
+    if body.id.is_empty() || body.id.len() > longest || bytes_of(Some(&body.id)).is_err() {
+        return Err(ApiError::Domain(DomainError::PasskeyRefused));
+    }
     let client_data = bytes_of(Some(&body.response.client_data_json))?;
     let authenticator = bytes_of(body.response.authenticator_data.as_deref())?;
     let signature = bytes_of(body.response.signature.as_deref())?;
@@ -871,6 +875,20 @@ async fn remove_passkey(
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
+/// Les fournisseurs rattachés à ce compte.
+///
+/// ## Pourquoi l'app en a besoin
+///
+/// L'écran des comptes liés montre les trois fournisseurs installés et dit
+/// lesquels sont rattachés. Sans cette route il devrait les deviner — et la
+/// seule chose qu'il saurait est **par lequel on s'est connecté cette fois**,
+/// ce qui ne dit rien des autres.
+///
+/// ## Elle rend des noms de fournisseur, jamais les sujets
+///
+/// Le `sub` d'Apple ou de Google n'a aucun usage côté client, et c'est une
+/// donnée d'identité : la rendre serait l'exposer à qui lit le trafic d'une
+/// app, pour rien. L'app affiche « Apple · lié », pas l'identifiant.
 async fn identites(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
     let user = authentifier(&app, &headers).await?;
     let cles = app.users.identities(&user).await?;
@@ -1358,6 +1376,12 @@ impl IntoResponse for ApiError {
             }
             Self::Domain(DomainError::PasskeysUnavailable) => {
                 (StatusCode::SERVICE_UNAVAILABLE, "passkeys indisponibles")
+            }
+            // `403` et non `401` : rafraîchir le jeton ne donnerait pas une
+            // connexion récente, et l'app bouclerait. Le client doit refaire
+            // une vraie connexion, puis recommencer.
+            Self::Domain(DomainError::ReauthenticationRequired) => {
+                (StatusCode::FORBIDDEN, "reconnexion requise")
             }
             Self::Domain(DomainError::ProviderUnreachable) => {
                 (StatusCode::BAD_GATEWAY, "fournisseur injoignable")

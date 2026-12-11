@@ -177,6 +177,9 @@ pub enum DomainError {
     /// Le déploiement ne branche pas le stockage des passkeys.
     #[error("passkeys indisponibles")]
     PasskeysUnavailable,
+    /// Ajouter une passkey demande une connexion de moins de dix minutes.
+    #[error("reconnexion requise")]
+    ReauthenticationRequired,
     /// L'identité externe est déjà rattachée à **un autre** compte.
     ///
     /// ## Pourquoi un refus, et non une fusion

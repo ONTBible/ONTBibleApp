@@ -1840,6 +1840,10 @@ mod passkeys {
         ) -> Result<(), DomainError> {
             for (u, k) in self.keys.lock().unwrap().iter_mut() {
                 if u == user && k.id == id {
+                    // La condition de DynamoDB : avancer, ou rester à 0.
+                    if !(k.counter < counter || counter == 0) {
+                        return Err(DomainError::PasskeyRefused);
+                    }
                     k.counter = counter;
                     k.last_used_at = Some(used_at);
                 }
@@ -1960,7 +1964,10 @@ mod passkeys {
     }
 
     async fn registered(app: &App, user: &UserId, device: &Device) -> StoredPasskey {
-        let options = app.passkey_register_start(user, "Gloire").await.unwrap();
+        let options = app
+            .passkey_register_start(user, "Gloire", Some(app.clock.now().unix_timestamp()))
+            .await
+            .unwrap();
         let (cd, ao) = device.create(&challenge_of(&options));
         app.passkey_register_finish(user, &cd, &ao, Some("iPhone"))
             .await
@@ -1999,11 +2006,11 @@ mod passkeys {
         let options = app.passkey_login_start().await.unwrap();
         let (cd, ad, sig) = device.get(&challenge_of(&options));
         assert!(app
-            .passkey_login_finish(&stored.id, &cd, &ad, &sig, None)
+            .passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
             .await
             .is_ok());
         assert!(matches!(
-            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, None)
+            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
                 .await,
             Err(DomainError::PasskeyRefused)
         ));
@@ -2020,7 +2027,10 @@ mod passkeys {
             })
             .await
             .unwrap();
-        let options = app.passkey_register_start(&other, "").await.unwrap();
+        let options = app
+            .passkey_register_start(&other, "", Some(app.clock.now().unix_timestamp()))
+            .await
+            .unwrap();
         let (cd, ao) = Device::new().create(&challenge_of(&options));
         assert!(matches!(
             app.passkey_register_finish(&user, &cd, &ao, None).await,
@@ -2056,7 +2066,7 @@ mod passkeys {
             .2 = 0;
         let (cd, ad, sig) = device.get(&challenge);
         assert!(matches!(
-            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, None)
+            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
                 .await,
             Err(DomainError::PasskeyRefused)
         ));
@@ -2087,7 +2097,7 @@ mod passkeys {
         let options = app.passkey_login_start().await.unwrap();
         let (cd, ad, sig) = device.get(&challenge_of(&options));
         assert!(matches!(
-            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, None)
+            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
                 .await,
             Err(DomainError::PasskeyRefused)
         ));
@@ -2100,5 +2110,107 @@ mod passkeys {
             app.passkey_login_start().await,
             Err(DomainError::PasskeysUnavailable)
         ));
+    }
+
+    #[tokio::test]
+    async fn a_missing_user_handle_is_refused() {
+        let (app, _, _, user) = setup().await;
+        let device = Device::new();
+        let stored = registered(&app, &user, &device).await;
+        let options = app.passkey_login_start().await.unwrap();
+        let (cd, ad, sig) = device.get(&challenge_of(&options));
+        assert!(matches!(
+            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, None)
+                .await,
+            Err(DomainError::PasskeyRefused)
+        ));
+    }
+
+    /// Un compte effacé n'ouvre plus rien, même si sa passkey a survécu ailleurs.
+    #[tokio::test]
+    async fn an_erased_account_cannot_sign_in() {
+        let (app, _, _, user) = setup().await;
+        let device = Device::new();
+        let stored = registered(&app, &user, &device).await;
+        app.erase(&user).await.unwrap();
+        let options = app.passkey_login_start().await.unwrap();
+        let (cd, ad, sig) = device.get(&challenge_of(&options));
+        assert!(matches!(
+            app.passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
+                .await,
+            Err(DomainError::PasskeyRefused)
+        ));
+    }
+
+    /// Le même identifiant ne s'enregistre pas sur deux comptes.
+    #[tokio::test]
+    async fn an_identifier_held_by_another_account_is_refused() {
+        let (app, users, _, user) = setup().await;
+        let device = Device::new();
+        registered(&app, &user, &device).await;
+        let other = users
+            .create(&ExternalIdentity {
+                subject: "quelqu-un-d-autre".into(),
+                ..identity()
+            })
+            .await
+            .unwrap();
+        let options = app
+            .passkey_register_start(&other, "", Some(app.clock.now().unix_timestamp()))
+            .await
+            .unwrap();
+        let (cd, ao) = device.create(&challenge_of(&options));
+        assert!(matches!(
+            app.passkey_register_finish(&other, &cd, &ao, None).await,
+            Err(DomainError::PasskeyRefused)
+        ));
+    }
+
+    /// Ajouter une passkey demande une connexion de moins de dix minutes —
+    /// un jeton valide ne suffit pas.
+    #[tokio::test]
+    async fn adding_a_passkey_needs_a_recent_sign_in() {
+        let (app, _, _, user) = setup().await;
+        let now = app.clock.now().unix_timestamp();
+        for signed_in_at in [None, Some(now - 601), Some(now + 60)] {
+            assert!(
+                matches!(
+                    app.passkey_register_start(&user, "", signed_in_at).await,
+                    Err(DomainError::ReauthenticationRequired)
+                ),
+                "{signed_in_at:?}"
+            );
+        }
+        assert!(app
+            .passkey_register_start(&user, "", Some(now - 599))
+            .await
+            .is_ok());
+    }
+
+    /// Une connexion par fournisseur ou par passkey date le jeton ; un
+    /// rafraîchissement ne le date pas.
+    #[tokio::test]
+    async fn only_a_real_sign_in_dates_the_token() {
+        let (app, _, _, user) = setup().await;
+        let device = Device::new();
+        let stored = registered(&app, &user, &device).await;
+        let options = app.passkey_login_start().await.unwrap();
+        let (cd, ad, sig) = device.get(&challenge_of(&options));
+        let session = app
+            .passkey_login_finish(&stored.id, &cd, &ad, &sig, Some(user.0.as_bytes()))
+            .await
+            .unwrap();
+        assert!(app
+            .tokens
+            .authenticated_at(&session.access_token)
+            .unwrap()
+            .is_some());
+        let refreshed = app.refresh(&session.refresh_token).await.unwrap();
+        assert_eq!(
+            app.tokens
+                .authenticated_at(&refreshed.access_token)
+                .unwrap(),
+            None
+        );
     }
 }

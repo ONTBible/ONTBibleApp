@@ -254,7 +254,6 @@ pub trait AppareilRepository: Send + Sync {
     async fn tous(&self) -> Result<Vec<Appareil>, DomainError>;
 }
 
-/// L'envoi proprement dit, chez Apple.
 /// Les passkeys d'un lecteur, et les défis en cours.
 ///
 /// Une passkey vit dans la partition de son compte : effacer le compte
@@ -305,6 +304,7 @@ pub trait PasskeyRepository: Send + Sync {
     async fn remove_passkey(&self, user: &UserId, id: &str) -> Result<(), DomainError>;
 }
 
+/// L'envoi proprement dit, chez Apple.
 #[async_trait]
 pub trait Notificateur: Send + Sync {
     /// Rend les empreintes des appareils qu'Apple déclare morts — `410 Gone`.

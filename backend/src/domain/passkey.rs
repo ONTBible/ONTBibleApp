@@ -35,6 +35,13 @@
 //! pour arm64. `ring`, déjà dans l'arbre, vérifie ES256 et RS256 ; le reste est
 //! de l'analyse d'octets, et chaque règle ci-dessus a son épreuve.
 //!
+//! ## Android natif, le jour venu
+//!
+//! Une app Android native signe avec l'origine `android:apk-key-hash:<…>`, et
+//! non `https://ontbible.com` : ce contrat la refuserait. Le portage devra
+//! ajouter cette origine — explicitement, avec l'empreinte de la clé de
+//! signature de l'app —, jamais assouplir la comparaison.
+//!
 //! L'attestation n'est **pas** demandée (`attestation: "none"`) : on ne cherche
 //! pas à savoir quel appareil a créé la clé, seulement qu'elle signe juste.
 
@@ -60,6 +67,10 @@ pub const ALG_RS256: i64 = -257;
 const FLAG_USER_PRESENT: u8 = 0x01;
 const FLAG_USER_VERIFIED: u8 = 0x04;
 const FLAG_ATTESTED_DATA: u8 = 0x40;
+const FLAG_EXTENSIONS: u8 = 0x80;
+
+/// La plus longue des identifiants de passkey que WebAuthn admet (§5.4.3).
+pub const MAX_CREDENTIAL_ID: usize = 1023;
 
 /// À quoi un défi a été émis : on ne connecte pas avec un défi de création.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -264,6 +275,7 @@ fn parse_cose_key(cose: &[u8]) -> Result<PublicKey, PasskeyError> {
             point.push(0x04);
             point.extend_from_slice(x);
             point.extend_from_slice(y);
+            check_p256_point(&point)?;
             Ok(PublicKey::Es256(point))
         }
         // RSA, RS256.
@@ -277,6 +289,25 @@ fn parse_cose_key(cose: &[u8]) -> Result<PublicKey, PasskeyError> {
         }
         _ => Err(PasskeyError::UnsupportedKey),
     }
+}
+
+/// Le point est-il sur la courbe P-256 ?
+///
+/// `ring` ne le dit pas avant une vérification de signature, où un point faux
+/// et une signature fausse se confondent. Un échange de clés éphémère, lui,
+/// refuse un point hors de la courbe : on s'en sert pour refuser la clé **dès
+/// la création**, plutôt que d'enregistrer une passkey qui ne signera jamais.
+fn check_p256_point(point: &[u8]) -> Result<(), PasskeyError> {
+    use ring::agreement;
+    let rng = ring::rand::SystemRandom::new();
+    let mine = agreement::EphemeralPrivateKey::generate(&agreement::ECDH_P256, &rng)
+        .map_err(|_| PasskeyError::UnsupportedKey)?;
+    agreement::agree_ephemeral(
+        mine,
+        &agreement::UnparsedPublicKey::new(&agreement::ECDH_P256, point),
+        |_| (),
+    )
+    .map_err(|_| PasskeyError::UnsupportedKey)
 }
 
 fn verify_signature(cose: &[u8], message: &[u8], sig: &[u8]) -> Result<(), PasskeyError> {
@@ -334,7 +365,7 @@ pub fn verify_registration(
     }
     let id_len = usize::from(u16::from_be_bytes([attested[16], attested[17]]));
     let rest = &attested[18..];
-    if rest.len() < id_len || id_len == 0 {
+    if rest.len() < id_len || id_len == 0 || id_len > MAX_CREDENTIAL_ID {
         return Err(PasskeyError::Malformed("identifiant de passkey"));
     }
     let id = rest[..id_len].to_vec();
@@ -349,6 +380,11 @@ pub fn verify_registration(
     let consumed = after_id.len() - reader.len();
     let cose_key = after_id[..consumed].to_vec();
     drop(key_value);
+    // Après la clé, des octets ne sont admis que si le drapeau ED annonce des
+    // extensions — sinon ce sont des données qu'on ne sait pas lire.
+    if consumed < after_id.len() && auth.flags & FLAG_EXTENSIONS == 0 {
+        return Err(PasskeyError::Malformed("octets après la clé COSE"));
+    }
     parse_cose_key(&cose_key)?;
 
     Ok(Credential {
@@ -658,6 +694,163 @@ mod tests {
                 CHALLENGE,
             ),
             Err(PasskeyError::UnsupportedAttestation)
+        );
+    }
+
+    #[test]
+    fn a_cross_origin_ceremony_is_refused() {
+        let device = Device::new();
+        let cd = format!(
+            r#"{{"type":"webauthn.create","challenge":"{}","origin":"{ORIGIN}","crossOrigin":true}}"#,
+            b64(CHALLENGE)
+        );
+        assert_eq!(
+            verify_registration(
+                cd.as_bytes(),
+                &attestation(&device, "none", UP_UV),
+                CHALLENGE
+            ),
+            Err(PasskeyError::WrongOrigin)
+        );
+    }
+
+    fn cose_map(entries: Vec<(i64, Value)>) -> Vec<u8> {
+        let map = Value::Map(
+            entries
+                .into_iter()
+                .map(|(k, v)| (Value::Integer(k.into()), v))
+                .collect(),
+        );
+        let mut out = Vec::new();
+        ciborium::into_writer(&map, &mut out).expect("CBOR");
+        out
+    }
+
+    #[test]
+    fn keys_we_cannot_verify_are_refused() {
+        let x = Value::Bytes(vec![1; 32]);
+        // Ed25519 (OKP, EdDSA) : ni Apple ni Google ne s'en servent pour les passkeys.
+        let okp = cose_map(vec![
+            (1, Value::Integer(1.into())),
+            (3, Value::Integer((-8).into())),
+            (-1, Value::Integer(6.into())),
+            (-2, x.clone()),
+        ]);
+        assert_eq!(
+            parse_cose_key(&okp).err(),
+            Some(PasskeyError::UnsupportedKey)
+        );
+        // EC2 sur une autre courbe que P-256.
+        let p384 = cose_map(vec![
+            (1, Value::Integer(2.into())),
+            (3, Value::Integer((-7).into())),
+            (-1, Value::Integer(2.into())),
+            (-2, x.clone()),
+            (-3, x.clone()),
+        ]);
+        assert_eq!(
+            parse_cose_key(&p384).err(),
+            Some(PasskeyError::UnsupportedKey)
+        );
+        // Un type de clé et un algorithme qui ne vont pas ensemble.
+        let mixed = cose_map(vec![
+            (1, Value::Integer(2.into())),
+            (3, Value::Integer((-257).into())),
+            (-1, Value::Integer(1.into())),
+            (-2, x.clone()),
+            (-3, x),
+        ]);
+        assert_eq!(
+            parse_cose_key(&mixed).err(),
+            Some(PasskeyError::UnsupportedKey)
+        );
+    }
+
+    /// Un point qui n'est pas sur la courbe est refusé dès la création.
+    #[test]
+    fn a_point_off_the_curve_is_refused() {
+        let off = cose_map(vec![
+            (1, Value::Integer(2.into())),
+            (3, Value::Integer((-7).into())),
+            (-1, Value::Integer(1.into())),
+            (-2, Value::Bytes(vec![1; 32])),
+            (-3, Value::Bytes(vec![2; 32])),
+        ]);
+        assert_eq!(
+            parse_cose_key(&off).err(),
+            Some(PasskeyError::UnsupportedKey)
+        );
+    }
+
+    #[test]
+    fn malformed_authenticator_data_is_refused() {
+        let device = Device::new();
+        let credential = registered(&device);
+        let cd = client_data("webauthn.get", CHALLENGE, ORIGIN);
+        assert_eq!(
+            verify_assertion(&cd, &[0u8; 36], &[], CHALLENGE, &credential),
+            Err(PasskeyError::Malformed("authenticatorData"))
+        );
+    }
+
+    /// Une longueur d'identifiant qui déborde des octets présents.
+    #[test]
+    fn an_identifier_length_past_the_end_is_refused() {
+        let mut attested = vec![0u8; 16];
+        attested.extend_from_slice(&500u16.to_be_bytes());
+        attested.extend_from_slice(b"court");
+        let auth = auth_data(RP_ID, UP_UV | FLAG_ATTESTED_DATA, 0, &attested);
+        let map = Value::Map(vec![
+            (Value::Text("fmt".into()), Value::Text("none".into())),
+            (Value::Text("attStmt".into()), Value::Map(vec![])),
+            (Value::Text("authData".into()), Value::Bytes(auth)),
+        ]);
+        let mut object = Vec::new();
+        ciborium::into_writer(&map, &mut object).expect("CBOR");
+        assert_eq!(
+            verify_registration(
+                &client_data("webauthn.create", CHALLENGE, ORIGIN),
+                &object,
+                CHALLENGE
+            ),
+            Err(PasskeyError::Malformed("identifiant de passkey"))
+        );
+    }
+
+    /// RS256, sur une vraie clé de 2048 bits — celle de Windows Hello.
+    #[test]
+    fn an_rs256_passkey_signs_in() {
+        use ring::signature::{RsaKeyPair, RSA_PKCS1_SHA256};
+        let rng = SystemRandom::new();
+        let key = RsaKeyPair::from_pkcs8(include_bytes!("testdata/rsa-2048-test.pk8"))
+            .expect("clé RSA de test");
+        let public: ring::rsa::PublicKeyComponents<Vec<u8>> = key.public().into();
+        let cose = cose_map(vec![
+            (1, Value::Integer(3.into())),
+            (3, Value::Integer((-257).into())),
+            (-1, Value::Bytes(public.n)),
+            (-2, Value::Bytes(public.e)),
+        ]);
+        let credential = Credential {
+            id: b"rsa".to_vec(),
+            cose_key: cose,
+            counter: 0,
+        };
+        let cd = client_data("webauthn.get", CHALLENGE, ORIGIN);
+        let ad = auth_data(RP_ID, UP_UV, 0, &[]);
+        let mut message = ad.clone();
+        message.extend_from_slice(digest(&SHA256, &cd).as_ref());
+        let mut sig = vec![0; key.public().modulus_len()];
+        key.sign(&RSA_PKCS1_SHA256, &rng, &message, &mut sig)
+            .expect("signature RSA");
+        assert_eq!(
+            verify_assertion(&cd, &ad, &sig, CHALLENGE, &credential),
+            Ok(0)
+        );
+        sig[0] ^= 1;
+        assert_eq!(
+            verify_assertion(&cd, &ad, &sig, CHALLENGE, &credential),
+            Err(PasskeyError::BadSignature)
         );
     }
 

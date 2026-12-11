@@ -280,7 +280,7 @@ impl App {
             self.amorcer_le_profil(&user, &identity).await;
         }
 
-        self.open_session(user, created, identity.email).await
+        self.open_session(user, created, identity.email, true).await
     }
 
     /// Rattache une seconde identité à un compte déjà connecté.
@@ -529,7 +529,15 @@ impl App {
         &self,
         user: &UserId,
         display_name: &str,
+        signed_in_at: Option<i64>,
     ) -> Result<serde_json::Value, DomainError> {
+        // **Une connexion récente, et pas seulement un jeton valide.** Le
+        // défi de création ne s'émet que si le jeton date d'une connexion de
+        // moins de dix minutes : un jeton volé ne pose pas de passkey.
+        let now = self.clock.now().unix_timestamp();
+        if !signed_in_at.is_some_and(|at| at <= now && now - at <= RECENT_SIGN_IN) {
+            return Err(DomainError::ReauthenticationRequired);
+        }
         let challenge = self
             .new_challenge(PasskeyPurpose::Register, Some(user))
             .await?;
@@ -590,9 +598,9 @@ impl App {
             webauthn::verify_registration(client_data_json, attestation_object, &challenge)
                 .map_err(passkey_refused)?;
         let id = webauthn::b64(&credential.id);
-        if self.passkey_store()?.find_passkey(&id).await?.is_some() {
-            return Err(DomainError::PasskeyRefused);
-        }
+        // L'unicité de l'identifiant ne se vérifie pas ici par une lecture
+        // préalable : le stockage la garantit **à l'écriture**, d'un seul geste,
+        // et refuse le doublon — sur ce compte comme sur un autre.
         let name: String = name
             .map(str::trim)
             .filter(|n| !n.is_empty())
@@ -643,7 +651,9 @@ impl App {
             .await?
             .ok_or(DomainError::PasskeyRefused)?;
         // Le compte que l'appareil annonce doit être celui qui détient la clé.
-        if user_handle.is_some_and(|handle| handle != user.0.as_bytes()) {
+        // En flux découvrable, l'appareil le donne toujours (§7.2) : son
+        // absence est un refus, pas une tolérance.
+        if user_handle != Some(user.0.as_bytes()) {
             return Err(DomainError::PasskeyRefused);
         }
         if !self.users.exists(&user).await? {
@@ -670,7 +680,7 @@ impl App {
                 self.clock.now().unix_timestamp(),
             )
             .await?;
-        self.open_session(user, false, None).await
+        self.open_session(user, false, None, true).await
     }
 
     pub async fn passkeys(&self, user: &UserId) -> Result<Vec<StoredPasskey>, DomainError> {
@@ -689,7 +699,7 @@ impl App {
     pub async fn refresh(&self, token: &str) -> Result<Session, DomainError> {
         let digest = RefreshToken(token.to_string()).digest();
         let user = self.users.consume_refresh(&digest).await?;
-        self.open_session(user, false, None).await
+        self.open_session(user, false, None, false).await
     }
 
     async fn open_session(
@@ -697,13 +707,18 @@ impl App {
         user: UserId,
         created: bool,
         email: Option<String>,
+        signed_in: bool,
     ) -> Result<Session, DomainError> {
         let now = self.clock.now();
 
-        let access = self
-            .tokens
-            .issue(&user, now)
-            .map_err(|_| DomainError::SessionInvalid)?;
+        // Une vraie connexion date le jeton (`auth_time`) ; un rafraîchissement
+        // ne le date pas — ajouter une passkey redemandera alors une connexion.
+        let access = if signed_in {
+            self.tokens.issue_after_sign_in(&user, now)
+        } else {
+            self.tokens.issue(&user, now)
+        }
+        .map_err(|_| DomainError::SessionInvalid)?;
 
         let refresh = RefreshToken::generate();
         let expires_at = (now + REFRESH_TTL).unix_timestamp();
@@ -838,6 +853,9 @@ pub(crate) mod tests;
 
 /// Le temps d'une cérémonie de passkey : cinq minutes pour toucher l'écran.
 const PASSKEY_CHALLENGE_TTL: i64 = 300;
+
+/// Ajouter une passkey : une connexion de moins de dix minutes.
+const RECENT_SIGN_IN: i64 = 600;
 
 /// La règle qui a refusé va au journal ; le client n'apprend que le refus.
 fn passkey_refused(error: webauthn::PasskeyError) -> DomainError {
