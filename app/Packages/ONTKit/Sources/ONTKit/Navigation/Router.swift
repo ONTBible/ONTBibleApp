@@ -505,12 +505,11 @@ public final class Router {
     /// consommé par qui tient les onglets.
     public var opensInNewTab = false
 
-    /// L'arrivée suivante met le verset visé en lumière. Revenir à un passage
-    /// depuis Récents ne l'allume pas : on y retourne, on ne le cherche pas.
+    /// L'arrivée suivante met le verset visé en lumière.
     public var spotlightRequested = false
 
     /// **Ouvrir un verset qu'on a visé** — résultat de recherche, « Reprendre »,
-    /// grille des versets : le verset est mis en lumière à l'arrivée (Gloire,
+    /// grille des versets, carte de Récents : le verset est mis en lumière à l'arrivée (Gloire,
     /// 11 décembre 2026). Sans verset — « tout le chapitre » —, rien à allumer.
     public func openWithSpotlight(book: String, chapter: String, verse: Int?) {
         spotlightRequested = verse != nil

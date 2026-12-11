@@ -58,6 +58,9 @@ public struct RecentsTab: View {
                             Divider()
                             Button("Fermer tous les onglets", systemImage: "xmark", role: .destructive) {
                                 recents.closeAll()
+                                // La Bible revient au sommaire : une lecture
+                                // restée affichée sans onglet n'en recréait pas.
+                                router.biblePath = []
                             }
                             .disabled(recents.current.tabs.isEmpty)
                         } label: {
@@ -77,6 +80,7 @@ public struct RecentsTab: View {
                 .sheet(isPresented: $isShowingGroups) {
                     GroupsList()
                 }
+                .onAppear(perform: adoptTheOpenReading)
         }
     }
 
@@ -155,13 +159,27 @@ public struct RecentsTab: View {
         }
     }
 
+    /// **Un chapitre ouvert a toujours sa carte.** Sans onglet actif — tout
+    /// fermé, groupe vidé —, la lecture que la Bible montre encore devient une
+    /// carte en arrivant ici : sa position n'ayant pas bougé, rien d'autre ne
+    /// l'aurait signalée (relevé par Gloire, 11 décembre 2026).
+    private func adoptTheOpenReading() {
+        guard recents.current.activeTabId == nil,
+            router.biblePath.contains(where: { if case .chapter = $0 { true } else { false } }),
+            let position = reading.position
+        else { return }
+        recents.follow(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
+    }
+
     /// Ce que fait l'ouverture, une fois l'écran couvert.
     private func land(_ card: CardID) {
         switch card {
         case .tab(let id):
             guard let tab = recents.current.tabs.first(where: { $0.id == id }) else { return }
             recents.activate(id)
-            router.open(book: tab.bookId, chapter: tab.chapterId, verse: tab.verse)
+            // Une carte porte son verset : il s'allume à l'arrivée, comme une
+            // recherche (Gloire, 11 décembre 2026).
+            router.openWithSpotlight(book: tab.bookId, chapter: tab.chapterId, verse: tab.verse)
         case .new:
             // Un onglet neuf part du sommaire : le prochain passage ouvert
             // le remplit (voir `Router.opensInNewTab`).
