@@ -1,9 +1,10 @@
 package com.labibleont.ont
 
+import android.app.Activity
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
@@ -18,15 +19,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
+import androidx.core.view.WindowCompat
 import com.labibleont.ont.designsystem.surfaces.ONTSplash
 import com.labibleont.ont.designsystem.surfaces.OUVERTURE_TOTALE
-import android.app.Activity
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
+import com.labibleont.ont.features.R as FeaturesR
 
 /**
  * Pose l'ouverture par-dessus l'app, le temps qu'elle dure.
@@ -110,6 +112,7 @@ internal fun AvecOuverture(
     // ensuite — il suffit que la valeur redevienne celle du thème pour qu'elle
     // se réapplique.
     val vue = LocalView.current
+    val passerLOuverture = stringResource(FeaturesR.string.skip_opening)
     val themeDeLecture = LocalReadingTheme.current
     LaunchedEffect(ouverte, themeDeLecture) {
         val fenetre = (vue.context as? Activity)?.window ?: return@LaunchedEffect
@@ -151,7 +154,7 @@ internal fun AvecOuverture(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) { ouverte = false }
-                    .semantics { contentDescription = "Passer l'ouverture" },
+                    .semantics { contentDescription = passerLOuverture },
             )
         }
     }

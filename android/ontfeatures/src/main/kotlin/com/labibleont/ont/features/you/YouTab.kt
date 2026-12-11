@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -41,8 +42,12 @@ import com.labibleont.ont.designsystem.surfaces.ONTSectionHeader
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.rememberUnitWords
 import com.labibleont.ont.kit.corpus.LibelleDUnite
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** Ce vers quoi une ligne de l'onglet Compte conduit. */
 public enum class DestinationVous {
@@ -165,8 +170,8 @@ public fun YouTab(
                     verticalArrangement = Arrangement.spacedBy(espace.s),
                 ) {
                     if (fournisseurConnecte == null) {
-                        BoutonDeConnexion("Continuer avec Google") { onConnecter("google") }
-                        BoutonDeConnexion("Continuer avec GitHub") { onConnecter("github") }
+                        BoutonDeConnexion(stringResource(R.string.continue_with, "Google")) { onConnecter("google") }
+                        BoutonDeConnexion(stringResource(R.string.continue_with, "GitHub")) { onConnecter("github") }
                     } else {
                         // ## Ce qu'on montre d'un compte ouvert
                         //
@@ -176,29 +181,25 @@ public fun YouTab(
                         // afficher une ligne. iOS la montre parce qu'Apple la
                         // lui donne au passage.
                         Text(
-                            "Connecté avec " + when (fournisseurConnecte) {
-                                "google" -> "Google"
-                                "github" -> "GitHub"
-                                else -> fournisseurConnecte
-                            },
+                            stringResource(
+                                R.string.signed_in_with,
+                                when (fournisseurConnecte) {
+                                    "google" -> "Google"
+                                    "github" -> "GitHub"
+                                    else -> fournisseurConnecte
+                                },
+                            ),
                             color = ONTColors.ink(theme),
                             fontSize = 15.sp,
                         )
-                        BoutonDeConnexion("Se déconnecter") { onDeconnecter() }
+                        BoutonDeConnexion(stringResource(R.string.sign_out)) { onDeconnecter() }
                     }
                 }
             }
             Text(
                 // Le dire avant qu'on se demande : rien n'oblige à créer un
                 // compte. C'est une propriété de l'app, pas une concession.
-                if (fournisseurConnecte == null) {
-                    "La lecture, les surlignages et les notes fonctionnent " +
-                        "entièrement sans compte. La connexion ne sert qu'à les " +
-                        "retrouver sur un autre appareil."
-                } else {
-                    "Vos marques restent sur cet appareil. Se déconnecter ne les " +
-                        "efface pas."
-                },
+                stringResource(if (fournisseurConnecte == null) R.string.no_account_needed else R.string.marks_stay),
                 color = ONTColors.inkSoft(theme),
                 fontSize = 13.sp,
                 modifier = Modifier.padding(
@@ -210,14 +211,22 @@ public fun YouTab(
 
             Spacer(Modifier.height(espace.xl))
 
-            ONTSectionHeader("Notifications")
+            ONTSectionHeader(stringResource(R.string.notifications))
             ONTGroup {
                 ONTRow(
-                    titre = "Verset du jour",
+                    titre = stringResource(R.string.daily_verse),
+                    // L'heure dans la forme de la langue — « 7:30 », « 7:30 AM »,
+                    // « 7時30分 » —, et non un « %02d:%02d » écrit pour le français.
                     detail = if (preferences.daily.enabled) {
-                        "à %02d:%02d".format(preferences.daily.hour, preferences.daily.minute)
+                        stringResource(
+                            R.string.at_time,
+                            LocalTime.of(preferences.daily.hour, preferences.daily.minute).format(
+                                DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+                                    .withLocale(LocalConfiguration.current.locales[0]),
+                            ),
+                        )
                     } else {
-                        "éteint"
+                        stringResource(R.string.off)
                     },
                     icone = Icons.Filled.WbTwilight,
                     onClick = { onAller(DestinationVous.VERSET_DU_JOUR) },
@@ -225,8 +234,8 @@ public fun YouTab(
                 )
                 ONTGroupDivider()
                 ONTRow(
-                    titre = "Parutions",
-                    detail = "quand un livre paraît",
+                    titre = stringResource(R.string.new_releases),
+                    detail = stringResource(R.string.when_book_published),
                     icone = Icons.AutoMirrored.Filled.MenuBook,
                     onClick = { onAller(DestinationVous.PARUTIONS) },
                     fin = { Chevron() },
@@ -235,11 +244,11 @@ public fun YouTab(
 
             Spacer(Modifier.height(espace.xl))
 
-            ONTSectionHeader("Lecture")
+            ONTSectionHeader(stringResource(R.string.reading))
             ONTGroup {
                 ONTRow(
-                    titre = "Réglages de lecture",
-                    detail = "niveaux, taille, thème, fonte",
+                    titre = stringResource(R.string.reading_settings),
+                    detail = stringResource(R.string.reading_settings_subtitle),
                     icone = Icons.Filled.FormatSize,
                     onClick = { onAller(DestinationVous.LECTURE) },
                     fin = { Chevron() },
@@ -248,13 +257,16 @@ public fun YouTab(
 
             Spacer(Modifier.height(espace.xl))
 
-            ONTSectionHeader("Le corpus")
+            ONTSectionHeader(stringResource(R.string.the_corpus))
             ONTGroup {
-                ONTRow(titre = "Slots rédigés", fin = { Valeur("$slotsRediges / $slotsTotal") })
+                ONTRow(
+                    titre = stringResource(R.string.slots_written),
+                    fin = { Valeur(stringResource(R.string.slots_ratio, slotsRediges, slotsTotal)) },
+                )
                 ONTGroupDivider()
-                ONTRow(titre = "Versets", fin = { Valeur("$versets") })
+                ONTRow(titre = stringResource(R.string.verses), fin = { Valeur("$versets") })
                 ONTGroupDivider()
-                ONTRow(titre = "Entrées de lexique", fin = { Valeur("$entreesDeLexique") })
+                ONTRow(titre = stringResource(R.string.lexicon_entries), fin = { Valeur("$entreesDeLexique") })
             }
 
             // ## Le pied qui dit pourquoi les chiffres sont bas
@@ -268,9 +280,10 @@ public fun YouTab(
             // français — franciser l'intraduisible ici défferait exactement ce
             // que le réglage vient de faire.
             Text(
-                "La Bible ONT est une restitution en cours. Le corpus s'étend " +
-                    "à mesure que les ${LibelleDUnite.noms(preferences.french)} " +
-                    "sont verrouillés.",
+                stringResource(
+                    R.string.restitution_in_progress,
+                    LibelleDUnite.noms(preferences.french, rememberUnitWords()),
+                ),
                 color = ONTColors.inkSoft(theme),
                 fontSize = 13.sp,
                 modifier = Modifier.padding(
@@ -292,13 +305,13 @@ public fun YouTab(
             // les créditer est en défaut, et le défaut voyage avec chaque
             // installation.
             Spacer(Modifier.height(espace.xl))
-            ONTSectionHeader("Crédits")
+            ONTSectionHeader(stringResource(R.string.credits))
             ONTGroup {
-                ONTRow(titre = "Traduction", fin = { Valeur("Gloire Bikouta") })
+                ONTRow(titre = stringResource(R.string.translation), fin = { Valeur("Gloire Bikouta") })
                 ONTGroupDivider()
-                ONTRow(titre = "Hébreu", fin = { Valeur("Ezra SIL — SIL Open Font License") })
+                ONTRow(titre = stringResource(R.string.hebrew), fin = { Valeur("Ezra SIL — SIL Open Font License") })
                 ONTGroupDivider()
-                ONTRow(titre = "Titres", fin = { Valeur("Frank Ruhl Libre — OFL") })
+                ONTRow(titre = stringResource(R.string.titles), fin = { Valeur("Frank Ruhl Libre — OFL") })
             }
 
             if (enDeveloppement) {

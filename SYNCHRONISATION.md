@@ -10068,3 +10068,95 @@ français.
   du corpus, `localizations.<langue>.stringUnit.value`. Changer cette forme
   — une table renommée, des variantes, un autre format — casse Android sans
   que rien rougisse ici.
+## 11 décembre 2026, la nuit — Android : toute l'interface en sept langues, sous un cliquet
+
+iOS a demandé de traduire toute l'interface Android, pour la parité : iOS est
+désormais traduit en entier. Première pièce : la garde, avant la migration.
+
+`scripts/check-android-strings.py`, dans le job `Android`, avant Gradle,
+est le pendant de `check-translations.py`.
+`android/hardcoded-strings.json` liste, fichier par fichier, les textes
+d'interface encore écrits en français dans le code. Il y en a **149, dans 25
+fichiers**. Le contrôle échoue :
+- si un texte **nouveau** apparaît : il va dans `strings.xml`, avec ses sept
+  langues reprises du catalogue d'iOS ;
+- si un texte listé **a disparu** sans que la liste soit resserrée
+  (`--update`, qui ne fait que retirer).
+
+Ce qui n'est pas de l'interface est exempté, avec sa raison :
+- les messages d'exception d'`ontdata` ;
+- Sentry ;
+- les portées OAuth ;
+- l'écran de développement du design system (iOS ne traduit pas non plus le
+  sien) ;
+- les endonymes, les noms propres, les noms de fonte, et « La Bible ONT » ;
+- la section Développement, visible seulement en développement ;
+- les textes passés à `report(`, `require(`, `error(` ou `Log`, jamais
+  affichés.
+
+Une exemption dont le fichier a disparu fait échouer le contrôle.
+
+**Un témoin dans le script même** (`SELF_TEST`) : l'instrument doit y voir
+trois textes, dont une phrase en deux morceaux concaténés. S'il en voit un
+autre compte, c'est lui qui est cassé, et il échoue au lieu de rendre un zéro
+vert.
+
+Éprouvé dans les deux sens :
+- un `Text("Un texte neuf")` ajouté fait échouer le contrôle (sortie 1), et
+  `--update` le refuse (sortie 1) ;
+- un texte listé retiré du code le fait échouer aussi (sortie 1) ;
+- l'état réel passe (sortie 0).
+
+**La migration est faite dans la même PR : le cliquet tombe à 0.**
+
+- **Une table, pas des copies.** `android/interface-strings.json` fait
+  correspondre chaque ressource Android à sa clé du catalogue d'iOS, ou à des
+  valeurs données par l'assistante iOS (wE:p4) pour un texte propre à
+  Android. `scripts/import-ios-strings.py` engendre les `strings.xml` des sept
+  langues, pluriels compris, et `--check`, dans le job `Android`, refuse un
+  fichier retouché à la main ou en retard sur le catalogue.
+- **176 textes** : environ 130 reprennent une clé d'iOS (dont 8 libellés
+  alignés sur ceux d'iOS : « Taille », « Gloses », « Thème »…, accord de
+  wE:p4) ; 38 sont propres à Android, et leurs valeurs viennent de wE:p4.
+  Aucun n'est traduit par nous.
+- **Le domaine ne parle plus français.**
+  - L'avertissement de statut, la note de fonte, la portée de recherche et
+    les mots d'unité sont nommés par la présentation (`features/text`).
+  - `LibelleDUnite` reçoit ses mots par un port, `UnitWords`, que les
+    épreuves remplissent d'une doublure.
+  - « Chapitre N » reste au domaine : il suit la langue du pont, pas celle de
+    l'interface.
+- **L'hébreu, réglé à la racine.** Chaque valeur insérée est isolée (FSI/PDI) ;
+  un ratio, une taille, un interligne le sont de gauche à droite (LRI), d'où
+  « 5 / 70 » et non « 70 / 5 ». Les heures et les durées viennent d'ICU et de
+  `java.time` (« 7:30 », « 1 h », « 1時間 ») : rien à traduire.
+- **Deux alignements sur iOS, visibles** :
+  - un résultat de recherche du corps ne porte plus d'étiquette, seule la
+    glose en a une ;
+  - la recherche vide dit le compte réel (« 5 livres rédigés sur 70 », au
+    pluriel juste) au lieu de « quatre sur soixante-dix », faux depuis
+    longtemps.
+
+**Le cliquet a appris en route**, chaque fois sur un cas vu et non supposé :
+- les textes jamais affichés (`report(`, `require(`…) ;
+- les gabarits sans mot propre (`${a} — ${b}`, `%.2f ×`) ;
+- le `×`, qui tombe dans la plage des lettres latines ;
+- un littéral coupé par des guillemets imbriqués ;
+- un mot seul sur sa ligne.
+
+Chaque cas est entré dans le témoin. **Sa limite** : un mot seul passé à un
+`enum` (« Parchemin ») lui échappe ; les noms de thème et de couleur ont été
+migrés à la main.
+
+Mesuré sur `ONT-Pixel9`, en sombre :
+- hébreu, japonais et français sur la Bible, le Compte, les réglages et la
+  recherche vide ;
+- en hébreu, « 5 / 70 », « 19 pt » et « 1.74 × » s'affichent dans l'ordre.
+
+Tests, lint et compilation passent.
+
+**Un reste, noté** : sur l'émulateur, un `bridgeLanguage: "ja"` d'un essai
+précédent est revenu après avoir été retiré du fichier. Je n'en ai pas trouvé
+la cause ; à surveiller.
+
+**Pour le site** : rien.

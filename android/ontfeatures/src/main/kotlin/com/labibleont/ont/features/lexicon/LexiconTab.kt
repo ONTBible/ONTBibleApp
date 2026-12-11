@@ -16,6 +16,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.glossary.GlossaryEntry
 
 /**
@@ -46,7 +48,7 @@ public fun LexiconTab(
 
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
-            "Lexique",
+            stringResource(R.string.tab_lexicon),
             fontFamily = ONTFonts.display,
             fontSize = 32.sp,
             color = ONTColors.inkStrong(theme),
@@ -56,7 +58,7 @@ public fun LexiconTab(
         OutlinedTextField(
             value = model.requete,
             onValueChange = { model.requete = it },
-            placeholder = { Text("Un terme, un mot français, de l'hébreu…") },
+            placeholder = { Text(stringResource(R.string.lexicon_prompt)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             colors = TextFieldDefaults.colors(
@@ -91,7 +93,7 @@ public fun LexiconTab(
             if (visibles.isEmpty()) {
                 item {
                     Text(
-                        "Aucun terme ne répond à cette recherche.",
+                        stringResource(R.string.no_term_matches),
                         color = ONTColors.inkSoft(theme),
                         modifier = Modifier.padding(20.dp),
                     )
@@ -137,7 +139,7 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit) {
         }
         Text(
             // Corps et gloses séparés — voir la doc de l'écran.
-            "${entree.bodyCount} dans le texte · ${entree.glossCount} dans les gloses",
+            stringResource(R.string.occurrences_text_glosses, entree.bodyCount, entree.glossCount),
             fontSize = 12.sp,
             color = ONTColors.inkSoft(theme),
         )
@@ -146,7 +148,7 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit) {
                 // Le §3 : traduit dans le corps, donc invisible au toucher,
                 // mais consultable ici. Le dire évite qu'on le cherche en vain
                 // dans le texte.
-                "Traduit dans le texte, non balisé",
+                stringResource(R.string.translated_not_tagged),
                 fontSize = 11.sp,
                 fontStyle = FontStyle.Italic,
                 color = ONTColors.inkSoft(theme),

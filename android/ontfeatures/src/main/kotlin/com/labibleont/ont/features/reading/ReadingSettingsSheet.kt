@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -21,12 +22,13 @@ import com.labibleont.ont.designsystem.text.ONTTextRenderer
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTTypography
+import com.labibleont.ont.designsystem.typography.interligne
+import com.labibleont.ont.features.R
 import com.labibleont.ont.features.you.ReadingSettings
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.Verse
 import com.labibleont.ont.kit.reader.ReadingPreferences
-import com.labibleont.ont.designsystem.typography.interligne
 
 /**
  * Les réglages de lecture, atteignables **pendant** la lecture.
@@ -95,7 +97,7 @@ private fun Apercu(chapitre: Chapter, preferences: ReadingPreferences) {
     if (versets.isEmpty()) return
 
     Column(modifier = Modifier.padding(horizontal = espace.l)) {
-        SectionCaption("Aperçu — ${chapitre.title}")
+        SectionCaption(stringResource(R.string.preview_of, chapitre.title))
         QuietBlock(
             // Borné en hauteur, mais il défile en lui-même : sans ça, la fin du
             // second verset serait coupée — et c'est souvent la fin d'une glose

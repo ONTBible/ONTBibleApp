@@ -10,12 +10,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -28,124 +36,118 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItemColors
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.res.stringResource
-import com.labibleont.ont.data.bundle.BridgeCatalog
-import com.labibleont.ont.kit.corpus.Registre
-import com.labibleont.ont.features.R as FeaturesR
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.labibleont.ont.compte.FluxDeConnexion
+import com.labibleont.ont.data.account.CoffreDeJetons
+import com.labibleont.ont.data.account.ServiceDeCompte
+import com.labibleont.ont.data.account.ServiceDeSynchronisation
+import com.labibleont.ont.data.account.ServiceDesDroits
 import com.labibleont.ont.data.bundle.AssetCorpusRepository
 import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
 import com.labibleont.ont.data.bundle.AssetGlossaryRepository
+import com.labibleont.ont.data.bundle.AssetShemotRepository
+import com.labibleont.ont.data.bundle.BridgeCatalog
 import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.data.remote.DiskCorpusRepository
 import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
-import com.labibleont.ont.data.remote.DiskShemotRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
+import com.labibleont.ont.data.remote.DiskShemotRepository
 import com.labibleont.ont.data.store.FileReaderStore
 import com.labibleont.ont.designsystem.catalog.DSCatalog
+import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.surfaces.ontScreen
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.theme.ONTTheme
-import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.tokens.ONTColors
+import com.labibleont.ont.features.R as FeaturesR
 import com.labibleont.ont.features.lexicon.LexiconModel
 import com.labibleont.ont.features.lexicon.LexiconTab
 import com.labibleont.ont.features.lexicon.PrononciationSheet
-import com.labibleont.ont.data.bundle.AssetShemotRepository
-import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.features.lexicon.ShemSheet
 import com.labibleont.ont.features.lexicon.TermSheet
 import com.labibleont.ont.features.qahal.QahalModel
 import com.labibleont.ont.features.qahal.QahalTab
 import com.labibleont.ont.features.reading.BibleTab
 import com.labibleont.ont.features.reading.ChapterScreen
+import com.labibleont.ont.features.reading.GlissementDUnite
 import com.labibleont.ont.features.reading.ReadingModel
 import com.labibleont.ont.features.reading.ReadingSettingsSheet
 import com.labibleont.ont.features.reading.ReferencePicker
-import com.labibleont.ont.kit.corpus.LibelleDUnite
-import com.labibleont.ont.kit.reader.Partage
-import com.labibleont.ont.compte.FluxDeConnexion
-import com.labibleont.ont.data.account.CoffreDeJetons
-import com.labibleont.ont.data.account.ServiceDeCompte
-import com.labibleont.ont.data.account.ServiceDesDroits
-import com.labibleont.ont.data.account.ServiceDeSynchronisation
-import com.labibleont.ont.kit.account.DroitsAffiches
-import com.labibleont.ont.kit.account.Fournisseur
-import com.labibleont.ont.kit.account.RightsRepository
-import com.labibleont.ont.kit.account.RetourDAutorisation
-import com.labibleont.ont.observabilite.SentryReporter
 import com.labibleont.ont.features.reading.SelectionBar
 import com.labibleont.ont.features.search.SearchModel
 import com.labibleont.ont.features.search.SearchScreen
+import com.labibleont.ont.features.text.rememberUnitWords
 import com.labibleont.ont.features.you.DailyVerseSettings
 import com.labibleont.ont.features.you.DestinationVous
 import com.labibleont.ont.features.you.ParutionsSettings
 import com.labibleont.ont.features.you.ReadingSettings
 import com.labibleont.ont.features.you.RegistreDesDroits
 import com.labibleont.ont.features.you.YouTab
+import com.labibleont.ont.kit.account.DroitsAffiches
+import com.labibleont.ont.kit.account.Fournisseur
+import com.labibleont.ont.kit.account.RetourDAutorisation
+import com.labibleont.ont.kit.account.RightsRepository
+import com.labibleont.ont.kit.corpus.LibelleDUnite
+import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.plainText
+import com.labibleont.ont.kit.ports.ShemotRepository
+import com.labibleont.ont.kit.reader.LienProfond
 import com.labibleont.ont.kit.reader.LienPublic
+import com.labibleont.ont.kit.reader.Partage
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.ReadingTheme
 import com.labibleont.ont.notifications.LaunchNotificationPrompt
 import com.labibleont.ont.notifications.VersetDuJourWorker
-import kotlinx.coroutines.launch
+import com.labibleont.ont.observabilite.SentryReporter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import androidx.compose.runtime.collectAsState
-import com.labibleont.ont.kit.reader.LienProfond
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import com.labibleont.ont.features.reading.GlissementDUnite
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItemColors
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
-import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.NavigationDrawerItemDefaults
-import com.labibleont.ont.kit.reader.ReadingTheme
 
 /** Les quatre onglets, dans l'ordre de la liseuse iOS. */
 private enum class Onglet(val titre: String) {
@@ -168,8 +170,10 @@ private enum class Onglet(val titre: String) {
  */
 @Composable
 private fun Onglet.libelle(): String = when (this) {
+    Onglet.QAHAL -> stringResource(FeaturesR.string.tab_qahal)
+    Onglet.BIBLE -> stringResource(FeaturesR.string.tab_bible)
+    Onglet.LEXIQUE -> stringResource(FeaturesR.string.tab_lexicon)
     Onglet.VOUS -> stringResource(FeaturesR.string.compte)
-    else -> titre
 }
 
 /**
@@ -505,6 +509,9 @@ private fun Racine(
 ) {
     val theme = LocalReadingTheme.current
     val contexte = LocalContext.current
+    // Les textes lus hors composition (messages éphémères) : par
+    // `LocalResources`, qui suit la langue de l'app.
+    val ressources = LocalResources.current
     val haptique = LocalHapticFeedback.current
     // `rememberSaveable` et non `remember` : `configChanges` n'est pas déclaré,
     // donc l'activité est recréée à chaque changement de configuration. Avec un
@@ -611,9 +618,9 @@ private fun Racine(
                     }.onSuccess {
                         coffre.noterLeFournisseur(retour.fournisseur.cle)
                         fournisseurConnecte = retour.fournisseur.cle
-                        messages.showSnackbar("Vous êtes connecté.")
+                        messages.showSnackbar(ressources.getString(FeaturesR.string.signed_in))
                     }.onFailure {
-                        messages.showSnackbar("La connexion n'a pas abouti.")
+                        messages.showSnackbar(ressources.getString(FeaturesR.string.sign_in_failed))
                     }
                 }
                 // Un retour accordé sans vérificateur veut dire que le
@@ -622,7 +629,7 @@ private fun Racine(
                 // l'échange : il échouerait chez le fournisseur, et le message
                 // parlerait d'autre chose.
                 retour is RetourDAutorisation.Accorde ->
-                    messages.showSnackbar("La connexion s'est perdue en chemin. Réessayez.")
+                    messages.showSnackbar(ressources.getString(FeaturesR.string.connection_dropped))
                 else -> Unit
             }
             onAdresseSuivie()
@@ -763,12 +770,12 @@ private fun Racine(
 
     val titreDeLEcran = when (val e = ecran) {
         Ecran.Lecture -> lecture.livre?.let(lecture::bookTitle).orEmpty()
-        Ecran.Recherche -> "Rechercher"
-        is Ecran.Selecteur -> "Aller à"
+        Ecran.Recherche -> stringResource(FeaturesR.string.search)
+        is Ecran.Selecteur -> stringResource(FeaturesR.string.go_to)
         is Ecran.Reglage -> when (e.ou) {
-            DestinationVous.LECTURE -> "Réglages de lecture"
-            DestinationVous.VERSET_DU_JOUR -> "Verset du jour"
-            DestinationVous.PARUTIONS -> "Parutions"
+            DestinationVous.LECTURE -> stringResource(FeaturesR.string.reading_settings)
+            DestinationVous.VERSET_DU_JOUR -> stringResource(FeaturesR.string.daily_verse)
+            DestinationVous.PARUTIONS -> stringResource(FeaturesR.string.new_releases)
             DestinationVous.CATALOGUE -> "Design system"
             DestinationVous.REGISTRE_DES_DROITS -> stringResource(FeaturesR.string.registre_titre)
         }
@@ -860,6 +867,7 @@ private fun Racine(
                                             lecture.livre?.let(lecture::bookTitle).orEmpty(),
                                             u.n,
                                             lecture.preferences.french,
+                                            rememberUnitWords(),
                                         )
                                     } else {
                                         u.title
@@ -880,7 +888,7 @@ private fun Racine(
                             IconButton(onClick = { reglagesOuverts = true }) {
                                 Icon(
                                     Icons.Filled.FormatSize,
-                                    contentDescription = "Réglages de lecture",
+                                    contentDescription = stringResource(FeaturesR.string.reading_settings),
                                 )
                             }
                         }
@@ -909,11 +917,9 @@ private fun Racine(
                                 } else {
                                     Icons.AutoMirrored.Filled.ArrowBack
                                 },
-                                contentDescription = if (ecran is Ecran.Selecteur) {
-                                    "Fermer sans changer de passage"
-                                } else {
-                                    "Revenir"
-                                },
+                                contentDescription = stringResource(
+                                    if (ecran is Ecran.Selecteur) FeaturesR.string.close_without_changing else FeaturesR.string.back,
+                                ),
                             )
                         }
                     },
@@ -929,7 +935,7 @@ private fun Racine(
                     title = {},
                     actions = {
                         IconButton(onClick = { ecran = Ecran.Recherche }) {
-                            Icon(Icons.Filled.Search, contentDescription = "Rechercher")
+                            Icon(Icons.Filled.Search, contentDescription = stringResource(FeaturesR.string.search))
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -992,6 +998,8 @@ private fun Racine(
 
                 ecran is Ecran.Recherche -> SearchScreen(
                     model = recherche,
+                    livresRediges = lecture.slotsRediges,
+                    livresTotal = lecture.slotsTotal,
                     onOuvrir = { livre, unite ->
                         lecture.ouvrir(livre, unite)
                         ecran = Ecran.Lecture
@@ -1032,7 +1040,7 @@ private fun Racine(
                     val chapitre = lecture.chapitre
                     if (chapitre == null) {
                         Text(
-                            lecture.echec ?: "Rien à lire ici pour l'instant.",
+                            lecture.echec ?: stringResource(FeaturesR.string.nothing_to_read),
                             color = ONTColors.inkSoft(theme),
                             modifier = Modifier.align(Alignment.Center),
                         )
@@ -1108,7 +1116,7 @@ private fun Racine(
                             onRenvoi = { cible ->
                                 portee.launch {
                                     messages.showSnackbar(
-                                        "« $cible » est une chuqqah qui n'est pas encore lisible ici.",
+                                        ressources.getString(FeaturesR.string.chuqqah_not_readable, cible),
                                     )
                                 }
                             },
@@ -1142,8 +1150,7 @@ private fun Racine(
                                     // offrir.
                                     portee.launch {
                                         messages.showSnackbar(
-                                            "${reference.livre} n'est pas encore traduit. " +
-                                                "Le renvoi est là, le texte viendra.",
+                                            ressources.getString(FeaturesR.string.not_translated_yet, reference.livre),
                                         )
                                     }
                                 } else {
@@ -1273,14 +1280,13 @@ private fun Racine(
                         // un lecteur qui se connecte ensuite ne doit pas hériter,
                         // même le temps d'une image, de l'entrée du précédent.
                         droits = emptySet()
-                        portee.launch { messages.showSnackbar("Vous êtes déconnecté.") }
+                        portee.launch { messages.showSnackbar(ressources.getString(FeaturesR.string.signed_out)) }
                     },
                     enDeveloppement = BuildConfig.DEBUG,
                     onPasEncore = {
                         portee.launch {
                             messages.showSnackbar(
-                                "La connexion arrive avec la synchronisation. " +
-                                    "La lecture n'en a pas besoin.",
+                                ressources.getString(FeaturesR.string.sign_in_with_sync),
                             )
                         }
                     },
@@ -1364,7 +1370,7 @@ private fun PastilleDeRenvoi(renvoi: String, onClick: () -> Unit) {
         Text(renvoi, color = ONTColors.brandInk(theme), fontSize = 16.sp)
         Icon(
             Icons.Filled.ExpandMore,
-            contentDescription = "Aller à un autre passage",
+            contentDescription = stringResource(FeaturesR.string.go_to_passage),
             tint = ONTColors.brandInk(theme),
         )
     }

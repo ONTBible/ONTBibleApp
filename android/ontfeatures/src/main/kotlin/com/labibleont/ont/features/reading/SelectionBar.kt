@@ -23,10 +23,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
+import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.labelRes
 import com.labibleont.ont.kit.reader.HighlightColor
 
 /**
@@ -96,14 +99,14 @@ public fun SelectionBar(
             IconButton(onClick = onPartager) {
                 Icon(
                     Icons.Filled.Share,
-                    contentDescription = "Partager le passage",
+                    contentDescription = stringResource(R.string.share_passage),
                     tint = ONTColors.brandInk(theme),
                 )
             }
             IconButton(onClick = onFermer) {
                 Icon(
                     Icons.Filled.Close,
-                    contentDescription = "Ne plus rien désigner",
+                    contentDescription = stringResource(R.string.clear_selection),
                     tint = ONTColors.inkSoft(theme),
                 )
             }
@@ -124,7 +127,7 @@ public fun SelectionBar(
             // proposer d'annuler ce qui n'existe pas fait douter d'avoir marqué.
             if (dejaMarquee) {
                 Text(
-                    "Effacer",
+                    stringResource(R.string.remove),
                     color = ONTColors.inkSoft(theme),
                     fontSize = 14.sp,
                     modifier = Modifier
@@ -156,7 +159,7 @@ private fun Pastille(couleur: HighlightColor, onClick: () -> Unit) {
                 .border(1.dp, ONTColors.separator(theme), CircleShape),
         ) {}
         Text(
-            couleur.label,
+            stringResource(couleur.labelRes()),
             fontSize = 10.sp,
             color = ONTColors.inkSoft(theme),
             modifier = Modifier.padding(top = 2.dp),

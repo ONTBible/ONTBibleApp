@@ -1,41 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  Le français — la langue source, mais pas la langue par défaut.
-
-  Voir `values/strings.xml` : l'anglais y est le repli de toute langue
-  inconnue, par décision de Gloire du 10 décembre 2026. Les libellés sont ceux
-  du catalogue d'iOS, au mot près.
--->
+<!-- Engendré par scripts/import-ios-strings.py depuis android/interface-strings.json
+     et le catalogue d'iOS. Ne pas retoucher à la main : le contrôle de la CI le refuserait. -->
 <resources>
     <string name="compte">Compte</string>
-
     <string name="administration">Administration</string>
     <string name="registre_titre">Registre des droits</string>
     <string name="registre_sous_titre">Qui porte quel droit</string>
-
     <string name="registre_vide">Aucun droit n\'est déclaré.</string>
     <string name="registre_vide_pied">Les droits s\'accordent dans la variable ONT_DROITS du serveur.</string>
-
     <string name="registre_refuse">Ce compte n\'a pas le droit de lire le registre.</string>
     <string name="registre_session_expiree">La session a expiré. Reconnectez-vous pour lire le registre.</string>
     <string name="registre_injoignable">Le serveur n\'a pas répondu.</string>
     <string name="registre_serveur">Le serveur n\'a pas pu rendre le registre.</string>
     <string name="reessayer">Réessayer</string>
-
     <string name="registre_nature">Nature</string>
     <string name="registre_droits">Droits</string>
     <string name="registre_designe">Désigne un compte</string>
     <string name="registre_nom_actuel">Nom actuel</string>
-
     <string name="nature_nom">Nom d\'usage</string>
     <string name="nature_identifiant">Identifiant</string>
-
     <string name="oui">oui</string>
     <string name="non">non</string>
     <string name="non_verifie">non vérifié</string>
-
-    <!-- La gestion des droits (#453) : une seule vue, sur décision de Gloire du
-         10 décembre 2026. Les cinq autres langues viendront du catalogue iOS. -->
     <string name="droit_atelier">Atelier</string>
     <string name="droit_administration">Administration</string>
     <string name="socle">socle</string>
@@ -51,4 +37,152 @@
     <string name="retirer_titre">Retirer « %1$s » à %2$s ?</string>
     <string name="retirer">Retirer</string>
     <string name="annuler">Annuler</string>
+    <string name="skip_opening">Passer l\'ouverture</string>
+    <string name="go_to">Aller à</string>
+    <string name="go_to_passage">Aller au passage</string>
+    <string name="new_releases">Parutions</string>
+    <string name="search">Rechercher</string>
+    <string name="reading_settings">Réglages de lecture</string>
+    <string name="daily_verse">Verset du jour</string>
+    <string name="nothing_to_read">Rien à lire pour l\'instant</string>
+    <string name="not_translated_yet">%1$s n\'est pas encore traduit. Le renvoi est là, le texte viendra.</string>
+    <string name="tab_qahal">Qahal</string>
+    <string name="tab_bible">Bible</string>
+    <string name="tab_lexicon">Lexique</string>
+    <string name="lexicon_prompt">Un terme, un mot français, de l\'hébreu…</string>
+    <string name="how_to_pronounce">Comment ça se prononce</string>
+    <string name="five_sounds">Les cinq sons que le français n\'a pas</string>
+    <string name="tagging_rule">Règle de balisage</string>
+    <string name="undocumented_term">Terme non documenté</string>
+    <string name="fixed_vocabulary">Vocabulaire fixé — traduit dans le corps du texte</string>
+    <string name="tagged_without_entry">« %1$s » est balisé dans le texte mais n\'a pas encore d\'entrée dans le glossaire.</string>
+    <string name="first_use">Premier emploi</string>
+    <string name="everywhere">Partout</string>
+    <string name="in_the_text">Dans le texte</string>
+    <string name="in_the_glosses">Dans les gloses</string>
+    <string name="qahal_kept">Ce que le Qahal a retenu</string>
+    <string name="qahal_needs_server">Ces fonctions demandent un serveur. La lecture, elle, fonctionne entièrement hors ligne.</string>
+    <string name="comment_passage">commenter un passage</string>
+    <string name="most_quoted_verses">les versets les plus repris</string>
+    <string name="read_together">lire le corpus à plusieurs</string>
+    <string name="exchanges">Échanges</string>
+    <string name="coming_soon">À venir</string>
+    <string name="verse_count">%1$d v.</string>
+    <string name="resume">Reprendre</string>
+    <string name="coming">à venir</string>
+    <string name="terminology_decisions">Décisions terminologiques</string>
+    <string name="locked">Verrouillée</string>
+    <string name="to_validate">À valider</string>
+    <string name="version_suffix">· Version %1$s</string>
+    <string name="preview_of">Aperçu — %1$s</string>
+    <string name="book_not_written">Ce livre n\'est pas encore rédigé.</string>
+    <string name="find_book">Chercher un livre</string>
+    <string name="introduction">Introduction</string>
+    <string name="parashah_n">Parashah %1$d</string>
+    <string name="whole_chapter">Tout le chapitre</string>
+    <string name="whole_parashah">Toute la parashah</string>
+    <string name="chapters_noun">chapitres</string>
+    <string name="parashiot_noun">parashiot</string>
+    <string name="status_draft">Brouillon — en attente de validation</string>
+    <string name="status_workshop">Atelier — en cours d\'écriture</string>
+    <string name="search_prompt">Un mot, un intraduisible, ou de l\'hébreu</string>
+    <plurals name="passages_count">
+        <item quantity="one">%1$d passage</item>
+        <item quantity="other">%1$d passages</item>
+    </plurals>
+    <string name="hint_unvoweled">de l\'hébreu sans voyelles — trouve le texte vocalisé</string>
+    <string name="hint_untranslatable">un intraduisible — trouve aussi les passages en hébreu seul</string>
+    <string name="hint_french_word">un mot français du corps de la traduction</string>
+    <string name="hint_expression">une expression, plutôt dans les gloses</string>
+    <string name="received_name_explanation">Allumé, les livres portent le nom qu\'on leur connaît — « Apocalypse », « la Loi », « Chapitre 7 ». Éteint, ils portent ce que leur nom hébreu veut dire : « le machazeh de Yohanan », « la Fondation », « Parashah 7 ».\n\nL\'écart entre les deux n\'est pas une nuance de traduction. La torah est l\'instruction qui vise ; le grec l\'a rendue par nomos, le code qui contraint, et le français en a hérité « la Loi ».\n\nCe réglage est une béquille, et il est allumé pour qu\'on puisse marcher avant de savoir. En l\'éteignant, des mots apparaissent que vous n\'avez peut-être jamais lus — parashah, la division que le scribe hébreu traçait en laissant un blanc, mille ans avant qu\'on numérote des chapitres.</string>
+    <string name="like_interface">Comme l\'interface</string>
+    <string name="the_reading">La lecture</string>
+    <string name="bridge_language">Langue du pont</string>
+    <string name="received_name">Le nom reçu</string>
+    <string name="translit_and_hebrew">Translittération et hébreu</string>
+    <string name="verses_inline">Versets à la suite</string>
+    <string name="size">Taille</string>
+    <string name="glosses">Gloses</string>
+    <string name="font">Fonte</string>
+    <string name="theme">Thème</string>
+    <string name="text_levels">Niveaux du texte</string>
+    <string name="line_spacing">Interligne</string>
+    <string name="theme_parchment">Parchemin</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_dark">Sombre</string>
+    <string name="theme_mystique">Mystique</string>
+    <string name="font_literata_note">Dessinée pour la lecture longue à l\'écran</string>
+    <string name="font_garamond_note">La lettre du livre imprimé classique</string>
+    <string name="font_spectral_note">Ouverte et franche, tient les petites tailles</string>
+    <string name="font_source_serif_note">Neutre, elle s\'efface derrière le texte</string>
+    <string name="font_newsreader_note">Étroite, plus de texte par écran</string>
+    <string name="font_jost_note">Géométrique — la fonte de l\'édition imprimée</string>
+    <string name="font_georgia_note">La fonte du système, robuste et familière</string>
+    <string name="color_gold">Or</string>
+    <string name="color_olive">Olive</string>
+    <string name="color_sky">Ciel</string>
+    <string name="color_rose">Rose</string>
+    <string name="color_violet">Violet</string>
+    <string name="slots_ratio">%1$d / %2$d</string>
+    <string name="signed_in_with">Connecté avec %1$s</string>
+    <string name="continue_with">Continuer avec %1$s</string>
+    <string name="credits">Crédits</string>
+    <string name="lexicon_entries">Entrées de lexique</string>
+    <string name="hebrew">Hébreu</string>
+    <string name="restitution_in_progress">La Bible ONT est une restitution en cours. Le corpus s\'étend à mesure que les %1$s sont verrouillés.</string>
+    <string name="no_account_needed">La lecture, les surlignages et les notes fonctionnent entièrement sans compte. La connexion ne sert qu\'à les retrouver sur un autre appareil.</string>
+    <string name="reading">Lecture</string>
+    <string name="notifications">Notifications</string>
+    <string name="sign_out">Se déconnecter</string>
+    <string name="slots_written">Slots rédigés</string>
+    <string name="titles">Titres</string>
+    <string name="translation">Traduction</string>
+    <string name="verses">Versets</string>
+    <string name="the_corpus">Le Corpus</string>
+    <string name="signed_in">Vous êtes connecté.</string>
+    <string name="signed_out">Vous êtes déconnecté.</string>
+    <string name="sign_in_failed">La connexion n\'a pas abouti.</string>
+    <string name="connection_dropped">La connexion s\'est perdue en chemin. Réessayez.</string>
+    <string name="sign_in_with_sync">La connexion arrive avec la synchronisation. La lecture n\'en a pas besoin.</string>
+    <string name="marks_stay">Vos marques restent sur cet appareil. Se déconnecter ne les efface pas.</string>
+    <string name="close_without_changing">Fermer sans changer de passage</string>
+    <string name="chuqqah_not_readable">« %1$s » est une chuqqah qui n\'est pas encore lisible ici.</string>
+    <string name="expand">Déplier</string>
+    <string name="collapse">Replier</string>
+    <string name="unit_without_verses">Cette unité ne porte pas de versets.</string>
+    <string name="previous_step">Revenir à l\'étape précédente</string>
+    <string name="clear_selection">Ne plus rien désigner</string>
+    <string name="share_passage">Partager le passage</string>
+    <string name="occurrences_text_glosses">%1$d dans le texte · %2$d dans les gloses</string>
+    <string name="no_term_matches">Aucun terme ne répond à cette recherche.</string>
+    <string name="translated_not_tagged">Traduit dans le texte, non balisé</string>
+    <string name="where_it_appears">Où il paraît</string>
+    <string name="today">Aujourd\'hui</string>
+    <string name="daily_verse_subtitle">Posé par l\'appareil, à l\'heure que vous choisissez</string>
+    <string name="new_releases_subtitle">Quand un livre ou un chapitre paraît</string>
+    <string name="to_the_minute">À la minute près — 7 h 00 tombe dans le réveil, 7 h 12 dans le trajet.</string>
+    <string name="daily_verse_explanation">Le verset est calculé sur l\'appareil, à partir de la date. Aucune requête, aucun horaire de lecture ne quitte votre téléphone.\n\nLes parutions sont un canal séparé : vous pouvez couper l\'un sans l\'autre depuis les réglages d\'Android.</string>
+    <string name="new_releases_explanation">Cette notification vient du serveur, pas de l\'appareil. Elle ne demande aucun compte — le serveur retient l\'appareil, jamais la personne — mais il ne sait pour l\'instant joindre que les iPhone.\n\nElle a son propre canal Android : le jour venu, vous pourrez la régler sans toucher au verset du jour.</string>
+    <string name="daily_verse_channel_description">Un passage chaque matin, à l\'heure que vous choisissez.</string>
+    <string name="when_book_published">quand un livre paraît</string>
+    <string name="off">éteint</string>
+    <string name="at_time">à %1$s</string>
+    <string name="book_names">Nom des livres</string>
+    <string name="level_2_subtitle">Niveau 2 — la voix du projet, entre crochets</string>
+    <string name="level_3_subtitle">Niveau 3 — entre parenthèses</string>
+    <string name="verses_inline_subtitle">En prose continue plutôt qu\'un verset par bloc</string>
+    <string name="system_accessibility_adds">L\'accessibilité du système s\'y ajoute</string>
+    <string name="line_spacing_subtitle">L\'air entre les lignes, et entre les versets</string>
+    <string name="reading_settings_subtitle">niveaux, taille, thème, fonte</string>
+    <string name="text_size_pt">%1$d pt</string>
+    <plurals name="search_nothing_found">
+        <item quantity="one">Rien trouvé. Le corpus compte %1$d livre rédigé sur %2$d.</item>
+        <item quantity="many">Rien trouvé. Le corpus compte %1$d livres rédigés sur %2$d.</item>
+        <item quantity="other">Rien trouvé. Le corpus compte %1$d livres rédigés sur %2$d.</item>
+    </plurals>
+    <string name="share">Partager</string>
+    <string name="journeys">Parcours</string>
+    <string name="remove">Retirer</string>
+    <string name="gloss_badge">glose</string>
+    <string name="back">Revenir</string>
 </resources>
