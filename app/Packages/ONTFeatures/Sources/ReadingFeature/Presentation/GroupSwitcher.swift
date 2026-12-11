@@ -57,6 +57,15 @@ struct GroupSwitcherBar: View {
     /// ce temps la garde ouverte. Chaque geste prend un numéro : la
     /// rétractation attendue n'a lieu que si aucun autre n'a commencé.
     @State private var gestureNumber = 0
+    /// La largeur du nom choisi au départ du geste : la lentille la garde
+    /// tout le défilement, comme celle de Safari.
+    @State private var lensBaseWidth: CGFloat?
+
+    /// **×1,14** : la pastille et toute la rangée des noms grossissent
+    /// ensemble au départ du geste — mesuré sur Safari, la pastille passe de
+    /// 370 à 420 px et « Bokutachi » de 285 à 325 px, en 0,13 s.
+    private static let lift: CGFloat = 1.14
+    private var lift: CGFloat { isLensShown ? Self.lift : 1 }
     /// Le petit rebond de la pastille quand on touche un groupe.
     @State private var isPulsing = false
     /// **La largeur de chaque libellé — et rien d'autre.** Mesurer leur
@@ -151,7 +160,10 @@ struct GroupSwitcherBar: View {
                 labels(measured: true)
                     .offset(x: offset)
                     .animation(ONTMouvement.pageDeGroupe, value: recents.current.id)
-                    .frame(maxHeight: .infinity)
+                    .frame(width: width, height: box.size.height, alignment: .leading)
+                    // Autour du centre, où se tient la lentille : le nom choisi
+                    // y reste, et ses voisins s'écartent.
+                    .scaleEffect(lift, anchor: .center)
             }
             .frame(width: width, height: box.size.height, alignment: .leading)
             .clipped()
@@ -237,24 +249,22 @@ struct GroupSwitcherBar: View {
     /// Le verre au centre, et la rangée grossie de 12 % autour de ce centre,
     /// découpée à la forme de la lentille.
     private func lens(width: CGFloat, offset: CGFloat, selectedWidth: CGFloat) -> some View {
-        // **Mesurée sur Safari** : 138 pt de large, la hauteur exacte de la
-        // capsule — elle ne déborde pas. Dégonflée : la pastille, où elle
-        // s'efface.
-        let lensWidth = isLensShown ? max(138, selectedWidth + spacing.xxl + spacing.xs) : selectedWidth + spacing.xl
-        let lensHeight = isLensShown ? height : height - 8
+        // **La pastille, agrandie** : même forme, ×1,14, sa largeur figée au
+        // départ du geste — ~139 pt pour « Bokutachi » chez Safari.
+        let lensWidth = ((lensBaseWidth ?? selectedWidth) + spacing.xl) * lift
+        let lensHeight = (height - 8) * lift
         return ZStack {
             Capsule()
                 .fill(.clear)
                 .frame(width: lensWidth, height: lensHeight)
                 .modifier(GlassShape(shape: Capsule(), isInteractive: true))
+            // La rangée, au même grossissement que celle de fond, nette par
+            // dessus le verre et découpée à sa forme.
             labels(measured: false)
                 .offset(x: offset)
-                // Au même rythme que la rangée de fond : sinon, au lâcher,
-                // la copie sautait à sa place et les noms se doublaient.
                 .animation(ONTMouvement.pageDeGroupe, value: recents.current.id)
                 .frame(width: width, height: height, alignment: .leading)
-                // Pas de grossissement : Safari n'en montre aucun, seulement
-                // la réfraction du verre sur les bords.
+                .scaleEffect(lift, anchor: .center)
                 .mask(Capsule().frame(width: lensWidth, height: lensHeight))
         }
         .frame(width: width, height: height)
@@ -297,7 +307,8 @@ struct GroupSwitcherBar: View {
                     isSwitching = true
                     scrollDX = 0
                     gestureNumber += 1
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.2)) { isLensShown = true }
+                    lensBaseWidth = widths[recents.current.id]
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) { isLensShown = true }
                     // 0,2 s après la lentille : mesuré sur Safari, la lentille
                     // part à 3,43 s et le `+` à 3,64 s. Encore large d'un geste
                     // précédent, elle le reste.
@@ -325,8 +336,10 @@ struct GroupSwitcherBar: View {
                     select(nearestTo: width / 2 - (base - value.predictedEndTranslation.width))
                 }
                 // Le retour, en deux temps : la lentille, puis la capsule.
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0)) {
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.2, bounce: 0)) {
                     isLensShown = false
+                } completion: {
+                    lensBaseWidth = nil
                 }
                 // **Le retour mesuré sur Safari** : ~1 s plus tard, puis 0,6 s
                 // en décélérant, sans le moindre dépassement — le `+` passe de
