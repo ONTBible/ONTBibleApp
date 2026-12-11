@@ -68,6 +68,14 @@ private struct DrawerButton: ViewModifier {
 
         /// Le déplacement du doigt, compté positivement vers l'ouverture.
         @State private var drag: CGFloat = 0
+        /// **Fermé, le panneau n'existe pas.** Monté derrière la carte, il
+        /// restait lisible par VoiceOver et par les épreuves d'interface :
+        /// `accessibilityHidden` ne descend pas dans la `NavigationStack` qu'il
+        /// porte, faite de contrôleurs UIKit. L'épreuve de l'estompage a touché
+        /// le « Partager » du verset du jour en croyant toucher celui de la
+        /// lecture (CI de #608, 11 décembre 2026). Il se monte au premier
+        /// contact et se démonte une fois refermé.
+        @State private var isPanelMounted = false
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.layoutDirection) private var layoutDirection
 
@@ -93,23 +101,7 @@ private struct DrawerButton: ViewModifier {
                 let sign: CGFloat = layoutDirection == .rightToLeft ? -1 : 1
 
                 ZStack(alignment: .leading) {
-                    panel
-                        .frame(width: width)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        // **La profondeur, pas le coulissement.** Le panneau
-                        // ne glisse pas : il recule quand la carte le couvre et
-                        // revient quand elle s'écarte — et il passe dans son
-                        // ombre. C'est ce que fait l'app Claude, relevé image
-                        // par image sur l'enregistrement de Gloire : le texte
-                        // du panneau converge vers son centre en se fermant.
-                        .scaleEffect(Self.panelScale(progress: progress))
-                        .overlay {
-                            Color.black
-                                .opacity(Self.panelShade(progress: progress))
-                                .allowsHitTesting(false)
-                        }
-                        .allowsHitTesting(isOpen)
-                        .accessibilityHidden(!isOpen)
+                    if isPanelMounted { panelLayer(width: width, progress: progress) }
 
                     main
                         .allowsHitTesting(!isOpen)
@@ -154,11 +146,42 @@ private struct DrawerButton: ViewModifier {
             // `isOpen` seul ne bascule qu'au relâcher du doigt : le contenu du
             // panneau n'entrait qu'une fois le geste fini — relevé par Gloire.
             .onChange(of: isOpen || drag > 0) { _, revealing in
-                if revealing { onReveal?() }
+                guard revealing else {
+                    // Démonté une fois la fermeture jouée, et seulement si
+                    // personne ne l'a rouvert entre-temps.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(700))
+                        if !isOpen && drag == 0 { isPanelMounted = false }
+                    }
+                    return
+                }
+                isPanelMounted = true
+                onReveal?()
             }
+            .onAppear { if isOpen { isPanelMounted = true } }
             .onChange(of: isEnabled) { _, enabled in
                 if !enabled { isOpen = false }
             }
+        }
+
+        private func panelLayer(width: CGFloat, progress: CGFloat) -> some View {
+            panel
+                .frame(width: width)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                // **La profondeur, pas le coulissement.** Le panneau
+                // ne glisse pas : il recule quand la carte le couvre et
+                // revient quand elle s'écarte — et il passe dans son
+                // ombre. C'est ce que fait l'app Claude, relevé image
+                // par image sur l'enregistrement de Gloire : le texte
+                // du panneau converge vers son centre en se fermant.
+                .scaleEffect(Self.panelScale(progress: progress))
+                .overlay {
+                    Color.black
+                        .opacity(Self.panelShade(progress: progress))
+                        .allowsHitTesting(false)
+                }
+                .allowsHitTesting(isOpen)
+                .accessibilityHidden(!isOpen)
         }
 
         /// Ce qui recouvre la carte quand elle est poussée : un voile qui la
