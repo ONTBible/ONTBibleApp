@@ -21,6 +21,24 @@ final class TabDragRecordingTests: XCTestCase {
         sleep(2)
     }
 
+    /// La carte est logée dans une vue UIKit pour son menu et son glisser :
+    /// un toucher doit toujours l'ouvrir.
+    func testTappingACardStillOpensIt() {
+        let app = XCUIApplication.ont()
+        app.launchArguments += ["-ongletInitial", "recents"]
+        app.launch()
+        let select = app.buttons["select-tabs-button"]
+        XCTAssertTrue(select.waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
+        sleep(5)
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.27, dy: 0.24)).tap()
+        // Récents s'efface derrière la lecture : son bouton n'est plus là.
+        var hasOpened = false
+        for _ in 0..<25 where !hasOpened {
+            if select.exists { usleep(200_000) } else { hasOpened = true }
+        }
+        XCTAssertTrue(hasOpened, "le toucher n'a pas ouvert la carte")
+    }
+
     /// Deux glissers enchaînés : reprendre une carte aussitôt après en avoir
     /// posé une ne doit pas donner un geste mort.
     func testTwoDragsInARow() {

@@ -27,6 +27,10 @@ public struct RecentsTab: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ontTheme) private var theme
     @Environment(\.ontOpenDrawer) private var openDrawer
+    /// Tout l'environnement, pour le rendre aux cartes : logées dans une vue
+    /// UIKit (`CardHost`), elles ne l'héritent plus.
+    @Environment(\.self) private var environment
+    @Environment(\.displayScale) private var displayScale
     private var spacing = ONTSpacing()
 
     @State private var isNamingGroup = false
@@ -53,8 +57,9 @@ public struct RecentsTab: View {
     @State private var dragging: UUID?
     /// D'où elle est partie, à l'écran.
     @State private var dragOrigin: CGRect?
-    /// Ce que le glisser-déposer ne dit pas de lui-même (voir `DragTracker`).
-    @State private var dragTracker = DragTracker()
+    /// L'instant du dernier échange de places — hors de l'état observé : le
+    /// noter ne doit rien rafraîchir.
+    @State private var swapClock = SwapClock()
     /// Lâchée, la vignette du système glisse encore vers sa case : la carte
     /// reste cachée dessous, mais son titre peut déjà revenir.
     @State private var isHeldCardDropped = false
@@ -442,7 +447,7 @@ public struct RecentsTab: View {
     }
 
     private func card(_ tab: ReadingTab) -> some View {
-        TabCard(
+        let card = TabCard(
             tab: tab,
             isSelected: selection.map { $0.contains(tab.id) },
             open: { tapped(tab) },
@@ -452,22 +457,32 @@ public struct RecentsTab: View {
             isHeld: dragging == tab.id,
             isReferenceHidden: dragging == tab.id && !isHeldCardDropped
         )
+        return Group {
+            #if os(iOS)
+                // Le menu et le glisser de la carte sont ceux de UIKit, posés
+                // sur une vue à elle — voir `CardHost`.
+                CardHost(
+                    tab: tab.id, canDrag: canReorder,
+                    image: { liftImage(of: tab) },
+                    menu: { selection == nil ? cardUIMenu(tab) : nil },
+                    began: { beginDragging(tab.id) },
+                    ended: { endDragging() },
+                    slotCenter: { faceCenter(of: tab.id) }
+                ) {
+                    card.environment(\.self, environment)
+                }
+            #else
+                card.contextMenu { if selection == nil { cardMenu(tab) } }
+            #endif
+        }
         .zIndex(lifted == tab.id ? 1 : 0)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
             cardFrames[.tab(tab.id)] = $0
         }
-        .contextMenu { if selection == nil { cardMenu(tab) } }
-        .modifier(
-            Reorderable(
-                tab: tab.id, isEnabled: canReorder,
-                begin: { beginDragging(tab.id) }, sessionEnded: { dragSessionEnded() }))
         // **Sa place paraît vide tant qu'on la tient**, comme chez Safari —
         // par un cache à la couleur du fond, posé *par-dessus* elle et hors
         // de ce que le doigt emporte. La vignette du système est un reflet
-        // vivant de la carte : la cacher la rendait noire (prise 50), et lui
-        // fournir un aperçu à part le faisait rétrécir, sauter sous le doigt
-        // et clignoter à chaque rafraîchissement (vidéo de Gloire, 22 h 10,
-        // contre celle de Safari, 22 h 09).
+        // vivant de la carte : la cacher la rendait noire (prise 50).
         .overlay(alignment: .top) {
             if dragging == tab.id {
                 ZStack {
@@ -487,34 +502,31 @@ public struct RecentsTab: View {
                 removal: .offset(x: -TabCard.flight).combined(with: .opacity)))
     }
 
-    /// **Appelé bien plus d'une fois par geste.** SwiftUI rappelle la clôture
-    /// d'`onDrag` à chaque rafraîchissement de la vue — des dizaines de fois
-    /// pendant un seul glisser, et encore une fois juste après le dépôt
-    /// (relevé au journal, 11/12/26). Un rappel pendant le geste ne fait
-    /// rien ; un rappel dans l'instant qui suit le dépôt non plus — celui-là
-    /// recachait la carte qu'on venait de poser.
     private func beginDragging(_ tab: UUID) {
-        dragTracker.liveSessions += 1
-        // **100 ms, pas davantage.** Le rappel d'après-dépôt arrive une
-        // dizaine de millisecondes après la fin ; à 700 ms, la garde avalait
-        // aussi le vrai début d'un glisser repris aussitôt — la vignette se
-        // soulevait, la carte restait à sa place et rien ne s'échangeait
-        // (Gloire, 11/12/26 ; relevé au journal : début ignoré 550 ms après
-        // la fin du geste précédent).
-        if let ended = dragTracker.endedAt, ContinuousClock.now - ended < .milliseconds(100) { return }
         guard dragging != tab else { return }
         dragging = tab
         dragOrigin = cardFrames[.tab(tab)]
         landing = nil
+        isHeldCardDropped = false
     }
 
-    /// Une session de glisser a été relâchée par le système. Tant qu'il en
-    /// reste une vivante, le geste continue ; à la dernière, il est fini, où
-    /// que le doigt ait lâché — c'est le filet quand aucune cible n'a reçu le
-    /// dépôt.
-    private func dragSessionEnded() {
-        dragTracker.liveSessions = max(0, dragTracker.liveSessions - 1)
-        if dragTracker.liveSessions == 0 { endDragging() }
+    /// **L'image de la vignette, à la taille de la carte** : ce que le doigt
+    /// emporte et ce que le menu soulève — sans la croix, comme la carte
+    /// soulevée de Safari. La vue elle-même garderait la sienne.
+    private func liftImage(of tab: ReadingTab) -> UIImage? {
+        let renderer = ImageRenderer(
+            content:
+                TabCard(tab: tab, isSelected: nil, open: {}, close: {}, lift: { _ in }, isLiftImage: true)
+                .frame(width: cardFrames[.tab(tab.id)]?.width ?? TabCard.minimumWidth)
+                .environment(\.self, environment))
+        renderer.scale = displayScale
+        return renderer.uiImage
+    }
+
+    /// Le centre, à l'écran, de la vignette d'une carte, là où elle est rangée.
+    private func faceCenter(of tab: UUID) -> CGPoint? {
+        guard let frame = cardFrames[.tab(tab)] else { return nil }
+        return CGPoint(x: frame.midX, y: frame.minY + frame.width / TabCard.pageRatio / 2)
     }
 
     /// La carte sur laquelle passe le doigt cède sa place à celle qu'on tient
@@ -524,22 +536,19 @@ public struct RecentsTab: View {
         // Les cadres bougent pendant l'échange : on attend qu'il soit posé
         // avant d'en déclencher un autre, sans quoi deux cartes se
         // renverraient la place.
-        if let swapped = dragTracker.swappedAt, ContinuousClock.now - swapped < .milliseconds(250) { return }
+        if let swapped = swapClock.last, ContinuousClock.now - swapped < .milliseconds(250) { return }
         guard
             let place = recents.current.tabs.firstIndex(where: {
                 $0.id != held && !$0.isPinned && cardFrames[.tab($0.id)]?.contains(point) == true
             })
         else { return }
-        dragTracker.swappedAt = .now
+        swapClock.last = .now
         withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) { recents.move(held, to: place) }
     }
 
     /// Le centre, à l'écran, de la vignette de la carte qu'on tient — là où
     /// elle est rangée maintenant : c'est là que le lâcher l'envoie.
-    private var heldSlotCenter: CGPoint? {
-        guard let held = dragging, let frame = cardFrames[.tab(held)] else { return nil }
-        return CGPoint(x: frame.midX, y: frame.minY + frame.width / TabCard.pageRatio / 2)
-    }
+    private var heldSlotCenter: CGPoint? { dragging.flatMap { faceCenter(of: $0) } }
 
     /// **Le doigt lâche.** La vignette du système part vers sa case ; le
     /// titre, lui, n'attend pas qu'elle ait fini : chez Safari il revient
@@ -570,7 +579,6 @@ public struct RecentsTab: View {
     /// d'un coup, exactement sous la vignette qui vient de s'y poser.
     private func endDragging() {
         guard let tab = dragging else { return }
-        dragTracker.endedAt = .now
         // Abandonné sans dépôt : le titre n'est pas encore parti.
         if !isHeldCardDropped { returnReference(of: tab) }
         var instantly = Transaction()
@@ -882,6 +890,69 @@ public struct RecentsTab: View {
         .disabled(recents.current.tabs.count < 2)
     }
 
+    #if os(iOS)
+        /// **Le même menu, pour UIKit** — mêmes entrées, même ordre que
+        /// `cardMenu`. Il existe en double parce que le menu et le glisser
+        /// d'une carte doivent être deux interactions de la même vue (voir
+        /// `CardLift`) ; toute entrée ajoutée à l'un va dans l'autre.
+        private func cardUIMenu(_ tab: ReadingTab) -> UIMenu {
+            func action(
+                _ title: LocalizedStringResource, _ symbol: String, attributes: UIMenuElement.Attributes = [],
+                _ run: @escaping @MainActor () -> Void
+            ) -> UIAction {
+                UIAction(title: String(localized: title), image: UIImage(systemName: symbol), attributes: attributes) {
+                    _ in run()
+                }
+            }
+            let ids: Set<UUID> = [tab.id]
+            let groups = recents.tabs.groups.filter { $0.id != recents.current.id }.map { group in
+                UIAction(title: Self.title(of: group)) { _ in
+                    withAnimation(ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
+                    selection = nil
+                }
+            }
+            let newGroup = UIMenu(
+                options: .displayInline,
+                children: [
+                    action("Nouveau groupe…", "plus") {
+                        movingToNewGroup = ids
+                        isNamingGroup = true
+                    }
+                ])
+            let pin =
+                tab.isPinned
+                ? action("Désépingler", "pin.slash") {
+                    withAnimation(ONTMouvement.ressort) { recents.setPinned(tab.id, false) }
+                }
+                : action("Épingler", "pin") {
+                    withAnimation(ONTMouvement.ressort) { recents.setPinned(tab.id, true) }
+                }
+            let closing = UIMenu(
+                options: .displayInline,
+                children: [
+                    action("Fermer l'onglet", "xmark", attributes: .destructive) { close([tab.id]) },
+                    action(
+                        "Fermer les autres onglets", "xmark.square",
+                        attributes: recents.current.tabs.count < 2 ? [.destructive, .disabled] : .destructive
+                    ) {
+                        withAnimation(ONTMouvement.ressort) { recents.closeOthers(than: tab.id) }
+                    },
+                ])
+            return UIMenu(children: [
+                action("Copier la référence", "link") { copy([tab.id]) },
+                pin,
+                action("Dupliquer", "plus.square.on.square") {
+                    withAnimation(ONTMouvement.ressort) { recents.duplicate(tab.id) }
+                },
+                action("Sélectionner des onglets", "checkmark.circle") { startSelecting(with: tab.id) },
+                UIMenu(
+                    title: String(localized: "Déplacer vers"), image: UIImage(systemName: "arrow.right.square"),
+                    children: groups + [newGroup]),
+                closing,
+            ])
+        }
+    #endif
+
     /// « Déplacer vers » : les autres groupes, puis un groupe neuf.
     private func moveMenu(_ ids: Set<UUID>) -> some View {
         Menu {
@@ -1088,6 +1159,9 @@ private struct TabCard: View {
     /// Le titre revient d'ailleurs — de l'ancienne place d'une carte qu'on
     /// vient de poser — et n'est pas encore là. `nil` : il est à sa place.
     var referenceLanding: CGSize?
+    /// La vignette seule — ni croix, ni titre, ni ombre : l'image que le
+    /// système soulève.
+    var isLiftImage = false
     /// La carte est tenue — sous le doigt, ou en route vers sa case. Elle
     /// perd sa croix et son ombre : la vignette du système, qui la reflète,
     /// a les siennes.
@@ -1140,11 +1214,13 @@ private struct TabCard: View {
         // vignette dans Safari** (Gloire, 11 décembre 2026). Elle bouge avec
         // la carte : on glisse l'onglet entier, pas sa seule vignette.
         VStack(alignment: .leading, spacing: spacing.s) {
-            face.overlay(alignment: .topTrailing) { corner.opacity(isHeld ? 0 : 1) }
-            reference
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { referenceHeight = $0 }
-                .offset(referenceLanding ?? .zero)
-                .opacity(referenceLanding == nil && !isReferenceHidden ? 1 : 0)
+            face.overlay(alignment: .topTrailing) { if !isLiftImage { corner.opacity(isHeld ? 0 : 1) } }
+            if !isLiftImage {
+                reference
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { referenceHeight = $0 }
+                    .offset(referenceLanding ?? .zero)
+                    .opacity(referenceLanding == nil && !isReferenceHidden ? 1 : 0)
+            }
         }
         // **Seule la vignette se soulève**, comme chez Safari : ni le titre,
         // ni l'espace sous elle ne partent avec le doigt.
@@ -1229,7 +1305,7 @@ private struct TabCard: View {
                     RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
                         .strokeBorder(outline, lineWidth: 2.5)
                 }
-                .shadow(color: .black.opacity(isHeld ? 0 : 0.25), radius: 8, y: 4)
+                .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
         .buttonStyle(.plain)
@@ -1399,58 +1475,195 @@ private struct PinnedPill: View {
     }
 }
 
-/// **Glisser une carte pour la ranger**, comme dans Safari — le glisser-
-/// déposer du système, que Safari emploie aussi, et pour la même raison :
-/// l'appui long soulève la vignette et ouvre le menu, et le doigt qui part
-/// ensuite l'emporte. Un geste fait main perdait ce passage — une fois le
-/// menu ouvert, la carte ne se détachait plus (prise 63).
-///
-/// Ici, la **source** seulement. Ce qui reçoit la carte est `DropCatcher`.
-private struct Reorderable: ViewModifier {
-    let tab: UUID
-    let isEnabled: Bool
-    let begin: () -> Void
-    let sessionEnded: @MainActor @Sendable () -> Void
+@MainActor
+private final class SwapClock {
+    var last: ContinuousClock.Instant?
+}
 
-    func body(content: Content) -> some View {
-        if isEnabled {
-            // **Pas d'aperçu à part** : c'est la carte elle-même qui se
-            // soulève, à sa taille et là où elle est, comme chez Safari.
-            content.onDrag {
-                begin()
-                let session = DragSession(object: tab.uuidString as NSString)
-                session.onEnd = sessionEnded
-                return session
+#if os(iOS)
+    /// **Une carte, logée dans une vue UIKit à elle** — pour que son menu et
+    /// son glisser soient ceux de Safari : deux interactions de UIKit sur la
+    /// vue de la cellule.
+    ///
+    /// **Pourquoi UIKit.** L'`onDrag` de SwiftUI ne laisse pas la main sur la
+    /// vignette : avec un aperçu à part, elle rétrécissait, sautait sous le
+    /// doigt et clignotait à chaque rafraîchissement ; sans, le système la
+    /// réduisait à 60 % dès que le doigt partait (vidéos de Gloire, 22 h 09 et
+    /// 22 h 10, 11/12/26 ; prise 71). Chez Safari, la carte se soulève là où
+    /// elle est et garde sa taille : c'est `prefersFullSizePreviews`, que
+    /// SwiftUI n'expose pas.
+    ///
+    /// **Pourquoi sur la même vue.** C'est ce qui permet au système de passer
+    /// de l'un à l'autre : l'appui long soulève la carte et ouvre le menu ; si
+    /// le doigt part, le menu se referme et la carte suit. Le menu de SwiftUI
+    /// à côté d'un glisser de UIKit gardait la main (prise 72).
+    ///
+    /// **Pourquoi une vue à elle.** SwiftUI n'en donne pas : un reconnaisseur
+    /// de UIKit y est attaché à la vue racine de l'écran, où ces interactions
+    /// ne sont jamais sollicitées (prise 74). La carte est donc rendue par un
+    /// contrôleur d'hébergement, dans une vue qui porte les deux interactions
+    /// — le montage d'une cellule SwiftUI dans une grille UIKit.
+    private struct CardHost<Content: View>: UIViewRepresentable {
+        let tab: UUID
+        let canDrag: Bool
+        /// L'image de la vignette, à sa taille et sans sa croix.
+        let image: @MainActor () -> UIImage?
+        /// Le menu de la carte ; `nil` quand elle n'en a pas — en sélection.
+        let menu: @MainActor () -> UIMenu?
+        let began: @MainActor () -> Void
+        /// Le glisser est fini, où que le doigt ait lâché.
+        let ended: @MainActor () -> Void
+        /// Le centre de la vignette à l'écran, là où la carte est rangée.
+        let slotCenter: @MainActor () -> CGPoint?
+        @ViewBuilder let content: () -> Content
+
+        func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+        func makeUIView(context: Context) -> UIView {
+            let hosting = UIHostingController(rootView: content())
+            hosting.view.backgroundColor = .clear
+            // La carte n'a pas de zone sûre à elle : sans ça, le contrôleur la
+            // décale sous l'encoche comme s'il tenait l'écran.
+            hosting.safeAreaRegions = []
+            hosting.sizingOptions = .intrinsicContentSize
+            context.coordinator.hosting = hosting
+
+            let view = UIView()
+            view.backgroundColor = .clear
+            hosting.view.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(hosting.view)
+            NSLayoutConstraint.activate([
+                hosting.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                hosting.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                hosting.view.topAnchor.constraint(equalTo: view.topAnchor),
+                hosting.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            ])
+            let drag = UIDragInteraction(delegate: context.coordinator)
+            // Sur iPhone, une interaction de glisser naît éteinte.
+            drag.isEnabled = canDrag
+            context.coordinator.drag = drag
+            view.addInteraction(UIContextMenuInteraction(delegate: context.coordinator))
+            view.addInteraction(drag)
+            return view
+        }
+
+        func updateUIView(_ view: UIView, context: Context) {
+            context.coordinator.host = self
+            context.coordinator.hosting?.rootView = content()
+            context.coordinator.drag?.isEnabled = canDrag
+        }
+
+        func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIView, context: Context) -> CGSize? {
+            guard let hosting = context.coordinator.hosting else { return nil }
+            let width = proposal.width ?? TabCard.minimumWidth
+            return hosting.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+        }
+
+        @MainActor
+        final class Coordinator: NSObject, UIDragInteractionDelegate, UIContextMenuInteractionDelegate {
+            var host: CardHost
+            var hosting: UIHostingController<Content>?
+            var drag: UIDragInteraction?
+
+            init(_ host: CardHost) { self.host = host }
+
+            /// **L'image de la vignette, posée exactement sur elle** : elle se
+            /// soulève de là où est la carte, à sa taille.
+            private func lifted(from view: UIView?) -> (face: UIImageView, path: UIBezierPath, center: CGPoint)? {
+                guard let view, view.window != nil, let image = host.image() else { return nil }
+                let face = UIImageView(image: image)
+                face.frame = CGRect(origin: .zero, size: image.size)
+                return (
+                    face, UIBezierPath(roundedRect: face.bounds, cornerRadius: ONTRadius.card),
+                    CGPoint(x: view.bounds.midX, y: image.size.height / 2)
+                )
             }
-        } else {
-            content
+
+            // MARK: Le menu
+
+            func contextMenuInteraction(
+                _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
+            ) -> UIContextMenuConfiguration? {
+                guard host.menu() != nil else { return nil }
+                return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self?.host.menu() })
+            }
+
+            func contextMenuInteraction(
+                _ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
+                highlightPreviewForItemWithIdentifier identifier: any NSCopying
+            ) -> UITargetedPreview? {
+                menuPreview(of: interaction.view)
+            }
+
+            func contextMenuInteraction(
+                _ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
+                dismissalPreviewForItemWithIdentifier identifier: any NSCopying
+            ) -> UITargetedPreview? {
+                menuPreview(of: interaction.view)
+            }
+
+            private func menuPreview(of view: UIView?) -> UITargetedPreview? {
+                guard let view, let lifted = lifted(from: view) else { return nil }
+                let parameters = UIPreviewParameters()
+                parameters.backgroundColor = .clear
+                parameters.visiblePath = lifted.path
+                return UITargetedPreview(
+                    view: lifted.face, parameters: parameters,
+                    target: UIPreviewTarget(container: view, center: lifted.center))
+            }
+
+            // MARK: Le glisser
+
+            func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: any UIDragSession)
+                -> [UIDragItem]
+            {
+                let item = UIDragItem(itemProvider: NSItemProvider(object: host.tab.uuidString as NSString))
+                item.localObject = host.tab
+                return [item]
+            }
+
+            /// **La carte elle-même se soulève**, là où elle est.
+            func dragInteraction(
+                _ interaction: UIDragInteraction, previewForLifting item: UIDragItem, session: any UIDragSession
+            ) -> UITargetedDragPreview? {
+                guard let view = interaction.view, let lifted = lifted(from: view) else { return nil }
+                let parameters = UIDragPreviewParameters()
+                parameters.backgroundColor = .clear
+                parameters.visiblePath = lifted.path
+                return UITargetedDragPreview(
+                    view: lifted.face, parameters: parameters,
+                    target: UIDragPreviewTarget(container: view, center: lifted.center))
+            }
+
+            /// Annulé, elle revient à sa case — celle d'à présent, pas celle du
+            /// départ : les cartes ont pu s'échanger entre-temps.
+            func dragInteraction(
+                _ interaction: UIDragInteraction, previewForCancelling item: UIDragItem,
+                withDefault defaultPreview: UITargetedDragPreview
+            ) -> UITargetedDragPreview? {
+                guard let window = interaction.view?.window, let center = host.slotCenter() else {
+                    return defaultPreview
+                }
+                return defaultPreview.retargetedPreview(with: UIDragPreviewTarget(container: window, center: center))
+            }
+
+            /// **La vignette garde la taille de la carte**, comme chez Safari.
+            func dragInteraction(
+                _ interaction: UIDragInteraction, prefersFullSizePreviewsFor session: any UIDragSession
+            ) -> Bool { true }
+
+            func dragInteraction(_ interaction: UIDragInteraction, sessionWillBegin session: any UIDragSession) {
+                host.began()
+            }
+
+            func dragInteraction(
+                _ interaction: UIDragInteraction, session: any UIDragSession, didEndWith operation: UIDropOperation
+            ) {
+                host.ended()
+            }
         }
     }
-}
-
-/// Le décompte des sessions vivantes et l'instant du dernier dépôt — hors de
-/// l'état observé : les changer ne doit pas rafraîchir la vue, c'est ce
-/// rafraîchissement qui fait rappeler `onDrag`.
-@MainActor
-private final class DragTracker {
-    var liveSessions = 0
-    var endedAt: ContinuousClock.Instant?
-    var swappedAt: ContinuousClock.Instant?
-}
-
-/// **Ce que le doigt emporte, et la seule preuve que le geste est fini.**
-/// SwiftUI ne dit pas qu'un glisser s'est terminé hors de toute cible — sur
-/// la barre d'onglets, hors de l'app. Le système relâche alors ce fournisseur :
-/// sa fin est celle du geste, où qu'il se soit arrêté. Sans elle, une carte
-/// lâchée ailleurs que sur une autre resterait cachée.
-private final class DragSession: NSItemProvider, @unchecked Sendable {
-    var onEnd: (@MainActor @Sendable () -> Void)?
-
-    deinit {
-        let end = onEnd
-        Task { @MainActor in end?() }
-    }
-}
+#endif
 
 #if os(iOS)
     /// **Ce qui reçoit la carte qu'on range** — un récepteur UIKit posé
@@ -1511,7 +1724,12 @@ private final class DragSession: NSItemProvider, @unchecked Sendable {
                 if let view = interaction.view {
                     catcher.moved(view.convert(session.location(in: view), to: nil))
                 }
-                return UIDropProposal(operation: .move)
+                // La vignette garde sa taille au-dessus de la cible aussi : le
+                // système la réduit par défaut, côté dépôt comme côté source
+                // (WWDC17, « Mastering Drag and Drop »).
+                let proposal = UIDropProposal(operation: .move)
+                proposal.prefersFullSizePreview = true
+                return proposal
             }
 
             func dropInteraction(_ interaction: UIDropInteraction, performDrop session: any UIDropSession) {
