@@ -167,6 +167,7 @@ struct RootView: View {
         }
 
         .tabViewStyle(.sidebarAdaptable)
+        .modifier(SystemSearchField())
         // **Le compte en bas de la barre, comme Apple Music.**
         //
         // `tabViewSidebarBottomBar` est la seule façon d'épingler quelque chose
@@ -215,6 +216,9 @@ struct RootView: View {
         // la racine : le proxy d'apparence d'UIKit est global, l'appliquer plus
         // bas le ferait poser autant de fois qu'il y a d'écrans.
         .ontNavigationChrome()
+        // Le clavier se range au toucher à côté et au glissement vers le bas,
+        // dans tout l'app — voir `ontKeyboardDismissal`.
+        .ontKeyboardDismissal()
         // Toucher un intraduisible n'ouvre pas une page : ça soulève une fiche
         // par-dessus la lecture, qu'on referme sans perdre sa place.
         // **La fiche d'un mot source, posée ici et nulle part ailleurs.**
@@ -452,6 +456,33 @@ private struct FloatingGlass: ViewModifier {
     }
 }
 
+/// **Le champ de recherche de la barre d'onglets, comme dans Téléphone.**
+///
+/// Sur iOS 26, c'est posé sur la `TabView` — et seulement là — que `.searchable`
+/// loge le champ dans la barre et change le rond de l'onglet `.search` en
+/// champ au toucher. `.tabViewSearchActivation` lui donne le focus dès que
+/// l'onglet est choisi. Avant iOS 26, rien ici : la vue de recherche porte son
+/// propre champ.
+private struct SystemSearchField: ViewModifier {
+    @Environment(SearchModel.self) private var model
+
+    func body(content: Content) -> some View {
+        @Bindable var model = model
+        #if os(iOS)
+            if #available(iOS 26.0, *) {
+                content
+                    .searchable(text: $model.query, prompt: Text("Un mot, un intraduisible, ou de l'hébreu"))
+                    .tabViewSearchActivation(.searchTabSelection)
+                    .environment(\.ontTabFilter, model.query)
+            } else {
+                content
+            }
+        #else
+            content
+        #endif
+    }
+}
+
 /// Le compte, en bas de la barre latérale.
 ///
 /// Le nom du lecteur quand il en a donné un, « Vous » sinon — voir
@@ -601,6 +632,16 @@ private struct OngletsFixes: TabContent {
         Tab("Chuqqot", systemImage: "square.stack.3d.up.fill", value: Router.TabID.chuqqot) {
             AtterrissageDeLOnglet(id: .chuqqot) { ChuqqotTab() }
         }
+        // **La recherche, l'onglet du système.** Sur iOS 26, un onglet de rôle
+        // `.search` se détache à droite de la barre, en rond, et se change en
+        // champ quand on le touche. Il remplace la loupe de l'écran Bible, qui
+        // ouvrait une feuille — demandé par Gloire le 11 décembre 2026. Le Mac
+        // garde la loupe : il n'a pas de barre d'onglets.
+        #if os(iOS)
+            Tab("Rechercher", systemImage: "magnifyingglass", value: Router.TabID.search, role: .search) {
+                SearchView(isTab: true)
+            }
+        #endif
         // **Le compte n'est plus un onglet nulle part.** En barre latérale, il
         // est épinglé en bas — voir `tabViewSidebarBottomBar` ; sur l'iPhone,
         // c'est le bouton rond en bas du panneau de Qahal.

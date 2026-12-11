@@ -59,6 +59,7 @@ import SwiftUI
 /// de dix minutes. En prime, l'onglet ne présente aucune feuille — donc rien à
 /// habiller, et rien que `eprouver-les-feuilles.sh` ait à dire.
 public struct ChuqqotTab: View {
+    @Environment(\.ontTabFilter) private var tabFilter
     @Environment(ChuqqotModel.self) private var model
 
     public init() {}
@@ -77,7 +78,13 @@ public struct ChuqqotTab: View {
             if model.chuqqot.isEmpty {
                 EnAttenteDeValidation()
             } else {
-                ListeDesChuqqot(chuqqot: model.chuqqot)
+                // Le champ de la barre d'onglets filtre par titre — voir
+                // `ONTTabFilter`.
+                let visibles = model.chuqqot.filter { ONTTabFilter.matches(tabFilter, $0.titre) }
+                ListeDesChuqqot(chuqqot: visibles)
+                    .overlay {
+                        if visibles.isEmpty { ContentUnavailableView.search(text: tabFilter) }
+                    }
             }
         }
         .ontScreen()

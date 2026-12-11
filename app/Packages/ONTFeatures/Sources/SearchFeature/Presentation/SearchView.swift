@@ -22,7 +22,14 @@ public struct SearchView: View {
 
     var spacing = ONTSpacing()
 
-    public init() {}
+    /// Vrai dans l'onglet de recherche d'iOS 26 : pas de « Fermer » — un onglet
+    /// ne se referme pas —, et le champ laissé à la place que le système lui
+    /// donne, dans la barre d'onglets.
+    private let isTab: Bool
+
+    public init(isTab: Bool = false) {
+        self.isTab = isTab
+    }
 
     @Environment(\.ontTheme) private var theme
 
@@ -81,14 +88,14 @@ public struct SearchView: View {
             .ontScreen()
             .navigationTitle("Rechercher")
             .ontTitreCompact()
-            .rechercheDeLaPlateforme(texte: $model.query)
+            .rechercheDeLaPlateforme(texte: $model.query, isTab: isTab)
             .toolbar {
                 // Seulement quand la présentation n'a pas sa propre croix — la
                 // carte du Mac en pose une, et un `NavigationStack` dans une
                 // surimpression projette sa barre d'outils dans la barre de
                 // titre de la fenêtre. Le « Fermer » irait s'y asseoir, loin de
                 // ce qu'il ferme. Voir `ONTFermeture`.
-                if fermer == nil {
+                if fermer == nil, !isTab {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Fermer") { dismiss() }
                     }
@@ -118,15 +125,24 @@ extension View {
     /// `.searchable` là où il atteint la bonne barre — c'est-à-dire pas sur le
     /// Mac, où la carte porte déjà son champ.
     @ViewBuilder
-    fileprivate func rechercheDeLaPlateforme(texte: Binding<String>) -> some View {
+    fileprivate func rechercheDeLaPlateforme(texte: Binding<String>, isTab: Bool) -> some View {
         #if os(macOS)
             self
         #else
-            searchable(
-                text: texte,
-                placement: ONTPlacement.recherche,
-                prompt: "Un mot, un intraduisible, ou de l'hébreu"
-            )
+            // **En onglet sur iOS 26, le champ n'est pas ici** : il est posé sur
+            // la `TabView` (voir `RootView`), seul endroit d'où iOS le loge dans
+            // la barre d'onglets et change le rond de recherche en champ. Posé
+            // ici, il restait en haut de l'écran — « ce n'est pas l'effet »,
+            // relevé par Gloire au premier essai.
+            if isTab, #available(iOS 26.0, *) {
+                self
+            } else {
+                searchable(
+                    text: texte,
+                    placement: ONTPlacement.recherche,
+                    prompt: "Un mot, un intraduisible, ou de l'hébreu"
+                )
+            }
         #endif
     }
 }

@@ -196,6 +196,9 @@ struct RacineMac: View {
                 YouTab(onDailyChange: programmerLeVerset, onParutions: appliquerLesParutions)
             case .lexicon: LexiconTab()
             case .chuqqot: ChuqqotTab()
+            // L'onglet de recherche d'iOS : sur le Mac, la vue elle-même, sans
+            // métamorphose — la loupe de la Bible y reste le chemin ordinaire.
+            case .search: SearchView()
             case .book(let id): BookTab(bookId: id)
             }
         }

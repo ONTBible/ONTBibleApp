@@ -25,6 +25,7 @@ public final class Router {
     /// dernier onglet reste une seule chaîne dans les réglages.
     public enum TabID: RawRepresentable, Hashable, Sendable {
         case qahal, bible, lexicon, chuqqot, you
+        case search
         /// **Où l'on en était** — un onglet du Mac seulement.
         ///
         /// Sur un téléphone, « Reprendre » est une carte en tête de la Bible :
@@ -46,6 +47,7 @@ public final class Router {
             case "lexicon": self = .lexicon
             case "chuqqot": self = .chuqqot
             case "you": self = .you
+            case "search": self = .search
             default:
                 guard rawValue.hasPrefix("book:") else { return nil }
                 self = .book(String(rawValue.dropFirst(5)))
@@ -60,6 +62,7 @@ public final class Router {
             case .lexicon: "lexicon"
             case .chuqqot: "chuqqot"
             case .you: "you"
+            case .search: "search"
             case .book(let id): "book:\(id)"
             }
         }

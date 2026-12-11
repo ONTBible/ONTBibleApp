@@ -41,6 +41,7 @@ public struct BibleTab: View {
     @Environment(\.ontTheme) private var theme
     @Environment(ReadingModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(\.ontTabFilter) private var tabFilter
 
     var spacing = ONTSpacing()
 
@@ -61,12 +62,7 @@ public struct BibleTab: View {
         let sommaireMonte = sommaire
             .ontScreen()
             .ontTitreDEcran(String(localized: "La Bible ONT"))
-            .toolbar {
-                ToolbarItem(placement: ONTPlacement.principale) {
-                    Button("Rechercher", systemImage: "magnifyingglass") { searching = true }
-                }
-            }
-            .ontFeuille(presentee: $searching, titre: String(localized: "Rechercher")) { search() }
+            .macSearchEntry(searching: $searching, search: search)
             .ontDrawerButton()
 
         #if os(macOS)
@@ -225,8 +221,38 @@ public struct BibleTab: View {
             }
         }
     #else
-        /// Le sommaire d'iOS — la `List` du système, qui a déjà ses réponses.
+        /// Le sommaire d'iOS, ou les livres que filtre le champ de la barre
+        /// d'onglets — voir `ONTTabFilter`.
+        @ViewBuilder
         private var sommaire: some View {
+            if ONTTabFilter.isActive(tabFilter) {
+                matchingBooks
+            } else {
+                fullContents
+            }
+        }
+
+        /// Les livres dont le nom — ONT ou français — contient la requête, à
+        /// plat : on cherche un livre, pas une place dans l'arbre des modes.
+        private var matchingBooks: some View {
+            let books = model.corpora
+                .flatMap { $0.modes.sorted { $0.order < $1.order }.flatMap(\.books) }
+                .filter { ONTTabFilter.matches(tabFilter, $0.title, $0.french) }
+            return List {
+                Section {
+                    ForEach(books, id: \.id) { book in
+                        BookRow(book: book).ontRow()
+                    }
+                }
+            }
+            .listStyle(ONTPlacement.listeGroupee)
+            .overlay {
+                if books.isEmpty { ContentUnavailableView.search(text: tabFilter) }
+            }
+        }
+
+        /// Le sommaire d'iOS — la `List` du système, qui a déjà ses réponses.
+        private var fullContents: some View {
             List {
                 // **Le sommaire arrive lui aussi.**
                 //
@@ -832,3 +858,23 @@ private struct ConteneurLabel: View {
     }
 }
 
+extension View {
+    /// **La loupe de la Bible, sur le Mac seulement.** Sur iOS, la recherche est
+    /// un onglet du système (`Tab(role: .search)`), qui se change en champ dans
+    /// la barre d'onglets — une loupe ici la doublerait.
+    @ViewBuilder
+    fileprivate func macSearchEntry(
+        searching: Binding<Bool>, search: @escaping () -> AnyView
+    ) -> some View {
+        #if os(macOS)
+            toolbar {
+                ToolbarItem(placement: ONTPlacement.principale) {
+                    Button("Rechercher", systemImage: "magnifyingglass") { searching.wrappedValue = true }
+                }
+            }
+            .ontFeuille(presentee: searching, titre: String(localized: "Rechercher")) { search() }
+        #else
+            self
+        #endif
+    }
+}
