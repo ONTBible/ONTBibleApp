@@ -151,6 +151,7 @@ public struct RecentsTab: View {
                         })
                 }
                 .onAppear(perform: adoptTheOpenReading)
+                .onChange(of: recents.current.id) { readTheCurrentGroup() }
                 .sensoryFeedback(.success, trigger: copies)
         }
     }
@@ -1173,6 +1174,17 @@ public struct RecentsTab: View {
             let position = reading.position
         else { return }
         recents.follow(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
+    }
+
+    /// **La lecture suit le groupe courant** : en changer, c'est reprendre son
+    /// onglet actif — ou, s'il est vide, la Bible à son sommaire. On reste
+    /// dans Récents ; la Bible le montrera quand on y reviendra.
+    private func readTheCurrentGroup() {
+        guard let active = recents.current.activeTab else {
+            router.prepareContents()
+            return
+        }
+        router.prepareReading(book: active.bookId, chapter: active.chapterId, verse: active.verse)
     }
 
     /// Ce que fait l'ouverture, une fois l'écran couvert.

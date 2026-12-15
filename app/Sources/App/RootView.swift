@@ -245,7 +245,9 @@ struct RootView: View {
             WidgetCenter.shared.reloadAllTimelines()
         }
         .onChange(of: reading.position, initial: true) { _, position in
-            guard let position else { return }
+            // Après un changement de groupe, seule la page attendue s'écrit
+            // dans un onglet — voir `Router.admits(positionIn:)`.
+            guard let position, router.admits(positionIn: position.chapterId) else { return }
             if router.opensInNewTab {
                 router.opensInNewTab = false
                 recents.open(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)

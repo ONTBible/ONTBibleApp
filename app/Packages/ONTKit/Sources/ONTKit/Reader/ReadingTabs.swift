@@ -103,10 +103,18 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
     /// courant disparu, aucun groupe — est réparé à la lecture plutôt que de
     /// faire tomber l'écran : on retombe sur le premier groupe, ou sur un
     /// principal neuf.
+    ///
+    /// **Et un groupe qui a des onglets en a un actif, qui est l'un des
+    /// siens** : sans quoi, en changeant de groupe, la lecture retombait sur
+    /// le sommaire au lieu de reprendre sa carte (« Bokutachi », relevé le
+    /// 16/12/26). On reprend le premier.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         var groups = try c.decodeIfPresent([ReadingTabGroup].self, forKey: .groups) ?? []
         if groups.isEmpty { groups = [ReadingTabGroup(name: "", createdAt: .now)] }
+        for g in groups.indices where groups[g].activeTab == nil {
+            groups[g].activeTabId = groups[g].tabs.first?.id
+        }
         let wanted = try c.decodeIfPresent(UUID.self, forKey: .currentGroupId)
         self.groups = groups
         self.currentGroupId = groups.contains { $0.id == wanted } ? wanted ?? groups[0].id : groups[0].id

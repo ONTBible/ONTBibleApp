@@ -125,3 +125,43 @@ struct RenvoiQuiEmpile {
         )
     }
 }
+
+// MARK: - La lecture attend sa page
+
+/// **Après un changement de groupe, la lecture attend sa page** (16/12/26).
+/// En revenant à la Bible, la pile réaffiche un instant l'ancienne page, et
+/// son arrivée écrasait l'onglet actif du nouveau groupe.
+@MainActor
+@Suite("Récents prépare la lecture : seule la page attendue est recopiée")
+struct AwaitedReadingTests {
+    @Test("l'ancienne page est refusée ; la page attendue est admise, et lève l'attente")
+    func onlyTheAwaitedChapterIsAdmitted() {
+        let router = Router()
+        router.tab = .recents
+        router.prepareReading(book: "bereshit", chapter: "bereshit-4", verse: 2)
+        #expect(router.tab == .recents, "préparer la lecture ne doit pas quitter Récents")
+        #expect(!router.admits(positionIn: "bereshit-2"))
+        #expect(router.admits(positionIn: "bereshit-4"))
+        // L'attente levée, feuilleter se recopie de nouveau.
+        #expect(router.admits(positionIn: "bereshit-5"))
+    }
+
+    @Test("le sommaire refuse l'ancienne page, puis admet le chapitre qu'on y ouvre")
+    func theContentsWaitForTheReaderToOpenAChapter() {
+        let router = Router()
+        router.prepareContents()
+        #expect(router.biblePath.isEmpty)
+        #expect(!router.admits(positionIn: "bereshit-2"))
+        router.biblePath = [.book("shemot"), .chapter(book: "shemot", chapter: "shemot-3")]
+        #expect(router.admits(positionIn: "shemot-3"))
+        #expect(router.admits(positionIn: "shemot-4"))
+    }
+
+    @Test("sans attente, toute position est admise")
+    func withoutWaitingEverythingIsAdmitted() {
+        let router = Router()
+        router.open(book: "bereshit", chapter: "bereshit-1")
+        #expect(router.admits(positionIn: "bereshit-1"))
+        #expect(router.admits(positionIn: "bereshit-9"))
+    }
+}

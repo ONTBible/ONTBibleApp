@@ -99,6 +99,26 @@ struct ReadingTabsTests {
         #expect(tabs.current.id.uuidString == "00000000-0000-0000-0000-000000000001")
     }
 
+    @Test("un groupe qui a des onglets en a un actif, et c'est l'un des siens — réparé à la lecture")
+    func aGroupWithTabsAlwaysHasAnActiveOne() throws {
+        var (tabs, a, _, _) = three()
+        let added = tabs.addGroup(named: "Étude", now: t0)
+        let study = try #require(added)
+        let d = tabs.open(bookId: "shemot", chapterId: "shemot-20", verse: 2, now: t0)
+        // Le principal désigne un onglet qui n'existe plus ; « Étude » n'en
+        // désigne aucun.
+        var json = try #require(
+            try JSONSerialization.jsonObject(with: JSONEncoder().encode(tabs)) as? [String: Any])
+        var groups = try #require(json["groups"] as? [[String: Any]])
+        groups[0]["activeTabId"] = "00000000-0000-0000-0000-0000000000FF"
+        groups[1].removeValue(forKey: "activeTabId")
+        json["groups"] = groups
+        let repaired = try JSONDecoder().decode(
+            ReadingTabs.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(repaired.groups[0].activeTabId == a)
+        #expect(repaired.groups.first { $0.id == study }?.activeTabId == d)
+    }
+
     @Test("un fichier sans groupe retombe sur un principal neuf")
     func aFileWithoutGroupsGetsAMainOne() throws {
         let tabs = try JSONDecoder().decode(ReadingTabs.self, from: Data(#"{"groups":[]}"#.utf8))
