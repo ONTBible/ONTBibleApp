@@ -1249,8 +1249,9 @@ private struct TabCard: View {
     /// vient de poser — et n'est pas encore là. `nil` : il est à sa place.
     var referenceLanding: CGSize?
     /// **L'onglet que la Bible reprend** : sa référence passe en or et en gras,
-    /// sous un livre plein. Pas de liseré : Gloire l'avait fait retirer le
-    /// 11 décembre ; le titre doré est son choix du 16 (sélecteur).
+    /// sous un livre plein, et la vignette porte un liseré doré de 2 pt.
+    /// Le liseré, retiré le 11 décembre, revient fin le 16, avec le titre
+    /// doré : les deux choix de Gloire, au sélecteur.
     var isActive = false
     /// La vignette seule — ni croix, ni titre, ni ombre : l'image que le
     /// système soulève.
@@ -1291,12 +1292,14 @@ private struct TabCard: View {
     private static let closingFraction: CGFloat = 1.1
     private static let flingSpeed: CGFloat = 700
 
-    /// Un liseré pour les cartes choisies, en sélection — et rien d'autre :
-    /// l'onglet actif portait un liseré doré, retiré à la demande de Gloire
-    /// (11 décembre 2026), comme Safari qui n'en met pas.
+    /// Le liseré doré : 3 pt pour une carte choisie, en sélection — comme le
+    /// contour des onglets choisis de Safari —, 2 pt pour l'onglet actif, hors
+    /// sélection.
     private var outline: Color {
-        isSelected == true ? ONTColors.accent(theme.mode) : .clear
+        isSelected == true || isActive ? ONTColors.accent(theme.mode) : .clear
     }
+
+    private var outlineWidth: CGFloat { isSelected == true ? 3 : 2 }
 
     @Environment(\.ontReceivedFrench) private var receivedFrench
     /// Le rond de la croix, qui suit la taille du texte.
@@ -1403,10 +1406,8 @@ private struct TabCard: View {
                 .background(theme.background)
                 .clipShape(.rect(cornerRadius: ONTRadius.card, style: .continuous))
                 .overlay {
-                    // Les cartes choisies, en sélection — rien d'autre.
                     RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
-                        // 3 pt, comme le contour des onglets choisis de Safari.
-                        .strokeBorder(outline, lineWidth: 3)
+                        .strokeBorder(outline, lineWidth: outlineWidth)
                 }
                 .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
