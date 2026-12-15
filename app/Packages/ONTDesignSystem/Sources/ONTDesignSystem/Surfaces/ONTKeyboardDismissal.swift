@@ -51,15 +51,23 @@ extension View {
                 installedOn?.endEditing(true)
             }
 
-            /// Pas dans un champ : viser le champ fermerait le clavier qu'on
-            /// est en train d'ouvrir.
+            /// Ni dans un champ — viser le champ fermerait le clavier qu'on
+            /// est en train d'ouvrir —, ni dans une alerte.
+            ///
+            /// **Une alerte garde son toucher.** Rangé pendant qu'on touche
+            /// « Créer », le clavier faisait glisser l'alerte sous le doigt, et
+            /// le bouton perdait le toucher : il fallait toucher deux fois
+            /// (Gloire, 15/12/26). L'alerte range elle-même son clavier en se
+            /// fermant.
             func gestureRecognizer(
                 _ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch
             ) -> Bool {
-                var view = touch.view
-                while let current = view {
-                    if current is UITextField || current is UITextView { return false }
-                    view = current.superview
+                var responder: UIResponder? = touch.view
+                while let current = responder {
+                    if current is UITextField || current is UITextView || current is UIAlertController {
+                        return false
+                    }
+                    responder = current.next
                 }
                 return true
             }
