@@ -244,12 +244,11 @@ struct GroupSwitcherBar: View {
                     .allowsHitTesting(false)
             }
             .contentShape(Capsule())
+            // **En sélection aussi, on change de groupe** : la sélection
+            // couvre plusieurs groupes et survit au passage de l'un à
+            // l'autre, comme chez Safari (Gloire, 15/12/26).
             .gesture(
-                gestures(width: width, base: base, offset: offset, capsuleMinX: box.frame(in: .global).minX),
-                // En sélection, la barre ne change pas de groupe : changer
-                // de groupe referme la sélection, et un glissement de trop
-                // la ferait perdre.
-                isEnabled: !isSelecting)
+                gestures(width: width, base: base, offset: offset, capsuleMinX: box.frame(in: .global).minX))
             // L'appui long de Safari : « Fermer les N onglets ».
             .contextMenu {
                 Button(role: .destructive) {
@@ -492,7 +491,9 @@ struct GroupSwitcherBar: View {
                         rowAnimation = tap
                         withAnimation(tap) {
                             heldOffset = nil
-                            holdsCenter = false
+                            // En sélection, la capsule reste élargie, son
+                            // groupe tenu au centre.
+                            holdsCenter = isSelecting
                             select(nearestTo: value.location.x - capsuleMinX - offset)
                         }
                         Task { @MainActor in
@@ -548,7 +549,8 @@ struct GroupSwitcherBar: View {
                 // l'état tout de suite et ne retarde que le dessin, et la
                 // translation se mêlait à la rétractation ; des `sleep` mis
                 // bout à bout, eux, dérivaient.
-                guard isExpanded else { return }
+                // En sélection, elle reste élargie : rien ne se rétracte.
+                guard isExpanded, !isSelecting else { return }
                 let number = gestureNumber
                 let release = ContinuousClock.now
                 Task { @MainActor in

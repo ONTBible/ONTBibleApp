@@ -180,6 +180,62 @@ struct ReadingTabsTests {
         #expect(arrived.activeTabId == a)
     }
 
+    // MARK: - Une sélection sur plusieurs groupes
+
+    /// Le principal porte a, b, c ; « Étude » porte d (son actif) puis e ;
+    /// « Lecture » porte f. On revient au principal.
+    private func threeGroups() throws -> (ReadingTabs, [UUID], study: UUID, reading: UUID) {
+        var (tabs, a, b, c) = three()
+        let main = tabs.currentGroupId
+        let addedÉ = tabs.addGroup(named: "Étude", now: t0)
+        let study = try #require(addedÉ)
+        let d = tabs.open(bookId: "shemot", chapterId: "shemot-20", verse: 2, now: t0)
+        let e = tabs.open(bookId: "bemidbar", chapterId: "bemidbar-6", verse: 24, now: t0)
+        tabs.activate(d)
+        let addedL = tabs.addGroup(named: "Lecture", now: t0)
+        let reading = try #require(addedL)
+        let f = tabs.open(bookId: "devarim", chapterId: "devarim-6", verse: 4, now: t0)
+        tabs.select(group: main)
+        return (tabs, [a, b, c, d, e, f], study, reading)
+    }
+
+    @Test("fermer une sélection la cherche dans tous les groupes, pas seulement le courant")
+    func closeASelectionAcrossGroups() throws {
+        var (tabs, ids, study, _) = try threeGroups()
+        let (a, b, c, d, e) = (ids[0], ids[1], ids[2], ids[3], ids[4])
+        tabs.close([b, d])
+        #expect(tabs.current.tabs.map(\.id) == [a, c])
+        let studied = try #require(tabs.groups.first { $0.id == study })
+        #expect(studied.tabs.map(\.id) == [e])
+        #expect(studied.activeTabId == e)
+    }
+
+    @Test("déplacer une sélection prise dans plusieurs groupes, jusque dans le courant")
+    func moveASelectionAcrossGroups() throws {
+        var (tabs, ids, study, reading) = try threeGroups()
+        let (a, b, c, d, e, f) = (ids[0], ids[1], ids[2], ids[3], ids[4], ids[5])
+        let main = tabs.currentGroupId
+        // a est déjà au principal : il ne bouge pas. d et f y arrivent, dans
+        // l'ordre des groupes.
+        tabs.move([f, a, d], toGroup: main)
+        #expect(tabs.current.tabs.map(\.id) == [a, b, c, d, f])
+        #expect(tabs.currentGroupId == main)
+        let studied = try #require(tabs.groups.first { $0.id == study })
+        #expect(studied.tabs.map(\.id) == [e])
+        #expect(studied.activeTabId == e)
+        let read = try #require(tabs.groups.first { $0.id == reading })
+        #expect(read.tabs.isEmpty)
+        #expect(read.activeTabId == nil)
+    }
+
+    @Test("épingler un onglet d'un autre groupe que le courant")
+    func pinATabOfAnotherGroup() throws {
+        var (tabs, ids, study, _) = try threeGroups()
+        tabs.setPinned(ids[3], true)
+        let studied = try #require(tabs.groups.first { $0.id == study })
+        #expect(studied.tabs.first?.isPinned == true)
+    }
+
     @Test("trier par canon : le livre, puis l'unité en ordre naturel, puis le verset")
     func arrangeByCanon() {
         var (tabs, a, b, c) = three()

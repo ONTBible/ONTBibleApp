@@ -168,13 +168,22 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         groups[currentIndex].activeTabId = nil
     }
 
-    /// Fermer une sélection — la sélection multiple, comme dans Safari.
-    /// L'actif fermé passe la main au premier onglet qui reste.
+    /// Fermer une sélection — la sélection multiple, comme dans Safari. Elle
+    /// peut couvrir plusieurs groupes : on la cherche dans chacun. Dans chaque
+    /// groupe, l'actif fermé passe la main au premier onglet qui reste.
     public mutating func close(_ tabIds: Set<UUID>) {
-        let i = currentIndex
-        let wasActive = groups[i].activeTabId.map(tabIds.contains) ?? false
-        groups[i].tabs.removeAll { tabIds.contains($0.id) }
-        if wasActive { groups[i].activeTabId = groups[i].tabs.first?.id }
+        for g in groups.indices { remove(tabIds, fromGroupAt: g) }
+    }
+
+    /// Retire ces onglets d'un groupe, et les rend dans leur ordre.
+    @discardableResult
+    private mutating func remove(_ tabIds: Set<UUID>, fromGroupAt g: Int) -> [ReadingTab] {
+        let removed = groups[g].tabs.filter { tabIds.contains($0.id) }
+        guard !removed.isEmpty else { return [] }
+        let wasActive = groups[g].activeTabId.map(tabIds.contains) ?? false
+        groups[g].tabs.removeAll { tabIds.contains($0.id) }
+        if wasActive { groups[g].activeTabId = groups[g].tabs.first?.id }
+        return removed
     }
 
     /// **Les épinglés survivent**, comme dans Safari : épingler, c'est
@@ -188,10 +197,14 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         }
     }
 
+    /// Dans le groupe de l'onglet, quel qu'il soit : une sélection couvre
+    /// plusieurs groupes.
     public mutating func setPinned(_ tabId: UUID, _ isPinned: Bool) {
-        let i = currentIndex
-        guard let t = groups[i].tabs.firstIndex(where: { $0.id == tabId }) else { return }
-        groups[i].tabs[t].isPinned = isPinned
+        for g in groups.indices {
+            guard let t = groups[g].tabs.firstIndex(where: { $0.id == tabId }) else { continue }
+            groups[g].tabs[t].isPinned = isPinned
+            return
+        }
     }
 
     /// La copie se range juste après l'original, sans lui voler l'actif.
@@ -215,18 +228,18 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         groups[i].tabs.insert(tab, at: max(0, min(destination, groups[i].tabs.count)))
     }
 
-    /// Déplacer vers un autre groupe. Les onglets s'ajoutent à la fin du
-    /// groupe d'arrivée, dans leur ordre ; le courant ne change pas.
+    /// Déplacer vers un groupe. La sélection peut venir de plusieurs groupes,
+    /// le courant compris, et aller vers n'importe lequel : ceux qui y sont
+    /// déjà ne bougent pas, les autres s'ajoutent à la fin, dans l'ordre des
+    /// groupes puis le leur. Le courant ne change pas.
     public mutating func move(_ tabIds: Set<UUID>, toGroup groupId: UUID) {
-        let i = currentIndex
-        guard groupId != currentGroupId, let g = groups.firstIndex(where: { $0.id == groupId }) else { return }
-        let moving = groups[i].tabs.filter { tabIds.contains($0.id) }
+        guard let destination = groups.firstIndex(where: { $0.id == groupId }) else { return }
+        let moving = groups.indices
+            .filter { $0 != destination }
+            .flatMap { remove(tabIds, fromGroupAt: $0) }
         guard !moving.isEmpty else { return }
-        let wasActive = groups[i].activeTabId.map(tabIds.contains) ?? false
-        groups[i].tabs.removeAll { tabIds.contains($0.id) }
-        if wasActive { groups[i].activeTabId = groups[i].tabs.first?.id }
-        groups[g].tabs.append(contentsOf: moving)
-        if groups[g].activeTabId == nil { groups[g].activeTabId = moving.first?.id }
+        groups[destination].tabs.append(contentsOf: moving)
+        if groups[destination].activeTabId == nil { groups[destination].activeTabId = moving.first?.id }
     }
 
     /// Trier le groupe courant. `bookRank` donne la place de chaque livre dans

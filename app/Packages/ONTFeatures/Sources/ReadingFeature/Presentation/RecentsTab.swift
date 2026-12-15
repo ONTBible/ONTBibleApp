@@ -146,13 +146,11 @@ public struct RecentsTab: View {
                         open: { group, tab in
                             recents.select(group: group.id)
                             isShowingGroups = false
+                            selection = nil
                             enter(.tab(tab.id))
                         })
                 }
                 .onAppear(perform: adoptTheOpenReading)
-                // Changer de groupe referme la sélection : elle portait sur
-                // les cartes d'un autre.
-                .onChange(of: recents.current.id) { selection = nil }
                 .sensoryFeedback(.success, trigger: copies)
         }
     }
@@ -200,10 +198,10 @@ public struct RecentsTab: View {
     private var canReorder: Bool { selection == nil && !ONTTabFilter.isActive(tabFilter) }
 
     private var screenTitle: String {
-        guard let selection else { return Self.title(of: recents.current) }
-        return selection.isEmpty
+        guard selection != nil else { return Self.title(of: recents.current) }
+        return selectedTabs.isEmpty
             ? String(localized: "Sélectionner des onglets")
-            : String(localized: "Sélection : \(selection.count)")
+            : String(localized: "Sélection : \(selectedTabs.count)")
     }
 
     /// **La grille, toujours — la carte « + » avec elle.** Vide, Récents
@@ -365,8 +363,8 @@ public struct RecentsTab: View {
                 // pastille « 1 selected » de Safari, à 143 pt du bord, par-
                 // dessus la fin du nom du groupe (capture de Gloire, 22 h 46).
                 .overlay(alignment: .leading) {
-                    if let selection, !selection.isEmpty, group.id == recents.current.id {
-                        Text("Sélection : \(selection.count)")
+                    if selection != nil, !selectedTabs.isEmpty, group.id == recents.current.id {
+                        Text("Sélection : \(selectedTabs.count)")
                             .font(.body.weight(.medium))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, spacing.m)
@@ -808,7 +806,7 @@ public struct RecentsTab: View {
                     .contentShape(Rectangle())
             }
             Menu {
-                let arePinned = recents.current.tabs.filter { ids.contains($0.id) }.allSatisfy(\.isPinned)
+                let arePinned = allTabs.filter { ids.contains($0.id) }.allSatisfy(\.isPinned)
                 Button(arePinned ? "Désépingler" : "Épingler", systemImage: arePinned ? "pin.slash" : "pin") {
                     withAnimation(ONTMouvement.ressort) { ids.forEach { recents.setPinned($0, !arePinned) } }
                 }
@@ -828,12 +826,14 @@ public struct RecentsTab: View {
     }
 
     /// **« Déplacer vers… », comme le menu de Safari** : tous les groupes sous
-    /// leur icône, une coche devant celui où l'on est ; puis un groupe neuf.
+    /// leur icône, une coche devant celui qui tient déjà toute la sélection ;
+    /// puis un groupe neuf. La sélection pouvant couvrir plusieurs groupes, la
+    /// coche n'est pas forcément sur le courant.
     @ViewBuilder
     private func moveDestinations(_ ids: Set<UUID>) -> some View {
         Section("Déplacer vers…") {
             ForEach(recents.tabs.groups) { group in
-                if group.id == recents.current.id {
+                if holdsAll(of: ids, group) {
                     Toggle(Self.title(of: group), systemImage: "square.on.square", isOn: .constant(true))
                 } else {
                     Button(Self.title(of: group), systemImage: "square.on.square") {
@@ -1011,7 +1011,7 @@ public struct RecentsTab: View {
     /// « Déplacer vers » : les autres groupes, puis un groupe neuf.
     private func moveMenu(_ ids: Set<UUID>) -> some View {
         Menu {
-            ForEach(recents.tabs.groups.filter { $0.id != recents.current.id }) { group in
+            ForEach(recents.tabs.groups.filter { !holdsAll(of: ids, $0) }) { group in
                 Button(Self.title(of: group)) {
                     withAnimation(ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
                     selection = nil
@@ -1056,6 +1056,21 @@ public struct RecentsTab: View {
         selection = current
     }
 
+    /// Tous les onglets, groupe après groupe — une sélection les couvre tous.
+    private var allTabs: [ReadingTab] { recents.tabs.groups.flatMap(\.tabs) }
+
+    /// Les onglets choisis, dans l'ordre des groupes puis le leur. Ce qui a
+    /// été fermé ailleurs entre-temps n'y compte plus.
+    private var selectedTabs: [ReadingTab] {
+        guard let selection else { return [] }
+        return allTabs.filter { selection.contains($0.id) }
+    }
+
+    /// Ce groupe tient-il déjà tous ces onglets ? Alors y déplacer ne fait rien.
+    private func holdsAll(of ids: Set<UUID>, _ group: ReadingTabGroup) -> Bool {
+        ids.isSubset(of: Set(group.tabs.map(\.id)))
+    }
+
     private func startSelecting(with tabId: UUID?) {
         withAnimation(ONTMouvement.ressort) { selection = tabId.map { [$0] } ?? [] }
     }
@@ -1079,7 +1094,7 @@ public struct RecentsTab: View {
     /// livre dans le registre du lecteur, l'adresse, et le lien public quand il
     /// y en a un — dans l'ordre des onglets.
     private func copy(_ ids: Set<UUID>) {
-        let lines = recents.current.tabs.filter { ids.contains($0.id) }.map(reference)
+        let lines = allTabs.filter { ids.contains($0.id) }.map(reference)
         guard !lines.isEmpty else { return }
         ONTPressePapier.poser(lines.joined(separator: "\n\n"))
         copies += 1
@@ -1293,7 +1308,6 @@ private struct TabCard: View {
             [.dragPreview, .contextMenuPreview],
             FaceOnly(below: referenceHeight + spacing.s, cornerRadius: ONTRadius.card))
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(isSelected == true ? .isSelected : [])
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .scaleEffect(isLifted ? 1.05 : 1)
         .shadow(color: .black.opacity(isLifted ? 0.35 : 0), radius: 18, y: 10)
@@ -1375,6 +1389,10 @@ private struct TabCard: View {
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
         .buttonStyle(.plain)
+        // **« Sélectionné » sur la face, le bouton qu'on touche** : posé sur
+        // le conteneur, la voix ne l'annonçait pas — elle lit l'élément
+        // qu'on active (relevé par l'épreuve à deux groupes, 15/12/26).
+        .accessibilityAddTraits(isSelected == true ? .isSelected : [])
         .accessibilityIdentifier("tab-card")
         // Sans croix à l'écran, la voix garde un moyen de fermer la carte.
         .accessibilityAction(named: Text("Fermer l'onglet"), close)
