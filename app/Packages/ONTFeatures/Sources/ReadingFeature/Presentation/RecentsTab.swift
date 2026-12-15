@@ -457,6 +457,9 @@ public struct RecentsTab: View {
             close: { close([tab.id]) },
             lift: { isLifted in lifted = isLifted ? tab.id : (lifted == tab.id ? nil : lifted) },
             referenceLanding: landing?.tab == tab.id ? landing?.from : nil,
+            // Hors sélection seulement : l'or ne doit pas se confondre avec le
+            // contour des cartes choisies.
+            isActive: selection == nil && activeTabIds.contains(tab.id),
             isHeld: dragging == tab.id,
             isReferenceHidden: dragging == tab.id && !isHeldCardDropped
         )
@@ -1057,6 +1060,10 @@ public struct RecentsTab: View {
         selection = current
     }
 
+    /// L'onglet actif de chaque groupe — celui que la Bible reprend quand ce
+    /// groupe est le courant.
+    private var activeTabIds: Set<UUID> { Set(recents.tabs.groups.compactMap { $0.activeTab?.id }) }
+
     /// Tous les onglets, groupe après groupe — une sélection les couvre tous.
     private var allTabs: [ReadingTab] { recents.tabs.groups.flatMap(\.tabs) }
 
@@ -1241,6 +1248,10 @@ private struct TabCard: View {
     /// Le titre revient d'ailleurs — de l'ancienne place d'une carte qu'on
     /// vient de poser — et n'est pas encore là. `nil` : il est à sa place.
     var referenceLanding: CGSize?
+    /// **L'onglet que la Bible reprend** : sa référence passe en or et en gras,
+    /// sous un livre plein. Pas de liseré : Gloire l'avait fait retirer le
+    /// 11 décembre ; le titre doré est son choix du 16 (sélecteur).
+    var isActive = false
     /// La vignette seule — ni croix, ni titre, ni ombre : l'image que le
     /// système soulève.
     var isLiftImage = false
@@ -1334,7 +1345,7 @@ private struct TabCard: View {
     /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais.
     private var reference: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "book.closed.fill")
+            Image(systemName: isActive ? "book.closed.fill" : "book.closed")
                 .font(ONTUI.caption)
                 .foregroundStyle(ONTColors.accent(theme.mode))
                 .accessibilityHidden(true)
@@ -1354,8 +1365,8 @@ private struct TabCard: View {
         }
         // Un cran sous le corps : « moins gros le texte sous la carte »,
         // Gloire, 11 décembre 2026.
-        .font(ONTUI.subheadline.weight(.semibold))
-        .foregroundStyle(.primary)
+        .font(ONTUI.subheadline.weight(isActive ? .bold : .semibold))
+        .foregroundStyle(isActive ? AnyShapeStyle(ONTColors.accent(theme.mode)) : AnyShapeStyle(.primary))
         .padding(.horizontal, spacing.xs)
     }
 
@@ -1405,6 +1416,7 @@ private struct TabCard: View {
         // le conteneur, la voix ne l'annonçait pas — elle lit l'élément
         // qu'on active (relevé par l'épreuve à deux groupes, 15/12/26).
         .accessibilityAddTraits(isSelected == true ? .isSelected : [])
+        .accessibilityValue(isActive ? Text("En lecture") : Text(verbatim: ""))
         .accessibilityIdentifier("tab-card")
         // Sans croix à l'écran, la voix garde un moyen de fermer la carte.
         .accessibilityAction(named: Text("Fermer l'onglet"), close)

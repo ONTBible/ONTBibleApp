@@ -20,6 +20,18 @@ final class GroupReadingSyncTests: XCTestCase {
         let before = labels()
         XCTAssertGreaterThanOrEqual(before.count, 2, "il faut des cartes dans deux groupes")
 
+        // L'onglet actif porte son repère — la voix le dit « En lecture » —,
+        // et le perd en sélection, où l'or se confondrait avec le contour.
+        let active = app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND value == 'En lecture'"))
+        XCTAssertGreaterThanOrEqual(active.count, 1, "aucune carte ne dit qu'elle est en lecture")
+        app.buttons["options-menu"].tap()
+        app.buttons["Sélectionner des onglets"].tap()
+        XCTAssertTrue(app.buttons["done-selecting-button"].waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertEqual(active.count, 0, "le repère de lecture reste en sélection")
+        app.buttons["done-selecting-button"].tap()
+        sleep(2)
+
         let bar = app.otherElements["group-switcher"]
         let centre = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let left = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
