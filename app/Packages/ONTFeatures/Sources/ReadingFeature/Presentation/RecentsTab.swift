@@ -60,6 +60,9 @@ public struct RecentsTab: View {
     /// L'instant du dernier échange de places — hors de l'état observé : le
     /// noter ne doit rien rafraîchir.
     @State private var dragBox = DragBox()
+    /// Le défilement de chaque page de groupe — ce que l'*autoscroll* d'un
+    /// glisser fait avancer.
+    @State private var pageScrolls: [UUID: ScrollPosition] = [:]
     /// Lâchée, la vignette du système glisse encore vers sa case : la carte
     /// reste cachée dessous, mais son titre peut déjà revenir.
     @State private var isHeldCardDropped = false
@@ -304,7 +307,11 @@ public struct RecentsTab: View {
             .overlay {
                 DropCatcher(
                     isActive: dragging != nil,
-                    moved: { moveHeldCard(fingerAt: $0) },
+                    moved: { finger in
+                        dragBox.finger = finger
+                        moveHeldCard(fingerAt: finger)
+                        autoscrollIfNeeded()
+                    },
                     slotCenter: { heldSlotCenter },
                     dropped: { dropHeldCard() },
                     landed: { endDragging() }
@@ -349,6 +356,7 @@ public struct RecentsTab: View {
                         Text(Self.title(of: group))
                             .lineLimit(1)
                             .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("group-title")
                             // Toucher le nom le renomme, comme dans Safari.
                             .onTapGesture { if group.id == recents.current.id { startRenaming() } }
                     }
@@ -415,6 +423,18 @@ public struct RecentsTab: View {
                     .padding(.top, spacing.s)
             }
           }
+        }
+        .scrollPosition(
+            Binding(
+                get: { pageScrolls[group.id] ?? ScrollPosition() },
+                set: { pageScrolls[group.id] = $0 }))
+        // Hors de l'état observé : relu à chaque image de l'autoscroll, sans
+        // redessiner l'écran à chaque défilement.
+        .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
+            dragBox.scrolls[group.id] = geometry
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+            dragBox.viewports[group.id] = $0
         }
     }
 
@@ -558,12 +578,80 @@ public struct RecentsTab: View {
     /// elle est rangée maintenant : c'est là que le lâcher l'envoie.
     private var heldSlotCenter: CGPoint? { dragging.flatMap { faceCenter(of: $0) } }
 
+    // MARK: L'autoscroll
+
+    /// **La grille défile quand on porte une carte au bord** — en haut ou en
+    /// bas, comme dans toute liste d'iPhone (Gloire, 16/12/26). Une liste
+    /// UIKit le fait d'elle-même ; notre grille SwiftUI, sous le receveur du
+    /// dépôt, non.
+    private static let edgeZone: CGFloat = 72
+    /// Points par seconde, le doigt tout contre le bord.
+    private static let fastestScroll: CGFloat = 1200
+
+    /// La vitesse que le doigt demande : négative vers le haut, nulle hors
+    /// des bords. **Quadratique** : lente à l'entrée de la bande, elle
+    /// s'emballe contre le bord — on garde la main sur un petit déplacement.
+    private func edgeSpeed() -> CGFloat {
+        // **Le cadre de la page est déjà la zone visible** — entre les boutons
+        // du haut et la barre des groupes. Y retirer encore les marges du
+        // défilement plaçait la bande du bas 156 pt trop haut (trace du
+        // 16/12/26).
+        guard let finger = dragBox.finger, let viewport = dragBox.viewports[recents.current.id] else { return 0 }
+        let top = viewport.minY
+        let bottom = viewport.maxY
+        let zone = Self.edgeZone
+        if finger.y < top + zone {
+            let depth = min(1, (top + zone - finger.y) / zone)
+            return -Self.fastestScroll * depth * depth
+        }
+        if finger.y > bottom - zone {
+            let depth = min(1, (finger.y - (bottom - zone)) / zone)
+            return Self.fastestScroll * depth * depth
+        }
+        return 0
+    }
+
+    /// Lance la boucle, une seule à la fois. Elle avance à chaque image tant
+    /// que le doigt reste au bord, et s'arrête d'elle-même en butée, au
+    /// lâcher, ou quand le doigt revient vers le milieu.
+    private func autoscrollIfNeeded() {
+        guard dragBox.autoscroll == nil, edgeSpeed() != 0 else { return }
+        dragBox.autoscroll = Task { @MainActor in
+            var previous = ContinuousClock.now
+            while !Task.isCancelled, dragging != nil {
+                try? await Task.sleep(for: .milliseconds(16))
+                let now = ContinuousClock.now
+                let elapsed = (now - previous) / .seconds(1)
+                previous = now
+                let page = recents.current.id
+                let speed = edgeSpeed()
+                guard speed != 0, let geometry = dragBox.scrolls[page] else { break }
+                // **Compté comme `ScrollPosition` le compte : 0 au repos.** Le
+                // décalage d'UIKit, lui, vaut alors moins la marge du haut ;
+                // le donner tel quel demandait une place où la grille était
+                // déjà, et rien ne bougeait (trace du 16/12/26).
+                let current = geometry.contentOffset.y + geometry.contentInsets.top
+                let highest = max(0, geometry.contentSize.height - geometry.containerSize.height)
+                let next = min(max(current + speed * CGFloat(elapsed), 0), highest)
+                guard next != current else { break }
+                var position = pageScrolls[page] ?? ScrollPosition()
+                position.scrollTo(y: next)
+                pageScrolls[page] = position
+                // Les cartes glissent sous un doigt immobile : la case sous la
+                // vignette change, l'échange suit.
+                if let finger = dragBox.finger { moveHeldCard(fingerAt: finger) }
+            }
+            dragBox.autoscroll = nil
+        }
+    }
+
     /// **Le doigt lâche.** La vignette du système part vers sa case ; le
     /// titre, lui, n'attend pas qu'elle ait fini : chez Safari il revient
     /// 0,27 s après le lâcher, depuis l'ancienne place (vidéo de 20 h 50 :
     /// lâcher à 3,70 s, titre de 3,97 à 4,10 s).
     private func dropHeldCard() {
         guard let tab = dragging, !isHeldCardDropped else { return }
+        dragBox.stopAutoscroll()
         isHeldCardDropped = true
         returnReference(of: tab)
     }
@@ -593,6 +681,7 @@ public struct RecentsTab: View {
     /// entre-temps.
     private func endDragging(of card: UUID? = nil) {
         guard let tab = dragging, card == nil || card == tab else { return }
+        dragBox.stopAutoscroll()
         // Abandonné sans dépôt : le titre n'est pas encore parti.
         if !isHeldCardDropped { returnReference(of: tab) }
         var instantly = Transaction()
@@ -1584,6 +1673,19 @@ private final class DragBox {
     var swappedAt: ContinuousClock.Instant?
     /// Du doigt au centre de la vignette, au moment où on l'a saisie.
     var grab: CGSize = .zero
+    /// Le doigt, à l'écran, au dernier mouvement.
+    var finger: CGPoint?
+    /// Le défilement et le cadre à l'écran de chaque page de groupe.
+    var scrolls: [UUID: ScrollGeometry] = [:]
+    var viewports: [UUID: CGRect] = [:]
+    /// La boucle de l'autoscroll, s'il tourne.
+    var autoscroll: Task<Void, Never>?
+
+    func stopAutoscroll() {
+        autoscroll?.cancel()
+        autoscroll = nil
+        finger = nil
+    }
 }
 
 #if os(iOS)

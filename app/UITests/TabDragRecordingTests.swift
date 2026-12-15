@@ -106,4 +106,34 @@ final class TabDragRecordingTests: XCTestCase {
         sleep(2)
         XCTAssertEqual(app.state, .runningForeground)
     }
+
+    /// **Porter une carte au bord fait défiler la grille** (Gloire, 16/12/26),
+    /// comme dans toute liste d'iPhone. Une carte tenue trois secondes au bas
+    /// de l'écran fait descendre la grille : le titre du groupe en sort, et la
+    /// carte est toujours là.
+    ///
+    /// La carte saisie est celle de la **deuxième rangée** : le menu d'une
+    /// carte du haut s'ouvre sous elle, et un doigt qui descend y choisissait
+    /// une entrée — « Fermer l'onglet » — au lieu d'emporter la carte. Il faut
+    /// aussi une grille plus haute que l'écran : une dizaine de cartes au
+    /// groupe principal du simulateur.
+    func testHoldingACardAtTheBottomEdgeScrollsTheGrid() {
+        let app = XCUIApplication.ont()
+        app.launchArguments += ["-ongletInitial", "recents"]
+        app.launch()
+        XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
+        sleep(5)
+        let title = app.staticTexts.matching(identifier: "group-title").firstMatch
+        XCTAssertTrue(title.isHittable, "le titre du groupe n'est pas visible au départ")
+        let cards = app.buttons.matching(identifier: "tab-card")
+        let held = cards.element(boundBy: 2).label
+        let window = app.windows.firstMatch
+        let secondRow = window.coordinate(withNormalizedOffset: CGVector(dx: 0.27, dy: 0.62))
+        let bottom = window.coordinate(withNormalizedOffset: CGVector(dx: 0.27, dy: 0.86))
+        secondRow.press(forDuration: 0.7, thenDragTo: bottom, withVelocity: 300, thenHoldForDuration: 3)
+        sleep(2)
+        XCTAssertFalse(title.isHittable, "la grille n'a pas défilé : le titre est toujours à l'écran")
+        let stillThere = app.buttons.matching(NSPredicate(format: "identifier == 'tab-card' AND label == %@", held))
+        XCTAssertTrue(stillThere.firstMatch.exists, "la carte portée a disparu")
+    }
 }
