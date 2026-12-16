@@ -784,7 +784,7 @@ pub fn read_fiches(racine: &Path) -> HashMap<String, Fiche> {
             fiches.insert(
                 lemme,
                 Fiche {
-                    titre: nom,
+                    titre: titre_de_fiche(&texte).unwrap_or(nom),
                     blocs,
                     formes,
                     refus_de_formes,
@@ -794,6 +794,18 @@ pub fn read_fiches(racine: &Path) -> HashMap<String, Fiche> {
         }
     }
     fiches
+}
+
+/// **Le titre affiché d'une fiche : son `# …`**, quand elle en porte un — et
+/// non le nom de son fichier (16/12/26). Une fiche par personne a donné des
+/// noms de fichiers composés, `Lamekh-fils-de-Metoushael`, que le lexique
+/// affichait tels quels ; Gloire : « Lamekh, fils de… ». Le fichier garde son
+/// nom, qui fait la clé ; le titre se lit dans la fiche, où le vault l'écrit
+/// pour le lecteur. Sans `# …`, le nom du fichier reste le titre.
+fn titre_de_fiche(texte: &str) -> Option<String> {
+    let ligne = texte.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let titre = ligne.strip_prefix("# ")?.trim().trim_matches('*').trim();
+    (!titre.is_empty()).then(|| titre.to_string())
 }
 
 /// Lit `CLAUDE.md` et en tire le glossaire et les noms de livres.
@@ -1117,7 +1129,18 @@ mod tests {
 
 #[cfg(test)]
 mod fiches {
-    use super::bloc_de_fiche;
+    use super::{bloc_de_fiche, titre_de_fiche};
+
+    /// Le titre lisible de la fiche l'emporte sur le nom de son fichier.
+    #[test]
+    fn le_titre_de_la_fiche_vient_de_son_titre_de_niveau_un() {
+        assert_eq!(
+            titre_de_fiche("# Lamekh, fils de Metoushaʾël\n\n## Prononciation").as_deref(),
+            Some("Lamekh, fils de Metoushaʾël")
+        );
+        assert_eq!(titre_de_fiche("## Prononciation\n\ndu texte"), None);
+        assert_eq!(titre_de_fiche("#Sans espace"), None);
+    }
     use crate::schema::Block;
 
     fn titre(bloc: &Option<Block>) -> Option<(u8, String)> {
