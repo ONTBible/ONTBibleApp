@@ -506,8 +506,14 @@ fn bloc_de_fiche(paragraphe: &str) -> Option<Block> {
     // paragraphe ordinaire, chevron compris, et le site l'affichait tel quel
     // (35 paragraphes du lexique, relevés le 16/12/26). Les fiches d'iOS et
     // d'Android rendent déjà `Block::Quote`.
-    if let Some(citation) = crate::blocks::quote_of(paragraphe) {
+    if let Some(citation) = crate::blocks::quote_of_prose(paragraphe) {
         return Some(citation);
+    }
+    if let Some(tableau) = crate::blocks::table_of(paragraphe) {
+        return Some(tableau);
+    }
+    if crate::blocks::is_rule_paragraph(paragraphe) {
+        return Some(Block::Rule);
     }
 
     let diese = paragraphe.chars().take_while(|c| *c == '#').count();
@@ -1177,6 +1183,55 @@ mod tests {
 #[cfg(test)]
 mod fiches {
     use super::{bloc_de_fiche, titre_de_fiche, titre_lisible};
+
+    use crate::schema::Inline;
+
+    /// Une citation repliée sur deux lignes est une seule phrase : pas de
+    /// coupure forcée, et le surlignage qui chevauche la ligne se referme.
+    #[test]
+    fn une_citation_de_fiche_se_lit_comme_une_phrase() {
+        let bloc = super::bloc_de_fiche(
+            "> Le nefesh n'est pas une chose. C'est ==une propriété d'un rapport de\n> vision== — et elle disparaît.",
+        );
+        let Some(Block::Quote { nodes }) = bloc else {
+            panic!("une citation attendue, reçu {bloc:?}");
+        };
+        assert!(
+            !nodes.iter().any(|n| matches!(n, Inline::Break)),
+            "{nodes:?}"
+        );
+        let texte = format!("{nodes:?}");
+        assert!(
+            !texte.contains("=="),
+            "le surlignage reste en toutes lettres : {texte}"
+        );
+    }
+
+    /// Un tableau de fiche est un tableau, pas un paragraphe de barres.
+    #[test]
+    fn un_tableau_de_fiche_est_un_tableau() {
+        let bloc = super::bloc_de_fiche(
+            "| mot | ce qu'il désigne |\n|---|---|\n| *basar* | la chair |\n| *nefesh* | le souffle |",
+        );
+        let Some(Block::Table { headers, rows }) = bloc else {
+            panic!("un tableau attendu, reçu {bloc:?}");
+        };
+        assert_eq!(headers.len(), 2);
+        assert_eq!(rows.len(), 2);
+    }
+
+    /// Des barres sans ligne de séparation restent du texte.
+    #[test]
+    fn des_barres_sans_separation_restent_un_paragraphe() {
+        let bloc = super::bloc_de_fiche("| ceci | n'est pas un tableau |");
+        assert!(matches!(bloc, Some(Block::Para { .. })), "{bloc:?}");
+    }
+
+    /// Un `---` seul est un filet, pas trois tirets affichés.
+    #[test]
+    fn un_filet_de_fiche_est_un_filet() {
+        assert!(matches!(super::bloc_de_fiche("---"), Some(Block::Rule)));
+    }
 
     /// Le repli rend lisible un nom composé, sans toucher aux tirets d'un nom.
     #[test]

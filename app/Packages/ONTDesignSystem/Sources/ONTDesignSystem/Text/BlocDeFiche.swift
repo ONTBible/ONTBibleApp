@@ -124,19 +124,37 @@ public struct BlocDeFiche: View {
         case .rule:
             Divider()
 
-        // **Ni versets ni tableaux, et c'est une limite qu'il faut dire.**
+        // **Un tableau se lit comme dans un chapitre** : la même grille, qui
+        // défile de côté plutôt que d'écraser ses colonnes. Il n'arrivait pas
+        // jusqu'ici : `blocs_de_prose`, côté pipeline, le recollait en
+        // paragraphe à barres verticales. Le trou a été fermé en amont le
+        // 16/12/26 (Gloire : « même celui des tableaux »), et ce cas, qui
+        // rendait rien, rend désormais la grille.
         //
-        // Les nommer plutôt que les laisser à un `default` fait que l'ajout
-        // d'un cas au domaine casse ici — c'est le seul endroit qui le dirait.
-        //
-        // Un verset ne peut pas arriver : la prose de fiche n'en porte pas, et
-        // la liseuse a sa propre vue pour ça. Un **tableau**, en revanche, est
-        // écrit dans les sept chuqqot du vault. Il ne parvient pas jusqu'ici
-        // aujourd'hui — `blocs_de_prose`, côté pipeline, ne rend que `Para` et
-        // `Heading`, si bien qu'une table de markdown arrive sous forme de
-        // paragraphe à barres verticales. Le trou est donc en amont, et le
-        // combler ici le masquerait au lieu de le fermer.
-        case .verses, .table:
+        // Les versets restent nommés plutôt que laissés à un `default` :
+        // l'ajout d'un cas au domaine doit casser ici. Ils ne peuvent pas
+        // arriver — la prose de fiche n'en porte pas, la liseuse a sa vue.
+        case .table(let entetes, let lignes):
+            ScrollView(.horizontal, showsIndicators: false) {
+                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
+                    GridRow {
+                        ForEach(Array(entetes.enumerated()), id: \.offset) { _, cellule in
+                            Text(ONTTextRenderer.compose(cellule, theme: theme)).fontWeight(.semibold)
+                        }
+                    }
+                    Divider()
+                    ForEach(Array(lignes.enumerated()), id: \.offset) { _, ligne in
+                        GridRow {
+                            ForEach(Array(ligne.enumerated()), id: \.offset) { _, cellule in
+                                Text(ONTTextRenderer.compose(cellule, theme: theme))
+                                    .frame(maxWidth: 280, alignment: .leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+            }
+        case .verses:
             EmptyView()
         }
     }
