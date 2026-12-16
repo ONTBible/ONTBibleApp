@@ -37,6 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -339,10 +343,20 @@ private fun EtapeDesUnites(
         }
 
         livre.intro?.let { intro ->
+            // **Le nom du livre, en petites capitales**, et non « Introduction »
+            // ni le titre brut du fichier (« CHANOKH », en capitales et dans
+            // l'ancienne graphie) : « Ḥanokh », l'initiale capitale.
+            // Gloire, 16 décembre 2026 (iOS #725).
+            val enHebreu = !Registre.frenchIsTitle(livre.french, francaisRecu)
+            val nom = Registre.title(livre.ontName(LocalBookNaming.current), livre.french, francaisRecu)
             SortieCourte(
-                intitule = stringResource(R.string.introduction),
+                intitule = nom,
                 icone = Icons.AutoMirrored.Filled.MenuBook,
                 onClick = { onIntroduction(intro.id) },
+                style = (if (enHebreu) hebreu(RoleDHebreu.Ligne) else TextStyle(fontFamily = ONTFonts.display, fontSize = 17.sp))
+                    .copy(fontFeatureSettings = "smcp"),
+                // TalkBack dit encore ce que la ligne ouvre.
+                description = "${stringResource(R.string.introduction)}, $nom",
                 modifier = Modifier.padding(horizontal = espace.l),
             )
             Spacer(Modifier.height(espace.m))
@@ -522,6 +536,8 @@ private fun SortieCourte(
     icone: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle(fontSize = 15.sp),
+    description: String? = null,
 ) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
@@ -531,6 +547,7 @@ private fun SortieCourte(
             .clip(RoundedCornerShape(ONTRadius.card))
             .background(ONTColors.accent(theme).copy(alpha = 0.10f))
             .clickable(onClick = onClick)
+            .then(if (description != null) Modifier.clearAndSetSemantics { contentDescription = description; role = Role.Button } else Modifier)
             .padding(espace.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -540,7 +557,7 @@ private fun SortieCourte(
             tint = ONTColors.accent(theme),
             modifier = Modifier.padding(end = espace.s),
         )
-        Text(intitule, color = ONTColors.accent(theme), fontSize = 15.sp)
+        Text(intitule, color = ONTColors.accent(theme), style = style)
     }
 }
 

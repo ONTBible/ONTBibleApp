@@ -365,14 +365,20 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
     // **Les deux noms selon le registre**, et non le titre figé du `.md` :
     // allumé, « Genèse 4 » en titre et le nom ONT dessous ; éteint, l'inverse.
     // Demandé par Gloire le 11 décembre 2026 (iOS #608) : le sommaire suivait
-    // le registre, l'en-tête non. Une introduction garde son titre.
-    val titre = if (chapitre.n > 0 && livre != null) {
-        "${Registre.title(livre.ontName(nommage), livre.french, francaisRecu)} ${chapitre.n}"
-    } else {
-        chapitre.title
+    // le registre, l'en-tête non.
+    //
+    // **L'introduction porte le nom du livre**, et non le titre brut de son
+    // fichier (« CHANOKH », en capitales et dans l'ancienne graphie) :
+    // « Ḥanokh », en petites capitales. Gloire, 16 décembre 2026 (iOS #725).
+    val nomDuLivre = livre?.let { Registre.title(it.ontName(nommage), it.french, francaisRecu) }
+    val titre = when {
+        nomDuLivre == null -> chapitre.title
+        chapitre.n > 0 -> "$nomDuLivre ${chapitre.n}"
+        else -> nomDuLivre
     }
     // Le nom du livre en tête est-il son nom ONT, donc de l'hébreu (#705) ?
-    val livreEnHebreu = chapitre.n > 0 && livre != null && !Registre.frenchIsTitle(livre.french, francaisRecu)
+    val nomEnHebreu = livre != null && !Registre.frenchIsTitle(livre.french, francaisRecu)
+    val livreEnHebreu = chapitre.n > 0 && nomEnHebreu
     val second = if (chapitre.n > 0 && livre != null) {
         Registre.subtitle(livre.ontName(nommage), livre.french, livre.glose, francaisRecu)
     } else {
@@ -411,8 +417,16 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
                     textAlign = TextAlign.Center,
                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                 )
+            } else if (nomDuLivre != null) {
+                Text(
+                    AnnotatedString(
+                        nomDuLivre,
+                        (if (nomEnHebreu) typo.unitBookHebrew else typo.unitBook).copy(fontFeatureSettings = "smcp"),
+                    ),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             } else {
-                // Une introduction garde son titre.
                 Text(AnnotatedString(titre, typo.display), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
         }
