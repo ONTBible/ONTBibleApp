@@ -909,6 +909,14 @@ struct ChapterView: View {
                             .foregroundStyle(theme.type.unitNumber.color)
                             .monospacedDigit()
                     }
+                } else if chapter.n == 0, let book = model.outline(chapter.bookId) {
+                    // **L'introduction porte le nom du livre**, et non le titre
+                    // brut de son fichier (« CHANOKH », en capitales et dans
+                    // l'ancienne graphie) : « Ḥanokh », en Literata italique
+                    // et petites capitales. Gloire, 16 décembre 2026.
+                    Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: model.preferences.french))
+                        .font((headerBookIsHebrew ? theme.type.unitBookHebrew : theme.type.unitBook).font.smallCaps())
+                        .foregroundStyle(theme.type.unitBook.color)
                 } else {
                     Text(headerNames.title)
                         .font(theme.type.display.font)
