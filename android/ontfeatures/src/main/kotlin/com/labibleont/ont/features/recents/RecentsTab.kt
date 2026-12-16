@@ -1421,11 +1421,11 @@ private fun Carte(
             val poids = if (active) FontWeight.Bold else FontWeight.SemiBold
             Text(
                 livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) } ?: tab.bookId,
-                style = if (livre != null && !Registre.frenchIsTitle(livre.french, francaisRecu)) {
-                    hebreu(RoleDHebreu.Etiquette).copy(fontSize = 14.sp)
-                } else {
-                    TextStyle(fontSize = 14.sp, fontWeight = poids)
-                },
+                // **En Jost, l'exception voulue** à l'hébreu en Literata
+                // italique (iOS #714, issue #713) : Gloire, 16 décembre 2026,
+                // « remets en Jost dans la tab Récents les noms des livres ».
+                // Une carte se repère, elle ne se lit pas.
+                style = TextStyle(fontFamily = ONTFonts.display, fontWeight = poids, fontSize = 14.sp),
                 color = if (active) or else ONTColors.ink(theme),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
