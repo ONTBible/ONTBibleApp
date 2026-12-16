@@ -784,7 +784,9 @@ pub fn read_fiches(racine: &Path) -> HashMap<String, Fiche> {
             fiches.insert(
                 lemme,
                 Fiche {
-                    titre: nom,
+                    titre: titre_de_fiche(&texte)
+                        .filter(|t| *t != nom)
+                        .unwrap_or_else(|| titre_lisible(&nom)),
                     blocs,
                     formes,
                     refus_de_formes,
@@ -794,6 +796,63 @@ pub fn read_fiches(racine: &Path) -> HashMap<String, Fiche> {
         }
     }
     fiches
+}
+
+/// **Le titre affiché d'une fiche : son `# …`**, quand elle en porte un — et
+/// non le nom de son fichier (16/12/26). Une fiche par personne a donné des
+/// noms de fichiers composés, `Lamekh-fils-de-Metoushael`, que le lexique
+/// affichait tels quels ; Gloire : « Lamekh, fils de… ». Le fichier garde son
+/// nom, qui fait la clé ; le titre se lit dans la fiche, où le vault l'écrit
+/// pour le lecteur. Sans `# …`, le nom du fichier reste le titre.
+fn titre_de_fiche(texte: &str) -> Option<String> {
+    let ligne = texte.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let titre = ligne.strip_prefix("# ")?.trim().trim_matches('*').trim();
+    (!titre.is_empty()).then(|| titre.to_string())
+}
+
+/// **Le repli : un nom de fichier composé, rendu lisible** (Gloire, 16/12/26 :
+/// « un petit script qui rend correctement "-" en " " sans changer le nom des
+/// .md »). Seuls les tirets autour des mots de liaison tombent : un tiret qui
+/// fait partie du nom reste (*Bat-Shevaʿ*, *Tuval-Qayin*).
+///
+/// `Lamekh-fils-de-Metoushael` → « Lamekh, fils de Metoushael » ;
+/// `Yeshuaʿ-de-Natsrat` → « Yeshuaʿ de Natsrat » ; après *qui*, c'est une
+/// phrase : `Ḥanokh-qui-marche-avec-ʾElohim` → « Ḥanokh, qui marche avec
+/// ʾElohim ». Le `# …` de la fiche, quand il dit autre chose que le nom du
+/// fichier, l'emporte : c'est le vault qui a le dernier mot.
+fn titre_lisible(nom: &str) -> String {
+    // Les relations ouvrent une apposition, précédée d'une virgule.
+    const RELATIONS: [&str; 15] = [
+        "fils", "fille", "frère", "sœur", "femme", "mari", "père", "mère", "roi", "reine", "qui",
+        "le", "la", "les", "melekh",
+    ];
+    // Les liaisons se lisent avec une espace, sans virgule.
+    const LIAISONS: [&str; 5] = ["de", "d", "du", "des", "et"];
+    let mots: Vec<&str> = nom.split('-').collect();
+    let mut sortie = String::new();
+    let mut phrase = false;
+    for (i, mot) in mots.iter().enumerate() {
+        if i == 0 {
+            sortie.push_str(mot);
+            continue;
+        }
+        let precedent = mots[i - 1];
+        if phrase {
+            sortie.push(' ');
+        } else if RELATIONS.contains(mot) {
+            sortie.push_str(", ");
+            phrase = *mot == "qui";
+        } else if LIAISONS.contains(mot)
+            || RELATIONS.contains(&precedent)
+            || LIAISONS.contains(&precedent)
+        {
+            sortie.push(' ');
+        } else {
+            sortie.push('-');
+        }
+        sortie.push_str(mot);
+    }
+    sortie
 }
 
 /// Lit `CLAUDE.md` et en tire le glossaire et les noms de livres.
@@ -1117,7 +1176,48 @@ mod tests {
 
 #[cfg(test)]
 mod fiches {
-    use super::bloc_de_fiche;
+    use super::{bloc_de_fiche, titre_de_fiche, titre_lisible};
+
+    /// Le repli rend lisible un nom composé, sans toucher aux tirets d'un nom.
+    #[test]
+    fn un_nom_de_fichier_compose_se_lit() {
+        assert_eq!(
+            titre_lisible("Lamekh-fils-de-Metoushael"),
+            "Lamekh, fils de Metoushael"
+        );
+        assert_eq!(titre_lisible("Yeshuaʿ-de-Natsrat"), "Yeshuaʿ de Natsrat");
+        assert_eq!(
+            titre_lisible("Yaʿaqov-frère-de-Yeshuaʿ"),
+            "Yaʿaqov, frère de Yeshuaʿ"
+        );
+        assert_eq!(
+            titre_lisible("Ḥanokh-qui-marche-avec-ʾElohim"),
+            "Ḥanokh, qui marche avec ʾElohim"
+        );
+        assert_eq!(titre_lisible("Bat-Shevaʿ"), "Bat-Shevaʿ");
+        assert_eq!(titre_lisible("Tuval-Qayin"), "Tuval-Qayin");
+        assert_eq!(
+            titre_lisible("Miryam-fille-de-Bat-Shevaʿ"),
+            "Miryam, fille de Bat-Shevaʿ"
+        );
+        assert_eq!(titre_lisible("Natan-le-naviʾ"), "Natan, le naviʾ");
+        assert_eq!(
+            titre_lisible("Dareyawesh-melekh-de-Paras"),
+            "Dareyawesh, melekh de Paras"
+        );
+        assert_eq!(titre_lisible("Malki-tsedeq"), "Malki-tsedeq");
+    }
+
+    /// Le titre lisible de la fiche l'emporte sur le nom de son fichier.
+    #[test]
+    fn le_titre_de_la_fiche_vient_de_son_titre_de_niveau_un() {
+        assert_eq!(
+            titre_de_fiche("# Lamekh, fils de Metoushaʾël\n\n## Prononciation").as_deref(),
+            Some("Lamekh, fils de Metoushaʾël")
+        );
+        assert_eq!(titre_de_fiche("## Prononciation\n\ndu texte"), None);
+        assert_eq!(titre_de_fiche("#Sans espace"), None);
+    }
     use crate::schema::Block;
 
     fn titre(bloc: &Option<Block>) -> Option<(u8, String)> {
