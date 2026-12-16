@@ -131,6 +131,17 @@ pub fn split_verses(nodes: &[Inline]) -> Option<Vec<Verse>> {
         if vide {
             verse.nodes.remove(0);
         }
+        // **Aucun saut de ligne au bord d'un verset** (16/12/26). Les versets
+        // d'un paragraphe se suivent sur des lignes consécutives, que
+        // `parse_lines` relie par un `break` : il restait dans le verset
+        // d'avant, et le site le rendait en `<br />`. C'est l'exposant qui
+        // coupe, pas le saut. Un saut **dans** le verset reste.
+        while matches!(verse.nodes.last(), Some(Inline::Break)) {
+            verse.nodes.pop();
+        }
+        while matches!(verse.nodes.first(), Some(Inline::Break)) {
+            verse.nodes.remove(0);
+        }
     }
     Some(verses)
 }
@@ -612,6 +623,50 @@ pub fn indexer(plage: &PlageBiblique, versets: &[u32]) -> Result<Vec<(u32, u32)>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **Un verset ne finit pas par un saut de ligne** (16/12/26). Dans un
+    /// paragraphe, les versets se suivent sur des lignes consécutives ;
+    /// `parse_lines` les relie par un `break`, qui finissait dans le verset
+    /// d'avant. Le site rend chaque `break` en `<br />` : chaque verset y
+    /// repartait à la ligne. C'est l'exposant qui coupe, pas le saut.
+    #[test]
+    fn un_verset_ne_finit_pas_par_un_saut() {
+        let nodes = vec![
+            Inline::Text {
+                v: "¹ Au commencement".into(),
+            },
+            Inline::Break,
+            Inline::Text {
+                v: "² Et la terre".into(),
+            },
+        ];
+        let verses = split_verses(&nodes).expect("des versets");
+        assert_eq!(verses.len(), 2);
+        assert!(
+            !verses
+                .iter()
+                .any(|v| matches!(v.nodes.last(), Some(Inline::Break))
+                    || matches!(v.nodes.first(), Some(Inline::Break))),
+            "un saut reste au bord d'un verset : {verses:?}"
+        );
+    }
+
+    /// Un saut **à l'intérieur** d'un verset reste : il sépare deux lignes du
+    /// même verset, et c'est du texte.
+    #[test]
+    fn un_saut_dans_un_verset_reste() {
+        let nodes = vec![
+            Inline::Text {
+                v: "¹ Première ligne".into(),
+            },
+            Inline::Break,
+            Inline::Text {
+                v: "seconde ligne".into(),
+            },
+        ];
+        let verses = split_verses(&nodes).expect("un verset");
+        assert!(verses[0].nodes.iter().any(|n| matches!(n, Inline::Break)));
+    }
 
     #[test]
     fn un_paragraphe_versifie_se_decoupe() {
