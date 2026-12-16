@@ -105,7 +105,10 @@ public object SearchEngine {
     public fun fold(input: String): String {
         val decompose = Normalizer.normalize(input, Normalizer.Form.NFD)
         val sansMarques = MARQUES.replace(decompose, "")
-        val minuscules = sansMarques.lowercase()
+        // Les demi-anneaux tombent, comme dans le pipeline : ʾ et ʿ sont des
+        // caractères, pas des marques, et « malakhi » ne trouvait pas *Malʾakhi*
+        // (Gloire, 16/12/26). L'apostrophe reste : le français élide.
+        val minuscules = sansMarques.lowercase().filterNot { it == '\u02BE' || it == '\u02BF' }
         val normalisees = minuscules.map { c ->
             when (c) {
                 '’', 'ʼ' -> '\''

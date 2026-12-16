@@ -46,6 +46,7 @@ import com.labibleont.ont.kit.glossary.GlossaryEntry
 import com.labibleont.ont.kit.glossary.Occurrence
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
 import com.labibleont.ont.kit.reader.DailyVerse
+import com.labibleont.ont.kit.search.SearchEngine
 import com.labibleont.ont.kit.search.SearchKind
 import com.labibleont.ont.kit.search.SearchRecord
 
@@ -275,8 +276,15 @@ internal fun DtoOccurrence.versDomaine(): Occurrence = Occurrence(
     snippet = snippet,
 )
 
+/**
+ * `t` et `g` sont repliés **à nouveau**, par la règle de l'app : l'index
+ * téléchargé peut venir d'un pipeline plus ancien que l'app (ou l'inverse), et
+ * une requête repliée autrement ne le rencontrerait plus. Replier deux fois
+ * donne le même résultat : un index déjà à jour ne change pas.
+ */
 internal fun DtoSearchRecord.versDomaine(): SearchRecord = SearchRecord(
-    b = b, c = c, v = v, k = k.versDomaine(), t = t, g = g, h = h, l = l, x = x,
+    b = b, c = c, v = v, k = k.versDomaine(),
+    t = SearchEngine.fold(t), g = SearchEngine.fold(g), h = h, l = l, x = x,
 )
 
 internal fun DtoDailyVerse.versDomaine(): DailyVerse =

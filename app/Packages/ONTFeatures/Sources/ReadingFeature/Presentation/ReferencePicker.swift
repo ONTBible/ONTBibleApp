@@ -263,7 +263,9 @@ public struct ReferencePicker: View {
     /// « genese » ne trouve pas « Genèse » — ce qui est précisément ce qu'un
     /// lecteur tape.
     private func replie(_ texte: String) -> String {
-        texte.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        // Le repli de la recherche, demi-anneaux compris : « malakhi » trouve
+        // *Malʾakhi*.
+        SearchEngine.fold(texte)
     }
 
     // MARK: - 2. Les unités

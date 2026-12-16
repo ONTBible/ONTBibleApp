@@ -36,6 +36,15 @@ class SearchEngineTest {
     }
 
     @Test
+    fun `les demi-anneaux tombent, comme dans le pipeline`() {
+        assertEquals("malakhi", SearchEngine.fold("Malʾakhi"))
+        assertEquals("eden", SearchEngine.fold("ʿeden"))
+        assertEquals("yaaqov", SearchEngine.fold("Yaʿaqov"))
+        assertEquals("hanokh", SearchEngine.fold("Ḥanokh"))
+        assertEquals("l'homme", SearchEngine.fold("l’homme"))
+    }
+
+    @Test
     fun `l'hebreu se denude de son niqqud`() {
         // C'est ce qui permet de taper au clavier hébreu ordinaire — sans
         // voyelles — et de rencontrer un texte intégralement vocalisé.

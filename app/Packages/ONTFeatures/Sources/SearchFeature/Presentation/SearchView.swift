@@ -204,20 +204,18 @@ private struct HitRow: View {
 
     /// Met la correspondance en évidence dans l'extrait.
     ///
-    /// On cherche directement dans l'extrait non plié, en demandant à
-    /// `range(of:options:)` d'ignorer casse et diacritiques : convertir des
-    /// positions d'une chaîne pliée vers l'originale serait fragile, le
-    /// pliage ne préservant pas toujours le nombre de caractères.
+    /// Par `SearchEngine.rangeOfMatch`, qui plie l'extrait caractère par
+    /// caractère en gardant l'origine de chacun : la règle est celle de la
+    /// recherche, demi-anneaux compris. `range(of:options:)` ignorait casse et
+    /// accents mais pas ʾ ni ʿ — « malakhi » trouvait *Malʾakhi* sans le
+    /// surligner (16/12/26).
     private var highlighted: AttributedString {
         var text = AttributedString(hit.snippet)
         let needle = query.trimmingCharacters(in: .whitespaces)
         guard needle.count >= 2 else { return text }
 
         guard
-            let found = hit.snippet.range(
-                of: needle,
-                options: [.caseInsensitive, .diacriticInsensitive]
-            ),
+            let found = SearchEngine.rangeOfMatch(needle, in: hit.snippet),
             let lower = AttributedString.Index(found.lowerBound, within: text),
             let upper = AttributedString.Index(found.upperBound, within: text)
         else { return text }

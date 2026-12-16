@@ -45,8 +45,15 @@ pub fn fold(input: &str) -> String {
     let decompose = crate::inline::decomposer_public(input);
     let sans_marques = MARQUES.replace_all(&decompose, "");
     let minuscules = sans_marques.to_lowercase();
+    // **Les demi-anneaux tombent** (Gloire, 16/12/26 : « super important »).
+    // ʾ et ʿ sont des caractères modificateurs, pas des marques : le retrait
+    // des `\p{M}` les laissait, et « malakhi » ne trouvait pas *Malʾakhi*, ni
+    // « eden » *ʿeden*. L'apostrophe, elle, reste — voir
+    // `les_apostrophes_se_normalisent_sans_disparaitre` : le français élide,
+    // et « lhomme » ne serait plus un mot entier.
     let normalisees: String = minuscules
         .chars()
+        .filter(|c| !matches!(c, '\u{02BE}' | '\u{02BF}'))
         .map(|c| match c {
             '\u{2019}' | '\u{02BC}' => '\'',
             autre => autre,
@@ -200,6 +207,15 @@ mod tests {
         assert_eq!(fold("Élohim"), "elohim");
         assert_eq!(fold("Tsedaqah"), "tsedaqah");
         assert_eq!(fold("  deux   espaces  "), "deux espaces");
+    }
+
+    #[test]
+    fn half_rings_fall() {
+        assert_eq!(fold("Malʾakhi"), "malakhi");
+        assert_eq!(fold("ʿeden"), "eden");
+        assert_eq!(fold("Yaʿaqov"), "yaaqov");
+        assert_eq!(fold("Ḥanokh"), "hanokh");
+        assert_eq!(fold("Taḇnit"), "tabnit");
     }
 
     #[test]
