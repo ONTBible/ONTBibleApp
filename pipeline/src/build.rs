@@ -749,6 +749,12 @@ pub fn build() -> Result<BuildResult, String> {
             livres.insert(nom.french.clone(), Systeme::Recu);
         }
     }
+    // Les noms reçus des parties de livres que l'ONT réunit — « 1 Rois »,
+    // « Néhémie » — n'ont pas de slot à eux, donc pas de ligne au §2.6. Ils
+    // viennent de la table du pipeline, qui porte aussi leur code USFM.
+    for (nom, _, _) in crate::usfm::RECEIVED_PARTS {
+        livres.insert((*nom).to_string(), Systeme::Recu);
+    }
     declarer_les_livres(livres);
 
     // Les fiches denses recouvrent la définition tirée de `CLAUDE.md`. Elles ne
@@ -1230,6 +1236,27 @@ pub fn build() -> Result<BuildResult, String> {
         }
         restes
     };
+    // **Les renvois des fiches, résolus comme ceux des livres.**
+    //
+    // Le lexique et les noms propres citent des passages — « Genèse 1:1 »,
+    // « Psaumes 16:7 » — et la passe des livres ne les voyait pas : ils
+    // sortaient sans `cible` ni `usfm`, inertes là même où l'on explique un
+    // mot. Mesuré le 16 décembre 2026 sur le corpus public : 197 renvois
+    // reçus, dont 74 vers la Genèse, qui est traduite.
+    {
+        let index = renvois::Index::nouveau(&corpora);
+        for e in &mut shemot {
+            renvois::resoudre_les_references(&mut e.definition, &index);
+        }
+        for e in &mut glossary {
+            if let Some(d) = &mut e.definition {
+                renvois::resoudre_les_references(d, &index);
+            }
+            if let Some(n) = &mut e.tagging_note {
+                renvois::resoudre_les_references(n, &index);
+            }
+        }
+    }
     // Le corpus se fige ici — après la dernière passe qui le retouche. Les
     // relevés d'entre-temps ne font que le lire.
     let corpora = corpora;
