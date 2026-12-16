@@ -188,7 +188,14 @@ struct ChapterView: View {
     /// « Parashah » qu'il a lui-même réglé. `VerseRange.label` et non un second
     /// formatage : deux règles pour une même chose finissent par diverger.
     private var pastilleParts: (livre: String, suite: String) {
-        guard chapter.n > 0 else { return (chapter.title, "") }
+        // L'introduction porte le nom du livre, pas le titre brut de son
+        // fichier (« CHANOKH ») — comme son en-tête (Gloire, 16/12/26).
+        guard chapter.n > 0 else {
+            let livre = model.outline(chapter.bookId).map {
+                Registre.title(ont: $0.ontName(model.preferences.bookNaming), french: $0.french, receivedFrench: model.preferences.french)
+            }
+            return (livre ?? chapter.title, "")
+        }
         // Le pont allumé : le pont. Éteint : le **nom court** du livre quand le
         // vault en déclare un (« Divrei » pour « Divrei Hayamim »), sinon le titre ONT — décision
         // de Gloire, 11 décembre 2026.
