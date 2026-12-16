@@ -65,6 +65,14 @@ public class ONTApplication : Application() {
                 description = getString(FeaturesR.string.new_releases_subtitle)
             },
         )
+
+        gestionnaire.createNotificationChannel(
+            NotificationChannel(
+                CANAL_ATELIER,
+                getString(FeaturesR.string.atelier_canal),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ),
+        )
     }
 
     public companion object {
@@ -73,5 +81,8 @@ public class ONTApplication : Application() {
 
         /** Poussé par le serveur quand le corpus s'enrichit. */
         public const val CANAL_PARUTIONS: String = "parutions"
+
+        /** Un atelier neuf est posé : le toucher relance l'app dessus. */
+        public const val CANAL_ATELIER: String = "atelier"
     }
 }

@@ -88,12 +88,27 @@ public object Registre {
      * iOS consulte d'abord les ponts du paquet de l'atelier ; Android n'a pas
      * d'atelier, il commence donc à la table publique.
      */
-    public fun gloss(french: String?): String? =
-        bridge(french, bridgeLanguage ?: interfaceLanguage, glossNames)
+    public fun gloss(french: String?): String? = traduit(french, glossNames)
+
+    /**
+     * Les ponts traduits du paquet de l'atelier : pont français → langue →
+     * nom. Vide hors de l'atelier. Ils voyagent dans son paquet privé, jamais
+     * dans la table publique, et passent **avant** elle — pour les noms comme
+     * pour les gloses (iOS #710).
+     */
+    @Volatile
+    public var workshopBridges: Map<String, Map<String, String>> = emptyMap()
 
     /** Le nom reçu dans la langue en vigueur. */
-    public fun bridge(french: String?): String? =
-        bridge(french, bridgeLanguage ?: interfaceLanguage, bridgeNames)
+    public fun bridge(french: String?): String? = traduit(french, bridgeNames)
+
+    /** L'atelier d'abord, la table publique ensuite, le français à défaut. */
+    private fun traduit(french: String?, table: Map<String, Map<String, String>>): String? {
+        val language = bridgeLanguage ?: interfaceLanguage
+        val key = french?.takeUnless { it.isBlank() } ?: return null
+        if (language != "fr") workshopBridges[key]?.get(language)?.let { return it }
+        return bridge(key, language, table)
+    }
 
     /**
      * La même chose sans état partagé — c'est elle que les épreuves

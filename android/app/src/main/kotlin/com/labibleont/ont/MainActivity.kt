@@ -102,6 +102,7 @@ import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
 import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.BridgeCatalog
+import com.labibleont.ont.data.remote.AtelierUpdater
 import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.data.remote.DiskChuqqotRepository
 import com.labibleont.ont.data.remote.DiskCorpusRepository
@@ -168,6 +169,7 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.ReadingTheme
 import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.reader.VerseRange
+import com.labibleont.ont.notifications.AtelierNeuf
 import com.labibleont.ont.notifications.LaunchNotificationPrompt
 import com.labibleont.ont.notifications.VersetDuJourWorker
 import com.labibleont.ont.observabilite.SentryReporter
@@ -404,12 +406,38 @@ public class MainActivity : ComponentActivity() {
         // **Le disque recouvre le bundle, fichier par fichier.** L'app embarque
         // un corpus complet — elle marche au premier lancement, sans réseau — et
         // ce qui a été téléchargé le recouvre morceau par morceau.
-        val corpus = DiskCorpusRepository(applicationContext)
-        val glossaire = DiskGlossaryRepository(applicationContext)
-        val prononciation = DiskPrononciationRepository(applicationContext)
-        val shemot = DiskShemotRepository(applicationContext)
-        val chuqqotDuCorpus = DiskChuqqotRepository(applicationContext)
-        val index = DiskSearchIndex(applicationContext)
+        //
+        // ## L'atelier recouvre le corpus publié, quand il est posé
+        //
+        // Le dossier est choisi **ici, une fois** : la génération d'atelier
+        // désignée s'il y en a une, le corpus public sinon. Un atelier posé
+        // pendant la lecture n'y change rien ; il sera lu à la prochaine
+        // ouverture, ou tout de suite par le toucher de sa notification, qui
+        // relance l'app (`AtelierNeuf`). Jamais deux versions d'un verset à
+        // l'écran.
+        // Le toucher de « Atelier mis à jour » relance l'app : la tâche est
+        // neuve, le dossier se choisit à nouveau, et l'ouverture se rejoue
+        // pour que la relance se voie (iOS #714). Pas après une rotation,
+        // qui recrée l'activité sans `savedInstanceState` nul.
+        if (savedInstanceState == null && intent?.action == AtelierNeuf.ACTION_RELANCER) rejouerLOuverture()
+        val dossierDeLAtelier = AtelierUpdater.dossierParDefaut(applicationContext)
+        // Une déconnexion voulue, ou un droit retiré, a marqué l'atelier à
+        // oublier : il s'efface ici, avant le choix, et ce lancement lit le
+        // public (iOS #717).
+        AtelierUpdater.appliquerLOubli(dossierDeLAtelier)
+        val atelierLu = AtelierUpdater.generationActive(dossierDeLAtelier)
+        AtelierUpdater.purger(dossierDeLAtelier, lue = atelierLu)
+        val dossierDuCorpus = atelierLu ?: CorpusUpdater.dossierParDefaut(applicationContext)
+        // Les ponts que seul l'atelier porte : ils voyagent dans son paquet
+        // privé, jamais dans la table publique.
+        Registre.workshopBridges = atelierLu?.let(AtelierUpdater::pontsDeLAtelier).orEmpty()
+
+        val corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus)
+        val glossaire = DiskGlossaryRepository(applicationContext, dossierDuCorpus)
+        val prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus)
+        val shemot = DiskShemotRepository(applicationContext, dossierDuCorpus)
+        val chuqqotDuCorpus = DiskChuqqotRepository(applicationContext, dossierDuCorpus)
+        val index = DiskSearchIndex(applicationContext, dossierDuCorpus)
         val vivier = AssetDailyVerseRepository(applicationContext)
         val rapporteur = SentryReporter()
         val lecteur = FileReaderStore(applicationContext, rapporteur)
@@ -471,6 +499,24 @@ public class MainActivity : ComponentActivity() {
                 // jamais à jour se voit — le texte ne bouge plus — mais rien
                 // ne dit pourquoi, ni à qui.
                 .onFailure { rapporteur.report(it, "synchronisation du corpus") }
+        }
+            .apply { isDaemon = true }
+            .start()
+
+        // ## L'atelier, en fond, à chaque lancement
+        //
+        // Le manifeste, puis les octets s'ils ont changé, posés dans une
+        // génération neuve. Un échec ne remplace jamais ce qui est posé, et ne
+        // notifie pas : il est seulement tracé.
+        val atelier = AtelierUpdater(applicationContext, getString(R.string.api_base), compte::jetonValide)
+        Thread {
+            runCatching { atelier.synchroniser() }
+                .onSuccess { resultat ->
+                    if (resultat is AtelierUpdater.Resultat.Posee) {
+                        AtelierNeuf.annoncer(applicationContext, resultat.manifeste)
+                    }
+                }
+                .onFailure { rapporteur.report(it, "synchronisation de l'atelier") }
         }
             .apply { isDaemon = true }
             .start()
@@ -544,6 +590,7 @@ public class MainActivity : ComponentActivity() {
                     compte = compte,
                     droitsDuCompte = droitsDuCompte,
                     flux = flux,
+                    oublierLAtelier = { Thread { atelier.oublier() }.start() },
                 )
                 }
                 }
@@ -576,6 +623,7 @@ private fun Racine(
     compte: ServiceDeCompte,
     droitsDuCompte: RightsRepository,
     flux: FluxDeConnexion,
+    oublierLAtelier: () -> Unit,
 ) {
     val theme = LocalReadingTheme.current
     val contexte = LocalContext.current
@@ -967,6 +1015,10 @@ private fun Racine(
             },
             onDeconnecter = {
                 compte.fermer()
+                // La déconnexion voulue marque l'atelier à oublier : sans ça, le
+                // texte non relu resterait lisible hors ligne après le compte.
+                // Le lancement suivant l'efface et lit le public (iOS #717).
+                oublierLAtelier()
                 fournisseurConnecte = null
                 // Les droits appartiennent au compte, pas à l'appareil :
                 // un lecteur qui se connecte ensuite ne doit pas hériter,

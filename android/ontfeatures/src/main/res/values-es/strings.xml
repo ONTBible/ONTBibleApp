@@ -236,4 +236,10 @@
     <string name="huqqot_permanent">Un enunciado permanente no se publica «pendiente»: se contradiría a sí mismo.</string>
     <string name="move_up">Subir</string>
     <string name="move_down">Bajar</string>
+    <string name="atelier_mis_a_jour">Taller actualizado</string>
+    <plurals name="atelier_mis_a_jour_corps">
+        <item quantity="one">%1$d unidad · %2$s — toca para abrirlo ahora</item>
+        <item quantity="other">%1$d unidades · %2$s — toca para abrirlo ahora</item>
+    </plurals>
+    <string name="atelier_canal">Taller</string>
 </resources>

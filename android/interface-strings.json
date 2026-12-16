@@ -1310,6 +1310,18 @@
         "he": "הזז למטה",
         "zh-Hans": "下移"
       }
+    },
+    {
+      "name": "atelier_mis_a_jour",
+      "ios": "Atelier mis à jour"
+    },
+    {
+      "name": "atelier_mis_a_jour_corps",
+      "ios": "%lld unités · %@ — touchez pour l'ouvrir maintenant"
+    },
+    {
+      "name": "atelier_canal",
+      "ios": "Atelier"
     }
   ]
 }

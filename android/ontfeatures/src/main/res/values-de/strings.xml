@@ -235,4 +235,10 @@
     <string name="huqqot_permanent">Eine bleibende Aussage wird nicht „vorläufig“ veröffentlicht: Sie würde sich selbst widersprechen.</string>
     <string name="move_up">Nach oben verschieben</string>
     <string name="move_down">Nach unten verschieben</string>
+    <string name="atelier_mis_a_jour">Werkstatt aktualisiert</string>
+    <plurals name="atelier_mis_a_jour_corps">
+        <item quantity="one">%1$d Einheit · %2$s — tippen, um es jetzt zu öffnen</item>
+        <item quantity="other">%1$d Einheiten · %2$s — tippen, um es jetzt zu öffnen</item>
+    </plurals>
+    <string name="atelier_canal">Werkstatt</string>
 </resources>

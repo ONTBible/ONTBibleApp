@@ -8,7 +8,7 @@ La même liseuse que sur iPhone, iPad et Mac, écrite en **Kotlin** et
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
 cd android
-./gradlew test                 # 328 épreuves, dans les cinq modules
+./gradlew test                 # 347 épreuves, dans les cinq modules
 ./gradlew :app:assembleDebug   # l'APK de mise au point
 ```
 
@@ -22,7 +22,7 @@ livraison. Ce fichier-ci ne décrit que ce qui est propre à Android.
 1. [Android suit iOS](#android-suit-ios)
 2. [Les modules](#les-modules)
 3. [Ce qui vient d'ailleurs, et n'est jamais écrit ici](#ce-qui-vient-dailleurs-et-nest-jamais-écrit-ici)
-4. [Le corpus : embarqué, puis recouvert](#le-corpus--embarqué-puis-recouvert)
+4. [Le corpus : embarqué, puis recouvert](#le-corpus--embarqué-puis-recouvert) — et l'atelier
 5. [La typographie](#la-typographie)
 6. [Les tests](#les-tests)
 7. [Voir l'app tourner](#voir-lapp-tourner)
@@ -42,7 +42,7 @@ Deux écarts sont assumés et documentés à l'endroit du code :
 | écart | pourquoi |
 |---|---|
 | **Georgia** n'existe pas sur Android : c'est **Noto Serif** qui la rend | Georgia appartient à Microsoft. Le choix reste dans les réglages, pour qu'un compte synchronisé depuis un iPhone ne retombe pas en silence sur Literata |
-| **Pas d'atelier** | le paquet privé des textes en cours n'est servi qu'aux apps Apple : les ponts et les gloses commencent ici à la table publique |
+| **L'atelier bascule par un pointeur**, pas en remplaçant un dossier | Linux ne remplace pas un dossier non vide d'un seul geste : chaque génération a son dossier, et le fichier `actif` la désigne. L'app en cours garde la génération choisie à son lancement |
 
 ---
 
@@ -120,6 +120,23 @@ de plus neuf, avec le même manifeste et les mêmes gardes de date qu'iOS.
   (`purgerSiLeBundleEstPlusNeuf`). Sans cette purge, un build récent se
   faisait recouvrir par un publié plus ancien.
 
+### L'atelier
+
+Un compte qui porte le droit `atelier` (ou `atelier-essai`) reçoit en plus le
+travail en cours, par `GET /atelier` (`AtelierUpdater`) :
+
+- au lancement, en fond : le manifeste d'abord, et le corpus seulement si
+  l'empreinte a changé. Le corpus est posé dans une génération neuve
+  (`files/atelier/gen-…`), désignée par le fichier `actif` ;
+- le dossier lu est choisi **une fois, au lancement** : la génération
+  désignée, sinon le corpus public. Jamais de rechargement en pleine lecture ;
+- un atelier neuf notifie « Atelier mis à jour ». Le toucher **relance**
+  l'app (tâche neuve, ouverture rejouée), qui lit alors la génération neuve ;
+- `401` et `503` ne sont pas des erreurs. La déconnexion voulue et un `403`
+  posent la marque `atelier-a-oublier` ; le lancement suivant efface l'atelier
+  avant de choisir son dossier (iOS #717) ;
+- les ponts de son `ponts.json` passent avant la table publique.
+
 ---
 
 ## La typographie
@@ -159,12 +176,12 @@ recoupé avec les `@Test` des sources) :
 
 | module | suites | épreuves |
 |---|---:|---:|
-| `ontkit` | 22 | 165 |
-| `ontdata` | 23 | 116 |
+| `ontkit` | 23 | 169 |
+| `ontdata` | 24 | 131 |
 | `app` | 4 | 25 |
 | `ontfeatures` | 3 | 14 |
 | `ontdesignsystem` | 3 | 8 |
-| **total** | **55** | **328** |
+| **total** | **57** | **347** |
 
 Plusieurs épreuves d'`ontdata` lisent les **fichiers réels**, pas des
 doublures : le corpus du pipeline, `Ponts.xcstrings`, `Gloses.xcstrings`. Elles
