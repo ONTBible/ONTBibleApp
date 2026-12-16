@@ -13933,3 +13933,18 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   comparer au nom ONT (`withoutArticle`). « Torah » ne se lit plus sous
   « La Torah ». L'épreuve d'iOS est portée, et elle rougit sans le
   correctif.
+
+## 16 décembre 2026 — Android lit enfin le corpus téléchargé (issue #696) *(local)*
+
+- **Le défaut** : les dépôts disque d'Android décodaient avec un `Json` par
+  défaut, qui cherche le discriminant `type` quand le schéma écrit `t`. Les
+  livres, le glossaire, les occurrences, les Shemot et la recherche échouaient
+  donc, et `runCatching` retombait **en silence** sur le corpus embarqué. Une
+  correction publiée n'atteignait pas le texte sur Android ; seul le plan
+  (`corpus.json`, sans polymorphisme) passait.
+- **Le correctif** : une seule fonction, `lireDuDisque`, décode tout le disque
+  avec `ontJson`. Un dépôt de plus ne peut plus choisir son propre réglage.
+- **L'épreuve** (`LireDuDisqueTest`) donne au décodeur les vrais fichiers du
+  pipeline ; elle rougit avec l'ancien décodeur.
+- iOS et le site ne sont pas concernés : ils décodent par `Codable` et par
+  `serde`, avec le même schéma.
