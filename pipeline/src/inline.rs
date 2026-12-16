@@ -872,7 +872,12 @@ pub fn detecter_une_reference(
     let c = REFERENCE.captures(src)?;
     // « 1 Rois » s'écrit aussi avec une insécable, et la liste blanche ne
     // connaît que l'espace ordinaire.
-    let livre = c.get(2)?.as_str().replace(['\u{00A0}', '\u{202F}'], " ").trim().to_string();
+    let livre = c
+        .get(2)?
+        .as_str()
+        .replace(['\u{00A0}', '\u{202F}'], " ")
+        .trim()
+        .to_string();
     let systeme = *livres.get(&livre)?;
 
     // Les italiques doivent s'apparier : `*Genèse 4:25` sans fermeture est une
@@ -1738,7 +1743,8 @@ mod tests_de_la_reference {
         let fine = detecter_une_reference("Genèse\u{202F}9:25", &l).expect("une référence");
         assert_eq!((fine.chapitre, fine.verset), (9, Some(25)));
 
-        let ordinal = detecter_une_reference("1\u{00A0}Rois\u{00A0}22:34", &l).expect("une référence");
+        let ordinal =
+            detecter_une_reference("1\u{00A0}Rois\u{00A0}22:34", &l).expect("une référence");
         assert_eq!(ordinal.livre, "1 Rois");
         assert_eq!((ordinal.chapitre, ordinal.verset), (22, Some(34)));
     }
@@ -1854,7 +1860,9 @@ mod tests_de_la_reference {
         // La ligne qui signe une citation : tiret, nom, insécable, chiffre.
         let signature = parse_inline("— Ésaïe\u{00A0}6:16");
         assert!(
-            signature.iter().any(|n| matches!(n, Inline::Reference { chapitre: 6, .. })),
+            signature
+                .iter()
+                .any(|n| matches!(n, Inline::Reference { chapitre: 6, .. })),
             "{signature:?}"
         );
     }
