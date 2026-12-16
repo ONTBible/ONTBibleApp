@@ -13913,6 +13913,95 @@ liens, aucune citation des Lettres. Le canal essai les sert avec 0 lien mort.
   passent par un script en `set -euo pipefail` qui vérifie son dossier
   (`git rev-parse --show-toplevel`) avant d'écrire.
 
+## 16 décembre 2026, le soir — une fiche de shem par personne : Yaʿaqov et Yehoshuaʿ prennent leur descripteur
+
+**Ce qui traverse** : deux clés du lexique publiées changent. `yaʿaqov` devient
+`yaʿaqov-fils-de-yitsḥaq`, et `yehoshuaʿ` devient `yehoshuaʿ-fils-de-nun`. Les
+deux paires sont dans `context/renommages-de-la-graphie.json`, avec les deux
+paires de la réforme qui y menaient (`yaʿaqoḇ`, `yehoshua`), repointées pour
+qu'aucune chaîne ne se forme.
+
+**La règle**, écrite au §2.10 par #239 : *« c'est une fiche par personne »*,
+comme les deux Ḥanokh depuis la #46 ; et quand plusieurs personnes portent un
+nom, chacune prend un descripteur, choisi *« comme les Hébreux faisaient »* —
+par le père, la fonction, le lieu. Le vault porte désormais d'autres Yaʿaqov et
+d'autres Yehoshuaʿ (ceux de la Berit Hadashah, le kohen gadol du retour) : le
+patriarche et le fils de Nun prennent donc le leur.
+
+Le lien garde le nom que le lecteur lit : `[[Yaʿaqov-fils-de-Yitsḥaq|Yaʿaqov]]`.
+Dix liens publics recâblés, dont deux dans la puce de **nakhar** du `CLAUDE.md`.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | ce changement (#241), et les deux fiches renommées |
+| `ONTBibleWebapp` | les deux redirections, lues dans la table ; une fiche servie sous chaque nouvelle clé |
+| `ONTBibleApp` | les fiches de shem se rangent sous leur nouvelle clé ; un lien `ont-terme://yaʿaqov` gardé quelque part n'ouvrirait plus rien |
+
+## 16 décembre 2026, la nuit — les titres des livres à la graphie réformée, et le tav en `t`
+
+**Ce qui traverse** : les titres et les noms courts que les apps et le site
+lisent dans `corpus-order.md` (#674 de l'app) passent à la graphie de la
+réforme — décision de l'auteur, au sélecteur : « Tous les titres ». *Bereshit*
+devient *Be-reʾshit*, *Tsavaʾat Lévi* devient *Tsawwaʾat Lewi*, *Daniel*
+devient *Daniyyeʾl*, *Tehilim* *Tehillim*, *Iyov* *ʾIyyov*, *Igeret*
+*ʾIggeret*. Les titres de la Berit Hadashah gardent leurs formes hébraïques
+(*Marqus*, *ʾEl Timotiyyos*). ==Ni les identifiants ni les ponts français ne
+bougent== : les surlignages, les positions et `Ponts.xcstrings` tiennent.
+
+Et le tav se rend `t`, jamais `th` — « t partout » : **berith** devient
+**berit**, *Ruth* devient *Rut*, *Esther* devient *ʾEster*. Une clé du lexique
+change (`berith` → `berit`), et sa paire est dans la table des renommages.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | `corpus-order.md` (56 titres, les noms courts), **berit** dans 66 fichiers, la fiche renommée, §2.9 |
+| `ONTBibleWebapp` | la redirection `berith` → `berit`, lue dans la table ; les nouveaux titres à l'affichage |
+| `ONTBibleApp` | les nouveaux titres et noms courts ; le numéro reste le dernier mot, avec sa majuscule (« Qorintiyyim Alef »), comme l'app le lit. Pour *Daniyyeʾl*, *Rut* et *ʾEster*, le pont français ne redit plus le titre : le sous-titre réapparaît (pas pour *ʿAmos* : le pipeline compare sans les demi-anneaux, et « Amos » y redit le titre) |
+
+Les tables du §2.6, qui reconnaissent les renvois écrits dans le texte, ne
+changent pas : un « *Daniel* 7:1 » reste reconnu.
+
+## 16 décembre 2026, la nuit — des paragraphes de lecture
+
+**Ce qui traverse** : la lecture ne fond plus tous les versets d'une section en
+un bloc. Décision de l'auteur : ==les blancs du scribe, plus des paragraphes de
+sens== (§2.3), sans relecture coupure par coupure — *« je verrai dans
+l'app »*. 41 unités, 446 lignes vides retirées, pas une lettre changée ; les
+51 blancs du scribe de *Genèse* 1 à 19 sont respectés. Le pipeline en fait déjà
+des blocs de versets : *Bereshit* passe de 483 à 151 blocs, les versets émis ne
+changent pas.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | les 41 unités et la règle au §2.3 (#245) |
+| `ONTBibleApp` | ==un nœud `break` termine désormais 445 versets== : `parse_lines` relie les lignes d'un paragraphe par un `break`, et `split_verses` le laisse au verset précédent. iOS rogne les sauts de bord ; le pipeline devrait ne pas l'émettre |
+| `ONTBibleWebapp` | `verse.rs` rend chaque `Node::Break` en `<br />` : sans rognage, chaque verset repartirait à la ligne. Le site rogne un `break` de bord de verset avant que le vault fusionne |
+
+## 16 décembre 2026, la nuit — le titre d'une fiche se lit, le nom du fichier reste une clé
+
+**Ce qui traverse** : l'auteur trouvait le lexique « éclaté » —
+`Lamekh-fils-de-Metoushael` affiché tel quel. L'app affiche désormais la ligne
+`# …` de la fiche, et, quand elle ne fait que redire le nom du fichier, un nom
+rendu lisible (#729 de l'app). Le vault écrit les titres : une virgule devant
+une apposition (*Lamekh, fils de Metoushelaḥ*, *Natan, le naviʾ*), aucune devant
+un lieu (*Shaʾul de Tarsos*). Règle au §2.10.
+
+Et le tréma quitte les translittérations, sans exception — décision de l'auteur :
+*« ʾEl Roʾï corrige, pas d'exception »*. Avant la réforme il marquait l'alef ou
+le yod à la française (« Metoushaël », « Laïsh ») ; `ʾ` et `y` le font
+maintenant. 135 emplois, dont des unités verrouillées : **ʾEl Roʾi**,
+*Metoushaʾel*, *Meḥouyaʾel*, *Layish*, *ʿAi*, *Sarai*, *Beʾer-laḥai-roʾi*. Là
+où retirer le tréma laissait une forme française, le nom a pris sa forme
+hébraïque (§4.12) : *Yisraʾel* (49), *Mosheh*, *Sinai*, *Yishmaʿeʾl*. Les mots
+français, les ponts et les titres d'œuvres gardent le leur. Aucune clé ne
+change.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | §2.10 et §2.9, les titres de `Yaʿaqov-fils-de-Yitsḥaq` et `Yehoshuaʿ-fils-de-Nun`, le tréma retiré |
+| `ONTBibleApp` | #729 : le titre affiché est le `# …`, avec un repli lisible |
+| `ONTBibleWebapp` | rien à porter tant que le site affiche le titre que le pipeline émet ; à vérifier s'il dérive le sien de la clé, et si sa prose écrit « El Roï » ou « Israël » |
+
 ## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
 Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
