@@ -95,7 +95,12 @@ public struct ShemSheet: View {
                     .ontRow()
                 }
             }
-            .ontListeDeProse()
+            // **Le style de liste de `TermSheet`, pas celui d'une prose.**
+            // `.ontListeDeProse()` forçait `.plain` : des rectangles à angles
+            // droits, collés aux bords, à côté des cartes arrondies de la fiche
+            // d'un terme (Gloire, 16/12/26 : « la fiche est visuellement
+            // cassée »). Les deux fiches s'ouvrent du même lexique ; elles
+            // portent la même forme.
             .ontScreen()
             .ontTitreCompact()
             .toolbar {

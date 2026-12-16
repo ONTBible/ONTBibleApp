@@ -207,7 +207,7 @@ public struct TermSheet: View {
                 selection: $bodyOnly,
                 segments: [(true, String(localized: "Dans le texte")), (false, String(localized: "Tout"))]
             )
-            .textCase(nil)
+            .ontSegmentsDeListe()
         }
         .ontRow()
     }

@@ -58,9 +58,7 @@ public struct LexiconTab: View {
                         selection: $scope,
                         segments: LexiconModel.Scope.allCases.map { ($0, $0.label) }
                     )
-                    .padding(.vertical, 6)
-                    .textCase(nil)
-                    .listRowInsets(.init(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .ontSegmentsDeListe()
                     // **Le sélecteur arrive après le hero, avant les
                     // rangées.**
                     //
