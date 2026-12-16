@@ -341,6 +341,20 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
     /// traduit le dit, comme avant. Allumé, avec une app choisie, il ouvre le
     /// verset dans cette app (Gloire, 10 décembre 2026).
     public var opensMissingVersesExternally: Bool
+    /// Le nom complet des livres plutôt que leur nom court.
+    ///
+    /// **Éteint par défaut**, décision de Gloire du 16 décembre 2026 :
+    /// *Titos* plutôt que *El Titos*, *Yohanan Alef* plutôt que *Igeret
+    /// Yohanan Alef*. Voir `BookNaming`.
+    public var fullBookNames: Bool
+    /// *Qorintiyim Alef* ou *1 Qorintiyim* — l'hébreu par défaut, l'écriture
+    /// du vault (Gloire, même jour). Vaut pour les noms courts comme complets.
+    public var bookNumbering: BookNumbering
+
+    /// Les deux réglages du nom des livres, réunis pour qui l'affiche.
+    public var bookNaming: BookNaming {
+        BookNaming(full: fullBookNames, numbering: bookNumbering)
+    }
 
     public init(
         showGloss: Bool = true,
@@ -364,7 +378,9 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
         haptiques: Set<RetourHaptique> = Set(RetourHaptique.allCases),
         daily: DailyVerseSchedule = .default,
         externalBible: ExternalBible? = nil,
-        opensMissingVersesExternally: Bool = false
+        opensMissingVersesExternally: Bool = false,
+        fullBookNames: Bool = false,
+        bookNumbering: BookNumbering = .hebrew
     ) {
         self.showGloss = showGloss
         self.showLevel3 = showLevel3
@@ -381,6 +397,8 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
         self.daily = daily
         self.externalBible = externalBible
         self.opensMissingVersesExternally = opensMissingVersesExternally
+        self.fullBookNames = fullBookNames
+        self.bookNumbering = bookNumbering
     }
 
     // Décodage tolérant : les réglages du lecteur sont sur son appareil, et
@@ -409,6 +427,10 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
         opensMissingVersesExternally =
             try c.decodeIfPresent(Bool.self, forKey: .opensMissingVersesExternally)
             ?? defauts.opensMissingVersesExternally
+        fullBookNames = try c.decodeIfPresent(Bool.self, forKey: .fullBookNames)
+            ?? defauts.fullBookNames
+        bookNumbering = try c.decodeIfPresent(BookNumbering.self, forKey: .bookNumbering)
+            ?? defauts.bookNumbering
     }
 
     public static let `default` = ReadingPreferences()

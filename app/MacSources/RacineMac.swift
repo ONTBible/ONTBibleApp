@@ -113,6 +113,7 @@ struct RacineMac: View {
         .ontTheme(from: reading.preferences)
         // Le registre du lecteur, pour chaque nom de livre — voir `ONTBookName`.
         .environment(\.ontReceivedFrench, reading.preferences.french)
+        .environment(\.ontBookNaming, reading.preferences.bookNaming)
         .ontNavigationChrome()
         // Toucher un intraduisible n'ouvre pas une page : ça soulève une fiche
         // par-dessus la lecture, qu'on referme sans perdre sa place.

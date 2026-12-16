@@ -60,7 +60,7 @@ struct BarreLateraleONT: View {
                     if !repliés.contains(corpus.id) {
                         ForEach(livresRédigés(de: corpus)) { livre in
                             LigneDeBarre(
-                                cible: .book(livre.id), titre: Registre.title(ont: livre.title, french: livre.french, receivedFrench: reading.preferences.french),
+                                cible: .book(livre.id), titre: Registre.title(ont: livre.ontName(reading.preferences.bookNaming), french: livre.french, receivedFrench: reading.preferences.french),
                                 symbole: "book.pages")
                         }
                     }

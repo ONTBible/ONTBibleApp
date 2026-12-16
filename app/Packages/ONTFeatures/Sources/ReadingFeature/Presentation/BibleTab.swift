@@ -547,7 +547,7 @@ private struct BookRow: View {
                 .font(ONTUI.caption2.monospacedDigit())
                 .foregroundStyle(.tertiary)
                 .frame(minWidth: 20, alignment: .trailing)
-            ONTBookName(ont: book.title, french: book.french, gloss: book.glose, isDimmed: book.empty)
+            ONTBookName(ont: book.ontName(model.preferences.bookNaming), french: book.french, gloss: book.glose, isDimmed: book.empty)
         }
     }
 }
