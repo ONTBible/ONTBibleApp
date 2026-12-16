@@ -41,9 +41,9 @@ struct BarreLateraleONT: View {
                     cible: .lexicon, titre: String(localized: "Lexique"),
                     symbole: "character.book.closed.fill")
                 LigneDeBarre(
-                    cible: .chuqqot, titre: String(localized: "Chuqqot"),
+                    cible: .chuqqot, titre: String(localized: "Ḥuqqot"),
                     symbole: "books.vertical.fill",
-                    latin: "Chuqqot")  // ne se traduit pas : la forme latine, au survol
+                    latin: "Ḥuqqot")  // ne se traduit pas : la forme latine, au survol
             }
             // Seulement les corpus qui ont un livre à proposer : un en-tête
             // « Berit Hadashah » suivi de rien annoncerait un rayon vide.

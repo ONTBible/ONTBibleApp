@@ -723,7 +723,7 @@ private struct OngletsFixes: TabContent {
         // iOS replierait le surplus derrière « Plus », ce qui enterrerait le
         // dernier arrivé. C'est donc le dernier qui puisse s'ajouter sans
         // qu'on repense la barre entière.
-        Tab("Chuqqot", systemImage: "books.vertical.fill", value: Router.TabID.chuqqot) {
+        Tab("Ḥuqqot", systemImage: "books.vertical.fill", value: Router.TabID.chuqqot) {
             AtterrissageDeLOnglet(id: .chuqqot) { ChuqqotTab() }
         }
         // **La recherche, l'onglet du système.** Sur iOS 26, un onglet de rôle
