@@ -192,8 +192,7 @@ mkdir -p "$BRUT"
 # restent touchables même quand leur fiche n'est pas encore écrite. Le plafond
 # se desserre alors par un **nombre** écrit dans la commande —
 #
-#     ONT_PLAFOND_LIENS_MORTS=1000 ONT_ATELIER_REF=prive/lambda-atelier-essai \
-#       ./scripts/empaqueter-l-atelier.sh dist-atelier/preview
+#     ONT_PLAFOND_LIENS_MORTS=1000 ONT_ATELIER_REF=prive/lambda-atelier-essai ./scripts/empaqueter-l-atelier.sh dist-atelier/preview
 #
 # — et seulement sur `lambda-atelier-essai`. Le canal des testeurs garde le
 # plafond du pipeline : la variable posée pour lui est refusée, pas ignorée.
