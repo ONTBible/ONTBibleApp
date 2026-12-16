@@ -1248,6 +1248,10 @@
     {
       "name": "new_group_with_open_tabs",
       "ios": "Nouveau groupe avec les onglets ouverts"
+    },
+    {
+      "name": "make_active",
+      "ios": "Mettre en lecture"
     }
   ]
 }

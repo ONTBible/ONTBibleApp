@@ -225,4 +225,5 @@
     <string name="delete">Supprimer</string>
     <string name="new_empty_group">Nouveau groupe vide</string>
     <string name="new_group_with_open_tabs">Nouveau groupe avec les onglets ouverts</string>
+    <string name="make_active">Mettre en lecture</string>
 </resources>

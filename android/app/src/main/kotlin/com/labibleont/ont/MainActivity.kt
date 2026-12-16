@@ -1496,6 +1496,12 @@ private fun Racine(
                         onglet = Onglet.BIBLE
                         ecran = Ecran.Lecture
                     },
+                    onPreparer = { tab ->
+                        // La lecture d'Android couvre tous les onglets : « préparer
+                        // la Bible » ouvre le chapitre en fond, sans quitter Récents.
+                        lecture.ouvrir(tab.bookId, tab.chapterId)
+                        versetVise = tab.verse
+                    },
                     onNouvelOnglet = {
                         onglet = Onglet.BIBLE
                         ecran = Ecran.Onglets
