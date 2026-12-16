@@ -369,7 +369,8 @@ pub const REFERENCE: &str = "CLAUDE.md";
 pub const CORPUS_ORDER: &str = "corpus-order.md";
 
 /// Le dossier des sources dans le vault — les témoins. Ici pour la même
-/// raison ; `sources::SOURCES` le réexporte.
+/// raison. `sources::SOURCES` le redit, parce que `sources` se compile sans
+/// les analyseurs ; `the_two_sources_paths_agree` les garde égaux.
 pub const SOURCES: &str = "sources";
 
 /// Les fiches de lexique — un fichier par terme, `lexique/chesed.md`.
@@ -925,6 +926,11 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
 | *Sefer ha-ʾOt* | ʾOt |
 | *Sefer ha-Ruaḥ* | Ruaḥ |
 ";
+
+    #[test]
+    fn the_two_sources_paths_agree() {
+        assert_eq!(SOURCES, crate::sources::SOURCES);
+    }
 
     #[test]
     fn a_short_name_comes_from_the_court_column() {
