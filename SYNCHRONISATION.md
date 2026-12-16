@@ -13791,6 +13791,85 @@ Pour les voisins : rien.
 Pour les voisins : le site a sa propre lecture suivie. Les paragraphes s'y
 portent si iOS et le site le décident ; rien n'est porté d'ici.
 
+## 16 décembre 2026 — la lecture suivie respecte les paragraphes (iOS #659)
+
+Demande de Gloire : « il n'y a pas de paragraphe dans la lecture, c'est un peu
+indigeste ». Convenu avec le Vault. Le pipeline ne change pas : un bloc
+`verses` du corpus porte déjà un ou plusieurs versets, et c'est ce découpage qui
+fait le paragraphe.
+
+**La règle**, dans ONTKit (`Corpus/Block.swift`) — `isParagraphed` et
+`continuousReadingBlocks()` :
+
+- une unité est **paragraphée** quand au moins la moitié de ses blocs de
+  versets en portent plusieurs. Elle se lit alors bloc par bloc, avec un espace
+  entre deux paragraphes ;
+- sinon, elle garde l'ancienne lecture : tous les versets consécutifs fondus
+  en un seul flot ;
+- un titre coupe toujours le flot.
+
+Mesuré sur le corpus du jour : 21 unités sur 42 passent tout de suite.
+Bereshit garde la fusion jusqu'à ce que le Vault la découpe.
+
+Pour les trois dépôts :
+
+- **le vault** a relevé les blancs du scribe dans un fichier à part, sans
+  toucher au témoin (#201, fusionnée : 1 181 petuḥot et 1 981 setumot dans
+  `sources/he-wlc/scribal-breaks.json`, non émis), et regroupera les versets
+  de Bereshit en paragraphes : les blancs du scribe, plus des paragraphes de
+  sens que Gloire valide ;
+- **Android** a porté la règle et ses quatre épreuves (#666) ;
+- **le site** la porte dans sa PR #289 (issue #288), même règle de la moitié.
+
+## 16 décembre 2026 — une citation en retrait des fiches devient un bloc `quote` (#664)
+
+Relevé par le Vault et le site : dans les fiches du lexique, une citation en
+retrait (`>`) sortait en paragraphe ordinaire, chevron compris, et
+ontbible.com l'affichait tel quel — la fiche *roʾeh* en production.
+
+`reference::bloc_de_fiche` ne connaissait que les titres et les paragraphes.
+Elle emploie désormais `blocks::quote_of`, la grammaire de citation des
+chapitres : un paragraphe fait **entièrement** de lignes `>` devient
+`Block::Quote`, guillemets gardés, chevron retiré. Une seule ligne en retrait
+dans de la prose reste de la prose. Fusionné dans `device` par #665.
+
+Mesuré après régénération : **35 citations** (29 dans `glossary.json`, 6 dans
+`shemot.json`), et 1 dans `prononciation.json`.
+
+Pour les trois dépôts :
+
+- **iOS**, **Android** et **le site** rendent déjà `quote` dans les fiches ;
+  aucun client ne change ;
+- **Android** : `PrononciationLueTest` n'admettait que titres et paragraphes,
+  la liste d'avant la délégation à `BlocDeFiche`. Elle rejette maintenant
+  seulement `Verses` et `Table`, ce que l'écran ignore ;
+- **le site** reçoit la correction à la prochaine promotion `device` →
+  `webapp`, et vérifiera alors les 35.
+
+## 16 décembre 2026 — l'onglet « Chuqqot » devient « Ḥuqqot » (#667)
+
+Demande de Gloire, convenue avec le Vault : avec la réforme de la graphie du
+vault (#197), le libellé devient **« Ḥuqqot »** (Ḥ U+1E24). Majuscule parce
+que c'est un titre ; dans le texte, le mot reste en minuscule, *ḥuqqah*,
+pluriel *ḥuqqot*.
+
+Côté app (#668) : la barre d'onglets, la barre latérale et le menu du Mac, le
+titre de l'écran et son état vide. Les langues latines passent à Ḥuqqot ;
+l'hébreu, le japonais et le chinois gardent leur forme. Pas de pont du genre
+« les prescriptions » : c'est un intraduisible, et la fiche `ḥuqqah` porte
+l'explication.
+
+**Les identifiants ne bougent pas** : `chuqqot` côté app, `huqqot/` pour le
+dossier du vault (#661).
+
+Pour les trois dépôts :
+
+- **le site** affiche « Ḥuqqot » depuis le déploiement du 16 décembre, 10 h 45
+  UTC ;
+- **Android** n'a pas encore d'écran Ḥuqqot. Il passe `chuqqah_not_readable`
+  à *ḥuqqah*, puis portera l'écran lui-même après R4 ;
+- **le vault** n'a rien à changer.
+
 ## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
 Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
