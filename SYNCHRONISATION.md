@@ -14118,7 +14118,7 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
     sombre et clair) ;
   - ce que le build copie d'ailleurs ;
   - le corpus recouvert, la typographie ;
-  - les épreuves, comptées le 16 décembre : 322 dans 54 suites ;
+  - les épreuves, comptées le 16 décembre, après #711 : 328 dans 55 suites ;
   - la boucle sur l'émulateur et la livraison.
 - Le README du dépôt y renvoie depuis sa section Android.
 - Rien à porter chez les voisins.
