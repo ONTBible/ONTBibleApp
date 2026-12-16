@@ -14010,3 +14010,8 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   posé par #697 (issue #696).
 - Le titre d'une page de ḥuqqah est en Literata, comme les noms hébreux
   (#698) : c'est une phrase pleine de ʾ et de ʿ, que Jost ne dessine pas.
+- **Le tableau des émissions du pipeline** (`pipeline/src/emissions.rs`)
+  passe `chuqqot.json` à `Lit` pour Android. Sa `Lacune` a fait ce qu'elle
+  promettait : la trace a paru, et le contrôle a refusé la PR tant que le
+  tableau n'était pas à jour. L'épreuve qui servait de cobaye vise
+  maintenant la lacune du site, la suivante.
