@@ -20,6 +20,10 @@ public enum ONTTabFilter {
     /// Vrai si l'un des libellés contient la requête — sans égard aux accents
     /// ni à la casse, comme la recherche du système. Une requête vide garde tout.
     public static func matches(_ query: String, _ labels: String...) -> Bool {
+        matches(query, in: labels)
+    }
+
+    public static func matches(_ query: String, in labels: [String]) -> Bool {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return true }
         return labels.contains { $0.localizedStandardContains(needle) }

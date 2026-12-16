@@ -42,7 +42,7 @@ struct BarreLateraleONT: View {
                     symbole: "character.book.closed.fill")
                 LigneDeBarre(
                     cible: .chuqqot, titre: String(localized: "Chuqqot"),
-                    symbole: "square.stack.3d.up.fill",
+                    symbole: "books.vertical.fill",
                     latin: "Chuqqot")  // ne se traduit pas : la forme latine, au survol
             }
             // Seulement les corpus qui ont un livre à proposer : un en-tête

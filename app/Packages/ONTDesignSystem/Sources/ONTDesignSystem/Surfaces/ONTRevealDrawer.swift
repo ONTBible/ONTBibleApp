@@ -23,18 +23,23 @@ extension EnvironmentValues {
 extension View {
     /// Pose le bouton ☰ en tête de barre — à appliquer à la **racine** de la
     /// pile de chaque onglet, là où il n'y a pas de bouton de retour.
-    public func ontDrawerButton() -> some View {
-        modifier(DrawerButton())
+    ///
+    /// `isHidden` le retire le temps d'une édition — le titre d'un groupe de
+    /// Récents qu'on renomme, où la barre porte ✕ et ✓ comme Safari.
+    public func ontDrawerButton(isHidden: Bool = false) -> some View {
+        modifier(DrawerButton(isHidden: isHidden))
     }
 }
 
 private struct DrawerButton: ViewModifier {
+    let isHidden: Bool
     @Environment(\.ontOpenDrawer) private var openDrawer
 
     func body(content: Content) -> some View {
         #if os(iOS)
             if let openDrawer {
                 content.toolbar {
+                    if !isHidden {
                     ToolbarItem(placement: .topBarLeading) {
                         // Le libellé dit la destination, pas le dessin : la
                         // voix lit « Qahal », et les épreuves d'interface qui
@@ -42,6 +47,7 @@ private struct DrawerButton: ViewModifier {
                         Button { openDrawer() } label: {
                             Label("Qahal", systemImage: "line.3.horizontal")
                         }
+                    }
                     }
                 }
             } else {

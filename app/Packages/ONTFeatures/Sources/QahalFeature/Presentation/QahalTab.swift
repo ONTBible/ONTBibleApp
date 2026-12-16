@@ -28,7 +28,10 @@ public struct QahalTab: View {
                     if let verseOfTheDay = model.verseOfTheDay {
                         VerseOfTheDayCard(
                             chapter: verseOfTheDay.chapter,
-                            verse: verseOfTheDay.verse
+                            verse: verseOfTheDay.verse,
+                            reference: model.reference(
+                                for: verseOfTheDay.chapter, verse: verseOfTheDay.verse.n,
+                                receivedFrench: theme.preferences.french)
                         )
                         // Le verset du jour ouvre l'onglet, comme « Reprendre »
                         // ouvre la Bible et le pavé de prononciation le
@@ -134,6 +137,8 @@ private struct VerseOfTheDayCard: View {
 
     let chapter: Chapter
     let verse: Verse
+    /// La référence selon le registre du lecteur — voir `QahalModel.reference`.
+    let reference: String
 
     var body: some View {
         // **La carte mène au texte.**
@@ -167,7 +172,7 @@ private struct VerseOfTheDayCard: View {
                 text: ONTTextRenderer.composeBare(
                     verse.nodes, theme: theme, ink: ONTColors.gold
                 ),
-                reference: "\(chapter.title):\(verse.n)",
+                reference: reference,
                 size: .large
             ) {
                 ShareLink(item: shareText) {
@@ -205,7 +210,7 @@ private struct VerseOfTheDayCard: View {
     private var shareText: String {
         Partage.composer(
             [Partage.Morceau(numero: verse.n, texte: verse.nodes.plainText())],
-            reference: "\(chapter.title):\(verse.n)",
+            reference: reference,
             reglages: reglages
         )
     }
