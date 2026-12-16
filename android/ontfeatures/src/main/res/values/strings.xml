@@ -146,7 +146,7 @@
     <string name="sign_in_with_sync">Signing in comes with sync. Reading doesn\'t need it.</string>
     <string name="marks_stay">Your marks stay on this device. Signing out doesn\'t erase them.</string>
     <string name="close_without_changing">Close without changing passage</string>
-    <string name="chuqqah_not_readable">“%1$s” is a chuqqah that can\'t be read here yet.</string>
+    <string name="chuqqah_not_readable">“%1$s” is a ḥuqqah that can\'t be read here yet.</string>
     <string name="expand">Expand</string>
     <string name="collapse">Collapse</string>
     <string name="unit_without_verses">This unit has no verses.</string>
