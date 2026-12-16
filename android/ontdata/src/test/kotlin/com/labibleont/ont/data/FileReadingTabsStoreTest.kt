@@ -37,4 +37,23 @@ class FileReadingTabsStoreTest {
         }
         assertEquals("g1", FileReadingTabsStore(f).tabs.current.id)
     }
+
+    /** Un fichier d'avant l'épinglage se lit : rien n'y est épinglé. */
+    @Test
+    fun `un fichier d avant l epinglage se lit, rien n y est epingle`() {
+        val f = fichier().apply {
+            writeText("""{"groups":[{"id":"g1","name":"","tabs":[{"id":"t1","bookId":"x","chapterId":"x-1","openedAt":1}]}],"currentGroupId":"g1"}""")
+        }
+        val tab = FileReadingTabsStore(f).tabs.current.tabs.single()
+        assertTrue(!tab.isPinned)
+        assertEquals(null, tab.verse)
+    }
+
+    @Test
+    fun `l epinglage traverse le disque`() {
+        val f = fichier()
+        val (t1, id) = ReadingTabs.initial(1).open("x", "x-1", null, 2)
+        FileReadingTabsStore(f).save(t1.setPinned(id, true))
+        assertTrue(FileReadingTabsStore(f).tabs.current.tabs.single().isPinned)
+    }
 }

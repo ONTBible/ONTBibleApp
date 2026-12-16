@@ -215,7 +215,9 @@ extension ONTDailyCard where Footer == AnyView {
     ///
     /// Le texte y arrive déjà mis en forme : un widget n'a pas d'arbre
     /// d'inline à sa disposition, seulement le vivier plat.
-    public static func widget(verse: DailyVerse, size: Size) -> some View {
+    /// `reference` : celle que l'app a composée selon le registre du lecteur ;
+    /// à défaut, celle du vivier.
+    public static func widget(verse: DailyVerse, size: Size, reference: String? = nil) -> some View {
         var texte = AttributedString(verse.text)
         texte.font = .custom(ONTFonts.body, size: size.body)
         texte.foregroundColor = ONTColors.gold
@@ -226,7 +228,7 @@ extension ONTDailyCard where Footer == AnyView {
             ? nil
             : URL(string: "ont://share/\(verse.bookId)/\(verse.chapterId)?v=\(verse.verse)")
 
-        return ONTDailyCard(text: texte, reference: verse.reference, size: size) {
+        return ONTDailyCard(text: texte, reference: reference ?? verse.reference, size: size) {
             AnyView(
                 Group {
                     if let partage {

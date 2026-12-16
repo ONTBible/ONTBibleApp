@@ -229,6 +229,19 @@ public struct ONTTypography: Sendable {
         .init(font: .custom(ONTFonts.display, size: size * 1.7), color: ONTColors.inkStrong(theme))
     }
 
+    /// **Le nom du livre en tête d'unité**, au-dessus du numéro — dans la
+    /// fonte du corps, comme la Bible que Gloire a montrée le 16 décembre 2026
+    /// (« Hebrews », puis un grand « 11 »).
+    public var unitBook: ONTTextStyle {
+        .init(font: .custom(body, size: size * 1.45), color: ink)
+    }
+
+    /// **Le numéro de l'unité, en grand** : environ quatre fois le corps,
+    /// rapport relevé sur la même image. La fonte du corps, en gras.
+    public var unitNumber: ONTTextStyle {
+        .init(font: .custom(body, size: size * 4.2).weight(.bold), color: ONTColors.inkStrong(theme))
+    }
+
     /// Titre de section, à l'intérieur d'une unité.
     ///
     /// La couleur passe par le thème depuis qu'on a mesuré : le bordeaux posé

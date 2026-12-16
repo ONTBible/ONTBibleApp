@@ -328,6 +328,15 @@ public class ReadingModel(
     private val unitesLues = mutableStateMapOf<String, Chapter?>()
     private val unitesEnCours = mutableSetOf<String>()
 
+    /** L'unité d'une carte, lue hors du fil principal — `null` tant qu'elle n'est pas lue. */
+    public fun unite(bookId: String, chapterId: String): Chapter? {
+        if (!unitesLues.containsKey(chapterId)) {
+            extrait(bookId, chapterId, null)
+            return null
+        }
+        return unitesLues[chapterId]
+    }
+
     /**
      * L'extrait d'une carte : le verset de l'onglet, ou le premier de l'unité,
      * en texte nu. `null` tant que l'unité n'est pas lue — l'écran se recompose

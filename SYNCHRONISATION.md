@@ -10568,3 +10568,97 @@ ouf »), portée depuis iOS (9e5a350, branche `recents-a-la-safari`).
 - le fond du sommaire mesure (13–16, 5–8, 7–10) avec le grain, pour (15, 7, 9)
   sur iOS ;
 - la lecture reste à (24, 9, 13).
+
+## 16 décembre 2026 — Android, Récents à la Safari, R1 : le domaine
+
+Parité de la PR iOS #636 (issue #629), en cinq PR validées par iOS :
+- R1 : le domaine ;
+- R2 : les cartes, les boutons du haut et la sélection ;
+- R3 : la barre des groupes ;
+- R4 : la recherche dans les onglets et le glisser-déposer ;
+- R5 : la lecture qui suit le groupe.
+
+Celle-ci est R1 : rien n'y est visible.
+
+- **`ReadingTabs`** :
+  - un onglet peut être épinglé (`isPinned`), et le tri a deux ordres
+    (`ReadingTabOrder` : canon ou ouverture) ;
+  - une **sélection traverse les groupes** : fermer, déplacer et épingler
+    cherchent dans tous les groupes, et déplacer vers le groupe courant
+    laisse en place ceux qui y sont déjà ;
+  - « fermer les autres » épargne les épinglés ;
+  - dupliquer range la copie juste après l'original ;
+  - le glisser-déposer compte la destination après le retrait ;
+  - le tri canonique compare les unités en ordre naturel (« 2 » avant « 10 ») ;
+  - réordonner les groupes garde le principal en tête.
+- **À la lecture du fichier**, un groupe qui a des onglets reçoit toujours un
+  onglet actif qui est l'un des siens : le premier.
+- **Le stockage** garde l'épinglage. Un fichier d'avant se relit sans rien
+  d'épinglé.
+
+Douze épreuves neuves, portées depuis les tests d'iOS, plus deux pour le
+stockage. Retirer l'exception des épinglés dans `closeOthers` en fait rougir
+une.
+
+## 16 décembre 2026 — Android, Récents à la Safari, R2 : cartes, boutons, sélection
+
+Suite de R1 (iOS #636, issue #629). R2 rend visible ce que R1 avait posé.
+
+- **Les cartes** :
+  - chaque carte montre la miniature de sa page, huit versets au plus,
+    numéros en or ;
+  - pas de croix au repos : un balayage à gauche ferme, jamais en sélection ni
+    après un appui de plus de 0,25 s ;
+  - l'onglet actif a une référence en or et en gras, un livre plein et un
+    liseré or de 2 dp ; TalkBack dit « En lecture » ;
+  - en sélection, ce repère disparaît, et une carte choisie prend un contour
+    de 3 dp et un rond coché ;
+  - un appui long ouvre le menu de la carte : copier, épingler, dupliquer,
+    sélectionner, déplacer vers, fermer, fermer les autres ;
+  - les épinglés passent en pastilles au-dessus de la grille.
+- **Les boutons du haut** :
+  - sur téléphone, ils sont dans la barre, en face du ☰ ;
+  - au repos, « … » ouvre : Gérer les groupes, Sélectionner, Renommer le
+    groupe, Partager, Trier par, Copier les références ;
+  - en sélection : la capsule « Fermer · Déplacer · … » et le rond ✓ ;
+  - la pastille « Sélection : N » se pose sur le titre ;
+  - en renommage, ✕ prend la place du ☰.
+- **La sélection traverse les groupes.** Changer de groupe ne la vide pas.
+  « Déplacer » coche le groupe qui tient déjà toute la sélection.
+  « Nouveau groupe… » y envoie les onglets sans emmener le lecteur.
+- **La feuille « Groupes d'onglets »** :
+  - choisir un groupe ; en « Modifier », un menu par groupe et des flèches
+    pour réordonner. La poignée de liste d'iOS n'a pas d'équivalent simple et
+    accessible en Compose, d'où les flèches ;
+  - les deux nouveaux groupes, puis « Compte ».
+- 26 textes ajoutés à la table, en sept langues, depuis le catalogue d'iOS.
+  Le cliquet reste à 0.
+- Point 8 vérifié sur l'émulateur : clavier ouvert, un seul toucher sur
+  « Créer » suffit.
+
+Pour les voisins : rien. Ni le site ni le vault ne lisent l'interface de
+Récents, et le format de `recents.json` n'a pas changé depuis R1.
+
+## 16 décembre 2026 — Android, les retouches de Récents (iOS #640)
+
+Parité des cinq retouches d'iOS #640, validées par Gloire sur iPhone.
+
+- **Appui long sur la capsule des groupes** : Gérer les groupes,
+  Sélectionner ; Trier par › ; Copier les références ; « Fermer tous les
+  onglets » en rouge. En attendant la capsule de R3, il se pose sur le
+  titre du groupe.
+- **« … »** : toute la capsule répond au toucher, pas seulement l'icône.
+- **« Mettre en lecture »**, en tête du menu d'une carte qui n'est pas
+  l'active, 0,4 s après la fermeture du menu. *Écart propre à Android* :
+  la lecture y recouvre tous les onglets au lieu de vivre dans celui de la
+  Bible. « Préparer la Bible » ouvre donc le chapitre en fond, sans quitter
+  Récents.
+- **Un seul liseré pour l'onglet actif**, posé par la page sur la carte
+  active : 2 dp d'or et une lueur or à 55 %, rayon 8. Il glisse d'une carte
+  à l'autre avec un ressort de 0,6 s et un rebond de 0,25. Il est propre à
+  chaque groupe : il apparaît en fondu au changement de groupe, sans
+  glisser depuis l'autre.
+- **« Groupes d'onglets »** : balayer un groupe vers la gauche le supprime,
+  sur un fond rouge. Jamais le groupe principal.
+
+Pour les voisins : rien, puisque le site ni le vault n'ont d'écran Récents.

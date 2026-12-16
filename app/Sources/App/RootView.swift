@@ -1,11 +1,13 @@
 import ChuqqotFeature
 import LexiconFeature
+import ONTData
 import ONTDesignSystem
 import ONTKit
 import QahalFeature
 import ReadingFeature
 import SearchFeature
 import SwiftUI
+import WidgetKit
 import YouFeature
 
 /// La racine de l'app.
@@ -234,8 +236,18 @@ struct RootView: View {
         // **Dès le lancement** (`initial`) : sans quoi rouvrir le passage où
         // l'on en était — la même position — ne déclenchait rien, et Récents
         // restait vide (relevé par Gloire au premier essai).
+        // **Le widget suit le registre du lecteur** : au lancement et à chaque
+        // bascule du pont, l'app compose les références du vivier et les
+        // dépose dans le groupe d'apps, puis demande au widget de se
+        // redessiner (voir `SharedDailyReferences`).
+        .onChange(of: reading.preferences.french, initial: true) {
+            SharedDailyReferences.write(reading.displayReferences(composition.dailyPool))
+            WidgetCenter.shared.reloadAllTimelines()
+        }
         .onChange(of: reading.position, initial: true) { _, position in
-            guard let position else { return }
+            // Après un changement de groupe, seule la page attendue s'écrit
+            // dans un onglet — voir `Router.admits(positionIn:)`.
+            guard let position, router.admits(positionIn: position.chapterId) else { return }
             if router.opensInNewTab {
                 router.opensInNewTab = false
                 recents.open(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
@@ -348,11 +360,13 @@ struct RootView: View {
     /// La feature ne fait que dire « le lecteur a changé d'avis ».
     private func appliquer(_ schedule: DailyVerseSchedule) async -> Bool {
         guard schedule.enabled else {
-            await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool)
+            await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool,
+                references: composition.reading.displayReferences(composition.dailyPool))
             return true
         }
         guard await DailyVerseNotifications.requestAuthorization() else { return false }
-        await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool)
+        await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool,
+                references: composition.reading.displayReferences(composition.dailyPool))
         return true
     }
 
@@ -691,7 +705,7 @@ private struct OngletsFixes: TabContent {
         }
         // **Récents** — les passages ouverts et leurs groupes, juste après la
         // Bible qu'ils alimentent. Voir `RecentsTab`.
-        Tab("Récents", systemImage: "square.on.square", value: Router.TabID.recents) {
+        Tab("Récents", systemImage: "book.pages.fill", value: Router.TabID.recents) {
             AtterrissageDeLOnglet(id: .recents) { RecentsTab() }
         }
         Tab("Lexique", systemImage: "character.book.closed.fill", value: Router.TabID.lexicon) {
@@ -709,7 +723,7 @@ private struct OngletsFixes: TabContent {
         // iOS replierait le surplus derrière « Plus », ce qui enterrerait le
         // dernier arrivé. C'est donc le dernier qui puisse s'ajouter sans
         // qu'on repense la barre entière.
-        Tab("Chuqqot", systemImage: "square.stack.3d.up.fill", value: Router.TabID.chuqqot) {
+        Tab("Chuqqot", systemImage: "books.vertical.fill", value: Router.TabID.chuqqot) {
             AtterrissageDeLOnglet(id: .chuqqot) { ChuqqotTab() }
         }
         // **La recherche, l'onglet du système.** Sur iOS 26, un onglet de rôle

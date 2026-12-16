@@ -16,6 +16,13 @@ import SwiftUI
 /// garantit que l'app a une seule couleur de peau.
 public struct ONTScreenModifier: ViewModifier {
     @Environment(\.ontTheme) private var theme
+    /// La page de lecture garde le fond du thème, sans le voile des écrans
+    /// d'onglet (voir `ONTColors.screenVeil`).
+    private let isReadingPage: Bool
+
+    public init(isReadingPage: Bool = false) {
+        self.isReadingPage = isReadingPage
+    }
 
     public func body(content: Content) -> some View {
         content
@@ -44,6 +51,7 @@ public struct ONTScreenModifier: ViewModifier {
             .background {
                 theme.background
                     .overlay(ONTGrain(theme: theme.mode))
+                    .overlay(isReadingPage ? .clear : theme.screenVeil)
                     .ignoresSafeArea()
             }
     }
@@ -94,8 +102,11 @@ public struct ONTColumnModifier: ViewModifier {
             .frame(maxWidth: bornee ? ONTLayout.pageWidth : .infinity)
             .frame(maxWidth: .infinity)
             .background {
+                // Le voile aussi : sur iPad, les marges de part et d'autre de
+                // la colonne bornée doivent avoir le fond de l'écran.
                 theme.background
                     .overlay(ONTGrain(theme: theme.mode))
+                    .overlay(theme.screenVeil)
                     .ignoresSafeArea()
             }
     }
@@ -196,6 +207,10 @@ extension View {
 
     /// Le fond de l'app, y compris sous une `List` ou un `Form`.
     public func ontScreen() -> some View { modifier(ONTScreenModifier()) }
+
+    /// Le fond de la page de lecture : celui du thème, sans le voile des
+    /// écrans d'onglet.
+    public func ontReadingScreen() -> some View { modifier(ONTScreenModifier(isReadingPage: true)) }
 
     /// La surface d'une ligne de liste.
     public func ontRow() -> some View { modifier(ONTRowModifier()) }

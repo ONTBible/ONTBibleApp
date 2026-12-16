@@ -14,10 +14,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -126,8 +128,11 @@ import com.labibleont.ont.features.reading.ReadingModel
 import com.labibleont.ont.features.reading.ReadingSettingsSheet
 import com.labibleont.ont.features.reading.ReferencePicker
 import com.labibleont.ont.features.reading.SelectionBar
+import com.labibleont.ont.features.recents.RecentsActions
+import com.labibleont.ont.features.recents.RecentsContexte
 import com.labibleont.ont.features.recents.RecentsModel
 import com.labibleont.ont.features.recents.RecentsTab
+import com.labibleont.ont.features.recents.rememberRecentsUi
 import com.labibleont.ont.features.search.SearchModel
 import com.labibleont.ont.features.search.SearchScreen
 import com.labibleont.ont.features.text.ClavierQuiSeRange
@@ -879,6 +884,13 @@ private fun Racine(
     // L'écran du compte, posé à deux endroits : l'onglet (tablette) et la
     // feuille du compte (téléphone). Une seule écriture, pour qu'ils ne
     // divergent pas.
+    val recentsUi = rememberRecentsUi()
+    val recentsCtx = RecentsContexte(
+        livreDe = lecture::esquisse,
+        francaisRecu = preferences.french,
+        rangDesLivres = { lecture.tousLesLivres().withIndex().associate { (i, l) -> l.id to i } },
+    )
+    val remiseAuSommaire = { if (ecran == Ecran.Lecture) ecran = Ecran.Onglets }
     val ecranDuCompte: @Composable () -> Unit = {
         YouTab(
             preferences = preferences,
@@ -1131,13 +1143,23 @@ private fun Racine(
                     // le panneau Qahal. Son nom pour le lecteur d'écran est
                     // celui du panneau, comme sur iOS.
                     navigationIcon = {
-                        if (compact) {
+                        // En renommage d'un groupe de Récents, ✕ prend la place
+                        // du ☰ : il annule, comme sur iOS.
+                        if (onglet == Onglet.RECENTS && recentsUi.renaming) {
+                            IconButton(onClick = { recentsUi.renaming = false }) {
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(FeaturesR.string.annuler))
+                            }
+                        } else if (compact) {
                             IconButton(onClick = { panneauOuvert = true }) {
                                 Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
                             }
                         }
                     },
                     actions = {
+                        if (onglet == Onglet.RECENTS) {
+                            RecentsActions(recentsUi, recents, recentsCtx, remiseAuSommaire)
+                            Spacer(Modifier.width(8.dp))
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Transparent,
@@ -1461,10 +1483,10 @@ private fun Racine(
                 )
 
                 onglet == Onglet.RECENTS -> RecentsTab(
+                    ui = recentsUi,
                     model = recents,
-                    livreDe = lecture::esquisse,
-                    extraitDe = { lecture.extrait(it.bookId, it.chapterId, it.verse) },
-                    francaisRecu = preferences.french,
+                    ctx = recentsCtx,
+                    uniteDe = { lecture.unite(it.bookId, it.chapterId) },
                     filtre = filtreDeRecents,
                     onFiltre = { filtreDeRecents = it },
                     onOuvrir = { tab ->
@@ -1474,11 +1496,19 @@ private fun Racine(
                         onglet = Onglet.BIBLE
                         ecran = Ecran.Lecture
                     },
+                    onPreparer = { tab ->
+                        // La lecture d'Android couvre tous les onglets : « préparer
+                        // la Bible » ouvre le chapitre en fond, sans quitter Récents.
+                        lecture.ouvrir(tab.bookId, tab.chapterId)
+                        versetVise = tab.verse
+                    },
                     onNouvelOnglet = {
                         onglet = Onglet.BIBLE
                         ecran = Ecran.Onglets
                     },
-                    onToutFermer = { if (ecran == Ecran.Lecture) ecran = Ecran.Onglets },
+                    onRemiseAuSommaire = remiseAuSommaire,
+                    onCompte = { compteOuvert = true },
+                    actionsDansLaBarre = compact,
                     mouvementReduit = mouvementReduit,
                 )
 

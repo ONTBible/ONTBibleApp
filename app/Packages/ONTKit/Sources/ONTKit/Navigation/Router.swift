@@ -500,6 +500,61 @@ public final class Router {
         pendingVerse = VerseVise(chapter, verse)
     }
 
+    // MARK: - Récents prépare la lecture
+
+    /// Ce que la Bible doit montrer en revenant, quand Récents l'a préparé.
+    public enum AwaitedReading: Equatable, Sendable {
+        case chapter(String)
+        /// Le sommaire : un groupe vide n'a rien à reprendre.
+        case contents
+    }
+
+    /// **La lecture attend sa page** après un changement de groupe. En
+    /// revenant à la Bible, la pile réaffiche un instant l'ancienne page, et
+    /// son arrivée s'écrivait dans l'onglet actif du nouveau groupe — sa carte
+    /// prenait le passage de l'autre (épreuve GroupReadingSyncTests,
+    /// 16/12/26). `nil` : rien n'est attendu.
+    public private(set) var awaitedReading: AwaitedReading?
+
+    /// **Prépare la lecture sans y aller** : la Bible montrera ce passage
+    /// quand on y reviendra, et l'on reste où l'on est. Ce que fait Récents
+    /// quand on change de groupe : la lecture reprend l'onglet actif du
+    /// nouveau groupe, comme chez Safari (Gloire, 16/12/26).
+    public func prepareReading(book: String, chapter: String, verse: Int?) {
+        biblePath = [.book(book), .chapter(book: book, chapter: chapter)]
+        pendingVerse = VerseVise(chapter, verse)
+        awaitedReading = .chapter(chapter)
+    }
+
+    /// La même chose pour un groupe vide : la Bible reviendra au sommaire.
+    public func prepareContents() {
+        biblePath = []
+        awaitedReading = .contents
+    }
+
+    /// **Cette position peut-elle s'écrire dans l'onglet actif ?** Oui, sauf
+    /// pendant une attente : alors seule la page attendue est admise — ou,
+    /// depuis le sommaire, le chapitre que le lecteur y a ouvert. L'admettre
+    /// lève l'attente, et feuilleter se recopie de nouveau.
+    public func admits(positionIn chapterId: String) -> Bool {
+        switch awaitedReading {
+        case nil:
+            return true
+        case .chapter(let awaited) where awaited == chapterId:
+            break
+        default:
+            guard chapterId == shownChapter else { return false }
+        }
+        awaitedReading = nil
+        return true
+    }
+
+    /// Le chapitre au bout du chemin de la Bible, s'il y en a un.
+    private var shownChapter: String? {
+        guard case .chapter(_, let chapter) = biblePath.last else { return nil }
+        return chapter
+    }
+
     /// L'arrivée suivante en lecture ouvre un **nouvel** onglet dans Récents,
     /// au lieu de faire suivre l'actif. Posé par la recherche seulement ;
     /// consommé par qui tient les onglets.

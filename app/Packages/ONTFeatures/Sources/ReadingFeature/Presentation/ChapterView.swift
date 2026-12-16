@@ -412,7 +412,7 @@ struct ChapterView: View {
         // system dit que tout écran de premier niveau l'applique ; la liseuse
         // ne le faisait pas, ce qui n'avait pas de conséquence tant que le fond
         // était un aplat — et en aurait eu une dès le grain, qui vit là.
-        .ontScreen()
+        .ontReadingScreen()
         .safeAreaInset(edge: .bottom) {
             if !selection.isEmpty {
                 VerseActionBar(
@@ -872,15 +872,44 @@ struct ChapterView: View {
         )
     }
 
+    /// Le nom du livre seul, selon le registre — `nil` pour une introduction,
+    /// qui n'a pas de numéro et garde son titre.
+    private var headerBook: String? {
+        guard chapter.n > 0, let book = model.outline(chapter.bookId) else { return nil }
+        return Registre.title(ont: book.title, french: book.french, receivedFrench: model.preferences.french)
+    }
+
+    /// **Le haut d'une unité, centré** : le nom du livre, puis son numéro en
+    /// grand — demandé par Gloire le 16 décembre 2026, image d'une Bible à
+    /// l'appui (« je trouve ça trop beau »). Le second nom, l'hébreu et la
+    /// référence suivent, centrés. Plus de filet doré : le modèle n'en a pas.
     @ViewBuilder
     private var header: some View {
-        VStack(alignment: .leading, spacing: spacing.s) {
-            Text(headerNames.title)
-                .font(theme.type.display.font)
-                .foregroundStyle(theme.type.display.color)
-                // Le titre de l'unité : le premier repère du rotor, et celui
-                // qui ramène en haut d'un chapitre parcouru au doigt.
-                .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .center, spacing: spacing.s) {
+            Group {
+                if let book = headerBook {
+                    VStack(spacing: 0) {
+                        Text(book)
+                            .font(theme.type.unitBook.font)
+                            .foregroundStyle(theme.type.unitBook.color)
+                        Text(verbatim: "\(chapter.n)")
+                            .font(theme.type.unitNumber.font)
+                            .foregroundStyle(theme.type.unitNumber.color)
+                            .monospacedDigit()
+                    }
+                } else {
+                    Text(headerNames.title)
+                        .font(theme.type.display.font)
+                        .foregroundStyle(theme.type.display.color)
+                }
+            }
+            .multilineTextAlignment(.center)
+            // Le titre de l'unité : le premier repère du rotor, et celui qui
+            // ramène en haut d'un chapitre parcouru au doigt. La voix lit
+            // « Genèse 4 », pas « Genèse », puis « 4 ».
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text(headerNames.title))
+            .accessibilityAddTraits(.isHeader)
 
             if let subtitle = chapter.subtitle {
                 HStack(spacing: spacing.s) {
@@ -894,6 +923,7 @@ struct ChapterView: View {
                     }
                 }
                 .foregroundStyle(theme.ink.opacity(0.6))
+                .multilineTextAlignment(.center)
             }
 
             // Le libellé vient du statut, et non d'une chaîne écrite ici.
@@ -909,8 +939,9 @@ struct ChapterView: View {
                     .padding(.top, spacing.xs)
             }
         }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, spacing.m)
         .opacity(dim)
-        GoldRule().opacity(dim)
     }
 }
 
