@@ -810,12 +810,15 @@ struct ChapterView: View {
 
     /// Les blocs tels qu'ils sont rendus.
     ///
-    /// En lecture suivie, les versets consécutifs n'en font qu'un — sans quoi
-    /// le mode ne changeait rien là où le corpus découpe au verset, c'est-à-dire
-    /// presque partout. En mode d'étude, le découpage du corpus fait foi.
+    /// En lecture suivie, **les paragraphes du texte**, quand le vault les
+    /// porte ; sinon les versets consécutifs n'en font qu'un, sans quoi le mode
+    /// ne changeait rien là où le corpus découpe au verset. Fondre une unité
+    /// découpée donnait un mur de texte par section — « c'est un peu
+    /// indigeste », Gloire, 16/12/26 (#658). En mode d'étude, le découpage du
+    /// corpus fait foi.
     private var blocs: [Block] {
         theme.preferences.continuous
-            ? chapter.blocks.fusingConsecutiveVerses()
+            ? chapter.blocks.continuousReadingBlocks()
             : chapter.blocks
     }
 
