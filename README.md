@@ -443,12 +443,12 @@ l'interface demandent une signature ou un simulateur dédié.
 | `app/Tests` | `xcodebuild test -scheme ONT` | **302** |
 | `app/MacTests` | `xcodebuild test -scheme ONTMac` | **33** déclarées |
 | `app/UITests` | `xcodebuild test -scheme ONTUITests` | **62** déclarées |
-| `android` | `./gradlew test` | **317** |
+| `android` | `./gradlew test` | voir [`android/README.md`](android/README.md#les-tests) |
 
 `ONTDesignSystem` et `ONTFeatures` n'ont pas de cible d'épreuves à eux : ils
-sont éprouvés par `app/Tests`, qui les monte avec l'app. La suite Android se
-détaille en `ontkit` 165, `ontdata` 105, `app` 25, `ontfeatures` 14,
-`ontdesignsystem` 8 . Sans la fonctionnalité `parsers` — la configuration
+sont éprouvés par `app/Tests`, qui les monte avec l'app. Le compte d'Android,
+module par module, vit dans son propre README : un seul endroit pour une même
+mesure. Sans la fonctionnalité `parsers` — la configuration
 que prend le site —, 33 épreuves du pipeline restent applicables.
 
 Ce qu'elles couvrent et qu'on n'attend pas d'une liseuse : le contraste de
