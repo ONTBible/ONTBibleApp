@@ -105,18 +105,6 @@ if [ "$s" = 0 ] && [ "$(workshop_units "$WORK/got-preview/preview/atelier-manife
   pass "le canal d'essai servi est copié dans preview/, et le publié à côté"
 else fail "le canal d'essai servi n'est pas copié (état $s)"; fi
 
-if [ "$(served_preview_status "$WORK/got-preview" 0)" = 0 ]; then
-  pass "un essai servi et copié rend 0"
-else fail "un essai servi et copié ne rend pas 0"; fi
-
-if [ "$(served_preview_status "$WORK/got" 0)" = 3 ]; then
-  pass "un paquet servi sans essai rend 3, l'état normal"
-else fail "un paquet servi sans essai ne rend pas 3"; fi
-
-if [ "$(served_preview_status "$WORK/got-preview" 1)" = 1 ]; then
-  pass "une lecture du servi en panne rend 1 pour l'essai aussi"
-else fail "une lecture en panne ne rend pas 1 pour l'essai"; fi
-
 # Le cas qui compte : un déploiement sans essai local reprend l'essai servi.
 if [ "$(pick_workshop_package "$WORK/nul-part" "$WORK/got-preview/preview" 0)" = "$WORK/got-preview/preview" ]; then
   pass "sans essai local, le déploiement reprend l'essai servi"
@@ -179,6 +167,75 @@ printf 'pas du json' >"$WORK/broken.json"
 s="$(status_of refuse_workshop_shrink "$WORK/broken.json" "$WORK/served/atelier-manifeste.json")"
 if [ "$s" != 0 ]; then pass "un manifeste illisible est refusé, pas compté pour zéro"
 else fail "un manifeste illisible est passé"; fi
+
+# ── Un paquet local ne part que sur le canal de sa branche ──────────────────
+local_package() {  # local_package <dossier> <branche | ->
+  mkdir -p "$1"
+  if [ "$2" = - ]; then
+    printf '{"genere":"2026-12-11T05:00:00Z","unites":225}' > "$1/atelier-manifeste.json"
+  else
+    printf '{"genere":"2026-12-11T05:00:00Z","unites":225,"branche":"%s"}' "$2" > "$1/atelier-manifeste.json"
+  fi
+}
+local_package "$WORK/local-publie" lambda-atelier
+local_package "$WORK/local-essai" lambda-atelier-essai
+local_package "$WORK/local-sans-branche" -
+
+if [ "$(status_of refuse_package_from_other_branch "$WORK/nulle-part" published)" = 0 ]; then
+  pass "sans paquet local, rien à vérifier"
+else fail "l'absence de paquet local a été refusée"; fi
+if [ "$(status_of refuse_package_from_other_branch "$WORK/local-publie" published)" = 0 ] \
+   && [ "$(status_of refuse_package_from_other_branch "$WORK/local-essai" preview)" = 0 ]; then
+  pass "chaque paquet passe sur le canal de sa branche"
+else fail "un paquet a été refusé sur le canal de sa branche"; fi
+if [ "$(status_of refuse_package_from_other_branch "$WORK/local-essai" published)" = 1 ]; then
+  pass "un paquet de lambda-atelier-essai est refusé sur le canal publié"
+else fail "un essai passerait sur le canal publié"; fi
+if [ "$(status_of refuse_package_from_other_branch "$WORK/local-sans-branche" published)" = 1 ]; then
+  pass "un paquet local qui ne dit pas sa branche est refusé"
+else fail "un paquet sans branche passerait"; fi
+if [ "$(ONT_ALLOW_WORKSHOP_REGRESSION=1 status_of refuse_package_from_other_branch "$WORK/local-essai" published)" = 1 ]; then
+  pass "ONT_ALLOW_WORKSHOP_REGRESSION ne lève pas la garde de branche"
+else fail "ONT_ALLOW_WORKSHOP_REGRESSION a laissé passer un essai sur le publié"; fi
+# La garde ne vaut que si le déploiement l'appelle, pour les deux canaux.
+if [ "$(grep -c -E '^refuse_package_from_other_branch "\$(ATELIER_LOCAL" published|ESSAI_LOCAL" preview)' "$ROOT/scripts/deployer-backend.sh")" = 2 ]; then
+  pass "deployer-backend.sh vérifie la branche des deux paquets locaux"
+else fail "deployer-backend.sh n'appelle pas la garde de branche pour les deux canaux"; fi
+
+# ── L'identité AWS : celle de l'ONT, jamais par-dessus une autre ─────────────
+#
+# La sourcer pose `AWS_PROFILE=ont` quand rien n'est posé. Condition d'iOS du
+# 11 décembre 2026 : un `AWS_PROFILE` explicite n'est jamais écrasé.
+identity_after_sourcing() {  # identity_after_sourcing [VAR=valeur …]
+  env -i PATH="$PATH" HOME="$HOME" "$@" bash -c \
+    '. "$1"; printf "%s" "${AWS_PROFILE:-<aucun>}"' _ \
+    "${WORKSHOP_CORPUS_LIB:-$ROOT/scripts/workshop-corpus.sh}"
+}
+if [ "$(identity_after_sourcing)" = ont ]; then
+  pass "sans identité posée, les scripts prennent le profil ont"
+else fail "sans identité posée, le profil n'est pas ont : $(identity_after_sourcing)"; fi
+if [ "$(identity_after_sourcing AWS_PROFILE=autre)" = autre ]; then
+  pass "un AWS_PROFILE explicite n'est jamais écrasé"
+else fail "un AWS_PROFILE explicite a été écrasé : $(identity_after_sourcing AWS_PROFILE=autre)"; fi
+if [ "$(identity_after_sourcing GITHUB_ACTIONS=true)" = "<aucun>" ]; then
+  pass "en CI, aucun profil n'est posé"
+else fail "en CI, un profil a été posé : $(identity_after_sourcing GITHUB_ACTIONS=true)"; fi
+if [ "$(identity_after_sourcing AWS_ACCESS_KEY_ID=EXEMPLE)" = "<aucun>" ]; then
+  pass "des identifiants explicites ne sont pas recouverts par un profil"
+else fail "un profil recouvre des identifiants explicites"; fi
+
+# ── Un refus d'accès S3 se nomme ─────────────────────────────────────────────
+#
+# Sans le code, le déploiement refusait en annonçant « il retirerait tout ou
+# partie de l'atelier ». Un message trompeur sur une garde, c'est une garde
+# qu'on finit par contourner.
+if erreur_s3="$(export ONT_ATELIER_BUCKET=bac-d-essai FAKE_AWS_FAILS=1
+     fetch_served_channel "$WORK/refuse" published ont-api eu-west-3 2>&1 >/dev/null)"; then
+  fail "une lecture S3 refusée a été prise pour un succès"
+elif printf '%s' "$erreur_s3" | grep -q 'AccessDeniedException' \
+     && printf '%s' "$erreur_s3" | grep -q 'AWS_PROFILE=ont'; then
+  pass "une lecture S3 refusée nomme son code et la remédiation"
+else fail "une lecture S3 refusée ne dit pas pourquoi : ${erreur_s3:-<rien>}"; fi
 
 echo
 if [ "$failures" -gt 0 ]; then

@@ -50,14 +50,28 @@ public enum ONTTextRenderer {
     /// La forme résolue réemploie `read`, que le routeur sert déjà au widget :
     /// elle ouvre l'unité **et désigne** le verset, ce qui n'est pas la même
     /// chose que l'ouvrir — voir `Router.designer`.
-    public static func referenceURL(cible: CibleDeLaReference?, livre: String) -> URL? {
+    public static func referenceURL(
+        cible: CibleDeLaReference?, livre: String, usfm: String? = nil, chapitre: Int? = nil,
+        portee: PorteeDeLaReference = .chapitre
+    ) -> URL? {
         var composants = URLComponents()
         composants.scheme = termScheme
         guard let cible else {
             // Le nom du livre voyage en paramètre et non dans le chemin : il
             // porte des espaces et des accents — « Shir Hashirim », « Ésaïe ».
+            // Le code, le chapitre et les versets suivent quand il y a un
+            // code : de quoi ouvrir le passage dans une Bible externe.
             composants.host = "indisponible"
-            composants.queryItems = [URLQueryItem(name: "livre", value: livre)]
+            var items = [URLQueryItem(name: "livre", value: livre)]
+            if let usfm, let chapitre {
+                items.append(URLQueryItem(name: "usfm", value: usfm))
+                items.append(URLQueryItem(name: "chapitre", value: String(chapitre)))
+                if let verses = portee.verses {
+                    items.append(URLQueryItem(name: "premier", value: String(verses.lowerBound)))
+                    items.append(URLQueryItem(name: "dernier", value: String(verses.upperBound)))
+                }
+            }
+            composants.queryItems = items
             return composants.url
         }
         // **`renvoi`, qui désigne ET empile** — et non `read`, qui remplace.
@@ -451,7 +465,7 @@ public enum ONTTextRenderer {
                 piece[MarqueDeTerme.self] = true
                 output += piece
 
-            case .reference(let value, let livre, _, _, _, let cible):
+            case .reference(let value, let livre, _, let chapitre, let portee, let cible, let usfm):
                 // **L'ambre du renvoi, et le pointillé de la désignation.**
                 //
                 // Arbitré à l'écran, les trois candidats côte à côte dans le
@@ -484,7 +498,8 @@ public enum ONTTextRenderer {
                 if let fonte = fonteDuContexte { style.font = fonte }
                 var piece = run(value, style)
                 piece.underlineStyle = Text.LineStyle(pattern: .dot)
-                piece.link = referenceURL(cible: cible, livre: livre)
+                piece.link = referenceURL(
+                    cible: cible, livre: livre, usfm: usfm, chapitre: chapitre, portee: portee)
                 piece[MarqueDeTerme.self] = true
                 output += piece
 

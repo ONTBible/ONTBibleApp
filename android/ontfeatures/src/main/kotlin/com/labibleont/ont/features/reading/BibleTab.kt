@@ -11,15 +11,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -29,9 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.components.ONTBookName
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.surfaces.ONTGroup
@@ -43,12 +51,15 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Conteneur
 import com.labibleont.ont.kit.corpus.Mode
 import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.reader.ReadingPosition
+import com.labibleont.ont.kit.reader.ReferenceStyle
+import com.labibleont.ont.kit.search.SearchEngine
 
 /**
  * L'onglet Bible — l'arborescence du corpus.
@@ -73,9 +84,18 @@ public fun BibleTab(
     model: ReadingModel,
     position: ReadingPosition?,
     onOuvrir: (bookId: String, chapterId: String?) -> Unit,
+    /**
+     * Le filtre du champ en tête — **la même requête** que l'onglet
+     * Recherche (iOS, #608) : taper ici, c'est la retrouver là-bas.
+     */
+    filtre: String = "",
+    onFiltre: (String) -> Unit = {},
+    /** « Reprendre » : une arrivée **visée**, qui reçoit le focus (iOS #608). */
+    onReprendre: (ReadingPosition) -> Unit = { onOuvrir(it.bookId, it.chapterId) },
     modifier: Modifier = Modifier,
 ) {
     val espace = ontSpacing
+    val theme = LocalReadingTheme.current
     val deplies = remember { mutableStateMapOf<String, Boolean>() }
 
     Column(
@@ -85,8 +105,52 @@ public fun BibleTab(
             // Le nom de l'app, dans la langue de l'appareil — voir values/nom.xml.
             ONTLargeTitle(stringResource(R.string.app_name))
 
+            OutlinedTextField(
+                value = filtre,
+                onValueChange = onFiltre,
+                placeholder = { Text(stringResource(R.string.search)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = ONTColors.surface(theme),
+                    unfocusedContainerColor = ONTColors.surface(theme),
+                    focusedIndicatorColor = ONTColors.accent(theme),
+                    unfocusedIndicatorColor = ONTColors.separator(theme),
+                    cursorColor = ONTColors.accent(theme),
+                    focusedLeadingIconColor = ONTColors.inkSoft(theme),
+                    unfocusedLeadingIconColor = ONTColors.inkSoft(theme),
+                ),
+                modifier = Modifier
+                    .zoneDeSaisie().fillMaxWidth().padding(bottom = espace.m),
+            )
+
+            // ## Le filtre : à plat, sans l'arbre des modes
+            //
+            // Par nom ONT, par nom français, ou par le nom reçu dans la langue
+            // du pont — accents et casse ignorés (`SearchEngine.fold`).
+            val requete = SearchEngine.fold(filtre.trim())
+            if (requete.isNotEmpty()) {
+                val livres = model.tousLesLivres().filter { livre ->
+                    listOfNotNull(livre.title, livre.french, Registre.bridge(livre.french))
+                        .any { SearchEngine.fold(it).contains(requete) }
+                }
+                if (livres.isEmpty()) {
+                    AucunResultat(filtre.trim())
+                } else {
+                    ONTGroup {
+                        livres.forEachIndexed { i, livre ->
+                            if (i > 0) ONTGroupDivider()
+                            LigneDeLivre(livre, model.preferences.french, onOuvrir)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(espace.xxl))
+                return@ONTPage
+            }
+
             position?.let {
-                CarteReprendre(it, model.unitTitle(it.bookId, it.chapterId, it.chapterTitle), onOuvrir)
+                CarteReprendre(it, model.unitTitle(it.bookId, it.chapterId, it.chapterTitle), onReprendre)
             }
 
             for (corpus in model.corpora.sortedBy { it.order }) {
@@ -137,7 +201,7 @@ public fun BibleTab(
  * entrées serait lui demander de refaire chaque jour le chemin qu'il connaît.
  */
 @Composable
-private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onOuvrir: (String, String?) -> Unit) {
+private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onReprendre: (ReadingPosition) -> Unit) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
 
@@ -146,14 +210,14 @@ private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onOuvri
             .fillMaxWidth()
             .clip(RoundedCornerShape(ONTRadius.block))
             .background(ONTColors.surface(theme))
-            .clickable { onOuvrir(position.bookId, position.chapterId) }
+            .clickable { onReprendre(position) }
             .padding(espace.l),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.resume), color = ONTColors.ink(theme), fontSize = 16.sp)
             Text(
-                "$unitTitle:${position.verse}",
+                ReferenceStyle.chapterVerse(unitTitle, position.verse.toString()),
                 color = ONTColors.inkSoft(theme),
                 fontSize = 13.sp,
             )
@@ -271,33 +335,17 @@ private fun LigneDeLivre(
             textAlign = TextAlign.End,
             modifier = Modifier.padding(end = espace.m),
         )
-        Column(modifier = Modifier.weight(1f)) {
-            // L'italique reste à la translittération : un pont en titre est du
-            // français, il se lit droit.
-            Text(
-                Registre.title(livre.title, livre.french, francaisRecu),
-                fontFamily = ONTFonts.family(ReadingFont.LITERATA),
-                fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Normal else FontStyle.Italic,
-                fontSize = 17.sp,
-                // Un livre à venir s'efface, mais reste lisible : il dit
-                // l'architecture, il ne doit pas être un fantôme.
-                color = if (lisible) ONTColors.ink(theme) else ONTColors.inkSoft(theme),
-            )
-            // Le second nom du livre suit le registre, comme partout ailleurs
-            // dans cette liste. Il ne le suivait **pas** : la ligne affichait le
-            // français en dur, si bien qu'un lecteur ayant éteint le français
-            // reçu voyait « Actes des Apôtres » là où le site dit « les gevurot
-            // de YHWH par ses neviim ». Le corpus porte la glose sur
-            // vingt-quatre livres ; l'app la jetait.
-            Registre.subtitle(livre.title, livre.french, livre.glose, francaisRecu)?.let {
-                Text(
-                    it,
-                    fontSize = 13.sp,
-                    fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Italic else FontStyle.Normal,
-                    color = ONTColors.inkSoft(theme),
-                )
-            }
-        }
+        // Le nom sur deux lignes, selon le registre — un seul composant pour le
+        // sommaire, la recherche et Récents (`ONTBookName`, iOS #608). Un
+        // livre à venir s'efface, mais reste lisible : il dit l'architecture.
+        ONTBookName(
+            ont = livre.title,
+            french = livre.french,
+            gloss = livre.glose,
+            receivedFrench = francaisRecu,
+            dimmed = !lisible,
+            modifier = Modifier.weight(1f),
+        )
         Text(
             if (lisible) stringResource(R.string.verse_count, livre.verseCount) else stringResource(R.string.coming),
             fontSize = 12.sp,
@@ -383,5 +431,40 @@ private fun EnteteDeConteneur(conteneur: Conteneur, francaisRecu: Boolean) {
         Registre.subtitle(conteneur.title, conteneur.french, conteneur.glose, francaisRecu)?.let {
             Text(it, fontSize = 11.sp, color = ONTColors.inkSoft(theme))
         }
+    }
+}
+
+/**
+ * « Aucun résultat » : le pendant de `ContentUnavailableView.search` d'iOS,
+ * avec les mots d'Apple (voir `interface-strings.json`).
+ */
+@Composable
+private fun AucunResultat(requete: String) {
+    val theme = LocalReadingTheme.current
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            Icons.Filled.Search,
+            contentDescription = null,
+            tint = ONTColors.inkSoft(theme),
+            modifier = Modifier.size(44.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            stringResource(R.string.no_results_for, requete),
+            color = ONTColors.ink(theme),
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stringResource(R.string.no_results_hint),
+            color = ONTColors.inkSoft(theme),
+            fontSize = 15.sp,
+            textAlign = TextAlign.Center,
+        )
     }
 }

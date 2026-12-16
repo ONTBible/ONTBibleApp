@@ -195,6 +195,7 @@ internal fun DtoBook.versDomaine(): Book = Book(
     chapters = chapters.map { it.versDomaine() },
     intro = intro?.versDomaine(),
     empty = empty,
+    short = short,
 )
 
 internal fun DtoStub.versDomaine(): ChapterStub = ChapterStub(
@@ -217,6 +218,7 @@ internal fun DtoBookOutline.versDomaine(): BookOutline = BookOutline(
     empty = empty,
     intro = intro?.versDomaine(),
     chapters = chapters.map { it.versDomaine() },
+    short = short,
 )
 
 // `Group` du DTO devient `Conteneur` du domaine — le nom engendré suit le JSON,

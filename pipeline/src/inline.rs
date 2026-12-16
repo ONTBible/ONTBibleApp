@@ -216,6 +216,23 @@ pub(crate) fn decomposer_public(input: &str) -> String {
     decomposer(input)
 }
 
+/// L'identifiant de dossier d'un livre, à partir de son titre : [`slugify`],
+/// puis **toutes** les marques repliées — lettres savantes comprises — et les
+/// demi-anneaux ôtés.
+///
+/// Les identifiants de livre sont de l'ASCII écrit à la main
+/// (`bereshit`, `divrei-hayamim`), quand `slugify` garde `ḥ` et `ʿ` exprès, pour que
+/// deux fiches de lexique ne tombent pas sur une clé. Mesuré le 11 décembre
+/// 2026 : avec `slugify` seul, aucun nom court déclaré n'atteignait son livre.
+pub(crate) fn book_id_slug(input: &str) -> String {
+    let decomposed = decomposer(&slugify(input));
+    COMBINING_MARK
+        .replace_all(&decomposed, "")
+        .chars()
+        .filter(|c| !matches!(c, '\u{02BF}' | '\u{02BE}'))
+        .collect()
+}
+
 /// Les lettres de la translittération savante dont la marque **distingue une
 /// consonne de l'hébreu**, et qui doivent donc survivre au slug.
 ///
@@ -660,7 +677,8 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
         // La branche ne mord que sur une majuscule ou une astérisque, et
         // seulement si la liste blanche connaît le nom — `*Pharaon* 4:25` a
         // exactement la même forme et n'en est pas une.
-        if c == b'*' || c.is_ascii_uppercase() || c >= 0xC0 {
+        // Un chiffre de 1 à 3 aussi : il peut ouvrir « 1 Rois ».
+        if c == b'*' || c.is_ascii_uppercase() || c >= 0xC0 || (b'1'..=b'3').contains(&c) {
             if let Some(livres) = LIVRES.get() {
                 if let Some(r) = detecter_une_reference(&src[i..], livres) {
                     flush!();
@@ -696,6 +714,9 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                         // les autres n'existent pas encore. Elle est posée
                         // plus tard, par `renvois::resoudre_les_references`.
                         cible: None,
+                        // Posé au même moment, et pour la même raison : il
+                        // part de l'identifiant que l'index déduit.
+                        usfm: None,
                     });
                     i += r.largeur;
                     continue;
@@ -803,9 +824,15 @@ pub fn declarer_les_livres(livres: BTreeMap<String, Systeme>) {
 ///
 /// `v.` et `vv.` entrent avec, parce qu'ils paraissent dans le même corpus et
 /// disent la même chose.
+///
+/// **Un ordinal peut précéder le nom** — « *1 Rois* 22:34 », « 1 Corinthiens
+/// 13:4 ». Sans lui, le motif exigeait une majuscule en tête : la forme en
+/// italique n'était jamais un renvoi, et la forme droite devenait « Rois
+/// 22:34 », le 1 perdu. La liste blanche reste juge : « 3 Genèse » n'y est
+/// pas, et rien ne se pose à partir du chiffre.
 static REFERENCE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(concat!(
-        r"^(\*?)([\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: [\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*)(\*?)[  ]+(\d+)",
+        r"^(\*?)((?:[1-3][  ])?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: [\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*)(\*?)[  ]+(\d+)",
         r"(?::(\d+)(?:\s*[-–]\s*(\d+))?",
         r"|,?[  ]*(?:versets?|vv?\.)[  ]*(\d+)(?:\s*[-–]\s*(\d+))?)?"
     ))
@@ -1647,6 +1674,10 @@ mod tests_de_la_reference {
             ("Ésaïe".to_string(), Systeme::Recu),
             ("Bereshit".to_string(), Systeme::Ont),
             ("Sefar Gibbaraya".to_string(), Systeme::Ont),
+            // Un nom numéroté, et le nom nu qu'il contient : la détection
+            // doit prendre le premier tout entier, jamais le second seul.
+            ("Rois".to_string(), Systeme::Recu),
+            ("2 Rois".to_string(), Systeme::Recu),
         ])
     }
 
@@ -1663,6 +1694,47 @@ mod tests_de_la_reference {
         let ont = detecter_une_reference("Bereshit 9:8", &l).expect("une référence");
         assert_eq!(ont.systeme, Systeme::Ont);
         assert_eq!((ont.chapitre, ont.verset), (9, Some(8)));
+    }
+
+    fn livres_numerotes() -> BTreeMap<String, Systeme> {
+        BTreeMap::from([
+            ("Rois".to_string(), Systeme::Recu),
+            ("1 Rois".to_string(), Systeme::Recu),
+            ("2 Rois".to_string(), Systeme::Recu),
+            ("Genèse".to_string(), Systeme::Recu),
+        ])
+    }
+
+    #[test]
+    fn un_ordinal_ouvre_le_nom_du_livre() {
+        let l = livres_numerotes();
+        let droit = detecter_une_reference("2 Rois 3:4 et la suite", &l).expect("une référence");
+        assert_eq!(droit.livre, "2 Rois");
+        assert_eq!((droit.chapitre, droit.verset), (3, Some(4)));
+
+        let italique = detecter_une_reference("*1 Rois* 22:34", &l).expect("une référence");
+        assert_eq!(italique.livre, "1 Rois");
+        assert_eq!((italique.chapitre, italique.verset), (22, Some(34)));
+    }
+
+    #[test]
+    fn un_ordinal_que_la_liste_ignore_ne_pose_rien() {
+        assert!(detecter_une_reference("3 Genèse 1:1", &livres_numerotes()).is_none());
+    }
+
+    #[test]
+    fn le_nom_numerote_n_est_plus_coupe_de_son_chiffre() {
+        // Avant : la détection repartait à « Rois » et rendait « Rois 3:4 ».
+        declarer_les_livres(livres());
+        let noeuds = parse_inline("voir 2 Rois 3:4 ici");
+        let livres_vus: Vec<String> = noeuds
+            .iter()
+            .filter_map(|n| match n {
+                Inline::Reference { livre, .. } => Some(livre.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(livres_vus, vec!["2 Rois".to_string()]);
     }
 
     #[test]

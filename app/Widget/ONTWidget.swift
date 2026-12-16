@@ -62,7 +62,8 @@ struct DailyVerseWidgetView: View {
     var body: some View {
         Group {
             if let verse = entry.verse {
-                ONTDailyCard.widget(verse: verse, size: taille)
+                ONTDailyCard.widget(
+                    verse: verse, size: taille, reference: SharedDailyReferences.read()[verse.id])
             } else {
                 // Le vivier manque : on le dit, plutôt qu'un widget vide qu'on
                 // prendrait pour une panne du système.

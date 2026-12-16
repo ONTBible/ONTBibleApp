@@ -215,6 +215,26 @@ public enum ONTUI {
         #endif
     }
 
+    /// **L'étiquette** — un nom qui situe plutôt qu'il ne se lit : l'en-tête
+    /// d'un corpus, le livre d'un résultat de recherche ou d'une carte de
+    /// Récents. Jost SemiBold, la voix des en-têtes. Écrit en dur cinq fois
+    /// avant d'avoir un nom (audit du 11 décembre 2026).
+    public static var etiquette: Font { .custom(ONTFonts.display, size: points(15)) }
+    /// **Le grand titre d'un écran, posé dans le contenu** — la même coupe et
+    /// la même taille que le grand titre de la barre de navigation (Jost, 34,
+    /// échelle `.largeTitle`), pour un titre qui doit défiler avec sa page :
+    /// celui d'un groupe de Récents, qui glisse avec lui comme dans Safari.
+    /// **Les noms de la barre des groupes de Récents** — 21,3 pt demi-gras, à
+    /// taille fixe comme ceux de Safari (capitale de 50 px à l'échelle 3,
+    /// mesurée) : la capsule a une hauteur fixe, un nom qui suivrait la taille
+    /// du texte en déborderait.
+    public static var barreDeGroupes: Font { .system(size: points(21.3), weight: .semibold) }
+    public static var grandTitre: Font { .custom(ONTFonts.display, size: points(34), relativeTo: .largeTitle) }
+    /// **La page en miniature** — le texte d'une vignette d'onglet, dans la
+    /// fonte de lecture : une carte de Récents se reconnaît comme la page
+    /// qu'elle rouvre, à la manière des vignettes de Safari.
+    public static var vignette: Font { .custom(ONTFonts.body, size: points(12), relativeTo: .caption) }
+
     /// L'intitulé d'une `Section`.
     public static var enteteDeListe: Font? {
         #if os(macOS)

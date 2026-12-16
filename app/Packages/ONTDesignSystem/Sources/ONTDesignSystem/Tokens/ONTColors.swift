@@ -123,6 +123,19 @@ public enum ONTColors {
         }
     }
 
+    /// **Le voile des écrans d'onglet**, posé sur le fond du thème : du noir à
+    /// 45 %, en thème sombre seulement — sur le parchemin et le clair, un voile
+    /// noir salirait la page.
+    ///
+    /// Né dans Récents (11 décembre 2026), étendu à tous les écrans à la
+    /// demande de Gloire le même soir : « ça crée un plus grand écart, ça
+    /// augmente le contraste, et pour mes yeux ça me réussit ». La page de
+    /// lecture ne le prend pas — décision prise au sélecteur : les cartes de
+    /// Récents en sont les miniatures, et doivent rester plus claires que lui.
+    public static func screenVeil(_ theme: ReadingTheme) -> Color {
+        theme.isDark ? Color.black.opacity(0.45) : .clear
+    }
+
     public static func ink(_ theme: ReadingTheme) -> Color {
         switch theme {
         case .parchment: Color(red: 0.16, green: 0.13, blue: 0.11)
@@ -453,6 +466,23 @@ public enum ONTColors {
     /// `accent(_:)`.
     public static func brandInk(_ theme: ReadingTheme) -> Color {
         theme.isDark ? gold : burgundy
+    }
+
+    /// **L'encre d'un bouton de barre, telle que la barre du système la
+    /// rend** — pour un bouton posé à la main qui doit se confondre avec les
+    /// siens (les boutons flottants de Récents).
+    ///
+    /// La barre de navigation ne dessine pas la teinte telle quelle : sur fond
+    /// sombre, elle l'éclaircit. Mesuré sur ONT TEST le 11 décembre 2026, sur
+    /// le ☰ du Lexique : l'or de `brandInk`, (205, 190, 131), y sort à
+    /// (232, 213, 155). Ni `.foregroundStyle(.tint)` ni le style de bouton
+    /// `.glass` ne reproduisent ce traitement — essayés. Sur les thèmes
+    /// clairs, l'écart est de 2 à 5 niveaux : `brandInk` y suffit.
+    ///
+    /// Gloire avait vu la différence à l'œil : « elles sont pas exactement de
+    /// la même couleur que sur Bible ou Chuqqot ».
+    public static func barButtonInk(_ theme: ReadingTheme) -> Color {
+        theme.isDark ? Color(red: 0.910, green: 0.835, blue: 0.608) : brandInk(theme)
     }
 
     /// Ce qui se pose **sur** un aplat de marque — texte et symboles.

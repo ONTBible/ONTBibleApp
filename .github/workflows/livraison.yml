@@ -311,7 +311,7 @@ jobs:
           # corpus qui entre dans le binaire livré.** Un vault dont la branche
           # par défaut bascule changerait ce que les testeurs et Apple
           # reçoivent, sans qu'aucun fichier de ce dépôt n'ait bougé.
-          ref: main
+          ref: lambda-corpus
           path: ONTBibleTranslation
 
       # **Pas de `setup-xcode` ici.** Cette action bascule entre les Xcode qu'une
@@ -851,7 +851,7 @@ jobs:
           # corpus qui entre dans le binaire livré.** Un vault dont la branche
           # par défaut bascule changerait ce que les testeurs et Apple
           # reçoivent, sans qu'aucun fichier de ce dépôt n'ait bougé.
-          ref: main
+          ref: lambda-corpus
           path: ONTBibleTranslation
 
       # **Pas de `setup-xcode` ici.** Cette action bascule entre les Xcode qu'une

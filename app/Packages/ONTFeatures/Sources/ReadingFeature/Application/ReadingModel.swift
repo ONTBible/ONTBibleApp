@@ -154,6 +154,26 @@ public final class ReadingModel {
         corpusRevision += 1
     }
 
+    /// **Une référence selon le registre du lecteur** — le pont quand il est
+    /// allumé, le nom ONT sinon, et l'adresse à la typographie de la liseuse.
+    /// `nil` pour une introduction, ou une unité que le corpus ne porte plus.
+    public func displayReference(book bookId: String, chapter chapterId: String, verse: Int) -> String? {
+        guard let book = outline(bookId),
+            let unit = book.chapters.first(where: { $0.id == chapterId }), unit.n > 0
+        else { return nil }
+        let name = Registre.title(ont: book.title, french: book.french, receivedFrench: preferences.french)
+        return "\(name) \(ReferenceStyle.chapterVerse("\(unit.n)", "\(verse)"))"
+    }
+
+    /// Les références d'un vivier de versets du jour, selon le registre.
+    public func displayReferences(_ pool: [DailyVerse]) -> [String: String] {
+        var result: [String: String] = [:]
+        for verse in pool {
+            result[verse.id] = displayReference(book: verse.bookId, chapter: verse.chapterId, verse: verse.verse)
+        }
+        return result
+    }
+
     public func outline(_ bookId: String) -> BookOutline? {
         allBooks.first { $0.id == bookId }
     }

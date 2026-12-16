@@ -10155,8 +10155,650 @@ Mesuré sur `ONT-Pixel9`, en sombre :
 
 Tests, lint et compilation passent.
 
-**Un reste, noté** : sur l'émulateur, un `bridgeLanguage: "ja"` d'un essai
-précédent est revenu après avoir été retiré du fichier. Je n'en ai pas trouvé
-la cause ; à surveiller.
+**Un reste, noté puis expliqué** : sur l'émulateur, un `bridgeLanguage: "ja"`
+retiré à la main revenait. Ce n'était pas l'app : l'émulateur se lance avec
+`-no-snapshot-save`, donc chaque démarrage repart de l'instantané enregistré,
+et tout réglage fait pendant une séance se perd à l'extinction. (Corrigé dans
+l'entrée suivante.)
 
 **Pour le site** : rien.
+
+## 11 décembre 2026, la nuit — Android : sur téléphone, Qahal devient un panneau découvert
+
+Pendant Android du commit iOS 43836d5 (branche `qahal-dans-un-panneau`).
+Décision de Gloire, vers 3 h, devant les apps Claude et ChatGPT, relayée par
+iOS, qui tient le dossier.
+
+**En largeur compacte seulement** (la largeur de fenêtre, la même mesure que
+`NavigationSuiteScaffold`) :
+- la barre ne garde que Bible et Lexique (Android n'a pas d'onglet Chuqqot) ;
+- un ☰ en tête de la barre, à la racine de chaque onglet, a pour nom « Qahal »
+  au lecteur d'écran ;
+- `PanneauDecouvert` :
+  - la vue principale, barre comprise, glisse comme une carte (coins
+    arrondis, ombre, voile) ;
+  - le panneau, dessous, suit à 1/5 de la vitesse ;
+  - largeur min(84 %, 380 dp), ressort léger, fondu seul sous « réduire les
+    animations » ;
+  - retourné en droite-à-gauche ;
+  - toucher ou glisser la carte la referme, le retour du système aussi ;
+  - un passage ou un réglage ouvert le referme ;
+- le panneau contient `QahalTab` tel quel, et en bas un bouton rond en verre
+  qui ouvre la **feuille du compte**, pleine. Le bouton montre la silhouette :
+  Android ne reçoit ni portrait ni nom ;
+- un onglet Qahal ou Compte restauré (état enregistré, tablette repliée)
+  ouvre le panneau ou la feuille, et l'onglet de barre d'avant reste
+  sélectionné ;
+- l'écran du compte est écrit une fois (`ecranDuCompte`), pour l'onglet de
+  tablette et pour la feuille. Depuis la feuille, un réglage se pousse en
+  plein écran, comme depuis l'onglet.
+
+**Largeur régulière (tablette)** : rien ne change.
+
+**Le geste, revu par Gloire au premier essai sur iPhone** : le panneau
+s'ouvre en glissant vers l'ouverture **n'importe où** sur l'écran, comme dans
+Claude. Le geste ne démarre que sur un mouvement nettement horizontal
+(|dx| > 1,5 × |dy|), et seulement à la racine. Il passe après les enfants
+(passe `Main`) : une liste ou un carrousel qui consomme le mouvement
+l'emporte.
+
+Ça règle aussi l'écart du bord qu'Android imposait (la navigation par gestes
+y met le retour du système) : plus de `systemGestureExclusion`, le bord reste
+au système.
+
+**La fermeture se mesure à l'écran**, et non dans la carte qui suit le doigt :
+dans ses propres coordonnées, le doigt ne bougeait presque pas, et la carte
+ne se refermait jamais. C'était le défaut d'iOS, repris ici avant qu'il
+n'arrive.
+
+**Un défaut trouvé à l'écran et corrigé** : le ressort dépasse sa cible au
+retour, `avancement` passe un instant sous 0, et un rayon de coin négatif
+faisait planter Compose au premier toucher qui refermait la carte. La forme,
+l'ombre et le voile lisent désormais une valeur bornée ; la position garde
+son rebond.
+
+**Sans objet sur Android** :
+- la carte du verset du jour n'ouvre pas de passage (l'écran Qahal d'Android
+  n'a que « Partager ») ;
+- Android n'a pas de lien `ont://onglet/…` ni d'argument d'onglet initial.
+
+Mesuré sur `ONT-Pixel9`, en sombre :
+- en français :
+  - ☰, panneau, feuille du compte, fondu sous « réduire les animations » ;
+  - un glissement **lent** au milieu de l'écran ouvre, un glissement lent en
+    sens inverse referme (par la distance, pas par la vitesse) ;
+  - le défilement vertical est intact, et en lecture le geste reste celui
+    de la liseuse ;
+- en hébreu : le panneau à droite, la carte vers la gauche ;
+- aucun plantage relevé.
+
+Aucun texte neuf : « Fermer » vient de la clé d'iOS.
+
+**Spécification finale** (iOS #608, validée par Gloire sur iPhone), reprise
+ici dans la même PR :
+
+- **Le panneau recule, il ne coulisse plus** : échelle 0,90 couvert → 1
+  découvert, sous une ombre noire de 70 % qui se lève.
+- **La carte rangée** :
+  - largeur min(90 %, 430 dp) ;
+  - voile noir de 60 % × l'avancement, coins de 40 dp × l'avancement, ombre ;
+  - un liseré de lumière : dégradé blanc de 38 % en haut à 6 % en bas, 1 dp,
+    à l'opacité de l'avancement.
+- **Sans objet sur Android** : l'entrée animée du contenu de Qahal (Android
+  n'en a pas, le panneau paraît dès le premier point du geste) et la barre de
+  défilement (Compose n'en dessine pas).
+- **La recherche est un onglet** (`Onglet.RECHERCHE`, dans la barre et dans le
+  rail). Son champ prend le focus à l'arrivée. L'écran poussé `Ecran.Recherche`
+  et la loupe de la Bible disparaissent ; un état enregistré « recherche »
+  retombe sur les onglets.
+- **Le champ en tête de la Bible filtre** :
+  - les livres, à plat, sans l'arbre des modes, par nom ONT, nom français ou
+    nom reçu ;
+  - accents et casse ignorés (`SearchEngine.fold`) ;
+  - **la requête est celle de l'onglet Recherche** (`SearchModel.requete`).
+  Rien ne répond : « Aucun résultat pour « … » » et la ligne d'Apple,
+  formulations exactes de `ContentUnavailableView.search` relevées par wE:p4
+  dans SwiftUI.framework, tutoiement allemand et espagnol d'Apple compris,
+  pour la parité exacte avec iOS. Android n'a pas d'onglet Chuqqot : il n'y a
+  pas de second filtre.
+- **Le clavier se range** (`ClavierQuiSeRange`, à la racine) :
+  - au glissement vers le bas sur une liste, par une connexion de défilement
+    imbriqué ;
+  - au toucher hors de tout champ déclaré (`zoneDeSaisie`), observé sans être
+    consommé : le bouton visé reçoit quand même son toucher.
+
+Mesuré sur `ONT-Pixel9`, en sombre :
+- l'onglet Recherche ouvre le clavier sur son champ ;
+- « gen » dans la Bible donne Genèse seule, et « zzqx » l'écran « aucun
+  résultat » ;
+- la requête se retrouve d'un onglet à l'autre ;
+- un glissement vers le bas range le clavier, un toucher à côté aussi ;
+- clavier ouvert, toucher « Genèse » range le clavier **et** ouvre le livre ;
+- aucun plantage relevé.
+
+**Pour le site** : rien.
+
+### Android : la carte rangée à min(86 %, 410 dp)
+
+Réglage de Gloire ce matin, téléphone en main, relayé par iOS (#608) : à
+90 % et 430 dp, la carte rangée partait trop loin. `PanneauDecouvert` passe à
+min(86 % de l'écran, 410 dp). Le reste de la spécification ne change pas.
+
+### Android : les notions ONT en japonais et en chinois
+
+Décision de Gloire, prise au sélecteur et relayée par l'assistante iOS
+(wE:p4) : en japonais et en chinois, les notions ONT ne restent plus en
+lettres latines (カハル / 卡哈尔, フッカー / 胡卡…).
+
+Sur Android, les valeurs reprises du catalogue d'iOS suivront d'elles-mêmes à
+la fusion de sa PR, par `import-ios-strings.py`. Une seule valeur propre à
+Android portait une notion ONT : « « %1$s » est une chuqqah… ». Elle passe en
+フッカー et en 胡卡, aux formes de wE:p4.
+
+**Couplage à connaître** : le job `Android` lance
+`import-ios-strings.py --check` sur **chaque** PR. Une PR qui change
+`Localizable.xcstrings` fait donc rougir ce contrôle tant que les
+`strings.xml` d'Android ne sont pas réengendrés. Le geste : lancer
+`./scripts/import-ios-strings.py` sur la branche de la PR, et committer ce
+qu'il réécrit.
+
+## 11 décembre 2026, la nuit — `main` devient `lambda-corpus`, et l'atelier a deux canaux
+
+**Ce qui traverse** : la branche du vault public s'appelle désormais
+`lambda-corpus`. Décision de l'auteur, prise au sélecteur après une discussion
+d'architecture avec la session iOS : ==une branche porte le nom de ce qu'elle
+livre==, comme `device` ou `app-store` dans l'app. Celle-ci livre le corpus que
+sert `ontbible.com/corpus/`, où les apps installées prennent leurs mises à jour.
+
+Le dépôt privé suit la même règle, avec une branche par canal de l'atelier — le
+serveur en sert deux depuis la PR #601 de l'app :
+
+    lambda-corpus  ⊆  lambda-atelier  ⊆  lambda-atelier-essai
+    (public)          (droit atelier :    (droit atelier-essai :
+                       les testeurs)       l'auteur)
+
+Le travail privé entre par l'essai. La promotion vers `lambda-atelier` est un
+fast-forward, sur décision de l'auteur. Les descentes du public entrent dans
+`lambda-atelier`, qui se fusionne ensuite dans l'essai. ==Ce qu'un canal sert
+est la pointe d'une branche== : au départ, d45dd81 pour les testeurs, et
+c400f79 pour l'essai.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | renommé par l'API de GitHub : la branche par défaut, le ruleset (il vise `~DEFAULT_BRANCH`) et les six PR ouvertes ont suivi. `journal.yml` et `propager.yml` déclenchent sur `lambda-corpus` ; `concorder-la-synchronisation.py` et `cartographier-la-flotte.py` lisent `origin/lambda-corpus`. Dans un worktree : `git fetch --prune`, puis base `origin/lambda-corpus` |
+| `ONTBibleApp` | #604 : les cinq checkouts du vault passent à `ref: lambda-corpus`, et l'empaquetage lit `prive/lambda-atelier` — le canal essai, `ONT_ATELIER_REF=prive/lambda-atelier-essai`. Les paliers de `webapp` à `app-store` le reçoivent par promotion |
+| `ONTBibleWebapp` | #257 : `deployer.yml`, `eprouver.yml`, `veiller.yml`, et l'adresse brute de `journal.yml`. Son `main` à lui ne change pas |
+
+**Pourquoi l'ordre comptait.** Un renommage ne réécrit aucun fichier : il
+déplace la branche, et tout ce qui la nomme ==continue de nommer l'ancienne==.
+Le 31 août, l'app avait renommé `main` en `app-store` ; une condition AWS est
+restée sur `main`, et le backend s'est déployé à la main pendant des jours sans
+que personne le voie (`backend/terraform/ci.tf`). Cette fois, l'app et le site
+ont préparé leur PR avant le renommage, et les fusions de corpus du vault sont
+restées gelées jusqu'à la leur.
+
+**Un plafond d'affichage a caché un consommateur.** L'inventaire du vault
+comptait seize endroits ; le site en a trouvé un dix-septième, `veiller.yml`,
+qui clone le vault chaque nuit. Le relevé passait par `head -10` et rendait
+quatorze lignes : ==les quatre dernières ont été coupées sans un mot==. Un
+plafond d'affichage n'est pas une mesure — compter avant de tronquer.
+
+## 11 décembre 2026, midi — l'atelier est servi depuis S3, et pousser n'est plus publier
+
+**Ce qui traverse** : le backend sert chaque canal de l'atelier depuis un objet
+S3, et non plus depuis le seul zip de la Lambda. App #606, en production depuis
+11:21Z. ==Une publication atteint les lecteurs dans la minute, sans
+redéploiement== ; un déploiement embarque toujours les deux paquets dans le zip,
+en repli si S3 était injoignable.
+
+    canal     branche du dépôt privé    objet S3
+    publié    lambda-atelier            lambda-atelier/atelier.json.gz
+    essai     lambda-atelier-essai      lambda-atelier-essai/atelier.json.gz
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | ==pousser sur une branche du dépôt privé ne change plus rien pour les lecteurs== : le canal suit quand on le publie — `empaqueter-l-atelier.sh`, puis `publish-workshop.sh <canal>`. Une promotion se termine donc par la publication du canal publié. Écrit dans le `PRIVE.md` du dépôt privé |
+| `ONTBibleApp` | #606 : le port `WorkshopStore` et son adaptateur S3 — une copie par canal, revalidée par ETag toutes les 60 s, des délais de 2 et 3 s, le paquet servi gardé sur toute erreur. Les cliquets de l'empaquetage, de la publication et du déploiement lisent le servi de chaque canal, et un paquet ne part que sur le canal de sa branche. #612 : les scripts prennent l'identité AWS du projet. #614 : chaque revalidation se dit au journal, et la minute se compte à l'heure murale. Le droit S3 d'`ont-app` vit dans `ont-deploy`, à côté de celui du site |
+| `ONTBibleWebapp` | rien à porter pour qu'il continue de marcher, constaté avec la session du site : il n'appelle `/atelier` nulle part. Son écran `/admin` ==ne propose pas encore le droit `atelier-essai` à l'octroi==, et c'est sans danger — *« If the backend gains a key, the screen simply does not offer it yet »* ; `granted_with` conserve les clés qu'il n'affiche pas. L'y ajouter revient au porteur de `/admin` (PRO-269) |
+
+**Deux identités pour une même infrastructure.** Terraform employait le profil
+`ont`, que `backend/terraform/main.tf` pose comme l'identité du projet ; les
+scripts appelaient `aws` avec le profil par défaut du poste. Rien ne le montrait
+tant qu'ils ne lisaient que la Lambda. Le bucket l'a rendu visible, et de la
+pire façon : ==le déploiement refusait en annonçant un atelier amputé, là où il
+n'y avait qu'un accès refusé==. La session iOS l'a dit en une ligne : *« un
+message trompeur sur une garde, c'est une garde qu'on finit par contourner »*.
+#612 aligne les scripts sur Terraform — jamais par-dessus un `AWS_PROFILE` déjà
+posé, rien en CI —, et le refus nomme désormais son code.
+
+**Une réussite qui ne dit pas d'où elle vient ne prouve rien.** Le zip de repli
+portait les mêmes octets que S3 : une réponse réussie ne disait pas sa source,
+et un objet introuvable retombe sur le zip sans une ligne de journal. Le journal
+de la Lambda, lui, n'écrivait que les échecs — zéro erreur sur quarante
+invocations ne disait donc rien de plus. On a republié l'essai sous une
+estampille neuve, que seul S3 avait ; l'app ne l'a pas annoncée, et rien ne
+permettait de savoir pourquoi. Les durées s'accordaient avec une relecture —
+315 ms sur un environnement chaud, 751 ms sur un neuf —, ==mais une durée n'est
+pas une source==. #614 rend la preuve permanente : chaque revalidation écrit sa
+source, son ETag et son estampille. La première ligne est arrivée à 12:30:23Z, une seconde après une relance de l'app de l'auteur : ==« atelier : relu dans S3 »==, sur la clé de l'essai, avec l'estampille 12:04:13Z et l'ETag de l'objet servi. La ligne dit sa source elle-même. Les deux écarts d'horloge manquaient encore — c'était la première lecture de cet environnement — : la revalidation suivante les portera.
+
+**Une horloge qui ne compte peut-être pas le gel.** La minute de revalidation
+se mesurait avec `Instant`, c'est-à-dire CLOCK_MONOTONIC. Lambda gèle un
+environnement entre deux invocations, et personne — ni iOS, ni le vault — ne
+savait si l'horloge de l'invité compte ce temps-là. S'il ne le comptait pas, un
+environnement peu sollicité ne relirait presque jamais. #614 décide à l'heure
+murale, ce qui ne coûte rien si la crainte était vaine, et ==garde les deux
+écarts au journal== : la question se tranchera sur pièce, et non par
+raisonnement.
+
+**Un relevé qui garde trois lignes ne prouve pas l'étape d'avant.**
+`deployer-backend.sh` ne garde de `terraform apply` que `tail -3`, c'est-à-dire
+les sorties ; la ligne « Apply complete » passe avant elles. Le plan complet,
+refait juste après avec l'environnement exact du script, a rendu « No changes »
+: c'est lui la preuve, pas le relevé.
+
+### Android : le droit `atelier-essai` porte son nom, « Essai »
+
+Pendant de la PR iOS #623, demandé par le Vault. L'écran des droits d'Android
+montrait ce droit **en clé brute**, sur la ligne « Autres droits » : le même
+défaut qu'iOS.
+
+- `DroitDuCompte.ATELIER_ESSAI` est le pendant de `AccountRight.workshopPreview`.
+- La ligne « Autres droits » nomme ce qu'elle connaît (« Essai », « Preview »,
+  « プレビュー »…) et laisse brut ce qu'elle ne connaît pas.
+- Les valeurs viennent de la clé `Essai` du catalogue d'iOS, par
+  `import-ios-strings.py` ; aucune n'est recopiée.
+
+Le droit reste **hors de la liste à accorder** : c'est à décider par Gloire.
+Une épreuve garde cette exclusion.
+
+**Pour le site** : rien.
+
+## 11 décembre 2026 — Android, parité de #608, lot A : le nom du livre, la référence, la pastille, l'en-tête
+
+Ce que Gloire a validé sur iPhone aujourd'hui (iOS #608) est porté en quatre
+PR, du socle vers le plus risqué (plan validé par iOS). Celle-ci est le
+lot A : rien de neuf à traduire.
+
+- **`ONTBookName`** (design system), le nom d'un livre sur deux lignes selon
+  le registre, en deux styles :
+  - « row » : le sommaire de la Bible, qui l'emploie désormais ;
+  - « label » : police de la marque, 15, dorée, sur une ligne coupée par
+    « … », suivie d'un accessoire (la référence, la pastille « glose »). Il
+    servira à la recherche (lot B) et aux cartes de Récents (lot C).
+- **La référence s'écrit « 9 : 7 » à l'écran** (`ReferenceStyle`, U+202F des
+  deux côtés), sur :
+  - « Reprendre » ;
+  - la carte du Qahal ;
+  - la barre de sélection (`renvoiAffiche`) ;
+  - les occurrences du Lexique.
+  Le texte partagé garde « 9:7 » (`renvoi`, `Partage`), et une épreuve tient
+  les deux formes.
+- **La pastille de lecture tient sur une ligne** :
+  - le pont, ou le nom ONT si le pont est éteint ;
+  - puis le rang seul (« Genèse · 9 »), et la sélection en référence
+    (« Genèse · 9 : 1 ») ;
+  - plafond de 170 dp : seul le nom du livre se coupe.
+- **L'en-tête d'un chapitre suit le registre** : « Genèse 9 », puis
+  « Bereshit » en second nom, et l'inverse pont éteint. Une introduction garde
+  son titre.
+
+**Après la fusion de #608** : le nom court (`short`), que la pastille
+emploiera pont éteint. Le champ arrive par le schéma de #608, qu'Android
+n'engendre qu'à partir de `device`.
+
+Mesuré sur `ONT-Pixel9`, en sombre, pont allumé puis éteint ; aucun plantage
+relevé.
+
+**Pour le site** : rien.
+
+### Android, parité de #608, lot B : la recherche nomme le livre, et un titre mène à son verset
+
+- **Un résultat de recherche** porte le livre en étiquette (`ONTBookName`,
+  style « label » : ses deux noms selon le registre), puis l'adresse dorée
+  (« 1 : 3 »), puis la pastille « glose », puis l'extrait. Il montrait
+  jusque-là l'identifiant brut du chapitre (`bereshit-1:3`).
+- **Un titre de section trouvé reçoit le verset qu'il ouvre** : le premier
+  verset qui le suit dans l'unité, retrouvé par le texte plié du titre
+  (`HeadingVerses`, trois épreuves), et non par son rang. La prose sans
+  versets n'en reçoit pas. `SearchModel` lit l'unité hors du fil principal,
+  une fois, et garde le résultat.
+- **Ouvrir un résultat** amène son verset à l'écran. Le focus d'arrivée
+  viendra avec le lot D.
+
+Mesuré sur `ONT-Pixel9`, en sombre : « lumiere » donne 31 passages, et le
+titre « Jour-Un — La Lumière » s'affiche « Genèse 1 : 3 », puis ouvre
+Genèse 1 sur le verset 3. Aucun plantage relevé.
+
+### Android, parité de #608, lot D : le focus d'arrivée
+
+« Comme Pinkha », iOS #608.
+
+- **Le déclenchement** : une arrivée **visée** — un résultat de recherche,
+  « Reprendre », un verset choisi dans le sélecteur (qui reçoit désormais le
+  focus au lieu d'une sélection). Un renvoi suivi défile, sans focus. Les
+  cartes de Récents s'y ajouteront avec le lot C.
+- **Le mouvement** :
+  - le verset est amené à 0,35 de la hauteur ;
+  - 150 ms plus tard, le reste s'estompe à 45 % en 0,35 s, avec un flou de
+    3 dp à partir d'Android 12 ;
+  - une seconde visée, sans animation, rattrape la mise en page ;
+  - « réduire les animations » : ni ressort ni flou.
+- **La fin** : il s'éteint au premier glissement **du doigt** (un
+  `DragInteraction`, pas les défilements que l'app pose), ou à la première
+  sélection.
+- **Jamais d'estompe sur une vue haute** : la règle d'iOS, où un flou posé sur
+  une colonne entière rendait l'écran noir. L'estompe se fait verset par
+  verset, et bloc court par bloc court pour les titres et la prose. En prose
+  continue, un seul texte porte les versets : l'estompe y est au verset près,
+  par la couleur, sans flou. `SuiviDeLecture.borne` donne la position du
+  verset.
+
+Mesuré sur `ONT-Pixel9`, en sombre :
+- « Reprendre » allume son verset et floute le précédent et le titre ;
+- un glissement du doigt l'éteint ;
+- « luminaires » dans la recherche allume Genèse 1:14 ;
+- aucun plantage relevé.
+
+### Android, parité de #608, lot C : Récents, le texte par onglet, le nom court
+
+Le dernier lot, fait après la fusion de #608 : ses textes viennent du
+catalogue d'iOS, par `import-ios-strings.py`.
+
+- **Récents, un onglet juste après la Bible.**
+  - Le domaine `ReadingTabs` est pur et immuable : dix épreuves, les cas
+    d'iOS.
+  - Le stockage `FileReadingTabsStore` est local, et un fichier abîmé se
+    répare à la lecture : trois épreuves.
+  - `RecentsModel` enregistre chaque geste.
+- **Qui crée une carte** : un résultat de recherche, et un livre ouvert depuis
+  le sommaire. Tout le reste fait suivre la carte active, dès le lancement.
+- **L'écran** :
+  - une grille adaptative (150 dp au minimum), avec le livre en étiquette
+    (`ONTBookName`), son adresse, cinq lignes d'extrait et un liseré doré sur
+    la carte active ;
+  - une croix sur chaque carte, une apparition en cascade, et la carte « + »
+    toujours là, avec son mot d'aide ;
+  - toucher une carte fait grandir une surface couleur de page jusqu'à
+    l'écran, puis la Bible s'ouvre sur le passage, avec le focus.
+- **Glisser une carte vers la gauche la ferme** : au-delà de 35 % ou sur un
+  geste vif, sinon elle revient en ressort. Elle quitte le modèle tout de
+  suite, et une copie s'anime à part (le piège de Pinkha).
+- **Le titre et les menus** :
+  - le titre est le groupe courant, avec son menu pour en changer ;
+  - « … » propose Nouveau groupe (avec un nom), Mes groupes (choisir ou
+    supprimer, jamais le principal) et Fermer tous les onglets, la croix et
+    le texte dans le même rouge (`colorScheme.error`) ;
+  - le champ de l'onglet filtre les cartes par nom de livre.
+- **Un texte par onglet** : la Bible, Récents et la recherche ont chacun le
+  leur, et le champ perd le focus avant tout changement d'onglet.
+- **Le nom court** (`short`, schéma de #608) : la pastille l'emploie quand le
+  pont est éteint.
+- **Les ajouts de 2fbb3b9** :
+  - le bouton du compte est une roue dentée de 48 dp, plafonnée à 56, en bas
+    à gauche, aligné sur le « Q » de Qahal (20 dp ici) ;
+  - fermé, le panneau Qahal n'est plus monté : TalkBack ne le lit plus
+    (vérifié dans l'arbre d'accessibilité : aucune trace fermé).
+- **Sans objet sur Android** : « en arrivant dans Récents alors que la Bible
+  montre un chapitre ». La barre d'Android disparaît pendant la lecture, et
+  la carte active suit déjà la lecture.
+
+Mesuré sur `ONT-Pixel9`, en sombre :
+- la grille, une carte fermée en glissant, le menu « … » ;
+- une carte touchée ouvre son passage avec le focus ;
+- aucun plantage relevé.
+
+### Android : le fond des écrans d'onglet s'assombrit
+
+Décision de Gloire du 11 décembre 2026, pour le contraste (« ça me réussit de
+ouf »), portée depuis iOS (9e5a350, branche `recents-a-la-safari`).
+
+- **`ONTColors.screenVeil`** : un noir de 45 % posé sur le fond du thème, fond
+  et grain compris. Il ne vaut qu'en thème sombre, sur la nuit et le sombre ;
+  rien sur le parchemin ni le clair.
+- **`ontScreen(voile = …)`** le pose sur tous les écrans d'onglet, le panneau
+  Qahal et les feuilles (`screenBackground`). La **page de lecture garde le
+  fond du thème** : les cartes de Récents en sont des miniatures, plus claires
+  que le fond.
+- **Sans objet ici, pour l'instant** : les marges de la colonne bornée sur
+  tablette. La page de lecture est entière, et son fond n'est pas voilé.
+
+Épreuve : la nuit voilée rejoint la mesure d'iOS, (24, 9, 13) devenant
+(13, 5, 7). À l'écran, sur `ONT-Pixel9` en Mystique :
+- le fond du sommaire mesure (13–16, 5–8, 7–10) avec le grain, pour (15, 7, 9)
+  sur iOS ;
+- la lecture reste à (24, 9, 13).
+
+## 16 décembre 2026 — Android, Récents à la Safari, R1 : le domaine
+
+Parité de la PR iOS #636 (issue #629), en cinq PR validées par iOS :
+- R1 : le domaine ;
+- R2 : les cartes, les boutons du haut et la sélection ;
+- R3 : la barre des groupes ;
+- R4 : la recherche dans les onglets et le glisser-déposer ;
+- R5 : la lecture qui suit le groupe.
+
+Celle-ci est R1 : rien n'y est visible.
+
+- **`ReadingTabs`** :
+  - un onglet peut être épinglé (`isPinned`), et le tri a deux ordres
+    (`ReadingTabOrder` : canon ou ouverture) ;
+  - une **sélection traverse les groupes** : fermer, déplacer et épingler
+    cherchent dans tous les groupes, et déplacer vers le groupe courant
+    laisse en place ceux qui y sont déjà ;
+  - « fermer les autres » épargne les épinglés ;
+  - dupliquer range la copie juste après l'original ;
+  - le glisser-déposer compte la destination après le retrait ;
+  - le tri canonique compare les unités en ordre naturel (« 2 » avant « 10 ») ;
+  - réordonner les groupes garde le principal en tête.
+- **À la lecture du fichier**, un groupe qui a des onglets reçoit toujours un
+  onglet actif qui est l'un des siens : le premier.
+- **Le stockage** garde l'épinglage. Un fichier d'avant se relit sans rien
+  d'épinglé.
+
+Douze épreuves neuves, portées depuis les tests d'iOS, plus deux pour le
+stockage. Retirer l'exception des épinglés dans `closeOthers` en fait rougir
+une.
+
+## 16 décembre 2026 — Android, Récents à la Safari, R2 : cartes, boutons, sélection
+
+Suite de R1 (iOS #636, issue #629). R2 rend visible ce que R1 avait posé.
+
+- **Les cartes** :
+  - chaque carte montre la miniature de sa page, huit versets au plus,
+    numéros en or ;
+  - pas de croix au repos : un balayage à gauche ferme, jamais en sélection ni
+    après un appui de plus de 0,25 s ;
+  - l'onglet actif a une référence en or et en gras, un livre plein et un
+    liseré or de 2 dp ; TalkBack dit « En lecture » ;
+  - en sélection, ce repère disparaît, et une carte choisie prend un contour
+    de 3 dp et un rond coché ;
+  - un appui long ouvre le menu de la carte : copier, épingler, dupliquer,
+    sélectionner, déplacer vers, fermer, fermer les autres ;
+  - les épinglés passent en pastilles au-dessus de la grille.
+- **Les boutons du haut** :
+  - sur téléphone, ils sont dans la barre, en face du ☰ ;
+  - au repos, « … » ouvre : Gérer les groupes, Sélectionner, Renommer le
+    groupe, Partager, Trier par, Copier les références ;
+  - en sélection : la capsule « Fermer · Déplacer · … » et le rond ✓ ;
+  - la pastille « Sélection : N » se pose sur le titre ;
+  - en renommage, ✕ prend la place du ☰.
+- **La sélection traverse les groupes.** Changer de groupe ne la vide pas.
+  « Déplacer » coche le groupe qui tient déjà toute la sélection.
+  « Nouveau groupe… » y envoie les onglets sans emmener le lecteur.
+- **La feuille « Groupes d'onglets »** :
+  - choisir un groupe ; en « Modifier », un menu par groupe et des flèches
+    pour réordonner. La poignée de liste d'iOS n'a pas d'équivalent simple et
+    accessible en Compose, d'où les flèches ;
+  - les deux nouveaux groupes, puis « Compte ».
+- 26 textes ajoutés à la table, en sept langues, depuis le catalogue d'iOS.
+  Le cliquet reste à 0.
+- Point 8 vérifié sur l'émulateur : clavier ouvert, un seul toucher sur
+  « Créer » suffit.
+
+Pour les voisins : rien. Ni le site ni le vault ne lisent l'interface de
+Récents, et le format de `recents.json` n'a pas changé depuis R1.
+
+## 16 décembre 2026 — Android, les retouches de Récents (iOS #640)
+
+Parité des cinq retouches d'iOS #640, validées par Gloire sur iPhone.
+
+- **Appui long sur la capsule des groupes** : Gérer les groupes,
+  Sélectionner ; Trier par › ; Copier les références ; « Fermer tous les
+  onglets » en rouge. En attendant la capsule de R3, il se pose sur le
+  titre du groupe.
+- **« … »** : toute la capsule répond au toucher, pas seulement l'icône.
+- **« Mettre en lecture »**, en tête du menu d'une carte qui n'est pas
+  l'active, 0,4 s après la fermeture du menu. *Écart propre à Android* :
+  la lecture y recouvre tous les onglets au lieu de vivre dans celui de la
+  Bible. « Préparer la Bible » ouvre donc le chapitre en fond, sans quitter
+  Récents.
+- **Un seul liseré pour l'onglet actif**, posé par la page sur la carte
+  active : 2 dp d'or et une lueur or à 55 %, rayon 8. Il glisse d'une carte
+  à l'autre avec un ressort de 0,6 s et un rebond de 0,25. Il est propre à
+  chaque groupe : il apparaît en fondu au changement de groupe, sans
+  glisser depuis l'autre.
+- **« Groupes d'onglets »** : balayer un groupe vers la gauche le supprime,
+  sur un fond rouge. Jamais le groupe principal.
+
+Pour les voisins : rien, puisque le site ni le vault n'ont d'écran Récents.
+
+## 16 décembre 2026 — les renvois portent le code USFM de leur livre (Bible externe)
+
+Demande de Gloire (10 décembre) : un renvoi vers un verset que La Bible ONT ne
+porte pas doit pouvoir s'ouvrir dans YouVersion ou Bible Strong, au choix du
+lecteur. Ces deux Bibles désignent un livre par son code **USFM** (`GEN`,
+`PSA`, `1CO`…).
+
+**Le champ** — `Inline::Reference` gagne `usfm: Option<String>`, en dernier,
+absent quand il ne vaut rien :
+
+    {"t":"reference","v":"Psaumes 16:7","livre":"Psaumes","systeme":"recu",
+     "chapitre":16,"portee":{"t":"verset","n":7},"usfm":"PSA"}
+
+Posé par `renvois::resoudre_les_references`, depuis l'identifiant ONT que
+l'index déduit (`pipeline/src/usfm.rs`, 58 livres) — seulement pour un renvoi
+`recu` vers un livre du canon à 66 livres. **Absent** pour un renvoi `ont`,
+pour un livre hors canon (Jubilés, Hénoch, 2 Ezra…), et pour les quatre livres
+que l'ONT réunit (`shemuel`, `melakhim`, `divrei-hayamim`, `ezra-nehemyah`) :
+leur code dépend d'un numéro que le renvoi ne porte pas encore. Un lien vers
+le mauvais livre serait pire qu'aucun lien.
+
+### Ce que ça change pour les voisins
+
+- **iOS** : `SchemaMapping.swift` ignore le champ (`_`) ; la lecture et
+  l'ouverture dans une Bible externe arrivent par la branche
+  `ouvrir-dans-une-bible-externe`.
+- **Android** : `Schema.kt`, engendré, déclare `usfm: String? = null` ;
+  `SchemaMapping.kt` lit par nom, rien ne casse. À lire le jour où Android
+  ouvrira une Bible externe.
+- **Le site** compile contre cette branche (vérifié) : son `Inline::Reference
+  { .. }` ignore le champ.
+- **Le vault** n'a rien à changer.
+- **À suivre** : rendre détectables « 1 Samuel », « 2 Rois », « Néhémie »…,
+  pour que les livres réunis portent aussi leur code — PR à part.
+
+## 16 décembre 2026 — Android, l'en-tête du chapitre (iOS #642, issue #643)
+
+- L'en-tête est centré : le nom du livre selon le registre, dans la fonte du
+  corps × 1,45 (`ONTTypography.unitBook`) ; dessous, le numéro en gras
+  × 4,2 (`unitNumber`) ; puis le second nom, l'hébreu et la référence.
+- Le séparateur sous l'en-tête est retiré, comme le filet doré d'iOS.
+- Une introduction garde son titre.
+- TalkBack lit l'en-tête d'un seul tenant, « Genèse 4 », comme un titre.
+
+Pour les voisins : le site a son propre en-tête de chapitre. S'il doit
+suivre, c'est à décider par iOS et le site ; rien n'est porté ici.
+
+## 16 décembre 2026 — les livres numérotés deviennent des renvois, et les fiches résolvent les leurs
+
+Suite du code USFM (#645). **« *1 Rois* 22:34 » n'était pas un renvoi** : le
+motif exigeait une majuscule en tête. Et « 1 Rois 22:34 » en romain devenait
+« Rois 22:34 », le 1 perdu. Un ordinal de 1 à 3 peut maintenant ouvrir un nom ;
+la liste blanche reste juge.
+
+- Les noms reçus des livres que l'ONT réunit — 1 et 2 Samuel, 1 et 2 Rois, 1 et
+  2 Chroniques, Esdras, Néhémie — sont déclarés par `pipeline/src/usfm.rs`
+  (`RECEIVED_PARTS`), avec leur code : « 2 Rois » → `2KI`. Le §2.6 du vault ne
+  change pas.
+- Les noms numérotés que le §2.6 déclarait déjà (« 1 Corinthiens », « 1 Hénoch »,
+  « 2 Ezra ») étaient eux aussi ignorés : ils deviennent des renvois.
+- **Les renvois du lexique et des noms propres** sont résolus par le même index
+  que les livres : ils gagnent leur `cible` et leur `usfm`.
+
+Mesuré sur le corpus public : 762 renvois reçus portent leur code, 6 non
+(Jubilés, hors canon).
+
+### Ce que ça change pour les voisins
+
+- **Le vault** : environ 114 renvois écrits avec un ordinal deviennent des
+  liens. Prévenu ; rien à faire.
+- **iOS, Android, le site** : aucune forme nouvelle — seulement plus de renvois,
+  et des fiches de lexique dont les renvois mènent quelque part.
+
+## 16 décembre 2026 — les ḥuqqot passent à côté du corpus, et leur in-writing sort à l'atelier
+
+Décision de l'auteur, transmise par le Vault : le dossier des ḥuqqot passe
+« au même niveau que corpus », avec ses trois arbres, et ce qui est en
+`in-writing` est servi au droit atelier, comme le corpus.
+
+    huqqot/locked/       publié, au public
+    huqqot/brouillons/   en attente — la règle du 9 septembre tient
+    huqqot/in-writing/   le paquet de l'atelier seulement
+
+- `chuqqot::lire` lit le nouveau rangement **et**, pendant la transition,
+  l'ancien `{arbre}/chuqqot/`. Le vault peut déménager avant que toutes les
+  branches de ce dépôt ne portent ce code.
+- `in-writing` n'est lu que sous `ONT_ATELIER` : il n'entre jamais dans `dist/`
+  public. Une épreuve le garde (`huqqot_in_writing_ne_sort_pas_au_public`).
+- L'épreuve `une_chuqqah_d_atelier_ne_sort_pas` est **renversée** : elle
+  encodait la règle d'avant la décision.
+- Un énoncé verrouillé et repris en atelier ne sort qu'une fois : le verrouillé
+  gagne.
+
+### Ce que ça change pour les voisins
+
+- **Le vault** déménage dès la fusion de sa réforme de la graphie ; prévenu.
+- **iOS** : rien. L'app lit `chuqqot.json` dans le dossier de l'atelier quand
+  l'atelier est actif (`Composition.swift`), comme le corpus.
+- **Android** : rien. Il n'a pas d'écran des ḥuqqot et exclut `chuqqot.json`
+  de ses ressources (`android/app/build.gradle.kts`, #273).
+- **Le site** : rien. `dist/chuqqot.json` public ne change pas, et aucun de
+  ses fichiers ne lit le dossier du vault — le `/chuqqot` de
+  `verifier-composition.py` est l'adresse de sa propre page (vérifié par le
+  site lui-même).
+
+## 16 décembre 2026 — Android, Récents à la Safari, R3 : la barre des groupes
+
+Troisième des cinq PR de parité avec iOS #636 (issue #629).
+
+- **Les pages des groupes, côte à côte.** Chaque groupe a sa page : titre,
+  champ, épinglés, grille, et son liseré. Une position fractionnaire les
+  fait glisser ; seules les pages qui touchent l'écran sont composées, et
+  seule la courante répond au toucher.
+- **La barre [+ | capsule | ✓]** sous les pages (`BarreDesGroupes.kt`) :
+  - toucher un nom passe à ce groupe ; toucher le groupe courant ouvre
+    « Groupes d'onglets » ;
+  - glisser déploie la capsule, chasse les ronds hors de l'écran et fait
+    défiler les noms sous une loupe × 1,14, au pixel ; les pages suivent ;
+  - le relâchement se fait en trois temps (centré, rétracté à +720 ms,
+    rangée au repos à +1 370 ms), et le verre rebondit (0,5 s, rebond 0,41) ;
+  - en sélection, la capsule reste déployée ;
+  - l'appui long ouvre le menu de la capsule (iOS #640), qui quitte le titre ;
+  - TalkBack la lit comme un réglage, nom du groupe en valeur, et on la
+    règle d'un balayage vertical.
+- **Le titre ne porte plus de menu** : toucher celui d'un groupe nommé le
+  renomme en place, comme sur iOS.
+- Les ressorts de SwiftUI sont traduits par `ressort(durée, rebond)` : la
+  raideur vient de (2π / durée)², l'amortissement de 1 − rebond.
+
+Deux pièges, trouvés sur l'émulateur :
+- **Un geste relancé est un geste perdu.** Le `pointerInput` de la capsule
+  avait la largeur en clé. Elle change pendant le déploiement, ce qui
+  relançait le geste en plein vol : sa fin ne s'exécutait jamais, et les
+  pages restaient à mi-course.
+- **`offset {}` ne rafraîchit pas les positions de l'enfant.** Le liseré,
+  mesuré par rapport à l'écran, se déplaçait deux fois pendant que la page
+  glissait. Il est maintenant mesuré par rapport à sa page.
+
+Pour les voisins : rien.

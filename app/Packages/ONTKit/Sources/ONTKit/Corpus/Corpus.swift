@@ -341,6 +341,9 @@ public struct BookOutline: Hashable, Sendable, Identifiable {
     /// plus — les corpus et les modes tiennent en huit lignes, les livres en
     /// soixante-dix.
     public let glose: String?
+    /// Le nom court — « Divrei » plutôt que « Divrei Hayamim » —, pour
+    /// la pastille de lecture quand le pont est éteint. `nil` : le titre ONT.
+    public let short: String?
     public let hebrew: String?
     public let groupId: String?
     /// Vrai tant qu'aucun texte n'a été rédigé pour ce slot.
@@ -348,12 +351,13 @@ public struct BookOutline: Hashable, Sendable, Identifiable {
     public let intro: ChapterStub?
     public let chapters: [ChapterStub]
 
-    public init(id: String, slot: Int, title: String, french: String, glose: String? = nil, hebrew: String?, groupId: String?, empty: Bool, intro: ChapterStub?, chapters: [ChapterStub]) {
+    public init(id: String, slot: Int, title: String, french: String, glose: String? = nil, short: String? = nil, hebrew: String?, groupId: String?, empty: Bool, intro: ChapterStub?, chapters: [ChapterStub]) {
         self.id = id
         self.slot = slot
         self.title = title
         self.french = french
         self.glose = glose
+        self.short = short
         self.hebrew = hebrew
         self.groupId = groupId
         self.empty = empty

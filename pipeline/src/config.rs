@@ -349,6 +349,10 @@ pub fn atelier_demande_depuis(valeur: Option<&str>) -> bool {
 /// une règle du fonctionnement, et se lit d'un bout à l'autre.
 pub const CHUQQOT: &str = "chuqqot";
 
+/// Le dossier des ḥuqqot, à la racine du vault, à côté de `corpus/` — avec ses
+/// trois arbres, comme lui. En ASCII, selon la règle des identifiants (ḥ → h).
+pub const HUQQOT: &str = "huqqot";
+
 /// L'arborescence vide des 70 slots — elle définit le squelette du corpus.
 pub const SKELETON: &str = "in-writing";
 
@@ -605,6 +609,71 @@ pub fn declared_sections(text: &str) -> BTreeMap<String, DeclaredSection> {
 
 /// Les sections déclarées par le vault qu'on construit. Un vault sans
 /// `corpus-order.md` n'en déclare aucune : ce n'est pas une erreur.
+/// **Les noms courts des livres** — décision de Gloire, 11 décembre 2026 : la
+/// pastille de lecture dit « Divrei » plutôt que « Divrei Hayamim »
+/// quand le pont est éteint.
+///
+/// Ils vivent dans la colonne `Court` des tables de `corpus-order.md` : c'est
+/// le seul registre par livre des deux côtés du vault, et le privé a le droit
+/// de le faire diverger — le chemin des sections (`read_declared_sections`).
+/// Le livre est la cellule `Livre`, italique retirée, ramenée à l'identifiant
+/// de son dossier par `inline::book_id_slug`. **Une cellule vide n'est pas un nom** : le titre ONT reste.
+pub fn read_short_names(root: &Path) -> BTreeMap<String, String> {
+    std::fs::read_to_string(root.join("corpus-order.md"))
+        .map(|text| short_names(&text))
+        .unwrap_or_default()
+}
+
+/// Où en est la lecture d'une table de `corpus-order.md`.
+enum TableState {
+    /// Hors d'une table.
+    Outside,
+    /// Une table sans colonne `Court` : elle ne déclare rien.
+    Ignored,
+    /// Une table qui déclare des noms courts — les colonnes `Livre` et `Court`.
+    Reading { book: usize, short: usize },
+}
+
+pub fn short_names(text: &str) -> BTreeMap<String, String> {
+    let mut names = BTreeMap::new();
+    let mut state = TableState::Outside;
+    for line in text.lines() {
+        let line = line.trim();
+        if !line.starts_with('|') {
+            state = TableState::Outside;
+            continue;
+        }
+        let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+        match state {
+            TableState::Outside => {
+                let book = cells.iter().position(|c| *c == "Livre");
+                let short = cells.iter().position(|c| *c == "Court");
+                state = match (book, short) {
+                    (Some(book), Some(short)) => TableState::Reading { book, short },
+                    _ => TableState::Ignored,
+                };
+            }
+            TableState::Ignored => {}
+            TableState::Reading { book, short } => {
+                let separator = cells
+                    .iter()
+                    .all(|c| !c.is_empty() && c.chars().all(|ch| ch == '-' || ch == ':'));
+                if separator {
+                    continue;
+                }
+                let (Some(name), Some(value)) = (cells.get(book), cells.get(short)) else {
+                    continue;
+                };
+                let id = crate::inline::book_id_slug(name.trim_matches('*').trim());
+                if !id.is_empty() && !value.is_empty() {
+                    names.insert(id, (*value).to_string());
+                }
+            }
+        }
+    }
+    names
+}
+
 pub fn read_declared_sections(root: &Path) -> BTreeMap<String, DeclaredSection> {
     std::fs::read_to_string(root.join("corpus-order.md"))
         .map(|text| declared_sections(&text))
@@ -750,6 +819,57 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
                 bridge: Some("le Livre d'exemple".to_string()),
             })
         );
+    }
+
+    /// Une table **fictive** — aucun nom court réel n'entre dans ce dépôt.
+    const SHORT_NAMES: &str = "\
+# Ordre canonique
+
+| # | Livre | Hébreu | Court |
+|---|---|---|---|
+| 35 | *Divrei Hayamim* | דִּבְרֵי הַיָּמִים | Divrei |
+| 36 | *Sefer ha-Dugma* | | |
+| 37 | *Sefer ha-ʿEdut* | | ʿEdut |
+| 38 | *Sefer ha-ʾOt* | | ʾOt |
+| 39 | *Sefer ha-Ruaḥ* | | Ruaḥ |
+
+| # | Livre | Court |
+|---|---|---|
+";
+
+    #[test]
+    fn a_short_name_comes_from_the_court_column() {
+        let names = short_names(SHORT_NAMES);
+        assert_eq!(
+            names.get("divrei-hayamim").map(String::as_str),
+            Some("Divrei")
+        );
+    }
+
+    /// Les identifiants de livre sont de l'ASCII : ni demi-anneau ni lettre
+    /// savante. La clé non plus, sinon un titre à ayin, à alef ou à het
+    /// n'atteint jamais son livre.
+    #[test]
+    fn a_short_name_key_has_the_form_of_a_book_id() {
+        let names = short_names(SHORT_NAMES);
+        assert_eq!(
+            names.get("sefer-ha-edut").map(String::as_str),
+            Some("ʿEdut")
+        );
+        assert_eq!(names.get("sefer-ha-ot").map(String::as_str), Some("ʾOt"));
+        assert_eq!(names.get("sefer-ha-ruah").map(String::as_str), Some("Ruaḥ"));
+        assert!(names.keys().all(|k| k.is_ascii()), "{names:?}");
+    }
+
+    #[test]
+    fn an_empty_cell_is_not_a_name() {
+        assert!(!short_names(SHORT_NAMES).contains_key("sefer-ha-dugma"));
+    }
+
+    #[test]
+    fn a_table_without_a_court_column_declares_nothing() {
+        let text = "| # | Livre | Hébreu |\n|---|---|---|\n| 01 | *Bereshit* | בְּרֵאשִׁית |\n";
+        assert!(short_names(text).is_empty());
     }
 
     #[test]

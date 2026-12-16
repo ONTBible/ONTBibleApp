@@ -67,6 +67,10 @@ enum DailyVerseNotifications {
     static func reschedule(
         _ schedule: DailyVerseSchedule,
         pool: [DailyVerse],
+        // Les références selon le registre du lecteur, calculées d'avance
+        // (le pont quand il est allumé) ; celle du vivier, figée au nom ONT,
+        // à défaut.
+        references: [String: String] = [:],
         from date: Date = Date(),
         calendar: Calendar = .current
     ) async {
@@ -106,7 +110,7 @@ enum DailyVerseNotifications {
             // Le titre est rendu à la programmation : un rappel déjà posé
             // garde sa langue jusqu'à la prochaine replanification.
             contenu.title = String(localized: "Verset du Jour\u{202F}:")
-            contenu.subtitle = verse.reference
+            contenu.subtitle = references[verse.id] ?? verse.reference
             contenu.body = verse.text
             contenu.sound = .default
             // De quoi ouvrir le passage au bon endroit quand on touche l'alerte.

@@ -195,6 +195,7 @@ struct ONTApp: App {
             }
                 .environment(composition.router)
                 .environment(composition.reading)
+                .environment(composition.recents)
                 .environment(composition.lexicon)
                 .environment(composition.search)
                 .environment(composition.chuqqot)
@@ -210,7 +211,8 @@ struct ONTApp: App {
                 .task {
                     await DailyVerseNotifications.reschedule(
                         composition.reading.preferences.daily,
-                        pool: composition.dailyPool
+                        pool: composition.dailyPool,
+                        references: composition.reading.displayReferences(composition.dailyPool)
                     )
                 }
         }

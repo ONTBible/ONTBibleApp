@@ -111,6 +111,8 @@ struct RacineMac: View {
         // voyait plus. Vu à l'écran, invisible à la lecture.
         .ontPorteLesFeuilles(feuilles)
         .ontTheme(from: reading.preferences)
+        // Le registre du lecteur, pour chaque nom de livre — voir `ONTBookName`.
+        .environment(\.ontReceivedFrench, reading.preferences.french)
         .ontNavigationChrome()
         // Toucher un intraduisible n'ouvre pas une page : ça soulève une fiche
         // par-dessus la lecture, qu'on referme sans perdre sa place.
@@ -196,6 +198,10 @@ struct RacineMac: View {
                 YouTab(onDailyChange: programmerLeVerset, onParutions: appliquerLesParutions)
             case .lexicon: LexiconTab()
             case .chuqqot: ChuqqotTab()
+            // L'onglet de recherche d'iOS : sur le Mac, la vue elle-même, sans
+            // métamorphose — la loupe de la Bible y reste le chemin ordinaire.
+            case .search: SearchView()
+            case .recents: RecentsTab()
             case .book(let id): BookTab(bookId: id)
             }
         }

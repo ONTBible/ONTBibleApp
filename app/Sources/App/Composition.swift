@@ -21,6 +21,8 @@ final class Composition {
     let router = Router()
 
     let reading: ReadingModel
+    /// Les onglets de lecture — « Récents ».
+    let recents: RecentsModel
     let lexicon: LexiconModel
     let chuqqot: ChuqqotModel
     let search: SearchModel
@@ -276,6 +278,13 @@ final class Composition {
         // Un fichier à part : le profil se supprime avec le compte, les
         // réglages de lecture survivent à une déconnexion.
         let profils = FileProfilStore()
+        // Les onglets de lecture, dans le même dossier que le lecteur — le
+        // dossier jetable des captures compris, pour qu'une capture parte
+        // d'onglets connus.
+        recents = RecentsModel(
+            store: FileReadingTabsStore(
+                directory: UserDefaults.standard.string(forKey: "lecteurJetable")
+                    .map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory))
 
         reading = ReadingModel(
             corpus: corpus,

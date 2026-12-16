@@ -328,6 +328,7 @@ fn assemble(
     chapters: &[Chapter],
     names: &HashMap<String, BookName>,
     declared_sections: &BTreeMap<String, DeclaredSection>,
+    short_names: &BTreeMap<String, String>,
 ) -> Vec<Corpus> {
     let mut by_book: HashMap<&str, Vec<&Chapter>> = HashMap::new();
     for chapter in chapters {
@@ -381,6 +382,7 @@ fn assemble(
                 .map(|s| s.french.clone())
                 .unwrap_or_else(|| entry.french.clone()),
             glose: glose(&entry.id).map(str::to_string),
+            short: short_names.get(&entry.id).cloned(),
             hebrew: declared
                 .map(|d| d.hebrew.clone())
                 .or_else(|| from_subtitle.as_ref().map(|s| s.hebrew.clone())),
@@ -612,6 +614,7 @@ fn outline(book: &Book) -> BookOutline {
         title: book.title.clone(),
         french: book.french.clone(),
         glose: book.glose.clone(),
+        short: book.short.clone(),
         hebrew: book.hebrew.clone(),
         group_id: book.group_id.clone(),
         empty: book.empty,
@@ -745,6 +748,12 @@ pub fn build() -> Result<BuildResult, String> {
         if !nom.french.is_empty() {
             livres.insert(nom.french.clone(), Systeme::Recu);
         }
+    }
+    // Les noms reçus des parties de livres que l'ONT réunit — « 1 Rois »,
+    // « Néhémie » — n'ont pas de slot à eux, donc pas de ligne au §2.6. Ils
+    // viennent de la table du pipeline, qui porte aussi leur code USFM.
+    for (nom, _, _) in crate::usfm::RECEIVED_PARTS {
+        livres.insert((*nom).to_string(), Systeme::Recu);
     }
     declarer_les_livres(livres);
 
@@ -891,7 +900,15 @@ pub fn build() -> Result<BuildResult, String> {
     // de l'atelier —, lus dans le vault qu'on construit. Voir
     // `config::read_declared_sections`.
     let declared_sections = crate::config::read_declared_sections(&racine);
-    let mut corpora = assemble(&skeleton, &lu.chapters, &book_names, &declared_sections);
+    // Les noms courts, lus au même endroit — voir `config::read_short_names`.
+    let short_names = crate::config::read_short_names(&racine);
+    let mut corpora = assemble(
+        &skeleton,
+        &lu.chapters,
+        &book_names,
+        &declared_sections,
+        &short_names,
+    );
 
     // **Les renvois se lient après l'assemblage, et il n'y a pas le choix.**
     //
@@ -1219,6 +1236,27 @@ pub fn build() -> Result<BuildResult, String> {
         }
         restes
     };
+    // **Les renvois des fiches, résolus comme ceux des livres.**
+    //
+    // Le lexique et les noms propres citent des passages — « Genèse 1:1 »,
+    // « Psaumes 16:7 » — et la passe des livres ne les voyait pas : ils
+    // sortaient sans `cible` ni `usfm`, inertes là même où l'on explique un
+    // mot. Mesuré le 16 décembre 2026 sur le corpus public : 197 renvois
+    // reçus, dont 74 vers la Genèse, qui est traduite.
+    {
+        let index = renvois::Index::nouveau(&corpora);
+        for e in &mut shemot {
+            renvois::resoudre_les_references(&mut e.definition, &index);
+        }
+        for e in &mut glossary {
+            if let Some(d) = &mut e.definition {
+                renvois::resoudre_les_references(d, &index);
+            }
+            if let Some(n) = &mut e.tagging_note {
+                renvois::resoudre_les_references(n, &index);
+            }
+        }
+    }
     // Le corpus se fige ici — après la dernière passe qui le retouche. Les
     // relevés d'entre-temps ne font que le lire.
     let corpora = corpora;
@@ -1230,7 +1268,7 @@ pub fn build() -> Result<BuildResult, String> {
     // jamais dans la valeur publiée, donc aucun chemin d'écriture ne peut le
     // reprendre par mégarde. Voir l'en-tête du module pour la décision de
     // l'auteur et sa raison.
-    let chuqqot = chuqqot::lire(&corpus, &arbres());
+    let chuqqot = chuqqot::lire(&racine, &corpus, &arbres());
 
     let indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index);
 
@@ -2198,7 +2236,7 @@ fn format_report(
             "## Chuqqot écrites, en attente de validation".into(),
             String::new(),
             format!(
-                "{} chuqqot sont rédigées dans `brouillons/chuqqot/` et **ne sont pas",
+                "{} chuqqot sont rédigées dans `huqqot/brouillons/` et **ne sont pas",
                 chuqqot_en_attente.len()
             ),
             "distribuées**. C'est la règle, arbitrée le 9 septembre 2026 : une unité de".into(),
@@ -2206,7 +2244,7 @@ fn format_report(
             "pieds —, mais un **énoncé permanent** « en attente de validation » se".into(),
             "contredit lui-même.".into(),
             String::new(),
-            "Le geste est de la passer dans `locked/chuqqot/`. Rien d'autre : la lecture".into(),
+            "Le geste est de la passer dans `huqqot/locked/`. Rien d'autre : la lecture".into(),
             "des deux arbres est déjà là, et la garde vit dans `chuqqot::lire`.".into(),
             String::new(),
         ]);
@@ -2724,6 +2762,7 @@ mod tests {
             title: "Chazon Avraham".into(),
             french: "Apocalypse d'Abraham".into(),
             glose: None,
+            short: None,
             hebrew: None,
             corpus_id: "nistarot".into(),
             mode_id: "nistarot".into(),
