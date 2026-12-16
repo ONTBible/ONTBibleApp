@@ -1,6 +1,11 @@
 package com.labibleont.ont.designsystem.text
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,15 +19,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.ONTTypography
 import com.labibleont.ont.kit.corpus.Block
+import com.labibleont.ont.kit.corpus.Inline
+import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.reader.ReadingPreferences
 
 /**
@@ -54,13 +63,12 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
  *
  * ## Ce qu'on ne rend pas, et pourquoi on le nomme
  *
- * `Verses` et `Table` sont nommés plutôt que laissés à un `else`, pour que
- * l'ajout d'un cas au domaine **casse ici** — c'est le seul endroit qui le
- * dirait. Un verset ne peut pas arriver : la prose de fiche n'en porte pas. Un
- * tableau, en revanche, est écrit dans les sept chuqqot du vault ; il n'arrive
- * pas jusqu'ici parce que `blocs_de_prose`, côté pipeline, ne rend que `Para`
- * et `Heading`. **Le trou est en amont**, et le combler ici le masquerait au
- * lieu de le fermer.
+ * `Verses` est nommé plutôt que laissé à un `else`, pour que l'ajout d'un cas
+ * au domaine **casse ici** — c'est le seul endroit qui le dirait. Un verset ne
+ * peut pas arriver : la prose de fiche n'en porte pas.
+ *
+ * Les tableaux arrivent depuis le 16/12/26 (iOS #745) : `blocs_de_prose` les
+ * recollait en paragraphe à barres verticales. Voir [RangeeDeTableau].
  */
 @Composable
 public fun BlocDeFiche(
@@ -176,10 +184,17 @@ public fun BlocDeFiche(
             }
         }
 
-        is Block.Quote -> Row(modifier = modifier.padding(bottom = 10.dp)) {
-            HorizontalDivider(
-                modifier = Modifier.width(2.dp).height(20.dp),
-                color = ONTColors.accent(theme).copy(alpha = 0.4f),
+        // La barre court sur toute la hauteur : une citation de fiche arrive
+        // désormais en une phrase entière, sur plusieurs lignes.
+        is Block.Quote -> Row(modifier = modifier.height(IntrinsicSize.Min).padding(bottom = 10.dp)) {
+            // Une boîte pleine, et non un `HorizontalDivider` : celui-ci trace
+            // une ligne horizontale quelle que soit sa boîte, et la barre ne
+            // se voyait qu'en un tiret de deux points en haut de la citation.
+            Box(
+                Modifier
+                    .width(2.dp)
+                    .fillMaxHeight()
+                    .background(ONTColors.accent(theme).copy(alpha = 0.4f)),
             )
             Spacer(Modifier.width(10.dp))
             Text(rendu(bloc.nodes), fontStyle = FontStyle.Italic)
@@ -190,6 +205,57 @@ public fun BlocDeFiche(
             color = ONTColors.separator(theme),
         )
 
-        is Block.Verses, is Block.Table -> Unit
+        // **Un tableau se lit rangée par rangée, de haut en bas**, et non dans
+        // la grille des chapitres : sur un téléphone, avec le texte agrandi,
+        // ses cellules longues débordaient et une troisième colonne sortait de
+        // l'écran (vu par iOS sur simulateur).
+        is Block.Table -> Column(modifier = modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+            bloc.rows.forEachIndexed { rang, cellules ->
+                if (rang > 0) {
+                    HorizontalDivider(color = ONTColors.separator(theme), modifier = Modifier.padding(vertical = 10.dp))
+                }
+                RangeeDeTableau(
+                    entetes = bloc.headers,
+                    cellules = cellules,
+                    rendu = ::rendu,
+                    tailleDeLegende = (corps * RAPPORT_DE_LEGENDE).sp,
+                )
+            }
+        }
+
+        is Block.Verses -> Unit
+    }
+}
+
+/** `caption` d'iOS sur `body` : 12 / 17. */
+private const val RAPPORT_DE_LEGENDE = 12f / 17f
+
+/**
+ * Une rangée de tableau, posée en hauteur : la première cellule la titre en
+ * demi-gras, les autres suivent dessous. Avec deux colonnes, la seconde se
+ * comprend seule ; au-delà, chaque valeur dit à quelle colonne elle répond.
+ */
+@Composable
+private fun RangeeDeTableau(
+    entetes: kotlin.collections.List<kotlin.collections.List<Inline>>,
+    cellules: kotlin.collections.List<kotlin.collections.List<Inline>>,
+    rendu: (kotlin.collections.List<Inline>) -> AnnotatedString,
+    tailleDeLegende: TextUnit,
+) {
+    val theme = LocalReadingTheme.current
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        cellules.firstOrNull()?.let { Text(rendu(it), fontWeight = FontWeight.SemiBold) }
+        cellules.drop(1).forEachIndexed { rang, cellule ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (cellules.size > 2) {
+                    // En texte brut : le rendu riche porte sa propre taille et
+                    // sa propre encre, qui l'emporteraient sur la légende.
+                    entetes.getOrNull(rang + 1)?.let {
+                        Text(it.plainText(), fontSize = tailleDeLegende, color = ONTColors.inkSoft(theme))
+                    }
+                }
+                Text(rendu(cellule))
+            }
+        }
     }
 }
