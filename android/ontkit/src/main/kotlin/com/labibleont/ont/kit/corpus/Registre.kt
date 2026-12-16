@@ -136,7 +136,7 @@ public object Registre {
      * tenu pour absent : jamais « Torah » sous « Torah ».
      */
     public fun subtitle(ont: String, french: String?, gloss: String?, receivedFrench: Boolean): String? {
-        val bridge = bridge(french)?.takeUnless { repeats(it, ont) }
+        val bridge = bridge(french)?.takeUnless { repeats(withoutArticle(it), ont) }
         if (frenchIsTitle(bridge, receivedFrench)) return ont
         return secondOf(bridge, gloss?.takeUnless { it.isBlank() }, receivedFrench)
     }
@@ -152,6 +152,18 @@ public object Registre {
      */
     private fun withCapitalInitial(text: String): String =
         text.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+
+    /**
+     * Le pont sans son article, pour le comparer au nom ONT : « la Torah »
+     * redit « Torah », et on ne lira pas « Torah » sous « La Torah » (iOS #679,
+     * demande de Gloire, 16/12/26). Les articles du pont français — ils ne se
+     * traduisent pas.
+     */
+    private fun withoutArticle(text: String): String {
+        val article = listOf("la ", "le ", "les ", "l'", "l’").firstOrNull { text.lowercase().startsWith(it) }
+            ?: return text
+        return text.substring(article.length)
+    }
 
     /** Égalité insensible à la casse et aux accents, comme le `compare` d'iOS. */
     private fun repeats(a: String, b: String): Boolean = fold(a) == fold(b)

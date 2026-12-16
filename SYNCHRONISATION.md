@@ -13921,3 +13921,15 @@ Pour les voisins : rien.
 Vérifié sur l'émulateur, en chiffres et pont éteint : « qor » trouve
 « 1 El ha-Qorintiyim » et « 2 El ha-Qorintiyim ». Ce sont des titres
 complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
+
+## 16 décembre 2026 — Android, le surlignage replié et « la Torah » (iOS #677, #679) *(local)*
+
+- **Le surlignage des résultats** suit le repli de la recherche :
+  `SearchEngine.rangeOfMatch` (ontkit) replie le texte caractère par
+  caractère, et garde pour chacun la plage d'origine. « malakhi » surligne
+  donc *Malʾakhi* et « hanokh » *Ḥanokh*. Avant, le surlignage repliait à
+  part, sans ʾ ni ʿ : le résultat était trouvé mais pas marqué.
+- **« la Torah »** : le registre retire l'article du pont avant de le
+  comparer au nom ONT (`withoutArticle`). « Torah » ne se lit plus sous
+  « La Torah ». L'épreuve d'iOS est portée, et elle rougit sans le
+  correctif.
