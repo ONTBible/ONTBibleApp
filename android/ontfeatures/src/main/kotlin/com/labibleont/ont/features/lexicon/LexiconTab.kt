@@ -1,6 +1,16 @@
 package com.labibleont.ont.features.lexicon
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import com.labibleont.ont.kit.corpus.ShemEntry
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +54,7 @@ import com.labibleont.ont.kit.glossary.GlossaryEntry
 public fun LexiconTab(
     model: LexiconModel,
     onOuvrir: (String) -> Unit,
+    onOuvrirUnNom: (String) -> Unit,
     onOuvrirLaPrononciation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -89,12 +100,28 @@ public fun LexiconTab(
             )
         }
 
+        RangeeDeSegments(
+            choisi = model.portee,
+            onChoix = { model.portee = it },
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+        )
+
         val visibles = model.visibles
+        val noms = model.nomsVisibles
+        val vide = if (model.portee.showsNames) noms.isEmpty() else visibles.isEmpty()
         LazyColumn(modifier = Modifier.fillMaxWidth()) {
-            items(visibles, key = { it.lemma }) { entree ->
-                LigneDeTerme(entree = entree, onOuvrir = onOuvrir)
+            if (model.portee.showsNames) {
+                // Un Shem n'est pas une entrée de glossaire : pas de forme
+                // rendue ni de compte. Sa rangée ne porte que son nom.
+                items(noms, key = { "shem:" + it.lemma }) { nom ->
+                    LigneDeNom(nom = nom, onOuvrir = onOuvrirUnNom)
+                }
+            } else {
+                items(visibles, key = { it.lemma }) { entree ->
+                    LigneDeTerme(entree = entree, onOuvrir = onOuvrir)
+                }
             }
-            if (visibles.isEmpty()) {
+            if (vide) {
                 item {
                     Text(
                         stringResource(R.string.no_term_matches),
@@ -159,5 +186,63 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit) {
             )
         }
     }
+    HorizontalDivider(color = ONTColors.separator(theme))
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RangeeDeSegments(
+    choisi: LexiconScope,
+    onChoix: (LexiconScope) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val theme = LocalReadingTheme.current
+    // Va à la ligne plutôt que de défiler : un segment caché hors de l'écran
+    // ne se découvre pas, et la taille de texte agrandie en cacherait plus.
+    FlowRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        LexiconScope.entries.forEach { portee ->
+            val actif = portee == choisi
+            Text(
+                stringResource(portee.libelle()),
+                fontFamily = ONTFonts.display,
+                fontSize = 15.sp,
+                maxLines = 1,
+                color = if (actif) ONTColors.screenBackground(theme) else ONTColors.ink(theme),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (actif) ONTColors.accent(theme) else ONTColors.surface(theme))
+                    .selectable(selected = actif, role = Role.Tab, onClick = { onChoix(portee) })
+                    .heightIn(min = 40.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
+private fun LexiconScope.libelle(): Int = when (this) {
+    LexiconScope.TAGGED -> R.string.lexique_intraduisibles
+    LexiconScope.FIXED -> R.string.lexique_vocabulaire_fixe
+    LexiconScope.SHEMOT -> R.string.lexique_shemot
+    LexiconScope.ALL -> R.string.lexique_tout
+}
+
+@Composable
+private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit) {
+    val theme = LocalReadingTheme.current
+    Text(
+        nom.title,
+        style = hebreu(RoleDHebreu.Ligne),
+        color = ONTColors.shem(theme),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOuvrir(nom.lemma) }
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+    )
     HorizontalDivider(color = ONTColors.separator(theme))
 }

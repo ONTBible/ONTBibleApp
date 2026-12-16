@@ -1322,6 +1322,22 @@
     {
       "name": "atelier_canal",
       "ios": "Atelier"
+    },
+    {
+      "name": "lexique_intraduisibles",
+      "ios": "Intraduisibles"
+    },
+    {
+      "name": "lexique_vocabulaire_fixe",
+      "ios": "Vocabulaire fixé"
+    },
+    {
+      "name": "lexique_shemot",
+      "ios": "Shemot"
+    },
+    {
+      "name": "lexique_tout",
+      "ios": "Tout"
     }
   ]
 }

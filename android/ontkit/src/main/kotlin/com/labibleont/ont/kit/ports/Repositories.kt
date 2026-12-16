@@ -69,6 +69,9 @@ public interface GlossaryRepository {
  */
 public interface ShemotRepository {
     public fun fiche(lemma: String): ShemEntry?
+
+    /** Toutes les fiches, sans ordre garanti : le segment Shemot du lexique. */
+    public fun all(): kotlin.collections.List<ShemEntry>
 }
 
 /** L'index de recherche. */

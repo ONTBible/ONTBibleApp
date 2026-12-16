@@ -529,7 +529,7 @@ public class MainActivity : ComponentActivity() {
             )
             val lexique: LexiconModel = viewModel(
                 key = "lexique",
-                factory = fabrique { LexiconModel(glossaire, prononciation) },
+                factory = fabrique { LexiconModel(glossaire, prononciation, shemot) },
             )
             val chuqqot: ChuqqotModel = viewModel(
                 key = "chuqqot",
@@ -1678,6 +1678,7 @@ private fun Racine(
                 onglet == Onglet.LEXIQUE -> LexiconTab(
                     model = lexique,
                     onOuvrir = { terme = it },
+                    onOuvrirUnNom = { shem = it },
                     onOuvrirLaPrononciation = { prononciationOuverte = true },
                 )
 
