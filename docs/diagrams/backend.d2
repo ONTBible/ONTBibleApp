@@ -1,0 +1,32 @@
+direction: down
+
+clients: "Les clients" {
+  class: group
+  liseuses: "Les liseuses\niOS · iPadOS · macOS · Android" {class: reader}
+  site: "ontbible.com\ncomptes, /admin, diffusion" {class: reader}
+}
+
+gateway: "API Gateway HTTP — eu-west-3, Paris\napi.ontbible.com, et l'adresse execute-api\nlimite de débit" {class: tool}
+
+lambda: "Lambda ont-api — Rust, ARM" {
+  class: group
+  interface: "interface/\nles routes HTTP, axum" {class: tool}
+  application: "application/\nles cas d'usage" {class: tool}
+  domain: "domain/\njetons · sync · passkeys · droits\natelier · diffusion · nom d'usage" {class: source}
+  infrastructure: "infrastructure/\nles adaptateurs des ports" {class: tool}
+  interface -> application -> domain {class: arrow}
+  infrastructure -> domain: "implémente" {class: arrow}
+}
+
+dynamo: "DynamoDB\ntable unique, à la demande\ncomptes, surlignages, position" {class: data; shape: cylinder}
+s3: "S3\nles paquets de l'atelier, un objet par canal\nrevalidés par ETag toutes les 60 s" {class: data; shape: cylinder}
+apns: "APNs\nles notifications" {class: detail}
+providers: "Apple · Google · GitHub\nl'échange OAuth" {class: detail}
+
+clients.liseuses -> gateway {class: arrow}
+clients.site -> gateway {class: arrow}
+gateway -> lambda.interface {class: arrow}
+lambda.infrastructure -> dynamo {class: arrow}
+lambda.infrastructure -> s3 {class: arrow}
+lambda.infrastructure -> apns {class: arrow}
+lambda.infrastructure -> providers {class: arrow}
