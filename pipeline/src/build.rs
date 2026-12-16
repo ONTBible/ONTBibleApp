@@ -1268,7 +1268,7 @@ pub fn build() -> Result<BuildResult, String> {
     // jamais dans la valeur publiée, donc aucun chemin d'écriture ne peut le
     // reprendre par mégarde. Voir l'en-tête du module pour la décision de
     // l'auteur et sa raison.
-    let chuqqot = chuqqot::lire(&corpus, &arbres());
+    let chuqqot = chuqqot::lire(&racine, &corpus, &arbres());
 
     let indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index);
 
@@ -2236,7 +2236,7 @@ fn format_report(
             "## Chuqqot écrites, en attente de validation".into(),
             String::new(),
             format!(
-                "{} chuqqot sont rédigées dans `brouillons/chuqqot/` et **ne sont pas",
+                "{} chuqqot sont rédigées dans `huqqot/brouillons/` et **ne sont pas",
                 chuqqot_en_attente.len()
             ),
             "distribuées**. C'est la règle, arbitrée le 9 septembre 2026 : une unité de".into(),
@@ -2244,7 +2244,7 @@ fn format_report(
             "pieds —, mais un **énoncé permanent** « en attente de validation » se".into(),
             "contredit lui-même.".into(),
             String::new(),
-            "Le geste est de la passer dans `locked/chuqqot/`. Rien d'autre : la lecture".into(),
+            "Le geste est de la passer dans `huqqot/locked/`. Rien d'autre : la lecture".into(),
             "des deux arbres est déjà là, et la garde vit dans `chuqqot::lire`.".into(),
             String::new(),
         ]);

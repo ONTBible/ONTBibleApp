@@ -349,6 +349,10 @@ pub fn atelier_demande_depuis(valeur: Option<&str>) -> bool {
 /// une règle du fonctionnement, et se lit d'un bout à l'autre.
 pub const CHUQQOT: &str = "chuqqot";
 
+/// Le dossier des ḥuqqot, à la racine du vault, à côté de `corpus/` — avec ses
+/// trois arbres, comme lui. En ASCII, selon la règle des identifiants (ḥ → h).
+pub const HUQQOT: &str = "huqqot";
+
 /// L'arborescence vide des 70 slots — elle définit le squelette du corpus.
 pub const SKELETON: &str = "in-writing";
 
