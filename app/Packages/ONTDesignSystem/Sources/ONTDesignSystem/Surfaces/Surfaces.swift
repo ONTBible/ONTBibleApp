@@ -1,12 +1,12 @@
 import ONTKit
 import SwiftUI
 
-/// La page de lecture — fond du thème, largeur bornée, marges d'aération.
+/// La colonne de lecture — largeur bornée, marges d'aération. Sans fond : il
+/// vient de l'écran (`ontReadingScreen`), grain compris.
 ///
 /// Au-delà d'une certaine largeur, l'œil ne retrouve plus le début de la ligne
 /// suivante. La borne vaut surtout sur iPad, où rien ne limiterait sinon.
 public struct ParchmentPage<Content: View>: View {
-    @Environment(\.ontTheme) private var theme
     var spacing = ONTSpacing()
 
     let content: Content
@@ -21,11 +21,12 @@ public struct ParchmentPage<Content: View>: View {
             .padding(.vertical, spacing.l)
             .frame(maxWidth: ONTLayout.readingWidth, alignment: .leading)
             .frame(maxWidth: .infinity)
-            // Pas de grain ici : `ParchmentPage` est la **colonne** de lecture,
-            // pas la page. Le grain s'arrêterait au bord du texte, ce qui se
-            // verrait dès qu'un écran est plus large que la mesure. Il vit dans
-            // `ONTScreenModifier`, qui couvre l'écran entier.
-            .background(theme.background)
+            // **Pas de fond ici**, et c'est le point : `ParchmentPage` est la
+            // colonne de lecture, pas la page. Le fond et son grain vivent dans
+            // `ONTScreenModifier`, qui couvre l'écran entier. Un aplat posé ici
+            // les cachait sur toute la hauteur du texte : la page sortait lisse
+            // et plus sombre que la bande au-dessus d'elle — (24, 9, 13) contre
+            // (27, 13, 17), relevé par Gloire le 16/12/26 (#653).
     }
 }
 
