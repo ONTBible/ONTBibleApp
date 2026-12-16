@@ -150,6 +150,8 @@ struct UnavailablePassageTests {
         let passage = try #require(router.unavailablePassage)
         #expect(passage.book == "1 Rois")
         #expect(passage.url(in: .youVersion) == nil)
+    }
+}
 
 // MARK: - La lecture attend sa page
 
