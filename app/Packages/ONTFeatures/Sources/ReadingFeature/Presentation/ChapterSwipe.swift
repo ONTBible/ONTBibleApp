@@ -240,7 +240,14 @@ struct ChapterSwipe: View {
         ZStack {
             // Le fond, toujours là. C'est lui qu'on voit dans la morsure
             // pendant le geste — jamais le chapitre suivant.
+            //
+            // **Le grain compris**, comme le fond de l'écran : opaque et uni, ce
+            // fond cachait le grain que pose `ONTScreenModifier`, et la page
+            // sortait plus sombre que la bande du haut — (21, 9, 13) contre
+            // (25, 13, 16), relevé sur une capture de Gloire (#653). Le grain
+            // ne se double pas : celui de l'écran est dessous, caché.
             theme.background
+                .overlay(ONTGrain(theme: theme.mode))
                 .ignoresSafeArea()
 
             // Les deux unités, dans **une seule liste identifiée**.

@@ -13,6 +13,13 @@ final class ChapterHeaderTests: XCTestCase {
         sleep(5)
         if let path = ProcessInfo.processInfo.environment["ONT_CAPTURE"] {
             try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: path))
+            // Une seconde capture, le texte défilé sous les boutons.
+            app.swipeUp()
+            sleep(2)
+            try? app.screenshot().pngRepresentation
+                .write(to: URL(fileURLWithPath: path.replacingOccurrences(of: ".png", with: "-defile.png")))
+            app.swipeDown()
+            sleep(2)
         }
         let header = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label MATCHES %@", "^[^0-9]+ [0-9]+$")).firstMatch
