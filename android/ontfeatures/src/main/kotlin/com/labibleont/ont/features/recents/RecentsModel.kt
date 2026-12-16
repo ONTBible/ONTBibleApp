@@ -56,4 +56,19 @@ public class RecentsModel(
         change(tabs.arrange(by, bookRank))
     public fun rename(groupId: String, to: String): Unit = change(tabs.rename(groupId, to))
     public fun moveGroups(fromIndices: Set<Int>, toIndex: Int): Unit = change(tabs.moveGroups(fromIndices, toIndex))
+
+    /**
+     * Un groupe neuf qui **reçoit** des onglets — « Déplacer vers › Nouveau
+     * groupe… » ou « Nouveau groupe avec les onglets ouverts ». On reste où l'on
+     * était, sauf [andOpen] : on suit alors les onglets dans leur groupe neuf.
+     */
+    public fun addGroup(named: String, moving: Set<String>, andOpen: Boolean = false) {
+        val depart = tabs.currentGroupId
+        val (avecGroupe, cree) = tabs.addGroup(named, maintenant())
+        cree ?: return
+        var suivant = avecGroupe
+        if (moving.isNotEmpty()) suivant = suivant.select(depart).move(moving, cree)
+        if (andOpen) suivant = suivant.select(cree)
+        change(suivant)
+    }
 }
