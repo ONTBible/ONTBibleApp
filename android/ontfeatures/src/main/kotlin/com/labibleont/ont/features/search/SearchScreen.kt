@@ -215,10 +215,13 @@ private fun LigneDeResultat(
         // étiquette ; puis l'adresse dorée, et la pastille « glose ». Le nom
         // ONT seul ne disait pas de quel livre on parlait.
         val apres: @Composable RowScope.() -> Unit = {
+            // Dans la typo et la graisse du nom : « Bereshit 4:25 » se lit d'un
+            // seul trait (iOS #690).
             Text(
                 adresse,
-                fontFamily = ONTFonts.display,
-                fontSize = 15.sp,
+                fontFamily = ONTFonts.names,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = (15 * ONTFonts.NAMES_SCALE_FROM_DISPLAY).sp,
                 color = ONTColors.accent(theme),
                 maxLines = 1,
                 softWrap = false,

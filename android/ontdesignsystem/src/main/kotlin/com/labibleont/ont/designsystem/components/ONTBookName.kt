@@ -4,14 +4,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.Text
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
@@ -68,9 +69,10 @@ public fun ONTBookName(
                 )
                 ONTBookNameStyle.LABEL -> Text(
                     Registre.title(ont, french, receivedFrench),
-                    fontFamily = ONTFonts.display,
+                    fontFamily = ONTFonts.names,
+                    fontWeight = FontWeight.SemiBold,
                     fontStyle = if (frenchIsTitle) FontStyle.Normal else FontStyle.Italic,
-                    fontSize = 15.sp,
+                    fontSize = (15 * ONTFonts.NAMES_SCALE_FROM_DISPLAY).sp,
                     color = ONTColors.accent(theme),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
