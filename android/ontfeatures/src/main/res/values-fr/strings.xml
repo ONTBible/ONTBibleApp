@@ -228,4 +228,6 @@
     <string name="make_active">Mettre en lecture</string>
     <string name="search_in_tabs">Rechercher dans les onglets</string>
     <string name="clear">Effacer</string>
+    <string name="full_book_names">Noms complets</string>
+    <string name="book_numbering">Numérotation des livres</string>
 </resources>

@@ -13898,3 +13898,26 @@ Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
   フッカー, חקה, 胡卡. La clé ne change pas : c'est un identifiant.
 
 Pour les voisins : rien.
+
+## 16 décembre 2026 — Android, les noms courts des livres (iOS #674, issue #673) *(local)*
+
+- **La règle**, dans le domaine : `BookNaming` (ontkit, `corpus/BookNaming.kt`),
+  avec les huit épreuves d'iOS. Le nom affiché vaut le nom court du vault,
+  ou le titre ; le titre seul en « Noms complets ». En chiffres, le numéro
+  final (Alef, Bet, Gimel, Dalet, « alef » compris) passe devant.
+- **Les préférences** `fullBookNames` et `bookNumbering`, décodées avec leur
+  défaut : un `lecteur.json` d'avant se relit avec le nom court et l'hébreu.
+- **Partout où un nom ONT de livre s'affiche**, par `LocalBookNaming`, posé à
+  la racine : le sommaire et son filtre, le sélecteur et sa recherche (qui
+  trouve aussi le nom affiché), l'en-tête et la pastille du chapitre, les
+  Récents (cartes, pastilles, références copiées), la recherche. Pont allumé,
+  le français reste en titre : c'est le nom ONT dessous qui suit.
+- **Les réglages**, section « Noms des livres », sous la langue du pont :
+  « Noms complets » et « Numérotation des livres » (« Alef, Bet » ou
+  « 1, 2 », non traduits, exemptés au cliquet avec leur raison).
+- **Hénoch** perd son « 1 » sans rien faire : Android copie `Ponts.xcstrings`
+  d'iOS à la compilation.
+
+Vérifié sur l'émulateur, en chiffres et pont éteint : « qor » trouve
+« 1 El ha-Qorintiyim » et « 2 El ha-Qorintiyim ». Ce sont des titres
+complets, puisque le Vault n'a pas encore écrit la colonne `Court`.

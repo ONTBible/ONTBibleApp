@@ -227,4 +227,6 @@
     <string name="make_active">Set as Reading</string>
     <string name="search_in_tabs">Search Tabs</string>
     <string name="clear">Clear</string>
+    <string name="full_book_names">Full names</string>
+    <string name="book_numbering">Book numbering</string>
 </resources>

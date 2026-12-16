@@ -53,13 +53,16 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.rememberUnitWords
 import com.labibleont.ont.features.text.zoneDeSaisie
+import com.labibleont.ont.kit.corpus.BookNaming
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.ChapterStub
 import com.labibleont.ont.kit.corpus.LibelleDUnite
 import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.Status
+import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.search.SearchEngine
 
@@ -189,10 +192,11 @@ private fun EtapeDesLivres(
                     .zoneDeSaisie().fillMaxWidth().padding(vertical = espace.s),
             )
 
+            val nommage = LocalBookNaming.current
             for (corpus in model.corpora.sortedBy { it.order }) {
                 val livres = corpus.modes.sortedBy { it.order }
                     .flatMap { it.books }
-                    .filter { correspond(it, recherche) }
+                    .filter { correspond(it, recherche, nommage) }
                 if (livres.isEmpty()) continue
 
                 Spacer(Modifier.height(espace.m))
@@ -224,10 +228,12 @@ private fun EtapeDesLivres(
  * le même pliage que celui du pipeline, donc chercher « berechit » trouve
  * *Bereshit* et « genese » trouve *Genèse* — ce qu'un lecteur tape vraiment.
  */
-private fun correspond(livre: BookOutline, recherche: String): Boolean {
+private fun correspond(livre: BookOutline, recherche: String, nommage: BookNaming): Boolean {
     val cherche = SearchEngine.fold(recherche.trim())
     if (cherche.isEmpty()) return true
     return SearchEngine.fold(livre.title).contains(cherche) ||
+        // Le nom affiché aussi : « 2 Qorintiyim » se retrouve en tapant « 2 qor » (iOS #674).
+        SearchEngine.fold(livre.ontName(nommage)).contains(cherche) ||
         // **Les deux registres**, pas seulement celui qu'on affiche.
         //
         // Un lecteur en glose doit retrouver le livre en tapant « actes », et
@@ -265,7 +271,7 @@ private fun LigneDuSelecteur(
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                Registre.title(livre.title, livre.french, francaisRecu),
+                Registre.title(livre.ontName(LocalBookNaming.current), livre.french, francaisRecu),
                 fontFamily = ONTFonts.family(ReadingFont.LITERATA),
                 fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Normal else FontStyle.Italic,
                 fontSize = 17.sp,
@@ -281,7 +287,7 @@ private fun LigneDuSelecteur(
             // qu'iOS a trouvé chez lui — une règle de trois lignes recopiée
             // dans les vues est une règle qu'un écran finit par ne pas
             // appliquer.
-            Registre.subtitle(livre.title, livre.french, livre.glose, francaisRecu)?.let {
+            Registre.subtitle(livre.ontName(LocalBookNaming.current), livre.french, livre.glose, francaisRecu)?.let {
                 Text(
                     it,
                     fontSize = 13.sp,
@@ -312,7 +318,7 @@ private fun EtapeDesUnites(
     val espace = ontSpacing
 
     Column(modifier = modifier.fillMaxWidth()) {
-        FilDAriane(livre?.let { Registre.title(it.title, it.french, francaisRecu) } ?: "", onRetour = onRetour)
+        FilDAriane(livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) } ?: "", onRetour = onRetour)
 
         if (livre == null || livre.empty) {
             Indisponible(stringResource(R.string.book_not_written))

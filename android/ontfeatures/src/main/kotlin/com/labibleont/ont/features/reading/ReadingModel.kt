@@ -11,6 +11,7 @@ import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.Corpus
 import com.labibleont.ont.kit.corpus.Registre
+import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.ports.CorpusRepository
 import com.labibleont.ont.kit.ports.HighlightRepository
@@ -274,7 +275,7 @@ public class ReadingModel(
 
     /** Le nom d'un livre tel que le registre du lecteur le titre — voir [Registre.title]. */
     public fun bookTitle(book: Book): String =
-        Registre.title(book.title, book.french, preferences.french)
+        Registre.title(book.ontName(preferences.bookNaming), book.french, preferences.french)
 
     /**
      * Le titre d'une unité retenue — « Genèse 9 » en français reçu.
@@ -286,7 +287,7 @@ public class ReadingModel(
     public fun unitTitle(bookId: String, chapterId: String, recorded: String): String {
         val book = esquisse(bookId) ?: return recorded
         val unit = book.chapters.firstOrNull { it.id == chapterId }?.takeIf { it.n > 0 } ?: return recorded
-        return "${Registre.title(book.title, book.french, preferences.french)} ${unit.n}"
+        return "${Registre.title(book.ontName(preferences.bookNaming), book.french, preferences.french)} ${unit.n}"
     }
 
     /** Tous les livres, dans l'ordre canonique des slots. */

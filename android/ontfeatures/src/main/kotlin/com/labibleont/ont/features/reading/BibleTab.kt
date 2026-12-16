@@ -51,11 +51,13 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Conteneur
 import com.labibleont.ont.kit.corpus.Mode
 import com.labibleont.ont.kit.corpus.Registre
+import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.reader.ReadingPosition
 import com.labibleont.ont.kit.reader.ReferenceStyle
@@ -130,9 +132,10 @@ public fun BibleTab(
             // Par nom ONT, par nom français, ou par le nom reçu dans la langue
             // du pont — accents et casse ignorés (`SearchEngine.fold`).
             val requete = SearchEngine.fold(filtre.trim())
+            val nommage = LocalBookNaming.current
             if (requete.isNotEmpty()) {
                 val livres = model.tousLesLivres().filter { livre ->
-                    listOfNotNull(livre.title, livre.french, Registre.bridge(livre.french))
+                    listOfNotNull(livre.title, livre.ontName(nommage), livre.french, Registre.bridge(livre.french))
                         .any { SearchEngine.fold(it).contains(requete) }
                 }
                 if (livres.isEmpty()) {
@@ -339,7 +342,7 @@ private fun LigneDeLivre(
         // sommaire, la recherche et Récents (`ONTBookName`, iOS #608). Un
         // livre à venir s'efface, mais reste lisible : il dit l'architecture.
         ONTBookName(
-            ont = livre.title,
+            ont = livre.ontName(LocalBookNaming.current),
             french = livre.french,
             gloss = livre.glose,
             receivedFrench = francaisRecu,

@@ -1,5 +1,7 @@
 package com.labibleont.ont.kit.reader
 
+import com.labibleont.ont.kit.corpus.BookNaming
+import com.labibleont.ont.kit.corpus.BookNumbering
 import java.time.Instant
 
 /**
@@ -272,7 +274,14 @@ public data class ReadingPreferences(
      * que la petite impureté de ranger un rappel avec des réglages d'affichage.
      */
     public val daily: DailyVerseSchedule = DailyVerseSchedule.DEFAUT,
+    /** « Noms complets » : le titre du vault plutôt que son nom court (iOS #674). */
+    public val fullBookNames: Boolean = false,
+    /** « Numérotation des livres » : Alef, Bet ou 1, 2 (iOS #674). */
+    public val bookNumbering: BookNumbering = BookNumbering.HEBREW,
 ) {
+    /** Les deux réglages du nom des livres, réunis pour la règle du domaine. */
+    public val bookNaming: BookNaming get() = BookNaming(fullBookNames, bookNumbering)
+
     /**
      * Les réglages d'affichage remis au départ — le rappel quotidien intact.
      *
