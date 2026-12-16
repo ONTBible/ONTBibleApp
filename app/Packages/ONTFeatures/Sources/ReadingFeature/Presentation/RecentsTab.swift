@@ -795,12 +795,12 @@ public struct RecentsTab: View {
         HStack {
             if isRenamingGroup {
                 // Renommer, comme Safari : ✕ à gauche, ✓ à droite.
-                roundBarButton("Annuler", systemImage: "xmark", action: endRenaming)
+                roundBarButton(String(localized: "Annuler"), systemImage: "xmark", action: endRenaming)
                 Spacer()
-                roundBarButton("OK", systemImage: "checkmark", isProminent: true, action: commitRenaming)
+                roundBarButton(String(localized: "OK"), systemImage: "checkmark", isProminent: true, action: commitRenaming)
             } else {
                 if let openDrawer {
-                    roundBarButton("Qahal", systemImage: "line.3.horizontal") { openDrawer() }
+                    roundBarButton(String(localized: "Qahal"), systemImage: "line.3.horizontal") { openDrawer() }
                 }
                 Spacer()
                 // **Safari, en sélection** (captures de Gloire, 22 h 45,
@@ -809,7 +809,7 @@ public struct RecentsTab: View {
                 HStack(spacing: 12) {
                     if let selection {
                         selectionButtons(selection)
-                        roundBarButton("Terminé", systemImage: "checkmark", isProminent: true, action: endSelecting)
+                        roundBarButton(String(localized: "Terminé"), systemImage: "checkmark", isProminent: true, action: endSelecting)
                             .accessibilityIdentifier("done-selecting-button")
                     } else {
                         browsingButtons
@@ -837,8 +837,10 @@ public struct RecentsTab: View {
 
     /// Un bouton rond de la barre flottante. `isProminent` : plein, à l'encre
     /// des boutons — le ✓ qui confirme.
+    /// `title` arrive traduit — `String(localized:)` à l'appel, comme le veut
+    /// `check-translations.py`, qui ne lit pas les types.
     private func roundBarButton(
-        _ title: LocalizedStringKey, systemImage: String, isProminent: Bool = false, action: @escaping () -> Void
+        _ title: String, systemImage: String, isProminent: Bool = false, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
@@ -1044,11 +1046,12 @@ public struct RecentsTab: View {
         /// d'une carte doivent être deux interactions de la même vue (voir
         /// `CardLift`) ; toute entrée ajoutée à l'un va dans l'autre.
         private func cardUIMenu(_ tab: ReadingTab) -> UIMenu {
+            // `title` arrive traduit, par `String(localized:)` à l'appel.
             func action(
-                _ title: LocalizedStringResource, _ symbol: String, attributes: UIMenuElement.Attributes = [],
+                _ title: String, _ symbol: String, attributes: UIMenuElement.Attributes = [],
                 _ run: @escaping @MainActor () -> Void
             ) -> UIAction {
-                UIAction(title: String(localized: title), image: UIImage(systemName: symbol), attributes: attributes) {
+                UIAction(title: title, image: UIImage(systemName: symbol), attributes: attributes) {
                     _ in run()
                 }
             }
@@ -1062,37 +1065,36 @@ public struct RecentsTab: View {
             let newGroup = UIMenu(
                 options: .displayInline,
                 children: [
-                    action("Nouveau groupe…", "plus") {
+                    action(String(localized: "Nouveau groupe…"), "plus") {
                         movingToNewGroup = ids
                         isNamingGroup = true
                     }
                 ])
             let pin =
                 tab.isPinned
-                ? action("Désépingler", "pin.slash") {
+                ? action(String(localized: "Désépingler"), "pin.slash") {
                     withAnimation(ONTMouvement.ressort) { recents.setPinned(tab.id, false) }
                 }
-                : action("Épingler", "pin") {
+                : action(String(localized: "Épingler"), "pin") {
                     withAnimation(ONTMouvement.ressort) { recents.setPinned(tab.id, true) }
                 }
             let closing = UIMenu(
                 options: .displayInline,
                 children: [
-                    action("Fermer l'onglet", "xmark", attributes: .destructive) { close([tab.id]) },
-                    action(
-                        "Fermer les autres onglets", "xmark.square",
+                    action(String(localized: "Fermer l'onglet"), "xmark", attributes: .destructive) { close([tab.id]) },
+                    action(String(localized: "Fermer les autres onglets"), "xmark.square",
                         attributes: recents.current.tabs.count < 2 ? [.destructive, .disabled] : .destructive
                     ) {
                         withAnimation(ONTMouvement.ressort) { recents.closeOthers(than: tab.id) }
                     },
                 ])
             return UIMenu(children: [
-                action("Copier la référence", "link") { copy([tab.id]) },
+                action(String(localized: "Copier la référence"), "link") { copy([tab.id]) },
                 pin,
-                action("Dupliquer", "plus.square.on.square") {
+                action(String(localized: "Dupliquer"), "plus.square.on.square") {
                     withAnimation(ONTMouvement.ressort) { recents.duplicate(tab.id) }
                 },
-                action("Sélectionner des onglets", "checkmark.circle") { startSelecting(with: tab.id) },
+                action(String(localized: "Sélectionner des onglets"), "checkmark.circle") { startSelecting(with: tab.id) },
                 UIMenu(
                     title: String(localized: "Déplacer vers"), image: UIImage(systemName: "arrow.right.square"),
                     children: groups + [newGroup]),
