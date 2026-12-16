@@ -127,8 +127,13 @@ public struct TermSheet: View {
                     .foregroundStyle(.secondary)
                         .font(ONTUI.ligneDeListe)
                 } else if let definition = entry.definition {
+                    // **Pas de trait entre deux paragraphes** : chaque bloc est
+                    // une rangée de liste, et SwiftUI les sépare d'un trait qui
+                    // coupait le texte sans raison. L'espace suffit (Gloire,
+                    // 16/12/26).
                     ForEach(Array(definition.enumerated()), id: \.offset) { _, block in
                         BlocDeFiche(block: block)
+                            .listRowSeparator(.hidden)
                     }
                 }
             }
@@ -138,6 +143,7 @@ public struct TermSheet: View {
                 Section(header: Text("Règle de balisage").font(ONTUI.enteteDeListe)) {
                     ForEach(Array(note.enumerated()), id: \.offset) { _, block in
                         BlocDeFiche(block: block)
+                            .listRowSeparator(.hidden)
                     }
                 }
                 .ontRow()
