@@ -81,6 +81,20 @@ public final class AtelierModel {
     /// garde la règle d'avant.
     public private(set) var isCoveredByOpening = false
 
+    /// **Le nombre de fois qu'on a demandé de rejouer l'ouverture** — `AvecOuverture`
+    /// la rejoue à chaque changement. Décision de Gloire du 16 décembre 2026 :
+    /// « en cliquant sur la notif l'app se restart ». iOS interdit à une app de
+    /// se relancer ; elle fait le geste visible d'une relance : la montagne
+    /// revient, l'atelier neuf est relu sous elle, l'écran revient avec lui.
+    public private(set) var relances = 0
+
+    /// Un atelier posé attend d'être relu à la prochaine couverture de la
+    /// montagne — celle qu'une relance vient de demander.
+    private var relireSousLaMontagne = false
+
+    /// L'abonnement au toucher de la notification.
+    @ObservationIgnored private var relanceDemandee: (any NSObjectProtocol)?
+
     /// Ce qui fait relire le disque aux lecteurs et le dit aux vues ; `nil`
     /// quand le lancement ne lit pas l'atelier.
     private let reloadFromDisk: (@MainActor () -> Void)?
@@ -96,7 +110,13 @@ public final class AtelierModel {
         public let id: String
         public let title: String
         public let body: String
+        /// Le toucher relance : il rejoue l'ouverture et relit l'atelier.
+        public var relance: Bool = false
     }
+
+    /// Ce que porte la notification pour que son toucher relance — lu par
+    /// `NotificationPresenter`.
+    nonisolated static let actionDeRelance = "relancer-atelier"  // ne se traduit pas : identifiant d'action
 
     /// Ce qui pose la notification : iOS, et une doublure dans les épreuves.
     ///
@@ -111,7 +131,8 @@ public final class AtelierModel {
         lu: AtelierUpdater.Manifeste? = nil,
         notifier: @escaping @MainActor (Notification) async -> Void = { notification in
             await SystemNotifications.post(
-                id: notification.id, title: notification.title, body: notification.body)
+                id: notification.id, title: notification.title, body: notification.body,
+                userInfo: notification.relance ? ["action": AtelierModel.actionDeRelance] : [:])
         },
         reloadFromDisk: (@MainActor () -> Void)? = nil,
         fetch: (@MainActor () async throws -> AtelierUpdater.Resultat)? = nil
@@ -121,6 +142,13 @@ public final class AtelierModel {
         self.notifier = notifier
         self.reloadFromDisk = reloadFromDisk
         self.fetch = fetch ?? { [updater] in try await updater.synchroniser() }
+        // Le toucher de la notification arrive par le délégué des
+        // notifications, qui ne connaît pas ce modèle.
+        relanceDemandee = NotificationCenter.default.addObserver(
+            forName: .ontRelancerLAtelier, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.relancer() }
+        }
         if let force = Self.annonceForcee() {
             annonce = force
             Logger(subsystem: "com.labibleont.ONT", category: "atelier")
@@ -234,7 +262,27 @@ public final class AtelierModel {
     /// `AvecOuverture` dit quand la montagne couvre l'écran, et quand elle cesse.
     public func setCoveredByOpening(_ covered: Bool) {
         isCoveredByOpening = covered
+        guard covered, relireSousLaMontagne, let reloadFromDisk else { return }
+        relireSousLaMontagne = false
+        reloadFromDisk()
+        lu = AtelierUpdater.manifestePose() ?? lu
+        annonce = nil
+        Logger(subsystem: "com.labibleont.ONT", category: "atelier")
+            .info("atelier relu sous la montagne rejouée")
     }
+
+    /// **Le toucher de la notification** : rejouer l'ouverture, et relire
+    /// l'atelier neuf sous elle. Sans effet quand rien n'attend, ou quand les
+    /// lecteurs ne tiennent pas l'atelier (un premier atelier, le Mac) : là, la
+    /// prochaine ouverture reste la seule voie, et la notification le dit.
+    public func relancer() {
+        guard case .posee = annonce, reloadFromDisk != nil else { return }
+        relireSousLaMontagne = true
+        relances += 1
+    }
+
+    /// Une relance est-elle possible ? — ce que la notification promet.
+    var peutRelancer: Bool { reloadFromDisk != nil }
 
     /// La notification à poser, ou `nil` quand il n'y a rien à dire.
     ///
@@ -244,14 +292,21 @@ public final class AtelierModel {
     /// — le compte d'unités, la date de génération —, et c'est ce qui le rend
     /// éprouvable sans iPhone. L'identifiant porte la génération : une même
     /// génération annoncée deux fois remplace la première au lieu de s'empiler.
-    public var notification: Notification? { Self.notification(for: annonce) }
+    public var notification: Notification? { Self.notification(for: annonce, relancable: peutRelancer) }
 
-    static func notification(for annonce: Annonce?) -> Notification? {
+    /// `relancable` : le toucher rejouera l'ouverture et lira l'atelier neuf.
+    /// Sinon la notification promet seulement la prochaine ouverture — elle ne
+    /// dit jamais un geste que l'app ne sait pas faire.
+    static func notification(for annonce: Annonce?, relancable: Bool = false) -> Notification? {
         guard case .posee(let unites, let genere) = annonce else { return nil }
+        let quand = bidiIsolated(Self.lisible(genere))
         return Notification(
             id: "atelier-\(genere)",
             title: String(localized: "Atelier mis à jour"),
-            body: String(localized: "\(unites) unités · \(bidiIsolated(Self.lisible(genere))) — actif à la prochaine ouverture")
+            body: relancable
+                ? String(localized: "\(unites) unités · \(quand) — touchez pour l'ouvrir maintenant")
+                : String(localized: "\(unites) unités · \(quand) — actif à la prochaine ouverture"),
+            relance: relancable
         )
     }
 
@@ -291,4 +346,9 @@ public final class AtelierModel {
         f.setLocalizedDateFormatFromTemplate("d MMMM, HH:mm")
         return f.string(from: date)
     }
+}
+
+extension Foundation.Notification.Name {
+    /// Le toucher d'une notification d'atelier neuf : rejouer l'ouverture.
+    static let ontRelancerLAtelier = Foundation.Notification.Name("ont.relancer-atelier")  // ne se traduit pas : identifiant
 }
