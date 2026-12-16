@@ -159,10 +159,13 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.zoneDeSaisie
+import com.labibleont.ont.kit.corpus.BookNaming
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.Registre
+import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
@@ -228,13 +231,15 @@ public class RecentsContexte(
     public val francaisRecu: Boolean,
     /** Le rang canonique des livres, pour « Trier par › Ordre du canon ». */
     public val rangDesLivres: () -> Map<String, Int>,
+    /** Le nom des livres choisi par le lecteur (iOS #674). */
+    public val nommage: BookNaming = BookNaming.STANDARD,
 )
 
 /** « Genèse 1 : 14 » et son lien — la forme copiée et partagée d'iOS. */
 private fun reference(tab: ReadingTab, ctx: RecentsContexte): String {
     val unite = tab.chapterId.removePrefix("${tab.bookId}-")
     val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unite, it.toString()) } ?: unite
-    val nom = ctx.livreDe(tab.bookId)?.let { Registre.title(it.title, it.french, ctx.francaisRecu) } ?: tab.bookId
+    val nom = ctx.livreDe(tab.bookId)?.let { Registre.title(it.ontName(ctx.nommage), it.french, ctx.francaisRecu) } ?: tab.bookId
     val lien = LienPublic.passage(tab.bookId, tab.chapterId, setOfNotNull(tab.verse))
     return Partage.avecLien("$nom $adresse", lien)
 }
@@ -609,7 +614,7 @@ public fun RecentsTab(
         val visibles = groupe.tabs.filter { tab ->
             if (requete.isEmpty()) return@filter true
             val livre = ctx.livreDe(tab.bookId) ?: return@filter true
-            listOfNotNull(livre.title, livre.french, Registre.bridge(livre.french), livre.short)
+            listOfNotNull(livre.title, livre.ontName(ctx.nommage), livre.french, Registre.bridge(livre.french), livre.short)
                 .any { SearchEngine.fold(it).contains(requete) }
         }
         val epingles = visibles.filter { it.isPinned }
@@ -1112,7 +1117,7 @@ private fun Carte(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (livre != null) {
-                    Registre.subtitle(livre.title, livre.french, livre.glose, francaisRecu)?.let { second ->
+                    Registre.subtitle(livre.ontName(LocalBookNaming.current), livre.french, livre.glose, francaisRecu)?.let { second ->
                         Text(
                             second,
                             fontSize = 11.sp,
@@ -1163,7 +1168,7 @@ private fun Carte(
             Icon(if (active) Icons.Filled.Book else Icons.Outlined.Book, null, tint = or, modifier = Modifier.size(14.dp))
             val poids = if (active) FontWeight.Bold else FontWeight.SemiBold
             Text(
-                livre?.let { Registre.title(it.title, it.french, francaisRecu) } ?: tab.bookId,
+                livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) } ?: tab.bookId,
                 fontSize = 14.sp,
                 fontWeight = poids,
                 fontStyle = if (livre != null && !Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Italic else FontStyle.Normal,
@@ -1207,7 +1212,7 @@ private fun PastilleEpinglee(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Filled.Book, null, tint = ONTColors.accent(theme), modifier = Modifier.size(14.dp))
-            Text(livre?.short ?: livre?.title ?: tab.bookId, color = fond, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(livre?.ontName(LocalBookNaming.current) ?: tab.bookId, color = fond, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(adresse, color = ONTColors.accent(theme), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             Box(
                 Modifier.size(26.dp).clip(CircleShape).background(fond.copy(alpha = 0.18f)),

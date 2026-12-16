@@ -37,6 +37,7 @@ import com.labibleont.ont.designsystem.typography.interligne
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.labelRes
 import com.labibleont.ont.features.text.noteRes
+import com.labibleont.ont.kit.corpus.BookNumbering
 import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.reader.ReadingPreferences
@@ -211,6 +212,25 @@ public fun ReadingSettings(
                         onChoix = { onChange(preferences.copy(bridgeLanguage = it)) },
                     )
                 }
+                // Le nom court par défaut — « Titos » plutôt que « El Titos » —,
+                // le nom complet du vault pour qui l'allume (iOS #674, Gloire,
+                // 16 décembre 2026). Visible pont allumé aussi : le nom ONT
+                // passe alors sous le pont, et c'est lui que ce réglage change.
+                ONTGroupDivider()
+                ONTRow(
+                    titre = stringResource(R.string.full_book_names),
+                    fin = {
+                        Switch(
+                            checked = preferences.fullBookNames,
+                            onCheckedChange = { onChange(preferences.copy(fullBookNames = it)) },
+                        )
+                    },
+                )
+                ONTGroupDivider()
+                NumerotationDesLivres(
+                    choisie = preferences.bookNumbering,
+                    onChoix = { onChange(preferences.copy(bookNumbering = it)) },
+                )
             }
             // Le texte d'iOS, mot pour mot. `Form` lui donne un bas de section ;
             // Compose n'en a pas, donc il se pose sous le groupe — mais il ne
@@ -273,6 +293,40 @@ public fun ReadingSettings(
             }
 
             Spacer(Modifier.height(espace.xxl))
+        }
+    }
+}
+
+/**
+ * « Numérotation des livres » : « Alef, Bet » ou « 1, 2 ». Les deux valeurs ne
+ * se traduisent pas — les noms hébreux des numéros tels que le vault les
+ * écrit, et des chiffres (iOS #674).
+ */
+@Composable
+private fun NumerotationDesLivres(choisie: BookNumbering, onChoix: (BookNumbering) -> Unit) {
+    var ouvert by remember { mutableStateOf(false) }
+    val nomDe: (BookNumbering) -> String = {
+        when (it) {
+            BookNumbering.HEBREW -> "Alef, Bet"
+            BookNumbering.DIGITS -> "1, 2"
+        }
+    }
+    Box {
+        ONTRow(
+            titre = stringResource(R.string.book_numbering),
+            detail = nomDe(choisie),
+            onClick = { ouvert = true },
+        )
+        DropdownMenu(expanded = ouvert, onDismissRequest = { ouvert = false }) {
+            BookNumbering.entries.forEach { valeur ->
+                DropdownMenuItem(
+                    text = { Text(nomDe(valeur)) },
+                    onClick = {
+                        ouvert = false
+                        onChoix(valeur)
+                    },
+                )
+            }
         }
     }
 }

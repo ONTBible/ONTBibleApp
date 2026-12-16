@@ -1260,6 +1260,14 @@
     {
       "name": "clear",
       "ios": "Effacer"
+    },
+    {
+      "name": "full_book_names",
+      "ios": "Noms complets"
+    },
+    {
+      "name": "book_numbering",
+      "ios": "Numérotation des livres"
     }
   ]
 }

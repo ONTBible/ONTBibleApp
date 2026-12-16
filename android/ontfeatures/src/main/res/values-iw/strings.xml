@@ -230,4 +230,6 @@
     <string name="make_active">הגדרה לקריאה</string>
     <string name="search_in_tabs">חיפוש בכרטיסיות</string>
     <string name="clear">ניקוי</string>
+    <string name="full_book_names">שמות מלאים</string>
+    <string name="book_numbering">מספור הספרים</string>
 </resources>

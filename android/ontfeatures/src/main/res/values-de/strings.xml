@@ -227,4 +227,6 @@
     <string name="make_active">Zum Lesen festlegen</string>
     <string name="search_in_tabs">Tabs durchsuchen</string>
     <string name="clear">Löschen</string>
+    <string name="full_book_names">Vollständige Namen</string>
+    <string name="book_numbering">Nummerierung der Bücher</string>
 </resources>

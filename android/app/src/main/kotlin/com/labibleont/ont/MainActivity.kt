@@ -60,6 +60,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -136,6 +137,7 @@ import com.labibleont.ont.features.recents.rememberRecentsUi
 import com.labibleont.ont.features.search.SearchModel
 import com.labibleont.ont.features.search.SearchScreen
 import com.labibleont.ont.features.text.ClavierQuiSeRange
+import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.rememberUnitWords
 import com.labibleont.ont.features.you.DailyVerseSettings
 import com.labibleont.ont.features.you.DestinationVous
@@ -149,6 +151,7 @@ import com.labibleont.ont.kit.account.RetourDAutorisation
 import com.labibleont.ont.kit.account.RightsRepository
 import com.labibleont.ont.kit.corpus.LibelleDUnite
 import com.labibleont.ont.kit.corpus.Registre
+import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.kit.reader.LienProfond
@@ -492,6 +495,7 @@ public class MainActivity : ComponentActivity() {
             ) {}
 
             ONTTheme(theme = preferences.theme) {
+              CompositionLocalProvider(LocalBookNaming provides preferences.bookNaming) {
                 AvecOuverture(
                     afterOpening = {
                         if (LaunchNotificationPrompt.shouldAsk(this, intent)) {
@@ -519,6 +523,7 @@ public class MainActivity : ComponentActivity() {
                 )
                 }
                 }
+              }
             }
         }
     }
@@ -888,6 +893,7 @@ private fun Racine(
     val recentsCtx = RecentsContexte(
         livreDe = lecture::esquisse,
         francaisRecu = preferences.french,
+        nommage = preferences.bookNaming,
         rangDesLivres = { lecture.tousLesLivres().withIndex().associate { (i, l) -> l.id to i } },
     )
     val remiseAuSommaire = { if (ecran == Ecran.Lecture) ecran = Ecran.Onglets }
@@ -1066,8 +1072,9 @@ private fun Racine(
                                     livre == null -> ""
                                     Registre.frenchIsTitle(livre.french, lecture.preferences.french) ->
                                         Registre.title(livre.title, livre.french, receivedFrench = true)
-                                    // Pont éteint : le nom court du vault s'il y en a un.
-                                    else -> livre.short ?: livre.title
+                                    // Pont éteint : le nom ONT tel que le lecteur l'a
+                                    // choisi — court ou complet, Alef ou 1 (iOS #674).
+                                    else -> livre.ontName(lecture.preferences.bookNaming)
                                 }
                                 val rang = " · ${u.n}"
                                 nom to if (lecture.selection.isEmpty()) {

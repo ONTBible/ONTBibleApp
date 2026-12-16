@@ -225,4 +225,6 @@
     <string name="make_active">设为正在阅读</string>
     <string name="search_in_tabs">搜索标签页</string>
     <string name="clear">清除</string>
+    <string name="full_book_names">完整名称</string>
+    <string name="book_numbering">书卷编号</string>
 </resources>

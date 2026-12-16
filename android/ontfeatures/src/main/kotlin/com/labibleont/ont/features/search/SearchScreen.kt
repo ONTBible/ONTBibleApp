@@ -41,9 +41,11 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.labelRes
 import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.corpus.BookOutline
+import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
 import com.labibleont.ont.kit.reader.ReadingTheme
 import com.labibleont.ont.kit.reader.ReferenceStyle
@@ -233,7 +235,7 @@ private fun LigneDeResultat(
         }
         if (livre != null) {
             ONTBookName(
-                ont = livre.title,
+                ont = livre.ontName(LocalBookNaming.current),
                 french = livre.french,
                 gloss = livre.glose,
                 receivedFrench = francaisRecu,

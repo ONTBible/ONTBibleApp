@@ -1,9 +1,13 @@
 package com.labibleont.ont.data.store
 
 import android.content.Context
+import com.labibleont.ont.kit.corpus.BookNumbering
+import com.labibleont.ont.kit.ports.ErreurSansContenu
 import com.labibleont.ont.kit.ports.HighlightRepository
 import com.labibleont.ont.kit.ports.PositionRepository
 import com.labibleont.ont.kit.ports.PreferencesRepository
+import com.labibleont.ont.kit.ports.Reporter
+import com.labibleont.ont.kit.ports.SilentReporter
 import com.labibleont.ont.kit.reader.DailyVerseSchedule
 import com.labibleont.ont.kit.reader.Highlight
 import com.labibleont.ont.kit.reader.HighlightColor
@@ -11,9 +15,6 @@ import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.reader.ReadingPosition
 import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.ReadingTheme
-import com.labibleont.ont.kit.ports.ErreurSansContenu
-import com.labibleont.ont.kit.ports.Reporter
-import com.labibleont.ont.kit.ports.SilentReporter
 import java.io.File
 import java.time.Instant
 import kotlinx.serialization.Serializable
@@ -333,6 +334,8 @@ internal data class PreferencesFichier(
     val dailyEnabled: Boolean = false,
     val dailyHour: Int = 7,
     val dailyMinute: Int = 30,
+    val fullBookNames: Boolean = false,
+    val bookNumbering: String = "hebrew",
 )
 
 private fun HighlightFichier.versDomaine() = Highlight(
@@ -371,6 +374,8 @@ internal fun PreferencesFichier.versDomaine() = ReadingPreferences(
     french = french,
     bridgeLanguage = bridgeLanguage,
     daily = DailyVerseSchedule.borne(dailyEnabled, dailyHour, dailyMinute),
+    fullBookNames = fullBookNames,
+    bookNumbering = BookNumbering.depuis(bookNumbering),
 )
 
 internal fun ReadingPreferences.versFichier() = PreferencesFichier(
@@ -386,4 +391,6 @@ internal fun ReadingPreferences.versFichier() = PreferencesFichier(
     dailyEnabled = daily.enabled,
     dailyHour = daily.hour,
     dailyMinute = daily.minute,
+    fullBookNames = fullBookNames,
+    bookNumbering = bookNumbering.cle,
 )
