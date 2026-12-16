@@ -227,4 +227,6 @@
     <string name="clear">清除</string>
     <string name="full_book_names">完整名称</string>
     <string name="book_numbering">书卷编号</string>
+    <string name="move_up">上移</string>
+    <string name="move_down">下移</string>
 </resources>

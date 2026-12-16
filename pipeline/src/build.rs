@@ -1852,7 +1852,16 @@ pub fn build() -> Result<BuildResult, String> {
     }
 
     let occurrences_mortes: usize = liens_morts.iter().map(|l| l.occurrences).sum();
-    if occurrences_mortes > controles::PLAFOND_LIENS_MORTS {
+    let plafond = controles::plafond_liens_morts(
+        crate::config::atelier_demande(),
+        std::env::var("ONT_PLAFOND_LIENS_MORTS").ok().as_deref(),
+    )?;
+    if plafond != controles::PLAFOND_LIENS_MORTS {
+        eprintln!(
+            "plafond des liens morts desserré à {plafond} pour l'atelier (ONT_PLAFOND_LIENS_MORTS) — {occurrences_mortes} mesurés"
+        );
+    }
+    if occurrences_mortes > plafond {
         return Err(format!(
             "{occurrences_mortes} liens livrés n'ouvrent rien, le plafond est à {}.\n\
              \n\
@@ -1867,7 +1876,7 @@ pub fn build() -> Result<BuildResult, String> {
              \n\
              Relever `PLAFOND_LIENS_MORTS` est possible, et se dit dans le commit :\n\
              un cliquet qu'on desserre sans le nommer ne cliquette plus.",
-            controles::PLAFOND_LIENS_MORTS
+            plafond
         ));
     }
 

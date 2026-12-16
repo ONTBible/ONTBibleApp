@@ -230,4 +230,6 @@
     <string name="clear">Effacer</string>
     <string name="full_book_names">Noms complets</string>
     <string name="book_numbering">Numérotation des livres</string>
+    <string name="move_up">Monter</string>
+    <string name="move_down">Descendre</string>
 </resources>
