@@ -222,4 +222,5 @@
     <string name="delete">削除</string>
     <string name="new_empty_group">新規空のタブグループ</string>
     <string name="new_group_with_open_tabs">開いているタブで新規グループ</string>
+    <string name="make_active">読書中にする</string>
 </resources>

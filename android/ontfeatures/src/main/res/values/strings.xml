@@ -224,4 +224,5 @@
     <string name="delete">Delete</string>
     <string name="new_empty_group">New Empty Tab Group</string>
     <string name="new_group_with_open_tabs">New Tab Group with Open Tabs</string>
+    <string name="make_active">Set as Reading</string>
 </resources>

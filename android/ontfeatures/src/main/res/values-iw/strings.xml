@@ -227,4 +227,5 @@
     <string name="delete">מחיקה</string>
     <string name="new_empty_group">קבוצה ריקה חדשה</string>
     <string name="new_group_with_open_tabs">קבוצה חדשה עם הכרטיסיות הפתוחות</string>
+    <string name="make_active">הגדרה לקריאה</string>
 </resources>
