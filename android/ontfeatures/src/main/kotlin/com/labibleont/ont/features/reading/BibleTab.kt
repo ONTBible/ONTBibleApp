@@ -161,6 +161,7 @@ public fun BibleTab(
                 SectionCaption(
                     Registre.title(corpus.title, corpus.french, model.preferences.french),
                     teinte = ONTColors.brandInk(LocalReadingTheme.current),
+                    nomHebreu = true,
                 )
                 // Le second nom, dans le registre choisi. Rien ne s'affiche
                 // quand il n'y a rien à dire — une section dont la glose
@@ -264,8 +265,9 @@ private fun SectionDeMode(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     Registre.title(mode.title, mode.french, francaisRecu),
-                    fontFamily = ONTFonts.display,
-                    fontSize = 18.sp,
+                    fontFamily = ONTFonts.names,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (18 * ONTFonts.NAMES_SCALE_FROM_DISPLAY).sp,
                     color = ONTColors.ink(theme),
                 )
                 Registre.subtitle(mode.title, mode.french, mode.glose, francaisRecu)?.let {

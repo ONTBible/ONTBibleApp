@@ -35,6 +35,11 @@ public data class ONTTypography(
     public val theme: ReadingTheme,
     /** La fonte du corps, choisie par le lecteur. */
     public val face: ReadingFont = ReadingFont.LITERATA,
+    /**
+     * Le style du texte ordinaire, quand il n'est pas celui du corps — le
+     * « fond » que le moteur d'iOS reçoit. Voir [enIntertitre].
+     */
+    private val fond: SpanStyle? = null,
 ) {
     private val body = ONTFonts.family(face)
     private val ink: Color get() = ONTColors.ink(theme)
@@ -55,9 +60,9 @@ public data class ONTTypography(
     /** Titre d'unité. */
     public val display: SpanStyle
         get() = SpanStyle(
-            fontFamily = ONTFonts.display,
+            fontFamily = ONTFonts.names,
             fontWeight = FontWeight.SemiBold,
-            fontSize = (size * 1.7f).pt,
+            fontSize = (size * 1.7f * ONTFonts.NAMES_SCALE_FROM_DISPLAY).pt,
             color = ONTColors.inkStrong(theme),
         )
 
@@ -82,15 +87,27 @@ public data class ONTTypography(
      */
     public val heading: SpanStyle
         get() = SpanStyle(
-            fontFamily = ONTFonts.display,
+            fontFamily = ONTFonts.names,
             fontWeight = FontWeight.SemiBold,
-            fontSize = (size * 1.25f).pt,
+            fontSize = (size * 1.25f * ONTFonts.NAMES_SCALE_FROM_DISPLAY).pt,
             color = ONTColors.brandInk(theme),
         )
 
     /** Niveau 1 — le corps de la traduction. */
     public val corpus: SpanStyle
-        get() = SpanStyle(fontFamily = body, fontSize = size.pt, color = ink)
+        get() = fond ?: SpanStyle(fontFamily = body, fontSize = size.pt, color = ink)
+
+    /**
+     * **La même typographie, pour un intertitre** : son texte ordinaire prend le
+     * style [heading], et l'hébreu, les intraduisibles et les Shemot gardent le
+     * leur.
+     *
+     * Poser le style du titre sur le `Text` ne suffisait pas : chaque fragment
+     * composé porte déjà celui du corps, et un fragment l'emporte sur son
+     * enveloppe. Les intertitres de lecture sortaient donc dans la fonte et à
+     * l'encre du corps (relevé en portant iOS #690).
+     */
+    public fun enIntertitre(): ONTTypography = copy(fond = heading)
 
     /** Niveau 1 — un intraduisible, touchable. */
     public val term: SpanStyle

@@ -38,6 +38,26 @@ public object ONTFonts {
     )
 
     /**
+     * **Les noms hébreux — Literata** (iOS #690, issue #689).
+     *
+     * Noms de livres, en-têtes de corpus, titres de mode, titre d'unité et
+     * intertitres. Jost ne dessine ni ʾ, ni ʿ, ni Ḥ (mesuré dans sa cmap) :
+     * « Ḥuqqot » ou « Malʾakhi » y tombaient sur une fonte de secours, d'une
+     * autre graisse et d'une autre hauteur. Literata dessine ʾ ʿ Ḥ ḥ ; ḇ
+     * reste emprunté à la fonte système, qui l'a. Jost garde la marque et
+     * l'interface.
+     */
+    public val names: FontFamily get() = family(ReadingFont.LITERATA)
+
+    /**
+     * L'échelle d'un nom hébreu posé **là où Jost était** : à hauteur d'x
+     * égale, Literata 0,507 contre Jost 0,460 (OS/2 sxHeight ÷ unitsPerEm).
+     * Là où la fonte système était, Literata garde la taille : Roboto est à
+     * 0,528, et l'écart de 4 % ne se voit pas à 17 sp.
+     */
+    public const val NAMES_SCALE_FROM_DISPLAY: Float = 0.90f
+
+    /**
      * La famille correspondant au choix du lecteur.
      *
      * ## Georgia n'existe pas ici, et c'est documenté depuis iOS
