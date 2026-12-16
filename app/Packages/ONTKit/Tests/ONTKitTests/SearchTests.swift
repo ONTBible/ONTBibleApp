@@ -54,6 +54,20 @@ struct SearchTests {
         #expect(!SearchEngine.search("Malʾakhi", in: records, scope: .body).isEmpty)
     }
 
+    /// Le mot trouvé se surligne dans l'extrait d'origine, demi-anneaux et
+    /// accents compris : la plage couvre « Malʾakhi » entier.
+    @Test("la plage trouvée se reporte sur le texte d'origine")
+    func rangeOfMatchInTheOriginal() throws {
+        let text = "le livre de Malʾakhi, puis Ḥanokh"
+        let malakhi = try #require(SearchEngine.rangeOfMatch("malakhi", in: text))
+        #expect(text[malakhi] == "Malʾakhi")
+        let hanokh = try #require(SearchEngine.rangeOfMatch("HANOKH", in: text))
+        #expect(text[hanokh] == "Ḥanokh")
+        let twoWords = try #require(SearchEngine.rangeOfMatch("de malakhi", in: text))
+        #expect(text[twoWords] == "de Malʾakhi")
+        #expect(SearchEngine.rangeOfMatch("absent", in: text) == nil)
+    }
+
     /// L'apostrophe reste, unifiée : le français élide, et « l'homme » replié
     /// en « lhomme » ne serait plus un mot entier.
     @Test("l'apostrophe s'unifie sans disparaître")
