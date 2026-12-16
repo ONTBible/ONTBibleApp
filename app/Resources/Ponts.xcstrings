@@ -50,37 +50,43 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1. Henoch"
+            "value": "Henoch"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Enoch"
+            "value": "Enoch"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Enoc"
+            "value": "Enoc"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "ספר חנוך א׳"
+            "value": "ספר חנוך"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "第一エノク書"
+            "value": "エノク書"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "以诺一书"
+            "value": "以诺书"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hénoch"
           }
         }
       }
@@ -1383,6 +1389,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "希伯来书"
+          }
+        }
+      }
+    },
+    "Hénoch": {
+      "comment": "Pont : le nom reçu de ce livre ou de cette section, dans la langue du lecteur. Jamais la glose ONT.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Henoch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enoch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enoc"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ספר חנוך"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エノク書"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以诺书"
           }
         }
       }

@@ -101,11 +101,11 @@ private struct EnTeteDeLivre: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(Registre.title(ont: livre.title, french: livre.french, receivedFrench: model.preferences.french))
+            Text(Registre.title(ont: livre.ontName(model.preferences.bookNaming), french: livre.french, receivedFrench: model.preferences.french))
                 .font(ONTUI.ligneDeListe)
             // Le second nom suit le registre, comme partout ailleurs.
             if let second = Registre.subtitle(
-                ont: livre.title, french: livre.french, gloss: livre.glose,
+                ont: livre.ontName(model.preferences.bookNaming), french: livre.french, gloss: livre.glose,
                 receivedFrench: model.preferences.french)
             {
                 Text(second)

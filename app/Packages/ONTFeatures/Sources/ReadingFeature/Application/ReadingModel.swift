@@ -161,7 +161,7 @@ public final class ReadingModel {
         guard let book = outline(bookId),
             let unit = book.chapters.first(where: { $0.id == chapterId }), unit.n > 0
         else { return nil }
-        let name = Registre.title(ont: book.title, french: book.french, receivedFrench: preferences.french)
+        let name = Registre.title(ont: book.ontName(preferences.bookNaming), french: book.french, receivedFrench: preferences.french)
         return "\(name) \(ReferenceStyle.chapterVerse("\(unit.n)", "\(verse)"))"
     }
 
@@ -189,7 +189,7 @@ public final class ReadingModel {
         guard let book = outline(bookId),
             let unit = book.chapters.first(where: { $0.id == chapterId }), unit.n > 0
         else { return recorded }
-        let title = Registre.title(ont: book.title, french: book.french, receivedFrench: preferences.french)
+        let title = Registre.title(ont: book.ontName(preferences.bookNaming), french: book.french, receivedFrench: preferences.french)
         return "\(title) \(unit.n)"
     }
 

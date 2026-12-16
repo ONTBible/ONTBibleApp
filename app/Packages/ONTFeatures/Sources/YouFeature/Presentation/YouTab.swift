@@ -179,6 +179,23 @@ public struct YouTab: View {
                     }
                     .ontCarteDeLigne()
                 }
+                // Le nom court par défaut — « Titos » plutôt que « El Titos » —,
+                // le nom complet du vault pour qui l'allume. Gloire, 16 décembre
+                // 2026. Visible pont allumé aussi : le nom ONT passe alors
+                // sous le pont, et c'est lui que ce réglage change.
+                Toggle(isOn: $reading.preferences.fullBookNames) {
+                    Label("Noms complets", systemImage: "textformat.abc")
+                }
+                .ontCarteDeLigne()
+                Picker(selection: $reading.preferences.bookNumbering) {
+                    // ne se traduit pas : les noms hébreux des numéros, tels que le vault les écrit
+                    Text(verbatim: "Alef, Bet").tag(BookNumbering.hebrew)
+                    // ne se traduit pas : des chiffres
+                    Text(verbatim: "1, 2").tag(BookNumbering.digits)
+                } label: {
+                    Label("Numérotation des livres", systemImage: "number")
+                }
+                .ontCarteDeLigne()
             } header: {
                 Text("Le Corpus")
                     .font(ONTUI.enteteDeListe)

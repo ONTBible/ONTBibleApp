@@ -249,7 +249,10 @@ public struct ReferencePicker: View {
         // Les deux seconds noms sont interrogés, quel que soit celui qui est
         // affiché : le lecteur qui tape « actes » doit trouver le livre même
         // s'il lit en glose, et l'inverse.
+        // Le nom affiché aussi : « 1 Qorintiyim », en chiffres, n'est dans
+        // aucun des noms du corpus.
         return replie(livre.title).contains(cherche)
+            || replie(livre.ontName(model.preferences.bookNaming)).contains(cherche)
             || replie(livre.french).contains(cherche)
             || replie(livre.glose ?? "").contains(cherche)
     }
@@ -315,7 +318,7 @@ public struct ReferencePicker: View {
                 Indisponible(message: String(localized: "Ce livre n'est pas encore rédigé."))
             }
         }
-        .ontTitreDEcran(livre.map { Registre.title(ont: $0.title, french: $0.french, receivedFrench: model.preferences.french) } ?? bookId)
+        .ontTitreDEcran(livre.map { Registre.title(ont: $0.ontName(model.preferences.bookNaming), french: $0.french, receivedFrench: model.preferences.french) } ?? bookId)
         .ontTitreCompact()
         .ontScreen()
     }
@@ -504,14 +507,14 @@ private struct LivreLigne: View {
                 .frame(width: 24, alignment: .trailing)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(Registre.title(ont: livre.title, french: livre.french, receivedFrench: model.preferences.french))
+                Text(Registre.title(ont: livre.ontName(model.preferences.bookNaming), french: livre.french, receivedFrench: model.preferences.french))
                     .font(.custom(ONTFonts.display, size: ONTUI.points(16)))
                     .foregroundStyle(livre.empty ? theme.ink.opacity(0.35) : theme.ink)
                 // Le second nom suit le registre, comme dans la liste de la
                 // Bible. Sans ça, le sélecteur restait en français même quand
                 // le reste de l'app était passé à la glose.
                 if let second = Registre.subtitle(
-                    ont: livre.title, french: livre.french, gloss: livre.glose,
+                    ont: livre.ontName(model.preferences.bookNaming), french: livre.french, gloss: livre.glose,
                     receivedFrench: model.preferences.french
                 ) {
                     Text(second)

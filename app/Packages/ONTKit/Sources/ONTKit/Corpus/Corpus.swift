@@ -374,6 +374,8 @@ public struct Book: Hashable, Sendable, Identifiable {
     public let slot: Int
     public let title: String
     public let french: String
+    /// Le nom court du vault — voir `BookOutline.short` et `BookNaming`.
+    public let short: String?
     public let hebrew: String?
     public let corpusId: String
     public let modeId: String
@@ -382,11 +384,12 @@ public struct Book: Hashable, Sendable, Identifiable {
     public let intro: Chapter?
     public let empty: Bool
 
-    public init(id: String, slot: Int, title: String, french: String, hebrew: String?, corpusId: String, modeId: String, groupId: String?, chapters: [Chapter], intro: Chapter?, empty: Bool) {
+    public init(id: String, slot: Int, title: String, french: String, short: String? = nil, hebrew: String?, corpusId: String, modeId: String, groupId: String?, chapters: [Chapter], intro: Chapter?, empty: Bool) {
         self.id = id
         self.slot = slot
         self.title = title
         self.french = french
+        self.short = short
         self.hebrew = hebrew
         self.corpusId = corpusId
         self.modeId = modeId

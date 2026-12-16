@@ -31,7 +31,8 @@ public struct QahalTab: View {
                             verse: verseOfTheDay.verse,
                             reference: model.reference(
                                 for: verseOfTheDay.chapter, verse: verseOfTheDay.verse.n,
-                                receivedFrench: theme.preferences.french)
+                                receivedFrench: theme.preferences.french,
+                                naming: theme.preferences.bookNaming)
                         )
                         // Le verset du jour ouvre l'onglet, comme « Reprendre »
                         // ouvre la Bible et le pavé de prononciation le

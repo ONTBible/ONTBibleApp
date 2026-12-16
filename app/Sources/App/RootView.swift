@@ -182,7 +182,8 @@ struct RootView: View {
                 RayonDeLivres(
                     titre: Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: reading.preferences.french),
                     livres: livresRédigés(de: corpus),
-                    receivedFrench: reading.preferences.french)
+                    receivedFrench: reading.preferences.french,
+                    naming: reading.preferences.bookNaming)
             }
         }
 
@@ -259,6 +260,7 @@ struct RootView: View {
         .ontTheme(from: reading.preferences)
         // Le registre du lecteur, pour chaque nom de livre — voir `ONTBookName`.
         .environment(\.ontReceivedFrench, reading.preferences.french)
+        .environment(\.ontBookNaming, reading.preferences.bookNaming)
         // Jost dans les barres de navigation, comme le site. Une seule fois, à
         // la racine : le proxy d'apparence d'UIKit est global, l'appliquer plus
         // bas le ferait poser autant de fois qu'il y a d'écrans.
@@ -747,12 +749,13 @@ private struct RayonDeLivres: TabContent {
     let titre: String
     let livres: [BookOutline]
     let receivedFrench: Bool
+    var naming: BookNaming = .standard
 
     var body: some TabContent<Router.TabID> {
         TabSection(titre) {
             ForEach(livres) { livre in
                 Tab(
-                    Registre.title(ont: livre.title, french: livre.french, receivedFrench: receivedFrench),
+                    Registre.title(ont: livre.ontName(naming), french: livre.french, receivedFrench: receivedFrench),
                     systemImage: "book.pages",
                     value: Router.TabID.book(livre.id)
                 ) {

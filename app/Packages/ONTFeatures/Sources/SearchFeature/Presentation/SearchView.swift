@@ -149,6 +149,7 @@ extension View {
 
 private struct HitRow: View {
     @Environment(\.ontTheme) private var theme
+    @Environment(\.ontBookNaming) private var naming
 
     let hit: SearchHit
     let book: BookOutline?
@@ -165,7 +166,7 @@ private struct HitRow: View {
             // Le titre, l'adresse et la pastille se suivent sur une ligne, dans
             // la même couleur : ils se lisent d'un trait, « Genèse 4:25 ».
             if let book {
-                ONTBookName(ont: book.title, french: book.french, gloss: book.glose, style: .label) {
+                ONTBookName(ont: book.ontName(naming), french: book.french, gloss: book.glose, style: .label) {
                     locatorAndPill
                 }
             } else {
