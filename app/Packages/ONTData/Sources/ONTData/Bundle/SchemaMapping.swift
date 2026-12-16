@@ -64,7 +64,9 @@ extension Inline {
         // l'autre.
         case .renvoi(let v, let cible):
             self = .renvoi(v, cible: cible)
-        case .reference(let v, let livre, let systeme, let chapitre, let portee, let cible):
+        // `_` : le code USFM (le 7e champ) n'entre pas encore dans le domaine ;
+        // c'est la branche `ouvrir-dans-une-bible-externe` d'iOS qui le lira.
+        case .reference(let v, let livre, let systeme, let chapitre, let portee, let cible, _):
             self = .reference(
                 v,
                 livre: livre,

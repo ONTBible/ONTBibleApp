@@ -49,5 +49,7 @@ pub mod reference;
 pub mod renvois;
 #[cfg(feature = "parsers")]
 pub mod search;
+/// Le code USFM d'un livre, pour ouvrir un renvoi dans une Bible externe.
+pub mod usfm;
 #[cfg(feature = "parsers")]
 pub mod vault;

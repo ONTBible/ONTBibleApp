@@ -713,6 +713,9 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                         // les autres n'existent pas encore. Elle est posée
                         // plus tard, par `renvois::resoudre_les_references`.
                         cible: None,
+                        // Posé au même moment, et pour la même raison : il
+                        // part de l'identifiant que l'index déduit.
+                        usfm: None,
                     });
                     i += r.largeur;
                     continue;
