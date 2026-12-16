@@ -356,7 +356,7 @@ public fun RecentsTab(
         ModalBottomSheet(
             onDismissRequest = { mesGroupes = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ONTColors.background(theme),
+            containerColor = ONTColors.screenBackground(theme),
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

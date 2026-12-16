@@ -2,7 +2,7 @@
 #
 # Un alias par script, lançable de n'importe où.
 #
-#   ./scripts/engendrer-les-alias.sh          écrit ~/.ont-alias.zsh
+#   ./scripts/engendrer-les-alias.sh          écrit ~/.zont-alias.zsh
 #   ./scripts/engendrer-les-alias.sh --dire   montre sans écrire
 #
 # ## Ce que ça répare
@@ -28,11 +28,23 @@
 #
 # ## Le `.zshrc` ne reçoit qu'une ligne
 #
-#     source ~/.ont-alias.zsh
+#     source ~/.zont-alias.zsh
 #
 # Tout le reste vit dans le fichier engendré, qu'on peut jeter et refaire sans
 # jamais toucher à la configuration de l'auteur. Un générateur qui réécrirait
 # le `.zshrc` lui-même finirait par effacer autre chose un jour de hâte.
+#
+# ## Pourquoi `.zont-alias.zsh`
+#
+# Il s'appelait `~/.ont-alias.zsh` jusqu'au 15 décembre 2026. L'auteur veut des
+# fichiers d'alias **cachés** (le point), **explicites** (`.zsh`) et rangés sous
+# un **préfixe `z` commun** : Pinkha est passé à `~/.zpinkha-alias.zsh` le même
+# jour.
+#
+# L'ancien fichier est retiré ici, puisque c'est ce générateur qui l'avait
+# écrit. L'ancienne ligne du `.zshrc`, elle, **n'est pas réécrite** — la règle
+# ci-dessus tient : on y ajoute une ligne, on n'en retouche aucune. Gardée par
+# son `[ -f ]`, elle devient inerte dès que l'ancien fichier n'existe plus.
 #
 # ## Les préfixes, parce que les noms se marchent dessus
 #
@@ -49,7 +61,7 @@
 set -euo pipefail
 
 RACINE_ONT="${ONT_RACINE:-$HOME/ONTBible}"
-SORTIE="$HOME/.ont-alias.zsh"
+SORTIE="$HOME/.zont-alias.zsh"
 
 [ -d "$RACINE_ONT" ] || { echo "::error::pas de dossier ONT en $RACINE_ONT" >&2; exit 1; }
 
@@ -62,7 +74,7 @@ engendrer() {
 #
 # Chargé par une seule ligne du .zshrc :
 #
-#     [ -f ~/.ont-alias.zsh ] && source ~/.ont-alias.zsh
+#     [ -f ~/.zont-alias.zsh ] && source ~/.zont-alias.zsh
 
 ENTETE
 
@@ -164,7 +176,7 @@ alias epreuves='"$RACINE_ONT/ONTBibleApp/scripts/eprouver-l-app.sh"'
 alias corpus='"$RACINE_ONT/ONTBibleApp/scripts/corpus.sh"'
 alias espace='python3 "$RACINE_ONT/ONTBibleTranslation/scripts/veiller-sur-l-espace.py" --dire'
 alias postes='python3 "$RACINE_ONT/ONTBibleTranslation/scripts/declarer-son-poste.py" --dire'
-alias ont-alias='"$RACINE_ONT/ONTBibleApp/scripts/engendrer-les-alias.sh" && source ~/.ont-alias.zsh && echo "alias rechargés"'
+alias ont-alias='"$RACINE_ONT/ONTBibleApp/scripts/engendrer-les-alias.sh" && source ~/.zont-alias.zsh && echo "alias rechargés"'
 
 # Aller au dépôt, sans le chercher.
 alias cd-ont='cd "$RACINE_ONT/ONTBibleApp"'
@@ -189,11 +201,24 @@ echo "✓ $SORTIE — $n commandes"
 # Cherchée avant d'écrire : relancer le générateur ne doit pas empiler des
 # `source` identiques. Et c'est **la seule** chose qu'on écrit dans le fichier
 # de l'auteur — tout le reste vit à côté.
-LIGNE='[ -f ~/.ont-alias.zsh ] && source ~/.ont-alias.zsh'
-if grep -qF 'ont-alias.zsh' "$HOME/.zshrc" 2>/dev/null; then
+LIGNE='[ -f ~/.zont-alias.zsh ] && source ~/.zont-alias.zsh'
+if grep -qF '.zont-alias.zsh' "$HOME/.zshrc" 2>/dev/null; then
   echo "  (le .zshrc la charge déjà)"
 else
   printf '\n# Les scripts des trois dépôts ONT — voir ONTBibleApp/scripts/engendrer-les-alias.sh\n%s\n' \
     "$LIGNE" >> "$HOME/.zshrc"
   echo "  ligne ajoutée au .zshrc — ouvrir un terminal neuf, ou : source ~/.zshrc"
+fi
+
+# ── L'ancien nom, retiré ─────────────────────────────────────────────────────
+#
+# Un worktree resté sur l'ancien générateur peut le réécrire : on le retire
+# donc à chaque passage, pas une seule fois.
+ANCIEN="$HOME/.ont-alias.zsh"
+if [ -f "$ANCIEN" ] && head -5 "$ANCIEN" | grep -qF 'ENGENDRÉ'; then
+  rm -f "$ANCIEN"
+  echo "  ancien $ANCIEN retiré"
+fi
+if grep -qE '^[^#]*\.ont-alias\.zsh' "$HOME/.zshrc" 2>/dev/null; then
+  echo "  le .zshrc charge encore ~/.ont-alias.zsh : ligne inerte, à retirer à la main"
 fi
