@@ -233,4 +233,9 @@
     <string name="huqqot_permanent">恒久の言明を「保留中」のまま公開することはありません。それ自体と矛盾してしまうからです。</string>
     <string name="move_up">上へ移動</string>
     <string name="move_down">下へ移動</string>
+    <string name="atelier_mis_a_jour">工房を更新しました</string>
+    <plurals name="atelier_mis_a_jour_corps">
+        <item quantity="other">%1$d単元 · %2$s — タップして今すぐ開く</item>
+    </plurals>
+    <string name="atelier_canal">工房</string>
 </resources>

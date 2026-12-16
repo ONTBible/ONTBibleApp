@@ -54,7 +54,8 @@ internal class ServeurDEpreuve(concurrent: Boolean = true) : AutoCloseable {
      * Répond sur [chemin] par ce que [reponse] décide, après avoir compté
      * l'appel et relevé son en-tête `Authorization` et son corps.
      */
-    fun route(chemin: String, reponse: (corps: String) -> Pair<Int, String>) {
+    /** `gzip` : le corps part compressé, avec `Content-Encoding: gzip`, comme l'atelier du backend. */
+    fun route(chemin: String, gzip: Boolean = false, reponse: (corps: String) -> Pair<Int, String>) {
         serveur.createContext(chemin) { echange: HttpExchange ->
             val corps = echange.requestBody.use { it.readBytes().decodeToString() }
             recu(chemin).apply {
@@ -63,8 +64,15 @@ internal class ServeurDEpreuve(concurrent: Boolean = true) : AutoCloseable {
                 this.corps = corps
             }
             val (statut, texte) = reponse(corps)
-            val octets = texte.toByteArray()
+            val octets = if (gzip) {
+                java.io.ByteArrayOutputStream().also { sortie ->
+                    java.util.zip.GZIPOutputStream(sortie).use { it.write(texte.toByteArray()) }
+                }.toByteArray()
+            } else {
+                texte.toByteArray()
+            }
             echange.responseHeaders.add("Content-Type", "application/json")
+            if (gzip) echange.responseHeaders.add("Content-Encoding", "gzip")
             echange.sendResponseHeaders(statut, if (octets.isEmpty()) -1 else octets.size.toLong())
             if (octets.isNotEmpty()) echange.responseBody.use { it.write(octets) }
             echange.close()

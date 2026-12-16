@@ -238,4 +238,11 @@
     <string name="huqqot_permanent">קביעה קבועה אינה מתפרסמת ״בהמתנה״: היא הייתה סותרת את עצמה.</string>
     <string name="move_up">הזז למעלה</string>
     <string name="move_down">הזז למטה</string>
+    <string name="atelier_mis_a_jour">הסדנה עודכנה</string>
+    <plurals name="atelier_mis_a_jour_corps">
+        <item quantity="one">⁨%1$d⁩ יחידה · ⁨%2$s⁩ — הקישו כדי לפתוח עכשיו</item>
+        <item quantity="two">⁨%1$d⁩ יחידות · ⁨%2$s⁩ — הקישו כדי לפתוח עכשיו</item>
+        <item quantity="other">⁨%1$d⁩ יחידות · ⁨%2$s⁩ — הקישו כדי לפתוח עכשיו</item>
+    </plurals>
+    <string name="atelier_canal">סדנה</string>
 </resources>

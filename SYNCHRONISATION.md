@@ -14130,3 +14130,23 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   Jost dans la tab Récents les noms des livres ».
 - La relance au toucher de la notification d'atelier neuf est sans objet sur
   Android, qui n'a pas d'atelier. Sa seule notification est le verset du jour.
+
+## 16 décembre 2026 — Android lit l'atelier (décision de Gloire) *(local)*
+
+- Android ne recevait pas l'atelier, faute de client, et non par décision : le
+  backend le sert à tout compte qui a le droit. Gloire a choisi de le porter.
+- `AtelierUpdater` (ontdata) reprend le contrat d'iOS :
+  - le manifeste d'abord, puis le corpus si l'empreinte change ;
+  - le compte d'unités vérifié, les chemins gardés, le gzip défait ;
+  - `401` et `503` valent « pas concerné ».
+- **La bascule est un pointeur.** Chaque génération a son dossier, et le
+  fichier `actif` la désigne. Linux ne remplace pas un dossier non vide d'un
+  seul geste.
+- **La déconnexion** suit #717 : la déconnexion voulue et un `403` posent
+  `atelier-a-oublier`, et le lancement suivant efface l'atelier.
+- **Le toucher de la notification relance vraiment l'app**, ce qu'Android
+  permet : une tâche neuve, et l'ouverture rejouée.
+- **Les ponts de l'atelier** passent avant la table publique, pour les noms
+  comme pour les gloses.
+- Épreuves : `AtelierUpdaterTest` (13), `PontsDeLAtelierTest` (4), avec des
+  noms fictifs.

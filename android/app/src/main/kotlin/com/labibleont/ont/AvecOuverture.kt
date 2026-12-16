@@ -189,3 +189,12 @@ private var afterOpeningDone = false
  * survivrait à la mort du processus, et l'ouverture ne rejouerait plus jamais.
  */
 private var ouvertureJouee = false
+
+/**
+ * **Rejouer l'ouverture** au prochain affichage : la relance demandée par le
+ * toucher de la notification d'atelier (iOS #714). L'app est déjà en vie, donc
+ * le drapeau dirait « déjà jouée » ; la relance doit se voir.
+ */
+internal fun rejouerLOuverture() {
+    ouvertureJouee = false
+}
