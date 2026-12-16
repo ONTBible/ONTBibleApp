@@ -113,13 +113,17 @@ public struct BlocDeFiche: View {
                 }
             }
 
+        // **Une citation se lit comme dans un livre du corpus** : en retrait,
+        // en romain, entre guillemets — et sans la barre, que Gloire a fait
+        // ôter des chapitres le 10/12/26. Ici, le 16/12/26, sur une ḥuqqah :
+        // « rends les quotes comme dans les livres du corpus, avec l'indente
+        // et les « » ». Les guillemets sont posés au rendu quand le texte ne
+        // les porte pas déjà ; l'espace qui les tient est insécable, pour
+        // qu'un « ne reste jamais seul en bout de ligne.
         case .quote(let nodes):
-            Text(ONTTextRenderer.compose(nodes, theme: theme))
-                .italic()
-                .padding(.leading, 10)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(theme.accent.opacity(0.4)).frame(width: 2)
-                }
+            Text(Self.entreGuillemets(ONTTextRenderer.compose(nodes, theme: theme)))
+                .lineSpacing(4)
+                .padding(.leading, 22)
 
         case .rule:
             Divider()
@@ -148,6 +152,18 @@ public struct BlocDeFiche: View {
         case .verses:
             EmptyView()
         }
+    }
+}
+
+extension BlocDeFiche {
+    /// Entoure une citation de « », sauf si elle s'ouvre déjà sur un guillemet.
+    static func entreGuillemets(_ texte: AttributedString) -> AttributedString {
+        let brut = String(texte.characters).trimmingCharacters(in: .whitespaces)
+        guard !brut.hasPrefix("«") else { return texte }
+        var sortie = AttributedString("«\u{00A0}")
+        sortie += texte
+        sortie += AttributedString("\u{00A0}»")
+        return sortie
     }
 }
 

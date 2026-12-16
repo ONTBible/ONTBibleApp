@@ -1191,7 +1191,7 @@ mod fiches {
     #[test]
     fn une_citation_de_fiche_se_lit_comme_une_phrase() {
         let bloc = super::bloc_de_fiche(
-            "> Le nefesh n'est pas une chose. C'est ==une propriété d'un rapport de\n> vision== — et elle disparaît.",
+            "> Une phrase qui se replie à la largeur de l'éditeur et ==dont le surlignage\n> passe la ligne== — puis se poursuit.",
         );
         let Some(Block::Quote { nodes }) = bloc else {
             panic!("une citation attendue, reçu {bloc:?}");
