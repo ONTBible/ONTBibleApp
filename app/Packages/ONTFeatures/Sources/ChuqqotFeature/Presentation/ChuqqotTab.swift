@@ -361,6 +361,9 @@ private struct PageDeChuqqah: View {
             .frame(maxWidth: ONTLayout.pageWidth)
             .frame(maxWidth: .infinity)
         }
+        // Une ḥuqqah n'est pas le corpus : gloses et niveau 3 y restent
+        // visibles. Voir `ONTTheme.horsCorpus`.
+        .environment(\.ontTheme, theme.horsCorpus)
         .ontScreen()
         // Comme un chapitre : le titre est dans la page, pas dans la barre.
         .ontTitreDEcran("")

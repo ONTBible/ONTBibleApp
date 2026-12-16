@@ -286,6 +286,9 @@ struct ChapterView: View {
                         }
                     }
                     .environment(\.readingSpotlight, spotlight)
+                    // Une introduction n'est pas le corpus : gloses et niveau 3
+                    // y restent visibles. Voir `ONTTheme.horsCorpus`.
+                    .environment(\.ontTheme, chapter.n == 0 ? theme.horsCorpus : theme)
                     // Ce qui désigne les cibles que `.scrollPosition(id:)` peut
                     // viser : les enfants directs de cette pile, donc les blocs.
                     //

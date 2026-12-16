@@ -101,6 +101,9 @@ public struct ShemSheet: View {
             // d'un terme (Gloire, 16/12/26 : « la fiche est visuellement
             // cassée »). Les deux fiches s'ouvrent du même lexique ; elles
             // portent la même forme.
+            // Une fiche n'est pas le corpus : gloses et niveau 3 y restent
+            // visibles. Voir `ONTTheme.horsCorpus`.
+            .environment(\.ontTheme, theme.horsCorpus)
             .ontScreen()
             .ontTitreCompact()
             .toolbar {
