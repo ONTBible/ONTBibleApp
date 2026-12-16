@@ -77,11 +77,13 @@ public class FileReadingTabsStore(
         val chapterId: String,
         val verse: Int? = null,
         val openedAt: Long = 0,
+        // Absent d'un fichier d'avant l'épinglage : rien n'y est épinglé.
+        val isPinned: Boolean = false,
     )
 
     private fun ReadingTabs.versFichier() = Fichier(
         groups = groups.map { g ->
-            Groupe(g.id, g.name, g.tabs.map { Onglet(it.id, it.bookId, it.chapterId, it.verse, it.openedAt) }, g.activeTabId, g.createdAt)
+            Groupe(g.id, g.name, g.tabs.map { Onglet(it.id, it.bookId, it.chapterId, it.verse, it.openedAt, it.isPinned) }, g.activeTabId, g.createdAt)
         },
         currentGroupId = currentGroupId,
     )
@@ -89,7 +91,7 @@ public class FileReadingTabsStore(
     private fun Groupe.versDomaine() = ReadingTabGroup(
         id = id,
         name = name,
-        tabs = tabs.map { ReadingTab(it.id, it.bookId, it.chapterId, it.verse, it.openedAt) },
+        tabs = tabs.map { ReadingTab(it.id, it.bookId, it.chapterId, it.verse, it.openedAt, it.isPinned) },
         // Un actif qui ne désigne plus aucun onglet est oublié.
         activeTabId = activeTabId?.takeIf { a -> tabs.any { it.id == a } },
         createdAt = createdAt,
