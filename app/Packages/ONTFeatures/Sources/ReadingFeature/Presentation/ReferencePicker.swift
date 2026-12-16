@@ -232,7 +232,7 @@ public struct ReferencePicker: View {
                         }
                     } header: {
                         Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: model.preferences.french))
-                            .font(ONTUI.nom(.etiquette, hebreu: !Registre.frenchIsTitle(french: corpus.french, receivedFrench: model.preferences.french)))
+                            .font(ONTUI.nom(.etiquette, hebreu: !Registre.frenchIsTitle(french: corpus.french, receivedFrench: model.preferences.french)).lowercaseSmallCaps())
                             .textCase(nil)
                             .foregroundStyle(ONTColors.brandInk(theme.mode))
                     }
