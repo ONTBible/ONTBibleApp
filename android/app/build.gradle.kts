@@ -149,7 +149,7 @@ android {
         // même geste que le bump d'`app/project.yml` — l'un ne se fait pas
         // sans l'autre.
         versionCode = numeroDeVersion()
-        versionName = "1.0.11"
+        versionName = "1.1.0"
 
         // ## La porte qui laisse remonter depuis un build de développement
         //

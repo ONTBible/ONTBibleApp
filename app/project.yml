@@ -195,7 +195,7 @@ targets:
         #
         # Le numéro de build, lui, n'a pas ce problème : il est daté et croît
         # tout seul (voir l'en-tête de `.github/workflows/livraison.yml`).
-        CFBundleShortVersionString: "1.0.11"
+        CFBundleShortVersionString: "1.1.0"
         CFBundleVersion: "1"
         # Sans cette clé, iOS lance l'app en mode compatibilité letterboxé.
         # Le dictionnaire vide suffit : il déclare une scène de lancement
@@ -322,7 +322,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Verset du jour
-        CFBundleShortVersionString: "1.0.11"
+        CFBundleShortVersionString: "1.1.0"
         CFBundleVersion: "1"
         UIAppFonts:
           - Literata-Regular.ttf
@@ -451,7 +451,7 @@ targets:
         # l'infobulle du Dock ne lisent le nom localisé que si l'app le
         # déclare ici. Sans cette clé, ils restaient sur le nom du disque.
         LSHasLocalizedDisplayName: true
-        CFBundleShortVersionString: "1.0.11"
+        CFBundleShortVersionString: "1.1.0"
         CFBundleVersion: "1"
         # Le même contrat de lien public que sur iOS.
         ONTWebBaseURL: https://ontbible.com
