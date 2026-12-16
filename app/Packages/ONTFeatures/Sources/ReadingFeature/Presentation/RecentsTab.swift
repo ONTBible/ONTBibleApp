@@ -63,9 +63,6 @@ public struct RecentsTab: View {
     /// Le défilement de chaque page de groupe — ce que l'*autoscroll* d'un
     /// glisser fait avancer.
     @State private var pageScrolls: [UUID: ScrollPosition] = [:]
-    /// Le liseré de l'onglet actif glisse d'une carte à l'autre — voir
-    /// `TabCard.activeOutlineView`.
-    @Namespace private var activeOutlineSpace
     /// Lâchée, la vignette du système glisse encore vers sa case : la carte
     /// reste cachée dessous, mais son titre peut déjà revenir.
     @State private var isHeldCardDropped = false
@@ -337,6 +334,35 @@ public struct RecentsTab: View {
     }
 
     /// Une page : les épinglés, la grille, la carte « + ».
+    /// **Le liseré de l'onglet actif, dessiné par la page et non par la carte**
+    /// — et c'est tout le point. Chaque carte vit dans son propre
+    /// `UIHostingController` (`CardHost`) : deux cartes sont deux arborescences
+    /// SwiftUI, et un `matchedGeometryEffect` ne relie rien de l'une à
+    /// l'autre — le liseré sautait. Ici, un seul liseré, posé sur le cadre de
+    /// la carte active : quand elle change, c'est sa position qui s'anime, et
+    /// il glisse de l'ancienne carte à la nouvelle (Gloire, 16/12/26).
+    @ViewBuilder
+    private func activeOutline(of group: ReadingTabGroup) -> some View {
+        if selection == nil, let active = group.activeTab, dragging != active.id,
+            let frame = cardFrames[.tab(active.id)]
+        {
+            GeometryReader { page in
+                let origin = page.frame(in: .global).origin
+                RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
+                    .strokeBorder(ONTColors.accent(theme.mode), lineWidth: 2)
+                    // Une lueur dorée : le relief d'un objet qui se déplace,
+                    // plutôt que d'un trait qui saute.
+                    .shadow(color: ONTColors.accent(theme.mode).opacity(0.55), radius: 8)
+                    .frame(width: frame.width, height: frame.width / TabCard.pageRatio)
+                    .offset(x: frame.minX - origin.x, y: frame.minY - origin.y)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.25), value: active.id)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .transition(.opacity)
+        }
+    }
+
     private func groupPage(_ group: ReadingTabGroup) -> some View {
         ScrollView {
           // **Pas d'espacement implicite** entre le titre et la grille : celui
@@ -426,6 +452,7 @@ public struct RecentsTab: View {
                     .padding(.top, spacing.s)
             }
           }
+          .overlay(alignment: .topLeading) { activeOutline(of: group) }
         }
         .scrollPosition(
             Binding(
@@ -484,8 +511,6 @@ public struct RecentsTab: View {
             // Hors sélection seulement : l'or ne doit pas se confondre avec le
             // contour des cartes choisies.
             showsActive: selection == nil,
-            activeOutline: recents.tabs.groups.first { $0.tabs.contains { $0.id == tab.id } }
-                .map { (space: activeOutlineSpace, group: $0.id) },
             isHeld: dragging == tab.id,
             isReferenceHidden: dragging == tab.id && !isHeldCardDropped
         )
@@ -1345,9 +1370,17 @@ public struct RecentsTab: View {
 
     /// **Mettre une carte en lecture** sans l'ouvrir : elle devient l'onglet
     /// actif, et la Bible la reprendra (Gloire, 16/12/26).
+    ///
+    /// **Après la fermeture du menu**, pas pendant : le changement tombait à
+    /// l'instant où l'aperçu de la carte revenait à sa place par-dessus la
+    /// grille, et le liseré glissait sous lui sans qu'on le voie partir —
+    /// relevé au film (« l'anim est toujours pas ouf », Gloire, 16/12/26).
     private func makeActive(_ tab: ReadingTab) {
-        withAnimation(ONTMouvement.ressort) { recents.activate(tab.id) }
-        readTheCurrentGroup()
+        Task { @MainActor in
+            if !reduceMotion { try? await Task.sleep(for: .milliseconds(400)) }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.25)) { recents.activate(tab.id) }
+            readTheCurrentGroup()
+        }
     }
 
     /// Ce que fait l'ouverture, une fois l'écran couvert.
@@ -1413,9 +1446,6 @@ private struct TabCard: View {
     /// qu'entrer ou sortir de la sélection ne fasse pas rebondir la carte
     /// comme si on venait de la choisir.
     var showsActive = true
-    /// Où le liseré de l'onglet actif se reconnaît d'une carte à l'autre :
-    /// l'espace de Récents et le groupe de la carte.
-    var activeOutline: (space: Namespace.ID, group: UUID)?
     /// La vignette seule — ni croix, ni titre, ni ombre : l'image que le
     /// système soulève.
     var isLiftImage = false
@@ -1464,20 +1494,6 @@ private struct TabCard: View {
     /// L'onglet actif, repère montré.
     private var isMarkedActive: Bool { isActive && showsActive }
 
-    /// **Le liseré de l'onglet actif glisse de l'ancienne carte à la
-    /// nouvelle** — le geste choisi par Gloire le 16/12/26, après un liseré
-    /// qui se traçait sur place. Le même liseré, reconnu d'une carte à l'autre
-    /// par `matchedGeometryEffect` : SwiftUI l'anime du cadre de l'une au
-    /// cadre de l'autre, dans la transaction qui change l'onglet actif.
-    @ViewBuilder
-    private var activeOutlineView: some View {
-        if isMarkedActive, let activeOutline {
-            RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
-                .strokeBorder(ONTColors.accent(theme.mode), lineWidth: 2)
-                .matchedGeometryEffect(id: activeOutline.group, in: activeOutline.space)
-                .allowsHitTesting(false)
-        }
-    }
 
     @Environment(\.ontReceivedFrench) private var receivedFrench
     /// Le rond de la croix, qui suit la taille du texte.
@@ -1588,7 +1604,6 @@ private struct TabCard: View {
                     RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
                         .strokeBorder(outline, lineWidth: 3)
                 }
-                .overlay { activeOutlineView }
                 .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
