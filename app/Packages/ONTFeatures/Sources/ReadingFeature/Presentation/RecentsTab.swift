@@ -63,6 +63,9 @@ public struct RecentsTab: View {
     /// Le défilement de chaque page de groupe — ce que l'*autoscroll* d'un
     /// glisser fait avancer.
     @State private var pageScrolls: [UUID: ScrollPosition] = [:]
+    /// Le liseré de l'onglet actif glisse d'une carte à l'autre — voir
+    /// `TabCard.activeOutlineView`.
+    @Namespace private var activeOutlineSpace
     /// Lâchée, la vignette du système glisse encore vers sa case : la carte
     /// reste cachée dessous, mais son titre peut déjà revenir.
     @State private var isHeldCardDropped = false
@@ -481,6 +484,8 @@ public struct RecentsTab: View {
             // Hors sélection seulement : l'or ne doit pas se confondre avec le
             // contour des cartes choisies.
             showsActive: selection == nil,
+            activeOutline: recents.tabs.groups.first { $0.tabs.contains { $0.id == tab.id } }
+                .map { (space: activeOutlineSpace, group: $0.id) },
             isHeld: dragging == tab.id,
             isReferenceHidden: dragging == tab.id && !isHeldCardDropped
         )
@@ -1408,6 +1413,9 @@ private struct TabCard: View {
     /// qu'entrer ou sortir de la sélection ne fasse pas rebondir la carte
     /// comme si on venait de la choisir.
     var showsActive = true
+    /// Où le liseré de l'onglet actif se reconnaît d'une carte à l'autre :
+    /// l'espace de Récents et le groupe de la carte.
+    var activeOutline: (space: Namespace.ID, group: UUID)?
     /// La vignette seule — ni croix, ni titre, ni ombre : l'image que le
     /// système soulève.
     var isLiftImage = false
@@ -1456,20 +1464,20 @@ private struct TabCard: View {
     /// L'onglet actif, repère montré.
     private var isMarkedActive: Bool { isActive && showsActive }
 
-    /// Le liseré de l'onglet actif, **tracé** plutôt qu'allumé : il fait le
-    /// tour de la vignette en 0,55 s, et l'ancien s'efface — Gloire voulait
-    /// « une jolie anim » quand l'onglet actif change (16/12/26).
-    private var activeOutline: some View {
-        RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
-            .inset(by: 1)
-            .trim(from: 0, to: isMarkedActive ? 1 : 0)
-            .stroke(ONTColors.accent(theme.mode), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: isMarkedActive)
-            .allowsHitTesting(false)
+    /// **Le liseré de l'onglet actif glisse de l'ancienne carte à la
+    /// nouvelle** — le geste choisi par Gloire le 16/12/26, après un liseré
+    /// qui se traçait sur place. Le même liseré, reconnu d'une carte à l'autre
+    /// par `matchedGeometryEffect` : SwiftUI l'anime du cadre de l'une au
+    /// cadre de l'autre, dans la transaction qui change l'onglet actif.
+    @ViewBuilder
+    private var activeOutlineView: some View {
+        if isMarkedActive, let activeOutline {
+            RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
+                .strokeBorder(ONTColors.accent(theme.mode), lineWidth: 2)
+                .matchedGeometryEffect(id: activeOutline.group, in: activeOutline.space)
+                .allowsHitTesting(false)
+        }
     }
-
-    /// Chaque fois que la carte **devient** l'onglet actif : un léger rebond.
-    @State private var activations = 0
 
     @Environment(\.ontReceivedFrench) private var receivedFrench
     /// Le rond de la croix, qui suit la taille du texte.
@@ -1506,17 +1514,6 @@ private struct TabCard: View {
         .accessibilityElement(children: .contain)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .scaleEffect(isLifted ? 1.05 : 1)
-        .keyframeAnimator(initialValue: CGFloat(1), trigger: activations) { content, scale in
-            content.scaleEffect(scale)
-        } keyframes: { _ in
-            KeyframeTrack {
-                SpringKeyframe(1.04, duration: 0.18, spring: .snappy)
-                SpringKeyframe(1, duration: 0.45, spring: .bouncy)
-            }
-        }
-        .onChange(of: isActive) { _, now in
-            if now, !reduceMotion { activations += 1 }
-        }
         .shadow(color: .black.opacity(isLifted ? 0.35 : 0), radius: 18, y: 10)
         .offset(x: swipe)
         .sensoryFeedback(.impact(weight: .medium), trigger: isPastThreshold) { _, now in now }
@@ -1591,7 +1588,7 @@ private struct TabCard: View {
                     RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
                         .strokeBorder(outline, lineWidth: 3)
                 }
-                .overlay { activeOutline }
+                .overlay { activeOutlineView }
                 .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
@@ -2193,6 +2190,10 @@ private struct GroupsList: View {
                             } label: {
                                 Label("Supprimer", systemImage: "trash")
                             }
+                            // Le rouge du danger, pas l'or de l'app (Gloire,
+                            // 16/12/26) — celui des entrées destructives des
+                            // menus.
+                            .tint(.red)
                         }
                     }
                 }
