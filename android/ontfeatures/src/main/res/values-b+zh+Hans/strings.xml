@@ -231,4 +231,6 @@
     <string name="huqqot_subtitle">所铭刻的</string>
     <string name="huqqot_pending">胡科特已经写成，正在等待审定。一经确定，便会逐条在此发布。</string>
     <string name="huqqot_permanent">永久的陈述不会以“待定”状态发布：那样会自相矛盾。</string>
+    <string name="move_up">上移</string>
+    <string name="move_down">下移</string>
 </resources>

@@ -1284,6 +1284,32 @@
     {
       "name": "huqqot_permanent",
       "ios": "Un énoncé permanent ne se publie pas « en attente » : il se contredirait lui-même."
+    },
+    {
+      "name": "move_up",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 16 décembre 2026",
+      "values": {
+        "fr": "Monter",
+        "en": "Move up",
+        "ja": "上へ移動",
+        "de": "Nach oben verschieben",
+        "es": "Subir",
+        "he": "הזז למעלה",
+        "zh-Hans": "上移"
+      }
+    },
+    {
+      "name": "move_down",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 16 décembre 2026",
+      "values": {
+        "fr": "Descendre",
+        "en": "Move down",
+        "ja": "下へ移動",
+        "de": "Nach unten verschieben",
+        "es": "Bajar",
+        "he": "הזז למטה",
+        "zh-Hans": "下移"
+      }
     }
   ]
 }

@@ -233,4 +233,6 @@
     <string name="huqqot_subtitle">was eingraviert ist</string>
     <string name="huqqot_pending">Die Ḥuqqot sind geschrieben und warten auf ihre Freigabe. Sie erscheinen hier eine nach der anderen, sobald sie feststehen.</string>
     <string name="huqqot_permanent">Eine bleibende Aussage wird nicht „vorläufig“ veröffentlicht: Sie würde sich selbst widersprechen.</string>
+    <string name="move_up">Nach oben verschieben</string>
+    <string name="move_down">Nach unten verschieben</string>
 </resources>

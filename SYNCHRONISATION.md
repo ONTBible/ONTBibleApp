@@ -13934,6 +13934,49 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   « La Torah ». L'épreuve d'iOS est portée, et elle rougit sans le
   correctif.
 
+## 16 décembre 2026 — Android, Récents : glisser-déposer les cartes (R4b, issue #629) *(local)*
+
+- **L'appui long ouvre le menu de la carte ; si le doigt part, le menu se
+  referme et la carte suit**, comme le `CardHost` d'iOS. La vignette, à
+  pleine taille, est dessinée par-dessus les pages ; sa case reste vide.
+- **La case la plus proche du centre de la vignette lui revient** (pas du
+  doigt), au plus un échange toutes les 250 ms ; les autres cartes glissent
+  en 0,3 s sans dépassement (`animateItem`).
+- **La grille défile au bord** : bande de 72 dp, vitesse quadratique jusqu'à
+  1 200 dp/s. L'échange est retenté à chaque image, pour qu'une grille en
+  butée ne garde pas la carte au-dessus de la dernière.
+- **Au lâcher**, la vignette rejoint sa case en 0,3 s ; le titre revient
+  250 ms après le lâcher.
+- Pas de glisser en sélection ni sous un filtre (iOS `canReorder`). La carte
+  tenue est épinglée dans la grille paresseuse (`LocalPinnableContainer`) :
+  défilée hors de l'écran, elle garde son geste.
+- Reste à faire : le réordonnancement des groupes au doigt, dans la feuille.
+
+## 16 décembre 2026 — Android, Récents : réordonner les groupes au doigt (R4b, issue #629) *(local)*
+
+- En mode Modifier, la feuille « Groupes d'onglets » porte une **poignée**
+  (iOS `.onMove`). Tirée, la rangée suit le doigt, avec une ombre, et prend la
+  place de sa voisine dès qu'elle en a franchi la moitié. Le groupe principal
+  reste en tête.
+- Les flèches ↑↓ visibles sont retirées. **Pour TalkBack**, la rangée se lit
+  d'un bloc et propose « Monter » et « Descendre » (`move_up`, `move_down` :
+  libellés propres à Android, valeurs de l'assistante iOS).
+
+## 16 décembre 2026 — Android lit enfin le corpus téléchargé (issue #696) *(local)*
+
+- **Le défaut** : les dépôts disque d'Android décodaient avec un `Json` par
+  défaut, qui cherche le discriminant `type` quand le schéma écrit `t`. Les
+  livres, le glossaire, les occurrences, les Shemot et la recherche échouaient
+  donc, et `runCatching` retombait **en silence** sur le corpus embarqué. Une
+  correction publiée n'atteignait pas le texte sur Android ; seul le plan
+  (`corpus.json`, sans polymorphisme) passait.
+- **Le correctif** : une seule fonction, `lireDuDisque`, décode tout le disque
+  avec `ontJson`. Un dépôt de plus ne peut plus choisir son propre réglage.
+- **L'épreuve** (`LireDuDisqueTest`) donne au décodeur les vrais fichiers du
+  pipeline ; elle rougit avec l'ancien décodeur.
+- iOS et le site ne sont pas concernés : ils décodent par `Codable` et par
+  `serde`, avec le même schéma.
+
 ## 16 décembre 2026 — Android, l'écran Ḥuqqot (issue #273) *(local)*
 
 - **Cinquième onglet**, entre le Lexique et la recherche, comme sur

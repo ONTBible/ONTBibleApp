@@ -234,4 +234,6 @@
     <string name="huqqot_subtitle">lo que está grabado</string>
     <string name="huqqot_pending">Las ḥuqqot están escritas y esperan su validación. Aparecerán aquí una a una, en cuanto queden fijadas.</string>
     <string name="huqqot_permanent">Un enunciado permanente no se publica «pendiente»: se contradiría a sí mismo.</string>
+    <string name="move_up">Subir</string>
+    <string name="move_down">Bajar</string>
 </resources>

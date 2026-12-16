@@ -68,6 +68,23 @@ public enum ONTFonts {
     /// grossi ce qu'il fallait laisser.
     public static let display = "Jost-SemiBold"
 
+    /// **Les noms hébreux** — titres de livres, de sections, d'unités, et les
+    /// intertitres d'une unité. Literata, la fonte du titre en tête de
+    /// chapitre : décision de Gloire du 16 décembre 2026, qui a écarté EB
+    /// Garamond le même jour après l'avoir vue. Jost ne dessine ni ʾ, ni ʿ, ni
+    /// Ḥ, ni ḇ, et iOS les empruntait à une autre fonte — d'où un *ʾAḥarit*
+    /// dont l'alef flottait. Literata dessine ʾ, ʿ, Ḥ et ḥ ; **pas ḇ**
+    /// (U+1E07), qui reste emprunté (*Taḇnit*, *neḇiʾim*). Jost reste la voix
+    /// de la marque et de l'interface.
+    ///
+    /// Hauteur d'x 0,507 (SemiBold 0,510), comme SF Pro (0,508) ; Jost 0,460.
+    public static let names = "Literata-Regular"
+    public static let namesStrong = "Literata-SemiBold"
+    /// SF Pro → Literata, à même hauteur d'x : 0,508 / 0,507.
+    public static let namesScale: CGFloat = 1.0
+    /// Jost SemiBold → Literata SemiBold, à même hauteur d'x : 0,460 / 0,510.
+    public static let namesStrongScale: CGFloat = 0.90
+
     /// La fonte des barres et des listes — Jost en graisse normale.
     ///
     /// **Pourquoi une coupe de plus, et pas `display`.** `display` est le
@@ -226,7 +243,9 @@ public struct ONTTypography: Sendable {
 
     /// Titre d'unité.
     public var display: ONTTextStyle {
-        .init(font: .custom(ONTFonts.display, size: size * 1.7), color: ONTColors.inkStrong(theme))
+        .init(
+            font: .custom(ONTFonts.namesStrong, size: size * 1.7 * ONTFonts.namesStrongScale),
+            color: ONTColors.inkStrong(theme))
     }
 
     /// **Le nom du livre en tête d'unité**, au-dessus du numéro — dans la
@@ -248,7 +267,7 @@ public struct ONTTypography: Sendable {
     /// en dur donnait 1,23:1 sur le fond sombre. Un titre invisible.
     public var heading: ONTTextStyle {
         .init(
-            font: .custom(ONTFonts.display, size: size * 1.25),
+            font: .custom(ONTFonts.namesStrong, size: size * 1.25 * ONTFonts.namesStrongScale),
             color: ONTColors.brandInk(theme)
         )
     }

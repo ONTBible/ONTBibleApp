@@ -186,7 +186,7 @@ private struct HitRow: View {
         // Dans la typo et la graisse du titre : « Genèse 4:25 » se lit d'un
         // seul trait — demandé par Gloire le 11 décembre 2026.
         Text(locator)
-            .font(ONTUI.etiquette)
+            .font(ONTUI.nomHebreuEtiquette)
             .monospacedDigit()
             .foregroundStyle(ONTColors.accent(theme.mode))
         if hit.level == .gloss {

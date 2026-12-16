@@ -32,7 +32,6 @@ import com.labibleont.ont.kit.ports.SearchIndex
 import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.kit.search.SearchRecord
 import java.io.File
-import kotlinx.serialization.json.Json
 
 /**
  * Le corpus, lu du disque quand il y est, du bundle sinon.
@@ -71,7 +70,6 @@ public class DiskCorpusRepository(
 ) : CorpusRepository {
 
     private val bundle = AssetCorpusRepository(context)
-    private val json = Json { ignoreUnknownKeys = true }
 
     override fun corpora(): kotlin.collections.List<Corpus> =
         lire<CorpusFile>("corpus.json")?.corpora?.map { it.versDomaine() } ?: bundle.corpora()
@@ -79,10 +77,7 @@ public class DiskCorpusRepository(
     override fun book(id: String): Book =
         lire<DtoBook>("books/$id.json")?.versDomaine() ?: bundle.book(id)
 
-    private inline fun <reified T> lire(nom: String): T? = runCatching {
-        val f = File(dossier, nom)
-        if (!f.exists()) null else json.decodeFromString<T>(f.readText())
-    }.getOrNull()
+    private inline fun <reified T> lire(nom: String): T? = lireDuDisque(dossier, nom)
 }
 
 /** Le lexique, disque par-dessus bundle. */
@@ -92,13 +87,9 @@ public class DiskGlossaryRepository(
 ) : GlossaryRepository {
 
     private val bundle = AssetGlossaryRepository(context)
-    private val json = Json { ignoreUnknownKeys = true }
 
-    override fun entries(): kotlin.collections.List<GlossaryEntry> = runCatching {
-        val f = File(dossier, "glossary.json")
-        if (!f.exists()) null
-        else json.decodeFromString<GlossaryFile>(f.readText()).entries.map { it.versDomaine() }
-    }.getOrNull() ?: bundle.entries()
+    override fun entries(): kotlin.collections.List<GlossaryEntry> =
+        lireDuDisque<GlossaryFile>(dossier, "glossary.json")?.entries?.map { it.versDomaine() } ?: bundle.entries()
 
     // ## Le demi-mégaoctet était un bon argument, et la paresse le règle
     //
@@ -112,12 +103,8 @@ public class DiskGlossaryRepository(
     // mise à jour du corpus, Android servait donc des occurrences périmées
     // pendant que le lexique, lui, était neuf.
     private val duDisque: Map<String, kotlin.collections.List<Occurrence>>? by lazy {
-        runCatching {
-            val f = File(dossier, "occurrences.json")
-            if (!f.exists()) null
-            else json.decodeFromString<OccurrencesFile>(f.readText())
-                .byLemma.mapValues { (_, v) -> v.map { it.versDomaine() } }
-        }.getOrNull()
+        lireDuDisque<OccurrencesFile>(dossier, "occurrences.json")
+            ?.byLemma?.mapValues { (_, v) -> v.map { it.versDomaine() } }
     }
 
     override fun occurrences(lemma: String): kotlin.collections.List<Occurrence> =
@@ -146,15 +133,9 @@ public class DiskSearchIndex(
 ) : SearchIndex {
 
     private val bundle = AssetSearchIndex(context)
-    private val json = Json { ignoreUnknownKeys = true }
 
     private val duDisque: kotlin.collections.List<SearchRecord>? by lazy {
-        runCatching {
-            val f = File(dossier, "search.json")
-            if (!f.exists()) null
-            else json.decodeFromString<SearchFile>(f.readText())
-                .records.map { it.versDomaine() }
-        }.getOrNull()
+        lireDuDisque<SearchFile>(dossier, "search.json")?.records?.map { it.versDomaine() }
     }
 
     override fun records(): kotlin.collections.List<SearchRecord> =
@@ -168,15 +149,9 @@ public class DiskShemotRepository(
 ) : ShemotRepository {
 
     private val bundle = AssetShemotRepository(context)
-    private val json = Json { ignoreUnknownKeys = true }
 
     private val duDisque: Map<String, ShemEntry>? by lazy {
-        runCatching {
-            val f = File(dossier, "shemot.json")
-            if (!f.exists()) null
-            else json.decodeFromString<ShemotFile>(f.readText())
-                .entries.associate { it.lemma to it.versDomaine() }
-        }.getOrNull()
+        lireDuDisque<ShemotFile>(dossier, "shemot.json")?.entries?.associate { it.lemma to it.versDomaine() }
     }
 
     override fun fiche(lemma: String): ShemEntry? =
@@ -225,17 +200,13 @@ public class DiskPrononciationRepository(
     private val dossier: File = CorpusUpdater.dossierParDefaut(context),
 ) : PrononciationRepository {
 
-    private val json = Json { ignoreUnknownKeys = true }
 
     private val feuille: FeuilleDePrononciation? by lazy {
         val dto = duDisque() ?: duBundle()
         dto?.let { FeuilleDePrononciation(titre = it.title, blocs = it.blocks.map { b -> b.versDomaine() }) }
     }
 
-    private fun duDisque(): PrononciationFile? = runCatching {
-        val f = File(dossier, "prononciation.json")
-        if (!f.exists()) null else json.decodeFromString<PrononciationFile>(f.readText())
-    }.getOrNull()
+    private fun duDisque(): PrononciationFile? = lireDuDisque(dossier, "prononciation.json")
 
     private fun duBundle(): PrononciationFile? = runCatching {
         AssetLoader.decode<PrononciationFile>(context, "data/prononciation.json")
@@ -258,11 +229,25 @@ public class DiskChuqqotRepository(
 
     private val bundle = AssetChuqqotRepository(context)
 
-    // `ontJson` et son discriminant `t` : les blocs sont polymorphes. Un `Json`
-    // par défaut cherche `type`, échoue, et `runCatching` retombe en silence
-    // sur le bundle.
-    override fun chuqqot(): kotlin.collections.List<Chuqqah> = runCatching {
-        val f = File(dossier, "chuqqot.json")
-        if (!f.exists()) null else ontJson.decodeFromString<ChuqqotFile>(f.readText()).versDomaine()
-    }.getOrNull() ?: bundle.chuqqot()
+    override fun chuqqot(): kotlin.collections.List<Chuqqah> =
+        lireDuDisque<ChuqqotFile>(dossier, "chuqqot.json")?.versDomaine() ?: bundle.chuqqot()
 }
+
+/**
+ * **Le seul décodeur du disque.** Un fichier absent ou illisible rend `null`,
+ * et chaque dépôt retombe alors sur le bundle.
+ *
+ * ## Avec `ontJson`, et jamais un `Json` à soi
+ *
+ * Jusqu'au 16 décembre 2026, chaque dépôt construisait le sien :
+ * `Json { ignoreUnknownKeys = true }`. Ce `Json` cherche le discriminant
+ * `type` ; le schéma écrit `t`. Tout fichier à blocs ou à inlines — livres,
+ * glossaire, Shemot, recherche — échouait donc, et `runCatching` retombait **en
+ * silence** sur le bundle : le corpus téléchargé n'était jamais lu, et rien ne
+ * le disait (#696). Une seule fonction, un seul réglage : un dépôt de plus ne
+ * peut plus le rater.
+ */
+internal inline fun <reified T> lireDuDisque(dossier: File, nom: String): T? = runCatching {
+    val f = File(dossier, nom)
+    if (!f.exists()) null else ontJson.decodeFromString<T>(f.readText())
+}.getOrNull()
