@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.labibleont.ont.kit.reader.ReadingTabGroup
+import com.labibleont.ont.kit.reader.ReadingTabOrder
 import com.labibleont.ont.kit.reader.ReadingTabs
 import com.labibleont.ont.kit.reader.ReadingTabsRepository
 
@@ -42,4 +43,17 @@ public class RecentsModel(
     public fun addGroup(named: String): Unit = change(tabs.addGroup(named, maintenant()).first)
     public fun select(groupId: String): Unit = change(tabs.select(groupId))
     public fun delete(groupId: String): Unit = change(tabs.delete(groupId))
+
+    // ── Récents à la Safari (iOS #636) ─────────────────────────────────
+
+    public fun close(ids: Set<String>): Unit = change(tabs.close(ids))
+    public fun closeOthers(tabId: String): Unit = change(tabs.closeOthers(tabId))
+    public fun setPinned(tabId: String, pinned: Boolean): Unit = change(tabs.setPinned(tabId, pinned))
+    public fun duplicate(tabId: String): Unit = change(tabs.duplicate(tabId, maintenant()).first)
+    public fun move(tabId: String, to: Int): Unit = change(tabs.move(tabId, to))
+    public fun move(ids: Set<String>, toGroup: String): Unit = change(tabs.move(ids, toGroup))
+    public fun arrange(by: ReadingTabOrder, bookRank: Map<String, Int> = emptyMap()): Unit =
+        change(tabs.arrange(by, bookRank))
+    public fun rename(groupId: String, to: String): Unit = change(tabs.rename(groupId, to))
+    public fun moveGroups(fromIndices: Set<Int>, toIndex: Int): Unit = change(tabs.moveGroups(fromIndices, toIndex))
 }
