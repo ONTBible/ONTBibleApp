@@ -237,12 +237,12 @@ struct AtelierUpdaterTests {
     @Test("un 403 marque l'atelier pour l'oubli, un 401 non")
     func un403MarqueUn401Non() async throws {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [ReseauFige.self]
+        configuration.protocolClasses = [ReseauFigeDeLAtelier.self]
         let session = URLSession(configuration: configuration)
 
         let d401 = Self.dossierNeuf()
         defer { try? FileManager.default.removeItem(at: d401) }
-        ReseauFige.reponses["/atelier/manifeste"] = (401, Data())
+        ReseauFigeDeLAtelier.statut = 401
         let u401 = AtelierUpdater(
             origine: URL(string: "https://fige.test/")!, dossier: d401, session: session, jeton: { "j" })
         _ = try await u401.synchroniser()
@@ -253,12 +253,11 @@ struct AtelierUpdaterTests {
             try? FileManager.default.removeItem(at: d403)
             try? FileManager.default.removeItem(at: AtelierUpdater.marqueDOubli(pour: d403))
         }
-        ReseauFige.reponses["/atelier/manifeste"] = (403, Data())
+        ReseauFigeDeLAtelier.statut = 403
         let u403 = AtelierUpdater(
             origine: URL(string: "https://fige.test/")!, dossier: d403, session: session, jeton: { "j" })
         _ = try await u403.synchroniser()
         #expect(FileManager.default.fileExists(atPath: AtelierUpdater.marqueDOubli(pour: d403).path))
-        ReseauFige.reponses["/atelier/manifeste"] = nil
     }
 
     // ── Sans jeton, rien ne se passe ────────────────────────────────────────
@@ -275,5 +274,27 @@ struct AtelierUpdaterTests {
             origine: URL(string: "https://exemple.invalid/")!, dossier: d, jeton: { nil })
 
         #expect(try await u.synchroniser() == .pasConcerne)
+    }
+}
+
+/// **Un faux réseau à lui**, et non `ReseauFige` des sources : ce dernier tient
+/// un tableau global que les épreuves des sources remettent à zéro, et deux
+/// suites qui tournent en parallèle se le volaient — le manifeste répondait
+/// 404 une fois sur deux en CI (16/12/26). Une seule adresse, un seul statut.
+final class ReseauFigeDeLAtelier: URLProtocol {
+    nonisolated(unsafe) static var statut = 404
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        client?.urlProtocol(
+            self,
+            didReceive: HTTPURLResponse(
+                url: request.url!, statusCode: Self.statut, httpVersion: nil, headerFields: nil)!,
+            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data())
+        client?.urlProtocolDidFinishLoading(self)
     }
 }
