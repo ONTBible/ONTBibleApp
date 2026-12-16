@@ -24,6 +24,7 @@ import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.kit.corpus.ShemEntry
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.horsCorpus
 
 /**
  * La fiche d'un **Shem** — un porteur de nom.
@@ -46,9 +47,11 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
 @Composable
 public fun ShemSheet(
     entree: ShemEntry,
-    preferences: ReadingPreferences,
+    reglages: ReadingPreferences,
     modifier: Modifier = Modifier,
 ) {
+    // Une fiche est hors corpus : gloses et hébreu toujours visibles (iOS #751).
+    val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
     val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
     val espace = ontSpacing

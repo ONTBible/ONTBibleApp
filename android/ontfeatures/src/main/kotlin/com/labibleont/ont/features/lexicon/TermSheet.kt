@@ -32,6 +32,7 @@ import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.horsCorpus
 import com.labibleont.ont.kit.reader.ReferenceStyle
 
 /**
@@ -48,9 +49,11 @@ import com.labibleont.ont.kit.reader.ReferenceStyle
 public fun TermSheet(
     lemme: String,
     model: LexiconModel,
-    preferences: ReadingPreferences,
+    reglages: ReadingPreferences,
     modifier: Modifier = Modifier,
 ) {
+    // Une fiche est hors corpus : gloses et hébreu toujours visibles (iOS #751).
+    val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
     val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
     val entree = model.entree(lemme)

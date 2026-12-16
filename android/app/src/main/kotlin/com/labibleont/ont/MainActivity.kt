@@ -1415,7 +1415,7 @@ private fun Racine(
                         ) {
                         ChapterScreen(
                             chapitre = chapitre,
-                            preferences = preferences,
+                            reglages = preferences,
                             livre = lecture.esquisse(chapitre.bookId),
                             versetVise = versetVise,
                             focusVise = focusVise,
@@ -1721,7 +1721,7 @@ private fun Racine(
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = ONTColors.surface(theme),
             ) {
-                ShemSheet(entree = entree, preferences = preferences)
+                ShemSheet(entree = entree, reglages = preferences)
             }
         }
     }
@@ -1749,7 +1749,7 @@ private fun Racine(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = ONTColors.surface(theme),
         ) {
-            TermSheet(lemme = lemme, model = lexique, preferences = preferences)
+            TermSheet(lemme = lemme, model = lexique, reglages = preferences)
         }
     }
 }
