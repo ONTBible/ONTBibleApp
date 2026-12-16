@@ -14265,3 +14265,25 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   s'applique avant elle (contrat vérifié avec iOS).
 - Épreuves : `AtelierUpdaterTest` (15), `PontsDeLAtelierTest` (4), avec des
   noms fictifs.
+
+## 16 décembre 2026 — les références à espace insécable, et les renvois des ḥuqqot
+
+Issue #740. Une référence écrite avec une insécable entre le nom et le
+chiffre (« Ésaïe 6:16 », U+00A0 ou U+202F) sortait en texte nu : la classe
+`[  ]` du motif `REFERENCE` (`pipeline/src/inline.rs`) ne contenait que deux
+espaces ordinaires. Elle accepte maintenant les deux insécables, et le nom du
+livre est normalisé avant la liste blanche. Les renvois des ḥuqqot passent
+aussi par `resoudre_les_references` et reçoivent leur `usfm`.
+
+Mesuré sur l'atelier d'essai : 497 références de plus ; 206 des 281 renvois
+des ḥuqqot portent un `usfm` (aucun avant). Corpus public : 845 références,
+inchangé.
+
+### Ce que ça change pour les voisins
+
+- **Le vault** : rien. L'insécable reste la bonne typographie.
+- **iOS** : rien à coder. `AlerteDuLivreIndisponible` ouvre déjà la Bible
+  externe ; ces références y arrivent maintenant. Il faut un nouveau paquet
+  de l'atelier pour le voir sur l'iPhone.
+- **Android** : rien. Il lit les mêmes nœuds `reference`.
+- **Le site** : rien. `dist/` public est identique.

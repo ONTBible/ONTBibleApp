@@ -830,11 +830,20 @@ pub fn declarer_les_livres(livres: BTreeMap<String, Systeme>) {
 /// italique n'était jamais un renvoi, et la forme droite devenait « Rois
 /// 22:34 », le 1 perdu. La liste blanche reste juge : « 3 Genèse » n'y est
 /// pas, et rien ne se pose à partir du chiffre.
+///
+/// **L'espace peut être insécable** — U+00A0, ou l'insécable fine U+202F. La
+/// typographie française la pose entre le nom et le chiffre, et le vault
+/// l'écrit ainsi sous les citations : « — Jérémie 6:16 ». La classe était
+/// écrite `[  ]` pour les accepter, mais ne contenait que deux espaces
+/// ordinaires ; ces renvois sortaient en texte nu, sans lien ni Bible
+/// externe. Relevé par l'auteur le 16 décembre 2026, capture à l'appui. Les
+/// échappements `\u{…}` rendent l'intention lisible là où deux espaces
+/// identiques à l'œil la cachaient.
 static REFERENCE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(concat!(
-        r"^(\*?)((?:[1-3][  ])?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: [\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*)(\*?)[  ]+(\d+)",
+        r"^(\*?)((?:[1-3][ \u{00A0}\u{202F}])?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: [\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*)(\*?)[ \u{00A0}\u{202F}]+(\d+)",
         r"(?::(\d+)(?:\s*[-–]\s*(\d+))?",
-        r"|,?[  ]*(?:versets?|vv?\.)[  ]*(\d+)(?:\s*[-–]\s*(\d+))?)?"
+        r"|,?[ \u{00A0}\u{202F}]*(?:versets?|vv?\.)[ \u{00A0}\u{202F}]*(\d+)(?:\s*[-–]\s*(\d+))?)?"
     ))
     .unwrap()
 });
@@ -861,7 +870,14 @@ pub fn detecter_une_reference(
     livres: &BTreeMap<String, Systeme>,
 ) -> Option<ReferenceDetectee> {
     let c = REFERENCE.captures(src)?;
-    let livre = c.get(2)?.as_str().trim().to_string();
+    // « 1 Rois » s'écrit aussi avec une insécable, et la liste blanche ne
+    // connaît que l'espace ordinaire.
+    let livre = c
+        .get(2)?
+        .as_str()
+        .replace(['\u{00A0}', '\u{202F}'], " ")
+        .trim()
+        .to_string();
     let systeme = *livres.get(&livre)?;
 
     // Les italiques doivent s'apparier : `*Genèse 4:25` sans fermeture est une
@@ -1718,6 +1734,22 @@ mod tests_de_la_reference {
     }
 
     #[test]
+    fn une_espace_insecable_ne_coupe_pas_la_reference() {
+        let l = livres_numerotes();
+        let insecable = detecter_une_reference("Genèse\u{00A0}9:25", &l).expect("une référence");
+        assert_eq!(insecable.livre, "Genèse");
+        assert_eq!((insecable.chapitre, insecable.verset), (9, Some(25)));
+
+        let fine = detecter_une_reference("Genèse\u{202F}9:25", &l).expect("une référence");
+        assert_eq!((fine.chapitre, fine.verset), (9, Some(25)));
+
+        let ordinal =
+            detecter_une_reference("1\u{00A0}Rois\u{00A0}22:34", &l).expect("une référence");
+        assert_eq!(ordinal.livre, "1 Rois");
+        assert_eq!((ordinal.chapitre, ordinal.verset), (22, Some(34)));
+    }
+
+    #[test]
     fn un_ordinal_que_la_liste_ignore_ne_pose_rien() {
         assert!(detecter_une_reference("3 Genèse 1:1", &livres_numerotes()).is_none());
     }
@@ -1824,6 +1856,15 @@ mod tests_de_la_reference {
         let entier: String = plain_text(&noeuds, PlainOptions::default());
         assert!(entier.contains("comme en"), "« {entier} »");
         assert!(entier.contains("et Qayin"), "« {entier} »");
+
+        // La ligne qui signe une citation : tiret, nom, insécable, chiffre.
+        let signature = parse_inline("— Ésaïe\u{00A0}6:16");
+        assert!(
+            signature
+                .iter()
+                .any(|n| matches!(n, Inline::Reference { chapitre: 6, .. })),
+            "{signature:?}"
+        );
     }
 
     #[test]
