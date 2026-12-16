@@ -146,7 +146,7 @@
     <string name="sign_in_with_sync">La connexion arrive avec la synchronisation. La lecture n\'en a pas besoin.</string>
     <string name="marks_stay">Vos marques restent sur cet appareil. Se déconnecter ne les efface pas.</string>
     <string name="close_without_changing">Fermer sans changer de passage</string>
-    <string name="chuqqah_not_readable">« %1$s » est une chuqqah qui n\'est pas encore lisible ici.</string>
+    <string name="chuqqah_not_readable">« %1$s » est une ḥuqqah qui n\'est pas encore lisible ici.</string>
     <string name="expand">Déplier</string>
     <string name="collapse">Replier</string>
     <string name="unit_without_verses">Cette unité ne porte pas de versets.</string>
@@ -226,4 +226,6 @@
     <string name="new_empty_group">Nouveau groupe vide</string>
     <string name="new_group_with_open_tabs">Nouveau groupe avec les onglets ouverts</string>
     <string name="make_active">Mettre en lecture</string>
+    <string name="search_in_tabs">Rechercher dans les onglets</string>
+    <string name="clear">Effacer</string>
 </resources>

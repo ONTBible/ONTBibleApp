@@ -13869,3 +13869,32 @@ Pour les trois dépôts :
 - **Android** n'a pas encore d'écran Ḥuqqot. Il passe `chuqqah_not_readable`
   à *ḥuqqah*, puis portera l'écran lui-même après R4 ;
 - **le vault** n'a rien à changer.
+
+## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets
+
+Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
+
+- **La loupe** dans la capsule du haut, avant « … », éteinte sur un groupe
+  vide.
+- **En recherche** : les boutons du haut et le ☰ s'en vont (flous, remontés,
+  0,12 s) ; la barre des groupes cède au champ « Rechercher dans les
+  onglets », avec son effacement et un rond ✕ qui referme ; la carte « + »
+  se cache.
+- **Tant que rien n'est tapé**, la grille est floutée (16 dp) et voilée
+  (noir à 35 % en sombre, 15 % en clair) ; toucher le voile referme. Dès le
+  premier caractère, elle se montre, filtrée par tous les noms du livre :
+  ONT, français, pont, nom court (`searchableNames` d'iOS).
+- Quitter Récents referme la recherche.
+- Le champ de filtre de l'onglet reste : c'est l'équivalent, sur Android,
+  du champ de la barre d'onglets d'iOS.
+- Deux textes de plus en sept langues, depuis le catalogue d'iOS.
+
+## 16 décembre 2026 — Android, « ḥuqqah » dans son seul texte (iOS #668, issue #667)
+
+- Android n'a ni onglet ni écran Ḥuqqot : l'import du catalogue après #668
+  ne change rien. Seul `chuqqah_not_readable`, propre à Android, portait le
+  mot. Il passe à « ḥuqqah » en fr, en, es (ḥ U+1E25) et « Ḥuqqah » en de
+  (U+1E24), avec les formes de l'assistante iOS ; ja, he et zh-Hans gardent
+  フッカー, חקה, 胡卡. La clé ne change pas : c'est un identifiant.
+
+Pour les voisins : rien.
