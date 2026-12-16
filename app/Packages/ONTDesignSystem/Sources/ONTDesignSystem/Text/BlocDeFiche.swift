@@ -93,7 +93,12 @@ public struct BlocDeFiche: View {
                     ? (level <= 2 ? ONTUI.title3.weight(.semibold) : ONTUI.headline)
                     : (level <= 2
                         ? .subheadline.weight(.semibold) : .footnote.weight(.semibold)),
-                color: theme.accent
+                // **`##` en or, `###` à l'encre** : une partie, puis une
+                // sous-partie. Les deux étaient dorés et ne différaient que
+                // d'un cran de taille, si bien que la hiérarchie du vault ne
+                // se voyait pas (Gloire, 16/12/26 : « mes yeux ont besoin
+                // d'aide »). La couleur la dit en plus de la taille.
+                color: level <= 2 ? theme.accent : theme.ink
             )))
                 .padding(.top, titresPleins ? 14 : 6)
                 // Un titre est un en-tête pour VoiceOver, sans quoi il se lit
