@@ -17,7 +17,7 @@ import SwiftUI
 /// - le groupe sous la lentille devient le courant **en direct** — la grille
 ///   change sous le doigt ;
 /// - au lâcher, la lentille se pose sur lui et la capsule se rétracte.
-struct GroupSwitcherBar: View {
+struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// La page montrée, en indice fractionnaire : la barre la mène pendant le
     /// geste, et la pose sur le groupe choisi au lâcher.
     @Binding var pagePosition: Double
@@ -31,6 +31,8 @@ struct GroupSwitcherBar: View {
     /// défilement, et aux mêmes temps (vidéo de Gloire, 20 h 45, 60 i/s : le
     /// `+` y revient de 49 à 187 px en 0,6 s, la courbe du lâcher).
     let isSelecting: Bool
+    /// L'appui long sur la capsule — le menu de Safari, que Récents compose.
+    let capsuleMenu: () -> CapsuleMenu
 
     @Environment(RecentsModel.self) private var recents
     @Environment(\.ontTheme) private var theme
@@ -40,7 +42,7 @@ struct GroupSwitcherBar: View {
     init(
         pagePosition: Binding<Double>, isSwitching: Binding<Bool>,
         newTab: @escaping () -> Void, done: @escaping () -> Void, manageGroups: @escaping () -> Void,
-        isSelecting: Bool = false
+        isSelecting: Bool = false, @ViewBuilder capsuleMenu: @escaping () -> CapsuleMenu
     ) {
         _pagePosition = pagePosition
         _isSwitching = isSwitching
@@ -48,6 +50,7 @@ struct GroupSwitcherBar: View {
         self.done = done
         self.manageGroups = manageGroups
         self.isSelecting = isSelecting
+        self.capsuleMenu = capsuleMenu
     }
 
     /// Entrer en sélection ouvre la barre comme un geste ; en sortir la
@@ -110,8 +113,8 @@ struct GroupSwitcherBar: View {
     /// **×1,14** : la pastille et toute la rangée des noms grossissent
     /// ensemble au départ du geste — mesuré sur Safari, la pastille passe de
     /// 370 à 420 px et « Bokutachi » de 285 à 325 px, en 0,13 s.
-    private static let lift: CGFloat = 1.14
-    private static let minimumLensWidth: CGFloat = 112
+    private static var lift: CGFloat { GroupSwitcherMetrics.lift }
+    private static var minimumLensWidth: CGFloat { GroupSwitcherMetrics.minimumLensWidth }
     private var lift: CGFloat { isLensShown ? Self.lift : 1 }
     /// **La largeur de chaque libellé — et rien d'autre.** Mesurer leur
     /// position bouclait : la position réécrivait un état, qui redessinait la
@@ -130,7 +133,7 @@ struct GroupSwitcherBar: View {
     /// texte ; ses libellés, si. À 48 pt suivant Dynamic Type, la nôtre
     /// montait à 55 (« ma barre est grande en hauteur », 11/12/26).
     private let height: CGFloat = Self.barHeight
-    static let barHeight: CGFloat = 48
+    static var barHeight: CGFloat { GroupSwitcherMetrics.barHeight }
 
     /// Le doigt glisse : la capsule s'élargit et chasse `+` et `✓`.
     private var isScrubbing: Bool { isExpanded }
@@ -138,7 +141,7 @@ struct GroupSwitcherBar: View {
     private let buttonDiameter: CGFloat = Self.buttonDiameter
     /// 140 px à l'échelle 3 sur la capture de Safari : un peu plus que la
     /// capsule, qu'ils encadrent.
-    static let buttonDiameter: CGFloat = 49  // 146 px chez Safari, au repos
+    static var buttonDiameter: CGFloat { GroupSwitcherMetrics.buttonDiameter }  // 146 px chez Safari, au repos
 
     /// Le ressort de la barre — l'élargissement, la lentille, le retour.
     private var spring: Animation? { reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.18) }
@@ -249,29 +252,8 @@ struct GroupSwitcherBar: View {
             // l'autre, comme chez Safari (Gloire, 15/12/26).
             .gesture(
                 gestures(width: width, base: base, offset: offset, capsuleMinX: box.frame(in: .global).minX))
-            // L'appui long de Safari : « Fermer les N onglets ».
-            .contextMenu {
-                Button(role: .destructive) {
-                    withAnimation(spring) { recents.closeAll() }
-                } label: {
-                    // La croix au rouge du texte destructif : le menu, dessiné
-                    // par UIKit, la repeindrait sinon à l'or de l'app.
-                    Label {
-                        Text("Fermer tous les onglets")
-                    } icon: {
-                        #if os(iOS)
-                            Image(
-                                uiImage: (UIImage(
-                                    systemName: "xmark",
-                                    withConfiguration: UIImage.SymbolConfiguration(textStyle: .body)) ?? UIImage())
-                                    .withTintColor(.systemRed, renderingMode: .alwaysOriginal))
-                        #else
-                            Image(systemName: "xmark")
-                        #endif
-                    }
-                }
-                .disabled(recents.current.tabs.isEmpty)
-            }
+            // L'appui long de Safari — composé par Récents.
+            .contextMenu { capsuleMenu() }
             .onAppear { trackWidth = box.size.width }
             .onAppear { if isSelecting { isExpanded = true; holdsCenter = true } }
             .onChange(of: isSelecting) { _, selecting in followSelection(selecting) }
@@ -625,7 +607,7 @@ struct RoundGlassButton: View {
     let action: () -> Void
 
     @Environment(\.ontTheme) private var theme
-    private let diameter: CGFloat = GroupSwitcherBar.buttonDiameter
+    private let diameter: CGFloat = GroupSwitcherMetrics.buttonDiameter
 
     var body: some View {
         Button(action: action) {
@@ -656,4 +638,13 @@ struct GlassShape<S: Shape>: ViewModifier {
             content.background(.regularMaterial, in: shape)
         }
     }
+}
+
+/// Les mesures de la barre des groupes, hors du type générique : un type
+/// générique ne porte pas de constante statique stockée.
+enum GroupSwitcherMetrics {
+    static let lift: CGFloat = 1.14
+    static let minimumLensWidth: CGFloat = 112
+    static let barHeight: CGFloat = 48
+    static let buttonDiameter: CGFloat = 49
 }

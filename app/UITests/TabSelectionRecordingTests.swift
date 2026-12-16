@@ -85,4 +85,23 @@ final class TabSelectionRecordingTests: XCTestCase {
         app.buttons["done-selecting-button"].tap()
         sleep(2)
     }
+
+    /// **L'appui long sur la capsule des groupes, comme chez Safari** (Gloire,
+    /// 16/12/26) : son menu propose de sélectionner des onglets, et le choix
+    /// ouvre la sélection.
+    func testLongPressingTheGroupBarOffersSafarisMenu() {
+        let app = XCUIApplication.ont()
+        app.launchArguments += ["-ongletInitial", "recents", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
+        app.launch()
+        let bar = app.otherElements["group-switcher"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 20), "la barre des groupes est introuvable")
+        sleep(4)
+        bar.press(forDuration: 1.2)
+        for entry in ["Gérer les groupes", "Sélectionner des onglets", "Copier les références"] {
+            XCTAssertTrue(app.buttons[entry].waitForExistence(timeout: 5), "« \(entry) » manque au menu de la capsule")
+        }
+        app.buttons["Sélectionner des onglets"].tap()
+        XCTAssertTrue(app.buttons["done-selecting-button"].waitForExistence(timeout: 5), "la sélection ne s'est pas ouverte")
+        app.buttons["done-selecting-button"].tap()
+    }
 }

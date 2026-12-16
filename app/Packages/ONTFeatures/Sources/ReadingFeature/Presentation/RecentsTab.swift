@@ -289,7 +289,7 @@ public struct RecentsTab: View {
                         newTab: { enter(.new) }, done: backToReading,
                         manageGroups: { isShowingGroups = true },
                         isSelecting: selection != nil
-                    )
+                    ) { capsuleMenu }
                     // Safari : la barre part d'un coup quand la recherche
                     // s'ouvre, et remonte de ~52 pt quand elle se ferme.
                     .transition(.asymmetric(insertion: .offset(y: 52).combined(with: .opacity), removal: .identity))
@@ -872,9 +872,6 @@ public struct RecentsTab: View {
             .disabled(recents.current.tabs.isEmpty)
             .accessibilityIdentifier("tab-search-button")
             optionsMenu
-                .labelStyle(.iconOnly)
-                .frame(width: barButton.size + 11, height: barButton.size)
-                .contentShape(Rectangle())
                 .accessibilityIdentifier("options-menu")
         }
         .modifier(GlassShape(shape: Capsule(), isInteractive: true))
@@ -947,6 +944,41 @@ public struct RecentsTab: View {
         }
     }
 
+    /// **L'appui long sur la capsule des groupes, comme chez Safari** (capture
+    /// de Gloire, 16/12/26) : gérer les groupes, sélectionner ; trier ; copier
+    /// les références. Safari y met aussi son profil et ses signets, que l'app
+    /// n'a pas encore. « Fermer tous les onglets » reste en dernier : c'était
+    /// le seul endroit de l'iPhone où le faire.
+    @ViewBuilder
+    private var capsuleMenu: some View {
+        let all = Set(recents.current.tabs.map(\.id))
+        Button("Gérer les groupes", systemImage: "list.bullet") { isShowingGroups = true }
+        Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
+            .disabled(all.isEmpty)
+        Divider()
+        Menu {
+            Button("Ordre du canon", systemImage: "book") { arrange(.canon) }
+            Button("Ordre d'ouverture", systemImage: "clock") { arrange(.recentlyOpened) }
+        } label: {
+            Label("Trier par", systemImage: "arrow.up.arrow.down")
+        }
+        .disabled(all.count < 2)
+        Button("Copier les références", systemImage: "link") { copy(all) }
+            .disabled(all.isEmpty)
+        Divider()
+        Button(role: .destructive) {
+            withAnimation(ONTMouvement.ressort) { recents.closeAll() }
+            router.biblePath = []
+        } label: {
+            Label {
+                Text("Fermer tous les onglets")
+            } icon: {
+                dangerIcon("xmark")
+            }
+        }
+        .disabled(all.isEmpty)
+    }
+
     /// Le menu « … » — celui de la barre de Safari, à nos mesures.
     private var optionsMenu: some View {
         // **Dans l'ordre du menu de Safari** (capture de Gloire, 11/12/26) :
@@ -999,13 +1031,27 @@ public struct RecentsTab: View {
             .disabled(all.isEmpty)
             #endif
         } label: {
-            Label("Options", systemImage: "ellipsis")
+            // **La zone de toucher dans l'étiquette, pas autour du menu** : un
+            // `Menu` ne répond qu'à son étiquette, et le cadre posé dehors
+            // laissait le seul glyphe — il fallait s'y reprendre à plusieurs
+            // fois (Gloire, 16/12/26). La loupe voisine porte le sien dedans.
+            #if os(iOS)
+                Label("Options", systemImage: "ellipsis")
+                    .labelStyle(.iconOnly)
+                    .frame(width: barButton.size + 11, height: barButton.size)
+                    .contentShape(Rectangle())
+            #else
+                Label("Options", systemImage: "ellipsis")
+            #endif
         }
     }
 
     /// Le menu de l'appui long sur une carte — celui de Safari, dans son ordre.
     @ViewBuilder
     private func cardMenu(_ tab: ReadingTab) -> some View {
+        if tab.id != recents.current.activeTabId {
+            Button("Mettre en lecture", systemImage: "book.fill") { makeActive(tab) }
+        }
         Button("Copier la référence", systemImage: "link") { copy([tab.id]) }
         if tab.isPinned {
             Button("Désépingler", systemImage: "pin.slash") {
@@ -1091,7 +1137,10 @@ public struct RecentsTab: View {
                         withAnimation(ONTMouvement.ressort) { recents.closeOthers(than: tab.id) }
                     },
                 ])
-            return UIMenu(children: [
+            let reading: [UIMenuElement] =
+                tab.id == recents.current.activeTabId
+                ? [] : [action(String(localized: "Mettre en lecture"), "book.fill") { makeActive(tab) }]
+            return UIMenu(children: reading + [
                 action(String(localized: "Copier la référence"), "link") { copy([tab.id]) },
                 pin,
                 action(String(localized: "Dupliquer"), "plus.square.on.square") {
@@ -1288,6 +1337,13 @@ public struct RecentsTab: View {
         router.prepareReading(book: active.bookId, chapter: active.chapterId, verse: active.verse)
     }
 
+    /// **Mettre une carte en lecture** sans l'ouvrir : elle devient l'onglet
+    /// actif, et la Bible la reprendra (Gloire, 16/12/26).
+    private func makeActive(_ tab: ReadingTab) {
+        withAnimation(ONTMouvement.ressort) { recents.activate(tab.id) }
+        readTheCurrentGroup()
+    }
+
     /// Ce que fait l'ouverture, une fois l'écran couvert.
     private func land(_ card: CardID) {
         switch card {
@@ -1442,7 +1498,7 @@ private struct TabCard: View {
     /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais.
     private var reference: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: isActive ? "book.closed.fill" : "book.closed")
+            Image(systemName: isActive ? "book.fill" : "book")
                 .font(ONTUI.caption)
                 .foregroundStyle(ONTColors.accent(theme.mode))
                 .accessibilityHidden(true)
