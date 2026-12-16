@@ -131,6 +131,24 @@ public enum Registre {
             .localizedString(forKey: french, value: french, table: "Ponts")  // ne se traduit pas : nom de table
     }
 
+    /// **La glose dans la langue du pont** — décision de Gloire du 16 décembre
+    /// 2026 (« mon UI est en EN et pourtant j'ai des sous-titres en FR, fais
+    /// une trad »), qui lève la règle « la glose ne se traduit jamais ». Les
+    /// intraduisibles y restent en hébreu translittéré : « those who carry the
+    /// davar ». Même chemin que le pont : le paquet de l'atelier d'abord (ses
+    /// gloses ne sont pas publiques), la table `Gloses` ensuite, le français à
+    /// défaut.
+    public static func gloss(_ french: String?, in language: String? = nil, main: Bundle = .main) -> String? {
+        guard let french = vide(french) else { return nil }
+        let langue = language ?? bridgeLanguage
+        let code = langue ?? main.preferredLocalizations.first ?? "fr"  // ne se traduit pas : code de langue
+        if code != "fr", let traduit = workshopBridges[french]?[code] {  // ne se traduit pas : code de langue
+            return traduit
+        }
+        return bundle(for: langue, in: main)
+            .localizedString(forKey: french, value: french, table: "Gloses")  // ne se traduit pas : nom de table
+    }
+
     /// Les ponts traduits du paquet de l'atelier — `pont français` →
     /// `langue` → `nom reçu`. Vide hors de l'atelier.
     public static var workshopBridges: [String: [String: String]] {
@@ -172,7 +190,7 @@ public enum Registre {
         french: String?, glose: String?, francaisRecu: Bool, lesDeux: Bool = vitrine
     ) -> String? {
         let pont = bridge(french)
-        let dit = vide(glose)
+        let dit = gloss(glose)
 
         guard lesDeux else {
             let choisi = francaisRecu ? pont : (dit ?? pont)
