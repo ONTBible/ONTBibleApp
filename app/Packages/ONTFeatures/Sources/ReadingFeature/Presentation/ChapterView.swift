@@ -2085,7 +2085,7 @@ private struct BlockView: View {
     @ViewBuilder
     private var content: some View {
         switch block {
-        case .heading(_, let nodes):
+        case .heading(let niveau, let nodes):
             // Les intertitres du corps — « Noach trouve grâce », « les fils
             // d'Elohim et les Nephilim ». Ce sont eux qui font d'un chapitre
             // une suite de scènes plutôt qu'un mur, et c'est par eux qu'on
@@ -2097,7 +2097,7 @@ private struct BlockView: View {
             // passe devant le modificateur du `Text`. L'intertitre s'est donc
             // affiché en Literata encre pendant des semaines, alors que le
             // jeton déclare Jost demi-gras en `brandInk`.
-            Text(ONTTextRenderer.compose(nodes, theme: theme, fond: theme.type.heading))
+            Text(ONTTextRenderer.compose(nodes, theme: theme, fond: niveau <= 2 ? theme.type.heading : theme.type.subheading))
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, spacing.s)
 
