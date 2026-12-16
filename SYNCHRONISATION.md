@@ -14122,3 +14122,11 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   - la boucle sur l'émulateur et la livraison.
 - Le README du dépôt y renvoie depuis sa section Android.
 - Rien à porter chez les voisins.
+
+## 16 décembre 2026 — Android, les noms de livres en Jost dans Récents (iOS #714, issue #713) *(local)*
+
+- Sur la ligne de référence des cartes, le nom du livre est en Jost. C'est
+  l'exception voulue par Gloire à l'hébreu en Literata Italic : « remets en
+  Jost dans la tab Récents les noms des livres ».
+- La relance au toucher de la notification d'atelier neuf est sans objet sur
+  Android, qui n'a pas d'atelier. Sa seule notification est le verset du jour.
