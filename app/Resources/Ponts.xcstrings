@@ -3151,6 +3151,46 @@
         }
       }
     },
+    "la Torah": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "die Tora"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the Torah"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la Torá"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "התורה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トーラー"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "妥拉"
+          }
+        }
+      }
+    },
     "le Rassemblement": {
       "comment": "Pont : le nom reçu de ce livre ou de cette section, dans la langue du lecteur. Jamais la glose ONT.",
       "extractionState": "manual",

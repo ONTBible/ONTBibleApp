@@ -78,4 +78,20 @@ struct RegistreTitleTests {
             Registre.subtitle(ont: "Torah", french: "Torah", gloss: "la Fondation", receivedFrench: true, bothRegisters: true)
                 == "la Fondation")
     }
+
+    /// « la Torah, comme les Évangiles » (Gloire, 16/12/26). L'article ne
+    /// fait pas un autre nom : « Torah » ne se répète pas sous « La Torah ».
+    @Test("un pont qui ne diffère du nom que par l'article ne se lit pas deux fois")
+    func aBridgeWithAnArticleIsNotRepeated() {
+        #expect(Registre.title(ont: "Torah", french: "la Torah", receivedFrench: true, bothRegisters: false) == "La Torah")
+        #expect(
+            Registre.subtitle(ont: "Torah", french: "la Torah", gloss: "la Fondation", receivedFrench: true, bothRegisters: false)
+                == nil)
+        #expect(
+            Registre.subtitle(ont: "Torah", french: "la Torah", gloss: "la Fondation", receivedFrench: false, bothRegisters: false)
+                == "la Fondation")
+        #expect(
+            Registre.subtitle(ont: "Besorot", french: "les Évangiles", gloss: nil, receivedFrench: true, bothRegisters: false)
+                == "Besorot")
+    }
 }

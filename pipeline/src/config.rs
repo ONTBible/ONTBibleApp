@@ -498,7 +498,9 @@ pub const SECTIONS: [(&str, &str, Option<&str>); 7] = [
     // « le Rassemblement », pont jusque-là, est ce que *Kenesset* veut dire :
     // il passe dans la colonne des gloses, et le registre ONT n'en voit rien.
     ("kenesset", "l'Ancienne Alliance", Some("le Rassemblement")),
-    ("torah", "Torah", Some("la Fondation")),
+    // « la Torah, comme les Évangiles » (Gloire, 16 décembre 2026) : le mot
+    // reste reçu tel quel, avec son article.
+    ("torah", "la Torah", Some("la Fondation")),
     ("neviim", "les Prophètes", Some("ceux qui portent le davar")),
     ("ketouvim", "les Écrits", None),
     (
