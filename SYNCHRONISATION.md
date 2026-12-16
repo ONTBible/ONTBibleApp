@@ -13790,3 +13790,13 @@ Pour les voisins : rien.
 
 Pour les voisins : le site a sa propre lecture suivie. Les paragraphes s'y
 portent si iOS et le site le décident ; rien n'est porté d'ici.
+
+## 16 décembre 2026 — Android, « ḥuqqah » dans son seul texte (iOS #668, issue #667)
+
+- Android n'a ni onglet ni écran Ḥuqqot : l'import du catalogue après #668
+  ne change rien. Seul `chuqqah_not_readable`, propre à Android, portait le
+  mot. Il passe à « ḥuqqah » en fr, en, es (ḥ U+1E25) et « Ḥuqqah » en de
+  (U+1E24), avec les formes de l'assistante iOS ; ja, he et zh-Hans gardent
+  フッカー, חקה, 胡卡. La clé ne change pas : c'est un identifiant.
+
+Pour les voisins : rien.
