@@ -72,6 +72,7 @@ import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.corpus.Chuqqah
 import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.horsCorpus
 import kotlin.math.max
 import kotlin.math.min
 
@@ -302,7 +303,9 @@ internal fun attaque(chuqqah: Chuqqah): String? {
         when {
             bloc is Block.Heading -> apresUnIntertitre = true
             bloc is Block.Paragraph && apresUnIntertitre -> {
-                val texte = bloc.nodes.plainText().trim()
+                // Hors corpus : gloses et hébreu y restent (iOS #751), et la
+                // parenthèse de « basar (בָּשָׂר) » ne reste pas vide.
+                val texte = bloc.nodes.plainText(gloss = true, level3 = true).trim()
                 if (texte.isNotEmpty()) return texte
             }
         }
@@ -310,11 +313,16 @@ internal fun attaque(chuqqah: Chuqqah): String? {
     return null
 }
 
-/** Les mots hébreux du titre sont entre `**` dans le vault : le jeton de l'hébreu. */
+/**
+ * Le titre d'une ḥuqqah, lu du vault en Markdown : les mots hébreux y sont
+ * entre `**`, l'emphase entre `*` (« ce qui *est* dit »). Les deux passent en
+ * Literata italique — le jeton de l'hébreu et l'italique d'un livre sont la
+ * même coupe —, le reste en Literata droite. Seul `**` était lu : l'emphase
+ * sortait avec ses astérisques (iOS #749, Gloire, 16/12/26).
+ */
 internal fun titreCompose(titre: String, taille: Float): AnnotatedString = buildAnnotatedString {
-    titre.split("**").forEachIndexed { rang, morceau ->
-        if (morceau.isEmpty()) return@forEachIndexed
-        val style = if (rang % 2 == 1) {
+    for ((morceau, italique) in morceauxDuTitre(titre)) {
+        val style = if (italique) {
             hebreu(RoleDHebreu.Ecran(taille)).toSpanStyle()
         } else {
             SpanStyle(fontFamily = ONTFonts.names, fontSize = taille.sp)
@@ -323,12 +331,42 @@ internal fun titreCompose(titre: String, taille: Float): AnnotatedString = build
     }
 }
 
+/**
+ * Découpe aux astérisques : un morceau sur deux est en italique, que la marque
+ * soit simple ou double. Une marque qui ne se referme pas reste du texte.
+ */
+internal fun morceauxDuTitre(titre: String): List<Pair<String, Boolean>> {
+    val sortie = mutableListOf<Pair<String, Boolean>>()
+    val courant = StringBuilder()
+    var italique = false
+    var reste = titre
+    while (true) {
+        val etoile = reste.indexOf('*')
+        if (etoile < 0) break
+        courant.append(reste, 0, etoile)
+        var apres = etoile + 1
+        if (apres < reste.length && reste[apres] == '*') apres++
+        if (!italique && reste.indexOf('*', apres) < 0) {
+            courant.append(reste, etoile, apres)
+            reste = reste.substring(apres)
+            continue
+        }
+        if (courant.isNotEmpty()) sortie.add(courant.toString() to italique)
+        courant.clear()
+        italique = !italique
+        reste = reste.substring(apres)
+    }
+    courant.append(reste)
+    if (courant.isNotEmpty()) sortie.add(courant.toString() to italique)
+    return sortie
+}
+
 // Sans interligne déclaré, deux tailles mêlées sur une ligne (l'hébreu est mis
 // à l'échelle) laissaient les lignes du titre se chevaucher, vu sur émulateur.
 private const val INTERLIGNE_DU_TITRE = 1.2f
 
 /** Le titre sans ses marques, pour TalkBack. */
-internal fun titreBrut(titre: String): String = titre.replace("**", "")
+internal fun titreBrut(titre: String): String = morceauxDuTitre(titre).joinToString("") { it.first }
 
 /**
  * **Une ḥuqqah se lit comme un livre** (Gloire, 16/12/26 : « un plein écran
@@ -341,7 +379,8 @@ internal fun titreBrut(titre: String): String = titre.replace("**", "")
  * les `##` seraient plus petits que le corps.
  */
 @Composable
-private fun PageDeChuqqah(chuqqah: Chuqqah, preferences: ReadingPreferences, retour: () -> Unit, modifier: Modifier) {
+private fun PageDeChuqqah(chuqqah: Chuqqah, reglages: ReadingPreferences, retour: () -> Unit, modifier: Modifier) {
+    val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
     val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

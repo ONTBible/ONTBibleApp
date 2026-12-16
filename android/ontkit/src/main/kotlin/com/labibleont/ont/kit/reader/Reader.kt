@@ -309,3 +309,12 @@ public data class ReadingPreferences(
         public val DEFAUT: ReadingPreferences = ReadingPreferences()
     }
 }
+
+/**
+ * **Les réglages gloses et niveau 3 ne valent que pour le corpus** (Gloire,
+ * 16/12/26 : « je ne veux pas que ce paramètre impacte les intros et les
+ * ḥuqqot » ; iOS #751, `ONTTheme.horsCorpus`). L'introduction d'un livre, la
+ * page d'une ḥuqqah et les fiches du lexique montrent toujours gloses et
+ * hébreu ; seuls les chapitres du corpus suivent les deux interrupteurs.
+ */
+public fun ReadingPreferences.horsCorpus(): ReadingPreferences = copy(showGloss = true, showLevel3 = true)

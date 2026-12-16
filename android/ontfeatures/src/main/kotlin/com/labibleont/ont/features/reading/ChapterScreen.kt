@@ -89,6 +89,7 @@ import com.labibleont.ont.kit.corpus.continuousReadingBlocks
 import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.reader.HighlightColor
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.horsCorpus
 import kotlinx.coroutines.delay
 
 /**
@@ -111,7 +112,7 @@ import kotlinx.coroutines.delay
 @Composable
 public fun ChapterScreen(
     chapitre: Chapter,
-    preferences: ReadingPreferences,
+    reglages: ReadingPreferences,
     /** Le livre du chapitre, pour un en-tête qui suit le registre (iOS #608). */
     livre: BookOutline? = null,
     onTerme: (String) -> Unit,
@@ -181,6 +182,9 @@ public fun ChapterScreen(
     etatListe: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
+    // L'introduction d'un livre est hors corpus : gloses et hébreu y restent
+    // visibles, quels que soient les réglages (iOS #751).
+    val preferences = if (chapitre.n == 0) reglages.horsCorpus() else reglages
     val theme = LocalReadingTheme.current
     val typo = ONTTypography(
         size = preferences.textSize.toFloat(),

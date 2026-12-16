@@ -1,11 +1,7 @@
 package com.labibleont.ont.designsystem.text
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,8 +15,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
@@ -103,8 +101,19 @@ public fun BlocDeFiche(
         // est déjà sous un en-tête de section ; lui donner une taille de titre
         // le ferait rivaliser avec ce qui le contient. Deux tailles suffisent,
         // et la seconde n'est qu'une nuance. La règle vient d'iOS.
+        // Taille, fonte et couleur posées **sur le texte lui-même** : le rendu
+        // riche porte les siennes, qui l'emportaient sur celles du `Text`. Les
+        // titres sortaient à la taille et à l'encre du corps, et l'or des `##`
+        // ne s'est jamais vu sur Android (relevé sur émulateur le 17/12/26).
         is Block.Heading -> Text(
-            rendu(bloc.nodes),
+            rendu(bloc.nodes).imposant(
+                SpanStyle(
+                    fontFamily = ONTFonts.display,
+                    fontSize = tailleDeTitre(corps, bloc.level, titresPleins),
+                    fontWeight = FontWeight.SemiBold,
+                    color = couleurDeTitre(bloc.level, theme),
+                ),
+            ),
             fontFamily = ONTFonts.display,
             // ## Des rapports au corps, jamais des points fixes
             //
@@ -141,14 +150,7 @@ public fun BlocDeFiche(
             // l'auteur le 18 septembre 2026, parce qu'un titre plus petit que son
             // corps dans une app dont l'auteur monte le curseur mérite qu'il l'ait
             // vu. S'il le renverse, c'est l'échelle qui changera — pas le régime.
-            fontSize = (
-                corps * when {
-                    titresPleins && bloc.level <= 2 -> 1.18f // title3   20/17
-                    titresPleins -> 1.00f // headline    17/17
-                    bloc.level <= 2 -> 0.88f // subheadline 15/17
-                    else -> 0.76f // footnote    13/17
-                }
-                ).sp,
+            fontSize = tailleDeTitre(corps, bloc.level, titresPleins),
             fontWeight = FontWeight.SemiBold,
             // ## `accent`, et non `brandInk` — arbitrage iOS du 18 septembre 2026
             //
@@ -163,7 +165,13 @@ public fun BlocDeFiche(
             // petit que sa prose, donc seuls le demi-gras et la couleur le
             // distinguent. J'avais écrit `brandInk` par réflexe de marque — juste
             // dans le principe, à un cran dans la teinte.
-            color = ONTColors.accent(theme),
+            //
+            // ## `##` en or, `###` à l'encre (iOS #756, 16/12/26)
+            //
+            // Les deux niveaux étaient dorés et ne différaient que par la
+            // taille. Le `###` prend la couleur du texte : l'or reste au
+            // niveau qui ouvre une section.
+            color = couleurDeTitre(bloc.level, theme),
             // Un titre est un en-tête pour TalkBack, sans quoi il se lit comme
             // une phrase de plus dans le flot.
             modifier = modifier
@@ -184,20 +192,23 @@ public fun BlocDeFiche(
             }
         }
 
-        // La barre court sur toute la hauteur : une citation de fiche arrive
-        // désormais en une phrase entière, sur plusieurs lignes.
-        is Block.Quote -> Row(modifier = modifier.height(IntrinsicSize.Min).padding(bottom = 10.dp)) {
-            // Une boîte pleine, et non un `HorizontalDivider` : celui-ci trace
-            // une ligne horizontale quelle que soit sa boîte, et la barre ne
-            // se voyait qu'en un tiret de deux points en haut de la citation.
-            Box(
-                Modifier
-                    .width(2.dp)
-                    .fillMaxHeight()
-                    .background(ONTColors.accent(theme).copy(alpha = 0.4f)),
+        // **Une citation de fiche se lit comme dans un livre du corpus** (iOS
+        // #745, Gloire, 16/12/26) : ni barre ni italique, un retrait de 22, le
+        // texte en romain, quatre d'interligne de plus, et des « » posés au
+        // rendu quand le texte ne s'ouvre pas déjà sur l'un d'eux, tenus par
+        // une espace insécable.
+        is Block.Quote -> {
+            val corpsDeCitation = rendu(bloc.nodes)
+            val ouverte = corpsDeCitation.text.trimStart().startsWith("«")
+            Text(
+                buildAnnotatedString {
+                    if (!ouverte) append("«\u00A0")
+                    append(corpsDeCitation)
+                    if (!ouverte) append("\u00A0»")
+                },
+                lineHeight = (corps * HAUTEUR_NATURELLE_DE_LIGNE + INTERLIGNE_DE_CITATION).sp,
+                modifier = modifier.padding(start = 22.dp, bottom = 10.dp),
             )
-            Spacer(Modifier.width(10.dp))
-            Text(rendu(bloc.nodes), fontStyle = FontStyle.Italic)
         }
 
         is Block.Rule -> HorizontalDivider(
@@ -225,6 +236,35 @@ public fun BlocDeFiche(
 
         is Block.Verses -> Unit
     }
+}
+
+/**
+ * Le `lineSpacing(4)` d'iOS s'ajoute à la hauteur **naturelle** de la ligne, pas
+ * à l'interligne de lecture du corpus : calée sur celui-ci, la citation sortait
+ * presque en double interligne.
+ */
+private const val INTERLIGNE_DE_CITATION = 4f
+
+/** La hauteur de ligne naturelle de la Literata, à peu près 1,3 fois le corps. */
+private const val HAUTEUR_NATURELLE_DE_LIGNE = 1.3f
+
+private fun tailleDeTitre(corps: Float, niveau: Int, titresPleins: Boolean): TextUnit = (
+    corps * when {
+        titresPleins && niveau <= 2 -> 1.18f // title3   20/17
+        titresPleins -> 1.00f // headline    17/17
+        niveau <= 2 -> 0.88f // subheadline 15/17
+        else -> 0.76f // footnote    13/17
+    }
+    ).sp
+
+/** `##` en or, `###` à l'encre (iOS #756). */
+private fun couleurDeTitre(niveau: Int, theme: com.labibleont.ont.kit.reader.ReadingTheme): Color =
+    if (niveau <= 2) ONTColors.accent(theme) else ONTColors.ink(theme)
+
+/** Pose un style sur tout le texte, par-dessus ceux du rendu riche. */
+private fun AnnotatedString.imposant(style: SpanStyle): AnnotatedString = buildAnnotatedString {
+    append(this@imposant)
+    addStyle(style, 0, length)
 }
 
 /** `caption` d'iOS sur `body` : 12 / 17. */
