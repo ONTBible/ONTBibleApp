@@ -5,14 +5,20 @@
 # | branche | ce qui se passe | qui le voit |
 # |---|---|---|
 # | `dev` | le build monte ; le groupe **interne** le reçoit de lui-même | soi, et les siens |
-# | `staging` | le build monte, rejoint le groupe **externe**, passe sa revue de bêta | les testeurs invités |
-# | `main` | le build monte et part à la **revue de l'App Store** | le public |
+# | `beta-test` | le build monte, rejoint le groupe **externe**, passe sa revue de bêta | les testeurs invités |
+# | `app-store` | le build monte et part à la **revue de l'App Store** | le public |
 #
 # Une branche nomme donc un **destinataire**, pas une manœuvre. Ce qu'on
-# fusionne dans `dev` ne sort pas de chez soi ; ce qu'on promeut dans `staging`
-# s'expose à des tiers ; ce qui atteint `main` s'expose à tous. La chaîne de
-# promotion — `dev` → `staging` → `main` — est tenue par `branch-policy.yml` :
-# on ne saute pas un palier.
+# fusionne dans `dev` ne sort pas de chez soi ; ce qu'on promeut dans
+# `beta-test` s'expose à des tiers ; ce qui atteint `app-store` s'expose à tous.
+#
+# Les deux paliers d'avant ne livrent rien ici : `device` reste sur les
+# appareils de l'auteur, `webapp` porte la presse du site. La chaîne entière —
+# `device` → `webapp` → `dev` → `beta-test` → `app-store` — est tenue par
+# `branch-policy.yml` : on ne saute pas un palier.
+#
+# Ces branches s'appelaient `staging` et `main` jusqu'au 31 août 2026 ; les
+# récits datés plus bas gardent les noms de leur époque.
 #
 # ## Pourquoi le rattachement au groupe est une étape à part
 #
@@ -35,12 +41,12 @@
 # garantir. `CFBundleShortVersionString` — la version
 # publique — reste celui de l'`Info.plist`, parce que c'est lui qui doit
 # correspondre à la version préparée dans App Store Connect. Le monter est donc
-# un geste de dépôt, visible dans la revue de code qui mène à `main`.
+# un geste de dépôt, visible dans la revue de code qui mène à `app-store`.
 #
 # ## Il porte les clés, donc il ne tourne jamais sur du code non relu
 #
 # Ni `pull_request`, ni `pull_request_target` : uniquement `push` sur les trois
-# branches de livraison. Le code qui s'exécute ici a donc déjà été fusionné,
+# branches de livraison — `dev`, `beta-test`, `app-store`. Le code qui s'exécute ici a donc déjà été fusionné,
 # donc relu. Les tests, eux, tournent sans aucun secret — voir `tests.yml`.
 #
 # ## Aucun certificat à gérer
