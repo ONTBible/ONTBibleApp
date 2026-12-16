@@ -83,7 +83,7 @@ import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.Footer
 import com.labibleont.ont.kit.corpus.Inline
 import com.labibleont.ont.kit.corpus.Registre
-import com.labibleont.ont.kit.corpus.fusingConsecutiveVerses
+import com.labibleont.ont.kit.corpus.continuousReadingBlocks
 import com.labibleont.ont.kit.reader.HighlightColor
 import com.labibleont.ont.kit.reader.ReadingPreferences
 import kotlinx.coroutines.delay
@@ -185,7 +185,7 @@ public fun ChapterScreen(
         face = preferences.bodyFont,
     )
     val blocs = if (preferences.continuous) {
-        chapitre.blocks.fusingConsecutiveVerses()
+        chapitre.blocks.continuousReadingBlocks()
     } else {
         chapitre.blocks
     }
