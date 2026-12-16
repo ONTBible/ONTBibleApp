@@ -24,7 +24,8 @@
 //! - **Les quatre livres que l'ONT réunit** — `shemuel` (1 et 2 Samuel),
 //!   `melakhim` (1 et 2 Rois), `divrei-hayamim` (1 et 2 Chroniques),
 //!   `ezra-nehemyah` (Esdras et Néhémie). Leur code dépend du *numéro* du
-//!   livre reçu, et ce numéro n'arrive pas jusqu'au renvoi. Mieux vaut aucun
+//!   livre reçu : il ne vient pas de l'identifiant, mais du nom que le renvoi
+//!   écrit (`RECEIVED_PARTS`). « Rois » seul ne rend rien — mieux vaut aucun
 //!   lien qu'un lien vers le mauvais livre.
 //!
 //! 58 identifiants, donc : les 66 livres du canon, moins les huit que ces
@@ -37,6 +38,35 @@ pub fn usfm_code(book_id: &str) -> Option<&'static str> {
         .find(|(id, _)| *id == book_id)
         .map(|(_, code)| *code)
 }
+
+/// Le code USFM d'un **nom reçu** que l'ONT réunit à un autre livre —
+/// « 2 Rois » → `2KI` —, ou rien.
+///
+/// Les quatre livres réunis (`shemuel`, `melakhim`, `divrei-hayamim`,
+/// `ezra-nehemyah`) n'ont pas de code par leur identifiant : il dépend du
+/// numéro. Mais quand le renvoi l'écrit — « *1 Rois* 22:34 » —, le nom suffit.
+/// Demande de Gloire, 16 décembre 2026.
+pub fn usfm_code_for_received_name(name: &str) -> Option<&'static str> {
+    RECEIVED_PARTS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map(|(_, _, code)| *code)
+}
+
+/// Les noms reçus des parties de livres réunis : nom → identifiant ONT → code.
+///
+/// Ce sont les noms de la Louis Segond, pas une décision de traduction : le
+/// §2.6 du vault n'a pas à les porter. `build` les déclare à la détection.
+pub const RECEIVED_PARTS: &[(&str, &str, &str)] = &[
+    ("1 Samuel", "shemuel", "1SA"),
+    ("2 Samuel", "shemuel", "2SA"),
+    ("1 Rois", "melakhim", "1KI"),
+    ("2 Rois", "melakhim", "2KI"),
+    ("1 Chroniques", "divrei-hayamim", "1CH"),
+    ("2 Chroniques", "divrei-hayamim", "2CH"),
+    ("Esdras", "ezra-nehemyah", "EZR"),
+    ("Néhémie", "ezra-nehemyah", "NEH"),
+];
 
 /// Identifiant ONT → code USFM, dans l'ordre du corpus.
 pub(crate) const BOOKS: &[(&str, &str)] = &[
@@ -140,6 +170,21 @@ mod tests {
             .copied()
             .collect();
         assert_eq!(codes, attendus, "il manque des livres du canon");
+    }
+
+    #[test]
+    fn les_noms_recus_couvrent_les_huit_codes_des_livres_reunis() {
+        let codes: HashSet<&str> = RECEIVED_PARTS.iter().map(|(_, _, c)| *c).collect();
+        let attendus: HashSet<&str> = MERGED.iter().copied().collect();
+        assert_eq!(codes, attendus);
+        // Chaque nom renvoie à un livre réuni, jamais à un livre qui a déjà
+        // son propre code : le même passage aurait deux codes.
+        for (nom, id, _) in RECEIVED_PARTS {
+            assert_eq!(usfm_code(id), None, "{nom} vise {id}, qui a déjà un code");
+        }
+        assert_eq!(usfm_code_for_received_name("2 Rois"), Some("2KI"));
+        assert_eq!(usfm_code_for_received_name("Néhémie"), Some("NEH"));
+        assert_eq!(usfm_code_for_received_name("Rois"), None);
     }
 
     #[test]

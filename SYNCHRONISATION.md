@@ -10709,3 +10709,29 @@ le mauvais livre serait pire qu'aucun lien.
 
 Pour les voisins : le site a son propre en-tête de chapitre. S'il doit
 suivre, c'est à décider par iOS et le site ; rien n'est porté ici.
+
+## 16 décembre 2026 — les livres numérotés deviennent des renvois, et les fiches résolvent les leurs
+
+Suite du code USFM (#645). **« *1 Rois* 22:34 » n'était pas un renvoi** : le
+motif exigeait une majuscule en tête. Et « 1 Rois 22:34 » en romain devenait
+« Rois 22:34 », le 1 perdu. Un ordinal de 1 à 3 peut maintenant ouvrir un nom ;
+la liste blanche reste juge.
+
+- Les noms reçus des livres que l'ONT réunit — 1 et 2 Samuel, 1 et 2 Rois, 1 et
+  2 Chroniques, Esdras, Néhémie — sont déclarés par `pipeline/src/usfm.rs`
+  (`RECEIVED_PARTS`), avec leur code : « 2 Rois » → `2KI`. Le §2.6 du vault ne
+  change pas.
+- Les noms numérotés que le §2.6 déclarait déjà (« 1 Corinthiens », « 1 Hénoch »,
+  « 2 Ezra ») étaient eux aussi ignorés : ils deviennent des renvois.
+- **Les renvois du lexique et des noms propres** sont résolus par le même index
+  que les livres : ils gagnent leur `cible` et leur `usfm`.
+
+Mesuré sur le corpus public : 762 renvois reçus portent leur code, 6 non
+(Jubilés, hors canon).
+
+### Ce que ça change pour les voisins
+
+- **Le vault** : environ 114 renvois écrits avec un ordinal deviennent des
+  liens. Prévenu ; rien à faire.
+- **iOS, Android, le site** : aucune forme nouvelle — seulement plus de renvois,
+  et des fiches de lexique dont les renvois mènent quelque part.
