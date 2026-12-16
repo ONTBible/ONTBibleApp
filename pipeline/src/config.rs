@@ -359,6 +359,19 @@ pub const SKELETON: &str = "in-writing";
 /// Le document de référence : conventions, glossaire, répertoires de noms.
 pub const REFERENCE: &str = "CLAUDE.md";
 
+/// L'ordre du corpus : sections déclarées, titres et noms courts des livres.
+///
+/// **Une constante de chemin, et ici** (16/12/26) : le contrôle du vault « le
+/// pipeline lit des chemins que la propagation ne surveille pas » ne voit que
+/// les `pub const …: &str` de ce fichier. Écrit en dur, ce chemin lui
+/// échappait, et une correction de titre attendait la fusion suivante pour
+/// paraître (relevé par le Vault).
+pub const CORPUS_ORDER: &str = "corpus-order.md";
+
+/// Le dossier des sources dans le vault — les témoins. Ici pour la même
+/// raison ; `sources::SOURCES` le réexporte.
+pub const SOURCES: &str = "sources";
+
 /// Les fiches de lexique — un fichier par terme, `lexique/chesed.md`.
 ///
 /// ## Pourquoi elles ne sont pas dans `CLAUDE.md`
@@ -625,7 +638,7 @@ pub fn declared_sections(text: &str) -> BTreeMap<String, DeclaredSection> {
 /// `inline::book_id_slug`. **Une cellule vide n'est pas un nom** : le titre
 /// ONT reste.
 pub fn read_short_names(root: &Path) -> ShortNames {
-    std::fs::read_to_string(root.join("corpus-order.md"))
+    std::fs::read_to_string(root.join(CORPUS_ORDER))
         .map(|text| short_names(&text))
         .unwrap_or_default()
 }
@@ -741,7 +754,7 @@ pub fn short_names(text: &str) -> ShortNames {
 }
 
 pub fn read_declared_sections(root: &Path) -> BTreeMap<String, DeclaredSection> {
-    std::fs::read_to_string(root.join("corpus-order.md"))
+    std::fs::read_to_string(root.join(CORPUS_ORDER))
         .map(|text| declared_sections(&text))
         .unwrap_or_default()
 }

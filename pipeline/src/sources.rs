@@ -50,8 +50,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 
-/// Le dossier des sources dans le vault.
-pub const SOURCES: &str = "sources";
+/// Le dossier des sources dans le vault — déclaré dans `config`, où le
+/// contrôle des chemins surveillés le voit.
+pub use crate::config::SOURCES;
 
 // ───────────────────────── ce qu'on lit dans le vault ─────────────────────
 
@@ -2060,7 +2061,7 @@ fn sha256(octets: &[u8]) -> String {
 /// Les marques `==…==` de l'apparat du vault sont retirées : elles servent au
 /// traducteur, pas au lecteur.
 pub fn lire_transmissions(racine: &Path) -> Result<BTreeMap<u32, (String, String)>, String> {
-    let chemin = racine.join("corpus-order.md");
+    let chemin = racine.join(crate::config::CORPUS_ORDER);
     let texte =
         fs::read_to_string(&chemin).map_err(|e| format!("lecture de {}: {e}", chemin.display()))?;
     let Some(debut) = texte.find("## Les livres sans texte en langue source") else {
