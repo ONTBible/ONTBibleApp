@@ -13813,8 +13813,11 @@ Bereshit garde la fusion jusqu'à ce que le Vault la découpe.
 
 Pour les trois dépôts :
 
-- **le vault** regroupe les versets de Bereshit en paragraphes, et corrige
-  l'importeur WLC pour qu'il garde les marques *pe* et *samekh* ;
+- **le vault** a relevé les blancs du scribe dans un fichier à part, sans
+  toucher au témoin (#201, fusionnée : 1 181 petuḥot et 1 981 setumot dans
+  `sources/he-wlc/scribal-breaks.json`, non émis), et regroupera les versets
+  de Bereshit en paragraphes : les blancs du scribe, plus des paragraphes de
+  sens que Gloire valide ;
 - **Android** a porté la règle et ses quatre épreuves (#666) ;
 - **le site** la porte dans sa PR #289 (issue #288), même règle de la moitié.
 
