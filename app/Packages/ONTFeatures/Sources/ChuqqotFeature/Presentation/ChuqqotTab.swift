@@ -237,7 +237,7 @@ private struct CarteDeChuqqah: View {
 
     /// Le premier paragraphe **sous un intertitre**, pour donner le ton de la
     /// carte. Celui d'avant le premier intertitre est une note sur la
-    /// ḥuqqah elle-même (« son rang est déclaré… »), pas son propos.
+    /// ḥuqqah elle-même, à l'adresse de qui écrit, pas son propos.
     private var attaque: String? {
         var apresUnIntertitre = false
         for bloc in chuqqah.blocs {
@@ -300,15 +300,18 @@ private struct CarteDeChuqqah: View {
     }
 }
 
-/// Le titre d'une ḥuqqah, lu du vault : les mots hébreux y sont entre `**`.
-/// Ils prennent le jeton de l'hébreu, le reste la Literata droite.
+/// Le titre d'une ḥuqqah, lu du vault en Markdown : les mots hébreux y sont
+/// entre `**`, l'emphase entre `*` (« ce qui *est* dit »). Les
+/// deux passent en Literata italique — le jeton de l'hébreu et l'italique
+/// d'un livre sont la même coupe —, le reste en Literata droite. Seul `**`
+/// était lu : l'emphase sortait avec ses astérisques (Gloire, 16/12/26).
 @MainActor
 enum TitreDeChuqqah {
     static func compose(_ titre: String, taille: CGFloat) -> AttributedString {
         var sortie = AttributedString()
-        for (rang, morceau) in titre.components(separatedBy: "**").enumerated() where !morceau.isEmpty {
+        for (morceau, italique) in morceaux(titre) {
             var partie = AttributedString(morceau)
-            partie.font = rang % 2 == 1
+            partie.font = italique
                 ? ONTUI.hebreu(.ecran(taille))
                 : .custom(ONTFonts.names, size: ONTUI.points(taille), relativeTo: .title)
             sortie += partie
@@ -318,7 +321,34 @@ enum TitreDeChuqqah {
 
     /// Le titre sans ses marques, pour une barre de titre ou VoiceOver.
     static func brut(_ titre: String) -> String {
-        titre.replacingOccurrences(of: "**", with: "")
+        morceaux(titre).map(\.0).joined()
+    }
+
+    /// Découpe aux astérisques : un morceau sur deux est en italique, que la
+    /// marque soit simple ou double. Une marque orpheline reste du texte.
+    nonisolated static func morceaux(_ titre: String) -> [(String, Bool)] {
+        var sortie: [(String, Bool)] = []
+        var courant = ""
+        var italique = false
+        var reste = Substring(titre)
+        while let etoile = reste.firstIndex(of: "*") {
+            courant += reste[..<etoile]
+            var apres = reste[etoile...].dropFirst()
+            if apres.first == "*" { apres = apres.dropFirst() }
+            // Une marque qui ne se referme pas n'en est pas une.
+            if !italique, !apres.contains("*") {
+                courant += reste[etoile..<apres.startIndex]
+                reste = apres
+                continue
+            }
+            if !courant.isEmpty { sortie.append((courant, italique)) }
+            courant = ""
+            italique.toggle()
+            reste = apres
+        }
+        courant += reste
+        if !courant.isEmpty { sortie.append((courant, italique)) }
+        return sortie
     }
 }
 
