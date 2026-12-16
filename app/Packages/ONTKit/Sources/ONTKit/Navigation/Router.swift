@@ -342,6 +342,13 @@ public final class Router {
             // bouton de retour est celui du système — rien à écrire pour lui.
             guard let book = parts.first, parts.count >= 2 else { return false }
             tab = .bible
+            // **Touché dans une fiche, le renvoi la referme.** Les fiches
+            // « Terme » et « Shem » sont des feuilles par-dessus l'app : le
+            // chapitre s'ouvrait dessous, et le toucher semblait ne rien faire.
+            // Le cas est devenu fréquent quand les renvois des fiches ont reçu
+            // leur cible (#657, 16/12/26).
+            openedLemma = nil
+            openedShem = nil
             let vise = Destination.chapter(book: book, chapter: parts[1])
             // **On empile toujours, même vers l'unité que la pile croit
             // porter déjà.**

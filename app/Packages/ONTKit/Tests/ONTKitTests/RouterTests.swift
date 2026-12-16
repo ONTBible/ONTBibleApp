@@ -192,3 +192,26 @@ struct AwaitedReadingTests {
         #expect(router.admits(positionIn: "bereshit-9"))
     }
 }
+
+// MARK: - Un renvoi touché dans une fiche
+
+/// **Un renvoi touché dans une fiche referme la fiche** (16/12/26). Les fiches
+/// « Terme » et « Shem » sont des feuilles par-dessus l'app : le chapitre
+/// s'ouvrait dessous, et le toucher semblait ne rien faire. Depuis que les
+/// renvois des fiches ont une cible (#657), le cas est fréquent.
+@MainActor
+@Suite("Un renvoi touché dans une fiche")
+struct RenvoiDepuisUneFicheTests {
+    @Test("les feuilles de fiche se referment, et la Bible s'ouvre sur le chapitre")
+    func aRenvoiClosesTheSheets() throws {
+        let router = Router()
+        router.tab = .lexicon
+        router.openedLemma = LemmaSelection("chesed")
+        router.openedShem = LemmaSelection("adam")
+        _ = router.open(try #require(URL(string: "ont://renvoi/bereshit/bereshit-1?v=1")))
+        #expect(router.openedLemma == nil)
+        #expect(router.openedShem == nil)
+        #expect(router.tab == .bible)
+        #expect(router.biblePath.last == .chapter(book: "bereshit", chapter: "bereshit-1"))
+    }
+}
