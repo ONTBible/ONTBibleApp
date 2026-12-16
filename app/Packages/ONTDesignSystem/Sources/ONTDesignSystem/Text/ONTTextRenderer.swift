@@ -661,7 +661,24 @@ extension [Inline] {
             }
         }
 
-        return kept.mergingText().tighteningWhitespace()
+        let recolle = kept.mergingText()
+        return (showLevel3 ? recolle : recolle.droppingEmptyParentheses()).tighteningWhitespace()
+    }
+
+    /// **Une parenthèse que le retrait a vidée part avec lui.**
+    ///
+    /// Le vault écrit « basar (בָּשָׂר) » : les parenthèses sont du texte, l'hébreu
+    /// un nœud. Niveau 3 éteint, le nœud partait et les parenthèses restaient —
+    /// « basar () », dans les ḥuqqot comme dans les introductions des livres
+    /// (Gloire, 16/12/26). Le texte du vault est juste ; c'est l'affichage qui
+    /// recolle. Seulement quand le niveau 3 est éteint : c'est le seul cas où un
+    /// retrait peut vider une parenthèse.
+    func droppingEmptyParentheses() -> [Inline] {
+        map { node in
+            guard case .text(let value) = node else { return node }
+            return .text(
+                value.replacingOccurrences(of: #"\s*\(\s*\)"#, with: "", options: .regularExpression))
+        }
     }
 
     /// Fusionne les nœuds de texte devenus voisins après un retrait.
