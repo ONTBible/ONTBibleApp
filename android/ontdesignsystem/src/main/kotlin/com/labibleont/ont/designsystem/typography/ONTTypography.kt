@@ -61,6 +61,19 @@ public data class ONTTypography(
             color = ONTColors.inkStrong(theme),
         )
 
+    /** Le nom du livre au-dessus du numéro de l'unité : la fonte du corps, × 1,45 (iOS #642). */
+    public val unitBook: SpanStyle
+        get() = SpanStyle(fontFamily = body, fontSize = (size * 1.45f).pt, color = ink)
+
+    /** Le numéro de l'unité, en grand sous le nom du livre : gras, × 4,2 (iOS #642). */
+    public val unitNumber: SpanStyle
+        get() = SpanStyle(
+            fontFamily = body,
+            fontWeight = FontWeight.Bold,
+            fontSize = (size * 4.2f).pt,
+            color = ONTColors.inkStrong(theme),
+        )
+
     /**
      * Titre de section, à l'intérieur d'une unité.
      *

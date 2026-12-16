@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,8 +47,11 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
@@ -369,22 +373,41 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
     } else {
         null
     }
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-        Text(
-            titre,
-            fontFamily = ONTFonts.display,
-            fontSize = (typo.size * 1.7f).sp,
-            color = ONTColors.inkStrong(theme),
-            textAlign = TextAlign.Center,
-            // ## Annoncé comme un titre, pas comme du texte
-            //
-            // TalkBack propose de sauter d'en-tête en en-tête. Sans cette
-            // marque, un lecteur non-voyant traverse un chapitre entier
-            // linéairement — quatre cents versets pour atteindre l'intertitre
-            // suivant. Le geste existe dans le système ; il faut seulement lui
-            // dire où sont les têtes.
-            modifier = Modifier.fillMaxWidth().semantics { heading() },
-        )
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // ## Annoncé comme un titre, et d'un seul tenant
+        //
+        // TalkBack propose de sauter d'en-tête en en-tête. Sans cette
+        // marque, un lecteur non-voyant traverse un chapitre entier
+        // linéairement — quatre cents versets pour atteindre l'intertitre
+        // suivant. Et le nom et le numéro, posés sur deux lignes depuis
+        // iOS #642, se lisent ensemble : « Genèse 4 », pas « Genèse », puis « 4 ».
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics {
+                contentDescription = titre
+                heading()
+            },
+        ) {
+            if (chapitre.n > 0 && livre != null) {
+                // Le nom du livre selon le registre, puis le numéro en grand
+                // (iOS #642, issue #643) : plus de filet sous l'en-tête.
+                Text(
+                    AnnotatedString(Registre.title(livre.title, livre.french, francaisRecu), typo.unitBook),
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    AnnotatedString(chapitre.n.toString(), typo.unitNumber),
+                    textAlign = TextAlign.Center,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                )
+            } else {
+                // Une introduction garde son titre.
+                Text(AnnotatedString(titre, typo.display), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+        }
         chapitre.subtitle?.let { sous ->
             Spacer(Modifier.height(6.dp))
             // ## Le pont de navigation, dans ses trois écritures
@@ -434,8 +457,6 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        Spacer(Modifier.height(14.dp))
-        HorizontalDivider(color = ONTColors.separator(theme))
     }
 }
 
