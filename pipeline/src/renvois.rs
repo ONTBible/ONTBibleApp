@@ -704,6 +704,27 @@ mod tests {
         assert_eq!(usfm_de("Psaumes", "recu").as_deref(), Some("PSA"));
     }
 
+    /// La forme exacte que lisent l'iOS et Android : `usfm` en dernier champ,
+    /// absent quand il ne vaut rien — jamais `null`.
+    #[test]
+    fn le_json_d_un_renvoi_porte_usfm_ou_rien() {
+        let mut blocs = vec![Block::Para {
+            nodes: vec![
+                reference("Psaumes", "recu", 16, PorteeDeLaReference::Verset { n: 7 }),
+                reference("Jubilés", "recu", 16, PorteeDeLaReference::Verset { n: 7 }),
+            ],
+        }];
+        resoudre_les_references(&mut blocs, &index_des_noms());
+        let Block::Para { nodes } = &blocs[0] else { panic!("pas un paragraphe") };
+        let psaumes = serde_json::to_string(&nodes[0]).expect("sérialisable");
+        assert_eq!(
+            psaumes,
+            r#"{"t":"reference","v":"Psaumes 16","livre":"Psaumes","systeme":"recu","chapitre":16,"portee":{"t":"verset","n":7},"usfm":"PSA"}"#
+        );
+        let jubiles = serde_json::to_string(&nodes[1]).expect("sérialisable");
+        assert!(!jubiles.contains("usfm"), "un champ vide ne s'écrit pas : {jubiles}");
+    }
+
     #[test]
     fn un_livre_hors_canon_ne_porte_pas_de_code() {
         assert_eq!(usfm_de("Jubilés", "recu"), None);
