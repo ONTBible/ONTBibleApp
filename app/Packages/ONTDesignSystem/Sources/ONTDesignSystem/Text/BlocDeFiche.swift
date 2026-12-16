@@ -124,38 +124,60 @@ public struct BlocDeFiche: View {
         case .rule:
             Divider()
 
-        // **Un tableau se lit comme dans un chapitre** : la même grille, qui
-        // défile de côté plutôt que d'écraser ses colonnes. Il n'arrivait pas
-        // jusqu'ici : `blocs_de_prose`, côté pipeline, le recollait en
-        // paragraphe à barres verticales. Le trou a été fermé en amont le
-        // 16/12/26 (Gloire : « même celui des tableaux »), et ce cas, qui
-        // rendait rien, rend désormais la grille.
+        // **Un tableau se lit rangée par rangée, de haut en bas.** Il
+        // n'arrivait pas jusqu'ici : `blocs_de_prose`, côté pipeline, le
+        // recollait en paragraphe à barres verticales — fermé en amont le
+        // 16/12/26 (Gloire : « même celui des tableaux »).
+        //
+        // Pas la grille des chapitres : sur un téléphone, avec le texte
+        // agrandi, ses cellules longues débordaient sur la rangée suivante et
+        // une troisième colonne sortait de l'écran (vu sur simulateur). Ici,
+        // la première cellule titre la rangée ; les autres suivent dessous,
+        // nommées par leur en-tête dès qu'il y en a plus d'une.
         //
         // Les versets restent nommés plutôt que laissés à un `default` :
         // l'ajout d'un cas au domaine doit casser ici. Ils ne peuvent pas
         // arriver — la prose de fiche n'en porte pas, la liseuse a sa vue.
         case .table(let entetes, let lignes):
-            ScrollView(.horizontal, showsIndicators: false) {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
-                    GridRow {
-                        ForEach(Array(entetes.enumerated()), id: \.offset) { _, cellule in
-                            Text(ONTTextRenderer.compose(cellule, theme: theme)).fontWeight(.semibold)
-                        }
-                    }
-                    Divider()
-                    ForEach(Array(lignes.enumerated()), id: \.offset) { _, ligne in
-                        GridRow {
-                            ForEach(Array(ligne.enumerated()), id: \.offset) { _, cellule in
-                                Text(ONTTextRenderer.compose(cellule, theme: theme))
-                                    .frame(maxWidth: 280, alignment: .leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(lignes.enumerated()), id: \.offset) { rang, ligne in
+                    if rang > 0 { Divider() }
+                    RangeeDeTableau(entetes: entetes, cellules: ligne)
                 }
             }
         case .verses:
             EmptyView()
         }
+    }
+}
+
+/// Une rangée de tableau, posée en hauteur. Voir le cas `.table` de
+/// `BlocDeFiche`.
+private struct RangeeDeTableau: View {
+    @Environment(\.ontTheme) private var theme
+
+    let entetes: [[Inline]]
+    let cellules: [[Inline]]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let titre = cellules.first {
+                Text(ONTTextRenderer.compose(titre, theme: theme)).fontWeight(.semibold)
+            }
+            ForEach(Array(cellules.dropFirst().enumerated()), id: \.offset) { rang, cellule in
+                VStack(alignment: .leading, spacing: 2) {
+                    // Deux colonnes : la seconde se comprend seule. Au-delà,
+                    // chaque valeur dit à quelle colonne elle répond.
+                    if cellules.count > 2, rang + 1 < entetes.count {
+                        Text(ONTTextRenderer.compose(entetes[rang + 1], theme: theme))
+                            .font(ONTUI.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(ONTTextRenderer.compose(cellule, theme: theme))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
