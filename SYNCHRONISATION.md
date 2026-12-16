@@ -13962,6 +13962,21 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   d'un bloc et propose « Monter » et « Descendre » (`move_up`, `move_down` :
   libellés propres à Android, valeurs de l'assistante iOS).
 
+## 16 décembre 2026 — Android lit enfin le corpus téléchargé (issue #696) *(local)*
+
+- **Le défaut** : les dépôts disque d'Android décodaient avec un `Json` par
+  défaut, qui cherche le discriminant `type` quand le schéma écrit `t`. Les
+  livres, le glossaire, les occurrences, les Shemot et la recherche échouaient
+  donc, et `runCatching` retombait **en silence** sur le corpus embarqué. Une
+  correction publiée n'atteignait pas le texte sur Android ; seul le plan
+  (`corpus.json`, sans polymorphisme) passait.
+- **Le correctif** : une seule fonction, `lireDuDisque`, décode tout le disque
+  avec `ontJson`. Un dépôt de plus ne peut plus choisir son propre réglage.
+- **L'épreuve** (`LireDuDisqueTest`) donne au décodeur les vrais fichiers du
+  pipeline ; elle rougit avec l'ancien décodeur.
+- iOS et le site ne sont pas concernés : ils décodent par `Codable` et par
+  `serde`, avec le même schéma.
+
 ## 16 décembre 2026 — Android, les noms hébreux en Literata (iOS #690, issue #689) *(local)*
 
 - **Literata remplace Jost** pour : le nom de livre en étiquette, les
