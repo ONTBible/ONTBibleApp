@@ -130,6 +130,45 @@ public actor AtelierUpdater {
         return base.appendingPathComponent("atelier", isDirectory: true)
     }
 
+    // MARK: - L'oubli, au lancement suivant
+
+    /// La marque qui demande d'oublier l'atelier au prochain lancement — à
+    /// côté du dossier, pas dedans : le dossier entier part.
+    static func marqueDOubli(pour dossier: URL = dossierParDefaut()) -> URL {
+        // « atelier-a-oublier » pour le vrai dossier ; un nom propre à chaque
+        // dossier d'épreuve, pour que deux épreuves ne partagent pas leur marque.
+        dossier.deletingLastPathComponent()
+            .appendingPathComponent(dossier.lastPathComponent + "-a-oublier")
+    }
+
+    /// **Oublier l'atelier, mais au lancement suivant** — décision de Gloire
+    /// du 16 décembre 2026 : se déconnecter, ou perdre le droit, efface
+    /// l'atelier de l'appareil ; une session seulement expirée, non.
+    ///
+    /// Pourquoi pas tout de suite : le dossier du corpus est choisi **une
+    /// fois**, au lancement (`Composition`), et les lecteurs y lisent à la
+    /// demande. L'effacer en pleine session les priverait des fichiers qu'ils
+    /// n'ont pas encore lus. Une marque, et `appliquerLOubliEnAttente` au
+    /// lancement suivant, avant le choix du dossier.
+    public static func oublierAuProchainLancement(dossier: URL = dossierParDefaut()) {
+        let marque = marqueDOubli(pour: dossier)
+        try? FileManager.default.createDirectory(
+            at: marque.deletingLastPathComponent(), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: marque.path, contents: Data())
+    }
+
+    /// Au lancement, **avant** que `Composition` choisisse le dossier : si un
+    /// oubli attend, l'atelier part, et le lancement lit le corpus public.
+    /// Rend vrai quand un atelier a été effacé.
+    @discardableResult
+    public static func appliquerLOubliEnAttente(dossier: URL = dossierParDefaut()) -> Bool {
+        let marque = marqueDOubli(pour: dossier)
+        guard FileManager.default.fileExists(atPath: marque.path) else { return false }
+        try? FileManager.default.removeItem(at: dossier)
+        try? FileManager.default.removeItem(at: marque)
+        return true
+    }
+
     /// Le dossier lu par les lecteurs de disque, quand il existe.
     public var actif: URL { dossier.appendingPathComponent("actif", isDirectory: true) }
 
@@ -201,7 +240,13 @@ public actor AtelierUpdater {
         switch http.statusCode {
         case 200: break
         // Sans droit, ou pas d'atelier ici. L'app n'a rien à signaler.
-        case 401, 403, 503: return nil
+        // **403 : le droit a été retiré**, avec une session valide — l'atelier
+        // posé n'a plus de lecteur autorisé ; il part au lancement suivant.
+        // 401 (session expirée) et 503 ne disent rien du droit : on garde.
+        case 403:
+            Self.oublierAuProchainLancement(dossier: dossier)
+            return nil
+        case 401, 503: return nil
         case let autre: throw Echec.reseau("statut \(autre)")
         }
 
