@@ -105,6 +105,12 @@ public enum SearchEngine {
     public static func fold(_ input: String) -> String {
         input
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            // Les demi-anneaux tombent, comme dans le pipeline : ʾ et ʿ sont
+            // des caractères, que le repli des accents laisse — « malakhi » ne
+            // trouvait pas *Malʾakhi* (Gloire, 16/12/26). L'apostrophe reste :
+            // le français élide.
+            .replacingOccurrences(of: "\u{02BE}", with: "")
+            .replacingOccurrences(of: "\u{02BF}", with: "")
             .replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: "ʼ", with: "'")
             .replacingOccurrences(

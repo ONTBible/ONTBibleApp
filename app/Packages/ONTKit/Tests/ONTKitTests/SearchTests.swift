@@ -39,6 +39,28 @@ struct SearchTests {
         #expect(!SearchEngine.search("dysfonctionnement", in: records, scope: .body).isEmpty)
     }
 
+    /// Gloire, 16/12/26 : « super important ». ʾ et ʿ sont des caractères que le
+    /// repli des accents laisse ; sans elles au clavier, « malakhi » ne
+    /// trouvait pas *Malʾakhi*. La règle est celle du pipeline (`search::fold`).
+    @Test("les demi-anneaux ne bloquent pas la recherche")
+    func halfRings() {
+        #expect(SearchEngine.fold("Malʾakhi") == "malakhi")
+        #expect(SearchEngine.fold("ʿeden") == "eden")
+        #expect(SearchEngine.fold("Yaʿaqov") == "yaaqov")
+        #expect(SearchEngine.fold("Ḥanokh") == "hanokh")
+        let records = [record(body: "le ʿeden de Malʾakhi")]
+        #expect(!SearchEngine.search("eden", in: records, scope: .body).isEmpty)
+        #expect(!SearchEngine.search("malakhi", in: records, scope: .body).isEmpty)
+        #expect(!SearchEngine.search("Malʾakhi", in: records, scope: .body).isEmpty)
+    }
+
+    /// L'apostrophe reste, unifiée : le français élide, et « l'homme » replié
+    /// en « lhomme » ne serait plus un mot entier.
+    @Test("l'apostrophe s'unifie sans disparaître")
+    func apostrophesStay() {
+        #expect(SearchEngine.fold("l’homme") == "l'homme")
+    }
+
     @Test("l'hébreu se cherche sans les voyelles")
     func hebrewWithoutVowels() {
         // Le texte porte le niqqud ; le lecteur tape des consonnes nues.

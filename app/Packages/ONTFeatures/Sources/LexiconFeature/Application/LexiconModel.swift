@@ -117,13 +117,12 @@ public final class LexiconModel {
     /// « Michel » et on trouve `Mikhaʾel`.
     public func nomsFiltres(search: String) -> [ShemEntry] {
         guard !search.isEmpty else { return noms }
-        let needle = search.folding(
-            options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        // Le repli de la recherche, demi-anneaux compris : « mikhael »
+        // trouve `Mikhaʾel`.
+        let needle = SearchEngine.fold(search)
         return noms.filter { nom in
             [nom.title, nom.lemma].contains { champ in
-                champ.folding(
-                    options: [.diacriticInsensitive, .caseInsensitive], locale: .current
-                ).contains(needle)
+                SearchEngine.fold(champ).contains(needle)
             }
         }
     }
@@ -139,17 +138,12 @@ public final class LexiconModel {
         }
 
         guard !search.isEmpty else { return pool }
-        let needle = search.folding(
-            options: [.diacriticInsensitive, .caseInsensitive],
-            locale: .current
-        )
+        let needle = SearchEngine.fold(search)
 
         return pool.filter { entry in
-            [entry.title, entry.lemma, entry.rendering ?? "", entry.hebrew ?? "",
-             entry.forms.joined(separator: " ")]
-                .joined(separator: " ")
-                .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-                .contains(needle)
+            let fields = [entry.title, entry.lemma, entry.rendering ?? "", entry.hebrew ?? "",
+                          entry.forms.joined(separator: " ")]
+            return SearchEngine.fold(fields.joined(separator: " ")).contains(needle)
         }
     }
 }
