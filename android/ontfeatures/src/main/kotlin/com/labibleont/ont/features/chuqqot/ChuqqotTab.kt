@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.text.BlocDeFiche
@@ -126,10 +127,13 @@ private fun PageDeChuqqah(chuqqah: Chuqqah, preferences: ReadingPreferences, ret
         IconButton(onClick = retour, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_huqqot), tint = ONTColors.brandInk(theme))
         }
+        // Literata, comme les noms hébreux (#690) : le titre porte des ʾ et des
+        // ʿ, que Jost ne dessine pas.
         Text(
             chuqqah.title,
-            fontFamily = ONTFonts.display,
-            fontSize = 26.sp,
+            fontFamily = ONTFonts.names,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = (26 * ONTFonts.NAMES_SCALE_FROM_DISPLAY).sp,
             lineHeight = 32.sp,
             color = ONTColors.inkStrong(theme),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() },

@@ -14006,8 +14006,7 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   arrivée sur l'onglet.
 - **Un renvoi `((cible))`** ouvre la page de la ḥuqqah si elle est publiée,
   sinon il garde le message « pas encore lisible ici ».
-- **Défaut trouvé en chemin, non corrigé ici** : les dépôts disque
-  d'Android décodent avec un `Json` par défaut, sans le discriminant `t` du
-  schéma. Les livres, le glossaire et les Shemot téléchargés échouent donc en
-  silence, et l'app retombe sur le corpus embarqué. Le dépôt des ḥuqqot
-  emploie `ontJson` ; le correctif des autres suit dans sa propre PR.
+- Le dépôt disque des ḥuqqot lit par `lireDuDisque`, le décodeur unique
+  posé par #697 (issue #696).
+- Le titre d'une page de ḥuqqah est en Literata, comme les noms hébreux
+  (#698) : c'est une phrase pleine de ʾ et de ʿ, que Jost ne dessine pas.
