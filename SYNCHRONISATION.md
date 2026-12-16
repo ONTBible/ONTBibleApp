@@ -13933,3 +13933,21 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   comparer au nom ONT (`withoutArticle`). « Torah » ne se lit plus sous
   « La Torah ». L'épreuve d'iOS est portée, et elle rougit sans le
   correctif.
+
+## 16 décembre 2026 — Android, Récents : glisser-déposer les cartes (R4b, issue #629) *(local)*
+
+- **L'appui long ouvre le menu de la carte ; si le doigt part, le menu se
+  referme et la carte suit**, comme le `CardHost` d'iOS. La vignette, à
+  pleine taille, est dessinée par-dessus les pages ; sa case reste vide.
+- **La case la plus proche du centre de la vignette lui revient** (pas du
+  doigt), au plus un échange toutes les 250 ms ; les autres cartes glissent
+  en 0,3 s sans dépassement (`animateItem`).
+- **La grille défile au bord** : bande de 72 dp, vitesse quadratique jusqu'à
+  1 200 dp/s. L'échange est retenté à chaque image, pour qu'une grille en
+  butée ne garde pas la carte au-dessus de la dernière.
+- **Au lâcher**, la vignette rejoint sa case en 0,3 s ; le titre revient
+  250 ms après le lâcher.
+- Pas de glisser en sélection ni sous un filtre (iOS `canReorder`). La carte
+  tenue est épinglée dans la grille paresseuse (`LocalPinnableContainer`) :
+  défilée hors de l'écran, elle garde son geste.
+- Reste à faire : le réordonnancement des groupes au doigt, dans la feuille.
