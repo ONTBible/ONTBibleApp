@@ -186,7 +186,29 @@ fi
 # ── Bâtir ───────────────────────────────────────────────────────────────────
 BRUT="$FIXE/dist"
 mkdir -p "$BRUT"
+# ## Le plafond des liens morts, desserré pour l'essai seulement
+#
+# Décision de Gloire, 16 décembre 2026 : dans son essai, les noms de l'atelier
+# restent touchables même quand leur fiche n'est pas encore écrite. Le plafond
+# se desserre alors par un **nombre** écrit dans la commande —
+#
+#     ONT_PLAFOND_LIENS_MORTS=1000 ONT_ATELIER_REF=prive/lambda-atelier-essai \
+#       ./scripts/empaqueter-l-atelier.sh dist-atelier/preview
+#
+# — et seulement sur `lambda-atelier-essai`. Le canal des testeurs garde le
+# plafond du pipeline : la variable posée pour lui est refusée, pas ignorée.
+PLAFOND_ESSAI=""
+if [ -n "${ONT_PLAFOND_LIENS_MORTS:-}" ]; then
+  if [ "$BRANCHE" != "lambda-atelier-essai" ]; then
+    echo "::error::ONT_PLAFOND_LIENS_MORTS ne vaut que pour lambda-atelier-essai, pas pour $BRANCHE" >&2
+    exit 1
+  fi
+  PLAFOND_ESSAI="$ONT_PLAFOND_LIENS_MORTS"
+  echo "→ plafond des liens morts desserré à $PLAFOND_ESSAI, pour l'essai seulement"
+fi
+
 echo "→ construction du corpus d'atelier"
+ONT_PLAFOND_LIENS_MORTS="$PLAFOND_ESSAI" \
 ONT_ATELIER=1 ONT_VAULT="$FIXE/vault" ONT_OUT="$BRUT" ONT_GENERE="$ONT_GENERE" \
   cargo run --manifest-path pipeline/Cargo.toml --bin ont-pipeline --release --quiet
 
