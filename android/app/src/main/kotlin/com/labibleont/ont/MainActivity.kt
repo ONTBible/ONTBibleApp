@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
@@ -101,6 +102,7 @@ import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.BridgeCatalog
 import com.labibleont.ont.data.remote.CorpusUpdater
+import com.labibleont.ont.data.remote.DiskChuqqotRepository
 import com.labibleont.ont.data.remote.DiskCorpusRepository
 import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
@@ -115,6 +117,8 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.theme.ONTTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.features.R as FeaturesR
+import com.labibleont.ont.features.chuqqot.ChuqqotModel
+import com.labibleont.ont.features.chuqqot.ChuqqotTab
 import com.labibleont.ont.features.lexicon.LexiconModel
 import com.labibleont.ont.features.lexicon.LexiconTab
 import com.labibleont.ont.features.lexicon.PrononciationSheet
@@ -180,6 +184,10 @@ private enum class Onglet {
     // cartes. Rangé par son nom (`OngletSaver`), il n'en déplace aucun autre.
     RECENTS,
     LEXIQUE,
+    // **Ḥuqqot**, entre le Lexique et la recherche, comme le cinquième onglet de
+    // l'iPhone : ce qui se lit à gauche, et le lexique explique les mots dont
+    // les ḥuqqot tirent ce qui demeure (#273).
+    HUQQOT,
     // La recherche est un onglet depuis le 11 décembre 2026 (iOS, #608), et
     // non plus un écran poussé par une loupe : l'onglet de rôle « recherche »
     // d'iOS 26. Son champ prend le focus à l'arrivée (`SearchScreen`).
@@ -204,6 +212,7 @@ private fun Onglet.libelle(): String = when (this) {
     Onglet.BIBLE -> stringResource(FeaturesR.string.tab_bible)
     Onglet.RECENTS -> stringResource(FeaturesR.string.recents)
     Onglet.LEXIQUE -> stringResource(FeaturesR.string.tab_lexicon)
+    Onglet.HUQQOT -> stringResource(FeaturesR.string.tab_huqqot)
     Onglet.RECHERCHE -> stringResource(FeaturesR.string.search)
     Onglet.VOUS -> stringResource(FeaturesR.string.compte)
 }
@@ -257,7 +266,7 @@ private data class RetourDeLecture(
 )
 
 /** Sur téléphone, la barre ne garde que ceux-ci : Qahal et le compte ont leur panneau. */
-private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.RECENTS, Onglet.LEXIQUE, Onglet.RECHERCHE)
+private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.RECENTS, Onglet.LEXIQUE, Onglet.HUQQOT, Onglet.RECHERCHE)
 
 private sealed interface Ecran {
     data object Onglets : Ecran
@@ -390,6 +399,7 @@ public class MainActivity : ComponentActivity() {
         val glossaire = DiskGlossaryRepository(applicationContext)
         val prononciation = DiskPrononciationRepository(applicationContext)
         val shemot = DiskShemotRepository(applicationContext)
+        val chuqqotDuCorpus = DiskChuqqotRepository(applicationContext)
         val index = DiskSearchIndex(applicationContext)
         val vivier = AssetDailyVerseRepository(applicationContext)
         val rapporteur = SentryReporter()
@@ -466,6 +476,10 @@ public class MainActivity : ComponentActivity() {
                 key = "lexique",
                 factory = fabrique { LexiconModel(glossaire, prononciation) },
             )
+            val chuqqot: ChuqqotModel = viewModel(
+                key = "chuqqot",
+                factory = fabrique { ChuqqotModel(chuqqotDuCorpus) },
+            )
             val qahal: QahalModel = viewModel(
                 key = "qahal",
                 factory = fabrique { QahalModel(vivier, corpus) },
@@ -508,6 +522,7 @@ public class MainActivity : ComponentActivity() {
                 Racine(
                     lecture = lecture,
                     lexique = lexique,
+                    chuqqot = chuqqot,
                     shemot = shemot,
                     recherche = recherche,
                     recents = recents,
@@ -541,6 +556,7 @@ private fun Racine(
     onAdresseSuivie: () -> Unit,
     lecture: ReadingModel,
     lexique: LexiconModel,
+    chuqqot: ChuqqotModel,
     shemot: ShemotRepository,
     recherche: SearchModel,
     recents: RecentsModel,
@@ -794,6 +810,8 @@ private fun Racine(
         // de suite si les entrées sont déjà là.
         if (onglet == Onglet.LEXIQUE || onglet == Onglet.VOUS) lexique.charger()
         if (onglet == Onglet.QAHAL) qahal.choisir()
+        // Relu à chaque arrivée : une ḥuqqah validée arrive par le corpus.
+        if (onglet == Onglet.HUQQOT) chuqqot.charger()
     }
     LaunchedEffect(panneauOuvert, compteOuvert) {
         if (compteOuvert) lexique.charger()
@@ -1009,6 +1027,7 @@ private fun Racine(
                                     Onglet.BIBLE -> Icons.AutoMirrored.Filled.MenuBook
                                     Onglet.RECENTS -> Icons.Filled.Tab
                                     Onglet.LEXIQUE -> Icons.Filled.Translate
+                                    Onglet.HUQQOT -> Icons.AutoMirrored.Filled.LibraryBooks
                                     Onglet.RECHERCHE -> Icons.Filled.Search
                                     Onglet.VOUS -> Icons.Filled.Person
                                 },
@@ -1326,28 +1345,26 @@ private fun Racine(
                             onPositionLue = { n -> lecture.retenir(n) },
                             marque = { verset -> lecture.surlignage(verset)?.color },
                             onShem = { lemme -> shem = lemme },
-                            // ## Ce qu'un renvoi fait, tant qu'il n'a nulle part où mener
+                            // ## Un renvoi ouvre la ḥuqqah qu'il désigne
                             //
-                            // Les chuqqot n'ont pas encore d'écran — l'onglet
-                            // est à concevoir, et c'est iOS qui le décide. Mais
-                            // laisser le renvoi muet était pire : coloré, donc
-                            // promettant un ailleurs, et sourd au doigt. Le
-                            // lecteur croyait avoir mal visé et recommençait.
-                            //
-                            // On dit donc la vérité, comme la fiche d'un lemme
-                            // sans entrée le fait déjà : « balisé dans le texte
-                            // mais pas encore d'entrée ». Un renvoi mort dit
-                            // « ce n'est pas encore écrit », jamais
-                            // « introuvable » — c'est la formule du domaine.
-                            //
-                            // Provisoire et assumé : le jour où l'écran existe,
-                            // c'est cette ligne-ci qu'on remplace, et elle est
-                            // seule.
+                            // Publiée, sa page s'ouvre dans l'onglet Ḥuqqot
+                            // (#273). Pas encore publiée, on dit la vérité, comme
+                            // la fiche d'un lemme sans entrée : « pas encore
+                            // lisible ici », jamais « introuvable ». Laisser le
+                            // renvoi muet serait pire : coloré, donc promettant
+                            // un ailleurs, et sourd au doigt.
                             onRenvoi = { cible ->
                                 portee.launch {
-                                    messages.showSnackbar(
-                                        ressources.getString(FeaturesR.string.chuqqah_not_readable, cible),
-                                    )
+                                    val chuqqah = chuqqot.trouver(cible)
+                                    if (chuqqah != null) {
+                                        chuqqot.ouverte = chuqqah
+                                        onglet = Onglet.HUQQOT
+                                        ecran = Ecran.Onglets
+                                    } else {
+                                        messages.showSnackbar(
+                                            ressources.getString(FeaturesR.string.chuqqah_not_readable, cible),
+                                        )
+                                    }
                                 }
                             },
                             // ## Une référence répond toujours, résolue ou non
@@ -1539,6 +1556,8 @@ private fun Racine(
                         ecran = Ecran.Lecture
                     },
                 )
+
+                onglet == Onglet.HUQQOT -> ChuqqotTab(model = chuqqot, preferences = preferences)
 
                 onglet == Onglet.LEXIQUE -> LexiconTab(
                     model = lexique,

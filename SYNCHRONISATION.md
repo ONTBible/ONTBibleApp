@@ -13993,3 +13993,25 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   fonte et à l'encre du corps, parce que les fragments composés l'emportent
   sur le style du `Text`. `ONTTypography.enIntertitre()` donne au moteur son
   fond, comme le `fond:` d'iOS.
+
+## 16 décembre 2026 — Android, l'écran Ḥuqqot (issue #273) *(local)*
+
+- **Cinquième onglet**, entre le Lexique et la recherche, comme sur
+  l'iPhone. Il montre l'index des ḥuqqot dans l'ordre de leur rang, puis la
+  page d'une ḥuqqah, rendue en blocs de fiche ; le retour du système ramène à
+  l'index. Quand aucune n'est publiée, il montre l'état vide « Rien à lire pour
+  l'instant », avec les textes du catalogue d'iOS.
+- **`chuqqot.json`** entre dans le paquet : l'exclusion de Gradle est retirée,
+  et le manifeste du corpus le télécharge (`"chuqqot"`). Il est relu à chaque
+  arrivée sur l'onglet.
+- **Un renvoi `((cible))`** ouvre la page de la ḥuqqah si elle est publiée,
+  sinon il garde le message « pas encore lisible ici ».
+- Le dépôt disque des ḥuqqot lit par `lireDuDisque`, le décodeur unique
+  posé par #697 (issue #696).
+- Le titre d'une page de ḥuqqah est en Literata, comme les noms hébreux
+  (#698) : c'est une phrase pleine de ʾ et de ʿ, que Jost ne dessine pas.
+- **Le tableau des émissions du pipeline** (`pipeline/src/emissions.rs`)
+  passe `chuqqot.json` à `Lit` pour Android. Sa `Lacune` a fait ce qu'elle
+  promettait : la trace a paru, et le contrôle a refusé la PR tant que le
+  tableau n'était pas à jour. L'épreuve qui servait de cobaye vise
+  maintenant la lacune du site, la suivante.

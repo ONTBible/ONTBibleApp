@@ -1,6 +1,7 @@
 package com.labibleont.ont.data.remote
 
 import android.content.Context
+import com.labibleont.ont.data.bundle.AssetChuqqotRepository
 import com.labibleont.ont.data.bundle.AssetCorpusRepository
 import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetLoader
@@ -8,6 +9,7 @@ import com.labibleont.ont.data.bundle.AssetSearchIndex
 import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.versDomaine
 import com.labibleont.ont.data.schema.Book as DtoBook
+import com.labibleont.ont.data.schema.ChuqqotFile
 import com.labibleont.ont.data.schema.CorpusFile
 import com.labibleont.ont.data.schema.GlossaryFile
 import com.labibleont.ont.data.schema.OccurrencesFile
@@ -16,10 +18,12 @@ import com.labibleont.ont.data.schema.SearchFile
 import com.labibleont.ont.data.schema.ShemotFile
 import com.labibleont.ont.data.schema.ontJson
 import com.labibleont.ont.kit.corpus.Book
+import com.labibleont.ont.kit.corpus.Chuqqah
 import com.labibleont.ont.kit.corpus.Corpus
 import com.labibleont.ont.kit.corpus.ShemEntry
 import com.labibleont.ont.kit.glossary.GlossaryEntry
 import com.labibleont.ont.kit.glossary.Occurrence
+import com.labibleont.ont.kit.ports.ChuqqotRepository
 import com.labibleont.ont.kit.ports.CorpusRepository
 import com.labibleont.ont.kit.ports.FeuilleDePrononciation
 import com.labibleont.ont.kit.ports.GlossaryRepository
@@ -209,6 +213,24 @@ public class DiskPrononciationRepository(
     }.getOrNull()
 
     override fun feuille(): FeuilleDePrononciation? = feuille
+}
+
+/**
+ * Les ḥuqqot, disque par-dessus bundle.
+ *
+ * **Relues à chaque demande**, et non gardées : une ḥuqqah validée arrive par le
+ * corpus, en cours de route, et l'écran la redemande quand le corpus change
+ * (`ChuqqotModel.corpusChanged`). Le fichier est petit.
+ */
+public class DiskChuqqotRepository(
+    private val context: Context,
+    private val dossier: File = CorpusUpdater.dossierParDefaut(context),
+) : ChuqqotRepository {
+
+    private val bundle = AssetChuqqotRepository(context)
+
+    override fun chuqqot(): kotlin.collections.List<Chuqqah> =
+        lireDuDisque<ChuqqotFile>(dossier, "chuqqot.json")?.versDomaine() ?: bundle.chuqqot()
 }
 
 /**

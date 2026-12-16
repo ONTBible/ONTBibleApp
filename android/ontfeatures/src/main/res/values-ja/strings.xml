@@ -227,6 +227,10 @@
     <string name="clear">消去</string>
     <string name="full_book_names">正式名</string>
     <string name="book_numbering">書の番号</string>
+    <string name="tab_huqqot">フッコート</string>
+    <string name="huqqot_subtitle">刻まれたもの</string>
+    <string name="huqqot_pending">フッコートは書き上げられ、確認を待っています。確定したものから、ここに一つずつ公開されます。</string>
+    <string name="huqqot_permanent">恒久の言明を「保留中」のまま公開することはありません。それ自体と矛盾してしまうからです。</string>
     <string name="move_up">上へ移動</string>
     <string name="move_down">下へ移動</string>
 </resources>
