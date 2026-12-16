@@ -480,6 +480,19 @@ public final class AccountModel {
         return try await rightsService.journal()
     }
 
+    /// Ce qui suit une déconnexion **voulue** — le bouton « Se déconnecter » —,
+    /// et seulement elle : l'app y oublie l'atelier (Gloire, 16 décembre
+    /// 2026). Une session refusée par le serveur passe aussi par `signOut`,
+    /// mais elle n'est pas un départ : elle ne l'appelle pas.
+    public var onVoluntarySignOut: (@MainActor () -> Void)?
+
+    /// La déconnexion demandée par le lecteur : `signOut`, puis ce qui suit un
+    /// départ voulu.
+    public func signOutVoluntarily() {
+        signOut()
+        onVoluntarySignOut?()
+    }
+
     /// N'efface **rien** en local : les annotations appartiennent au lecteur,
     /// et se déconnecter n'est pas renoncer à ce qu'on a écrit.
     public func signOut() {
