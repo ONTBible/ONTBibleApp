@@ -1,4 +1,5 @@
 import ONTKit
+import ReadingFeature
 import SwiftUI
 
 /// **L'alerte du renvoi vers un livre non traduit — une définition, deux racines.**
@@ -21,23 +22,54 @@ import SwiftUI
 /// `presenting:` plutôt qu'un booléen doublé d'une chaîne : les deux valeurs
 /// ne peuvent pas se désynchroniser, et le titre lit le livre qui est
 /// réellement présenté.
+///
+/// **Ou bien le passage s'ouvre ailleurs** — dans la Bible externe que le
+/// lecteur a choisie, s'il a allumé l'interrupteur (Gloire, 10 décembre 2026).
+/// Éteint, rien ne change : l'alerte, comme avant.
 extension View {
     func alerteDuLivreIndisponible(_ router: Router) -> some View {
-        alert(
-            "Pas encore traduit",
-            isPresented: Binding(
-                get: { router.livreIndisponible != nil },
-                set: { if !$0 { router.livreIndisponible = nil } }
-            ),
-            presenting: router.livreIndisponible
-        ) { _ in
-            Button("Fermer", role: .cancel) {}
-        } message: { livre in
-            Text(
-                livre.isEmpty
-                    ? "Ce passage n'est pas encore disponible dans l'ONT."
-                    : "\(bidiIsolated(livre)) n'est pas encore traduit. Le renvoi est là, le texte viendra."
-            )
-        }
+        modifier(UnavailablePassageAlert(router: router))
+    }
+}
+
+private struct UnavailablePassageAlert: ViewModifier {
+    let router: Router
+    @Environment(ReadingModel.self) private var reading
+    @Environment(\.openURL) private var openURL
+
+    /// L'adresse où ouvrir ce passage ailleurs — `nil` si le lecteur ne l'a
+    /// pas voulu, ou si le renvoi n'a pas de code (un livre que l'ONT
+    /// fusionne, un livre hors du canon).
+    private func externalURL(_ passage: UnavailablePassage) -> URL? {
+        let preferences = reading.preferences
+        guard preferences.opensMissingVersesExternally, let bible = preferences.externalBible else { return nil }
+        return passage.url(in: bible)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            // Un lien universel : l'app installée l'ouvre sur le verset ;
+            // absente, son site le montre.
+            .onChange(of: router.unavailablePassage) { _, passage in
+                guard let passage, let url = externalURL(passage) else { return }
+                router.unavailablePassage = nil
+                openURL(url)
+            }
+            .alert(
+                "Pas encore traduit",
+                isPresented: Binding(
+                    get: { router.unavailablePassage.map { externalURL($0) == nil } ?? false },
+                    set: { if !$0 { router.unavailablePassage = nil } }
+                ),
+                presenting: router.unavailablePassage
+            ) { _ in
+                Button("Fermer", role: .cancel) {}
+            } message: { passage in
+                Text(
+                    passage.book.isEmpty
+                        ? "Ce passage n'est pas encore disponible dans l'ONT."
+                        : "\(bidiIsolated(passage.book)) n'est pas encore traduit. Le renvoi est là, le texte viendra."
+                )
+            }
     }
 }

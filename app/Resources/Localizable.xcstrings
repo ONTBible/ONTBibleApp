@@ -1711,6 +1711,46 @@
         }
       }
     },
+    "Application": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aplicación"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפליקציה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用"
+          }
+        }
+      }
+    },
     "Atelier": {
       "localizations": {
         "de": {
@@ -2111,6 +2151,46 @@
         }
       }
     },
+    "Aucune": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguna"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ללא"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "なし"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无"
+          }
+        }
+      }
+    },
     "Aucune occurrence dans le corpus rédigé à ce jour.": {
       "localizations": {
         "de": {
@@ -2227,6 +2307,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "圣经"
+          }
+        }
+      }
+    },
+    "Bible externe": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Externe Bibel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External Bible"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biblia externa"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תנ״ך חיצוני"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部の聖書"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外部圣经"
           }
         }
       }
@@ -9551,6 +9671,46 @@
         }
       }
     },
+    "Ouvrir les versets absents": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlende Verse öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open missing verses"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir los versículos ausentes"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פתיחת פסוקים חסרים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未収録の節を開く"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开缺少的经文"
+          }
+        }
+      }
+    },
     "Ouvrir sur le côté": {
       "localizations": {
         "de": {
@@ -13111,6 +13271,46 @@
         }
       }
     },
+    "Télécharger %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ herunterladen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargar %@"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הורדת %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@をダウンロード"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载 %@"
+          }
+        }
+      }
+    },
     "Un choc net : un mode s'ouvre.": {
       "localizations": {
         "de": {
@@ -13307,6 +13507,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@新增了一章。"
+          }
+        }
+      }
+    },
+    "Un renvoi vers un livre que l'ONT n'a pas encore traduit s'ouvre dans cette application, en Louis Segond. Sans elle, le verset s'ouvre sur son site.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Verweis auf ein Buch, das die ONT noch nicht übersetzt hat, öffnet sich in dieser App, in der Louis-Segond-Übersetzung. Ohne die App öffnet sich der Vers auf ihrer Website."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A reference to a book the ONT has not translated yet opens in this app, in the Louis Segond. Without the app, the verse opens on its website."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una referencia a un libro que la ONT aún no ha traducido se abre en esta aplicación, en la Louis Segond. Sin la aplicación, el versículo se abre en su sitio web."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הפניה לספר שה־ONT טרם תרגם נפתחת באפליקציה הזו, בתרגום לואי סגון. בלי האפליקציה, הפסוק נפתח באתר שלה."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ONTがまだ翻訳していない書への参照は、このアプリのルイ・スゴン訳で開きます。アプリがない場合は、そのウェブサイトで開きます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指向 ONT 尚未翻译之书卷的引用，会在此应用中以路易·瑟贡译本打开。没有该应用时，经文会在其网站上打开。"
           }
         }
       }

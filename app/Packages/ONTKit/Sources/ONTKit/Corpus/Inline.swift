@@ -70,6 +70,15 @@ public enum PorteeDeLaReference: Hashable, Sendable {
     case verset(Int)
     /// `Genèse 1:11-12` — une plage. La navigation vise son ouverture.
     case plage(premier: Int, dernier: Int)
+
+    /// Les versets visés, s'il y en a — `nil` pour un chapitre entier.
+    public var verses: ClosedRange<Int>? {
+        switch self {
+        case .chapitre: nil
+        case .verset(let n): n...n
+        case .plage(let premier, let dernier): premier...max(premier, dernier)
+        }
+    }
 }
 
 public enum Inline: Hashable, Sendable {
@@ -138,7 +147,13 @@ public enum Inline: Hashable, Sendable {
         systeme: String,
         chapitre: Int,
         portee: PorteeDeLaReference,
-        cible: CibleDeLaReference?
+        cible: CibleDeLaReference?,
+        /// Le code USFM du livre (`PSA`), quand le pipeline en connaît un :
+        /// de quoi ouvrir le verset dans une Bible externe — voir
+        /// `ExternalBible`. Absent pour un livre hors du canon à 66 livres,
+        /// pour un livre que l'ONT fusionne (Samuel, Rois…), et pour la
+        /// numérotation ONT.
+        usfm: String? = nil
     )
     /// `(*chasdo* / חַסְדּוֹ)` — les deux parts sont séparées parce qu'elles ne se
     /// composent pas de la même façon : latine italique d'un côté, fonte
@@ -229,7 +244,7 @@ public extension [Inline] {
                 repliage.ajouter(value)
             // Une référence aussi — « comme en *Genèse* 4:25 » perd son sens
             // si le syntagme disparaît d'un extrait ou d'une recherche.
-            case .reference(let value, _, _, _, _, _):
+            case .reference(let value, _, _, _, _, _, _):
                 repliage.ajouter(value)
             case .hebrew(let value):
                 if level3 { repliage.ajouter(value) }

@@ -125,3 +125,30 @@ struct RenvoiQuiEmpile {
         )
     }
 }
+
+// MARK: - Le passage que l'ONT ne porte pas
+
+@MainActor
+@Suite("Un renvoi vers un livre pas encore traduit")
+struct UnavailablePassageTests {
+    @Test("l'adresse porte le livre, le code, le chapitre et les versets")
+    func thePassageIsReadFromTheAddress() throws {
+        let router = Router()
+        let url = try #require(
+            URL(string: "ont://indisponible?livre=Psaumes&usfm=PSA&chapitre=16&premier=7&dernier=9"))
+        _ = router.open(url)
+        let passage = try #require(router.unavailablePassage)
+        #expect(passage == UnavailablePassage(book: "Psaumes", usfm: "PSA", chapter: 16, verses: 7...9))
+        #expect(passage.url(in: .youVersion)?.absoluteString == "https://www.bible.com/bible/93/PSA.16.7-9")
+        #expect(passage.url(in: .bibleStrong)?.absoluteString == "https://bible-strong.app/bible/lsg/psa/16/7-9")
+    }
+
+    @Test("sans code, le livre seul : rien à ouvrir ailleurs, on le dit comme avant")
+    func withoutACodeOnlyTheBook() throws {
+        let router = Router()
+        _ = router.open(try #require(URL(string: "ont://indisponible?livre=1%20Rois")))
+        let passage = try #require(router.unavailablePassage)
+        #expect(passage.book == "1 Rois")
+        #expect(passage.url(in: .youVersion) == nil)
+    }
+}

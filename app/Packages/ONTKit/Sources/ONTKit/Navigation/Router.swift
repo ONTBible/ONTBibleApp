@@ -143,9 +143,10 @@ public final class Router {
     /// personne n'a traduits, et un toucher sans réponse se lit comme une
     /// panne de l'app, pas comme un état de la traduction.
     ///
-    /// Le nom du livre plutôt qu'un booléen : « Ésaïe n'est pas encore
-    /// traduit » dit ce qui manque, « indisponible » ne dit rien.
-    public var livreIndisponible: String?
+    /// Le passage plutôt qu'un booléen : « Ésaïe n'est pas encore traduit »
+    /// dit ce qui manque, « indisponible » ne dit rien ; et le code, le
+    /// chapitre et les versets permettent de l'ouvrir dans une Bible externe.
+    public var unavailablePassage: UnavailablePassage?
 
     /// Le lemme dont la fiche est soulevée par-dessus la lecture.
     public var openedLemma: LemmaSelection?
@@ -382,8 +383,7 @@ public final class Router {
         case "indisponible":
             // Le nom voyage en paramètre : il porte des espaces et des
             // accents, qu'un segment de chemin rendrait illisibles.
-            livreIndisponible = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "livre" })?.value ?? ""
+            unavailablePassage = UnavailablePassage(url)
             return true
 
         case "verse":
@@ -680,5 +680,44 @@ public final class Router {
             components?.queryItems = [URLQueryItem(name: "v", value: canonique)]
         }
         return components?.url
+    }
+}
+
+/// **Un renvoi vers un passage que l'ONT ne porte pas** — un livre pas encore
+/// traduit, le plus souvent. De quoi le dire au lecteur, ou l'ouvrir ailleurs.
+public struct UnavailablePassage: Equatable, Sendable {
+    /// Le nom du livre tel que le renvoi l'écrit — « Psaumes ».
+    public let book: String
+    /// Le code USFM, quand le renvoi en a un — voir `Inline.reference`.
+    public let usfm: String?
+    /// Le chapitre, dans la numérotation reçue.
+    public let chapter: Int?
+    public let verses: ClosedRange<Int>?
+
+    public init(book: String, usfm: String? = nil, chapter: Int? = nil, verses: ClosedRange<Int>? = nil) {
+        self.book = book
+        self.usfm = usfm
+        self.chapter = chapter
+        self.verses = verses
+    }
+
+    /// Lu dans l'adresse `indisponible?livre=…&usfm=…&chapitre=…&premier=…&dernier=…`
+    /// que pose `ONTTextRenderer.referenceURL`.
+    init(_ url: URL) {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        let first = value("premier").flatMap(Int.init)
+        let last = value("dernier").flatMap(Int.init) ?? first
+        self.init(
+            book: value("livre") ?? "",
+            usfm: value("usfm"),
+            chapter: value("chapitre").flatMap(Int.init),
+            verses: first.flatMap { f in last.map { f...max(f, $0) } })
+    }
+
+    /// L'adresse du passage dans cette Bible externe, s'il en a une.
+    public func url(in bible: ExternalBible) -> URL? {
+        guard let usfm, let chapter else { return nil }
+        return bible.url(usfm: usfm, chapter: chapter, verses: verses)
     }
 }

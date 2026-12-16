@@ -205,6 +205,12 @@ public struct YouTab: View {
             .ontLigneDeCarte()
             .ontApparition(3)
 
+            // Ouvrir ailleurs ce que l'ONT ne porte pas encore — juste sous le
+            // corpus, dont elle comble les livres manquants.
+            ExternalBibleSection()
+                .ontLigneDeCarte()
+                .ontApparition(3)
+
             Section {
                 LabeledContent("Slots rédigés") {
                     Text("\(model.writtenBooks) / \(model.allBooks)")

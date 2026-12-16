@@ -73,7 +73,10 @@ extension Inline {
                 portee: PorteeDeLaReference(portee),
                 cible: cible.map {
                     CibleDeLaReference(livre: $0.livre, unite: $0.unite, verset: $0.verset)
-                }
+                },
+                // Le pipeline ne pose pas encore le code USFM : il arrive avec
+                // `lire-le-code-usfm-des-renvois`, et se lira ici.
+                usfm: nil
             )
         case .translit(let translit, let hebrew, let cible):
             self = .translit(translit, hebrew: hebrew, cible: cible.map(CibleDuNiveauTrois.init))
