@@ -13870,6 +13870,49 @@ Pour les trois dépôts :
   à *ḥuqqah*, puis portera l'écran lui-même après R4 ;
 - **le vault** n'a rien à changer.
 
+## 16 décembre 2026, l'après-midi — le bet sans dagesh s'écrit `v`, et la numérotation de l'hébreu d'abord
+
+Deux décisions de Gloire, prises au sélecteur.
+
+**Le bet sans dagesh s'écrit `v`, et non plus `ḇ`.** Le `ḇ` décidé le 4 décembre
+et appliqué le matin même (#197) est revenu à `v` l'après-midi : la décision a été
+prise dans la session du site, puis confirmée au sélecteur du vault. Le vav
+s'écrit `w` depuis la réforme, donc ==un `v` est toujours un bet==. La prémisse
+présentée à l'auteur (« ו s'écrit déjà v ») était fausse : mesuré, 715
+`wa-`/`we-` dans le vault, et le seul reste est le titre *Toledot Adam
+ve-Ḥawwah* (étape 5).
+
+- **vault** : #227 (1e0fd06), `scripts/convert-bet-to-v.py` : 3 314 lettres,
+  63 fiches renommées. Deux constructions du corpus donnent 379 lemmes avant
+  et après, chacun avec son homologue. #231 (44c489b) retire de la table les
+  neuf paires dont la cible n'est pas servie ;
+- **site** : #305, les redirections à partir de la table
+  (`the_embedded_renames_are_consistent` avait refusé ces neuf paires), et la
+  prose ;
+- **app** : aucune clé de lexique en dur (mesuré par iOS) ;
+- **KB** : KB-0074 et KB-0075 réécrites par ANA (#229).
+
+**La numérotation de l'hébreu d'abord, la française entre parenthèses** —
+*Genèse* 32:29 (32:28). Écrite au §2.6 (#233). Les fiches de noms des Lettres
+citaient ces versets de trois façons ; 192 renvois vérifiés contre le témoin
+dans le privé, et 12 dans le public avec cette PR.
+
+**Ce qui ne se voit pas d'ici : l'étape 4 de la graphie est faite dans le
+privé.** 209 fiches pour les 211 noms que les Lettres avaient rendus touchables
+sans fiche, écrites par onze sous-agents, contrôlées : Strong contre le témoin,
+liens, aucune citation des Lettres. Le canal essai les sert avec 0 lien mort.
+
+**Deux instruments qui ont dit faux, et la façon dont ça s'est vu :**
+
+- une table de renommages bâtie sur **les fichiers** et non sur **ce qui est
+  servi** : neuf paires visaient des fiches que le pipeline n'émet pas. C'est
+  l'épreuve du site qui l'a vu, en refusant de déployer ;
+- une commande `git` enchaînée par `;` après un échec a écrit dans l'arbre
+  principal du privé au lieu du worktree prévu. Le commit fautif ne touchait que
+  `DECISIONS.md` et a été défait avant toute poussée. Depuis, les descentes
+  passent par un script en `set -euo pipefail` qui vérifie son dossier
+  (`git rev-parse --show-toplevel`) avant d'écrire.
+
 ## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
 Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
