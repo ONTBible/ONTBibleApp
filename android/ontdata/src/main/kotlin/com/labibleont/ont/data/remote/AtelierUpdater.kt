@@ -324,7 +324,20 @@ public class AtelierUpdater(
          * désignée et celle que l'app lit depuis son lancement.
          */
         public fun purger(dossier: File, lue: File?) {
-            val garder = setOfNotNull(generationActive(dossier)?.name, lue?.name)
+            // **La désignée ne se touche jamais**, même incomplète : on la lit
+            // dans le pointeur, pas dans `generationActive`, qui l'écarterait
+            // faute de manifeste. Et un pointeur présent mais illisible ne
+            // désigne rien de sûr : alors on ne purge **rien** (contrat vérifié
+            // avec iOS, 16 décembre 2026). Sans pointeur, rien n'est désigné.
+            val pointeur = File(dossier, POINTEUR)
+            val designee: String? = if (pointeur.exists()) {
+                val nom = runCatching { pointeur.readText().trim() }.getOrNull()
+                if (nom.isNullOrEmpty() || nom.contains('/') || nom.contains("..")) return
+                nom
+            } else {
+                null
+            }
+            val garder = setOfNotNull(designee, lue?.name)
             dossier.listFiles().orEmpty()
                 .filter { it.isDirectory && it.name.startsWith("gen-") && it.name !in garder }
                 .forEach { it.deleteRecursively() }

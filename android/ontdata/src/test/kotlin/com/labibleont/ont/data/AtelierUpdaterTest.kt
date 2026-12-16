@@ -186,6 +186,29 @@ class AtelierUpdaterTest {
         assertTrue(!premiere.exists() && seconde.isDirectory)
     }
 
+    /** Un pointeur illisible ne désigne rien de sûr : la purge ne touche à rien. */
+    @Test
+    fun `un pointeur illisible ne purge rien`() {
+        servir()
+        updater().synchroniser()
+        val designee = AtelierUpdater.generationActive(dossier)!!
+        val morte = File(dossier, "gen-morte").apply { mkdirs() }
+        File(dossier, "actif").writeText("../ailleurs")
+        AtelierUpdater.purger(dossier, lue = null)
+        assertTrue(designee.isDirectory && morte.isDirectory)
+    }
+
+    /** La désignée reste, même sans manifeste : la purge lit le pointeur, pas la complétude. */
+    @Test
+    fun `la designee incomplete n est pas purgee`() {
+        val incomplete = File(dossier, "gen-incomplete").apply { mkdirs() }
+        val morte = File(dossier, "gen-morte").apply { mkdirs() }
+        File(dossier, "actif").writeText("gen-incomplete")
+        AtelierUpdater.purger(dossier, lue = null)
+        assertTrue(incomplete.isDirectory)
+        assertTrue(!morte.exists())
+    }
+
     @Test
     fun `les ponts de l atelier se lisent dans son paquet`() {
         servir(corpus = """{"genere":"2026-12-16T10:00:00Z","unites":2,"fichiers":{

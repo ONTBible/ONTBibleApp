@@ -14148,5 +14148,8 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   permet : une tâche neuve, et l'ouverture rejouée.
 - **Les ponts de l'atelier** passent avant la table publique, pour les noms
   comme pour les gloses.
-- Épreuves : `AtelierUpdaterTest` (13), `PontsDeLAtelierTest` (4), avec des
+- **La purge ne touche jamais la génération désignée**, même incomplète.
+  Si le pointeur est illisible, elle ne purge rien. La marque d'oubli
+  s'applique avant elle (contrat vérifié avec iOS).
+- Épreuves : `AtelierUpdaterTest` (15), `PontsDeLAtelierTest` (4), avec des
   noms fictifs.
