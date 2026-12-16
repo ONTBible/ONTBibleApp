@@ -1273,7 +1273,17 @@ pub fn build() -> Result<BuildResult, String> {
     // jamais dans la valeur publiée, donc aucun chemin d'écriture ne peut le
     // reprendre par mégarde. Voir l'en-tête du module pour la décision de
     // l'auteur et sa raison.
-    let chuqqot = chuqqot::lire(&racine, &corpus, &arbres());
+    let mut chuqqot = chuqqot::lire(&racine, &corpus, &arbres());
+    // Leurs renvois aussi : sans `usfm`, aucun renvoi de l'onglet Ḥuqqot ne
+    // s'ouvrait dans une Bible externe. Mesuré le 16 décembre 2026 : 281
+    // renvois, aucun code de livre.
+    {
+        let index = renvois::Index::nouveau(&corpora);
+        for c in &mut chuqqot.publiees {
+            renvois::resoudre_les_references(&mut c.blocks, &index);
+        }
+    }
+    let chuqqot = chuqqot;
 
     let indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index);
 
