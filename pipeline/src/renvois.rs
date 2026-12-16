@@ -685,7 +685,12 @@ mod tests {
 
     fn usfm_de(livre: &str, systeme: &str) -> Option<String> {
         let mut blocs = vec![Block::Para {
-            nodes: vec![reference(livre, systeme, 16, PorteeDeLaReference::Verset { n: 7 })],
+            nodes: vec![reference(
+                livre,
+                systeme,
+                16,
+                PorteeDeLaReference::Verset { n: 7 },
+            )],
         }];
         resoudre_les_references(&mut blocs, &index_des_noms());
         match &blocs[0] {
@@ -715,14 +720,19 @@ mod tests {
             ],
         }];
         resoudre_les_references(&mut blocs, &index_des_noms());
-        let Block::Para { nodes } = &blocs[0] else { panic!("pas un paragraphe") };
+        let Block::Para { nodes } = &blocs[0] else {
+            panic!("pas un paragraphe")
+        };
         let psaumes = serde_json::to_string(&nodes[0]).expect("sérialisable");
         assert_eq!(
             psaumes,
             r#"{"t":"reference","v":"Psaumes 16","livre":"Psaumes","systeme":"recu","chapitre":16,"portee":{"t":"verset","n":7},"usfm":"PSA"}"#
         );
         let jubiles = serde_json::to_string(&nodes[1]).expect("sérialisable");
-        assert!(!jubiles.contains("usfm"), "un champ vide ne s'écrit pas : {jubiles}");
+        assert!(
+            !jubiles.contains("usfm"),
+            "un champ vide ne s'écrit pas : {jubiles}"
+        );
     }
 
     #[test]
