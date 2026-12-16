@@ -128,11 +128,17 @@ mod tests {
         assert_eq!(codes.len(), 58, "un code ne sert qu'une fois");
         assert_eq!(ids.len(), 58, "un identifiant ne paraît qu'une fois");
         for code in &codes {
-            assert!(CANON.contains(code), "{code} n'est pas un code USFM du canon");
+            assert!(
+                CANON.contains(code),
+                "{code} n'est pas un code USFM du canon"
+            );
             assert!(!MERGED.contains(code), "{code} appartient à un livre réuni");
         }
-        let attendus: HashSet<&str> =
-            CANON.iter().filter(|c| !MERGED.contains(c)).copied().collect();
+        let attendus: HashSet<&str> = CANON
+            .iter()
+            .filter(|c| !MERGED.contains(c))
+            .copied()
+            .collect();
         assert_eq!(codes, attendus, "il manque des livres du canon");
     }
 
@@ -145,7 +151,12 @@ mod tests {
 
     #[test]
     fn un_livre_hors_canon_ou_reuni_ne_rend_rien() {
-        for id in ["yovelim", "chanokh", "chazon-ezra", "toledot-adam-ve-chavah"] {
+        for id in [
+            "yovelim",
+            "chanokh",
+            "chazon-ezra",
+            "toledot-adam-ve-chavah",
+        ] {
             assert_eq!(usfm_code(id), None, "{id} est hors du canon");
         }
         for id in ["shemuel", "melakhim", "divrei-hayamim", "ezra-nehemyah"] {
