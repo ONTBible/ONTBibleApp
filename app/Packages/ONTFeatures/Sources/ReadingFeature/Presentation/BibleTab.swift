@@ -169,7 +169,7 @@ public struct BibleTab: View {
     private func enteteDeCorpus(_ corpus: Corpus) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: model.preferences.french))
-                .font(ONTUI.etiquette)
+                .font(ONTUI.nomHebreuEtiquette)
                 .textCase(nil)
                 .foregroundStyle(ONTColors.brandInk(theme.mode))
             // Rien ne s'affiche quand il n'y a rien à dire — une section dont
@@ -495,7 +495,7 @@ private struct ModeLabel: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text(Registre.title(ont: mode.title, french: mode.french, receivedFrench: model.preferences.french)).font(ONTUI.headline)
+                Text(Registre.title(ont: mode.title, french: mode.french, receivedFrench: model.preferences.french)).font(ONTUI.nomHebreuTitre)
                 if let second = Registre.subtitle(ont: mode.title, french: mode.french, gloss: mode.glose, receivedFrench: model.preferences.french) {
                     Text(second).font(ONTUI.caption).foregroundStyle(.secondary)
                 }
