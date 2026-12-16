@@ -67,6 +67,31 @@ extension Array where Element == Block {
     /// dernier bloc à chaque tour. `.verses(precedents + suite)` recopiait tout
     /// ce qui précède à chaque verset ajouté : quadratique, et refait à chaque
     /// évaluation du corps de la liseuse — c'est-à-dire à chaque appui.
+    /// **Le texte porte-t-il ses paragraphes ?** Convenu avec le Vault
+    /// (16/12/26, #658) : un bloc du vault est un paragraphe, et les versets
+    /// d'un même paragraphe vont dans le même bloc. Une unité l'est quand au
+    /// moins la moitié de ses blocs de versets en portent plusieurs.
+    ///
+    /// **La moitié, et non « un seul »** : mesuré sur le corpus, quatre unités
+    /// n'ont qu'un bloc groupé au milieu de versets isolés. Les rendre
+    /// paragraphe par paragraphe les aurait mises à un verset par ligne, pire
+    /// que la fusion. Vingt et une sur quarante-deux passent tout de suite,
+    /// toutes écrites groupées exprès.
+    public var isParagraphed: Bool {
+        let tailles = compactMap { bloc -> Int? in
+            if case .verses(let versets) = bloc { versets.count } else { nil }
+        }
+        guard !tailles.isEmpty else { return false }
+        return tailles.filter { $0 > 1 }.count * 2 >= tailles.count
+    }
+
+    /// **Les blocs de la lecture suivie** : les paragraphes du texte quand il
+    /// en porte, sinon la fusion — une unité que le vault n'a pas encore
+    /// découpée ne se dégrade pas pendant qu'il avance.
+    public func continuousReadingBlocks() -> [Block] {
+        isParagraphed ? self : fusingConsecutiveVerses()
+    }
+
     public func fusingConsecutiveVerses() -> [Block] {
         var resultat: [Block] = []
         resultat.reserveCapacity(count)
