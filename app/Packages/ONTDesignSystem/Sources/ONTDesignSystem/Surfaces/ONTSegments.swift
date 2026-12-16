@@ -169,3 +169,23 @@ public struct ONTSegments<Valeur: Hashable>: View {
         }
     }
 }
+
+extension View {
+    /// **Un `ONTSegments` posé dans une `List`, sans carte autour.**
+    ///
+    /// Une rangée de liste reçoit un fond et des séparateurs ; un en-tête de
+    /// section, une marge et une casse à lui. La capsule porte déjà son propre
+    /// fond et sa bordure : enfermée dans la carte d'une rangée, elle devenait
+    /// une boîte dans une boîte (Recherche, 16/12/26 — Gloire : « visuellement
+    /// cassé, je veux le même rendu clean que dans le lexique »). Un seul
+    /// modificateur pour toutes les listes, en rangée comme en en-tête, afin
+    /// que les filtres ne divergent plus d'un écran à l'autre.
+    public func ontSegmentsDeListe() -> some View {
+        self
+            .padding(.vertical, 6)
+            .textCase(nil)
+            .listRowInsets(.init(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}

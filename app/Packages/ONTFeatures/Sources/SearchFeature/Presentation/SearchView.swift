@@ -61,8 +61,7 @@ public struct SearchView: View {
                         selection: $model.scope,
                         segments: SearchScope.allCases.map { ($0, $0.label) }
                     )
-                    .listRowInsets(.init(top: 6, leading: 16, bottom: 6, trailing: 16))
-                    .ontRow()
+                    .ontSegmentsDeListe()
                 }
 
                 if !model.hits.isEmpty {
