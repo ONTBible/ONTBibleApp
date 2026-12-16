@@ -401,10 +401,15 @@ fn resoudre_inline(noeuds: &mut [Inline], index: &Index) {
                 *cible = viser(index, livre, systeme, *chapitre, portee);
                 // Le numéro ONT n'a pas de correspondant reçu : seul un
                 // renvoi `recu` peut viser un livre d'une autre Bible.
+                // Le nom écrit d'abord : « 2 Rois » porte le numéro que
+                // l'identifiant (`melakhim`) a perdu.
                 *usfm = (systeme == "recu")
-                    .then(|| index.livre(livre))
+                    .then(|| {
+                        crate::usfm::usfm_code_for_received_name(livre).or_else(|| {
+                            index.livre(livre).and_then(|id| crate::usfm::usfm_code(id))
+                        })
+                    })
                     .flatten()
-                    .and_then(|id| crate::usfm::usfm_code(id))
                     .map(str::to_string);
             }
             Inline::Gloss { children }
@@ -738,6 +743,13 @@ mod tests {
     #[test]
     fn un_livre_hors_canon_ne_porte_pas_de_code() {
         assert_eq!(usfm_de("Jubilés", "recu"), None);
+    }
+
+    #[test]
+    fn un_nom_numerote_porte_le_code_de_sa_partie() {
+        // L'index ne connaît pas « 2 Rois » : le code vient du nom seul.
+        assert_eq!(usfm_de("2 Rois", "recu").as_deref(), Some("2KI"));
+        assert_eq!(usfm_de("Néhémie", "recu").as_deref(), Some("NEH"));
     }
 
     #[test]
