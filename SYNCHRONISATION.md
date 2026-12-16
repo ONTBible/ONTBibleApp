@@ -10599,3 +10599,42 @@ Celle-ci est R1 : rien n'y est visible.
 Douze épreuves neuves, portées depuis les tests d'iOS, plus deux pour le
 stockage. Retirer l'exception des épinglés dans `closeOthers` en fait rougir
 une.
+
+## 16 décembre 2026 — Android, Récents à la Safari, R2 : cartes, boutons, sélection
+
+Suite de R1 (iOS #636, issue #629). R2 rend visible ce que R1 avait posé.
+
+- **Les cartes** :
+  - chaque carte montre la miniature de sa page, huit versets au plus,
+    numéros en or ;
+  - pas de croix au repos : un balayage à gauche ferme, jamais en sélection ni
+    après un appui de plus de 0,25 s ;
+  - l'onglet actif a une référence en or et en gras, un livre plein et un
+    liseré or de 2 dp ; TalkBack dit « En lecture » ;
+  - en sélection, ce repère disparaît, et une carte choisie prend un contour
+    de 3 dp et un rond coché ;
+  - un appui long ouvre le menu de la carte : copier, épingler, dupliquer,
+    sélectionner, déplacer vers, fermer, fermer les autres ;
+  - les épinglés passent en pastilles au-dessus de la grille.
+- **Les boutons du haut** :
+  - sur téléphone, ils sont dans la barre, en face du ☰ ;
+  - au repos, « … » ouvre : Gérer les groupes, Sélectionner, Renommer le
+    groupe, Partager, Trier par, Copier les références ;
+  - en sélection : la capsule « Fermer · Déplacer · … » et le rond ✓ ;
+  - la pastille « Sélection : N » se pose sur le titre ;
+  - en renommage, ✕ prend la place du ☰.
+- **La sélection traverse les groupes.** Changer de groupe ne la vide pas.
+  « Déplacer » coche le groupe qui tient déjà toute la sélection.
+  « Nouveau groupe… » y envoie les onglets sans emmener le lecteur.
+- **La feuille « Groupes d'onglets »** :
+  - choisir un groupe ; en « Modifier », un menu par groupe et des flèches
+    pour réordonner. La poignée de liste d'iOS n'a pas d'équivalent simple et
+    accessible en Compose, d'où les flèches ;
+  - les deux nouveaux groupes, puis « Compte ».
+- 26 textes ajoutés à la table, en sept langues, depuis le catalogue d'iOS.
+  Le cliquet reste à 0.
+- Point 8 vérifié sur l'émulateur : clavier ouvert, un seul toucher sur
+  « Créer » suffit.
+
+Pour les voisins : rien. Ni le site ni le vault ne lisent l'interface de
+Récents, et le format de `recents.json` n'a pas changé depuis R1.

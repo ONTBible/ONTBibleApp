@@ -1144,6 +1144,110 @@
     {
       "name": "recents_hint",
       "ios": "Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours."
+    },
+    {
+      "name": "copy_reference",
+      "ios": "Copier la référence"
+    },
+    {
+      "name": "copy_references",
+      "ios": "Copier les références"
+    },
+    {
+      "name": "pin",
+      "ios": "Épingler"
+    },
+    {
+      "name": "unpin",
+      "ios": "Désépingler"
+    },
+    {
+      "name": "duplicate",
+      "ios": "Dupliquer"
+    },
+    {
+      "name": "select_tabs",
+      "ios": "Sélectionner des onglets"
+    },
+    {
+      "name": "move_to_ellipsis",
+      "ios": "Déplacer vers…"
+    },
+    {
+      "name": "move_to",
+      "ios": "Déplacer vers"
+    },
+    {
+      "name": "new_group_ellipsis",
+      "ios": "Nouveau groupe…"
+    },
+    {
+      "name": "close_other_tabs",
+      "ios": "Fermer les autres onglets"
+    },
+    {
+      "name": "manage_groups",
+      "ios": "Gérer les groupes"
+    },
+    {
+      "name": "rename_group",
+      "ios": "Renommer le groupe"
+    },
+    {
+      "name": "sort_by",
+      "ios": "Trier par"
+    },
+    {
+      "name": "canon_order",
+      "ios": "Ordre du canon"
+    },
+    {
+      "name": "opening_order",
+      "ios": "Ordre d'ouverture"
+    },
+    {
+      "name": "done",
+      "ios": "Terminé"
+    },
+    {
+      "name": "move",
+      "ios": "Déplacer"
+    },
+    {
+      "name": "selection_count",
+      "ios": "Sélection : %lld"
+    },
+    {
+      "name": "now_reading",
+      "ios": "En lecture"
+    },
+    {
+      "name": "tab_groups",
+      "ios": "Groupes d'onglets"
+    },
+    {
+      "name": "edit",
+      "ios": "Modifier"
+    },
+    {
+      "name": "ok",
+      "ios": "OK"
+    },
+    {
+      "name": "rename",
+      "ios": "Renommer"
+    },
+    {
+      "name": "delete",
+      "ios": "Supprimer"
+    },
+    {
+      "name": "new_empty_group",
+      "ios": "Nouveau groupe vide"
+    },
+    {
+      "name": "new_group_with_open_tabs",
+      "ios": "Nouveau groupe avec les onglets ouverts"
     }
   ]
 }

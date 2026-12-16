@@ -1,49 +1,75 @@
 package com.labibleont.ont.features.recents
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.LibraryAdd
+import androidx.compose.material.icons.filled.FilterNone
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -56,6 +82,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,27 +94,44 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.labibleont.ont.designsystem.components.ONTBookName
-import com.labibleont.ont.designsystem.components.ONTBookNameStyle
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
@@ -95,8 +139,15 @@ import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.corpus.BookOutline
+import com.labibleont.ont.kit.corpus.Chapter
+import com.labibleont.ont.kit.corpus.Registre
+import com.labibleont.ont.kit.corpus.plainText
+import com.labibleont.ont.kit.reader.LienPublic
+import com.labibleont.ont.kit.reader.Partage
+import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.reader.ReadingTab
 import com.labibleont.ont.kit.reader.ReadingTabGroup
+import com.labibleont.ont.kit.reader.ReadingTabOrder
 import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.search.SearchEngine
 import kotlin.math.abs
@@ -104,52 +155,329 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/**
- * Récents — les onglets de lecture, en cartes (iOS #608, `RecentsTab`).
+/*
+ * Récents à la Safari (iOS #636, issue #629) — R2 : les cartes, les boutons
+ * du haut, la sélection sur plusieurs groupes, les épinglés, les groupes.
  *
- * Une grille dans l'ordre d'ouverture, la carte « + » toujours là. Toucher une
- * carte : une surface couleur de page naît sur elle, grandit jusqu'à couvrir
- * l'écran, puis la Bible s'ouvre sur le passage, avec le focus d'arrivée.
- * Glisser une carte vers la gauche la ferme.
+ * Le code de référence est `RecentsTab.swift` ; les écarts propres à Android
+ * sont dits sur place.
+ */
+
+/**
+ * L'état de l'écran, **hissé** : les boutons du haut vivent dans la barre de
+ * l'app (à côté du ☰) sur téléphone, le contenu dans l'onglet. Les deux
+ * lisent et écrivent le même état.
+ */
+@Stable
+public class RecentsUi {
+    /** `null` hors sélection ; sinon les onglets choisis — **de tous les groupes**. */
+    public var selection: Set<String>? by mutableStateOf(null)
+    public var renaming: Boolean by mutableStateOf(false)
+    public var renamedName: String by mutableStateOf("")
+    public var managingGroups: Boolean by mutableStateOf(false)
+    /** Le nom d'un nouveau groupe est demandé ; [movingToNewGroup] y partira. */
+    public var namingGroup: Boolean by mutableStateOf(false)
+    public var movingToNewGroup: Set<String> by mutableStateOf(emptySet())
+
+    public fun toggle(tabId: String) {
+        val s = selection ?: return
+        selection = if (tabId in s) s - tabId else s + tabId
+    }
+}
+
+@Composable
+public fun rememberRecentsUi(): RecentsUi = remember { RecentsUi() }
+
+@Composable
+private fun titreDe(groupe: ReadingTabGroup): String =
+    if (groupe.isMain) stringResource(R.string.recents) else groupe.name
+
+/** Ce que les actions ont besoin de savoir du reste de l'app. */
+public class RecentsContexte(
+    public val livreDe: (String) -> BookOutline?,
+    public val francaisRecu: Boolean,
+    /** Le rang canonique des livres, pour « Trier par › Ordre du canon ». */
+    public val rangDesLivres: () -> Map<String, Int>,
+)
+
+/** « Genèse 1 : 14 » et son lien — la forme copiée et partagée d'iOS. */
+private fun reference(tab: ReadingTab, ctx: RecentsContexte): String {
+    val unite = tab.chapterId.removePrefix("${tab.bookId}-")
+    val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unite, it.toString()) } ?: unite
+    val nom = ctx.livreDe(tab.bookId)?.let { Registre.title(it.title, it.french, ctx.francaisRecu) } ?: tab.bookId
+    val lien = LienPublic.passage(tab.bookId, tab.chapterId, setOfNotNull(tab.verse))
+    return Partage.avecLien("$nom $adresse", lien)
+}
+
+private fun copier(context: Context, texte: String) {
+    val presse = context.getSystemService(ClipboardManager::class.java) ?: return
+    presse.setPrimaryClip(ClipData.newPlainText("ONT", texte))
+}
+
+private fun partager(context: Context, texte: String) {
+    context.startActivity(
+        Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, texte) }, null),
+    )
+}
+
+private fun tousLesOnglets(model: RecentsModel): List<ReadingTab> = model.tabs.groups.flatMap { it.tabs }
+
+/** Un rond de verre de la taille d'un bouton de barre (44 dp) ; [plein] pour « Terminé ». */
+@Composable
+private fun RondDeBarre(description: String, onClick: () -> Unit, plein: Boolean = false, contenu: @Composable () -> Unit) {
+    val theme = LocalReadingTheme.current
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(if (plein) ONTColors.brandInk(theme) else ONTColors.surface(theme).copy(alpha = 0.78f))
+            .border(1.dp, ONTColors.ink(theme).copy(alpha = 0.12f), CircleShape)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { contenu() }
+}
+
+/** Une capsule de verre qui groupe des boutons. */
+@Composable
+private fun CapsuleDeBarre(contenu: @Composable RowScope.() -> Unit) {
+    val theme = LocalReadingTheme.current
+    Row(
+        Modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(ONTColors.surface(theme).copy(alpha = 0.78f))
+            .border(1.dp, ONTColors.ink(theme).copy(alpha = 0.12f), RoundedCornerShape(22.dp))
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = contenu,
+    )
+}
+
+/**
+ * Les boutons du haut, flottants (iOS #636, point 2) :
+ * - au repos, la capsule [… ] (la loupe viendra avec la recherche, R4) ;
+ * - en sélection, la capsule « Fermer · Déplacer · … » puis le rond ✓ ;
+ * - en renommage, le rond ✓ qui valide.
+ */
+@Composable
+public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContexte, onRemiseAuSommaire: () -> Unit) {
+    val theme = LocalReadingTheme.current
+    val contexte = LocalContext.current
+    val encre = ONTColors.brandInk(theme)
+    val selection = ui.selection
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        when {
+            ui.renaming -> RondDeBarre(stringResource(R.string.ok), onClick = {
+                model.rename(model.current.id, ui.renamedName)
+                ui.renaming = false
+            }, plein = true) { Icon(Icons.Filled.Check, null, tint = ONTColors.background(theme)) }
+
+            selection != null -> {
+                val vide = selection.isEmpty()
+                CapsuleDeBarre {
+                    TextButton(
+                        onClick = {
+                            model.close(selection)
+                            ui.selection = null
+                            if (model.current.tabs.isEmpty()) onRemiseAuSommaire()
+                        },
+                        enabled = !vide,
+                    ) { Text(stringResource(R.string.close), color = encre.copy(alpha = if (vide) 0.35f else 1f)) }
+                    var deplacer by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { deplacer = true }, enabled = !vide) {
+                            Text(stringResource(R.string.move), color = encre.copy(alpha = if (vide) 0.35f else 1f))
+                        }
+                        MenuDeplacer(deplacer, { deplacer = false }, selection, ui, model)
+                    }
+                    var options by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { options = true }, enabled = !vide) {
+                            Icon(Icons.Filled.MoreHoriz, stringResource(R.string.options), tint = encre.copy(alpha = if (vide) 0.35f else 1f))
+                        }
+                        DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
+                            val epingles = tousLesOnglets(model).filter { it.id in selection }.all { it.isPinned }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(if (epingles) R.string.unpin else R.string.pin)) },
+                                leadingIcon = { Icon(if (epingles) Icons.Outlined.PushPin else Icons.Filled.PushPin, null) },
+                                onClick = { options = false; selection.forEach { model.setPinned(it, !epingles) } },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.copy_references)) },
+                                leadingIcon = { Icon(Icons.Filled.Link, null) },
+                                onClick = {
+                                    options = false
+                                    copier(contexte, tousLesOnglets(model).filter { it.id in selection }.joinToString("\n\n") { reference(it, ctx) })
+                                },
+                            )
+                        }
+                    }
+                }
+                RondDeBarre(stringResource(R.string.done), onClick = { ui.selection = null }, plein = true) {
+                    Icon(Icons.Filled.Check, null, tint = ONTColors.background(theme))
+                }
+            }
+
+            else -> {
+                var options by remember { mutableStateOf(false) }
+                CapsuleDeBarre {
+                    Box {
+                        IconButton(onClick = { options = true }) {
+                            Icon(Icons.Filled.MoreHoriz, stringResource(R.string.options), tint = encre)
+                        }
+                        MenuOptions(options, { options = false }, ui, model, ctx)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** « … » au repos : Gérer les groupes, Sélectionner ; Renommer, Partager, Trier par, Copier les références. */
+@Composable
+private fun MenuOptions(ouvert: Boolean, fermer: () -> Unit, ui: RecentsUi, model: RecentsModel, ctx: RecentsContexte) {
+    val contexte = LocalContext.current
+    val tous = model.current.tabs
+    var tri by remember { mutableStateOf(false) }
+    DropdownMenu(expanded = ouvert && !tri, onDismissRequest = fermer) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.manage_groups)) },
+            leadingIcon = { Icon(Icons.Filled.FilterNone, null) },
+            onClick = { fermer(); ui.managingGroups = true },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.select_tabs)) },
+            leadingIcon = { Icon(Icons.Outlined.CheckCircle, null) },
+            enabled = tous.isNotEmpty(),
+            onClick = { fermer(); ui.selection = emptySet() },
+        )
+        HorizontalDivider()
+        if (!model.current.isMain) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.rename_group)) },
+                leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                onClick = {
+                    fermer()
+                    ui.renamedName = model.current.name
+                    ui.renaming = true
+                },
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.share)) },
+            leadingIcon = { Icon(Icons.Filled.Share, null) },
+            enabled = tous.isNotEmpty(),
+            onClick = { fermer(); partager(contexte, tous.joinToString("\n\n") { reference(it, ctx) }) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.sort_by)) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null) },
+            enabled = tous.size >= 2,
+            onClick = { tri = true },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.copy_references)) },
+            leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
+            enabled = tous.isNotEmpty(),
+            onClick = { fermer(); copier(contexte, tous.joinToString("\n\n") { reference(it, ctx) }) },
+        )
+    }
+    // « Trier par › » : le sous-menu d'iOS, en second menu sur Android.
+    DropdownMenu(expanded = ouvert && tri, onDismissRequest = { tri = false; fermer() }) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.canon_order)) },
+            leadingIcon = { Icon(Icons.Outlined.Book, null) },
+            onClick = { tri = false; fermer(); model.arrange(ReadingTabOrder.CANON, ctx.rangDesLivres()) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.opening_order)) },
+            onClick = { tri = false; fermer(); model.arrange(ReadingTabOrder.RECENTLY_OPENED) },
+        )
+    }
+}
+
+/** « Déplacer vers… » : tous les groupes, coché celui qui tient déjà toute la sélection, puis « Nouveau groupe… ». */
+@Composable
+private fun MenuDeplacer(ouvert: Boolean, fermer: () -> Unit, ids: Set<String>, ui: RecentsUi, model: RecentsModel) {
+    DropdownMenu(expanded = ouvert, onDismissRequest = fermer) {
+        Text(
+            stringResource(R.string.move_to_ellipsis),
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
+        for (g in model.tabs.groups) {
+            val tient = g.tabs.map { it.id }.containsAll(ids)
+            DropdownMenuItem(
+                text = { Text(titreDe(g)) },
+                leadingIcon = { Icon(if (tient) Icons.Filled.Check else Icons.Filled.FilterNone, null) },
+                enabled = !tient,
+                onClick = {
+                    fermer()
+                    model.move(ids, g.id)
+                    ui.selection = null
+                },
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.new_group_ellipsis)) },
+            leadingIcon = { Icon(Icons.Filled.Add, null) },
+            onClick = {
+                fermer()
+                ui.movingToNewGroup = ids
+                ui.namingGroup = true
+            },
+        )
+    }
+}
+
+/**
+ * Récents — les onglets de lecture, en miniatures de page (iOS #636).
+ *
+ * Une grille dans l'ordre d'ouverture, les épinglés en pastilles au-dessus, la
+ * carte « + » hors sélection. Toucher une carte : la surface couleur de page
+ * grandit jusqu'à l'écran, puis la Bible s'ouvre sur le passage, avec le focus.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 public fun RecentsTab(
+    ui: RecentsUi,
     model: RecentsModel,
-    /** Le livre d'une carte, pour ses deux noms. */
-    livreDe: (String) -> BookOutline?,
-    /** L'extrait d'une carte — cinq lignes du verset, ou du début de l'unité. */
-    extraitDe: (ReadingTab) -> String?,
-    francaisRecu: Boolean,
-    /** Le filtre du champ de l'onglet : les cartes par nom de livre. */
+    ctx: RecentsContexte,
+    /** L'unité d'une carte, pour sa page — `null` tant qu'elle n'est pas lue. */
+    uniteDe: (ReadingTab) -> Chapter?,
+    /** Le filtre du champ de l'onglet (en attendant la recherche dans les onglets, R4). */
     filtre: String,
     onFiltre: (String) -> Unit,
-    /** Ouvrir l'onglet : la Bible sur son passage, avec le focus. */
     onOuvrir: (ReadingTab) -> Unit,
-    /** La carte « + » : retour au sommaire, le prochain livre ouvert remplit la carte. */
     onNouvelOnglet: () -> Unit,
-    /** « Fermer tous les onglets » ramène aussi la Bible au sommaire. */
-    onToutFermer: () -> Unit,
+    /** Plus aucun onglet dans le groupe : la Bible revient au sommaire. */
+    onRemiseAuSommaire: () -> Unit,
+    /** « Compte », depuis la feuille des groupes. */
+    onCompte: () -> Unit,
+    /** Vrai quand les boutons du haut sont dans la barre de l'app (téléphone). */
+    actionsDansLaBarre: Boolean,
     mouvementReduit: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val theme = LocalReadingTheme.current
     val portee = rememberCoroutineScope()
     val groupe = model.current
-    var nommer by remember { mutableStateOf(false) }
-    var mesGroupes by remember { mutableStateOf(false) }
+    val selection = ui.selection
     var menuDuTitre by remember { mutableStateOf(false) }
-    var menuOptions by remember { mutableStateOf(false) }
 
-    // Les cartes visibles, filtrées par nom de livre (ONT ou français).
     val requete = SearchEngine.fold(filtre.trim())
     val visibles = groupe.tabs.filter { tab ->
         if (requete.isEmpty()) return@filter true
-        val livre = livreDe(tab.bookId) ?: return@filter true
-        listOfNotNull(livre.title, livre.french).any { SearchEngine.fold(it).contains(requete) }
+        val livre = ctx.livreDe(tab.bookId) ?: return@filter true
+        listOfNotNull(livre.title, livre.french, Registre.bridge(livre.french)).any { SearchEngine.fold(it).contains(requete) }
     }
+    val epingles = visibles.filter { it.isPinned }
+    val grille = visibles.filter { !it.isPinned }
+    // L'onglet que la Bible reprend, dans chaque groupe.
+    val actifs = model.tabs.groups.mapNotNull { it.activeTab?.id }.toSet()
 
-    // ## La surface qui s'ouvre, et la carte qui part
     val cadres = remember { mutableStateMapOf<String, Rect>() }
     var ouverture by remember { mutableStateOf<Pair<Rect, () -> Unit>?>(null) }
     var fantome by remember { mutableStateOf<Fantome?>(null) }
@@ -163,79 +491,97 @@ public fun RecentsTab(
         ouverture = depuis to atterrir
     }
 
+    fun toucher(tab: ReadingTab) {
+        if (ui.selection != null) {
+            ui.toggle(tab.id)
+            return
+        }
+        entrer(tab.id) {
+            model.activate(tab.id)
+            onOuvrir(tab)
+        }
+    }
+
+    fun fermer(ids: Set<String>) {
+        if (ids.size == 1) model.close(ids.first()) else model.close(ids)
+        if (model.current.tabs.isEmpty()) onRemiseAuSommaire()
+    }
+
     Box(modifier.fillMaxSize().onGloballyPositioned { cadres["ecran"] = it.boundsInRoot() }) {
         Column(Modifier.fillMaxSize()) {
-            // ## Le titre : le groupe courant, son menu pour en changer, et « … »
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.weight(1f)) {
-                    Row(
-                        Modifier.clickable { menuDuTitre = true },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            titreDe(groupe),
-                            fontFamily = ONTFonts.display,
-                            fontSize = 30.sp,
-                            color = ONTColors.inkStrong(theme),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+            // ## Le titre : le groupe courant, renommable en place ; la pastille
+            // « Sélection : N » s'y pose, à 143 dp du bord de l'écran.
+            Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (ui.renaming) {
+                        val focus = remember { FocusRequester() }
+                        LaunchedEffect(Unit) { focus.requestFocus() }
+                        OutlinedTextField(
+                            value = ui.renamedName,
+                            onValueChange = { ui.renamedName = it },
+                            placeholder = { Text(stringResource(R.string.group_name)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = {
+                                model.rename(groupe.id, ui.renamedName)
+                                ui.renaming = false
+                            }),
+                            textStyle = MaterialTheme.typography.headlineSmall.copy(fontFamily = ONTFonts.display),
+                            modifier = Modifier.weight(1f).zoneDeSaisie().focusRequester(focus),
                         )
-                        Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = ONTColors.inkSoft(theme))
-                    }
-                    DropdownMenu(expanded = menuDuTitre, onDismissRequest = { menuDuTitre = false }) {
-                        for (g in model.tabs.groups) {
-                            DropdownMenuItem(
-                                text = { Text(titreDe(g)) },
-                                leadingIcon = {
-                                    if (g.id == groupe.id) Icon(Icons.Filled.Check, contentDescription = null)
+                    } else {
+                        Box(Modifier.weight(1f)) {
+                            Row(
+                                Modifier.clickable {
+                                    // Toucher le titre d'un groupe nommé le renomme ; le menu
+                                    // des groupes reste derrière le chevron (la barre des
+                                    // groupes viendra avec R3).
+                                    menuDuTitre = true
                                 },
-                                onClick = {
-                                    menuDuTitre = false
-                                    model.select(g.id)
-                                },
-                            )
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    titreDe(groupe),
+                                    fontFamily = ONTFonts.display,
+                                    fontSize = 30.sp,
+                                    color = ONTColors.inkStrong(theme),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.semantics { heading() },
+                                )
+                                Icon(Icons.Filled.ExpandMore, contentDescription = null, tint = ONTColors.inkSoft(theme))
+                            }
+                            DropdownMenu(expanded = menuDuTitre, onDismissRequest = { menuDuTitre = false }) {
+                                for (g in model.tabs.groups) {
+                                    DropdownMenuItem(
+                                        text = { Text(titreDe(g)) },
+                                        leadingIcon = { if (g.id == groupe.id) Icon(Icons.Filled.Check, null) },
+                                        // Changer de groupe ne vide pas la sélection (point 3).
+                                        onClick = { menuDuTitre = false; model.select(g.id) },
+                                    )
+                                }
+                            }
+                        }
+                        if (!actionsDansLaBarre) {
+                            RecentsActions(ui, model, ctx, onRemiseAuSommaire)
                         }
                     }
                 }
-                Box {
-                    IconButton(onClick = { menuOptions = true }) {
-                        Icon(Icons.Filled.MoreHoriz, contentDescription = stringResource(R.string.options), tint = ONTColors.brandInk(theme))
-                    }
-                    DropdownMenu(expanded = menuOptions, onDismissRequest = { menuOptions = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.new_group)) },
-                            leadingIcon = { Icon(Icons.Filled.LibraryAdd, contentDescription = null) },
-                            onClick = { menuOptions = false; nommer = true },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.my_groups)) },
-                            leadingIcon = { Icon(Icons.Filled.ViewAgenda, contentDescription = null) },
-                            onClick = { menuOptions = false; mesGroupes = true },
-                        )
-                        HorizontalDivider()
-                        // **Un seul rouge** : la croix et le texte dans le rouge
-                        // destructif du système, pas la terre cuite de la
-                        // marque — Gloire a refusé deux rouges côte à côte.
-                        val rouge = MaterialTheme.colorScheme.error
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.close_all_tabs), color = rouge) },
-                            leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null, tint = rouge) },
-                            enabled = groupe.tabs.isNotEmpty(),
-                            onClick = {
-                                menuOptions = false
-                                model.closeAll()
-                                onToutFermer()
-                            },
-                        )
-                    }
+                if (selection != null && selection.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.selection_count, selection.size),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = ONTColors.inkSoft(theme),
+                        modifier = Modifier
+                            .padding(start = (143 - 16).dp, top = 6.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(ONTColors.surface(theme).copy(alpha = 0.9f))
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
                 }
             }
 
-            // Le champ de l'onglet : il filtre les cartes par nom de livre, et
-            // garde son texte à lui (iOS #608, point 8).
             OutlinedTextField(
                 value = filtre,
                 onValueChange = onFiltre,
@@ -254,48 +600,66 @@ public fun RecentsTab(
                 modifier = Modifier.zoneDeSaisie().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
 
+            // ## Les épinglés, en pastilles au-dessus de la grille.
+            if (epingles.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    items(epingles, key = { it.id }) { tab ->
+                        PastilleEpinglee(
+                            tab = tab,
+                            livre = ctx.livreDe(tab.bookId),
+                            choisie = selection?.contains(tab.id),
+                            onCadre = { cadres[tab.id] = it },
+                            onClick = { toucher(tab) },
+                            menu = { ouvert, fermerMenu -> MenuDeCarte(ouvert, fermerMenu, tab, ui, model, ctx) { fermer(setOf(tab.id)) } },
+                        )
+                    }
+                }
+            }
+
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(150.dp),
-                contentPadding = PaddingValues(16.dp),
+                // L'écart du titre à la grille : 17 sp, à l'échelle du grand titre.
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = with(LocalDensity.current) { 17.sp.toDp() }, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                itemsIndexed(visibles, key = { _, tab -> tab.id }) { rang, tab ->
+                itemsIndexed(grille, key = { _, tab -> tab.id }) { rang, tab ->
                     Apparition(rang, mouvementReduit) {
                         Carte(
                             tab = tab,
-                            livre = livreDe(tab.bookId),
-                            extrait = extraitDe(tab),
-                            francaisRecu = francaisRecu,
-                            active = tab.id == groupe.activeTabId,
+                            livre = ctx.livreDe(tab.bookId),
+                            unite = uniteDe(tab),
+                            francaisRecu = ctx.francaisRecu,
+                            // En sélection, le repère de l'onglet actif disparaît.
+                            active = selection == null && tab.id in actifs,
+                            choisie = selection?.contains(tab.id),
                             onCadre = { cadres[tab.id] = it },
-                            onOuvrir = {
-                                entrer(tab.id) {
-                                    model.activate(tab.id)
-                                    onOuvrir(tab)
-                                }
-                            },
-                            onFermer = { model.close(tab.id) },
+                            onOuvrir = { toucher(tab) },
+                            onFermer = { fermer(setOf(tab.id)) },
                             onPartir = { cadre, decalage ->
-                                // **Retirée du modèle tout de suite**, et une
-                                // copie s'anime à part : laissée dans la grille
-                                // pendant le réarrangement, la carte animée
-                                // pouvait passer son état à sa voisine (le
-                                // piège relevé par Pinkha).
+                                // Retirée du modèle tout de suite, une copie s'anime à
+                                // part (le piège de Pinkha).
                                 fantome = Fantome(tab, cadre, decalage)
-                                model.close(tab.id)
+                                fermer(setOf(tab.id))
                             },
+                            menu = { ouvert, fermerMenu -> MenuDeCarte(ouvert, fermerMenu, tab, ui, model, ctx) { fermer(setOf(tab.id)) } },
                             mouvementReduit = mouvementReduit,
                         )
                     }
                 }
-                item(key = "+") {
-                    Apparition(visibles.size, mouvementReduit) {
-                        CarteNouvelle(
-                            onCadre = { cadres["+"] = it },
-                            onClick = { entrer("+", onNouvelOnglet) },
-                        )
+                if (selection == null) {
+                    item(key = "+") {
+                        Apparition(grille.size, mouvementReduit) {
+                            CarteNouvelle(
+                                onCadre = { cadres["+"] = it },
+                                onClick = { entrer("+", onNouvelOnglet) },
+                            )
+                        }
                     }
                 }
                 if (groupe.tabs.isEmpty()) {
@@ -312,14 +676,10 @@ public fun RecentsTab(
             }
         }
 
-        // La copie de la carte qui part, au-dessus de la grille.
-        fantome?.let { f ->
-            FantomeQuiPart(f, mouvementReduit) { fantome = null }
-        }
+        fantome?.let { f -> FantomeQuiPart(f, mouvementReduit) { fantome = null } }
 
-        // La surface couleur de page, de la carte à l'écran.
         ouverture?.let { (depuis, atterrir) ->
-            SurfaceQuiSOuvre(depuis, cadres["ecran"], theme.let { ONTColors.background(it) }) {
+            SurfaceQuiSOuvre(depuis, cadres["ecran"], ONTColors.background(theme)) {
                 atterrir()
                 portee.launch {
                     delay(250)
@@ -329,10 +689,10 @@ public fun RecentsTab(
         }
     }
 
-    if (nommer) {
+    if (ui.namingGroup) {
         var nom by remember { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest = { nommer = false },
+            onDismissRequest = { ui.namingGroup = false; ui.movingToNewGroup = emptySet() },
             title = { Text(stringResource(R.string.new_group)) },
             text = {
                 OutlinedTextField(
@@ -343,62 +703,489 @@ public fun RecentsTab(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { model.addGroup(nom); nommer = false }, enabled = nom.isNotBlank()) {
-                    Text(stringResource(R.string.create))
+                TextButton(
+                    onClick = {
+                        model.addGroup(nom, ui.movingToNewGroup, andOpen = ui.movingToNewGroup.isEmpty())
+                        if (ui.movingToNewGroup.isNotEmpty()) ui.selection = null
+                        ui.movingToNewGroup = emptySet()
+                        ui.namingGroup = false
+                    },
+                    enabled = nom.isNotBlank(),
+                ) { Text(stringResource(R.string.create)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { ui.namingGroup = false; ui.movingToNewGroup = emptySet() }) {
+                    Text(stringResource(R.string.annuler))
                 }
             },
-            dismissButton = { TextButton(onClick = { nommer = false }) { Text(stringResource(R.string.annuler)) } },
             containerColor = ONTColors.surface(theme),
         )
     }
 
-    if (mesGroupes) {
-        ModalBottomSheet(
-            onDismissRequest = { mesGroupes = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ONTColors.screenBackground(theme),
-        ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.my_groups),
-                        fontFamily = ONTFonts.display,
-                        fontSize = 22.sp,
-                        color = ONTColors.inkStrong(theme),
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { mesGroupes = false }) { Text(stringResource(R.string.close)) }
-                }
-                for (g in model.tabs.groups) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { model.select(g.id); mesGroupes = false }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(titreDe(g), color = ONTColors.ink(theme), fontSize = 17.sp)
-                            Text("${g.tabs.size}", color = ONTColors.inkSoft(theme), fontSize = 12.sp)
-                        }
-                        if (g.id == groupe.id) Icon(Icons.Filled.Check, contentDescription = null, tint = ONTColors.accent(theme))
-                        // Le principal ne se supprime pas.
-                        if (!g.isMain) {
-                            IconButton(onClick = { model.delete(g.id) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+    if (ui.managingGroups) {
+        FeuilleDesGroupes(ui, model, ctx, onCompte)
+    }
+}
+
+/** Le menu de l'appui long sur une carte (iOS `cardMenu`). */
+@Composable
+private fun MenuDeCarte(
+    ouvert: Boolean,
+    fermerMenu: () -> Unit,
+    tab: ReadingTab,
+    ui: RecentsUi,
+    model: RecentsModel,
+    ctx: RecentsContexte,
+    fermerLOnglet: () -> Unit,
+) {
+    val contexte = LocalContext.current
+    var deplacer by remember { mutableStateOf(false) }
+    val rouge = MaterialTheme.colorScheme.error
+    DropdownMenu(expanded = ouvert && !deplacer, onDismissRequest = fermerMenu) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.copy_reference)) },
+            leadingIcon = { Icon(Icons.Filled.Link, null) },
+            onClick = { fermerMenu(); copier(contexte, reference(tab, ctx)) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(if (tab.isPinned) R.string.unpin else R.string.pin)) },
+            leadingIcon = { Icon(if (tab.isPinned) Icons.Outlined.PushPin else Icons.Filled.PushPin, null) },
+            onClick = { fermerMenu(); model.setPinned(tab.id, !tab.isPinned) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.duplicate)) },
+            leadingIcon = { Icon(Icons.Filled.FilterNone, null) },
+            onClick = { fermerMenu(); model.duplicate(tab.id) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.select_tabs)) },
+            leadingIcon = { Icon(Icons.Outlined.CheckCircle, null) },
+            onClick = { fermerMenu(); ui.selection = setOf(tab.id) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.move_to)) },
+            onClick = { deplacer = true },
+        )
+        HorizontalDivider()
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.close_tab), color = rouge) },
+            onClick = { fermerMenu(); fermerLOnglet() },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.close_other_tabs), color = rouge) },
+            onClick = { fermerMenu(); model.closeOthers(tab.id) },
+        )
+    }
+    MenuDeplacer(ouvert && deplacer, { deplacer = false; fermerMenu() }, setOf(tab.id), ui, model)
+}
+
+/**
+ * Une carte : la **miniature de la page** (fond du thème, plus clair que
+ * l'écran voilé), puis la ligne de référence.
+ *
+ * L'onglet actif : référence en or et en gras, livre plein, liseré or de 2 dp.
+ * Une carte choisie : contour de 3 dp, et le rond coché dans son coin.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Carte(
+    tab: ReadingTab,
+    livre: BookOutline?,
+    unite: Chapter?,
+    francaisRecu: Boolean,
+    active: Boolean,
+    choisie: Boolean?,
+    onCadre: (Rect) -> Unit,
+    onOuvrir: () -> Unit,
+    onFermer: () -> Unit,
+    onPartir: (Rect, Float) -> Unit,
+    menu: @Composable (Boolean, () -> Unit) -> Unit,
+    mouvementReduit: Boolean,
+) {
+    val theme = LocalReadingTheme.current
+    val forme = RoundedCornerShape(ONTRadius.card)
+    val densite = LocalDensity.current
+    val vibreur = LocalHapticFeedback.current
+    val portee = rememberCoroutineScope()
+    val glisse = remember { Animatable(0f) }
+    var souleve by remember { mutableStateOf(false) }
+    var largeur by remember { mutableStateOf(1f) }
+    var cadre by remember { mutableStateOf(Rect.Zero) }
+    var menuOuvert by remember { mutableStateOf(false) }
+    val enLecture = stringResource(R.string.now_reading)
+    val fermerLibelle = stringResource(R.string.close_tab)
+    val unitePrefixe = tab.chapterId.removePrefix("${tab.bookId}-")
+    val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unitePrefixe, it.toString()) } ?: unitePrefixe
+    val or = ONTColors.accent(theme)
+    val contour = when {
+        choisie == true -> BorderStroke(3.dp, or)
+        active -> BorderStroke(2.dp, or)
+        else -> null
+    }
+    val echelle = remember { Animatable(1f) }
+    LaunchedEffect(souleve) { echelle.animateTo(if (souleve) 1.05f else 1f, spring(dampingRatio = 0.8f)) }
+
+    Column(
+        Modifier
+            .onGloballyPositioned {
+                largeur = it.size.width.toFloat()
+                cadre = it.boundsInRoot()
+                onCadre(cadre)
+            }
+            .offset { IntOffset(glisse.value.roundToInt(), 0) }
+            .graphicsLayer { scaleX = echelle.value; scaleY = echelle.value }
+            // **Balayer à gauche ferme** — jamais en sélection, ni après un appui
+            // de plus de 0,25 s (c'est alors le menu). Au-delà de 110 % de la
+            // largeur, ou d'un geste vif (−700 dp/s, projeté au-delà de la moitié).
+            .pointerInput(choisie == null) {
+                if (choisie != null) return@pointerInput
+                awaitEachGesture {
+                    val premier = awaitFirstDown(requireUnconsumed = false)
+                    var dx = 0f
+                    var dy = 0f
+                    var pris = false
+                    var passe = false
+                    val vitesses = VelocityTracker()
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val doigt = ev.changes.firstOrNull { it.id == premier.id } ?: break
+                        if (!doigt.pressed) break
+                        val d = doigt.positionChange()
+                        vitesses.addPosition(doigt.uptimeMillis, doigt.position)
+                        if (!pris) {
+                            if (doigt.uptimeMillis - premier.uptimeMillis > 250) break
+                            dx += d.x
+                            dy += d.y
+                            if (abs(dx) + abs(dy) < viewConfiguration.touchSlop) continue
+                            if (dx < 0f && abs(dx) > 1.5f * abs(dy)) {
+                                pris = true
+                                souleve = true
+                            } else {
+                                break
                             }
+                        }
+                        portee.launch { glisse.snapTo((glisse.value + d.x).coerceAtMost(0f)) }
+                        val audela = -glisse.value > largeur * 1.1f
+                        if (audela != passe) {
+                            passe = audela
+                            if (audela) vibreur.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                        doigt.consume()
+                    }
+                    if (!pris) return@awaitEachGesture
+                    val vx = vitesses.calculateVelocity().x
+                    val projete = glisse.value + vx * 0.25f
+                    val vif = vx < -700f * densite.density && -projete > largeur * 0.5f
+                    portee.launch {
+                        if (vif || -glisse.value > largeur * 1.1f) {
+                            if (mouvementReduit) onFermer() else onPartir(cadre, glisse.value)
+                        } else {
+                            souleve = false
+                            glisse.animateTo(0f, spring(dampingRatio = 0.88f))
                         }
                     }
                 }
-                Spacer(Modifier.size(24.dp))
+            },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.72f)
+                    .shadow(if (souleve) 18.dp else 4.dp, forme)
+                    .clip(forme)
+                    // La page garde le fond du thème : plus claire que l'écran voilé.
+                    .background(ONTColors.background(theme))
+                    .then(if (contour != null) Modifier.border(contour, forme) else Modifier)
+                    .combinedClickable(onClick = onOuvrir, onLongClick = { if (choisie == null) menuOuvert = true })
+                    .semantics {
+                        if (choisie != null) selected = choisie
+                        if (active) stateDescription = enLecture
+                        customActions = listOf(CustomAccessibilityAction(fermerLibelle) { onFermer(); true })
+                    }
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (livre != null) {
+                    Registre.subtitle(livre.title, livre.french, livre.glose, francaisRecu)?.let { second ->
+                        Text(
+                            second,
+                            fontSize = 11.sp,
+                            fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Italic else FontStyle.Normal,
+                            color = ONTColors.inkSoft(theme).copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(end = if (choisie == null) 0.dp else 28.dp),
+                        )
+                    }
+                }
+                // La page : jusqu'à huit versets depuis celui de l'onglet, numéros en or.
+                val page = remember(unite, tab.verse, theme) {
+                    buildAnnotatedString {
+                        val versets = unite?.verses.orEmpty()
+                        val debut = versets.indexOfFirst { it.n == tab.verse }.coerceAtLeast(0)
+                        for (v in versets.drop(debut).take(8)) {
+                            withStyle(SpanStyle(color = or)) { append("${v.n} ") }
+                            append(v.nodes.plainText() + " ")
+                        }
+                    }
+                }
+                Text(
+                    page,
+                    fontFamily = ONTFonts.family(ReadingFont.LITERATA),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = ONTColors.ink(theme).copy(alpha = 0.85f),
+                    overflow = TextOverflow.Clip,
+                )
             }
+            if (choisie != null) {
+                Icon(
+                    if (choisie) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
+                    contentDescription = null,
+                    tint = if (choisie) or else ONTColors.inkSoft(theme),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp),
+                )
+            }
+            menu(menuOuvert) { menuOuvert = false }
+        }
+        // La ligne de référence : livre plein pour l'onglet actif, creux sinon.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 4.dp),
+        ) {
+            Icon(if (active) Icons.Filled.Book else Icons.Outlined.Book, null, tint = or, modifier = Modifier.size(14.dp))
+            val poids = if (active) FontWeight.Bold else FontWeight.SemiBold
+            Text(
+                livre?.let { Registre.title(it.title, it.french, francaisRecu) } ?: tab.bookId,
+                fontSize = 14.sp,
+                fontWeight = poids,
+                fontStyle = if (livre != null && !Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Italic else FontStyle.Normal,
+                color = if (active) or else ONTColors.ink(theme),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(adresse, fontSize = 14.sp, fontWeight = poids, color = or, maxLines = 1, softWrap = false)
         }
     }
 }
 
+/** Une pastille épinglée : nom court, adresse, punaise — sur l'encre du thème. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun titreDe(groupe: ReadingTabGroup): String =
-    if (groupe.isMain) stringResource(R.string.recents) else groupe.name
+private fun PastilleEpinglee(
+    tab: ReadingTab,
+    livre: BookOutline?,
+    choisie: Boolean?,
+    onCadre: (Rect) -> Unit,
+    onClick: () -> Unit,
+    menu: @Composable (Boolean, () -> Unit) -> Unit,
+) {
+    val theme = LocalReadingTheme.current
+    val fond = ONTColors.background(theme)
+    var menuOuvert by remember { mutableStateOf(false) }
+    val unite = tab.chapterId.removePrefix("${tab.bookId}-")
+    val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unite, it.toString()) } ?: unite
+    Box {
+        Row(
+            Modifier
+                .onGloballyPositioned { onCadre(it.boundsInRoot()) }
+                .clip(RoundedCornerShape(50))
+                .background(ONTColors.ink(theme))
+                .then(if (choisie == true) Modifier.border(2.dp, ONTColors.accent(theme), RoundedCornerShape(50)) else Modifier)
+                .combinedClickable(onClick = onClick, onLongClick = { if (choisie == null) menuOuvert = true })
+                .semantics { if (choisie != null) selected = choisie }
+                .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Filled.Book, null, tint = ONTColors.accent(theme), modifier = Modifier.size(14.dp))
+            Text(livre?.short ?: livre?.title ?: tab.bookId, color = fond, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(adresse, color = ONTColors.accent(theme), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            Box(
+                Modifier.size(26.dp).clip(CircleShape).background(fond.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(if (choisie == true) Icons.Filled.Check else Icons.Filled.PushPin, null, tint = fond, modifier = Modifier.size(14.dp))
+            }
+        }
+        menu(menuOuvert) { menuOuvert = false }
+    }
+}
+
+/**
+ * « Gérer les groupes » — la feuille « Groupes d'onglets » (iOS `GroupsList`).
+ *
+ * Choisir un groupe ; en « Modifier », chaque groupe a son menu et se
+ * réordonne (flèches haut / bas : le geste de poignée de la liste d'iOS n'a
+ * pas d'équivalent simple et accessible en Compose, le principal reste en
+ * tête) ; puis les deux nouveaux groupes, et « Compte ».
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsContexte, onCompte: () -> Unit) {
+    val theme = LocalReadingTheme.current
+    val contexte = LocalContext.current
+    var modifier by remember { mutableStateOf(false) }
+    var renommer by remember { mutableStateOf<ReadingTabGroup?>(null) }
+    var nouveau by remember { mutableStateOf<Boolean?>(null) } // vrai : avec les onglets ouverts
+    val or = ONTColors.accent(theme)
+    val fermerFeuille = { ui.managingGroups = false }
+
+    ModalBottomSheet(
+        onDismissRequest = fermerFeuille,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = ONTColors.screenBackground(theme),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { modifier = !modifier }) {
+                    Text(stringResource(if (modifier) R.string.ok else R.string.edit))
+                }
+                Text(
+                    stringResource(R.string.tab_groups),
+                    fontFamily = ONTFonts.display,
+                    fontSize = 18.sp,
+                    color = ONTColors.inkStrong(theme),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = fermerFeuille, enabled = !modifier) { Text(stringResource(R.string.ok)) }
+            }
+            val groupes = model.tabs.groups
+            groupes.forEachIndexed { i, g ->
+                var menu by remember(g.id) { mutableStateOf(false) }
+                Box {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .combinedClickableSiPossible(
+                                actif = !modifier,
+                                onClick = { model.select(g.id); fermerFeuille() },
+                                onLongClick = { menu = true },
+                            )
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Icon(if (g.isMain) Icons.Filled.Smartphone else Icons.Filled.FilterNone, null, tint = or, modifier = Modifier.width(32.dp))
+                        Text(
+                            titreDe(g) + if (g.isMain) " — ${g.tabs.size}" else "",
+                            fontSize = 17.sp,
+                            color = ONTColors.ink(theme),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (modifier) {
+                            if (!g.isMain) {
+                                val monte = i > 1
+                                val descend = i < groupes.size - 1
+                                IconButton(onClick = { model.moveGroups(setOf(i), i - 1) }, enabled = monte) {
+                                    Icon(Icons.Filled.KeyboardArrowUp, null, tint = or.copy(alpha = if (monte) 1f else 0.3f))
+                                }
+                                IconButton(onClick = { model.moveGroups(setOf(i), i + 2) }, enabled = descend) {
+                                    Icon(Icons.Filled.KeyboardArrowDown, null, tint = or.copy(alpha = if (descend) 1f else 0.3f))
+                                }
+                            }
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreHoriz, stringResource(R.string.options), tint = or) }
+                        } else if (g.id == model.current.id) {
+                            Icon(Icons.Filled.Check, null, tint = or)
+                        }
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        val texte = g.tabs.joinToString("\n\n") { reference(it, ctx) }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.share)) },
+                            leadingIcon = { Icon(Icons.Filled.Share, null) },
+                            enabled = g.tabs.isNotEmpty(),
+                            onClick = { menu = false; partager(contexte, texte) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.copy_references)) },
+                            leadingIcon = { Icon(Icons.Filled.Link, null) },
+                            enabled = g.tabs.isNotEmpty(),
+                            onClick = { menu = false; copier(contexte, texte) },
+                        )
+                        if (!g.isMain) {
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.rename)) },
+                                leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                                onClick = { menu = false; renommer = g },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = { menu = false; model.delete(g.id) },
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = ONTColors.separator(theme))
+            }
+            Spacer(Modifier.height(16.dp))
+            LigneDeFeuille(Icons.Filled.Add, stringResource(R.string.new_empty_group)) { nouveau = false }
+            LigneDeFeuille(Icons.Filled.Add, stringResource(R.string.new_group_with_open_tabs), actif = model.current.tabs.isNotEmpty()) { nouveau = true }
+            Spacer(Modifier.height(16.dp))
+            LigneDeFeuille(Icons.Filled.Person, stringResource(R.string.compte)) { fermerFeuille(); onCompte() }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    renommer?.let { g ->
+        var nom by remember(g.id) { mutableStateOf(g.name) }
+        AlertDialog(
+            onDismissRequest = { renommer = null },
+            title = { Text(stringResource(R.string.rename_group)) },
+            text = { OutlinedTextField(value = nom, onValueChange = { nom = it }, placeholder = { Text(stringResource(R.string.group_name)) }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { model.rename(g.id, nom); renommer = null }, enabled = nom.isNotBlank()) { Text(stringResource(R.string.rename)) } },
+            dismissButton = { TextButton(onClick = { renommer = null }) { Text(stringResource(R.string.annuler)) } },
+            containerColor = ONTColors.surface(theme),
+        )
+    }
+    nouveau?.let { avecLesOuverts ->
+        var nom by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { nouveau = null },
+            title = { Text(stringResource(R.string.new_group)) },
+            text = { OutlinedTextField(value = nom, onValueChange = { nom = it }, placeholder = { Text(stringResource(R.string.group_name)) }, singleLine = true) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val ids = if (avecLesOuverts) model.current.tabs.map { it.id }.toSet() else emptySet()
+                        model.addGroup(nom, ids, andOpen = true)
+                        nouveau = null
+                        fermerFeuille()
+                    },
+                    enabled = nom.isNotBlank(),
+                ) { Text(stringResource(R.string.create)) }
+            },
+            dismissButton = { TextButton(onClick = { nouveau = null }) { Text(stringResource(R.string.annuler)) } },
+            containerColor = ONTColors.surface(theme),
+        )
+    }
+}
+
+@Composable
+private fun LigneDeFeuille(icone: androidx.compose.ui.graphics.vector.ImageVector, texte: String, actif: Boolean = true, onClick: () -> Unit) {
+    val theme = LocalReadingTheme.current
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = actif, onClick = onClick).padding(vertical = 12.dp).alpha(if (actif) 1f else 0.4f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(icone, null, tint = ONTColors.accent(theme), modifier = Modifier.width(32.dp))
+        Text(texte, fontSize = 17.sp, color = ONTColors.ink(theme))
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.combinedClickableSiPossible(actif: Boolean, onClick: () -> Unit, onLongClick: () -> Unit): Modifier =
+    if (actif) this.combinedClickable(onClick = onClick, onLongClick = onLongClick) else this
 
 /** Une carte qui part : la copie animée, hors de la grille. */
 private class Fantome(val tab: ReadingTab, val cadre: Rect, val decalage: Float)
@@ -414,120 +1201,6 @@ private fun Apparition(rang: Int, mouvementReduit: Boolean, contenu: @Composable
         }
     }
     Box(Modifier.graphicsLayer { alpha = montee.value; translationY = (1f - montee.value) * 24.dp.toPx() }) { contenu() }
-}
-
-@Composable
-private fun Carte(
-    tab: ReadingTab,
-    livre: BookOutline?,
-    extrait: String?,
-    francaisRecu: Boolean,
-    active: Boolean,
-    onCadre: (Rect) -> Unit,
-    onOuvrir: () -> Unit,
-    onFermer: () -> Unit,
-    onPartir: (Rect, Float) -> Unit,
-    mouvementReduit: Boolean,
-) {
-    val theme = LocalReadingTheme.current
-    val forme = RoundedCornerShape(ONTRadius.card)
-    val hauteurMin = (170f * LocalDensity.current.fontScale).dp
-    val densite = LocalDensity.current
-    val portee = rememberCoroutineScope()
-    val glisse = remember { Animatable(0f) }
-    var largeur by remember { mutableStateOf(1f) }
-    var cadre by remember { mutableStateOf(Rect.Zero) }
-    val unite = tab.chapterId.removePrefix("${tab.bookId}-")
-    val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unite, it.toString()) } ?: unite
-
-    Box(
-        Modifier
-            .onGloballyPositioned {
-                largeur = it.size.width.toFloat()
-                cadre = it.boundsInRoot()
-                onCadre(cadre)
-            }
-            .offset { IntOffset(glisse.value.roundToInt(), 0) }
-            .alpha(1f - (-glisse.value / largeur).coerceIn(0f, 1f) * 0.6f)
-            // **Vers la gauche, elle se ferme** ; vers la droite, rien — c'est
-            // le panneau. Au-delà de 35 % de sa largeur, ou d'un geste vif.
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val premier = awaitFirstDown(requireUnconsumed = false)
-                    var dx = 0f
-                    var dy = 0f
-                    var pris = false
-                    val vitesses = VelocityTracker()
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val doigt = ev.changes.firstOrNull { it.id == premier.id } ?: break
-                        if (!doigt.pressed) break
-                        val d = doigt.positionChange()
-                        vitesses.addPosition(doigt.uptimeMillis, doigt.position)
-                        if (!pris) {
-                            dx += d.x
-                            dy += d.y
-                            if (abs(dx) + abs(dy) < viewConfiguration.touchSlop) continue
-                            if (dx < 0f && abs(dx) > 1.5f * abs(dy)) pris = true else break
-                        }
-                        portee.launch { glisse.snapTo((glisse.value + d.x).coerceAtMost(0f)) }
-                        doigt.consume()
-                    }
-                    if (!pris) return@awaitEachGesture
-                    val vx = vitesses.calculateVelocity().x
-                    val ferme = -glisse.value > largeur * 0.35f || vx < -600f * densite.density
-                    portee.launch {
-                        if (ferme) {
-                            if (mouvementReduit) onFermer() else onPartir(cadre, glisse.value)
-                        } else {
-                            glisse.animateTo(0f, spring(dampingRatio = 0.7f))
-                        }
-                    }
-                }
-            },
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = hauteurMin)
-                .clip(forme)
-                .background(ONTColors.surface(theme))
-                .border(if (active) BorderStroke(2.dp, ONTColors.accent(theme)) else BorderStroke(0.dp, ONTColors.surface(theme)), forme)
-                .clickable(onClick = onOuvrir)
-                .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val apres: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-                Text(adresse, fontFamily = ONTFonts.display, fontSize = 15.sp, color = ONTColors.accent(theme), maxLines = 1, softWrap = false)
-            }
-            if (livre != null) {
-                ONTBookName(
-                    ont = livre.title,
-                    french = livre.french,
-                    gloss = livre.glose,
-                    receivedFrench = francaisRecu,
-                    style = ONTBookNameStyle.LABEL,
-                    accessory = apres,
-                )
-            } else {
-                Row { Text(tab.bookId, color = ONTColors.ink(theme)); apres() }
-            }
-            Text(
-                extrait.orEmpty(),
-                fontSize = 13.sp,
-                color = ONTColors.inkSoft(theme),
-                maxLines = 5,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        val fermer = stringResource(R.string.close_tab)
-        IconButton(
-            onClick = onFermer,
-            modifier = Modifier.align(Alignment.TopEnd).size(36.dp).semantics { contentDescription = fermer },
-        ) {
-            Icon(Icons.Filled.Cancel, contentDescription = null, tint = ONTColors.inkSoft(theme).copy(alpha = 0.7f))
-        }
-    }
 }
 
 @Composable
