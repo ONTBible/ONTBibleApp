@@ -7,6 +7,8 @@ import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -90,6 +92,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -103,6 +106,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
@@ -196,6 +200,14 @@ public class RecentsUi {
     /** Le nom d'un nouveau groupe est demandé ; [movingToNewGroup] y partira. */
     public var namingGroup: Boolean by mutableStateOf(false)
     public var movingToNewGroup: Set<String> by mutableStateOf(emptySet())
+    /** « Rechercher dans les onglets » (R4) : la barre des groupes cède au champ. */
+    public var searchingTabs: Boolean by mutableStateOf(false)
+    public var tabQuery: String by mutableStateOf("")
+
+    public fun closeTabSearch() {
+        searchingTabs = false
+        tabQuery = ""
+    }
 
     public fun toggle(tabId: String) {
         val s = selection ?: return
@@ -284,7 +296,23 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
     val contexte = LocalContext.current
     val encre = ONTColors.brandInk(theme)
     val selection = ui.selection
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    // En recherche, les boutons du haut s'en vont : flous et remontés, en
+    // 0,12 s ; ils reviennent avec un léger rebond (iOS).
+    val parti by animateFloatAsState(
+        if (ui.searchingTabs) 1f else 0f,
+        if (ui.searchingTabs) tween(120) else spring(dampingRatio = 0.85f, stiffness = 440f),
+        label = "boutons-du-haut",
+    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .graphicsLayer {
+                translationY = -120.dp.toPx() * parti
+                alpha = 1f - parti
+            }
+            .blur(16.dp * parti),
+    ) {
         when {
             ui.renaming -> RondDeBarre(stringResource(R.string.ok), onClick = {
                 model.rename(model.current.id, ui.renamedName)
@@ -340,6 +368,19 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
             else -> {
                 var options by remember { mutableStateOf(false) }
                 CapsuleDeBarre {
+                    // La loupe : « Rechercher dans les onglets » (R4). Rien à
+                    // chercher dans un groupe vide.
+                    val chercher = stringResource(R.string.search_in_tabs)
+                    val vide = model.current.tabs.isEmpty()
+                    Box(
+                        Modifier
+                            .size(width = 52.dp, height = 44.dp)
+                            .clickable(enabled = !vide) { ui.searchingTabs = true }
+                            .semantics { contentDescription = chercher },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.Search, null, tint = encre.copy(alpha = if (vide) 0.35f else 1f))
+                    }
                     // Toute la capsule répond, pas seulement l'icône (iOS #640).
                     val libelle = stringResource(R.string.options)
                     Box(
@@ -500,6 +541,8 @@ public fun RecentsTab(
     // défilement ; sinon elle rejoint le groupe courant sur le ressort des pages.
     val position = remember { Animatable(indexCourant.toFloat()) }
     var defilement by remember { mutableStateOf(false) }
+    // Quitter Récents referme la recherche : elle n'a de sens que sous les yeux.
+    DisposableEffect(Unit) { onDispose { ui.closeTabSearch() } }
     LaunchedEffect(indexCourant, defilement) {
         if (!defilement) position.animateTo(indexCourant.toFloat(), if (mouvementReduit) snap() else RESSORT_DES_PAGES)
     }
@@ -559,11 +602,15 @@ public fun RecentsTab(
     @Composable
     fun Page(groupe: ReadingTabGroup) {
         val estCourant = groupe.id == model.current.id
-        val requete = SearchEngine.fold(filtre.trim())
+        // Le champ de la recherche dans les onglets prend le pas sur le filtre
+        // de l'onglet ; on cherche par tous les noms du livre, comme iOS
+        // (`searchableNames`) : ONT, français, pont, nom court.
+        val requete = SearchEngine.fold((if (ui.searchingTabs) ui.tabQuery else filtre).trim())
         val visibles = groupe.tabs.filter { tab ->
             if (requete.isEmpty()) return@filter true
             val livre = ctx.livreDe(tab.bookId) ?: return@filter true
-            listOfNotNull(livre.title, livre.french, Registre.bridge(livre.french)).any { SearchEngine.fold(it).contains(requete) }
+            listOfNotNull(livre.title, livre.french, Registre.bridge(livre.french), livre.short)
+                .any { SearchEngine.fold(it).contains(requete) }
         }
         val epingles = visibles.filter { it.isPinned }
         val grille = visibles.filter { !it.isPinned }
@@ -710,7 +757,7 @@ public fun RecentsTab(
                             )
                         }
                     }
-                    if (selection == null) {
+                    if (selection == null && !ui.searchingTabs) {
                         item(key = "+") {
                             Apparition(grille.size, mouvementReduit) {
                                 CarteNouvelle(
@@ -755,7 +802,13 @@ public fun RecentsTab(
         Column(Modifier.fillMaxSize()) {
             // ## Les pages des groupes, côte à côte : seules celles qui
             // touchent l'écran sont composées ; seule la courante répond.
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
+            // Tant que rien n'est tapé, la grille est floutée et assombrie,
+            // comme chez Safari ; dès le premier caractère, elle se montre,
+            // filtrée. Toucher le voile referme la recherche.
+            val voilee = ui.searchingTabs && ui.tabQuery.isEmpty()
+            val flou by animateDpAsState(if (voilee) 16.dp else 0.dp, if (mouvementReduit) snap() else tween(200), label = "flou")
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+            BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().blur(flou)) {
                 val largeurPx = constraints.maxWidth.toFloat()
                 groupes.forEachIndexed { i, g ->
                     if (abs(i - position.value) < 1.5f) {
@@ -770,7 +823,20 @@ public fun RecentsTab(
                     }
                 }
             }
-            BarreDesGroupes(
+            if (voilee) {
+                val annuler = stringResource(R.string.annuler)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = if (theme.isDark) 0.35f else 0.15f))
+                        .clickable { ui.closeTabSearch() }
+                        .semantics { contentDescription = annuler },
+                )
+            }
+            }
+            if (ui.searchingTabs) {
+                BarreDeRecherche(ui)
+            } else BarreDesGroupes(
                 model = model,
                 position = position,
                 onDefilement = { defilement = it },

@@ -1252,6 +1252,14 @@
     {
       "name": "make_active",
       "ios": "Mettre en lecture"
+    },
+    {
+      "name": "search_in_tabs",
+      "ios": "Rechercher dans les onglets"
+    },
+    {
+      "name": "clear",
+      "ios": "Effacer"
     }
   ]
 }

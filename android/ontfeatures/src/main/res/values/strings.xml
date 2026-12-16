@@ -225,4 +225,6 @@
     <string name="new_empty_group">New Empty Tab Group</string>
     <string name="new_group_with_open_tabs">New Tab Group with Open Tabs</string>
     <string name="make_active">Set as Reading</string>
+    <string name="search_in_tabs">Search Tabs</string>
+    <string name="clear">Clear</string>
 </resources>
