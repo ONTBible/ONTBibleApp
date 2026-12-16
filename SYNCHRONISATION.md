@@ -14095,3 +14095,15 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
 - **Pas d'équivalent Android** pour l'écran des surlignages d'iOS : rien à
   porter là pour l'instant.
 - L'hébreu carré garde Ezra SIL.
+
+## 16 décembre 2026 — Android a son README *(local)*
+
+- `android/README.md` est fait sur le modèle de #702. Il décrit :
+  - les modules, avec un schéma D2 (`docs/diagrams/modules-android.d2`, rendu
+    sombre et clair) ;
+  - ce que le build copie d'ailleurs ;
+  - le corpus recouvert, la typographie ;
+  - les épreuves, comptées le 16 décembre : 322 dans 54 suites ;
+  - la boucle sur l'émulateur et la livraison.
+- Le README du dépôt y renvoie depuis sa section Android.
+- Rien à porter chez les voisins.

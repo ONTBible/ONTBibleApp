@@ -303,8 +303,10 @@ Google et GitHub, si.
 
 # III. Android
 
-`android/` porte la même liseuse, en Kotlin et Jetpack Compose, avec des modules
-calqués un à un sur les paquets Swift :
+`android/` porte la même liseuse, en Kotlin et Jetpack Compose. Son propre
+[README](android/README.md) détaille les modules, les copies du build, la
+typographie, les épreuves et la boucle sur l'émulateur. Les modules sont calqués
+un à un sur les paquets Swift :
 
 | Android | Swift | rôle |
 |---|---|---|
