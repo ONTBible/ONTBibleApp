@@ -232,4 +232,6 @@
     <string name="clear">ניקוי</string>
     <string name="full_book_names">שמות מלאים</string>
     <string name="book_numbering">מספור הספרים</string>
+    <string name="move_up">הזז למעלה</string>
+    <string name="move_down">הזז למטה</string>
 </resources>
