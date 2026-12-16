@@ -69,21 +69,21 @@ public enum ONTFonts {
     public static let display = "Jost-SemiBold"
 
     /// **Les noms hébreux** — titres de livres, de sections, d'unités, et les
-    /// intertitres d'une unité. EB Garamond, décision de Gloire du 16 décembre
-    /// 2026 : Jost ne dessine ni ʾ, ni ʿ, ni Ḥ, ni ḇ, et iOS les empruntait à
-    /// une autre fonte, d'où un *ʾAḥarit* dont l'alef flottait. Mesuré dans les
-    /// `cmap` des fontes embarquées : EB Garamond est la seule à dessiner les
-    /// cinq. Jost reste la voix de la marque et de l'interface.
+    /// intertitres d'une unité. Literata, la fonte du titre en tête de
+    /// chapitre : décision de Gloire du 16 décembre 2026, qui a écarté EB
+    /// Garamond le même jour après l'avoir vue. Jost ne dessine ni ʾ, ni ʿ, ni
+    /// Ḥ, ni ḇ, et iOS les empruntait à une autre fonte — d'où un *ʾAḥarit*
+    /// dont l'alef flottait. Literata dessine ʾ, ʿ, Ḥ et ḥ ; **pas ḇ**
+    /// (U+1E07), qui reste emprunté (*Taḇnit*, *neḇiʾim*). Jost reste la voix
+    /// de la marque et de l'interface.
     ///
-    /// Hauteur d'x 0,400 em (SemiBold 0,413), contre 0,508 pour SF Pro et
-    /// 0,460 pour Jost : `namesScale` et `namesStrongScale` rendent la taille
-    /// apparente qu'avait chaque nom avant.
-    public static let names = "EBGaramond-Regular"
-    public static let namesStrong = "EBGaramond-SemiBold"
-    /// SF Pro → EB Garamond, à même hauteur d'x : 0,508 / 0,400.
-    public static let namesScale: CGFloat = 1.27
-    /// Jost SemiBold → EB Garamond SemiBold, à même hauteur d'x : 0,460 / 0,413.
-    public static let namesStrongScale: CGFloat = 1.11
+    /// Hauteur d'x 0,507 (SemiBold 0,510), comme SF Pro (0,508) ; Jost 0,460.
+    public static let names = "Literata-Regular"
+    public static let namesStrong = "Literata-SemiBold"
+    /// SF Pro → Literata, à même hauteur d'x : 0,508 / 0,507.
+    public static let namesScale: CGFloat = 1.0
+    /// Jost SemiBold → Literata SemiBold, à même hauteur d'x : 0,460 / 0,510.
+    public static let namesStrongScale: CGFloat = 0.90
 
     /// La fonte des barres et des listes — Jost en graisse normale.
     ///

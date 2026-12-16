@@ -222,7 +222,7 @@ public enum ONTUI {
     public static var etiquette: Font { .custom(ONTFonts.display, size: points(15)) }
 
     /// **Un nom hébreu en ligne de liste** — le livre dans la Bible, la
-    /// recherche, les surlignages. EB Garamond, à la taille apparente du corps
+    /// recherche, les surlignages. Literata, à la taille apparente du corps
     /// (voir `ONTFonts.names`). Suit le Dynamic Type comme le corps.
     public static var nomHebreu: Font {
         .custom(ONTFonts.names, size: points(17 * ONTFonts.namesScale), relativeTo: .body)
