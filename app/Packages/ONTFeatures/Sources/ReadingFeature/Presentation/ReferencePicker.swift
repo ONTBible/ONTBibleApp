@@ -232,7 +232,7 @@ public struct ReferencePicker: View {
                         }
                     } header: {
                         Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: model.preferences.french))
-                            .font(ONTUI.nomHebreuEtiquette)
+                            .font(ONTUI.nom(.etiquette, hebreu: !Registre.frenchIsTitle(french: corpus.french, receivedFrench: model.preferences.french)))
                             .textCase(nil)
                             .foregroundStyle(ONTColors.brandInk(theme.mode))
                     }
@@ -510,7 +510,7 @@ private struct LivreLigne: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(Registre.title(ont: livre.ontName(model.preferences.bookNaming), french: livre.french, receivedFrench: model.preferences.french))
-                    .font(.custom(ONTFonts.display, size: ONTUI.points(16)))
+                    .font(ONTUI.nom(.rappel, hebreu: !Registre.frenchIsTitle(french: livre.french, receivedFrench: model.preferences.french)))
                     .foregroundStyle(livre.empty ? theme.ink.opacity(0.35) : theme.ink)
                 // Le second nom suit le registre, comme dans la liste de la
                 // Bible. Sans ça, le sélecteur restait en français même quand
