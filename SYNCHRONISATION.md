@@ -13951,3 +13951,13 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   tenue est épinglée dans la grille paresseuse (`LocalPinnableContainer`) :
   défilée hors de l'écran, elle garde son geste.
 - Reste à faire : le réordonnancement des groupes au doigt, dans la feuille.
+
+## 16 décembre 2026 — Android, Récents : réordonner les groupes au doigt (R4b, issue #629) *(local)*
+
+- En mode Modifier, la feuille « Groupes d'onglets » porte une **poignée**
+  (iOS `.onMove`). Tirée, la rangée suit le doigt, avec une ombre, et prend la
+  place de sa voisine dès qu'elle en a franchi la moitié. Le groupe principal
+  reste en tête.
+- Les flèches ↑↓ visibles sont retirées. **Pour TalkBack**, la rangée se lit
+  d'un bloc et propose « Monter » et « Descendre » (`move_up`, `move_down` :
+  libellés propres à Android, valeurs de l'assistante iOS).

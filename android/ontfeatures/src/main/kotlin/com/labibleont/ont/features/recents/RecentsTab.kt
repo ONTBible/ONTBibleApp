@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -60,11 +61,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FilterNone
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Person
@@ -101,6 +101,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,6 +141,7 @@ import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -163,6 +165,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
@@ -1517,6 +1520,12 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
     var nouveau by remember { mutableStateOf<Boolean?>(null) } // vrai : avec les onglets ouverts
     val or = ONTColors.accent(theme)
     val fermerFeuille = { ui.managingGroups = false }
+    // Le groupe tiré par sa poignée, et de combien il a quitté sa rangée.
+    var tire by remember { mutableStateOf<String?>(null) }
+    var decalage by remember { mutableFloatStateOf(0f) }
+    val hauteurs = remember { HashMap<String, Int>() }
+    val monter = stringResource(R.string.move_up)
+    val descendre = stringResource(R.string.move_down)
 
     ModalBottomSheet(
         onDismissRequest = fermerFeuille,
@@ -1540,11 +1549,23 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
             }
             val groupes = model.tabs.groups
             groupes.forEachIndexed { i, g ->
+                // Une composition par groupe, qui suit son groupe quand il change
+                // de rang : le geste de la poignée n'est pas interrompu.
+                key(g.id) {
                 var menu by remember(g.id) { mutableStateOf(false) }
                 // Balayer un groupe vers la gauche le supprime (iOS #640) — jamais
                 // le principal.
                 val balayage = rememberSwipeToDismissBoxState()
                 SwipeToDismissBox(
+                    modifier = Modifier
+                        .onSizeChanged { hauteurs[g.id] = it.height }
+                        .zIndex(if (tire == g.id) 1f else 0f)
+                        .graphicsLayer {
+                            if (tire == g.id) {
+                                translationY = decalage
+                                shadowElevation = 8.dp.toPx()
+                            }
+                        },
                     state = balayage,
                     onDismiss = { valeur -> if (valeur == SwipeToDismissBoxValue.EndToStart && !g.isMain) model.delete(g.id) },
                     enableDismissFromStartToEnd = false,
@@ -1567,6 +1588,21 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
                                 onClick = { model.select(g.id); fermerFeuille() },
                                 onLongClick = { menu = true },
                             )
+                            // En mode Modifier, TalkBack lit la rangée d'un bloc — le
+                            // nom du groupe — et y propose « Monter » et « Descendre »,
+                            // qui remplacent la poignée.
+                            .then(
+                                if (modifier && !g.isMain) {
+                                    Modifier.semantics(mergeDescendants = true) {
+                                        customActions = listOfNotNull(
+                                            CustomAccessibilityAction(monter) { model.moveGroups(setOf(i), i - 1); true }.takeIf { i > 1 },
+                                            CustomAccessibilityAction(descendre) { model.moveGroups(setOf(i), i + 2); true }.takeIf { i < groupes.size - 1 },
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .padding(vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1581,17 +1617,41 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
                             modifier = Modifier.weight(1f),
                         )
                         if (modifier) {
-                            if (!g.isMain) {
-                                val monte = i > 1
-                                val descend = i < groupes.size - 1
-                                IconButton(onClick = { model.moveGroups(setOf(i), i - 1) }, enabled = monte) {
-                                    Icon(Icons.Filled.KeyboardArrowUp, null, tint = or.copy(alpha = if (monte) 1f else 0.3f))
-                                }
-                                IconButton(onClick = { model.moveGroups(setOf(i), i + 2) }, enabled = descend) {
-                                    Icon(Icons.Filled.KeyboardArrowDown, null, tint = or.copy(alpha = if (descend) 1f else 0.3f))
-                                }
-                            }
                             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreHoriz, stringResource(R.string.options), tint = or) }
+                            // **La poignée** (iOS `.onMove`) : tirée, la rangée suit le
+                            // doigt et prend la place de sa voisine dès qu'elle en a
+                            // franchi la moitié. Le groupe principal reste en tête.
+                            if (!g.isMain) {
+                                Icon(
+                                    Icons.Filled.DragHandle,
+                                    contentDescription = null,
+                                    tint = ONTColors.inkSoft(theme),
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .padding(8.dp)
+                                        .pointerInput(Unit) {
+                                            detectDragGestures(
+                                                onDragStart = { tire = g.id; decalage = 0f },
+                                                onDragEnd = { tire = null; decalage = 0f },
+                                                onDragCancel = { tire = null; decalage = 0f },
+                                            ) { doigt, pas ->
+                                                doigt.consume()
+                                                decalage += pas.y
+                                                val rangs = model.tabs.groups
+                                                val rang = rangs.indexOfFirst { it.id == g.id }
+                                                val dessous = rangs.getOrNull(rang + 1)?.let { hauteurs[it.id] }
+                                                val dessus = rangs.getOrNull(rang - 1)?.takeIf { rang > 1 }?.let { hauteurs[it.id] }
+                                                if (dessous != null && decalage > dessous / 2f) {
+                                                    model.moveGroups(setOf(rang), rang + 2)
+                                                    decalage -= dessous
+                                                } else if (dessus != null && decalage < -dessus / 2f) {
+                                                    model.moveGroups(setOf(rang), rang - 1)
+                                                    decalage += dessus
+                                                }
+                                            }
+                                        },
+                                )
+                            }
                         } else if (g.id == model.current.id) {
                             Icon(Icons.Filled.Check, null, tint = or)
                         }
@@ -1627,6 +1687,7 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
                 }
                 }
                 HorizontalDivider(color = ONTColors.separator(theme))
+                }
             }
             Spacer(Modifier.height(16.dp))
             LigneDeFeuille(Icons.Filled.Add, stringResource(R.string.new_empty_group)) { nouveau = false }
