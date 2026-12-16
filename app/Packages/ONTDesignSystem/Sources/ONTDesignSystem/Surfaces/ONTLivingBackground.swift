@@ -65,20 +65,24 @@ public struct ONTLivingBackground: View {
         }
     }
 
-    /// Quatre taches, des périodes de 2,6 à 3,6 s toutes différentes : le
-    /// dessin ne repasse jamais visiblement par la même forme. Calé sur la
-    /// pochette mesurée — voir l'en-tête : courses de ±0,38, taches plus
-    /// petites que la carte, sur un fond de nuit, pour que la braise se
-    /// détache au lieu de se fondre en un lavis uni.
+    /// Quatre taches, des périodes de 3,7 à 5,1 s toutes différentes : le
+    /// dessin ne repasse jamais visiblement par la même forme. Courses de
+    /// ±0,38, taches plus petites que la carte, sur un fond de nuit, pour que
+    /// la braise se détache au lieu de se fondre en un lavis uni.
+    ///
+    /// **30 % moins vite que la pochette.** Calées d'abord sur elle (0,58
+    /// largeur/s, 2,6 à 3,6 s), puis ralenties à la demande de Gloire, la
+    /// carte en main : « baisse un peu la vitesse ». Périodes × 1/0,7, courses
+    /// inchangées : environ 0,40 largeur/s.
     static let blobs: [Blob] = [
         Blob(color: ember, diameter: 0.7, reach: CGSize(width: 0.38, height: 0.34),
-             periods: (2.9, 3.4), phase: 0),
+             periods: (4.1, 4.9), phase: 0),
         Blob(color: wine, diameter: 0.75, reach: CGSize(width: 0.36, height: 0.38),
-             periods: (3.6, 2.7), phase: 2.1),
+             periods: (5.1, 3.9), phase: 2.1),
         Blob(color: aubergine, diameter: 0.65, reach: CGSize(width: 0.38, height: 0.32),
-             periods: (2.6, 3.5), phase: 4.0),
+             periods: (3.7, 5.0), phase: 4.0),
         Blob(color: ember, diameter: 0.55, reach: CGSize(width: 0.34, height: 0.38),
-             periods: (3.2, 3.0), phase: 5.3),
+             periods: (4.6, 4.3), phase: 5.3),
     ]
 
     public var body: some View {
