@@ -153,3 +153,14 @@ public data class FeuilleDePrononciation(
     public val titre: String,
     public val blocs: kotlin.collections.List<Block>,
 )
+
+/**
+ * Les ḥuqqot publiées, **dans l'ordre de lecture**.
+ *
+ * Un port à part, comme le fichier est à part : l'écran des ḥuqqot n'a aucune
+ * raison de pouvoir lire le corpus ou le lexique (iOS `ChuqqotRepository`).
+ * Vide est la réponse normale tant qu'aucune n'est validée.
+ */
+public interface ChuqqotRepository {
+    public fun chuqqot(): kotlin.collections.List<com.labibleont.ont.kit.corpus.Chuqqah>
+}

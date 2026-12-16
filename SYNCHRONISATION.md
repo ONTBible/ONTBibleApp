@@ -13933,3 +13933,21 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   comparer au nom ONT (`withoutArticle`). « Torah » ne se lit plus sous
   « La Torah ». L'épreuve d'iOS est portée, et elle rougit sans le
   correctif.
+
+## 16 décembre 2026 — Android, l'écran Ḥuqqot (issue #273) *(local)*
+
+- **Cinquième onglet**, entre le Lexique et la recherche, comme sur
+  l'iPhone. Il montre l'index des ḥuqqot dans l'ordre de leur rang, puis la
+  page d'une ḥuqqah, rendue en blocs de fiche ; le retour du système ramène à
+  l'index. Quand aucune n'est publiée, il montre l'état vide « Rien à lire pour
+  l'instant », avec les textes du catalogue d'iOS.
+- **`chuqqot.json`** entre dans le paquet : l'exclusion de Gradle est retirée,
+  et le manifeste du corpus le télécharge (`"chuqqot"`). Il est relu à chaque
+  arrivée sur l'onglet.
+- **Un renvoi `((cible))`** ouvre la page de la ḥuqqah si elle est publiée,
+  sinon il garde le message « pas encore lisible ici ».
+- **Défaut trouvé en chemin, non corrigé ici** : les dépôts disque
+  d'Android décodent avec un `Json` par défaut, sans le discriminant `t` du
+  schéma. Les livres, le glossaire et les Shemot téléchargés échouent donc en
+  silence, et l'app retombe sur le corpus embarqué. Le dépôt des ḥuqqot
+  emploie `ontJson` ; le correctif des autres suit dans sa propre PR.

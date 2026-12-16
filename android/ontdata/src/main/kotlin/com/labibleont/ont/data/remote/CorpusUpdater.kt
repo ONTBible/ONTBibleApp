@@ -91,6 +91,8 @@ public class CorpusUpdater(
                     // connu » de « oublié ».
                     "recherche" to "search.json",
                     "shemot" to "shemot.json",
+                    // Les ḥuqqot, depuis qu'Android a leur écran (#273).
+                    "chuqqot" to "chuqqot.json",
                 )
                 return fichiers.mapNotNull { (cle, e) -> noms[cle]?.let { it to e } } +
                     livres.map { (id, e) -> "books/$id.json" to e }

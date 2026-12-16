@@ -1268,6 +1268,22 @@
     {
       "name": "book_numbering",
       "ios": "Numérotation des livres"
+    },
+    {
+      "name": "tab_huqqot",
+      "ios": "Ḥuqqot"
+    },
+    {
+      "name": "huqqot_subtitle",
+      "ios": "ce qui est gravé"
+    },
+    {
+      "name": "huqqot_pending",
+      "ios": "Les ḥuqqot sont écrites et attendent leur validation. Elles paraîtront ici une à une, dès qu'elles seront arrêtées."
+    },
+    {
+      "name": "huqqot_permanent",
+      "ios": "Un énoncé permanent ne se publie pas « en attente » : il se contredirait lui-même."
     }
   ]
 }

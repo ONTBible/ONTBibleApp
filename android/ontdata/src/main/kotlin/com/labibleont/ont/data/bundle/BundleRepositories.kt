@@ -1,24 +1,27 @@
 package com.labibleont.ont.data.bundle
 
 import android.content.Context
+import com.labibleont.ont.data.schema.Book as DtoBook
+import com.labibleont.ont.data.schema.ChuqqotFile
 import com.labibleont.ont.data.schema.CorpusFile
 import com.labibleont.ont.data.schema.DailyFile
 import com.labibleont.ont.data.schema.GlossaryFile
 import com.labibleont.ont.data.schema.OccurrencesFile
 import com.labibleont.ont.data.schema.SearchFile
+import com.labibleont.ont.data.schema.ShemotFile
 import com.labibleont.ont.data.schema.ontJson
-import com.labibleont.ont.data.schema.Book as DtoBook
 import com.labibleont.ont.kit.corpus.Book
+import com.labibleont.ont.kit.corpus.Chuqqah
 import com.labibleont.ont.kit.corpus.Corpus
+import com.labibleont.ont.kit.corpus.ShemEntry
 import com.labibleont.ont.kit.glossary.GlossaryEntry
 import com.labibleont.ont.kit.glossary.Occurrence
+import com.labibleont.ont.kit.ports.ChuqqotRepository
 import com.labibleont.ont.kit.ports.CorpusRepository
 import com.labibleont.ont.kit.ports.DailyVerseRepository
 import com.labibleont.ont.kit.ports.GlossaryRepository
-import com.labibleont.ont.kit.ports.ShemotRepository
-import com.labibleont.ont.kit.corpus.ShemEntry
-import com.labibleont.ont.data.schema.ShemotFile
 import com.labibleont.ont.kit.ports.SearchIndex
+import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.kit.reader.DailyVerse
 import com.labibleont.ont.kit.search.SearchRecord
 import kotlinx.serialization.decodeFromString
@@ -157,4 +160,11 @@ public class AssetDailyVerseRepository(private val context: Context) : DailyVers
     }
 
     override fun pool(): kotlin.collections.List<DailyVerse> = vivier.get()
+}
+
+/** Les ḥuqqot embarquées. Le fichier est petit : il se lit d'un coup, à la première demande. */
+public class AssetChuqqotRepository(private val context: Context) : ChuqqotRepository {
+    private val toutes = Cache { AssetLoader.decode<ChuqqotFile>(context, "data/chuqqot.json").versDomaine() }
+
+    override fun chuqqot(): kotlin.collections.List<Chuqqah> = toutes.get()
 }

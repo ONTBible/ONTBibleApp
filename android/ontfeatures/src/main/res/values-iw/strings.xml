@@ -232,4 +232,8 @@
     <string name="clear">ניקוי</string>
     <string name="full_book_names">שמות מלאים</string>
     <string name="book_numbering">מספור הספרים</string>
+    <string name="tab_huqqot">חקות</string>
+    <string name="huqqot_subtitle">מה שנחקק</string>
+    <string name="huqqot_pending">החקות כתובות וממתינות לאישור. הן יתפרסמו כאן אחת אחת, ברגע שייקבעו.</string>
+    <string name="huqqot_permanent">קביעה קבועה אינה מתפרסמת ״בהמתנה״: היא הייתה סותרת את עצמה.</string>
 </resources>

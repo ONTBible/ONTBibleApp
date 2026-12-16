@@ -229,4 +229,8 @@
     <string name="clear">Clear</string>
     <string name="full_book_names">Full names</string>
     <string name="book_numbering">Book numbering</string>
+    <string name="tab_huqqot">Ḥuqqot</string>
+    <string name="huqqot_subtitle">what is engraved</string>
+    <string name="huqqot_pending">The ḥuqqot are written and awaiting validation. They will appear here one by one, as soon as they are settled.</string>
+    <string name="huqqot_permanent">A permanent statement is not published as “pending”: it would contradict itself.</string>
 </resources>

@@ -229,4 +229,8 @@
     <string name="clear">Löschen</string>
     <string name="full_book_names">Vollständige Namen</string>
     <string name="book_numbering">Nummerierung der Bücher</string>
+    <string name="tab_huqqot">Ḥuqqot</string>
+    <string name="huqqot_subtitle">was eingraviert ist</string>
+    <string name="huqqot_pending">Die Ḥuqqot sind geschrieben und warten auf ihre Freigabe. Sie erscheinen hier eine nach der anderen, sobald sie feststehen.</string>
+    <string name="huqqot_permanent">Eine bleibende Aussage wird nicht „vorläufig“ veröffentlicht: Sie würde sich selbst widersprechen.</string>
 </resources>

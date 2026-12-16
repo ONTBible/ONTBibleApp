@@ -230,4 +230,8 @@
     <string name="clear">Borrar</string>
     <string name="full_book_names">Nombres completos</string>
     <string name="book_numbering">Numeración de los libros</string>
+    <string name="tab_huqqot">Ḥuqqot</string>
+    <string name="huqqot_subtitle">lo que está grabado</string>
+    <string name="huqqot_pending">Las ḥuqqot están escritas y esperan su validación. Aparecerán aquí una a una, en cuanto queden fijadas.</string>
+    <string name="huqqot_permanent">Un enunciado permanente no se publica «pendiente»: se contradiría a sí mismo.</string>
 </resources>
