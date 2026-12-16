@@ -1,4 +1,4 @@
-# Déploie le backend quand `main` bouge.
+# Déploie le backend quand `app-store` bouge — `main` jusqu'au 31 août 2026.
 #
 # ## Ce qu'il fait, et ce qu'il ne fait **pas**
 #
@@ -31,7 +31,7 @@
 # Le backend était éprouvé par `tests.yml` et déployé **à la main**, par
 # `scripts/deployer-backend.sh` lancé depuis un poste. Ça marche tant que la
 # personne qui le fait s'en souvient. Ça veut dire aussi qu'un correctif fusionné
-# pouvait rester des semaines sur `main` sans être en ligne — et que personne ne
+# pouvait rester des semaines sur la branche de production sans être en ligne — et que personne ne
 # pouvait le savoir en regardant le dépôt.
 #
 # ## Il porte les trois étapes du script, pas seulement la construction
