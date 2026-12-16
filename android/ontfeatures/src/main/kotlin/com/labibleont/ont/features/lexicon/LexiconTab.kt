@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.glossary.GlossaryEntry
@@ -123,9 +125,9 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit) {
             Text(
                 entree.title,
                 // L'or, comme dans le texte : un intraduisible se reconnaît à
-                // sa couleur, ici comme à la lecture.
+                // sa couleur, ici comme à la lecture ; et à sa fonte (#705).
+                style = hebreu(RoleDHebreu.Ligne),
                 color = ONTColors.accent(theme),
-                fontSize = 18.sp,
             )
             entree.hebrew?.let {
                 Text(

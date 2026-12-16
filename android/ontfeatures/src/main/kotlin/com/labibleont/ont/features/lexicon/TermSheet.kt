@@ -19,7 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.text.BlocDeFiche
@@ -28,6 +27,8 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.ONTTypography
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.reader.ReadingPreferences
@@ -82,8 +83,7 @@ public fun TermSheet(
         Row(modifier = Modifier.fillMaxWidth()) {
             Text(
                 entree.title,
-                fontFamily = ONTFonts.display,
-                fontSize = 28.sp,
+                style = hebreu(RoleDHebreu.Ecran(28f)),
                 color = ONTColors.accent(theme),
                 modifier = Modifier.weight(1f),
             )
@@ -108,8 +108,7 @@ public fun TermSheet(
             Spacer(Modifier.height(6.dp))
             Text(
                 entree.forms.joinToString(" · "),
-                fontSize = 13.sp,
-                fontStyle = FontStyle.Italic,
+                style = hebreu(RoleDHebreu.Legende).copy(fontSize = 13.sp),
                 color = ONTColors.inkSoft(theme),
             )
         }

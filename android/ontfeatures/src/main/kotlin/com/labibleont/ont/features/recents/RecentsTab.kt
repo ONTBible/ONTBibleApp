@@ -155,8 +155,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -170,6 +170,8 @@ import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.zoneDeSaisie
@@ -1419,9 +1421,11 @@ private fun Carte(
             val poids = if (active) FontWeight.Bold else FontWeight.SemiBold
             Text(
                 livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) } ?: tab.bookId,
-                fontSize = 14.sp,
-                fontWeight = poids,
-                fontStyle = if (livre != null && !Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Italic else FontStyle.Normal,
+                style = if (livre != null && !Registre.frenchIsTitle(livre.french, francaisRecu)) {
+                    hebreu(RoleDHebreu.Etiquette).copy(fontSize = 14.sp)
+                } else {
+                    TextStyle(fontSize = 14.sp, fontWeight = poids)
+                },
                 color = if (active) or else ONTColors.ink(theme),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1441,8 +1445,11 @@ private fun ContenuDeLaPage(tab: ReadingTab, livre: BookOutline?, unite: Chapter
         Registre.subtitle(livre.ontName(LocalBookNaming.current), livre.french, livre.glose, francaisRecu)?.let { second ->
             Text(
                 second,
-                fontSize = 11.sp,
-                fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Italic else FontStyle.Normal,
+                style = if (Registre.frenchIsTitle(livre.french, francaisRecu)) {
+                    hebreu(RoleDHebreu.LegendeFine)
+                } else {
+                    TextStyle(fontSize = 11.sp)
+                },
                 color = ONTColors.inkSoft(theme).copy(alpha = 0.8f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

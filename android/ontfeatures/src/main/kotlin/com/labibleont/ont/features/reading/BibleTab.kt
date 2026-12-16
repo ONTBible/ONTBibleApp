@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -50,6 +51,8 @@ import com.labibleont.ont.designsystem.surfaces.SectionCaption
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.zoneDeSaisie
@@ -158,10 +161,11 @@ public fun BibleTab(
 
             for (corpus in model.corpora.sortedBy { it.order }) {
                 Spacer(Modifier.height(espace.xl))
+                val francaisEnTitre = Registre.frenchIsTitle(corpus.french, model.preferences.french)
                 SectionCaption(
                     Registre.title(corpus.title, corpus.french, model.preferences.french),
                     teinte = ONTColors.brandInk(LocalReadingTheme.current),
-                    nomHebreu = true,
+                    nomHebreu = !francaisEnTitre,
                 )
                 // Le second nom, dans le registre choisi. Rien ne s'affiche
                 // quand il n'y a rien à dire — une section dont la glose
@@ -169,7 +173,7 @@ public fun BibleTab(
                 Registre.subtitle(corpus.title, corpus.french, corpus.glose, model.preferences.french)?.let {
                     Text(
                         it,
-                        fontSize = 12.sp,
+                        style = if (francaisEnTitre) hebreu(RoleDHebreu.Legende) else TextStyle(fontSize = 12.sp),
                         color = ONTColors.inkSoft(LocalReadingTheme.current),
                         modifier = Modifier.padding(
                             start = espace.l,
@@ -263,15 +267,26 @@ private fun SectionDeMode(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
+                val francaisEnTitre = Registre.frenchIsTitle(mode.french, francaisRecu)
                 Text(
                     Registre.title(mode.title, mode.french, francaisRecu),
-                    fontFamily = ONTFonts.names,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = (18 * ONTFonts.NAMES_SCALE_FROM_DISPLAY).sp,
+                    style = if (francaisEnTitre) {
+                        TextStyle(
+                            fontFamily = ONTFonts.names,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = (18 * ONTFonts.NAMES_SCALE_FROM_DISPLAY).sp,
+                        )
+                    } else {
+                        hebreu(RoleDHebreu.Titre)
+                    },
                     color = ONTColors.ink(theme),
                 )
                 Registre.subtitle(mode.title, mode.french, mode.glose, francaisRecu)?.let {
-                    Text(it, fontSize = 12.sp, color = ONTColors.inkSoft(theme))
+                    Text(
+                        it,
+                        style = if (francaisEnTitre) hebreu(RoleDHebreu.Legende) else TextStyle(fontSize = 12.sp),
+                        color = ONTColors.inkSoft(theme),
+                    )
                 }
             }
             Text(
@@ -432,9 +447,17 @@ private fun EnteteDeConteneur(conteneur: Conteneur, francaisRecu: Boolean) {
                 modifier = Modifier.padding(top = espace.xs, bottom = espace.s),
             )
         }
-        SectionCaption(Registre.title(conteneur.title, conteneur.french, francaisRecu))
+        val francaisEnTitre = Registre.frenchIsTitle(conteneur.french, francaisRecu)
+        SectionCaption(
+            Registre.title(conteneur.title, conteneur.french, francaisRecu),
+            nomHebreu = !francaisEnTitre,
+        )
         Registre.subtitle(conteneur.title, conteneur.french, conteneur.glose, francaisRecu)?.let {
-            Text(it, fontSize = 11.sp, color = ONTColors.inkSoft(theme))
+            Text(
+                it,
+                style = if (francaisEnTitre) hebreu(RoleDHebreu.LegendeFine) else TextStyle(fontSize = 11.sp),
+                color = ONTColors.inkSoft(theme),
+            )
         }
     }
 }

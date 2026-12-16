@@ -55,6 +55,15 @@ public data class ONTTypography(
 
     private val Float.pt: TextUnit get() = this.sp
 
+    /** L'hébreu translittéré à une taille donnée, à la taille apparente de la fonte choisie (#705). */
+    private fun hebreu(taille: Float, color: Color): SpanStyle = SpanStyle(
+        fontFamily = ONTFonts.hebreu,
+        fontStyle = FontStyle.Italic,
+        fontWeight = FontWeight.Normal,
+        fontSize = (taille * ONTFonts.hebreuScale(nextTo = face)).pt,
+        color = color,
+    )
+
     // ── Les styles ──────────────────────────────────────────────────────
 
     /** Titre d'unité. */
@@ -69,6 +78,10 @@ public data class ONTTypography(
     /** Le nom du livre au-dessus du numéro de l'unité : la fonte du corps, × 1,45 (iOS #642). */
     public val unitBook: SpanStyle
         get() = SpanStyle(fontFamily = body, fontSize = (size * 1.45f).pt, color = ink)
+
+    /** Le même, quand le nom du livre est son nom ONT : l'hébreu. */
+    public val unitBookHebrew: SpanStyle
+        get() = hebreu(size * 1.45f, ink)
 
     /** Le numéro de l'unité, en grand sous le nom du livre : gras, × 4,2 (iOS #642). */
     public val unitNumber: SpanStyle
@@ -111,11 +124,7 @@ public data class ONTTypography(
 
     /** Niveau 1 — un intraduisible, touchable. */
     public val term: SpanStyle
-        get() = SpanStyle(
-            fontFamily = body,
-            fontSize = size.pt,
-            color = ONTColors.accent(theme),
-        )
+        get() = hebreu(size, ONTColors.accent(theme))
 
     /**
      * Niveau 1 — un **Shem**, touchable.
@@ -126,11 +135,7 @@ public data class ONTTypography(
      * phrase.
      */
     public val shem: SpanStyle
-        get() = SpanStyle(
-            fontFamily = body,
-            fontSize = size.pt,
-            color = ONTColors.shem(theme),
-        )
+        get() = hebreu(size, ONTColors.shem(theme))
 
     /** Un **renvoi** entre chuqqot — même graisse que le corps, seule la
      * teinte distingue, comme pour le Shem. */
@@ -171,14 +176,9 @@ public data class ONTTypography(
     public val gloss: SpanStyle
         get() = SpanStyle(fontFamily = body, fontSize = glossSize.pt, color = soft)
 
-    /** Niveau 3 — la translittération, latine italique. */
+    /** Niveau 3 — la translittération, en Literata Italic quelle que soit la fonte du corps (#705). */
     public val translit: SpanStyle
-        get() = SpanStyle(
-            fontFamily = body,
-            fontSize = glossSize.pt,
-            fontStyle = FontStyle.Italic,
-            color = soft,
-        )
+        get() = hebreu(glossSize, soft)
 
     /** Niveau 3 — l'hébreu. */
     public val hebrew: SpanStyle
