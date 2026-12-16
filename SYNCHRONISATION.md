@@ -14095,3 +14095,18 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
 - **Pas d'équivalent Android** pour l'écran des surlignages d'iOS : rien à
   porter là pour l'instant.
 - L'hébreu carré garde Ezra SIL.
+
+## 16 décembre 2026 — Android, gloses traduites et compte sur la ligne (iOS #710, issue #709) *(local)*
+
+- **Les gloses se traduisent.** `Registre.gloss` lit `Gloses.xcstrings`,
+  copié d'iOS comme `Ponts.xcstrings` : `copierLesDonnees`, et une entrée
+  déclarée des épreuves de `ontdata`. Une glose absente de la table reste en
+  français.
+  - `second()` et `subtitle()` l'emploient.
+  - Android n'a pas d'atelier : il n'y a donc pas d'étape « ponts du paquet »
+    avant la table publique.
+  - `GlossLanguageTest` lit la table réelle. Il rougit si `second()` reprend
+    la glose brute.
+- **Ligne de livre** : le compte (ou « à venir ») reste à droite et ne se coupe
+  pas. Le nom se replie, et les trois éléments s'alignent sur la première ligne
+  du nom.

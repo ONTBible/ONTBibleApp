@@ -239,6 +239,8 @@ tasks.register<Sync>("copierLesDonnees") {
     from(donneesDuPipeline)
     // La table des noms reçus, celle d'iOS, telle quelle — voir `BridgeCatalog`.
     from(layout.projectDirectory.file("../../app/Resources/Ponts.xcstrings"))
+    // Les gloses traduites, même source et même raison (iOS #710).
+    from(layout.projectDirectory.file("../../app/Resources/Gloses.xcstrings"))
     into(File(assetsEngendres, "data"))
 
 

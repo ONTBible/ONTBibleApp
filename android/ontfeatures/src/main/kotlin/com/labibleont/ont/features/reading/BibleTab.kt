@@ -346,14 +346,19 @@ private fun LigneDeLivre(
             .then(if (lisible) Modifier.clickable { onOuvrir(livre.id, null) } else Modifier)
             .heightIn(min = 48.dp)
             .padding(start = espace.xl, end = espace.l, top = espace.s, bottom = espace.s),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
+        // ## Le compte reste sur la ligne, à droite ; c'est le nom qui se replie
+        //
+        // Gloire, 16 décembre 2026 (iOS #710, issue #709) : sur iOS, un nom long
+        // renvoyait le compte sous le titre. Ici le nom prend le reste de la
+        // largeur (`weight`) et passe sur plusieurs lignes, le compte ne se
+        // coupe jamais, et les trois s'alignent sur la première ligne du nom.
         Text(
             "%02d".format(livre.slot),
             fontSize = 11.sp,
             color = ONTColors.inkSoft(theme),
             textAlign = TextAlign.End,
-            modifier = Modifier.padding(end = espace.m),
+            modifier = Modifier.alignByBaseline().padding(end = espace.m),
         )
         // Le nom sur deux lignes, selon le registre — un seul composant pour le
         // sommaire, la recherche et Récents (`ONTBookName`, iOS #608). Un
@@ -364,12 +369,15 @@ private fun LigneDeLivre(
             gloss = livre.glose,
             receivedFrench = francaisRecu,
             dimmed = !lisible,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).alignByBaseline(),
         )
         Text(
             if (lisible) stringResource(R.string.verse_count, livre.verseCount) else stringResource(R.string.coming),
             fontSize = 12.sp,
             color = ONTColors.inkSoft(theme),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.alignByBaseline().padding(start = espace.m),
         )
     }
 }

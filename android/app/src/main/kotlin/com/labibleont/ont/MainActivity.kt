@@ -391,6 +391,12 @@ public class MainActivity : ComponentActivity() {
                 assets.open(BridgeCatalog.ASSET_PATH).bufferedReader().use { BridgeCatalog.parse(it.readText()) }
             }.getOrDefault(emptyMap())
         }
+        // Les gloses traduites suivent le même chemin (iOS #710).
+        if (Registre.glossNames.isEmpty()) {
+            Registre.glossNames = runCatching {
+                assets.open(BridgeCatalog.GLOSSES_ASSET_PATH).bufferedReader().use { BridgeCatalog.parse(it.readText()) }
+            }.getOrDefault(emptyMap())
+        }
         resources.configuration.locales[0].let {
             Registre.interfaceLanguage = Registre.interfaceLanguageOf(it.language, it.script, it.country)
         }
