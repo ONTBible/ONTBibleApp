@@ -247,6 +247,11 @@ public class ReadingModel(
      * touché à chaque défilement.
      */
     public fun retenir(verset: Int) {
+        // **Pendant un chargement, la page à l'écran est l'ancienne** : sa
+        // position ne doit s'écrire nulle part. Sans cette garde, revenir à la
+        // Bible après un changement de groupe recopiait l'ancienne page dans
+        // l'onglet actif du nouveau groupe (iOS `Router.admits`, #699).
+        if (chargement) return
         val unite = chapitre ?: return
         val position = ReadingPosition(
             bookId = unite.bookId,

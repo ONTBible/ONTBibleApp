@@ -14015,3 +14015,21 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   promettait : la trace a paru, et le contrôle a refusé la PR tant que le
   tableau n'était pas à jour. L'épreuve qui servait de cobaye vise
   maintenant la lacune du site, la suivante.
+
+## 16 décembre 2026 — Android, l'onglet Bible garde sa page (issue #699) *(local)*
+
+- **La barre d'onglets reste pendant la lecture**, comme sur iOS. C'est par
+  elle qu'on passe à Récents ou au Lexique, puis qu'on revient lire.
+- **L'onglet Bible tient une pile** d'une page, comme celle d'iOS :
+  - changer d'onglet en lisant la garde, et toucher Bible la rend, à la même
+    hauteur ;
+  - toucher Bible pendant qu'on lit, le retour ou « Terminé » ramènent au
+    sommaire ;
+  - une carte de Récents ouverte la remplace.
+- **La lecture suit le groupe** (iOS e4a049d3) : changer de groupe dans
+  Récents prépare la Bible sur l'onglet actif du nouveau groupe, ou sur le
+  sommaire s'il est vide.
+- **La garde d'iOS `Router.admits`** a son pendant : pendant le chargement
+  d'une unité, la page à l'écran est l'ancienne, et `retenir` ne l'écrit
+  plus. Sans quoi l'ancienne page s'écrirait dans l'onglet actif du nouveau
+  groupe.

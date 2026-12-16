@@ -565,6 +565,17 @@ public fun RecentsTab(
     LaunchedEffect(indexCourant, defilement) {
         if (!defilement) position.animateTo(indexCourant.toFloat(), if (mouvementReduit) snap() else RESSORT_DES_PAGES)
     }
+    // **La lecture suit le groupe courant** (iOS e4a049d3) : en changer, c'est
+    // préparer la Bible sur son onglet actif — ou, s'il est vide, la ramener
+    // au sommaire. On reste dans Récents ; la Bible le montrera au retour.
+    // Pas à l'arrivée dans Récents : seul un changement compte.
+    var groupeVu by remember { mutableStateOf(model.current.id) }
+    LaunchedEffect(model.current.id) {
+        if (model.current.id == groupeVu) return@LaunchedEffect
+        groupeVu = model.current.id
+        val actif = model.current.activeTab
+        if (actif != null) onPreparer(actif) else onRemiseAuSommaire()
+    }
 
     // « Mettre en lecture » : l'onglet devient l'actif, et la Bible se prépare
     // dessus, 0,4 s après la fermeture du menu — le liseré glisse alors seul.

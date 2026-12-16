@@ -592,6 +592,14 @@ private fun Racine(
     var ecran: Ecran by rememberSaveable(stateSaver = EcranSaver) {
         mutableStateOf(Ecran.Onglets)
     }
+    // ## L'onglet Bible garde sa page (#699)
+    //
+    // Comme la pile de l'onglet Bible d'iOS : on quitte la lecture pour Récents
+    // ou le Lexique, et toucher Bible rend la page où l'on était. Le retour,
+    // « Terminé » ou toucher Bible pendant qu'on lit la referment : on revient
+    // au sommaire. Une carte de Récents ouverte la **remplace** — la pile n'a
+    // jamais qu'une page.
+    var bibleGardeSaPage by rememberSaveable { mutableStateOf(false) }
 
     // ## Le panneau Qahal et la feuille du compte, sur téléphone
     //
@@ -756,10 +764,12 @@ private fun Racine(
         when (lien) {
             is LienProfond.Lecture -> {
                 onglet = Onglet.BIBLE
+                bibleGardeSaPage = false
                 ecran = Ecran.Onglets
             }
             is LienProfond.Livre -> {
                 onglet = Onglet.BIBLE
+                bibleGardeSaPage = false
                 ecran = Ecran.Onglets
                 lecture.ouvrir(lien.livreId)
             }
@@ -887,7 +897,10 @@ private fun Racine(
             }
             lecture.selection.isNotEmpty() -> lecture.deselectionner()
             ecran is Ecran.Selecteur -> ecran = Ecran.Lecture
-            else -> ecran = Ecran.Onglets
+            else -> {
+                bibleGardeSaPage = false
+                ecran = Ecran.Onglets
+            }
         }
     }
 
@@ -914,7 +927,10 @@ private fun Racine(
         nommage = preferences.bookNaming,
         rangDesLivres = { lecture.tousLesLivres().withIndex().associate { (i, l) -> l.id to i } },
     )
-    val remiseAuSommaire = { if (ecran == Ecran.Lecture) ecran = Ecran.Onglets }
+    val remiseAuSommaire = {
+        bibleGardeSaPage = false
+        if (ecran == Ecran.Lecture) ecran = Ecran.Onglets
+    }
     val ecranDuCompte: @Composable () -> Unit = {
         YouTab(
             preferences = preferences,
@@ -1008,7 +1024,9 @@ private fun Racine(
     ) {
     NavigationSuiteScaffold(
         navigationSuiteItems = {
-            if (ecran == Ecran.Onglets) {
+            // La barre reste pendant la lecture, comme sur iOS : c'est par elle
+            // qu'on passe à Récents et qu'on revient à sa page.
+            if (ecran == Ecran.Onglets || ecran == Ecran.Lecture) {
                 // Sur téléphone, Qahal et le compte ont quitté la barre.
                 for (o in Onglet.entries.filter { !compact || it in ONGLETS_DE_LA_BARRE }) {
                     item(
@@ -1018,7 +1036,29 @@ private fun Racine(
                         // suivant (iOS #608, point 8).
                         onClick = {
                             gestionDuFocus.clearFocus()
-                            onglet = o
+                            when {
+                                // Toucher l'onglet où l'on est déjà, en lisant :
+                                // retour au sommaire, comme sur iOS.
+                                o == Onglet.BIBLE && ecran == Ecran.Lecture -> {
+                                    bibleGardeSaPage = false
+                                    ecran = Ecran.Onglets
+                                }
+                                o == Onglet.BIBLE && bibleGardeSaPage -> {
+                                    onglet = Onglet.BIBLE
+                                    ecran = Ecran.Lecture
+                                }
+                                ecran == Ecran.Lecture -> {
+                                    bibleGardeSaPage = true
+                                    // La visée est accomplie : rejouée au retour,
+                                    // elle ramènerait au verset d'arrivée au lieu
+                                    // de la hauteur où l'on s'était arrêté.
+                                    versetVise = null
+                                    focusVise = false
+                                    ecran = Ecran.Onglets
+                                    onglet = o
+                                }
+                                else -> onglet = o
+                            }
                         },
                         icon = {
                             Icon(
@@ -1040,7 +1080,7 @@ private fun Racine(
                 }
             }
         },
-        layoutType = if (ecran == Ecran.Onglets) {
+        layoutType = if (ecran == Ecran.Onglets || ecran == Ecran.Lecture) {
             NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
         } else {
             NavigationSuiteType.None
@@ -1359,6 +1399,9 @@ private fun Racine(
                                     if (chuqqah != null) {
                                         chuqqot.ouverte = chuqqah
                                         onglet = Onglet.HUQQOT
+                                        // On sort de la lecture comme par la
+                                        // barre : la Bible garde sa page.
+                                        bibleGardeSaPage = true
                                         ecran = Ecran.Onglets
                                     } else {
                                         messages.showSnackbar(
@@ -1521,17 +1564,21 @@ private fun Racine(
                         ecran = Ecran.Lecture
                     },
                     onPreparer = { tab ->
-                        // La lecture d'Android couvre tous les onglets : « préparer
-                        // la Bible » ouvre le chapitre en fond, sans quitter Récents.
+                        // « Préparer la Bible » ouvre le chapitre en fond, sans
+                        // quitter Récents : c'est la page que l'onglet Bible
+                        // rendra (#699).
                         lecture.ouvrir(tab.bookId, tab.chapterId)
                         versetVise = tab.verse
+                        bibleGardeSaPage = true
                     },
                     onBible = {
                         onglet = Onglet.BIBLE
+                        bibleGardeSaPage = false
                         ecran = Ecran.Onglets
                     },
                     onNouvelOnglet = {
                         onglet = Onglet.BIBLE
+                        bibleGardeSaPage = false
                         ecran = Ecran.Onglets
                     },
                     onRemiseAuSommaire = remiseAuSommaire,
