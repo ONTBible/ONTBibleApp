@@ -3751,46 +3751,6 @@
         }
       }
     },
-    "Chuqqot": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chuqqot"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chuqqot"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chuqqot"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חקות"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フッコート"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "胡科特"
-          }
-        }
-      }
-    },
     "Ciel": {
       "localizations": {
         "de": {
@@ -7951,46 +7911,6 @@
         }
       }
     },
-    "Les chuqqot sont écrites et attendent leur validation. Elles paraîtront ici une à une, dès qu'elles seront arrêtées.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Chuqqot sind geschrieben und warten auf ihre Freigabe. Sie erscheinen hier eine nach der anderen, sobald sie feststehen."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The chuqqot are written and awaiting validation. They will appear here one by one, as soon as they are settled."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Las chuqqot están escritas y esperan su validación. Aparecerán aquí una a una, en cuanto queden fijadas."
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "החקות כתובות וממתינות לאישור. הן יתפרסמו כאן אחת אחת, ברגע שייקבעו."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フッコートは書き上げられ、確認を待っています。確定したものから、ここに一つずつ公開されます。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "胡科特已经写成，正在等待审定。一经确定，便会逐条在此发布。"
-          }
-        }
-      }
-    },
     "Les cinq sons que le français n'a pas": {
       "localizations": {
         "de": {
@@ -8187,6 +8107,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "对您在经文上的手势作出回应的振动。可在下方分别关闭。"
+          }
+        }
+      }
+    },
+    "Les ḥuqqot sont écrites et attendent leur validation. Elles paraîtront ici une à une, dès qu'elles seront arrêtées.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ḥuqqot sind geschrieben und warten auf ihre Freigabe. Sie erscheinen hier eine nach der anderen, sobald sie feststehen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ḥuqqot are written and awaiting validation. They will appear here one by one, as soon as they are settled."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las ḥuqqot están escritas y esperan su validación. Aparecerán aquí una a una, en cuanto queden fijadas."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "החקות כתובות וממתינות לאישור. הן יתפרסמו כאן אחת אחת, ברגע שייקבעו."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フッコートは書き上げられ、確認を待っています。確定したものから、ここに一つずつ公開されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "胡科特已经写成，正在等待审定。一经确定，便会逐条在此发布。"
           }
         }
       }
@@ -17193,6 +17153,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "即将推出"
+          }
+        }
+      }
+    },
+    "Ḥuqqot": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ḥuqqot"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ḥuqqot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ḥuqqot"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חקות"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フッコート"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "胡科特"
           }
         }
       }

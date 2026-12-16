@@ -38,7 +38,7 @@ final class ChuqqotTests: XCTestCase {
     }
 
     func testLEtatVideDitCeQuIlAttend() {
-        app.buttons["Chuqqot"].tap()
+        app.buttons["Ḥuqqot"].tap()
         Thread.sleep(forTimeInterval: 2)
 
         let vue = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -101,7 +101,7 @@ final class ChuqqotTests: XCTestCase {
             // vient. Compter les caractères à l'écran ne prouvait rien : la
             // liste seule en porte déjà beaucoup.
             XCTAssertTrue(
-                app.navigationBars.buttons["Chuqqot"].waitForExistence(timeout: 5),
+                app.navigationBars.buttons["Ḥuqqot"].waitForExistence(timeout: 5),
                 "toucher « \(titre) » n'a empilé aucune page")
             return
         }

@@ -88,13 +88,13 @@ public struct ChuqqotTab: View {
             }
         }
         .ontScreen()
-        .ontTitreDEcran(String(localized: "Chuqqot"))
+        .ontTitreDEcran(String(localized: "Ḥuqqot"))
         .ontTitreCompact()
         .ontDrawerButton()
 
         #if os(macOS)
             return ONTPileAnimee(
-                chemin: $chemin, titreRacine: String(localized: "Chuqqot"), titre: { $0.titre }
+                chemin: $chemin, titreRacine: String(localized: "Ḥuqqot"), titre: { $0.titre }
             ) {
                 racine
             } destination: { chuqqah in
@@ -317,7 +317,7 @@ private struct EnAttenteDeValidation: View {
                 .ontApparition(1)
             Text(
                 """
-                    Les chuqqot sont écrites et attendent leur validation. \
+                    Les ḥuqqot sont écrites et attendent leur validation. \
                     Elles paraîtront ici une à une, dès qu'elles seront arrêtées.
                     """
             )
