@@ -502,6 +502,14 @@ fn bloc_de_fiche(paragraphe: &str) -> Option<Block> {
         })
     };
 
+    // **Une citation en retrait reste une citation** : le `>` sortait en
+    // paragraphe ordinaire, chevron compris, et le site l'affichait tel quel
+    // (35 paragraphes du lexique, relevés le 16/12/26). Les fiches d'iOS et
+    // d'Android rendent déjà `Block::Quote`.
+    if let Some(citation) = crate::blocks::quote_of(paragraphe) {
+        return Some(citation);
+    }
+
     let diese = paragraphe.chars().take_while(|c| *c == '#').count();
     if diese == 0 {
         return para();
@@ -1120,6 +1128,32 @@ mod fiches {
             )),
             _ => None,
         }
+    }
+
+    /// **Une citation en retrait reste une citation** (16/12/26). Le `>` du
+    /// vault sortait en paragraphe ordinaire, chevron compris, et le site
+    /// l'affichait tel quel — 35 paragraphes du lexique, relevés par le Vault
+    /// et le site. Le texte cité garde ses guillemets, et perd son chevron.
+    #[test]
+    fn une_citation_en_retrait_devient_un_bloc_de_citation() {
+        let bloc = bloc_de_fiche("> « *Le texte cité* », dit-il.\n> Et la suite.");
+        let Some(Block::Quote { nodes }) = bloc else {
+            panic!("pas une citation : {bloc:?}");
+        };
+        let texte = crate::inline::plain_text(&nodes, crate::inline::PlainOptions::default());
+        assert!(!texte.contains('>'), "le chevron est resté : {texte}");
+        assert!(texte.starts_with("« Le texte cité »"), "{texte}");
+        assert!(texte.contains("Et la suite."), "{texte}");
+    }
+
+    /// Un paragraphe dont **une seule** ligne commence par `>` n'est pas une
+    /// citation : la prose qui en contient un reste de la prose.
+    #[test]
+    fn un_chevron_dans_la_prose_ne_fait_pas_une_citation() {
+        assert!(matches!(
+            bloc_de_fiche("Du texte.\n> une ligne"),
+            Some(Block::Para { .. })
+        ));
     }
 
     /// **Les titres portent la structure d'une fiche.**

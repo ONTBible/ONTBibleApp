@@ -40,6 +40,29 @@ fn is_rule(line: &str) -> bool {
 }
 
 /// Parse plusieurs lignes en un seul flux inline, coupures préservées.
+/// **Un paragraphe fait entièrement de lignes en retrait (`> …`) est une
+/// citation** — la même grammaire pour les chapitres et pour la prose des
+/// fiches (`reference::blocs_de_prose`). Une seule ligne en retrait dans de la
+/// prose ne suffit pas : la prose reste de la prose.
+pub(crate) fn quote_of(paragraph: &str) -> Option<Block> {
+    let lines: Vec<&str> = paragraph.lines().collect();
+    if lines.is_empty() || !lines.iter().all(|line| QUOTE.is_match(line)) {
+        return None;
+    }
+    let quoted: Vec<String> = lines
+        .iter()
+        .map(|line| {
+            QUOTE
+                .captures(line)
+                .and_then(|c| c.get(1).map(|m| m.as_str().to_string()))
+                .unwrap_or_default()
+        })
+        .collect();
+    Some(Block::Quote {
+        nodes: parse_lines(&quoted),
+    })
+}
+
 fn parse_lines(lines: &[String]) -> Vec<Inline> {
     let mut out = Vec::new();
     for (index, line) in lines.iter().enumerate() {
