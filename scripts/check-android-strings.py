@@ -78,6 +78,7 @@ EXEMPT_LITERALS = {
     "Design system": "écran de développement",
     "jetons, surfaces, fontes, rendu": "écran de développement",
     "Aa": "aperçu d'une fonte, pas un mot",
+    "Alef, Bet": "les noms hébreux des numéros, tels que le vault les écrit — `Text(verbatim:)` d'iOS #674",
     "temple cosmique": "exemple de recherche : le corpus est en français, et c'est lui qu'on cherche",
     "Chapitre $n": "langue du pont, pas de l'interface — valeurs de `Chapitre %lld` d'iOS (Registre.chapterLabel)",
     "Chapter $n": "idem",

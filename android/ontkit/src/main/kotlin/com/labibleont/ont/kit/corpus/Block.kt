@@ -69,6 +69,32 @@ public sealed interface Block {
  * chaque tour : recopier tout ce qui précède à chaque verset ajouté serait
  * quadratique, et refait à chaque recomposition — c'est-à-dire à chaque appui.
  */
+/**
+ * **Le texte porte-t-il ses paragraphes ?** Convenu avec le Vault (16/12/26,
+ * #658) : un bloc du vault est un paragraphe, et les versets d'un même
+ * paragraphe vont dans le même bloc. Une unité l'est quand au moins la moitié
+ * de ses blocs de versets en portent plusieurs.
+ *
+ * **La moitié, et non « un seul »** : mesuré sur le corpus, quatre unités
+ * n'ont qu'un bloc groupé au milieu de versets isolés. Les rendre paragraphe
+ * par paragraphe les aurait mises à un verset par ligne, pire que la fusion.
+ * Parité d'iOS #659.
+ */
+public val kotlin.collections.List<Block>.isParagraphed: Boolean
+    get() {
+        val tailles = filterIsInstance<Block.Verses>().map { it.verses.size }
+        if (tailles.isEmpty()) return false
+        return tailles.count { it > 1 } * 2 >= tailles.size
+    }
+
+/**
+ * **Les blocs de la lecture suivie** : les paragraphes du texte quand il en
+ * porte, sinon la fusion — une unité que le vault n'a pas encore découpée ne
+ * se dégrade pas pendant qu'il avance.
+ */
+public fun kotlin.collections.List<Block>.continuousReadingBlocks(): kotlin.collections.List<Block> =
+    if (isParagraphed) this else fusingConsecutiveVerses()
+
 public fun kotlin.collections.List<Block>.fusingConsecutiveVerses(): kotlin.collections.List<Block> {
     val resultat = ArrayList<Block>(size)
     val tampon = ArrayList<Verse>()

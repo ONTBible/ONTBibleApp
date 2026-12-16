@@ -78,12 +78,14 @@ import com.labibleont.ont.designsystem.typography.ONTTypography
 import com.labibleont.ont.designsystem.typography.interligne
 import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Block
+import com.labibleont.ont.kit.corpus.BookNaming
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.Footer
 import com.labibleont.ont.kit.corpus.Inline
 import com.labibleont.ont.kit.corpus.Registre
-import com.labibleont.ont.kit.corpus.fusingConsecutiveVerses
+import com.labibleont.ont.kit.corpus.continuousReadingBlocks
+import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.reader.HighlightColor
 import com.labibleont.ont.kit.reader.ReadingPreferences
 import kotlinx.coroutines.delay
@@ -185,7 +187,7 @@ public fun ChapterScreen(
         face = preferences.bodyFont,
     )
     val blocs = if (preferences.continuous) {
-        chapitre.blocks.fusingConsecutiveVerses()
+        chapitre.blocks.continuousReadingBlocks()
     } else {
         chapitre.blocks
     }
@@ -310,7 +312,7 @@ public fun ChapterScreen(
             bottom = espace(48),
         ),
     ) {
-        item { EnTete(chapitre, typo, livre, preferences.french) }
+        item { EnTete(chapitre, typo, livre, preferences.french, preferences.bookNaming) }
 
         itemsIndexed(blocs) { bloc ->
             // Un titre, un paragraphe, une liste : courts, ils s'estompent en
@@ -357,19 +359,19 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexed(
  * est.
  */
 @Composable
-private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, francaisRecu: Boolean) {
+private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, francaisRecu: Boolean, nommage: BookNaming) {
     val theme = LocalReadingTheme.current
     // **Les deux noms selon le registre**, et non le titre figé du `.md` :
     // allumé, « Genèse 4 » en titre et le nom ONT dessous ; éteint, l'inverse.
     // Demandé par Gloire le 11 décembre 2026 (iOS #608) : le sommaire suivait
     // le registre, l'en-tête non. Une introduction garde son titre.
     val titre = if (chapitre.n > 0 && livre != null) {
-        "${Registre.title(livre.title, livre.french, francaisRecu)} ${chapitre.n}"
+        "${Registre.title(livre.ontName(nommage), livre.french, francaisRecu)} ${chapitre.n}"
     } else {
         chapitre.title
     }
     val second = if (chapitre.n > 0 && livre != null) {
-        Registre.subtitle(livre.title, livre.french, livre.glose, francaisRecu)
+        Registre.subtitle(livre.ontName(nommage), livre.french, livre.glose, francaisRecu)
     } else {
         null
     }
@@ -395,7 +397,7 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
                 // Le nom du livre selon le registre, puis le numéro en grand
                 // (iOS #642, issue #643) : plus de filet sous l'en-tête.
                 Text(
-                    AnnotatedString(Registre.title(livre.title, livre.french, francaisRecu), typo.unitBook),
+                    AnnotatedString(Registre.title(livre.ontName(nommage), livre.french, francaisRecu), typo.unitBook),
                     textAlign = TextAlign.Center,
                 )
                 Text(

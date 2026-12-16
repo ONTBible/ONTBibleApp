@@ -36,6 +36,15 @@ class SearchEngineTest {
     }
 
     @Test
+    fun `les demi-anneaux tombent, comme dans le pipeline`() {
+        assertEquals("malakhi", SearchEngine.fold("Malʾakhi"))
+        assertEquals("eden", SearchEngine.fold("ʿeden"))
+        assertEquals("yaaqov", SearchEngine.fold("Yaʿaqov"))
+        assertEquals("hanokh", SearchEngine.fold("Ḥanokh"))
+        assertEquals("l'homme", SearchEngine.fold("l’homme"))
+    }
+
+    @Test
     fun `l'hebreu se denude de son niqqud`() {
         // C'est ce qui permet de taper au clavier hébreu ordinaire — sans
         // voyelles — et de rencontrer un texte intégralement vocalisé.
@@ -55,5 +64,16 @@ class SearchEngineTest {
     fun `on reconnait une saisie en hebreu`() {
         assertTrue(SearchEngine.isHebrew("חסד"))
         assertFalse(SearchEngine.isHebrew("chesed"))
+    }
+
+    /** La plage trouvée se reporte sur le texte d'origine (iOS `rangeOfMatchInTheOriginal`, #677). */
+    @Test
+    fun `la plage trouvee se reporte sur le texte d'origine`() {
+        val texte = "le livre de Malʾakhi, puis Ḥanokh"
+        fun lu(r: IntRange?) = r?.let { texte.substring(it.first, it.last + 1) }
+        assertEquals("Malʾakhi", lu(SearchEngine.rangeOfMatch("malakhi", texte)))
+        assertEquals("Ḥanokh", lu(SearchEngine.rangeOfMatch("HANOKH", texte)))
+        assertEquals("de Malʾakhi", lu(SearchEngine.rangeOfMatch("de malakhi", texte)))
+        assertEquals(null, SearchEngine.rangeOfMatch("absent", texte))
     }
 }

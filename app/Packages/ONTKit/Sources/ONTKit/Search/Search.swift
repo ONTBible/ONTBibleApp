@@ -105,6 +105,12 @@ public enum SearchEngine {
     public static func fold(_ input: String) -> String {
         input
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            // Les demi-anneaux tombent, comme dans le pipeline : ʾ et ʿ sont
+            // des caractères, que le repli des accents laisse — « malakhi » ne
+            // trouvait pas *Malʾakhi* (Gloire, 16/12/26). L'apostrophe reste :
+            // le français élide.
+            .replacingOccurrences(of: "\u{02BE}", with: "")
+            .replacingOccurrences(of: "\u{02BF}", with: "")
             .replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: "ʼ", with: "'")
             .replacingOccurrences(
@@ -113,6 +119,39 @@ public enum SearchEngine {
                 options: .regularExpression
             )
             .trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Où la requête paraît dans un texte **non plié** — pour le surligner.
+    ///
+    /// Le repli change le nombre de caractères (ʾ disparaît), donc une
+    /// position dans le texte plié ne vaut rien dans l'original. On plie
+    /// caractère par caractère en gardant, pour chaque caractère plié, le
+    /// caractère d'origine d'où il vient : la plage trouvée dans le plié se
+    /// reporte exactement. Sans ça, « malakhi » trouvait *Malʾakhi* sans le
+    /// surligner.
+    public static func rangeOfMatch(_ query: String, in text: String) -> Range<String.Index>? {
+        let needle = fold(query)
+        guard !needle.isEmpty else { return nil }
+        var folded: [Character] = []
+        var origins: [Range<String.Index>] = []
+        var index = text.startIndex
+        while index < text.endIndex {
+            let next = text.index(after: index)
+            let character = text[index]
+            let piece = character.isWhitespace ? " " : fold(String(character))
+            for foldedCharacter in piece {
+                folded.append(foldedCharacter)
+                origins.append(index..<next)
+            }
+            index = next
+        }
+        let target = Array(needle)
+        guard target.count <= folded.count else { return nil }
+        for start in 0...(folded.count - target.count)
+        where Array(folded[start..<(start + target.count)]) == target {
+            return origins[start].lowerBound..<origins[start + target.count - 1].upperBound
+        }
+        return nil
     }
 
     /// Dénude l'hébreu : consonnes seules, sans niqqud ni te'amim.

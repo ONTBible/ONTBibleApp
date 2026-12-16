@@ -220,7 +220,7 @@ public enum Registre {
         ont: String, french: String?, gloss: String?, receivedFrench: Bool,
         bothRegisters: Bool = vitrine
     ) -> String? {
-        let bridge = vide(french).flatMap { redit($0, ont) ? nil : $0 }
+        let bridge = vide(french).flatMap { redit(withoutArticle($0), ont) ? nil : $0 }
         if frenchIsTitle(french: bridge, receivedFrench: receivedFrench, bothRegisters: bothRegisters) {
             return ont
         }
@@ -242,6 +242,16 @@ public enum Registre {
     private static func withCapitalInitial(_ text: String) -> String {
         guard let first = text.first, first.isLowercase else { return text }
         return first.uppercased() + text.dropFirst()
+    }
+
+    /// Le pont sans son article français : « la Torah » redit *Torah*. Gloire
+    /// a voulu l'article (16/12/26 : « la Torah, comme les Évangiles ») ;
+    /// sans ce retrait, on lirait « Torah » sous « La Torah ».
+    private static func withoutArticle(_ text: String) -> String {
+        let articles = ["la ", "le ", "les ", "l'", "l’"]  // ne se traduit pas : les articles du pont français, que l'on retire
+        let lowered = text.lowercased()
+        guard let article = articles.first(where: { lowered.hasPrefix($0) }) else { return text }
+        return String(text.dropFirst(article.count))
     }
 
     private static func vide(_ texte: String?) -> String? {

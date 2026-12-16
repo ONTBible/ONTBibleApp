@@ -41,9 +41,9 @@ struct BarreLateraleONT: View {
                     cible: .lexicon, titre: String(localized: "Lexique"),
                     symbole: "character.book.closed.fill")
                 LigneDeBarre(
-                    cible: .chuqqot, titre: String(localized: "Chuqqot"),
+                    cible: .chuqqot, titre: String(localized: "Ḥuqqot"),
                     symbole: "books.vertical.fill",
-                    latin: "Chuqqot")  // ne se traduit pas : la forme latine, au survol
+                    latin: "Ḥuqqot")  // ne se traduit pas : la forme latine, au survol
             }
             // Seulement les corpus qui ont un livre à proposer : un en-tête
             // « Berit Hadashah » suivi de rien annoncerait un rayon vide.
@@ -60,7 +60,7 @@ struct BarreLateraleONT: View {
                     if !repliés.contains(corpus.id) {
                         ForEach(livresRédigés(de: corpus)) { livre in
                             LigneDeBarre(
-                                cible: .book(livre.id), titre: Registre.title(ont: livre.title, french: livre.french, receivedFrench: reading.preferences.french),
+                                cible: .book(livre.id), titre: Registre.title(ont: livre.ontName(reading.preferences.bookNaming), french: livre.french, receivedFrench: reading.preferences.french),
                                 symbole: "book.pages")
                         }
                     }

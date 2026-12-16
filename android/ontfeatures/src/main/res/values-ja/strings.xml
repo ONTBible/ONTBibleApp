@@ -223,4 +223,8 @@
     <string name="new_empty_group">新規空のタブグループ</string>
     <string name="new_group_with_open_tabs">開いているタブで新規グループ</string>
     <string name="make_active">読書中にする</string>
+    <string name="search_in_tabs">タブを検索</string>
+    <string name="clear">消去</string>
+    <string name="full_book_names">正式名</string>
+    <string name="book_numbering">書の番号</string>
 </resources>

@@ -223,4 +223,8 @@
     <string name="new_empty_group">新建空白标签页组</string>
     <string name="new_group_with_open_tabs">用已打开的标签页新建组</string>
     <string name="make_active">设为正在阅读</string>
+    <string name="search_in_tabs">搜索标签页</string>
+    <string name="clear">清除</string>
+    <string name="full_book_names">完整名称</string>
+    <string name="book_numbering">书卷编号</string>
 </resources>

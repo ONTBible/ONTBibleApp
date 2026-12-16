@@ -61,4 +61,25 @@ class PreferencesFichierTest {
             manquants.isEmpty(),
         )
     }
+
+    /** Des préférences d'avant se relisent avec le nom court et l'hébreu (iOS #674). */
+    @Test
+    fun `des preferences d'avant se relisent avec le nom court et l'hebreu`() {
+        val ancien = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+            .decodeFromString(PreferencesFichier.serializer(), """{"french": false}""")
+        val preferences = ancien.versDomaine()
+        assertEquals(false, preferences.fullBookNames)
+        assertEquals(com.labibleont.ont.kit.corpus.BookNumbering.HEBREW, preferences.bookNumbering)
+        assertEquals(com.labibleont.ont.kit.corpus.BookNaming.STANDARD, preferences.bookNaming)
+    }
+
+    /** Les deux réglages font l'aller-retour (iOS #674). */
+    @Test
+    fun `les deux reglages du nom des livres font l'aller-retour`() {
+        val depart = ReadingPreferences(fullBookNames = true, bookNumbering = com.labibleont.ont.kit.corpus.BookNumbering.DIGITS)
+        assertEquals(
+            com.labibleont.ont.kit.corpus.BookNaming(true, com.labibleont.ont.kit.corpus.BookNumbering.DIGITS),
+            depart.versFichier().versDomaine().bookNaming,
+        )
+    }
 }

@@ -41,12 +41,15 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.labelRes
 import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.corpus.BookOutline
+import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
 import com.labibleont.ont.kit.reader.ReadingTheme
 import com.labibleont.ont.kit.reader.ReferenceStyle
+import com.labibleont.ont.kit.search.SearchEngine
 import com.labibleont.ont.kit.search.SearchHit
 import com.labibleont.ont.kit.search.SearchScope
 
@@ -233,7 +236,7 @@ private fun LigneDeResultat(
         }
         if (livre != null) {
             ONTBookName(
-                ont = livre.title,
+                ont = livre.ontName(LocalBookNaming.current),
                 french = livre.french,
                 gloss = livre.glose,
                 receivedFrench = francaisRecu,
@@ -274,15 +277,13 @@ private fun surligne(extrait: String, requete: String, theme: ReadingTheme): Ann
     val aiguille = requete.trim()
     if (aiguille.length < 2) return AnnotatedString(extrait)
 
-    fun plier(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{Mn}+"), "")
-        .lowercase()
-
-    val i = plier(extrait).indexOf(plier(aiguille))
-    if (i < 0 || i + aiguille.length > extrait.length) return AnnotatedString(extrait)
+    // La plage se lit dans le texte d'origine, repli compris (iOS #677) :
+    // « malakhi » surligne *Malʾakhi*, ʾ et accents retirés seulement pour
+    // comparer.
+    val plage = SearchEngine.rangeOfMatch(aiguille, extrait) ?: return AnnotatedString(extrait)
 
     return buildAnnotatedString {
-        append(extrait.substring(0, i))
+        append(extrait.substring(0, plage.first))
         withStyle(
             if (theme.isDark) {
                 SpanStyle(color = ONTColors.accent(theme), fontWeight = FontWeight.Bold)
@@ -292,8 +293,8 @@ private fun surligne(extrait: String, requete: String, theme: ReadingTheme): Ann
                     fontWeight = FontWeight.Bold,
                 )
             },
-        ) { append(extrait.substring(i, i + aiguille.length)) }
-        append(extrait.substring(i + aiguille.length))
+        ) { append(extrait.substring(plage.first, plage.last + 1)) }
+        append(extrait.substring(plage.last + 1))
     }
 }
 

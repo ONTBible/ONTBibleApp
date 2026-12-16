@@ -218,6 +218,7 @@ extension Book {
             slot: dto.slot,
             title: dto.title,
             french: dto.french,
+            short: dto.short,
             hebrew: dto.hebrew,
             corpusId: dto.corpusId,
             modeId: dto.modeId,

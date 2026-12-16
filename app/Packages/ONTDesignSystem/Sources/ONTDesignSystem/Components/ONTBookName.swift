@@ -6,6 +6,9 @@ extension EnvironmentValues {
     /// livre le lit ici, même dans un module qui ne connaît pas ses préférences
     /// — la recherche, par exemple.
     @Entry public var ontReceivedFrench: Bool = false
+    /// Le nom court ou complet des livres, et l'écriture de leur numéro —
+    /// posé à la racine avec le registre, pour la même raison.
+    @Entry public var ontBookNaming: BookNaming = .standard
 }
 
 /// **Le nom d'un livre sur deux lignes, comme dans la Bible.**

@@ -146,7 +146,7 @@
     <string name="sign_in_with_sync">Die Anmeldung dient der Synchronisierung. Zum Lesen ist sie nicht nötig.</string>
     <string name="marks_stay">Ihre Markierungen bleiben auf diesem Gerät. Die Abmeldung löscht sie nicht.</string>
     <string name="close_without_changing">Schließen, ohne die Stelle zu wechseln</string>
-    <string name="chuqqah_not_readable">„%1$s“ ist eine Chuqqah, die hier noch nicht lesbar ist.</string>
+    <string name="chuqqah_not_readable">„%1$s“ ist eine Ḥuqqah, die hier noch nicht lesbar ist.</string>
     <string name="expand">Aufklappen</string>
     <string name="collapse">Zuklappen</string>
     <string name="unit_without_verses">Diese Einheit enthält keine Verse.</string>
@@ -225,4 +225,8 @@
     <string name="new_empty_group">Neue leere Tabgruppe</string>
     <string name="new_group_with_open_tabs">Neue Tabgruppe mit offenen Tabs</string>
     <string name="make_active">Zum Lesen festlegen</string>
+    <string name="search_in_tabs">Tabs durchsuchen</string>
+    <string name="clear">Löschen</string>
+    <string name="full_book_names">Vollständige Namen</string>
+    <string name="book_numbering">Nummerierung der Bücher</string>
 </resources>

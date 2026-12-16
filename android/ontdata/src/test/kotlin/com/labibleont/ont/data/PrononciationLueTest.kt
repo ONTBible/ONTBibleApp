@@ -82,19 +82,25 @@ class PrononciationLueTest {
     }
 
     /**
-     * Les deux formes que l'écran rend, et rien d'autre.
+     * Les formes que l'écran rend, et rien d'autre.
      *
-     * `PrononciationSheet` traite `Heading` et `Paragraph`, et **ignore le
-     * reste**. Ce test dit à quelle condition cette décision reste vraie : si le
-     * vault pose un jour une liste ou une citation dans cette feuille, elle
+     * `PrononciationSheet` délègue à `BlocDeFiche` depuis le 16 septembre 2026,
+     * qui rend titres, paragraphes, listes, citations et filets, et **ignore**
+     * `Verses` et `Table`. Ce test dit à quelle condition cette décision reste
+     * vraie : si le vault pose un jour un tableau dans cette feuille, il
      * disparaîtrait de l'écran sans un mot. Le test rougit alors, et c'est le
      * seul moment où quelqu'un pourrait s'en apercevoir.
+     *
+     * Il n'admettait que titres et paragraphes, la liste d'avant la
+     * délégation ; la citation de la feuille (« *ch* ne fait jamais le son de
+     * « chat » ») l'a fait rougir le 16 décembre 2026, quand le pipeline a
+     * cessé de l'émettre en paragraphe, chevron compris (#664).
      */
     @Test
-    fun `la feuille ne contient que des titres et des paragraphes`() {
+    fun `la feuille ne contient que des formes que l'écran rend`() {
         if (!present()) return
         val inattendus = lire().blocks.map { it.versDomaine() }
-            .filterNot { it is Block.Heading || it is Block.Paragraph }
+            .filter { it is Block.Verses || it is Block.Table }
             .map { it::class.simpleName }
             .toSet()
         assertEquals(

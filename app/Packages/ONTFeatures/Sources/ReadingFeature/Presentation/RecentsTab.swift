@@ -1288,7 +1288,7 @@ public struct RecentsTab: View {
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
         let locator = tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
         let name = reading.outline(tab.bookId).map {
-            Registre.title(ont: $0.title, french: $0.french, receivedFrench: reading.preferences.french)
+            Registre.title(ont: $0.ontName(reading.preferences.bookNaming), french: $0.french, receivedFrench: reading.preferences.french)
         } ?? tab.bookId
         return "\(name) \(locator)"
     }
@@ -1297,7 +1297,7 @@ public struct RecentsTab: View {
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
         let locator = tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
         let name = reading.outline(tab.bookId).map {
-            Registre.title(ont: $0.title, french: $0.french, receivedFrench: reading.preferences.french)
+            Registre.title(ont: $0.ontName(reading.preferences.bookNaming), french: $0.french, receivedFrench: reading.preferences.french)
         } ?? tab.bookId
         let link = Router.webLink(book: tab.bookId, chapter: tab.chapterId, verses: tab.verse.map { "\($0)" })
         return Partage.avecLien("\(name) \(locator)", link)
@@ -1547,7 +1547,7 @@ private struct TabCard: View {
                 .foregroundStyle(ONTColors.accent(theme.mode))
                 .accessibilityHidden(true)
             if let book = model.outline(tab.bookId) {
-                Text(Registre.title(ont: book.title, french: book.french, receivedFrench: receivedFrench))
+                Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: receivedFrench))
                     .italic(!Registre.frenchIsTitle(french: book.french, receivedFrench: receivedFrench))
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -1580,7 +1580,7 @@ private struct TabCard: View {
                     VStack(alignment: .leading, spacing: spacing.s) {
                         if let book = model.outline(tab.bookId),
                             let second = Registre.subtitle(
-                                ont: book.title, french: book.french, gloss: book.glose,
+                                ont: book.ontName(model.preferences.bookNaming), french: book.french, gloss: book.glose,
                                 receivedFrench: receivedFrench)
                         {
                             Text(second)
@@ -1772,7 +1772,7 @@ private struct PinnedPill: View {
 
     private var name: String {
         guard let book = model.outline(tab.bookId) else { return tab.bookId }
-        return book.short ?? book.title
+        return book.ontName(model.preferences.bookNaming)
     }
 
     private var locator: String {

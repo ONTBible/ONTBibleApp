@@ -146,7 +146,7 @@
     <string name="sign_in_with_sync">El inicio de sesión sirve para la sincronización. La lectura no lo necesita.</string>
     <string name="marks_stay">Sus marcas se quedan en este dispositivo. Cerrar sesión no las borra.</string>
     <string name="close_without_changing">Cerrar sin cambiar de pasaje</string>
-    <string name="chuqqah_not_readable">«%1$s» es una chuqqah que aún no se puede leer aquí.</string>
+    <string name="chuqqah_not_readable">«%1$s» es una ḥuqqah que aún no se puede leer aquí.</string>
     <string name="expand">Desplegar</string>
     <string name="collapse">Plegar</string>
     <string name="unit_without_verses">Esta unidad no contiene versículos.</string>
@@ -226,4 +226,8 @@
     <string name="new_empty_group">Nuevo grupo vacío</string>
     <string name="new_group_with_open_tabs">Nuevo grupo con las pestañas abiertas</string>
     <string name="make_active">Poner en lectura</string>
+    <string name="search_in_tabs">Buscar pestañas</string>
+    <string name="clear">Borrar</string>
+    <string name="full_book_names">Nombres completos</string>
+    <string name="book_numbering">Numeración de los libros</string>
 </resources>

@@ -195,7 +195,7 @@ struct ChapterView: View {
         let livre = model.outline(chapter.bookId).map { book in
             Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french)
                 ? Registre.title(ont: book.title, french: book.french, receivedFrench: true)
-                : book.short ?? book.title
+                : book.ontName(model.preferences.bookNaming)
         } ?? chapter.bookId
         let rang = " · \(LibelleDUnite.rangCourt(chapter.n))"
         guard !selection.isEmpty else { return (livre, rang) }
@@ -869,8 +869,8 @@ struct ChapterView: View {
         }
         let recu = model.preferences.french
         return (
-            "\(Registre.title(ont: book.title, french: book.french, receivedFrench: recu)) \(chapter.n)",
-            Registre.subtitle(ont: book.title, french: book.french, gloss: book.glose, receivedFrench: recu)
+            "\(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: recu)) \(chapter.n)",
+            Registre.subtitle(ont: book.ontName(model.preferences.bookNaming), french: book.french, gloss: book.glose, receivedFrench: recu)
                 ?? chapter.subtitle?.french
         )
     }
@@ -879,7 +879,7 @@ struct ChapterView: View {
     /// qui n'a pas de numéro et garde son titre.
     private var headerBook: String? {
         guard chapter.n > 0, let book = model.outline(chapter.bookId) else { return nil }
-        return Registre.title(ont: book.title, french: book.french, receivedFrench: model.preferences.french)
+        return Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: model.preferences.french)
     }
 
     /// **Le haut d'une unité, centré** : le nom du livre, puis son numéro en
