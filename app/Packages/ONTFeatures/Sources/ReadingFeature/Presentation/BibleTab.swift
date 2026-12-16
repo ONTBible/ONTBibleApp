@@ -517,23 +517,39 @@ private struct BookRow: View {
 
     @ViewBuilder
     var body: some View {
+        // **Le compte reste sur la ligne, à droite ; c'est le nom qui se replie.**
+        // Un `LabeledContent` renvoyait la valeur sous le titre dès qu'un nom
+        // ou son second nom était long (« les igerot d'avant le Ḥurban — le
+        // monde du Bayit vivant ») : la ligne n'avait plus la forme des autres. Gloire, 16
+        // décembre 2026. Le compte ne rétrécit jamais (`fixedSize`), le nom
+        // prend le reste et passe sur plusieurs lignes.
         if book.empty {
-            LabeledContent {
+            ligne {
                 Text("à venir").font(ONTUI.caption).foregroundStyle(.tertiary)
-            } label: {
-                title
             }
         } else {
             ONTLienDePile(Router.Destination.book(book.id)) {
-                LabeledContent {
+                ligne {
                     Text("\(book.verseCount) v.")
                         .font(ONTUI.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
-                } label: {
-                    title
                 }
             }
         }
+    }
+
+    /// Le nom à gauche, qui se replie ; la valeur à droite, alignée sur la
+    /// première ligne du nom et jamais coupée.
+    private func ligne<Valeur: View>(@ViewBuilder valeur: () -> Valeur) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            title
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            valeur()
+                .fixedSize()
+                .layoutPriority(1)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// Le rang, puis le nom sur deux lignes — `ONTBookName`, que la recherche
