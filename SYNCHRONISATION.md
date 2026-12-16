@@ -10662,6 +10662,7 @@ Parité des cinq retouches d'iOS #640, validées par Gloire sur iPhone.
   sur un fond rouge. Jamais le groupe principal.
 
 Pour les voisins : rien, puisque le site ni le vault n'ont d'écran Récents.
+
 ## 16 décembre 2026 — Android, l'en-tête du chapitre (iOS #642, issue #643)
 
 - L'en-tête est centré : le nom du livre selon le registre, dans la fonte du
