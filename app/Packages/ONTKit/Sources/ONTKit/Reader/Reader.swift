@@ -334,6 +334,13 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
     /// plus que la petite impureté de ranger un rappel avec des réglages
     /// d'affichage.
     public var daily: DailyVerseSchedule
+    /// La Bible d'une autre app, où ouvrir un verset que l'ONT ne porte pas.
+    /// `nil` : aucune. Voir `ExternalBible`.
+    public var externalBible: ExternalBible?
+    /// **Éteint par défaut** : sans lui, un renvoi vers un livre pas encore
+    /// traduit le dit, comme avant. Allumé, avec une app choisie, il ouvre le
+    /// verset dans cette app (Gloire, 10 décembre 2026).
+    public var opensMissingVersesExternally: Bool
 
     public init(
         showGloss: Bool = true,
@@ -355,7 +362,9 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
         // Toutes allumées : c'est l'app telle qu'elle a toujours été, et un
         // réglage ne s'introduit pas en éteignant quelque chose.
         haptiques: Set<RetourHaptique> = Set(RetourHaptique.allCases),
-        daily: DailyVerseSchedule = .default
+        daily: DailyVerseSchedule = .default,
+        externalBible: ExternalBible? = nil,
+        opensMissingVersesExternally: Bool = false
     ) {
         self.showGloss = showGloss
         self.showLevel3 = showLevel3
@@ -370,6 +379,8 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
         self.bodyFont = bodyFont
         self.continuous = continuous
         self.daily = daily
+        self.externalBible = externalBible
+        self.opensMissingVersesExternally = opensMissingVersesExternally
     }
 
     // Décodage tolérant : les réglages du lecteur sont sur son appareil, et
@@ -394,6 +405,10 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
         haptiques = try c.decodeIfPresent(Set<RetourHaptique>.self, forKey: .haptiques)
             ?? defauts.haptiques
         daily = try c.decodeIfPresent(DailyVerseSchedule.self, forKey: .daily) ?? defauts.daily
+        externalBible = try c.decodeIfPresent(ExternalBible.self, forKey: .externalBible)
+        opensMissingVersesExternally =
+            try c.decodeIfPresent(Bool.self, forKey: .opensMissingVersesExternally)
+            ?? defauts.opensMissingVersesExternally
     }
 
     public static let `default` = ReadingPreferences()
@@ -410,8 +425,13 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
     /// Reconstruit par l'init mémberwise plutôt que champ par champ : un
     /// réglage d'affichage ajouté demain revient au départ sans qu'on y pense,
     /// alors qu'une liste à recopier s'oublie exactement une fois.
+    ///
+    /// La Bible externe traverse aussi : ce n'est pas un réglage d'affichage,
+    /// et la remettre au départ éteindrait un choix fait sur un autre écran.
     public func resettingDisplay() -> ReadingPreferences {
-        ReadingPreferences(daily: daily)
+        ReadingPreferences(
+            daily: daily, externalBible: externalBible,
+            opensMissingVersesExternally: opensMissingVersesExternally)
     }
 
     /// Vrai quand aucun réglage d'affichage ne s'écarte du départ.
