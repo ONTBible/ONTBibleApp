@@ -225,4 +225,6 @@
     <string name="new_empty_group">Neue leere Tabgruppe</string>
     <string name="new_group_with_open_tabs">Neue Tabgruppe mit offenen Tabs</string>
     <string name="make_active">Zum Lesen festlegen</string>
+    <string name="search_in_tabs">Tabs durchsuchen</string>
+    <string name="clear">Löschen</string>
 </resources>

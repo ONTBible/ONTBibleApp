@@ -13790,3 +13790,24 @@ Pour les voisins : rien.
 
 Pour les voisins : le site a sa propre lecture suivie. Les paragraphes s'y
 portent si iOS et le site le décident ; rien n'est porté d'ici.
+
+## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets
+
+Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
+
+- **La loupe** dans la capsule du haut, avant « … », éteinte sur un groupe
+  vide.
+- **En recherche** : les boutons du haut et le ☰ s'en vont (flous, remontés,
+  0,12 s) ; la barre des groupes cède au champ « Rechercher dans les
+  onglets », avec son effacement et un rond ✕ qui referme ; la carte « + »
+  se cache.
+- **Tant que rien n'est tapé**, la grille est floutée (16 dp) et voilée
+  (noir à 35 % en sombre, 15 % en clair) ; toucher le voile referme. Dès le
+  premier caractère, elle se montre, filtrée par tous les noms du livre :
+  ONT, français, pont, nom court (`searchableNames` d'iOS).
+- Quitter Récents referme la recherche.
+- Le champ de filtre de l'onglet reste : c'est l'équivalent, sur Android,
+  du champ de la barre d'onglets d'iOS.
+- Deux textes de plus en sept langues, depuis le catalogue d'iOS.
+
+Pour les voisins : rien.
