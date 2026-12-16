@@ -1502,6 +1502,10 @@ private fun Racine(
                         lecture.ouvrir(tab.bookId, tab.chapterId)
                         versetVise = tab.verse
                     },
+                    onBible = {
+                        onglet = Onglet.BIBLE
+                        ecran = Ecran.Onglets
+                    },
                     onNouvelOnglet = {
                         onglet = Onglet.BIBLE
                         ecran = Ecran.Onglets

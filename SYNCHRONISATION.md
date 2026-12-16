@@ -10735,3 +10735,38 @@ Mesuré sur le corpus public : 762 renvois reçus portent leur code, 6 non
   liens. Prévenu ; rien à faire.
 - **iOS, Android, le site** : aucune forme nouvelle — seulement plus de renvois,
   et des fiches de lexique dont les renvois mènent quelque part.
+
+## 16 décembre 2026 — Android, Récents à la Safari, R3 : la barre des groupes
+
+Troisième des cinq PR de parité avec iOS #636 (issue #629).
+
+- **Les pages des groupes, côte à côte.** Chaque groupe a sa page : titre,
+  champ, épinglés, grille, et son liseré. Une position fractionnaire les
+  fait glisser ; seules les pages qui touchent l'écran sont composées, et
+  seule la courante répond au toucher.
+- **La barre [+ | capsule | ✓]** sous les pages (`BarreDesGroupes.kt`) :
+  - toucher un nom passe à ce groupe ; toucher le groupe courant ouvre
+    « Groupes d'onglets » ;
+  - glisser déploie la capsule, chasse les ronds hors de l'écran et fait
+    défiler les noms sous une loupe × 1,14, au pixel ; les pages suivent ;
+  - le relâchement se fait en trois temps (centré, rétracté à +720 ms,
+    rangée au repos à +1 370 ms), et le verre rebondit (0,5 s, rebond 0,41) ;
+  - en sélection, la capsule reste déployée ;
+  - l'appui long ouvre le menu de la capsule (iOS #640), qui quitte le titre ;
+  - TalkBack la lit comme un réglage, nom du groupe en valeur, et on la
+    règle d'un balayage vertical.
+- **Le titre ne porte plus de menu** : toucher celui d'un groupe nommé le
+  renomme en place, comme sur iOS.
+- Les ressorts de SwiftUI sont traduits par `ressort(durée, rebond)` : la
+  raideur vient de (2π / durée)², l'amortissement de 1 − rebond.
+
+Deux pièges, trouvés sur l'émulateur :
+- **Un geste relancé est un geste perdu.** Le `pointerInput` de la capsule
+  avait la largeur en clé. Elle change pendant le déploiement, ce qui
+  relançait le geste en plein vol : sa fin ne s'exécutait jamais, et les
+  pages restaient à mi-course.
+- **`offset {}` ne rafraîchit pas les positions de l'enfant.** Le liseré,
+  mesuré par rapport à l'écran, se déplaçait deux fois pendant que la page
+  glissait. Il est maintenant mesuré par rapport à sa page.
+
+Pour les voisins : rien.
