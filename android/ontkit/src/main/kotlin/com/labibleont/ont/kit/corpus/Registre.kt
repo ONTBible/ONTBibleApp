@@ -30,7 +30,7 @@ public object Registre {
         secondOf(bridge(french), glose, francaisRecu)
 
     private fun secondOf(bridge: String?, glose: String?, francaisRecu: Boolean): String? {
-        val choisi = if (francaisRecu) bridge else (glose ?: bridge)
+        val choisi = if (francaisRecu) bridge else (gloss(glose) ?: bridge)
         return choisi?.takeIf { it.isNotEmpty() }
     }
 
@@ -70,6 +70,26 @@ public object Registre {
     /** La langue de l'interface, telle que l'app l'affiche — posée par l'activité. */
     @Volatile
     public var interfaceLanguage: String = "fr"
+
+    /**
+     * La table des gloses traduites : glose française → langue → glose.
+     * Lue au lancement depuis `Gloses.xcstrings`, la table d'iOS (#710).
+     */
+    @Volatile
+    public var glossNames: Map<String, Map<String, String>> = emptyMap()
+
+    /**
+     * **La glose dans la langue du pont** — décision de Gloire du 16 décembre
+     * 2026 (« mon UI est en EN et pourtant j'ai des sous-titres en FR, fais une
+     * trad »), qui lève la règle « la glose ne se traduit jamais ». Les
+     * intraduisibles y restent en hébreu translittéré : « those who carry the
+     * davar ». Une glose que la table ne connaît pas reste en français.
+     *
+     * iOS consulte d'abord les ponts du paquet de l'atelier ; Android n'a pas
+     * d'atelier, il commence donc à la table publique.
+     */
+    public fun gloss(french: String?): String? =
+        bridge(french, bridgeLanguage ?: interfaceLanguage, glossNames)
 
     /** Le nom reçu dans la langue en vigueur. */
     public fun bridge(french: String?): String? =
