@@ -14025,6 +14025,54 @@ vault).
 | `ONTBibleApp` | émettre les fiches de vocabulaire et les joindre par Strong ; iOS et Android les ouvrent depuis le mot hébreu |
 | `ONTBibleWebapp` | la même ouverture sur le site, une fois le pipeline prêt |
 
+## 17 décembre 2026 — une vraie hiérarchie de titres, pour des yeux qui en ont besoin
+
+**Ce qui traverse** : demande de l'auteur, *« tu sais toi-même que mes yeux ont
+besoin d'aide »*. Un vrai titre est rendu plus gros, l'œil s'y pose, et VoiceOver
+parcourt une page titre par titre ; une étiquette en italique n'est rien de
+tout cela.
+
+- **Les feuilles d'introduction** prennent un `##` par section : *Titre*,
+  *Régime d'auteur*, *Thème*, les *Dates*, puis *Contexte historique*… Le
+  *Régime d'auteur* se disait deux fois ; au sélecteur, « Fondre en une
+  section » : la phrase courte ouvre la section, le développement suit (§2.7).
+- **Les fiches** passent en `###` une section qui est une partie de la
+  précédente : les épisodes sous « Ce que le corpus en fait », les emplois
+  qu'une section annonce. Prononciation, Formes, Source, Voir aussi et « Ce sur
+  quoi… » restent des `##` sans sous-titre — le pipeline lit `## Formes` et
+  `## Source`.
+- La note de prononciation écrivait encore le het en *ch* ; elle écrit *ḥ*.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | 5 feuilles d'introduction, 10 fiches, §2.7 |
+| `ONTBibleApp` | rendre `##` et `###` nettement distincts (taille, couleur) dans les introductions, les fiches et les ḥuqqot |
+| `ONTBibleWebapp` | la même distinction, là où le site affiche ces pages |
+
+## 17 décembre 2026 — de vrais paragraphes partout où l'on lit
+
+**Ce qui traverse** : l'auteur lit tout dans l'app, avec une vue très basse, et
+la page était faite de lignes isolées — dans les fiches, 41 à 43 % des
+paragraphes ne faisaient qu'une phrase. Décision au sélecteur : « Les
+paragraphes », partout où un lecteur lit.
+
+- **Les paragraphes de sens** : deux paragraphes qui développent la même idée
+  sont réunis, 2 à 5 phrases, 120 mots au plus ; une phrase voulue seule le
+  reste. Seuls les blancs changent : le texte sans blancs est identique,
+  fichier par fichier.
+- **Le corps des fiches a son titre** : 111 fiches enchaînaient le corps sur la
+  prononciation, si bien que « Prononciation » coiffait toute la fiche. Il
+  reçoit `## Ce que le mot dit`.
+- **La ligne du bet** (« Le *v* est un bet sans dagesh… »), collée à la ligne
+  d'avant dans une cinquantaine de fiches, redevient un paragraphe de la
+  prononciation.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | 425 fichiers, la règle au §2.5 ter |
+| `ONTBibleApp` | rien à changer : des paragraphes plus pleins, un `##` de plus par fiche concernée |
+| `ONTBibleWebapp` | rien à changer, même rendu |
+
 ## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
 Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
