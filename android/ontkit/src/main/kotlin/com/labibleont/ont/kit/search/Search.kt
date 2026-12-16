@@ -119,6 +119,44 @@ public object SearchEngine {
     }
 
     /**
+     * **Où la requête se trouve dans le texte d'origine**, repli compris —
+     * `SearchEngine.rangeOfMatch` d'iOS (#677).
+     *
+     * Le texte est replié caractère par caractère, et chaque caractère replié
+     * garde la plage d'origine d'où il vient : la plage trouvée dans le replié
+     * se reporte exactement sur le texte, même quand le repli retire un
+     * caractère (ʾ, ʿ) ou une marque. Chercher l'indice dans le replié puis le
+     * relire dans l'original surlignait à côté — ou ne surlignait rien.
+     *
+     * On avance par point de code, pour ne pas couper une paire de substitution ;
+     * un blanc devient une seule espace, comme le fait [fold] sur un texte.
+     *
+     * @return la plage `[début, fin)` dans [text], ou `null`.
+     */
+    public fun rangeOfMatch(query: String, text: String): IntRange? {
+        val needle = fold(query)
+        if (needle.isEmpty()) return null
+        val folded = StringBuilder()
+        val debuts = ArrayList<Int>()
+        val fins = ArrayList<Int>()
+        var i = 0
+        while (i < text.length) {
+            val suivant = text.offsetByCodePoints(i, 1)
+            val morceau = text.substring(i, suivant)
+            val replie = if (morceau.isBlank()) " " else fold(morceau)
+            for (c in replie) {
+                folded.append(c)
+                debuts.add(i)
+                fins.add(suivant)
+            }
+            i = suivant
+        }
+        val debut = folded.indexOf(needle)
+        if (debut < 0) return null
+        return debuts[debut] until fins[debut + needle.length - 1]
+    }
+
+    /**
      * Dénude l'hébreu : consonnes seules, sans niqqud ni te'amim.
      *
      * C'est ce qui permet à une saisie au clavier hébreu ordinaire — sans

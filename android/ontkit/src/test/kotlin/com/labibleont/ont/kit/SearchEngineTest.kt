@@ -65,4 +65,15 @@ class SearchEngineTest {
         assertTrue(SearchEngine.isHebrew("חסד"))
         assertFalse(SearchEngine.isHebrew("chesed"))
     }
+
+    /** La plage trouvée se reporte sur le texte d'origine (iOS `rangeOfMatchInTheOriginal`, #677). */
+    @Test
+    fun `la plage trouvee se reporte sur le texte d'origine`() {
+        val texte = "le livre de Malʾakhi, puis Ḥanokh"
+        fun lu(r: IntRange?) = r?.let { texte.substring(it.first, it.last + 1) }
+        assertEquals("Malʾakhi", lu(SearchEngine.rangeOfMatch("malakhi", texte)))
+        assertEquals("Ḥanokh", lu(SearchEngine.rangeOfMatch("HANOKH", texte)))
+        assertEquals("de Malʾakhi", lu(SearchEngine.rangeOfMatch("de malakhi", texte)))
+        assertEquals(null, SearchEngine.rangeOfMatch("absent", texte))
+    }
 }

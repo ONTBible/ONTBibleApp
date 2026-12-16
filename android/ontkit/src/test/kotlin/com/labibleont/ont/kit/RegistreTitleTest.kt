@@ -49,4 +49,13 @@ class RegistreTitleTest {
         assertNull(Registre.subtitle("Torah", "tôrah", "la Fondation", receivedFrench = true))
         assertEquals("la Fondation", Registre.subtitle("Torah", "Torah", "la Fondation", receivedFrench = false))
     }
+
+    /** Un pont avec un article ne redit pas le nom ONT (iOS `aBridgeWithAnArticleIsNotRepeated`, #679). */
+    @Test
+    fun `un pont avec un article n'est pas redit`() {
+        assertEquals("La Torah", Registre.title("Torah", "la Torah", true))
+        assertEquals(null, Registre.subtitle("Torah", "la Torah", "la Fondation", true))
+        assertEquals("la Fondation", Registre.subtitle("Torah", "la Torah", "la Fondation", false))
+        assertEquals("Besorot", Registre.subtitle("Besorot", "les Évangiles", null, true))
+    }
 }
