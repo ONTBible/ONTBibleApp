@@ -88,8 +88,11 @@ public struct ChuqqotTab: View {
             }
         }
         .ontScreen()
+        // **Le grand titre des autres onglets**, et non le titre compact d'un
+        // écran poussé (Gloire, 16/12/26 : « la tab Ḥuqqot n'a pas Ḥuqqot en
+        // grand comme dans les autres tabs »). La racine d'un onglet s'annonce
+        // en grand ; seule la page d'une ḥuqqah, plus bas, reste compacte.
         .ontTitreDEcran(String(localized: "Ḥuqqot"))
-        .ontTitreCompact()
         .ontDrawerButton()
 
         #if os(macOS)
