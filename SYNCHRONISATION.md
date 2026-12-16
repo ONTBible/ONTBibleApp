@@ -10802,3 +10802,24 @@ Deux pièges, trouvés sur l'émulateur :
   glissait. Il est maintenant mesuré par rapport à sa page.
 
 Pour les voisins : rien.
+
+## 16 décembre 2026 — Android, les paragraphes en lecture suivie (iOS #659) et le grain de la page (iOS #654)
+
+- **Les paragraphes.** En lecture suivie, une unité dont au moins la moitié
+  des blocs de versets en portent plusieurs est rendue paragraphe par
+  paragraphe ; les autres gardent la fusion. Le code vit dans le domaine :
+  `isParagraphed` et `continuousReadingBlocks()` dans `Block.kt`, avec les
+  quatre épreuves d'iOS (`ContinuousReadingTest`). Retournées contre la
+  fusion systématique, elles rougissent. Mesuré sur le corpus : 21 unités
+  sur 42, comme sur iOS.
+- **Le grain de la page.** Le défaut existait aussi sur Android, mais
+  ailleurs qu'iOS : `ParchmentPage` n'a pas de fond ici ; c'est le feuillet
+  du glisser de page (`GlissementDUnite.kt`) qui peignait un aplat sans
+  grain. Il prend maintenant le grain par-dessus son fond, et reste opaque.
+  Mesuré en thème mystique, avant : la page à (24, 9, 13), unie, et la bande
+  à (27, 12, 16) ; après : (27,2 ; 12,7 ; 16,6), même variance que la bande.
+- #665, les citations des fiches : rien à faire, `BlocDeFiche.kt` rend déjà
+  `Block.Quote`.
+
+Pour les voisins : le site a sa propre lecture suivie. Les paragraphes s'y
+portent si iOS et le site le décident ; rien n'est porté d'ici.
