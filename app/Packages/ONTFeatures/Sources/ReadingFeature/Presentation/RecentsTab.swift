@@ -289,7 +289,7 @@ public struct RecentsTab: View {
                         newTab: { enter(.new) }, done: backToReading,
                         manageGroups: { isShowingGroups = true },
                         isSelecting: selection != nil
-                    )
+                    ) { capsuleMenu }
                     // Safari : la barre part d'un coup quand la recherche
                     // s'ouvre, et remonte de ~52 pt quand elle se ferme.
                     .transition(.asymmetric(insertion: .offset(y: 52).combined(with: .opacity), removal: .identity))
@@ -334,6 +334,35 @@ public struct RecentsTab: View {
     }
 
     /// Une page : les épinglés, la grille, la carte « + ».
+    /// **Le liseré de l'onglet actif, dessiné par la page et non par la carte**
+    /// — et c'est tout le point. Chaque carte vit dans son propre
+    /// `UIHostingController` (`CardHost`) : deux cartes sont deux arborescences
+    /// SwiftUI, et un `matchedGeometryEffect` ne relie rien de l'une à
+    /// l'autre — le liseré sautait. Ici, un seul liseré, posé sur le cadre de
+    /// la carte active : quand elle change, c'est sa position qui s'anime, et
+    /// il glisse de l'ancienne carte à la nouvelle (Gloire, 16/12/26).
+    @ViewBuilder
+    private func activeOutline(of group: ReadingTabGroup) -> some View {
+        if selection == nil, let active = group.activeTab, dragging != active.id,
+            let frame = cardFrames[.tab(active.id)]
+        {
+            GeometryReader { page in
+                let origin = page.frame(in: .global).origin
+                RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
+                    .strokeBorder(ONTColors.accent(theme.mode), lineWidth: 2)
+                    // Une lueur dorée : le relief d'un objet qui se déplace,
+                    // plutôt que d'un trait qui saute.
+                    .shadow(color: ONTColors.accent(theme.mode).opacity(0.55), radius: 8)
+                    .frame(width: frame.width, height: frame.width / TabCard.pageRatio)
+                    .offset(x: frame.minX - origin.x, y: frame.minY - origin.y)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.25), value: active.id)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .transition(.opacity)
+        }
+    }
+
     private func groupPage(_ group: ReadingTabGroup) -> some View {
         ScrollView {
           // **Pas d'espacement implicite** entre le titre et la grille : celui
@@ -423,6 +452,7 @@ public struct RecentsTab: View {
                     .padding(.top, spacing.s)
             }
           }
+          .overlay(alignment: .topLeading) { activeOutline(of: group) }
         }
         .scrollPosition(
             Binding(
@@ -477,9 +507,10 @@ public struct RecentsTab: View {
             close: { close([tab.id]) },
             lift: { isLifted in lifted = isLifted ? tab.id : (lifted == tab.id ? nil : lifted) },
             referenceLanding: landing?.tab == tab.id ? landing?.from : nil,
+            isActive: activeTabIds.contains(tab.id),
             // Hors sélection seulement : l'or ne doit pas se confondre avec le
             // contour des cartes choisies.
-            isActive: selection == nil && activeTabIds.contains(tab.id),
+            showsActive: selection == nil,
             isHeld: dragging == tab.id,
             isReferenceHidden: dragging == tab.id && !isHeldCardDropped
         )
@@ -872,9 +903,6 @@ public struct RecentsTab: View {
             .disabled(recents.current.tabs.isEmpty)
             .accessibilityIdentifier("tab-search-button")
             optionsMenu
-                .labelStyle(.iconOnly)
-                .frame(width: barButton.size + 11, height: barButton.size)
-                .contentShape(Rectangle())
                 .accessibilityIdentifier("options-menu")
         }
         .modifier(GlassShape(shape: Capsule(), isInteractive: true))
@@ -947,6 +975,41 @@ public struct RecentsTab: View {
         }
     }
 
+    /// **L'appui long sur la capsule des groupes, comme chez Safari** (capture
+    /// de Gloire, 16/12/26) : gérer les groupes, sélectionner ; trier ; copier
+    /// les références. Safari y met aussi son profil et ses signets, que l'app
+    /// n'a pas encore. « Fermer tous les onglets » reste en dernier : c'était
+    /// le seul endroit de l'iPhone où le faire.
+    @ViewBuilder
+    private var capsuleMenu: some View {
+        let all = Set(recents.current.tabs.map(\.id))
+        Button("Gérer les groupes", systemImage: "list.bullet") { isShowingGroups = true }
+        Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: nil) }
+            .disabled(all.isEmpty)
+        Divider()
+        Menu {
+            Button("Ordre du canon", systemImage: "book") { arrange(.canon) }
+            Button("Ordre d'ouverture", systemImage: "clock") { arrange(.recentlyOpened) }
+        } label: {
+            Label("Trier par", systemImage: "arrow.up.arrow.down")
+        }
+        .disabled(all.count < 2)
+        Button("Copier les références", systemImage: "link") { copy(all) }
+            .disabled(all.isEmpty)
+        Divider()
+        Button(role: .destructive) {
+            withAnimation(ONTMouvement.ressort) { recents.closeAll() }
+            router.biblePath = []
+        } label: {
+            Label {
+                Text("Fermer tous les onglets")
+            } icon: {
+                dangerIcon("xmark")
+            }
+        }
+        .disabled(all.isEmpty)
+    }
+
     /// Le menu « … » — celui de la barre de Safari, à nos mesures.
     private var optionsMenu: some View {
         // **Dans l'ordre du menu de Safari** (capture de Gloire, 11/12/26) :
@@ -999,13 +1062,27 @@ public struct RecentsTab: View {
             .disabled(all.isEmpty)
             #endif
         } label: {
-            Label("Options", systemImage: "ellipsis")
+            // **La zone de toucher dans l'étiquette, pas autour du menu** : un
+            // `Menu` ne répond qu'à son étiquette, et le cadre posé dehors
+            // laissait le seul glyphe — il fallait s'y reprendre à plusieurs
+            // fois (Gloire, 16/12/26). La loupe voisine porte le sien dedans.
+            #if os(iOS)
+                Label("Options", systemImage: "ellipsis")
+                    .labelStyle(.iconOnly)
+                    .frame(width: barButton.size + 11, height: barButton.size)
+                    .contentShape(Rectangle())
+            #else
+                Label("Options", systemImage: "ellipsis")
+            #endif
         }
     }
 
     /// Le menu de l'appui long sur une carte — celui de Safari, dans son ordre.
     @ViewBuilder
     private func cardMenu(_ tab: ReadingTab) -> some View {
+        if tab.id != recents.current.activeTabId {
+            Button("Mettre en lecture", systemImage: "book.fill") { makeActive(tab) }
+        }
         Button("Copier la référence", systemImage: "link") { copy([tab.id]) }
         if tab.isPinned {
             Button("Désépingler", systemImage: "pin.slash") {
@@ -1091,7 +1168,10 @@ public struct RecentsTab: View {
                         withAnimation(ONTMouvement.ressort) { recents.closeOthers(than: tab.id) }
                     },
                 ])
-            return UIMenu(children: [
+            let reading: [UIMenuElement] =
+                tab.id == recents.current.activeTabId
+                ? [] : [action(String(localized: "Mettre en lecture"), "book.fill") { makeActive(tab) }]
+            return UIMenu(children: reading + [
                 action(String(localized: "Copier la référence"), "link") { copy([tab.id]) },
                 pin,
                 action(String(localized: "Dupliquer"), "plus.square.on.square") {
@@ -1288,6 +1368,21 @@ public struct RecentsTab: View {
         router.prepareReading(book: active.bookId, chapter: active.chapterId, verse: active.verse)
     }
 
+    /// **Mettre une carte en lecture** sans l'ouvrir : elle devient l'onglet
+    /// actif, et la Bible la reprendra (Gloire, 16/12/26).
+    ///
+    /// **Après la fermeture du menu**, pas pendant : le changement tombait à
+    /// l'instant où l'aperçu de la carte revenait à sa place par-dessus la
+    /// grille, et le liseré glissait sous lui sans qu'on le voie partir —
+    /// relevé au film (« l'anim est toujours pas ouf », Gloire, 16/12/26).
+    private func makeActive(_ tab: ReadingTab) {
+        Task { @MainActor in
+            if !reduceMotion { try? await Task.sleep(for: .milliseconds(400)) }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.25)) { recents.activate(tab.id) }
+            readTheCurrentGroup()
+        }
+    }
+
     /// Ce que fait l'ouverture, une fois l'écran couvert.
     private func land(_ card: CardID) {
         switch card {
@@ -1347,6 +1442,10 @@ private struct TabCard: View {
     /// Le liseré, retiré le 11 décembre, revient fin le 16, avec le titre
     /// doré : les deux choix de Gloire, au sélecteur.
     var isActive = false
+    /// Le repère se montre — pas en sélection. À part d'`isActive`, pour
+    /// qu'entrer ou sortir de la sélection ne fasse pas rebondir la carte
+    /// comme si on venait de la choisir.
+    var showsActive = true
     /// La vignette seule — ni croix, ni titre, ni ombre : l'image que le
     /// système soulève.
     var isLiftImage = false
@@ -1386,14 +1485,15 @@ private struct TabCard: View {
     private static let closingFraction: CGFloat = 1.1
     private static let flingSpeed: CGFloat = 700
 
-    /// Le liseré doré : 3 pt pour une carte choisie, en sélection — comme le
-    /// contour des onglets choisis de Safari —, 2 pt pour l'onglet actif, hors
-    /// sélection.
+    /// Le contour d'une carte choisie, en sélection : 3 pt, comme le contour
+    /// des onglets choisis de Safari.
     private var outline: Color {
-        isSelected == true || isActive ? ONTColors.accent(theme.mode) : .clear
+        isSelected == true ? ONTColors.accent(theme.mode) : .clear
     }
 
-    private var outlineWidth: CGFloat { isSelected == true ? 3 : 2 }
+    /// L'onglet actif, repère montré.
+    private var isMarkedActive: Bool { isActive && showsActive }
+
 
     @Environment(\.ontReceivedFrench) private var receivedFrench
     /// Le rond de la croix, qui suit la taille du texte.
@@ -1442,7 +1542,7 @@ private struct TabCard: View {
     /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais.
     private var reference: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: isActive ? "book.closed.fill" : "book.closed")
+            Image(systemName: isMarkedActive ? "book.fill" : "book")
                 .font(ONTUI.caption)
                 .foregroundStyle(ONTColors.accent(theme.mode))
                 .accessibilityHidden(true)
@@ -1462,8 +1562,9 @@ private struct TabCard: View {
         }
         // Un cran sous le corps : « moins gros le texte sous la carte »,
         // Gloire, 11 décembre 2026.
-        .font(ONTUI.subheadline.weight(isActive ? .bold : .semibold))
-        .foregroundStyle(isActive ? AnyShapeStyle(ONTColors.accent(theme.mode)) : AnyShapeStyle(.primary))
+        .font(ONTUI.subheadline.weight(isMarkedActive ? .bold : .semibold))
+        .foregroundStyle(isMarkedActive ? AnyShapeStyle(ONTColors.accent(theme.mode)) : AnyShapeStyle(.primary))
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isMarkedActive)
         .padding(.horizontal, spacing.xs)
     }
 
@@ -1501,7 +1602,7 @@ private struct TabCard: View {
                 .clipShape(.rect(cornerRadius: ONTRadius.card, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
-                        .strokeBorder(outline, lineWidth: outlineWidth)
+                        .strokeBorder(outline, lineWidth: 3)
                 }
                 .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
@@ -1511,7 +1612,7 @@ private struct TabCard: View {
         // le conteneur, la voix ne l'annonçait pas — elle lit l'élément
         // qu'on active (relevé par l'épreuve à deux groupes, 15/12/26).
         .accessibilityAddTraits(isSelected == true ? .isSelected : [])
-        .accessibilityValue(isActive ? Text("En lecture") : Text(verbatim: ""))
+        .accessibilityValue(isMarkedActive ? Text("En lecture") : Text(verbatim: ""))
         .accessibilityIdentifier("tab-card")
         // Sans croix à l'écran, la voix garde un moyen de fermer la carte.
         .accessibilityAction(named: Text("Fermer l'onglet"), close)
@@ -2093,8 +2194,24 @@ private struct GroupsList: View {
                     .accessibilityAddTraits(group.id == recents.current.id ? .isSelected : [])
                     .moveDisabled(group.isMain)
                     .contextMenu { if !isEditing { groupMenu(group, withTabs: true) } }
+                    // **Balayer vers la gauche supprime le groupe**, comme dans
+                    // toute liste d'iPhone (Gloire, 16/12/26) — sans
+                    // confirmation, comme « Supprimer » dans son menu. Le
+                    // groupe principal ne se supprime pas.
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        if !group.isMain {
+                            Button(role: .destructive) {
+                                withAnimation(ONTMouvement.ressort) { recents.delete(group: group.id) }
+                            } label: {
+                                Label("Supprimer", systemImage: "trash")
+                            }
+                            // Le rouge du danger, pas l'or de l'app (Gloire,
+                            // 16/12/26) — celui des entrées destructives des
+                            // menus.
+                            .tint(.red)
+                        }
+                    }
                 }
-                // Pas de balayage pour supprimer : Safari passe par le menu.
                 .onMove { source, destination in
                     recents.moveGroups(fromOffsets: source, toOffset: destination)
                 }

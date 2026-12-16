@@ -47,7 +47,7 @@ struct TabSearchBar: View {
             }
             .font(.body)
             .padding(.horizontal, spacing.l)
-            .frame(height: GroupSwitcherBar.buttonDiameter)
+            .frame(height: GroupSwitcherMetrics.buttonDiameter)
             .modifier(GlassShape(shape: Capsule(), isInteractive: true))
 
             // Le ✕ de Safari : un rond de verre, sa croix du blanc du texte —
@@ -56,7 +56,7 @@ struct TabSearchBar: View {
                 Image(systemName: "xmark")
                     .font(ONTUI.title3.weight(.semibold))
                     .foregroundStyle(.primary)
-                    .frame(width: GroupSwitcherBar.buttonDiameter, height: GroupSwitcherBar.buttonDiameter)
+                    .frame(width: GroupSwitcherMetrics.buttonDiameter, height: GroupSwitcherMetrics.buttonDiameter)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
