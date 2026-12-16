@@ -10735,3 +10735,35 @@ Mesuré sur le corpus public : 762 renvois reçus portent leur code, 6 non
   liens. Prévenu ; rien à faire.
 - **iOS, Android, le site** : aucune forme nouvelle — seulement plus de renvois,
   et des fiches de lexique dont les renvois mènent quelque part.
+
+## 16 décembre 2026 — les ḥuqqot passent à côté du corpus, et leur in-writing sort à l'atelier
+
+Décision de l'auteur, transmise par le Vault : le dossier des ḥuqqot passe
+« au même niveau que corpus », avec ses trois arbres, et ce qui est en
+`in-writing` est servi au droit atelier, comme le corpus.
+
+    huqqot/locked/       publié, au public
+    huqqot/brouillons/   en attente — la règle du 9 septembre tient
+    huqqot/in-writing/   le paquet de l'atelier seulement
+
+- `chuqqot::lire` lit le nouveau rangement **et**, pendant la transition,
+  l'ancien `{arbre}/chuqqot/`. Le vault peut déménager avant que toutes les
+  branches de ce dépôt ne portent ce code.
+- `in-writing` n'est lu que sous `ONT_ATELIER` : il n'entre jamais dans `dist/`
+  public. Une épreuve le garde (`huqqot_in_writing_ne_sort_pas_au_public`).
+- L'épreuve `une_chuqqah_d_atelier_ne_sort_pas` est **renversée** : elle
+  encodait la règle d'avant la décision.
+- Un énoncé verrouillé et repris en atelier ne sort qu'une fois : le verrouillé
+  gagne.
+
+### Ce que ça change pour les voisins
+
+- **Le vault** déménage dès la fusion de sa réforme de la graphie ; prévenu.
+- **iOS** : rien. L'app lit `chuqqot.json` dans le dossier de l'atelier quand
+  l'atelier est actif (`Composition.swift`), comme le corpus.
+- **Android** : rien. Il n'a pas d'écran des ḥuqqot et exclut `chuqqot.json`
+  de ses ressources (`android/app/build.gradle.kts`, #273).
+- **Le site** : rien. `dist/chuqqot.json` public ne change pas, et aucun de
+  ses fichiers ne lit le dossier du vault — le `/chuqqot` de
+  `verifier-composition.py` est l'adresse de sa propre page (vérifié par le
+  site lui-même).

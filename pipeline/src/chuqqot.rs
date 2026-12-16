@@ -53,24 +53,34 @@ pub struct Lecture {
     pub en_attente: Vec<String>,
 }
 
-/// Lit les deux arbres, et ne rend publiable que ce qui est verrouillé.
+/// Lit les arbres demandés, et ne rend publiable que ce qui doit sortir.
 ///
-/// `racine` est le vault ; `arbres` la table de `config::TREES`, dont l'ordre
-/// n'importe pas ici — c'est le nom de l'état qui décide, jamais la position.
-pub fn lire(racine: &Path, arbres: &[(Status, &str)]) -> Lecture {
+/// `vault` est la racine du vault, `corpus` celle d'où se lisent les arbres du
+/// corpus (`config::corpus_root`) ; `arbres` la table de `config::arbres`, dont
+/// l'ordre ne décide que d'un doublon — c'est le nom de l'état qui décide de
+/// la sortie, jamais la position.
+///
+/// ## Les deux rangements
+///
+/// Depuis le 16 décembre 2026, les ḥuqqot vivent **à côté du corpus**, comme
+/// lui en trois arbres : `huqqot/{locked,brouillons,in-writing}/`. Décision de
+/// l'auteur : « au même niveau que corpus ». L'ancien rangement,
+/// `{arbre}/chuqqot/`, reste lu pendant la transition — le vault déménage
+/// avant que toutes les branches de ce dépôt ne portent ce code.
+pub fn lire(vault: &Path, corpus: &Path, arbres: &[(Status, &str)]) -> Lecture {
     let mut lecture = Lecture::default();
+    let mut deja_publiees = std::collections::HashSet::new();
 
     for (status, dossier) in arbres {
-        let chemin = racine.join(dossier).join(crate::config::CHUQQOT);
-        let Ok(entrees) = std::fs::read_dir(&chemin) else {
-            continue;
-        };
-
-        let mut fichiers: Vec<_> = entrees
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x == "md"))
-            .collect();
+        let mut fichiers: Vec<_> = [
+            vault.join(crate::config::HUQQOT).join(dossier),
+            corpus.join(dossier).join(crate::config::CHUQQOT),
+        ]
+        .iter()
+        .filter_map(|chemin| std::fs::read_dir(chemin).ok())
+        .flat_map(|entrees| entrees.flatten().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "md"))
+        .collect();
         // Trié : l'ordre d'un `read_dir` n'est pas un ordre, et deux builds du
         // même vault doivent rendre le même fichier.
         fichiers.sort();
@@ -85,24 +95,36 @@ pub fn lire(racine: &Path, arbres: &[(Status, &str)]) -> Lecture {
                 .unwrap_or_default();
             let titre = titre_de(&texte).unwrap_or_else(|| nom.clone());
 
-            // **Seul `Locked` devient un `Chuqqah`.** Le brouillon et l'atelier
-            // s'arrêtent ici, donc aucun chemin d'écriture ne peut les reprendre
-            // par mégarde.
+            // **Le brouillon s'arrête ici**, donc aucun chemin d'écriture ne
+            // peut le reprendre par mégarde. Le verrouillé sort au public ;
+            // l'atelier sort aussi, mais `in-writing` n'est lu que quand
+            // l'atelier est demandé (`config::arbres`) — le paquet de l'atelier,
+            // servi au droit atelier, jamais `dist/` public.
             //
-            // Un `match` et non un `!=` : la comparaison traitait tout ce qui
-            // n'est pas `locked` comme un brouillon, et un statut neuf s'y
-            // rangeait sans rien faire rougir. Ici, en ajouter un ne compile pas
+            // L'atelier s'arrêtait avec le brouillon jusqu'au 16 décembre 2026.
+            // Décision de l'auteur : « ce qui est en in-writing est accessible
+            // à ceux qui ont l'entitlement atelier », comme le corpus.
+            //
+            // Un `match` et non un `!=` : en ajouter un statut ne compile pas
             // avant qu'on ait dit ce qu'il devient.
             match status {
-                Status::Locked => {}
-                Status::Brouillon | Status::Atelier => {
+                Status::Locked | Status::Atelier => {}
+                Status::Brouillon => {
                     lecture.en_attente.push(titre);
                     continue;
                 }
             }
 
+            // Un même énoncé verrouillé et repris en atelier, ou resté dans
+            // les deux rangements, ne sort qu'une fois : le premier arbre lu
+            // gagne, et `TREES` met le verrouillé en tête.
+            let id = crate::inline::slugify(&nom);
+            if !deja_publiees.insert(id.clone()) {
+                continue;
+            }
+
             lecture.publiees.push(Chuqqah {
-                id: crate::inline::slugify(&nom),
+                id,
                 rank: rang_de(&nom),
                 title: titre,
                 blocks: blocs_de(&texte),
@@ -228,18 +250,19 @@ mod tests {
         racine
     }
 
-    /// **Une chuqqah d'atelier ne sort pas davantage qu'un brouillon.**
+    /// **Une ḥuqqah d'atelier sort, quand l'atelier est demandé.**
     ///
-    /// La garde reposait sur `*etat != "locked"`, qui rangeait tout statut neuf
-    /// du bon côté par accident. Le `match` l'y range par décision — mais une
-    /// décision ne se vérifie pas en la lisant.
+    /// Renversée le 16 décembre 2026, sur décision de l'auteur : l'in-writing
+    /// des ḥuqqot est servi au droit atelier, comme celui du corpus. Elle
+    /// disait avant « l'atelier ne sort pas davantage qu'un brouillon ».
     #[test]
-    fn une_chuqqah_d_atelier_ne_sort_pas() {
+    fn une_chuqqah_d_atelier_sort_quand_l_atelier_est_demande() {
         let v = vault_avec_atelier(&[("en-cours", "# En cours\n\nPas encore.\n")]);
-        let lu = lire(v.path(), &AVEC_ATELIER);
+        let lu = lire(v.path(), v.path(), &AVEC_ATELIER);
 
-        assert!(lu.publiees.is_empty(), "{:?}", lu.publiees);
-        assert_eq!(lu.en_attente, ["En cours"]);
+        let titres: Vec<_> = lu.publiees.iter().map(|c| c.title.as_str()).collect();
+        assert_eq!(titres, ["En cours"]);
+        assert!(lu.en_attente.is_empty(), "{:?}", lu.en_attente);
     }
 
     /// Et l'atelier n'est **pas même lu** quand on ne le demande pas.
@@ -251,7 +274,7 @@ mod tests {
     #[test]
     fn sans_l_atelier_dans_la_liste_il_n_est_pas_lu() {
         let v = vault_avec_atelier(&[("en-cours", "# En cours\n\nPas encore.\n")]);
-        let lu = lire(v.path(), &ARBRES);
+        let lu = lire(v.path(), v.path(), &ARBRES);
 
         assert!(lu.publiees.is_empty(), "{:?}", lu.publiees);
         assert!(
@@ -270,7 +293,7 @@ mod tests {
             &[],
             &[("les-quatre-modes", "# Les quatre modes\n\nL'énoncé.\n")],
         );
-        let lu = lire(v.path(), &ARBRES);
+        let lu = lire(v.path(), v.path(), &ARBRES);
 
         assert!(lu.publiees.is_empty(), "{:?}", lu.publiees);
         assert_eq!(lu.en_attente, ["Les quatre modes"]);
@@ -281,7 +304,7 @@ mod tests {
     #[test]
     fn une_chuqqah_validee_sort() {
         let v = vault(&[("yhwh-ha-maqom", "# YHWH ha-Maqom\n\nLe lieu.\n")], &[]);
-        let lu = lire(v.path(), &ARBRES);
+        let lu = lire(v.path(), v.path(), &ARBRES);
 
         assert_eq!(lu.publiees.len(), 1);
         assert_eq!(lu.publiees[0].id, "yhwh-ha-maqom");
@@ -298,7 +321,7 @@ mod tests {
             &[("yhwh-ha-maqom", "# La version validée\n\nA.\n")],
             &[("yhwh-ha-maqom", "# La version en cours\n\nB.\n")],
         );
-        let lu = lire(v.path(), &ARBRES);
+        let lu = lire(v.path(), v.path(), &ARBRES);
 
         assert_eq!(lu.publiees.len(), 1);
         assert_eq!(lu.publiees[0].title, "La version validée");
@@ -319,7 +342,7 @@ mod tests {
             )],
             &[],
         );
-        let lu = lire(v.path(), &ARBRES);
+        let lu = lire(v.path(), v.path(), &ARBRES);
 
         assert_eq!(
             lu.publiees[0].title,
@@ -337,7 +360,7 @@ mod tests {
             ],
             &[],
         );
-        let lu = lire(v.path(), &ARBRES);
+        let lu = lire(v.path(), v.path(), &ARBRES);
 
         assert_eq!(lu.publiees[0].title, "L'introduction");
     }
@@ -347,9 +370,92 @@ mod tests {
     #[test]
     fn un_vault_sans_chuqqot_se_lit() {
         let racine = Dossier::neuf();
-        let lu = lire(racine.path(), &ARBRES);
+        let lu = lire(racine.path(), racine.path(), &ARBRES);
 
         assert!(lu.publiees.is_empty());
         assert!(lu.en_attente.is_empty());
+    }
+
+    /// Un vault rangé comme le décide le 16 décembre 2026 : `huqqot/` à la
+    /// racine, à côté de `corpus/`, avec ses trois arbres.
+    fn vault_range(arbres: &[(&str, &str, &str)]) -> Dossier {
+        let racine = Dossier::neuf();
+        for (arbre, nom, contenu) in arbres {
+            let dossier = racine.path().join("huqqot").join(arbre);
+            std::fs::create_dir_all(&dossier).expect("le dossier");
+            std::fs::write(dossier.join(format!("{nom}.md")), contenu).expect("le fichier");
+        }
+        racine
+    }
+
+    /// Le nouveau rangement se lit — et la règle du 9 septembre y tient : le
+    /// verrouillé sort, le brouillon attend.
+    #[test]
+    fn huqqot_a_cote_du_corpus_se_lit() {
+        let v = vault_range(&[
+            ("locked", "validee", "# Validée\n\nA.\n"),
+            ("brouillons", "en-cours", "# En cours\n\nB.\n"),
+        ]);
+        let corpus = v.path().join("corpus");
+        let lu = lire(v.path(), &corpus, &ARBRES);
+
+        let titres: Vec<_> = lu.publiees.iter().map(|c| c.title.as_str()).collect();
+        assert_eq!(titres, ["Validée"]);
+        assert_eq!(lu.en_attente, ["En cours"]);
+    }
+
+    /// `huqqot/in-writing/` n'est **jamais lu** pour le public.
+    ///
+    /// C'est la garde qui compte : `dist/` public est servi en clair, sans
+    /// jeton. Une ḥuqqah en cours d'écriture n'y entre que si `arbres()` se
+    /// met à inclure l'atelier par défaut — et cette épreuve rougit alors.
+    #[test]
+    fn huqqot_in_writing_ne_sort_pas_au_public() {
+        let v = vault_range(&[("in-writing", "en-cours", "# En cours\n\nC.\n")]);
+        let lu = lire(v.path(), v.path(), &ARBRES);
+
+        assert!(lu.publiees.is_empty(), "{:?}", lu.publiees);
+        assert!(lu.en_attente.is_empty(), "{:?}", lu.en_attente);
+    }
+
+    /// Et sort au paquet de l'atelier.
+    #[test]
+    fn huqqot_in_writing_sort_a_l_atelier() {
+        let v = vault_range(&[("in-writing", "en-cours", "# En cours\n\nC.\n")]);
+        let lu = lire(v.path(), v.path(), &AVEC_ATELIER);
+
+        let titres: Vec<_> = lu.publiees.iter().map(|c| c.title.as_str()).collect();
+        assert_eq!(titres, ["En cours"]);
+    }
+
+    /// Un énoncé verrouillé et repris en atelier ne sort qu'une fois, et c'est
+    /// le verrouillé : le lecteur de l'atelier ne voit pas deux fois la même
+    /// adresse `/fr/chuqqot/{id}`.
+    #[test]
+    fn verrouillee_et_reprise_en_atelier_ne_sort_qu_une_fois() {
+        let v = vault_range(&[
+            ("locked", "meme-nom", "# La version validée\n\nA.\n"),
+            ("in-writing", "meme-nom", "# La version reprise\n\nB.\n"),
+        ]);
+        let lu = lire(v.path(), v.path(), &AVEC_ATELIER);
+
+        let titres: Vec<_> = lu.publiees.iter().map(|c| c.title.as_str()).collect();
+        assert_eq!(titres, ["La version validée"]);
+    }
+
+    /// Pendant la transition, l'ancien et le nouveau rangement se lisent
+    /// ensemble ; un fichier resté des deux côtés ne sort qu'une fois.
+    #[test]
+    fn les_deux_rangements_se_lisent_ensemble() {
+        let v = vault_range(&[("locked", "nouvelle", "# Nouvelle\n\nA.\n")]);
+        let ancien = v.path().join("locked").join("chuqqot");
+        std::fs::create_dir_all(&ancien).expect("le dossier");
+        std::fs::write(ancien.join("ancienne.md"), "# Ancienne\n\nB.\n").expect("le fichier");
+        std::fs::write(ancien.join("nouvelle.md"), "# Nouvelle\n\nA.\n").expect("le fichier");
+        let lu = lire(v.path(), v.path(), &ARBRES);
+
+        let mut titres: Vec<_> = lu.publiees.iter().map(|c| c.title.as_str()).collect();
+        titres.sort();
+        assert_eq!(titres, ["Ancienne", "Nouvelle"]);
     }
 }
