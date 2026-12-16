@@ -915,7 +915,7 @@ struct ChapterView: View {
                     // l'ancienne graphie) : « Ḥanokh », en Literata italique
                     // et petites capitales. Gloire, 16 décembre 2026.
                     Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: model.preferences.french))
-                        .font((headerBookIsHebrew ? theme.type.unitBookHebrew : theme.type.unitBook).font.smallCaps())
+                        .font((headerBookIsHebrew ? theme.type.unitBookHebrew : theme.type.unitBook).font.lowercaseSmallCaps())
                         .foregroundStyle(theme.type.unitBook.color)
                 } else {
                     Text(headerNames.title)

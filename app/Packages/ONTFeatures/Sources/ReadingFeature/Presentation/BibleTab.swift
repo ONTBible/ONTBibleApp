@@ -170,10 +170,10 @@ public struct BibleTab: View {
         VStack(alignment: .leading, spacing: 2) {
             let francaisEnTitre = Registre.frenchIsTitle(french: corpus.french, receivedFrench: model.preferences.french)
             Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: model.preferences.french))
-                // **En petites capitales**, comme Android : « Kenesset »,
+                // **L'initiale capitale, le reste en petites capitales**, comme Android : « Kenesset »,
                 // « Berit Hadashah » (Gloire, 16 décembre 2026). Literata
                 // dessine les siennes (`smcp`) ; l'initiale reste capitale.
-                .font(ONTUI.nom(.etiquette, hebreu: !francaisEnTitre).smallCaps())
+                .font(ONTUI.nom(.etiquette, hebreu: !francaisEnTitre).lowercaseSmallCaps())
                 .textCase(nil)
                 .foregroundStyle(ONTColors.brandInk(theme.mode))
             // Rien ne s'affiche quand il n'y a rien à dire — une section dont
@@ -608,7 +608,7 @@ struct BookView: View {
                         // capitale. Gloire, 16 décembre 2026.
                         Label {
                             Text(Registre.title(ont: outline.ontName(model.preferences.bookNaming), french: outline.french, receivedFrench: model.preferences.french))
-                                .font(ONTUI.nom(.ligne, hebreu: !Registre.frenchIsTitle(french: outline.french, receivedFrench: model.preferences.french)).smallCaps())
+                                .font(ONTUI.nom(.ligne, hebreu: !Registre.frenchIsTitle(french: outline.french, receivedFrench: model.preferences.french)).lowercaseSmallCaps())
                         } icon: {
                             Image(systemName: "text.book.closed")
                         }
