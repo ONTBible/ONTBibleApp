@@ -37,7 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -52,6 +52,8 @@ import com.labibleont.ont.designsystem.surfaces.SectionCaption
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.rememberUnitWords
@@ -203,7 +205,7 @@ private fun EtapeDesLivres(
                 SectionCaption(
                     Registre.title(corpus.title, corpus.french, model.preferences.french),
                     teinte = ONTColors.brandInk(theme),
-                    nomHebreu = true,
+                    nomHebreu = !Registre.frenchIsTitle(corpus.french, model.preferences.french),
                 )
                 ONTGroup {
                     livres.forEachIndexed { i, livre ->
@@ -271,12 +273,19 @@ private fun LigneDuSelecteur(
             modifier = Modifier.padding(end = espace.m),
         )
         Column(modifier = Modifier.weight(1f)) {
+            val francaisEnTitre = Registre.frenchIsTitle(livre.french, francaisRecu)
             Text(
                 Registre.title(livre.ontName(LocalBookNaming.current), livre.french, francaisRecu),
-                fontFamily = ONTFonts.family(ReadingFont.LITERATA),
-                fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Normal else FontStyle.Italic,
-                fontSize = 17.sp,
-                fontWeight = if (courant) FontWeight.SemiBold else FontWeight.Normal,
+                // L'hébreu n'a qu'une coupe : le livre courant s'y dit par la couleur seule.
+                style = if (francaisEnTitre) {
+                    TextStyle(
+                        fontFamily = ONTFonts.family(ReadingFont.LITERATA),
+                        fontSize = 17.sp,
+                        fontWeight = if (courant) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                } else {
+                    hebreu(RoleDHebreu.Ligne)
+                },
                 color = when {
                     courant -> ONTColors.accent(theme)
                     lisible -> ONTColors.ink(theme)
@@ -291,8 +300,7 @@ private fun LigneDuSelecteur(
             Registre.subtitle(livre.ontName(LocalBookNaming.current), livre.french, livre.glose, francaisRecu)?.let {
                 Text(
                     it,
-                    fontSize = 13.sp,
-                    fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Italic else FontStyle.Normal,
+                    style = if (francaisEnTitre) hebreu(RoleDHebreu.Legende).copy(fontSize = 13.sp) else TextStyle(fontSize = 13.sp),
                     color = ONTColors.inkSoft(theme),
                 )
             }
@@ -319,7 +327,11 @@ private fun EtapeDesUnites(
     val espace = ontSpacing
 
     Column(modifier = modifier.fillMaxWidth()) {
-        FilDAriane(livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) } ?: "", onRetour = onRetour)
+        FilDAriane(
+            livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) } ?: "",
+            enHebreu = livre != null && !Registre.frenchIsTitle(livre.french, francaisRecu),
+            onRetour = onRetour,
+        )
 
         if (livre == null || livre.empty) {
             Indisponible(stringResource(R.string.book_not_written))
@@ -416,7 +428,12 @@ private fun EtapeDesVersets(
         // registre. Le titre du corpus ne dit qu'un seul des deux — il porte le
         // nom ONT, « Bereshit 2 », qui restait affiché même français reçu
         // allumé.
-        FilDAriane(unite?.label(francaisRecu, rememberUnitWords()) ?: "", onRetour = onRetour)
+        // « Parashah 2 » est de l'hébreu ; « Chapitre 2 » non.
+        FilDAriane(
+            unite?.label(francaisRecu, rememberUnitWords()) ?: "",
+            enHebreu = unite != null && unite.n > 0 && !francaisRecu,
+            onRetour = onRetour,
+        )
 
         // La sortie courte, en premier : neuf fois sur dix on veut l'unité, pas
         // un verset précis.
@@ -475,7 +492,7 @@ private fun CaseDeVerset(n: Int, onClick: () -> Unit) {
  * même chose : revenir d'une étape n'est pas renoncer à changer de passage.
  */
 @Composable
-private fun FilDAriane(titre: String, onRetour: () -> Unit) {
+private fun FilDAriane(titre: String, enHebreu: Boolean, onRetour: () -> Unit) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
     Row(
@@ -493,8 +510,7 @@ private fun FilDAriane(titre: String, onRetour: () -> Unit) {
         )
         Text(
             titre,
-            fontFamily = ONTFonts.display,
-            fontSize = 18.sp,
+            style = if (enHebreu) hebreu(RoleDHebreu.Rappel) else TextStyle(fontFamily = ONTFonts.display, fontSize = 18.sp),
             color = ONTColors.inkStrong(theme),
         )
     }

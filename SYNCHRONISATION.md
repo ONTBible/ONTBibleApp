@@ -14076,3 +14076,22 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   d'une unité, la page à l'écran est l'ancienne, et `retenir` ne l'écrit
   plus. Sans quoi l'ancienne page s'écrirait dans l'onglet actif du nouveau
   groupe.
+
+## 16 décembre 2026 — Android, l'hébreu translittéré en Literata Italic (iOS #705, issue #704) *(local)*
+
+- **Un seul jeton** : `ONTFonts.hebreu`, une famille à une seule coupe,
+  Literata Italic. Il remplace les `FontStyle.Italic` posés sur des familles
+  complètes.
+- **Dans le texte** : `term`, `shem` et `translit` le prennent, à la taille
+  apparente de la fonte de lecture (`xHeight(face) / 0,507`). Georgia vaut
+  0,536 ici : sur Android, c'est Noto Serif qui la rend (mesuré).
+- **Dans l'interface** : `hebreu(RoleDHebreu…)`, pour les cas suivants.
+  - Noms de livres et seconds noms.
+  - En-têtes de corpus et de conteneur, titres de mode.
+  - Sélecteur et son fil d'Ariane (« Parashah N » quand `n > 0` et que le
+    pont est éteint).
+  - En-tête et pastille de lecture, cartes de Récents.
+  - Termes du lexique, titres des fiches de terme et de Shem.
+- **Pas d'équivalent Android** pour l'écran des surlignages d'iOS : rien à
+  porter là pour l'instant.
+- L'hébreu carré garde Ezra SIL.

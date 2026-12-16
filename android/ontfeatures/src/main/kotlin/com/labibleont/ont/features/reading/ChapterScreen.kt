@@ -56,6 +56,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -370,6 +371,8 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
     } else {
         chapitre.title
     }
+    // Le nom du livre en tête est-il son nom ONT, donc de l'hébreu (#705) ?
+    val livreEnHebreu = chapitre.n > 0 && livre != null && !Registre.frenchIsTitle(livre.french, francaisRecu)
     val second = if (chapitre.n > 0 && livre != null) {
         Registre.subtitle(livre.ontName(nommage), livre.french, livre.glose, francaisRecu)
     } else {
@@ -397,7 +400,10 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
                 // Le nom du livre selon le registre, puis le numéro en grand
                 // (iOS #642, issue #643) : plus de filet sous l'en-tête.
                 Text(
-                    AnnotatedString(Registre.title(livre.ontName(nommage), livre.french, francaisRecu), typo.unitBook),
+                    AnnotatedString(
+                        Registre.title(livre.ontName(nommage), livre.french, francaisRecu),
+                        if (livreEnHebreu) typo.unitBookHebrew else typo.unitBook,
+                    ),
                     textAlign = TextAlign.Center,
                 )
                 Text(
@@ -429,7 +435,14 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
             // chasse fixe alignent le renvoi.
             Text(
                 buildAnnotatedString {
-                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                    // Le second nom est l'hébreu quand le français est en titre.
+                    val styleDuSecond = if (livreEnHebreu) {
+                        SpanStyle(fontStyle = FontStyle.Italic)
+                    } else {
+                        // À la taille de la ligne, que le texte qui l'entoure fixe.
+                        SpanStyle(fontFamily = ONTFonts.hebreu, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal)
+                    }
+                    withStyle(styleDuSecond) {
                         append(second ?: sous.french)
                     }
                     if (sous.hebrew.isNotBlank()) {

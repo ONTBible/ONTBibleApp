@@ -41,6 +41,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -116,6 +117,8 @@ import com.labibleont.ont.designsystem.surfaces.ontScreen
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.theme.ONTTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R as FeaturesR
 import com.labibleont.ont.features.chuqqot.ChuqqotModel
 import com.labibleont.ont.features.chuqqot.ChuqqotTab
@@ -1142,9 +1145,13 @@ private fun Racine(
                                     rang + ReferenceStyle.CHAPTER_VERSE_SEPARATOR + VerseRange.label(lecture.selection)
                                 }
                             } ?: (lecture.livre?.let(lecture::bookTitle).orEmpty() to "")
+                            val livreDeLecture = lecture.livre
                             PastilleDeRenvoi(
                                 livre = livreDeLaPastille,
                                 suite = suiteDeLaPastille,
+                                // Le nom ONT est de l'hébreu : le jeton, même ici (#705).
+                                livreEnHebreu = (lecture.chapitre?.n ?: 0) > 0 && livreDeLecture != null &&
+                                    !Registre.frenchIsTitle(livreDeLecture.french, lecture.preferences.french),
                                 onClick = { ecran = Ecran.Selecteur() },
                             )
                         } else {
@@ -1691,7 +1698,7 @@ private fun Racine(
  * elle se lirait comme un titre, et personne ne penserait à la toucher.
  */
 @Composable
-private fun PastilleDeRenvoi(livre: String, suite: String, onClick: () -> Unit) {
+private fun PastilleDeRenvoi(livre: String, suite: String, livreEnHebreu: Boolean, onClick: () -> Unit) {
     val theme = LocalReadingTheme.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1708,7 +1715,7 @@ private fun PastilleDeRenvoi(livre: String, suite: String, onClick: () -> Unit) 
             Text(
                 livre,
                 color = ONTColors.brandInk(theme),
-                fontSize = 16.sp,
+                style = if (livreEnHebreu) hebreu(RoleDHebreu.Rappel) else LocalTextStyle.current.copy(fontSize = 16.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),

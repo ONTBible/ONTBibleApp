@@ -8,7 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.reader.ReadingFont
 
@@ -33,8 +35,8 @@ public enum class ONTBookNameStyle {
  *
  * En titre, le nom que [Registre.title] choisit — le pont, traduit dans la
  * langue du pont, quand le français reçu est allumé ; le nom ONT sinon. Dessous,
- * en petit et atténué, le second nom ([Registre.subtitle]). L'italique va
- * toujours à la translittération, jamais au français.
+ * en petit et atténué, le second nom ([Registre.subtitle]). L'hébreu — le nom
+ * ONT — est en Literata Italic ([hebreu], iOS #705), le français droit.
  *
  * Le pendant d'`ONTBookName` d'iOS (#608) : le sommaire, les résultats de
  * recherche et les cartes de Récents l'emploient, et un seul composant garde
@@ -61,18 +63,25 @@ public fun ONTBookName(
             when (style) {
                 ONTBookNameStyle.ROW -> Text(
                     Registre.title(ont, french, receivedFrench),
-                    fontFamily = ONTFonts.family(ReadingFont.LITERATA),
-                    fontStyle = if (frenchIsTitle) FontStyle.Normal else FontStyle.Italic,
-                    fontSize = 17.sp,
+                    style = if (frenchIsTitle) {
+                        TextStyle(fontFamily = ONTFonts.family(ReadingFont.LITERATA), fontSize = 17.sp)
+                    } else {
+                        hebreu(RoleDHebreu.Ligne)
+                    },
                     color = if (dimmed) ONTColors.inkSoft(theme) else ONTColors.ink(theme),
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 ONTBookNameStyle.LABEL -> Text(
                     Registre.title(ont, french, receivedFrench),
-                    fontFamily = ONTFonts.names,
-                    fontWeight = FontWeight.SemiBold,
-                    fontStyle = if (frenchIsTitle) FontStyle.Normal else FontStyle.Italic,
-                    fontSize = (15 * ONTFonts.NAMES_SCALE_FROM_DISPLAY).sp,
+                    style = if (frenchIsTitle) {
+                        TextStyle(
+                            fontFamily = ONTFonts.names,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = (15 * ONTFonts.NAMES_SCALE_FROM_DISPLAY).sp,
+                        )
+                    } else {
+                        hebreu(RoleDHebreu.Etiquette)
+                    },
                     color = ONTColors.accent(theme),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -83,10 +92,11 @@ public fun ONTBookName(
             accessory()
         }
         Registre.subtitle(ont, french, gloss, receivedFrench)?.let { second ->
+            // Le second nom est l'hébreu quand le français est en titre.
+            val taille = if (style == ONTBookNameStyle.ROW) 13.sp else 12.sp
             Text(
                 second,
-                fontSize = if (style == ONTBookNameStyle.ROW) 13.sp else 12.sp,
-                fontStyle = if (frenchIsTitle) FontStyle.Italic else FontStyle.Normal,
+                style = if (frenchIsTitle) hebreu(RoleDHebreu.Legende).copy(fontSize = taille) else TextStyle(fontSize = taille),
                 color = ONTColors.inkSoft(theme),
                 maxLines = if (style == ONTBookNameStyle.LABEL) 1 else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,
