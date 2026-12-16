@@ -13870,7 +13870,7 @@ Pour les trois dépôts :
   à *ḥuqqah*, puis portera l'écran lui-même après R4 ;
 - **le vault** n'a rien à changer.
 
-## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets
+## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
 Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
 
@@ -13889,7 +13889,7 @@ Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
   du champ de la barre d'onglets d'iOS.
 - Deux textes de plus en sept langues, depuis le catalogue d'iOS.
 
-## 16 décembre 2026 — Android, « ḥuqqah » dans son seul texte (iOS #668, issue #667)
+## 16 décembre 2026 — Android, « ḥuqqah » dans son seul texte (iOS #668, issue #667) *(local)*
 
 - Android n'a ni onglet ni écran Ḥuqqot : l'import du catalogue après #668
   ne change rien. Seul `chuqqah_not_readable`, propre à Android, portait le
