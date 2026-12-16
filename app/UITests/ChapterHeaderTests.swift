@@ -1,0 +1,21 @@
+import XCTest
+
+/// **Le haut d'une unité : le nom du livre, puis son numéro en grand**
+/// (Gloire, 16/12/26). La voix doit lire l'en-tête d'un seul tenant —
+/// « Genèse 2 » —, comme un titre, et non le nom puis un nombre isolé.
+final class ChapterHeaderTests: XCTestCase {
+    func testTheHeaderReadsAsOneTitle() throws {
+        let app = XCUIApplication.ont()
+        app.launchArguments += ["-ongletInitial", "bible", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
+        app.launch()
+        sleep(6)
+        app.open(try XCTUnwrap(URL(string: "ont://read/bereshit/bereshit-4")))
+        sleep(5)
+        if let path = ProcessInfo.processInfo.environment["ONT_CAPTURE"] {
+            try? app.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: path))
+        }
+        let header = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label MATCHES %@", "^[^0-9]+ [0-9]+$")).firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 10), "l'en-tête ne se lit pas « Livre N »")
+    }
+}
