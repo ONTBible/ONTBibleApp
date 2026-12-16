@@ -10638,3 +10638,38 @@ Suite de R1 (iOS #636, issue #629). R2 rend visible ce que R1 avait posé.
 
 Pour les voisins : rien. Ni le site ni le vault ne lisent l'interface de
 Récents, et le format de `recents.json` n'a pas changé depuis R1.
+
+## 16 décembre 2026 — les renvois portent le code USFM de leur livre (Bible externe)
+
+Demande de Gloire (10 décembre) : un renvoi vers un verset que La Bible ONT ne
+porte pas doit pouvoir s'ouvrir dans YouVersion ou Bible Strong, au choix du
+lecteur. Ces deux Bibles désignent un livre par son code **USFM** (`GEN`,
+`PSA`, `1CO`…).
+
+**Le champ** — `Inline::Reference` gagne `usfm: Option<String>`, en dernier,
+absent quand il ne vaut rien :
+
+    {"t":"reference","v":"Psaumes 16:7","livre":"Psaumes","systeme":"recu",
+     "chapitre":16,"portee":{"t":"verset","n":7},"usfm":"PSA"}
+
+Posé par `renvois::resoudre_les_references`, depuis l'identifiant ONT que
+l'index déduit (`pipeline/src/usfm.rs`, 58 livres) — seulement pour un renvoi
+`recu` vers un livre du canon à 66 livres. **Absent** pour un renvoi `ont`,
+pour un livre hors canon (Jubilés, Hénoch, 2 Ezra…), et pour les quatre livres
+que l'ONT réunit (`shemuel`, `melakhim`, `divrei-hayamim`, `ezra-nehemyah`) :
+leur code dépend d'un numéro que le renvoi ne porte pas encore. Un lien vers
+le mauvais livre serait pire qu'aucun lien.
+
+### Ce que ça change pour les voisins
+
+- **iOS** : `SchemaMapping.swift` ignore le champ (`_`) ; la lecture et
+  l'ouverture dans une Bible externe arrivent par la branche
+  `ouvrir-dans-une-bible-externe`.
+- **Android** : `Schema.kt`, engendré, déclare `usfm: String? = null` ;
+  `SchemaMapping.kt` lit par nom, rien ne casse. À lire le jour où Android
+  ouvrira une Bible externe.
+- **Le site** compile contre cette branche (vérifié) : son `Inline::Reference
+  { .. }` ignore le champ.
+- **Le vault** n'a rien à changer.
+- **À suivre** : rendre détectables « 1 Samuel », « 2 Rois », « Néhémie »…,
+  pour que les livres réunis portent aussi leur code — PR à part.
