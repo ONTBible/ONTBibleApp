@@ -13791,7 +13791,7 @@ Pour les voisins : rien.
 Pour les voisins : le site a sa propre lecture suivie. Les paragraphes s'y
 portent si iOS et le site le décident ; rien n'est porté d'ici.
 
-## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets
+## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
 Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
 
@@ -13810,7 +13810,7 @@ Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
   du champ de la barre d'onglets d'iOS.
 - Deux textes de plus en sept langues, depuis le catalogue d'iOS.
 
-## 16 décembre 2026 — Android, « ḥuqqah » dans son seul texte (iOS #668, issue #667)
+## 16 décembre 2026 — Android, « ḥuqqah » dans son seul texte (iOS #668, issue #667) *(local)*
 
 - Android n'a ni onglet ni écran Ḥuqqot : l'import du catalogue après #668
   ne change rien. Seul `chuqqah_not_readable`, propre à Android, portait le
