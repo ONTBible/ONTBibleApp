@@ -616,12 +616,34 @@ pub fn declared_sections(text: &str) -> BTreeMap<String, DeclaredSection> {
 /// Ils vivent dans la colonne `Court` des tables de `corpus-order.md` : c'est
 /// le seul registre par livre des deux côtés du vault, et le privé a le droit
 /// de le faire diverger — le chemin des sections (`read_declared_sections`).
-/// Le livre est la cellule `Livre`, italique retirée, ramenée à l'identifiant
-/// de son dossier par `inline::book_id_slug`. **Une cellule vide n'est pas un nom** : le titre ONT reste.
-pub fn read_short_names(root: &Path) -> BTreeMap<String, String> {
+/// **Le livre est d'abord son numéro**, la colonne `#` (16/12/26). La cellule
+/// `Livre` porte le pont entre parenthèses — « *Shemot* (Exode) » — et le nom
+/// dans la graphie réformée (*Ḥawwah*), quand l'identifiant du dossier garde
+/// l'ancienne (`chavah`) jusqu'à l'étape 5 : relier par le nom n'en trouvait
+/// que 9 sur 70. Le numéro ne bouge pas. À défaut de colonne `#`, la cellule
+/// `Livre`, italique et pont retirés, ramenée à l'identifiant par
+/// `inline::book_id_slug`. **Une cellule vide n'est pas un nom** : le titre
+/// ONT reste.
+pub fn read_short_names(root: &Path) -> ShortNames {
     std::fs::read_to_string(root.join("corpus-order.md"))
         .map(|text| short_names(&text))
         .unwrap_or_default()
+}
+
+/// Les noms courts déclarés, par numéro de livre et, à défaut, par
+/// identifiant.
+#[derive(Debug, Default, Clone)]
+pub struct ShortNames {
+    pub by_slot: BTreeMap<u32, String>,
+    pub by_id: BTreeMap<String, String>,
+}
+
+impl ShortNames {
+    /// Le nom court d'un livre : par son numéro d'abord, son identifiant
+    /// ensuite.
+    pub fn get(&self, slot: u32, id: &str) -> Option<&String> {
+        self.by_slot.get(&slot).or_else(|| self.by_id.get(id))
+    }
 }
 
 /// Où en est la lecture d'une table de `corpus-order.md`.
@@ -631,11 +653,15 @@ enum TableState {
     /// Une table sans colonne `Court` : elle ne déclare rien.
     Ignored,
     /// Une table qui déclare des noms courts — les colonnes `Livre` et `Court`.
-    Reading { book: usize, short: usize },
+    Reading {
+        slot: Option<usize>,
+        book: usize,
+        short: usize,
+    },
 }
 
-pub fn short_names(text: &str) -> BTreeMap<String, String> {
-    let mut names = BTreeMap::new();
+pub fn short_names(text: &str) -> ShortNames {
+    let mut names = ShortNames::default();
     let mut state = TableState::Outside;
     for line in text.lines() {
         let line = line.trim();
@@ -646,15 +672,16 @@ pub fn short_names(text: &str) -> BTreeMap<String, String> {
         let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
         match state {
             TableState::Outside => {
+                let slot = cells.iter().position(|c| *c == "#");
                 let book = cells.iter().position(|c| *c == "Livre");
                 let short = cells.iter().position(|c| *c == "Court");
                 state = match (book, short) {
-                    (Some(book), Some(short)) => TableState::Reading { book, short },
+                    (Some(book), Some(short)) => TableState::Reading { slot, book, short },
                     _ => TableState::Ignored,
                 };
             }
             TableState::Ignored => {}
-            TableState::Reading { book, short } => {
+            TableState::Reading { slot, book, short } => {
                 let separator = cells
                     .iter()
                     .all(|c| !c.is_empty() && c.chars().all(|ch| ch == '-' || ch == ':'));
@@ -664,9 +691,21 @@ pub fn short_names(text: &str) -> BTreeMap<String, String> {
                 let (Some(name), Some(value)) = (cells.get(book), cells.get(short)) else {
                     continue;
                 };
-                let id = crate::inline::book_id_slug(name.trim_matches('*').trim());
-                if !id.is_empty() && !value.is_empty() {
-                    names.insert(id, (*value).to_string());
+                if value.is_empty() {
+                    continue;
+                }
+                if let Some(n) = slot
+                    .and_then(|i| cells.get(i))
+                    .and_then(|c| c.parse::<u32>().ok())
+                {
+                    names.by_slot.insert(n, (*value).to_string());
+                    continue;
+                }
+                let without_bridge = name.split(" (").next().unwrap_or(name);
+                let id =
+                    crate::inline::book_id_slug(without_bridge.trim().trim_matches('*').trim());
+                if !id.is_empty() {
+                    names.by_id.insert(id, (*value).to_string());
                 }
             }
         }
@@ -837,12 +876,36 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
 |---|---|---|
 ";
 
+    /// La même table **sans** colonne `#` : le livre n'a que son nom.
+    const SHORT_NAMES_BY_NAME: &str = "\
+| Livre | Court |
+|---|---|
+| *Divrei Hayamim* (Chroniques) | Divrei |
+| *Sefer ha-ʿEdut* | ʿEdut |
+| *Sefer ha-ʾOt* | ʾOt |
+| *Sefer ha-Ruaḥ* | Ruaḥ |
+";
+
     #[test]
     fn a_short_name_comes_from_the_court_column() {
         let names = short_names(SHORT_NAMES);
         assert_eq!(
-            names.get("divrei-hayamim").map(String::as_str),
+            names.get(35, "divrei-hayamim").map(String::as_str),
             Some("Divrei")
+        );
+    }
+
+    /// **Le numéro relie, pas le nom** (16/12/26). La cellule porte le pont
+    /// entre parenthèses et le nom dans la graphie réformée, quand
+    /// l'identifiant garde l'ancienne : par le nom, 9 livres sur 70
+    /// trouvaient le leur. Par le numéro, tous.
+    #[test]
+    fn the_slot_links_a_row_whatever_its_name_says() {
+        let text = "| # | Livre | Court |\n|---|---|---|\n| 36 | *Sefer ha-Ḥawwah* (Livre d'exemple) | Ḥawwah |\n";
+        let names = short_names(text);
+        assert_eq!(
+            names.get(36, "sefer-ha-chavah").map(String::as_str),
+            Some("Ḥawwah")
         );
     }
 
@@ -851,25 +914,39 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
     /// n'atteint jamais son livre.
     #[test]
     fn a_short_name_key_has_the_form_of_a_book_id() {
-        let names = short_names(SHORT_NAMES);
+        let names = short_names(SHORT_NAMES_BY_NAME);
         assert_eq!(
-            names.get("sefer-ha-edut").map(String::as_str),
+            names.get(0, "sefer-ha-edut").map(String::as_str),
             Some("ʿEdut")
         );
-        assert_eq!(names.get("sefer-ha-ot").map(String::as_str), Some("ʾOt"));
-        assert_eq!(names.get("sefer-ha-ruah").map(String::as_str), Some("Ruaḥ"));
-        assert!(names.keys().all(|k| k.is_ascii()), "{names:?}");
+        assert_eq!(names.get(0, "sefer-ha-ot").map(String::as_str), Some("ʾOt"));
+        assert_eq!(
+            names.get(0, "sefer-ha-ruah").map(String::as_str),
+            Some("Ruaḥ")
+        );
+        assert!(names.by_id.keys().all(|k| k.is_ascii()), "{names:?}");
+    }
+
+    /// Sans colonne `#`, le pont entre parenthèses ne fait pas partie du nom.
+    #[test]
+    fn the_bridge_in_parentheses_is_not_part_of_the_name() {
+        let names = short_names(SHORT_NAMES_BY_NAME);
+        assert_eq!(
+            names.get(0, "divrei-hayamim").map(String::as_str),
+            Some("Divrei")
+        );
     }
 
     #[test]
     fn an_empty_cell_is_not_a_name() {
-        assert!(!short_names(SHORT_NAMES).contains_key("sefer-ha-dugma"));
+        assert!(short_names(SHORT_NAMES).get(36, "sefer-ha-dugma").is_none());
     }
 
     #[test]
     fn a_table_without_a_court_column_declares_nothing() {
         let text = "| # | Livre | Hébreu |\n|---|---|---|\n| 01 | *Bereshit* | בְּרֵאשִׁית |\n";
-        assert!(short_names(text).is_empty());
+        let names = short_names(text);
+        assert!(names.by_slot.is_empty() && names.by_id.is_empty());
     }
 
     #[test]
