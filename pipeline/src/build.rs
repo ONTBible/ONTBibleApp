@@ -372,11 +372,16 @@ fn assemble(
         let book = Book {
             id: entry.id.clone(),
             slot: entry.slot,
-            title: declared.map(|d| d.translit.clone()).unwrap_or_else(|| {
-                from_title
-                    .filter(|t| !t.is_empty())
-                    .unwrap_or_else(|| display_name(&entry.id))
-            }),
+            // Le titre de `corpus-order.md` d'abord — voir `config::ShortNames`.
+            title: short_names
+                .title(entry.slot)
+                .cloned()
+                .or_else(|| declared.map(|d| d.translit.clone()))
+                .unwrap_or_else(|| {
+                    from_title
+                        .filter(|t| !t.is_empty())
+                        .unwrap_or_else(|| display_name(&entry.id))
+                }),
             french: from_subtitle
                 .as_ref()
                 .map(|s| s.french.clone())

@@ -631,11 +631,19 @@ pub fn read_short_names(root: &Path) -> ShortNames {
 }
 
 /// Les noms courts déclarés, par numéro de livre et, à défaut, par
-/// identifiant.
+/// identifiant — et le titre complet, par numéro.
+///
+/// **Le titre vient du même endroit que le nom court** (16/12/26). Les titres
+/// émis venaient de la §2.6 du `CLAUDE.md` du vault, restée en arrière
+/// (*Chanokh*, *Machazeh Yohanan*), quand la table déclare déjà *Ḥanokh*,
+/// *Maḥazeh Yohanan* : « Noms complets » aurait montré deux graphies à côté
+/// des noms courts. Une seule source, et l'écart ne peut plus revenir. La
+/// §2.6 garde son rôle pour reconnaître les renvois dans le texte.
 #[derive(Debug, Default, Clone)]
 pub struct ShortNames {
     pub by_slot: BTreeMap<u32, String>,
     pub by_id: BTreeMap<String, String>,
+    pub title_by_slot: BTreeMap<u32, String>,
 }
 
 impl ShortNames {
@@ -644,6 +652,22 @@ impl ShortNames {
     pub fn get(&self, slot: u32, id: &str) -> Option<&String> {
         self.by_slot.get(&slot).or_else(|| self.by_id.get(id))
     }
+
+    /// Le titre complet que la table déclare pour ce numéro.
+    pub fn title(&self, slot: u32) -> Option<&String> {
+        self.title_by_slot.get(&slot)
+    }
+}
+
+/// Le titre d'une cellule `Livre` : la partie en italique, sans le pont entre
+/// parenthèses — « *Shemot* (Exode) » → « Shemot ».
+fn title_of_cell(cell: &str) -> Option<String> {
+    let title = match cell.strip_prefix('*').and_then(|rest| rest.split_once('*')) {
+        Some((italic, _)) => italic,
+        None => cell.split(" (").next().unwrap_or(cell),
+    }
+    .trim();
+    (!title.is_empty()).then(|| title.to_string())
 }
 
 /// Où en est la lecture d'une table de `corpus-order.md`.
@@ -691,13 +715,16 @@ pub fn short_names(text: &str) -> ShortNames {
                 let (Some(name), Some(value)) = (cells.get(book), cells.get(short)) else {
                     continue;
                 };
+                let number = slot
+                    .and_then(|i| cells.get(i))
+                    .and_then(|c| c.parse::<u32>().ok());
+                if let (Some(n), Some(title)) = (number, title_of_cell(name)) {
+                    names.title_by_slot.insert(n, title);
+                }
                 if value.is_empty() {
                     continue;
                 }
-                if let Some(n) = slot
-                    .and_then(|i| cells.get(i))
-                    .and_then(|c| c.parse::<u32>().ok())
-                {
+                if let Some(n) = number {
                     names.by_slot.insert(n, (*value).to_string());
                     continue;
                 }
@@ -934,6 +961,20 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
         assert_eq!(
             names.get(0, "divrei-hayamim").map(String::as_str),
             Some("Divrei")
+        );
+    }
+
+    /// Le titre est la partie en italique, sans le pont, et il est lu même
+    /// quand la cellule `Court` est vide.
+    #[test]
+    fn the_title_is_the_italic_part_of_the_cell() {
+        let names = short_names(SHORT_NAMES);
+        assert_eq!(names.title(35).map(String::as_str), Some("Divrei Hayamim"));
+        assert_eq!(names.title(36).map(String::as_str), Some("Sefer ha-Dugma"));
+        let text = "| # | Livre | Court |\n|---|---|---|\n| 36 | *Sefer ha-Ḥawwah* (Livre d'exemple) | Ḥawwah |\n";
+        assert_eq!(
+            short_names(text).title(36).map(String::as_str),
+            Some("Sefer ha-Ḥawwah")
         );
     }
 
