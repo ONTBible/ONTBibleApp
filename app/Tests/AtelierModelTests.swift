@@ -334,6 +334,42 @@ struct WorkshopUnderOpeningTests {
         #expect(recorder.notifications.count == 1)
     }
 
+    /// Gloire, 16/12/26 : « en cliquant sur la notif l'app se restart ». Le
+    /// toucher rejoue l'ouverture ; l'atelier neuf est relu **sous** elle, pas
+    /// avant — sinon le lecteur verrait le texte changer sous ses yeux.
+    @Test("toucher la notification rejoue l'ouverture et relit l'atelier sous elle")
+    func tappingTheNotificationReplaysTheOpening() async {
+        let recorder = Recorder()
+        let m = Self.model(recorder: recorder)
+        m.setCoveredByOpening(true)
+        m.setCoveredByOpening(false)
+        await m.synchroniser()
+        #expect(recorder.notifications.first?.relance == true, "la notification ne promet pas la relance")
+
+        m.relancer()
+        #expect(m.relances == 1, "l'ouverture n'est pas rejouée")
+        #expect(recorder.reloads == 0, "relu avant que la montagne couvre l'écran")
+
+        m.setCoveredByOpening(true)
+        #expect(recorder.reloads == 1, "l'atelier n'est pas relu sous la montagne")
+        #expect(m.annonce == nil)
+
+        m.setCoveredByOpening(false)
+        m.setCoveredByOpening(true)
+        #expect(recorder.reloads == 1, "une seconde couverture relit encore")
+    }
+
+    @Test("sans lecteurs qui tiennent l'atelier, le toucher ne rejoue rien et la notification ne le promet pas")
+    func withoutReadersTheTapDoesNothing() async {
+        let recorder = Recorder()
+        let m = Self.model(recorder: recorder, canReload: false)
+        await m.synchroniser()
+        #expect(recorder.notifications.first?.relance == false)
+        #expect(recorder.notifications.first?.body.contains("prochaine ouverture") == true)
+        m.relancer()
+        #expect(m.relances == 0)
+    }
+
     @Test("sans lecteurs qui tiennent l'atelier, il attend la prochaine ouverture")
     func withoutWorkshopReadersItWaits() async {
         let recorder = Recorder()
