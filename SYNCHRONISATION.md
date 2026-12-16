@@ -10638,3 +10638,27 @@ Suite de R1 (iOS #636, issue #629). R2 rend visible ce que R1 avait posé.
 
 Pour les voisins : rien. Ni le site ni le vault ne lisent l'interface de
 Récents, et le format de `recents.json` n'a pas changé depuis R1.
+
+## 16 décembre 2026 — Android, les retouches de Récents (iOS #640)
+
+Parité des cinq retouches d'iOS #640, validées par Gloire sur iPhone.
+
+- **Appui long sur la capsule des groupes** : Gérer les groupes,
+  Sélectionner ; Trier par › ; Copier les références ; « Fermer tous les
+  onglets » en rouge. En attendant la capsule de R3, il se pose sur le
+  titre du groupe.
+- **« … »** : toute la capsule répond au toucher, pas seulement l'icône.
+- **« Mettre en lecture »**, en tête du menu d'une carte qui n'est pas
+  l'active, 0,4 s après la fermeture du menu. *Écart propre à Android* :
+  la lecture y recouvre tous les onglets au lieu de vivre dans celui de la
+  Bible. « Préparer la Bible » ouvre donc le chapitre en fond, sans quitter
+  Récents.
+- **Un seul liseré pour l'onglet actif**, posé par la page sur la carte
+  active : 2 dp d'or et une lueur or à 55 %, rayon 8. Il glisse d'une carte
+  à l'autre avec un ressort de 0,6 s et un rebond de 0,25. Il est propre à
+  chaque groupe : il apparaît en fondu au changement de groupe, sans
+  glisser depuis l'autre.
+- **« Groupes d'onglets »** : balayer un groupe vers la gauche le supprime,
+  sur un fond rouge. Jamais le groupe principal.
+
+Pour les voisins : rien, puisque le site ni le vault n'ont d'écran Récents.

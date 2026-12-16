@@ -6,9 +6,12 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,6 +51,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -76,14 +80,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,7 +110,11 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -322,10 +334,16 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
             else -> {
                 var options by remember { mutableStateOf(false) }
                 CapsuleDeBarre {
-                    Box {
-                        IconButton(onClick = { options = true }) {
-                            Icon(Icons.Filled.MoreHoriz, stringResource(R.string.options), tint = encre)
-                        }
+                    // Toute la capsule répond, pas seulement l'icône (iOS #640).
+                    val libelle = stringResource(R.string.options)
+                    Box(
+                        Modifier
+                            .size(width = 52.dp, height = 44.dp)
+                            .clickable { options = true }
+                            .semantics { contentDescription = libelle },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Filled.MoreHoriz, null, tint = encre)
                         MenuOptions(options, { options = false }, ui, model, ctx)
                     }
                 }
@@ -451,6 +469,8 @@ public fun RecentsTab(
     filtre: String,
     onFiltre: (String) -> Unit,
     onOuvrir: (ReadingTab) -> Unit,
+    /** « Mettre en lecture » : la Bible se prépare sur l'onglet, sans quitter Récents. */
+    onPreparer: (ReadingTab) -> Unit,
     onNouvelOnglet: () -> Unit,
     /** Plus aucun onglet dans le groupe : la Bible revient au sommaire. */
     onRemiseAuSommaire: () -> Unit,
@@ -466,6 +486,19 @@ public fun RecentsTab(
     val groupe = model.current
     val selection = ui.selection
     var menuDuTitre by remember { mutableStateOf(false) }
+    var menuDeLaCapsule by remember { mutableStateOf(false) }
+    val cadresDePage = remember { mutableStateMapOf<String, Rect>() }
+    var cadreDeLaGrille by remember { mutableStateOf<Rect?>(null) }
+
+    // « Mettre en lecture » : l'onglet devient l'actif, et la Bible se prépare
+    // dessus, 0,4 s après la fermeture du menu — le liseré glisse alors seul.
+    fun mettreEnLecture(tab: ReadingTab) {
+        portee.launch {
+            if (!mouvementReduit) delay(400)
+            model.activate(tab.id)
+            onPreparer(tab)
+        }
+    }
 
     val requete = SearchEngine.fold(filtre.trim())
     val visibles = groupe.tabs.filter { tab ->
@@ -532,12 +565,13 @@ public fun RecentsTab(
                     } else {
                         Box(Modifier.weight(1f)) {
                             Row(
-                                Modifier.clickable {
-                                    // Toucher le titre d'un groupe nommé le renomme ; le menu
-                                    // des groupes reste derrière le chevron (la barre des
-                                    // groupes viendra avec R3).
-                                    menuDuTitre = true
-                                },
+                                // Toucher : changer de groupe. Appui long : le menu de la
+                                // capsule des groupes d'iOS (#640) — la capsule elle-même
+                                // viendra avec R3.
+                                Modifier.combinedClickable(
+                                    onClick = { menuDuTitre = true },
+                                    onLongClick = { if (selection == null) menuDeLaCapsule = true },
+                                ),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
@@ -561,6 +595,7 @@ public fun RecentsTab(
                                     )
                                 }
                             }
+                            MenuDeLaCapsule(menuDeLaCapsule, { menuDeLaCapsule = false }, ui, model, ctx, onRemiseAuSommaire)
                         }
                         if (!actionsDansLaBarre) {
                             RecentsActions(ui, model, ctx, onRemiseAuSommaire)
@@ -614,7 +649,9 @@ public fun RecentsTab(
                             choisie = selection?.contains(tab.id),
                             onCadre = { cadres[tab.id] = it },
                             onClick = { toucher(tab) },
-                            menu = { ouvert, fermerMenu -> MenuDeCarte(ouvert, fermerMenu, tab, ui, model, ctx) { fermer(setOf(tab.id)) } },
+                            menu = { ouvert, fermerMenu ->
+                                MenuDeCarte(ouvert, fermerMenu, tab, tab.id in actifs, { mettreEnLecture(tab) }, ui, model, ctx) { fermer(setOf(tab.id)) }
+                            },
                         )
                     }
                 }
@@ -626,7 +663,7 @@ public fun RecentsTab(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = with(LocalDensity.current) { 17.sp.toDp() }, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).onGloballyPositioned { cadreDeLaGrille = it.boundsInRoot() },
             ) {
                 itemsIndexed(grille, key = { _, tab -> tab.id }) { rang, tab ->
                     Apparition(rang, mouvementReduit) {
@@ -639,6 +676,7 @@ public fun RecentsTab(
                             active = selection == null && tab.id in actifs,
                             choisie = selection?.contains(tab.id),
                             onCadre = { cadres[tab.id] = it },
+                            onCadreDePage = { cadresDePage[tab.id] = it },
                             onOuvrir = { toucher(tab) },
                             onFermer = { fermer(setOf(tab.id)) },
                             onPartir = { cadre, decalage ->
@@ -647,7 +685,9 @@ public fun RecentsTab(
                                 fantome = Fantome(tab, cadre, decalage)
                                 fermer(setOf(tab.id))
                             },
-                            menu = { ouvert, fermerMenu -> MenuDeCarte(ouvert, fermerMenu, tab, ui, model, ctx) { fermer(setOf(tab.id)) } },
+                            menu = { ouvert, fermerMenu ->
+                                MenuDeCarte(ouvert, fermerMenu, tab, tab.id in actifs, { mettreEnLecture(tab) }, ui, model, ctx) { fermer(setOf(tab.id)) }
+                            },
                             mouvementReduit = mouvementReduit,
                         )
                     }
@@ -674,6 +714,22 @@ public fun RecentsTab(
                     }
                 }
             }
+        }
+
+        // Le liseré de l'onglet actif : un seul, posé par la page sur la carte
+        // active, qui glisse de l'une à l'autre (iOS #640).
+        val actifDeLaGrille = groupe.activeTab?.id?.takeIf { id -> selection == null && grille.any { it.id == id } }
+        // Un liseré par groupe, comme la page de chaque groupe porte le sien
+        // sur iOS : changer de groupe le fait apparaître, il ne glisse pas
+        // depuis une carte de l'autre groupe.
+        key(groupe.id) {
+            LisereActif(
+                id = actifDeLaGrille,
+                cible = actifDeLaGrille?.let { cadresDePage[it] },
+                fenetre = cadreDeLaGrille,
+                origine = cadres["ecran"],
+                mouvementReduit = mouvementReduit,
+            )
         }
 
         fantome?.let { f -> FantomeQuiPart(f, mouvementReduit) { fantome = null } }
@@ -733,6 +789,8 @@ private fun MenuDeCarte(
     ouvert: Boolean,
     fermerMenu: () -> Unit,
     tab: ReadingTab,
+    estActif: Boolean,
+    mettreEnLecture: () -> Unit,
     ui: RecentsUi,
     model: RecentsModel,
     ctx: RecentsContexte,
@@ -742,6 +800,13 @@ private fun MenuDeCarte(
     var deplacer by remember { mutableStateOf(false) }
     val rouge = MaterialTheme.colorScheme.error
     DropdownMenu(expanded = ouvert && !deplacer, onDismissRequest = fermerMenu) {
+        if (!estActif) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.make_active)) },
+                leadingIcon = { Icon(Icons.Filled.Book, null) },
+                onClick = { fermerMenu(); mettreEnLecture() },
+            )
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.copy_reference)) },
             leadingIcon = { Icon(Icons.Filled.Link, null) },
@@ -796,6 +861,7 @@ private fun Carte(
     active: Boolean,
     choisie: Boolean?,
     onCadre: (Rect) -> Unit,
+    onCadreDePage: (Rect) -> Unit,
     onOuvrir: () -> Unit,
     onFermer: () -> Unit,
     onPartir: (Rect, Float) -> Unit,
@@ -819,7 +885,6 @@ private fun Carte(
     val or = ONTColors.accent(theme)
     val contour = when {
         choisie == true -> BorderStroke(3.dp, or)
-        active -> BorderStroke(2.dp, or)
         else -> null
     }
     val echelle = remember { Animatable(1f) }
@@ -893,6 +958,7 @@ private fun Carte(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(0.72f)
+                    .onGloballyPositioned { onCadreDePage(it.boundsInRoot()) }
                     .shadow(if (souleve) 18.dp else 4.dp, forme)
                     .clip(forme)
                     // La page garde le fond du thème : plus claire que l'écran voilé.
@@ -1058,7 +1124,24 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
             val groupes = model.tabs.groups
             groupes.forEachIndexed { i, g ->
                 var menu by remember(g.id) { mutableStateOf(false) }
-                Box {
+                // Balayer un groupe vers la gauche le supprime (iOS #640) — jamais
+                // le principal.
+                val balayage = rememberSwipeToDismissBoxState()
+                SwipeToDismissBox(
+                    state = balayage,
+                    onDismiss = { valeur -> if (valeur == SwipeToDismissBoxValue.EndToStart && !g.isMain) model.delete(g.id) },
+                    enableDismissFromStartToEnd = false,
+                    enableDismissFromEndToStart = !g.isMain,
+                    backgroundContent = {
+                        Box(
+                            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.error).padding(end = 20.dp),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            Icon(Icons.Filled.Delete, stringResource(R.string.delete), tint = MaterialTheme.colorScheme.onError)
+                        }
+                    },
+                ) {
+                Box(Modifier.background(ONTColors.screenBackground(theme))) {
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -1124,6 +1207,7 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
                             )
                         }
                     }
+                }
                 }
                 HorizontalDivider(color = ONTColors.separator(theme))
             }
@@ -1278,5 +1362,142 @@ private fun SurfaceQuiSOuvre(depuis: Rect, ecran: Rect?, couleur: androidx.compo
                 .clip(RoundedCornerShape((ONTRadius.card.value * (1f - a)).dp))
                 .background(couleur),
         )
+    }
+}
+
+/**
+ * L'appui long sur la capsule des groupes (iOS #640) : Gérer les groupes,
+ * Sélectionner ; Trier par › ; Copier les références ; puis « Fermer tous
+ * les onglets », en rouge.
+ */
+@Composable
+private fun MenuDeLaCapsule(
+    ouvert: Boolean,
+    fermer: () -> Unit,
+    ui: RecentsUi,
+    model: RecentsModel,
+    ctx: RecentsContexte,
+    onRemiseAuSommaire: () -> Unit,
+) {
+    val contexte = LocalContext.current
+    val tous = model.current.tabs
+    val rouge = MaterialTheme.colorScheme.error
+    var tri by remember { mutableStateOf(false) }
+    DropdownMenu(expanded = ouvert && !tri, onDismissRequest = fermer) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.manage_groups)) },
+            leadingIcon = { Icon(Icons.Filled.FilterNone, null) },
+            onClick = { fermer(); ui.managingGroups = true },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.select_tabs)) },
+            leadingIcon = { Icon(Icons.Outlined.CheckCircle, null) },
+            enabled = tous.isNotEmpty(),
+            onClick = { fermer(); ui.selection = emptySet() },
+        )
+        HorizontalDivider()
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.sort_by)) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null) },
+            enabled = tous.size >= 2,
+            onClick = { tri = true },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.copy_references)) },
+            leadingIcon = { Icon(Icons.Filled.Link, null) },
+            enabled = tous.isNotEmpty(),
+            onClick = { fermer(); copier(contexte, tous.joinToString("\n\n") { reference(it, ctx) }) },
+        )
+        HorizontalDivider()
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.close_all_tabs), color = rouge) },
+            leadingIcon = { Icon(Icons.Filled.Close, null, tint = rouge) },
+            enabled = tous.isNotEmpty(),
+            onClick = {
+                fermer()
+                model.closeAll()
+                onRemiseAuSommaire()
+            },
+        )
+    }
+    DropdownMenu(expanded = ouvert && tri, onDismissRequest = { tri = false; fermer() }) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.canon_order)) },
+            leadingIcon = { Icon(Icons.Outlined.Book, null) },
+            onClick = { tri = false; fermer(); model.arrange(ReadingTabOrder.CANON, ctx.rangDesLivres()) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.opening_order)) },
+            onClick = { tri = false; fermer(); model.arrange(ReadingTabOrder.RECENTLY_OPENED) },
+        )
+    }
+}
+
+/**
+ * Le liseré de l'onglet actif — **un seul**, dessiné par la page sur le cadre
+ * de la carte active : 2 dp d'or et une lueur or à 55 %, rayon 8.
+ *
+ * Quand l'actif change, il glisse de l'ancienne carte à la nouvelle (ressort
+ * 0,6 s, rebond 0,25 : raideur (2π / 0,6)² ≈ 110, amortissement 0,75).
+ * Le défilement, lui, ne s'anime pas : le liseré suit la carte au pixel.
+ */
+@Composable
+private fun LisereActif(id: String?, cible: Rect?, fenetre: Rect?, origine: Rect?, mouvementReduit: Boolean) {
+    val theme = LocalReadingTheme.current
+    val or = ONTColors.accent(theme)
+    val densite = LocalDensity.current
+    val position = remember { Animatable(Rect.Zero, Rect.VectorConverter) }
+    var dernier by remember { mutableStateOf<String?>(null) }
+    var visible by remember { mutableStateOf(false) }
+    var enVol by remember { mutableStateOf(false) }
+    // Il apparaît en fondu, au rythme de la cascade des cartes.
+    val opacite = remember { Animatable(0f) }
+    LaunchedEffect(visible) {
+        if (visible) opacite.animateTo(1f, if (mouvementReduit) snap() else tween(250)) else opacite.snapTo(0f)
+    }
+
+    LaunchedEffect(id, cible) {
+        if (id == null || cible == null) {
+            visible = false
+            dernier = id
+            return@LaunchedEffect
+        }
+        val change = id != dernier
+        dernier = id
+        if ((change && visible && !mouvementReduit) || enVol) {
+            enVol = true
+            position.animateTo(cible, spring(dampingRatio = 0.75f, stiffness = 110f))
+            enVol = false
+        } else {
+            position.snapTo(cible)
+            visible = true
+        }
+    }
+
+    if (!visible || origine == null) return
+    val rayon = with(densite) { ONTRadius.card.toPx() }
+    val trait = with(densite) { 2.dp.toPx() }
+    val lueur = with(densite) { 8.dp.toPx() }
+    val pinceau = remember(or, trait, lueur) {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = trait
+            color = or.toArgb()
+            setShadowLayer(lueur, 0f, 0f, or.copy(alpha = 0.55f).toArgb())
+        }
+    }
+    Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = opacite.value }) {
+        val r = position.value.translate(-origine.left, -origine.top)
+        val bord = fenetre?.translate(-origine.left, -origine.top)
+        // Hors de la grille (sous le titre, sous la barre), il ne se montre pas.
+        val dessin = {
+            drawIntoCanvas {
+                it.nativeCanvas.drawRoundRect(
+                    r.left + trait / 2, r.top + trait / 2, r.right - trait / 2, r.bottom - trait / 2,
+                    rayon, rayon, pinceau,
+                )
+            }
+        }
+        if (bord != null) clipRect(bord.left - lueur * 2, bord.top, bord.right + lueur * 2, bord.bottom) { dessin() } else dessin()
     }
 }
