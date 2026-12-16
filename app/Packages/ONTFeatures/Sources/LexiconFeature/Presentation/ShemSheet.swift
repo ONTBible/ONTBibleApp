@@ -70,7 +70,10 @@ public struct ShemSheet: View {
                         } else {
                             ForEach(Array(entree.definition.enumerated()), id: \.offset) {
                                 _, block in
+                                // Pas de trait entre deux paragraphes : voir
+                                // `TermSheet`.
                                 BlocDeFiche(block: block)
+                                    .listRowSeparator(.hidden)
                             }
                         }
                     }
