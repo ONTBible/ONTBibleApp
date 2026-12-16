@@ -1,27 +1,35 @@
 import SwiftUI
 
-/// Un fond vivant : des taches de bordeaux, de vin et de braise qui dérivent
-/// lentement et se fondent les unes dans les autres.
+/// Un fond vivant : de grandes taches de braise, de vin et d'aubergine qui
+/// traversent la carte et se fondent les unes dans les autres.
 ///
 /// Demande de Gloire, 16 décembre 2026, d'après la pochette animée d'une liste
 /// d'Apple Music : « je veux la même pour le fond du verset du jour, en
 /// mélange vivant dans ma DA ».
 ///
-/// ## Pourquoi un `MeshGradient`
+/// ## Calé sur une mesure, pas à l'œil
 ///
-/// Une grille de 3 × 3 points colorés, dont SwiftUI interpole les couleurs.
-/// Les quatre coins restent fixes ; les milieux de bord glissent le long de
-/// leur bord, et le centre se promène. Les taches changent donc de forme sans
-/// jamais laisser apparaître un bord vide — ce qu'un empilement de cercles
-/// flous, l'autre façon de faire, ne garantit pas.
+/// Une première version déplaçait les points d'un `MeshGradient`. Gloire :
+/// « bouge pas assez comparé à ici ». Mesuré image par image à 60 i/s, sur sa
+/// vidéo et sur la carte filmée :
+///
+/// | | pochette | `MeshGradient` |
+/// |---|---|---|
+/// | trajet du centre lumineux | 0,40 largeur/s | 0,013 largeur/s |
+/// | étendue parcourue | 60 % de la largeur | 5 % |
+///
+/// Un maillage ne peut pas balayer 60 % de sa largeur : ses points se
+/// croiseraient. La pochette fait autre chose — de grandes taches floues qui
+/// traversent l'image —, et c'est ce que fait ce fond.
 ///
 /// ## Pourquoi pas d'or dans le fond
 ///
 /// La pochette d'Apple Music s'illumine de jaune. Ici, le verset est écrit
 /// **en or** : une tache dorée l'avalerait. Chaque couleur de `palette` garde
 /// donc l'or au-dessus du seuil AA (4,5:1) — la plus claire, la braise, est à
-/// 5,4 —, et l'interpolation ne crée jamais une couleur plus claire que les
-/// points qu'elle relie. `ThemeContrastTests` le vérifie.
+/// 5,4 —, et les taches sont opaques : leur mélange par le flou n'est jamais
+/// plus clair que la plus claire d'entre elles. `ThemeContrastTests` le
+/// vérifie.
 public struct ONTLivingBackground: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -40,53 +48,72 @@ public struct ONTLivingBackground: View {
     /// #6E2E2A — la plus chaude, et la plus claire. 5,4:1.
     static let ember = Color(red: 0.431, green: 0.180, blue: 0.165)
 
-    public var body: some View {
-        if #available(iOS 18.0, macOS 15.0, *) {
-            // `paused` : avec « Réduire les animations », le fond se fige sur
-            // une image — le mélange reste, le mouvement part.
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { context in
-                MeshGradient(
-                    width: 3,
-                    height: 3,
-                    points: Self.points(at: context.date.timeIntervalSinceReferenceDate),
-                    colors: Self.colors,
-                    smoothsColors: true
-                )
-            }
-        } else {
-            ONTColors.burgundy
+    /// Une tache : sa couleur, son diamètre (en largeur de carte) et sa course.
+    struct Blob {
+        let color: Color
+        let diameter: CGFloat
+        /// Le rayon de sa course, en largeur et en hauteur de carte.
+        let reach: CGSize
+        /// Les périodes de sa course, en secondes, sur chaque axe.
+        let periods: (x: Double, y: Double)
+        let phase: Double
+
+        func center(at t: TimeInterval) -> CGPoint {
+            CGPoint(
+                x: 0.5 + reach.width * cos(t * 2 * .pi / periods.x + phase),
+                y: 0.5 + reach.height * sin(t * 2 * .pi / periods.y + phase * 1.7))
         }
     }
 
-    /// Les neuf couleurs, ligne par ligne. La braise au centre et le vin en
-    /// bas : la chaleur monte du milieu, comme sur la pochette, et les coins
-    /// restent sombres pour tenir les bords de la carte.
-    static let colors: [Color] = [
-        night, ONTColors.burgundy, aubergine,
-        wine, ember, ONTColors.burgundy,
-        aubergine, wine, night,
+    /// Quatre taches, des périodes de 2,6 à 3,6 s toutes différentes : le
+    /// dessin ne repasse jamais visiblement par la même forme. Calé sur la
+    /// pochette mesurée — voir l'en-tête : courses de ±0,38, taches plus
+    /// petites que la carte, sur un fond de nuit, pour que la braise se
+    /// détache au lieu de se fondre en un lavis uni.
+    static let blobs: [Blob] = [
+        Blob(color: ember, diameter: 0.7, reach: CGSize(width: 0.38, height: 0.34),
+             periods: (2.9, 3.4), phase: 0),
+        Blob(color: wine, diameter: 0.75, reach: CGSize(width: 0.36, height: 0.38),
+             periods: (3.6, 2.7), phase: 2.1),
+        Blob(color: aubergine, diameter: 0.65, reach: CGSize(width: 0.38, height: 0.32),
+             periods: (2.6, 3.5), phase: 4.0),
+        Blob(color: ember, diameter: 0.55, reach: CGSize(width: 0.34, height: 0.38),
+             periods: (3.2, 3.0), phase: 5.3),
     ]
 
-    /// La grille à l'instant `t`, en secondes.
-    ///
-    /// Des périodes de 8 à 13 secondes, toutes différentes : leurs rapports ne
-    /// sont pas simples, donc le dessin ne repasse jamais visiblement par la
-    /// même forme. Un premier réglage, à 11–19 s et ±0,15, bougeait si peu
-    /// qu'à côté de la pochette d'Apple Music la carte semblait figée.
-    ///
-    /// Les amplitudes restent sous 0,25 : un milieu de bord ne dépasse jamais
-    /// le quart de sa course, et le centre ne rejoint jamais un bord — au-delà,
-    /// des points se croisent et le maillage se plie.
-    static func points(at t: TimeInterval) -> [SIMD2<Float>] {
-        func wave(_ period: Double, _ phase: Double) -> Float {
-            Float(sin(t * 2 * .pi / period + phase))
+    public var body: some View {
+        GeometryReader { geometry in
+            // `paused` : avec « Réduire les animations », le fond se fige sur
+            // une image — le mélange reste, le mouvement part.
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion)) { context in
+                canvas(size: geometry.size, at: context.date.timeIntervalSinceReferenceDate)
+            }
         }
-        return [
-            [0, 0], [0.5 + 0.24 * wave(9, 0), 0], [1, 0],
-            [0, 0.5 + 0.22 * wave(11, 1.3)],
-            [0.5 + 0.22 * wave(13, 0.7), 0.5 + 0.2 * wave(8, 2.1)],
-            [1, 0.5 + 0.22 * wave(10, 3.4)],
-            [0, 1], [0.5 + 0.24 * wave(12, 4.2), 1], [1, 1],
-        ]
+    }
+
+    /// Les taches sur la nuit, sous un flou.
+    ///
+    /// Le dessin déborde de la carte d'un flou de chaque côté, puis la carte
+    /// le rogne : sans débord, le flou ferait entrer du vide par les bords, et
+    /// la carte s'éclaircirait en un liseré pâle.
+    private func canvas(size: CGSize, at t: TimeInterval) -> some View {
+        let width = max(size.width, 1)
+        let blur = width * 0.13
+        return ZStack {
+            Self.night
+            ForEach(Self.blobs.indices, id: \.self) { index in
+                let blob = Self.blobs[index]
+                let center = blob.center(at: t)
+                Circle()
+                    .fill(blob.color)
+                    .frame(width: width * blob.diameter, height: width * blob.diameter)
+                    .position(x: center.x * size.width + blur, y: center.y * size.height + blur)
+            }
+        }
+        .frame(width: size.width + 2 * blur, height: size.height + 2 * blur)
+        .blur(radius: blur)
+        .drawingGroup()
+        .frame(width: size.width, height: size.height)
+        .clipped()
     }
 }
