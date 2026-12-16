@@ -26,6 +26,7 @@ public enum ExternalBible: String, Codable, CaseIterable, Identifiable, Sendable
     public var name: String {
         switch self {
         case .youVersion: "YouVersion"
+        // ne se traduit pas : nom de l'app, tel que son éditeur l'écrit
         case .bibleStrong: "Bible Strong"
         }
     }
