@@ -156,6 +156,11 @@ public class DiskShemotRepository(
 
     override fun fiche(lemma: String): ShemEntry? =
         duDisque?.get(lemma) ?: bundle.fiche(lemma)
+
+    // Le fichier entier, du disque s'il y est : mêler les deux sources
+    // rendrait des noms que le corpus publié a retirés.
+    override fun all(): kotlin.collections.List<ShemEntry> =
+        duDisque?.values?.toList() ?: bundle.all()
 }
 
 /**

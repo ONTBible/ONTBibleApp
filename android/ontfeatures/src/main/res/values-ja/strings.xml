@@ -238,4 +238,8 @@
         <item quantity="other">%1$d単元 · %2$s — タップして今すぐ開く</item>
     </plurals>
     <string name="atelier_canal">工房</string>
+    <string name="lexique_intraduisibles">翻訳不能語</string>
+    <string name="lexique_vocabulaire_fixe">固定訳語</string>
+    <string name="lexique_shemot">シェモート</string>
+    <string name="lexique_tout">すべて</string>
 </resources>

@@ -242,4 +242,8 @@
         <item quantity="other">%1$d unidades · %2$s — toca para abrirlo ahora</item>
     </plurals>
     <string name="atelier_canal">Taller</string>
+    <string name="lexique_intraduisibles">Intraducibles</string>
+    <string name="lexique_vocabulaire_fixe">Vocabulario fijo</string>
+    <string name="lexique_shemot">Shemot</string>
+    <string name="lexique_tout">Todo</string>
 </resources>

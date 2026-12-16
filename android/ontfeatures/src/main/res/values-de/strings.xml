@@ -241,4 +241,8 @@
         <item quantity="other">%1$d Einheiten · %2$s — tippen, um es jetzt zu öffnen</item>
     </plurals>
     <string name="atelier_canal">Werkstatt</string>
+    <string name="lexique_intraduisibles">Unübersetzbares</string>
+    <string name="lexique_vocabulaire_fixe">Festes Vokabular</string>
+    <string name="lexique_shemot">Shemot</string>
+    <string name="lexique_tout">Alle</string>
 </resources>

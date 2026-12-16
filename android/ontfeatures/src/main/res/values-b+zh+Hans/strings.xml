@@ -238,4 +238,8 @@
         <item quantity="other">%1$d个单元 · %2$s — 轻点立即打开</item>
     </plurals>
     <string name="atelier_canal">工作室</string>
+    <string name="lexique_intraduisibles">不可译词</string>
+    <string name="lexique_vocabulaire_fixe">固定词汇</string>
+    <string name="lexique_shemot">谢莫特</string>
+    <string name="lexique_tout">全部</string>
 </resources>

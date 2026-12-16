@@ -245,4 +245,8 @@
         <item quantity="other">⁨%1$d⁩ יחידות · ⁨%2$s⁩ — הקישו כדי לפתוח עכשיו</item>
     </plurals>
     <string name="atelier_canal">סדנה</string>
+    <string name="lexique_intraduisibles">בלתי־מתורגמים</string>
+    <string name="lexique_vocabulaire_fixe">אוצר מילים קבוע</string>
+    <string name="lexique_shemot">שמות</string>
+    <string name="lexique_tout">הכול</string>
 </resources>

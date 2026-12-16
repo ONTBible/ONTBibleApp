@@ -241,4 +241,8 @@
         <item quantity="other">%1$d units · %2$s — tap to open it now</item>
     </plurals>
     <string name="atelier_canal">Workshop</string>
+    <string name="lexique_intraduisibles">Untranslatables</string>
+    <string name="lexique_vocabulaire_fixe">Fixed Vocabulary</string>
+    <string name="lexique_shemot">Shemot</string>
+    <string name="lexique_tout">All</string>
 </resources>
