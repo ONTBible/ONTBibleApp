@@ -528,9 +528,11 @@ public struct RecentsTab: View {
         isHeldCardDropped = false
     }
 
+    #if os(iOS)
     /// **L'image de la vignette, à la taille de la carte** : ce que le doigt
     /// emporte et ce que le menu soulève — sans la croix, comme la carte
-    /// soulevée de Safari. La vue elle-même garderait la sienne.
+    /// soulevée de Safari. La vue elle-même garderait la sienne. iOS seul :
+    /// le glisser UIKit qui l'emploie n'existe pas sur le Mac.
     private func liftImage(of tab: ReadingTab) -> UIImage? {
         let renderer = ImageRenderer(
             content:
@@ -540,6 +542,7 @@ public struct RecentsTab: View {
         renderer.scale = displayScale
         return renderer.uiImage
     }
+    #endif
 
     /// Le centre, à l'écran, de la vignette d'une carte, là où elle est rangée.
     private func faceCenter(of tab: UUID) -> CGPoint? {
@@ -1422,7 +1425,7 @@ private struct TabCard: View {
         // **Seule la vignette se soulève**, comme chez Safari : ni le titre,
         // ni l'espace sous elle ne partent avec le doigt.
         .contentShape(
-            [.dragPreview, .contextMenuPreview],
+            Self.liftedShapes,
             FaceOnly(below: referenceHeight + spacing.s, cornerRadius: ONTRadius.card))
         .accessibilityElement(children: .contain)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -1517,6 +1520,14 @@ private struct TabCard: View {
     /// Largeur sur hauteur — celle des vignettes de Safari, relevée sur la
     /// capture de Gloire.
     static let pageRatio: CGFloat = 0.72
+
+    /// Ce qui se soulève à la forme de la vignette. Le Mac n'a pas d'aperçu
+    /// de menu contextuel.
+    #if os(iOS)
+    static let liftedShapes: ContentShapeKinds = [.dragPreview, .contextMenuPreview]
+    #else
+    static let liftedShapes: ContentShapeKinds = [.dragPreview]
+    #endif
 
     /// Les versets de la page, à partir du verset de l'onglet — assez pour
     /// remplir la vignette, qui coupe le reste.
