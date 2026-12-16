@@ -64,9 +64,9 @@ extension Inline {
         // l'autre.
         case .renvoi(let v, let cible):
             self = .renvoi(v, cible: cible)
-        // `_` : le code USFM (le 7e champ) n'entre pas encore dans le domaine ;
-        // c'est la branche `ouvrir-dans-une-bible-externe` d'iOS qui le lira.
-        case .reference(let v, let livre, let systeme, let chapitre, let portee, let cible, _):
+        // `usfm` : le code du livre, posé par le pipeline quand il en connaît
+        // un — de quoi ouvrir le verset dans une Bible externe.
+        case .reference(let v, let livre, let systeme, let chapitre, let portee, let cible, let usfm):
             self = .reference(
                 v,
                 livre: livre,
@@ -76,9 +76,7 @@ extension Inline {
                 cible: cible.map {
                     CibleDeLaReference(livre: $0.livre, unite: $0.unite, verset: $0.verset)
                 },
-                // Le pipeline ne pose pas encore le code USFM : il arrive avec
-                // `lire-le-code-usfm-des-renvois`, et se lira ici.
-                usfm: nil
+                usfm: usfm
             )
         case .translit(let translit, let hebrew, let cible):
             self = .translit(translit, hebrew: hebrew, cible: cible.map(CibleDuNiveauTrois.init))

@@ -28,6 +28,34 @@ struct SchemaMappingTests {
             .map(Block.init)
     }
 
+    /// **Le code USFM d'un renvoi arrive jusqu'au domaine** — de quoi ouvrir
+    /// le verset dans une Bible externe. Le JSON est celui que l'épreuve du
+    /// pipeline fige (#645) : un champ vide y est absent, jamais `null`.
+    @Test("le code USFM d'un renvoi passe du JSON au domaine ; absent, il reste nul")
+    func theUSFMCodeOfAReference() throws {
+        let nodes = try noeuds(
+            """
+            [
+              {"t":"reference","v":"Psaumes 16:7","livre":"Psaumes","systeme":"recu","chapitre":16,"portee":{"t":"verset","n":7},"usfm":"PSA"},
+              {"t":"reference","v":"Bereshit 9:8","livre":"Bereshit","systeme":"ont","chapitre":9,"portee":{"t":"verset","n":8}}
+            ]
+            """)
+        guard case .reference(_, let livre, _, let chapitre, let portee, let cible, let usfm) = nodes[0] else {
+            Issue.record("le premier nœud n'est pas un renvoi : \(nodes[0])")
+            return
+        }
+        #expect(livre == "Psaumes")
+        #expect(chapitre == 16)
+        #expect(portee.verses == 7...7)
+        #expect(cible == nil)
+        #expect(usfm == "PSA")
+        guard case .reference(_, _, _, _, _, _, let sansCode) = nodes[1] else {
+            Issue.record("le second nœud n'est pas un renvoi")
+            return
+        }
+        #expect(sansCode == nil)
+    }
+
     @Test("les trois niveaux se décodent en nœuds distincts")
     func lesTroisNiveaux() throws {
         let nodes = try noeuds(
