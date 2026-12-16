@@ -102,14 +102,14 @@ private struct EnTeteDeLivre: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(Registre.title(ont: livre.ontName(model.preferences.bookNaming), french: livre.french, receivedFrench: model.preferences.french))
-                .font(ONTUI.ligneDeListe)
+                .font(ONTUI.nom(.ligne, hebreu: !Registre.frenchIsTitle(french: livre.french, receivedFrench: model.preferences.french)))
             // Le second nom suit le registre, comme partout ailleurs.
             if let second = Registre.subtitle(
                 ont: livre.ontName(model.preferences.bookNaming), french: livre.french, gloss: livre.glose,
                 receivedFrench: model.preferences.french)
             {
                 Text(second)
-                    .font(ONTUI.caption2)
+                    .font(ONTUI.nom(.legendeFine, hebreu: Registre.frenchIsTitle(french: livre.french, receivedFrench: model.preferences.french)))
                     .foregroundStyle(.tertiary)
                     .textCase(nil)
             }

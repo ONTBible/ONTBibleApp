@@ -1548,7 +1548,7 @@ private struct TabCard: View {
                 .accessibilityHidden(true)
             if let book = model.outline(tab.bookId) {
                 Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: receivedFrench))
-                    .italic(!Registre.frenchIsTitle(french: book.french, receivedFrench: receivedFrench))
+                    .font(ONTUI.nom(.etiquette, hebreu: !Registre.frenchIsTitle(french: book.french, receivedFrench: receivedFrench)))
                     .lineLimit(1)
                     .truncationMode(.tail)
             } else {
@@ -1584,8 +1584,7 @@ private struct TabCard: View {
                                 receivedFrench: receivedFrench)
                         {
                             Text(second)
-                                .italic(Registre.frenchIsTitle(french: book.french, receivedFrench: receivedFrench))
-                                .font(ONTUI.caption)
+                                .font(ONTUI.nom(.legende, hebreu: Registre.frenchIsTitle(french: book.french, receivedFrench: receivedFrench)))
                                 .foregroundStyle(.tertiary)
                                 .lineLimit(1)
                                 // En sélection, la coche flotte dans le coin :

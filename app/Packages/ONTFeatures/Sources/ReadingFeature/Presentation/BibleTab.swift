@@ -168,15 +168,16 @@ public struct BibleTab: View {
     @ViewBuilder
     private func enteteDeCorpus(_ corpus: Corpus) -> some View {
         VStack(alignment: .leading, spacing: 2) {
+            let francaisEnTitre = Registre.frenchIsTitle(french: corpus.french, receivedFrench: model.preferences.french)
             Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: model.preferences.french))
-                .font(ONTUI.nomHebreuEtiquette)
+                .font(ONTUI.nom(.etiquette, hebreu: !francaisEnTitre))
                 .textCase(nil)
                 .foregroundStyle(ONTColors.brandInk(theme.mode))
             // Rien ne s'affiche quand il n'y a rien à dire — une section dont
             // la glose redirait le pont n'en porte pas.
             if let second = Registre.subtitle(ont: corpus.title, french: corpus.french, gloss: corpus.glose, receivedFrench: model.preferences.french) {
                 Text(second)
-                    .font(ONTUI.caption)
+                    .font(ONTUI.nom(.legende, hebreu: francaisEnTitre))
                     .textCase(nil)
                     .foregroundStyle(.secondary)
             }
@@ -495,9 +496,11 @@ private struct ModeLabel: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text(Registre.title(ont: mode.title, french: mode.french, receivedFrench: model.preferences.french)).font(ONTUI.nomHebreuTitre)
+                let francaisEnTitre = Registre.frenchIsTitle(french: mode.french, receivedFrench: model.preferences.french)
+                Text(Registre.title(ont: mode.title, french: mode.french, receivedFrench: model.preferences.french))
+                    .font(ONTUI.nom(.titre, hebreu: !francaisEnTitre))
                 if let second = Registre.subtitle(ont: mode.title, french: mode.french, gloss: mode.glose, receivedFrench: model.preferences.french) {
-                    Text(second).font(ONTUI.caption).foregroundStyle(.secondary)
+                    Text(second).font(ONTUI.nom(.legende, hebreu: francaisEnTitre)).foregroundStyle(.secondary)
                 }
             }
             Spacer()
@@ -698,7 +701,8 @@ private struct ChapterRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(libelle).font(ONTUI.body)
+                // « Parashah 7 » est de l'hébreu ; « Chapitre 7 » non.
+                Text(libelle).font(ONTUI.nom(.ligne, hebreu: stub.n > 0 && !model.preferences.french))
                 if let reference = stub.reference {
                     Text(reference).font(ONTUI.caption).foregroundStyle(.tertiary)
                 }

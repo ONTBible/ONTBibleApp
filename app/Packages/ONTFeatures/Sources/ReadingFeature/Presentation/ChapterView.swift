@@ -493,6 +493,9 @@ struct ChapterView: View {
                         // sélection restent entiers ; seul le nom se coupe.
                         HStack(spacing: 0) {
                             Text(pastilleParts.livre)
+                                // Le nom ONT du livre est de l'hébreu : le jeton,
+                                // même dans la pastille (Gloire, « PARTOUT »).
+                                .font(headerBookIsHebrew ? ONTUI.hebreu(.rappel) : ONTUI.subheadline.weight(.semibold))
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                             Text(pastilleParts.suite)
@@ -875,6 +878,12 @@ struct ChapterView: View {
         )
     }
 
+    /// Le nom du livre en tête est-il son nom ONT, donc de l'hébreu ?
+    private var headerBookIsHebrew: Bool {
+        guard let book = model.outline(chapter.bookId) else { return false }
+        return !Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french)
+    }
+
     /// Le nom du livre seul, selon le registre — `nil` pour une introduction,
     /// qui n'a pas de numéro et garde son titre.
     private var headerBook: String? {
@@ -893,7 +902,7 @@ struct ChapterView: View {
                 if let book = headerBook {
                     VStack(spacing: 0) {
                         Text(book)
-                            .font(theme.type.unitBook.font)
+                            .font(headerBookIsHebrew ? theme.type.unitBookHebrew.font : theme.type.unitBook.font)
                             .foregroundStyle(theme.type.unitBook.color)
                         Text(verbatim: "\(chapter.n)")
                             .font(theme.type.unitNumber.font)
@@ -919,7 +928,9 @@ struct ChapterView: View {
                     // Le second nom selon le registre — le pont, ou le nom
                     // ONT quand le français est en titre —, puis l'hébreu et
                     // le renvoi biblique.
-                    Text(headerNames.second ?? subtitle.french).font(ONTUI.callout.italic())
+                    // Le second nom est l'hébreu quand le français est en titre.
+                    Text(headerNames.second ?? subtitle.french)
+                        .font(headerBookIsHebrew ? ONTUI.callout.italic() : ONTUI.hebreu(.rappel))
                     Text(subtitle.hebrew).font(theme.type.hebrew.font)
                     if let reference = subtitle.reference {
                         Text(reference).font(ONTUI.callout.monospacedDigit())

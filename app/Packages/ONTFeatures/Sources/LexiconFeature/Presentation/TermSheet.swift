@@ -78,7 +78,7 @@ public struct TermSheet: View {
                             .font(.custom(ONTFonts.hebrew, size: ONTUI.points(40)))
                     }
                     Text(entry.title)
-                        .font(.custom(ONTFonts.display, size: ONTUI.points(26)))
+                        .font(ONTUI.hebreu(.ecran(26)))
                         .foregroundStyle(ONTColors.brandInk(theme.mode))
 
                     if let rendering = entry.rendering, rendering != entry.title {
