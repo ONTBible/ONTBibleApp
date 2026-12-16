@@ -1149,7 +1149,7 @@ private fun Racine(
                             IconButton(onClick = { recentsUi.renaming = false }) {
                                 Icon(Icons.Filled.Close, contentDescription = stringResource(FeaturesR.string.annuler))
                             }
-                        } else if (compact) {
+                        } else if (compact && !(onglet == Onglet.RECENTS && recentsUi.searchingTabs)) {
                             IconButton(onClick = { panneauOuvert = true }) {
                                 Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
                             }

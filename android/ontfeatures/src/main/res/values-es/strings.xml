@@ -226,4 +226,6 @@
     <string name="new_empty_group">Nuevo grupo vacío</string>
     <string name="new_group_with_open_tabs">Nuevo grupo con las pestañas abiertas</string>
     <string name="make_active">Poner en lectura</string>
+    <string name="search_in_tabs">Buscar pestañas</string>
+    <string name="clear">Borrar</string>
 </resources>
