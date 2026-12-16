@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -41,8 +42,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -94,6 +97,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -101,8 +105,10 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -114,7 +120,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -128,6 +136,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
@@ -175,7 +184,9 @@ import com.labibleont.ont.kit.reader.ReadingTabGroup
 import com.labibleont.ont.kit.reader.ReadingTabOrder
 import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.search.SearchEngine
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -567,6 +578,118 @@ public fun RecentsTab(
 
     val cadres = remember { mutableStateMapOf<String, Rect>() }
     var ouverture by remember { mutableStateOf<Pair<Rect, () -> Unit>?>(null) }
+
+    // ## Le glisser-déposer des cartes (iOS `beginDragging`, `moveHeldCard`,
+    // `autoscrollIfNeeded`, `dropHeldCard`).
+    val densite = LocalDensity.current
+    val glisser = remember { GlisserDeCarte() }
+    val retour = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    // Lus pendant le geste seulement, jamais à la composition : de simples tables.
+    val faces = remember { HashMap<String, Rect>() }
+    val etatsDeGrille = remember { HashMap<String, LazyGridState>() }
+    val fenetresDeGrille = remember { HashMap<String, Rect>() }
+
+    fun saisir(tab: ReadingTab, doigt: Offset, face: Rect) {
+        glisser.geste += 1
+        glisser.tenue = tab.id
+        glisser.lachee = false
+        glisser.titreRevenu = false
+        glisser.doigt = doigt
+        glisser.prise = face.center - doigt
+        glisser.taille = face.size
+        glisser.echangeA = 0L
+    }
+
+    /**
+     * **La case la plus proche de la vignette lui revient** : dès que son centre
+     * est plus près d'une autre case que de la sienne, la carte qui s'y trouve
+     * lui cède sa place. La vignette, pas le doigt : on saisit rarement une
+     * carte par son centre (iOS, vidéo de Gloire du 11/12/26). Un échange au
+     * plus toutes les 250 ms : les cadres bougent pendant l'échange, et deux
+     * cartes se renverraient la place.
+     */
+    fun deplacerLaTenue() {
+        val tenue = glisser.tenue ?: return
+        if (glisser.lachee) return
+        val maintenant = System.nanoTime()
+        if (maintenant - glisser.echangeA < 250_000_000L) return
+        val centre = glisser.doigt + glisser.prise
+        val onglets = model.current.tabs
+        val proche = onglets.filter { !it.isPinned }
+            .minByOrNull { t -> faces[t.id]?.let { (it.center - centre).getDistance() } ?: Float.MAX_VALUE }
+            ?: return
+        if (proche.id == tenue || faces[proche.id] == null) return
+        glisser.echangeA = maintenant
+        model.move(tenue, onglets.indexOfFirst { it.id == proche.id })
+    }
+
+    fun deplacer(doigt: Offset) {
+        glisser.doigt = doigt
+        deplacerLaTenue()
+    }
+
+    /**
+     * **Le doigt lâche.** La vignette rejoint sa case en 0,3 s ; le titre
+     * n'attend pas qu'elle ait fini : il revient 250 ms après le lâcher, comme
+     * chez Safari.
+     */
+    fun lacher() {
+        val id = glisser.tenue ?: return
+        val geste = glisser.geste
+        glisser.lachee = true
+        portee.launch {
+            if (!mouvementReduit) delay(250)
+            if (glisser.geste == geste) glisser.titreRevenu = true
+        }
+        portee.launch {
+            retour.snapTo(glisser.doigt + glisser.prise)
+            val cible = faces[id]?.center
+            if (cible != null && !mouvementReduit) retour.animateTo(cible, spring(dampingRatio = 1f, stiffness = RAIDEUR_D_ECHANGE))
+            if (glisser.geste == geste) {
+                glisser.tenue = null
+                glisser.lachee = false
+            }
+        }
+    }
+
+    /**
+     * La vitesse que le doigt demande, en px/s : négative vers le haut, nulle
+     * hors des bords. **Quadratique** : lente à l'entrée de la bande de 72 dp,
+     * elle monte à 1 200 dp/s contre le bord.
+     */
+    fun vitesseAuBord(): Float {
+        val fenetre = fenetresDeGrille[model.current.id] ?: return 0f
+        val y = glisser.doigt.y
+        val zone = with(densite) { 72.dp.toPx() }
+        val auPlusVite = with(densite) { 1200.dp.toPx() }
+        if (y < fenetre.top + zone) {
+            val p = min(1f, (fenetre.top + zone - y) / zone)
+            return -auPlusVite * p * p
+        }
+        if (y > fenetre.bottom - zone) {
+            val p = min(1f, (y - (fenetre.bottom - zone)) / zone)
+            return auPlusVite * p * p
+        }
+        return 0f
+    }
+
+    // L'autoscroll : une boucle par geste, image par image, tant que la carte
+    // est tenue. Les cartes glissent sous un doigt immobile : l'échange suit.
+    // Il est retenté à chaque image, défilement ou non : un échange retenu par
+    // les 250 ms, ou la grille arrivée en butée, ne doit pas attendre que le
+    // doigt bouge.
+    LaunchedEffect(glisser.tenue, glisser.lachee) {
+        if (glisser.tenue == null || glisser.lachee) return@LaunchedEffect
+        var avant = withFrameNanos { it }
+        while (true) {
+            val maintenant = withFrameNanos { it }
+            val vitesse = vitesseAuBord()
+            val etat = etatsDeGrille[model.current.id]
+            if (vitesse != 0f && etat != null) etat.dispatchRawDelta(vitesse * (maintenant - avant) / 1e9f)
+            deplacerLaTenue()
+            avant = maintenant
+        }
+    }
     var fantome by remember { mutableStateOf<Fantome?>(null) }
 
     fun entrer(cle: String, atterrir: () -> Unit) {
@@ -620,6 +743,10 @@ public fun RecentsTab(
         val epingles = visibles.filter { it.isPinned }
         val grille = visibles.filter { !it.isPinned }
         val repere = remember { RepereDePage() }
+        val etatDeGrille = rememberLazyGridState()
+        SideEffect { etatsDeGrille[groupe.id] = etatDeGrille }
+        // Un ordre filtré ou en sélection ne se réarrange pas (iOS `canReorder`).
+        val peutGlisser = estCourant && selection == null && !ui.searchingTabs && filtre.isBlank()
         CompositionLocalProvider(LocalRepereDePage provides repere) {
         Box(Modifier.fillMaxSize().onPlaced { repere.coordonnees = it }) {
             Column(Modifier.fillMaxSize()) {
@@ -726,6 +853,7 @@ public fun RecentsTab(
                 }
 
                 LazyVerticalGrid(
+                    state = etatDeGrille,
                     columns = GridCells.Adaptive(150.dp),
                     // L'écart du titre à la grille : 17 sp, à l'échelle du grand titre.
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = with(LocalDensity.current) { 17.sp.toDp() }, bottom = 16.dp),
@@ -733,9 +861,23 @@ public fun RecentsTab(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.weight(1f).onGloballyPositioned { c ->
                         repere.coordonnees?.takeIf { it.isAttached }?.let { cadresDeGrille[groupe.id] = it.localBoundingBoxOf(c) }
+                        fenetresDeGrille[groupe.id] = c.boundsInRoot()
                     },
                 ) {
                     itemsIndexed(grille, key = { _, tab -> tab.id }) { rang, tab ->
+                        // Les cartes qui cèdent leur place glissent en 0,3 s, sans
+                        // dépassement ; celles qui restent se resserrent de même.
+                        Box(
+                            if (mouvementReduit) {
+                                Modifier
+                            } else {
+                                Modifier.animateItem(
+                                    fadeInSpec = null,
+                                    fadeOutSpec = null,
+                                    placementSpec = spring(dampingRatio = 1f, stiffness = RAIDEUR_D_ECHANGE, visibilityThreshold = IntOffset.VisibilityThreshold),
+                                )
+                            },
+                        ) {
                         Apparition(rang, mouvementReduit) {
                             Carte(
                                 tab = tab,
@@ -759,7 +901,15 @@ public fun RecentsTab(
                                     MenuDeCarte(ouvert, fermerMenu, tab, tab.id in actifs, { mettreEnLecture(tab) }, ui, model, ctx) { fermer(setOf(tab.id)) }
                                 },
                                 mouvementReduit = mouvementReduit,
+                                peutGlisser = peutGlisser,
+                                tenue = glisser.tenue == tab.id,
+                                titreCache = glisser.tenue == tab.id && !glisser.titreRevenu,
+                                onFace = { face -> if (face == null) faces.remove(tab.id) else faces[tab.id] = face },
+                                onSaisie = { doigt, face -> saisir(tab, doigt, face) },
+                                onDeplace = ::deplacer,
+                                onLache = ::lacher,
                             )
+                        }
                         }
                     }
                     if (selection == null && !ui.searchingTabs) {
@@ -858,6 +1008,31 @@ public fun RecentsTab(
 
         fantome?.let { f -> FantomeQuiPart(f, mouvementReduit) { fantome = null } }
 
+        // La vignette tenue, à pleine taille, sous le doigt — sans la croix,
+        // comme la carte soulevée de Safari. Sa position se lit au dessin
+        // seulement : le doigt ne recompose rien.
+        glisser.tenue?.let { id -> model.current.tabs.firstOrNull { it.id == id } }?.let { tab ->
+            val forme = RoundedCornerShape(ONTRadius.card)
+            Box(
+                Modifier
+                    .graphicsLayer {
+                        val centre = if (glisser.lachee) retour.value else glisser.doigt + glisser.prise
+                        val origine = cadres["ecran"]?.topLeft ?: Offset.Zero
+                        translationX = centre.x - glisser.taille.width / 2 - origine.x
+                        translationY = centre.y - glisser.taille.height / 2 - origine.y
+                    }
+                    .size(with(densite) { glisser.taille.width.toDp() }, with(densite) { glisser.taille.height.toDp() })
+                    .shadow(18.dp, forme)
+                    .clip(forme)
+                    .background(ONTColors.background(theme))
+                    .padding(12.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ContenuDeLaPage(tab, ctx.livreDe(tab.bookId), uniteDe(tab), ctx.francaisRecu, choisie = null)
+                }
+            }
+        }
+
         ouverture?.let { (depuis, atterrir) ->
             SurfaceQuiSOuvre(depuis, cadres["ecran"], ONTColors.background(theme)) {
                 atterrir()
@@ -907,12 +1082,36 @@ public fun RecentsTab(
     }
 }
 
+/**
+ * **Le glisser d'une carte** (R4b, iOS `DragBox`). Tout est compté à l'écran
+ * (coordonnées de la racine) : la vignette tenue est dessinée par-dessus les
+ * pages, hors de la grille, et la case de la carte reste vide.
+ */
+private class GlisserDeCarte {
+    /** La carte tenue — et, une fois lâchée, celle dont la vignette revient. */
+    var tenue by mutableStateOf<String?>(null)
+    /** Lâchée : la vignette rejoint sa case. */
+    var lachee by mutableStateOf(false)
+    var titreRevenu by mutableStateOf(true)
+    var doigt by mutableStateOf(Offset.Zero)
+    /** Du doigt au centre de la vignette, au moment de la saisie. */
+    var prise = Offset.Zero
+    var taille = Size.Zero
+    /** L'instant du dernier échange, en nanosecondes. */
+    var echangeA = 0L
+    /** Un numéro par geste : un geste fini n'éteint pas celui qui l'a suivi. */
+    var geste = 0
+}
+
 /** Les coordonnées de la page d'un groupe, pour y mesurer ses cartes. */
 private class RepereDePage {
     var coordonnees: LayoutCoordinates? = null
 }
 
 private val LocalRepereDePage = staticCompositionLocalOf { RepereDePage() }
+
+/** Le ressort des échanges de place : 0,3 s, sans dépassement (≈ 0,27 s chez Safari). */
+private val RAIDEUR_D_ECHANGE = (2 * PI / 0.3).let { (it * it).toFloat() }
 
 /** Une page qui glisse hors de l'écran ne répond pas : seule la courante le fait. */
 private fun Modifier.bloquerLesTouchers(): Modifier = pointerInput(Unit) {
@@ -1007,9 +1206,39 @@ private fun Carte(
     onPartir: (Rect, Float) -> Unit,
     menu: @Composable (Boolean, () -> Unit) -> Unit,
     mouvementReduit: Boolean,
+    /** L'ordre se réarrange au doigt : hors sélection, sans filtre. */
+    peutGlisser: Boolean,
+    /** Sa vignette est sous le doigt : la case reste vide. */
+    tenue: Boolean,
+    titreCache: Boolean,
+    /** La vignette à l'écran ; `null` quand la carte quitte la composition. */
+    onFace: (Rect?) -> Unit,
+    onSaisie: (doigt: Offset, face: Rect) -> Unit,
+    onDeplace: (Offset) -> Unit,
+    onLache: () -> Unit,
 ) {
     val theme = LocalReadingTheme.current
     val forme = RoundedCornerShape(ONTRadius.card)
+    var coordonneesDeFace by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Le geste vit plus longtemps qu'une composition : il lit les dernières
+    // fonctions, jamais celles de son départ.
+    val face by rememberUpdatedState(onFace)
+    val saisie by rememberUpdatedState(onSaisie)
+    val deplace by rememberUpdatedState(onDeplace)
+    val lache by rememberUpdatedState(onLache)
+    DisposableEffect(Unit) { onDispose { face(null) } }
+    // Tenue, la carte reste composée même défilée hors de l'écran : son geste
+    // vit dans sa composition, et l'autoscroll ne doit pas l'interrompre.
+    val epinglage = LocalPinnableContainer.current
+    DisposableEffect(tenue) {
+        val prise = if (tenue) epinglage?.pin() else null
+        onDispose { prise?.release() }
+    }
+    val opaciteDuTitre by animateFloatAsState(
+        if (titreCache) 0f else 1f,
+        if (titreCache || mouvementReduit) snap() else tween(200),
+        label = "titre",
+    )
     val densite = LocalDensity.current
     val vibreur = LocalHapticFeedback.current
     val portee = rememberCoroutineScope()
@@ -1101,12 +1330,50 @@ private fun Carte(
                     .aspectRatio(0.72f)
                     .onGloballyPositioned { c ->
                         reperePage.coordonnees?.takeIf { it.isAttached }?.let { onCadreDePage(it.localBoundingBoxOf(c)) }
+                        coordonneesDeFace = c
+                        face(c.boundsInRoot())
                     }
+                    .alpha(if (tenue) 0f else 1f)
                     .shadow(if (souleve) 18.dp else 4.dp, forme)
                     .clip(forme)
                     // La page garde le fond du thème : plus claire que l'écran voilé.
                     .background(ONTColors.background(theme))
                     .then(if (contour != null) Modifier.border(contour, forme) else Modifier)
+                    // **L'appui long ouvre le menu ; si le doigt part, le menu se
+                    // referme et la carte suit** — comme chez Safari, où les deux
+                    // interactions vivent sur la même vue (iOS `CardHost`).
+                    .pointerInput(peutGlisser) {
+                        if (!peutGlisser) return@pointerInput
+                        awaitEachGesture {
+                            val bas = awaitFirstDown(requireUnconsumed = false)
+                            val avantLAppuiLong = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                while (true) {
+                                    val doigt = awaitPointerEvent().changes.firstOrNull { it.id == bas.id }
+                                    if (doigt == null || !doigt.pressed) return@withTimeoutOrNull Unit
+                                    if ((doigt.position - bas.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull Unit
+                                }
+                            }
+                            // Lâchée ou partie avant l'appui long : un toucher, un défilement.
+                            if (avantLAppuiLong != null) return@awaitEachGesture
+                            var saisie = false
+                            while (true) {
+                                val doigt = awaitPointerEvent().changes.firstOrNull { it.id == bas.id } ?: break
+                                if (!doigt.pressed) break
+                                val coordonnees = coordonneesDeFace?.takeIf { it.isAttached } ?: break
+                                val aLEcran = coordonnees.localToRoot(doigt.position)
+                                if (!saisie && (doigt.position - bas.position).getDistance() > viewConfiguration.touchSlop) {
+                                    saisie = true
+                                    menuOuvert = false
+                                    saisie(aLEcran, coordonnees.boundsInRoot())
+                                }
+                                if (saisie) {
+                                    deplace(aLEcran)
+                                    doigt.consume()
+                                }
+                            }
+                            if (saisie) lache()
+                        }
+                    }
                     .combinedClickable(onClick = onOuvrir, onLongClick = { if (choisie == null) menuOuvert = true })
                     .semantics {
                         if (choisie != null) selected = choisie
@@ -1116,38 +1383,7 @@ private fun Carte(
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (livre != null) {
-                    Registre.subtitle(livre.ontName(LocalBookNaming.current), livre.french, livre.glose, francaisRecu)?.let { second ->
-                        Text(
-                            second,
-                            fontSize = 11.sp,
-                            fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Italic else FontStyle.Normal,
-                            color = ONTColors.inkSoft(theme).copy(alpha = 0.8f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(end = if (choisie == null) 0.dp else 28.dp),
-                        )
-                    }
-                }
-                // La page : jusqu'à huit versets depuis celui de l'onglet, numéros en or.
-                val page = remember(unite, tab.verse, theme) {
-                    buildAnnotatedString {
-                        val versets = unite?.verses.orEmpty()
-                        val debut = versets.indexOfFirst { it.n == tab.verse }.coerceAtLeast(0)
-                        for (v in versets.drop(debut).take(8)) {
-                            withStyle(SpanStyle(color = or)) { append("${v.n} ") }
-                            append(v.nodes.plainText() + " ")
-                        }
-                    }
-                }
-                Text(
-                    page,
-                    fontFamily = ONTFonts.family(ReadingFont.LITERATA),
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    color = ONTColors.ink(theme).copy(alpha = 0.85f),
-                    overflow = TextOverflow.Clip,
-                )
+                ContenuDeLaPage(tab, livre, unite, francaisRecu, choisie)
             }
             if (choisie != null) {
                 Icon(
@@ -1163,7 +1399,7 @@ private fun Carte(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = 4.dp).graphicsLayer { alpha = opaciteDuTitre },
         ) {
             Icon(if (active) Icons.Filled.Book else Icons.Outlined.Book, null, tint = or, modifier = Modifier.size(14.dp))
             val poids = if (active) FontWeight.Bold else FontWeight.SemiBold
@@ -1180,6 +1416,44 @@ private fun Carte(
             Text(adresse, fontSize = 14.sp, fontWeight = poids, color = or, maxLines = 1, softWrap = false)
         }
     }
+}
+
+/** Ce que montre la page d'une carte : le second nom, puis jusqu'à huit versets, numéros en or. */
+@Composable
+private fun ContenuDeLaPage(tab: ReadingTab, livre: BookOutline?, unite: Chapter?, francaisRecu: Boolean, choisie: Boolean?) {
+    val theme = LocalReadingTheme.current
+    val or = ONTColors.accent(theme)
+    if (livre != null) {
+        Registre.subtitle(livre.ontName(LocalBookNaming.current), livre.french, livre.glose, francaisRecu)?.let { second ->
+            Text(
+                second,
+                fontSize = 11.sp,
+                fontStyle = if (Registre.frenchIsTitle(livre.french, francaisRecu)) FontStyle.Italic else FontStyle.Normal,
+                color = ONTColors.inkSoft(theme).copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = if (choisie == null) 0.dp else 28.dp),
+            )
+        }
+    }
+    val page = remember(unite, tab.verse, theme) {
+        buildAnnotatedString {
+            val versets = unite?.verses.orEmpty()
+            val debut = versets.indexOfFirst { it.n == tab.verse }.coerceAtLeast(0)
+            for (v in versets.drop(debut).take(8)) {
+                withStyle(SpanStyle(color = or)) { append("${v.n} ") }
+                append(v.nodes.plainText() + " ")
+            }
+        }
+    }
+    Text(
+        page,
+        fontFamily = ONTFonts.family(ReadingFont.LITERATA),
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        color = ONTColors.ink(theme).copy(alpha = 0.85f),
+        overflow = TextOverflow.Clip,
+    )
 }
 
 /** Une pastille épinglée : nom court, adresse, punaise — sur l'encre du thème. */
