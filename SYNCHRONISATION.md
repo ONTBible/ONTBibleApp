@@ -14110,3 +14110,15 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
 - **Ligne de livre** : le compte (ou « à venir ») reste à droite et ne se coupe
   pas. Le nom se replie, et les trois éléments s'alignent sur la première ligne
   du nom.
+
+## 16 décembre 2026 — Android a son README *(local)*
+
+- `android/README.md` est fait sur le modèle de #702. Il décrit :
+  - les modules, avec un schéma D2 (`docs/diagrams/modules-android.d2`, rendu
+    sombre et clair) ;
+  - ce que le build copie d'ailleurs ;
+  - le corpus recouvert, la typographie ;
+  - les épreuves, comptées le 16 décembre, après #711 : 328 dans 55 suites ;
+  - la boucle sur l'émulateur et la livraison.
+- Le README du dépôt y renvoie depuis sa section Android.
+- Rien à porter chez les voisins.
