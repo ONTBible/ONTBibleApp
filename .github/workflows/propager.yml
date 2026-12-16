@@ -39,9 +39,16 @@
 
 name: Propager
 
+# **`webapp`, et non `app-store`** (16 décembre 2026). Le site construit son
+# corpus avec le pipeline de `webapp` depuis le 11 décembre (`ref: webapp`
+# dans son `deployer.yml`) ; ce déclencheur était resté sur `app-store`. Une
+# promotion vers `webapp` ne relançait donc rien, et le corpus publié restait
+# celui de l'ancien pipeline — l'iPhone de Gloire affichait « Gevurot Ha
+# Neviim » après la promotion #686. `app-store` ne reçoit que de `webapp` par
+# la chaîne : il n'apporte jamais de pipeline que le site n'ait déjà.
 on:
   push:
-    branches: [app-store]
+    branches: [webapp]
     paths:
       - "pipeline/**"
       - ".github/workflows/propager.yml"
