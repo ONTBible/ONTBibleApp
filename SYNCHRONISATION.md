@@ -14002,6 +14002,29 @@ change.
 | `ONTBibleApp` | #729 : le titre affiché est le `# …`, avec un repli lisible |
 | `ONTBibleWebapp` | rien à porter tant que le site affiche le titre que le pipeline émet ; à vérifier s'il dérive le sien de la clé, et si sa prose écrit « El Roï » ou « Israël » |
 
+## 16 décembre 2026, la nuit — les fiches que personne n'atteignait : huit formes, et le vocabulaire
+
+**Ce qui traverse** : 60 fiches du lexique n'atteignaient aucun lecteur (rapport
+de build, « Fiches sans entrée de glossaire » ; mesuré par iOS, revérifié par le
+vault).
+
+- **Huit formes** rangées sous un autre lemme par leur puce du §2.5 reçoivent la
+  leur, comme **tov meʾod** le 12 septembre : *gavoah*, *govah*, *gever*, *gez*,
+  *gizzah*, *kalil*, *mamlakhah*, *melukhah*. Le glossaire émis passe de 163 à
+  171 entrées, et toucher **gever** ouvre sa fiche, non celle de **gavar**.
+- **Le vocabulaire courant** — *bayit*, *yom*, *ki*, *kol*, *ʾav*, *hayah*,
+  *mayim*… 52 fiches. Décision de l'auteur au sélecteur : « Les rendre
+  touchables ». Le mot hébreu du verset, ou sa translittération, ouvre la fiche
+  par son numéro de Strong ; aucun or dans le français, ce ne sont pas des
+  intraduisibles. Chaque fiche porte déjà sa `## Source` et souvent ses
+  `## Formes` (§2.5 ter) : le vault n'a rien à réécrire.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | huit puces au §2.5 |
+| `ONTBibleApp` | émettre les fiches de vocabulaire et les joindre par Strong ; iOS et Android les ouvrent depuis le mot hébreu |
+| `ONTBibleWebapp` | la même ouverture sur le site, une fois le pipeline prêt |
+
 ## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
 Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
