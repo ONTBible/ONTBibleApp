@@ -503,16 +503,11 @@ private fun BlocDeTexte(
         ) {
             Text(
                 ONTTextRenderer.compose(
-                    bloc.nodes, typo,
+                    bloc.nodes, typo.enIntertitre(),
                     showGloss = preferences.showGloss,
                     showLevel3 = preferences.showLevel3,
                 ),
-                style = ONTProse.francaise.copy(
-                    lineHeight = interligne,
-                    color = ONTColors.brandInk(theme),
-                    fontFamily = ONTFonts.display,
-                    fontSize = (typo.size * 1.25f).sp,
-                ),
+                style = ONTProse.francaise.copy(lineHeight = interligne),
             )
         }
 

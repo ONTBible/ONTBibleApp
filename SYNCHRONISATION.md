@@ -13961,3 +13961,20 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
 - Les flèches ↑↓ visibles sont retirées. **Pour TalkBack**, la rangée se lit
   d'un bloc et propose « Monter » et « Descendre » (`move_up`, `move_down` :
   libellés propres à Android, valeurs de l'assistante iOS).
+
+## 16 décembre 2026 — Android, les noms hébreux en Literata (iOS #690, issue #689) *(local)*
+
+- **Literata remplace Jost** pour : le nom de livre en étiquette, les
+  en-têtes de corpus (Bible et sélecteur), les titres de mode, l'adresse d'un
+  résultat de recherche, le titre d'unité et les intertitres `##`. Jost ne
+  dessine ni ʾ, ni ʿ, ni Ḥ ; Literata dessine ʾ ʿ Ḥ ḥ, et ḇ retombe sur la
+  fonte système, qui l'a.
+- **Les tailles** sont corrigées à hauteur d'x égale. Là où Jost était, ×0,90
+  (Literata 0,507, Jost 0,460, mesurés avec fontTools). Là où la fonte
+  système était, la taille ne change pas (Roboto 0,528 : un écart de 4 % qui
+  ne se voit pas). Le nom de livre en ligne était déjà en Literata sur
+  Android.
+- **Défaut trouvé en chemin** : les intertitres de lecture sortaient dans la
+  fonte et à l'encre du corps, parce que les fragments composés l'emportent
+  sur le style du `Text`. `ONTTypography.enIntertitre()` donne au moteur son
+  fond, comme le `fond:` d'iOS.

@@ -203,6 +203,7 @@ private fun EtapeDesLivres(
                 SectionCaption(
                     Registre.title(corpus.title, corpus.french, model.preferences.french),
                     teinte = ONTColors.brandInk(theme),
+                    nomHebreu = true,
                 )
                 ONTGroup {
                     livres.forEachIndexed { i, livre ->
