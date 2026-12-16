@@ -477,9 +477,10 @@ public struct RecentsTab: View {
             close: { close([tab.id]) },
             lift: { isLifted in lifted = isLifted ? tab.id : (lifted == tab.id ? nil : lifted) },
             referenceLanding: landing?.tab == tab.id ? landing?.from : nil,
+            isActive: activeTabIds.contains(tab.id),
             // Hors sélection seulement : l'or ne doit pas se confondre avec le
             // contour des cartes choisies.
-            isActive: selection == nil && activeTabIds.contains(tab.id),
+            showsActive: selection == nil,
             isHeld: dragging == tab.id,
             isReferenceHidden: dragging == tab.id && !isHeldCardDropped
         )
@@ -1403,6 +1404,10 @@ private struct TabCard: View {
     /// Le liseré, retiré le 11 décembre, revient fin le 16, avec le titre
     /// doré : les deux choix de Gloire, au sélecteur.
     var isActive = false
+    /// Le repère se montre — pas en sélection. À part d'`isActive`, pour
+    /// qu'entrer ou sortir de la sélection ne fasse pas rebondir la carte
+    /// comme si on venait de la choisir.
+    var showsActive = true
     /// La vignette seule — ni croix, ni titre, ni ombre : l'image que le
     /// système soulève.
     var isLiftImage = false
@@ -1442,14 +1447,29 @@ private struct TabCard: View {
     private static let closingFraction: CGFloat = 1.1
     private static let flingSpeed: CGFloat = 700
 
-    /// Le liseré doré : 3 pt pour une carte choisie, en sélection — comme le
-    /// contour des onglets choisis de Safari —, 2 pt pour l'onglet actif, hors
-    /// sélection.
+    /// Le contour d'une carte choisie, en sélection : 3 pt, comme le contour
+    /// des onglets choisis de Safari.
     private var outline: Color {
-        isSelected == true || isActive ? ONTColors.accent(theme.mode) : .clear
+        isSelected == true ? ONTColors.accent(theme.mode) : .clear
     }
 
-    private var outlineWidth: CGFloat { isSelected == true ? 3 : 2 }
+    /// L'onglet actif, repère montré.
+    private var isMarkedActive: Bool { isActive && showsActive }
+
+    /// Le liseré de l'onglet actif, **tracé** plutôt qu'allumé : il fait le
+    /// tour de la vignette en 0,55 s, et l'ancien s'efface — Gloire voulait
+    /// « une jolie anim » quand l'onglet actif change (16/12/26).
+    private var activeOutline: some View {
+        RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
+            .inset(by: 1)
+            .trim(from: 0, to: isMarkedActive ? 1 : 0)
+            .stroke(ONTColors.accent(theme.mode), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.55), value: isMarkedActive)
+            .allowsHitTesting(false)
+    }
+
+    /// Chaque fois que la carte **devient** l'onglet actif : un léger rebond.
+    @State private var activations = 0
 
     @Environment(\.ontReceivedFrench) private var receivedFrench
     /// Le rond de la croix, qui suit la taille du texte.
@@ -1486,6 +1506,17 @@ private struct TabCard: View {
         .accessibilityElement(children: .contain)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .scaleEffect(isLifted ? 1.05 : 1)
+        .keyframeAnimator(initialValue: CGFloat(1), trigger: activations) { content, scale in
+            content.scaleEffect(scale)
+        } keyframes: { _ in
+            KeyframeTrack {
+                SpringKeyframe(1.04, duration: 0.18, spring: .snappy)
+                SpringKeyframe(1, duration: 0.45, spring: .bouncy)
+            }
+        }
+        .onChange(of: isActive) { _, now in
+            if now, !reduceMotion { activations += 1 }
+        }
         .shadow(color: .black.opacity(isLifted ? 0.35 : 0), radius: 18, y: 10)
         .offset(x: swipe)
         .sensoryFeedback(.impact(weight: .medium), trigger: isPastThreshold) { _, now in now }
@@ -1498,7 +1529,7 @@ private struct TabCard: View {
     /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais.
     private var reference: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: isActive ? "book.fill" : "book")
+            Image(systemName: isMarkedActive ? "book.fill" : "book")
                 .font(ONTUI.caption)
                 .foregroundStyle(ONTColors.accent(theme.mode))
                 .accessibilityHidden(true)
@@ -1518,8 +1549,9 @@ private struct TabCard: View {
         }
         // Un cran sous le corps : « moins gros le texte sous la carte »,
         // Gloire, 11 décembre 2026.
-        .font(ONTUI.subheadline.weight(isActive ? .bold : .semibold))
-        .foregroundStyle(isActive ? AnyShapeStyle(ONTColors.accent(theme.mode)) : AnyShapeStyle(.primary))
+        .font(ONTUI.subheadline.weight(isMarkedActive ? .bold : .semibold))
+        .foregroundStyle(isMarkedActive ? AnyShapeStyle(ONTColors.accent(theme.mode)) : AnyShapeStyle(.primary))
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isMarkedActive)
         .padding(.horizontal, spacing.xs)
     }
 
@@ -1557,8 +1589,9 @@ private struct TabCard: View {
                 .clipShape(.rect(cornerRadius: ONTRadius.card, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
-                        .strokeBorder(outline, lineWidth: outlineWidth)
+                        .strokeBorder(outline, lineWidth: 3)
                 }
+                .overlay { activeOutline }
                 .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
@@ -1567,7 +1600,7 @@ private struct TabCard: View {
         // le conteneur, la voix ne l'annonçait pas — elle lit l'élément
         // qu'on active (relevé par l'épreuve à deux groupes, 15/12/26).
         .accessibilityAddTraits(isSelected == true ? .isSelected : [])
-        .accessibilityValue(isActive ? Text("En lecture") : Text(verbatim: ""))
+        .accessibilityValue(isMarkedActive ? Text("En lecture") : Text(verbatim: ""))
         .accessibilityIdentifier("tab-card")
         // Sans croix à l'écran, la voix garde un moyen de fermer la carte.
         .accessibilityAction(named: Text("Fermer l'onglet"), close)
@@ -2149,8 +2182,20 @@ private struct GroupsList: View {
                     .accessibilityAddTraits(group.id == recents.current.id ? .isSelected : [])
                     .moveDisabled(group.isMain)
                     .contextMenu { if !isEditing { groupMenu(group, withTabs: true) } }
+                    // **Balayer vers la gauche supprime le groupe**, comme dans
+                    // toute liste d'iPhone (Gloire, 16/12/26) — sans
+                    // confirmation, comme « Supprimer » dans son menu. Le
+                    // groupe principal ne se supprime pas.
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        if !group.isMain {
+                            Button(role: .destructive) {
+                                withAnimation(ONTMouvement.ressort) { recents.delete(group: group.id) }
+                            } label: {
+                                Label("Supprimer", systemImage: "trash")
+                            }
+                        }
+                    }
                 }
-                // Pas de balayage pour supprimer : Safari passe par le menu.
                 .onMove { source, destination in
                     recents.moveGroups(fromOffsets: source, toOffset: destination)
                 }
