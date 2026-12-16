@@ -1183,11 +1183,15 @@ private fun Racine(
                             //
                             // Pont allumé : le pont ; éteint : le nom ONT. Puis
                             // le rang seul (« · 9 »), et la sélection en
-                            // référence (« · 9 : 5 »). Une introduction garde
-                            // son titre. Seul le nom du livre se coupe.
+                            // référence (« · 9 : 5 »). Une introduction porte
+                            // le nom du livre selon le registre, sans petites
+                            // capitales : c'est un repère, pas un titre (iOS
+                            // #725). Seul le nom du livre se coupe.
                             val (livreDeLaPastille, suiteDeLaPastille) = lecture.chapitre?.let { u ->
-                                if (u.n <= 0) return@let u.title to ""
                                 val livre = lecture.livre
+                                if (u.n <= 0) {
+                                    return@let (livre?.let { Registre.title(it.ontName(lecture.preferences.bookNaming), it.french, lecture.preferences.french) } ?: u.title) to ""
+                                }
                                 val nom = when {
                                     livre == null -> ""
                                     Registre.frenchIsTitle(livre.french, lecture.preferences.french) ->
@@ -1208,7 +1212,7 @@ private fun Racine(
                                 livre = livreDeLaPastille,
                                 suite = suiteDeLaPastille,
                                 // Le nom ONT est de l'hébreu : le jeton, même ici (#705).
-                                livreEnHebreu = (lecture.chapitre?.n ?: 0) > 0 && livreDeLecture != null &&
+                                livreEnHebreu = lecture.chapitre != null && livreDeLecture != null &&
                                     !Registre.frenchIsTitle(livreDeLecture.french, lecture.preferences.french),
                                 onClick = { ecran = Ecran.Selecteur() },
                             )
