@@ -33,8 +33,13 @@ public struct ParchmentPage<Content: View>: View {
 public struct BurgundyCard<Content: View>: View {
     var spacing = ONTSpacing()
     let content: Content
+    /// Un fond vivant (`ONTLivingBackground`) plutôt que l'aplat bordeaux.
+    /// Réservé au verset du jour : une carte qui bouge attire l'œil, et deux
+    /// le disperseraient.
+    let living: Bool
 
-    public init(@ViewBuilder content: () -> Content) {
+    public init(living: Bool = false, @ViewBuilder content: () -> Content) {
+        self.living = living
         self.content = content()
     }
 
@@ -42,7 +47,14 @@ public struct BurgundyCard<Content: View>: View {
         content
             .padding(spacing.page)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ONTColors.burgundy, in: RoundedRectangle(cornerRadius: ONTRadius.card))
+            .background {
+                if living {
+                    ONTLivingBackground()
+                        .clipShape(RoundedRectangle(cornerRadius: ONTRadius.card))
+                } else {
+                    RoundedRectangle(cornerRadius: ONTRadius.card).fill(ONTColors.burgundy)
+                }
+            }
             .foregroundStyle(ONTColors.gold)
     }
 }

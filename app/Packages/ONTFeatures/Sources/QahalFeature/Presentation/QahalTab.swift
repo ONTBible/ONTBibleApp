@@ -162,7 +162,7 @@ private struct VerseOfTheDayCard: View {
     }
 
     private var carte: some View {
-        BurgundyCard {
+        BurgundyCard(living: true) {
             ONTDailyCard(
                 text: ONTTextRenderer.composeBare(
                     verse.nodes, theme: theme, ink: ONTColors.gold
