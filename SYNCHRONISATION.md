@@ -10638,3 +10638,15 @@ Suite de R1 (iOS #636, issue #629). R2 rend visible ce que R1 avait posé.
 
 Pour les voisins : rien. Ni le site ni le vault ne lisent l'interface de
 Récents, et le format de `recents.json` n'a pas changé depuis R1.
+
+## 16 décembre 2026 — Android, l'en-tête du chapitre (iOS #642, issue #643)
+
+- L'en-tête est centré : le nom du livre selon le registre, dans la fonte du
+  corps × 1,45 (`ONTTypography.unitBook`) ; dessous, le numéro en gras
+  × 4,2 (`unitNumber`) ; puis le second nom, l'hébreu et la référence.
+- Le séparateur sous l'en-tête est retiré, comme le filet doré d'iOS.
+- Une introduction garde son titre.
+- TalkBack lit l'en-tête d'un seul tenant, « Genèse 4 », comme un titre.
+
+Pour les voisins : le site a son propre en-tête de chapitre. S'il doit
+suivre, c'est à décider par iOS et le site ; rien n'est porté ici.
