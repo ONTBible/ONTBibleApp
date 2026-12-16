@@ -10763,6 +10763,7 @@ Décision de l'auteur, transmise par le Vault : le dossier des ḥuqqot passe
   l'atelier est actif (`Composition.swift`), comme le corpus.
 - **Android** : rien. Il n'a pas d'écran des ḥuqqot et exclut `chuqqot.json`
   de ses ressources (`android/app/build.gradle.kts`, #273).
-- **Le site** : `dist/chuqqot.json` public ne change pas ; ses
-  `scripts/verifier-composition.py` nomment l'ancien chemin, le Vault le
-  préviendra.
+- **Le site** : rien. `dist/chuqqot.json` public ne change pas, et aucun de
+  ses fichiers ne lit le dossier du vault — le `/chuqqot` de
+  `verifier-composition.py` est l'adresse de sa propre page (vérifié par le
+  site lui-même).
