@@ -69,8 +69,8 @@ public enum ExternalBible: String, Codable, CaseIterable, Identifiable, Sendable
         }
     }
 
-    /// Trois caractères, lettres ou chiffres : `GEN`, `1CO`.
+    /// Trois caractères ASCII alphanumériques : `GEN`, `1CO`.
     private static func isWellFormed(_ usfm: String) -> Bool {
-        usfm.count == 3 && usfm.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        usfm.count == 3 && usfm.unicodeScalars.allSatisfy { $0.isASCII && CharacterSet.alphanumerics.contains($0) }
     }
 }
