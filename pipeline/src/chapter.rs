@@ -147,17 +147,39 @@ pub fn split_verses(nodes: &[Inline]) -> Option<Vec<Verse>> {
 }
 
 /// Transforme les paragraphes versifiés en blocs de versets.
+///
+/// **Un paragraphe sans numéro qui suit un verset en est la suite.** Les
+/// paragraphes de lecture du vault (#245) coupent parfois un verset en deux :
+/// « ⁸ ʾElohim nomma la Voûte : « Cieux ». », une ligne vide, puis « Il y eut
+/// un soir, puis un matin — ce fut le deuxième jour. » La seconde moitié
+/// sortait en paragraphe hors de tout verset : impossible à sélectionner ni à
+/// toucher (Gloire, 17/12/26, sur Bereshit 1:8 ; neuf cas mesurés, tous des
+/// suites). Elle rejoint le dernier verset, après un double saut qui garde le
+/// paragraphe à l'écran. Un titre entre les deux rompt le lien : un
+/// commentaire posé sous un titre reste un paragraphe.
 fn lift_verses(blocks: Vec<Block>) -> Vec<Block> {
-    blocks
-        .into_iter()
-        .map(|block| match &block {
-            Block::Para { nodes } => match split_verses(nodes) {
+    let mut sortie: Vec<Block> = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        let block = match block {
+            Block::Para { nodes } => match split_verses(&nodes) {
                 Some(verses) => Block::Verses { verses },
-                None => block,
+                None => Block::Para { nodes },
             },
-            _ => block,
-        })
-        .collect()
+            autre => autre,
+        };
+        if let Block::Para { nodes } = &block {
+            if let Some(Block::Verses { verses }) = sortie.last_mut() {
+                if let Some(dernier) = verses.last_mut() {
+                    dernier.nodes.push(Inline::Break);
+                    dernier.nodes.push(Inline::Break);
+                    dernier.nodes.extend(nodes.iter().cloned());
+                    continue;
+                }
+            }
+        }
+        sortie.push(block);
+    }
+    sortie
 }
 
 static PARENTHESES: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\((.+)\)$").unwrap());
@@ -653,6 +675,48 @@ mod tests {
 
     /// Un saut **à l'intérieur** d'un verset reste : il sépare deux lignes du
     /// même verset, et c'est du texte.
+    #[test]
+    fn un_paragraphe_sans_numero_prolonge_le_verset() {
+        let blocs = vec![
+            Block::Para {
+                nodes: vec![Inline::Text {
+                    v: "⁷ Il fit. ⁸ Il nomma la Voûte.".into(),
+                }],
+            },
+            Block::Para {
+                nodes: vec![Inline::Text {
+                    v: "Il y eut un soir.".into(),
+                }],
+            },
+            Block::Heading {
+                level: 2,
+                nodes: vec![Inline::Text {
+                    v: "Jour suivant".into(),
+                }],
+            },
+            Block::Para {
+                nodes: vec![Inline::Text {
+                    v: "Un commentaire sous un titre.".into(),
+                }],
+            },
+        ];
+        let sortie = super::lift_verses(blocs);
+        assert_eq!(sortie.len(), 3, "{sortie:?}");
+        let Block::Verses { verses } = &sortie[0] else {
+            panic!("des versets attendus : {sortie:?}");
+        };
+        assert_eq!(verses.len(), 2);
+        let texte = format!("{:?}", verses[1].nodes);
+        assert!(
+            texte.contains("Il y eut un soir"),
+            "la suite n'a pas rejoint le verset 8 : {texte}"
+        );
+        assert!(
+            matches!(sortie[2], Block::Para { .. }),
+            "un paragraphe sous un titre reste un paragraphe"
+        );
+    }
+
     #[test]
     fn un_saut_dans_un_verset_reste() {
         let nodes = vec![
