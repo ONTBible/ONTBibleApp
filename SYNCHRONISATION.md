@@ -14089,6 +14089,25 @@ commentaire entre deux versets se pose sous un titre.
 | `ONTBibleApp` | #766 : le rattachement dans `split_verses` ; Android lit les mêmes versets |
 | `ONTBibleWebapp` | rien : le site reçoit des versets déjà rattachés |
 
+## 17 décembre 2026 — *Bereshit* 7 d'un seul tenant, et la forme posée dès l'écriture
+
+**Ce qui traverse** : *Bereshit* 7, qui couvre *Genèse* 7 et 8, repartait à ¹ au
+début de *Genèse* 8, comme le §2.2 le demandait. Deux versets ⁵ dans une unité :
+l'app les confondait à la sélection, au partage et au surlignage (relevé par
+iOS, #771). Décision de l'auteur au sélecteur : « Un seul tenant ». L'unité va
+de ¹ à ⁴⁶, le sous-titre garde le renvoi biblique, la clause est retirée. C'était
+le seul cas du corpus.
+
+Et l'auteur ne veut plus de passe de mise en forme après coup : *« tous les
+textes doivent prendre en compte les paragraphes maintenant »*. Les paragraphes
+de sens et la hiérarchie des titres se posent dès la rédaction (§2.3, §9).
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | *Bereshit* 7 renuméroté, §2.2, §2.3, §9 |
+| `ONTBibleApp` | les surlignages et positions de lecture posés sur les versets 1 à 22 de la seconde moitié de `bereshit-7` désignent désormais d'autres versets : à migrer (+24) côté backend et appareils si le compte d'avant les distinguait, sinon ils étaient déjà ambigus |
+| `ONTBibleWebapp` | même remarque pour les surlignages ; rien d'autre |
+
 ## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
 Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
