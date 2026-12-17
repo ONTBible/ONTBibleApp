@@ -1032,8 +1032,17 @@ pub fn build() -> Result<BuildResult, String> {
             for livre in &mode.books {
                 for unite in unites(livre) {
                     for bloc in &unite.blocks {
+                        // **Toute la prose, citations, listes et tableaux
+                        // compris.** Seuls les paragraphes, titres et versets
+                        // étaient lus : un nom posé dans une citation en
+                        // retrait n'était « employé » nulle part, sa fiche ne
+                        // partait pas, et son lien ouvrait dans le vide —
+                        // relevé par la session du vault le 17/12/26 (« 1099
+                        // nœuds touchables hors de portée »).
                         match bloc {
-                            Block::Para { nodes } | Block::Heading { nodes, .. } => {
+                            Block::Para { nodes }
+                            | Block::Heading { nodes, .. }
+                            | Block::Quote { nodes } => {
                                 collect_shem_lemmes(nodes, &mut shemot_employes)
                             }
                             Block::Verses { verses } => {
@@ -1041,7 +1050,17 @@ pub fn build() -> Result<BuildResult, String> {
                                     collect_shem_lemmes(&v.nodes, &mut shemot_employes)
                                 }
                             }
-                            _ => {}
+                            Block::List { items, .. } => {
+                                for item in items {
+                                    collect_shem_lemmes(item, &mut shemot_employes)
+                                }
+                            }
+                            Block::Table { headers, rows } => {
+                                for cellule in headers.iter().chain(rows.iter().flatten()) {
+                                    collect_shem_lemmes(cellule, &mut shemot_employes)
+                                }
+                            }
+                            Block::Rule => {}
                         }
                     }
                 }
