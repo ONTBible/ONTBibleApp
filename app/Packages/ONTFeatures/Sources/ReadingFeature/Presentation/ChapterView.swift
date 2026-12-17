@@ -338,8 +338,19 @@ struct ChapterView: View {
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting, spotlight != nil { spotlight = nil }
             }
-            .onChange(of: selection) { _, choisis in
+            .onChange(of: selection) { avant, choisis in
                 if !choisis.isEmpty, spotlight != nil { spotlight = nil }
+                // **Le verset choisi vient se poser au-dessus de la carte.**
+                // Sans ça, un verset touché en bas d'écran restait sous la
+                // carte des actions (Gloire, 17/12/26 : « un scroll auto qui
+                // mette le verset au milieu, à peu près au même endroit que
+                // mon screenshot » — mesuré à 39 % de la hauteur). Seulement
+                // à la première sélection : étendre une sélection ne fait pas
+                // sauter la page.
+                guard avant.isEmpty, let premier = choisis.min() else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) {
+                    proxy.scrollTo(VerseAnchor(n: premier), anchor: UnitPoint(x: 0.5, y: 0.39))
+                }
             }
             // Le cas que `.onAppear` ne couvre pas : demander un autre verset
             // de l'unité **déjà ouverte**. La vue n'apparaît pas une seconde
@@ -1187,22 +1198,10 @@ private struct VerseActionBar: View {
         .padding(.bottom, 14)
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity)
-        .background {
-            // Une fenêtre posée sur la page, détachée des quatre bords : le
-            // texte continue de courir derrière elle, et la carte se lit comme
-            // un objet qu'on peut écarter — pas comme un morceau de l'écran.
-            RoundedRectangle(cornerRadius: ONTRadius.barreDActions, style: .continuous)
-                .fill(theme.surface)
-                .shadow(
-                    color: .black.opacity(theme.mode.isDark ? 0.6 : 0.18),
-                    radius: 22,
-                    y: 4
-                )
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: ONTRadius.barreDActions, style: .continuous)
-                .strokeBorder(theme.separator)
-        }
+        // Une fenêtre posée sur la page, détachée des quatre bords : le texte
+        // continue de courir derrière elle — et, depuis iOS 26, se devine à
+        // travers le verre. Voir `FondDeVerre`.
+        .modifier(FondDeVerre(theme: theme, forme: RoundedRectangle(cornerRadius: ONTRadius.barreDActions, style: .continuous)))
         .padding(.horizontal, 14)
         .padding(.bottom, 10)
         // La poignée promettait un geste que la carte ne tenait pas : elle
@@ -1537,10 +1536,7 @@ private struct ActionTileLabel: View {
                 .font(.system(size: ONTUI.points(18), weight: .medium))
                 .foregroundStyle(theme.accent)
                 .frame(width: 52, height: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: ONTRadius.outil, style: .continuous)
-                        .fill(theme.accent.opacity(0.12))
-                )
+                .modifier(BoutonDeVerre(theme: theme))
             Text(title)
                 .font(ONTUI.caption2)
                 .foregroundStyle(theme.ink.opacity(0.7))
@@ -1557,6 +1553,48 @@ private struct ActionTileLabel: View {
 /// écrite une seule fois. L'identité de la vue change quand on passe de l'un à
 /// l'autre — c'est-à-dire au premier verset désigné et au dernier relâché,
 /// deux fois par sélection, jamais pendant.
+/// **La carte des actions en Liquid Glass**, comme la feuille de partage
+/// d'iOS 26 (Gloire, 17/12/26, capture à l'appui : « ce magnifique menu avec
+/// un fond flou, transparent, liquid glass ; je veux le même »). Le verre
+/// floute la page dessous au lieu de la cacher sous un fond plein. Sans le
+/// verre (avant iOS 26), le fond d'avant : surface, ombre, liseré.
+private struct FondDeVerre<Forme: Shape>: ViewModifier {
+    let theme: ONTTheme
+    let forme: Forme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            content.glassEffect(.regular, in: forme)
+        } else {
+            content
+                .background {
+                    forme
+                        .fill(theme.surface)
+                        .shadow(color: .black.opacity(theme.mode.isDark ? 0.6 : 0.18), radius: 22, y: 4)
+                }
+                .overlay { forme.stroke(theme.separator) }
+        }
+    }
+}
+
+/// La pastille d'une tuile en verre, qui réagit au toucher — les boutons de
+/// la feuille de partage. Une capsule et non un cercle : la pastille garde ses
+/// 52 × 44 points mesurés (voir `ActionTileLabel`). Sans le verre, la teinte
+/// d'avant.
+private struct BoutonDeVerre: ViewModifier {
+    let theme: ONTTheme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            content.glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: ONTRadius.outil, style: .continuous))
+        } else {
+            content.background(
+                RoundedRectangle(cornerRadius: ONTRadius.outil, style: .continuous)
+                    .fill(theme.accent.opacity(0.12)))
+        }
+    }
+}
+
 private struct Estompage: ViewModifier {
     let moteur: ONTProseRenderer?
 
