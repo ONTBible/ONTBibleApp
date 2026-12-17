@@ -4,11 +4,11 @@ import com.labibleont.ont.data.schema.Block as DtoBlock
 import com.labibleont.ont.data.schema.Book as DtoBook
 import com.labibleont.ont.data.schema.BookOutline as DtoBookOutline
 import com.labibleont.ont.data.schema.Chapter as DtoChapter
+import com.labibleont.ont.data.schema.ChapterKind as DtoChapterKind
+import com.labibleont.ont.data.schema.Chuqqah as DtoChuqqah
+import com.labibleont.ont.data.schema.ChuqqotFile
 import com.labibleont.ont.data.schema.CibleDeLaReference as DtoCibleDeLaReference
 import com.labibleont.ont.data.schema.CibleDuNiveauTrois as DtoCible
-import com.labibleont.ont.data.schema.PorteeDeLaReference as DtoPortee
-import com.labibleont.ont.data.schema.ShemEntry as DtoShemEntry
-import com.labibleont.ont.data.schema.ChapterKind as DtoChapterKind
 import com.labibleont.ont.data.schema.CorpusOutline as DtoCorpusOutline
 import com.labibleont.ont.data.schema.DailyVerse as DtoDailyVerse
 import com.labibleont.ont.data.schema.Footer as DtoFooter
@@ -17,28 +17,31 @@ import com.labibleont.ont.data.schema.Group as DtoGroup
 import com.labibleont.ont.data.schema.Inline as DtoInline
 import com.labibleont.ont.data.schema.ModeOutline as DtoModeOutline
 import com.labibleont.ont.data.schema.Occurrence as DtoOccurrence
+import com.labibleont.ont.data.schema.PorteeDeLaReference as DtoPortee
 import com.labibleont.ont.data.schema.RecordKind as DtoRecordKind
 import com.labibleont.ont.data.schema.SearchRecord as DtoSearchRecord
+import com.labibleont.ont.data.schema.ShemEntry as DtoShemEntry
 import com.labibleont.ont.data.schema.Status as DtoStatus
 import com.labibleont.ont.data.schema.Stub as DtoStub
 import com.labibleont.ont.data.schema.Subtitle as DtoSubtitle
 import com.labibleont.ont.data.schema.TermLevel as DtoTermLevel
 import com.labibleont.ont.data.schema.Verse as DtoVerse
 import com.labibleont.ont.kit.corpus.Block
-import com.labibleont.ont.kit.corpus.CibleDeLaReference
-import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
-import com.labibleont.ont.kit.corpus.ShemEntry
-import com.labibleont.ont.kit.corpus.Conteneur
 import com.labibleont.ont.kit.corpus.Book
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.ChapterKind
 import com.labibleont.ont.kit.corpus.ChapterStub
+import com.labibleont.ont.kit.corpus.Chuqqah
+import com.labibleont.ont.kit.corpus.CibleDeLaReference
+import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
+import com.labibleont.ont.kit.corpus.Conteneur
 import com.labibleont.ont.kit.corpus.Corpus
 import com.labibleont.ont.kit.corpus.Footer
 import com.labibleont.ont.kit.corpus.Inline
 import com.labibleont.ont.kit.corpus.Mode
 import com.labibleont.ont.kit.corpus.PorteeDeLaReference
+import com.labibleont.ont.kit.corpus.ShemEntry
 import com.labibleont.ont.kit.corpus.Status
 import com.labibleont.ont.kit.corpus.Subtitle
 import com.labibleont.ont.kit.corpus.Verse
@@ -326,3 +329,10 @@ private fun DtoPortee.versDomaine(): PorteeDeLaReference = when (this) {
  */
 private fun DtoCibleDeLaReference.versDomaine(): CibleDeLaReference =
     CibleDeLaReference(livre = livre, unite = unite, verset = verset)
+
+internal fun DtoChuqqah.versDomaine(): Chuqqah =
+    Chuqqah(id = id, title = title, rank = rank, blocks = blocks.versDomaine())
+
+/** Les ḥuqqot d'un fichier, dans l'ordre de lecture — le rang, jamais l'ordre du fichier. */
+internal fun ChuqqotFile.versDomaine(): kotlin.collections.List<Chuqqah> =
+    entries.map { it.versDomaine() }.sortedWith(compareBy({ it.rank }, { it.id }))

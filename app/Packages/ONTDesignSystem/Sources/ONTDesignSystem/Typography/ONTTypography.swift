@@ -68,6 +68,55 @@ public enum ONTFonts {
     /// grossi ce qu'il fallait laisser.
     public static let display = "Jost-SemiBold"
 
+    /// **Les noms hébreux** — titres de livres, de sections, d'unités, et les
+    /// intertitres d'une unité. Literata, la fonte du titre en tête de
+    /// chapitre : décision de Gloire du 16 décembre 2026, qui a écarté EB
+    /// Garamond le même jour après l'avoir vue. Jost ne dessine ni ʾ, ni ʿ, ni
+    /// Ḥ, ni ḇ, et iOS les empruntait à une autre fonte — d'où un *ʾAḥarit*
+    /// dont l'alef flottait. Literata dessine ʾ, ʿ, Ḥ et ḥ ; **pas ḇ**
+    /// (U+1E07), qui reste emprunté (*Taḇnit*, *neḇiʾim*). Jost reste la voix
+    /// de la marque et de l'interface.
+    ///
+    /// Hauteur d'x 0,507 (SemiBold 0,510), comme SF Pro (0,508) ; Jost 0,460.
+    public static let names = "Literata-Regular"
+    public static let namesStrong = "Literata-SemiBold"
+    /// SF Pro → Literata, à même hauteur d'x : 0,508 / 0,507.
+    public static let namesScale: CGFloat = 1.0
+    /// Jost SemiBold → Literata SemiBold, à même hauteur d'x : 0,460 / 0,510.
+    public static let namesStrongScale: CGFloat = 0.90
+
+    /// **L'hébreu translittéré, partout — le jeton.** Literata Italic : dans le
+    /// texte du corpus (intraduisibles, Shemot, translittérations), dans
+    /// l'interface (noms de livres, de sections, d'unités, termes du lexique),
+    /// peu importe où. Décision de Gloire du 16 décembre 2026 : « vraiment
+    /// PARTOUT, j'insiste ». L'écriture hébraïque carrée garde `hebrew`
+    /// (Ezra SIL) : Literata ne dessine pas cette écriture.
+    ///
+    /// Une seule coupe, la normale : les mots hébreux du texte sont en graisse
+    /// normale, et la couleur porte la distinction.
+    public static let hebreu = "Literata-Italic"
+
+    /// La hauteur d'x de chaque fonte de lecture, mesurée dans sa table
+    /// `OS/2` — pour poser l'hébreu à la même taille apparente que le texte
+    /// qui l'entoure, quelle que soit la fonte choisie.
+    public static func xHeight(_ face: ReadingFont) -> CGFloat {
+        switch face {
+        case .literata: 0.507
+        case .ebGaramond: 0.400
+        case .spectral: 0.450
+        case .sourceSerif: 0.475
+        case .newsreader: 0.426
+        case .jost: 0.460
+        case .georgia: 0.481
+        }
+    }
+
+    /// L'échelle de l'hébreu à côté d'une fonte : sa hauteur d'x sur celle de
+    /// Literata Italic (0,507).
+    public static func hebreuScale(nextTo face: ReadingFont) -> CGFloat {
+        xHeight(face) / 0.507
+    }
+
     /// La fonte des barres et des listes — Jost en graisse normale.
     ///
     /// **Pourquoi une coupe de plus, et pas `display`.** `display` est le
@@ -213,6 +262,11 @@ public struct ONTTypography: Sendable {
     /// Le nom de famille de la fonte choisie.
     private var body: String { ONTFonts.family(face) }
 
+    /// L'hébreu à une taille donnée, à la taille apparente de la fonte choisie.
+    private func hebreu(_ taille: CGFloat) -> Font {
+        .custom(ONTFonts.hebreu, size: taille * ONTFonts.hebreuScale(nextTo: face))
+    }
+
     private var ink: Color { ONTColors.ink(theme) }
 
     /// L'encre du niveau 2 — une teinte du thème, plus une opacité au jugé.
@@ -226,7 +280,9 @@ public struct ONTTypography: Sendable {
 
     /// Titre d'unité.
     public var display: ONTTextStyle {
-        .init(font: .custom(ONTFonts.display, size: size * 1.7), color: ONTColors.inkStrong(theme))
+        .init(
+            font: .custom(ONTFonts.namesStrong, size: size * 1.7 * ONTFonts.namesStrongScale),
+            color: ONTColors.inkStrong(theme))
     }
 
     /// **Le nom du livre en tête d'unité**, au-dessus du numéro — dans la
@@ -234,6 +290,11 @@ public struct ONTTypography: Sendable {
     /// (« Hebrews », puis un grand « 11 »).
     public var unitBook: ONTTextStyle {
         .init(font: .custom(body, size: size * 1.45), color: ink)
+    }
+
+    /// Le même, quand le nom du livre est son nom ONT : l'hébreu.
+    public var unitBookHebrew: ONTTextStyle {
+        .init(font: hebreu(size * 1.45), color: ink)
     }
 
     /// **Le numéro de l'unité, en grand** : environ quatre fois le corps,
@@ -248,8 +309,20 @@ public struct ONTTypography: Sendable {
     /// en dur donnait 1,23:1 sur le fond sombre. Un titre invisible.
     public var heading: ONTTextStyle {
         .init(
-            font: .custom(ONTFonts.display, size: size * 1.25),
+            font: .custom(ONTFonts.namesStrong, size: size * 1.25 * ONTFonts.namesStrongScale),
             color: ONTColors.brandInk(theme)
+        )
+    }
+
+    /// **Sous-titre de section** (`###`) : la même coupe à 0,85, à l'encre du
+    /// texte et non en couleur de marque. Un seul style servait tous les
+    /// niveaux, si bien qu'une sous-partie se lisait comme une partie (Gloire,
+    /// 17/12/26 : « mes yeux ont besoin d'aide »). Même règle que les fiches :
+    /// une partie en couleur, une sous-partie à l'encre.
+    public var subheading: ONTTextStyle {
+        .init(
+            font: .custom(ONTFonts.namesStrong, size: size * 1.25 * 0.85 * ONTFonts.namesStrongScale),
+            color: ONTColors.ink(theme)
         )
     }
 
@@ -260,7 +333,7 @@ public struct ONTTypography: Sendable {
 
     /// Niveau 1 — un intraduisible, touchable.
     public var term: ONTTextStyle {
-        .init(font: .custom(body, size: size), color: ONTColors.accent(theme))
+        .init(font: hebreu(size), color: ONTColors.accent(theme))
     }
 
     /// Niveau 1 — un **Shem**, touchable.
@@ -270,7 +343,7 @@ public struct ONTTypography: Sendable {
     /// semi-gras en ferait une insistance, alors qu'un nom propre n'insiste
     /// pas — il désigne.
     public var shem: ONTTextStyle {
-        .init(font: .custom(body, size: size), color: ONTColors.shem(theme))
+        .init(font: hebreu(size), color: ONTColors.shem(theme))
     }
 
     /// Niveau 1 — un **renvoi** vers une autre chuqqah, touchable.
@@ -301,7 +374,7 @@ public struct ONTTypography: Sendable {
     /// Niveau 3 — la translittération, latine italique.
     public var translit: ONTTextStyle {
         .init(
-            font: .custom(body, size: glossSize).italic(),
+            font: hebreu(glossSize),
             color: soft
         )
     }

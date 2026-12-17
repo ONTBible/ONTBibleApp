@@ -69,6 +69,9 @@ public interface GlossaryRepository {
  */
 public interface ShemotRepository {
     public fun fiche(lemma: String): ShemEntry?
+
+    /** Toutes les fiches, sans ordre garanti : le segment Shemot du lexique. */
+    public fun all(): kotlin.collections.List<ShemEntry>
 }
 
 /** L'index de recherche. */
@@ -153,3 +156,14 @@ public data class FeuilleDePrononciation(
     public val titre: String,
     public val blocs: kotlin.collections.List<Block>,
 )
+
+/**
+ * Les ḥuqqot publiées, **dans l'ordre de lecture**.
+ *
+ * Un port à part, comme le fichier est à part : l'écran des ḥuqqot n'a aucune
+ * raison de pouvoir lire le corpus ou le lexique (iOS `ChuqqotRepository`).
+ * Vide est la réponse normale tant qu'aucune n'est validée.
+ */
+public interface ChuqqotRepository {
+    public fun chuqqot(): kotlin.collections.List<com.labibleont.ont.kit.corpus.Chuqqah>
+}

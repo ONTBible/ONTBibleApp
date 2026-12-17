@@ -77,8 +77,8 @@ public final class LexiconModel {
     public enum Scope: String, CaseIterable, Sendable {
         case tagged = "Intraduisibles"  // ne se traduit pas : identifiant, le libellé est `label`
         case fixed = "Vocabulaire fixé"  // ne se traduit pas : identifiant, le libellé est `label`
-        case all = "Tout"  // ne se traduit pas : identifiant, le libellé est `label`
         case shemot = "Shemot"  // ne se traduit pas : identifiant, le libellé est `label`
+        case all = "Tout"  // ne se traduit pas : identifiant, le libellé est `label`
 
         /// Le libellé affiché, dans la langue du lecteur.
         public var label: String {
@@ -90,17 +90,12 @@ public final class LexiconModel {
             }
         }
 
-        // **« Tout » avait été retiré, puis rendu.**
-        //
-        // Je l'avais ôté au motif qu'il mentait : il montre toutes les entrées
-        // de glossaire, donc pas les Shemot, qui vivent dans un autre fichier.
-        // Gloire l'a redemandé, et il a raison — lu à sa place, entre
-        // « Vocabulaire fixé » et « Shemot », il se comprend comme **tout le
-        // vocabulaire**, ce qui est exact. Les deux premiers segments en sont
-        // les parts ; le quatrième est une autre espèce.
-        //
-        // Retirer une porte parce que son nom pourrait s'entendre de travers
-        // coûte plus que de laisser l'ordre l'expliquer.
+        // **L'ordre des segments est celui de `allCases`.** « Tout » avait été
+        // retiré, puis rendu à la demande de Gloire : il montre tout le
+        // vocabulaire du glossaire, pas les Shemot, qui vivent dans un autre
+        // fichier. Le 16/12/26, Gloire a fait passer Shemot en troisième :
+        // « ce n'est pas logique de le mettre après Tout ». Les trois premiers
+        // sont les trois espèces ; « Tout » ferme la rangée.
 
         /// Vrai quand ce cas montre des **noms propres** et non des termes.
         ///

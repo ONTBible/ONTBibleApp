@@ -168,15 +168,19 @@ public struct BibleTab: View {
     @ViewBuilder
     private func enteteDeCorpus(_ corpus: Corpus) -> some View {
         VStack(alignment: .leading, spacing: 2) {
+            let francaisEnTitre = Registre.frenchIsTitle(french: corpus.french, receivedFrench: model.preferences.french)
             Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: model.preferences.french))
-                .font(ONTUI.etiquette)
+                // **L'initiale capitale, le reste en petites capitales**, comme Android : « Kenesset »,
+                // « Berit Hadashah » (Gloire, 16 décembre 2026). Literata
+                // dessine les siennes (`smcp`) ; l'initiale reste capitale.
+                .font(ONTUI.nom(.etiquette, hebreu: !francaisEnTitre).lowercaseSmallCaps())
                 .textCase(nil)
                 .foregroundStyle(ONTColors.brandInk(theme.mode))
             // Rien ne s'affiche quand il n'y a rien à dire — une section dont
             // la glose redirait le pont n'en porte pas.
             if let second = Registre.subtitle(ont: corpus.title, french: corpus.french, gloss: corpus.glose, receivedFrench: model.preferences.french) {
                 Text(second)
-                    .font(ONTUI.caption)
+                    .font(ONTUI.nom(.legende, hebreu: francaisEnTitre))
                     .textCase(nil)
                     .foregroundStyle(.secondary)
             }
@@ -495,9 +499,11 @@ private struct ModeLabel: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text(Registre.title(ont: mode.title, french: mode.french, receivedFrench: model.preferences.french)).font(ONTUI.headline)
+                let francaisEnTitre = Registre.frenchIsTitle(french: mode.french, receivedFrench: model.preferences.french)
+                Text(Registre.title(ont: mode.title, french: mode.french, receivedFrench: model.preferences.french))
+                    .font(ONTUI.nom(.titre, hebreu: !francaisEnTitre))
                 if let second = Registre.subtitle(ont: mode.title, french: mode.french, gloss: mode.glose, receivedFrench: model.preferences.french) {
-                    Text(second).font(ONTUI.caption).foregroundStyle(.secondary)
+                    Text(second).font(ONTUI.nom(.legende, hebreu: francaisEnTitre)).foregroundStyle(.secondary)
                 }
             }
             Spacer()
@@ -514,23 +520,39 @@ private struct BookRow: View {
 
     @ViewBuilder
     var body: some View {
+        // **Le compte reste sur la ligne, à droite ; c'est le nom qui se replie.**
+        // Un `LabeledContent` renvoyait la valeur sous le titre dès qu'un nom
+        // ou son second nom était long (« les igerot d'avant le Ḥurban — le
+        // monde du Bayit vivant ») : la ligne n'avait plus la forme des autres. Gloire, 16
+        // décembre 2026. Le compte ne rétrécit jamais (`fixedSize`), le nom
+        // prend le reste et passe sur plusieurs lignes.
         if book.empty {
-            LabeledContent {
+            ligne {
                 Text("à venir").font(ONTUI.caption).foregroundStyle(.tertiary)
-            } label: {
-                title
             }
         } else {
             ONTLienDePile(Router.Destination.book(book.id)) {
-                LabeledContent {
+                ligne {
                     Text("\(book.verseCount) v.")
                         .font(ONTUI.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
-                } label: {
-                    title
                 }
             }
         }
+    }
+
+    /// Le nom à gauche, qui se replie ; la valeur à droite, alignée sur la
+    /// première ligne du nom et jamais coupée.
+    private func ligne<Valeur: View>(@ViewBuilder valeur: () -> Valeur) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            title
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            valeur()
+                .fixedSize()
+                .layoutPriority(1)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// Le rang, puis le nom sur deux lignes — `ONTBookName`, que la recherche
@@ -580,8 +602,17 @@ struct BookView: View {
                     ONTLienDePile(
                         Router.Destination.chapter(book: outline.id, chapter: intro.id)
                     ) {
-                        Label(intro.title, systemImage: "text.book.closed")
-                            .ontCarteDeLigne()
+                        // **Le nom du livre, en petites capitales**, et non le
+                        // titre brut du fichier (« CHANOKH », en capitales et
+                        // dans l'ancienne graphie) : « Ḥanokh », l'initiale
+                        // capitale. Gloire, 16 décembre 2026.
+                        Label {
+                            Text(Registre.title(ont: outline.ontName(model.preferences.bookNaming), french: outline.french, receivedFrench: model.preferences.french))
+                                .font(ONTUI.nom(.ligne, hebreu: !Registre.frenchIsTitle(french: outline.french, receivedFrench: model.preferences.french)).lowercaseSmallCaps())
+                        } icon: {
+                            Image(systemName: "text.book.closed")
+                        }
+                        .ontCarteDeLigne()
                     }
                     .ontLigneDeCarte()
                 }
@@ -698,7 +729,8 @@ private struct ChapterRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(libelle).font(ONTUI.body)
+                // « Parashah 7 » est de l'hébreu ; « Chapitre 7 » non.
+                Text(libelle).font(ONTUI.nom(.ligne, hebreu: stub.n > 0 && !model.preferences.french))
                 if let reference = stub.reference {
                     Text(reference).font(ONTUI.caption).foregroundStyle(.tertiary)
                 }

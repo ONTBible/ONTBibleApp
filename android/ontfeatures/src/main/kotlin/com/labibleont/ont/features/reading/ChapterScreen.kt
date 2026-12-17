@@ -56,6 +56,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -88,6 +89,7 @@ import com.labibleont.ont.kit.corpus.continuousReadingBlocks
 import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.reader.HighlightColor
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.horsCorpus
 import kotlinx.coroutines.delay
 
 /**
@@ -110,7 +112,7 @@ import kotlinx.coroutines.delay
 @Composable
 public fun ChapterScreen(
     chapitre: Chapter,
-    preferences: ReadingPreferences,
+    reglages: ReadingPreferences,
     /** Le livre du chapitre, pour un en-tête qui suit le registre (iOS #608). */
     livre: BookOutline? = null,
     onTerme: (String) -> Unit,
@@ -180,6 +182,9 @@ public fun ChapterScreen(
     etatListe: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
+    // L'introduction d'un livre est hors corpus : gloses et hébreu y restent
+    // visibles, quels que soient les réglages (iOS #751).
+    val preferences = if (chapitre.n == 0) reglages.horsCorpus() else reglages
     val theme = LocalReadingTheme.current
     val typo = ONTTypography(
         size = preferences.textSize.toFloat(),
@@ -243,10 +248,10 @@ public fun ChapterScreen(
     var focus by remember(chapitre.id) { mutableStateOf<Int?>(null) }
     val allumage = remember { Animatable(0f) }
 
-    suspend fun amener(n: Int, anime: Boolean) {
+    suspend fun amener(n: Int, anime: Boolean, ancre: Float = ANCRE_DU_FOCUS) {
         val borne = suivi.borne(n) ?: return
         val (haut, bas) = fenetre
-        val ecart = borne.start - (haut + 0.35f * (bas - haut))
+        val ecart = borne.start - (haut + ancre * (bas - haut))
         if (anime) etatListe.animateScrollBy(ecart) else etatListe.scrollBy(ecart)
     }
 
@@ -284,7 +289,20 @@ public fun ChapterScreen(
             if (it is DragInteraction.Start) focus = null
         }
     }
-    LaunchedEffect(selection) { if (selection.isNotEmpty()) focus = null }
+    // ## Le verset choisi remonte au-dessus de la carte des actions (iOS #769)
+    //
+    // À la **première** sélection seulement, le verset vient à 39 % de la
+    // hauteur — mesuré sur la capture de Gloire —, là où la carte du bas ne le
+    // couvre plus. Étendre la sélection ne fait pas sauter la page, et
+    // « Réduire les animations » pose le verset sans glissement.
+    var selectionPrecedente by remember(chapitre.id) { mutableStateOf(emptySet<Int>()) }
+    LaunchedEffect(selection) {
+        val avant = selectionPrecedente
+        selectionPrecedente = selection
+        if (selection.isEmpty()) return@LaunchedEffect
+        focus = null
+        if (avant.isEmpty()) amener(selection.min(), anime = !mouvementReduit, ancre = ANCRE_DE_LA_SELECTION)
+    }
     LaunchedEffect(focus) { if (focus == null) allumage.animateTo(0f, tween(200)) }
 
     CompositionLocalProvider(
@@ -364,12 +382,20 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
     // **Les deux noms selon le registre**, et non le titre figé du `.md` :
     // allumé, « Genèse 4 » en titre et le nom ONT dessous ; éteint, l'inverse.
     // Demandé par Gloire le 11 décembre 2026 (iOS #608) : le sommaire suivait
-    // le registre, l'en-tête non. Une introduction garde son titre.
-    val titre = if (chapitre.n > 0 && livre != null) {
-        "${Registre.title(livre.ontName(nommage), livre.french, francaisRecu)} ${chapitre.n}"
-    } else {
-        chapitre.title
+    // le registre, l'en-tête non.
+    //
+    // **L'introduction porte le nom du livre**, et non le titre brut de son
+    // fichier (« CHANOKH », en capitales et dans l'ancienne graphie) :
+    // « Ḥanokh », en petites capitales. Gloire, 16 décembre 2026 (iOS #725).
+    val nomDuLivre = livre?.let { Registre.title(it.ontName(nommage), it.french, francaisRecu) }
+    val titre = when {
+        nomDuLivre == null -> chapitre.title
+        chapitre.n > 0 -> "$nomDuLivre ${chapitre.n}"
+        else -> nomDuLivre
     }
+    // Le nom du livre en tête est-il son nom ONT, donc de l'hébreu (#705) ?
+    val nomEnHebreu = livre != null && !Registre.frenchIsTitle(livre.french, francaisRecu)
+    val livreEnHebreu = chapitre.n > 0 && nomEnHebreu
     val second = if (chapitre.n > 0 && livre != null) {
         Registre.subtitle(livre.ontName(nommage), livre.french, livre.glose, francaisRecu)
     } else {
@@ -397,7 +423,10 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
                 // Le nom du livre selon le registre, puis le numéro en grand
                 // (iOS #642, issue #643) : plus de filet sous l'en-tête.
                 Text(
-                    AnnotatedString(Registre.title(livre.ontName(nommage), livre.french, francaisRecu), typo.unitBook),
+                    AnnotatedString(
+                        Registre.title(livre.ontName(nommage), livre.french, francaisRecu),
+                        if (livreEnHebreu) typo.unitBookHebrew else typo.unitBook,
+                    ),
                     textAlign = TextAlign.Center,
                 )
                 Text(
@@ -405,8 +434,16 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
                     textAlign = TextAlign.Center,
                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                 )
+            } else if (nomDuLivre != null) {
+                Text(
+                    AnnotatedString(
+                        nomDuLivre,
+                        (if (nomEnHebreu) typo.unitBookHebrew else typo.unitBook).copy(fontFeatureSettings = "smcp"),
+                    ),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             } else {
-                // Une introduction garde son titre.
                 Text(AnnotatedString(titre, typo.display), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
         }
@@ -429,7 +466,14 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
             // chasse fixe alignent le renvoi.
             Text(
                 buildAnnotatedString {
-                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                    // Le second nom est l'hébreu quand le français est en titre.
+                    val styleDuSecond = if (livreEnHebreu) {
+                        SpanStyle(fontStyle = FontStyle.Italic)
+                    } else {
+                        // À la taille de la ligne, que le texte qui l'entoure fixe.
+                        SpanStyle(fontFamily = ONTFonts.hebreu, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal)
+                    }
+                    withStyle(styleDuSecond) {
                         append(second ?: sous.french)
                     }
                     if (sous.hebrew.isNotBlank()) {
@@ -502,17 +546,14 @@ private fun BlocDeTexte(
             Modifier.padding(top = 22.dp, bottom = 8.dp).semantics { heading() },
         ) {
             Text(
+                // `##` à la couleur de marque, `###` à l'encre et à 0,85 —
+                // dans toutes les pages de lecture, chapitres compris (iOS #756).
                 ONTTextRenderer.compose(
-                    bloc.nodes, typo,
+                    bloc.nodes, if (bloc.level <= 2) typo.enIntertitre() else typo.enSousTitre(),
                     showGloss = preferences.showGloss,
                     showLevel3 = preferences.showLevel3,
                 ),
-                style = ONTProse.francaise.copy(
-                    lineHeight = interligne,
-                    color = ONTColors.brandInk(theme),
-                    fontFamily = ONTFonts.display,
-                    fontSize = (typo.size * 1.25f).sp,
-                ),
+                style = ONTProse.francaise.copy(lineHeight = interligne),
             )
         }
 
@@ -923,3 +964,9 @@ private fun Modifier.estompeDuFocus(n: Int?): Modifier {
     val flou = if (f.flou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur((3f * a).dp) else Modifier
     return this.alpha(1f - 0.55f * a).then(flou)
 }
+
+/** Le focus d'arrivée pose le verset au tiers haut de l'écran (iOS #608). */
+private const val ANCRE_DU_FOCUS = 0.35f
+
+/** Le verset choisi, à 39 % de la hauteur : au-dessus de la carte (iOS #769). */
+private const val ANCRE_DE_LA_SELECTION = 0.39f

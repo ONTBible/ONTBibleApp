@@ -378,28 +378,6 @@ public enum ONTTextRenderer {
             .joined(separator: " ")
     }
 
-    /// Compose une **fiche de lexique**, hébreu compris quel que soit le
-    /// réglage de lecture.
-    ///
-    /// Le niveau 3 est un réglage de la **surface de lecture**, où l'hébreu à
-    /// côté de chaque intraduisible encombrerait le fil. Une fiche est l'endroit
-    /// où l'on vient précisément *pour voir le mot* : l'y masquer la vide de ce
-    /// qu'elle est.
-    ///
-    /// **La fiche se contredisait déjà elle-même.** Son en-tête montre le mot
-    /// hébreu sans condition — `אָדָם` en haut de l'écran — pendant que sa prose
-    /// le perdait dès que le lecteur éteignait le niveau 3. Cent une
-    /// translittérations et sept passages hébreux disparaissaient ainsi des
-    /// cent huit fiches, sous un en-tête qui les montrait.
-    ///
-    /// La glose, elle, reste au choix du lecteur : c'est une voix du texte, pas
-    /// le sujet de la fiche.
-    public static func composeFiche(_ nodes: [Inline], theme: ONTTheme) -> AttributedString {
-        var complet = theme
-        complet.preferences.showLevel3 = true
-        return compose(nodes, theme: complet)
-    }
-
     /// Compose le corps seul — ce qu'on partage ou ce qu'on met en exergue.
     public static func composeBare(
         _ nodes: [Inline],
@@ -661,7 +639,24 @@ extension [Inline] {
             }
         }
 
-        return kept.mergingText().tighteningWhitespace()
+        let recolle = kept.mergingText()
+        return (showLevel3 ? recolle : recolle.droppingEmptyParentheses()).tighteningWhitespace()
+    }
+
+    /// **Une parenthèse que le retrait a vidée part avec lui.**
+    ///
+    /// Le vault écrit « basar (בָּשָׂר) » : les parenthèses sont du texte, l'hébreu
+    /// un nœud. Niveau 3 éteint, le nœud partait et les parenthèses restaient —
+    /// « basar () », dans les ḥuqqot comme dans les introductions des livres
+    /// (Gloire, 16/12/26). Le texte du vault est juste ; c'est l'affichage qui
+    /// recolle. Seulement quand le niveau 3 est éteint : c'est le seul cas où un
+    /// retrait peut vider une parenthèse.
+    func droppingEmptyParentheses() -> [Inline] {
+        map { node in
+            guard case .text(let value) = node else { return node }
+            return .text(
+                value.replacingOccurrences(of: #"\s*\(\s*\)"#, with: "", options: .regularExpression))
+        }
     }
 
     /// Fusionne les nœuds de texte devenus voisins après un retrait.

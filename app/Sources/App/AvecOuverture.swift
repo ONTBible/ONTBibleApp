@@ -24,6 +24,12 @@ struct AvecOuverture<Contenu: View>: View {
 
     @State private var ouverte = true
     @State private var debut = Date()
+    /// `afterOpening` ne part qu'une fois par lancement, même quand une
+    /// relance rejoue l'ouverture.
+    @State private var apresOuvertureFait = false
+
+    /// Chaque changement rejoue l'ouverture — voir `AtelierModel.relances`.
+    private let relances: Int
 
     /// Le thème vers lequel l'ouverture se dissout.
     ///
@@ -47,11 +53,13 @@ struct AvecOuverture<Contenu: View>: View {
 
     init(
         theme: ReadingTheme,
+        relances: Int = 0,
         onCoverChange: (@MainActor (Bool) -> Void)? = nil,
         afterOpening: (@MainActor () async -> Void)? = nil,
         @ViewBuilder contenu: () -> Contenu
     ) {
         self.theme = theme
+        self.relances = relances
         self.afterOpening = afterOpening
         self.onCoverChange = onCoverChange
         self.contenu = contenu()
@@ -100,12 +108,25 @@ struct AvecOuverture<Contenu: View>: View {
             try? await Task.sleep(for: .seconds(duree))
             fermer()
         }
+        // **Une relance rejoue la montagne**, comme un lancement : elle couvre
+        // l'écran, l'atelier neuf est relu dessous, et elle s'efface.
+        .task(id: relances) {
+            guard relances > 0 else { return }
+            debut = Date()
+            withAnimation(ONTMouvement.fermetureDeLOuverture) { ouverte = true }
+            onCoverChange?(true)
+            let duree = reduireLeMouvement ? 1.2 : ONTSplash.Minutage.total
+            try? await Task.sleep(for: .seconds(duree))
+            fermer()
+        }
     }
 
     private func fermer() {
         guard ouverte else { return }
         onCoverChange?(false)
         withAnimation(ONTMouvement.fermetureDeLOuverture) { ouverte = false }
+        guard !apresOuvertureFait else { return }
+        apresOuvertureFait = true
         if let afterOpening { Task { await afterOpening() } }
     }
 }

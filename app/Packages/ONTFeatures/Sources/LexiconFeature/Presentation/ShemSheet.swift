@@ -40,7 +40,7 @@ public struct ShemSheet: View {
                     Section {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(entree.title)
-                                .font(.custom(ONTFonts.display, size: ONTUI.points(26)))
+                                .font(ONTUI.hebreu(.ecran(26)))
                                 // La terre brûlée, la même qu'en lecture : le
                                 // lecteur doit reconnaître la couleur qu'il
                                 // vient de toucher.
@@ -70,7 +70,10 @@ public struct ShemSheet: View {
                         } else {
                             ForEach(Array(entree.definition.enumerated()), id: \.offset) {
                                 _, block in
+                                // Pas de trait entre deux paragraphes : voir
+                                // `TermSheet`.
                                 BlocDeFiche(block: block)
+                                    .listRowSeparator(.hidden)
                             }
                         }
                     }
@@ -95,7 +98,15 @@ public struct ShemSheet: View {
                     .ontRow()
                 }
             }
-            .ontListeDeProse()
+            // **Le style de liste de `TermSheet`, pas celui d'une prose.**
+            // `.ontListeDeProse()` forçait `.plain` : des rectangles à angles
+            // droits, collés aux bords, à côté des cartes arrondies de la fiche
+            // d'un terme (Gloire, 16/12/26 : « la fiche est visuellement
+            // cassée »). Les deux fiches s'ouvrent du même lexique ; elles
+            // portent la même forme.
+            // Une fiche n'est pas le corpus : gloses et niveau 3 y restent
+            // visibles. Voir `ONTTheme.horsCorpus`.
+            .environment(\.ontTheme, theme.horsCorpus)
             .ontScreen()
             .ontTitreCompact()
             .toolbar {

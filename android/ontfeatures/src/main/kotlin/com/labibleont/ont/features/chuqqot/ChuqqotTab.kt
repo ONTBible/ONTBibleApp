@@ -1,0 +1,443 @@
+package com.labibleont.ont.features.chuqqot
+
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.metrics.ONTRadius
+import com.labibleont.ont.designsystem.surfaces.ParchmentPage
+import com.labibleont.ont.designsystem.text.BlocDeFiche
+import com.labibleont.ont.designsystem.theme.LocalReadingTheme
+import com.labibleont.ont.designsystem.tokens.ONTColors
+import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.ONTTypography
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
+import com.labibleont.ont.features.R
+import com.labibleont.ont.kit.corpus.Block
+import com.labibleont.ont.kit.corpus.Chuqqah
+import com.labibleont.ont.kit.corpus.plainText
+import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.horsCorpus
+import kotlin.math.max
+import kotlin.math.min
+
+
+/**
+ * L'écran **Ḥuqqot** — חֻקּוֹת, ce qui est *gravé* et qui demeure (iOS
+ * `ChuqqotTab`).
+ *
+ * L'index, ou la page d'une ḥuqqah poussée par-dessus, plein écran : une
+ * ḥuqqah est un texte long qui se lit d'un bout à l'autre, pas une fiche qu'on
+ * consulte et qu'on referme d'un glissement — d'où une page, et non une
+ * feuille. Le retour du système ramène à l'index.
+ */
+@Composable
+public fun ChuqqotTab(
+    model: ChuqqotModel,
+    preferences: ReadingPreferences,
+    modifier: Modifier = Modifier,
+) {
+    val ouverte = model.ouverte
+    if (ouverte != null) {
+        BackHandler { model.ouverte = null }
+        PageDeChuqqah(ouverte, preferences, retour = { model.ouverte = null }, modifier = modifier)
+        return
+    }
+    val theme = LocalReadingTheme.current
+    Column(modifier.fillMaxSize()) {
+        Text(
+            stringResource(R.string.tab_huqqot),
+            fontFamily = ONTFonts.display,
+            fontSize = 32.sp,
+            color = ONTColors.inkStrong(theme),
+            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },
+        )
+        if (model.chuqqot.isEmpty()) {
+            EnAttenteDeValidation()
+        } else {
+            ListeDesChuqqot(model.chuqqot) { model.ouverte = it }
+        }
+    }
+}
+
+/**
+ * **Les ḥuqqot en cartes qui s'empilent** (Gloire, 16/12/26, d'après une vidéo
+ * d'app de lecture : « je veux vraiment la même anim » ; iOS #743).
+ *
+ * Chaque carte se colle à [Pile.collage] sous le haut de la liste ; la suivante
+ * monte et la recouvre, et pendant ce temps la carte collée recule — elle
+ * rétrécit depuis son centre et s'assombrit un peu. Les nombres sont ceux
+ * qu'iOS a mesurés image par image sur la vidéo, à 60 i/s.
+ *
+ * Le recul est **linéaire** en ce que la carte a dépassé de son point de
+ * collage, qui est exactement ce que la suivante a recouvert d'elle. Il suit le
+ * doigt : rien n'est lancé, rien ne continue après qu'on a lâché.
+ *
+ * **Toutes les cartes ont la même hauteur** : collées au même endroit, une
+ * carte plus haute que celle qui la couvre dépasserait par-dessous.
+ */
+@Composable
+private fun ListeDesChuqqot(chuqqot: List<Chuqqah>, ouvrir: (Chuqqah) -> Unit) {
+    val theme = LocalReadingTheme.current
+    val contexte = LocalContext.current
+    val densite = LocalDensity.current
+    // « Réduire les animations » coupe l'effet : les cartes défilent à plat.
+    val mouvementReduit = remember {
+        Settings.Global.getFloat(contexte.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+    // Mise à l'échelle avec la taille du texte, comme le `@ScaledMetric` d'iOS.
+    val hauteur = with(densite) { Pile.HAUTEUR.sp.toDp() }
+    val collage = with(densite) { Pile.collage.toPx() }
+    val etat = rememberLazyListState()
+
+    LazyColumn(
+        state = etat,
+        verticalArrangement = Arrangement.spacedBy(Pile.ecart),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        item {
+            Text(
+                stringResource(R.string.huqqot_subtitle),
+                fontSize = 13.sp,
+                color = ONTColors.inkSoft(theme),
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+        }
+        // Le numéro gravé est la place dans la série **entière** ; `rank` est
+        // une clé de tri du vault (429…), pas un numéro qu'on lit.
+        itemsIndexed(chuqqot, key = { _, c -> c.id }) { numero, chuqqah ->
+            CarteDeChuqqah(
+                chuqqah = chuqqah,
+                numero = numero,
+                hauteur = hauteur,
+                ouvrir = { ouvrir(chuqqah) },
+                modifier = if (mouvementReduit) Modifier else Modifier.pile(etat, chuqqah.id, collage),
+            )
+        }
+    }
+}
+
+/** Les mesures de la pile. Voir [ListeDesChuqqot]. */
+private object Pile {
+    val ecart = 9.dp
+    val collage = 8.dp
+    const val HAUTEUR = 236f
+    const val RETRAIT_AU_PALIER = 0.071f
+    const val DISTANCE_DU_RECUL = 0.615f
+    const val ASSOMBRISSEMENT = 0.022f
+}
+
+/**
+ * Ce que la carte [cle] a dépassé de son point de collage, en pixels.
+ *
+ * Lu depuis `layoutInfo` dans les phases de calque et de dessin : le défilement
+ * ne recompose rien, il redessine.
+ */
+private fun LazyListState.depassement(cle: Any, collage: Float): Float {
+    val haut = layoutInfo.visibleItemsInfo.firstOrNull { it.key == cle }?.offset ?: return 0f
+    return max(0f, collage - haut)
+}
+
+private fun recul(depasse: Float, hauteur: Float): Float =
+    min(1f, depasse / max(1f, hauteur * Pile.DISTANCE_DU_RECUL))
+
+private fun Modifier.pile(etat: LazyListState, cle: Any, collage: Float): Modifier = this
+    .graphicsLayer {
+        val depasse = etat.depassement(cle, collage)
+        val echelle = 1f - Pile.RETRAIT_AU_PALIER * recul(depasse, size.height)
+        translationY = depasse
+        scaleX = echelle
+        scaleY = echelle
+    }
+    .drawWithContent {
+        val r = recul(etat.depassement(cle, collage), size.height)
+        if (r <= 0f) {
+            drawContent()
+            return@drawWithContent
+        }
+        // La luminosité de SwiftUI : une constante ôtée aux trois canaux, et
+        // non un voile noir, qui assombrirait le clair plus que le sombre.
+        val o = -Pile.ASSOMBRISSEMENT * 255f * r
+        val peinture = Paint().apply {
+            colorFilter = ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        1f, 0f, 0f, 0f, o,
+                        0f, 1f, 0f, 0f, o,
+                        0f, 0f, 1f, 0f, o,
+                        0f, 0f, 0f, 1f, 0f,
+                    ),
+                ),
+            )
+        }
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(Rect(Offset.Zero, size), peinture)
+            drawContent()
+            canvas.restore()
+        }
+    }
+
+/**
+ * Une carte de la pile : « Ḥuqqah », le titre, l'attaque du texte, et le numéro
+ * gravé dans l'angle. L'introduction ([numero] 0) n'en porte pas : elle ouvre
+ * la série, elle n'en fait pas partie.
+ */
+@Composable
+private fun CarteDeChuqqah(
+    chuqqah: Chuqqah,
+    numero: Int,
+    hauteur: Dp,
+    ouvrir: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val theme = LocalReadingTheme.current
+    val forme = RoundedCornerShape(ONTRadius.card)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(hauteur)
+            .clip(forme)
+            .background(ONTColors.surface(theme))
+            .border(1.dp, ONTColors.separator(theme), forme)
+            .clickable(onClick = ouvrir),
+    ) {
+        if (numero > 0) {
+            Text(
+                numero.toString(),
+                fontFamily = ONTFonts.names,
+                fontSize = 120.sp,
+                maxLines = 1,
+                softWrap = false,
+                color = ONTColors.accent(theme).copy(alpha = 0.12f),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp)
+                    .offset(y = 18.dp)
+                    .clearAndSetSemantics {},
+            )
+        }
+        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Ḥuqqah",
+                style = hebreu(RoleDHebreu.Etiquette).copy(fontFeatureSettings = "smcp"),
+                color = ONTColors.accent(theme),
+            )
+            Text(
+                titreCompose(chuqqah.title, 24f),
+                color = ONTColors.ink(theme),
+                lineHeight = (24 * INTERLIGNE_DU_TITRE).sp,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.weight(1f))
+            attaque(chuqqah)?.let {
+                Text(it, fontSize = 13.sp, color = ONTColors.inkSoft(theme), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/**
+ * Le premier paragraphe **sous un intertitre**. Celui d'avant le premier
+ * intertitre est une note sur la ḥuqqah elle-même, pas son propos.
+ */
+internal fun attaque(chuqqah: Chuqqah): String? {
+    var apresUnIntertitre = false
+    for (bloc in chuqqah.blocks) {
+        when {
+            bloc is Block.Heading -> apresUnIntertitre = true
+            bloc is Block.Paragraph && apresUnIntertitre -> {
+                // Hors corpus : gloses et hébreu y restent (iOS #751), et la
+                // parenthèse de « basar (בָּשָׂר) » ne reste pas vide.
+                val texte = bloc.nodes.plainText(gloss = true, level3 = true).trim()
+                if (texte.isNotEmpty()) return texte
+            }
+        }
+    }
+    return null
+}
+
+/**
+ * Le titre d'une ḥuqqah, lu du vault en Markdown : les mots hébreux y sont
+ * entre `**`, l'emphase entre `*` (« ce qui *est* dit »). Les deux passent en
+ * Literata italique — le jeton de l'hébreu et l'italique d'un livre sont la
+ * même coupe —, le reste en Literata droite. Seul `**` était lu : l'emphase
+ * sortait avec ses astérisques (iOS #749, Gloire, 16/12/26).
+ */
+internal fun titreCompose(titre: String, taille: Float): AnnotatedString = buildAnnotatedString {
+    for ((morceau, italique) in morceauxDuTitre(titre)) {
+        val style = if (italique) {
+            hebreu(RoleDHebreu.Ecran(taille)).toSpanStyle()
+        } else {
+            SpanStyle(fontFamily = ONTFonts.names, fontSize = taille.sp)
+        }
+        withStyle(style) { append(morceau) }
+    }
+}
+
+/**
+ * Découpe aux astérisques : un morceau sur deux est en italique, que la marque
+ * soit simple ou double. Une marque qui ne se referme pas reste du texte.
+ */
+internal fun morceauxDuTitre(titre: String): List<Pair<String, Boolean>> {
+    val sortie = mutableListOf<Pair<String, Boolean>>()
+    val courant = StringBuilder()
+    var italique = false
+    var reste = titre
+    while (true) {
+        val etoile = reste.indexOf('*')
+        if (etoile < 0) break
+        courant.append(reste, 0, etoile)
+        var apres = etoile + 1
+        if (apres < reste.length && reste[apres] == '*') apres++
+        if (!italique && reste.indexOf('*', apres) < 0) {
+            courant.append(reste, etoile, apres)
+            reste = reste.substring(apres)
+            continue
+        }
+        if (courant.isNotEmpty()) sortie.add(courant.toString() to italique)
+        courant.clear()
+        italique = !italique
+        reste = reste.substring(apres)
+    }
+    courant.append(reste)
+    if (courant.isNotEmpty()) sortie.add(courant.toString() to italique)
+    return sortie
+}
+
+// Sans interligne déclaré, deux tailles mêlées sur une ligne (l'hébreu est mis
+// à l'échelle) laissaient les lignes du titre se chevaucher, vu sur émulateur.
+private const val INTERLIGNE_DU_TITRE = 1.2f
+
+/** Le titre sans ses marques, pour TalkBack. */
+internal fun titreBrut(titre: String): String = morceauxDuTitre(titre).joinToString("") { it.first }
+
+/**
+ * **Une ḥuqqah se lit comme un livre** (Gloire, 16/12/26 : « un plein écran
+ * comme quand on est dans les livres ONT, à la différence qu'il n'y a pas de
+ * verset »). La page d'un chapitre : le parchemin, un en-tête centré, le texte
+ * à la largeur de lecture, et aucun titre à côté du retour.
+ *
+ * Elle ne compose rien du texte : une mise en forme propre aux ḥuqqot serait
+ * une seconde grammaire. `titresPleins` : sans en-tête de section au-dessus,
+ * les `##` seraient plus petits que le corps.
+ */
+@Composable
+private fun PageDeChuqqah(chuqqah: Chuqqah, reglages: ReadingPreferences, retour: () -> Unit, modifier: Modifier) {
+    val preferences = reglages.horsCorpus()
+    val theme = LocalReadingTheme.current
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        IconButton(onClick = retour, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_huqqot), tint = ONTColors.brandInk(theme))
+        }
+        ParchmentPage {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 24.dp)
+                    .clearAndSetSemantics {
+                        contentDescription = titreBrut(chuqqah.title)
+                        heading()
+                    },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    AnnotatedString("Ḥuqqah", typo.unitBookHebrew.copy(fontFeatureSettings = "smcp", color = typo.unitBook.color)),
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    titreCompose(chuqqah.title, 30f),
+                    color = typo.display.color,
+                    lineHeight = (30 * INTERLIGNE_DU_TITRE).sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (bloc in chuqqah.blocks) {
+                    BlocDeFiche(bloc = bloc, typo = typo, preferences = preferences, titresPleins = true)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * L'état vide — et il dit la **vérité** : les ḥuqqot sont écrites, elles
+ * attendent leur validation. Rangé en haut, pas centré : il décrit une
+ * situation normale, pas une alerte. Lu d'un seul tenant par TalkBack, pour
+ * que la raison ne se perde pas derrière le titre.
+ */
+@Composable
+private fun EnAttenteDeValidation() {
+    val theme = LocalReadingTheme.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 24.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(Icons.AutoMirrored.Filled.LibraryBooks, null, tint = ONTColors.brandInk(theme), modifier = Modifier.size(32.dp))
+        Text(stringResource(R.string.nothing_to_read), fontSize = 19.sp, color = ONTColors.ink(theme))
+        Text(stringResource(R.string.huqqot_pending), fontSize = 16.sp, color = ONTColors.inkSoft(theme))
+        Text(stringResource(R.string.huqqot_permanent), fontSize = 13.sp, color = ONTColors.inkSoft(theme), modifier = Modifier.padding(top = 4.dp))
+    }
+}

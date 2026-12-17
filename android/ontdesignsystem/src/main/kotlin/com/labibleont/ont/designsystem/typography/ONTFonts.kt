@@ -38,6 +38,65 @@ public object ONTFonts {
     )
 
     /**
+     * **Les noms hébreux — Literata** (iOS #690, issue #689).
+     *
+     * Noms de livres, en-têtes de corpus, titres de mode, titre d'unité et
+     * intertitres. Jost ne dessine ni ʾ, ni ʿ, ni Ḥ (mesuré dans sa cmap) :
+     * « Ḥuqqot » ou « Malʾakhi » y tombaient sur une fonte de secours, d'une
+     * autre graisse et d'une autre hauteur. Literata dessine ʾ ʿ Ḥ ḥ ; ḇ
+     * reste emprunté à la fonte système, qui l'a. Jost garde la marque et
+     * l'interface.
+     */
+    public val names: FontFamily get() = family(ReadingFont.LITERATA)
+
+    /**
+     * L'échelle d'un nom hébreu posé **là où Jost était** : à hauteur d'x
+     * égale, Literata 0,507 contre Jost 0,460 (OS/2 sxHeight ÷ unitsPerEm).
+     * Là où la fonte système était, Literata garde la taille : Roboto est à
+     * 0,528, et l'écart de 4 % ne se voit pas à 17 sp.
+     */
+    public const val NAMES_SCALE_FROM_DISPLAY: Float = 0.90f
+
+    /**
+     * **L'hébreu translittéré, partout — le jeton** (iOS #705, issue #704).
+     *
+     * Literata Italic, dans le texte (intraduisibles, Shemot,
+     * translittérations) comme dans l'interface (noms de livres, de corpus,
+     * de modes, termes du lexique). Décision de Gloire du 16 décembre 2026 :
+     * « vraiment PARTOUT, j'insiste ». L'écriture carrée garde [hebrew].
+     *
+     * Une famille à une seule coupe, la normale italique : demander la pente
+     * d'une famille complète laisse le moteur choisir, et il ne prenait pas
+     * toujours la bonne.
+     */
+    public val hebreu: FontFamily = FontFamily(
+        Font(R.font.literata_italic, FontWeight.Normal, FontStyle.Italic),
+    )
+
+    /**
+     * La hauteur d'x de chaque fonte de lecture (OS/2 sxHeight ÷ unitsPerEm),
+     * pour poser l'hébreu à la taille apparente du texte qui l'entoure.
+     *
+     * Georgia est rendue par Noto Serif ici (voir [family]) : sa valeur est
+     * donc celle de Noto Serif, mesurée sur l'émulateur, 0,536 — et non le
+     * 0,481 de Georgia sur iOS.
+     */
+    public fun xHeight(face: ReadingFont): Float = when (face) {
+        ReadingFont.LITERATA -> 0.507f
+        ReadingFont.EB_GARAMOND -> 0.400f
+        ReadingFont.SPECTRAL -> 0.450f
+        ReadingFont.SOURCE_SERIF -> 0.475f
+        ReadingFont.NEWSREADER -> 0.426f
+        ReadingFont.JOST -> 0.460f
+        ReadingFont.GEORGIA -> 0.536f
+    }
+
+    /** L'échelle de l'hébreu à côté d'une fonte : sa hauteur d'x sur celle de Literata Italic. */
+    public fun hebreuScale(nextTo: ReadingFont): Float = xHeight(nextTo) / LITERATA_ITALIC_X_HEIGHT
+
+    private const val LITERATA_ITALIC_X_HEIGHT: Float = 0.507f
+
+    /**
      * La famille correspondant au choix du lecteur.
      *
      * ## Georgia n'existe pas ici, et c'est documenté depuis iOS

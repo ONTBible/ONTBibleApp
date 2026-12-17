@@ -35,6 +35,8 @@ import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 
 /**
  * L'écran type de l'ONT.
@@ -275,19 +277,30 @@ public fun SectionCaption(
     label: String,
     modifier: Modifier = Modifier,
     teinte: Color? = null,
+    /**
+     * Le libellé est un nom ONT (un corpus affiché sous son nom hébreu) :
+     * Literata Italic, le jeton de l'hébreu (#705). Un nom français reste en Jost.
+     */
+    nomHebreu: Boolean = false,
 ) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
     Text(
         label,
-        fontFamily = ONTFonts.display,
         color = teinte ?: ONTColors.inkSoft(theme),
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Medium,
         letterSpacing = 0.04.sp * 14,
         // `fontFeatureSettings` ne vit que dans `TextStyle`, pas dans les
         // paramètres de `Text`.
-        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "smcp"),
+        style = if (nomHebreu) {
+            hebreu(RoleDHebreu.Etiquette).copy(fontFeatureSettings = "smcp")
+        } else {
+            androidx.compose.ui.text.TextStyle(
+                fontFamily = ONTFonts.display,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                fontFeatureSettings = "smcp",
+            )
+        },
         modifier = modifier.padding(start = espace.l, bottom = espace.s),
     )
 }

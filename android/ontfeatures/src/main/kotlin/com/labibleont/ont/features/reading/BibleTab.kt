@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -50,6 +51,8 @@ import com.labibleont.ont.designsystem.surfaces.SectionCaption
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.zoneDeSaisie
@@ -158,9 +161,11 @@ public fun BibleTab(
 
             for (corpus in model.corpora.sortedBy { it.order }) {
                 Spacer(Modifier.height(espace.xl))
+                val francaisEnTitre = Registre.frenchIsTitle(corpus.french, model.preferences.french)
                 SectionCaption(
                     Registre.title(corpus.title, corpus.french, model.preferences.french),
                     teinte = ONTColors.brandInk(LocalReadingTheme.current),
+                    nomHebreu = !francaisEnTitre,
                 )
                 // Le second nom, dans le registre choisi. Rien ne s'affiche
                 // quand il n'y a rien à dire — une section dont la glose
@@ -168,7 +173,7 @@ public fun BibleTab(
                 Registre.subtitle(corpus.title, corpus.french, corpus.glose, model.preferences.french)?.let {
                     Text(
                         it,
-                        fontSize = 12.sp,
+                        style = if (francaisEnTitre) hebreu(RoleDHebreu.Legende) else TextStyle(fontSize = 12.sp),
                         color = ONTColors.inkSoft(LocalReadingTheme.current),
                         modifier = Modifier.padding(
                             start = espace.l,
@@ -262,14 +267,26 @@ private fun SectionDeMode(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
+                val francaisEnTitre = Registre.frenchIsTitle(mode.french, francaisRecu)
                 Text(
                     Registre.title(mode.title, mode.french, francaisRecu),
-                    fontFamily = ONTFonts.display,
-                    fontSize = 18.sp,
+                    style = if (francaisEnTitre) {
+                        TextStyle(
+                            fontFamily = ONTFonts.names,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = (18 * ONTFonts.NAMES_SCALE_FROM_DISPLAY).sp,
+                        )
+                    } else {
+                        hebreu(RoleDHebreu.Titre)
+                    },
                     color = ONTColors.ink(theme),
                 )
                 Registre.subtitle(mode.title, mode.french, mode.glose, francaisRecu)?.let {
-                    Text(it, fontSize = 12.sp, color = ONTColors.inkSoft(theme))
+                    Text(
+                        it,
+                        style = if (francaisEnTitre) hebreu(RoleDHebreu.Legende) else TextStyle(fontSize = 12.sp),
+                        color = ONTColors.inkSoft(theme),
+                    )
                 }
             }
             Text(
@@ -329,14 +346,19 @@ private fun LigneDeLivre(
             .then(if (lisible) Modifier.clickable { onOuvrir(livre.id, null) } else Modifier)
             .heightIn(min = 48.dp)
             .padding(start = espace.xl, end = espace.l, top = espace.s, bottom = espace.s),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
+        // ## Le compte reste sur la ligne, à droite ; c'est le nom qui se replie
+        //
+        // Gloire, 16 décembre 2026 (iOS #710, issue #709) : sur iOS, un nom long
+        // renvoyait le compte sous le titre. Ici le nom prend le reste de la
+        // largeur (`weight`) et passe sur plusieurs lignes, le compte ne se
+        // coupe jamais, et les trois s'alignent sur la première ligne du nom.
         Text(
             "%02d".format(livre.slot),
             fontSize = 11.sp,
             color = ONTColors.inkSoft(theme),
             textAlign = TextAlign.End,
-            modifier = Modifier.padding(end = espace.m),
+            modifier = Modifier.alignByBaseline().padding(end = espace.m),
         )
         // Le nom sur deux lignes, selon le registre — un seul composant pour le
         // sommaire, la recherche et Récents (`ONTBookName`, iOS #608). Un
@@ -347,12 +369,15 @@ private fun LigneDeLivre(
             gloss = livre.glose,
             receivedFrench = francaisRecu,
             dimmed = !lisible,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).alignByBaseline(),
         )
         Text(
             if (lisible) stringResource(R.string.verse_count, livre.verseCount) else stringResource(R.string.coming),
             fontSize = 12.sp,
             color = ONTColors.inkSoft(theme),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.alignByBaseline().padding(start = espace.m),
         )
     }
 }
@@ -430,9 +455,17 @@ private fun EnteteDeConteneur(conteneur: Conteneur, francaisRecu: Boolean) {
                 modifier = Modifier.padding(top = espace.xs, bottom = espace.s),
             )
         }
-        SectionCaption(Registre.title(conteneur.title, conteneur.french, francaisRecu))
+        val francaisEnTitre = Registre.frenchIsTitle(conteneur.french, francaisRecu)
+        SectionCaption(
+            Registre.title(conteneur.title, conteneur.french, francaisRecu),
+            nomHebreu = !francaisEnTitre,
+        )
         Registre.subtitle(conteneur.title, conteneur.french, conteneur.glose, francaisRecu)?.let {
-            Text(it, fontSize = 11.sp, color = ONTColors.inkSoft(theme))
+            Text(
+                it,
+                style = if (francaisEnTitre) hebreu(RoleDHebreu.LegendeFine) else TextStyle(fontSize = 11.sp),
+                color = ONTColors.inkSoft(theme),
+            )
         }
     }
 }

@@ -220,6 +220,61 @@ public enum ONTUI {
     /// Récents. Jost SemiBold, la voix des en-têtes. Écrit en dur cinq fois
     /// avant d'avoir un nom (audit du 11 décembre 2026).
     public static var etiquette: Font { .custom(ONTFonts.display, size: points(15)) }
+
+    /// **Le rôle d'un texte hébreu dans l'interface** — sa taille, rien d'autre :
+    /// la fonte est toujours `ONTFonts.hebreu`.
+    public enum RoleDHebreu: Sendable {
+        case ligne, etiquette, titre, legende, legendeFine, rappel
+        /// Un grand titre d'écran ou de fiche, à la taille donnée en points.
+        case ecran(CGFloat)
+    }
+
+    /// **L'hébreu translittéré dans l'interface** — Literata Italic, à la
+    /// taille du rôle, suivant le Dynamic Type. Voir `ONTFonts.hebreu`.
+    public static func hebreu(_ role: RoleDHebreu) -> Font {
+        let f = ONTFonts.hebreu
+        switch role {
+        case .ligne: return .custom(f, size: points(17), relativeTo: .body)
+        case .etiquette: return .custom(f, size: points(15 * ONTFonts.namesStrongScale), relativeTo: .subheadline)
+        case .titre: return .custom(f, size: points(17), relativeTo: .headline)
+        case .legende: return .custom(f, size: points(12), relativeTo: .caption)
+        case .legendeFine: return .custom(f, size: points(11), relativeTo: .caption2)
+        case .rappel: return .custom(f, size: points(16), relativeTo: .callout)
+        case .ecran(let taille): return .custom(f, size: points(taille * ONTFonts.namesStrongScale), relativeTo: .title)
+        }
+    }
+
+    /// Un nom qui est **ou bien** hébreu, **ou bien** français selon le
+    /// registre : l'hébreu en italique, le français droit.
+    public static func nom(_ role: RoleDHebreu, hebreu: Bool) -> Font {
+        if hebreu { return Self.hebreu(role) }
+        switch role {
+        case .etiquette: return nomHebreuEtiquette
+        case .titre: return nomHebreuTitre
+        case .legende: return caption
+        case .legendeFine: return caption2
+        case .rappel: return callout
+        case .ecran(let taille): return .custom(ONTFonts.namesStrong, size: points(taille * ONTFonts.namesStrongScale), relativeTo: .title)
+        case .ligne: return nomHebreu
+        }
+    }
+
+    /// **Un nom hébreu en ligne de liste** — le livre dans la Bible, la
+    /// recherche, les surlignages. Literata, à la taille apparente du corps
+    /// (voir `ONTFonts.names`). Suit le Dynamic Type comme le corps.
+    public static var nomHebreu: Font {
+        .custom(ONTFonts.names, size: points(17 * ONTFonts.namesScale), relativeTo: .body)
+    }
+    /// **Un nom hébreu en étiquette** — l'en-tête d'un corpus, le livre d'un
+    /// résultat ou d'une carte de Récents. La taille apparente de `etiquette`.
+    public static var nomHebreuEtiquette: Font {
+        .custom(ONTFonts.namesStrong, size: points(15 * ONTFonts.namesStrongScale), relativeTo: .subheadline)
+    }
+    /// **Un nom hébreu en titre de rangée** — un mode du corpus (Besorot,
+    /// Ketouvim). La taille apparente de `headline`.
+    public static var nomHebreuTitre: Font {
+        .custom(ONTFonts.namesStrong, size: points(17 * ONTFonts.namesScale), relativeTo: .headline)
+    }
     /// **Le grand titre d'un écran, posé dans le contenu** — la même coupe et
     /// la même taille que le grand titre de la barre de navigation (Jost, 34,
     /// échelle `.largeTitle`), pour un titre qui doit défiler avec sa page :

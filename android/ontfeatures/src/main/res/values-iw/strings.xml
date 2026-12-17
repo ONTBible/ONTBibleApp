@@ -232,4 +232,21 @@
     <string name="clear">ניקוי</string>
     <string name="full_book_names">שמות מלאים</string>
     <string name="book_numbering">מספור הספרים</string>
+    <string name="tab_huqqot">חקות</string>
+    <string name="huqqot_subtitle">מה שנחקק</string>
+    <string name="huqqot_pending">החקות כתובות וממתינות לאישור. הן יתפרסמו כאן אחת אחת, ברגע שייקבעו.</string>
+    <string name="huqqot_permanent">קביעה קבועה אינה מתפרסמת ״בהמתנה״: היא הייתה סותרת את עצמה.</string>
+    <string name="move_up">הזז למעלה</string>
+    <string name="move_down">הזז למטה</string>
+    <string name="atelier_mis_a_jour">הסדנה עודכנה</string>
+    <plurals name="atelier_mis_a_jour_corps">
+        <item quantity="one">⁨%1$d⁩ יחידה · ⁨%2$s⁩ — הקישו כדי לפתוח עכשיו</item>
+        <item quantity="two">⁨%1$d⁩ יחידות · ⁨%2$s⁩ — הקישו כדי לפתוח עכשיו</item>
+        <item quantity="other">⁨%1$d⁩ יחידות · ⁨%2$s⁩ — הקישו כדי לפתוח עכשיו</item>
+    </plurals>
+    <string name="atelier_canal">סדנה</string>
+    <string name="lexique_intraduisibles">בלתי־מתורגמים</string>
+    <string name="lexique_vocabulaire_fixe">אוצר מילים קבוע</string>
+    <string name="lexique_shemot">שמות</string>
+    <string name="lexique_tout">הכול</string>
 </resources>

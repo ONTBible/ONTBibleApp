@@ -413,6 +413,33 @@ pub fn liens_morts(
 ///   balisage que le contrôle venait de rendre visibles.
 pub const PLAFOND_LIENS_MORTS: usize = 0;
 
+/// **Le plafond effectif**, desserrable pour l'atelier seulement.
+///
+/// Décision de Gloire, 16 décembre 2026 : des unités de l'atelier rendent
+/// touchables des noms dont la fiche n'est pas encore écrite, et il a choisi
+/// de les garder touchables dans son essai plutôt que de les délier, le temps
+/// que le vault écrive les fiches. `ONT_PLAFOND_LIENS_MORTS` porte alors un **nombre**,
+/// écrit dans la commande qui empaquette.
+///
+/// Le corpus public n'est jamais desserré : la variable posée hors de
+/// l'atelier est une erreur, pas un réglage ignoré, parce qu'une valeur
+/// oubliée dans un terminal ne doit pas desserrer en silence le corpus
+/// publié. Vide vaut absente.
+pub fn plafond_liens_morts(atelier: bool, demande: Option<&str>) -> Result<usize, String> {
+    let demande = demande.map(str::trim).filter(|v| !v.is_empty());
+    match (atelier, demande) {
+        (_, None) => Ok(PLAFOND_LIENS_MORTS),
+        (false, Some(_)) => Err(
+            "ONT_PLAFOND_LIENS_MORTS ne vaut que pour l'atelier (ONT_ATELIER=1) : \
+             le corpus public garde son plafond"
+                .to_string(),
+        ),
+        (true, Some(v)) => v
+            .parse::<usize>()
+            .map_err(|_| format!("ONT_PLAFOND_LIENS_MORTS doit être un nombre, pas « {v} »")),
+    }
+}
+
 /// Ce que les parcours restreints du pipeline ne voient pas.
 ///
 /// **Mesurer, non corriger.** `collect_shem_lemmes` et
@@ -740,6 +767,25 @@ pub fn densite(unite: &Chapter) -> Densite {
 mod tests {
     use super::*;
     use crate::schema::{ChapterKind, Footer, Status, Verse};
+
+    /// Le corpus public n'est jamais desserré : la variable hors de l'atelier
+    /// est une erreur, pas un réglage ignoré.
+    #[test]
+    fn le_plafond_public_ne_se_desserre_pas() {
+        assert_eq!(plafond_liens_morts(false, None), Ok(PLAFOND_LIENS_MORTS));
+        assert_eq!(
+            plafond_liens_morts(false, Some("")),
+            Ok(PLAFOND_LIENS_MORTS)
+        );
+        assert!(plafond_liens_morts(false, Some("1000")).is_err());
+    }
+
+    #[test]
+    fn le_plafond_de_l_atelier_se_desserre_par_un_nombre() {
+        assert_eq!(plafond_liens_morts(true, None), Ok(PLAFOND_LIENS_MORTS));
+        assert_eq!(plafond_liens_morts(true, Some(" 1000 ")), Ok(1000));
+        assert!(plafond_liens_morts(true, Some("tout")).is_err());
+    }
 
     fn entree(lemma: &str, title: &str, forms: &[&str]) -> GlossaryEntry {
         GlossaryEntry {

@@ -704,7 +704,7 @@ private struct AccountSection: View {
             // qui part est son affichage.
 
             Section {
-                Button("Se déconnecter") { account.signOut() }
+                Button("Se déconnecter") { account.signOutVoluntarily() }
                     .ontCarteDeLigne()
                 // La braise et non le rouge du système — même refus, même voix.
                 Button("Supprimer mon compte", role: .destructive) {

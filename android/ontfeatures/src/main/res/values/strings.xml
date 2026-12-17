@@ -229,4 +229,20 @@
     <string name="clear">Clear</string>
     <string name="full_book_names">Full names</string>
     <string name="book_numbering">Book numbering</string>
+    <string name="tab_huqqot">Ḥuqqot</string>
+    <string name="huqqot_subtitle">what is engraved</string>
+    <string name="huqqot_pending">The ḥuqqot are written and awaiting validation. They will appear here one by one, as soon as they are settled.</string>
+    <string name="huqqot_permanent">A permanent statement is not published as “pending”: it would contradict itself.</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="atelier_mis_a_jour">Workshop updated</string>
+    <plurals name="atelier_mis_a_jour_corps">
+        <item quantity="one">%1$d unit · %2$s — tap to open it now</item>
+        <item quantity="other">%1$d units · %2$s — tap to open it now</item>
+    </plurals>
+    <string name="atelier_canal">Workshop</string>
+    <string name="lexique_intraduisibles">Untranslatables</string>
+    <string name="lexique_vocabulaire_fixe">Fixed Vocabulary</string>
+    <string name="lexique_shemot">Shemot</string>
+    <string name="lexique_tout">All</string>
 </resources>

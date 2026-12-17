@@ -46,6 +46,9 @@ public struct TermSheet: View {
                     )
                 }
             }
+            // Une fiche n'est pas le corpus : gloses et niveau 3 y restent
+            // visibles. Voir `ONTTheme.horsCorpus`.
+            .environment(\.ontTheme, theme.horsCorpus)
             .ontScreen()
             .ontTitreCompact()
             .toolbar {
@@ -78,7 +81,7 @@ public struct TermSheet: View {
                             .font(.custom(ONTFonts.hebrew, size: ONTUI.points(40)))
                     }
                     Text(entry.title)
-                        .font(.custom(ONTFonts.display, size: ONTUI.points(26)))
+                        .font(ONTUI.hebreu(.ecran(26)))
                         .foregroundStyle(ONTColors.brandInk(theme.mode))
 
                     if let rendering = entry.rendering, rendering != entry.title {
@@ -127,8 +130,13 @@ public struct TermSheet: View {
                     .foregroundStyle(.secondary)
                         .font(ONTUI.ligneDeListe)
                 } else if let definition = entry.definition {
+                    // **Pas de trait entre deux paragraphes** : chaque bloc est
+                    // une rangée de liste, et SwiftUI les sépare d'un trait qui
+                    // coupait le texte sans raison. L'espace suffit (Gloire,
+                    // 16/12/26).
                     ForEach(Array(definition.enumerated()), id: \.offset) { _, block in
                         BlocDeFiche(block: block)
+                            .listRowSeparator(.hidden)
                     }
                 }
             }
@@ -138,6 +146,7 @@ public struct TermSheet: View {
                 Section(header: Text("Règle de balisage").font(ONTUI.enteteDeListe)) {
                     ForEach(Array(note.enumerated()), id: \.offset) { _, block in
                         BlocDeFiche(block: block)
+                            .listRowSeparator(.hidden)
                     }
                 }
                 .ontRow()
@@ -207,7 +216,7 @@ public struct TermSheet: View {
                 selection: $bodyOnly,
                 segments: [(true, String(localized: "Dans le texte")), (false, String(localized: "Tout"))]
             )
-            .textCase(nil)
+            .ontSegmentsDeListe()
         }
         .ontRow()
     }

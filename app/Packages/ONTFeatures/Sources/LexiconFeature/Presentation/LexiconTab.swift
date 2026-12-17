@@ -58,9 +58,7 @@ public struct LexiconTab: View {
                         selection: $scope,
                         segments: LexiconModel.Scope.allCases.map { ($0, $0.label) }
                     )
-                    .padding(.vertical, 6)
-                    .textCase(nil)
-                    .listRowInsets(.init(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .ontSegmentsDeListe()
                     // **Le sélecteur arrive après le hero, avant les
                     // rangées.**
                     //
@@ -270,7 +268,7 @@ private struct EntryRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.title)
-                    .font(ONTUI.body.weight(.medium))
+                    .font(ONTUI.hebreu(.ligne))
                     .foregroundStyle(entry.tagged ? ONTColors.brandInk(theme.mode) : theme.ink)
 
                 if let rendering = entry.rendering, rendering != entry.title {
@@ -319,7 +317,7 @@ private struct RangeeDeNom: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(nom.title)
-                .font(ONTUI.body)
+                .font(ONTUI.hebreu(.ligne))
                 .foregroundStyle(ONTColors.shem(theme.mode))
             Spacer(minLength: 0)
         }

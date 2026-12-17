@@ -95,12 +95,16 @@ class PrononciationLueTest {
      * délégation ; la citation de la feuille (« *ch* ne fait jamais le son de
      * « chat » ») l'a fait rougir le 16 décembre 2026, quand le pipeline a
      * cessé de l'émettre en paragraphe, chevron compris (#664).
+     *
+     * Le tableau de la feuille l'a fait rougir à son tour le 16 décembre 2026 :
+     * le pipeline l'émet désormais en `Table` (#745) au lieu d'un paragraphe à
+     * barres, et `BlocDeFiche`, que la feuille emploie, le rend (#747).
      */
     @Test
     fun `la feuille ne contient que des formes que l'écran rend`() {
         if (!present()) return
         val inattendus = lire().blocks.map { it.versDomaine() }
-            .filter { it is Block.Verses || it is Block.Table }
+            .filter { it is Block.Verses }
             .map { it::class.simpleName }
             .toSet()
         assertEquals(

@@ -38,20 +38,24 @@ struct FicheEtNiveauTroisTests {
     @Test("dans une fiche, l'hébreu reste même niveau 3 éteint")
     func dansUneFiche() {
         let rendu = String(
-            ONTTextRenderer.composeFiche(noeuds, theme: theme(niveau3: false)).characters)
+            ONTTextRenderer.compose(noeuds, theme: theme(niveau3: false).horsCorpus).characters)
         #expect(rendu.contains("חָנַךְ"), "la fiche a perdu son hébreu : « \(rendu) »")
         #expect(rendu.contains("chanakh"))
     }
 
-    /// Et la glose reste au choix du lecteur : c'est une voix du texte, pas le
-    /// sujet de la fiche.
-    @Test("la fiche ne force pas la glose")
-    func laGloseResteAuChoix() {
+    /// **Et la glose aussi, depuis le 17/12/26.** Elle restait au choix du
+    /// lecteur dans une fiche ; Gloire a tranché que gloses et niveau 3 sont
+    /// des réglages du corpus seulement — hors du corpus (introduction,
+    /// ḥuqqah, fiche), les deux restent visibles. Voir `ONTTheme.horsCorpus`.
+    @Test("hors du corpus, la glose reste même éteinte")
+    func laGloseResteHorsCorpus() {
         let avecGlose: [Inline] = [.text("le mot "), .gloss([.text("ce qu'il veut dire")])]
         var eteinte = theme(niveau3: false)
         eteinte.preferences.showGloss = false
 
-        let rendu = String(ONTTextRenderer.composeFiche(avecGlose, theme: eteinte).characters)
-        #expect(!rendu.contains("ce qu'il veut dire"))
+        let enLecture = String(ONTTextRenderer.compose(avecGlose, theme: eteinte).characters)
+        #expect(!enLecture.contains("ce qu'il veut dire"))
+        let horsCorpus = String(ONTTextRenderer.compose(avecGlose, theme: eteinte.horsCorpus).characters)
+        #expect(horsCorpus.contains("ce qu'il veut dire"), "la glose a disparu hors du corpus : « \(horsCorpus) »")
     }
 }

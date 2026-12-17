@@ -93,7 +93,12 @@ public struct BlocDeFiche: View {
                     ? (level <= 2 ? ONTUI.title3.weight(.semibold) : ONTUI.headline)
                     : (level <= 2
                         ? .subheadline.weight(.semibold) : .footnote.weight(.semibold)),
-                color: theme.accent
+                // **`##` en or, `###` à l'encre** : une partie, puis une
+                // sous-partie. Les deux étaient dorés et ne différaient que
+                // d'un cran de taille, si bien que la hiérarchie du vault ne
+                // se voyait pas (Gloire, 16/12/26 : « mes yeux ont besoin
+                // d'aide »). La couleur la dit en plus de la taille.
+                color: level <= 2 ? theme.accent : theme.ink
             )))
                 .padding(.top, titresPleins ? 14 : 6)
                 // Un titre est un en-tête pour VoiceOver, sans quoi il se lit
@@ -113,31 +118,87 @@ public struct BlocDeFiche: View {
                 }
             }
 
+        // **Une citation se lit comme dans un livre du corpus** : en retrait,
+        // en romain, entre guillemets — et sans la barre, que Gloire a fait
+        // ôter des chapitres le 10/12/26. Ici, le 16/12/26, sur une ḥuqqah :
+        // « rends les quotes comme dans les livres du corpus, avec l'indente
+        // et les « » ». Les guillemets sont posés au rendu quand le texte ne
+        // les porte pas déjà ; l'espace qui les tient est insécable, pour
+        // qu'un « ne reste jamais seul en bout de ligne.
         case .quote(let nodes):
-            Text(ONTTextRenderer.compose(nodes, theme: theme))
-                .italic()
-                .padding(.leading, 10)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(theme.accent.opacity(0.4)).frame(width: 2)
-                }
+            Text(Self.entreGuillemets(ONTTextRenderer.compose(nodes, theme: theme)))
+                .lineSpacing(4)
+                .padding(.leading, 22)
 
         case .rule:
             Divider()
 
-        // **Ni versets ni tableaux, et c'est une limite qu'il faut dire.**
+        // **Un tableau se lit rangée par rangée, de haut en bas.** Il
+        // n'arrivait pas jusqu'ici : `blocs_de_prose`, côté pipeline, le
+        // recollait en paragraphe à barres verticales — fermé en amont le
+        // 16/12/26 (Gloire : « même celui des tableaux »).
         //
-        // Les nommer plutôt que les laisser à un `default` fait que l'ajout
-        // d'un cas au domaine casse ici — c'est le seul endroit qui le dirait.
+        // Pas la grille des chapitres : sur un téléphone, avec le texte
+        // agrandi, ses cellules longues débordaient sur la rangée suivante et
+        // une troisième colonne sortait de l'écran (vu sur simulateur). Ici,
+        // la première cellule titre la rangée ; les autres suivent dessous,
+        // nommées par leur en-tête dès qu'il y en a plus d'une.
         //
-        // Un verset ne peut pas arriver : la prose de fiche n'en porte pas, et
-        // la liseuse a sa propre vue pour ça. Un **tableau**, en revanche, est
-        // écrit dans les sept chuqqot du vault. Il ne parvient pas jusqu'ici
-        // aujourd'hui — `blocs_de_prose`, côté pipeline, ne rend que `Para` et
-        // `Heading`, si bien qu'une table de markdown arrive sous forme de
-        // paragraphe à barres verticales. Le trou est donc en amont, et le
-        // combler ici le masquerait au lieu de le fermer.
-        case .verses, .table:
+        // Les versets restent nommés plutôt que laissés à un `default` :
+        // l'ajout d'un cas au domaine doit casser ici. Ils ne peuvent pas
+        // arriver — la prose de fiche n'en porte pas, la liseuse a sa vue.
+        case .table(let entetes, let lignes):
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(lignes.enumerated()), id: \.offset) { rang, ligne in
+                    if rang > 0 { Divider() }
+                    RangeeDeTableau(entetes: entetes, cellules: ligne)
+                }
+            }
+        case .verses:
             EmptyView()
         }
+    }
+}
+
+extension BlocDeFiche {
+    /// Entoure une citation de « », sauf si elle s'ouvre déjà sur un guillemet.
+    static func entreGuillemets(_ texte: AttributedString) -> AttributedString {
+        let brut = String(texte.characters).trimmingCharacters(in: .whitespaces)
+        guard !brut.hasPrefix("«") else { return texte }
+        var sortie = AttributedString("«\u{00A0}")
+        sortie += texte
+        sortie += AttributedString("\u{00A0}»")
+        return sortie
+    }
+}
+
+/// Une rangée de tableau, posée en hauteur. Voir le cas `.table` de
+/// `BlocDeFiche`.
+private struct RangeeDeTableau: View {
+    @Environment(\.ontTheme) private var theme
+
+    let entetes: [[Inline]]
+    let cellules: [[Inline]]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let titre = cellules.first {
+                Text(ONTTextRenderer.compose(titre, theme: theme)).fontWeight(.semibold)
+            }
+            ForEach(Array(cellules.dropFirst().enumerated()), id: \.offset) { rang, cellule in
+                VStack(alignment: .leading, spacing: 2) {
+                    // Deux colonnes : la seconde se comprend seule. Au-delà,
+                    // chaque valeur dit à quelle colonne elle répond.
+                    if cellules.count > 2, rang + 1 < entetes.count {
+                        Text(ONTTextRenderer.compose(entetes[rang + 1], theme: theme))
+                            .font(ONTUI.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(ONTTextRenderer.compose(cellule, theme: theme))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

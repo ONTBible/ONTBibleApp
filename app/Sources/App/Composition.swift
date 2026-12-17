@@ -192,6 +192,9 @@ final class Composition {
         // `Application Support/atelier` et `…/corpus` coexistent. Écrire l'un
         // dans l'autre serait irréversible sans retéléchargement : l'auteur qui
         // voudrait revoir ce que le public voit n'aurait plus de public à voir.
+        // Un oubli en attente — déconnexion voulue, droit retiré — s'applique
+        // ici, avant le choix du dossier : ce lancement lit alors le public.
+        AtelierUpdater.appliquerLOubliEnAttente()
         let atelierPose = AtelierUpdater.manifestePose()
         let dossierDuCorpus: URL =
             if ProcessInfo.processInfo.arguments.contains("-corpusDuBundle") {
@@ -465,6 +468,8 @@ final class Composition {
             lu: atelierPose,
             reloadFromDisk: readsWorkshop ? reloadWorkshop : nil
         )
+        // Se déconnecter, c'est quitter l'atelier : il part au lancement suivant.
+        account.onVoluntarySignOut = { AtelierUpdater.oublierAuProchainLancement() }
 
         // Le corpus est embarqué : s'il ne se charge pas, c'est un défaut de
         // build, pas un incident réseau. Silencieux jusqu'ici — donc invisible.

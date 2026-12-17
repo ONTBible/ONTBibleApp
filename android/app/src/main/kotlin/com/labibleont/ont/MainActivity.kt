@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
@@ -40,6 +41,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -100,7 +102,9 @@ import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
 import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.BridgeCatalog
+import com.labibleont.ont.data.remote.AtelierUpdater
 import com.labibleont.ont.data.remote.CorpusUpdater
+import com.labibleont.ont.data.remote.DiskChuqqotRepository
 import com.labibleont.ont.data.remote.DiskCorpusRepository
 import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
@@ -114,7 +118,11 @@ import com.labibleont.ont.designsystem.surfaces.ontScreen
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.theme.ONTTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R as FeaturesR
+import com.labibleont.ont.features.chuqqot.ChuqqotModel
+import com.labibleont.ont.features.chuqqot.ChuqqotTab
 import com.labibleont.ont.features.lexicon.LexiconModel
 import com.labibleont.ont.features.lexicon.LexiconTab
 import com.labibleont.ont.features.lexicon.PrononciationSheet
@@ -161,6 +169,7 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.ReadingTheme
 import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.reader.VerseRange
+import com.labibleont.ont.notifications.AtelierNeuf
 import com.labibleont.ont.notifications.LaunchNotificationPrompt
 import com.labibleont.ont.notifications.VersetDuJourWorker
 import com.labibleont.ont.observabilite.SentryReporter
@@ -180,6 +189,10 @@ private enum class Onglet {
     // cartes. Rangé par son nom (`OngletSaver`), il n'en déplace aucun autre.
     RECENTS,
     LEXIQUE,
+    // **Ḥuqqot**, entre le Lexique et la recherche, comme le cinquième onglet de
+    // l'iPhone : ce qui se lit à gauche, et le lexique explique les mots dont
+    // les ḥuqqot tirent ce qui demeure (#273).
+    HUQQOT,
     // La recherche est un onglet depuis le 11 décembre 2026 (iOS, #608), et
     // non plus un écran poussé par une loupe : l'onglet de rôle « recherche »
     // d'iOS 26. Son champ prend le focus à l'arrivée (`SearchScreen`).
@@ -204,6 +217,7 @@ private fun Onglet.libelle(): String = when (this) {
     Onglet.BIBLE -> stringResource(FeaturesR.string.tab_bible)
     Onglet.RECENTS -> stringResource(FeaturesR.string.recents)
     Onglet.LEXIQUE -> stringResource(FeaturesR.string.tab_lexicon)
+    Onglet.HUQQOT -> stringResource(FeaturesR.string.tab_huqqot)
     Onglet.RECHERCHE -> stringResource(FeaturesR.string.search)
     Onglet.VOUS -> stringResource(FeaturesR.string.compte)
 }
@@ -257,7 +271,7 @@ private data class RetourDeLecture(
 )
 
 /** Sur téléphone, la barre ne garde que ceux-ci : Qahal et le compte ont leur panneau. */
-private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.RECENTS, Onglet.LEXIQUE, Onglet.RECHERCHE)
+private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.RECENTS, Onglet.LEXIQUE, Onglet.HUQQOT, Onglet.RECHERCHE)
 
 private sealed interface Ecran {
     data object Onglets : Ecran
@@ -379,6 +393,12 @@ public class MainActivity : ComponentActivity() {
                 assets.open(BridgeCatalog.ASSET_PATH).bufferedReader().use { BridgeCatalog.parse(it.readText()) }
             }.getOrDefault(emptyMap())
         }
+        // Les gloses traduites suivent le même chemin (iOS #710).
+        if (Registre.glossNames.isEmpty()) {
+            Registre.glossNames = runCatching {
+                assets.open(BridgeCatalog.GLOSSES_ASSET_PATH).bufferedReader().use { BridgeCatalog.parse(it.readText()) }
+            }.getOrDefault(emptyMap())
+        }
         resources.configuration.locales[0].let {
             Registre.interfaceLanguage = Registre.interfaceLanguageOf(it.language, it.script, it.country)
         }
@@ -386,11 +406,38 @@ public class MainActivity : ComponentActivity() {
         // **Le disque recouvre le bundle, fichier par fichier.** L'app embarque
         // un corpus complet — elle marche au premier lancement, sans réseau — et
         // ce qui a été téléchargé le recouvre morceau par morceau.
-        val corpus = DiskCorpusRepository(applicationContext)
-        val glossaire = DiskGlossaryRepository(applicationContext)
-        val prononciation = DiskPrononciationRepository(applicationContext)
-        val shemot = DiskShemotRepository(applicationContext)
-        val index = DiskSearchIndex(applicationContext)
+        //
+        // ## L'atelier recouvre le corpus publié, quand il est posé
+        //
+        // Le dossier est choisi **ici, une fois** : la génération d'atelier
+        // désignée s'il y en a une, le corpus public sinon. Un atelier posé
+        // pendant la lecture n'y change rien ; il sera lu à la prochaine
+        // ouverture, ou tout de suite par le toucher de sa notification, qui
+        // relance l'app (`AtelierNeuf`). Jamais deux versions d'un verset à
+        // l'écran.
+        // Le toucher de « Atelier mis à jour » relance l'app : la tâche est
+        // neuve, le dossier se choisit à nouveau, et l'ouverture se rejoue
+        // pour que la relance se voie (iOS #714). Pas après une rotation,
+        // qui recrée l'activité sans `savedInstanceState` nul.
+        if (savedInstanceState == null && intent?.action == AtelierNeuf.ACTION_RELANCER) rejouerLOuverture()
+        val dossierDeLAtelier = AtelierUpdater.dossierParDefaut(applicationContext)
+        // Une déconnexion voulue, ou un droit retiré, a marqué l'atelier à
+        // oublier : il s'efface ici, avant le choix, et ce lancement lit le
+        // public (iOS #717).
+        AtelierUpdater.appliquerLOubli(dossierDeLAtelier)
+        val atelierLu = AtelierUpdater.generationActive(dossierDeLAtelier)
+        AtelierUpdater.purger(dossierDeLAtelier, lue = atelierLu)
+        val dossierDuCorpus = atelierLu ?: CorpusUpdater.dossierParDefaut(applicationContext)
+        // Les ponts que seul l'atelier porte : ils voyagent dans son paquet
+        // privé, jamais dans la table publique.
+        Registre.workshopBridges = atelierLu?.let(AtelierUpdater::pontsDeLAtelier).orEmpty()
+
+        val corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus)
+        val glossaire = DiskGlossaryRepository(applicationContext, dossierDuCorpus)
+        val prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus)
+        val shemot = DiskShemotRepository(applicationContext, dossierDuCorpus)
+        val chuqqotDuCorpus = DiskChuqqotRepository(applicationContext, dossierDuCorpus)
+        val index = DiskSearchIndex(applicationContext, dossierDuCorpus)
         val vivier = AssetDailyVerseRepository(applicationContext)
         val rapporteur = SentryReporter()
         val lecteur = FileReaderStore(applicationContext, rapporteur)
@@ -456,6 +503,24 @@ public class MainActivity : ComponentActivity() {
             .apply { isDaemon = true }
             .start()
 
+        // ## L'atelier, en fond, à chaque lancement
+        //
+        // Le manifeste, puis les octets s'ils ont changé, posés dans une
+        // génération neuve. Un échec ne remplace jamais ce qui est posé, et ne
+        // notifie pas : il est seulement tracé.
+        val atelier = AtelierUpdater(applicationContext, getString(R.string.api_base), compte::jetonValide)
+        Thread {
+            runCatching { atelier.synchroniser() }
+                .onSuccess { resultat ->
+                    if (resultat is AtelierUpdater.Resultat.Posee) {
+                        AtelierNeuf.annoncer(applicationContext, resultat.manifeste)
+                    }
+                }
+                .onFailure { rapporteur.report(it, "synchronisation de l'atelier") }
+        }
+            .apply { isDaemon = true }
+            .start()
+
         setContent {
             val adresse by adresseRecue.collectAsState()
             val lecture: ReadingModel = viewModel(
@@ -464,7 +529,11 @@ public class MainActivity : ComponentActivity() {
             )
             val lexique: LexiconModel = viewModel(
                 key = "lexique",
-                factory = fabrique { LexiconModel(glossaire, prononciation) },
+                factory = fabrique { LexiconModel(glossaire, prononciation, shemot) },
+            )
+            val chuqqot: ChuqqotModel = viewModel(
+                key = "chuqqot",
+                factory = fabrique { ChuqqotModel(chuqqotDuCorpus) },
             )
             val qahal: QahalModel = viewModel(
                 key = "qahal",
@@ -508,6 +577,7 @@ public class MainActivity : ComponentActivity() {
                 Racine(
                     lecture = lecture,
                     lexique = lexique,
+                    chuqqot = chuqqot,
                     shemot = shemot,
                     recherche = recherche,
                     recents = recents,
@@ -520,6 +590,7 @@ public class MainActivity : ComponentActivity() {
                     compte = compte,
                     droitsDuCompte = droitsDuCompte,
                     flux = flux,
+                    oublierLAtelier = { Thread { atelier.oublier() }.start() },
                 )
                 }
                 }
@@ -541,6 +612,7 @@ private fun Racine(
     onAdresseSuivie: () -> Unit,
     lecture: ReadingModel,
     lexique: LexiconModel,
+    chuqqot: ChuqqotModel,
     shemot: ShemotRepository,
     recherche: SearchModel,
     recents: RecentsModel,
@@ -551,6 +623,7 @@ private fun Racine(
     compte: ServiceDeCompte,
     droitsDuCompte: RightsRepository,
     flux: FluxDeConnexion,
+    oublierLAtelier: () -> Unit,
 ) {
     val theme = LocalReadingTheme.current
     val contexte = LocalContext.current
@@ -576,6 +649,14 @@ private fun Racine(
     var ecran: Ecran by rememberSaveable(stateSaver = EcranSaver) {
         mutableStateOf(Ecran.Onglets)
     }
+    // ## L'onglet Bible garde sa page (#699)
+    //
+    // Comme la pile de l'onglet Bible d'iOS : on quitte la lecture pour Récents
+    // ou le Lexique, et toucher Bible rend la page où l'on était. Le retour,
+    // « Terminé » ou toucher Bible pendant qu'on lit la referment : on revient
+    // au sommaire. Une carte de Récents ouverte la **remplace** — la pile n'a
+    // jamais qu'une page.
+    var bibleGardeSaPage by rememberSaveable { mutableStateOf(false) }
 
     // ## Le panneau Qahal et la feuille du compte, sur téléphone
     //
@@ -740,10 +821,12 @@ private fun Racine(
         when (lien) {
             is LienProfond.Lecture -> {
                 onglet = Onglet.BIBLE
+                bibleGardeSaPage = false
                 ecran = Ecran.Onglets
             }
             is LienProfond.Livre -> {
                 onglet = Onglet.BIBLE
+                bibleGardeSaPage = false
                 ecran = Ecran.Onglets
                 lecture.ouvrir(lien.livreId)
             }
@@ -794,6 +877,8 @@ private fun Racine(
         // de suite si les entrées sont déjà là.
         if (onglet == Onglet.LEXIQUE || onglet == Onglet.VOUS) lexique.charger()
         if (onglet == Onglet.QAHAL) qahal.choisir()
+        // Relu à chaque arrivée : une ḥuqqah validée arrive par le corpus.
+        if (onglet == Onglet.HUQQOT) chuqqot.charger()
     }
     LaunchedEffect(panneauOuvert, compteOuvert) {
         if (compteOuvert) lexique.charger()
@@ -869,7 +954,10 @@ private fun Racine(
             }
             lecture.selection.isNotEmpty() -> lecture.deselectionner()
             ecran is Ecran.Selecteur -> ecran = Ecran.Lecture
-            else -> ecran = Ecran.Onglets
+            else -> {
+                bibleGardeSaPage = false
+                ecran = Ecran.Onglets
+            }
         }
     }
 
@@ -896,7 +984,10 @@ private fun Racine(
         nommage = preferences.bookNaming,
         rangDesLivres = { lecture.tousLesLivres().withIndex().associate { (i, l) -> l.id to i } },
     )
-    val remiseAuSommaire = { if (ecran == Ecran.Lecture) ecran = Ecran.Onglets }
+    val remiseAuSommaire = {
+        bibleGardeSaPage = false
+        if (ecran == Ecran.Lecture) ecran = Ecran.Onglets
+    }
     val ecranDuCompte: @Composable () -> Unit = {
         YouTab(
             preferences = preferences,
@@ -924,6 +1015,10 @@ private fun Racine(
             },
             onDeconnecter = {
                 compte.fermer()
+                // La déconnexion voulue marque l'atelier à oublier : sans ça, le
+                // texte non relu resterait lisible hors ligne après le compte.
+                // Le lancement suivant l'efface et lit le public (iOS #717).
+                oublierLAtelier()
                 fournisseurConnecte = null
                 // Les droits appartiennent au compte, pas à l'appareil :
                 // un lecteur qui se connecte ensuite ne doit pas hériter,
@@ -990,7 +1085,9 @@ private fun Racine(
     ) {
     NavigationSuiteScaffold(
         navigationSuiteItems = {
-            if (ecran == Ecran.Onglets) {
+            // La barre reste pendant la lecture, comme sur iOS : c'est par elle
+            // qu'on passe à Récents et qu'on revient à sa page.
+            if (ecran == Ecran.Onglets || ecran == Ecran.Lecture) {
                 // Sur téléphone, Qahal et le compte ont quitté la barre.
                 for (o in Onglet.entries.filter { !compact || it in ONGLETS_DE_LA_BARRE }) {
                     item(
@@ -1000,7 +1097,29 @@ private fun Racine(
                         // suivant (iOS #608, point 8).
                         onClick = {
                             gestionDuFocus.clearFocus()
-                            onglet = o
+                            when {
+                                // Toucher l'onglet où l'on est déjà, en lisant :
+                                // retour au sommaire, comme sur iOS.
+                                o == Onglet.BIBLE && ecran == Ecran.Lecture -> {
+                                    bibleGardeSaPage = false
+                                    ecran = Ecran.Onglets
+                                }
+                                o == Onglet.BIBLE && bibleGardeSaPage -> {
+                                    onglet = Onglet.BIBLE
+                                    ecran = Ecran.Lecture
+                                }
+                                ecran == Ecran.Lecture -> {
+                                    bibleGardeSaPage = true
+                                    // La visée est accomplie : rejouée au retour,
+                                    // elle ramènerait au verset d'arrivée au lieu
+                                    // de la hauteur où l'on s'était arrêté.
+                                    versetVise = null
+                                    focusVise = false
+                                    ecran = Ecran.Onglets
+                                    onglet = o
+                                }
+                                else -> onglet = o
+                            }
                         },
                         icon = {
                             Icon(
@@ -1009,6 +1128,7 @@ private fun Racine(
                                     Onglet.BIBLE -> Icons.AutoMirrored.Filled.MenuBook
                                     Onglet.RECENTS -> Icons.Filled.Tab
                                     Onglet.LEXIQUE -> Icons.Filled.Translate
+                                    Onglet.HUQQOT -> Icons.AutoMirrored.Filled.LibraryBooks
                                     Onglet.RECHERCHE -> Icons.Filled.Search
                                     Onglet.VOUS -> Icons.Filled.Person
                                 },
@@ -1021,7 +1141,7 @@ private fun Racine(
                 }
             }
         },
-        layoutType = if (ecran == Ecran.Onglets) {
+        layoutType = if (ecran == Ecran.Onglets || ecran == Ecran.Lecture) {
             NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
         } else {
             NavigationSuiteType.None
@@ -1063,11 +1183,15 @@ private fun Racine(
                             //
                             // Pont allumé : le pont ; éteint : le nom ONT. Puis
                             // le rang seul (« · 9 »), et la sélection en
-                            // référence (« · 9 : 5 »). Une introduction garde
-                            // son titre. Seul le nom du livre se coupe.
+                            // référence (« · 9 : 5 »). Une introduction porte
+                            // le nom du livre selon le registre, sans petites
+                            // capitales : c'est un repère, pas un titre (iOS
+                            // #725). Seul le nom du livre se coupe.
                             val (livreDeLaPastille, suiteDeLaPastille) = lecture.chapitre?.let { u ->
-                                if (u.n <= 0) return@let u.title to ""
                                 val livre = lecture.livre
+                                if (u.n <= 0) {
+                                    return@let (livre?.let { Registre.title(it.ontName(lecture.preferences.bookNaming), it.french, lecture.preferences.french) } ?: u.title) to ""
+                                }
                                 val nom = when {
                                     livre == null -> ""
                                     Registre.frenchIsTitle(livre.french, lecture.preferences.french) ->
@@ -1083,9 +1207,13 @@ private fun Racine(
                                     rang + ReferenceStyle.CHAPTER_VERSE_SEPARATOR + VerseRange.label(lecture.selection)
                                 }
                             } ?: (lecture.livre?.let(lecture::bookTitle).orEmpty() to "")
+                            val livreDeLecture = lecture.livre
                             PastilleDeRenvoi(
                                 livre = livreDeLaPastille,
                                 suite = suiteDeLaPastille,
+                                // Le nom ONT est de l'hébreu : le jeton, même ici (#705).
+                                livreEnHebreu = lecture.chapitre != null && livreDeLecture != null &&
+                                    !Registre.frenchIsTitle(livreDeLecture.french, lecture.preferences.french),
                                 onClick = { ecran = Ecran.Selecteur() },
                             )
                         } else {
@@ -1287,7 +1415,7 @@ private fun Racine(
                         ) {
                         ChapterScreen(
                             chapitre = chapitre,
-                            preferences = preferences,
+                            reglages = preferences,
                             livre = lecture.esquisse(chapitre.bookId),
                             versetVise = versetVise,
                             focusVise = focusVise,
@@ -1326,28 +1454,29 @@ private fun Racine(
                             onPositionLue = { n -> lecture.retenir(n) },
                             marque = { verset -> lecture.surlignage(verset)?.color },
                             onShem = { lemme -> shem = lemme },
-                            // ## Ce qu'un renvoi fait, tant qu'il n'a nulle part où mener
+                            // ## Un renvoi ouvre la ḥuqqah qu'il désigne
                             //
-                            // Les chuqqot n'ont pas encore d'écran — l'onglet
-                            // est à concevoir, et c'est iOS qui le décide. Mais
-                            // laisser le renvoi muet était pire : coloré, donc
-                            // promettant un ailleurs, et sourd au doigt. Le
-                            // lecteur croyait avoir mal visé et recommençait.
-                            //
-                            // On dit donc la vérité, comme la fiche d'un lemme
-                            // sans entrée le fait déjà : « balisé dans le texte
-                            // mais pas encore d'entrée ». Un renvoi mort dit
-                            // « ce n'est pas encore écrit », jamais
-                            // « introuvable » — c'est la formule du domaine.
-                            //
-                            // Provisoire et assumé : le jour où l'écran existe,
-                            // c'est cette ligne-ci qu'on remplace, et elle est
-                            // seule.
+                            // Publiée, sa page s'ouvre dans l'onglet Ḥuqqot
+                            // (#273). Pas encore publiée, on dit la vérité, comme
+                            // la fiche d'un lemme sans entrée : « pas encore
+                            // lisible ici », jamais « introuvable ». Laisser le
+                            // renvoi muet serait pire : coloré, donc promettant
+                            // un ailleurs, et sourd au doigt.
                             onRenvoi = { cible ->
                                 portee.launch {
-                                    messages.showSnackbar(
-                                        ressources.getString(FeaturesR.string.chuqqah_not_readable, cible),
-                                    )
+                                    val chuqqah = chuqqot.trouver(cible)
+                                    if (chuqqah != null) {
+                                        chuqqot.ouverte = chuqqah
+                                        onglet = Onglet.HUQQOT
+                                        // On sort de la lecture comme par la
+                                        // barre : la Bible garde sa page.
+                                        bibleGardeSaPage = true
+                                        ecran = Ecran.Onglets
+                                    } else {
+                                        messages.showSnackbar(
+                                            ressources.getString(FeaturesR.string.chuqqah_not_readable, cible),
+                                        )
+                                    }
                                 }
                             },
                             // ## Une référence répond toujours, résolue ou non
@@ -1504,17 +1633,21 @@ private fun Racine(
                         ecran = Ecran.Lecture
                     },
                     onPreparer = { tab ->
-                        // La lecture d'Android couvre tous les onglets : « préparer
-                        // la Bible » ouvre le chapitre en fond, sans quitter Récents.
+                        // « Préparer la Bible » ouvre le chapitre en fond, sans
+                        // quitter Récents : c'est la page que l'onglet Bible
+                        // rendra (#699).
                         lecture.ouvrir(tab.bookId, tab.chapterId)
                         versetVise = tab.verse
+                        bibleGardeSaPage = true
                     },
                     onBible = {
                         onglet = Onglet.BIBLE
+                        bibleGardeSaPage = false
                         ecran = Ecran.Onglets
                     },
                     onNouvelOnglet = {
                         onglet = Onglet.BIBLE
+                        bibleGardeSaPage = false
                         ecran = Ecran.Onglets
                     },
                     onRemiseAuSommaire = remiseAuSommaire,
@@ -1540,9 +1673,12 @@ private fun Racine(
                     },
                 )
 
+                onglet == Onglet.HUQQOT -> ChuqqotTab(model = chuqqot, preferences = preferences)
+
                 onglet == Onglet.LEXIQUE -> LexiconTab(
                     model = lexique,
                     onOuvrir = { terme = it },
+                    onOuvrirUnNom = { shem = it },
                     onOuvrirLaPrononciation = { prononciationOuverte = true },
                 )
 
@@ -1585,7 +1721,7 @@ private fun Racine(
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = ONTColors.surface(theme),
             ) {
-                ShemSheet(entree = entree, preferences = preferences)
+                ShemSheet(entree = entree, reglages = preferences)
             }
         }
     }
@@ -1613,7 +1749,7 @@ private fun Racine(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = ONTColors.surface(theme),
         ) {
-            TermSheet(lemme = lemme, model = lexique, preferences = preferences)
+            TermSheet(lemme = lemme, model = lexique, reglages = preferences)
         }
     }
 }
@@ -1625,7 +1761,7 @@ private fun Racine(
  * elle se lirait comme un titre, et personne ne penserait à la toucher.
  */
 @Composable
-private fun PastilleDeRenvoi(livre: String, suite: String, onClick: () -> Unit) {
+private fun PastilleDeRenvoi(livre: String, suite: String, livreEnHebreu: Boolean, onClick: () -> Unit) {
     val theme = LocalReadingTheme.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1642,7 +1778,7 @@ private fun PastilleDeRenvoi(livre: String, suite: String, onClick: () -> Unit) 
             Text(
                 livre,
                 color = ONTColors.brandInk(theme),
-                fontSize = 16.sp,
+                style = if (livreEnHebreu) hebreu(RoleDHebreu.Rappel) else LocalTextStyle.current.copy(fontSize = 16.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),

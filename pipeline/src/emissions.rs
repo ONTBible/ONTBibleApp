@@ -408,10 +408,11 @@ pub const ARTEFACTS: &[Artefact] = &[
         jetons: &["chuqqot.json"],
         lectures: &[
             (Liseuse::Ios, Lecture::Lit),
-            (
-                Liseuse::Android,
-                Lecture::Lacune("l'onglet Chuqqot n'a pas encore d'écran (MainActivity)"),
-            ),
+            // **Android le lit depuis le 16 décembre 2026** — l'écran Ḥuqqot
+            // (#273, `DiskChuqqotRepository`). La lacune a tenu sa promesse :
+            // la trace a paru, le contrôle a rougi sur la PR, et le tableau
+            // l'apprend ici.
+            (Liseuse::Android, Lecture::Lit),
             (
                 Liseuse::Site,
                 Lecture::Lacune(
@@ -1200,18 +1201,18 @@ mod tests {
 
     #[test]
     fn rougit_quand_le_tableau_se_perime() {
-        // Quelqu'un écrit le lecteur des chuqqot côté Android : la lacune n'en
+        // Quelqu'un écrit le lecteur des chuqqot côté site : la lacune n'en
         // est plus une, et le tableau doit l'apprendre.
         //
-        // Cette épreuve visait iOS jusqu'au 11 septembre 2026 — jusqu'à ce que
-        // le lecteur iOS existe pour de bon et que sa ligne passe à
-        // `Lecture::Lit`. Le contrôle avait alors rougi en production, ce qui
-        // est exactement ce qu'on lui demande ; mais un tableau à jour ne peut
-        // plus servir de cobaye. Elle vise donc la lacune suivante, et
-        // déménagera de la même façon le jour où Android saura lire.
+        // Cette épreuve visait iOS jusqu'au 11 septembre 2026, puis Android
+        // jusqu'au 16 décembre 2026 : chaque fois, le lecteur a fini par exister,
+        // sa ligne est passée à `Lecture::Lit`, et le contrôle a rougi d'abord
+        // — exactement ce qu'on lui demande. Un tableau à jour ne pouvant plus
+        // servir de cobaye, elle vise la lacune suivante, et déménagera de la
+        // même façon le jour où le site saura lire.
         let (emis, mut sources) = tout_va_bien();
         sources
-            .get_mut(&Liseuse::Android)
+            .get_mut(&Liseuse::Site)
             .unwrap()
             .as_mut()
             .unwrap()
@@ -1220,7 +1221,7 @@ mod tests {
         assert!(ecarts.iter().any(|e| matches!(
             e,
             Ecart::TraceInattendue { cible, liseuse, .. }
-                if cible == "chuqqot.json" && *liseuse == Liseuse::Android
+                if cible == "chuqqot.json" && *liseuse == Liseuse::Site
         )));
     }
 

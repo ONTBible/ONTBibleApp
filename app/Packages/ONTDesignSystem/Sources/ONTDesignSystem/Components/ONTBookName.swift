@@ -63,10 +63,10 @@ public struct ONTBookName<TitleAccessory: View>: View {
         }
     }
 
-    private var titleFont: Font {
+    private func titleFont(hebreu: Bool) -> Font {
         switch style {
-        case .row: ONTUI.body
-        case .label: ONTUI.etiquette
+        case .row: ONTUI.nom(.ligne, hebreu: hebreu)
+        case .label: ONTUI.nom(.etiquette, hebreu: hebreu)
         }
     }
 
@@ -75,8 +75,7 @@ public struct ONTBookName<TitleAccessory: View>: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(Registre.title(ont: ont, french: french, receivedFrench: receivedFrench))
-                    .font(titleFont)
-                    .italic(!frenchIsTitle)
+                    .font(titleFont(hebreu: !frenchIsTitle))
                     .foregroundStyle(titleColor)
                     // **En étiquette, une seule ligne, toujours** : un titre long
                     // — un nom de plusieurs mots en anglais, par exemple — se coupe
@@ -117,8 +116,7 @@ extension ONTBookName where TitleAccessory == EmptyView {
 enum ONTSecondName {
     static func line(_ text: String, italic: Bool) -> some View {
         Text(text)
-            .italic(italic)
-            .font(ONTUI.caption)
+            .font(ONTUI.nom(.legende, hebreu: italic))
             .foregroundStyle(.tertiary)
     }
 }

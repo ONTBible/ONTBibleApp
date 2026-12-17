@@ -89,7 +89,8 @@ struct BarreLateraleONT: View {
                     } label: {
                         HStack(spacing: espace.xs) {
                             Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: reading.preferences.french))
-                                .font(.custom(ONTFonts.navigation, size: ONTUI.points(10)))
+                                // En petites capitales, comme dans la Bible.
+                                .font(ONTUI.nom(.legendeFine, hebreu: !Registre.frenchIsTitle(french: corpus.french, receivedFrench: reading.preferences.french)).lowercaseSmallCaps())
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.down")
                                 .font(.system(size: ONTUI.points(9), weight: .semibold))

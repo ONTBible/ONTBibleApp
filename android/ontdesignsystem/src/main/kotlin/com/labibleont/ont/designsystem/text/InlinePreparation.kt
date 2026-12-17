@@ -35,8 +35,23 @@ public fun kotlin.collections.List<Inline>.prepared(
         }
     }
 
-    return kept.mergingText().tighteningWhitespace()
+    val recolle = kept.mergingText()
+    return (if (showLevel3) recolle else recolle.droppingEmptyParentheses()).tighteningWhitespace()
 }
+
+private val PARENTHESE_VIDE = Regex("""\s*\(\s*\)""")
+
+/**
+ * **Une parenthèse que le retrait a vidée part avec lui** (iOS #751).
+ *
+ * Le vault écrit « basar (בָּשָׂר) » : les parenthèses sont du texte, l'hébreu
+ * un nœud. Niveau 3 éteint, le nœud partait et les parenthèses restaient —
+ * « basar () », dans les ḥuqqot comme dans les introductions des livres
+ * (Gloire, 16/12/26). Seulement niveau 3 éteint : c'est le seul cas où un
+ * retrait peut vider une parenthèse.
+ */
+internal fun kotlin.collections.List<Inline>.droppingEmptyParentheses(): kotlin.collections.List<Inline> =
+    map { node -> if (node is Inline.Text) Inline.Text(PARENTHESE_VIDE.replace(node.value, "")) else node }
 
 /** Fusionne les nœuds de texte devenus voisins après un retrait. */
 internal fun kotlin.collections.List<Inline>.mergingText(): kotlin.collections.List<Inline> {

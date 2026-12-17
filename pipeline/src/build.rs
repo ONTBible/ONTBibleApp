@@ -1032,8 +1032,17 @@ pub fn build() -> Result<BuildResult, String> {
             for livre in &mode.books {
                 for unite in unites(livre) {
                     for bloc in &unite.blocks {
+                        // **Toute la prose, citations, listes et tableaux
+                        // compris.** Seuls les paragraphes, titres et versets
+                        // étaient lus : un nom posé dans une citation en
+                        // retrait n'était « employé » nulle part, sa fiche ne
+                        // partait pas, et son lien ouvrait dans le vide —
+                        // relevé par la session du vault le 17/12/26 (« 1099
+                        // nœuds touchables hors de portée »).
                         match bloc {
-                            Block::Para { nodes } | Block::Heading { nodes, .. } => {
+                            Block::Para { nodes }
+                            | Block::Heading { nodes, .. }
+                            | Block::Quote { nodes } => {
                                 collect_shem_lemmes(nodes, &mut shemot_employes)
                             }
                             Block::Verses { verses } => {
@@ -1041,7 +1050,17 @@ pub fn build() -> Result<BuildResult, String> {
                                     collect_shem_lemmes(&v.nodes, &mut shemot_employes)
                                 }
                             }
-                            _ => {}
+                            Block::List { items, .. } => {
+                                for item in items {
+                                    collect_shem_lemmes(item, &mut shemot_employes)
+                                }
+                            }
+                            Block::Table { headers, rows } => {
+                                for cellule in headers.iter().chain(rows.iter().flatten()) {
+                                    collect_shem_lemmes(cellule, &mut shemot_employes)
+                                }
+                            }
+                            Block::Rule => {}
                         }
                     }
                 }
@@ -1273,7 +1292,17 @@ pub fn build() -> Result<BuildResult, String> {
     // jamais dans la valeur publiée, donc aucun chemin d'écriture ne peut le
     // reprendre par mégarde. Voir l'en-tête du module pour la décision de
     // l'auteur et sa raison.
-    let chuqqot = chuqqot::lire(&racine, &corpus, &arbres());
+    let mut chuqqot = chuqqot::lire(&racine, &corpus, &arbres());
+    // Leurs renvois aussi : sans `usfm`, aucun renvoi de l'onglet Ḥuqqot ne
+    // s'ouvrait dans une Bible externe. Mesuré le 16 décembre 2026 : 281
+    // renvois, aucun code de livre.
+    {
+        let index = renvois::Index::nouveau(&corpora);
+        for c in &mut chuqqot.publiees {
+            renvois::resoudre_les_references(&mut c.blocks, &index);
+        }
+    }
+    let chuqqot = chuqqot;
 
     let indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index);
 
@@ -1852,7 +1881,16 @@ pub fn build() -> Result<BuildResult, String> {
     }
 
     let occurrences_mortes: usize = liens_morts.iter().map(|l| l.occurrences).sum();
-    if occurrences_mortes > controles::PLAFOND_LIENS_MORTS {
+    let plafond = controles::plafond_liens_morts(
+        crate::config::atelier_demande(),
+        std::env::var("ONT_PLAFOND_LIENS_MORTS").ok().as_deref(),
+    )?;
+    if plafond != controles::PLAFOND_LIENS_MORTS {
+        eprintln!(
+            "plafond des liens morts desserré à {plafond} pour l'atelier (ONT_PLAFOND_LIENS_MORTS) — {occurrences_mortes} mesurés"
+        );
+    }
+    if occurrences_mortes > plafond {
         return Err(format!(
             "{occurrences_mortes} liens livrés n'ouvrent rien, le plafond est à {}.\n\
              \n\
@@ -1867,7 +1905,7 @@ pub fn build() -> Result<BuildResult, String> {
              \n\
              Relever `PLAFOND_LIENS_MORTS` est possible, et se dit dans le commit :\n\
              un cliquet qu'on desserre sans le nommer ne cliquette plus.",
-            controles::PLAFOND_LIENS_MORTS
+            plafond
         ));
     }
 

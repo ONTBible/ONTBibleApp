@@ -230,4 +230,20 @@
     <string name="clear">Effacer</string>
     <string name="full_book_names">Noms complets</string>
     <string name="book_numbering">Numérotation des livres</string>
+    <string name="tab_huqqot">Ḥuqqot</string>
+    <string name="huqqot_subtitle">ce qui est gravé</string>
+    <string name="huqqot_pending">Les ḥuqqot sont écrites et attendent leur validation. Elles paraîtront ici une à une, dès qu\'elles seront arrêtées.</string>
+    <string name="huqqot_permanent">Un énoncé permanent ne se publie pas « en attente » : il se contredirait lui-même.</string>
+    <string name="move_up">Monter</string>
+    <string name="move_down">Descendre</string>
+    <string name="atelier_mis_a_jour">Atelier mis à jour</string>
+    <plurals name="atelier_mis_a_jour_corps">
+        <item quantity="one">%1$d unité · %2$s — touchez pour l\'ouvrir maintenant</item>
+        <item quantity="other">%1$d unités · %2$s — touchez pour l\'ouvrir maintenant</item>
+    </plurals>
+    <string name="atelier_canal">Atelier</string>
+    <string name="lexique_intraduisibles">Intraduisibles</string>
+    <string name="lexique_vocabulaire_fixe">Vocabulaire fixé</string>
+    <string name="lexique_shemot">Shemot</string>
+    <string name="lexique_tout">Tout</string>
 </resources>

@@ -13870,6 +13870,327 @@ Pour les trois dépôts :
   à *ḥuqqah*, puis portera l'écran lui-même après R4 ;
 - **le vault** n'a rien à changer.
 
+## 16 décembre 2026, l'après-midi — le bet sans dagesh s'écrit `v`, et la numérotation de l'hébreu d'abord
+
+Deux décisions de Gloire, prises au sélecteur.
+
+**Le bet sans dagesh s'écrit `v`, et non plus `ḇ`.** Le `ḇ` décidé le 4 décembre
+et appliqué le matin même (#197) est revenu à `v` l'après-midi : la décision a été
+prise dans la session du site, puis confirmée au sélecteur du vault. Le vav
+s'écrit `w` depuis la réforme, donc ==un `v` est toujours un bet==. La prémisse
+présentée à l'auteur (« ו s'écrit déjà v ») était fausse : mesuré, 715
+`wa-`/`we-` dans le vault, et le seul reste est le titre *Toledot Adam
+ve-Ḥawwah* (étape 5).
+
+- **vault** : #227 (1e0fd06), `scripts/convert-bet-to-v.py` : 3 314 lettres,
+  63 fiches renommées. Deux constructions du corpus donnent 379 lemmes avant
+  et après, chacun avec son homologue. #231 (44c489b) retire de la table les
+  neuf paires dont la cible n'est pas servie ;
+- **site** : #305, les redirections à partir de la table
+  (`the_embedded_renames_are_consistent` avait refusé ces neuf paires), et la
+  prose ;
+- **app** : aucune clé de lexique en dur (mesuré par iOS) ;
+- **KB** : KB-0074 et KB-0075 réécrites par ANA (#229).
+
+**La numérotation de l'hébreu d'abord, la française entre parenthèses** —
+*Genèse* 32:29 (32:28). Écrite au §2.6 (#233). Les fiches de noms des Lettres
+citaient ces versets de trois façons ; 192 renvois vérifiés contre le témoin
+dans le privé, et 12 dans le public avec cette PR.
+
+**Ce qui ne se voit pas d'ici : l'étape 4 de la graphie est faite dans le
+privé.** 209 fiches pour les 211 noms que les Lettres avaient rendus touchables
+sans fiche, écrites par onze sous-agents, contrôlées : Strong contre le témoin,
+liens, aucune citation des Lettres. Le canal essai les sert avec 0 lien mort.
+
+**Deux instruments qui ont dit faux, et la façon dont ça s'est vu :**
+
+- une table de renommages bâtie sur **les fichiers** et non sur **ce qui est
+  servi** : neuf paires visaient des fiches que le pipeline n'émet pas. C'est
+  l'épreuve du site qui l'a vu, en refusant de déployer ;
+- une commande `git` enchaînée par `;` après un échec a écrit dans l'arbre
+  principal du privé au lieu du worktree prévu. Le commit fautif ne touchait que
+  `DECISIONS.md` et a été défait avant toute poussée. Depuis, les descentes
+  passent par un script en `set -euo pipefail` qui vérifie son dossier
+  (`git rev-parse --show-toplevel`) avant d'écrire.
+
+## 16 décembre 2026, le soir — une fiche de shem par personne : Yaʿaqov et Yehoshuaʿ prennent leur descripteur
+
+**Ce qui traverse** : deux clés du lexique publiées changent. `yaʿaqov` devient
+`yaʿaqov-fils-de-yitsḥaq`, et `yehoshuaʿ` devient `yehoshuaʿ-fils-de-nun`. Les
+deux paires sont dans `context/renommages-de-la-graphie.json`, avec les deux
+paires de la réforme qui y menaient (`yaʿaqoḇ`, `yehoshua`), repointées pour
+qu'aucune chaîne ne se forme.
+
+**La règle**, écrite au §2.10 par #239 : *« c'est une fiche par personne »*,
+comme les deux Ḥanokh depuis la #46 ; et quand plusieurs personnes portent un
+nom, chacune prend un descripteur, choisi *« comme les Hébreux faisaient »* —
+par le père, la fonction, le lieu. Le vault porte désormais d'autres Yaʿaqov et
+d'autres Yehoshuaʿ (ceux de la Berit Hadashah, le kohen gadol du retour) : le
+patriarche et le fils de Nun prennent donc le leur.
+
+Le lien garde le nom que le lecteur lit : `[[Yaʿaqov-fils-de-Yitsḥaq|Yaʿaqov]]`.
+Dix liens publics recâblés, dont deux dans la puce de **nakhar** du `CLAUDE.md`.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | ce changement (#241), et les deux fiches renommées |
+| `ONTBibleWebapp` | les deux redirections, lues dans la table ; une fiche servie sous chaque nouvelle clé |
+| `ONTBibleApp` | les fiches de shem se rangent sous leur nouvelle clé ; un lien `ont-terme://yaʿaqov` gardé quelque part n'ouvrirait plus rien |
+
+## 16 décembre 2026, la nuit — les titres des livres à la graphie réformée, et le tav en `t`
+
+**Ce qui traverse** : les titres et les noms courts que les apps et le site
+lisent dans `corpus-order.md` (#674 de l'app) passent à la graphie de la
+réforme — décision de l'auteur, au sélecteur : « Tous les titres ». *Bereshit*
+devient *Be-reʾshit*, *Tsavaʾat Lévi* devient *Tsawwaʾat Lewi*, *Daniel*
+devient *Daniyyeʾl*, *Tehilim* *Tehillim*, *Iyov* *ʾIyyov*, *Igeret*
+*ʾIggeret*. Les titres de la Berit Hadashah gardent leurs formes hébraïques
+(*Marqus*, *ʾEl Timotiyyos*). ==Ni les identifiants ni les ponts français ne
+bougent== : les surlignages, les positions et `Ponts.xcstrings` tiennent.
+
+Et le tav se rend `t`, jamais `th` — « t partout » : **berith** devient
+**berit**, *Ruth* devient *Rut*, *Esther* devient *ʾEster*. Une clé du lexique
+change (`berith` → `berit`), et sa paire est dans la table des renommages.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | `corpus-order.md` (56 titres, les noms courts), **berit** dans 66 fichiers, la fiche renommée, §2.9 |
+| `ONTBibleWebapp` | la redirection `berith` → `berit`, lue dans la table ; les nouveaux titres à l'affichage |
+| `ONTBibleApp` | les nouveaux titres et noms courts ; le numéro reste le dernier mot, avec sa majuscule (« Qorintiyyim Alef »), comme l'app le lit. Pour *Daniyyeʾl*, *Rut* et *ʾEster*, le pont français ne redit plus le titre : le sous-titre réapparaît (pas pour *ʿAmos* : le pipeline compare sans les demi-anneaux, et « Amos » y redit le titre) |
+
+Les tables du §2.6, qui reconnaissent les renvois écrits dans le texte, ne
+changent pas : un « *Daniel* 7:1 » reste reconnu.
+
+## 16 décembre 2026, la nuit — des paragraphes de lecture
+
+**Ce qui traverse** : la lecture ne fond plus tous les versets d'une section en
+un bloc. Décision de l'auteur : ==les blancs du scribe, plus des paragraphes de
+sens== (§2.3), sans relecture coupure par coupure — *« je verrai dans
+l'app »*. 41 unités, 446 lignes vides retirées, pas une lettre changée ; les
+51 blancs du scribe de *Genèse* 1 à 19 sont respectés. Le pipeline en fait déjà
+des blocs de versets : *Bereshit* passe de 483 à 151 blocs, les versets émis ne
+changent pas.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | les 41 unités et la règle au §2.3 (#245) |
+| `ONTBibleApp` | ==un nœud `break` termine désormais 445 versets== : `parse_lines` relie les lignes d'un paragraphe par un `break`, et `split_verses` le laisse au verset précédent. iOS rogne les sauts de bord ; le pipeline devrait ne pas l'émettre |
+| `ONTBibleWebapp` | `verse.rs` rend chaque `Node::Break` en `<br />` : sans rognage, chaque verset repartirait à la ligne. Le site rogne un `break` de bord de verset avant que le vault fusionne |
+
+## 16 décembre 2026, la nuit — le titre d'une fiche se lit, le nom du fichier reste une clé
+
+**Ce qui traverse** : l'auteur trouvait le lexique « éclaté » —
+`Lamekh-fils-de-Metoushael` affiché tel quel. L'app affiche désormais la ligne
+`# …` de la fiche, et, quand elle ne fait que redire le nom du fichier, un nom
+rendu lisible (#729 de l'app). Le vault écrit les titres : une virgule devant
+une apposition (*Lamekh, fils de Metoushelaḥ*, *Natan, le naviʾ*), aucune devant
+un lieu (*Shaʾul de Tarsos*). Règle au §2.10.
+
+Et le tréma quitte les translittérations, sans exception — décision de l'auteur :
+*« ʾEl Roʾï corrige, pas d'exception »*. Avant la réforme il marquait l'alef ou
+le yod à la française (« Metoushaël », « Laïsh ») ; `ʾ` et `y` le font
+maintenant. 135 emplois, dont des unités verrouillées : **ʾEl Roʾi**,
+*Metoushaʾel*, *Meḥouyaʾel*, *Layish*, *ʿAi*, *Sarai*, *Beʾer-laḥai-roʾi*. Là
+où retirer le tréma laissait une forme française, le nom a pris sa forme
+hébraïque (§4.12) : *Yisraʾel* (49), *Mosheh*, *Sinai*, *Yishmaʿeʾl*. Les mots
+français, les ponts et les titres d'œuvres gardent le leur. Aucune clé ne
+change.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | §2.10 et §2.9, les titres de `Yaʿaqov-fils-de-Yitsḥaq` et `Yehoshuaʿ-fils-de-Nun`, le tréma retiré |
+| `ONTBibleApp` | #729 : le titre affiché est le `# …`, avec un repli lisible |
+| `ONTBibleWebapp` | rien à porter tant que le site affiche le titre que le pipeline émet ; à vérifier s'il dérive le sien de la clé, et si sa prose écrit « El Roï » ou « Israël » |
+
+## 16 décembre 2026, la nuit — les fiches que personne n'atteignait : huit formes, et le vocabulaire
+
+**Ce qui traverse** : 60 fiches du lexique n'atteignaient aucun lecteur (rapport
+de build, « Fiches sans entrée de glossaire » ; mesuré par iOS, revérifié par le
+vault).
+
+- **Huit formes** rangées sous un autre lemme par leur puce du §2.5 reçoivent la
+  leur, comme **tov meʾod** le 12 septembre : *gavoah*, *govah*, *gever*, *gez*,
+  *gizzah*, *kalil*, *mamlakhah*, *melukhah*. Le glossaire émis passe de 163 à
+  171 entrées, et toucher **gever** ouvre sa fiche, non celle de **gavar**.
+- **Le vocabulaire courant** — *bayit*, *yom*, *ki*, *kol*, *ʾav*, *hayah*,
+  *mayim*… 52 fiches. Décision de l'auteur au sélecteur : « Les rendre
+  touchables ». Le mot hébreu du verset, ou sa translittération, ouvre la fiche
+  par son numéro de Strong ; aucun or dans le français, ce ne sont pas des
+  intraduisibles. Chaque fiche porte déjà sa `## Source` et souvent ses
+  `## Formes` (§2.5 ter) : le vault n'a rien à réécrire.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | huit puces au §2.5 |
+| `ONTBibleApp` | émettre les fiches de vocabulaire et les joindre par Strong ; iOS et Android les ouvrent depuis le mot hébreu |
+| `ONTBibleWebapp` | la même ouverture sur le site, une fois le pipeline prêt |
+
+## 17 décembre 2026 — une vraie hiérarchie de titres, pour des yeux qui en ont besoin
+
+**Ce qui traverse** : demande de l'auteur, *« tu sais toi-même que mes yeux ont
+besoin d'aide »*. Un vrai titre est rendu plus gros, l'œil s'y pose, et VoiceOver
+parcourt une page titre par titre ; une étiquette en italique n'est rien de
+tout cela.
+
+- **Les feuilles d'introduction** prennent un `##` par section : *Titre*,
+  *Régime d'auteur*, *Thème*, les *Dates*, puis *Contexte historique*… Le
+  *Régime d'auteur* se disait deux fois ; au sélecteur, « Fondre en une
+  section » : la phrase courte ouvre la section, le développement suit (§2.7).
+- **Les fiches** passent en `###` une section qui est une partie de la
+  précédente : les épisodes sous « Ce que le corpus en fait », les emplois
+  qu'une section annonce. Prononciation, Formes, Source, Voir aussi et « Ce sur
+  quoi… » restent des `##` sans sous-titre — le pipeline lit `## Formes` et
+  `## Source`.
+- La note de prononciation écrivait encore le het en *ch* ; elle écrit *ḥ*.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | 5 feuilles d'introduction, 10 fiches, §2.7 |
+| `ONTBibleApp` | rendre `##` et `###` nettement distincts (taille, couleur) dans les introductions, les fiches et les ḥuqqot |
+| `ONTBibleWebapp` | la même distinction, là où le site affiche ces pages |
+
+## 17 décembre 2026 — de vrais paragraphes partout où l'on lit
+
+**Ce qui traverse** : l'auteur lit tout dans l'app, avec une vue très basse, et
+la page était faite de lignes isolées — dans les fiches, 41 à 43 % des
+paragraphes ne faisaient qu'une phrase. Décision au sélecteur : « Les
+paragraphes », partout où un lecteur lit.
+
+- **Les paragraphes de sens** : deux paragraphes qui développent la même idée
+  sont réunis, 2 à 5 phrases, 120 mots au plus ; une phrase voulue seule le
+  reste. Seuls les blancs changent : le texte sans blancs est identique,
+  fichier par fichier.
+- **Le corps des fiches a son titre** : 111 fiches enchaînaient le corps sur la
+  prononciation, si bien que « Prononciation » coiffait toute la fiche. Il
+  reçoit `## Ce que le mot dit`.
+- **La ligne du bet** (« Le *v* est un bet sans dagesh… »), collée à la ligne
+  d'avant dans une cinquantaine de fiches, redevient un paragraphe de la
+  prononciation.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | 425 fichiers, la règle au §2.5 ter |
+| `ONTBibleApp` | rien à changer : des paragraphes plus pleins, un `##` de plus par fiche concernée |
+| `ONTBibleWebapp` | rien à changer, même rendu |
+
+## 17 décembre 2026 — un paragraphe sans numéro après un verset en est la suite
+
+**Ce qui traverse** : l'auteur ne pouvait ni sélectionner ni toucher la fin de
+*Bereshit* 1:8, « Il y eut un soir… ». Les paragraphes de lecture la posaient
+en paragraphe sans numéro, et le pipeline en faisait un bloc hors verset. App
+#766 : dans un chapitre, un paragraphe sans numéro qui suit directement un
+verset est la suite de ce verset ; un titre entre les deux rompt le lien. 9 cas,
+tous dans *Bereshit*, tous des suites. Convention écrite au §2.3 : un vrai
+commentaire entre deux versets se pose sous un titre.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | la règle au §2.3 |
+| `ONTBibleApp` | #766 : le rattachement dans `split_verses` ; Android lit les mêmes versets |
+| `ONTBibleWebapp` | rien : le site reçoit des versets déjà rattachés |
+
+## 17 décembre 2026 — *Bereshit* 7 d'un seul tenant, et la forme posée dès l'écriture
+
+**Ce qui traverse** : *Bereshit* 7, qui couvre *Genèse* 7 et 8, repartait à ¹ au
+début de *Genèse* 8, comme le §2.2 le demandait. Deux versets ⁵ dans une unité :
+l'app les confondait à la sélection, au partage et au surlignage (relevé par
+iOS, #771). Décision de l'auteur au sélecteur : « Un seul tenant ». L'unité va
+de ¹ à ⁴⁶, le sous-titre garde le renvoi biblique, la clause est retirée. C'était
+le seul cas du corpus.
+
+Et l'auteur ne veut plus de passe de mise en forme après coup : *« tous les
+textes doivent prendre en compte les paragraphes maintenant »*. Les paragraphes
+de sens et la hiérarchie des titres se posent dès la rédaction (§2.3, §9).
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | *Bereshit* 7 renuméroté, §2.2, §2.3, §9 |
+| `ONTBibleApp` | les surlignages et positions de lecture posés sur les versets 1 à 22 de la seconde moitié de `bereshit-7` désignent désormais d'autres versets : à migrer (+24) côté backend et appareils si le compte d'avant les distinguait, sinon ils étaient déjà ambigus |
+| `ONTBibleWebapp` | même remarque pour les surlignages ; rien d'autre |
+
+**Qui a été prévenu, et ce qu'il en a conclu**, avant la fusion :
+
+- **Pinkha** a reçu la table (*bereshit-7*, seconde moitié v. 1-22 → v. 25-46 ;
+  `?v=1-24` désigne toujours les mêmes versets). Elle n'est pas touchée : aucune
+  feuille de la bibliothèque de l'auteur ne cite `bereshit-7` (instantané du
+  16 décembre, 20 h 25), et son cache se rafraîchit par l'ETag.
+- **iOS** a conclu qu'il n'y a **pas de migration des surlignages**, parce
+  qu'aucune n'est correcte : les deux versets 5 avaient la même clé
+  (`HL#bereshit-7#00005`), si bien qu'un surlignage stocké ne dit pas de quelle
+  moitié il venait. Il continue de désigner *Genèse* 7:5, ce que l'adressage
+  résolvait déjà. Le corpus public est concerné, pas seulement l'atelier.
+
+## 17 décembre 2026 — quatre intraduisibles de plus, et le balisage posé dès l'écriture
+
+**Ce qui traverse** : l'auteur fait de **sar** / **sarim**, **shed** / **shedim**,
+**tsiyyi** / **tsiyyim** et **saʿir** / **seʿirim** des intraduisibles (§2.5). Les
+deux premiers au sélecteur, les deux autres par message. Et la règle « la forme
+dès l'écriture » (§2.3) dit désormais aussi le balisage : un nom qui a sa fiche
+entre `[[…]]`, un intraduisible en `**…**`, un renvoi biblique avec le nom du
+livre en entier, un mot hébreu en italique qui a sa fiche.
+
+Le motif : l'auteur lisait des textes où ni les noms, ni les renvois, ni les
+mots hébreux ne s'ouvraient — *« passe tout au peigne fin »*. La réparation se
+fait dans le dépôt privé ; la règle empêche qu'elle soit à refaire.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | quatre puces au §2.5, la règle du §2.3 |
+| `ONTBibleApp` | un mot en italique devient touchable quand une fiche le déclare exactement (lemme ou Formes) — chantier des fiches de vocabulaire, après la montée vers beta-test |
+| `ONTBibleWebapp` | la même règle, quand le pipeline l'émettra |
+
+## 17 décembre 2026 — le grec translittéré : η en ē, ω en ō, χ en kh
+
+**Ce qui traverse** : l'auteur fixe les trois lettres grecques qui restaient
+ouvertes, au sélecteur, en préparant les fiches des mots grecs des Lettres :
+χ s'écrit `kh`, et *« ō et ē, la barre partout »* — ω s'écrit `ō`, et η passe
+de `ê` à `ē`. La table du §2.1 les porte. Les translittérations déjà écrites
+sont converties par liste blanche, chaque mot déduit lettre par lettre de son
+grec : 40 remplacements dans le public (CLAUDE.md, lexique, une glose du
+*Ḥazon ʾAvraham*), 231 dans le privé. Les journaux gardent les formes de leur
+temps.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | la table du §2.1 ; *ekklēsia*, *profētēs*, *mustērion*, *aiōn* partout où le lecteur lit |
+| `ONTBibleApp` | rien de structurel : les fiches voyagent par le corpus. Un texte propre à l'app qui translittère du grec suit la même table |
+| `ONTBibleWebapp` | même chose pour la prose du site, si elle cite un mot grec |
+
+## 17 décembre 2026 — une ligne par livre pour les épîtres doubles et triples
+
+**Ce qui traverse** : la table des *Igerot* du §2.6 groupait *1-2 Corinthiens*,
+*1-2 Thessaloniciens*, *1-2 Timothée*, *1-2 Pierre* et *1-3 Jean* sur une ligne.
+Le pipeline lit cette table pour reconnaître un renvoi et refuse de déduire
+« 2 Corinthiens » de « 1-2 Corinthiens » (`reference.rs`, une déduction sur une
+forme que le vault n'écrit pas). Aucun renvoi vers ces onze livres n'était donc
+touchable. Chaque livre a maintenant sa ligne, avec le rang de `corpus-order.md`.
+Relevé par la session iOS sur une fiche que Gloire montrait.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | onze lignes au lieu de cinq dans la table des *Igerot* |
+| `ONTBibleApp` | rien à coder : la liste blanche se relit à la prochaine construction, et « 2 Corinthiens 12:1 » devient touchable |
+| `ONTBibleWebapp` | même chose pour les renvois que le site rend |
+
+## 17 décembre 2026 — les fiches des quatre intraduisibles, parce que le site ne se déployait plus
+
+**Ce qui traverse** : #263 avait déclaré **sar**, **shed**, **tsiyyi** et **saʿir**
+au §2.5 sans leur donner de fiche. Leur entrée de glossaire sortait donc sans
+définition, et le test du site `every_lexicon_entry_carries_a_definition` les
+refusait : ontbible.com ne se déployait plus depuis 01 h 33 UTC, et toute PR du
+site était rouge. Relevé par la manageuse. Les quatre fiches sont posées ; les
+noms qui n'ont pas encore de fiche publique y restent en texte simple.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | quatre fiches dans `lexique/` |
+| `ONTBibleApp` | rien : les fiches voyagent par le corpus |
+| `ONTBibleWebapp` | le déploiement reprend à la prochaine construction |
+
+**Ce que ça apprend** : déclarer un intraduisible et écrire sa fiche vont dans la
+même PR. Le pipeline du vault ne rougit pas sur une entrée sans définition ; le
+site, si.
+
 ## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
 Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
@@ -13933,3 +14254,202 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   comparer au nom ONT (`withoutArticle`). « Torah » ne se lit plus sous
   « La Torah ». L'épreuve d'iOS est portée, et elle rougit sans le
   correctif.
+
+## 16 décembre 2026 — Android, Récents : glisser-déposer les cartes (R4b, issue #629) *(local)*
+
+- **L'appui long ouvre le menu de la carte ; si le doigt part, le menu se
+  referme et la carte suit**, comme le `CardHost` d'iOS. La vignette, à
+  pleine taille, est dessinée par-dessus les pages ; sa case reste vide.
+- **La case la plus proche du centre de la vignette lui revient** (pas du
+  doigt), au plus un échange toutes les 250 ms ; les autres cartes glissent
+  en 0,3 s sans dépassement (`animateItem`).
+- **La grille défile au bord** : bande de 72 dp, vitesse quadratique jusqu'à
+  1 200 dp/s. L'échange est retenté à chaque image, pour qu'une grille en
+  butée ne garde pas la carte au-dessus de la dernière.
+- **Au lâcher**, la vignette rejoint sa case en 0,3 s ; le titre revient
+  250 ms après le lâcher.
+- Pas de glisser en sélection ni sous un filtre (iOS `canReorder`). La carte
+  tenue est épinglée dans la grille paresseuse (`LocalPinnableContainer`) :
+  défilée hors de l'écran, elle garde son geste.
+- Reste à faire : le réordonnancement des groupes au doigt, dans la feuille.
+
+## 16 décembre 2026 — Android, Récents : réordonner les groupes au doigt (R4b, issue #629) *(local)*
+
+- En mode Modifier, la feuille « Groupes d'onglets » porte une **poignée**
+  (iOS `.onMove`). Tirée, la rangée suit le doigt, avec une ombre, et prend la
+  place de sa voisine dès qu'elle en a franchi la moitié. Le groupe principal
+  reste en tête.
+- Les flèches ↑↓ visibles sont retirées. **Pour TalkBack**, la rangée se lit
+  d'un bloc et propose « Monter » et « Descendre » (`move_up`, `move_down` :
+  libellés propres à Android, valeurs de l'assistante iOS).
+
+## 16 décembre 2026 — Android lit enfin le corpus téléchargé (issue #696) *(local)*
+
+- **Le défaut** : les dépôts disque d'Android décodaient avec un `Json` par
+  défaut, qui cherche le discriminant `type` quand le schéma écrit `t`. Les
+  livres, le glossaire, les occurrences, les Shemot et la recherche échouaient
+  donc, et `runCatching` retombait **en silence** sur le corpus embarqué. Une
+  correction publiée n'atteignait pas le texte sur Android ; seul le plan
+  (`corpus.json`, sans polymorphisme) passait.
+- **Le correctif** : une seule fonction, `lireDuDisque`, décode tout le disque
+  avec `ontJson`. Un dépôt de plus ne peut plus choisir son propre réglage.
+- **L'épreuve** (`LireDuDisqueTest`) donne au décodeur les vrais fichiers du
+  pipeline ; elle rougit avec l'ancien décodeur.
+- iOS et le site ne sont pas concernés : ils décodent par `Codable` et par
+  `serde`, avec le même schéma.
+
+## 16 décembre 2026 — Android, les noms hébreux en Literata (iOS #690, issue #689) *(local)*
+
+- **Literata remplace Jost** pour : le nom de livre en étiquette, les
+  en-têtes de corpus (Bible et sélecteur), les titres de mode, l'adresse d'un
+  résultat de recherche, le titre d'unité et les intertitres `##`. Jost ne
+  dessine ni ʾ, ni ʿ, ni Ḥ ; Literata dessine ʾ ʿ Ḥ ḥ, et ḇ retombe sur la
+  fonte système, qui l'a.
+- **Les tailles** sont corrigées à hauteur d'x égale. Là où Jost était, ×0,90
+  (Literata 0,507, Jost 0,460, mesurés avec fontTools). Là où la fonte
+  système était, la taille ne change pas (Roboto 0,528 : un écart de 4 % qui
+  ne se voit pas). Le nom de livre en ligne était déjà en Literata sur
+  Android.
+- **Défaut trouvé en chemin** : les intertitres de lecture sortaient dans la
+  fonte et à l'encre du corps, parce que les fragments composés l'emportent
+  sur le style du `Text`. `ONTTypography.enIntertitre()` donne au moteur son
+  fond, comme le `fond:` d'iOS.
+
+## 16 décembre 2026 — Android, l'écran Ḥuqqot (issue #273) *(local)*
+
+- **Cinquième onglet**, entre le Lexique et la recherche, comme sur
+  l'iPhone. Il montre l'index des ḥuqqot dans l'ordre de leur rang, puis la
+  page d'une ḥuqqah, rendue en blocs de fiche ; le retour du système ramène à
+  l'index. Quand aucune n'est publiée, il montre l'état vide « Rien à lire pour
+  l'instant », avec les textes du catalogue d'iOS.
+- **`chuqqot.json`** entre dans le paquet : l'exclusion de Gradle est retirée,
+  et le manifeste du corpus le télécharge (`"chuqqot"`). Il est relu à chaque
+  arrivée sur l'onglet.
+- **Un renvoi `((cible))`** ouvre la page de la ḥuqqah si elle est publiée,
+  sinon il garde le message « pas encore lisible ici ».
+- Le dépôt disque des ḥuqqot lit par `lireDuDisque`, le décodeur unique
+  posé par #697 (issue #696).
+- Le titre d'une page de ḥuqqah est en Literata, comme les noms hébreux
+  (#698) : c'est une phrase pleine de ʾ et de ʿ, que Jost ne dessine pas.
+- **Le tableau des émissions du pipeline** (`pipeline/src/emissions.rs`)
+  passe `chuqqot.json` à `Lit` pour Android. Sa `Lacune` a fait ce qu'elle
+  promettait : la trace a paru, et le contrôle a refusé la PR tant que le
+  tableau n'était pas à jour. L'épreuve qui servait de cobaye vise
+  maintenant la lacune du site, la suivante.
+
+## 16 décembre 2026 — Android, l'onglet Bible garde sa page (issue #699) *(local)*
+
+- **La barre d'onglets reste pendant la lecture**, comme sur iOS. C'est par
+  elle qu'on passe à Récents ou au Lexique, puis qu'on revient lire.
+- **L'onglet Bible tient une pile** d'une page, comme celle d'iOS :
+  - changer d'onglet en lisant la garde, et toucher Bible la rend, à la même
+    hauteur ;
+  - toucher Bible pendant qu'on lit, le retour ou « Terminé » ramènent au
+    sommaire ;
+  - une carte de Récents ouverte la remplace.
+- **La lecture suit le groupe** (iOS e4a049d3) : changer de groupe dans
+  Récents prépare la Bible sur l'onglet actif du nouveau groupe, ou sur le
+  sommaire s'il est vide.
+- **La garde d'iOS `Router.admits`** a son pendant : pendant le chargement
+  d'une unité, la page à l'écran est l'ancienne, et `retenir` ne l'écrit
+  plus. Sans quoi l'ancienne page s'écrirait dans l'onglet actif du nouveau
+  groupe.
+
+## 16 décembre 2026 — Android, l'hébreu translittéré en Literata Italic (iOS #705, issue #704) *(local)*
+
+- **Un seul jeton** : `ONTFonts.hebreu`, une famille à une seule coupe,
+  Literata Italic. Il remplace les `FontStyle.Italic` posés sur des familles
+  complètes.
+- **Dans le texte** : `term`, `shem` et `translit` le prennent, à la taille
+  apparente de la fonte de lecture (`xHeight(face) / 0,507`). Georgia vaut
+  0,536 ici : sur Android, c'est Noto Serif qui la rend (mesuré).
+- **Dans l'interface** : `hebreu(RoleDHebreu…)`, pour les cas suivants.
+  - Noms de livres et seconds noms.
+  - En-têtes de corpus et de conteneur, titres de mode.
+  - Sélecteur et son fil d'Ariane (« Parashah N » quand `n > 0` et que le
+    pont est éteint).
+  - En-tête et pastille de lecture, cartes de Récents.
+  - Termes du lexique, titres des fiches de terme et de Shem.
+- **Pas d'équivalent Android** pour l'écran des surlignages d'iOS : rien à
+  porter là pour l'instant.
+- L'hébreu carré garde Ezra SIL.
+
+## 16 décembre 2026 — Android, gloses traduites et compte sur la ligne (iOS #710, issue #709) *(local)*
+
+- **Les gloses se traduisent.** `Registre.gloss` lit `Gloses.xcstrings`,
+  copié d'iOS comme `Ponts.xcstrings` : `copierLesDonnees`, et une entrée
+  déclarée des épreuves de `ontdata`. Une glose absente de la table reste en
+  français.
+  - `second()` et `subtitle()` l'emploient.
+  - Android n'a pas d'atelier : il n'y a donc pas d'étape « ponts du paquet »
+    avant la table publique.
+  - `GlossLanguageTest` lit la table réelle. Il rougit si `second()` reprend
+    la glose brute.
+- **Ligne de livre** : le compte (ou « à venir ») reste à droite et ne se coupe
+  pas. Le nom se replie, et les trois éléments s'alignent sur la première ligne
+  du nom.
+
+## 16 décembre 2026 — Android a son README *(local)*
+
+- `android/README.md` est fait sur le modèle de #702. Il décrit :
+  - les modules, avec un schéma D2 (`docs/diagrams/modules-android.d2`, rendu
+    sombre et clair) ;
+  - ce que le build copie d'ailleurs ;
+  - le corpus recouvert, la typographie ;
+  - les épreuves, comptées le 16 décembre, après #711 : 328 dans 55 suites ;
+  - la boucle sur l'émulateur et la livraison.
+- Le README du dépôt y renvoie depuis sa section Android.
+- Rien à porter chez les voisins.
+
+## 16 décembre 2026 — Android, les noms de livres en Jost dans Récents (iOS #714, issue #713) *(local)*
+
+- Sur la ligne de référence des cartes, le nom du livre est en Jost. C'est
+  l'exception voulue par Gloire à l'hébreu en Literata Italic : « remets en
+  Jost dans la tab Récents les noms des livres ».
+- La relance au toucher de la notification d'atelier neuf est sans objet sur
+  Android, qui n'a pas d'atelier. Sa seule notification est le verset du jour.
+
+## 16 décembre 2026 — Android lit l'atelier (décision de Gloire) *(local)*
+
+- Android ne recevait pas l'atelier, faute de client, et non par décision : le
+  backend le sert à tout compte qui a le droit. Gloire a choisi de le porter.
+- `AtelierUpdater` (ontdata) reprend le contrat d'iOS :
+  - le manifeste d'abord, puis le corpus si l'empreinte change ;
+  - le compte d'unités vérifié, les chemins gardés, le gzip défait ;
+  - `401` et `503` valent « pas concerné ».
+- **La bascule est un pointeur.** Chaque génération a son dossier, et le
+  fichier `actif` la désigne. Linux ne remplace pas un dossier non vide d'un
+  seul geste.
+- **La déconnexion** suit #717 : la déconnexion voulue et un `403` posent
+  `atelier-a-oublier`, et le lancement suivant efface l'atelier.
+- **Le toucher de la notification relance vraiment l'app**, ce qu'Android
+  permet : une tâche neuve, et l'ouverture rejouée.
+- **Les ponts de l'atelier** passent avant la table publique, pour les noms
+  comme pour les gloses.
+- **La purge ne touche jamais la génération désignée**, même incomplète.
+  Si le pointeur est illisible, elle ne purge rien. La marque d'oubli
+  s'applique avant elle (contrat vérifié avec iOS).
+- Épreuves : `AtelierUpdaterTest` (15), `PontsDeLAtelierTest` (4), avec des
+  noms fictifs.
+
+## 16 décembre 2026 — les références à espace insécable, et les renvois des ḥuqqot
+
+Issue #740. Une référence écrite avec une insécable entre le nom et le
+chiffre (« Ésaïe 6:16 », U+00A0 ou U+202F) sortait en texte nu : la classe
+`[  ]` du motif `REFERENCE` (`pipeline/src/inline.rs`) ne contenait que deux
+espaces ordinaires. Elle accepte maintenant les deux insécables, et le nom du
+livre est normalisé avant la liste blanche. Les renvois des ḥuqqot passent
+aussi par `resoudre_les_references` et reçoivent leur `usfm`.
+
+Mesuré sur l'atelier d'essai : 497 références de plus ; 206 des 281 renvois
+des ḥuqqot portent un `usfm` (aucun avant). Corpus public : 845 références,
+inchangé.
+
+### Ce que ça change pour les voisins
+
+- **Le vault** : rien. L'insécable reste la bonne typographie.
+- **iOS** : rien à coder. `AlerteDuLivreIndisponible` ouvre déjà la Bible
+  externe ; ces références y arrivent maintenant. Il faut un nouveau paquet
+  de l'atelier pour le voir sur l'iPhone.
+- **Android** : rien. Il lit les mêmes nœuds `reference`.
+- **Le site** : rien. `dist/` public est identique.

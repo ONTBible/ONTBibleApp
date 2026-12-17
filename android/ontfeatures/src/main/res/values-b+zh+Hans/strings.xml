@@ -227,4 +227,19 @@
     <string name="clear">清除</string>
     <string name="full_book_names">完整名称</string>
     <string name="book_numbering">书卷编号</string>
+    <string name="tab_huqqot">胡科特</string>
+    <string name="huqqot_subtitle">所铭刻的</string>
+    <string name="huqqot_pending">胡科特已经写成，正在等待审定。一经确定，便会逐条在此发布。</string>
+    <string name="huqqot_permanent">永久的陈述不会以“待定”状态发布：那样会自相矛盾。</string>
+    <string name="move_up">上移</string>
+    <string name="move_down">下移</string>
+    <string name="atelier_mis_a_jour">工作室已更新</string>
+    <plurals name="atelier_mis_a_jour_corps">
+        <item quantity="other">%1$d个单元 · %2$s — 轻点立即打开</item>
+    </plurals>
+    <string name="atelier_canal">工作室</string>
+    <string name="lexique_intraduisibles">不可译词</string>
+    <string name="lexique_vocabulaire_fixe">固定词汇</string>
+    <string name="lexique_shemot">谢莫特</string>
+    <string name="lexique_tout">全部</string>
 </resources>

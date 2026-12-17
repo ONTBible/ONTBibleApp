@@ -11,6 +11,8 @@ import com.labibleont.ont.kit.glossary.OccurrenceLevel
 import com.labibleont.ont.kit.ports.GlossaryRepository
 import com.labibleont.ont.kit.ports.FeuilleDePrononciation
 import com.labibleont.ont.kit.ports.PrononciationRepository
+import com.labibleont.ont.kit.ports.ShemotRepository
+import com.labibleont.ont.kit.corpus.ShemEntry
 import com.labibleont.ont.kit.search.SearchEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,10 +28,17 @@ import kotlinx.coroutines.withContext
 public class LexiconModel(
     private val glossaire: GlossaryRepository,
     private val feuilles: PrononciationRepository,
+    private val depotDesNoms: ShemotRepository,
 ) : ViewModel() {
 
     public var entrees: kotlin.collections.List<GlossaryEntry> by mutableStateOf(emptyList())
         private set
+
+    /** Les noms propres, triés comme les termes. Le segment Shemot les montre. */
+    public var noms: kotlin.collections.List<ShemEntry> by mutableStateOf(emptyList())
+        private set
+
+    public var portee: LexiconScope by mutableStateOf(LexiconScope.TAGGED)
 
     /**
      * La feuille de prononciation, ou `null` tant que le vault ne la porte pas.
@@ -52,16 +61,15 @@ public class LexiconModel(
      * l'absence de résultat ressemblerait à « ce terme n'existe pas ».
      */
     public val visibles: kotlin.collections.List<GlossaryEntry>
-        get() {
-            val q = SearchEngine.fold(requete.trim())
-            if (q.length < 2) return entrees
-            return entrees.filter { entree ->
-                SearchEngine.fold(entree.title).contains(q) ||
-                    SearchEngine.fold(entree.lemma).contains(q) ||
-                    entree.forms.any { SearchEngine.fold(it).contains(q) } ||
-                    entree.hebrew?.let { SearchEngine.stripHebrew(it).contains(requete.trim()) } == true
-            }
-        }
+        get() = filtrerLesTermes(entrees, portee, requete)
+
+    /** Le segment « Tout » : termes et noms mêlés, chacun sa forme. */
+    public val toutMele: kotlin.collections.List<EntreeDuLexique>
+        get() = if (portee.mixesNames) toutLeLexique(entrees, noms, requete) else emptyList()
+
+    /** Les noms que la recherche laisse passer : « mikhael » trouve `Mikhaʾel`. */
+    public val nomsVisibles: kotlin.collections.List<ShemEntry>
+        get() = if (portee.showsNames) filtrerLesNoms(noms, requete) else emptyList()
 
     public fun charger() {
         if (entrees.isNotEmpty()) return
@@ -70,6 +78,9 @@ public class LexiconModel(
                 // Triées sur la forme pliée : sans ça, « Élohîm » se rangerait
                 // après « Zohar » dans l'ordre des codes de caractères.
                 glossaire.entries().sortedBy { SearchEngine.fold(it.title) }
+            }
+            noms = withContext(Dispatchers.IO) {
+                depotDesNoms.all().sortedBy { SearchEngine.fold(it.title) }
             }
             // Dans le même `launch` et le même `Dispatchers.IO` : la feuille est
             // un fichier de treize kilo-octets, lu une fois. Lui donner son

@@ -62,4 +62,8 @@ tasks.withType<Test>().configureEach {
         .file("../../app/Resources/Ponts.xcstrings")
         .withPropertyName("catalogueDesPonts")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .file("../../app/Resources/Gloses.xcstrings")
+        .withPropertyName("catalogueDesGloses")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

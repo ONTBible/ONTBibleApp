@@ -1268,6 +1268,76 @@
     {
       "name": "book_numbering",
       "ios": "Numérotation des livres"
+    },
+    {
+      "name": "tab_huqqot",
+      "ios": "Ḥuqqot"
+    },
+    {
+      "name": "huqqot_subtitle",
+      "ios": "ce qui est gravé"
+    },
+    {
+      "name": "huqqot_pending",
+      "ios": "Les ḥuqqot sont écrites et attendent leur validation. Elles paraîtront ici une à une, dès qu'elles seront arrêtées."
+    },
+    {
+      "name": "huqqot_permanent",
+      "ios": "Un énoncé permanent ne se publie pas « en attente » : il se contredirait lui-même."
+    },
+    {
+      "name": "move_up",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 16 décembre 2026",
+      "values": {
+        "fr": "Monter",
+        "en": "Move up",
+        "ja": "上へ移動",
+        "de": "Nach oben verschieben",
+        "es": "Subir",
+        "he": "הזז למעלה",
+        "zh-Hans": "上移"
+      }
+    },
+    {
+      "name": "move_down",
+      "source": "propre à Android ; valeurs de l'assistante iOS (wE:p4), 16 décembre 2026",
+      "values": {
+        "fr": "Descendre",
+        "en": "Move down",
+        "ja": "下へ移動",
+        "de": "Nach unten verschieben",
+        "es": "Bajar",
+        "he": "הזז למטה",
+        "zh-Hans": "下移"
+      }
+    },
+    {
+      "name": "atelier_mis_a_jour",
+      "ios": "Atelier mis à jour"
+    },
+    {
+      "name": "atelier_mis_a_jour_corps",
+      "ios": "%lld unités · %@ — touchez pour l'ouvrir maintenant"
+    },
+    {
+      "name": "atelier_canal",
+      "ios": "Atelier"
+    },
+    {
+      "name": "lexique_intraduisibles",
+      "ios": "Intraduisibles"
+    },
+    {
+      "name": "lexique_vocabulaire_fixe",
+      "ios": "Vocabulaire fixé"
+    },
+    {
+      "name": "lexique_shemot",
+      "ios": "Shemot"
+    },
+    {
+      "name": "lexique_tout",
+      "ios": "Tout"
     }
   ]
 }

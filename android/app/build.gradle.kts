@@ -149,7 +149,7 @@ android {
         // même geste que le bump d'`app/project.yml` — l'un ne se fait pas
         // sans l'autre.
         versionCode = numeroDeVersion()
-        versionName = "1.0.11"
+        versionName = "1.1.0"
 
         // ## La porte qui laisse remonter depuis un build de développement
         //
@@ -239,25 +239,16 @@ tasks.register<Sync>("copierLesDonnees") {
     from(donneesDuPipeline)
     // La table des noms reçus, celle d'iOS, telle quelle — voir `BridgeCatalog`.
     from(layout.projectDirectory.file("../../app/Resources/Ponts.xcstrings"))
+    // Les gloses traduites, même source et même raison (iOS #710).
+    from(layout.projectDirectory.file("../../app/Resources/Gloses.xcstrings"))
     into(File(assetsEngendres, "data"))
 
 
-    // ## Les chuqqot non plus — et c'est la seconde fois en trois jours
+    // ## Les ḥuqqot : exclues du 10 septembre au 16 décembre 2026, faute d'écran
     //
-    // `chuqqot.json` est arrivé le 10 septembre 2026. iOS en a un onglet entier
-    // — `ChuqqotFeature/Presentation/ChuqqotTab.swift`, six fichiers Swift —,
-    // Android n'a que le mot dans trois commentaires, dont un de `MainActivity`
-    // qui dit lui-même « les chuqqot n'ont pas encore d'écran ».
-    //
-    // Ce n'est plus un accident isolé : deux documents neufs du pipeline en
-    // trois jours, tous deux arrivés jusqu'aux ressources d'Android sans lecteur.
-    // Le glob de `corpus.sh` les fait entrer, et seul `verifierLeCorpus` les
-    // arrête. Le portage de cette garde en amont, décidé par l'auteur, vaut pour
-    // les trois clients à la fois — ici on ne peut que refuser la copie.
-    //
-    // **Écart de parité, pas décision.** Le jour où Android saura les lire,
-    // cette ligne disparaît.
-    exclude("chuqqot.json")
+    // `chuqqot.json` arrivait sans lecteur ; il est lu depuis l'écran Ḥuqqot
+    // (#273, `ChuqqotTab`). L'exclusion est retirée le même jour que le lecteur
+    // arrive, comme `exclusDeLaCopie` l'exige.
     // **Les langues sources, même raison et même date qu'au-dessus.**
     //
     // `corpus.sh` embarque `sources/he-wlc` depuis le 11 septembre 2026, sur
@@ -343,9 +334,7 @@ val connusDuCorpus = setOf(
     // existe, et rien ne vérifie que la déclaration est vraie. Elle était fausse
     // pendant quatre jours (#263).
     "prononciation.json",
-    // Exclu de la copie plutôt que lu — voir `copierLesDonnees`. Il figure ici
-    // pour que la garde ne redise pas ce qui est déjà tranché, et le commentaire
-    // de l'exclusion porte la raison.
+    // Lu par l'écran Ḥuqqot depuis le 16 décembre 2026 (#273).
     "chuqqot.json",
     "sources",
 )
@@ -361,7 +350,6 @@ val connusDuCorpus = setOf(
  * Un nom qui quitte cette liste doit avoir gagné un lecteur le même jour.
  */
 val exclusDeLaCopie = setOf(
-    "chuqqot.json", // #273 — iOS a un onglet entier, Android n'a pas d'écran
     "sources", // les langues sources, même date et même raison
 )
 

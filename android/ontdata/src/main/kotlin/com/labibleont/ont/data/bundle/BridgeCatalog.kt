@@ -35,4 +35,7 @@ public object BridgeCatalog {
 
     /** Le chemin dans les assets — voir `copierLesDonnees` dans `app/build.gradle.kts`. */
     public const val ASSET_PATH: String = "data/Ponts.xcstrings"
+
+    /** Les gloses traduites, `Gloses.xcstrings` d'iOS (#710) : même forme, même lecture. */
+    public const val GLOSSES_ASSET_PATH: String = "data/Gloses.xcstrings"
 }

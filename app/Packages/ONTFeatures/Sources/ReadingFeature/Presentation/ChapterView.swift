@@ -79,6 +79,13 @@ struct ChapterView: View {
     private static let log = Logger(subsystem: "com.labibleont.ONT", category: "lecture")
 
     @State private var blocVise: Int?
+
+    /// Où le verset choisi vient se poser, en fraction de la hauteur : 39 %
+    /// mesuré sur la première capture de Gloire, puis « mets le verset plus
+    /// bas » (17/12/26) — 47 %, puis « plus bas de peut-être 5 % » : 52 %,
+    /// puis « baisse encore » : 57 %, juste au-dessus de la carte des actions,
+    /// qui commence vers 64 %.
+    private static let hauteurDuVersetChoisi: CGFloat = 0.57
     @State private var noteTarget: VerseSelection?
     /// **Le verset dont on a demandé la source, tenu ici et nulle part
     /// ailleurs.**
@@ -188,7 +195,14 @@ struct ChapterView: View {
     /// « Parashah » qu'il a lui-même réglé. `VerseRange.label` et non un second
     /// formatage : deux règles pour une même chose finissent par diverger.
     private var pastilleParts: (livre: String, suite: String) {
-        guard chapter.n > 0 else { return (chapter.title, "") }
+        // L'introduction porte le nom du livre, pas le titre brut de son
+        // fichier (« CHANOKH ») — comme son en-tête (Gloire, 16/12/26).
+        guard chapter.n > 0 else {
+            let livre = model.outline(chapter.bookId).map {
+                Registre.title(ont: $0.ontName(model.preferences.bookNaming), french: $0.french, receivedFrench: model.preferences.french)
+            }
+            return (livre ?? chapter.title, "")
+        }
         // Le pont allumé : le pont. Éteint : le **nom court** du livre quand le
         // vault en déclare un (« Divrei » pour « Divrei Hayamim »), sinon le titre ONT — décision
         // de Gloire, 11 décembre 2026.
@@ -279,6 +293,9 @@ struct ChapterView: View {
                         }
                     }
                     .environment(\.readingSpotlight, spotlight)
+                    // Une introduction n'est pas le corpus : gloses et niveau 3
+                    // y restent visibles. Voir `ONTTheme.horsCorpus`.
+                    .environment(\.ontTheme, chapter.n == 0 ? theme.horsCorpus : theme)
                     // Ce qui désigne les cibles que `.scrollPosition(id:)` peut
                     // viser : les enfants directs de cette pile, donc les blocs.
                     //
@@ -331,8 +348,38 @@ struct ChapterView: View {
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting, spotlight != nil { spotlight = nil }
             }
-            .onChange(of: selection) { _, choisis in
+            .onChange(of: selection) { avant, choisis in
                 if !choisis.isEmpty, spotlight != nil { spotlight = nil }
+                // **Le verset choisi vient se poser au-dessus de la carte.**
+                // Sans ça, un verset touché en bas d'écran restait sous la
+                // carte des actions (Gloire, 17/12/26 : « un scroll auto qui
+                // mette le verset au milieu, à peu près au même endroit que
+                // mon screenshot »). Seulement
+                // à la première sélection : étendre une sélection ne fait pas
+                // sauter la page.
+                guard avant.isEmpty, let premier = choisis.min() else { return }
+                // **Le bloc d'arrivée est oublié d'abord.** `.scrollPosition`
+                // le tient depuis l'ouverture, et `proxy.scrollTo` ne le met
+                // pas à jour : à la fermeture de la carte, la page se remettait
+                // en page et ce bloc périmé la ramenait à sa position d'avant
+                // (vu dans une vidéo de Gloire, 17/12/26).
+                blocVise = nil
+                // **Après la carte, pas avec elle.** La carte agrandit la marge
+                // du bas pendant son apparition ; pour les derniers versets, le
+                // défilement bute sur la fin de la page, et cette butée bougeait
+                // pendant qu'il roulait — un à-coup sur le dernier verset d'un
+                // chapitre (Gloire, 17/12/26). On attend que la marge soit posée
+                // (l'animation de la barre dure 0,14 s), puis on défile vers une
+                // butée fixe.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(180))
+                    guard selection.contains(premier) else { return }
+                    // 0,7 s : Gloire a demandé un défilement deux fois plus lent
+                    // au moins que les 0,3 s du premier essai (17/12/26).
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.7)) {
+                        proxy.scrollTo(VerseAnchor(n: premier), anchor: UnitPoint(x: 0.5, y: Self.hauteurDuVersetChoisi))
+                    }
+                }
             }
             // Le cas que `.onAppear` ne couvre pas : demander un autre verset
             // de l'unité **déjà ouverte**. La vue n'apparaît pas une seconde
@@ -428,7 +475,13 @@ struct ChapterView: View {
                     // l'autre. Elle garde la mesure qu'elle avait.
                     .frame(maxWidth: ONTLayout.pageWidth)
                     .frame(maxWidth: .infinity)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    // **Sur place, et non en glissant du bas.** Le glissement
+                    // traversait la barre d'onglets ; tant que la carte était
+                    // opaque, ça ne se voyait pas ; en verre, une carte
+                    // fantôme passait par-dessus les onglets (vidéo de Gloire,
+                    // 17/12/26). Un fondu et un léger grossissement, ancrés en
+                    // bas, disent d'où elle vient sans rien traverser.
+                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
             }
         }
         // 0,14 s et non 0,22. Le travail derrière un appui est désormais un
@@ -493,6 +546,9 @@ struct ChapterView: View {
                         // sélection restent entiers ; seul le nom se coupe.
                         HStack(spacing: 0) {
                             Text(pastilleParts.livre)
+                                // Le nom ONT du livre est de l'hébreu : le jeton,
+                                // même dans la pastille (Gloire, « PARTOUT »).
+                                .font(headerBookIsHebrew ? ONTUI.hebreu(.rappel) : ONTUI.subheadline.weight(.semibold))
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                             Text(pastilleParts.suite)
@@ -875,6 +931,12 @@ struct ChapterView: View {
         )
     }
 
+    /// Le nom du livre en tête est-il son nom ONT, donc de l'hébreu ?
+    private var headerBookIsHebrew: Bool {
+        guard let book = model.outline(chapter.bookId) else { return false }
+        return !Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french)
+    }
+
     /// Le nom du livre seul, selon le registre — `nil` pour une introduction,
     /// qui n'a pas de numéro et garde son titre.
     private var headerBook: String? {
@@ -893,13 +955,21 @@ struct ChapterView: View {
                 if let book = headerBook {
                     VStack(spacing: 0) {
                         Text(book)
-                            .font(theme.type.unitBook.font)
+                            .font(headerBookIsHebrew ? theme.type.unitBookHebrew.font : theme.type.unitBook.font)
                             .foregroundStyle(theme.type.unitBook.color)
                         Text(verbatim: "\(chapter.n)")
                             .font(theme.type.unitNumber.font)
                             .foregroundStyle(theme.type.unitNumber.color)
                             .monospacedDigit()
                     }
+                } else if chapter.n == 0, let book = model.outline(chapter.bookId) {
+                    // **L'introduction porte le nom du livre**, et non le titre
+                    // brut de son fichier (« CHANOKH », en capitales et dans
+                    // l'ancienne graphie) : « Ḥanokh », en Literata italique
+                    // et petites capitales. Gloire, 16 décembre 2026.
+                    Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: model.preferences.french))
+                        .font((headerBookIsHebrew ? theme.type.unitBookHebrew : theme.type.unitBook).font.lowercaseSmallCaps())
+                        .foregroundStyle(theme.type.unitBook.color)
                 } else {
                     Text(headerNames.title)
                         .font(theme.type.display.font)
@@ -919,7 +989,9 @@ struct ChapterView: View {
                     // Le second nom selon le registre — le pont, ou le nom
                     // ONT quand le français est en titre —, puis l'hébreu et
                     // le renvoi biblique.
-                    Text(headerNames.second ?? subtitle.french).font(ONTUI.callout.italic())
+                    // Le second nom est l'hébreu quand le français est en titre.
+                    Text(headerNames.second ?? subtitle.french)
+                        .font(headerBookIsHebrew ? ONTUI.callout.italic() : ONTUI.hebreu(.rappel))
                     Text(subtitle.hebrew).font(theme.type.hebrew.font)
                     if let reference = subtitle.reference {
                         Text(reference).font(ONTUI.callout.monospacedDigit())
@@ -1161,22 +1233,10 @@ private struct VerseActionBar: View {
         .padding(.bottom, 14)
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity)
-        .background {
-            // Une fenêtre posée sur la page, détachée des quatre bords : le
-            // texte continue de courir derrière elle, et la carte se lit comme
-            // un objet qu'on peut écarter — pas comme un morceau de l'écran.
-            RoundedRectangle(cornerRadius: ONTRadius.barreDActions, style: .continuous)
-                .fill(theme.surface)
-                .shadow(
-                    color: .black.opacity(theme.mode.isDark ? 0.6 : 0.18),
-                    radius: 22,
-                    y: 4
-                )
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: ONTRadius.barreDActions, style: .continuous)
-                .strokeBorder(theme.separator)
-        }
+        // Une fenêtre posée sur la page, détachée des quatre bords : le texte
+        // continue de courir derrière elle — et, depuis iOS 26, se devine à
+        // travers le verre. Voir `FondDeVerre`.
+        .modifier(FondDeVerre(theme: theme, forme: RoundedRectangle(cornerRadius: ONTRadius.barreDActions, style: .continuous)))
         .padding(.horizontal, 14)
         .padding(.bottom, 10)
         // La poignée promettait un geste que la carte ne tenait pas : elle
@@ -1511,10 +1571,7 @@ private struct ActionTileLabel: View {
                 .font(.system(size: ONTUI.points(18), weight: .medium))
                 .foregroundStyle(theme.accent)
                 .frame(width: 52, height: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: ONTRadius.outil, style: .continuous)
-                        .fill(theme.accent.opacity(0.12))
-                )
+                .modifier(BoutonDeVerre(theme: theme))
             Text(title)
                 .font(ONTUI.caption2)
                 .foregroundStyle(theme.ink.opacity(0.7))
@@ -1531,6 +1588,59 @@ private struct ActionTileLabel: View {
 /// écrite une seule fois. L'identité de la vue change quand on passe de l'un à
 /// l'autre — c'est-à-dire au premier verset désigné et au dernier relâché,
 /// deux fois par sélection, jamais pendant.
+/// **La carte des actions en Liquid Glass**, comme la feuille de partage
+/// d'iOS 26 (Gloire, 17/12/26, capture à l'appui : « ce magnifique menu avec
+/// un fond flou, transparent, liquid glass ; je veux le même »). Le verre
+/// floute la page dessous au lieu de la cacher sous un fond plein. Sans le
+/// verre (avant iOS 26), le fond d'avant : surface, ombre, liseré.
+private struct FondDeVerre<Forme: Shape>: ViewModifier {
+    let theme: ONTTheme
+    let forme: Forme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            // **`.clear`, le verre le plus transparent.** Gloire, 17/12/26 :
+            // « je veux le minimum, comme ce que j'ai mis dans mes réglages ».
+            // Le curseur Clair ↔ Teinté d'iOS ne se lit par aucune API
+            // publique (SDK 27.3, et rien de documenté ailleurs), et il ne
+            // modulait pas la carte en `.regular` : la variante est posée ici.
+            // « Réduire la transparence » reste respecté par le système.
+            //
+            // **Teinté de la surface à 40 %**, entre les deux : `.regular` était
+            // trop opaque, `.clear` seul trop transparent (« rends plus
+            // opaque », même soir). La teinte vient du thème, donc suit le
+            // sombre.
+            content.glassEffect(.clear.tint(theme.surface.opacity(0.4)), in: forme)
+        } else {
+            content
+                .background {
+                    forme
+                        .fill(theme.surface)
+                        .shadow(color: .black.opacity(theme.mode.isDark ? 0.6 : 0.18), radius: 22, y: 4)
+                }
+                .overlay { forme.stroke(theme.separator) }
+        }
+    }
+}
+
+/// La pastille d'une tuile en verre, qui réagit au toucher — les boutons de
+/// la feuille de partage. Une capsule et non un cercle : la pastille garde ses
+/// 52 × 44 points mesurés (voir `ActionTileLabel`). Sans le verre, la teinte
+/// d'avant.
+private struct BoutonDeVerre: ViewModifier {
+    let theme: ONTTheme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            content.glassEffect(.clear.interactive(), in: RoundedRectangle(cornerRadius: ONTRadius.outil, style: .continuous))
+        } else {
+            content.background(
+                RoundedRectangle(cornerRadius: ONTRadius.outil, style: .continuous)
+                    .fill(theme.accent.opacity(0.12)))
+        }
+    }
+}
+
 private struct Estompage: ViewModifier {
     let moteur: ONTProseRenderer?
 
@@ -2059,7 +2169,7 @@ private struct BlockView: View {
     @ViewBuilder
     private var content: some View {
         switch block {
-        case .heading(_, let nodes):
+        case .heading(let niveau, let nodes):
             // Les intertitres du corps — « Noach trouve grâce », « les fils
             // d'Elohim et les Nephilim ». Ce sont eux qui font d'un chapitre
             // une suite de scènes plutôt qu'un mur, et c'est par eux qu'on
@@ -2071,7 +2181,7 @@ private struct BlockView: View {
             // passe devant le modificateur du `Text`. L'intertitre s'est donc
             // affiché en Literata encre pendant des semaines, alors que le
             // jeton déclare Jost demi-gras en `brandInk`.
-            Text(ONTTextRenderer.compose(nodes, theme: theme, fond: theme.type.heading))
+            Text(ONTTextRenderer.compose(nodes, theme: theme, fond: niveau <= 2 ? theme.type.heading : theme.type.subheading))
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, spacing.s)
 
