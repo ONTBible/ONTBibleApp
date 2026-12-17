@@ -14073,6 +14073,22 @@ paragraphes », partout où un lecteur lit.
 | `ONTBibleApp` | rien à changer : des paragraphes plus pleins, un `##` de plus par fiche concernée |
 | `ONTBibleWebapp` | rien à changer, même rendu |
 
+## 17 décembre 2026 — un paragraphe sans numéro après un verset en est la suite
+
+**Ce qui traverse** : l'auteur ne pouvait ni sélectionner ni toucher la fin de
+*Bereshit* 1:8, « Il y eut un soir… ». Les paragraphes de lecture la posaient
+en paragraphe sans numéro, et le pipeline en faisait un bloc hors verset. App
+#766 : dans un chapitre, un paragraphe sans numéro qui suit directement un
+verset est la suite de ce verset ; un titre entre les deux rompt le lien. 9 cas,
+tous dans *Bereshit*, tous des suites. Convention écrite au §2.3 : un vrai
+commentaire entre deux versets se pose sous un titre.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | la règle au §2.3 |
+| `ONTBibleApp` | #766 : le rattachement dans `split_verses` ; Android lit les mêmes versets |
+| `ONTBibleWebapp` | rien : le site reçoit des versets déjà rattachés |
+
 ## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
 Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
