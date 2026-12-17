@@ -245,7 +245,11 @@ private struct CarteDeChuqqah: View {
             case .heading:
                 apresUnIntertitre = true
             case .paragraph(let noeuds) where apresUnIntertitre:
-                let texte = noeuds.plainText().trimmingCharacters(in: .whitespacesAndNewlines)
+                // Hors du corpus, gloses et hébreu restent : `plainText()` seul
+                // omettait l'hébreu et laissait « mot () » (relevé par Android,
+                // 17/12/26). Voir `ONTTheme.horsCorpus`.
+                let texte = noeuds.plainText(gloss: true, level3: true)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
                 if !texte.isEmpty { return texte }
             default:
                 continue
@@ -391,6 +395,9 @@ private struct PageDeChuqqah: View {
             .frame(maxWidth: ONTLayout.pageWidth)
             .frame(maxWidth: .infinity)
         }
+        // Une ḥuqqah n'est pas le corpus : gloses et niveau 3 y restent
+        // visibles. Voir `ONTTheme.horsCorpus`.
+        .environment(\.ontTheme, theme.horsCorpus)
         .ontScreen()
         // Comme un chapitre : le titre est dans la page, pas dans la barre.
         .ontTitreDEcran("")

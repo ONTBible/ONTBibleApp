@@ -314,6 +314,18 @@ public struct ONTTypography: Sendable {
         )
     }
 
+    /// **Sous-titre de section** (`###`) : la même coupe à 0,85, à l'encre du
+    /// texte et non en couleur de marque. Un seul style servait tous les
+    /// niveaux, si bien qu'une sous-partie se lisait comme une partie (Gloire,
+    /// 17/12/26 : « mes yeux ont besoin d'aide »). Même règle que les fiches :
+    /// une partie en couleur, une sous-partie à l'encre.
+    public var subheading: ONTTextStyle {
+        .init(
+            font: .custom(ONTFonts.namesStrong, size: size * 1.25 * 0.85 * ONTFonts.namesStrongScale),
+            color: ONTColors.ink(theme)
+        )
+    }
+
     /// Niveau 1 — le corps de la traduction.
     public var corpus: ONTTextStyle {
         .init(font: .custom(body, size: size), color: ink)

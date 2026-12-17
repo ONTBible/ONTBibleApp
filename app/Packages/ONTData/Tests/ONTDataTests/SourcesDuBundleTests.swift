@@ -214,15 +214,18 @@ struct SourcesDuBundleTests {
 
     /// **Le piège que tout le reste de la couche existe pour éviter.**
     ///
-    /// *Bereshit* 7 couvre deux chapitres bibliques : la numérotation repart de
-    /// ¹ au second, et l'unité porte vingt-deux numéros en double. Un accès par
-    /// `numero` trouverait le premier « 1 » et rendrait le mauvais verset — sur
-    /// cette unité-là seulement, et sans rien dire.
+    /// Une source s'adresse par **rang**, jamais par numéro : un accès par
+    /// `numero` trouve le premier verset qui le porte, et rend le mauvais dès
+    /// qu'une unité répète un numéro.
     ///
-    /// Mesuré sur le fichier émis : 46 versets, deux positions portant « 1 »,
-    /// aux rangs 0 et 24.
-    @Test("deux versets numérotés 1 dans la même unité ne se confondent pas")
-    func deuxVersetsNumeroUn() throws {
+    /// *Bereshit* 7 couvre deux chapitres bibliques, et jusqu'au 17/12/26 sa
+    /// numérotation repartait de ¹ au second : vingt-deux numéros en double,
+    /// deux « 1 » aux rangs 0 et 24. Gloire l'a fait numéroter d'un seul tenant
+    /// (vault #259) : le rang 24 porte désormais 25. Le corpus ne montre plus
+    /// le piège, mais le rang reste l'adresse — c'est ce qu'on éprouve ici, sur
+    /// les mêmes deux versets.
+    @Test("le rang adresse un verset, pas son numéro")
+    func leRangAdresseUnVerset() throws {
         let unite = try #require(
             depot().unite(livre: "bereshit", temoin: "he-wlc", unite: "bereshit-7"))
         #expect(unite.versets.count == 46)
@@ -230,14 +233,10 @@ struct SourcesDuBundleTests {
         let premier = try #require(unite.verset(rang: 0))
         let second = try #require(unite.verset(rang: 24))
         #expect(premier.numero == 1)
-        #expect(second.numero == 1)
-        #expect(premier.texte != second.texte, "deux versets distincts sous le même numéro")
+        #expect(second.numero == 25)
+        #expect(premier.texte != second.texte, "deux rangs, deux versets distincts")
         #expect(premier.texte.hasPrefix("וַיֹּ֤אמֶר"))
         #expect(second.texte.hasPrefix("וַיִּזְכֹּ֤ר"))
-
-        // Et la preuve que l'accès par numéro se serait trompé : il n'y a
-        // qu'une seule réponse possible, et elle est fausse une fois sur deux.
-        #expect(unite.versets.filter { $0.numero == 1 }.count == 2)
     }
 
     /// Le rang d'un mot est son identité, et deux occurrences de la même forme
