@@ -257,14 +257,17 @@ extension View {
 }
 
 extension View {
-    /// Le bord de défilement doux d'iOS 26 en haut — le contenu se dissout
-    /// sous la barre au lieu d'y être tranché. Sans effet avant iOS 26 et sur
-    /// le Mac, où le système garde son bord.
+    /// Le bord de défilement doux d'iOS 26, en haut **et en bas** — le contenu
+    /// se dissout sous la barre de navigation et sous la barre d'onglets
+    /// flottante au lieu d'y être tranché. Le bas vient de Pinkha (17/12/26),
+    /// qui l'a mesuré : avec `.top` seul, le texte restait coupé net sous les
+    /// onglets. Une feuille présentée n'hérite pas de ce style : chaque écran
+    /// le reçoit par `ontScreen()`. Sans effet avant iOS 26 et sur le Mac.
     @ViewBuilder
     public func ontBordDoux() -> some View {
         #if os(iOS)
             if #available(iOS 26, *) {
-                scrollEdgeEffectStyle(.soft, for: .top)
+                scrollEdgeEffectStyle(.soft, for: .vertical)
             } else {
                 self
             }
