@@ -354,7 +354,9 @@ struct ChapterView: View {
                 // en page et ce bloc périmé la ramenait à sa position d'avant
                 // (vu dans une vidéo de Gloire, 17/12/26).
                 blocVise = nil
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) {
+                // 0,7 s : Gloire a demandé un défilement deux fois plus lent au
+                // moins que les 0,3 s du premier essai (17/12/26).
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.7)) {
                     proxy.scrollTo(VerseAnchor(n: premier), anchor: UnitPoint(x: 0.5, y: 0.39))
                 }
             }
@@ -1582,7 +1584,12 @@ private struct FondDeVerre<Forme: Shape>: ViewModifier {
             // publique (SDK 27.3, et rien de documenté ailleurs), et il ne
             // modulait pas la carte en `.regular` : la variante est posée ici.
             // « Réduire la transparence » reste respecté par le système.
-            content.glassEffect(.clear, in: forme)
+            //
+            // **Teinté de la surface à 40 %**, entre les deux : `.regular` était
+            // trop opaque, `.clear` seul trop transparent (« rends plus
+            // opaque », même soir). La teinte vient du thème, donc suit le
+            // sombre.
+            content.glassEffect(.clear.tint(theme.surface.opacity(0.4)), in: forme)
         } else {
             content
                 .background {
