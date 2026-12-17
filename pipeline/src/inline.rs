@@ -642,7 +642,11 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                         Some((c, l)) => (c.trim(), l.trim()),
                         None => (target.trim(), target.trim()),
                     };
-                    if !cible.is_empty() {
+                    // Une cible sans lettre (`[[…]]`, une ellipse entre doubles
+                    // crochets) n'est pas un nom : sa clé serait vide et son
+                    // lien n'ouvrirait rien. Relevé le 17/12/26 dans les
+                    // ḥuqqot ; elle reste du texte.
+                    if !slugify(cible).is_empty() {
                         flush!();
                         out.push(Inline::Shem {
                             v: libelle.to_string(),
@@ -1120,6 +1124,16 @@ mod tests {
             Inline::Shem { lemma, .. } => assert_eq!(lemma, "tuval-qayin"),
             autre => panic!("attendu un Shem, obtenu {autre:?}"),
         }
+    }
+
+    /// Une ellipse entre doubles crochets n'est pas un nom propre.
+    #[test]
+    fn une_ellipse_entre_doubles_crochets_reste_du_texte() {
+        let noeuds = parse_inline("il dit [[…]] puis se tut");
+        assert!(
+            !noeuds.iter().any(|n| matches!(n, Inline::Shem { .. })),
+            "{noeuds:?}"
+        );
     }
 
     #[test]
