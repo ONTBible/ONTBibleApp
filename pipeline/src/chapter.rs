@@ -401,10 +401,16 @@ pub fn parse_chapter(source: &ChapterSource) -> ParsedChapter {
 
     let body = lift_verses(body);
 
+    // **Une citation numérotée est un verset, et elle compte.** Le compte ne
+    // lisait que les blocs de versets : les cinq citations d'un chapitre (dont
+    // Jérémie 6:16 au verset 34) restaient dehors, et le sélecteur s'arrêtait
+    // à 30 versets sur 35 (Gloire, 17/12/26). L'app rend déjà ces citations
+    // comme des versets (`quotedVerse`) ; le compte les suit.
     let verse_count: u32 = body
         .iter()
         .map(|b| match b {
             Block::Verses { verses } => verses.len() as u32,
+            Block::Quote { nodes } => split_verses(nodes).map_or(0, |v| v.len() as u32),
             _ => 0,
         })
         .sum();
@@ -804,6 +810,23 @@ mod tests {
         assert_eq!(id, "toledot-adam-ve-chavah-0-intro");
         assert_eq!(n, 0);
         assert_eq!(kind, ChapterKind::Intro);
+    }
+
+    /// Une citation qui porte un numéro de verset compte parmi les versets.
+    #[test]
+    fn une_citation_numerotee_compte_parmi_les_versets() {
+        let source = ChapterSource {
+            path: "locked/bereshit-1.md".into(),
+            text: "# Bereshit 1\n\n(Genèse / בְּרֵאשִׁית 1:1-31)\n\n---\n\n\
+                   ¹ Il dit : ² Car il est écrit :\n\n\
+                   > ³ « Placez-vous sur les chemins. »\n\n\
+                   ⁴ Et la suite.\n\n---\n\n\
+                   *Bereshit 1 — Version 1.0 — verrouillée*\n"
+                .into(),
+            book_id: "bereshit".into(),
+            status: Status::Locked,
+        };
+        assert_eq!(parse_chapter(&source).chapter.verse_count, 4);
     }
 
     #[test]
