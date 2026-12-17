@@ -46,6 +46,9 @@ public struct TermSheet: View {
                     )
                 }
             }
+            // Une fiche n'est pas le corpus : gloses et niveau 3 y restent
+            // visibles. Voir `ONTTheme.horsCorpus`.
+            .environment(\.ontTheme, theme.horsCorpus)
             .ontScreen()
             .ontTitreCompact()
             .toolbar {

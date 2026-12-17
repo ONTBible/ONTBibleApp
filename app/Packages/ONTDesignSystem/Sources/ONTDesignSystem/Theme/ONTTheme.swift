@@ -144,3 +144,25 @@ extension View {
         modifier(ScaledThemeModifier(preferences: preferences))
     }
 }
+
+extension ONTTheme {
+    /// **Le thème hors du corpus : gloses et niveau 3 toujours visibles.**
+    ///
+    /// Ces deux réglages sont ceux de la **surface de lecture** du corpus, où
+    /// l'hébreu à côté de chaque intraduisible et la voix des gloses peuvent
+    /// encombrer le fil. Hors du corpus — une introduction de livre, une
+    /// ḥuqqah, une fiche du lexique —, on vient précisément pour ce qu'ils
+    /// masqueraient. Gloire, 16/12/26 : « je ne veux pas que ce paramètre
+    /// impacte les intros et les ḥuqqot, c'est seulement pour le corpus ».
+    ///
+    /// Une fiche se contredisait déjà : son en-tête montre le mot hébreu sans
+    /// condition pendant que sa prose le perdait, niveau 3 éteint. Une
+    /// `composeFiche` le disait depuis longtemps, mais personne ne l'appelait ;
+    /// ce thème, posé sur le conteneur par l'environnement, la remplace.
+    public var horsCorpus: ONTTheme {
+        var complet = self
+        complet.preferences.showGloss = true
+        complet.preferences.showLevel3 = true
+        return complet
+    }
+}
