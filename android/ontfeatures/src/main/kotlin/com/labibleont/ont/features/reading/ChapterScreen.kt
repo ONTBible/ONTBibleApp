@@ -248,10 +248,10 @@ public fun ChapterScreen(
     var focus by remember(chapitre.id) { mutableStateOf<Int?>(null) }
     val allumage = remember { Animatable(0f) }
 
-    suspend fun amener(n: Int, anime: Boolean) {
+    suspend fun amener(n: Int, anime: Boolean, ancre: Float = ANCRE_DU_FOCUS) {
         val borne = suivi.borne(n) ?: return
         val (haut, bas) = fenetre
-        val ecart = borne.start - (haut + 0.35f * (bas - haut))
+        val ecart = borne.start - (haut + ancre * (bas - haut))
         if (anime) etatListe.animateScrollBy(ecart) else etatListe.scrollBy(ecart)
     }
 
@@ -289,7 +289,20 @@ public fun ChapterScreen(
             if (it is DragInteraction.Start) focus = null
         }
     }
-    LaunchedEffect(selection) { if (selection.isNotEmpty()) focus = null }
+    // ## Le verset choisi remonte au-dessus de la carte des actions (iOS #769)
+    //
+    // À la **première** sélection seulement, le verset vient à 39 % de la
+    // hauteur — mesuré sur la capture de Gloire —, là où la carte du bas ne le
+    // couvre plus. Étendre la sélection ne fait pas sauter la page, et
+    // « Réduire les animations » pose le verset sans glissement.
+    var selectionPrecedente by remember(chapitre.id) { mutableStateOf(emptySet<Int>()) }
+    LaunchedEffect(selection) {
+        val avant = selectionPrecedente
+        selectionPrecedente = selection
+        if (selection.isEmpty()) return@LaunchedEffect
+        focus = null
+        if (avant.isEmpty()) amener(selection.min(), anime = !mouvementReduit, ancre = ANCRE_DE_LA_SELECTION)
+    }
     LaunchedEffect(focus) { if (focus == null) allumage.animateTo(0f, tween(200)) }
 
     CompositionLocalProvider(
@@ -951,3 +964,9 @@ private fun Modifier.estompeDuFocus(n: Int?): Modifier {
     val flou = if (f.flou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur((3f * a).dp) else Modifier
     return this.alpha(1f - 0.55f * a).then(flou)
 }
+
+/** Le focus d'arrivée pose le verset au tiers haut de l'écran (iOS #608). */
+private const val ANCRE_DU_FOCUS = 0.35f
+
+/** Le verset choisi, à 39 % de la hauteur : au-dessus de la carte (iOS #769). */
+private const val ANCRE_DE_LA_SELECTION = 0.39f
