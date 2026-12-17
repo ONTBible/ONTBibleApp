@@ -14108,6 +14108,18 @@ de sens et la hiérarchie des titres se posent dès la rédaction (§2.3, §9).
 | `ONTBibleApp` | les surlignages et positions de lecture posés sur les versets 1 à 22 de la seconde moitié de `bereshit-7` désignent désormais d'autres versets : à migrer (+24) côté backend et appareils si le compte d'avant les distinguait, sinon ils étaient déjà ambigus |
 | `ONTBibleWebapp` | même remarque pour les surlignages ; rien d'autre |
 
+**Qui a été prévenu, et ce qu'il en a conclu**, avant la fusion :
+
+- **Pinkha** a reçu la table (*bereshit-7*, seconde moitié v. 1-22 → v. 25-46 ;
+  `?v=1-24` désigne toujours les mêmes versets). Elle n'est pas touchée : aucune
+  feuille de la bibliothèque de l'auteur ne cite `bereshit-7` (instantané du
+  16 décembre, 20 h 25), et son cache se rafraîchit par l'ETag.
+- **iOS** a conclu qu'il n'y a **pas de migration des surlignages**, parce
+  qu'aucune n'est correcte : les deux versets 5 avaient la même clé
+  (`HL#bereshit-7#00005`), si bien qu'un surlignage stocké ne dit pas de quelle
+  moitié il venait. Il continue de désigner *Genèse* 7:5, ce que l'adressage
+  résolvait déjà. Le corpus public est concerné, pas seulement l'atelier.
+
 ## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
 Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
