@@ -106,6 +106,21 @@ public data class ONTTypography(
             color = ONTColors.brandInk(theme),
         )
 
+    /**
+     * Le `###` d'une page de lecture : même coupe que [heading], à 0,85, et **à
+     * l'encre du texte** — le `##` garde la couleur de marque (iOS #756,
+     * `subheading`). « Mes yeux ont besoin d'aide » : deux niveaux de titre qui
+     * ne différaient que de rien se lisaient comme un seul.
+     */
+    public val subheading: SpanStyle
+        get() = heading.copy(
+            fontSize = (size * 1.25f * RAPPORT_DU_SOUS_TITRE * ONTFonts.NAMES_SCALE_FROM_DISPLAY).pt,
+            color = ink,
+        )
+
+    /** Un `###` : le corps de fond devient [subheading]. */
+    public fun enSousTitre(): ONTTypography = copy(fond = subheading)
+
     /** Niveau 1 — le corps de la traduction. */
     public val corpus: SpanStyle
         get() = fond ?: SpanStyle(fontFamily = body, fontSize = size.pt, color = ink)
@@ -247,3 +262,6 @@ public const val INTERLIGNE_NATUREL: Float = 1.485f
  */
 public fun interligne(reglage: Double): Float =
     INTERLIGNE_NATUREL + reglage.toFloat() * 0.5f
+
+/** Le rapport du `###` au `##`, celui d'iOS et du site. */
+private const val RAPPORT_DU_SOUS_TITRE = 0.85f
