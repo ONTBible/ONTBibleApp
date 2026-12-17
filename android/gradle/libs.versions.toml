@@ -13,7 +13,7 @@ sentry = "8.30.0"
 # stable en cours, et le BOM de Compose suit son propre calendrier daté.
 agp = "9.3.0"
 kotlin = "2.4.10"
-composeBom = "2026.06.01"
+composeBom = "2026.11.01"
 coreKtx = "1.15.0"
 lifecycle = "2.8.7"
 activityCompose = "1.9.3"
