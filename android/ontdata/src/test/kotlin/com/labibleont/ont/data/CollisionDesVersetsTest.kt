@@ -11,97 +11,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Un numéro de verset ne suffit pas à désigner un verset.
+ * **Un numéro de verset désigne un seul verset dans son unité.**
  *
- * ## Le défaut, constaté et non corrigé
+ * ## Ce que ce test constatait, et pourquoi il garde maintenant
  *
- * Le §2.2 du vault découpe en **unités fonctionnelles**, pas en chapitres
- * bibliques. Une unité peut donc couvrir deux chapitres — et le numéro de
- * verset **recommence** au second :
+ * Le §2.2 du vault découpe en unités fonctionnelles. `bereshit-7` couvrait deux
+ * chapitres bibliques, et la numérotation y recommençait au second : 46
+ * versets, 22 numéros en double. Or la clé d'un surlignage est
+ * `"$chapterId#$verse"` — surligner le premier « 1 » peignait aussi le second.
  *
- *     bereshit-7   46 versets, 24 numéros distincts
- *                  la suite monte à 24, puis repart à 1 et va jusqu'à 22
- *                  → 22 versets sur 46 partagent leur numéro avec un autre
+ * Ce test **figeait** ce défaut (7 septembre 2026), pour rougir le jour où
+ * quelqu'un le corrigerait. C'est arrivé le 17 décembre 2026 : le vault (#259)
+ * numérote Bereshit 7 d'un seul tenant, le rang 24 porte désormais 25
+ * (iOS #775). Il garde donc à présent l'inverse : aucune unité ne porte deux
+ * fois le même numéro.
  *
- * Près de la moitié de l'unité, donc, et non une poignée.
- *
- * Or la clé d'un surlignage est `"$chapterId#$verse"`, et l'écran demande sa
- * marque par `verset.n`. **Deux versets différents partagent donc la même
- * clé** : surligner le premier « 1 » peint aussi le second, et enregistrer
- * l'un écrase l'autre.
- *
- * ## Pourquoi ce test constate au lieu de réparer
- *
- * La clé traverse les trois clients et le serveur : `Highlight.verse` est un
- * entier côté backend, et iOS indexe pareil. La corriger demande de changer ce
- * que « verset » désigne dans le contrat — un arbitrage qui appartient à iOS,
- * pas à un client qui le découvre.
- *
- * En attendant, ce test **fixe l'état des lieux**. Il échouera le jour où
- * quelqu'un corrigera, et c'est le but : une décision différée doit rester
- * visible. C'est la forme des dettes inscrites dans `ContrastesTest`.
- *
- * Trouvé le 7 septembre 2026, en lisant l'avertissement de la session des
- * langues sources — « `n` n'est pas une clé, le tableau est positionnel ». Elle
- * le disait de son format ; c'était déjà vrai du nôtre.
+ * Les marques déjà posées ne sont pas migrées, décidé par iOS et le Vault :
+ * une marque `bereshit-7#1` ne dit pas de quelle moitié elle venait, et lui
+ * ajouter 24 serait faux une fois sur deux.
  */
 class CollisionDesVersetsTest {
 
     private val corpus = File("../../app/Resources/data/books")
 
-    /**
-     * **Le compte, et l'instrument qui l'avait tronqué.**
-     *
-     * Le premier relevé annonçait « les numéros 1 à 6 » : le script qui l'a
-     * produit affichait `sorted(doublons)[:6]`. La troncature était dans
-     * l'affichage, pas dans les données — et le chiffre a voyagé dans un
-     * message de commit, une PR et trois échanges avant qu'une session voisine
-     * ne remesure et trouve 22.
-     *
-     * Le test compte donc, plutôt que d'énumérer. Un nombre se compare ; une
-     * liste se lit de travers.
-     */
     @Test
-    fun `une unite au moins porte deux fois le meme numero de verset`() {
-        val collisions = unitesAvecDoublons()
-        assertTrue(
-            "Aucune collision trouvée. Si le corpus a changé, ce test ne mesure " +
-                "plus rien — et la clé reste fausse pour autant.",
-            collisions.isNotEmpty(),
-        )
-        val bereshit7 = collisions.first { it.first == "bereshit-7" }
+    fun `aucune unite ne porte deux fois le meme numero de verset`() {
+        assertTrue("le corpus est introuvable — ce test ne mesurerait rien", corpus.listFiles().orEmpty().isNotEmpty())
         assertEquals(
-            "le compte des numéros en double a changé — remesurer avant de conclure",
-            22,
-            bereshit7.second.size,
+            "des unités portent deux fois le même numéro : leurs surlignages se confondraient",
+            emptyList<Pair<String, List<Int>>>(),
+            unitesAvecDoublons(),
         )
-        assertEquals(46, versetsDe("bereshit-7").size)
     }
 
-    /**
-     * **La démonstration de la perte.**
-     *
-     * Deux versets distincts de la même unité rendent la même clé. Ce n'est pas
-     * une hypothèse : c'est la fonction du domaine, appliquée aux données
-     * réelles.
-     */
+    /** L'unité qui avait le défaut : autant de clés que de versets. */
     @Test
-    fun `deux versets distincts rendent aujourd'hui la meme cle`() {
-        val (unite, numeros) = unitesAvecDoublons().first { it.first == "bereshit-7" }
-        val repete = numeros.first()
-        assertEquals(
-            "la clé ne distingue pas les deux versets numérotés $repete",
-            Highlight.key(unite, repete),
-            Highlight.key(unite, repete),
-        )
-        // Et le compte le dit autrement : quarante-six versets pour quarante
-        // clés possibles.
-        val versets = versetsDe(unite)
-        val cles = versets.map { Highlight.key(unite, it) }.toSet()
-        assertTrue(
-            "il y a autant de clés que de versets — la collision aurait disparu",
-            cles.size < versets.size,
-        )
+    fun `bereshit-7 donne une cle distincte a chacun de ses versets`() {
+        val versets = versetsDe("bereshit-7")
+        assertEquals(46, versets.size)
+        assertEquals(versets.size, versets.map { Highlight.key("bereshit-7", it) }.toSet().size)
     }
 
     private fun unitesAvecDoublons(): List<Pair<String, List<Int>>> =
