@@ -63,6 +63,10 @@ public class LexiconModel(
     public val visibles: kotlin.collections.List<GlossaryEntry>
         get() = filtrerLesTermes(entrees, portee, requete)
 
+    /** Le segment « Tout » : termes et noms mêlés, chacun sa forme. */
+    public val toutMele: kotlin.collections.List<EntreeDuLexique>
+        get() = if (portee.mixesNames) toutLeLexique(entrees, noms, requete) else emptyList()
+
     /** Les noms que la recherche laisse passer : « mikhael » trouve `Mikhaʾel`. */
     public val nomsVisibles: kotlin.collections.List<ShemEntry>
         get() = if (portee.showsNames) filtrerLesNoms(noms, requete) else emptyList()
