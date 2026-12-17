@@ -533,8 +533,10 @@ private fun BlocDeTexte(
             Modifier.padding(top = 22.dp, bottom = 8.dp).semantics { heading() },
         ) {
             Text(
+                // `##` à la couleur de marque, `###` à l'encre et à 0,85 —
+                // dans toutes les pages de lecture, chapitres compris (iOS #756).
                 ONTTextRenderer.compose(
-                    bloc.nodes, typo.enIntertitre(),
+                    bloc.nodes, if (bloc.level <= 2) typo.enIntertitre() else typo.enSousTitre(),
                     showGloss = preferences.showGloss,
                     showLevel3 = preferences.showLevel3,
                 ),
