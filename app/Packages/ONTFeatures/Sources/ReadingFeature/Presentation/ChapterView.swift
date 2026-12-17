@@ -79,6 +79,12 @@ struct ChapterView: View {
     private static let log = Logger(subsystem: "com.labibleont.ONT", category: "lecture")
 
     @State private var blocVise: Int?
+
+    /// Où le verset choisi vient se poser, en fraction de la hauteur : 39 %
+    /// mesuré sur la première capture de Gloire, puis « mets le verset plus
+    /// bas » (17/12/26) — 47 %, juste au-dessus de la carte des actions, qui
+    /// commence vers 64 %.
+    private static let hauteurDuVersetChoisi: CGFloat = 0.47
     @State private var noteTarget: VerseSelection?
     /// **Le verset dont on a demandé la source, tenu ici et nulle part
     /// ailleurs.**
@@ -344,7 +350,7 @@ struct ChapterView: View {
                 // Sans ça, un verset touché en bas d'écran restait sous la
                 // carte des actions (Gloire, 17/12/26 : « un scroll auto qui
                 // mette le verset au milieu, à peu près au même endroit que
-                // mon screenshot » — mesuré à 39 % de la hauteur). Seulement
+                // mon screenshot »). Seulement
                 // à la première sélection : étendre une sélection ne fait pas
                 // sauter la page.
                 guard avant.isEmpty, let premier = choisis.min() else { return }
@@ -357,7 +363,7 @@ struct ChapterView: View {
                 // 0,7 s : Gloire a demandé un défilement deux fois plus lent au
                 // moins que les 0,3 s du premier essai (17/12/26).
                 withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.7)) {
-                    proxy.scrollTo(VerseAnchor(n: premier), anchor: UnitPoint(x: 0.5, y: 0.39))
+                    proxy.scrollTo(VerseAnchor(n: premier), anchor: UnitPoint(x: 0.5, y: Self.hauteurDuVersetChoisi))
                 }
             }
             // Le cas que `.onAppear` ne couvre pas : demander un autre verset
