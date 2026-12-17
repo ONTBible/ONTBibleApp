@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
@@ -108,13 +110,35 @@ public fun LexiconTab(
 
         val visibles = model.visibles
         val noms = model.nomsVisibles
-        val vide = if (model.portee.showsNames) noms.isEmpty() else visibles.isEmpty()
-        LazyColumn(modifier = Modifier.fillMaxWidth()) {
+        val mele = model.toutMele
+        val vide = when {
+            model.portee.showsNames -> noms.isEmpty()
+            model.portee.mixesNames -> mele.isEmpty()
+            else -> visibles.isEmpty()
+        }
+        // Un autre segment ou une autre recherche repart du haut : la liste
+        // gardait sa position, et s'ouvrait au milieu des résultats.
+        val etatDeLaListe = rememberLazyListState()
+        LaunchedEffect(model.portee, model.requete) { etatDeLaListe.scrollToItem(0) }
+        LazyColumn(state = etatDeLaListe, modifier = Modifier.fillMaxWidth()) {
             if (model.portee.showsNames) {
                 // Un Shem n'est pas une entrée de glossaire : pas de forme
                 // rendue ni de compte. Sa rangée ne porte que son nom.
                 items(noms, key = { "shem:" + it.lemma }) { nom ->
                     LigneDeNom(nom = nom, onOuvrir = onOuvrirUnNom)
+                }
+            } else if (model.portee.mixesNames) {
+                // Chaque rangée garde sa forme et ouvre sa propre fiche.
+                items(mele, key = { e ->
+                    when (e) {
+                        is EntreeDuLexique.Terme -> "terme:" + e.entree.lemma
+                        is EntreeDuLexique.Nom -> "shem:" + e.nom.lemma
+                    }
+                }) { e ->
+                    when (e) {
+                        is EntreeDuLexique.Terme -> LigneDeTerme(entree = e.entree, onOuvrir = onOuvrir)
+                        is EntreeDuLexique.Nom -> LigneDeNom(nom = e.nom, onOuvrir = onOuvrirUnNom)
+                    }
                 }
             } else {
                 items(visibles, key = { it.lemma }) { entree ->

@@ -44,4 +44,19 @@ class LexiconScopeTest {
         assertEquals(listOf("mikhael"), filtrerLesNoms(noms, "mikhael").map { it.lemma })
         assertEquals(2, filtrerLesNoms(noms, "m").size)
     }
+
+    @Test
+    fun `Tout mele termes et noms, ranges par titre replie`() {
+        val l = toutLeLexique(entrees, noms + ShemEntry("shaul", "Shaʾul", emptyList()), "")
+        assertEquals(
+            listOf("bara", "chesed", "Élohîm", "Mikhaʾel", "Na'amah", "Shaʾul"),
+            l.map { it.titre },
+        )
+    }
+
+    @Test
+    fun `chercher un nom sous Tout le trouve`() {
+        val l = toutLeLexique(entrees, noms + ShemEntry("shaul", "Shaʾul", emptyList()), "shaul")
+        assertEquals(listOf("shaul"), l.map { (it as EntreeDuLexique.Nom).nom.lemma })
+    }
 }
