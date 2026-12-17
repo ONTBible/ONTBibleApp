@@ -27,6 +27,11 @@ public struct ONTScreenModifier: ViewModifier {
     public func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
+            // **Le bord haut se fond, il ne coupe pas.** Une liste à en-têtes
+            // de section collants reçoit d'iOS 26 un bord dur ; Gloire veut
+            // le fondu de l'app Claude (17/12/26 : « je veux trouver du flou,
+            // du fondu »). Voir `ontBordDoux`.
+            .ontBordDoux()
             // **Un interrupteur, et non une case à cocher.**
             //
             // Sur le Mac, un `Toggle` rend une *case à cocher* dans une `List`
@@ -248,5 +253,26 @@ extension View {
     /// dans 1032, une colonne de 700 tombe au même endroit.
     public func ontColumn(bornee: Bool = true) -> some View {
         modifier(ONTColumnModifier(bornee: bornee))
+    }
+}
+
+extension View {
+    /// Le bord de défilement doux d'iOS 26, en haut **et en bas** — le contenu
+    /// se dissout sous la barre de navigation et sous la barre d'onglets
+    /// flottante au lieu d'y être tranché. Le bas vient de Pinkha (17/12/26),
+    /// qui l'a mesuré : avec `.top` seul, le texte restait coupé net sous les
+    /// onglets. Une feuille présentée n'hérite pas de ce style : chaque écran
+    /// le reçoit par `ontScreen()`. Sans effet avant iOS 26 et sur le Mac.
+    @ViewBuilder
+    public func ontBordDoux() -> some View {
+        #if os(iOS)
+            if #available(iOS 26, *) {
+                scrollEdgeEffectStyle(.soft, for: .vertical)
+            } else {
+                self
+            }
+        #else
+            self
+        #endif
     }
 }
