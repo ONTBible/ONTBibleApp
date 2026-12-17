@@ -348,6 +348,12 @@ struct ChapterView: View {
                 // à la première sélection : étendre une sélection ne fait pas
                 // sauter la page.
                 guard avant.isEmpty, let premier = choisis.min() else { return }
+                // **Le bloc d'arrivée est oublié d'abord.** `.scrollPosition`
+                // le tient depuis l'ouverture, et `proxy.scrollTo` ne le met
+                // pas à jour : à la fermeture de la carte, la page se remettait
+                // en page et ce bloc périmé la ramenait à sa position d'avant
+                // (vu dans une vidéo de Gloire, 17/12/26).
+                blocVise = nil
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) {
                     proxy.scrollTo(VerseAnchor(n: premier), anchor: UnitPoint(x: 0.5, y: 0.39))
                 }
@@ -446,7 +452,13 @@ struct ChapterView: View {
                     // l'autre. Elle garde la mesure qu'elle avait.
                     .frame(maxWidth: ONTLayout.pageWidth)
                     .frame(maxWidth: .infinity)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    // **Sur place, et non en glissant du bas.** Le glissement
+                    // traversait la barre d'onglets ; tant que la carte était
+                    // opaque, ça ne se voyait pas ; en verre, une carte
+                    // fantôme passait par-dessus les onglets (vidéo de Gloire,
+                    // 17/12/26). Un fondu et un léger grossissement, ancrés en
+                    // bas, disent d'où elle vient sans rien traverser.
+                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
             }
         }
         // 0,14 s et non 0,22. Le travail derrière un appui est désormais un
@@ -1564,7 +1576,13 @@ private struct FondDeVerre<Forme: Shape>: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 26, macOS 26, *) {
-            content.glassEffect(.regular, in: forme)
+            // **`.clear`, le verre le plus transparent.** Gloire, 17/12/26 :
+            // « je veux le minimum, comme ce que j'ai mis dans mes réglages ».
+            // Le curseur Clair ↔ Teinté d'iOS ne se lit par aucune API
+            // publique (SDK 27.3, et rien de documenté ailleurs), et il ne
+            // modulait pas la carte en `.regular` : la variante est posée ici.
+            // « Réduire la transparence » reste respecté par le système.
+            content.glassEffect(.clear, in: forme)
         } else {
             content
                 .background {
@@ -1586,7 +1604,7 @@ private struct BoutonDeVerre: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 26, macOS 26, *) {
-            content.glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: ONTRadius.outil, style: .continuous))
+            content.glassEffect(.clear.interactive(), in: RoundedRectangle(cornerRadius: ONTRadius.outil, style: .continuous))
         } else {
             content.background(
                 RoundedRectangle(cornerRadius: ONTRadius.outil, style: .continuous)
