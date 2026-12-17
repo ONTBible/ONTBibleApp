@@ -14120,6 +14120,58 @@ de sens et la hiérarchie des titres se posent dès la rédaction (§2.3, §9).
   moitié il venait. Il continue de désigner *Genèse* 7:5, ce que l'adressage
   résolvait déjà. Le corpus public est concerné, pas seulement l'atelier.
 
+## 17 décembre 2026 — quatre intraduisibles de plus, et le balisage posé dès l'écriture
+
+**Ce qui traverse** : l'auteur fait de **sar** / **sarim**, **shed** / **shedim**,
+**tsiyyi** / **tsiyyim** et **saʿir** / **seʿirim** des intraduisibles (§2.5). Les
+deux premiers au sélecteur, les deux autres par message. Et la règle « la forme
+dès l'écriture » (§2.3) dit désormais aussi le balisage : un nom qui a sa fiche
+entre `[[…]]`, un intraduisible en `**…**`, un renvoi biblique avec le nom du
+livre en entier, un mot hébreu en italique qui a sa fiche.
+
+Le motif : l'auteur lisait des textes où ni les noms, ni les renvois, ni les
+mots hébreux ne s'ouvraient — *« passe tout au peigne fin »*. La réparation se
+fait dans le dépôt privé ; la règle empêche qu'elle soit à refaire.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | quatre puces au §2.5, la règle du §2.3 |
+| `ONTBibleApp` | un mot en italique devient touchable quand une fiche le déclare exactement (lemme ou Formes) — chantier des fiches de vocabulaire, après la montée vers beta-test |
+| `ONTBibleWebapp` | la même règle, quand le pipeline l'émettra |
+
+## 17 décembre 2026 — le grec translittéré : η en ē, ω en ō, χ en kh
+
+**Ce qui traverse** : l'auteur fixe les trois lettres grecques qui restaient
+ouvertes, au sélecteur, en préparant les fiches des mots grecs des Lettres :
+χ s'écrit `kh`, et *« ō et ē, la barre partout »* — ω s'écrit `ō`, et η passe
+de `ê` à `ē`. La table du §2.1 les porte. Les translittérations déjà écrites
+sont converties par liste blanche, chaque mot déduit lettre par lettre de son
+grec : 40 remplacements dans le public (CLAUDE.md, lexique, une glose du
+*Ḥazon ʾAvraham*), 231 dans le privé. Les journaux gardent les formes de leur
+temps.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | la table du §2.1 ; *ekklēsia*, *profētēs*, *mustērion*, *aiōn* partout où le lecteur lit |
+| `ONTBibleApp` | rien de structurel : les fiches voyagent par le corpus. Un texte propre à l'app qui translittère du grec suit la même table |
+| `ONTBibleWebapp` | même chose pour la prose du site, si elle cite un mot grec |
+
+## 17 décembre 2026 — une ligne par livre pour les épîtres doubles et triples
+
+**Ce qui traverse** : la table des *Igerot* du §2.6 groupait *1-2 Corinthiens*,
+*1-2 Thessaloniciens*, *1-2 Timothée*, *1-2 Pierre* et *1-3 Jean* sur une ligne.
+Le pipeline lit cette table pour reconnaître un renvoi et refuse de déduire
+« 2 Corinthiens » de « 1-2 Corinthiens » (`reference.rs`, une déduction sur une
+forme que le vault n'écrit pas). Aucun renvoi vers ces onze livres n'était donc
+touchable. Chaque livre a maintenant sa ligne, avec le rang de `corpus-order.md`.
+Relevé par la session iOS sur une fiche que Gloire montrait.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | onze lignes au lieu de cinq dans la table des *Igerot* |
+| `ONTBibleApp` | rien à coder : la liste blanche se relit à la prochaine construction, et « 2 Corinthiens 12:1 » devient touchable |
+| `ONTBibleWebapp` | même chose pour les renvois que le site rend |
+
 ## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
 Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
