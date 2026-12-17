@@ -1,6 +1,15 @@
 package com.labibleont.ont.designsystem.theme
 
-import androidx.compose.material3.MaterialTheme
+import android.provider.Settings
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -95,6 +104,7 @@ public fun ONTTheme(
     // bibliothèque. La règle est donc la même que pour `ONTColors` — une teinte
     // qui n'est pas la nôtre est une teinte qu'on n'a pas choisie.
     val base = if (theme.isDark) darkColorScheme() else lightColorScheme()
+    val rampe = rampeDesSurfaces(fond, encre)
     val doux = ONTColors.inkSoft(theme)
     val schema = base.copy(
         primary = marque,
@@ -125,13 +135,13 @@ public fun ONTTheme(
         inverseSurface = encre,
         inverseOnSurface = fond,
 
-        surfaceContainerLowest = fond,
-        surfaceContainerLow = fond,
-        surfaceContainer = surface,
-        surfaceContainerHigh = surface,
-        surfaceContainerHighest = surface,
-        surfaceDim = fond,
-        surfaceBright = surface,
+        surfaceContainerLowest = rampe.lowest,
+        surfaceContainerLow = rampe.low,
+        surfaceContainer = rampe.container,
+        surfaceContainerHigh = rampe.high,
+        surfaceContainerHighest = rampe.highest,
+        surfaceDim = rampe.dim,
+        surfaceBright = rampe.bright,
 
         outline = ONTColors.separator(theme),
         outlineVariant = ONTColors.separator(theme),
@@ -171,11 +181,72 @@ public fun ONTTheme(
     }
 
     CompositionLocalProvider(LocalReadingTheme provides theme) {
-        MaterialTheme(
+        // **Le thème Expressive des Pixel** (refonte, #788) : mêmes couleurs,
+        // mêmes formes, mais le mouvement à ressorts qui fait la sensation
+        // d'un Pixel. « Réduire les animations » le remplace par un jeu sans
+        // mouvement : les composants passent d'un état à l'autre sans glisser.
+        MaterialExpressiveTheme(
             colorScheme = schema,
+            motionScheme = if (mouvementReduit()) SansMouvement else MotionScheme.expressive(),
             typography = ONTChromeTypography,
             shapes = ONTShapes,
             content = content,
         )
     }
+}
+
+
+/**
+ * Les cinq niveaux de surface de Material 3, tirés de la palette ONT.
+ *
+ * Ils valaient tous `fond` ou `surface` : deux tons pour cinq rangs. Or c'est
+ * par eux qu'un écran Pixel se hiérarchise — le fond, puis la carte, la
+ * feuille, la barre, chacune un cran plus proche de l'encre. Sans eux, une
+ * barre d'outils flottante ou une feuille du bas se confondent avec ce
+ * qu'elles recouvrent (refonte aux idiomes Pixel, Gloire, 16/12/26).
+ *
+ * Chaque niveau est le fond mêlé à l'encre : en sombre il s'éclaircit, en
+ * clair il fonce, sans jamais quitter la teinte de la page.
+ */
+internal data class RampeDesSurfaces(
+    val lowest: Color,
+    val low: Color,
+    val container: Color,
+    val high: Color,
+    val highest: Color,
+    val dim: Color,
+    val bright: Color,
+)
+
+internal fun rampeDesSurfaces(fond: Color, encre: Color): RampeDesSurfaces {
+    fun vers(part: Float) = lerp(fond, encre, part)
+    return RampeDesSurfaces(
+        lowest = lerp(fond, Color.Black, 0.25f).takeIf { fond.luminance() < 0.5f } ?: Color.White,
+        low = vers(0.03f),
+        container = vers(0.06f),
+        high = vers(0.09f),
+        highest = vers(0.13f),
+        dim = if (fond.luminance() < 0.5f) fond else vers(0.08f),
+        bright = if (fond.luminance() < 0.5f) vers(0.16f) else fond,
+    )
+}
+
+
+/** « Supprimer les animations » des réglages d'Android : l'échelle des animations à zéro. */
+@Composable
+private fun mouvementReduit(): Boolean {
+    val contexte = LocalContext.current
+    return remember {
+        Settings.Global.getFloat(contexte.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+}
+
+/** Le jeu de mouvement de « Réduire les animations » : tout passe sans glisser. */
+private object SansMouvement : MotionScheme {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = snap()
 }
