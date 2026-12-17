@@ -19,7 +19,7 @@ agp = "9.3.0"
 # On montera avec la refonte, qui porte le BOM 2026.11 et le SDK 37.1.
 aboutlibraries = "14.0.0"
 kotlin = "2.4.10"
-composeBom = "2026.06.01"
+composeBom = "2026.11.01"
 coreKtx = "1.15.0"
 lifecycle = "2.8.7"
 activityCompose = "1.9.3"
