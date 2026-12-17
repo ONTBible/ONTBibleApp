@@ -361,10 +361,21 @@ struct ChapterView: View {
                 // en page et ce bloc périmé la ramenait à sa position d'avant
                 // (vu dans une vidéo de Gloire, 17/12/26).
                 blocVise = nil
-                // 0,7 s : Gloire a demandé un défilement deux fois plus lent au
-                // moins que les 0,3 s du premier essai (17/12/26).
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.7)) {
-                    proxy.scrollTo(VerseAnchor(n: premier), anchor: UnitPoint(x: 0.5, y: Self.hauteurDuVersetChoisi))
+                // **Après la carte, pas avec elle.** La carte agrandit la marge
+                // du bas pendant son apparition ; pour les derniers versets, le
+                // défilement bute sur la fin de la page, et cette butée bougeait
+                // pendant qu'il roulait — un à-coup sur le dernier verset d'un
+                // chapitre (Gloire, 17/12/26). On attend que la marge soit posée
+                // (l'animation de la barre dure 0,14 s), puis on défile vers une
+                // butée fixe.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(180))
+                    guard selection.contains(premier) else { return }
+                    // 0,7 s : Gloire a demandé un défilement deux fois plus lent
+                    // au moins que les 0,3 s du premier essai (17/12/26).
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.7)) {
+                        proxy.scrollTo(VerseAnchor(n: premier), anchor: UnitPoint(x: 0.5, y: Self.hauteurDuVersetChoisi))
+                    }
                 }
             }
             // Le cas que `.onAppear` ne couvre pas : demander un autre verset
