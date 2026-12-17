@@ -82,9 +82,9 @@ struct ChapterView: View {
 
     /// Où le verset choisi vient se poser, en fraction de la hauteur : 39 %
     /// mesuré sur la première capture de Gloire, puis « mets le verset plus
-    /// bas » (17/12/26) — 47 %, juste au-dessus de la carte des actions, qui
-    /// commence vers 64 %.
-    private static let hauteurDuVersetChoisi: CGFloat = 0.47
+    /// bas » (17/12/26) — 47 %, puis « plus bas de peut-être 5 % » : 52 %,
+    /// encore au-dessus de la carte des actions, qui commence vers 64 %.
+    private static let hauteurDuVersetChoisi: CGFloat = 0.52
     @State private var noteTarget: VerseSelection?
     /// **Le verset dont on a demandé la source, tenu ici et nulle part
     /// ailleurs.**
