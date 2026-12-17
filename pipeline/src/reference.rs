@@ -328,6 +328,33 @@ fn read_book_names(section: &Section, known_ids: &HashSet<String>) -> HashMap<St
     // une ligne avant d'être lu.
     let mut couvrantes: HashMap<String, BookName> = HashMap::new();
 
+    // **La réforme de la graphie ne sépare pas une ligne de son livre.** Elle
+    // double les consonnes géminées et marque l'alef initial (*ʾEl
+    // ha-Qorintiyyim*, *ʾIggeret*, *Timotiyyos*), mais les identifiants
+    // viennent des noms de dossier, qui gardent l'ancienne écriture
+    // (`el-ha-qorintiyim-alef`). La ligne ne se
+    // rattachait à aucun livre, son nom français n'entrait pas dans la liste
+    // blanche, et « 2 Corinthiens 12:1 » restait du texte (Gloire, 17/12/26).
+    // Une ligne se rattache donc aussi par sa forme réduite — seulement si un
+    // seul identifiant y répond : ce n'est pas deviner un nom, c'est
+    // neutraliser ce que la réforme ajoute.
+    let mut par_forme_reduite: HashMap<String, Vec<String>> = HashMap::new();
+    for id in known_ids {
+        par_forme_reduite
+            .entry(forme_reduite(id))
+            .or_default()
+            .push(id.clone());
+    }
+    let rattacher = |id: &str| -> Option<String> {
+        if known_ids.contains(id) {
+            return Some(id.to_string());
+        }
+        match par_forme_reduite.get(&forme_reduite(id)).map(Vec::as_slice) {
+            Some([unique]) => Some(unique.clone()),
+            _ => None,
+        }
+    };
+
     for cells in table_rows(&section.lines) {
         let Some(hebrew_cell) = cells.iter().find(|c| has_hebrew(c)) else {
             continue;
@@ -340,15 +367,16 @@ fn read_book_names(section: &Section, known_ids: &HashSet<String>) -> HashMap<St
                 continue;
             }
             let translit = cell_text(cell);
-            let id = slugify(&translit);
-            if !id.is_empty() && !known_ids.contains(&id) {
-                couvrantes.entry(id.clone()).or_insert_with(|| BookName {
+            let brut = slugify(&translit);
+            let rattache = rattacher(&brut);
+            if !brut.is_empty() && rattache.is_none() {
+                couvrantes.entry(brut.clone()).or_insert_with(|| BookName {
                     translit: translit.clone(),
                     hebrew: cell_text(hebrew_cell),
                     french: french.clone(),
                 });
             }
-            if !id.is_empty() && known_ids.contains(&id) && !names.contains_key(&id) {
+            if let Some(id) = rattache.filter(|id| !names.contains_key(id)) {
                 names.insert(
                     id,
                     BookName {
@@ -364,6 +392,23 @@ fn read_book_names(section: &Section, known_ids: &HashSet<String>) -> HashMap<St
 
     numeroter(&mut names, &couvrantes, known_ids);
     names
+}
+
+/// Une clé sans ce que la réforme de la graphie ajoute : les demi-anneaux de
+/// l'alef et de l'ayin (`ʾel` → `el`) et les consonnes redoublées
+/// (`qorintiyyim` → `qorintiyim`, `iggeret` → `igeret`). Sert seulement à
+/// rattacher une ligne du §2.6 à son livre ; voir `read_book_names`.
+fn forme_reduite(id: &str) -> String {
+    let mut sortie = String::with_capacity(id.len());
+    let mut precedent: Option<char> = None;
+    for c in id.chars().filter(|c| !matches!(c, '\u{02BE}' | '\u{02BF}')) {
+        if Some(c) == precedent && c.is_alphabetic() && !"aeiou".contains(c) {
+            continue;
+        }
+        sortie.push(c);
+        precedent = Some(c);
+    }
+    sortie
 }
 
 /// Les ordinaux hébreux, dans l'ordre de l'alphabet.
@@ -1452,5 +1497,52 @@ mod la_prose_n_est_pas_une_forme {
         ));
         assert!(ne_peut_pas_etre_une_forme("820 emplois"));
         assert!(!ne_peut_pas_etre_une_forme("shalom"));
+    }
+}
+
+#[cfg(test)]
+mod noms_de_livres {
+    use super::{read_book_names, Section};
+    use std::collections::HashSet;
+
+    /// Une ligne écrite dans la nouvelle graphie (consonnes géminées
+    /// redoublées) se rattache au livre dont le dossier garde l'ancienne.
+    #[test]
+    fn la_gemination_ne_separe_pas_une_ligne_de_son_livre() {
+        let section = Section {
+            number: Some("2.6".into()),
+            lines: vec![
+                "| Français | ONT | Hébreu |".into(),
+                "|---|---|---|".into(),
+                "| 2 Corinthiens | *ʾEl ha-Qorintiyyim Bet* | אֶל הַקּוֹרִינְתִּיִּים ב׳ |".into(),
+            ],
+        };
+        let ids: HashSet<String> = ["el-ha-qorintiyim-bet".to_string()].into();
+        let noms = read_book_names(&section, &ids);
+        let nom = noms
+            .get("el-ha-qorintiyim-bet")
+            .expect("la ligne doit se rattacher au livre");
+        assert_eq!(nom.french, "2 Corinthiens");
+    }
+
+    /// Deux livres qui ne diffèrent que par une gémination ne se volent pas
+    /// leur ligne : sans rattachement unique, la ligne ne se rattache pas.
+    #[test]
+    fn une_forme_reduite_ambigue_ne_rattache_rien() {
+        let section = Section {
+            number: Some("2.6".into()),
+            lines: vec![
+                "| Français | ONT | Hébreu |".into(),
+                "|---|---|---|".into(),
+                "| Exemple | *Abbabb* | אבב |".into(),
+            ],
+        };
+        // « abbab » et « ababb » se réduisent tous deux à « abab » : la ligne
+        // « Abbabb » n'a pas de livre unique, elle ne se rattache à aucun.
+        let ambigus: HashSet<String> = ["abbab".to_string(), "ababb".to_string()].into();
+        assert!(read_book_names(&section, &ambigus).is_empty());
+        // Et l'exact gagne toujours.
+        let exact: HashSet<String> = ["abbabb".to_string(), "abab".to_string()].into();
+        assert!(read_book_names(&section, &exact).contains_key("abbabb"));
     }
 }
