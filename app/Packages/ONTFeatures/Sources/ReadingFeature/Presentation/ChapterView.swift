@@ -572,15 +572,26 @@ struct ChapterView: View {
                                 ? min(largeurDePastille + 2, Self.plafondDePastille)
                                 : Self.plafondDePastille,
                             alignment: .leading)
+                        // **La copie mesurée porte les polices de l'affichage.**
+                        // Elle était écrite tout en Jost, alors que le nom du
+                        // livre s'affiche en Literata italique (le jeton de
+                        // l'hébreu), plus large : la mesure sous-estimait, et
+                        // un nom court sortait tronqué (« Abc… · 1 ») avec la place
+                        // de l'écrire (Gloire, 17/12/26). Le plafond reste
+                        // pour les noms longs ; un nom court tient entier.
                         .background {
-                            Text(pastille)
-                                .font(ONTUI.subheadline.weight(.semibold))
-                                .lineLimit(1)
-                                .fixedSize()
-                                .hidden()
-                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
-                                    largeurDePastille = $0
-                                }
+                            HStack(spacing: 0) {
+                                Text(pastilleParts.livre)
+                                    .font(headerBookIsHebrew ? ONTUI.hebreu(.rappel) : ONTUI.subheadline.weight(.semibold))
+                                Text(pastilleParts.suite)
+                            }
+                            .font(ONTUI.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .fixedSize()
+                            .hidden()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                                largeurDePastille = $0
+                            }
                         }
                         Image(systemName: "chevron.down")
                             .font(.system(size: echelle(10), weight: .bold))
