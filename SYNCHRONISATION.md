@@ -65,7 +65,7 @@ aval, jamais l'inverse.
 | la palette | `Webapp/style/main.css` — `--color-nuit`, `--color-or`, `--color-accentuation` | `App/…/ONTDesignSystem/Tokens/ONTColors.swift`, qui les réécrit à la main |
 | le wordmark et la montagne | `Webapp/public/images/*.svg` | `App/app/Marque/wordmark.svg`, **copie versée** ; l'icône de l'app |
 | les captures de l'app | `App/app/Captures/` | le site, pour `public/images/app-lecture.webp` |
-| le nom public de l'auteur | partout | **Gloire Bikouta.** Jamais « Shaʾeliel », qui est interne au vault |
+| le nom public de l'auteur | partout | **Gloire Bikouta.** Jamais « Shāʾélyéʾl », qui est interne au vault |
 | les domaines | partout | `ontbible.com` porte le projet, `labibleont.com` redirige, le bundle reste `com.labibleont.ONT` |
 
 ---
@@ -14190,6 +14190,53 @@ noms qui n'ont pas encore de fiche publique y restent en texte simple.
 **Ce que ça apprend** : déclarer un intraduisible et écrire sa fiche vont dans la
 même PR. Le pipeline du vault ne rougit pas sur une entrée sans définition ; le
 site, si.
+
+## 17 décembre 2026 — des faits du témoin corrigés dans le corpus
+
+**Ce qui traverse** : en écrivant les fiches de vocabulaire, les agents ont relu
+chaque verset sur le témoin, et trois niveaux 3 du corpus ne le suivaient pas :
+*Be-reʾshit* 8 (*Genèse* 9:11) porte יִכָּרֵת *yikkaret*, et non *tikkareit* ;
+*Be-reʾshit* 18 (*Genèse* 18:19) porte וְשָׁמְרוּ *we-shameru*, et non *li-shemor* ;
+*Be-reʾshit* 13 (*Genèse* 13:14) porte *wa-qedmah wa-yammah*. Le §1 citait
+*Daniel* 7:1 pour *ḥazon*, qui est en araméen : le premier *ḥazon* de *Daniel*
+est en 8:1. Et des graphies d'avant la réforme restaient : *avon* (16 fois),
+*ot* et *otot*, *wayekhaleq*, *tamé*, *thêria*.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | trois niveaux 3, une phrase du §1, des graphies |
+| `ONTBibleApp` | rien à coder : le corpus voyage |
+| `ONTBibleWebapp` | rien à coder |
+
+## 21 décembre 2026 — la translittération suit les points : voyelles, resh roulé, tav th
+
+**Ce qui traverse** : l'auteur, qui apprend à lire l'hébreu depuis le 18 décembre,
+décide une seconde réforme de la graphie. Voyelles longues marquées (ā é ī ō ū),
+brèves nues, ă ĕ ŏ, è pour le segol, ə pour le shva prononcé ; ř pour le resh ;
+th pour le tav sans dagesh. Partout, mots d'or et noms compris. La règle est au
+§2.9, et `scripts/translitterer.py` la produit depuis les points du texte.
+Cette entrée ne change encore aucun texte.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | la règle, le générateur ; l'application au corpus suivra |
+| `ONTBibleApp` | les clés des fiches changeront (table ancien → nouveau) ; la recherche replie ř et les marques ; la ligne sous chaque mot hébreu peut venir du générateur |
+| `ONTBibleWebapp` | même table, même repli de recherche ; Pinkha aussi, avant fusion de l'application |
+
+## 21 décembre 2026 — le nom de l'auteur dans sa nouvelle graphie
+
+**Ce qui traverse** : l'auteur écrit son nom *Shāʾélyéʾl* (שָׁאֵלְיֵאל), et en fixe
+le sens : « celui qui ne refuse rien à Dieu ». Le vault le porte au §1 et dans
+`context/auteur.md`. Le §2.9 dit désormais où se place l'alef muet : après la
+voyelle qui le précède (*Dāniyyéʾl*). La règle du nom public ne change pas ailleurs : ==partout où un lecteur
+lit, le nom public est Gloire Bikouta==. La ligne du tableau en tête de ce
+fichier suit la graphie.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | le §1 et `context/auteur.md` |
+| `ONTBibleApp` | la ligne du tableau commun, rien d'autre |
+| `ONTBibleWebapp` | la ligne du tableau commun, rien d'autre |
 
 ## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
 
