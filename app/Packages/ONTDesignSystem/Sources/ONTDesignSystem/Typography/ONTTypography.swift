@@ -67,6 +67,12 @@ public enum ONTFonts {
     /// capitales un peu plus. Corriger la taille « pour compenser » aurait
     /// grossi ce qu'il fallait laisser.
     public static let display = "Jost-SemiBold"
+    /// **La Jost complétée**, pour un nom hébreu écrit en Jost : Jost 3.710
+    /// plus ə Ə, ʾ ʿ et ḥ Ḥ ṣ, construits avec ses propres formes par
+    /// `scripts/complete-jost.py`. Choisie par Gloire le 23/12/26 pour les noms
+    /// des cartes de Récents, où la Jost d'origine empruntait ces signes à une
+    /// autre fonte.
+    public static let displayTransliterated = "JostONT-SemiBold"
 
     /// **Les noms hébreux** — titres de livres, de sections, d'unités, et les
     /// intertitres d'une unité. Literata, la fonte du titre en tête de
@@ -286,10 +292,19 @@ public enum ONTFonts {
 public struct ONTTextStyle: Sendable {
     public var font: Font
     public var color: Color
+    /// **The font a Hebrew word — an untranslatable or a Shem — takes when
+    /// this style is the background of a block** (`compose(_:theme:fond:)`).
+    ///
+    /// Literata Italic at the size of the block. Without it, an untranslatable
+    /// at the end of a heading took the heading's own font, upright, and lost
+    /// the only thing besides its gold that says « Hebrew word » (Gloire,
+    /// 23 December 2026). `nil` leaves the word in its own font, at body size.
+    public var termFont: Font?
 
-    public init(font: Font, color: Color) {
+    public init(font: Font, color: Color, termFont: Font? = nil) {
         self.font = font
         self.color = color
+        self.termFont = termFont
     }
 }
 
@@ -364,10 +379,13 @@ public struct ONTTypography: Sendable {
     /// en dur donnait 1,23:1 sur le fond sombre. Un titre invisible.
     public var heading: ONTTextStyle {
         .init(
-            font: .custom(ONTFonts.namesStrong, size: size * 1.25 * ONTFonts.namesStrongScale),
-            color: ONTColors.brandInk(theme)
+            font: .custom(ONTFonts.namesStrong, size: headingSize),
+            color: ONTColors.brandInk(theme),
+            termFont: .custom(ONTFonts.hebreu, size: headingSize)
         )
     }
+
+    private var headingSize: CGFloat { size * 1.25 * ONTFonts.namesStrongScale }
 
     /// **Sous-titre de section** (`###`) : la même coupe à 0,85, à l'encre du
     /// texte et non en couleur de marque. Un seul style servait tous les
@@ -376,8 +394,9 @@ public struct ONTTypography: Sendable {
     /// une partie en couleur, une sous-partie à l'encre.
     public var subheading: ONTTextStyle {
         .init(
-            font: .custom(ONTFonts.namesStrong, size: size * 1.25 * 0.85 * ONTFonts.namesStrongScale),
-            color: ONTColors.ink(theme)
+            font: .custom(ONTFonts.namesStrong, size: headingSize * 0.85),
+            color: ONTColors.ink(theme),
+            termFont: .custom(ONTFonts.hebreu, size: headingSize * 0.85)
         )
     }
 

@@ -88,22 +88,51 @@ public struct BlocDeFiche: View {
             // modificateur du `Text`. L'arbitrage à quatre branches ci-dessus
             // était donc écrit, raisonné, et sans effet : relevé le
             // 10 décembre 2026 en balayant les appelants de `compose`.
+            let role: ONTUI.Role = titresPleins
+                ? (level <= 2 ? .title3 : .headline)
+                : (level <= 2 ? .subheadline : .footnote)
             Text(ONTTextRenderer.compose(nodes, theme: theme, fond: ONTTextStyle(
-                font: titresPleins
-                    ? (level <= 2 ? ONTUI.title3.weight(.semibold) : ONTUI.headline)
-                    : (level <= 2
-                        ? .subheadline.weight(.semibold) : .footnote.weight(.semibold)),
+                font: ONTUI.fonte(role).weight(.semibold),
                 // **`##` en or, `###` à l'encre** : une partie, puis une
                 // sous-partie. Les deux étaient dorés et ne différaient que
                 // d'un cran de taille, si bien que la hiérarchie du vault ne
                 // se voyait pas (Gloire, 16/12/26 : « mes yeux ont besoin
                 // d'aide »). La couleur la dit en plus de la taille.
-                color: level <= 2 ? theme.accent : theme.ink
+                color: level <= 2 ? theme.accent : theme.ink,
+                // Un intraduisible y reste en Literata italique, à la taille
+                // du titre (Gloire, 23/12/26).
+                termFont: ONTUI.hebrew(matching: role)
             )))
                 .padding(.top, titresPleins ? 14 : 6)
                 // Un titre est un en-tête pour VoiceOver, sans quoi il se lit
                 // comme une phrase de plus dans le flot.
                 .accessibilityAddTraits(.isHeader)
+
+        case .list(_, let items) where items.contains(where: { LigneEtiquetee($0) != nil }):
+            // **Une liste de « *signe* : explication » se lit en deux
+            // colonnes.** La prononciation en est faite, et les rubriques
+            // « Prononciation » des fiches aussi : le signe en or à gauche,
+            // l'explication alignée à droite. Une ligne sans signe occupe les
+            // deux colonnes.
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 8) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    GridRow {
+                        if let ligne = LigneEtiquetee(item) {
+                            Text(ONTTextRenderer.compose(ligne.etiquette, theme: theme, fond: ONTTextStyle(
+                                font: theme.type.corpus.font.weight(.semibold), color: theme.accent,
+                                termFont: theme.type.term.font
+                            )))
+                            Text(ONTTextRenderer.compose(ligne.explication, theme: theme))
+                                .lineSpacing(4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            Text(ONTTextRenderer.compose(item, theme: theme))
+                                .lineSpacing(4)
+                                .gridCellColumns(2)
+                        }
+                    }
+                }
+            }
 
         case .list(_, let items):
             // Le « Voir aussi » est une liste, et c'est le bloc qui devenait le
@@ -169,6 +198,27 @@ extension BlocDeFiche {
         sortie += texte
         sortie += AttributedString("\u{00A0}»")
         return sortie
+    }
+}
+
+/// Un élément de liste de la forme « *signe* : explication ».
+struct LigneEtiquetee: Equatable {
+    let etiquette: [Inline]
+    let explication: [Inline]
+
+    /// `nil` quand l'élément ne s'ouvre pas sur un italique suivi de « : ».
+    init?(_ item: [Inline]) {
+        guard item.count >= 2,
+            case .emphasis(let signe) = item[0],
+            case .text(let suite) = item[1]
+        else { return nil }
+        let apresLeSigne = suite.drop { $0 == " " || $0 == "\u{00A0}" || $0 == "\u{202F}" }
+        guard apresLeSigne.first == ":" else { return nil }
+        // Seulement les espaces de tête : celle de fin sépare du nœud suivant
+        // (« un *a* très bref » se lisait « una »).
+        let reste = String(apresLeSigne.dropFirst().drop { $0 == " " || $0 == "\u{00A0}" })
+        etiquette = [.emphasis(signe)]
+        explication = (reste.isEmpty ? [] : [.text(reste)]) + item.dropFirst(2)
     }
 }
 

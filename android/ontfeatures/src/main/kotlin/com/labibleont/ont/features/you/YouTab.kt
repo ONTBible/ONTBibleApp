@@ -316,7 +316,16 @@ public fun YouTab(
                 // Chaque fonte hébraïque embarquée est créditée : l'OFL l'exige (iOS #796).
                 ONTRow(titre = stringResource(R.string.hebrew), fin = { Valeur(HebrewFont.entries.joinToString { it.label } + " — OFL") })
                 ONTGroupDivider()
-                ONTRow(titre = stringResource(R.string.titles), fin = { Valeur("Frank Ruhl Libre — OFL") })
+                // Les crédits disent ce que l'app embarque, pas ce qu'elle
+                // embarquait : « Titres — Frank Ruhl Libre » survivait ici
+                // alors que les titres sont en Jost depuis août — iOS l'avait
+                // corrigé le 10/12/26. Jost ONT est une fonte dérivée : l'OFL
+                // demande de la créditer sous son propre nom (iOS #835).
+                ONTRow(titre = stringResource(R.string.titles), fin = { Valeur("Jost, Jost ONT — OFL") })
+                ONTGroupDivider()
+                // Les six familles de corps embarquées, au choix du lecteur.
+                // Georgia n'y est pas : on ne la distribue pas.
+                ONTRow(titre = stringResource(R.string.body_fonts), fin = { Valeur(FONTES_DU_CORPS.joinToString() + " — OFL") })
                 ONTGroupDivider()
                 ONTRow(
                     titre = stringResource(R.string.open_source_licenses),
@@ -395,3 +404,6 @@ private fun BoutonDeConnexion(intitule: String, onAppui: () -> Unit) {
         )
     }
 }
+
+/** Les familles de corps embarquées, nommées comme leurs fonderies les nomment — le pendant de `fontesDuCorps` d'iOS. */
+private val FONTES_DU_CORPS = listOf("Literata", "EB Garamond", "Spectral", "Source Serif 4", "Newsreader", "Jost")

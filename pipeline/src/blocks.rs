@@ -64,6 +64,46 @@ pub(crate) fn quote_of_prose(paragraph: &str) -> Option<Block> {
     })
 }
 
+/// Splits a paragraph of prose into its lead-in text and the list that follows.
+///
+/// `None` when no line starts an item. A wrapped item keeps its continuation
+/// lines, joined by a space: in a card they come from the editor's width, not
+/// from a wanted break — same reason as [`quote_of_prose`].
+///
+/// Sans elle, une fiche recollait ses puces en un seul paragraphe, tirets
+/// compris : 183 dans le lexique, dont chaque « Prononciation » (23/12/26).
+pub(crate) fn lead_in_and_list(paragraph: &str) -> Option<(Option<String>, Block)> {
+    let lines: Vec<&str> = paragraph.lines().collect();
+    let first_item = lines.iter().position(|line| is_item_start(line))?;
+    let ordered = ORDERED_ITEM.is_match(lines[first_item]);
+    // « … en l'an\n1008. Le scribe » : un nombre en tête de ligne au milieu
+    // d'une phrase repliée n'ouvre pas une liste.
+    if ordered && first_item > 0 {
+        return None;
+    }
+
+    let mut items: Vec<String> = Vec::new();
+    for line in &lines[first_item..] {
+        let item = UNORDERED_ITEM
+            .captures(line)
+            .or_else(|| ORDERED_ITEM.captures(line))
+            .or_else(|| ASTERISK_ITEM.captures(line))
+            .and_then(|c| c.get(1).map(|m| m.as_str().trim().to_string()));
+        match (item, items.last_mut()) {
+            (Some(text), _) => items.push(text),
+            (None, Some(current)) => {
+                current.push(' ');
+                current.push_str(line.trim());
+            }
+            (None, None) => return None,
+        }
+    }
+
+    let lead_in = (first_item > 0).then(|| lines[..first_item].join(" "));
+    let items = items.iter().map(|item| parse_inline(item)).collect();
+    Some((lead_in, Block::List { ordered, items }))
+}
+
 /// **Un paragraphe qui est un tableau** — en-tête, séparation, lignes —,
 /// avec la grammaire des chapitres. Les fiches et les ḥuqqot recollaient ses
 /// lignes en un seul paragraphe, barres verticales comprises (13 tableaux

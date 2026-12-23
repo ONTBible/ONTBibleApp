@@ -54,7 +54,8 @@ struct HeroDePrononciation: View {
 }
 
 
-/// La feuille elle-même — le texte du vault, rendu comme du corpus.
+/// La feuille elle-même — le texte du vault, mis en page comme une page de
+/// lecture.
 ///
 /// ## Ce qu'elle ne fait pas
 ///
@@ -63,12 +64,22 @@ struct HeroDePrononciation: View {
 /// une explication de la prononciation en ferait une seconde source, qui
 /// divergerait du vault à la première correction.
 ///
-/// Et parce que le texte arrive en blocs, ses intraduisibles sont en or et ses
-/// Shemot en terre brûlée, **touchables**, sans une ligne de code de plus. Une
-/// feuille qui explique comment dire `chokhmah` a tout intérêt à ce que le mot
-/// ouvre sa fiche.
+/// ## Ce qu'elle fait de la forme
+///
+/// Elle était une `List` à une section : une carte plus sombre posée dans la
+/// feuille, un trait sous chaque paragraphe, et aucun titre. Gloire, le
+/// 23/12/26, sur l'iPhone : « totalement nul ». La prose va désormais
+/// directement sur le fond, sous le titre du vault. Et chaque son, que le vault
+/// titre `### ř — ר`, devient une **tuile** : la lettre en grand, son signe,
+/// puis le geste. La structure vient du texte lui-même, pas d'une liste tenue
+/// ici.
 struct FeuilleDePrononciationView: View {
     @Environment(\.ontTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    /// Posé quand la présentation a déjà sa croix (la carte du Mac) — voir
+    /// `ONTFermeture`. Comme `TermSheet`, la feuille ne pose son « Fermer »
+    /// qu'en son absence.
+    @Environment(\.ontFermer) private var fermer
     private var spacing = ONTSpacing()
 
     let feuille: FeuilleDePrononciation?
@@ -78,17 +89,49 @@ struct FeuilleDePrononciationView: View {
     }
 
     var body: some View {
-        Group {
-            if let feuille {
-                List {
-                    Section {
-                        ForEach(Array(feuille.blocs.enumerated()), id: \.offset) { _, bloc in
-                            BlocDeFiche(block: bloc, titresPleins: true)
+        // La barre porte le « Fermer » des autres fiches, et décolle le titre
+        // du haut de la feuille.
+        NavigationStack {
+            page
+                .toolbar {
+                    if fermer == nil {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Fermer") { dismiss() }
                         }
                     }
-                    .ontRow()
                 }
-                .ontListeDeProse()
+        }
+    }
+
+    private var page: some View {
+        Group {
+            if let feuille {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: spacing.m) {
+                        Text(feuille.titre)
+                            .font(ONTUI.title.weight(.bold))
+                            .foregroundStyle(theme.ink)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.bottom, spacing.s)
+
+                        ForEach(Array(MorceauDeFeuille.decouper(feuille.blocs).enumerated()), id: \.offset) { _, morceau in
+                            switch morceau {
+                            case .bloc(let bloc):
+                                BlocDeFiche(block: bloc, titresPleins: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            case .son(let son):
+                                TuileDeSon(son: son)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, spacing.page)
+                    .padding(.top, spacing.l)
+                    .padding(.bottom, spacing.xxl)
+                    .frame(maxWidth: 720, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                }
             } else {
                 // **L'attente se dit.** Un écran vide et muet se lit comme une
                 // panne, et le lecteur relance l'app pour rien.
@@ -106,5 +149,109 @@ struct FeuilleDePrononciationView: View {
             }
         }
         .ontScreen()
+    }
+}
+
+/// Un morceau de la feuille : un bloc de prose, ou un son et son geste.
+enum MorceauDeFeuille: Equatable {
+    case bloc(Block)
+    case son(SonDeFeuille)
+
+    /// Regroupe sous chaque titre de son les blocs qui le suivent, jusqu'au
+    /// titre suivant, quel que soit son niveau.
+    static func decouper(_ blocs: [Block]) -> [MorceauDeFeuille] {
+        var morceaux: [MorceauDeFeuille] = []
+        for bloc in blocs {
+            if case .heading(let niveau, let nodes) = bloc {
+                if niveau >= 3, let son = SonDeFeuille(titre: nodes.plainText(level3: true)) {
+                    morceaux.append(.son(son))
+                } else {
+                    morceaux.append(.bloc(bloc))
+                }
+                continue
+            }
+            if case .son(var son) = morceaux.last {
+                son.corps.append(bloc)
+                morceaux[morceaux.count - 1] = .son(son)
+            } else {
+                morceaux.append(.bloc(bloc))
+            }
+        }
+        return morceaux
+    }
+}
+
+/// Un son tel que le vault le titre : `ř — ר`, ou `kh — כ sans point`.
+struct SonDeFeuille: Equatable {
+    let signe: String
+    let lettre: String
+    let precision: String
+    var corps: [Block] = []
+
+    /// `nil` quand le titre n'a pas la forme « signe — lettre hébraïque » :
+    /// il reste alors un titre ordinaire.
+    init?(titre: String) {
+        let parties = titre.components(separatedBy: " — ")
+        guard parties.count == 2 else { return nil }
+        let signe = parties[0].trimmingCharacters(in: .whitespaces)
+        let droite = parties[1].trimmingCharacters(in: .whitespaces)
+        let lettre = String(droite.prefix { Self.estHebreu($0) })
+        guard !signe.isEmpty, !lettre.isEmpty else { return nil }
+        self.signe = signe
+        self.lettre = lettre
+        self.precision = String(droite.dropFirst(lettre.count)).trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func estHebreu(_ caractere: Character) -> Bool {
+        caractere.unicodeScalars.allSatisfy { (0x0590...0x05FF).contains($0.value) }
+    }
+}
+
+/// La tuile d'un son : la lettre et son signe en tête, le geste dessous.
+///
+/// L'en-tête est une rangée et non une colonne à gauche du texte : avec le
+/// texte agrandi, une colonne fixe aurait étranglé le geste, qui est ce qu'on
+/// vient lire.
+private struct TuileDeSon: View {
+    @Environment(\.ontTheme) private var theme
+    private var spacing = ONTSpacing()
+
+    let son: SonDeFeuille
+
+    init(son: SonDeFeuille) {
+        self.son = son
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing.s) {
+            HStack(alignment: .center, spacing: spacing.m) {
+                Text(son.lettre)
+                    .font(theme.hebreuDInterface(ONTUI.points(44)))
+                    .foregroundStyle(theme.accent)
+                    .frame(minWidth: ONTUI.points(56))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(son.signe)
+                        .font(.custom(ONTFonts.body, size: ONTUI.points(28), relativeTo: .title).italic())
+                        .foregroundStyle(theme.ink)
+                    if !son.precision.isEmpty {
+                        Text(son.precision)
+                            .font(ONTUI.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+
+            ForEach(Array(son.corps.enumerated()), id: \.offset) { _, bloc in
+                BlocDeFiche(block: bloc, titresPleins: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(spacing.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.surface, in: .rect(cornerRadius: 20))
     }
 }

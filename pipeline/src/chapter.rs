@@ -13,7 +13,7 @@ use regex::Regex;
 use crate::blocks::parse_blocks;
 use crate::inline::{collect_terms, lint_markers, parse_inline, plain_text, tidy, PlainOptions};
 use crate::schema::{
-    Block, Chapter, ChapterKind, Footer, Inline, Status, Subtitle, TermLevel, Verse,
+    Block, Chapter, ChapterKind, Footer, Inline, Reunion, Status, Subtitle, TermLevel, Verse,
 };
 
 /// Les exposants de la numérotation des versets (§2.2).
@@ -325,10 +325,69 @@ fn fin_du_corps(lines: &[String]) -> usize {
     lines.len()
 }
 
+static COMMENTAIRE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)%%(.*?)%%").unwrap());
+static REUNIS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*réunis\s*:(.*)$").unwrap());
+static PLAGE_REUNIE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^(\d+):(\d+)\s*[—–-]\s*(\d+)$").unwrap());
+
+/// Le texte sans ses commentaires Obsidian `%% … %%`, et ce qu'ils disaient.
+///
+/// Obsidian ne les montre pas à la lecture ; l'app et le site ne doivent pas
+/// les montrer non plus. Chaque commentaire est remplacé par ses seuls retours
+/// à la ligne, pour que les numéros de ligne des anomalies restent ceux du
+/// fichier. Le contenu revient avec la ligne où il commence.
+fn sans_commentaires(texte: &str) -> (String, Vec<(usize, String)>) {
+    let mut dits = Vec::new();
+    let nettoye = COMMENTAIRE.replace_all(texte, |c: &regex::Captures<'_>| {
+        let debut = c.get(0).map_or(0, |m| m.start());
+        let ligne = texte[..debut].matches('\n').count() + 1;
+        let contenu = c.get(1).map_or("", |m| m.as_str());
+        dits.push((ligne, contenu.to_string()));
+        "\n".repeat(contenu.matches('\n').count())
+    });
+    (nettoye.into_owned(), dits)
+}
+
+/// Lit `réunis : 2:11-12 ; 3:4-6` dans les commentaires de l'unité.
+///
+/// Seule la forme à un chapitre est admise : une réunion qui enjamberait deux
+/// chapitres bibliques n'a pas de cas dans le corpus, et l'accepter sans
+/// épreuve serait promettre une jointure que rien ne vérifie.
+fn lire_les_reunions(commentaires: &[(usize, String)]) -> (Vec<Reunion>, Vec<Issue>) {
+    let mut reunions = Vec::new();
+    let mut issues = Vec::new();
+    for (ligne, contenu) in commentaires {
+        let Some(c) = REUNIS.captures(contenu.trim()) else {
+            continue;
+        };
+        for morceau in c[1].split(';').map(str::trim).filter(|m| !m.is_empty()) {
+            let lue = PLAGE_REUNIE.captures(morceau).and_then(|p| {
+                Some(Reunion {
+                    chapitre: nombre(p.get(1))?,
+                    premier: nombre(p.get(2))?,
+                    dernier: nombre(p.get(3))?,
+                })
+            });
+            match lue {
+                Some(r) if r.premier < r.dernier => reunions.push(r),
+                _ => issues.push(Issue {
+                    line: *ligne,
+                    message: format!(
+                        "réunion « {morceau} » illisible — la forme est `chapitre:premier-dernier`, \
+                         sur au moins deux versets (`2:11-12`)"
+                    ),
+                }),
+            }
+        }
+    }
+    (reunions, issues)
+}
+
 /// Parse un fichier du vault en unité ONT.
 pub fn parse_chapter(source: &ChapterSource) -> ParsedChapter {
-    let lines: Vec<String> = source
-        .text
+    let (texte, commentaires) = sans_commentaires(&source.text);
+    let (reunions, issues_des_reunions) = lire_les_reunions(&commentaires);
+    let lines: Vec<String> = texte
         .split('\n')
         .map(|l| l.trim_end_matches('\r').to_string())
         .collect();
@@ -361,6 +420,11 @@ pub fn parse_chapter(source: &ChapterSource) -> ParsedChapter {
                 message,
             })
         })
+        .chain(issues_des_reunions)
+        .chain(texte.contains("%%").then(|| Issue {
+            line: texte[..texte.find("%%").unwrap_or(0)].matches('\n').count() + 1,
+            message: "commentaire `%%` jamais refermé — il paraîtrait en clair".to_string(),
+        }))
         .collect();
 
     let blocks = parse_blocks(&lines);
@@ -452,6 +516,7 @@ pub fn parse_chapter(source: &ChapterSource) -> ParsedChapter {
             verse_count,
             lemmas: lemmas.into_iter().collect(),
             source: source.path.clone(),
+            reunions,
         },
         issues,
     }
@@ -810,6 +875,110 @@ mod tests {
         assert_eq!(id, "toledot-adam-ve-chavah-0-intro");
         assert_eq!(n, 0);
         assert_eq!(kind, ChapterKind::Intro);
+    }
+
+    fn source_avec(entete: &str) -> ChapterSource {
+        ChapterSource {
+            path: "locked/bereshit-2.md".into(),
+            text: format!(
+                "# Bereshit 2\n*(Genèse / בְּרֵאשִׁית 2:4-25)*\n{entete}\n---\n\n\
+                 ¹ Le premier. ² Le second.\n"
+            ),
+            book_id: "bereshit".into(),
+            status: Status::Locked,
+        }
+    }
+
+    /// La réunion se lit sous le sous-titre, et le commentaire ne se publie
+    /// pas : ni dans le sous-titre, ni dans le corps, ni dans le JSON.
+    #[test]
+    fn une_reunion_se_declare_dans_un_commentaire_qui_ne_se_publie_pas() {
+        let parsed = parse_chapter(&source_avec("%% réunis : 2:11-12 %%\n"));
+        assert_eq!(
+            parsed.chapter.reunions,
+            [Reunion {
+                chapitre: 2,
+                premier: 11,
+                dernier: 12
+            }]
+        );
+        assert_eq!(
+            parsed
+                .chapter
+                .subtitle
+                .as_ref()
+                .and_then(|s| s.reference.as_deref()),
+            Some("2:4-25")
+        );
+        assert_eq!(parsed.chapter.verse_count, 2);
+        assert!(parsed.issues.is_empty(), "{:?}", parsed.issues);
+        let json = serde_json::to_string(&parsed.chapter).expect("sérialisable");
+        assert!(!json.contains("%%") && !json.contains("réunis"), "{json}");
+        assert!(!json.contains("reunions"), "{json}");
+    }
+
+    #[test]
+    fn plusieurs_reunions_se_separent_par_un_point_virgule() {
+        let parsed = parse_chapter(&source_avec("%% réunis : 2:11-12 ; 2:20–22 %%\n"));
+        assert_eq!(
+            parsed.chapter.reunions,
+            [
+                Reunion {
+                    chapitre: 2,
+                    premier: 11,
+                    dernier: 12
+                },
+                Reunion {
+                    chapitre: 2,
+                    premier: 20,
+                    dernier: 22
+                },
+            ]
+        );
+    }
+
+    /// Une déclaration mal écrite ne se devine pas : elle se signale, avec sa
+    /// ligne, et ne réunit rien.
+    #[test]
+    fn une_reunion_illisible_se_signale() {
+        for faute in [
+            "%% réunis : 2:11 %%",
+            "%% réunis : 2:12-11 %%",
+            "%% réunis : onze %%",
+        ] {
+            let parsed = parse_chapter(&source_avec(faute));
+            assert!(parsed.chapter.reunions.is_empty(), "{faute}");
+            assert_eq!(parsed.issues.len(), 1, "{faute} : {:?}", parsed.issues);
+            assert_eq!(parsed.issues[0].line, 3, "{faute}");
+        }
+    }
+
+    /// Un commentaire sans rapport ne réunit rien et disparaît quand même ;
+    /// les lignes qu'il couvrait gardent leur numéro.
+    #[test]
+    fn un_commentaire_sur_plusieurs_lignes_disparait_sans_decaler_les_lignes() {
+        let parsed = parse_chapter(&source_avec("%% note de travail\nsur deux lignes %%\n"));
+        assert!(parsed.chapter.reunions.is_empty());
+        let json = serde_json::to_string(&parsed.chapter).expect("sérialisable");
+        assert!(!json.contains("note de travail"), "{json}");
+
+        let (nettoye, dits) = sans_commentaires("a\n%% b\nc %%\nd");
+        assert_eq!(nettoye, "a\n\n\nd");
+        assert_eq!(dits, [(2, " b\nc ".to_string())]);
+    }
+
+    #[test]
+    fn un_commentaire_jamais_referme_se_signale() {
+        let parsed = parse_chapter(&source_avec("%% réunis : 2:11-12\n"));
+        assert!(parsed.chapter.reunions.is_empty());
+        assert!(
+            parsed
+                .issues
+                .iter()
+                .any(|i| i.message.contains("jamais refermé") && i.line == 3),
+            "{:?}",
+            parsed.issues
+        );
     }
 
     /// Une citation qui porte un numéro de verset compte parmi les versets.

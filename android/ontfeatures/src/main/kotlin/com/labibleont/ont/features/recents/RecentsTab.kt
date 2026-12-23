@@ -1424,8 +1424,10 @@ private fun Carte(
                 // **En Jost, l'exception voulue** à l'hébreu en Literata
                 // italique (iOS #714, issue #713) : Gloire, 16 décembre 2026,
                 // « remets en Jost dans la tab Récents les noms des livres ».
-                // Une carte se repère, elle ne se lit pas.
-                style = TextStyle(fontFamily = ONTFonts.display, fontWeight = poids, fontSize = 14.sp),
+                // Une carte se repère, elle ne se lit pas. La Jost complétée
+                // depuis le 23/12/26 (iOS #835) : l'originale n'a ni ə, ni ʾ ʿ,
+                // ni ḥ.
+                style = TextStyle(fontFamily = ONTFonts.displayTransliterated, fontWeight = poids, fontSize = 14.sp),
                 color = if (active) or else ONTColors.ink(theme),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
