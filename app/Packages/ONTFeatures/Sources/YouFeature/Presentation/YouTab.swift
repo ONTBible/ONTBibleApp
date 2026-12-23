@@ -381,6 +381,19 @@ public struct YouTab: View {
         // entrée sans relancer l'app, et un compte qui se déconnecte la perd
         // aussitôt — `signOut()` vide déjà les droits, ceci les redemande.
         .task(id: account.state) { await account.refreshRights() }
+        .alert(
+            "Retrouver vos annotations ?",
+            isPresented: Binding(
+                get: { account.pendingAnnotationOffer != nil },
+                set: { if !$0 { account.declineAnnotationOffer() } }
+            ),
+            presenting: account.pendingAnnotationOffer
+        ) { _ in
+            Button("Les retrouver") { Task { await account.acceptAnnotationOffer() } }
+            Button("Pas maintenant", role: .cancel) { account.declineAnnotationOffer() }
+        } message: { count in
+            Text("Votre compte a \(count) annotations sur le serveur. Les retrouver ici allume « Synchroniser mes annotations ».")
+        }
 
         #if os(macOS)
             // La pile du Mac est à nous : SwiftUI n'anime pas une
