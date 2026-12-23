@@ -176,6 +176,54 @@ public enum ONTFonts {
     /// correction, les deux écritures ne s'accordent pas sur une même ligne.
     public static let hebrewScale: CGFloat = 1.08
 
+    /// Le nom PostScript de chaque fonte hébraïque proposée.
+    public static func hebrewFamily(_ font: HebrewFont) -> String {
+        switch font {
+        case .ezraSIL: hebrew
+        case .cardo: "Cardo-Regular"
+        case .frankRuhlLibre: "FrankRuhlLibre-Medium"
+        case .davidLibre: "DavidLibre-Regular"
+        case .libertinusSerif: "LibertinusSerif-Regular"
+        case .bellefair: "Bellefair-Regular"
+        case .notoSansHebrew: "NotoSansHebrew-Regular"
+        case .arimo: "Arimo-Regular"
+        case .alef: "Alef-Regular"
+        }
+    }
+
+    /// L'échelle qui donne à chaque fonte **la même taille apparente**
+    /// qu'Ezra SIL : changer de fonte ne doit pas rapetisser l'hébreu.
+    ///
+    /// La mesure est la hauteur du ב, en fraction du cadratin, lue dans la
+    /// table `glyf` de chaque fichier (23/12/26). Ezra SIL a un œil très grand
+    /// (0,705) : les autres montent d'autant.
+    public static func hebrewScale(_ font: HebrewFont) -> CGFloat {
+        let hauteurDuBet: CGFloat =
+            switch font {
+            case .ezraSIL: 0.705
+            case .cardo: 0.617
+            case .frankRuhlLibre: 0.597
+            case .davidLibre: 0.528
+            case .libertinusSerif: 0.565
+            case .bellefair: 0.456
+            case .notoSansHebrew: 0.584
+            case .arimo: 0.599
+            case .alef: 0.525
+            }
+        return hebrewScale * 0.705 / hauteurDuBet
+    }
+
+    /// L'hébreu carré de l'interface à une taille pensée pour Ezra SIL : les
+    /// tailles écrites dans les vues restent justes quelle que soit la fonte.
+    public static func hebrew(_ font: HebrewFont, size: CGFloat) -> Font {
+        .custom(hebrewFamily(font), size: size * hebrewScale(font) / hebrewScale)
+    }
+
+    /// Vrai si une fonte hébraïque proposée répond à son nom.
+    public static func isAvailable(_ font: HebrewFont) -> Bool {
+        repond(hebrewFamily(font))
+    }
+
     /// Une fonte répond-elle à son nom PostScript ?
     ///
     /// **Écrit une fois, pour toutes les plateformes.** Les deux gardes qui
@@ -252,11 +300,18 @@ public struct ONTTypography: Sendable {
     public let theme: ReadingTheme
     /// La fonte du corps, choisie par le lecteur.
     public let face: ReadingFont
+    /// La fonte de l'hébreu carré dans ce contexte — celle du corpus, ou
+    /// celle de l'interface hors du corpus (voir `ONTTheme.horsCorpus`).
+    public let hebrewFace: HebrewFont
 
-    public init(size: CGFloat, theme: ReadingTheme, face: ReadingFont = .literata) {
+    public init(
+        size: CGFloat, theme: ReadingTheme, face: ReadingFont = .literata,
+        hebrewFace: HebrewFont = .ezraSIL
+    ) {
         self.size = size
         self.theme = theme
         self.face = face
+        self.hebrewFace = hebrewFace
     }
 
     /// Le nom de famille de la fonte choisie.
@@ -382,7 +437,8 @@ public struct ONTTypography: Sendable {
     /// Niveau 3 — l'hébreu.
     public var hebrew: ONTTextStyle {
         .init(
-            font: .custom(ONTFonts.hebrew, size: size * ONTFonts.hebrewScale),
+            font: .custom(
+                ONTFonts.hebrewFamily(hebrewFace), size: size * ONTFonts.hebrewScale(hebrewFace)),
             color: ink.opacity(0.85)
         )
     }
@@ -390,7 +446,9 @@ public struct ONTTypography: Sendable {
     /// L'hébreu à l'intérieur d'une glose ou d'une translittération.
     public var hebrewSmall: ONTTextStyle {
         .init(
-            font: .custom(ONTFonts.hebrew, size: glossSize * ONTFonts.hebrewScale),
+            font: .custom(
+                ONTFonts.hebrewFamily(hebrewFace),
+                size: glossSize * ONTFonts.hebrewScale(hebrewFace)),
             color: ink.opacity(0.85)
         )
     }
