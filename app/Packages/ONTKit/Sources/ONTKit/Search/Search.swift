@@ -137,11 +137,11 @@ public enum SearchEngine {
     /// Le texte, après les deux contractions de `contractions`.
     public static func contracted(_ input: String) -> String {
         let characters = Array(input)
-        return String(contractions(characters).map { characters[$0.first] })
+        return String(contractions(characters).map { characters[$0.source] })
     }
 
-    /// **Les deux contractions de la graphie du 21/12/26** : le tiret entre
-    /// deux lettres tombe, et « th » vaut « t ».
+    /// **Les contractions de la graphie du 21/12/26** : le tiret entre deux
+    /// lettres tombe, « th » vaut « t », et « ch » vaut « h ».
     ///
     /// La translittération écrit désormais *bə-řéʾshīth* : sans elles,
     /// « bereshit » ne trouvait plus le texte (Vault, 23/12/26 : 360
@@ -153,20 +153,48 @@ public enum SearchEngine {
     /// Rend, pour chaque caractère gardé, la première et la dernière position
     /// d'origine qu'il couvre, pour que `rangeOfMatch` reporte le surlignage
     /// sur le « th » entier et non sur son seul « t ».
-    static func contractions(_ characters: [Character]) -> [(first: Int, last: Int)] {
-        var kept: [(first: Int, last: Int)] = []
+    static func contractions(_ characters: [Character]) -> [Contraction] {
+        var kept: [Contraction] = []
         for (position, character) in characters.enumerated() {
             let isJoiningHyphen = character == "-"
                 && position > 0 && characters[position - 1].isLetter
                 && position + 1 < characters.count && characters[position + 1].isLetter
             if isJoiningHyphen { continue }
-            if character == "h", let previous = kept.last, characters[previous.first] == "t" {
-                kept[kept.count - 1].last = position
+            if character == "h" {
+                // Le h se fond dans ce qui le précède, de proche en proche :
+                // « ch » vaut « h » (c'est ainsi qu'on tape ḥ, qui se plie en
+                // h : « ruach » pour *ruaḥ*, Webapp, 23/12/26), et « th » vaut
+                // « t ». En un seul passage, pour que la contraction soit
+                // idempotente : « tch » donne « t », jamais « th ».
+                var entry = Contraction(source: position, first: position, last: position)
+                var absorbed = false
+                while let previous = kept.last {
+                    let before = characters[previous.source]
+                    if before == "c" {
+                        entry.first = previous.first
+                        kept.removeLast()
+                        continue
+                    }
+                    if before == "t" {
+                        kept[kept.count - 1].last = entry.last
+                        absorbed = true
+                    }
+                    break
+                }
+                if !absorbed { kept.append(entry) }
                 continue
             }
-            kept.append((position, position))
+            kept.append(Contraction(source: position, first: position, last: position))
         }
         return kept
+    }
+
+    /// Un caractère gardé par les contractions : d'où il vient, et l'étendue
+    /// d'origine qu'il couvre.
+    struct Contraction {
+        var source: Int
+        var first: Int
+        var last: Int
     }
 
     /// **Le repli d'une requête** : celui du texte, plus le retrait des
@@ -234,7 +262,7 @@ public enum SearchEngine {
         }
         let kept = contractions(folded)
         origins = kept.map { origins[$0.first].lowerBound..<origins[$0.last].upperBound }
-        folded = kept.map { folded[$0.first] }
+        folded = kept.map { folded[$0.source] }
         let target = Array(needle)
         guard target.count <= folded.count else { return nil }
         for start in 0...(folded.count - target.count)
@@ -284,7 +312,12 @@ public enum SearchEngine {
         // Une requête en écriture hébraïque se compare à la forme dénudée.
         let hebrewNeedle = isHebrew(raw) ? stripHebrew(raw) : nil
         let needle = foldQuery(raw)
-        let lemmaNeedle = lemmas.contains(needle) ? needle : nil
+        // Les identifiants de lemme s'écrivent sans contraction (« chesed »),
+        // la requête en porte (« hesed ») : on compare par la contraction, et
+        // l'on garde l'identifiant brut pour le chercher dans `record.l`.
+        let lemmaNeedle = lemmas.contains(needle)
+            ? needle
+            : lemmas.first { contracted($0) == needle }
 
         var hits: [SearchHit] = []
 

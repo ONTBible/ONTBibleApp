@@ -237,6 +237,20 @@ struct RepliDeLaRequeteTests {
         #expect(SearchEngine.contracted(entree.t) == entree.t)
     }
 
+    @Test("« ch » vaut « h » : ruach trouve ruaḥ")
+    func chVautH() throws {
+        #expect(SearchEngine.fold("ruaḥ") == SearchEngine.foldQuery("ruach"))
+        #expect(SearchEngine.fold("Nōaḥ") == SearchEngine.foldQuery("Noach"))
+        // Idempotente : un index déjà contracté ne bouge plus.
+        #expect(SearchEngine.contracted("tch") == "t")
+        let une = SearchEngine.contracted("matche-cch")
+        #expect(SearchEngine.contracted(une) == une)
+        // Le surlignage couvre le « ḥ » entier depuis « ch ».
+        let texte = "le ruaḥ souffle"
+        let plage = try #require(SearchEngine.rangeOfMatch("ruach", in: texte))
+        #expect(texte[plage] == "ruaḥ")
+    }
+
     @Test("le surlignage couvre le « th » et le tiret entiers")
     func surlignageDeLaGraphie() throws {
         let texte = "Au bə-řéʾshīth, il créa."
