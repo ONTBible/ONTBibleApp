@@ -13943,3 +13943,46 @@ terraform ; le déploiement par la CI depuis `device` reste refusé par AWS
 | `ONTBibleTranslation` | **la majuscule désigne une personne** — toute fiche de personne doit en porter une ; la branche des personnes attend que ce pipeline soit sur `webapp` **et** `app-store` avant de fusionner ; Avram renvoie à `ʾavraham`, à confirmer |
 | `ONTBibleApp` | iOS : la clé `person` n'est pas encore lue (la fiche ouverte suit déjà la carte par `cible`) ; `shemot.json` à découper avant l'arrivée des 2 800 fiches. **Android** : pas de double facteur ; l'écart entre versets ne grandissait pas du tout, corrigé (#889) |
 | `ONTBibleWebapp` | compile tel quel (`--no-default-features`) ; `shemot.json` grossira beaucoup à la fusion du vault ; passkeys : création et connexion à éprouver sur app.ontbible.com par l'auteur |
+
+## 23 décembre 2026 — les fiches disent d'où elles le savent
+
+**Ce qui traverse** : l'auteur demande de nommer les sources au lecteur. Chaque
+fiche de `lexique/` finit par une rubrique ==« D'où nous le savons »==, une puce
+par source lue, avec son lien quand il répond. Le texte hébreu et la Septante y
+sont des sources comme les autres. Ce qui n'a pas été trouvé a été retiré, ou se
+dit inconnu.
+
+==Vérifier les sources a montré des erreurs, et le document de référence les
+portait aussi== : le §2.5 et le §3 de `CLAUDE.md` sont corrigés (*berit* se coupe,
+*teshuvah* n'a son sens plein que chez les rabbins, *Ézéchiel* n'écrit jamais
+*merkavah*, *mevasser* n'a pas la racine de *basar*…), puis les gloses qui les
+répétaient.
+
+Le gras des fiches est rendu aux seuls intraduisibles déclarés.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | toutes les fiches, `CLAUDE.md`, les gloses |
+| `ONTBibleApp` | #825 : le pipeline émet les listes, et ne montre plus `## Formes` ni `## Source`. ==Elle doit atteindre `webapp` avant la fusion du vault==, sinon le site affiche les tirets des listes |
+| `ONTBibleWebapp` | rien à coder. `/fr/shemot/naḥor` se scinde en deux clés : une redirection à poser |
+
+## 23 décembre 2026 — chaque personne de la Bible a sa fiche
+
+**Ce qui traverse** : l'auteur demande *« une fiche pour chaque personne, sans
+exception »*. `lexique/` passe de 445 à 3 511 fiches. Les homonymes sont séparés,
+les personnes sans nom aussi (110), et la fiche d'un nom partagé liste les autres
+porteurs sous « Le même nom ».
+
+==Qui est derrière chaque mot== est écrit dans `sources/personnes/he-wlc/`, une
+carte alignée mot à mot comme les translittérations. Elle l'emporte sur le numéro
+de Strong. Les règles sont au §2.10 de `CLAUDE.md`.
+
+==Le crédit est dû== : la carte et la séparation des homonymes viennent de TIPNR
+(STEPBible, Tyndale House, CC BY 4.0).
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | les fiches, la carte, un contrôle en CI |
+| `ONTBibleApp` | #879 : lire la carte, livrer toute personne même sans lien, découper `shemot.json`. ==Elle doit atteindre `webapp` et `app-store` avant la fusion du vault==. Et le crédit STEPBible à ajouter |
+| `ONTBibleWebapp` | la liste des noms passe à plus de 3 000 entrées ; même crédit |
+| Pinkha | rien |
