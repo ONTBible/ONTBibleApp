@@ -49,10 +49,11 @@ public data class SearchRecord(
  * « Où le texte dit-il **chesed** » et « où l'explique-t-on » sont deux
  * questions distinctes (§2.1), et l'une ne doit pas noyer l'autre.
  */
-public enum class SearchScope(public val label: String) {
-    BODY("Dans le texte"),
-    GLOSS("Dans les gloses"),
-    ALL("Partout"),
+public enum class SearchScope {
+    // Leurs noms à l'écran vivent dans les ressources (`in_the_text`…).
+    BODY,
+    GLOSS,
+    ALL,
 }
 
 public data class SearchHit(
@@ -79,6 +80,15 @@ public data class SearchHit(
 public object SearchEngine {
 
     private val MARQUES = Regex("\\p{M}")
+    /** Une apostrophe, avec le mot qui la précède (vide en début de mot). */
+    private val APOSTROPHE = Regex("""(\p{L}*)'""")
+
+    /** Les élisions françaises qu'une apostrophe a le droit de suivre. */
+    private val ELISIONS = setOf(
+        "l", "d", "j", "m", "n", "s", "t", "c", "qu", "jusqu", "lorsqu", "puisqu",
+        "quoiqu", "presqu", "quelqu", "aujourd",
+    )
+
     private val ESPACES = Regex("\\s+")
     private val PONCTUATION_HEBRAIQUE = setOf('־', '׀', '׃', '׆', '׳', '״')
 
@@ -101,17 +111,154 @@ public object SearchEngine {
      * sigma ou le turc sans point — le genre d'écart qui ne se voit jamais
      * pendant les essais.
      */
-    public fun fold(input: String): String {
+    public fun fold(input: String): String = contracted(foldForSorting(input))
+
+    /**
+     * [fold] **sans les contractions** : accents, casse, demi-anneaux, schwa,
+     * apostrophe et espaces, mais « ch » reste « ch ».
+     *
+     * Pour ranger par ordre alphabétique, pas pour trouver : depuis #821, le
+     * repli de la recherche contracte « ch » en « h », et « chesed » se serait
+     * rangé après « Élohîm » dans le Lexique.
+     */
+    public fun foldForSorting(input: String): String {
         val decompose = Normalizer.normalize(input, Normalizer.Form.NFD)
         val sansMarques = MARQUES.replace(decompose, "")
-        val minuscules = sansMarques.lowercase()
+        // Les demi-anneaux tombent, comme dans le pipeline : ʾ et ʿ sont des
+        // caractères, pas des marques, et « malakhi » ne trouvait pas *Malʾakhi*
+        // (Gloire, 16/12/26). L'apostrophe reste : le français élide.
+        val minuscules = sansMarques.lowercase().filterNot { it == '\u02BE' || it == '\u02BF' }
         val normalisees = minuscules.map { c ->
             when (c) {
                 '’', 'ʼ' -> '\''
+                // Le schwa est une lettre, pas une marque : NFD ne le décompose
+                // pas. Seconde réforme de la translittération (bə-řéʾshīth) :
+                // « bereshith » doit trouver *bə-řéʾshīth* (iOS #791).
+                'ə' -> 'e'
                 else -> c
             }
         }.joinToString("")
         return ESPACES.replace(normalisees, " ").trim()
+    }
+
+    /** Le texte, après les contractions de [contractions]. */
+    public fun contracted(input: String): String =
+        contractions(input).joinToString("") { input[it.source].toString() }
+
+    /**
+     * **Les contractions de la graphie du 21/12/26** (iOS #805, #821) : le
+     * tiret entre deux lettres tombe, « th » vaut « t », et « ch » vaut « h ».
+     *
+     * La translittération écrit désormais *bə-řéʾshīth* : sans elles,
+     * « bereshit » ne trouvait plus le texte. Le français y passe aussi
+     * (« peut-être » → « peutetre », « théologie » → « teologie ») sans rien
+     * perdre : texte et requête se plient de la même façon. « 1-3 » et
+     * « a - b » gardent leur tiret : ce sont ses voisins d'origine qui
+     * décident, pas ce qui reste après lui.
+     *
+     * **L'index publié n'est pas touché** : il arrive plié à l'ancienne aux
+     * apps déjà installées. C'est `versDomaine` qui le replie par [fold] à la
+     * lecture, donc avec les contractions — et elles sont idempotentes.
+     *
+     * Rend, pour chaque caractère gardé, sa position d'origine et l'étendue
+     * d'origine qu'il couvre, pour que [rangeOfMatch] reporte le surlignage
+     * sur le « th » ou le « ḥ » entier et non sur une seule lettre.
+     */
+    internal fun contractions(text: CharSequence): List<Contraction> {
+        val gardes = ArrayList<Contraction>(text.length)
+        for (position in text.indices) {
+            val c = text[position]
+            val tiretDeLiaison = c == '-' &&
+                position > 0 && text[position - 1].isLetter() &&
+                position + 1 < text.length && text[position + 1].isLetter()
+            if (tiretDeLiaison) continue
+            if (c == 'h') {
+                // Le h se fond dans ce qui le précède, de proche en proche :
+                // « ch » vaut « h » (c'est ainsi qu'on tape ḥ, qui se plie en
+                // h : « ruach » pour *ruaḥ*, iOS #821), et « th » vaut « t ».
+                // En un seul passage, pour que la contraction soit idempotente :
+                // « tch » donne « t », jamais « th ».
+                var debut = position
+                while (gardes.isNotEmpty() && text[gardes.last().source] == 'c') {
+                    debut = gardes.removeAt(gardes.size - 1).first
+                }
+                val precedent = gardes.lastOrNull()
+                if (precedent != null && text[precedent.source] == 't') {
+                    gardes[gardes.size - 1] = precedent.copy(last = position)
+                } else {
+                    gardes.add(Contraction(source = position, first = debut, last = position))
+                }
+                continue
+            }
+            gardes.add(Contraction(source = position, first = position, last = position))
+        }
+        return gardes
+    }
+
+    /** Un caractère gardé par [contractions] : d'où il vient, et l'étendue d'origine qu'il couvre. */
+    internal data class Contraction(val source: Int, val first: Int, val last: Int)
+
+    /**
+     * **Le repli d'une requête** — [fold], puis le retrait de toute apostrophe
+     * qui n'est pas une élision française en début de mot (iOS #791).
+     *
+     * Le texte perd ses demi-anneaux au repli ; une requête tapée au clavier
+     * les remplace par une apostrophe — « 'Ĕlohīm » —, que [fold] garde pour
+     * le français. La requête ne trouvait donc pas *ʾĔlōhīm*. « 'elohim »
+     * devient « elohim », « mal'akhi » devient « malakhi », « l'arbre » reste
+     * « l'arbre ».
+     *
+     * **Sur la requête seulement** : le texte garde le repli de [fold].
+     */
+    public fun foldQuery(input: String): String =
+        APOSTROPHE.replace(fold(input)) { trouve ->
+            val avant = trouve.groupValues[1]
+            if (avant.isNotEmpty() && avant in ELISIONS) trouve.value else avant
+        }
+
+    /**
+     * **Où la requête se trouve dans le texte d'origine**, repli compris —
+     * `SearchEngine.rangeOfMatch` d'iOS (#677).
+     *
+     * Le texte est replié caractère par caractère, et chaque caractère replié
+     * garde la plage d'origine d'où il vient : la plage trouvée dans le replié
+     * se reporte exactement sur le texte, même quand le repli retire un
+     * caractère (ʾ, ʿ) ou une marque. Chercher l'indice dans le replié puis le
+     * relire dans l'original surlignait à côté — ou ne surlignait rien.
+     *
+     * On avance par point de code, pour ne pas couper une paire de substitution ;
+     * un blanc devient une seule espace, comme le fait [fold] sur un texte.
+     *
+     * @return la plage `[début, fin)` dans [text], ou `null`.
+     */
+    public fun rangeOfMatch(query: String, text: String): IntRange? {
+        val needle = foldQuery(query)
+        if (needle.isEmpty()) return null
+        val folded = StringBuilder()
+        val debuts = ArrayList<Int>()
+        val fins = ArrayList<Int>()
+        var i = 0
+        while (i < text.length) {
+            val suivant = text.offsetByCodePoints(i, 1)
+            val morceau = text.substring(i, suivant)
+            val replie = if (morceau.isBlank()) " " else fold(morceau)
+            for (c in replie) {
+                folded.append(c)
+                debuts.add(i)
+                fins.add(suivant)
+            }
+            i = suivant
+        }
+        // Les contractions se font sur le texte replié entier — elles
+        // dépendent des voisins —, et chaque caractère gardé couvre de la
+        // première à la dernière position d'origine qu'il remplace.
+        val gardes = contractions(folded)
+        val contracte = gardes.joinToString("") { folded[it.source].toString() }
+        val debutsGardes = gardes.map { debuts[it.first] }
+        val finsGardes = gardes.map { fins[it.last] }
+        val debut = contracte.indexOf(needle)
+        if (debut < 0) return null
+        return debutsGardes[debut] until finsGardes[debut + needle.length - 1]
     }
 
     /**
@@ -149,8 +296,11 @@ public object SearchEngine {
 
         // Une requête en écriture hébraïque se compare à la forme dénudée.
         val hebrewNeedle = if (isHebrew(raw)) stripHebrew(raw) else null
-        val needle = fold(raw)
-        val lemmaNeedle = if (lemmas.contains(needle)) needle else null
+        val needle = foldQuery(raw)
+        // Les identifiants de lemme s'écrivent sans contraction (« chesed »),
+        // la requête en porte (« hesed ») : on compare par la contraction, et
+        // l'on garde l'identifiant brut pour le chercher dans `record.l` (#821).
+        val lemmaNeedle = if (lemmas.contains(needle)) needle else lemmas.firstOrNull { contracted(it) == needle }
 
         val hits = mutableListOf<SearchHit>()
 

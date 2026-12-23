@@ -9,7 +9,7 @@ facture *par personne*, tout le reste facture *par requête*, et à 50 000
 lecteurs ça faisait 600 $ contre 30 $.
 
 ```bash
-cargo test                                        # 25 tests, sans réseau ni AWS
+cargo test                                        # 216 épreuves, sans réseau ni AWS
 cargo run                                         # http://127.0.0.1:3000
 cargo lambda build --release --arm64 --output-format zip
 ```
@@ -22,25 +22,107 @@ change si l'API est recréée ; l'app, elle, appelle encore l'adresse brute
 publications.
 
 `.github/workflows/deployer-backend.yml` remplace le **code** de la Lambda à
-chaque `main`. Il ne touche jamais à Terraform — `main.tf` porte d'ailleurs
+chaque poussée sur `app-store` — la dernière marche de la chaîne de promotion. Il ne touche jamais à Terraform — `main.tf` porte d'ailleurs
 `ignore_changes` sur le code, sans quoi un `apply` lancé d'un poste remettrait
 en production le zip qui traîne dans le dossier local.
 
+## L'architecture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/diagrams/backend-dark.svg">
+  <img src="../docs/diagrams/backend-light.svg" alt="Deux clients — les liseuses iOS, iPadOS, macOS et Android, et le site ontbible.com — appellent l'API Gateway HTTP à Paris, sur api.ontbible.com et sur l'adresse execute-api, avec une limite de débit. Elle mène à la Lambda ont-api, en Rust sur ARM, en quatre couches : interface, les routes HTTP avec axum ; application, les cas d'usage ; domain, jetons, synchronisation, passkeys, droits, atelier, diffusion et nom d'usage ; infrastructure, les adaptateurs qui implémentent les ports du domaine. L'infrastructure parle à DynamoDB pour les comptes, surlignages et positions ; à S3 pour les paquets de l'atelier, un objet par canal revalidé par ETag toutes les 60 secondes ; à APNs pour les notifications ; et à Apple, Google et GitHub pour l'échange OAuth.">
+</picture>
+
+| couche | dossier | ce qu'elle sait |
+|---|---|---|
+| **interface** | `src/interface/` | HTTP — les routes axum, les codes d'erreur, les pages publiques |
+| **application** | `src/application/` | les cas d'usage — qui appelle quoi, dans quel ordre |
+| **domaine** | `src/domain/` | les règles — jetons, synchronisation, passkeys, droits, atelier, diffusion, nom d'usage — et les **ports** |
+| **infrastructure** | `src/infrastructure/` | les **adaptateurs** — DynamoDB, S3, APNs, les fournisseurs OAuth |
+
+Le domaine ne connaît ni AWS ni HTTP : il déclare des ports
+(`domain/ports.rs`), et l'infrastructure les implémente. C'est ce qui fait
+tourner toutes les épreuves sans réseau.
+
 ## Routes
 
-```
-POST   /auth/apple|google|github   { code, redirect_uri } → session
-POST   /auth/refresh               { refresh_token }      → session
-GET    /sync?since=<ms>                                   → surlignages + position
-PUT    /sync                       { highlights, position }
-DELETE /me                                                 effacement (RGPD)
-GET    /health
-```
+Lues dans `src/interface/mod.rs`.
+
+**Sans compte**
+
+| route | ce qu'elle fait |
+|---|---|
+| `GET /health` | l'API répond |
+| `GET /capacites` | ce que ce déploiement sait faire — l'app arrive souvent avant le serveur |
+| `POST /auth/{fournisseur}` | `apple`, `google`, `github` — échange le code, rend une session |
+| `GET /auth/{fournisseur}/callback` | le retour OAuth, renvoyé vers `ont://auth/callback` |
+| `POST /auth/refresh` | une session neuve contre un jeton de rafraîchissement |
+| `POST /auth/passkey/login/start`, `…/finish` | se connecter par passkey |
+| `POST /appareils`, `DELETE /appareils/{empreinte}` | joindre un appareil aux notifications — **sans lien avec un compte** |
+| `GET /.well-known/apple-app-site-association` | les liens universels |
+| `GET /fr/lire/{livre}/{unite}` | un lien de passage, qui ouvre l'app |
+
+**Avec un compte**
+
+| route | ce qu'elle fait |
+|---|---|
+| `GET /sync?since=<ms>`, `PUT /sync` | surlignages et position |
+| `DELETE /me` | effacement du compte, pour de vrai (RGPD) |
+| `GET /droits` | ce que ce compte a le droit de voir |
+| `GET /identites`, `POST /identites/{fournisseur}` | les fournisseurs liés au compte, en lier un autre |
+| `POST /auth/passkey/register/start`, `…/finish` | ajouter une passkey |
+| `GET /passkeys`, `DELETE /passkeys/{id}` | les lister, en retirer une |
+| `GET /noms/{nom}` | ce nom d'usage est-il libre ? |
+| `GET /atelier`, `GET /atelier/manifeste` | le paquet de l'atelier — droit `atelier` ou `atelier-essai` |
+| `GET /administration/droits`, `PUT /administration/droits`, `GET /administration/journal` | le registre des droits — droit `administration` |
+
+**Pour le site seulement**
+
+| route | ce qu'elle fait |
+|---|---|
+| `POST /diffuser` | diffuser une parution aux appareils — un secret partagé, comparé en temps constant |
 
 Une session, c'est `{ access_token, refresh_token, expires_in, created }`. Le
 jeton d'accès vit **1 heure** (il est irrévocable, donc court) ; celui de
 rafraîchissement vit **60 jours**, ne sert qu'**une seule fois**, et se
 révoque puisqu'il est en base.
+
+## Les droits
+
+`authentifier` répond « qui es-tu » ; `domain/droits.rs` répond « qu'as-tu le
+droit de voir ». Trois droits aujourd'hui :
+
+| droit | ce qu'il ouvre |
+|---|---|
+| `atelier` | le canal **publié** de l'atelier — les testeurs |
+| `atelier-essai` | le canal **essai** — l'auteur |
+| `administration` | le registre des droits, depuis l'écran `/admin` du site |
+
+Le registre suit la personne par l'identifiant de son compte, pas par son nom
+d'usage. `ONT_DROITS`, dans l'environnement de la Lambda, pose un **socle**
+qu'aucun écran ne peut retirer.
+
+## L'atelier, servi depuis S3
+
+Chaque canal est un objet S3 compressé, du nom de sa branche du dépôt privé :
+
+```text
+lambda-atelier/atelier.json.gz          le canal publié — les testeurs
+lambda-atelier-essai/atelier.json.gz    le canal essai — l'auteur
+```
+
+La Lambda en garde une copie, revalidée par ETag toutes les 60 s ; une
+publication atteint donc les lecteurs **dans la minute, sans redéploiement**.
+Sur toute erreur de S3, elle garde le paquet déjà servi, et le zip déployé en
+porte un en repli. Le détail est dans `src/infrastructure/workshop_s3.rs`.
+
+## Les passkeys
+
+Depuis le 11 décembre 2026, **pour le site** : les liseuses ne les proposent
+pas encore. Une passkey est une paire de clés créée par l'appareil du lecteur : la clé **privée** ne le quitte jamais, le serveur ne
+garde que la clé **publique**. Se connecter, c'est signer un défi à usage
+unique. La vérification WebAuthn est dans `src/domain/passkey.rs`, au plus près
+de la spécification.
 
 ## Les trois fournisseurs — **créés**, le 11 août 2026
 
@@ -144,9 +226,11 @@ répond, `/health` fonctionne, et vous obtenez l'URL nécessaire pour configurer
 les trois fournisseurs. Deuxième `apply` ensuite, avec les secrets.
 
 Le compte IAM utilisé (`ont-app`, profil local `[ont]`) a besoin des droits de
-création sur DynamoDB, Lambda, IAM, API Gateway et CloudWatch Logs — c'est la
-politique `ont-deploy`, la même qui sert au site, **étendue** plutôt que
-doublée.
+création sur DynamoDB, Lambda, IAM, API Gateway et CloudWatch Logs, et de S3 sur
+les buckets `ont-site-*` et `ont-atelier-*` — c'est la politique `ont-deploy`, la
+même qui sert au site, **étendue** plutôt que doublée. Le bucket de l'atelier y
+est entré le 11 décembre 2026 (instruction `SeauDeLAtelier`), et les scripts de
+l'atelier emploient ce même profil (#612).
 
 **L'état Terraform vit en local**, et il n'y a pas de dépôt distant. C'est ce
 qui interdit à la CI d'exécuter Terraform : un job qui le ferait travaillerait

@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.text.BlocDeFiche
@@ -25,8 +26,9 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.ONTTypography
-import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.ports.FeuilleDePrononciation
+import com.labibleont.ont.kit.reader.ReadingPreferences
 
 /**
  * **Le pavé qui ouvre la feuille de prononciation**, en tête du Lexique.
@@ -88,13 +90,13 @@ public fun HeroDePrononciation(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                "Comment ça se prononce",
+                stringResource(R.string.how_to_pronounce),
                 style = MaterialTheme.typography.bodyLarge,
                 color = ONTColors.onBrand(theme),
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                "Les cinq sons que le français n'a pas",
+                stringResource(R.string.five_sounds),
                 style = MaterialTheme.typography.bodySmall,
                 color = ONTColors.onBrand(theme).copy(alpha = 0.85f),
             )
@@ -130,7 +132,7 @@ public fun PrononciationSheet(
     // a besoin de la **taille de texte** choisie par le lecteur, qui est la
     // raison d'être de ce réglage. La passer par ses parties ferait rendre la
     // feuille à une taille fixe pendant que le reste du corpus suit le curseur.
-    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
 
     Column(
         modifier = modifier

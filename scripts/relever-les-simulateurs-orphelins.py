@@ -88,14 +88,18 @@ def octets_alloues(chemin: str) -> int:
 def reclame_par_une_session() -> set[str]:
     """Les UDID qu'une session a pris et n'a pas encore rendus.
 
-    La marque de `simulateur-jetable.sh`, par utilisateur. Un simulateur qui y
-    figure est **en service**, pas abandonné.
+    Les marques de `simulateur-jetable.sh` : un fichier vide par simulateur
+    pris, nommé par son UDID, dans un dossier par utilisateur. Un simulateur
+    qui y figure est **en service**, pas abandonné.
+
+    Jusqu'au 10 décembre 2026, la marque était un seul fichier, que la
+    dernière session à prendre réécrivait — d'où deux simulateurs supprimés
+    en pleine campagne. Voir l'en-tête de `simulateur-jetable.sh`.
     """
     base = os.environ.get("TMPDIR", "/tmp")
-    marque = os.path.join(base, f"ont-simulateur-jetable-{os.getuid()}")
+    marques = os.path.join(base, f"ont-simulateur-jetable-{os.getuid()}.d")
     try:
-        with open(marque, encoding="utf-8") as f:
-            return {ligne.strip() for ligne in f if ligne.strip()}
+        return set(os.listdir(marques))
     except OSError:
         return set()
 

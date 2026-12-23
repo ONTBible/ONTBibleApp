@@ -69,6 +69,15 @@ pub struct Claims {
     pub iat: i64,
     /// Expire à (secondes epoch).
     pub exp: i64,
+    /// L'heure de la dernière **vraie** connexion — un fournisseur ou une
+    /// passkey —, absente d'un jeton issu d'un rafraîchissement.
+    ///
+    /// Ajouter une passkey l'exige récente (décision de Gloire, 11 décembre
+    /// 2026, sur la relecture de #617) : sans elle, un jeton volé suffirait à
+    /// attacher la passkey d'un attaquant, qui survivrait à la révocation de
+    /// tous les jetons. C'est le `auth_time` d'OpenID Connect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth_time: Option<i64>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -95,10 +104,29 @@ impl TokenIssuer {
     }
 
     pub fn issue(&self, user: &UserId, now: OffsetDateTime) -> Result<String, TokenError> {
+        self.issue_with(user, now, None)
+    }
+
+    /// Un jeton émis par une connexion — il porte son heure (`auth_time`).
+    pub fn issue_after_sign_in(
+        &self,
+        user: &UserId,
+        now: OffsetDateTime,
+    ) -> Result<String, TokenError> {
+        self.issue_with(user, now, Some(now.unix_timestamp()))
+    }
+
+    fn issue_with(
+        &self,
+        user: &UserId,
+        now: OffsetDateTime,
+        auth_time: Option<i64>,
+    ) -> Result<String, TokenError> {
         let claims = Claims {
             sub: user.0.clone(),
             iat: now.unix_timestamp(),
             exp: (now + ACCESS_TTL).unix_timestamp(),
+            auth_time,
         };
         jsonwebtoken::encode(
             &jsonwebtoken::Header::new(jsonwebtoken::Algorithm::HS256),
@@ -106,6 +134,15 @@ impl TokenIssuer {
             &self.encoding,
         )
         .map_err(|_| TokenError::Signing)
+    }
+
+    /// L'heure de la dernière vraie connexion que porte un jeton valide.
+    pub fn authenticated_at(&self, token: &str) -> Result<Option<i64>, TokenError> {
+        let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
+        validation.validate_exp = true;
+        jsonwebtoken::decode::<Claims>(token, &self.decoding, &validation)
+            .map(|data| data.claims.auth_time)
+            .map_err(|_| TokenError::Invalid)
     }
 
     /// Vérifie la signature **et** l'algorithme.

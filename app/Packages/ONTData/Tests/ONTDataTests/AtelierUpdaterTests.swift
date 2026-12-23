@@ -210,6 +210,56 @@ struct AtelierUpdaterTests {
         #expect(!FileManager.default.fileExists(atPath: actif.path))
     }
 
+    // ── L'oubli au lancement suivant (Gloire, 16/12/26) ──────────────────────
+
+    /// Se déconnecter marque ; le lancement suivant efface, **avant** que le
+    /// dossier du corpus soit choisi. Sans marque, rien ne part.
+    @Test("la marque d'oubli efface l'atelier au lancement suivant, une fois")
+    func laMarqueDOubliEffaceAuLancementSuivant() throws {
+        let d = Self.dossierNeuf()
+        defer { try? FileManager.default.removeItem(at: d) }
+        let actif = d.appendingPathComponent("actif", isDirectory: true)
+        try FileManager.default.createDirectory(at: actif, withIntermediateDirectories: true)
+
+        #expect(!AtelierUpdater.appliquerLOubliEnAttente(dossier: d), "effacé sans marque")
+        #expect(FileManager.default.fileExists(atPath: actif.path))
+
+        AtelierUpdater.oublierAuProchainLancement(dossier: d)
+        #expect(FileManager.default.fileExists(atPath: actif.path), "effacé en pleine session")
+
+        #expect(AtelierUpdater.appliquerLOubliEnAttente(dossier: d))
+        #expect(!FileManager.default.fileExists(atPath: d.path))
+        #expect(!AtelierUpdater.appliquerLOubliEnAttente(dossier: d), "la marque survit à l'oubli")
+    }
+
+    /// **403 : le droit est retiré** — l'atelier part au lancement suivant.
+    /// **401 : la session a expiré** — il reste, l'auteur ne le perd pas.
+    @Test("un 403 marque l'atelier pour l'oubli, un 401 non")
+    func un403MarqueUn401Non() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ReseauFigeDeLAtelier.self]
+        let session = URLSession(configuration: configuration)
+
+        let d401 = Self.dossierNeuf()
+        defer { try? FileManager.default.removeItem(at: d401) }
+        ReseauFigeDeLAtelier.statut = 401
+        let u401 = AtelierUpdater(
+            origine: URL(string: "https://fige.test/")!, dossier: d401, session: session, jeton: { "j" })
+        _ = try await u401.synchroniser()
+        #expect(!FileManager.default.fileExists(atPath: AtelierUpdater.marqueDOubli(pour: d401).path))
+
+        let d403 = Self.dossierNeuf()
+        defer {
+            try? FileManager.default.removeItem(at: d403)
+            try? FileManager.default.removeItem(at: AtelierUpdater.marqueDOubli(pour: d403))
+        }
+        ReseauFigeDeLAtelier.statut = 403
+        let u403 = AtelierUpdater(
+            origine: URL(string: "https://fige.test/")!, dossier: d403, session: session, jeton: { "j" })
+        _ = try await u403.synchroniser()
+        #expect(FileManager.default.fileExists(atPath: AtelierUpdater.marqueDOubli(pour: d403).path))
+    }
+
     // ── Sans jeton, rien ne se passe ────────────────────────────────────────
 
     /// **Un compte sans jeton n'est pas en panne.**
@@ -224,5 +274,27 @@ struct AtelierUpdaterTests {
             origine: URL(string: "https://exemple.invalid/")!, dossier: d, jeton: { nil })
 
         #expect(try await u.synchroniser() == .pasConcerne)
+    }
+}
+
+/// **Un faux réseau à lui**, et non `ReseauFige` des sources : ce dernier tient
+/// un tableau global que les épreuves des sources remettent à zéro, et deux
+/// suites qui tournent en parallèle se le volaient — le manifeste répondait
+/// 404 une fois sur deux en CI (16/12/26). Une seule adresse, un seul statut.
+final class ReseauFigeDeLAtelier: URLProtocol {
+    nonisolated(unsafe) static var statut = 404
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        client?.urlProtocol(
+            self,
+            didReceive: HTTPURLResponse(
+                url: request.url!, statusCode: Self.statut, httpVersion: nil, headerFields: nil)!,
+            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data())
+        client?.urlProtocolDidFinishLoading(self)
     }
 }

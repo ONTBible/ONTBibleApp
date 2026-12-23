@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import com.labibleont.ont.features.R as FeaturesR
 import com.labibleont.ont.observabilite.Observabilite
 
 /**
@@ -48,21 +49,29 @@ public class ONTApplication : Application() {
         gestionnaire.createNotificationChannel(
             NotificationChannel(
                 CANAL_VERSET_DU_JOUR,
-                "Verset du jour",
+                getString(FeaturesR.string.daily_verse),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "Un passage chaque matin, à l'heure que vous choisissez."
+                description = getString(FeaturesR.string.daily_verse_channel_description)
             },
         )
 
         gestionnaire.createNotificationChannel(
             NotificationChannel(
                 CANAL_PARUTIONS,
-                "Parutions",
+                getString(FeaturesR.string.new_releases),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "Quand un livre ou un chapitre paraît."
+                description = getString(FeaturesR.string.new_releases_subtitle)
             },
+        )
+
+        gestionnaire.createNotificationChannel(
+            NotificationChannel(
+                CANAL_ATELIER,
+                getString(FeaturesR.string.atelier_canal),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ),
         )
     }
 
@@ -72,5 +81,8 @@ public class ONTApplication : Application() {
 
         /** Poussé par le serveur quand le corpus s'enrichit. */
         public const val CANAL_PARUTIONS: String = "parutions"
+
+        /** Un atelier neuf est posé : le toucher relance l'app dessus. */
+        public const val CANAL_ATELIER: String = "atelier"
     }
 }

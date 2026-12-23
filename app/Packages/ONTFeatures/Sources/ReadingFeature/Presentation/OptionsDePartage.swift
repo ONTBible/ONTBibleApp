@@ -25,8 +25,8 @@ public struct OptionsDePartage: View {
     /// avant qu'un livre soit chargé, et un exemple qui varie ferait comparer
     /// deux formes en croyant comparer deux réglages.
     private let exemple = [
-        Partage.Morceau(numero: 1, texte: "Quand Elohim commença à orchestrer les Cieux et la Terre"),
-        Partage.Morceau(numero: 2, texte: "la Terre était informe et vide."),
+        Partage.Morceau(numero: 1, texte: "Quand Elohim commença à orchestrer les Cieux et la Terre"),  // ne se traduit pas : texte biblique ONT
+        Partage.Morceau(numero: 2, texte: "la Terre était informe et vide."),  // ne se traduit pas : texte biblique ONT
     ]
 
     public var body: some View {
@@ -104,6 +104,6 @@ public struct OptionsDePartage: View {
 
     private var apercu: String {
         Partage.composer(
-            exemple, reference: "Bereshit 1:1-2", reglages: model.preferences.partage)
+            exemple, reference: "Bereshit 1:1-2", reglages: model.preferences.partage)  // ne se traduit pas : référence ONT
     }
 }

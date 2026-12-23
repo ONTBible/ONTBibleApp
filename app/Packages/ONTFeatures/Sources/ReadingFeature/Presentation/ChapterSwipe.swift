@@ -240,7 +240,14 @@ struct ChapterSwipe: View {
         ZStack {
             // Le fond, toujours là. C'est lui qu'on voit dans la morsure
             // pendant le geste — jamais le chapitre suivant.
+            //
+            // **Le grain compris**, comme le fond de l'écran : opaque et uni, ce
+            // fond cachait le grain que pose `ONTScreenModifier`, et la page
+            // sortait plus sombre que la bande du haut — (21, 9, 13) contre
+            // (25, 13, 16), relevé sur une capture de Gloire (#653). Le grain
+            // ne se double pas : celui de l'écran est dessous, caché.
             theme.background
+                .overlay(ONTGrain(theme: theme.mode))
                 .ignoresSafeArea()
 
             // Les deux unités, dans **une seule liste identifiée**.
@@ -371,6 +378,14 @@ struct ChapterSwipe: View {
         // On le coupe **ici seulement**, le temps de la lecture. La flèche de
         // la barre reste, et c'est elle qui porte le retour désormais.
         .sansGesteDeRetourSysteme()
+        // **La surface de lecture reste de gauche à droite**, quelle que soit
+        // la langue de l'interface. Le corps est français : en hébreu, le
+        // chrome se renverse, mais renverser la page ferait reculer le texte
+        // quand le lecteur avance, et le geste qui tourne la page — des
+        // décalages calculés à la main, ci-dessus — changerait de sens.
+        // Arbitrage de la session iOS, 10 décembre 2026 ; posé une fois, ici,
+        // pour les deux appelants.
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     private func geste(largeur: CGFloat) -> some Gesture {

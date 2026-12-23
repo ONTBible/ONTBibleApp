@@ -13,6 +13,9 @@ public struct ONTTheme: Sendable, Equatable {
     public var preferences: ReadingPreferences
     /// La taille du corps, déjà mise à l'échelle par Dynamic Type.
     public var scaledTextSize: CGFloat
+    /// Vrai hors du texte du corpus — fiches, introductions, ḥuqqot. L'hébreu
+    /// y prend la fonte de l'interface, et non celle du corpus.
+    public var horsDuCorpus = false
 
     public init(
         preferences: ReadingPreferences = .default,
@@ -23,7 +26,14 @@ public struct ONTTheme: Sendable, Equatable {
     }
 
     public var mode: ReadingTheme { preferences.theme }
+
+    /// L'hébreu carré de l'interface — lexique, fiches, titres —, à une
+    /// taille pensée pour Ezra SIL.
+    public func hebreuDInterface(_ taille: CGFloat) -> Font {
+        ONTFonts.hebrew(preferences.interfaceHebrewFont, size: taille)
+    }
     public var background: Color { ONTColors.background(mode) }
+    public var screenVeil: Color { ONTColors.screenVeil(mode) }
     public var ink: Color { ONTColors.ink(mode) }
     public var surface: Color { ONTColors.surface(mode) }
     public var separator: Color { ONTColors.separator(mode) }
@@ -45,7 +55,10 @@ public struct ONTTheme: Sendable, Equatable {
     public var voilePression: Color { ink.opacity(0.13) }
 
     public var type: ONTTypography {
-        ONTTypography(size: scaledTextSize, theme: mode, face: preferences.bodyFont)
+        ONTTypography(
+            size: scaledTextSize, theme: mode, face: preferences.bodyFont,
+            hebrewFace: horsDuCorpus ? preferences.interfaceHebrewFont : preferences.corpusHebrewFont
+        )
     }
 
     /// L'interligne effectif, en points.
@@ -141,5 +154,28 @@ extension View {
     /// en tenant compte du réglage système de taille de police.
     public func ontTheme(from preferences: ReadingPreferences) -> some View {
         modifier(ScaledThemeModifier(preferences: preferences))
+    }
+}
+
+extension ONTTheme {
+    /// **Le thème hors du corpus : gloses et niveau 3 toujours visibles.**
+    ///
+    /// Ces deux réglages sont ceux de la **surface de lecture** du corpus, où
+    /// l'hébreu à côté de chaque intraduisible et la voix des gloses peuvent
+    /// encombrer le fil. Hors du corpus — une introduction de livre, une
+    /// ḥuqqah, une fiche du lexique —, on vient précisément pour ce qu'ils
+    /// masqueraient. Gloire, 16/12/26 : « je ne veux pas que ce paramètre
+    /// impacte les intros et les ḥuqqot, c'est seulement pour le corpus ».
+    ///
+    /// Une fiche se contredisait déjà : son en-tête montre le mot hébreu sans
+    /// condition pendant que sa prose le perdait, niveau 3 éteint. Une
+    /// `composeFiche` le disait depuis longtemps, mais personne ne l'appelait ;
+    /// ce thème, posé sur le conteneur par l'environnement, la remplace.
+    public var horsCorpus: ONTTheme {
+        var complet = self
+        complet.preferences.showGloss = true
+        complet.preferences.showLevel3 = true
+        complet.horsDuCorpus = true
+        return complet
     }
 }

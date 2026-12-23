@@ -138,6 +138,8 @@ struct ONTApp: App {
             // compté les *ouvertures*, pas les *lancements*.
             AvecOuverture(
                 theme: composition.reading.preferences.theme,
+                relances: composition.atelier.relances,
+                onCoverChange: { composition.atelier.setCoveredByOpening($0) },
                 afterOpening: { await SystemNotifications.askAtLaunch() }
             ) {
                 RootView()
@@ -194,6 +196,7 @@ struct ONTApp: App {
             }
                 .environment(composition.router)
                 .environment(composition.reading)
+                .environment(composition.recents)
                 .environment(composition.lexicon)
                 .environment(composition.search)
                 .environment(composition.chuqqot)
@@ -209,7 +212,8 @@ struct ONTApp: App {
                 .task {
                     await DailyVerseNotifications.reschedule(
                         composition.reading.preferences.daily,
-                        pool: composition.dailyPool
+                        pool: composition.dailyPool,
+                        references: composition.reading.displayReferences(composition.dailyPool)
                     )
                 }
         }

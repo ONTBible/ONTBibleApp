@@ -1,39 +1,47 @@
 import Foundation
 import ONTData
+import ONTKit
 import OSLog
 import SwiftUI
 
 /// Ce que l'app a à dire de l'atelier, et quand.
 ///
-/// # Le cycle, tel que l'auteur l'a décrit
+/// # Le cycle
 ///
 /// ```text
 /// lancement       le dossier est choisi une fois, ici              ← figé
-///     │
+///     │           et la montagne couvre l'écran (5,5 s)
 ///     └─ en tâche de fond : le manifeste, puis les octets s'il faut
 ///                │
 ///                └─ bascule atomique dans Application Support/atelier
-///     ↓
-///   notification : « Atelier mis à jour — actif à la prochaine ouverture »
-///     ↓
-/// lancement suivant   le disque recouvre le bundle                 ← 225 chapitres
+///                         │
+///          la montagne couvre-t-elle encore l'écran ?
+///            oui → les lecteurs relisent `actif` : lu dès cette ouverture
+///            non → notification : « actif à la prochaine ouverture »
 /// ```
 ///
-/// # Pourquoi « à la prochaine ouverture » et non tout de suite
+/// # Pourquoi tout de suite, et seulement sous la montagne
 ///
-/// `Composition` choisit le dossier du corpus **une fois**, au démarrage, et le
-/// passe à sept lecteurs de disque. Basculer à chaud demanderait de les
-/// reconstruire tous, de vider l'index de recherche en mémoire et de rafraîchir
-/// chaque vue ouverte — pour une donnée qui change au plus quelques fois par
-/// jour.
+/// Gloire, le 10 décembre 2026, devant « ouvre l'app deux fois » : « pas moyen
+/// de régler ça ? c'est horrible en termes d'UX ».
 ///
-/// Le coût serait permanent, le gain occasionnel. Et le risque est celui qu'on
-/// ne voit pas : un écran qui garde une référence vers l'ancien corpus pendant
-/// qu'un autre lit le neuf, donc deux versions d'un même verset à l'écran en
-/// même temps.
+/// `Composition` choisit toujours le dossier du corpus **une fois**, au
+/// démarrage. Mais la bascule remplace `actif` d'un bloc (`replaceItemAt`,
+/// atomique sur APFS) : le dossier des sept lecteurs reste le même, seul son
+/// contenu change. Il suffit donc de leur faire oublier leurs caches et de le
+/// dire aux vues — le geste que la mise à jour du corpus public fait déjà au
+/// lancement.
 ///
-/// ==Un état qu'on ne recharge qu'au démarrage est un état qu'on ne peut pas
-/// trouver à moitié rechargé.==
+/// Le risque que l'ancienne règle écartait reste écarté — deux versions d'un
+/// même verset à l'écran : le rechargement n'a lieu **que** tant que la
+/// montagne couvre l'écran. Passé ce moment, la règle d'avant revient.
+///
+/// ==Un état qu'on ne recharge que sous la montagne est un état qu'on ne voit
+/// jamais à moitié rechargé.==
+///
+/// Deux cas gardent la règle d'avant, faute de rechargement possible : un
+/// premier atelier (le lancement lisait le corpus public, un autre dossier),
+/// et le Mac, qui n'a pas de montagne.
 ///
 /// # La notification informe, elle n'exige pas
 ///
@@ -63,9 +71,37 @@ public final class AtelierModel {
     /// Le manifeste de l'atelier **actuellement lu**, relevé au lancement.
     ///
     /// Distinct de celui que `synchroniser` vient de poser : entre les deux il y
-    /// a un lancement. Les confondre ferait annoncer comme actif un corpus que
+    /// a un lancement — sauf sous la montagne, où le rechargement les fait
+    /// coïncider. Les confondre ferait annoncer comme actif un corpus que
     /// personne ne lit encore — exactement ce que l'annonce existe pour éviter.
-    public let lu: AtelierUpdater.Manifeste?
+    public private(set) var lu: AtelierUpdater.Manifeste?
+
+    /// Vrai tant que la montagne couvre l'écran — `AvecOuverture` le dit.
+    /// Faux par défaut : un modèle qu'on n'a pas prévenu, comme celui du Mac,
+    /// garde la règle d'avant.
+    public private(set) var isCoveredByOpening = false
+
+    /// **Le nombre de fois qu'on a demandé de rejouer l'ouverture** — `AvecOuverture`
+    /// la rejoue à chaque changement. Décision de Gloire du 16 décembre 2026 :
+    /// « en cliquant sur la notif l'app se restart ». iOS interdit à une app de
+    /// se relancer ; elle fait le geste visible d'une relance : la montagne
+    /// revient, l'atelier neuf est relu sous elle, l'écran revient avec lui.
+    public private(set) var relances = 0
+
+    /// Un atelier posé attend d'être relu à la prochaine couverture de la
+    /// montagne — celle qu'une relance vient de demander.
+    private var relireSousLaMontagne = false
+
+    /// L'abonnement au toucher de la notification.
+    @ObservationIgnored private var relanceDemandee: (any NSObjectProtocol)?
+
+    /// Ce qui fait relire le disque aux lecteurs et le dit aux vues ; `nil`
+    /// quand le lancement ne lit pas l'atelier.
+    private let reloadFromDisk: (@MainActor () -> Void)?
+
+    /// Le passage auprès du serveur — l'`updater`, ou une doublure qui rend un
+    /// résultat sans réseau dans les épreuves.
+    private let fetch: @MainActor () async throws -> AtelierUpdater.Resultat
 
     private let updater: AtelierUpdater
 
@@ -74,7 +110,13 @@ public final class AtelierModel {
         public let id: String
         public let title: String
         public let body: String
+        /// Le toucher relance : il rejoue l'ouverture et relit l'atelier.
+        public var relance: Bool = false
     }
+
+    /// Ce que porte la notification pour que son toucher relance — lu par
+    /// `NotificationPresenter`.
+    nonisolated static let actionDeRelance = "relancer-atelier"  // ne se traduit pas : identifiant d'action
 
     /// Ce qui pose la notification : iOS, et une doublure dans les épreuves.
     ///
@@ -89,12 +131,24 @@ public final class AtelierModel {
         lu: AtelierUpdater.Manifeste? = nil,
         notifier: @escaping @MainActor (Notification) async -> Void = { notification in
             await SystemNotifications.post(
-                id: notification.id, title: notification.title, body: notification.body)
-        }
+                id: notification.id, title: notification.title, body: notification.body,
+                userInfo: notification.relance ? ["action": AtelierModel.actionDeRelance] : [:])
+        },
+        reloadFromDisk: (@MainActor () -> Void)? = nil,
+        fetch: (@MainActor () async throws -> AtelierUpdater.Resultat)? = nil
     ) {
         self.updater = updater
         self.lu = lu ?? AtelierUpdater.manifestePose()
         self.notifier = notifier
+        self.reloadFromDisk = reloadFromDisk
+        self.fetch = fetch ?? { [updater] in try await updater.synchroniser() }
+        // Le toucher de la notification arrive par le délégué des
+        // notifications, qui ne connaît pas ce modèle.
+        relanceDemandee = NotificationCenter.default.addObserver(
+            forName: .ontRelancerLAtelier, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.relancer() }
+        }
         if let force = Self.annonceForcee() {
             annonce = force
             Logger(subsystem: "com.labibleont.ONT", category: "atelier")
@@ -135,7 +189,7 @@ public final class AtelierModel {
         guard let i = arguments.firstIndex(of: forcedNotificationArgument) else { return nil }
         let suivant = arguments.indices.contains(i + 1) ? arguments[i + 1] : ""
         if suivant == "contretemps" {
-            return .contretemps("Le réseau n'a pas répondu.")
+            return .contretemps(String(localized: "Le réseau n'a pas répondu."))
         }
         return .posee(unites: 225, genere: "2026-12-09T12:12:37Z")
     }
@@ -166,10 +220,22 @@ public final class AtelierModel {
         }
 
         do {
-            switch try await updater.synchroniser() {
+            switch try await fetch() {
             case .pasConcerne, .dejaAJour:
                 annonce = nil
             case .posee(let manifeste):
+                // **Sous la montagne, l'atelier neuf est lu tout de suite.** Les
+                // lecteurs relisent `actif`, que la bascule vient de remplacer
+                // d'un bloc, et personne ne voit l'entre-deux. Rien à annoncer :
+                // le lecteur le verra en ouvrant.
+                if isCoveredByOpening, let reloadFromDisk {
+                    reloadFromDisk()
+                    lu = manifeste
+                    annonce = nil
+                    Logger(subsystem: "com.labibleont.ONT", category: "atelier")
+                        .info("atelier \(manifeste.genere, privacy: .public) lu dès cette ouverture")
+                    return
+                }
                 // Le cas où le corpus posé est **celui qu'on lit déjà** : il
                 // vient d'être réécrit à l'identique — même empreinte, donc
                 // `dejaAJour` l'aurait intercepté. S'il arrive ici, c'est que
@@ -193,6 +259,31 @@ public final class AtelierModel {
         }
     }
 
+    /// `AvecOuverture` dit quand la montagne couvre l'écran, et quand elle cesse.
+    public func setCoveredByOpening(_ covered: Bool) {
+        isCoveredByOpening = covered
+        guard covered, relireSousLaMontagne, let reloadFromDisk else { return }
+        relireSousLaMontagne = false
+        reloadFromDisk()
+        lu = AtelierUpdater.manifestePose() ?? lu
+        annonce = nil
+        Logger(subsystem: "com.labibleont.ONT", category: "atelier")
+            .info("atelier relu sous la montagne rejouée")
+    }
+
+    /// **Le toucher de la notification** : rejouer l'ouverture, et relire
+    /// l'atelier neuf sous elle. Sans effet quand rien n'attend, ou quand les
+    /// lecteurs ne tiennent pas l'atelier (un premier atelier, le Mac) : là, la
+    /// prochaine ouverture reste la seule voie, et la notification le dit.
+    public func relancer() {
+        guard case .posee = annonce, reloadFromDisk != nil else { return }
+        relireSousLaMontagne = true
+        relances += 1
+    }
+
+    /// Une relance est-elle possible ? — ce que la notification promet.
+    var peutRelancer: Bool { reloadFromDisk != nil }
+
     /// La notification à poser, ou `nil` quand il n'y a rien à dire.
     ///
     /// **Seule la réussite notifie** — voir le `catch` de `synchroniser`.
@@ -201,14 +292,21 @@ public final class AtelierModel {
     /// — le compte d'unités, la date de génération —, et c'est ce qui le rend
     /// éprouvable sans iPhone. L'identifiant porte la génération : une même
     /// génération annoncée deux fois remplace la première au lieu de s'empiler.
-    public var notification: Notification? { Self.notification(for: annonce) }
+    public var notification: Notification? { Self.notification(for: annonce, relancable: peutRelancer) }
 
-    static func notification(for annonce: Annonce?) -> Notification? {
+    /// `relancable` : le toucher rejouera l'ouverture et lira l'atelier neuf.
+    /// Sinon la notification promet seulement la prochaine ouverture — elle ne
+    /// dit jamais un geste que l'app ne sait pas faire.
+    static func notification(for annonce: Annonce?, relancable: Bool = false) -> Notification? {
         guard case .posee(let unites, let genere) = annonce else { return nil }
+        let quand = bidiIsolated(Self.lisible(genere))
         return Notification(
             id: "atelier-\(genere)",
-            title: "Atelier mis à jour",
-            body: "\(unites) unités · \(Self.lisible(genere)) — actif à la prochaine ouverture"
+            title: String(localized: "Atelier mis à jour"),
+            body: relancable
+                ? String(localized: "\(unites) unités · \(quand) — touchez pour l'ouvrir maintenant")
+                : String(localized: "\(unites) unités · \(quand) — actif à la prochaine ouverture"),
+            relance: relancable
         )
     }
 
@@ -228,7 +326,14 @@ public final class AtelierModel {
     /// le corpus date d'une heure plus tôt qu'il ne date.
     ///
     /// La donnée reste en UTC ; seul l'affichage est local.
-    static func lisible(_ estampille: String) -> String {
+    ///
+    /// ## La langue du lecteur, et non le français
+    ///
+    /// La locale était fixée à `fr_FR` : un appareil en anglais lisait
+    /// « 9 décembre, 12:12 » au milieu d'un bandeau anglais. Le gabarit
+    /// `d MMMM, HH:mm` s'adapte de lui-même — ordre, mois, séparateurs. Le
+    /// paramètre ne sert qu'aux épreuves, qui doivent nommer leur langue.
+    static func lisible(_ estampille: String, locale: Locale = .autoupdatingCurrent) -> String {
         let iso = ISO8601DateFormatter()
         guard let date = iso.date(from: estampille) else {
             // Une estampille illisible s'affiche telle quelle plutôt que de
@@ -237,8 +342,13 @@ public final class AtelierModel {
             return estampille
         }
         let f = DateFormatter()
-        f.locale = Locale(identifier: "fr_FR")
+        f.locale = locale
         f.setLocalizedDateFormatFromTemplate("d MMMM, HH:mm")
         return f.string(from: date)
     }
+}
+
+extension Foundation.Notification.Name {
+    /// Le toucher d'une notification d'atelier neuf : rejouer l'ouverture.
+    static let ontRelancerLAtelier = Foundation.Notification.Name("ont.relancer-atelier")  // ne se traduit pas : identifiant
 }

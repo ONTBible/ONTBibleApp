@@ -279,6 +279,15 @@ pub enum Inline {
         /// ne sait pas ce que contiennent les autres.
         #[serde(skip_serializing_if = "Option::is_none", default)]
         cible: Option<CibleDeLaReference>,
+        /// Le code USFM du livre cité (`PSA`, `1CO`), pour ouvrir le passage
+        /// dans une Bible externe quand le corpus ne le porte pas.
+        ///
+        /// Posé par `renvois::resoudre_les_references`, et seulement pour un
+        /// renvoi `recu` vers un livre du canon à 66 livres que l'ONT ne réunit
+        /// pas à un autre — voir `usfm`. Absent partout ailleurs : un lien
+        /// vers le mauvais livre serait pire qu'aucun lien.
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        usfm: Option<String>,
     },
 
     /// Niveau 3 — `(*translittération* / hébreu)`.
@@ -510,6 +519,12 @@ pub struct Book {
     /// une modalité de vision qu'« Apocalypse » ne porte pas.
     #[serde(default)]
     pub glose: Option<String>,
+    /// Le nom court — « Divrei » plutôt que « Divrei Hayamim » —,
+    /// déclaré dans la colonne `Court` de `corpus-order.md`. Absent du JSON
+    /// quand il n'y en a pas : le corpus public n'en déclare aucun et sort
+    /// inchangé. Voir `config::read_short_names`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
     /// Le titre en écriture hébraïque, quand il est connu.
     pub hebrew: Option<String>,
     pub corpus_id: String,
@@ -889,6 +904,9 @@ pub struct BookOutline {
     /// Ce que le nom ONT veut dire — voir `Book::glose`.
     #[serde(default)]
     pub glose: Option<String>,
+    /// Le nom court — voir `Book::short`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
     pub hebrew: Option<String>,
     pub group_id: Option<String>,
     pub empty: bool,

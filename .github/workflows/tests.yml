@@ -7,22 +7,28 @@
 # clé : ni App Store Connect, ni signature, ni jeton. Le pire qu'un code
 # malveillant puisse y faire est de gâcher des minutes de calcul chez GitHub.
 #
-# Tout ce qui touche à Apple vit dans `testflight.yml`, qui ne se déclenche que
-# sur `main` et sur les étiquettes — donc uniquement après fusion, donc après
-# relecture.
+# Tout ce qui touche à Apple vit dans `livraison.yml`, qui ne se déclenche que
+# sur `push` vers `dev`, `beta-test` et `app-store` — donc uniquement après
+# fusion, donc après relecture.
 #
-# ## Pourquoi pas de runner sur la machine de l'auteur
+# ## Où il tourne
 #
-# Un runner auto-hébergé exécuterait le code d'une proposition externe **sur son
-# Mac**, avec ses clés de signature à portée. Le dépôt étant public, GitHub
-# fournit des runners macOS gratuitement et sans limite : il n'y a aucune raison
-# de prendre ce risque.
+# Le job `tests` tourne sur le Mac de l'auteur, runner auto-hébergé
+# `[self-hosted, macOS, ARM64, mac-local]` ; le job `Android`, sur un runner
+# `ubuntu-latest` de GitHub.
+#
+# Ce paragraphe disait le contraire jusqu'au 16 décembre 2026 : « pas de runner
+# sur la machine de l'auteur », parce qu'un runner auto-hébergé exécute le code
+# d'une proposition **sur son Mac**. Le risque n'a pas disparu, il est
+# contenu ailleurs : ce workflow ne reçoit toujours aucun secret, et GitHub
+# demande l'approbation de l'auteur avant de lancer le workflow d'une
+# proposition venue d'un fork.
 
 name: Tests
 
 on:
   push:
-    branches: [device, dev, beta-test, app-store]
+    branches: [device, webapp, dev, beta-test, app-store]
   pull_request:
   workflow_dispatch:
 
@@ -113,11 +119,12 @@ jobs:
           # quatre paliers pour le débloquer. Le site a trouvé le même défaut
           # trois fois chez lui le soir même.
           #
-          # `main`, parce que l'app s'éprouve contre le vault **publié** — pas
-          # contre celui qu'on est en train d'écrire. C'est le symétrique exact
+          # `lambda-corpus`, la branche que le vault publie (sa branche par
+          # défaut, autrefois `main`), parce que l'app s'éprouve contre le vault
+          # **publié** — pas contre celui qu'on est en train d'écrire. C'est le symétrique exact
           # du `ref: app-store` que le vault a posé de son côté : chacun juge
           # l'autre sur ce qui est livré.
-          ref: main
+          ref: lambda-corpus
           path: ONTBibleTranslation
 
       # ## Les scripts de livraison, que rien n'éprouvait
@@ -225,6 +232,16 @@ jobs:
       - name: La garde de chaîne Rust écarte ce qui ne compile pas
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-le-tri-de-la-chaine.sh
+      # ## Un simulateur jetable ne rend que le sien
+      #
+      # Le 10 décembre 2026, deux sessions se sont supprimé leur simulateur
+      # l'une l'autre en pleine campagne : la marque était un fichier commun,
+      # et `--prendre` empruntait un `ONT SIM` existant. Un faux `xcrun` tient
+      # le registre — aucun vrai simulateur n'est créé ; l'épreuve rougit
+      # contre la version d'avant et contre trois mutants, mesuré à l'écriture.
+      - name: Le simulateur jetable ne rend que le sien
+        working-directory: ONTBibleApp
+        run: ./scripts/test-disposable-simulator.sh
       # ## L'atelier ne recule pas sans qu'on le demande
       #
       # `workshop-corpus.sh` décide ce qu'un déploiement embarque, et refuse ce
@@ -236,6 +253,11 @@ jobs:
       - name: Le cliquet de l'atelier refuse de servir moins
         working-directory: ONTBibleApp
         run: ./scripts/test-workshop-corpus.sh
+      # Le même cliquet à la publication dans S3 (#605) : un faux `aws` imite le
+      # bucket, et l'épreuve rougit si l'on retire la garde.
+      - name: La publication d'un canal refuse de servir moins
+        working-directory: ONTBibleApp
+        run: ./scripts/test-publish-workshop.sh
       # ## Un script Python qui importe un paquet tiers le déclare
       #
       # Quatre scripts importaient `yaml` ou `PIL` sans rien déclarer, et
@@ -984,12 +1006,24 @@ jobs:
           # quatre paliers pour le débloquer. Le site a trouvé le même défaut
           # trois fois chez lui le soir même.
           #
-          # `main`, parce que l'app s'éprouve contre le vault **publié** — pas
-          # contre celui qu'on est en train d'écrire. C'est le symétrique exact
+          # `lambda-corpus`, la branche que le vault publie (sa branche par
+          # défaut, autrefois `main`), parce que l'app s'éprouve contre le vault
+          # **publié** — pas contre celui qu'on est en train d'écrire. C'est le symétrique exact
           # du `ref: app-store` que le vault a posé de son côté : chacun juge
           # l'autre sur ce qui est livré.
-          ref: main
+          ref: lambda-corpus
           path: ONTBibleTranslation
+
+      # Le pendant Android de `check-translations.py` : aucun texte
+      # d'interface neuf écrit dans le code, et la liste de ce qui reste ne
+      # fait que descendre. Avant Gradle : il ne lit que la source.
+      - name: Les textes d'interface en ressources
+        working-directory: ONTBibleApp
+        run: |
+          ./scripts/check-android-strings.py
+          # Les strings.xml d'ontfeatures sont engendrés depuis le catalogue
+          # d'iOS : retouchés à la main, ou en retard sur lui, ils rougissent.
+          ./scripts/import-ios-strings.py --check
 
       - name: Java
         uses: actions/setup-java@v4

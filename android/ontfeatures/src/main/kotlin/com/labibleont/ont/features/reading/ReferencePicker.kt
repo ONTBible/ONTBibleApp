@@ -36,7 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -51,13 +56,21 @@ import com.labibleont.ont.designsystem.surfaces.SectionCaption
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
+import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.LocalBookNaming
+import com.labibleont.ont.features.text.rememberUnitWords
+import com.labibleont.ont.features.text.zoneDeSaisie
+import com.labibleont.ont.kit.corpus.BookNaming
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.ChapterStub
 import com.labibleont.ont.kit.corpus.LibelleDUnite
+import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.Status
+import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.search.SearchEngine
-import com.labibleont.ont.kit.corpus.Registre
 
 /**
  * Le sélecteur de renvoi — livre, unité, verset.
@@ -126,6 +139,7 @@ public fun ReferencePicker(
 
         is Etape.Unites -> EtapeDesUnites(
             livre = model.esquisse(e.livre),
+            francaisRecu = model.preferences.french,
             uniteCourante = uniteCourante,
             onRetour = { etape = Etape.Livres },
             onUnite = { unite -> etape = Etape.Versets(e.livre, unite) },
@@ -170,7 +184,7 @@ private fun EtapeDesLivres(
             OutlinedTextField(
                 value = recherche,
                 onValueChange = { recherche = it },
-                placeholder = { Text("Chercher un livre") },
+                placeholder = { Text(stringResource(R.string.find_book)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 colors = TextFieldDefaults.colors(
@@ -180,17 +194,23 @@ private fun EtapeDesLivres(
                     unfocusedIndicatorColor = ONTColors.separator(theme),
                     cursorColor = ONTColors.accent(theme),
                 ),
-                modifier = Modifier.fillMaxWidth().padding(vertical = espace.s),
+                modifier = Modifier
+                    .zoneDeSaisie().fillMaxWidth().padding(vertical = espace.s),
             )
 
+            val nommage = LocalBookNaming.current
             for (corpus in model.corpora.sortedBy { it.order }) {
                 val livres = corpus.modes.sortedBy { it.order }
                     .flatMap { it.books }
-                    .filter { correspond(it, recherche) }
+                    .filter { correspond(it, recherche, nommage) }
                 if (livres.isEmpty()) continue
 
                 Spacer(Modifier.height(espace.m))
-                SectionCaption(corpus.title, teinte = ONTColors.brandInk(theme))
+                SectionCaption(
+                    Registre.title(corpus.title, corpus.french, model.preferences.french),
+                    teinte = ONTColors.brandInk(theme),
+                    nomHebreu = !Registre.frenchIsTitle(corpus.french, model.preferences.french),
+                )
                 ONTGroup {
                     livres.forEachIndexed { i, livre ->
                         if (i > 0) ONTGroupDivider()
@@ -215,10 +235,12 @@ private fun EtapeDesLivres(
  * le même pliage que celui du pipeline, donc chercher « berechit » trouve
  * *Bereshit* et « genese » trouve *Genèse* — ce qu'un lecteur tape vraiment.
  */
-private fun correspond(livre: BookOutline, recherche: String): Boolean {
-    val cherche = SearchEngine.fold(recherche.trim())
+private fun correspond(livre: BookOutline, recherche: String, nommage: BookNaming): Boolean {
+    val cherche = SearchEngine.foldQuery(recherche.trim())
     if (cherche.isEmpty()) return true
     return SearchEngine.fold(livre.title).contains(cherche) ||
+        // Le nom affiché aussi : « 2 Qorintiyim » se retrouve en tapant « 2 qor » (iOS #674).
+        SearchEngine.fold(livre.ontName(nommage)).contains(cherche) ||
         // **Les deux registres**, pas seulement celui qu'on affiche.
         //
         // Un lecteur en glose doit retrouver le livre en tapant « actes », et
@@ -255,12 +277,19 @@ private fun LigneDuSelecteur(
             modifier = Modifier.padding(end = espace.m),
         )
         Column(modifier = Modifier.weight(1f)) {
+            val francaisEnTitre = Registre.frenchIsTitle(livre.french, francaisRecu)
             Text(
-                livre.title,
-                fontFamily = ONTFonts.family(ReadingFont.LITERATA),
-                fontStyle = FontStyle.Italic,
-                fontSize = 17.sp,
-                fontWeight = if (courant) FontWeight.SemiBold else FontWeight.Normal,
+                Registre.title(livre.ontName(LocalBookNaming.current), livre.french, francaisRecu),
+                // L'hébreu n'a qu'une coupe : le livre courant s'y dit par la couleur seule.
+                style = if (francaisEnTitre) {
+                    TextStyle(
+                        fontFamily = ONTFonts.family(ReadingFont.LITERATA),
+                        fontSize = 17.sp,
+                        fontWeight = if (courant) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                } else {
+                    hebreu(RoleDHebreu.Ligne)
+                },
                 color = when {
                     courant -> ONTColors.accent(theme)
                     lisible -> ONTColors.ink(theme)
@@ -272,12 +301,16 @@ private fun LigneDuSelecteur(
             // qu'iOS a trouvé chez lui — une règle de trois lignes recopiée
             // dans les vues est une règle qu'un écran finit par ne pas
             // appliquer.
-            Registre.second(livre.french, livre.glose, francaisRecu)?.let {
-                Text(it, fontSize = 13.sp, color = ONTColors.inkSoft(theme))
+            Registre.subtitle(livre.ontName(LocalBookNaming.current), livre.french, livre.glose, francaisRecu)?.let {
+                Text(
+                    it,
+                    style = if (francaisEnTitre) hebreu(RoleDHebreu.Legende).copy(fontSize = 13.sp) else TextStyle(fontSize = 13.sp),
+                    color = ONTColors.inkSoft(theme),
+                )
             }
         }
         if (!lisible) {
-            Text("à venir", fontSize = 12.sp, color = ONTColors.inkSoft(theme))
+            Text(stringResource(R.string.coming), fontSize = 12.sp, color = ONTColors.inkSoft(theme))
         }
     }
 }
@@ -287,6 +320,7 @@ private fun LigneDuSelecteur(
 @Composable
 private fun EtapeDesUnites(
     livre: BookOutline?,
+    francaisRecu: Boolean,
     uniteCourante: String?,
     onRetour: () -> Unit,
     onUnite: (String) -> Unit,
@@ -297,18 +331,32 @@ private fun EtapeDesUnites(
     val espace = ontSpacing
 
     Column(modifier = modifier.fillMaxWidth()) {
-        FilDAriane(livre?.title ?: "", onRetour = onRetour)
+        FilDAriane(
+            livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) } ?: "",
+            enHebreu = livre != null && !Registre.frenchIsTitle(livre.french, francaisRecu),
+            onRetour = onRetour,
+        )
 
         if (livre == null || livre.empty) {
-            Indisponible("Ce livre n'est pas encore rédigé.")
+            Indisponible(stringResource(R.string.book_not_written))
             return@Column
         }
 
         livre.intro?.let { intro ->
+            // **Le nom du livre, en petites capitales**, et non « Introduction »
+            // ni le titre brut du fichier (« CHANOKH », en capitales et dans
+            // l'ancienne graphie) : « Ḥanokh », l'initiale capitale.
+            // Gloire, 16 décembre 2026 (iOS #725).
+            val enHebreu = !Registre.frenchIsTitle(livre.french, francaisRecu)
+            val nom = Registre.title(livre.ontName(LocalBookNaming.current), livre.french, francaisRecu)
             SortieCourte(
-                intitule = "Introduction",
+                intitule = nom,
                 icone = Icons.AutoMirrored.Filled.MenuBook,
                 onClick = { onIntroduction(intro.id) },
+                style = (if (enHebreu) hebreu(RoleDHebreu.Ligne) else TextStyle(fontFamily = ONTFonts.display, fontSize = 17.sp))
+                    .copy(fontFeatureSettings = "smcp"),
+                // TalkBack dit encore ce que la ligne ouvre.
+                description = "${stringResource(R.string.introduction)}, $nom",
                 modifier = Modifier.padding(horizontal = espace.l),
             )
             Spacer(Modifier.height(espace.m))
@@ -394,7 +442,12 @@ private fun EtapeDesVersets(
         // registre. Le titre du corpus ne dit qu'un seul des deux — il porte le
         // nom ONT, « Bereshit 2 », qui restait affiché même français reçu
         // allumé.
-        FilDAriane(unite?.label(francaisRecu) ?: "", onRetour = onRetour)
+        // « Parashah 2 » est de l'hébreu ; « Chapitre 2 » non.
+        FilDAriane(
+            unite?.label(francaisRecu, rememberUnitWords()) ?: "",
+            enHebreu = unite != null && unite.n > 0 && !francaisRecu,
+            onRetour = onRetour,
+        )
 
         // La sortie courte, en premier : neuf fois sur dix on veut l'unité, pas
         // un verset précis.
@@ -403,14 +456,14 @@ private fun EtapeDesVersets(
             // était un troisième mot, qui n'appartenait à aucun des deux
             // registres et ne renvoyait donc le lecteur à rien de ce qu'il
             // avait choisi.
-            intitule = LibelleDUnite.toutLe(francaisRecu),
+            intitule = LibelleDUnite.toutLe(francaisRecu, rememberUnitWords()),
             icone = Icons.AutoMirrored.Filled.Notes,
             onClick = onToutLUnite,
             modifier = Modifier.padding(horizontal = espace.l),
         )
 
         if (unite == null || unite.verseCount == 0) {
-            Indisponible("Cette unité ne porte pas de versets.")
+            Indisponible(stringResource(R.string.unit_without_verses))
             return@Column
         }
 
@@ -453,7 +506,7 @@ private fun CaseDeVerset(n: Int, onClick: () -> Unit) {
  * même chose : revenir d'une étape n'est pas renoncer à changer de passage.
  */
 @Composable
-private fun FilDAriane(titre: String, onRetour: () -> Unit) {
+private fun FilDAriane(titre: String, enHebreu: Boolean, onRetour: () -> Unit) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
     Row(
@@ -465,14 +518,13 @@ private fun FilDAriane(titre: String, onRetour: () -> Unit) {
     ) {
         Icon(
             Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Revenir à l'étape précédente",
+            contentDescription = stringResource(R.string.previous_step),
             tint = ONTColors.brandInk(theme),
             modifier = Modifier.padding(end = espace.s),
         )
         Text(
             titre,
-            fontFamily = ONTFonts.display,
-            fontSize = 18.sp,
+            style = if (enHebreu) hebreu(RoleDHebreu.Rappel) else TextStyle(fontFamily = ONTFonts.display, fontSize = 18.sp),
             color = ONTColors.inkStrong(theme),
         )
     }
@@ -484,6 +536,8 @@ private fun SortieCourte(
     icone: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    style: TextStyle = TextStyle(fontSize = 15.sp),
+    description: String? = null,
 ) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
@@ -493,6 +547,7 @@ private fun SortieCourte(
             .clip(RoundedCornerShape(ONTRadius.card))
             .background(ONTColors.accent(theme).copy(alpha = 0.10f))
             .clickable(onClick = onClick)
+            .then(if (description != null) Modifier.clearAndSetSemantics { contentDescription = description; role = Role.Button } else Modifier)
             .padding(espace.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -502,7 +557,7 @@ private fun SortieCourte(
             tint = ONTColors.accent(theme),
             modifier = Modifier.padding(end = espace.s),
         )
-        Text(intitule, color = ONTColors.accent(theme), fontSize = 15.sp)
+        Text(intitule, color = ONTColors.accent(theme), style = style)
     }
 }
 

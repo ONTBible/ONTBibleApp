@@ -1,14 +1,17 @@
 package com.labibleont.ont.features.search
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -17,28 +20,38 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import com.labibleont.ont.designsystem.components.ONTBookName
+import com.labibleont.ont.designsystem.components.ONTBookNameStyle
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.features.R
+import com.labibleont.ont.features.text.LocalBookNaming
+import com.labibleont.ont.features.text.labelRes
+import com.labibleont.ont.features.text.zoneDeSaisie
+import com.labibleont.ont.kit.corpus.BookOutline
+import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
+import com.labibleont.ont.kit.reader.ReadingTheme
+import com.labibleont.ont.kit.reader.ReferenceStyle
+import com.labibleont.ont.kit.search.SearchEngine
 import com.labibleont.ont.kit.search.SearchHit
 import com.labibleont.ont.kit.search.SearchScope
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.layout.Arrangement
-import com.labibleont.ont.kit.reader.ReadingTheme
-import androidx.compose.foundation.lazy.itemsIndexed
 
 /**
  * La recherche.
@@ -58,7 +71,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 @Composable
 public fun SearchScreen(
     model: SearchModel,
-    onOuvrir: (bookId: String, chapterId: String) -> Unit,
+    /** Le verset du résultat, ou celui qu'ouvre un titre — voir `SearchModel.verseOf`. */
+    onOuvrir: (bookId: String, chapterId: String, verse: Int?) -> Unit,
+    /** Le registre du lecteur, pour les noms du livre. */
+    francaisRecu: Boolean,
+    /** Les livres rédigés et le total, pour dire ce que le corpus couvre quand rien ne répond. */
+    livresRediges: Int,
+    livresTotal: Int,
     modifier: Modifier = Modifier,
 ) {
     val theme = LocalReadingTheme.current
@@ -69,7 +88,7 @@ public fun SearchScreen(
         OutlinedTextField(
             value = model.requete,
             onValueChange = model::saisir,
-            placeholder = { Text("Un mot, un intraduisible, ou de l'hébreu") },
+            placeholder = { Text(stringResource(R.string.search_prompt)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             colors = TextFieldDefaults.colors(
@@ -80,6 +99,7 @@ public fun SearchScreen(
                 cursorColor = ONTColors.accent(theme),
             ),
             modifier = Modifier
+                .zoneDeSaisie()
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .focusRequester(focus),
@@ -90,7 +110,7 @@ public fun SearchScreen(
                 FilterChip(
                     selected = model.portee == p,
                     onClick = { model.changerPortee(p) },
-                    label = { Text(p.label, fontSize = 13.sp) },
+                    label = { Text(stringResource(p.labelRes()), fontSize = 13.sp) },
                     modifier = Modifier.padding(end = 6.dp),
                 )
             }
@@ -111,8 +131,7 @@ public fun SearchScreen(
             if (model.resultats.isNotEmpty()) {
                 item {
                     Text(
-                        "${model.resultats.size} passage" +
-                            if (model.resultats.size > 1) "s" else "",
+                        pluralStringResource(R.plurals.passages_count, model.resultats.size, model.resultats.size),
                         fontSize = 13.sp,
                         color = ONTColors.inkSoft(theme),
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
@@ -139,7 +158,14 @@ public fun SearchScreen(
                 model.resultats,
                 key = { rang, hit -> "$rang-${hit.id}" },
             ) { _, hit ->
-                LigneDeResultat(hit = hit, requete = model.requete, onOuvrir = onOuvrir)
+                LigneDeResultat(
+                    hit = hit,
+                    requete = model.requete,
+                    francaisRecu = francaisRecu,
+                    livreDe = model::book,
+                    versetDe = model::verseOf,
+                    onOuvrir = onOuvrir,
+                )
             }
             // Ce qu'on peut chercher, tant qu'on n'a pas assez tapé pour
             // chercher quoi que ce soit. Quatre exemples plutôt qu'une phrase :
@@ -150,7 +176,9 @@ public fun SearchScreen(
             if (model.resultats.isEmpty() && model.requete.trim().length >= 2 && !model.cherche) {
                 item {
                     Text(
-                        "Rien trouvé. Le corpus compte quatre livres rédigés sur soixante-dix.",
+                        // Le compte réel, et non « quatre sur soixante-dix »
+                        // écrit en dur, faux dès la parution suivante.
+                        pluralStringResource(R.plurals.search_nothing_found, livresRediges, livresRediges, livresTotal),
                         color = ONTColors.inkSoft(theme),
                         modifier = Modifier.padding(20.dp),
                     )
@@ -164,32 +192,65 @@ public fun SearchScreen(
 private fun LigneDeResultat(
     hit: SearchHit,
     requete: String,
-    onOuvrir: (String, String) -> Unit,
+    francaisRecu: Boolean,
+    livreDe: (String) -> BookOutline?,
+    versetDe: (SearchHit) -> Int?,
+    onOuvrir: (String, String, Int?) -> Unit,
 ) {
     val theme = LocalReadingTheme.current
+
+    val livre = livreDe(hit.record.bookId)
+    val verset = versetDe(hit)
+    // L'adresse dans le livre — « 9 : 7 », ou l'unité seule.
+    val unite = hit.record.chapterId.removePrefix("${hit.record.bookId}-")
+    val adresse = verset?.let { ReferenceStyle.chapterVerse(unite, it.toString()) } ?: unite
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onOuvrir(hit.record.b, hit.record.c) }
+            .clickable { onOuvrir(hit.record.b, hit.record.c, verset) }
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
+        // **Le livre comme dans la Bible** (iOS #608) : ses deux noms, en
+        // étiquette ; puis l'adresse dorée, et la pastille « glose ». Le nom
+        // ONT seul ne disait pas de quel livre on parlait.
+        val apres: @Composable RowScope.() -> Unit = {
+            // Dans la typo et la graisse du nom : « Bereshit 4:25 » se lit d'un
+            // seul trait (iOS #690).
             Text(
-                listOfNotNull(hit.record.c, hit.record.verse?.toString()).joinToString(":"),
-                fontFamily = ONTFonts.display,
-                fontSize = 13.sp,
-                color = ONTColors.brandInk(theme),
-                modifier = Modifier.weight(1f),
+                adresse,
+                fontFamily = ONTFonts.names,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = (15 * ONTFonts.NAMES_SCALE_FROM_DISPLAY).sp,
+                color = ONTColors.accent(theme),
+                maxLines = 1,
+                softWrap = false,
             )
-            // Dire **où** la correspondance a été trouvée : un résultat de
-            // glose n'a pas la même valeur qu'un résultat de corps, et le
-            // lecteur doit pouvoir le voir sans ouvrir.
-            Text(
-                if (hit.level == OccurrenceLevel.BODY) "texte" else "glose",
-                fontSize = 11.sp,
-                color = ONTColors.inkSoft(theme),
+            // Comme iOS : seule une glose porte une étiquette.
+            if (hit.level != OccurrenceLevel.BODY) {
+                Text(
+                    stringResource(R.string.gloss_badge),
+                    fontSize = 11.sp,
+                    color = ONTColors.inkSoft(theme),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        if (livre != null) {
+            ONTBookName(
+                ont = livre.ontName(LocalBookNaming.current),
+                french = livre.french,
+                gloss = livre.glose,
+                receivedFrench = francaisRecu,
+                style = ONTBookNameStyle.LABEL,
+                accessory = apres,
             )
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(hit.record.bookId, color = ONTColors.ink(theme))
+                apres()
+            }
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -219,15 +280,13 @@ private fun surligne(extrait: String, requete: String, theme: ReadingTheme): Ann
     val aiguille = requete.trim()
     if (aiguille.length < 2) return AnnotatedString(extrait)
 
-    fun plier(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{Mn}+"), "")
-        .lowercase()
-
-    val i = plier(extrait).indexOf(plier(aiguille))
-    if (i < 0 || i + aiguille.length > extrait.length) return AnnotatedString(extrait)
+    // La plage se lit dans le texte d'origine, repli compris (iOS #677) :
+    // « malakhi » surligne *Malʾakhi*, ʾ et accents retirés seulement pour
+    // comparer.
+    val plage = SearchEngine.rangeOfMatch(aiguille, extrait) ?: return AnnotatedString(extrait)
 
     return buildAnnotatedString {
-        append(extrait.substring(0, i))
+        append(extrait.substring(0, plage.first))
         withStyle(
             if (theme.isDark) {
                 SpanStyle(color = ONTColors.accent(theme), fontWeight = FontWeight.Bold)
@@ -237,8 +296,8 @@ private fun surligne(extrait: String, requete: String, theme: ReadingTheme): Ann
                     fontWeight = FontWeight.Bold,
                 )
             },
-        ) { append(extrait.substring(i, i + aiguille.length)) }
-        append(extrait.substring(i + aiguille.length))
+        ) { append(extrait.substring(plage.first, plage.last + 1)) }
+        append(extrait.substring(plage.last + 1))
     }
 }
 
@@ -264,15 +323,17 @@ private fun Exemples() {
                     fontWeight = FontWeight.Medium,
                     color = ONTColors.brandInk(theme),
                 )
-                Text(explication, fontSize = 13.sp, color = ONTColors.inkSoft(theme))
+                Text(stringResource(explication), fontSize = 13.sp, color = ONTColors.inkSoft(theme))
             }
         }
     }
 }
 
+// Les exemples restent en français : le corpus l'est, et c'est lui qu'on
+// cherche. Seule leur explication suit l'interface.
 private val EXEMPLES = listOf(
-    "chesed" to "un intraduisible — trouve aussi les passages en hébreu seul",
-    "חסד" to "de l'hébreu sans voyelles — trouve le texte vocalisé",
-    "alliance" to "un mot français du corps de la traduction",
-    "temple cosmique" to "une expression, plutôt dans les gloses",
+    "chesed" to R.string.hint_untranslatable,
+    "חסד" to R.string.hint_unvoweled,
+    "alliance" to R.string.hint_french_word,
+    "temple cosmique" to R.string.hint_expression,
 )

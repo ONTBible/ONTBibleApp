@@ -19,6 +19,13 @@ struct TypographyTests {
         #expect(ONTFonts.isAvailable(font), "\(font.label) ne répond pas")
     }
 
+    @Test("les fontes hébraïques proposées répondent toutes", arguments: HebrewFont.allCases)
+    func everyOfferedHebrewFont(_ font: HebrewFont) {
+        // Un nom PostScript faux ne plante pas : l'hébreu retombe sur la fonte
+        // du système, le niqqud se décroche, et le réglage ne change rien.
+        #expect(ONTFonts.isAvailable(font), "\(font.label) ne répond pas")
+    }
+
     @Test("l'hébreu a sa fonte")
     func hebrewFace() {
         #expect(ONTFonts.hebrewAvailable)

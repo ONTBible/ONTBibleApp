@@ -39,6 +39,42 @@ struct SearchTests {
         #expect(!SearchEngine.search("dysfonctionnement", in: records, scope: .body).isEmpty)
     }
 
+    /// Gloire, 16/12/26 : « super important ». ʾ et ʿ sont des caractères que le
+    /// repli des accents laisse ; sans elles au clavier, « malakhi » ne
+    /// trouvait pas *Malʾakhi*. La règle est celle du pipeline (`search::fold`).
+    @Test("les demi-anneaux ne bloquent pas la recherche")
+    func halfRings() {
+        #expect(SearchEngine.fold("Malʾakhi") == "malakhi")
+        #expect(SearchEngine.fold("ʿeden") == "eden")
+        #expect(SearchEngine.fold("Yaʿaqov") == "yaaqov")
+        #expect(SearchEngine.fold("Ḥanokh") == "hanokh")
+        let records = [record(body: "le ʿeden de Malʾakhi")]
+        #expect(!SearchEngine.search("eden", in: records, scope: .body).isEmpty)
+        #expect(!SearchEngine.search("malakhi", in: records, scope: .body).isEmpty)
+        #expect(!SearchEngine.search("Malʾakhi", in: records, scope: .body).isEmpty)
+    }
+
+    /// Le mot trouvé se surligne dans l'extrait d'origine, demi-anneaux et
+    /// accents compris : la plage couvre « Malʾakhi » entier.
+    @Test("la plage trouvée se reporte sur le texte d'origine")
+    func rangeOfMatchInTheOriginal() throws {
+        let text = "le livre de Malʾakhi, puis Ḥanokh"
+        let malakhi = try #require(SearchEngine.rangeOfMatch("malakhi", in: text))
+        #expect(text[malakhi] == "Malʾakhi")
+        let hanokh = try #require(SearchEngine.rangeOfMatch("HANOKH", in: text))
+        #expect(text[hanokh] == "Ḥanokh")
+        let twoWords = try #require(SearchEngine.rangeOfMatch("de malakhi", in: text))
+        #expect(text[twoWords] == "de Malʾakhi")
+        #expect(SearchEngine.rangeOfMatch("absent", in: text) == nil)
+    }
+
+    /// L'apostrophe reste, unifiée : le français élide, et « l'homme » replié
+    /// en « lhomme » ne serait plus un mot entier.
+    @Test("l'apostrophe s'unifie sans disparaître")
+    func apostrophesStay() {
+        #expect(SearchEngine.fold("l’homme") == "l'homme")
+    }
+
     @Test("l'hébreu se cherche sans les voyelles")
     func hebrewWithoutVowels() {
         // Le texte porte le niqqud ; le lecteur tape des consonnes nues.
@@ -139,5 +175,86 @@ struct IdentiteDUnResultatTests {
         let premier = SearchEngine.search("alliance", in: records, scope: .body).map(\.id)
         let second = SearchEngine.search("alliance", in: records, scope: .body).map(\.id)
         #expect(premier == second)
+    }
+}
+
+/// Le repli d'une requête : une apostrophe qui n'élide pas tombe.
+@Suite("Le repli d'une requête")
+struct RepliDeLaRequeteTests {
+    @Test("une apostrophe tapée devant un mot hébreu tombe")
+    func apostropheDevantUnMotHebreu() {
+        #expect(SearchEngine.foldQuery("'Ĕlohīm") == SearchEngine.fold("ʾĔlōhīm"))
+        #expect(SearchEngine.foldQuery("’Ĕlohīm ") == "elohim")
+    }
+
+    @Test("une apostrophe au milieu d'un nom tombe")
+    func apostropheAuMilieu() {
+        #expect(SearchEngine.foldQuery("mal'akhi") == SearchEngine.fold("Malʾakhi"))
+    }
+
+    @Test("la translittération réformée se trouve par ce qu'on tape")
+    func translitterationReformee() {
+        #expect(SearchEngine.fold("bə-řéʾshīth") == "bereshit")
+        #expect(SearchEngine.fold("bə-řéʾshīth").contains(SearchEngine.foldQuery("bereshit")))
+        #expect(SearchEngine.fold("Kəthūvīm") == "ketuvim")
+        #expect(SearchEngine.fold("Řūaḥ").contains(SearchEngine.foldQuery("ruah")))
+        #expect(SearchEngine.fold("ʾĔlōhīm").contains(SearchEngine.foldQuery("elo")))
+    }
+
+    @Test("une élision française garde son apostrophe")
+    func elisionFrancaise() {
+        #expect(SearchEngine.foldQuery("l'arbre") == "l'arbre")
+        #expect(SearchEngine.foldQuery("qu'il dit") == "qu'il dit")
+        #expect(SearchEngine.foldQuery("aujourd’hui") == "aujourd'hui")
+    }
+
+    @Test("le surlignage retrouve le mot hébreu depuis l'apostrophe tapée")
+    func surlignage() throws {
+        let texte = "Et ʾĔlōhīm dit."
+        let plage = try #require(SearchEngine.rangeOfMatch("'Ĕlohim", in: texte))
+        // Le demi-anneau se replie en rien : il n'a pas de place dans la
+        // correspondance, et le surlignage commence au mot lui-même.
+        #expect(texte[plage] == "Ĕlōhīm")
+    }
+
+    @Test("le tiret entre deux lettres tombe, et th vaut t, des deux côtés")
+    func tiretEtTh() {
+        #expect(SearchEngine.fold("peut-être") == SearchEngine.foldQuery("peut-etre"))
+        #expect(SearchEngine.fold("Théologie") == "teologie")
+        #expect(SearchEngine.fold("1-3") == "1-3")
+        #expect(SearchEngine.fold("a - b") == "a - b")
+    }
+
+    @Test("un index plié à l'ancienne répond à la requête contractée")
+    func indexAncien() {
+        // L'index du pipeline garde tiret et « th » : l'entrée les contracte.
+        let entree = SearchRecord(
+            b: "bereshit", c: "bereshit-1", v: 1, k: .verse,
+            t: "au be-reshith, la theologie", g: "", h: "", l: [], x: "Au bə-řéʾshīth"
+        )
+        #expect(entree.t.contains(SearchEngine.foldQuery("bereshit")))
+        #expect(entree.t.contains(SearchEngine.foldQuery("théologie")))
+        #expect(SearchEngine.contracted(entree.t) == entree.t)
+    }
+
+    @Test("« ch » vaut « h » : ruach trouve ruaḥ")
+    func chVautH() throws {
+        #expect(SearchEngine.fold("ruaḥ") == SearchEngine.foldQuery("ruach"))
+        #expect(SearchEngine.fold("Nōaḥ") == SearchEngine.foldQuery("Noach"))
+        // Idempotente : un index déjà contracté ne bouge plus.
+        #expect(SearchEngine.contracted("tch") == "t")
+        let une = SearchEngine.contracted("matche-cch")
+        #expect(SearchEngine.contracted(une) == une)
+        // Le surlignage couvre le « ḥ » entier depuis « ch ».
+        let texte = "le ruaḥ souffle"
+        let plage = try #require(SearchEngine.rangeOfMatch("ruach", in: texte))
+        #expect(texte[plage] == "ruaḥ")
+    }
+
+    @Test("le surlignage couvre le « th » et le tiret entiers")
+    func surlignageDeLaGraphie() throws {
+        let texte = "Au bə-řéʾshīth, il créa."
+        let plage = try #require(SearchEngine.rangeOfMatch("bereshit", in: texte))
+        #expect(texte[plage] == "bə-řéʾshīth")
     }
 }

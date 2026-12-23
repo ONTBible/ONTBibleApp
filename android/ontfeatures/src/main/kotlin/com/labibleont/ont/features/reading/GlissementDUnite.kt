@@ -1,5 +1,6 @@
 package com.labibleont.ont.features.reading
 
+import com.labibleont.ont.designsystem.surfaces.ONTGrain
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.Animatable
@@ -272,7 +273,14 @@ public fun GlissementDUnite(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(Feuillet(creux.value, aDroite = glisse.value < 0f))
-                    .background(ONTColors.background(com.labibleont.ont.designsystem.theme.LocalReadingTheme.current)),
+                    // **Le grain compris**, comme le fond de l'écran : opaque et
+                    // uni, ce feuillet cachait le grain que pose `ontScreen`, et
+                    // la page sortait plus sombre que la bande du haut — (24, 9,
+                    // 13) contre (27, 12, 16) en thème mystique, mesuré le
+                    // 16/12/26 (iOS #654, #653). Il reste opaque : il couvre le
+                    // dessous quand la page se creuse.
+                    .background(ONTColors.background(com.labibleont.ont.designsystem.theme.LocalReadingTheme.current))
+                    .then(ONTGrain.modifier(com.labibleont.ont.designsystem.theme.LocalReadingTheme.current)),
             ) {
                 contenu()
             }

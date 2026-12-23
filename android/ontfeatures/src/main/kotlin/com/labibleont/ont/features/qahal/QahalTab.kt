@@ -9,14 +9,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,23 +25,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.surfaces.ONTMountain
 import com.labibleont.ont.designsystem.text.ONTTextRenderer
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
-import com.labibleont.ont.designsystem.surfaces.ONTMountain
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.ONTProse
 import com.labibleont.ont.designsystem.typography.ONTTypography
+import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Chapter
+import com.labibleont.ont.kit.corpus.Verse
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
-import com.labibleont.ont.kit.corpus.Verse
 import com.labibleont.ont.kit.reader.ReadingPreferences
-import androidx.compose.foundation.layout.width
-import com.labibleont.ont.designsystem.typography.ONTProse
+import com.labibleont.ont.kit.reader.ReferenceStyle
 
 /**
  * **Qahal** (קָהָל) — l'assemblée. La part communautaire.
@@ -74,7 +78,7 @@ public fun QahalTab(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "Qahal",
+            stringResource(R.string.tab_qahal),
             fontFamily = ONTFonts.display,
             fontSize = 32.sp,
             color = ONTColors.inkStrong(theme),
@@ -116,8 +120,11 @@ private fun CarteDuVersetDuJour(
     onPartager: (String) -> Unit,
 ) {
     val theme = LocalReadingTheme.current
-    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.corpusHebrewFont)
+    // Deux écritures : « 8\u202F:\u202F5 » à l'écran, « 8:5 » dans le texte
+    // partagé (`ReferenceStyle`).
     val renvoi = "${chapitre.title}:${verset.n}"
+    val renvoiAffiche = ReferenceStyle.chapterVerse(chapitre.title, verset.n.toString())
     val texte = ONTTextRenderer.composeBare(verset.nodes, typo, ink = ONTColors.gold)
 
     Column(
@@ -147,7 +154,7 @@ private fun CarteDuVersetDuJour(
             ONTMountain(hauteur = 21.dp, teinte = ONTColors.gold)
             Spacer(Modifier.width(7.dp))
             Text(
-                "VERSET DU JOUR",
+                stringResource(R.string.daily_verse).uppercase(LocalConfiguration.current.locales[0]),
                 color = ONTColors.gold,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -166,7 +173,7 @@ private fun CarteDuVersetDuJour(
         // Le renvoi est **gras**, pas italique : c'est une étiquette qu'on
         // repère, pas une citation dans une citation.
         Text(
-            renvoi,
+            renvoiAffiche,
             color = ONTColors.gold,
             fontFamily = ONTFonts.display,
             fontSize = 15.sp,
@@ -183,7 +190,7 @@ private fun CarteDuVersetDuJour(
         // place. Empilés, chacun a toute la mesure, et l'œil descend
         // intitulé, verset, source, action, dans l'ordre où il en a besoin.
         Text(
-            "Partager",
+            stringResource(R.string.share),
             color = ONTColors.gold,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
@@ -236,29 +243,28 @@ private fun AVenir() {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            "À VENIR",
+            stringResource(R.string.coming_soon).uppercase(LocalConfiguration.current.locales[0]),
             fontSize = 11.sp,
             color = ONTColors.inkSoft(theme),
         )
 
         Ligne(
             Icons.Filled.FavoriteBorder,
-            "Ce que le Qahal a retenu",
-            "les versets les plus repris",
+            stringResource(R.string.qahal_kept),
+            stringResource(R.string.most_quoted_verses),
         )
-        Ligne(Icons.Filled.Forum, "Échanges", "commenter un passage")
+        Ligne(Icons.Filled.Forum, stringResource(R.string.exchanges), stringResource(R.string.comment_passage))
         Ligne(
             Icons.AutoMirrored.Filled.MenuBook,
-            "Parcours",
-            "lire le corpus à plusieurs",
+            stringResource(R.string.journeys),
+            stringResource(R.string.read_together),
         )
 
         Text(
             // Dire ce qui manque **et** ce qui ne manque pas. La lecture ne
             // dépend d'aucun serveur, et c'est une propriété de l'app qui
             // mérite d'être sue plutôt que découverte dans un train.
-            "Ces fonctions demandent un serveur. La lecture, elle, fonctionne " +
-                "entièrement hors ligne.",
+            stringResource(R.string.qahal_needs_server),
             fontSize = 12.sp,
             color = ONTColors.inkSoft(theme),
             textAlign = TextAlign.Start,

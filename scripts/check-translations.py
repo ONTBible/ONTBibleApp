@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import unicodedata
 import re
 import subprocess
 import sys
@@ -89,18 +90,30 @@ EXCLUDED_PARTS = ("/Tests/", "/UITests/", "/MacTests/", "Package.swift")
 # donc dans celui de l'app ; le widget est une autre extension, donc un autre
 # `Bundle.main`, et il lui faut le sien.
 APP_CATALOG = "app/Resources/Localizable.xcstrings"
+# Les ponts du corpus (« la Loi », « Romains »…), dans chaque langue. Pas de
+# littéral Swift derrière : les clés sont les `french` de `corpus.json`.
+BRIDGE_CATALOG = "app/Resources/Ponts.xcstrings"
 WIDGET_CATALOG = "app/Widget/Resources/Localizable.xcstrings"
+# Les noms affichés — sous l'icône, dans la barre des menus du Mac. Mêmes
+# règles : chaque clé, chaque langue.
+INFOPLIST_CATALOGS = (
+    "app/Resources/InfoPlist.xcstrings",
+    "app/Widget/Resources/InfoPlist.xcstrings",
+)
 
 # Les langues dans lesquelles chaque clé doit être traduite. Le français est la
 # langue source : il n'a pas de traduction, il a les clés.
-TARGET_LANGUAGES: tuple[str, ...] = ("en",)
+TARGET_LANGUAGES: tuple[str, ...] = ("en", "ja", "de", "es", "he", "zh-Hans")
 
 # ── Le cliquet ───────────────────────────────────────────────────────────────
 # Les paquets dont **chaque titre** doit avoir sa clé. Chaque PR de traduction
 # y ajoute le sien, dans son diff : le contrôle mord dès la première, et ne
 # peut plus régresser sur ce qui est fait. Quand la liste couvrira tout, elle
 # disparaîtra au profit de « partout ».
-ENFORCED_PACKAGES: frozenset[str] = frozenset()
+ENFORCED_PACKAGES: frozenset[str] = frozenset({
+    "App", "Widget", "YouFeature", "ReadingFeature", "LexiconFeature", "QahalFeature",
+    "ChuqqotFeature", "SearchFeature", "ONTDesignSystem", "MacSources", "ONTKit", "ONTData",
+})
 
 
 # ── Ce que les API SwiftUI traduisent d'elles-mêmes ──────────────────────────
@@ -112,14 +125,20 @@ TITLE_VIEWS = {
     "ShareLink", "GroupBox", "DisclosureGroup", "ControlGroup", "Section",
     "Tab", "CommandMenu", "Window", "WindowGroup", "MenuBarExtra",
     "ColorPicker", "Gauge",
+    # Composants maison qui reçoivent un `LocalizedStringKey` : leur littéral est
+    # une clé. `ONTHero` pris pour une `String` a fait réécrire « Reprendre » en
+    # `String(localized:)`, que le compilateur a refusé.
+    "ONTHero",
 }
 TITLE_MODIFIERS = {
     "navigationTitle", "navigationSubtitle", "navigationBarTitle", "help",
     "accessibilityLabel", "accessibilityHint", "accessibilityValue",
     "accessibilityInputLabels", "alert", "confirmationDialog", "badge",
-    "accessibilityCustomContent",
+    "accessibilityCustomContent", "accessibilityAction",
+    # Le widget : son nom et sa description dans la galerie.
+    "configurationDisplayName", "description",
 }
-TITLE_LABELS = {"prompt", "named", "titleKey", "label"}
+TITLE_LABELS = {"prompt", "named", "titleKey", "label", "sousTitre"}
 
 # ── Ce qui n'est jamais un texte d'interface ─────────────────────────────────
 IGNORED_CALLEES = {
@@ -142,12 +161,15 @@ IGNORED_CALLEES = {
     # Protocole et décodage.
     "setValue", "addValue", "URLQueryItem", "dataCorruptedError",
     "DecodingError", "EncodingError",
+    # Un gabarit de date suit déjà la langue de l'appareil : le traduire le
+    # casserait.
+    "setLocalizedDateFormatFromTemplate",
 }
 IGNORED_LABELS = {
     "systemName", "systemImage", "forKey", "forResource", "withExtension",
     "ofType", "subsystem", "category", "identifier", "id", "bundle", "image",
     "imageName", "context", "key", "accessibilityIdentifier", "scheme",
-    "host", "path", "kind", "forHTTPHeaderField",
+    "host", "path", "kind", "forHTTPHeaderField", "url",
 }
 LOGGER_METHODS = {
     "debug", "info", "notice", "warning", "error", "fault", "trace",
@@ -169,6 +191,24 @@ FORMAT_SPECIFIER = re.compile(r"%(?:\d+\$)?(?:lld|llu|ld|lu|d|u|lf|f|@|lx|x|c|s)
 IF_DIRECTIVE = re.compile(r"^\s*#(if|elseif|else|endif)\b(.*)$")
 
 CONCATENATED_TITLE = "concaténé : SwiftUI reçoit une String"
+
+# Un nom propre, une licence, un nom de fonte : une `String` du code qui
+# s'affiche et ne se traduit jamais. Il n'y a pas d'équivalent de
+# `Text(verbatim:)` pour une constante ; le marqueur se pose donc **au site**,
+# sur la ligne ou sur une ligne de commentaire juste au-dessus, avec sa raison :
+#
+#     // ne se traduit pas : noms de fontes
+#
+# Le prochain lecteur du code voit pourquoi sans ouvrir ce script.
+VERBATIM_MARK = "ne se traduit pas"
+
+# Les titres non littéraux déjà présents, chacun avec le paquet qui le
+# réglera. La forme est refusée partout ailleurs, dès maintenant ; un site de
+# cette liste qui disparaît fait rougir, pour qu'on l'en retire.
+KNOWN_DYNAMIC_TITLES: dict[tuple[str, str], str] = {
+    # Vide depuis la traduction de Reading : `BibleTab` passe désormais
+    # `String(localized: "Chapitres")` des deux côtés du `??`.
+}
 # `x ?? "défaut"`, ou un ternaire dont une branche est du code : le littéral
 # prend le type `String` de l'autre opérande, et `Text` l'affiche tel quel. À
 # la différence de `+`, le remède n'est pas mécanique — il faut savoir ce que
@@ -451,6 +491,10 @@ def callee_of(call: dict) -> tuple[str, str]:
     if kind == "unresolved_dot_expr":
         base = fn.get("base") or fn.get("sub_expr") or {}
         base_name = base.get("name") or base.get("field") or ""
+        if base.get("_kind") == "call_expr":
+            # `Logger(subsystem:…).error("…")` : la base est un appel, et son
+            # nom est celui de ce qu'il construit.
+            base_name = callee_of(base)[0]
         return fn.get("field", "").split("(")[0], base_name
     if kind == "unresolved_specialize_expr":
         return (fn.get("sub_expr") or {}).get("name", ""), ""
@@ -502,6 +546,10 @@ def looks_like_ui_text(value: str) -> bool:
     v = value.replace("%@", " ").strip()
     if not v or not LETTER.search(v):
         return False
+    if value != value.strip() and re.fullmatch(r"[a-zà-ÿ]+", v):
+        # « et » entre deux espaces : un mot qui lie une phrase construite
+        # dans le code, jamais une clé. `liste()` l'écrivait ainsi.
+        return True
     if " " in v or " " in v:
         return not v.startswith(("http", "/", "SELECT", "{"))
     if TECHNICAL_TOKEN.match(v):
@@ -521,6 +569,24 @@ def declaration_name(stack: list[tuple[dict, str | None]], below: int) -> str | 
     return None
 
 
+LOCALIZED_RESULT_TYPES = {"LocalizedStringKey", "LocalizedStringResource"}
+
+
+def returns_localized_key(stack: list[tuple[dict, str | None]], i: int) -> bool:
+    """Le littéral est-il rendu par une fonction qui renvoie une clé ?
+
+    On remonte jusqu'à la `func` qui l'enferme. Une closure rencontrée avant
+    elle rend sa propre valeur, dont on ne sait pas le type : on s'arrête.
+    """
+    for j in range(i, -1, -1):
+        node, kind = stack[j]
+        if kind == "closure_expr":
+            return False
+        if kind == "func_decl":
+            return (node.get("result") or {}).get("id") in LOCALIZED_RESULT_TYPES
+    return False
+
+
 def classify(stack: list[tuple[dict, str | None]], value: str) -> tuple[str, str]:
     """La classe d'un littéral, et ce qui le reçoit, d'après ses ancêtres."""
     if HEBREW.search(value):
@@ -529,6 +595,7 @@ def classify(stack: list[tuple[dict, str | None]], value: str) -> tuple[str, str
     # La forme de l'expression qui porte le littéral, si c'est une séquence
     # d'opérateurs : elle décide si un titre reçoit une clé ou une `String`.
     typed: str | None = None
+    nested_in_interpolation = False
 
     for i in range(len(stack) - 1, -1, -1):
         node, kind = stack[i]
@@ -553,6 +620,13 @@ def classify(stack: list[tuple[dict, str | None]], value: str) -> tuple[str, str
             if call is None:
                 continue
             name, base = callee_of(call)
+            if name == "appendInterpolation":
+                # `"profil \(x ? "absent" : "reçu")"` : le littéral entre dans
+                # une chaîne interpolée ; c'est ce qui reçoit **cette** chaîne
+                # qui décide — un journal reste un journal. Sous un titre, il y
+                # entre comme `String`, par `%@`, et n'est pas traduit.
+                nested_in_interpolation = True
+                continue
             context = f"{base + '.' if base else ''}{name}({label + ':' if label else ''})"
 
             if name == "Text" and label == "verbatim":
@@ -567,10 +641,21 @@ def classify(stack: list[tuple[dict, str | None]], value: str) -> tuple[str, str
             if (label in TITLE_LABELS and (is_title_api or name == "searchable")) or (
                 not label and is_title_api
             ):
-                if typed:
+                if nested_in_interpolation:
+                    return (("built" if looks_like_ui_text(value) else "ignored"),
+                            f"{context} — interpolé : entre comme String, non traduit")
+                if typed == CONCATENATED_TITLE or (typed and LETTER.search(value)):
                     return "built", f"{context} — {typed}"
                 return "title", context
             return ("built" if looks_like_ui_text(value) else "ignored"), context
+
+        if kind in ("return_stmt", "func_decl") and returns_localized_key(stack, i):
+            # `func message() -> LocalizedStringKey { "…" }` : le littéral **est**
+            # une clé, que le type de retour a construite. RightsRegistry écrit
+            # ainsi ses messages d'erreur (#461) ; les prendre pour des `String`
+            # refusait du texte bel et bien traduit.
+            context = declaration_name(stack, i) or kind
+            return "localized", f"{context} -> clé"
 
         if kind in ("return_stmt", "var_decl", "pattern_binding_decl",
                     "assign_expr", "func_decl", "accessor_decl"):
@@ -671,6 +756,23 @@ def literals_of(source: SourceFile) -> list[Literal]:
         MISALIGNED.append(f"{source.path} — arbre {expected}, lexer {len(tokens)}")
         return []
 
+    source_lines = text.splitlines()
+
+    def marked_verbatim(line: int) -> str | None:
+        """La raison du marqueur qui couvre cette ligne, s'il y en a un."""
+        def comment(n: int) -> str | None:
+            if not 1 <= n <= len(source_lines):
+                return None
+            code, sep, rest = source_lines[n - 1].partition("//")
+            return rest if sep and VERBATIM_MARK in rest else None
+        same = comment(line)
+        if same is not None:
+            return same.strip()
+        above = comment(line - 1)
+        if above is not None and not source_lines[line - 2].split("//")[0].strip():
+            return above.strip()
+        return None
+
     literals: list[Literal] = []
     cursor = 0
     for value, cls, context, interpolated, weight in found:
@@ -681,6 +783,8 @@ def literals_of(source: SourceFile) -> list[Literal]:
             continue
         if line in debug_lines:
             cls, context = "ignored", f"#if DEBUG — {context}"
+        elif cls == "built" and (reason := marked_verbatim(line)) is not None:
+            cls, context = "verbatim", reason
         literals.append(Literal(
             package=package_of(source.path), file=source.path, line=line,
             value=value, kind=cls, context=context, interpolated=interpolated,
@@ -778,7 +882,7 @@ def check(literals: list[Literal], sources: list[SourceFile], ref: str | None) -
 
     # 1. Chaque clé est traduite.
     keys_of: dict[str, set[str]] = {}
-    for path in (APP_CATALOG, WIDGET_CATALOG):
+    for path in (APP_CATALOG, WIDGET_CATALOG, *INFOPLIST_CATALOGS, BRIDGE_CATALOG):
         catalog = read_catalog(path, ref) or {}
         entries = catalog.get("strings", {})
         keys_of[path] = {normalized_key(k) for k in entries}
@@ -787,9 +891,40 @@ def check(literals: list[Literal], sources: list[SourceFile], ref: str | None) -
                 continue
             faults += [f"{path} : {fault}" for fault in untranslated(key, entry)]
 
+    # 1 bis. Chaque pont du corpus public a sa ligne dans la table des ponts.
+    #    Sans elle, `Registre.bridge` rend le français sans rien dire : un
+    #    livre ajouté par le vault paraîtrait traduit partout sauf là. Le
+    #    corpus **public** seulement — l'atelier ne passe jamais par ici.
+    corpus_file = REPO / "app/Resources/data/corpus.json"
+    if corpus_file.exists() and not ref:
+        bridges: set[str] = set()
+        def collect(node: object) -> None:
+            if isinstance(node, dict):
+                if isinstance(node.get("french"), str) and node["french"].strip():
+                    bridges.add(unicodedata.normalize("NFC", node["french"]))
+                for value in node.values():
+                    collect(value)
+            elif isinstance(node, list):
+                for value in node:
+                    collect(value)
+        collect(json.loads(corpus_file.read_text()))
+        # Les ponts des sections viennent du pipeline (`SECTIONS`), et changent
+        # avant que le corpus embarqué soit régénéré : le 10 décembre 2026,
+        # #488 en a renommé sept que `corpus.json` ne portait pas encore.
+        config = REPO / "pipeline/src/config.rs"
+        if config.exists():
+            block = config.read_text().split("pub const SECTIONS", 1)[-1].split("];", 1)[0]
+            for match in re.finditer(r'\(\s*"[a-z-]+",\s*"([^"]+)"', block):
+                bridges.add(unicodedata.normalize("NFC", match.group(1)))
+        bridge_catalog = read_catalog(BRIDGE_CATALOG, None) or {"strings": {}}
+        known = {unicodedata.normalize("NFC", k) for k in bridge_catalog["strings"]}
+        for missing in sorted(bridges - known):
+            faults.append(f"{BRIDGE_CATALOG} : le pont « {missing} » du corpus n'a pas de ligne")
+
     # 2. Les titres des paquets du cliquet ont leur clé.
     for lit in literals:
-        if lit.kind == "title" and lit.package in ENFORCED_PACKAGES and lit.file not in EXEMPTIONS:
+        if (lit.kind in ("title", "localized") and lit.package in ENFORCED_PACKAGES
+                and lit.file not in EXEMPTIONS):
             if normalized_key(lit.value) not in keys_of[catalog_of(lit.file)]:
                 faults.append(f"{lit.file}:{lit.line} : « {lit.value} » absent de {catalog_of(lit.file)}")
 
@@ -801,6 +936,32 @@ def check(literals: list[Literal], sources: list[SourceFile], ref: str | None) -
             faults.append(
                 f"{lit.file}:{lit.line} : « {lit.value[:48]}… » — `+` donne une String, "
                 "que Text affiche sans la traduire ; écrire un seul littéral"
+            )
+
+    # 3 bis. Partout : un titre qui reçoit une valeur non littérale.
+    seen_dynamic: set[tuple[str, str]] = set()
+    for lit in literals:
+        if lit.kind == "built" and DYNAMIC_TITLE in lit.context and lit.file not in EXEMPTIONS:
+            seen_dynamic.add((lit.file, lit.value))
+            if (lit.file, lit.value) not in KNOWN_DYNAMIC_TITLES:
+                faults.append(
+                    f"{lit.file}:{lit.line} : « {lit.value[:48]} » — sous `??` ou un "
+                    "ternaire à branche de code, Text reçoit une String et ne la "
+                    "traduit pas"
+                )
+    for site in KNOWN_DYNAMIC_TITLES:
+        if site not in seen_dynamic:
+            faults.append(f"site connu disparu, à retirer de KNOWN_DYNAMIC_TITLES : {site[0]} — « {site[1]} »")
+
+    # 2 bis. Dans un paquet du cliquet, plus rien de construit : tout texte
+    #        d'interface passe par le catalogue, ou dit pourquoi il n'y passe pas.
+    for lit in literals:
+        if (lit.kind == "built" and lit.package in ENFORCED_PACKAGES
+                and lit.file not in EXEMPTIONS):
+            faults.append(
+                f"{lit.file}:{lit.line} : « {lit.value[:48]} » ({lit.context}) — "
+                "texte construit dans un paquet traduit : `String(localized:)`, "
+                "ou `verbatim` s'il ne se traduit pas"
             )
 
     # 4. Chaque exemption tient encore à sa raison.

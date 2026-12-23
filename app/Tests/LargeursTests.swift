@@ -345,7 +345,10 @@ struct LargeursTests {
             case .blocSourdine:
                 AnyView(QuietBlock { Text(Self.libelleLong).font(ONTUI.body) })
             case .colonneDeLecture:
-                AnyView(ParchmentPage { Text(Self.libelleLong).font(ONTUI.body) })
+                // **Sur son écran**, comme la liseuse la rend : la colonne n'a
+                // plus de fond à elle — il vient de `ontReadingScreen`, grain
+                // compris (#653). Nue, elle n'offrait plus aucun bord à mesurer.
+                AnyView(ParchmentPage { Text(Self.libelleLong).font(ONTUI.body) }.ontReadingScreen())
             case .legendeDeSection:
                 AnyView(SectionCaption("Ce que dit le chapitre"))
             case .blocDeProse:

@@ -18,7 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.text.BlocDeFiche
@@ -26,9 +26,16 @@ import com.labibleont.ont.designsystem.text.ONTTextRenderer
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
+import com.labibleont.ont.designsystem.typography.tailleHebraique
 import com.labibleont.ont.designsystem.typography.ONTTypography
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
+import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.horsCorpus
+import com.labibleont.ont.kit.reader.ReferenceStyle
 
 /**
  * La fiche d'un intraduisible.
@@ -44,11 +51,13 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
 public fun TermSheet(
     lemme: String,
     model: LexiconModel,
-    preferences: ReadingPreferences,
+    reglages: ReadingPreferences,
     modifier: Modifier = Modifier,
 ) {
+    // Une fiche est hors corpus : gloses et hébreu toujours visibles (iOS #751).
+    val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
-    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
     val entree = model.entree(lemme)
     // `rememberSaveable` et non `remember` : une rotation recrée l'activité,
     // et le lecteur qui a déplié l'entrée pour lire au-delà du corps la
@@ -63,15 +72,14 @@ public fun TermSheet(
     ) {
         if (entree == null) {
             Text(
-                "Terme non documenté",
+                stringResource(R.string.undocumented_term),
                 fontFamily = ONTFonts.display,
                 fontSize = 22.sp,
                 color = ONTColors.inkStrong(theme),
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "« $lemme » est balisé dans le texte mais n'a pas encore " +
-                    "d'entrée dans le glossaire.",
+                stringResource(R.string.tagged_without_entry, lemme),
                 color = ONTColors.inkSoft(theme),
             )
             return@Column
@@ -80,16 +88,15 @@ public fun TermSheet(
         Row(modifier = Modifier.fillMaxWidth()) {
             Text(
                 entree.title,
-                fontFamily = ONTFonts.display,
-                fontSize = 28.sp,
+                style = hebreu(RoleDHebreu.Ecran(28f)),
                 color = ONTColors.accent(theme),
                 modifier = Modifier.weight(1f),
             )
             entree.hebrew?.let {
                 Text(
                     it,
-                    fontFamily = ONTFonts.hebrew,
-                    fontSize = 26.sp,
+                    fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
+                    fontSize = tailleHebraique(LocalHebreuDInterface.current, 26f).sp,
                     color = ONTColors.ink(theme).copy(alpha = 0.85f),
                 )
             }
@@ -106,15 +113,14 @@ public fun TermSheet(
             Spacer(Modifier.height(6.dp))
             Text(
                 entree.forms.joinToString(" · "),
-                fontSize = 13.sp,
-                fontStyle = FontStyle.Italic,
+                style = hebreu(RoleDHebreu.Legende).copy(fontSize = 13.sp),
                 color = ONTColors.inkSoft(theme),
             )
         }
 
         entree.firstUse?.let {
             Spacer(Modifier.height(6.dp))
-            Text("Premier emploi — $it", fontSize = 13.sp, color = ONTColors.inkSoft(theme))
+            Text("${stringResource(R.string.first_use)} — $it", fontSize = 13.sp, color = ONTColors.inkSoft(theme))
         }
 
         // « Dans les gloses », que la fiche taisait.
@@ -125,7 +131,7 @@ public fun TermSheet(
         // mot que le projet commente — iOS la nomme, il fallait la porter.
         Spacer(Modifier.height(6.dp))
         Text(
-            "Dans les gloses — ${entree.glossCount}",
+            "${stringResource(R.string.in_the_glosses)} — ${entree.glossCount}",
             fontSize = 13.sp,
             color = ONTColors.inkSoft(theme),
         )
@@ -136,7 +142,7 @@ public fun TermSheet(
         if (!entree.tagged) {
             Spacer(Modifier.height(6.dp))
             Text(
-                "Vocabulaire fixé — traduit dans le corps du texte",
+                stringResource(R.string.fixed_vocabulary),
                 fontSize = 13.sp,
                 color = ONTColors.inkSoft(theme).copy(alpha = 0.8f),
             )
@@ -157,32 +163,9 @@ public fun TermSheet(
             }
         }
 
-        // La règle de balisage — pourquoi ce mot est traité comme il l'est.
-        //
-        // C'est du texte éditorial, comme les décisions terminologiques du pied
-        // d'unité : il dit la règle, pas le mot. Android le taisait.
-        entree.taggingNote?.let { blocs ->
-            Spacer(Modifier.height(20.dp))
-            Text(
-                "Règle de balisage",
-                fontFamily = ONTFonts.display,
-                fontSize = 18.sp,
-                color = ONTColors.brandInk(theme),
-            )
-            Spacer(Modifier.height(8.dp))
-            for (bloc in blocs) {
-                BlocDeFiche(
-                    bloc = bloc,
-                    typo = typo,
-                    preferences = preferences,
-                    titresPleins = true,
-                )
-            }
-        }
-
         Spacer(Modifier.height(20.dp))
         Text(
-            "Où il paraît",
+            stringResource(R.string.where_it_appears),
             fontFamily = ONTFonts.display,
             fontSize = 18.sp,
             color = ONTColors.brandInk(theme),
@@ -195,13 +178,13 @@ public fun TermSheet(
             FilterChip(
                 selected = corpsSeulement,
                 onClick = { corpsSeulement = true },
-                label = { Text("Dans le texte (${entree.bodyCount})") },
+                label = { Text("${stringResource(R.string.in_the_text)} (${entree.bodyCount})") },
             )
             Spacer(Modifier.padding(4.dp))
             FilterChip(
                 selected = !corpsSeulement,
                 onClick = { corpsSeulement = false },
-                label = { Text("Partout (${entree.count})") },
+                label = { Text("${stringResource(R.string.everywhere)} (${entree.count})") },
             )
         }
 
@@ -210,7 +193,7 @@ public fun TermSheet(
             Column(modifier = Modifier.padding(bottom = 10.dp)) {
                 Text(
                     listOfNotNull(occurrence.chapterId, occurrence.verse?.toString())
-                        .joinToString(":"),
+                        .joinToString(ReferenceStyle.CHAPTER_VERSE_SEPARATOR),
                     fontSize = 12.sp,
                     color = ONTColors.accent(theme),
                 )

@@ -21,8 +21,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,8 +35,8 @@ import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 
 /**
  * L'écran type de l'ONT.
@@ -51,12 +54,20 @@ import androidx.compose.ui.semantics.semantics
  * opacité.
  */
 @Composable
-public fun Modifier.ontScreen(): Modifier {
+public fun Modifier.ontScreen(
+    /**
+     * Le voile des écrans d'onglet ([ONTColors.screenVeil]) — par-dessus le fond
+     * **et** le grain, sous le contenu. Faux pour la page de lecture.
+     */
+    voile: Boolean = true,
+): Modifier {
     val theme = LocalReadingTheme.current
+    val couleur = if (voile) ONTColors.screenVeil(theme) else null
     return this
         .fillMaxSize()
         .background(ONTColors.background(theme))
         .then(ONTGrain.modifier(theme))
+        .then(if (couleur != null) Modifier.drawBehind { drawRect(couleur) } else Modifier)
 }
 
 /**
@@ -266,19 +277,30 @@ public fun SectionCaption(
     label: String,
     modifier: Modifier = Modifier,
     teinte: Color? = null,
+    /**
+     * Le libellé est un nom ONT (un corpus affiché sous son nom hébreu) :
+     * Literata Italic, le jeton de l'hébreu (#705). Un nom français reste en Jost.
+     */
+    nomHebreu: Boolean = false,
 ) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
     Text(
         label,
-        fontFamily = ONTFonts.display,
         color = teinte ?: ONTColors.inkSoft(theme),
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Medium,
         letterSpacing = 0.04.sp * 14,
         // `fontFeatureSettings` ne vit que dans `TextStyle`, pas dans les
         // paramètres de `Text`.
-        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "smcp"),
+        style = if (nomHebreu) {
+            hebreu(RoleDHebreu.Etiquette).copy(fontFeatureSettings = "smcp")
+        } else {
+            androidx.compose.ui.text.TextStyle(
+                fontFamily = ONTFonts.display,
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                fontFeatureSettings = "smcp",
+            )
+        },
         modifier = modifier.padding(start = espace.l, bottom = espace.s),
     )
 }

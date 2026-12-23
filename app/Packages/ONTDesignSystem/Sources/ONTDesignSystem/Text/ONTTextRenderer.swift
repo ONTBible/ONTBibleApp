@@ -50,14 +50,28 @@ public enum ONTTextRenderer {
     /// La forme résolue réemploie `read`, que le routeur sert déjà au widget :
     /// elle ouvre l'unité **et désigne** le verset, ce qui n'est pas la même
     /// chose que l'ouvrir — voir `Router.designer`.
-    public static func referenceURL(cible: CibleDeLaReference?, livre: String) -> URL? {
+    public static func referenceURL(
+        cible: CibleDeLaReference?, livre: String, usfm: String? = nil, chapitre: Int? = nil,
+        portee: PorteeDeLaReference = .chapitre
+    ) -> URL? {
         var composants = URLComponents()
         composants.scheme = termScheme
         guard let cible else {
             // Le nom du livre voyage en paramètre et non dans le chemin : il
             // porte des espaces et des accents — « Shir Hashirim », « Ésaïe ».
+            // Le code, le chapitre et les versets suivent quand il y a un
+            // code : de quoi ouvrir le passage dans une Bible externe.
             composants.host = "indisponible"
-            composants.queryItems = [URLQueryItem(name: "livre", value: livre)]
+            var items = [URLQueryItem(name: "livre", value: livre)]
+            if let usfm, let chapitre {
+                items.append(URLQueryItem(name: "usfm", value: usfm))
+                items.append(URLQueryItem(name: "chapitre", value: String(chapitre)))
+                if let verses = portee.verses {
+                    items.append(URLQueryItem(name: "premier", value: String(verses.lowerBound)))
+                    items.append(URLQueryItem(name: "dernier", value: String(verses.upperBound)))
+                }
+            }
+            composants.queryItems = items
             return composants.url
         }
         // **`renvoi`, qui désigne ET empile** — et non `read`, qui remplace.
@@ -360,30 +374,8 @@ public enum ONTTextRenderer {
         verses
             // Les **nœuds**, et non `compose(verse:)` : celui-là préfixe déjà
             // le numéro en exposant, et on l'entendrait deux fois.
-            .map { "Verset \($0.n). " + String(compose($0.nodes, theme: theme).characters) }
+            .map { String(localized: "Verset \($0.n). ") + String(compose($0.nodes, theme: theme).characters) }
             .joined(separator: " ")
-    }
-
-    /// Compose une **fiche de lexique**, hébreu compris quel que soit le
-    /// réglage de lecture.
-    ///
-    /// Le niveau 3 est un réglage de la **surface de lecture**, où l'hébreu à
-    /// côté de chaque intraduisible encombrerait le fil. Une fiche est l'endroit
-    /// où l'on vient précisément *pour voir le mot* : l'y masquer la vide de ce
-    /// qu'elle est.
-    ///
-    /// **La fiche se contredisait déjà elle-même.** Son en-tête montre le mot
-    /// hébreu sans condition — `אָדָם` en haut de l'écran — pendant que sa prose
-    /// le perdait dès que le lecteur éteignait le niveau 3. Cent une
-    /// translittérations et sept passages hébreux disparaissaient ainsi des
-    /// cent huit fiches, sous un en-tête qui les montrait.
-    ///
-    /// La glose, elle, reste au choix du lecteur : c'est une voix du texte, pas
-    /// le sujet de la fiche.
-    public static func composeFiche(_ nodes: [Inline], theme: ONTTheme) -> AttributedString {
-        var complet = theme
-        complet.preferences.showLevel3 = true
-        return compose(nodes, theme: complet)
     }
 
     /// Compose le corps seul — ce qu'on partage ou ce qu'on met en exergue.
@@ -451,7 +443,7 @@ public enum ONTTextRenderer {
                 piece[MarqueDeTerme.self] = true
                 output += piece
 
-            case .reference(let value, let livre, _, _, _, let cible):
+            case .reference(let value, let livre, _, let chapitre, let portee, let cible, let usfm):
                 // **L'ambre du renvoi, et le pointillé de la désignation.**
                 //
                 // Arbitré à l'écran, les trois candidats côte à côte dans le
@@ -484,7 +476,8 @@ public enum ONTTextRenderer {
                 if let fonte = fonteDuContexte { style.font = fonte }
                 var piece = run(value, style)
                 piece.underlineStyle = Text.LineStyle(pattern: .dot)
-                piece.link = referenceURL(cible: cible, livre: livre)
+                piece.link = referenceURL(
+                    cible: cible, livre: livre, usfm: usfm, chapitre: chapitre, portee: portee)
                 piece[MarqueDeTerme.self] = true
                 output += piece
 
@@ -646,7 +639,24 @@ extension [Inline] {
             }
         }
 
-        return kept.mergingText().tighteningWhitespace()
+        let recolle = kept.mergingText()
+        return (showLevel3 ? recolle : recolle.droppingEmptyParentheses()).tighteningWhitespace()
+    }
+
+    /// **Une parenthèse que le retrait a vidée part avec lui.**
+    ///
+    /// Le vault écrit « basar (בָּשָׂר) » : les parenthèses sont du texte, l'hébreu
+    /// un nœud. Niveau 3 éteint, le nœud partait et les parenthèses restaient —
+    /// « basar () », dans les ḥuqqot comme dans les introductions des livres
+    /// (Gloire, 16/12/26). Le texte du vault est juste ; c'est l'affichage qui
+    /// recolle. Seulement quand le niveau 3 est éteint : c'est le seul cas où un
+    /// retrait peut vider une parenthèse.
+    func droppingEmptyParentheses() -> [Inline] {
+        map { node in
+            guard case .text(let value) = node else { return node }
+            return .text(
+                value.replacingOccurrences(of: #"\s*\(\s*\)"#, with: "", options: .regularExpression))
+        }
     }
 
     /// Fusionne les nœuds de texte devenus voisins après un retrait.
@@ -681,6 +691,17 @@ extension [Inline] {
             return .text(tightened)
         }
 
+        // **Un texte ne commence ni ne finit par une ligne vide.**
+        //
+        // Une citation numérotée peut s'ouvrir sur sa ligne d'hébreu : « ⁶³ » + hébreu
+        // + deux retours + la phrase française. Quand le niveau 3 est masqué,
+        // `prepared` retire l'hébreu et laisse ses retours : le numéro restait
+        // seul sur sa ligne, loin de la phrase. Gloire, le 10 décembre 2026 :
+        // « je veux que le numéro de verset soit à côté, pas loin comme il
+        // l'est ». Les retours de tête et de queue n'ont rien à séparer — les
+        // blocs ont déjà leur espace entre eux.
+        while case .lineBreak? = output.first { output.removeFirst() }
+        while case .lineBreak? = output.last { output.removeLast() }
         if case .text(let first) = output.first {
             let trimmed = String(first.drop { $0 == " " })
             if trimmed.isEmpty { output.removeFirst() } else { output[0] = .text(trimmed) }

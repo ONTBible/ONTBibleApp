@@ -1,0 +1,12 @@
+direction: down
+
+device: "device\nla voie de travail — personne ne reçoit\nPR fusionnées au vert" {class: source}
+webapp: "webapp\nla presse du site\npropager.yml relance ontbible.com" {class: tool}
+dev: "dev\nTestFlight, groupe interne" {class: reader}
+beta: "beta-test\nTestFlight, testeurs invités\ncask la-bible-ont@beta" {class: reader}
+store: "app-store\nla revue d'Apple\nbackend déployé · release GitHub · cask" {class: reader}
+
+device -> webapp: "PR, décision de l'auteur" {class: arrow}
+webapp -> dev: "PR, décision de l'auteur" {class: arrow}
+dev -> beta: "PR, décision de l'auteur" {class: arrow}
+beta -> store: "PR, décision de l'auteur" {class: arrow-gold}

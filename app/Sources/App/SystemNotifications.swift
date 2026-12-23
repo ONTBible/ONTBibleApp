@@ -79,7 +79,7 @@ enum SystemNotifications {
     /// Sans autorisation, rien : il n'y a pas de repli, et c'est voulu. Le
     /// bandeau maison qu'elle remplace poussait l'écran entier vers le bas.
     static func post(
-        id: String, title: String, body: String,
+        id: String, title: String, body: String, userInfo: [String: String] = [:],
         center: UNUserNotificationCenter = .current()
     ) async {
         switch await center.notificationSettings().authorizationStatus {
@@ -89,6 +89,7 @@ enum SystemNotifications {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
+        content.userInfo = userInfo
         content.sound = .default
         // `nil` : livrée tout de suite — voir `NouveautesNotifications`.
         try? await center.add(
@@ -127,6 +128,14 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, S
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
+        // **Un atelier neuf : relancer.** Le modèle rejoue l'ouverture et relit
+        // l'atelier sous elle — voir `AtelierModel.relancer`.
+        if response.notification.request.content.userInfo["action"] as? String == AtelierModel.actionDeRelance {
+            await MainActor.run {
+                NotificationCenter.default.post(name: .ontRelancerLAtelier, object: nil)
+            }
+            return
+        }
         guard let book = response.notification.request.content.userInfo["livre"] as? String,
             let url = URL(string: "ont://read/\(book)")
         else { return }

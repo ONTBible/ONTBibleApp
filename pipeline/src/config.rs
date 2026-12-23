@@ -349,11 +349,29 @@ pub fn atelier_demande_depuis(valeur: Option<&str>) -> bool {
 /// une règle du fonctionnement, et se lit d'un bout à l'autre.
 pub const CHUQQOT: &str = "chuqqot";
 
+/// Le dossier des ḥuqqot, à la racine du vault, à côté de `corpus/` — avec ses
+/// trois arbres, comme lui. En ASCII, selon la règle des identifiants (ḥ → h).
+pub const HUQQOT: &str = "huqqot";
+
 /// L'arborescence vide des 70 slots — elle définit le squelette du corpus.
 pub const SKELETON: &str = "in-writing";
 
 /// Le document de référence : conventions, glossaire, répertoires de noms.
 pub const REFERENCE: &str = "CLAUDE.md";
+
+/// L'ordre du corpus : sections déclarées, titres et noms courts des livres.
+///
+/// **Une constante de chemin, et ici** (16/12/26) : le contrôle du vault « le
+/// pipeline lit des chemins que la propagation ne surveille pas » ne voit que
+/// les `pub const …: &str` de ce fichier. Écrit en dur, ce chemin lui
+/// échappait, et une correction de titre attendait la fusion suivante pour
+/// paraître (relevé par le Vault).
+pub const CORPUS_ORDER: &str = "corpus-order.md";
+
+/// Le dossier des sources dans le vault — les témoins. Ici pour la même
+/// raison. `sources::SOURCES` le redit, parce que `sources` se compile sans
+/// les analyseurs ; `the_two_sources_paths_agree` les garde égaux.
+pub const SOURCES: &str = "sources";
 
 /// Les fiches de lexique — un fichier par terme, `lexique/chesed.md`.
 ///
@@ -378,18 +396,18 @@ pub const LEXIQUE: &str = "lexique";
 /// Ces quelques formes-là ne se déduisent pas mécaniquement de l'identifiant :
 /// elles sont donc énoncées ici, et nulle part ailleurs.
 const DISPLAY_NAMES: [(&str, &str); 12] = [
-    ("kenesset", "Kenesset"),
-    ("berit-hadashah", "Berit Hadashah"),
-    ("torah", "Torah"),
-    ("neviim", "Nevi'im"),
-    ("ketouvim", "Ketouvim"),
-    ("nistarot", "Nistarot"),
-    ("besorot", "Besorot"),
-    ("eduyot", "Eduyot"),
-    ("trei-asar", "Trei Asar"),
-    ("igerot", "Igerot"),
-    ("igerot-lifnei-ha-hurban", "Igerot lifnei ha-Ḥurban"),
-    ("igerot-aharei-ha-hurban", "Igerot aḥarei ha-Ḥurban"),
+    ("kenesset", "Kənèsèth"),
+    ("berit-hadashah", "Bəřīth Ḥădāshāh"),
+    ("torah", "Tōřāh"),
+    ("neviim", "Nəvīʾīm"),
+    ("ketouvim", "Kəthūvīm"),
+    ("nistarot", "Nistāřōth"),
+    ("besorot", "Bəsōřōth"),
+    ("eduyot", "ʿÉduyyōth"),
+    ("trei-asar", "Təřé ʿĀsāř"),
+    ("igerot", "ʾIggəřōth"),
+    ("igerot-lifnei-ha-hurban", "ʾIggəřōth lifné ha-Ḥuřbān"),
+    ("igerot-aharei-ha-hurban", "ʾIggəřōth ʾaḥăřé ha-Ḥuřbān"),
 ];
 
 /// Le titre d'affichage d'un identifiant, à défaut une mise en capitales.
@@ -467,17 +485,18 @@ pub fn groupe(id: &str) -> Option<(&'static str, Option<&'static str>, Option<&'
 /// ponté vers « Genèse », que personne ne tient pour une traduction. Le champ
 /// sert d'ailleurs à la recherche — on tape le mot qu'on connaît.
 ///
-/// Mais un pont dit où l'on est, pas ce que le nom veut dire. *Torah* se ponte
-/// vers « la Loi » parce que c'est ainsi qu'on la nomme en français ; c'est
-/// pourtant exactement la dégradation que l'ONT décrit — *torah*, l'instruction
-/// qui vise, devenue *nomos*, le code qui contraint.
+/// Mais un pont dit où l'on est, pas ce que le nom veut dire. *Torah* se
+/// pontait vers « la Loi » parce que c'est ainsi qu'on la nommait en français ;
+/// c'est pourtant exactement la dégradation que l'ONT décrit — *torah*,
+/// l'instruction qui vise, devenue *nomos*, le code qui contraint. Son pont est
+/// désormais « Torah » : le mot est reçu en français tel quel.
 ///
 /// D'où la seconde colonne. **La règle qui les sépare est nette : en français
 /// les intraduisibles sont rendus, en glose ils restent en hébreu.** L'écart
 /// entre les deux est précisément ce que le projet cherche à faire voir.
 ///
 /// La glose est absente quand elle redirait le français — *Ketouvim* est
-/// « Écrits » dans les deux registres, et une glose qui répète n'apprend rien.
+/// « les Écrits » dans les deux registres, et une glose qui répète n'apprend rien.
 ///
 /// ## Pourquoi ce n'est pas déduit des dossiers du vault
 ///
@@ -487,23 +506,30 @@ pub fn groupe(id: &str) -> Option<(&'static str, Option<&'static str>, Option<&'
 /// reçu. Les prendre tels quels mélangerait les deux colonnes. Ils restent
 /// utiles pour les livres, où le libellé est bien un pont.
 pub const SECTIONS: [(&str, &str, Option<&str>); 7] = [
-    ("kenesset", "le Rassemblement", None),
-    ("torah", "la Loi", Some("la Fondation")),
-    ("neviim", "Prophètes", Some("ceux qui portent le davar")),
-    ("ketouvim", "Écrits", None),
+    // **Les ponts sont ceux de Gloire**, donnés le 10 décembre 2026 quand le
+    // français reçu est passé en titre : « kenesset -> l'Ancienne Alliance »,
+    // « berit hadashah => la Nouvelle Alliance », « Torah reste Torah »…
+    // « le Rassemblement », pont jusque-là, est ce que *Kenesset* veut dire :
+    // il passe dans la colonne des gloses, et le registre ONT n'en voit rien.
+    ("kenesset", "l'Ancienne Alliance", Some("le Rassemblement")),
+    // « la Torah, comme les Évangiles » (Gloire, 16 décembre 2026) : le mot
+    // reste reçu tel quel, avec son article.
+    ("torah", "la Torah", Some("la Fondation")),
+    ("neviim", "les Prophètes", Some("ceux qui portent le dāvār")),
+    ("ketouvim", "les Écrits", None),
     (
         "nistarot",
-        "Écrits apocalyptiques",
+        "les Écrits Apocalyptiques",
         Some("les Réalités voilées"),
     ),
     (
         "berit-hadashah",
-        "Nouvelle Alliance",
-        Some("la berith renouvelée"),
+        "la Nouvelle Alliance",
+        Some("la bəřīth renouvelée"),
     ),
     (
         "besorot",
-        "Évangiles",
+        "les Évangiles",
         // **Un nom, pas une définition.** Celle d'avant — « les besorot —
         // annonce royale d'un acte accompli » — faisait cinquante-neuf signes
         // et portait un tiret cadratin : écrite pour être lue seule, elle ne
@@ -599,8 +625,139 @@ pub fn declared_sections(text: &str) -> BTreeMap<String, DeclaredSection> {
 
 /// Les sections déclarées par le vault qu'on construit. Un vault sans
 /// `corpus-order.md` n'en déclare aucune : ce n'est pas une erreur.
+/// **Les noms courts des livres** — décision de Gloire, 11 décembre 2026 : la
+/// pastille de lecture dit « Divrei » plutôt que « Divrei Hayamim »
+/// quand le pont est éteint.
+///
+/// Ils vivent dans la colonne `Court` des tables de `corpus-order.md` : c'est
+/// le seul registre par livre des deux côtés du vault, et le privé a le droit
+/// de le faire diverger — le chemin des sections (`read_declared_sections`).
+/// **Le livre est d'abord son numéro**, la colonne `#` (16/12/26). La cellule
+/// `Livre` porte le pont entre parenthèses — « *Shemot* (Exode) » — et le nom
+/// dans la graphie réformée (*Ḥawwah*), quand l'identifiant du dossier garde
+/// l'ancienne (`chavah`) jusqu'à l'étape 5 : relier par le nom n'en trouvait
+/// que 9 sur 70. Le numéro ne bouge pas. À défaut de colonne `#`, la cellule
+/// `Livre`, italique et pont retirés, ramenée à l'identifiant par
+/// `inline::book_id_slug`. **Une cellule vide n'est pas un nom** : le titre
+/// ONT reste.
+pub fn read_short_names(root: &Path) -> ShortNames {
+    std::fs::read_to_string(root.join(CORPUS_ORDER))
+        .map(|text| short_names(&text))
+        .unwrap_or_default()
+}
+
+/// Les noms courts déclarés, par numéro de livre et, à défaut, par
+/// identifiant — et le titre complet, par numéro.
+///
+/// **Le titre vient du même endroit que le nom court** (16/12/26). Les titres
+/// émis venaient de la §2.6 du `CLAUDE.md` du vault, restée en arrière
+/// (*Chanokh*, *Machazeh Yohanan*), quand la table déclare déjà *Ḥanokh*,
+/// *Maḥazeh Yohanan* : « Noms complets » aurait montré deux graphies à côté
+/// des noms courts. Une seule source, et l'écart ne peut plus revenir. La
+/// §2.6 garde son rôle pour reconnaître les renvois dans le texte.
+#[derive(Debug, Default, Clone)]
+pub struct ShortNames {
+    pub by_slot: BTreeMap<u32, String>,
+    pub by_id: BTreeMap<String, String>,
+    pub title_by_slot: BTreeMap<u32, String>,
+}
+
+impl ShortNames {
+    /// Le nom court d'un livre : par son numéro d'abord, son identifiant
+    /// ensuite.
+    pub fn get(&self, slot: u32, id: &str) -> Option<&String> {
+        self.by_slot.get(&slot).or_else(|| self.by_id.get(id))
+    }
+
+    /// Le titre complet que la table déclare pour ce numéro.
+    pub fn title(&self, slot: u32) -> Option<&String> {
+        self.title_by_slot.get(&slot)
+    }
+}
+
+/// Le titre d'une cellule `Livre` : la partie en italique, sans le pont entre
+/// parenthèses — « *Shemot* (Exode) » → « Shemot ».
+fn title_of_cell(cell: &str) -> Option<String> {
+    let title = match cell.strip_prefix('*').and_then(|rest| rest.split_once('*')) {
+        Some((italic, _)) => italic,
+        None => cell.split(" (").next().unwrap_or(cell),
+    }
+    .trim();
+    (!title.is_empty()).then(|| title.to_string())
+}
+
+/// Où en est la lecture d'une table de `corpus-order.md`.
+enum TableState {
+    /// Hors d'une table.
+    Outside,
+    /// Une table sans colonne `Court` : elle ne déclare rien.
+    Ignored,
+    /// Une table qui déclare des noms courts — les colonnes `Livre` et `Court`.
+    Reading {
+        slot: Option<usize>,
+        book: usize,
+        short: usize,
+    },
+}
+
+pub fn short_names(text: &str) -> ShortNames {
+    let mut names = ShortNames::default();
+    let mut state = TableState::Outside;
+    for line in text.lines() {
+        let line = line.trim();
+        if !line.starts_with('|') {
+            state = TableState::Outside;
+            continue;
+        }
+        let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+        match state {
+            TableState::Outside => {
+                let slot = cells.iter().position(|c| *c == "#");
+                let book = cells.iter().position(|c| *c == "Livre");
+                let short = cells.iter().position(|c| *c == "Court");
+                state = match (book, short) {
+                    (Some(book), Some(short)) => TableState::Reading { slot, book, short },
+                    _ => TableState::Ignored,
+                };
+            }
+            TableState::Ignored => {}
+            TableState::Reading { slot, book, short } => {
+                let separator = cells
+                    .iter()
+                    .all(|c| !c.is_empty() && c.chars().all(|ch| ch == '-' || ch == ':'));
+                if separator {
+                    continue;
+                }
+                let (Some(name), Some(value)) = (cells.get(book), cells.get(short)) else {
+                    continue;
+                };
+                let number = slot
+                    .and_then(|i| cells.get(i))
+                    .and_then(|c| c.parse::<u32>().ok());
+                if let (Some(n), Some(title)) = (number, title_of_cell(name)) {
+                    names.title_by_slot.insert(n, title);
+                }
+                if value.is_empty() {
+                    continue;
+                }
+                if let Some(n) = number {
+                    names.by_slot.insert(n, (*value).to_string());
+                    continue;
+                }
+                let without_bridge = name.split(" (").next().unwrap_or(name);
+                let id =
+                    crate::inline::book_id_slug(without_bridge.trim().trim_matches('*').trim());
+                if !id.is_empty() {
+                    names.by_id.insert(id, (*value).to_string());
+                }
+            }
+        }
+    }
+    names
+}
+
 pub fn read_declared_sections(root: &Path) -> BTreeMap<String, DeclaredSection> {
-    std::fs::read_to_string(root.join("corpus-order.md"))
+    std::fs::read_to_string(root.join(CORPUS_ORDER))
         .map(|text| declared_sections(&text))
         .unwrap_or_default()
 }
@@ -746,6 +903,114 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
         );
     }
 
+    /// Une table **fictive** — aucun nom court réel n'entre dans ce dépôt.
+    const SHORT_NAMES: &str = "\
+# Ordre canonique
+
+| # | Livre | Hébreu | Court |
+|---|---|---|---|
+| 35 | *Divrei Hayamim* | דִּבְרֵי הַיָּמִים | Divrei |
+| 36 | *Sefer ha-Dugma* | | |
+| 37 | *Sefer ha-ʿEdut* | | ʿEdut |
+| 38 | *Sefer ha-ʾOt* | | ʾOt |
+| 39 | *Sefer ha-Ruaḥ* | | Ruaḥ |
+
+| # | Livre | Court |
+|---|---|---|
+";
+
+    /// La même table **sans** colonne `#` : le livre n'a que son nom.
+    const SHORT_NAMES_BY_NAME: &str = "\
+| Livre | Court |
+|---|---|
+| *Divrei Hayamim* (Chroniques) | Divrei |
+| *Sefer ha-ʿEdut* | ʿEdut |
+| *Sefer ha-ʾOt* | ʾOt |
+| *Sefer ha-Ruaḥ* | Ruaḥ |
+";
+
+    #[test]
+    fn the_two_sources_paths_agree() {
+        assert_eq!(SOURCES, crate::sources::SOURCES);
+    }
+
+    #[test]
+    fn a_short_name_comes_from_the_court_column() {
+        let names = short_names(SHORT_NAMES);
+        assert_eq!(
+            names.get(35, "divrei-hayamim").map(String::as_str),
+            Some("Divrei")
+        );
+    }
+
+    /// **Le numéro relie, pas le nom** (16/12/26). La cellule porte le pont
+    /// entre parenthèses et le nom dans la graphie réformée, quand
+    /// l'identifiant garde l'ancienne : par le nom, 9 livres sur 70
+    /// trouvaient le leur. Par le numéro, tous.
+    #[test]
+    fn the_slot_links_a_row_whatever_its_name_says() {
+        let text = "| # | Livre | Court |\n|---|---|---|\n| 36 | *Sefer ha-Ḥawwah* (Livre d'exemple) | Ḥawwah |\n";
+        let names = short_names(text);
+        assert_eq!(
+            names.get(36, "sefer-ha-chavah").map(String::as_str),
+            Some("Ḥawwah")
+        );
+    }
+
+    /// Les identifiants de livre sont de l'ASCII : ni demi-anneau ni lettre
+    /// savante. La clé non plus, sinon un titre à ayin, à alef ou à het
+    /// n'atteint jamais son livre.
+    #[test]
+    fn a_short_name_key_has_the_form_of_a_book_id() {
+        let names = short_names(SHORT_NAMES_BY_NAME);
+        assert_eq!(
+            names.get(0, "sefer-ha-edut").map(String::as_str),
+            Some("ʿEdut")
+        );
+        assert_eq!(names.get(0, "sefer-ha-ot").map(String::as_str), Some("ʾOt"));
+        assert_eq!(
+            names.get(0, "sefer-ha-ruah").map(String::as_str),
+            Some("Ruaḥ")
+        );
+        assert!(names.by_id.keys().all(|k| k.is_ascii()), "{names:?}");
+    }
+
+    /// Sans colonne `#`, le pont entre parenthèses ne fait pas partie du nom.
+    #[test]
+    fn the_bridge_in_parentheses_is_not_part_of_the_name() {
+        let names = short_names(SHORT_NAMES_BY_NAME);
+        assert_eq!(
+            names.get(0, "divrei-hayamim").map(String::as_str),
+            Some("Divrei")
+        );
+    }
+
+    /// Le titre est la partie en italique, sans le pont, et il est lu même
+    /// quand la cellule `Court` est vide.
+    #[test]
+    fn the_title_is_the_italic_part_of_the_cell() {
+        let names = short_names(SHORT_NAMES);
+        assert_eq!(names.title(35).map(String::as_str), Some("Divrei Hayamim"));
+        assert_eq!(names.title(36).map(String::as_str), Some("Sefer ha-Dugma"));
+        let text = "| # | Livre | Court |\n|---|---|---|\n| 36 | *Sefer ha-Ḥawwah* (Livre d'exemple) | Ḥawwah |\n";
+        assert_eq!(
+            short_names(text).title(36).map(String::as_str),
+            Some("Sefer ha-Ḥawwah")
+        );
+    }
+
+    #[test]
+    fn an_empty_cell_is_not_a_name() {
+        assert!(short_names(SHORT_NAMES).get(36, "sefer-ha-dugma").is_none());
+    }
+
+    #[test]
+    fn a_table_without_a_court_column_declares_nothing() {
+        let text = "| # | Livre | Hébreu |\n|---|---|---|\n| 01 | *Bereshit* | בְּרֵאשִׁית |\n";
+        let names = short_names(text);
+        assert!(names.by_slot.is_empty() && names.by_id.is_empty());
+    }
+
     #[test]
     fn a_heading_without_container_declares_nothing() {
         let declared = declared_sections(DECLARATIONS);
@@ -772,9 +1037,9 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
             },
         );
         let labels = corpus_labels("berit-hadashah", &declared);
-        assert_eq!(labels.title, "Berit Hadashah");
-        assert_eq!(labels.french.as_deref(), Some("Nouvelle Alliance"));
-        assert_eq!(labels.glose.as_deref(), Some("la berith renouvelée"));
+        assert_eq!(labels.title, "Bəřīth Ḥădāshāh");
+        assert_eq!(labels.french.as_deref(), Some("la Nouvelle Alliance"));
+        assert_eq!(labels.glose.as_deref(), Some("la bəřīth renouvelée"));
     }
 
     #[test]
@@ -786,8 +1051,8 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
 
     #[test]
     fn les_noms_declares_l_emportent() {
-        assert_eq!(display_name("neviim"), "Nevi'im");
-        assert_eq!(display_name("trei-asar"), "Trei Asar");
+        assert_eq!(display_name("neviim"), "Nəvīʾīm");
+        assert_eq!(display_name("trei-asar"), "Təřé ʿĀsāř");
     }
 
     #[test]

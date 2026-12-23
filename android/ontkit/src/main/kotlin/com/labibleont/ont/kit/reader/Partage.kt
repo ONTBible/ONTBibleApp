@@ -81,6 +81,10 @@ public object Partage {
      *   et une chaîne vide vaut `null`, sans quoi un point d'appel qui rend
      *   `""` laisserait une ligne blanche en fin de message.
      */
+    /** Un texte suivi de son lien, après une ligne vide — `Partage.avecLien` d'iOS. */
+    public fun avecLien(texte: String, lien: String?): String =
+        if (lien == null) texte else "$texte\n\n$lien"
+
     public fun texte(corps: String, renvoi: String, lien: String? = null): String =
         buildString {
             append(corps.trim()).append("\n\n")

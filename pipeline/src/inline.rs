@@ -36,7 +36,7 @@
 
 use once_cell::sync::Lazy;
 use regex::Regex;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
 use crate::schema::{Inline, PorteeDeLaReference, TermLevel};
@@ -188,10 +188,86 @@ pub fn slugify(input: &str) -> String {
                 tiret_en_attente = false;
                 out.push(c);
             }
+            // **Le shva se lit `e` dans une clé.** La graphie du vault l'écrit
+            // `ə` depuis le 21 décembre 2026 (§2.9), et les clés l'écrivent
+            // `e` : `bəřīth` et `berit` sont le même mot. Aucune clé n'a jamais
+            // porté `ə` ; sans cette branche il deviendrait un tiret.
+            'ə' => {
+                if tiret_en_attente && !out.is_empty() {
+                    out.push('-');
+                }
+                tiret_en_attente = false;
+                out.push('e');
+            }
             _ => tiret_en_attente = true,
         }
     }
     out
+}
+
+/// Les graphies d'une clé où un `t` s'écrit `th` : `berit` → `berith`.
+///
+/// Le vault rend le tav sans dagesh par `th` depuis le 21 décembre 2026, et ses
+/// clés gardent `t`. Le même mot s'écrit des deux façons selon le verset
+/// (*tōhū*, *thohū*) : c'est donc la **table des formes** qui les connaît, pas
+/// [`slugify`] — y replier `th` changerait la clé des fiches grecques
+/// (*theos*), qui sont des adresses du site.
+///
+/// `ts` est le tsade et `tt` un tav redoublé : ni l'un ni l'autre ne s'écrit
+/// `th`.
+pub(crate) fn tav_spellings(slug: &str) -> Vec<String> {
+    const MAX_TAVS: usize = 5;
+    let letters: Vec<char> = slug.chars().collect();
+    let tavs: Vec<usize> = (0..letters.len())
+        .filter(|&i| letters[i] == 't')
+        .filter(|&i| !matches!(letters.get(i + 1), Some('h' | 's' | 't')))
+        .filter(|&i| i == 0 || letters[i - 1] != 't')
+        .take(MAX_TAVS)
+        .collect();
+    (1..1usize << tavs.len())
+        .map(|choice| {
+            let mut spelling = String::with_capacity(slug.len() + tavs.len());
+            for (i, letter) in letters.iter().enumerate() {
+                spelling.push(*letter);
+                if tavs
+                    .iter()
+                    .position(|&t| t == i)
+                    .is_some_and(|rank| choice & (1 << rank) != 0)
+                {
+                    spelling.push('h');
+                }
+            }
+            spelling
+        })
+        .collect()
+}
+
+/// Complète une table de formes par leurs graphies en `th`.
+///
+/// `known` associe chaque clé au lemme qu'elle ouvre. Une graphie déjà prise
+/// garde son lemme, et une graphie que deux lemmes réclament reste absente :
+/// un mot inerte se voit, un mot qui ouvre la fiche d'un autre ne se voit pas.
+pub(crate) fn tav_index(known: &HashMap<String, String>) -> HashMap<String, String> {
+    let mut claimed: HashMap<String, Option<String>> = HashMap::new();
+    for (key, lemma) in known {
+        for spelling in tav_spellings(key) {
+            if known.contains_key(&spelling) {
+                continue;
+            }
+            claimed
+                .entry(spelling)
+                .and_modify(|owner| {
+                    if owner.as_deref() != Some(lemma) {
+                        *owner = None;
+                    }
+                })
+                .or_insert_with(|| Some(lemma.clone()));
+        }
+    }
+    claimed
+        .into_iter()
+        .filter_map(|(spelling, owner)| owner.map(|lemma| (spelling, lemma)))
+        .collect()
 }
 
 /// Décompose une chaîne en forme canonique NFD.
@@ -214,6 +290,23 @@ pub fn slugify(input: &str) -> String {
 /// exactement ceux qui posent problème.
 pub(crate) fn decomposer_public(input: &str) -> String {
     decomposer(input)
+}
+
+/// L'identifiant de dossier d'un livre, à partir de son titre : [`slugify`],
+/// puis **toutes** les marques repliées — lettres savantes comprises — et les
+/// demi-anneaux ôtés.
+///
+/// Les identifiants de livre sont de l'ASCII écrit à la main
+/// (`bereshit`, `divrei-hayamim`), quand `slugify` garde `ḥ` et `ʿ` exprès, pour que
+/// deux fiches de lexique ne tombent pas sur une clé. Mesuré le 11 décembre
+/// 2026 : avec `slugify` seul, aucun nom court déclaré n'atteignait son livre.
+pub(crate) fn book_id_slug(input: &str) -> String {
+    let decomposed = decomposer(&slugify(input));
+    COMBINING_MARK
+        .replace_all(&decomposed, "")
+        .chars()
+        .filter(|c| !matches!(c, '\u{02BF}' | '\u{02BE}'))
+        .collect()
 }
 
 /// Les lettres de la translittération savante dont la marque **distingue une
@@ -625,7 +718,11 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                         Some((c, l)) => (c.trim(), l.trim()),
                         None => (target.trim(), target.trim()),
                     };
-                    if !cible.is_empty() {
+                    // Une cible sans lettre (`[[…]]`, une ellipse entre doubles
+                    // crochets) n'est pas un nom : sa clé serait vide et son
+                    // lien n'ouvrirait rien. Relevé le 17/12/26 dans les
+                    // ḥuqqot ; elle reste du texte.
+                    if !slugify(cible).is_empty() {
                         flush!();
                         out.push(Inline::Shem {
                             v: libelle.to_string(),
@@ -660,12 +757,21 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
         // La branche ne mord que sur une majuscule ou une astérisque, et
         // seulement si la liste blanche connaît le nom — `*Pharaon* 4:25` a
         // exactement la même forme et n'en est pas une.
-        if c == b'*' || c.is_ascii_uppercase() || c >= 0xC0 {
+        // Un chiffre de 1 à 3 aussi : il peut ouvrir « 1 Rois ».
+        if c == b'*' || c.is_ascii_uppercase() || c >= 0xC0 || (b'1'..=b'3').contains(&c) {
             if let Some(livres) = LIVRES.get() {
                 if let Some(r) = detecter_une_reference(&src[i..], livres) {
                     flush!();
                     out.push(Inline::Reference {
-                        v: r.texte,
+                        // **Le texte lu, sans le balisage qui le portait.**
+                        // `r.texte` est la forme de surface — « *Genèse* 4:25 » —
+                        // et sa longueur sert à avancer dans la source ; mais
+                        // `v` est ce que les clients affichent tel quel. Les
+                        // astérisques sortaient à l'écran : 599 références du
+                        // dist, relevées par le site le 10 décembre 2026. La
+                        // référence a son propre habit (l'ambre, le pointillé) :
+                        // l'italique du nom reçu ne lui manque pas.
+                        v: r.texte.replace('*', ""),
                         livre: r.livre,
                         systeme: match r.systeme {
                             Systeme::Recu => "recu".to_string(),
@@ -688,6 +794,9 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                         // les autres n'existent pas encore. Elle est posée
                         // plus tard, par `renvois::resoudre_les_references`.
                         cible: None,
+                        // Posé au même moment, et pour la même raison : il
+                        // part de l'identifiant que l'index déduit.
+                        usfm: None,
                     });
                     i += r.largeur;
                     continue;
@@ -795,11 +904,30 @@ pub fn declarer_les_livres(livres: BTreeMap<String, Systeme>) {
 ///
 /// `v.` et `vv.` entrent avec, parce qu'ils paraissent dans le même corpus et
 /// disent la même chose.
+///
+/// **Un ordinal peut précéder le nom** — « *1 Rois* 22:34 », « 1 Corinthiens
+/// 13:4 ». Sans lui, le motif exigeait une majuscule en tête : la forme en
+/// italique n'était jamais un renvoi, et la forme droite devenait « Rois
+/// 22:34 », le 1 perdu. La liste blanche reste juge : « 3 Genèse » n'y est
+/// pas, et rien ne se pose à partir du chiffre.
+///
+/// **L'espace peut être insécable** — U+00A0, ou l'insécable fine U+202F. La
+/// typographie française la pose entre le nom et le chiffre, et le vault
+/// l'écrit ainsi sous les citations : « — Jérémie 6:16 ». La classe était
+/// écrite `[  ]` pour les accepter, mais ne contenait que deux espaces
+/// ordinaires ; ces renvois sortaient en texte nu, sans lien ni Bible
+/// externe. Relevé par l'auteur le 16 décembre 2026, capture à l'appui. Les
+/// échappements `\u{…}` rendent l'intention lisible là où deux espaces
+/// identiques à l'œil la cachaient.
+///
+/// **Un demi-anneau peut précéder la majuscule**, et un préfixe hébreu ouvrir
+/// un mot du titre : *ʾIyyōv* 14:14, *ʿĀmōs* 5:24, *Divřé ha-Yāmīm* 16:9. La
+/// graphie du vault les écrit ainsi (§2.9).
 static REFERENCE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(concat!(
-        r"^(\*?)([\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: [\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*)(\*?)[  ]+(\d+)",
+        r"^(\*?)((?:[1-3][ \u{00A0}\u{202F}])?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: (?:h[aā]-|w[aāə]-)?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*)(\*?)[ \u{00A0}\u{202F}]+(\d+)",
         r"(?::(\d+)(?:\s*[-–]\s*(\d+))?",
-        r"|,?[  ]*(?:versets?|vv?\.)[  ]*(\d+)(?:\s*[-–]\s*(\d+))?)?"
+        r"|,?[ \u{00A0}\u{202F}]*(?:versets?|vv?\.)[ \u{00A0}\u{202F}]*(\d+)(?:\s*[-–]\s*(\d+))?)?"
     ))
     .unwrap()
 });
@@ -826,7 +954,14 @@ pub fn detecter_une_reference(
     livres: &BTreeMap<String, Systeme>,
 ) -> Option<ReferenceDetectee> {
     let c = REFERENCE.captures(src)?;
-    let livre = c.get(2)?.as_str().trim().to_string();
+    // « 1 Rois » s'écrit aussi avec une insécable, et la liste blanche ne
+    // connaît que l'espace ordinaire.
+    let livre = c
+        .get(2)?
+        .as_str()
+        .replace(['\u{00A0}', '\u{202F}'], " ")
+        .trim()
+        .to_string();
     let systeme = *livres.get(&livre)?;
 
     // Les italiques doivent s'apparier : `*Genèse 4:25` sans fermeture est une
@@ -1047,6 +1182,44 @@ mod tests {
         }
     }
 
+    /// La graphie du 21 décembre 2026 retrouve les clés d'avant.
+    #[test]
+    fn le_shva_se_lit_e_dans_une_cle() {
+        assert_eq!(slugify("məlākhīm"), slugify("melakhim"));
+        assert_eq!(slugify("ʾĔlohīm"), slugify("ʾElohim"));
+        assert_eq!(slugify("lə-ʿōlām"), slugify("le-ʿolam"));
+    }
+
+    #[test]
+    fn une_graphie_en_th_ouvre_la_fiche_en_t() {
+        let known = HashMap::from([("berit".to_string(), "berit".to_string())]);
+        let index = tav_index(&known);
+        assert_eq!(
+            index.get(&slugify("bəřīth")).map(String::as_str),
+            Some("berit")
+        );
+    }
+
+    #[test]
+    fn ni_le_tsade_ni_le_tav_redouble_ne_s_ecrivent_th() {
+        assert!(tav_spellings("tsedeq").is_empty());
+        assert_eq!(tav_spellings("ḥattat"), ["ḥattath"]);
+    }
+
+    /// Deux fiches qui réclament la même graphie : le mot reste inerte plutôt
+    /// que d'ouvrir celle de l'autre.
+    #[test]
+    fn une_graphie_disputee_reste_absente() {
+        let known = HashMap::from([
+            ("batat".to_string(), "un".to_string()),
+            ("bathat".to_string(), "deux".to_string()),
+        ]);
+        let index = tav_index(&known);
+        assert!(!index.contains_key("bathath"));
+        assert_eq!(index.get("batath").map(String::as_str), Some("un"));
+        assert!(!index.contains_key("bathat"), "déjà prise");
+    }
+
     #[test]
     fn le_shem_garde_la_casse_et_normalise_la_clé() {
         // `v` s'affiche, `lemma` joint — et la clé passe par la même
@@ -1069,6 +1242,16 @@ mod tests {
             Inline::Shem { lemma, .. } => assert_eq!(lemma, "tuval-qayin"),
             autre => panic!("attendu un Shem, obtenu {autre:?}"),
         }
+    }
+
+    /// Une ellipse entre doubles crochets n'est pas un nom propre.
+    #[test]
+    fn une_ellipse_entre_doubles_crochets_reste_du_texte() {
+        let noeuds = parse_inline("il dit [[…]] puis se tut");
+        assert!(
+            !noeuds.iter().any(|n| matches!(n, Inline::Shem { .. })),
+            "{noeuds:?}"
+        );
     }
 
     #[test]
@@ -1639,6 +1822,10 @@ mod tests_de_la_reference {
             ("Ésaïe".to_string(), Systeme::Recu),
             ("Bereshit".to_string(), Systeme::Ont),
             ("Sefar Gibbaraya".to_string(), Systeme::Ont),
+            // Un nom numéroté, et le nom nu qu'il contient : la détection
+            // doit prendre le premier tout entier, jamais le second seul.
+            ("Rois".to_string(), Systeme::Recu),
+            ("2 Rois".to_string(), Systeme::Recu),
         ])
     }
 
@@ -1655,6 +1842,63 @@ mod tests_de_la_reference {
         let ont = detecter_une_reference("Bereshit 9:8", &l).expect("une référence");
         assert_eq!(ont.systeme, Systeme::Ont);
         assert_eq!((ont.chapitre, ont.verset), (9, Some(8)));
+    }
+
+    fn livres_numerotes() -> BTreeMap<String, Systeme> {
+        BTreeMap::from([
+            ("Rois".to_string(), Systeme::Recu),
+            ("1 Rois".to_string(), Systeme::Recu),
+            ("2 Rois".to_string(), Systeme::Recu),
+            ("Genèse".to_string(), Systeme::Recu),
+        ])
+    }
+
+    #[test]
+    fn un_ordinal_ouvre_le_nom_du_livre() {
+        let l = livres_numerotes();
+        let droit = detecter_une_reference("2 Rois 3:4 et la suite", &l).expect("une référence");
+        assert_eq!(droit.livre, "2 Rois");
+        assert_eq!((droit.chapitre, droit.verset), (3, Some(4)));
+
+        let italique = detecter_une_reference("*1 Rois* 22:34", &l).expect("une référence");
+        assert_eq!(italique.livre, "1 Rois");
+        assert_eq!((italique.chapitre, italique.verset), (22, Some(34)));
+    }
+
+    #[test]
+    fn une_espace_insecable_ne_coupe_pas_la_reference() {
+        let l = livres_numerotes();
+        let insecable = detecter_une_reference("Genèse\u{00A0}9:25", &l).expect("une référence");
+        assert_eq!(insecable.livre, "Genèse");
+        assert_eq!((insecable.chapitre, insecable.verset), (9, Some(25)));
+
+        let fine = detecter_une_reference("Genèse\u{202F}9:25", &l).expect("une référence");
+        assert_eq!((fine.chapitre, fine.verset), (9, Some(25)));
+
+        let ordinal =
+            detecter_une_reference("1\u{00A0}Rois\u{00A0}22:34", &l).expect("une référence");
+        assert_eq!(ordinal.livre, "1 Rois");
+        assert_eq!((ordinal.chapitre, ordinal.verset), (22, Some(34)));
+    }
+
+    #[test]
+    fn un_ordinal_que_la_liste_ignore_ne_pose_rien() {
+        assert!(detecter_une_reference("3 Genèse 1:1", &livres_numerotes()).is_none());
+    }
+
+    #[test]
+    fn le_nom_numerote_n_est_plus_coupe_de_son_chiffre() {
+        // Avant : la détection repartait à « Rois » et rendait « Rois 3:4 ».
+        declarer_les_livres(livres());
+        let noeuds = parse_inline("voir 2 Rois 3:4 ici");
+        let livres_vus: Vec<String> = noeuds
+            .iter()
+            .filter_map(|n| match n {
+                Inline::Reference { livre, .. } => Some(livre.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(livres_vus, vec!["2 Rois".to_string()]);
     }
 
     #[test]
@@ -1678,6 +1922,17 @@ mod tests_de_la_reference {
 
         let seul = detecter_une_reference("*Genèse* 3", &l).expect("un chapitre");
         assert_eq!((seul.chapitre, seul.verset), (3, None));
+    }
+
+    #[test]
+    fn un_titre_reforme_est_une_reference() {
+        let l: BTreeMap<String, Systeme> = ["ʾIyyōv", "Divřé ha-Yāmīm", "Bə-řéʾshīth"]
+            .into_iter()
+            .map(|n| (n.to_string(), Systeme::Ont))
+            .collect();
+        for source in ["*ʾIyyōv* 14:14", "Divřé ha-Yāmīm 16:9", "*Bə-řéʾshīth* 9:8"] {
+            assert!(detecter_une_reference(source, &l).is_some(), "{source}");
+        }
     }
 
     #[test]
@@ -1732,7 +1987,8 @@ mod tests_de_la_reference {
         assert_eq!(
             reference,
             Some((
-                "*Genèse* 4:25".to_string(),
+                // Sans astérisques : `v` est affiché tel quel par les clients.
+                "Genèse 4:25".to_string(),
                 "Genèse".to_string(),
                 "recu".to_string(),
                 4,
@@ -1743,6 +1999,15 @@ mod tests_de_la_reference {
         let entier: String = plain_text(&noeuds, PlainOptions::default());
         assert!(entier.contains("comme en"), "« {entier} »");
         assert!(entier.contains("et Qayin"), "« {entier} »");
+
+        // La ligne qui signe une citation : tiret, nom, insécable, chiffre.
+        let signature = parse_inline("— Ésaïe\u{00A0}6:16");
+        assert!(
+            signature
+                .iter()
+                .any(|n| matches!(n, Inline::Reference { chapitre: 6, .. })),
+            "{signature:?}"
+        );
     }
 
     #[test]

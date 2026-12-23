@@ -67,6 +67,31 @@ extension Array where Element == Block {
     /// dernier bloc à chaque tour. `.verses(precedents + suite)` recopiait tout
     /// ce qui précède à chaque verset ajouté : quadratique, et refait à chaque
     /// évaluation du corps de la liseuse — c'est-à-dire à chaque appui.
+    /// **Le texte porte-t-il ses paragraphes ?** Convenu avec le Vault
+    /// (16/12/26, #658) : un bloc du vault est un paragraphe, et les versets
+    /// d'un même paragraphe vont dans le même bloc. Une unité l'est quand au
+    /// moins la moitié de ses blocs de versets en portent plusieurs.
+    ///
+    /// **La moitié, et non « un seul »** : mesuré sur le corpus, quatre unités
+    /// n'ont qu'un bloc groupé au milieu de versets isolés. Les rendre
+    /// paragraphe par paragraphe les aurait mises à un verset par ligne, pire
+    /// que la fusion. Vingt et une sur quarante-deux passent tout de suite,
+    /// toutes écrites groupées exprès.
+    public var isParagraphed: Bool {
+        let tailles = compactMap { bloc -> Int? in
+            if case .verses(let versets) = bloc { versets.count } else { nil }
+        }
+        guard !tailles.isEmpty else { return false }
+        return tailles.filter { $0 > 1 }.count * 2 >= tailles.count
+    }
+
+    /// **Les blocs de la lecture suivie** : les paragraphes du texte quand il
+    /// en porte, sinon la fusion — une unité que le vault n'a pas encore
+    /// découpée ne se dégrade pas pendant qu'il avance.
+    public func continuousReadingBlocks() -> [Block] {
+        isParagraphed ? self : fusingConsecutiveVerses()
+    }
+
     public func fusingConsecutiveVerses() -> [Block] {
         var resultat: [Block] = []
         resultat.reserveCapacity(count)
@@ -88,5 +113,36 @@ extension Array where Element == Block {
         }
         vider()
         return resultat
+    }
+}
+
+extension Block {
+    /// La citation qui est aussi un verset de l'unité — `> ⁶³ …` dans le vault.
+    ///
+    /// Une unité peut numéroter ses citations de l'Écriture dans la suite de
+    /// ses versets, mais le numéro n'existe qu'en texte, en tête du premier
+    /// nœud : « ⁶³ ». On le lit et on le retire, pour que la liseuse traite la
+    /// citation comme un verset — sélection, surlignage, partage — et pose son
+    /// numéro comme celui des autres.
+    ///
+    /// Laissé en texte, il mêlait deux tables de caractères : `⁶` (U+2076) et
+    /// `³` (U+00B3) n'ont pas la même taille dans la police de lecture. C'est le
+    /// « 6 » plus petit que le « 3 » que Gloire voyait.
+    public var quotedVerse: Verse? {
+        guard case .quote(let nodes) = self, case .text(let first)? = nodes.first else {
+            return nil
+        }
+        let superscriptDigits: [Character: Int] = [
+            "⁰": 0, "¹": 1, "²": 2, "³": 3, "⁴": 4, "⁵": 5, "⁶": 6, "⁷": 7, "⁸": 8, "⁹": 9,
+        ]
+        let isBlank: (Character) -> Bool = { $0 == " " || $0 == "\u{00A0}" || $0 == "\u{202F}" }
+        let head = first.drop(while: isBlank)
+        let digits = head.prefix(while: { superscriptDigits[$0] != nil })
+        guard !digits.isEmpty, digits.count <= 4 else { return nil }
+        let number = digits.compactMap { superscriptDigits[$0] }.reduce(0) { $0 * 10 + $1 }
+        let rest = String(head.dropFirst(digits.count).drop(while: isBlank))
+        var body = Array(nodes.dropFirst())
+        if !rest.isEmpty { body.insert(.text(rest), at: 0) }
+        return Verse(n: number, nodes: body)
     }
 }

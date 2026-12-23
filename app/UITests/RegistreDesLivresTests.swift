@@ -22,14 +22,14 @@ final class RegistreDesLivresTests: XCTestCase {
     /// La ligne du livre, dans la liste de sa section.
     ///
     /// **On touche la section par son rang, pas par son nom.** Deux corpus
-    /// portent un « Ketouvim » ; c'est le second — celui de la Berit Hadashah —
-    /// qui contient le livre. Un `staticTexts["Ketouvim"]` toucherait le
+    /// portent un « Kəthūvīm » ; c'est le second — celui de la Berit Hadashah —
+    /// qui contient le livre. Un `staticTexts["Kəthūvīm"]` toucherait le
     /// premier venu, et le test dirait le contraire de ce qu'il mesure.
     func testLaLigneDuLivreDitLaGlose() {
-        let sections = app.staticTexts.matching(identifier: "Ketouvim")
+        let sections = app.staticTexts.matching(identifier: "Kəthūvīm")
         XCTAssertEqual(
             sections.count, 2,
-            "le corpus n'a plus deux sections « Ketouvim » — le rang ne veut plus rien dire"
+            "le corpus n'a plus deux sections « Kəthūvīm » — le rang ne veut plus rien dire"
         )
         sections.element(boundBy: 1).tap()
         Thread.sleep(forTimeInterval: 2)

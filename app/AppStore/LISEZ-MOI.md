@@ -55,3 +55,26 @@ Library, une capture exige son empreinte MD5 — `pommier` la calcule.
 
 - les étiquettes de confidentialité (Trust & Safety → App Privacy) ;
 - le statut de commerçant (Business → Trader Status).
+
+## L'événement intégré — `evenement.json`
+
+La carte « Mise à jour » que l'App Store montre dans la fiche et dans les
+recherches quand une version apporte du neuf. Décidé par Gloire le
+16 décembre 2026, pour la 1.1.0.
+
+| | |
+|---|---|
+| quand | seulement sur une version x.y.0 (`when: minor`) ; un correctif est sauté |
+| textes | titre 30 caractères, court 50, long 120 — en français, la seule langue de la fiche |
+| lien | `ont://onglet/bible` — l'événement ouvre l'onglet Bible |
+| visuels | `evenement/carte.png`, 1920×1080, et `evenement/detail.png`, 1080×1920 |
+
+**Les visuels sont dessinés par Gloire.** Tant qu'ils manquent, l'étape
+« Déposer l'événement de la version » de `livraison.yml` le dit par un
+avertissement et s'écarte : la version part quand même en revue.
+
+`pommier event push` dépose l'événement dans la soumission iOS ouverte sans
+l'envoyer ; `pommier submit` envoie ensuite les deux ensemble. Pour voir ce
+qui partirait, sans rien écrire :
+
+    pommier event push -f app/AppStore/evenement.json --version 1.1.0 --dry-run

@@ -35,8 +35,23 @@ public fun kotlin.collections.List<Inline>.prepared(
         }
     }
 
-    return kept.mergingText().tighteningWhitespace()
+    val recolle = kept.mergingText()
+    return (if (showLevel3) recolle else recolle.droppingEmptyParentheses()).tighteningWhitespace()
 }
+
+private val PARENTHESE_VIDE = Regex("""\s*\(\s*\)""")
+
+/**
+ * **Une parenthèse que le retrait a vidée part avec lui** (iOS #751).
+ *
+ * Le vault écrit « basar (בָּשָׂר) » : les parenthèses sont du texte, l'hébreu
+ * un nœud. Niveau 3 éteint, le nœud partait et les parenthèses restaient —
+ * « basar () », dans les ḥuqqot comme dans les introductions des livres
+ * (Gloire, 16/12/26). Seulement niveau 3 éteint : c'est le seul cas où un
+ * retrait peut vider une parenthèse.
+ */
+internal fun kotlin.collections.List<Inline>.droppingEmptyParentheses(): kotlin.collections.List<Inline> =
+    map { node -> if (node is Inline.Text) Inline.Text(PARENTHESE_VIDE.replace(node.value, "")) else node }
 
 /** Fusionne les nœuds de texte devenus voisins après un retrait. */
 internal fun kotlin.collections.List<Inline>.mergingText(): kotlin.collections.List<Inline> {
@@ -81,3 +96,18 @@ internal fun kotlin.collections.List<Inline>.tighteningWhitespace(): kotlin.coll
 }
 
 private val PONCTUATION_COLLEE = Regex(" +([,.…])")
+
+/**
+ * **Un texte ne commence ni ne finit par une ligne vide.**
+ *
+ * Un passage peut s'ouvrir sur sa ligne d'hébreu : hébreu, deux retours, puis
+ * la phrase française. Niveau 3 masqué, [prepared] retire l'hébreu et laisse
+ * ses retours : le numéro du verset restait seul sur sa ligne, loin de la
+ * phrase. Gloire, le 10 décembre 2026 (iOS, #479) : « je veux que le numéro de
+ * verset soit à côté, pas loin comme il l'est ».
+ *
+ * Appliqué au texte entier et non dans [prepared], qui se rappelle sur les
+ * enfants : un retour en tête d'une glose n'est pas en tête du texte.
+ */
+public fun kotlin.collections.List<Inline>.withoutEdgeLineBreaks(): kotlin.collections.List<Inline> =
+    dropWhile { it is Inline.LineBreak }.dropLastWhile { it is Inline.LineBreak }

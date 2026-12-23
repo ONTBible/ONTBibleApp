@@ -323,7 +323,7 @@ public final class AccountModel {
     /// plus bas : le lecteur verrait le nom qu'il a corrigé chez nous remplacé
     /// par celui de son compte GitHub. Lier n'est pas créer.
     public func lier(_ provider: AuthProvider) async -> Liaison {
-        guard let session = store.session else { return .echec("Aucune session.") }
+        guard let session = store.session else { return .echec(String(localized: "Aucune session.")) }
         do {
             let grant = try await flow.grant(for: provider)
             _ = try await auth.lier(
@@ -343,7 +343,7 @@ public final class AccountModel {
             reporter.report(error, context: "liaison \(provider.rawValue)")
             return .echec(
                 (error as? LocalizedError)?.errorDescription
-                    ?? "La liaison n'a pas abouti.")
+                    ?? String(localized: "La liaison n'a pas abouti."))
         }
     }
 
@@ -478,6 +478,19 @@ public final class AccountModel {
     public func rightsJournal() async throws -> [RightsJournalEntry] {
         guard let rightsService else { throw RightsError.notSignedIn }
         return try await rightsService.journal()
+    }
+
+    /// Ce qui suit une déconnexion **voulue** — le bouton « Se déconnecter » —,
+    /// et seulement elle : l'app y oublie l'atelier (Gloire, 16 décembre
+    /// 2026). Une session refusée par le serveur passe aussi par `signOut`,
+    /// mais elle n'est pas un départ : elle ne l'appelle pas.
+    public var onVoluntarySignOut: (@MainActor () -> Void)?
+
+    /// La déconnexion demandée par le lecteur : `signOut`, puis ce qui suit un
+    /// départ voulu.
+    public func signOutVoluntarily() {
+        signOut()
+        onVoluntarySignOut?()
     }
 
     /// N'efface **rien** en local : les annotations appartiennent au lecteur,

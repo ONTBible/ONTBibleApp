@@ -2,6 +2,7 @@ package com.labibleont.ont.kit
 
 import com.labibleont.ont.kit.account.ChangementDeDroits
 import com.labibleont.ont.kit.account.DroitsAffiches
+import com.labibleont.ont.kit.account.DroitDuCompte
 import com.labibleont.ont.kit.account.GestionDesDroits
 import com.labibleont.ont.kit.account.ResultatDAccord
 import com.labibleont.ont.kit.account.EchecDeDroits
@@ -228,5 +229,15 @@ class DroitsDuCompteTest {
         val ancien = ChangementDeDroits("2026-12-10T15:00:00Z", "p", "@a", "nom", emptyList(), emptyList())
         val recent = ChangementDeDroits("2026-12-10T16:00:00Z", "p", "@b", "nom", emptyList(), emptyList())
         assertEquals(listOf("@b", "@a"), GestionDesDroits.trierLeJournal(listOf(ancien, recent)).map { it.sujet })
+    }
+
+    /**
+     * `atelier-essai` (iOS #623) est **nommé**, pas **proposé** : l'écran ne
+     * doit pas offrir de l'accorder tant que Gloire ne l'a pas décidé.
+     */
+    @Test
+    fun `l essai est connu mais pas propose a l accord`() {
+        assertEquals("atelier-essai", DroitDuCompte.ATELIER_ESSAI)
+        assertFalse(DroitDuCompte.ATELIER_ESSAI in GestionDesDroits.DROITS_CONNUS)
     }
 }

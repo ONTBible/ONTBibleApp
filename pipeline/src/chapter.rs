@@ -131,22 +131,55 @@ pub fn split_verses(nodes: &[Inline]) -> Option<Vec<Verse>> {
         if vide {
             verse.nodes.remove(0);
         }
+        // **Aucun saut de ligne au bord d'un verset** (16/12/26). Les versets
+        // d'un paragraphe se suivent sur des lignes consécutives, que
+        // `parse_lines` relie par un `break` : il restait dans le verset
+        // d'avant, et le site le rendait en `<br />`. C'est l'exposant qui
+        // coupe, pas le saut. Un saut **dans** le verset reste.
+        while matches!(verse.nodes.last(), Some(Inline::Break)) {
+            verse.nodes.pop();
+        }
+        while matches!(verse.nodes.first(), Some(Inline::Break)) {
+            verse.nodes.remove(0);
+        }
     }
     Some(verses)
 }
 
 /// Transforme les paragraphes versifiés en blocs de versets.
+///
+/// **Un paragraphe sans numéro qui suit un verset en est la suite.** Les
+/// paragraphes de lecture du vault (#245) coupent parfois un verset en deux :
+/// « ⁸ ʾElohim nomma la Voûte : « Cieux ». », une ligne vide, puis « Il y eut
+/// un soir, puis un matin — ce fut le deuxième jour. » La seconde moitié
+/// sortait en paragraphe hors de tout verset : impossible à sélectionner ni à
+/// toucher (Gloire, 17/12/26, sur Bereshit 1:8 ; neuf cas mesurés, tous des
+/// suites). Elle rejoint le dernier verset, après un double saut qui garde le
+/// paragraphe à l'écran. Un titre entre les deux rompt le lien : un
+/// commentaire posé sous un titre reste un paragraphe.
 fn lift_verses(blocks: Vec<Block>) -> Vec<Block> {
-    blocks
-        .into_iter()
-        .map(|block| match &block {
-            Block::Para { nodes } => match split_verses(nodes) {
+    let mut sortie: Vec<Block> = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        let block = match block {
+            Block::Para { nodes } => match split_verses(&nodes) {
                 Some(verses) => Block::Verses { verses },
-                None => block,
+                None => Block::Para { nodes },
             },
-            _ => block,
-        })
-        .collect()
+            autre => autre,
+        };
+        if let Block::Para { nodes } = &block {
+            if let Some(Block::Verses { verses }) = sortie.last_mut() {
+                if let Some(dernier) = verses.last_mut() {
+                    dernier.nodes.push(Inline::Break);
+                    dernier.nodes.push(Inline::Break);
+                    dernier.nodes.extend(nodes.iter().cloned());
+                    continue;
+                }
+            }
+        }
+        sortie.push(block);
+    }
+    sortie
 }
 
 static PARENTHESES: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\((.+)\)$").unwrap());
@@ -368,10 +401,16 @@ pub fn parse_chapter(source: &ChapterSource) -> ParsedChapter {
 
     let body = lift_verses(body);
 
+    // **Une citation numérotée est un verset, et elle compte.** Le compte ne
+    // lisait que les blocs de versets : les cinq citations d'un chapitre (dont
+    // Jérémie 6:16 au verset 34) restaient dehors, et le sélecteur s'arrêtait
+    // à 30 versets sur 35 (Gloire, 17/12/26). L'app rend déjà ces citations
+    // comme des versets (`quotedVerse`) ; le compte les suit.
     let verse_count: u32 = body
         .iter()
         .map(|b| match b {
             Block::Verses { verses } => verses.len() as u32,
+            Block::Quote { nodes } => split_verses(nodes).map_or(0, |v| v.len() as u32),
             _ => 0,
         })
         .sum();
@@ -613,6 +652,92 @@ pub fn indexer(plage: &PlageBiblique, versets: &[u32]) -> Result<Vec<(u32, u32)>
 mod tests {
     use super::*;
 
+    /// **Un verset ne finit pas par un saut de ligne** (16/12/26). Dans un
+    /// paragraphe, les versets se suivent sur des lignes consécutives ;
+    /// `parse_lines` les relie par un `break`, qui finissait dans le verset
+    /// d'avant. Le site rend chaque `break` en `<br />` : chaque verset y
+    /// repartait à la ligne. C'est l'exposant qui coupe, pas le saut.
+    #[test]
+    fn un_verset_ne_finit_pas_par_un_saut() {
+        let nodes = vec![
+            Inline::Text {
+                v: "¹ Au commencement".into(),
+            },
+            Inline::Break,
+            Inline::Text {
+                v: "² Et la terre".into(),
+            },
+        ];
+        let verses = split_verses(&nodes).expect("des versets");
+        assert_eq!(verses.len(), 2);
+        assert!(
+            !verses
+                .iter()
+                .any(|v| matches!(v.nodes.last(), Some(Inline::Break))
+                    || matches!(v.nodes.first(), Some(Inline::Break))),
+            "un saut reste au bord d'un verset : {verses:?}"
+        );
+    }
+
+    /// Un saut **à l'intérieur** d'un verset reste : il sépare deux lignes du
+    /// même verset, et c'est du texte.
+    #[test]
+    fn un_paragraphe_sans_numero_prolonge_le_verset() {
+        let blocs = vec![
+            Block::Para {
+                nodes: vec![Inline::Text {
+                    v: "⁷ Il fit. ⁸ Il nomma la Voûte.".into(),
+                }],
+            },
+            Block::Para {
+                nodes: vec![Inline::Text {
+                    v: "Il y eut un soir.".into(),
+                }],
+            },
+            Block::Heading {
+                level: 2,
+                nodes: vec![Inline::Text {
+                    v: "Jour suivant".into(),
+                }],
+            },
+            Block::Para {
+                nodes: vec![Inline::Text {
+                    v: "Un commentaire sous un titre.".into(),
+                }],
+            },
+        ];
+        let sortie = super::lift_verses(blocs);
+        assert_eq!(sortie.len(), 3, "{sortie:?}");
+        let Block::Verses { verses } = &sortie[0] else {
+            panic!("des versets attendus : {sortie:?}");
+        };
+        assert_eq!(verses.len(), 2);
+        let texte = format!("{:?}", verses[1].nodes);
+        assert!(
+            texte.contains("Il y eut un soir"),
+            "la suite n'a pas rejoint le verset 8 : {texte}"
+        );
+        assert!(
+            matches!(sortie[2], Block::Para { .. }),
+            "un paragraphe sous un titre reste un paragraphe"
+        );
+    }
+
+    #[test]
+    fn un_saut_dans_un_verset_reste() {
+        let nodes = vec![
+            Inline::Text {
+                v: "¹ Première ligne".into(),
+            },
+            Inline::Break,
+            Inline::Text {
+                v: "seconde ligne".into(),
+            },
+        ];
+        let verses = split_verses(&nodes).expect("un verset");
+        assert!(verses[0].nodes.iter().any(|n| matches!(n, Inline::Break)));
+    }
+
     #[test]
     fn un_paragraphe_versifie_se_decoupe() {
         let nodes = parse_inline("¹ Au commencement ² Et la terre ³ Et Elohim");
@@ -685,6 +810,23 @@ mod tests {
         assert_eq!(id, "toledot-adam-ve-chavah-0-intro");
         assert_eq!(n, 0);
         assert_eq!(kind, ChapterKind::Intro);
+    }
+
+    /// Une citation qui porte un numéro de verset compte parmi les versets.
+    #[test]
+    fn une_citation_numerotee_compte_parmi_les_versets() {
+        let source = ChapterSource {
+            path: "locked/bereshit-1.md".into(),
+            text: "# Bereshit 1\n\n(Genèse / בְּרֵאשִׁית 1:1-31)\n\n---\n\n\
+                   ¹ Il dit : ² Car il est écrit :\n\n\
+                   > ³ « Placez-vous sur les chemins. »\n\n\
+                   ⁴ Et la suite.\n\n---\n\n\
+                   *Bereshit 1 — Version 1.0 — verrouillée*\n"
+                .into(),
+            book_id: "bereshit".into(),
+            status: Status::Locked,
+        };
+        assert_eq!(parse_chapter(&source).chapter.verse_count, 4);
     }
 
     #[test]

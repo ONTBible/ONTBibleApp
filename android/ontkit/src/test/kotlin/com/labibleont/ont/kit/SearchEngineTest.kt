@@ -31,8 +31,19 @@ class SearchEngineTest {
     fun `l'apostrophe courbe devient droite`() {
         // Le vault écrit « chesed’s » avec l'apostrophe typographique, un
         // lecteur tape la droite. Sans cette normalisation, il ne trouve rien.
-        assertEquals("chesed's", SearchEngine.fold("chesed’s"))
-        assertEquals("chesed's", SearchEngine.fold("chesedʼs"))
+        // « ch » se contracte en « h » depuis #821 : c'est l'apostrophe que
+        // l'épreuve garde, pas la graphie du mot.
+        assertEquals("hesed's", SearchEngine.fold("chesed’s"))
+        assertEquals("hesed's", SearchEngine.fold("chesedʼs"))
+    }
+
+    @Test
+    fun `les demi-anneaux tombent, comme dans le pipeline`() {
+        assertEquals("malakhi", SearchEngine.fold("Malʾakhi"))
+        assertEquals("eden", SearchEngine.fold("ʿeden"))
+        assertEquals("yaaqov", SearchEngine.fold("Yaʿaqov"))
+        assertEquals("hanokh", SearchEngine.fold("Ḥanokh"))
+        assertEquals("l'homme", SearchEngine.fold("l’homme"))
     }
 
     @Test
@@ -55,5 +66,24 @@ class SearchEngineTest {
     fun `on reconnait une saisie en hebreu`() {
         assertTrue(SearchEngine.isHebrew("חסד"))
         assertFalse(SearchEngine.isHebrew("chesed"))
+    }
+
+    /** La plage trouvée se reporte sur le texte d'origine (iOS `rangeOfMatchInTheOriginal`, #677). */
+    @Test
+    fun `la plage trouvee se reporte sur le texte d'origine`() {
+        val texte = "le livre de Malʾakhi, puis Ḥanokh"
+        fun lu(r: IntRange?) = r?.let { texte.substring(it.first, it.last + 1) }
+        assertEquals("Malʾakhi", lu(SearchEngine.rangeOfMatch("malakhi", texte)))
+        assertEquals("Ḥanokh", lu(SearchEngine.rangeOfMatch("HANOKH", texte)))
+        assertEquals("de Malʾakhi", lu(SearchEngine.rangeOfMatch("de malakhi", texte)))
+        assertEquals(null, SearchEngine.rangeOfMatch("absent", texte))
+    }
+
+    /** Ranger n'est pas trouver : « ch » ne se contracte pas pour l'ordre (#821). */
+    @Test
+    fun `le repli de tri garde ch et plie le schwa`() {
+        assertEquals("chesed", SearchEngine.foldForSorting("chesed"))
+        assertTrue(SearchEngine.foldForSorting("chesed") < SearchEngine.foldForSorting("Élohîm"))
+        assertTrue(SearchEngine.foldForSorting("bəhémāh") < SearchEngine.foldForSorting("boqèř"))
     }
 }
