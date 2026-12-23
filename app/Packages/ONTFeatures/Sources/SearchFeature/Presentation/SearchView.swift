@@ -64,6 +64,12 @@ public struct SearchView: View {
                     .ontSegmentsDeListe()
                 }
 
+                // Sous les filtres, et non par-dessus la liste : voir
+                // `ONTEtatVideDeRecherche`.
+                if model.query.count >= 2, model.hits.isEmpty {
+                    Section { ONTEtatVideDeRecherche(texte: model.query) }
+                }
+
                 if !model.hits.isEmpty {
                     Section(header: Text("\(model.hits.count) passages").font(ONTUI.enteteDeListe)) {
                         ForEach(Array(model.hits.enumerated()), id: \.element.id) { rang, hit in
@@ -101,9 +107,7 @@ public struct SearchView: View {
                 }
             }
             .overlay {
-                if model.query.count >= 2, model.hits.isEmpty {
-                    ContentUnavailableView.search(text: model.query)
-                } else if model.query.count < 2 {
+                if model.query.count < 2 {
                     Hints()
                 }
             }

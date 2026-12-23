@@ -272,11 +272,12 @@ public struct BibleTab: View {
                         BookRow(book: book).ontRow()
                     }
                 }
+                // Dans la liste, et non par-dessus : voir `ONTEtatVideDeRecherche`.
+                if books.isEmpty {
+                    Section { ONTEtatVideDeRecherche(texte: activeFilter) }
+                }
             }
             .listStyle(ONTPlacement.listeGroupee)
-            .overlay {
-                if books.isEmpty { ContentUnavailableView.search(text: activeFilter) }
-            }
         }
 
         /// Le sommaire d'iOS — la `List` du système, qui a déjà ses réponses.
