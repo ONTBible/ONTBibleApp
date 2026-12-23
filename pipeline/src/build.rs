@@ -1597,8 +1597,8 @@ pub fn build() -> Result<BuildResult, String> {
         let bilan = &sources.translitterations;
         eprintln!(
             "translittérations — {} formes sûres au corpus, {} refusées hors contexte ; \
-             {} mots sur {} ({:.1} %) : {} par leur propre verset, {} par le corpus, \
-             dont {} que le corpus refusait et {} qu'il donnait autres",
+             {} mots sur {} ({:.1} %) : {} par leur propre verset, {} par la table du vault, \
+             {} par le corpus, dont {} que le corpus refusait et {} qu'il donnait autres",
             translitterations.retenues(),
             translitterations.refusees(),
             bilan.couverts(),
@@ -1609,6 +1609,7 @@ pub fn build() -> Result<BuildResult, String> {
                 f64::from(bilan.couverts()) * 100.0 / f64::from(bilan.total())
             },
             bilan.par_le_verset,
+            bilan.par_la_table,
             bilan.par_le_corpus,
             bilan.recuperes,
             bilan.discordants,
