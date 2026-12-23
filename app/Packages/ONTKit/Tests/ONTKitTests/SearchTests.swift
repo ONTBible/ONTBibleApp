@@ -192,6 +192,13 @@ struct RepliDeLaRequeteTests {
         #expect(SearchEngine.foldQuery("mal'akhi") == SearchEngine.fold("Malʾakhi"))
     }
 
+    @Test("la translittération réformée se trouve par ce qu'on tape")
+    func translitterationReformee() {
+        #expect(SearchEngine.fold("bə-řéʾshīth") == "be-reshith")
+        #expect(SearchEngine.fold("Řūaḥ").contains(SearchEngine.foldQuery("ruah")))
+        #expect(SearchEngine.fold("ʾĔlōhīm").contains(SearchEngine.foldQuery("elo")))
+    }
+
     @Test("une élision française garde son apostrophe")
     func elisionFrancaise() {
         #expect(SearchEngine.foldQuery("l'arbre") == "l'arbre")

@@ -111,6 +111,10 @@ public enum SearchEngine {
             // le français élide.
             .replacingOccurrences(of: "\u{02BE}", with: "")
             .replacingOccurrences(of: "\u{02BF}", with: "")
+            // Le schwa est une lettre, pas un accent : le repli des accents le
+            // laisse. La translittération du 21/12/26 l'écrit (*bə-řéʾshīth*),
+            // et taper « bereshith » doit la trouver. ə vaut e.
+            .replacingOccurrences(of: "ə", with: "e")
             .replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: "ʼ", with: "'")
             .replacingOccurrences(
