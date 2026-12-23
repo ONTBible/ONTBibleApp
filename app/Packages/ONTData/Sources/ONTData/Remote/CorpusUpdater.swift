@@ -65,7 +65,7 @@ public actor CorpusUpdater {
             ]
             return fichiers.compactMap { cle, entree in
                 noms[cle].map { (local: $0, entree: entree) }
-            } + livres.map { (local: "books/\($0.key).json", entree: $0.value) }
+            } + livres.map { (local: "books/\($0.key).json", entree: $0.value) }  // ne se traduit pas : chemin de fichier
         }
     }
 
@@ -79,7 +79,7 @@ public actor CorpusUpdater {
                 // peut-être des fichiers qu'elle ne saurait pas lire. Mieux
                 // vaut ne rien faire et continuer sur le bundle que d'écrire
                 // sur le disque quelque chose d'illisible.
-                "Manifeste de corpus non pris en charge, version \(version)"
+                "Manifeste de corpus non pris en charge, version \(version)"  // ne se traduit pas : diagnostic interne
             }
         }
     }

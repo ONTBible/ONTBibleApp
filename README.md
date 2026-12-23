@@ -1,691 +1,526 @@
-# La Bible ONT — le pipeline, les trois liseuses, le backend
+# La Bible ONT — le pipeline, les liseuses, le backend
 
-Un dépôt, cinq pièces qui ne se ressemblent pas : le **pipeline** qui transforme
-le vault de traduction en données, **trois liseuses** qui les lisent — iOS,
-macOS, Android —, et le **backend** qui synchronise ce que le lecteur y ajoute.
+Ce dépôt porte trois choses qui ne se ressemblent pas :
 
-Dans l'esprit de YouVersion pour la lecture, de Bible Strong pour le lexique.
+| pièce | dossier | langage | ce qu'elle fait |
+|---|---|---|---|
+| **le pipeline** | `pipeline/` | Rust | transforme le vault de traduction en données typées |
+| **les liseuses** | `app/`, `android/` | Swift, Kotlin | lisent ces données — iPhone, iPad, Mac, Android |
+| **le backend** | `backend/` | Rust, sur Lambda | comptes, synchronisation, atelier, notifications |
 
-```
-../ONTBibleTranslation      le vault — la traduction (dépôt voisin)
-        │
-        ▼
-   pipeline/     Rust        vault + CLAUDE.md → dist/*.json
-        │                    + les DTO, engendrés en Swift et en Kotlin
-        │
-        ├──▶  app/           iOS et macOS — corpus embarqué au build,
-        │                    puis recouvert par les mises à jour du réseau
-        │
-        ├──▶  android/       la même liseuse, les mêmes gardes
-        │
-        ├──▶  ../ONTBibleWebapp   le site, qui prend la caisse en dépendance
-        │
-        └──▶  backend/  Rust sur Lambda — comptes, surlignages, position
-```
+La traduction elle-même vit à côté, dans
+[`ONTBibleTranslation`](https://github.com/ONTBible/ONTBibleTranslation). Le
+site [ontbible.com](https://ontbible.com) vit dans
+[`ONTBibleWebapp`](https://github.com/ONTBible/ONTBibleWebapp), et compile le
+pipeline de ce dépôt-ci.
 
 ```bash
-./scripts/corpus.sh                       # vault → dist/ → ressources → projet Xcode
-cargo test --manifest-path pipeline/Cargo.toml     # 124 tests
-cargo test --manifest-path backend/Cargo.toml      # 60 tests, sans réseau ni AWS
+./scripts/corpus.sh                                # vault → dist/ → ressources → projet Xcode
+cargo test --manifest-path pipeline/Cargo.toml     # 289 épreuves
+cargo test --manifest-path backend/Cargo.toml      # 216 épreuves, sans réseau ni AWS
 ```
 
-Les autres suites, et pourquoi aucune ne se lance seule au nom des autres :
-voir **Les tests**.
+Les autres suites, et pourquoi aucune ne parle au nom des autres : voir
+[Les tests](#les-tests).
+
+---
+
+## Sommaire
+
+1. [Le pipeline](#i-le-pipeline)
+2. [Les liseuses Apple](#ii-les-liseuses-apple)
+3. [Android](#iii-android)
+4. [Le backend](#iv-le-backend)
+5. [La livraison](#v-la-livraison)
+6. [Les tests](#les-tests)
+7. [Se repérer dans le dépôt](#se-repérer-dans-le-dépôt)
+
+Les schémas de ce document sont écrits en [D2](https://d2lang.com) dans
+[`docs/diagrams/`](docs/diagrams), et rendus en sombre et en clair — le même
+style que la [page de l'organisation](https://github.com/ONTBible) :
+
+```bash
+python3 docs/diagrams/render.py docs/diagrams/pipeline.d2 docs/diagrams/
+```
 
 ---
 
 # I. Le pipeline
 
-Rien ici n'est propre à une plateforme. La sortie est du JSON que Swift, Kotlin
-et Rust lisent aussi bien : **le choix du socle d'une liseuse ne change pas une
-ligne de ce dossier.**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/pipeline-dark.svg">
+  <img src="docs/diagrams/pipeline-light.svg" alt="Le vault, la traduction en Markdown avec CLAUDE.md, corpus-order.md et le lexique, est lu par le pipeline Rust, à côté ou par la variable ONT_VAULT. Le pipeline passe par quatre étapes : lire l'arborescence, qui est l'ordre canonique ; typer les trois niveaux du texte ; relier les renvois pour les rendre navigables ; vérifier ce qui sort et écrire report.md. Il écrit dist/ : corpus.json, books/, glossary.json, shemot.json, search.json, daily.json, chuqqot.json et manifest.json. schema.rs, le contrat, décrit les types du pipeline ; la commande engendrer en tire Schema.swift et Schema.kt, réécrits à chaque build et jamais committés, qui donnent leurs DTO aux liseuses. dist/ va dans les liseuses par scripts/corpus.sh, et dans ontbible.com au déploiement, depuis la branche webapp. Le site publie ontbible.com/corpus/, d'où les liseuses se mettent à jour sans App Store.">
+</picture>
 
 ```bash
 cargo run --manifest-path pipeline/Cargo.toml --bin ont-pipeline --release
 ```
 
-Le vault est lu **à côté** — les deux dépôts sont côte à côte sous `ONTBible/`.
-`ONT_VAULT` permet d'en viser un clone ailleurs, ce dont les CI se servent ;
-`ONT_OUT` change la destination. `ONT_PRETTY=1` indente le JSON pour
-l'inspection — à ne jamais livrer, l'indentation change les empreintes du
-manifeste et ferait retélécharger tout le corpus.
+| variable | effet |
+|---|---|
+| `ONT_VAULT` | viser un vault ailleurs qu'à côté — ce dont les CI se servent |
+| `ONT_OUT` | changer la destination de `dist/` |
+| `ONT_ATELIER=1` | lire aussi `in-writing/` — **pour le paquet de l'atelier seulement**, jamais pour `dist/` public |
+| `ONT_PRETTY=1` | indenter le JSON pour l'inspecter — **à ne jamais livrer** : l'indentation change les empreintes, et tout le corpus serait retéléchargé |
+| `ONT_GENERE` | la date du **contenu** ; `scripts/corpus.sh` la calcule depuis le dernier commit du vault |
 
-**Le pipeline est en Rust depuis le 14 août 2026.** C'était neuf fichiers
-TypeScript exécutés par Node ; c'est un binaire, sans runtime à installer — ni
-ici, ni dans les CI qui le rejouent. Le portage a été prouvé en faisant tourner
-les deux et en comparant les huit fichiers produits, entrée par entrée :
-identiques. Il a trouvé trois défauts que l'original portait en silence, dont
-une expression rationnelle globale dont le `lastIndex` persistait — l'hébreu de
-certaines définitions du lexique n'était pas isolé, donc rendu sans fonte
-hébraïque ni passage en RTL, dans l'app comme sur le site.
-
-
-## Installer la liseuse du Mac
-
-Par [Homebrew](https://brew.sh), sans passer par l'App Store :
-
-```sh
-brew install --cask ontbible/ont/la-bible-ont        # stable — l'état App Store
-brew install --cask ontbible/ont/la-bible-ont@beta   # bêta — l'état des testeurs invités
-```
-
-Deux casks, deux canaux — le motif de `firefox` / `firefox@beta` : l'étiquette
-`brew-vX.Y.Z` se pose sur `app-store`, `brew-beta-vX.Y.Z-N` sur `beta-test`,
-et chacune réécrit son cask. Les deux installent la même app ; on choisit l'un
-ou l'autre.
-
-Le cask vit dans [`ONTBible/homebrew-ont`](https://github.com/ONTBible/homebrew-ont)
-et se met à jour tout seul : chaque étiquette `brew-vX.Y.Z` de ce dépôt
-construit, signe (Developer ID), notarise et publie le zip, puis réécrit la
-version et le `sha256` du cask — voir `.github/workflows/cask.yml`. Cette voie
-ne consomme aucune place du quota App Store Connect.
-
-Deux écarts avec la version App Store, dits aussi par le cask : « Continuer
-avec Apple » et les notifications poussées demandent des droits réservés à
-l'App Store. Google et GitHub fonctionnent.
-
-## Le schéma n'est plus décrit qu'à **un** endroit
-
-`pipeline/src/schema.rs`. Tout le reste en découle, et par deux chemins
-différents :
-
-```
-                    pipeline/src/schema.rs
-                              │
-        ┌─────────────────────┴─────────────────────┐
-        │                                           │
-   dépendance de caisse                      engendrement
-        │                                           │
-   le site, en Rust                    ONTData/Bundle/Schema.swift
-   (ne le redécrit pas)                (réécrit à chaque build)
-```
-
-Le site **utilise** les mêmes types : ajouter une variante y casse la
-compilation. Swift ne peut pas compiler de Rust, alors on lui écrit ses DTO —
-et le `switch` de `SchemaMapping.swift` étant exhaustif, la même variante y
-casse la compilation aussi.
-
-`Schema.swift` n'est pas dans le dépôt, comme `dist/` et `ONT.xcodeproj`. Il est
-réécrit **inconditionnellement** à chaque build : pas de déclencheur, donc pas
-de filtre de chemins à oublier de mettre à jour, donc jamais périmé.
-
-Le jour où une app Android existera, `codegen/kotlin.rs` sera un émetteur de
-plus. Le modèle intermédiaire ne connaît ni Swift ni Rust — des types, des
-champs, des clés JSON.
-
-**Ce que ça ne couvre pas** : un *champ* ajouté à une structure ne casse rien,
-seules les variantes d'énumération sont vérifiées. Un champ ignoré ne fait pas
-disparaître de texte ; une variante ignorée, si.
+Rien ici n'est propre à une plateforme. La sortie est du JSON que Swift, Kotlin
+et Rust lisent aussi bien : **le choix du socle d'une liseuse ne change pas une
+ligne de ce dossier.**
 
 ## Le contrat : les trois niveaux ne sont jamais aplatis
 
-Tout le pipeline existe pour cette raison. Le CLAUDE.md du vault §2.1 pose trois
-niveaux, et un parseur markdown générique les écraserait en gras/italique
-indifférenciés. Ici chaque niveau reste un type de nœud distinct :
+Tout le pipeline existe pour cette raison. Le `CLAUDE.md` du vault (§2.1) pose
+trois niveaux de texte. Un parseur Markdown générique les écraserait en gras et
+italique indifférenciés ; ici, **chaque niveau reste un type de nœud distinct**,
+du vault jusqu'à l'écran.
 
-| Source | Nœud | Niveau |
+| dans le vault | nœud | niveau |
 |---|---|---|
 | texte ordinaire | `text` | 1 — le corps de la traduction |
-| `**chesed**` | `term` + `lemma` | 1 — intraduisible, **touchable** → fiche |
-| `==« Jour »==` | `accentuation` | 1 — une accentuation, colorée mais **inerte** |
+| `**chesed**` | `term` + `lemma` | 1 — un intraduisible, en or, qui ouvre sa fiche |
+| `==« Jour »==` | `accentuation` | 1 — une insistance, colorée mais **inerte** |
 | `*[glose]*` | `gloss` | 2 — la voix du projet |
-| `(*chasdo* / חַסְדּוֹ)` | `translit` | 3 — translittération + hébreu |
-| hébreu isolé | `heb` | 3 — séquence RTL déjà repérée |
+| `(*chasdo* / חַסְדּוֹ)` | `translit` | 3 — translittération et hébreu |
+| hébreu isolé | `heb` | 3 — une séquence de droite à gauche déjà repérée |
+| « Psaumes 16:7 » | `reference` | un renvoi vers un autre passage |
 
-Le nœud `accentuation` (§2.5 bis) est né d'un défaut : du gras posé pour insister
-se retrouvait déclaré intraduisible, donc affiché en or et touchable, ouvrant
-une fiche de lexique vide. L'or promet une fiche et la tient ; le bordeaux clair
-`#862742` marque sans rien promettre.
+C'est ce qui rend les interrupteurs de lecture gratuits côté client : **gloses
+oui/non**, **hébreu oui/non**, corps seul pour la lecture continue.
 
-D'où les interrupteurs de lecture, gratuits côté client : **gloses on/off**,
-**hébreu on/off**, corps seul pour la lecture continue.
+Une conséquence au rendu : retirer un niveau laisse des espaces doubles là où le
+nœud a disparu. Le client resserre les blancs à l'affichage ; les données
+restent fidèles à la source.
 
-> **Note de rendu** — retirer un niveau laisse des espaces doubles là où le nœud
-> a disparu. Le client doit resserrer les blancs à l'affichage ; les données, elles,
-> restent fidèles à la source. `tidy()` fait exactement cela pour le texte nu, en
-> préservant l'espace française avant `: ; ! ?` et le guillemet fermant.
+## Le schéma n'est décrit qu'à un endroit
+
+`pipeline/src/schema.rs`. Tout le reste en découle, par deux chemins :
+
+| qui | comment | ce qui casse si une variante est ajoutée |
+|---|---|---|
+| le site, en Rust | **dépendance de caisse** — il prend les mêmes types | sa compilation |
+| les liseuses Swift et Kotlin | **engendrement** — `cargo run --bin engendrer` | le `switch` exhaustif de `SchemaMapping` |
+
+`Schema.swift` et `Schema.kt` ne sont pas dans le dépôt, comme `dist/` et
+`ONT.xcodeproj`. Committer un fichier engendré, c'est garantir qu'il divergera
+de sa source le jour où quelqu'un le corrigera à la main.
+
+**Ce que le compilateur ne garde pas** : un *champ* ajouté. Un décodeur ignore
+une clé qu'il ne connaît pas — c'est une compatibilité douce, et elle est
+voulue. Une *variante* ignorée, elle, ferait disparaître du texte.
+
+### Le contrat des nœuds, et le format public de `/corpus/`
+
+`manifest.json` porte `contrat` — aujourd'hui **4** —, qui monte quand un type
+de nœud entre ou sort d'`Inline`. L'épreuve `le_contrat_des_noeuds_suit_les_noeuds`
+compte les variantes et rougit si le compte bouge sans que le nombre suive.
+
+Depuis le 16 décembre 2026, **`ontbible.com/corpus/` est un format public** : un
+client hors des trois dépôts le lit pour citer des versets ONT, et refuse un
+`contrat` qu'il ne connaît pas. Le site garde la forme publiée
+(`scripts/forme-du-corpus.json` dans `ONTBibleWebapp`) : un champ ajouté sous un
+numéro immobile y fait refuser la publication.
 
 ## Sortie
 
-```
+```text
 dist/
-  corpus.json        les 70 slots — corpus → mode → livre → unités
-  books/<id>.json    le contenu complet d'un livre
-  glossary.json      le lexique des intraduisibles
-  occurrences.json   lemme → tous ses passages
-  search.json        l'index — texte plié, hébreu dénudé
-  daily.json         le vivier du verset du jour
-  manifest.json      les compteurs du build
-  report.md          l'état du corpus, et les anomalies repérées dans le vault
+  corpus.json         l'arborescence — corpus → mode → livre → unités, les 70 slots
+  books/<id>.json     le contenu complet d'un livre
+  glossary.json       le lexique des intraduisibles
+  shemot.json         les fiches des noms propres
+  occurrences.json    lemme → tous ses passages, corps ou glose
+  search.json         l'index — texte plié, hébreu dénudé
+  daily.json          le vivier du verset du jour
+  chuqqot.json        les ḥuqqot verrouillées
+  prononciation.json  la feuille de prononciation
+  sources/            les langues sources — le témoin hébreu
+  manifest.json       les empreintes, le contrat, les compteurs
+  report.md           l'état du corpus, et ce que le build trouve dans le vault
 ```
 
-**`corpus.json`** est l'arborescence de navigation seule — assez légère pour
-être chargée au lancement. L'ordre canonique n'y est pas redéclaré : il est lu
-dans les préfixes numériques des dossiers du vault (`01. bereshit (Genèse)`),
-donc ajouter un slot dans le vault suffit à le voir apparaître.
+Quelques règles de lecture du vault, qui ne se devinent pas :
 
-**`glossary.json`** est construit depuis le `CLAUDE.md`, pas recopié : §2.5 pour
-les formes balisées et le premier emploi, §3 pour l'hébreu, la traduction ONT
-arrêtée et le champ sémantique. Une décision terminologique prise dans le vault
-arrive dans la liseuse au prochain build.
-
-**`occurrences.json`** distingue le niveau de chaque occurrence — `body` ou
-`gloss`. C'est ce qui sépare « où ce mot est dans le texte » de « où on
-l'explique », et la ventilation est parlante : **mishpat** paraît 14 fois dans le
-corps contre 40 dans les gloses — le profil d'un terme encore en cours de
-fondation. **gibbaraya**, lui, est à 47 contre 6 : acquis.
-
-### L'appui long, concrètement
-
-Un `term` porte son `lemma`. Le lemme ouvre son entrée de `glossary.json` —
-champ sémantique, hébreu, ce que le terme *n'est pas*, premier emploi — et la
-liste de ses passages dans `occurrences.json`. La règle de déduction du §2.5 est
-exécutable : `**anashim**` ouvre la fiche d'**ish**, `**mishpatim**` celle de
-**mishpat**.
+- **L'arborescence est l'ordre canonique.** Les préfixes numériques des dossiers
+  (`01. bereshit (Genèse)`) donnent l'ordre ; ajouter un slot dans le vault
+  suffit à le voir apparaître.
+- **Les titres et les noms courts** des livres se lisent dans
+  `corpus-order.md`. Une liseuse affiche le nom court par défaut, le complet en
+  réglage.
+- **Le lexique est construit depuis le `CLAUDE.md`**, pas recopié : une décision
+  terminologique prise dans le vault arrive dans la liseuse au build suivant.
+- **Les renvois deviennent navigables.** « Psaumes 16:7 » porte sa `cible` quand
+  le passage est traduit, et son code USFM (`PSA`) pour l'ouvrir dans une Bible
+  externe sinon — les livres numérotés compris (« 2 Rois » → `2KI`).
+- **Les ḥuqqot** vivent à côté du corpus, dans `huqqot/{locked,brouillons,in-writing}/`.
+  Seul le verrouillé est publié ; l'`in-writing` ne sort que dans le paquet de
+  l'atelier.
 
 ## Les modules
 
-| Fichier | Rôle |
+| fichier | rôle |
 |---|---|
-| `pipeline/src/schema.rs` | **le contrat** — le schéma, et les formes des fichiers publiés |
-| `pipeline/src/inline.rs` | le tokeniseur — les trois niveaux, et le contrôle des marqueurs |
-| `pipeline/src/blocks.rs` | titres, paragraphes, listes, citations, tableaux |
-| `pipeline/src/chapter.rs` | un `.md` → une unité ONT : versets, sous-titre, pied de page |
-| `pipeline/src/vault.rs` | l'arborescence du vault → corpus / mode / livre |
-| `pipeline/src/reference.rs` | `CLAUDE.md` → glossaire et répertoires de noms |
-| `pipeline/src/search.rs` | l'index de recherche — texte plié, hébreu dénudé |
-| `pipeline/src/build.rs` | assemblage, index des occurrences, rapport |
-| `pipeline/src/codegen/` | `schema.rs` → les liaisons des liseuses |
+| `schema.rs` | **le contrat** — les types, les formes des fichiers publiés |
+| `inline.rs` | le tokeniseur — les trois niveaux, et le contrôle des marqueurs |
+| `blocks.rs` | titres, paragraphes, listes, citations, tableaux |
+| `chapter.rs` | un `.md` → une unité : versets, sous-titre, pied de page |
+| `vault.rs` | l'arborescence du vault → corpus, mode, livre |
+| `reference.rs` | le `CLAUDE.md` → lexique et répertoires de noms |
+| `renvois.rs` | les renvois d'un passage à un autre, rendus navigables |
+| `niveau_trois.rs` | rendre touchable la translittération, quand elle se résout |
+| `usfm.rs` | le code USFM d'un livre, pour une Bible externe |
+| `chuqqot.rs` | les ḥuqqot, et ce qui décide qu'elles sortent |
+| `sources.rs` | la couche des langues sources |
+| `search.rs` | l'index de recherche |
+| `controles.rs`, `emissions.rs` | mesurer **ce qui est livré**, pas ce que le vault dit |
+| `build.rs` | l'assemblage, l'index des occurrences, le rapport |
+| `config.rs` | les chemins et les quelques noms qui ne se déduisent pas |
+| `codegen/` | `schema.rs` → Swift et Kotlin |
+| `bin/engendrer.rs`, `bin/departager.rs` | engendrer les DTO ; lister les mots que deux fiches se disputent |
 
-Quatre dépendances, et le contrat n'en demande qu'une. `serde` suffit à décrire
-`schema` ; `regex`, `once_cell` et `unicode-normalization` sont derrière la
-fonctionnalité `parsers`, active par défaut.
-
-C'est ce qui permet au site de prendre la caisse en `default-features = false` :
-il **lit** du JSON déjà produit et ne parse aucun markdown, donc les tables
-Unicode de `regex` n'ont rien à faire dans un binaire Lambda dont le démarrage à
-froid se compte déjà en centaines de millisecondes. Les deux configurations sont
-éprouvées en CI — un `#[cfg]` mal placé ne se verrait sinon qu'au déploiement du
-site.
+`regex`, `once_cell` et `unicode-normalization` sont derrière la fonctionnalité
+`parsers`, active par défaut. Le site prend la caisse en
+`default-features = false` : il lit du JSON déjà produit et ne parse aucun
+Markdown, donc ces tables n'ont rien à faire dans son binaire Lambda. La CI
+compile les deux configurations : un `#[cfg]` mal placé ne se verrait sinon
+qu'au déploiement du site.
 
 ---
 
-# II. L'app iOS
+# II. Les liseuses Apple
 
-SwiftUI, iOS 18 minimum, Swift 6 en concurrence stricte. Le projet Xcode est
-**engendré** par `xcodegen` depuis `app/project.yml` et n'est pas committé —
-comme `Schema.swift`, et pour la même raison : committer un fichier engendré,
-c'est garantir qu'il divergera.
+SwiftUI, Swift 6 en concurrence stricte, une base de code pour **iPhone, iPad
+et Mac**. Le Mac est une **cible native** (`ONTMac`), pas du Catalyst : il
+partage les paquets — corpus, thèmes, moteur de rendu, seuils de contraste —,
+et seule la coquille diffère.
+
+Le projet Xcode est **engendré** par `xcodegen` depuis `app/project.yml` et
+n'est pas committé, pour la même raison que `Schema.swift`.
 
 ## Les modules, et une seule règle
 
-```
-ONTKit ───────────────┐         le domaine. Zéro dépendance.
-   ▲                  │         Inline, Block, Chapter, Book, GlossaryEntry,
-   │                  │         Highlight, les protocoles de dépôt.
-   │                  ▼
-ONTData          ONTDesignSystem      jetons, thème, composants, catalogue
-   │                  │               + le moteur de rendu du texte ONT
-   └────────┬─────────┘
-            ▼
-      ONTFeatures                     Qahal · Reading · Lexicon · Search · You
-            │
-     ┌──────┴──────┐
-     ▼             ▼
-Sources/App   MacSources                assemblage, injection, routeur
-   iOS           macOS
-```
-
-Les deux racines montent **les mêmes écrans** : `RacineMac` appelle `BibleTab`,
-`QahalTab`, `LexiconTab` comme le fait `RootView`. Ce qui diffère est la
-coquille — une `NavigationSplitView` et une barre latérale dessinée par nous
-d'un côté, une `TabView` du système de l'autre — et les gestes que chaque
-plateforme sait recevoir.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/modules-app-dark.svg">
+  <img src="docs/diagrams/modules-app-light.svg" alt="L'app, racine de composition — Sources/App pour iOS et iPadOS, MacSources pour macOS — assemble, injecte et route. Elle monte ONTFeatures, les écrans et leurs modèles : Qahal, Reading, Lexicon, Search, Chuqqot et You. Elle branche aussi ONTData, les adaptateurs : bundle, disque, réseau, trousseau. ONTFeatures dépend du design system et d'ONTKit, dont il ne connaît que les ports. ONTDesignSystem — jetons, thèmes, surfaces, moteur de rendu des trois niveaux — dépend d'ONTKit. ONTData implémente les ports d'ONTKit. ONTKit, le domaine, n'a aucune dépendance.">
+</picture>
 
 **Les flèches ne remontent jamais**, et c'est le compilateur qui le fait
-respecter. `ONTKit` ne peut pas importer SwiftUI ; il ne sait rien d'AWS, du
-bundle, ni de l'écran. Des paquets SPM et non des dossiers : un dossier est une
-convention qu'on oublie, un module est une barrière.
+respecter : ce sont des paquets SPM, pas des dossiers. Un dossier est une
+convention qu'on oublie ; un module est une barrière.
 
-Le découpage détaillé vit dans **`docs/architecture-app.md`**.
+**Les écrans ne connaissent pas les données.** `ONTFeatures` dépend d'`ONTKit`
+et du design system, **jamais d'`ONTData`** : un écran demande « le corpus » à
+un port, et c'est l'app, au démarrage, qui lui branche l'adaptateur — le disque,
+le bundle, ou une doublure dans une épreuve. C'est l'architecture hexagonale
+(*ports & adapters*).
+
+Le découpage détaillé vit dans [`docs/architecture-app.md`](docs/architecture-app.md).
 
 ## Les onglets
 
 | onglet | ce qu'il fait |
 |---|---|
-| **Qahal** (קָהָל) | l'assemblée — le verset du jour ; la part communautaire, posée sans serveur |
-| **Bible** | la lecture : chapitre, balayage, réglages, suivi, surlignages — **et la recherche**, dépliée depuis la barre |
-| **Lexique** | les intraduisibles, et la fiche d'un terme avec ses occurrences |
+| **Qahal** (קָהָל) | l'assemblée — le verset du jour, sur un fond vivant ; sur iPhone, un tiroir sous la vue principale |
+| **Bible** | la lecture : chapitre, réglages, surlignages, onglets récents, recherche |
+| **Lexique** | les intraduisibles, et la fiche d'un terme avec ses passages |
+| **Ḥuqqot** | les énoncés permanents, quand ils sont verrouillés |
 | **Vous** | compte, synchronisation, thème, effacement |
-
-**Deux dépendent de la place, et c'est délibéré.** « Reprendre » est une carte
-en tête de la Bible sur un téléphone — un onglet de plus mangerait la barre —
-et devient le **premier** onglet quand la barre est latérale : sur un bureau
-elle est verticale et n'a pas cette contrainte, donc le geste le plus fréquent
-mérite d'y être en tête. Inversement « Vous » quitte la barre en largeur
-régulière : il descend au bas de la barre latérale, sous forme de portrait et
-de nom, et ouvre une feuille — c'est l'arrangement d'Apple Music.
-
-`Router.TabID` porte le cas `reprendre` bien qu'il n'existe que sur le Mac :
-`rawValue` doit savoir le relire, sinon un état enregistré par la liseuse du
-bureau reviendrait illisible sur le téléphone.
-
-Le nom *Qahal* est cohérent avec le corpus : la *Kenesset* est le rassemblement
-des **textes**, le *Qahal* celui des **lecteurs**. Ce qui suppose d'autres
-lecteurs est annoncé sans être simulé — un faux fil d'activité donnerait une
-idée fausse de ce qui existe.
 
 S'y ajoutent un **widget** et une **notification** de verset du jour. Les trois
 tombent sur le même verset le même jour sans se parler : c'est une fonction de
-la date, pas un tirage. Le site rejoue le même calcul, à l'entier près — y
-compris son décalage de fuseau, qu'il serait faux de corriger d'un seul côté.
+la date, pas un tirage — et le site rejoue le même calcul.
 
-## Le corpus n'est plus prisonnier du binaire
+L'interface est traduite en **sept langues** : français, anglais, japonais,
+allemand, espagnol, hébreu, chinois simplifié. Le **texte de la traduction ONT
+ne l'est jamais** ; les noms reçus des livres (« la Loi », « Romains »), qui
+mènent vers elle, le sont — dans une langue qu'on choisit à part de celle de
+l'interface.
+
+## Le corpus n'est pas prisonnier du binaire
 
 Il est embarqué au build **et** publié sur `ontbible.com/corpus/`. Le bundle
-garantit qu'une installation neuve lit le corpus avant d'avoir vu le réseau ;
-le disque ne fait que le recouvrir, fichier par fichier, selon un manifeste
-d'empreintes.
+garantit qu'une installation neuve lit avant d'avoir vu le réseau ; le disque
+le recouvre ensuite, fichier par fichier, selon un manifeste d'empreintes.
 
-Sans ça, corriger un verset demandait une compilation, un envoi à Apple, une
-revue, puis que chaque lecteur installe la mise à jour — des jours pour une
-faute de frappe. Le téléchargement va dans `Application Support` et **pas** dans
-`Caches`, qu'iOS purge quand l'espace manque : on perdrait le corpus au pire
-moment, hors ligne. Il est exclu des sauvegardes — ces vingt méga sont
-retéléchargeables.
+| pourquoi | ce qui en découle |
+|---|---|
+| corriger un verset ne doit pas attendre une revue d'Apple | la mise à jour arrive en minutes |
+| iOS purge `Caches` quand l'espace manque | le corpus vit dans `Application Support`, exclu des sauvegardes |
+| une empreinte dit que deux corpus diffèrent, jamais lequel est le plus récent | le manifeste porte une **date**, et un manifeste sans date est refusé |
+| un corpus publié plus ancien écraserait une app neuve | deux gardes : refuser le manifeste ancien, et purger au lancement le disque plus vieux que le bundle |
 
-**Une empreinte dit que deux corpus diffèrent ; elle ne dit jamais lequel vient
-après.** Il faut donc une date, et c'est `genere` — celle du *contenu*, l'état
-du vault, et non celle de la compilation : deux exécutions du pipeline sur le
-même vault doivent produire le même octet, sans quoi chaque passage de CI
-ferait retélécharger tout le corpus. Elle vient de `ONT_GENERE`, que
-`scripts/corpus.sh` calcule depuis le dernier commit du vault.
+## L'atelier
 
-Sans cet ordre, une app neuve se fait écraser au premier lancement par le
-corpus publié — plus ancien tant que le site n'a pas republié — et la
-fonctionnalité qu'elle apporte arrive **invisible**. Mesuré : une build portant
-1 913 noms propres en affichait 217.
+Les lecteurs qui en ont le **droit** reçoivent, en plus du corpus public, le
+travail en cours de traduction. Le paquet vient du backend (`GET /atelier`),
+jamais de `/corpus/` : il ne voyage que vers un compte autorisé.
 
-Deux gardes, et il faut les deux. `synchroniser` refuse un manifeste plus vieux
-que le corpus embarqué — mais cela ne fait rien à celui qui est **déjà sur le
-disque**, lequel recouvre le bundle sans condition. `purgerSiLeBundleEstPlusNeuf`
-l'écarte au lancement. La première ferme la cause, la seconde l'effet.
+Deux canaux, chacun servi depuis son objet S3 : **publié** pour les testeurs,
+**essai** pour l'auteur. L'app lit l'atelier dans un dossier à part
+(`atelier/actif/`), et les mêmes dépôts de données s'y branchent.
 
-Un manifeste sans date est refusé : on ne peut pas prouver qu'il est plus
-récent. Un corpus figé se voit et se répare ; un corpus silencieusement remplacé
-par du plus ancien, non. `corpus-publie.py`, côté site, refuse d'ailleurs de
-publier un corpus indatable.
+## La liseuse du Mac
 
-## Le thème *mystique* se règle ailleurs
+Ce qui lui est propre, et seulement ça :
 
-Quatre thèmes de lecture : Parchemin, Clair, Sombre, **mystique**. Le dernier
-est la nuit d'aubergine du site, transposée — `ONTColors.nuit`, `nuitSurface`,
-`nuitEncre` citent les jetons de `ONTBibleWebapp/style/main.css` par leur nom et
-leur valeur. **La référence est le site** : une teinte s'y retouche, puis se
-reporte ici. Jamais l'inverse.
+- **Les écarts passent par `ONTPlateformes`**, côté design system : une vue
+  déclare une intention — « ce titre est compact » —, jamais un système.
+- **⌘= grossit l'interface** (`ONTEchelleUI`), puisque Dynamic Type est inerte
+  sur macOS.
+- **Le mode vault** relit les brouillons en direct : *Fichier → Suivre un
+  vault…* (⇧⌘O). Le pipeline est **embarqué dans l'app**, attend deux secondes
+  de silence avant de reconstruire, et écrit dans `Application Support`, jamais
+  dans `dist/`.
+- **Le bac à sable** (`app-sandbox`) est actif. Côté fichiers et réseau, trois
+  droits et pas un de plus : lecture seule du dossier choisi, signet pour le
+  retrouver, réseau sortant. S'y ajoutent, pour la version App Store, Sign in
+  with Apple, les notifications et les domaines associés.
 
-## Les tests
+**Pourquoi ce mode existe.** Un aperçu Markdown distingue le corps des gloses
+par l'italique — la pente des lettres. C'est le pire discriminant possible pour
+un lecteur atteint de kératocône. L'app les distingue par **la couleur, la
+taille et l'espace**, et sait éteindre les gloses. C'est aussi la raison du
+standard de contraste **au-dessus d'AA** que ce projet s'impose — une exigence
+dont on connaît le motif se défend ; une exigence orpheline se fait raboter.
 
-Relevés le 3 septembre 2026, **chaque suite lancée séparément** — voir plus bas
-pourquoi ce détail compte.
+## Installer la liseuse du Mac sans l'App Store
 
-| suite | commande | |
-|---|---|---|
-| `app/Tests` | `xcodebuild test -scheme ONT` | **175** |
-| `ONTKit` | `swift test --package-path app/Packages/ONTKit` | **91** |
-| `ONTData` | `swift test --package-path app/Packages/ONTData` | **23** |
-| `app/MacTests` | `xcodebuild test -scheme ONTMac` | **33** |
-| `app/UITests` | `xcodebuild test -scheme ONT` | **35** |
-| `pipeline` | `cargo test` | **124** |
-| `backend` | `cargo test` | **60** |
-| `android` | `./gradlew test` | **139** |
+```sh
+brew install --cask ontbible/ont/la-bible-ont        # stable — l'état de l'App Store
+brew install --cask ontbible/ont/la-bible-ont@beta   # bêta — l'état des testeurs invités
+```
 
-Ce qu'ils couvrent et qu'on n'attend pas d'une app : le contraste de chaque
-thème, la typographie sous Dynamic Type, les pierres tombales de suppression,
-l'image de partage.
+L'étiquette `brew-vX.Y.Z` se pose sur `app-store`, `brew-beta-vX.Y.Z-N` sur
+`beta-test` ; `cask.yml` construit, signe (Developer ID), notarise, publie et
+réécrit le cask dans [`ONTBible/homebrew-ont`](https://github.com/ONTBible/homebrew-ont).
+Cette voie ne consomme aucune place du quota d'App Store Connect.
 
-### Un total ne se dit pas d'un chiffre
-
-`xcodebuild test -scheme ONT` **ne lance pas** les épreuves des paquets, ni
-celles du Mac, ni `cargo`, ni Gradle. Annoncer son résultat comme « les tests de
-l'app » a été fait trois fois de suite ici, et à chaque fois c'était exact et
-trompeur : la mesure était juste, la question à laquelle elle répondait n'était
-pas celle qu'on croyait poser.
-
-Le même piège existe côté Android, et il est pire parce qu'il est muet :
-`./gradlew testDebugUnitTest` rend **50** épreuves, `./gradlew test` en rend
-**139**. L'écart, ce sont les 89 d'`ontkit` — un module Kotlin pur, dont la
-tâche ne porte pas de variante de build. Rien ne signale l'omission ; le total
-est simplement plus petit.
-
-### Ce que la CI lance, et ce qu'elle ne lance pas
-
-**Les 139 épreuves Android ne tournent dans aucun workflow.** `tests.yml` ne
-mentionne ni Gradle ni Kotlin, et `livraison-android.yml` ne fait que compiler
-le bundle. Elles existent, elles passent quand on les lance à la main, et elles
-ne gardent rien.
-
-C'est écrit ici plutôt que taire, parce qu'une suite qu'on croit branchée est plus
-dangereuse qu'une suite absente : la seconde se remarque.
+Un écart, dit aussi par le cask : il ne porte que les quatre droits du bac à
+sable. « Continuer avec Apple » et les notifications n'y fonctionnent donc pas ;
+Google et GitHub, si.
 
 ---
 
-# III. Le backend
+# III. Android
 
-Lambda Rust derrière une API Gateway HTTP, DynamoDB en table unique, région
-**Paris**. Comptes Apple / Google / GitHub, jetons maison, synchronisation des
-surlignages et de la position de lecture.
+`android/` porte la même liseuse, en Kotlin et Jetpack Compose. Son propre
+[README](android/README.md) détaille les modules, les copies du build, la
+typographie, les épreuves et la boucle sur l'émulateur. Les modules sont calqués
+un à un sur les paquets Swift :
 
-Le détail — routes, durées de jeton, création des trois comptes OAuth,
-déploiement Terraform — vit dans **`backend/README.md`** et
-**`docs/backend-aws.md`**.
+| Android | Swift | rôle |
+|---|---|---|
+| `ontkit` | `ONTKit` | le domaine, sans dépendance |
+| `ontdata` | `ONTData` | les adaptateurs |
+| `ontdesignsystem` | `ONTDesignSystem` | jetons, thèmes, rendu |
+| `ontfeatures` | `ONTFeatures` | les écrans |
+| `app` | `Sources/App` | l'assemblage |
+
+**Android suit iOS** : les arbitrages d'interface se décident sur iPhone, puis se
+portent ici. Le corpus s'y met à jour par le même manifeste, avec les mêmes
+gardes de date.
+
+Les textes de l'interface **ne s'écrivent pas à la main** : `strings.xml` est
+engendré depuis le catalogue d'iOS par `scripts/import-ios-strings.py`, et
+`scripts/check-android-strings.py` garde l'écart à zéro.
+
+```bash
+export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home
+cd android && ./gradlew test
+```
+
+**`./gradlew test`, pas `testDebugUnitTest`** : la seconde tâche saute `ontkit`,
+un module Kotlin pur sans variante de build, et rend un total plus petit sans
+rien signaler.
+
+La livraison vers Play est écrite (`livraison-android.yml`) et construit un
+bundle signé ; **l'envoi lui-même attend** le compte de service de la console
+Play, et reste éteint tant que son secret n'existe pas.
+
+---
+
+# IV. Le backend
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/backend-dark.svg">
+  <img src="docs/diagrams/backend-light.svg" alt="Deux clients — les liseuses iOS, iPadOS, macOS et Android, et le site ontbible.com pour les comptes, l'écran d'administration et la diffusion — appellent l'API Gateway HTTP, en région eu-west-3 à Paris, sur api.ontbible.com et sur l'adresse execute-api, avec une limite de débit. Elle mène à la Lambda ont-api, en Rust sur ARM, rangée en quatre couches : interface, les routes HTTP avec axum ; application, les cas d'usage ; domain, jetons, synchronisation, passkeys, droits, atelier, diffusion et nom d'usage ; infrastructure, les adaptateurs qui implémentent les ports du domaine. L'infrastructure parle à DynamoDB, table unique à la demande pour les comptes, surlignages et positions ; à S3, les paquets de l'atelier, un objet par canal revalidé par ETag toutes les 60 secondes ; à APNs pour les notifications ; et à Apple, Google et GitHub pour l'échange OAuth.">
+</picture>
+
+Ce qu'il porte, et rien d'autre : **les comptes** (Apple, Google, GitHub ; et
+les passkeys, que seul le site propose aujourd'hui), **la synchronisation** facultative des surlignages et de la position,
+**les droits** (qui voit l'atelier, qui administre), **l'atelier**, et **la
+diffusion** des notifications. Il ne sert pas le corpus public : c'est le site.
+
+Le détail — routes, durées de jeton, comptes OAuth, Terraform — vit dans
+[`backend/README.md`](backend/README.md).
 
 Trois décisions à ne pas défaire sans les connaître :
 
 - **Pas de Cognito.** Il facture *par personne* quand tout le reste facture *par
-  requête* : à 50 000 lecteurs, 600 $ contre 30 $.
+  requête* : à 50 000 lecteurs, 600 $ contre 30 $. Le chiffrage est dans
+  [`docs/backend-aws.md`](docs/backend-aws.md).
 - **Paris, et la synchronisation facultative.** Les surlignages d'un lecteur de
-  Bible révèlent des convictions religieuses — catégorie particulière au sens de
-  l'article 9 du RGPD. D'où le consentement séparé, le `DELETE /me` qui efface
-  pour de vrai, et une app qui reste pleinement utilisable sans compte.
-- **La référence est `(unité, verset)`**, jamais un décalage de caractères. Une
-  révision du texte déplacerait les caractères et rendrait les surlignages faux.
+  la Bible révèlent des convictions — catégorie particulière au sens de
+  l'article 9 du RGPD. D'où un consentement séparé, un `DELETE /me` qui efface
+  pour de vrai, et une app pleinement utilisable sans compte.
+- **Un surlignage vise `(unité, verset)`**, jamais un décalage de caractères :
+  réviser la traduction déplace les caractères, pas les versets.
 
 ---
-
----
-
-# IV. Les deux autres liseuses
-
-Le Mac et Android lisent le même corpus, par le même schéma engendré, et
-suivent iOS — **les arbitrages d'interface s'y décident sur iPhone**, jamais
-l'inverse. Ce qui suit ne dit que ce qui leur est propre.
-
-Android porte ses propres modules, calqués un à un sur les paquets Swift :
-`ontkit` (le domaine, sans dépendance), `ontdata`, `ontfeatures`,
-`ontdesignsystem`. Le corpus s'y met à jour par le même manifeste, avec les
-mêmes deux gardes de date.
-
-## La liseuse du Mac, et son mode développeur
-
-`ONTMac` est une **cible native**, pas du Catalyst. Catalyst rendrait l'app iOS
-dans une fenêtre — gestes, marges de pouce, barre d'onglets en bas —, une app
-iPad posée sur un bureau. Elle partage les quatre paquets, donc le corpus, les
-thèmes, le moteur de rendu et les seuils de contraste ; **rien de ce qui fait la
-lecture n'est réécrit.**
-
-Ce qui diffère est borné et court : les tâches de fond (`BGTaskScheduler`
-n'existe pas ici, et une machine allumée n'en a pas besoin) et Sentry. Le reste
-des écarts passe par `ONTPlateformes`, côté design system : une vue déclare une
-intention — « ce titre est compact » — jamais un système.
-
-**Les notifications, elles, ne diffèrent plus.** Elles figuraient dans cette
-liste sur une note affirmant que le Mac « les gère autrement ». Il ne les gérait
-pas du tout : `RacineMac` rendait `false` au réglage des parutions et `true` au
-verset du jour sans rien programmer — un interrupteur qui refusait de s'allumer,
-et un autre qui s'allumait pour rien.
-
-Rien ne l'empêchait. `UserNotifications` existe sur macOS, et
-`DailyVerseNotifications` était déjà compilée dans la cible sans que personne
-l'appelle. APNs ne distingue pas non plus les deux plateformes : même service,
-même format de jeton, même registre côté backend. `PushDistant` n'était UIKit
-que par **deux lignes** — `registerForRemoteNotifications` —, isolées depuis
-dans deux fonctions privées derrière un `#if canImport`.
-
-### L'échelle de l'interface, et ce que les listes en font
-
-⌘= grossit l'interface — `ONTEchelleUI`, puisque `dynamicTypeSize` est inerte
-ici. Deux chemins mènent au texte, et il faut savoir lequel on emprunte :
-
-- **déclarer la fonte** — `ONTUI.body`, `ONTUI.points(14)`. C'est ce que fait la
-  barre latérale, et ça marche partout ;
-- **s'en remettre à l'environnement**, que `AvecLaFonteDeLInterface` pose sur
-  toute la fenêtre. Ça marche partout **sauf dans une `List`**.
-
-Une `List` de macOS ne transmet pas `\.font` à ses lignes : elle leur pose la
-fonte système de son style. L'environnement n'est pas perdu — la même vue posée
-à côté de la liste grossit — il est écrasé au passage. Mesuré au pixel, facteur
-forcé à 1,5, où 32 px valent 13 pt et 48 px valent 19,5 :
-
-| ce qu'on pose | dans une `List` |
-|---|---|
-| rien (l'environnement seul) | 32 px — ne suit pas |
-| `.font()` sur la `List` | 32 px — ne suit pas |
-| `.font()` sur une `Section` | 32 px — ne suit pas |
-| `.font()` sur un `Text` de ligne | 48 px — suit |
-| `.font()` sur un `Label` de ligne | 32 px — ne suit pas |
-| un `LabelStyle` | 48 px — suit |
-
-D'où `FonteDesListes`, deux styles posés une fois sur le détail. Les en-têtes de
-section et les `Text` nus de `YouTab` restent hors d'atteinte : aucun
-modificateur extérieur ne les touche, il faudra qu'ils déclarent `ONTUI`.
-
-### Lire ses brouillons
-
-L'app lit `dist/`, pas le vault. Entre les deux il y a le pipeline. Le mode
-vault ferme la boucle : on désigne le dossier, il surveille, il reconstruit,
-l'app recharge.
-
-```
-./scripts/embarquer-le-pipeline.sh     # une fois, après un build de ONTMac
-```
-
-puis, dans l'app, **Fichier → Suivre un vault…** (⇧⌘O). Un bandeau en bas de
-fenêtre dit ce qui se passe.
-
-Le pipeline est **embarqué dans l'app** plutôt qu'installé : un binaire posé
-dans `/usr/local/bin` vieillirait à part, et l'on relirait ses brouillons avec
-un pipeline d'il y a trois semaines sans que rien ne le dise.
-
-Il attend **deux secondes de silence** avant de reconstruire. En dessous, une
-sauvegarde automatique d'éditeur déclencherait une reconstruction par phrase ;
-au-dessus, on attend devant un texte qu'on vient de corriger. Chaque écriture
-repousse l'échéance : c'est la fin de l'écriture qu'on guette, pas son début.
-
-Il écrit dans `Application Support/vault-apercu`, jamais dans `dist/` : un
-aperçu de brouillon n'a rien à faire dans un arbre de travail git, ni dans un
-build par accident.
-
-Le dossier désigné est **retrouvé au lancement suivant**, par un signet à portée
-de sécurité et non par un chemin. Sous bac à sable, le droit de lire un dossier
-est accordé au *processus* par le sélecteur, et meurt avec lui : un chemin relu
-des réglages désignerait le bon dossier sans l'ouvrir, et l'app dirait « dossier
-illisible » d'un dossier parfaitement lisible. « Cesser de suivre » oublie le
-signet — cesser veut dire cesser, pas suspendre.
-
-### Le bac à sable
-
-`ONTMac.entitlements` porte `com.apple.security.app-sandbox` depuis le 30 août
-2026. Il est **obligatoire à l'App Store du Mac**, et son absence n'empêchait
-rien en distribution directe — c'est exactement le genre de manque qui ne se
-voit qu'au dépôt de la fiche.
-
-Quatre droits, et pas un de plus :
-
-| droit | pourquoi |
-|---|---|
-| `app-sandbox` | l'exigence elle-même |
-| `files.user-selected.read-only` | le vault ; **lecture seule**, l'aperçu s'écrivant dans le conteneur |
-| `files.bookmarks.app-scope` | retrouver le vault au lancement suivant |
-| `network.client` | le backend et le manifeste du corpus — le bac coupe le réseau par défaut |
-
-**Ce qui a été mesuré**, sur une app signée ad hoc : le bac s'applique — le
-conteneur apparaît sous `~/Library/Containers/com.labibleont.ONT` —, l'app
-s'ouvre, et le corpus embarqué se charge intact (864 versets, 108 entrées). Tout
-le stockage persistant étant déjà en `Application Support`, il suit dans le
-conteneur sans qu'une ligne change.
-
-**Et le processus fils voit le vault** — mesuré le 31 août 2026, sur l'app
-signée et confinée, vault désigné à la souris :
-
-    ✓ 44 unités, 864 versets                    ONTBibleTranslation
-
-C'était la question ouverte : un fils hérite du bac de son père, mais **pas
-nécessairement des droits que le sélecteur a accordés à celui-ci**. Il les
-hérite. Le mode vault fonctionne donc sous bac à sable sans rien changer à sa
-mécanique — pas de passage de contenu par un autre canal, pas d'extension à
-consommer à la main.
-
-Elle ne pouvait pas se trancher en intégration : il fallait un dossier
-réellement choisi dans le sélecteur, donc une main sur la souris. C'est la seule
-mesure de ce chantier qu'un job ne pouvait pas faire.
-
-**Deux limites à connaître avant d'essayer.** Une signature ad hoc portant *à la
-fois* le bac et un droit restreint — `applesignin`, `associated-domains` — fait
-**échouer le lancement** (`RBSRequestErrorDomain` 5, spawn refusé) : le système
-refuse ces droits sans profil au lieu de les ignorer. Pour éprouver le bac
-localement, on signe avec les quatre clés de bac **seules**. Et le bac et Sign in
-with Apple ne peuvent donc pas être éprouvés ensemble tant que la machine n'est
-pas enregistrée dans le compte développeur.
-
-### Pourquoi ce mode existe
-
-Relire un brouillon dans un aperçu markdown distingue le corps des gloses par
-**l'italique** — donc par la pente des lettres. C'est le pire discriminant
-possible pour un lecteur atteint de kératocône, où la condition déforme déjà les
-formes et effondre la sensibilité au contraste.
-
-L'app distingue les niveaux par **la couleur, la taille et l'espace** — voir
-`ONTTypography.apparatus` — et sait éteindre les gloses pour ne garder que le
-corps. **C'est aussi la raison, longtemps tacite, du standard de contraste
-au-dessus d'AA que ce projet s'impose.** Une exigence dont on connaît le motif
-se défend ; une exigence orpheline se fait raboter au premier arbitrage.
 
 # V. La livraison
 
-Cinq workflows, et chacun répond à une question différente.
+## Une branche nomme un destinataire
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/promotion-dark.svg">
+  <img src="docs/diagrams/promotion-light.svg" alt="La chaîne de promotion descend en cinq branches, chaque passage étant une pull request fusionnée sur décision de l'auteur. device est la voie de travail : personne ne reçoit rien, et les pull requests y sont fusionnées au vert. webapp est la presse du site : propager.yml y relance ontbible.com. dev livre à TestFlight, groupe interne. beta-test livre à TestFlight, testeurs invités, et au cask la-bible-ont@beta. app-store part à la revue d'Apple, déploie le backend, publie la release GitHub et le cask stable.">
+</picture>
+
+| branche | qui reçoit | ce qui part |
+|---|---|---|
+| `device` | **personne** — les appareils de l'auteur, par `scripts/lancer-sur-*` | rien |
+| `webapp` | **le site** | `propager.yml` relance le déploiement d'ontbible.com, qui compile le pipeline de cette branche |
+| `dev` | le groupe de test interne | `livraison.yml` : iOS et macOS vers TestFlight, groupe « Dev » |
+| `beta-test` | les testeurs invités | `livraison.yml`, groupe « Beta » ; le cask `@beta` |
+| `app-store` | la revue d'Apple | `livraison.yml` soumet ; `deployer-backend.yml` ; `publier-la-version.yml` ; le cask stable |
+
+**On ne saute pas un palier** : `branch-policy.yml` refuse une PR vers `dev` qui
+ne vient pas de `webapp`, et ainsi de suite. Posé comme contrôle requis, il a la
+force d'une règle.
+
+**`device` ne livre rien**, et c'est tout son intérêt. Apple limite les
+téléversements par plateforme et par jour ; on vérifie sur l'appareil, et l'on
+ne consomme une place que pour ce qui la mérite.
+
+**`webapp` sépare la presse du site de la livraison de l'app.** Une correction
+de corpus atteint ontbible.com sans consommer de place Apple. Et puisque `dev`
+ne reçoit que de `webapp`, le site n'est jamais en retard sur l'app des
+testeurs.
+
+## Les workflows
 
 | workflow | quand | ce qu'il fait |
 |---|---|---|
-| `tests.yml` | poussée, proposition | éprouve — **sans aucun secret**, le dépôt étant public |
-| `branch-policy.yml` | proposition | refuse qu'on saute un palier de la chaîne |
-| `livraison.yml` | `dev` / `staging` / `main` | monte le build vers le bon public |
-| `deployer-backend.yml` | `main` | remplace le **code** de la Lambda, jamais son infrastructure |
+| `tests.yml` | chaque poussée, chaque PR | éprouve tout — job `tests` (Mac) et job `Android` |
+| `branch-policy.yml` | PR vers un palier | « Chaîne de promotion » — refuse un palier sauté |
+| `nommer-l-issue.yml` | chaque PR | exige `Closes #N` ou l'adresse d'une issue |
+| `close-issues-on-merge.yml` | fusion dans `device` | ferme les issues nommées — GitHub ne le fait que sur la branche par défaut |
+| `propager.yml` | poussée sur `webapp` (`pipeline/**`) | relance le déploiement du site |
+| `livraison.yml` | `dev`, `beta-test`, `app-store` | iOS et macOS vers App Store Connect, par [pommier](https://github.com/gloiiire/pommier) 1.1.0 |
+| `deployer-backend.yml` | `app-store` | remplace le **code** de la Lambda, jamais son infrastructure |
+| `publier-la-version.yml` | `app-store` | une release GitHub `vX.Y.Z` |
+| `cask.yml` | étiquettes `brew-v*`, `brew-beta-v*` | le cask Homebrew du Mac |
+| `fiche.yml` | à la main | pousse la fiche App Store depuis `app/AppStore/fiche.json` |
+| `livraison-android.yml` | étiquettes `android-v*`, à la main | le bundle Android signé |
 | `signature-diagnostic.yml` | à la main | ce que la clé App Store Connect a le droit de voir |
 
-**Le Mac ne passe pas par là**, et c'est mesuré et non choisi.
-`./scripts/livrer-le-mac.sh` fait la même chaîne depuis la machine de l'auteur.
+Trois règles qui traversent ces fichiers :
 
-L'`actool` d'Xcode 26.3 **plante** en composant `ONT.icon` pour macOS — un
-plantage sans diagnostic, pile d'appel d'`IBAbstractPlatformToolProxy` et rien
-d'autre. Et l'image du runner ne propose que cette version, alors que le
-workflow demande déjà `latest` : il n'y a pas de version à monter.
-
-Un runner **auto-hébergé** réglerait la version et ouvrirait pire. Ce dépôt est
-public, et un runner auto-hébergé sur un dépôt public laisse toute proposition
-venue d'un fork exécuter du code sur la machine — c'est celle de l'auteur.
-
-Le script suit donc les mêmes règles que le workflow, sans démon qui écoute :
-même table de canaux, même numéro de build daté, même `destination: upload`
-plutôt qu'`altool`. Il vérifie l'icône **avant** d'archiver, parce que le
-découvrir au milieu d'une archive coûte l'archive. Le jour où l'image du runner
-monte de version, ce fichier redevient un job et l'on jette celui-ci.
-
-**Une branche nomme un destinataire, pas une manœuvre :**
-
-| branche | qui le voit |
-|---|---|
-| `dev` | soi, et les siens — groupe interne TestFlight |
-| `staging` | les testeurs invités — groupe externe, revue de bêta |
-| `main` | tout le monde — revue de l'App Store |
-
-Les rulesets de GitHub savent exiger une revue, une signature, un contrôle vert.
-Ils ne savent pas exiger **d'où** vient une branche : c'est ce que
-`branch-policy.yml` écrit, et il est ensuite posé comme contrôle requis, ce qui
-lui donne la même force qu'une règle.
-
-**Aucune clé nulle part** pour AWS : l'authentification passe par OIDC, et la
-condition sur `sub` épingle le dépôt et la branche. Et **la CI ne touche jamais
-à Terraform** — l'état vit en local ; un job qui l'exécuterait travaillerait sans
-savoir ce qui existe, donc recréerait tout ou détruirait ce qu'il ignore.
+- **pommier remplace les scripts Python** d'App Store Connect : un binaire
+  statique, épinglé par commit. Une version `x.y.0` dépose aussi son
+  **événement intégré** (`app/AppStore/evenement.json`) avant la soumission.
+- **Aucune clé AWS nulle part** : OIDC, et la condition sur `sub` épingle le
+  dépôt et la branche. **La CI ne touche jamais à Terraform** — l'état vit en
+  local.
+- **Le job `tests` tourne sur un runner auto-hébergé**, la machine de l'auteur
+  (`mac-local`) ; le job `Android`, sur un runner GitHub.
 
 ---
 
-## L'auteur se nomme **Gloire Bikouta** en public
+# Les tests
 
-Le vault emploie un nom fonctionnel, interne au projet. Il ne sort pas : ni dans
-l'app, ni sur le site, ni sur GitHub, ni dans une fiche d'App Store.
+Relevés le 16 décembre 2026, **chaque suite lancée séparément** — sauf les deux
+suites marquées « déclarées », comptées dans le code : celles du Mac et de
+l'interface demandent une signature ou un simulateur dédié.
 
-La règle était écrite dans le CLAUDE.md du site, et ce dépôt ne la connaissait
-pas — l'onglet « Vous » a crédité la traduction au nom interne jusqu'au
-14 août 2026. C'est ce que coûte une règle qui ne vit que dans un des trois
-dépôts.
+| suite | commande | épreuves |
+|---|---|---|
+| `pipeline` | `cargo test` | **289** |
+| `backend` | `cargo test` | **216** |
+| `ONTKit` | `swift test --package-path app/Packages/ONTKit` | **225** |
+| `ONTData` | `swift test --package-path app/Packages/ONTData` | **97** |
+| `app/Tests` | `xcodebuild test -scheme ONT` | **302** |
+| `app/MacTests` | `xcodebuild test -scheme ONTMac` | **33** déclarées |
+| `app/UITests` | `xcodebuild test -scheme ONTUITests` | **62** déclarées |
+| `android` | `./gradlew test` | voir [`android/README.md`](android/README.md#les-tests) |
 
----
+`ONTDesignSystem` et `ONTFeatures` n'ont pas de cible d'épreuves à eux : ils
+sont éprouvés par `app/Tests`, qui les monte avec l'app. Le compte d'Android,
+module par module, vit dans son propre README : un seul endroit pour une même
+mesure. Sans la fonctionnalité `parsers` — la configuration
+que prend le site —, 33 épreuves du pipeline restent applicables.
 
-## État du corpus au dernier build
+Ce qu'elles couvrent et qu'on n'attend pas d'une liseuse : le contraste de
+chaque thème, la typographie sous Dynamic Type, les pierres tombales de
+suppression, l'image de partage, et le corpus réel — **même vault, même octet**
+d'un build à l'autre.
 
-Relevé le 3 septembre 2026, vault au commit du 30 août.
+## Un total ne se dit pas d'un chiffre
 
-| | |
+`xcodebuild test -scheme ONT` **ne lance pas** les épreuves des paquets, ni
+celles du Mac, ni `cargo`, ni Gradle. Annoncer son résultat comme « les tests de
+l'app » a été fait trois fois ici, et chaque fois c'était exact et trompeur : la
+mesure était juste, la question n'était pas celle qu'on croyait poser.
+
+## Ce que la CI lance
+
+| suite | en CI |
 |---|---|
-| Slots | **5 rédigés sur 70** |
-| Unités | 42 chapitres + 4 intros — **938 versets** |
-| Glossaire | 109 entrées — **2 405 occurrences indexées** |
-| Recherche | 1 412 entrées |
-| Sortie | 3 688 Ko |
+| pipeline, backend, paquets Swift, app, Mac, Android | **oui**, à chaque poussée et chaque PR |
+| `app/UITests` | **une seule** épreuve, celle qui garde un défaut connu — les autres se lancent à la main |
 
-Le flux de validation du §12 est respecté : `brouillons/` l'emporte sur
-`locked/` pour une même unité, et chaque unité porte son `status`. La
-distribution publique ne doit embarquer que les unités `locked`.
-
-## Ce que le build trouve dans le vault
-
-Le pipeline vérifie au passage la conformité au §2.5, qui réserve `**…**`
-*exclusivement* aux intraduisibles — un gras d'emphase déclencherait à tort le
-style « Transliteration » d'Affinity au copier-coller, et l'app afficherait le
-mot en or, touchable, sans fiche derrière.
-
-**Zéro anomalie au dernier build**, sur les cinq relevés :
-
-```
-0 termes inconnus            0 marqueurs déséquilibrés    0 mots d'or sans fiche
-0 Shemot sans fiche          0 termes balisés sans définition
-```
-
-Les vingt-neuf formes que ce README listait — onze corrigées le 12 août, neuf en
-attente d'arbitrage, vingt-deux marqueurs déséquilibrés dans les pieds de page
-de *Bereshit* 15 à 19 — **sont toutes traitées**. Le relevé courant vit dans
-`dist/report.md` ; c'est lui qui fait foi, pas ce tableau.
-
-Restent deux mesures qui ne sont pas des anomalies mais des indications de
-travail, et qui n'ont pas de seuil :
-
-- **224 occurrences mortes sur 34 lemmes** — des liens du glossaire vers des
-  passages que le corpus ne porte pas encore. Ils se résorbent en écrivant, pas
-  en corrigeant ;
-- **26 chapitres sur 42 sous la moitié de la densité de référence** — le plus
-  bas, `toledot-adam-ve-chavah-4`, à 0 pour 1000. Une densité basse dit qu'une
-  unité est posée mais pas encore annotée.
-
-Le relevé complet, avec les emplacements, vit au **CLAUDE.md §13** du vault —
-c'est là qu'il se traite, dans le dépôt de la traduction et non ici.
+Une épreuve n'est retenue que si elle **peut rougir** : on la retourne contre le
+code d'avant, ou contre un mutant qui retire la garde qu'elle vise.
 
 ---
 
 ## Se repérer dans le dépôt
 
+| dossier | ce qu'il porte |
+|---|---|
+| `pipeline/` | le contrat et sa mise en œuvre |
+| `app/` | iOS et iPadOS : `Sources/App`, `Packages/`, `Widget/`, `Tests/`, `UITests/` |
+| `app/MacSources/` | la liseuse macOS — cible `ONTMac`, et `MacTests/` |
+| `app/AppStore/` | la fiche, l'événement intégré — voir son `LISEZ-MOI.md` |
+| `android/` | la liseuse Android |
+| `backend/` | la Lambda Rust, son Terraform, son propre README |
+| `scripts/` | `corpus.sh` d'abord ; puis captures, atelier, déploiement, appareils |
+| `docs/` | l'architecture de l'app, le chiffrage AWS, les comptes OAuth, les schémas |
+| `dist/` | **engendré** — jamais committé |
+
+`scripts/corpus.sh` est le geste qu'on répète : pipeline, engendrement des DTO,
+recopie dans les ressources, `xcodegen`. Quatre choses qui vont toujours
+ensemble et qu'on ne veut pas voir se désynchroniser.
+
+## État du corpus public
+
+Build du 16 décembre 2026, vault public au commit `479cfc3`.
+
 | | |
 |---|---|
-| `pipeline/` | le contrat et sa mise en œuvre — voir la table des modules |
-| `app/` | l'app iOS : `Sources/App`, `Packages/`, `Widget/`, `Tests/`, `UITests/` |
-| `app/MacSources/` | la liseuse macOS — cible native `ONTMac`, et `MacTests/` |
-| `android/` | la liseuse Android — `app/`, `ontkit/`, `ontdata/`, `ontfeatures/`, `ontdesignsystem/` |
-| `backend/` | la Lambda Rust, son Terraform, son propre README |
-| `scripts/` | `corpus.sh` d'abord ; puis captures, OAuth, déploiement, iPhone |
-| `docs/` | `architecture-app.md`, `backend-aws.md`, `comptes-oauth.md` |
-| `dist/` | **engendré** — jamais committé, jamais dupliqué |
+| slots | **5 rédigés sur 70** |
+| unités | 42 chapitres et 5 introductions — **938 versets** |
+| lexique | 160 entrées — **3 358 occurrences indexées** |
+| sortie | 6,7 Mo |
 
-`scripts/corpus.sh` est le geste qu'on répète : il enchaîne le pipeline,
-l'engendrement des DTO, la recopie dans les ressources et `xcodegen`. Quatre
-choses qui vont toujours ensemble et qu'on ne veut pas voir se désynchroniser.
+Le relevé courant vit dans `dist/report.md` ; c'est lui qui fait foi, pas ce
+tableau.
+
+---
 
 ## Les dépôts voisins
 
-| | |
+| dépôt | ce qu'il porte |
 |---|---|
-| [`ONTBibleTranslation`](https://github.com/ONTBible/ONTBibleTranslation) | le vault — la traduction |
-| [`ONTBibleWebapp`](https://github.com/ONTBible/ONTBibleWebapp) | `ontbible.com` |
+| [`ONTBibleTranslation`](https://github.com/ONTBible/ONTBibleTranslation) | le vault — la traduction, **la source de tout le reste** |
+| [`ONTBibleWebapp`](https://github.com/ONTBible/ONTBibleWebapp) | [ontbible.com](https://ontbible.com) |
+| [`homebrew-ont`](https://github.com/ONTBible/homebrew-ont) | le tap Homebrew de la liseuse du Mac |
 
-Les trois portent le même ruleset : `main` protégée, passage par pull request,
-**signatures exigées**, suppression de la branche après fusion.
+Les trois premiers portent le même ruleset : passage par pull request,
+**signatures exigées**, suppression de la branche après fusion, CI au vert
+exigée avant fusion.
+
+---
+
+Traduction et direction : **Gloire Bikouta**.

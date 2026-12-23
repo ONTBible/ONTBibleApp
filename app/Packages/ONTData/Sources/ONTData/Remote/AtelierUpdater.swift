@@ -97,10 +97,10 @@ public actor AtelierUpdater {
 
         public var errorDescription: String? {
             switch self {
-            case .reseau(let quoi): "L'atelier n'a pas pu être demandé : \(quoi)"
-            case .corpusIllisible(let quoi): "L'atelier reçu est illisible : \(quoi)"
-            case .ecriture(let quoi): "L'atelier n'a pas pu être écrit : \(quoi)"
-            case .sansEstampille: "L'atelier reçu n'est pas daté — il n'a pas été adopté."
+            case .reseau(let quoi): "L'atelier n'a pas pu être demandé : \(quoi)"  // ne se traduit pas : diagnostic interne
+            case .corpusIllisible(let quoi): "L'atelier reçu est illisible : \(quoi)"  // ne se traduit pas : diagnostic interne
+            case .ecriture(let quoi): "L'atelier n'a pas pu être écrit : \(quoi)"  // ne se traduit pas : diagnostic interne
+            case .sansEstampille: "L'atelier reçu n'est pas daté — il n'a pas été adopté."  // ne se traduit pas : diagnostic interne
             }
         }
     }
@@ -128,6 +128,45 @@ public actor AtelierUpdater {
         let base = FileManager.default.urls(
             for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("atelier", isDirectory: true)
+    }
+
+    // MARK: - L'oubli, au lancement suivant
+
+    /// La marque qui demande d'oublier l'atelier au prochain lancement — à
+    /// côté du dossier, pas dedans : le dossier entier part.
+    static func marqueDOubli(pour dossier: URL = dossierParDefaut()) -> URL {
+        // « atelier-a-oublier » pour le vrai dossier ; un nom propre à chaque
+        // dossier d'épreuve, pour que deux épreuves ne partagent pas leur marque.
+        dossier.deletingLastPathComponent()
+            .appendingPathComponent(dossier.lastPathComponent + "-a-oublier")
+    }
+
+    /// **Oublier l'atelier, mais au lancement suivant** — décision de Gloire
+    /// du 16 décembre 2026 : se déconnecter, ou perdre le droit, efface
+    /// l'atelier de l'appareil ; une session seulement expirée, non.
+    ///
+    /// Pourquoi pas tout de suite : le dossier du corpus est choisi **une
+    /// fois**, au lancement (`Composition`), et les lecteurs y lisent à la
+    /// demande. L'effacer en pleine session les priverait des fichiers qu'ils
+    /// n'ont pas encore lus. Une marque, et `appliquerLOubliEnAttente` au
+    /// lancement suivant, avant le choix du dossier.
+    public static func oublierAuProchainLancement(dossier: URL = dossierParDefaut()) {
+        let marque = marqueDOubli(pour: dossier)
+        try? FileManager.default.createDirectory(
+            at: marque.deletingLastPathComponent(), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: marque.path, contents: Data())
+    }
+
+    /// Au lancement, **avant** que `Composition` choisisse le dossier : si un
+    /// oubli attend, l'atelier part, et le lancement lit le corpus public.
+    /// Rend vrai quand un atelier a été effacé.
+    @discardableResult
+    public static func appliquerLOubliEnAttente(dossier: URL = dossierParDefaut()) -> Bool {
+        let marque = marqueDOubli(pour: dossier)
+        guard FileManager.default.fileExists(atPath: marque.path) else { return false }
+        try? FileManager.default.removeItem(at: dossier)
+        try? FileManager.default.removeItem(at: marque)
+        return true
     }
 
     /// Le dossier lu par les lecteurs de disque, quand il existe.
@@ -196,19 +235,25 @@ public actor AtelierUpdater {
         }
 
         guard let http = reponse as? HTTPURLResponse else {
-            throw Echec.reseau("réponse sans statut")
+            throw Echec.reseau("réponse sans statut")  // ne se traduit pas : diagnostic interne
         }
         switch http.statusCode {
         case 200: break
         // Sans droit, ou pas d'atelier ici. L'app n'a rien à signaler.
-        case 401, 403, 503: return nil
+        // **403 : le droit a été retiré**, avec une session valide — l'atelier
+        // posé n'a plus de lecteur autorisé ; il part au lancement suivant.
+        // 401 (session expirée) et 503 ne disent rien du droit : on garde.
+        case 403:
+            Self.oublierAuProchainLancement(dossier: dossier)
+            return nil
+        case 401, 503: return nil
         case let autre: throw Echec.reseau("statut \(autre)")
         }
 
         do {
             return try JSONDecoder().decode(Manifeste.self, from: octets)
         } catch {
-            throw Echec.corpusIllisible("manifeste : \(error.localizedDescription)")
+            throw Echec.corpusIllisible("manifeste : \(error.localizedDescription)")  // ne se traduit pas : diagnostic interne
         }
     }
 
@@ -238,7 +283,7 @@ public actor AtelierUpdater {
 
         guard let http = reponse as? HTTPURLResponse, http.statusCode == 200 else {
             let statut = (reponse as? HTTPURLResponse)?.statusCode ?? 0
-            throw Echec.reseau("statut \(statut) sur le corpus")
+            throw Echec.reseau("statut \(statut) sur le corpus")  // ne se traduit pas : diagnostic interne
         }
 
         do {
@@ -250,10 +295,10 @@ public actor AtelierUpdater {
             // les 225 unités du manifeste pour un disque qui en porte 40.
             guard enveloppe.unites == manifeste.unites else {
                 throw Echec.corpusIllisible(
-                    "\(enveloppe.unites) unités reçues, \(manifeste.unites) annoncées")
+                    "\(enveloppe.unites) unités reçues, \(manifeste.unites) annoncées")  // ne se traduit pas : diagnostic interne
             }
             guard !enveloppe.fichiers.isEmpty else {
-                throw Echec.corpusIllisible("enveloppe sans fichier")
+                throw Echec.corpusIllisible("enveloppe sans fichier")  // ne se traduit pas : diagnostic interne
             }
             return enveloppe
         } catch let echec as Echec {
@@ -307,7 +352,7 @@ public actor AtelierUpdater {
             // bonne foi de sa source n'est pas une garde — et celle-ci coûte
             // deux lignes.
             guard !chemin.contains(".."), !chemin.hasPrefix("/") else {
-                throw Echec.corpusIllisible("chemin refusé : \(chemin)")
+                throw Echec.corpusIllisible("chemin refusé : \(chemin)")  // ne se traduit pas : diagnostic interne
             }
             let cible = candidat.appendingPathComponent(chemin)
             do {
@@ -325,7 +370,7 @@ public actor AtelierUpdater {
             try preuve.write(
                 to: candidat.appendingPathComponent("atelier-manifeste.json"), options: .atomic)
         } catch {
-            throw Echec.ecriture("manifeste : \(error.localizedDescription)")
+            throw Echec.ecriture("manifeste : \(error.localizedDescription)")  // ne se traduit pas : diagnostic interne
         }
 
         // ── La bascule ───────────────────────────────────────────────────────
@@ -342,7 +387,7 @@ public actor AtelierUpdater {
                 try fs.moveItem(at: candidat, to: actif)
             }
         } catch {
-            throw Echec.ecriture("bascule : \(error.localizedDescription)")
+            throw Echec.ecriture("bascule : \(error.localizedDescription)")  // ne se traduit pas : diagnostic interne
         }
     }
 

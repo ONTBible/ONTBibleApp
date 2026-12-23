@@ -25,6 +25,8 @@ public final class Router {
     /// dernier onglet reste une seule chaîne dans les réglages.
     public enum TabID: RawRepresentable, Hashable, Sendable {
         case qahal, bible, lexicon, chuqqot, you
+        case search
+        case recents
         /// **Où l'on en était** — un onglet du Mac seulement.
         ///
         /// Sur un téléphone, « Reprendre » est une carte en tête de la Bible :
@@ -46,6 +48,8 @@ public final class Router {
             case "lexicon": self = .lexicon
             case "chuqqot": self = .chuqqot
             case "you": self = .you
+            case "search": self = .search
+            case "recents": self = .recents
             default:
                 guard rawValue.hasPrefix("book:") else { return nil }
                 self = .book(String(rawValue.dropFirst(5)))
@@ -60,6 +64,8 @@ public final class Router {
             case .lexicon: "lexicon"
             case .chuqqot: "chuqqot"
             case .you: "you"
+            case .search: "search"
+            case .recents: "recents"
             case .book(let id): "book:\(id)"
             }
         }
@@ -137,9 +143,10 @@ public final class Router {
     /// personne n'a traduits, et un toucher sans réponse se lit comme une
     /// panne de l'app, pas comme un état de la traduction.
     ///
-    /// Le nom du livre plutôt qu'un booléen : « Ésaïe n'est pas encore
-    /// traduit » dit ce qui manque, « indisponible » ne dit rien.
-    public var livreIndisponible: String?
+    /// Le passage plutôt qu'un booléen : « Ésaïe n'est pas encore traduit »
+    /// dit ce qui manque, « indisponible » ne dit rien ; et le code, le
+    /// chapitre et les versets permettent de l'ouvrir dans une Bible externe.
+    public var unavailablePassage: UnavailablePassage?
 
     /// Le lemme dont la fiche est soulevée par-dessus la lecture.
     public var openedLemma: LemmaSelection?
@@ -335,6 +342,13 @@ public final class Router {
             // bouton de retour est celui du système — rien à écrire pour lui.
             guard let book = parts.first, parts.count >= 2 else { return false }
             tab = .bible
+            // **Touché dans une fiche, le renvoi la referme.** Les fiches
+            // « Terme » et « Shem » sont des feuilles par-dessus l'app : le
+            // chapitre s'ouvrait dessous, et le toucher semblait ne rien faire.
+            // Le cas est devenu fréquent quand les renvois des fiches ont reçu
+            // leur cible (#657, 16/12/26).
+            openedLemma = nil
+            openedShem = nil
             let vise = Destination.chapter(book: book, chapter: parts[1])
             // **On empile toujours, même vers l'unité que la pile croit
             // porter déjà.**
@@ -376,8 +390,7 @@ public final class Router {
         case "indisponible":
             // Le nom voyage en paramètre : il porte des espaces et des
             // accents, qu'un segment de chemin rendrait illisibles.
-            livreIndisponible = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "livre" })?.value ?? ""
+            unavailablePassage = UnavailablePassage(url)
             return true
 
         case "verse":
@@ -494,11 +507,90 @@ public final class Router {
         pendingVerse = VerseVise(chapter, verse)
     }
 
+    // MARK: - Récents prépare la lecture
+
+    /// Ce que la Bible doit montrer en revenant, quand Récents l'a préparé.
+    public enum AwaitedReading: Equatable, Sendable {
+        case chapter(String)
+        /// Le sommaire : un groupe vide n'a rien à reprendre.
+        case contents
+    }
+
+    /// **La lecture attend sa page** après un changement de groupe. En
+    /// revenant à la Bible, la pile réaffiche un instant l'ancienne page, et
+    /// son arrivée s'écrivait dans l'onglet actif du nouveau groupe — sa carte
+    /// prenait le passage de l'autre (épreuve GroupReadingSyncTests,
+    /// 16/12/26). `nil` : rien n'est attendu.
+    public private(set) var awaitedReading: AwaitedReading?
+
+    /// **Prépare la lecture sans y aller** : la Bible montrera ce passage
+    /// quand on y reviendra, et l'on reste où l'on est. Ce que fait Récents
+    /// quand on change de groupe : la lecture reprend l'onglet actif du
+    /// nouveau groupe, comme chez Safari (Gloire, 16/12/26).
+    public func prepareReading(book: String, chapter: String, verse: Int?) {
+        biblePath = [.book(book), .chapter(book: book, chapter: chapter)]
+        pendingVerse = VerseVise(chapter, verse)
+        awaitedReading = .chapter(chapter)
+    }
+
+    /// La même chose pour un groupe vide : la Bible reviendra au sommaire.
+    public func prepareContents() {
+        biblePath = []
+        awaitedReading = .contents
+    }
+
+    /// **Cette position peut-elle s'écrire dans l'onglet actif ?** Oui, sauf
+    /// pendant une attente : alors seule la page attendue est admise — ou,
+    /// depuis le sommaire, le chapitre que le lecteur y a ouvert. L'admettre
+    /// lève l'attente, et feuilleter se recopie de nouveau.
+    public func admits(positionIn chapterId: String) -> Bool {
+        switch awaitedReading {
+        case nil:
+            return true
+        case .chapter(let awaited) where awaited == chapterId:
+            break
+        default:
+            guard chapterId == shownChapter else { return false }
+        }
+        awaitedReading = nil
+        return true
+    }
+
+    /// Le chapitre au bout du chemin de la Bible, s'il y en a un.
+    private var shownChapter: String? {
+        guard case .chapter(_, let chapter) = biblePath.last else { return nil }
+        return chapter
+    }
+
+    /// L'arrivée suivante en lecture ouvre un **nouvel** onglet dans Récents,
+    /// au lieu de faire suivre l'actif. Posé par la recherche seulement ;
+    /// consommé par qui tient les onglets.
+    public var opensInNewTab = false
+
+    /// L'arrivée suivante met le verset visé en lumière.
+    public var spotlightRequested = false
+
+    /// **Ouvrir un verset qu'on a visé** — résultat de recherche, « Reprendre »,
+    /// grille des versets, carte de Récents : le verset est mis en lumière à l'arrivée (Gloire,
+    /// 11 décembre 2026). Sans verset — « tout le chapitre » —, rien à allumer.
+    public func openWithSpotlight(book: String, chapter: String, verse: Int?) {
+        spotlightRequested = verse != nil
+        open(book: book, chapter: chapter, verse: verse)
+    }
+
+    /// **Ouvrir un résultat de recherche** : toujours un nouvel onglet dans
+    /// Récents, et le verset trouvé mis en lumière.
+    public func openFromSearch(book: String, chapter: String, verse: Int?) {
+        opensInNewTab = true
+        openWithSpotlight(book: book, chapter: chapter, verse: verse)
+    }
+
     /// Traite un lien public `https://ontbible.com/fr/lire/<livre>/<unité>?v=1-3`.
     private func openWeb(_ url: URL) -> Bool {
         guard
             let base = Self.webBase,
-            url.host == base.host
+            let host = url.host,
+            Self.hotesDuSite(base).contains(host)
         else { return false }
 
         // Le segment de langue coûte trois caractères aujourd'hui et épargne
@@ -523,6 +615,21 @@ public final class Router {
             biblePath = [.book(lecture.livre)]
         }
         return true
+    }
+
+    /// Les hôtes dont l'app lit les liens : le site, et la webapp sous `app.`.
+    ///
+    /// Le 23 décembre 2026, Gloire a décidé que la webapp partirait sur
+    /// `app.ontbible.com`, et `ontbible.com` deviendrait la vitrine. L'app
+    /// reconnaît les deux **avant** la bascule : une livraison Apple met des
+    /// jours à atteindre les lecteurs, et un lien de l'hôte neuf reçu par une
+    /// app qui ne le connaît pas ouvrirait l'accueil sans rien dire. Les deux
+    /// sens sont couverts, pour que le jour où `ONTWebBaseURL` vaudra
+    /// `app.ontbible.com`, les liens de `ontbible.com` restent lus.
+    static func hotesDuSite(_ base: URL) -> Set<String> {
+        guard let host = base.host else { return [] }
+        let racine = host.hasPrefix("app.") ? String(host.dropFirst(4)) : host
+        return [racine, "app." + racine]
     }
 
     /// Le livre et l'unité qu'une adresse du site désigne, s'il y en a.
@@ -597,6 +704,13 @@ public final class Router {
             return (parts[3], parts.count >= 5 ? parts[4] : nil)
         }
 
+        // `/<langue>/bible/<livre>[/<unité>]` — la webapp sur `app.ontbible.com`,
+        // sans arbre : l'hôte dit déjà qu'on est dans l'app web (décision du
+        // 23 décembre 2026). `bible` reste une égalité, jamais un préfixe.
+        if parts.count >= 3, parts[1] == "bible" {
+            return (parts[2], parts.count >= 4 ? parts[3] : nil)
+        }
+
         return nil
     }
 
@@ -651,5 +765,44 @@ public final class Router {
             components?.queryItems = [URLQueryItem(name: "v", value: canonique)]
         }
         return components?.url
+    }
+}
+
+/// **Un renvoi vers un passage que l'ONT ne porte pas** — un livre pas encore
+/// traduit, le plus souvent. De quoi le dire au lecteur, ou l'ouvrir ailleurs.
+public struct UnavailablePassage: Equatable, Sendable {
+    /// Le nom du livre tel que le renvoi l'écrit — « Psaumes ».
+    public let book: String
+    /// Le code USFM, quand le renvoi en a un — voir `Inline.reference`.
+    public let usfm: String?
+    /// Le chapitre, dans la numérotation reçue.
+    public let chapter: Int?
+    public let verses: ClosedRange<Int>?
+
+    public init(book: String, usfm: String? = nil, chapter: Int? = nil, verses: ClosedRange<Int>? = nil) {
+        self.book = book
+        self.usfm = usfm
+        self.chapter = chapter
+        self.verses = verses
+    }
+
+    /// Lu dans l'adresse `indisponible?livre=…&usfm=…&chapitre=…&premier=…&dernier=…`
+    /// que pose `ONTTextRenderer.referenceURL`.
+    init(_ url: URL) {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        let first = value("premier").flatMap(Int.init)
+        let last = value("dernier").flatMap(Int.init) ?? first
+        self.init(
+            book: value("livre") ?? "",
+            usfm: value("usfm"),
+            chapter: value("chapitre").flatMap(Int.init),
+            verses: first.flatMap { f in last.map { f...max(f, $0) } })
+    }
+
+    /// L'adresse du passage dans cette Bible externe, s'il en a une.
+    public func url(in bible: ExternalBible) -> URL? {
+        guard let usfm, let chapter else { return nil }
+        return bible.url(usfm: usfm, chapter: chapter, verses: verses)
     }
 }

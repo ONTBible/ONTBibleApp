@@ -395,9 +395,22 @@ fn resoudre_inline(noeuds: &mut [Inline], index: &Index) {
                 chapitre,
                 portee,
                 cible,
+                usfm,
                 ..
             } => {
                 *cible = viser(index, livre, systeme, *chapitre, portee);
+                // Le numéro ONT n'a pas de correspondant reçu : seul un
+                // renvoi `recu` peut viser un livre d'une autre Bible.
+                // Le nom écrit d'abord : « 2 Rois » porte le numéro que
+                // l'identifiant (`melakhim`) a perdu.
+                *usfm = (systeme == "recu")
+                    .then(|| {
+                        crate::usfm::usfm_code_for_received_name(livre).or_else(|| {
+                            index.livre(livre).and_then(|id| crate::usfm::usfm_code(id))
+                        })
+                    })
+                    .flatten()
+                    .map(str::to_string);
             }
             Inline::Gloss { children }
             | Inline::Em { children }
@@ -650,7 +663,107 @@ mod tests {
             chapitre,
             portee,
             cible: None,
+            usfm: None,
         }
+    }
+
+    // ── Le code USFM, pour ouvrir un renvoi dans une Bible externe ─────────
+
+    /// Un index qui ne connaît que des noms, sans aucune unité : c'est le cas
+    /// de l'immense majorité des renvois, vers un livre pas encore traduit.
+    fn index_des_noms() -> Index {
+        let noms = [
+            ("Psaumes", "tehilim"),
+            ("Tehilim", "tehilim"),
+            ("Jubilés", "yovelim"),
+            ("Rois", "melakhim"),
+        ];
+        Index {
+            livres: noms
+                .iter()
+                .map(|(nom, id)| (normalize_name(nom), id.to_string()))
+                .collect(),
+            plages: HashMap::new(),
+            unit_numbered: HashMap::new(),
+        }
+    }
+
+    fn usfm_de(livre: &str, systeme: &str) -> Option<String> {
+        let mut blocs = vec![Block::Para {
+            nodes: vec![reference(
+                livre,
+                systeme,
+                16,
+                PorteeDeLaReference::Verset { n: 7 },
+            )],
+        }];
+        resoudre_les_references(&mut blocs, &index_des_noms());
+        match &blocs[0] {
+            Block::Para { nodes } => match &nodes[0] {
+                Inline::Reference { usfm, .. } => usfm.clone(),
+                _ => panic!("pas une référence"),
+            },
+            _ => panic!("pas un paragraphe"),
+        }
+    }
+
+    #[test]
+    fn un_renvoi_recu_porte_le_code_usfm_meme_sans_cible() {
+        // « Psaumes 16:7 » : le corpus ne porte pas le passage — aucune
+        // cible —, mais une Bible externe sait l'ouvrir.
+        assert_eq!(usfm_de("Psaumes", "recu").as_deref(), Some("PSA"));
+    }
+
+    /// La forme exacte que lisent l'iOS et Android : `usfm` en dernier champ,
+    /// absent quand il ne vaut rien — jamais `null`.
+    #[test]
+    fn le_json_d_un_renvoi_porte_usfm_ou_rien() {
+        let mut blocs = vec![Block::Para {
+            nodes: vec![
+                reference("Psaumes", "recu", 16, PorteeDeLaReference::Verset { n: 7 }),
+                reference("Jubilés", "recu", 16, PorteeDeLaReference::Verset { n: 7 }),
+            ],
+        }];
+        resoudre_les_references(&mut blocs, &index_des_noms());
+        let Block::Para { nodes } = &blocs[0] else {
+            panic!("pas un paragraphe")
+        };
+        let psaumes = serde_json::to_string(&nodes[0]).expect("sérialisable");
+        assert_eq!(
+            psaumes,
+            r#"{"t":"reference","v":"Psaumes 16","livre":"Psaumes","systeme":"recu","chapitre":16,"portee":{"t":"verset","n":7},"usfm":"PSA"}"#
+        );
+        let jubiles = serde_json::to_string(&nodes[1]).expect("sérialisable");
+        assert!(
+            !jubiles.contains("usfm"),
+            "un champ vide ne s'écrit pas : {jubiles}"
+        );
+    }
+
+    #[test]
+    fn un_livre_hors_canon_ne_porte_pas_de_code() {
+        assert_eq!(usfm_de("Jubilés", "recu"), None);
+    }
+
+    #[test]
+    fn un_nom_numerote_porte_le_code_de_sa_partie() {
+        // L'index ne connaît pas « 2 Rois » : le code vient du nom seul.
+        assert_eq!(usfm_de("2 Rois", "recu").as_deref(), Some("2KI"));
+        assert_eq!(usfm_de("Néhémie", "recu").as_deref(), Some("NEH"));
+    }
+
+    #[test]
+    fn un_livre_que_l_ont_reunit_ne_porte_pas_de_code() {
+        // « Rois » couvre 1 et 2 Rois : deviner l'un enverrait au mauvais
+        // livre une fois sur deux.
+        assert_eq!(usfm_de("Rois", "recu"), None);
+    }
+
+    #[test]
+    fn un_renvoi_ont_ne_porte_pas_de_code() {
+        // « Tehilim 16 » suit la numérotation de l'ONT, que les autres Bibles
+        // ne connaissent pas.
+        assert_eq!(usfm_de("Tehilim", "ont"), None);
     }
 
     fn cible(noeud: &Inline) -> Option<CibleDeLaReference> {

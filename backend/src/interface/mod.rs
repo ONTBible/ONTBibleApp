@@ -23,6 +23,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 
 use crate::application::App;
+use crate::domain::atelier::WorkshopChannel;
 use crate::domain::diffusion::{Annonce, Appareil, Environnement};
 use crate::domain::droits::{Droit, Sujet};
 use crate::domain::nom_d_usage::NomDUsage;
@@ -54,6 +55,18 @@ pub fn router(app: App) -> Router {
         .route("/atelier", get(atelier))
         .route("/atelier/manifeste", get(atelier_manifeste))
         .route("/identites", get(identites))
+        // Les passkeys — ONTBibleApp/backend, 11 décembre 2026. Les cérémonies
+        // sous `/auth/passkey/…`, plus longues que `/auth/{provider}` d'un
+        // segment au moins, donc sans collision avec lui ; la gestion à part.
+        .route("/auth/passkey/register/start", post(passkey_register_start))
+        .route(
+            "/auth/passkey/register/finish",
+            post(passkey_register_finish),
+        )
+        .route("/auth/passkey/login/start", post(passkey_login_start))
+        .route("/auth/passkey/login/finish", post(passkey_login_finish))
+        .route("/passkeys", get(passkeys))
+        .route("/passkeys/{id}", delete(remove_passkey))
         .route("/noms/{nom}", get(nom_disponible))
         .route("/identites/{provider}", post(lier))
         // Les appareils à joindre. **Sans compte, et c'est le point** : un
@@ -508,6 +521,33 @@ async fn authentifier(app: &App, headers: &HeaderMap) -> Result<UserId, ApiError
 ///
 /// C'est la même forme que la datation du profil réparée dans PRO-175 : la règle
 /// se pose sur le passage obligé, pas sur chacun de ceux qui l'empruntent.
+/// Le paquet d'atelier que reçoit l'appelant, ou `None` si le déploiement
+/// n'en porte aucun.
+///
+/// **Deux canaux**, décision de Gloire du 11 décembre 2026 : l'essai pour qui
+/// porte `atelier-essai`, le publié pour qui porte `atelier`. L'app ne sait
+/// rien des canaux, c'est ici qu'on choisit. Un essai absent du déploiement
+/// laisse le publié répondre : porter le droit d'essai ne retire rien.
+async fn workshop_for(
+    app: &App,
+    headers: &HeaderMap,
+) -> Result<Option<std::sync::Arc<crate::domain::atelier::Atelier>>, ApiError> {
+    let user = authentifier(app, headers).await?;
+    let registre = app.registre_effectif().await;
+    let nom = nom_d_usage_si_utile(app, &registre, &user).await;
+    let preview = registre.porte(&user, nom.as_deref(), Droit::PreviewWorkshop);
+    if !preview && !registre.porte(&user, nom.as_deref(), Droit::LireLAtelier) {
+        tracing::info!(droit = Droit::LireLAtelier.cle(), "droit refusé");
+        return Err(ApiError::Forbidden);
+    }
+    if preview {
+        if let Some(essai) = app.workshop_package(WorkshopChannel::Preview).await {
+            return Ok(Some(essai));
+        }
+    }
+    Ok(app.workshop_package(WorkshopChannel::Published).await)
+}
+
 async fn autoriser(app: &App, headers: &HeaderMap, droit: Droit) -> Result<UserId, ApiError> {
     let user = authentifier(app, headers).await?;
     // **Le registre effectif**, socle et accords réunis : un administrateur
@@ -601,9 +641,7 @@ async fn nom_d_usage_si_utile(
 /// aucune donnée d'atelier ne pourra être servie par une route sans droit, parce
 /// que la route existe déjà avec sa garde.
 async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
-    let _ = autoriser(&app, &headers, Droit::LireLAtelier).await?;
-
-    let Some(atelier) = app.atelier.as_ref() else {
+    let Some(atelier) = workshop_for(&app, &headers).await? else {
         return Ok((
             StatusCode::SERVICE_UNAVAILABLE,
             "le corpus d'atelier n'est pas installé sur ce déploiement",
@@ -712,6 +750,131 @@ async fn nom_disponible(
     .into_response())
 }
 
+/// Ce que le client renvoie d'une cérémonie — la forme JSON de WebAuthn
+/// (`PublicKeyCredential.toJSON()`), en base64url. Les champs que le serveur
+/// n'emploie pas sont ignorés.
+#[derive(Deserialize)]
+struct PasskeyResponse {
+    #[serde(rename = "clientDataJSON")]
+    client_data_json: String,
+    #[serde(rename = "attestationObject", default)]
+    attestation_object: Option<String>,
+    #[serde(rename = "authenticatorData", default)]
+    authenticator_data: Option<String>,
+    #[serde(default)]
+    signature: Option<String>,
+    #[serde(rename = "userHandle", default)]
+    user_handle: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PasskeyCredentialBody {
+    #[serde(default)]
+    id: String,
+    response: PasskeyResponse,
+    /// Le nom que le lecteur donne à sa passkey, à la création.
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct PasskeyStartBody {
+    #[serde(default)]
+    display_name: Option<String>,
+}
+
+fn bytes_of(field: Option<&str>) -> Result<Vec<u8>, ApiError> {
+    let text = field.ok_or(ApiError::Domain(DomainError::PasskeyRefused))?;
+    crate::domain::passkey::unb64(text).map_err(|_| ApiError::Domain(DomainError::PasskeyRefused))
+}
+
+async fn passkey_register_start(
+    State(app): State<App>,
+    headers: HeaderMap,
+    body: Option<Json<PasskeyStartBody>>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    // L'heure de la dernière vraie connexion, lue dans le jeton même que
+    // `authentifier` vient d'accepter.
+    let signed_in_at = headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .and_then(|token| app.tokens.authenticated_at(token).ok())
+        .flatten();
+    let body = body.map(|Json(b)| b).unwrap_or_default();
+    let options = app
+        .passkey_register_start(
+            &user,
+            body.display_name.as_deref().unwrap_or(""),
+            signed_in_at,
+        )
+        .await?;
+    Ok(Json(options).into_response())
+}
+
+async fn passkey_register_finish(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(body): Json<PasskeyCredentialBody>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    let client_data = bytes_of(Some(&body.response.client_data_json))?;
+    let attestation = bytes_of(body.response.attestation_object.as_deref())?;
+    let stored = app
+        .passkey_register_finish(&user, &client_data, &attestation, body.name.as_deref())
+        .await?;
+    Ok((StatusCode::CREATED, Json(stored)).into_response())
+}
+
+async fn passkey_login_start(State(app): State<App>) -> Result<Response, ApiError> {
+    Ok(Json(app.passkey_login_start().await?).into_response())
+}
+
+async fn passkey_login_finish(
+    State(app): State<App>,
+    Json(body): Json<PasskeyCredentialBody>,
+) -> Result<Response, ApiError> {
+    // Un identifiant hors des bornes de WebAuthn ne va pas jusqu'au stockage,
+    // qui le refuserait par une erreur de validation — donc un 500.
+    let longest = crate::domain::passkey::MAX_CREDENTIAL_ID.div_ceil(3) * 4;
+    if body.id.is_empty() || body.id.len() > longest || bytes_of(Some(&body.id)).is_err() {
+        return Err(ApiError::Domain(DomainError::PasskeyRefused));
+    }
+    let client_data = bytes_of(Some(&body.response.client_data_json))?;
+    let authenticator = bytes_of(body.response.authenticator_data.as_deref())?;
+    let signature = bytes_of(body.response.signature.as_deref())?;
+    let handle = match body.response.user_handle.as_deref() {
+        Some(h) if !h.is_empty() => Some(bytes_of(Some(h))?),
+        _ => None,
+    };
+    let session = app
+        .passkey_login_finish(
+            &body.id,
+            &client_data,
+            &authenticator,
+            &signature,
+            handle.as_deref(),
+        )
+        .await?;
+    Ok(Json(session).into_response())
+}
+
+async fn passkeys(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    Ok(Json(app.passkeys(&user).await?).into_response())
+}
+
+async fn remove_passkey(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    app.remove_passkey(&user, &id).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
 /// Les fournisseurs rattachés à ce compte.
 ///
 /// ## Pourquoi l'app en a besoin
@@ -774,9 +937,7 @@ async fn atelier_manifeste(
     State(app): State<App>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let _ = autoriser(&app, &headers, Droit::LireLAtelier).await?;
-
-    let Some(atelier) = app.atelier.as_ref() else {
+    let Some(atelier) = workshop_for(&app, &headers).await? else {
         return Ok((
             StatusCode::SERVICE_UNAVAILABLE,
             "le corpus d'atelier n'est pas installé sur ce déploiement",
@@ -1210,6 +1371,18 @@ impl IntoResponse for ApiError {
             Self::Domain(DomainError::SessionInvalid) => {
                 (StatusCode::UNAUTHORIZED, "session expirée")
             }
+            Self::Domain(DomainError::PasskeyRefused) => {
+                (StatusCode::UNAUTHORIZED, "passkey refusée")
+            }
+            Self::Domain(DomainError::PasskeysUnavailable) => {
+                (StatusCode::SERVICE_UNAVAILABLE, "passkeys indisponibles")
+            }
+            // `403` et non `401` : rafraîchir le jeton ne donnerait pas une
+            // connexion récente, et l'app bouclerait. Le client doit refaire
+            // une vraie connexion, puis recommencer.
+            Self::Domain(DomainError::ReauthenticationRequired) => {
+                (StatusCode::FORBIDDEN, "reconnexion requise")
+            }
             Self::Domain(DomainError::ProviderUnreachable) => {
                 (StatusCode::BAD_GATEWAY, "fournisseur injoignable")
             }
@@ -1333,6 +1506,47 @@ mod tests {
             prenom: None,
             nom: None,
             bio: None,
+        }
+    }
+
+    /// **La vraie barrière** : la route lit `auth_time` dans le jeton présenté.
+    /// Sans cette épreuve, un handler qui passerait « maintenant » à la place
+    /// laisserait un jeton volé poser une passkey, et rien ne casserait.
+    #[tokio::test]
+    async fn adding_a_passkey_needs_a_token_from_a_recent_sign_in() {
+        let mut app = app_offrant(BTreeSet::new());
+        app.passkeys = Some(std::sync::Arc::new(
+            crate::application::tests::passkeys::FakePasskeys::default(),
+        ));
+        let rafraichi = jeton_de(&app, "lecteur").await;
+        let user = crate::domain::token::UserId("lecteur".into());
+        let maintenant = time::OffsetDateTime::now_utc();
+        let ancien = app
+            .tokens
+            .issue_after_sign_in(&user, maintenant - time::Duration::minutes(11))
+            .unwrap();
+        let recent = app.tokens.issue_after_sign_in(&user, maintenant).unwrap();
+
+        let demande = |jeton: &str| {
+            Request::builder()
+                .method("POST")
+                .uri("/auth/passkey/register/start")
+                .header("authorization", format!("Bearer {jeton}"))
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap()
+        };
+        for (jeton, attendu) in [
+            (&rafraichi, StatusCode::FORBIDDEN),
+            (&ancien, StatusCode::FORBIDDEN),
+            (&recent, StatusCode::OK),
+        ] {
+            let statut = router(app.clone())
+                .oneshot(demande(jeton))
+                .await
+                .expect("une réponse")
+                .status();
+            assert_eq!(statut, attendu);
         }
     }
 
@@ -1730,6 +1944,131 @@ mod tests {
         let mut app = app_avec_droits(declaration);
         app.atelier = Some(std::sync::Arc::new(atelier_de_test(octets)));
         app
+    }
+
+    /// Un backend qui porte les deux canaux d'atelier.
+    fn app_avec_deux_canaux(declaration: &str, publie: &[u8], essai: &[u8]) -> App {
+        let mut app = app_avec_atelier(declaration, publie);
+        app.workshop_preview = Some(std::sync::Arc::new(atelier_de_test(essai)));
+        app
+    }
+
+    /// Un stockage qui rend un paquet fixe par canal — ce que S3 rendrait.
+    struct StockageFixe(
+        std::collections::HashMap<WorkshopChannel, std::sync::Arc<crate::domain::atelier::Atelier>>,
+    );
+
+    #[async_trait::async_trait]
+    impl crate::domain::ports::WorkshopStore for StockageFixe {
+        async fn package(
+            &self,
+            channel: WorkshopChannel,
+        ) -> Option<std::sync::Arc<crate::domain::atelier::Atelier>> {
+            self.0.get(&channel).cloned()
+        }
+    }
+
+    /// **Le stockage passe avant le zip, canal par canal** (#605). Le publié
+    /// vient de S3 ; l'essai, que S3 n'a pas encore, vient du zip. Et le choix
+    /// du canal selon le droit ne change pas.
+    #[tokio::test]
+    async fn le_stockage_passe_avant_le_zip_canal_par_canal() {
+        let mut app = app_avec_deux_canaux(
+            "u-1=atelier,atelier-essai; u-2=atelier",
+            b"zip-publie",
+            b"zip-essai",
+        );
+        app.workshop_store = Some(std::sync::Arc::new(StockageFixe(
+            std::collections::HashMap::from([(
+                WorkshopChannel::Published,
+                std::sync::Arc::new(atelier_de_test(b"s3-publie")),
+            )]),
+        )));
+        let auteur = jeton_de(&app, "u-1").await;
+        let testeur = jeton_de(&app, "u-2").await;
+        assert_eq!(
+            statut_et_corps(app.clone(), "/atelier", &testeur).await,
+            (StatusCode::OK, b"s3-publie".to_vec()),
+            "le publié n'est pas venu du stockage"
+        );
+        assert_eq!(
+            statut_et_corps(app, "/atelier", &auteur).await,
+            (StatusCode::OK, b"zip-essai".to_vec()),
+            "l'essai absent du stockage n'est pas retombé sur le zip"
+        );
+    }
+
+    async fn statut_et_corps(app: App, chemin: &str, jeton: &str) -> (StatusCode, Vec<u8>) {
+        let vue = reponse(app, chemin, Some(jeton), None).await;
+        let statut = vue.status();
+        let corps = axum::body::to_bytes(vue.into_body(), usize::MAX)
+            .await
+            .expect("un corps");
+        (statut, corps.to_vec())
+    }
+
+    /// **Chaque compte reçoit son canal.** L'essai va à qui porte le droit
+    /// d'essai, le publié aux autres. Décision de Gloire, 11 décembre 2026.
+    #[tokio::test]
+    async fn chaque_compte_recoit_son_canal() {
+        let app = app_avec_deux_canaux(
+            "u-1=atelier,atelier-essai; u-2=atelier",
+            b"publie",
+            b"essai",
+        );
+        let auteur = jeton_de(&app, "u-1").await;
+        let testeur = jeton_de(&app, "u-2").await;
+        assert_eq!(
+            statut_et_corps(app.clone(), "/atelier", &auteur).await,
+            (StatusCode::OK, b"essai".to_vec()),
+            "l'auteur n'a pas reçu l'essai"
+        );
+        assert_eq!(
+            statut_et_corps(app, "/atelier", &testeur).await,
+            (StatusCode::OK, b"publie".to_vec()),
+            "un testeur a reçu autre chose que le publié"
+        );
+    }
+
+    /// Sans essai installé, le droit d'essai reçoit le publié : le porter ne
+    /// retire rien.
+    #[tokio::test]
+    async fn sans_essai_le_droit_d_essai_recoit_le_publie() {
+        let app = app_avec_atelier("u-1=atelier-essai", b"publie");
+        let auteur = jeton_de(&app, "u-1").await;
+        assert_eq!(
+            statut_et_corps(app, "/atelier", &auteur).await,
+            (StatusCode::OK, b"publie".to_vec())
+        );
+    }
+
+    /// **Le manifeste suit le même canal que les octets.** Sinon l'app
+    /// comparerait la génération d'un paquet et en téléchargerait un autre.
+    /// `atelier_de_test` inscrit la taille des octets dans le manifeste : deux
+    /// paquets de tailles différentes se reconnaissent à elle.
+    #[tokio::test]
+    async fn le_manifeste_suit_le_canal() {
+        let app = app_avec_deux_canaux(
+            "u-1=atelier-essai; u-2=atelier",
+            b"publie",
+            b"un-essai-plus-long",
+        );
+        let auteur = jeton_de(&app, "u-1").await;
+        let testeur = jeton_de(&app, "u-2").await;
+        let taille = |corps: Vec<u8>| -> u64 {
+            serde_json::from_slice::<serde_json::Value>(&corps).expect("un manifeste")["octets"]
+                .as_u64()
+                .expect("une taille")
+        };
+        let (s1, m1) = statut_et_corps(app.clone(), "/atelier/manifeste", &auteur).await;
+        let (s2, m2) = statut_et_corps(app, "/atelier/manifeste", &testeur).await;
+        assert_eq!((s1, s2), (StatusCode::OK, StatusCode::OK));
+        assert_eq!(
+            taille(m1),
+            b"un-essai-plus-long".len() as u64,
+            "le manifeste de l'essai"
+        );
+        assert_eq!(taille(m2), b"publie".len() as u64, "le manifeste du publié");
     }
 
     /// Un `Atelier` monté à la main, sans passer par le disque.

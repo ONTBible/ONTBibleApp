@@ -1,6 +1,7 @@
 package com.labibleont.ont.features.reading
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -9,6 +10,9 @@ import com.labibleont.ont.kit.corpus.Book
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.Corpus
+import com.labibleont.ont.kit.corpus.Registre
+import com.labibleont.ont.kit.corpus.ontName
+import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.ports.CorpusRepository
 import com.labibleont.ont.kit.ports.HighlightRepository
 import com.labibleont.ont.kit.ports.PositionRepository
@@ -17,6 +21,7 @@ import com.labibleont.ont.kit.reader.Highlight
 import com.labibleont.ont.kit.reader.HighlightColor
 import com.labibleont.ont.kit.reader.ReadingPosition
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.reader.VerseRange
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -80,9 +85,16 @@ public class ReadingModel(
     public var preferences: ReadingPreferences by mutableStateOf(preferencesRepository.preferences)
         private set
 
+    init {
+        Registre.bridgeLanguage = preferences.bridgeLanguage
+    }
+
     /** Enregistre et publie — les deux, toujours ensemble. */
     public fun changerLesPreferences(valeur: ReadingPreferences) {
         preferencesRepository.preferences = valeur
+        // Avant de publier : les vues relisent `Registre` en se recomposant, et
+        // il doit déjà parler la nouvelle langue quand elles le font.
+        Registre.bridgeLanguage = valeur.bridgeLanguage
         preferences = valeur
     }
 
@@ -163,6 +175,13 @@ public class ReadingModel(
     public fun renvoi(): String =
         VerseRange.reference(selection, chapitre?.title.orEmpty())
 
+    /** Le même renvoi **à l'écran** — « Bereshit 1 : 1-3, 7 » (`ReferenceStyle`). */
+    public fun renvoiAffiche(): String {
+        val titre = chapitre?.title.orEmpty()
+        val plage = VerseRange.label(selection)
+        return if (plage.isEmpty()) titre else ReferenceStyle.chapterVerse(titre, plage)
+    }
+
     // ── Les surlignages ─────────────────────────────────────────────────
 
     /**
@@ -228,15 +247,20 @@ public class ReadingModel(
      * touché à chaque défilement.
      */
     public fun retenir(verset: Int) {
+        // **Pendant un chargement, la page à l'écran est l'ancienne** : sa
+        // position ne doit s'écrire nulle part. Sans cette garde, revenir à la
+        // Bible après un changement de groupe recopiait l'ancienne page dans
+        // l'onglet actif du nouveau groupe (iOS `Router.admits`, #699).
+        if (chargement) return
         val unite = chapitre ?: return
-        positionRepository.remember(
-            ReadingPosition(
-                bookId = unite.bookId,
-                chapterId = unite.id,
-                chapterTitle = unite.title,
-                verse = verset,
-            ),
+        val position = ReadingPosition(
+            bookId = unite.bookId,
+            chapterId = unite.id,
+            chapterTitle = unite.title,
+            verse = verset,
         )
+        positionRepository.remember(position)
+        noterLaLecture(position)
     }
 
     public fun reprendre(): ReadingPosition? = positionRepository.position
@@ -253,6 +277,23 @@ public class ReadingModel(
             .flatMap { it.modes.asSequence() }
             .flatMap { it.books.asSequence() }
             .firstOrNull { it.id == bookId }
+
+    /** Le nom d'un livre tel que le registre du lecteur le titre — voir [Registre.title]. */
+    public fun bookTitle(book: Book): String =
+        Registre.title(book.ontName(preferences.bookNaming), book.french, preferences.french)
+
+    /**
+     * Le titre d'une unité retenue — « Genèse 9 » en français reçu.
+     *
+     * La position garde le titre écrit au moment où on l'a quittée : le relire
+     * tel quel figerait le registre d'alors. On le recompose depuis l'esquisse,
+     * et l'on rend l'enregistré quand on ne peut pas (introduction, livre absent).
+     */
+    public fun unitTitle(bookId: String, chapterId: String, recorded: String): String {
+        val book = esquisse(bookId) ?: return recorded
+        val unit = book.chapters.firstOrNull { it.id == chapterId }?.takeIf { it.n > 0 } ?: return recorded
+        return "${Registre.title(book.ontName(preferences.bookNaming), book.french, preferences.french)} ${unit.n}"
+    }
 
     /** Tous les livres, dans l'ordre canonique des slots. */
     public fun tousLesLivres(): kotlin.collections.List<BookOutline> =
@@ -278,4 +319,51 @@ public class ReadingModel(
 
     public val versets: Int
         get() = corpora.sumOf { c -> c.modes.sumOf { m -> m.books.sumOf { it.verseCount } } }
+
+    // ── Récents (iOS #608) ──────────────────────────────────────────────
+
+    /** La dernière position retenue : Récents fait suivre sa carte active. */
+    public var derniereLue: ReadingPosition? by mutableStateOf(positionRepository.position)
+        private set
+
+    internal fun noterLaLecture(position: ReadingPosition) {
+        derniereLue = position
+    }
+
+    /** Les extraits des cartes de Récents, par unité — lus hors du fil principal, une fois. */
+    private val unitesLues = mutableStateMapOf<String, Chapter?>()
+    private val unitesEnCours = mutableSetOf<String>()
+
+    /** L'unité d'une carte, lue hors du fil principal — `null` tant qu'elle n'est pas lue. */
+    public fun unite(bookId: String, chapterId: String): Chapter? {
+        if (!unitesLues.containsKey(chapterId)) {
+            extrait(bookId, chapterId, null)
+            return null
+        }
+        return unitesLues[chapterId]
+    }
+
+    /**
+     * L'extrait d'une carte : le verset de l'onglet, ou le premier de l'unité,
+     * en texte nu. `null` tant que l'unité n'est pas lue — l'écran se recompose
+     * quand elle arrive.
+     */
+    public fun extrait(bookId: String, chapterId: String, verse: Int?): String? {
+        if (!unitesLues.containsKey(chapterId)) {
+            if (unitesEnCours.add(chapterId)) {
+                viewModelScope.launch {
+                    unitesLues[chapterId] = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val livre = corpusRepository.book(bookId)
+                            (listOfNotNull(livre.intro) + livre.chapters).firstOrNull { it.id == chapterId }
+                        }.getOrNull()
+                    }
+                }
+            }
+            return null
+        }
+        val unite = unitesLues[chapterId] ?: return null
+        val v = unite.verses.firstOrNull { it.n == verse } ?: unite.verses.firstOrNull()
+        return v?.nodes?.plainText() ?: unite.title
+    }
 }

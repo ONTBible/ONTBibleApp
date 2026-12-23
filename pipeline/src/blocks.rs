@@ -39,6 +39,55 @@ fn is_rule(line: &str) -> bool {
     RULE.is_match(line)
 }
 
+/// **La même citation, lue comme de la prose** : ses lignes se rejoignent par
+/// une espace, comme en Markdown, au lieu de garder chacune sa coupure.
+///
+/// Pour les fiches et les ḥuqqot (`reference::blocs_de_prose`). Leur citation
+/// est une phrase repliée à la largeur de l'éditeur, pas un vers : garder les
+/// coupures cassait la ligne au milieu de la phrase, et un surlignage
+/// `==…==` posé sur deux lignes ne se refermait jamais — il s'affichait en
+/// toutes lettres (Gloire, 16/12/26, sur une ḥuqqah). Les chapitres lisent
+/// leurs citations dans `parse_blocks`, où une coupure peut être voulue.
+pub(crate) fn quote_of_prose(paragraph: &str) -> Option<Block> {
+    let lines: Vec<&str> = paragraph.lines().collect();
+    if lines.is_empty() || !lines.iter().all(|line| QUOTE.is_match(line)) {
+        return None;
+    }
+    let joined = lines
+        .iter()
+        .filter_map(|line| QUOTE.captures(line).and_then(|c| c.get(1)))
+        .map(|m| m.as_str().trim())
+        .collect::<Vec<_>>()
+        .join(" ");
+    Some(Block::Quote {
+        nodes: parse_inline(&joined),
+    })
+}
+
+/// **Un paragraphe qui est un tableau** — en-tête, séparation, lignes —,
+/// avec la grammaire des chapitres. Les fiches et les ḥuqqot recollaient ses
+/// lignes en un seul paragraphe, barres verticales comprises (13 tableaux
+/// des ḥuqqot, relevés le 16/12/26).
+pub(crate) fn table_of(paragraph: &str) -> Option<Block> {
+    let lines: Vec<&str> = paragraph.lines().collect();
+    let (entete, separation) = (lines.first()?, lines.get(1)?);
+    if !TABLE_ROW.is_match(entete) || !TABLE_SEPARATOR.is_match(separation) {
+        return None;
+    }
+    if !lines[2..].iter().all(|line| TABLE_ROW.is_match(line)) {
+        return None;
+    }
+    Some(Block::Table {
+        headers: table_cells(entete),
+        rows: lines[2..].iter().map(|line| table_cells(line)).collect(),
+    })
+}
+
+/// Un paragraphe fait d'un seul filet (`---`, `***`, `___`).
+pub(crate) fn is_rule_paragraph(paragraph: &str) -> bool {
+    !paragraph.contains('\n') && is_rule(paragraph)
+}
+
 /// Parse plusieurs lignes en un seul flux inline, coupures préservées.
 fn parse_lines(lines: &[String]) -> Vec<Inline> {
     let mut out = Vec::new();

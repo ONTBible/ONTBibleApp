@@ -194,8 +194,17 @@ chmod +x "$BOITE/bootstrap"
 #
 # shellcheck source=workshop-corpus.sh
 . "$RACINE/scripts/workshop-corpus.sh"
-if fetch_served_workshop "$SERVI" "$FONCTION" "$REGION"; then ETAT_SERVI=0; else ETAT_SERVI=$?; fi
+# Ce qui est servi sur chaque canal : l'objet S3 quand il existe, sinon le zip
+# (#605). Embarquer **ce** paquet fait du repli du zip le servi du moment — une
+# instance froide pendant une panne de S3 ne reculera pas.
+if fetch_served_channel "$SERVI" published "$FONCTION" "$REGION"; then ETAT_SERVI=0; else ETAT_SERVI=$?; fi
 ATELIER_LOCAL="${ONT_ATELIER_PAQUET:-$RACINE/dist-atelier}"
+# Un paquet local ne part que sur le canal de sa branche : un essai rangé dans
+# `dist-atelier/` partirait sinon chez les testeurs, à chaque repli sur le zip.
+refuse_package_from_other_branch "$ATELIER_LOCAL" published || {
+  ko "déploiement refusé : le paquet local du canal publié ne vient pas de lambda-atelier"
+  exit 1
+}
 if ! ATELIER="$(pick_workshop_package "$ATELIER_LOCAL" "$SERVI" "$ETAT_SERVI")"; then
   ko "déploiement refusé : il retirerait tout ou partie de l'atelier"
   exit 1
@@ -216,6 +225,36 @@ else
   # sert pas l'atelier, et un avertissement à chaque fois apprendrait à ne plus
   # le lire.
   echo "  (aucun corpus d'atelier, ni en $ATELIER_LOCAL ni en service — GET /atelier répondra 503)"
+fi
+
+# ── Le canal d'essai : `preview/`, le même choix, la même garde ─────────────
+#
+# Deux canaux, décision de Gloire du 11 décembre 2026 : l'essai pour qui porte
+# `atelier-essai`, le publié pour les autres. Le backend le cherche dans
+# `preview/`, à côté de `bootstrap` (`main.rs`). Le choix est celui du publié :
+# un essai local plus récent et pas plus petit, sinon celui qui est servi, et
+# un refus plutôt qu'un essai retiré sans un mot.
+ESSAI_LOCAL="${ONT_ATELIER_ESSAI_PAQUET:-$RACINE/dist-atelier/preview}"
+if fetch_served_channel "$SERVI/preview" preview "$FONCTION" "$REGION"; then ETAT_ESSAI=0; else ETAT_ESSAI=$?; fi
+refuse_package_from_other_branch "$ESSAI_LOCAL" preview || {
+  ko "déploiement refusé : le paquet local du canal essai ne vient pas de lambda-atelier-essai"
+  exit 1
+}
+if ! ESSAI="$(pick_workshop_package "$ESSAI_LOCAL" "$SERVI/preview" "$ETAT_ESSAI")"; then
+  ko "déploiement refusé : il retirerait tout ou partie de l'atelier d'essai"
+  exit 1
+fi
+if [ -n "$ESSAI" ]; then
+  mkdir -p "$BOITE/preview"
+  cp "$ESSAI/atelier.json.gz" "$ESSAI/atelier-manifeste.json" "$BOITE/preview/"
+  UNITES_ESSAI="$(workshop_units "$ESSAI/atelier-manifeste.json" || echo "?")"
+  if [ "$ESSAI" = "$SERVI/preview" ]; then
+    ok "canal d'essai en service repris — ${UNITES_ESSAI} unités"
+  else
+    ok "canal d'essai embarqué — ${UNITES_ESSAI} unités"
+  fi
+else
+  echo "  (aucun canal d'essai, ni en $ESSAI_LOCAL ni en service — l'essai voit le publié)"
 fi
 
 ( cd "$BOITE" && zip -q -9 -r bootstrap.zip . )

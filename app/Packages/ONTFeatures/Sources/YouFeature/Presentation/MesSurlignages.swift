@@ -101,15 +101,15 @@ private struct EnTeteDeLivre: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(livre.title)
-                .font(ONTUI.ligneDeListe)
+            Text(Registre.title(ont: livre.ontName(model.preferences.bookNaming), french: livre.french, receivedFrench: model.preferences.french))
+                .font(ONTUI.nom(.ligne, hebreu: !Registre.frenchIsTitle(french: livre.french, receivedFrench: model.preferences.french)))
             // Le second nom suit le registre, comme partout ailleurs.
-            if let second = Registre.second(
-                french: livre.french, glose: livre.glose,
-                francaisRecu: model.preferences.french)
+            if let second = Registre.subtitle(
+                ont: livre.ontName(model.preferences.bookNaming), french: livre.french, gloss: livre.glose,
+                receivedFrench: model.preferences.french)
             {
                 Text(second)
-                    .font(ONTUI.caption2)
+                    .font(ONTUI.nom(.legendeFine, hebreu: Registre.frenchIsTitle(french: livre.french, receivedFrench: model.preferences.french)))
                     .foregroundStyle(.tertiary)
                     .textCase(nil)
             }
@@ -188,7 +188,7 @@ private struct FiltreDeCouleur: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                Pastille(titre: "Tout", couleur: nil, actif: choisie == nil) { choisie = nil }
+                Pastille(titre: String(localized: "Tout"), couleur: nil, actif: choisie == nil) { choisie = nil }
                 ForEach(couleurs, id: \.0) { couleur, n in
                     Pastille(
                         titre: "\(couleur.label) \(n)", couleur: couleur,

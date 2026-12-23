@@ -44,6 +44,8 @@ enum RouteDeVous: Hashable {
     /// Le registre des droits — n'apparaît qu'aux comptes qui portent
     /// `administration`. Voir `AdministrationSection`.
     case registreDesDroits
+    /// Les licences du code tiers embarqué, sous « Crédits ».
+    case licences
     /// Le catalogue du design system — `#if DEBUG` au site d'appel, mais le
     /// cas existe toujours : un `enum` dont les cas dépendent de la
     /// configuration donne deux types différents à compiler, et chaque `switch`
@@ -62,15 +64,16 @@ enum RouteDeVous: Hashable {
     /// égarement.
     var titre: String {
         switch self {
-        case .versetDuJour: "Verset du jour"
-        case .parutions: "Parutions"
-        case .reglagesDeLecture: "Réglages de lecture"
-        case .optionsDePartage: "Options de partage"
-        case .surlignages: "Surlignages"
-        case .comptesLies: "Comptes liés"
-        case .profil: "Profil"
-        case .registreDesDroits: "Registre des droits"
-        case .catalogue: "Design system"
+        case .versetDuJour: String(localized: "Verset du jour")
+        case .parutions: String(localized: "Parutions")
+        case .reglagesDeLecture: String(localized: "Réglages de lecture")
+        case .optionsDePartage: String(localized: "Options de partage")
+        case .surlignages: String(localized: "Surlignages")
+        case .comptesLies: String(localized: "Comptes liés")
+        case .profil: String(localized: "Profil")
+        case .registreDesDroits: String(localized: "Registre des droits")
+        case .licences: String(localized: "Licences open source")
+        case .catalogue: "Design system"  // ne se traduit pas : écran de développement, sous DEBUG
         }
     }
 }

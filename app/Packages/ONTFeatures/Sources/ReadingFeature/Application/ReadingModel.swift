@@ -40,7 +40,13 @@ public final class ReadingModel {
     /// Doublés en mémoire parce que SwiftUI doit voir le changement : le dépôt
     /// persiste, cette propriété notifie.
     public var preferences: ReadingPreferences {
-        didSet { preferencesStore.preferences = preferences }
+        didSet {
+            preferencesStore.preferences = preferences
+            // Avant que SwiftUI redessine : les vues relisent `preferences`
+            // (elles en dépendent par `french`), et `Registre` doit déjà
+            // parler la nouvelle langue quand elles le font.
+            Registre.bridgeLanguage = preferences.bridgeLanguage
+        }
     }
 
     /// Incrémenté à chaque changement de surlignage, pour que les vues qui en
@@ -71,6 +77,7 @@ public final class ReadingModel {
         self.preferencesStore = preferences
         self.preferences = preferences.preferences
         self.sources = sources
+        Registre.bridgeLanguage = self.preferences.bridgeLanguage
     }
 
     // MARK: - Surlignages
@@ -107,7 +114,7 @@ public final class ReadingModel {
                 guard
                     let unite = livre(marque.bookId)?
                         .chapters.first(where: { $0.id == marque.chapterId }),
-                    let verset = unite.verses.first(where: { $0.n == marque.verse })
+                    let verset = unite.versesWithQuotes.first(where: { $0.n == marque.verse })
                 else { return nil }
 
                 return (
@@ -147,8 +154,43 @@ public final class ReadingModel {
         corpusRevision += 1
     }
 
+    /// **Une référence selon le registre du lecteur** — le pont quand il est
+    /// allumé, le nom ONT sinon, et l'adresse à la typographie de la liseuse.
+    /// `nil` pour une introduction, ou une unité que le corpus ne porte plus.
+    public func displayReference(book bookId: String, chapter chapterId: String, verse: Int) -> String? {
+        guard let book = outline(bookId),
+            let unit = book.chapters.first(where: { $0.id == chapterId }), unit.n > 0
+        else { return nil }
+        let name = Registre.title(ont: book.ontName(preferences.bookNaming), french: book.french, receivedFrench: preferences.french)
+        return "\(name) \(ReferenceStyle.chapterVerse("\(unit.n)", "\(verse)"))"
+    }
+
+    /// Les références d'un vivier de versets du jour, selon le registre.
+    public func displayReferences(_ pool: [DailyVerse]) -> [String: String] {
+        var result: [String: String] = [:]
+        for verse in pool {
+            result[verse.id] = displayReference(book: verse.bookId, chapter: verse.chapterId, verse: verse.verse)
+        }
+        return result
+    }
+
     public func outline(_ bookId: String) -> BookOutline? {
         allBooks.first { $0.id == bookId }
+    }
+
+    /// Le titre d'une unité tel qu'on l'affiche — « Bereshit 2 », ou « Genèse 2 »
+    /// quand le français reçu est en titre (voir `Registre.title`).
+    ///
+    /// Une position **enregistre** son titre en texte, au moment où on la pose :
+    /// le relire tel quel figerait le registre du jour de la lecture. On le
+    /// recompose donc ici. Une introduction, ou une unité que le corpus ne
+    /// porte plus, garde le titre enregistré.
+    public func unitTitle(book bookId: String, unit chapterId: String, recorded: String) -> String {
+        guard let book = outline(bookId),
+            let unit = book.chapters.first(where: { $0.id == chapterId }), unit.n > 0
+        else { return recorded }
+        let title = Registre.title(ont: book.ontName(preferences.bookNaming), french: book.french, receivedFrench: preferences.french)
+        return "\(title) \(unit.n)"
     }
 
     public func book(_ bookId: String) -> Book? {

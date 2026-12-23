@@ -74,9 +74,9 @@ public enum NomDUsage {
     /// concerne.
     public static func reproche(_ nom: String) -> String? {
         if nom.isEmpty { return nil }
-        if nom.count < minimum { return "Au moins \(minimum) signes." }
-        if nom.count > maximum { return "Au plus \(maximum) signes." }
-        if nom.last == "." { return "Ne peut pas finir par un point." }
+        if nom.count < minimum { return String(localized: "Au moins \(minimum) signes.") }
+        if nom.count > maximum { return String(localized: "Au plus \(maximum) signes.") }
+        if nom.last == "." { return String(localized: "Ne peut pas finir par un point.") }
         return nil
     }
 }

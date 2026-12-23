@@ -70,11 +70,11 @@ public enum DisponibiliteDuNom: Equatable, Sendable {
         case .vide: nil
         case .malForme(let reproche): reproche
         case .aAttendre: nil
-        case .interrogation: "Vérification…"
-        case .libre: "Ce nom est disponible."
-        case .leMien: "C'est déjà votre nom."
-        case .pris: "Ce nom est déjà pris."
-        case .silence: "Impossible de vérifier pour l'instant."
+        case .interrogation: String(localized: "Vérification…")
+        case .libre: String(localized: "Ce nom est disponible.")
+        case .leMien: String(localized: "C'est déjà votre nom.")
+        case .pris: String(localized: "Ce nom est déjà pris.")
+        case .silence: String(localized: "Impossible de vérifier pour l'instant.")
         }
     }
 

@@ -25,7 +25,8 @@ import org.junit.Test
 class StatutTest {
     /**
      * **L'invariant qui garde le lecteur.** Tout statut qui ne fait pas
-     * référence porte un avertissement, et cet avertissement a un texte.
+     * référence porte un avertissement. Son texte vit dans la présentation
+     * (`Status.warningRes`), éprouvé par `TexteDInterfaceTest`.
      *
      * Écrite sur `entries` plutôt que sur une liste recopiée : une liste
      * recopiée ne grandit pas avec l'enum, et c'est précisément le trou qu'on
@@ -38,8 +39,6 @@ class StatutTest {
                 "${statut.cle} ne fait pas référence et n'avertit pas",
                 statut.porteUnAvertissement,
             )
-            assertNotNull("${statut.cle} avertit sans rien dire", statut.avertissement)
-            assertTrue(statut.avertissement!!.isNotEmpty())
         }
     }
 
@@ -48,7 +47,6 @@ class StatutTest {
     fun `un statut qui fait reference n'avertit pas`() {
         for (statut in Status.entries.filter { it.faitReference }) {
             assertTrue(!statut.porteUnAvertissement)
-            assertNull(statut.avertissement)
         }
     }
 
@@ -115,10 +113,4 @@ class StatutTest {
         assertEquals(3, Status.entries.size)
     }
 
-    /** Deux avertissements distincts — un chantier n'est pas un texte relu. */
-    @Test
-    fun `chaque avertissement est distinct`() {
-        val textes = Status.entries.mapNotNull { it.avertissement }
-        assertEquals(textes.size, textes.toSet().size)
-    }
 }

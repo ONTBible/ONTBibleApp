@@ -124,12 +124,12 @@ public struct NomsService: Sendable {
     /// l'app ajoute un refus.
     static func phrase(pour cle: String) -> String {
         switch cle {
-        case "trop-court": "Trois signes au moins."
-        case "trop-long": "Trente signes au plus."
-        case "signe-interdit": "Lettres sans accent, chiffres, point et tiret bas."
-        case "point-au-bord": "Ne peut pas commencer ni finir par un point."
-        case "points-doubles": "Pas deux points de suite."
-        default: "Lettres sans accent, chiffres, point et tiret bas, de 3 à 30 signes."
+        case "trop-court": String(localized: "Trois signes au moins.")
+        case "trop-long": String(localized: "Trente signes au plus.")
+        case "signe-interdit": String(localized: "Lettres sans accent, chiffres, point et tiret bas.")
+        case "point-au-bord": String(localized: "Ne peut pas commencer ni finir par un point.")
+        case "points-doubles": String(localized: "Pas deux points de suite.")
+        default: String(localized: "Lettres sans accent, chiffres, point et tiret bas, de 3 à 30 signes.")
         }
     }
 }

@@ -328,6 +328,7 @@ fn assemble(
     chapters: &[Chapter],
     names: &HashMap<String, BookName>,
     declared_sections: &BTreeMap<String, DeclaredSection>,
+    short_names: &crate::config::ShortNames,
 ) -> Vec<Corpus> {
     let mut by_book: HashMap<&str, Vec<&Chapter>> = HashMap::new();
     for chapter in chapters {
@@ -371,16 +372,22 @@ fn assemble(
         let book = Book {
             id: entry.id.clone(),
             slot: entry.slot,
-            title: declared.map(|d| d.translit.clone()).unwrap_or_else(|| {
-                from_title
-                    .filter(|t| !t.is_empty())
-                    .unwrap_or_else(|| display_name(&entry.id))
-            }),
+            // Le titre de `corpus-order.md` d'abord — voir `config::ShortNames`.
+            title: short_names
+                .title(entry.slot)
+                .cloned()
+                .or_else(|| declared.map(|d| d.translit.clone()))
+                .unwrap_or_else(|| {
+                    from_title
+                        .filter(|t| !t.is_empty())
+                        .unwrap_or_else(|| display_name(&entry.id))
+                }),
             french: from_subtitle
                 .as_ref()
                 .map(|s| s.french.clone())
                 .unwrap_or_else(|| entry.french.clone()),
             glose: glose(&entry.id).map(str::to_string),
+            short: short_names.get(entry.slot, &entry.id).cloned(),
             hebrew: declared
                 .map(|d| d.hebrew.clone())
                 .or_else(|| from_subtitle.as_ref().map(|s| s.hebrew.clone())),
@@ -612,6 +619,7 @@ fn outline(book: &Book) -> BookOutline {
         title: book.title.clone(),
         french: book.french.clone(),
         glose: book.glose.clone(),
+        short: book.short.clone(),
         hebrew: book.hebrew.clone(),
         group_id: book.group_id.clone(),
         empty: book.empty,
@@ -746,6 +754,12 @@ pub fn build() -> Result<BuildResult, String> {
             livres.insert(nom.french.clone(), Systeme::Recu);
         }
     }
+    // Les noms reçus des parties de livres que l'ONT réunit — « 1 Rois »,
+    // « Néhémie » — n'ont pas de slot à eux, donc pas de ligne au §2.6. Ils
+    // viennent de la table du pipeline, qui porte aussi leur code USFM.
+    for (nom, _, _) in crate::usfm::RECEIVED_PARTS {
+        livres.insert((*nom).to_string(), Systeme::Recu);
+    }
     declarer_les_livres(livres);
 
     // Les fiches denses recouvrent la définition tirée de `CLAUDE.md`. Elles ne
@@ -794,14 +808,17 @@ pub fn build() -> Result<BuildResult, String> {
     for (forme, lemme) in formes_des_fiches {
         form_index.entry(forme).or_insert(lemme);
     }
+    // Les graphies en `th` du §2.9, une fois toutes les formes réunies.
+    let mut known = form_index.clone();
+    known.extend(lemmes_du_glossaire.iter().map(|l| (l.clone(), l.clone())));
+    form_index.extend(crate::inline::tav_index(&known));
     let form_index = form_index;
     // `fiches_orphelines` se calcule plus bas, une fois les Shemot connus : le
     // dossier `lexique/` porte deux espèces de fiches depuis la troisième
     // couche, et il fallait les deux pour savoir laquelle est orpheline.
     for entry in glossary.iter_mut() {
         if let Some(fiche) = fiches.get(&entry.lemma) {
-            let blocs = &fiche.blocs;
-            entry.definition = Some(blocs.clone());
+            wear_fiche(entry, fiche);
             // **La source déclarée traverse jusqu'à l'entrée émise.**
             //
             // Écrite dans la fiche et non au §3, sur arbitrage de l'auteur : au
@@ -839,6 +856,9 @@ pub fn build() -> Result<BuildResult, String> {
             std::iter::once(e.lemma.clone())
                 .chain(e.forms.iter().map(|f| crate::inline::slugify(f)))
         })
+        // Les formes que les fiches déclarent et leurs graphies en `th`
+        // ouvrent une fiche elles aussi.
+        .chain(form_index.keys().cloned())
         .collect();
     let mut ors_morts: Vec<String> = Vec::new();
     for entry in &glossary {
@@ -891,7 +911,15 @@ pub fn build() -> Result<BuildResult, String> {
     // de l'atelier —, lus dans le vault qu'on construit. Voir
     // `config::read_declared_sections`.
     let declared_sections = crate::config::read_declared_sections(&racine);
-    let mut corpora = assemble(&skeleton, &lu.chapters, &book_names, &declared_sections);
+    // Les noms courts, lus au même endroit — voir `config::read_short_names`.
+    let short_names = crate::config::read_short_names(&racine);
+    let mut corpora = assemble(
+        &skeleton,
+        &lu.chapters,
+        &book_names,
+        &declared_sections,
+        &short_names,
+    );
 
     // **Les renvois se lient après l'assemblage, et il n'y a pas le choix.**
     //
@@ -1010,8 +1038,17 @@ pub fn build() -> Result<BuildResult, String> {
             for livre in &mode.books {
                 for unite in unites(livre) {
                     for bloc in &unite.blocks {
+                        // **Toute la prose, citations, listes et tableaux
+                        // compris.** Seuls les paragraphes, titres et versets
+                        // étaient lus : un nom posé dans une citation en
+                        // retrait n'était « employé » nulle part, sa fiche ne
+                        // partait pas, et son lien ouvrait dans le vide —
+                        // relevé par la session du vault le 17/12/26 (« 1099
+                        // nœuds touchables hors de portée »).
                         match bloc {
-                            Block::Para { nodes } | Block::Heading { nodes, .. } => {
+                            Block::Para { nodes }
+                            | Block::Heading { nodes, .. }
+                            | Block::Quote { nodes } => {
                                 collect_shem_lemmes(nodes, &mut shemot_employes)
                             }
                             Block::Verses { verses } => {
@@ -1019,7 +1056,17 @@ pub fn build() -> Result<BuildResult, String> {
                                     collect_shem_lemmes(&v.nodes, &mut shemot_employes)
                                 }
                             }
-                            _ => {}
+                            Block::List { items, .. } => {
+                                for item in items {
+                                    collect_shem_lemmes(item, &mut shemot_employes)
+                                }
+                            }
+                            Block::Table { headers, rows } => {
+                                for cellule in headers.iter().chain(rows.iter().flatten()) {
+                                    collect_shem_lemmes(cellule, &mut shemot_employes)
+                                }
+                            }
+                            Block::Rule => {}
                         }
                     }
                 }
@@ -1188,10 +1235,22 @@ pub fn build() -> Result<BuildResult, String> {
     // Le détail de la décision — et de ce qu'on refuse de deviner — vit dans
     // `niveau_trois.rs`.
     let restes_du_niveau_trois = {
+        // Une fiche de Shem déclare ses formes comme les autres : *Kūsh* ouvre
+        // `Koush`, que sa clé seule ne laisse pas retrouver.
+        let published: HashSet<String> = shemot.iter().map(|e| e.lemma.clone()).collect();
+        let (shem_forms, _) = forms_declared_by_cards(
+            published
+                .iter()
+                .filter_map(|l| fiches.get(l).map(|f| (l.as_str(), f.formes.as_slice()))),
+            &published,
+        );
         let index = niveau_trois::Index::nouveau(
             glossary.iter().map(|e| e.lemma.clone()),
             form_index.iter().map(|(f, l)| (f.clone(), l.clone())),
-            shemot.iter().map(|e| e.lemma.clone()),
+            published
+                .iter()
+                .map(|l| (l.clone(), l.clone()))
+                .chain(shem_forms),
         );
         let mut restes = niveau_trois::Restes::default();
         for corpus in &mut corpora {
@@ -1219,6 +1278,27 @@ pub fn build() -> Result<BuildResult, String> {
         }
         restes
     };
+    // **Les renvois des fiches, résolus comme ceux des livres.**
+    //
+    // Le lexique et les noms propres citent des passages — « Genèse 1:1 »,
+    // « Psaumes 16:7 » — et la passe des livres ne les voyait pas : ils
+    // sortaient sans `cible` ni `usfm`, inertes là même où l'on explique un
+    // mot. Mesuré le 16 décembre 2026 sur le corpus public : 197 renvois
+    // reçus, dont 74 vers la Genèse, qui est traduite.
+    {
+        let index = renvois::Index::nouveau(&corpora);
+        for e in &mut shemot {
+            renvois::resoudre_les_references(&mut e.definition, &index);
+        }
+        for e in &mut glossary {
+            if let Some(d) = &mut e.definition {
+                renvois::resoudre_les_references(d, &index);
+            }
+            if let Some(n) = &mut e.tagging_note {
+                renvois::resoudre_les_references(n, &index);
+            }
+        }
+    }
     // Le corpus se fige ici — après la dernière passe qui le retouche. Les
     // relevés d'entre-temps ne font que le lire.
     let corpora = corpora;
@@ -1230,7 +1310,17 @@ pub fn build() -> Result<BuildResult, String> {
     // jamais dans la valeur publiée, donc aucun chemin d'écriture ne peut le
     // reprendre par mégarde. Voir l'en-tête du module pour la décision de
     // l'auteur et sa raison.
-    let chuqqot = chuqqot::lire(&corpus, &arbres());
+    let mut chuqqot = chuqqot::lire(&racine, &corpus, &arbres());
+    // Leurs renvois aussi : sans `usfm`, aucun renvoi de l'onglet Ḥuqqot ne
+    // s'ouvrait dans une Bible externe. Mesuré le 16 décembre 2026 : 281
+    // renvois, aucun code de livre.
+    {
+        let index = renvois::Index::nouveau(&corpora);
+        for c in &mut chuqqot.publiees {
+            renvois::resoudre_les_references(&mut c.blocks, &index);
+        }
+    }
+    let chuqqot = chuqqot;
 
     let indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index);
 
@@ -1809,7 +1899,16 @@ pub fn build() -> Result<BuildResult, String> {
     }
 
     let occurrences_mortes: usize = liens_morts.iter().map(|l| l.occurrences).sum();
-    if occurrences_mortes > controles::PLAFOND_LIENS_MORTS {
+    let plafond = controles::plafond_liens_morts(
+        crate::config::atelier_demande(),
+        std::env::var("ONT_PLAFOND_LIENS_MORTS").ok().as_deref(),
+    )?;
+    if plafond != controles::PLAFOND_LIENS_MORTS {
+        eprintln!(
+            "plafond des liens morts desserré à {plafond} pour l'atelier (ONT_PLAFOND_LIENS_MORTS) — {occurrences_mortes} mesurés"
+        );
+    }
+    if occurrences_mortes > plafond {
         return Err(format!(
             "{occurrences_mortes} liens livrés n'ouvrent rien, le plafond est à {}.\n\
              \n\
@@ -1824,7 +1923,7 @@ pub fn build() -> Result<BuildResult, String> {
              \n\
              Relever `PLAFOND_LIENS_MORTS` est possible, et se dit dans le commit :\n\
              un cliquet qu'on desserre sans le nommer ne cliquette plus.",
-            controles::PLAFOND_LIENS_MORTS
+            plafond
         ));
     }
 
@@ -2198,7 +2297,7 @@ fn format_report(
             "## Chuqqot écrites, en attente de validation".into(),
             String::new(),
             format!(
-                "{} chuqqot sont rédigées dans `brouillons/chuqqot/` et **ne sont pas",
+                "{} chuqqot sont rédigées dans `huqqot/brouillons/` et **ne sont pas",
                 chuqqot_en_attente.len()
             ),
             "distribuées**. C'est la règle, arbitrée le 9 septembre 2026 : une unité de".into(),
@@ -2206,7 +2305,7 @@ fn format_report(
             "pieds —, mais un **énoncé permanent** « en attente de validation » se".into(),
             "contredit lui-même.".into(),
             String::new(),
-            "Le geste est de la passer dans `locked/chuqqot/`. Rien d'autre : la lecture".into(),
+            "Le geste est de la passer dans `huqqot/locked/`. Rien d'autre : la lecture".into(),
             "des deux arbres est déjà là, et la garde vit dans `chuqqot::lire`.".into(),
             String::new(),
         ]);
@@ -2692,9 +2791,43 @@ fn unites_mut(livre: &mut Book) -> impl Iterator<Item = &mut Chapter> {
     livre.intro.iter_mut().chain(livre.chapters.iter_mut())
 }
 
+/// Donne à une entrée de glossaire ce que sa fiche dit au lecteur.
+fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
+    entry.definition = Some(fiche.blocs.clone());
+    // Le `# …` de la fiche est ce que le lecteur lit en tête, comme pour les
+    // noms (#729) : la clé garde sa graphie, le titre suit celle du texte.
+    entry.title = fiche.titre.clone();
+    // La note du §2.5 est une consigne de traduction : elle cite nos règles par
+    // leur numéro, et les applis l'affichaient sous la fiche. Décision de
+    // Gloire, 23/12/26 : aucun lecteur ne voit nos règles internes.
+    entry.tagging_note = None;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// La note du §2.5 parle au traducteur : une entrée qui a sa fiche ne la
+    /// livre pas.
+    #[test]
+    fn an_entry_with_its_fiche_drops_the_translator_note() {
+        let source = "## 2.5 Marquage\n\n- `**ruaḥ**` — intraduisible : le souffle (§2.9).\n";
+        let mut entry = read_reference(source, &HashSet::new()).glossary.remove(0);
+        assert!(entry.tagging_note.is_some());
+
+        let fiche = crate::reference::Fiche {
+            titre: "řūaḥ".into(),
+            blocs: vec![Block::Rule],
+            refus_de_formes: vec![],
+            formes: vec![],
+            source: None,
+        };
+        wear_fiche(&mut entry, &fiche);
+
+        assert!(entry.tagging_note.is_none());
+        assert_eq!(entry.title, "řūaḥ");
+        assert_eq!(entry.definition.map(|blocs| blocs.len()), Some(1));
+    }
 
     /// Une unité d'introduction dans un livre qui n'a que ça.
     fn livre_sans_chapitre(lemme: &str) -> Book {
@@ -2724,6 +2857,7 @@ mod tests {
             title: "Chazon Avraham".into(),
             french: "Apocalypse d'Abraham".into(),
             glose: None,
+            short: None,
             hebrew: None,
             corpus_id: "nistarot".into(),
             mode_id: "nistarot".into(),

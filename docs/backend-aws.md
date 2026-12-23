@@ -1,6 +1,25 @@
-# Backend ONT — plan et chiffrage AWS
+# Backend ONT — le plan et le chiffrage d'origine
 
-*Plan seulement, aucun code écrit. Tarifs vérifiés le 11 août 2026, région de référence us-east-1 ; Paris (eu-west-3) coûte 5 à 10 % de plus.*
+> **Ce document est le plan du 11 août 2026, écrit avant la première ligne de
+> code.** Il est gardé parce qu'il porte la raison de deux décisions qui
+> tiennent toujours : **pas de Cognito**, et **Paris avec une synchronisation
+> facultative**. L'état d'aujourd'hui est dans
+> [`backend/README.md`](../backend/README.md).
+
+## Ce qui a été construit, comparé au plan
+
+| le plan disait | ce qui existe, au 16 décembre 2026 |
+|---|---|
+| Lambda « Rust ou Node » | **Rust**, sur ARM — `backend/` |
+| un autorisateur JWT d'API Gateway | **la vérification dans le processus** : l'autorisateur intégré n'accepte que des jetons asymétriques, et un autorisateur Lambda coûterait une invocation par requête |
+| option B, jetons maison | **retenue** — Apple, Google, GitHub, et les **passkeys** depuis le 11 décembre |
+| « ne pas servir le corpus » | tenu pour le corpus public, servi par le site ; le backend sert en revanche **l'atelier**, depuis S3, aux seuls comptes qui en ont le droit |
+| trois choses : authentifier, synchroniser, le Qahal | s'y sont ajoutés **les droits**, **la diffusion** des notifications par APNs et le **nom d'usage** réservé |
+| le Qahal, « quand la modération sera tranchée » | toujours sans échanges entre lecteurs — pas de contenu à modérer |
+
+Les tarifs ci-dessous sont ceux d'août 2026 ; ils n'ont pas été remesurés.
+
+*Tarifs vérifiés le 11 août 2026, région de référence us-east-1 ; Paris (eu-west-3) coûte 5 à 10 % de plus.*
 
 ---
 

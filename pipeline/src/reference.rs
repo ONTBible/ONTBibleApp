@@ -328,6 +328,46 @@ fn read_book_names(section: &Section, known_ids: &HashSet<String>) -> HashMap<St
     // une ligne avant d'être lu.
     let mut couvrantes: HashMap<String, BookName> = HashMap::new();
 
+    // **La réforme de la graphie ne sépare pas une ligne de son livre.** Elle
+    // double les consonnes géminées et marque l'alef initial (*ʾEl
+    // ha-Qorintiyyim*, *ʾIggeret*, *Timotiyyos*), mais les identifiants
+    // viennent des noms de dossier, qui gardent l'ancienne écriture
+    // (`el-ha-qorintiyim-alef`). La ligne ne se
+    // rattachait à aucun livre, son nom français n'entrait pas dans la liste
+    // blanche, et « 2 Corinthiens 12:1 » restait du texte (Gloire, 17/12/26).
+    // Une ligne se rattache donc aussi par sa forme réduite — seulement si un
+    // seul identifiant y répond : ce n'est pas deviner un nom, c'est
+    // neutraliser ce que la réforme ajoute.
+    let mut par_forme_reduite: HashMap<String, Vec<String>> = HashMap::new();
+    for id in known_ids {
+        par_forme_reduite
+            .entry(forme_reduite(id))
+            .or_default()
+            .push(id.clone());
+    }
+    // Les voyelles aussi ont bougé le 21 décembre 2026 : *Shofətīm* pour
+    // `shoftim`, *Mishlé* pour `mishlei`. En dernier recours, et toujours à la
+    // condition qu'un seul livre réponde.
+    let mut par_ossature: HashMap<String, Vec<String>> = HashMap::new();
+    for id in known_ids {
+        par_ossature
+            .entry(ossature(id))
+            .or_default()
+            .push(id.clone());
+    }
+    let rattacher = |id: &str| -> Option<String> {
+        if known_ids.contains(id) {
+            return Some(id.to_string());
+        }
+        if let Some([unique]) = par_forme_reduite.get(&forme_reduite(id)).map(Vec::as_slice) {
+            return Some(unique.clone());
+        }
+        match par_ossature.get(&ossature(id)).map(Vec::as_slice) {
+            Some([unique]) => Some(unique.clone()),
+            _ => None,
+        }
+    };
+
     for cells in table_rows(&section.lines) {
         let Some(hebrew_cell) = cells.iter().find(|c| has_hebrew(c)) else {
             continue;
@@ -340,15 +380,16 @@ fn read_book_names(section: &Section, known_ids: &HashSet<String>) -> HashMap<St
                 continue;
             }
             let translit = cell_text(cell);
-            let id = slugify(&translit);
-            if !id.is_empty() && !known_ids.contains(&id) {
-                couvrantes.entry(id.clone()).or_insert_with(|| BookName {
+            let brut = slugify(&translit);
+            let rattache = rattacher(&brut);
+            if !brut.is_empty() && rattache.is_none() {
+                couvrantes.entry(brut.clone()).or_insert_with(|| BookName {
                     translit: translit.clone(),
                     hebrew: cell_text(hebrew_cell),
                     french: french.clone(),
                 });
             }
-            if !id.is_empty() && known_ids.contains(&id) && !names.contains_key(&id) {
+            if let Some(id) = rattache.filter(|id| !names.contains_key(id)) {
                 names.insert(
                     id,
                     BookName {
@@ -364,6 +405,45 @@ fn read_book_names(section: &Section, known_ids: &HashSet<String>) -> HashMap<St
 
     numeroter(&mut names, &couvrantes, known_ids);
     names
+}
+
+/// Une clé sans ce que la réforme de la graphie ajoute : les demi-anneaux de
+/// l'alef et de l'ayin (`ʾel` → `el`) et les consonnes redoublées
+/// (`qorintiyyim` → `qorintiyim`, `iggeret` → `igeret`), le trait d'union des
+/// préfixes et le `th` du tav (`be-reʾshith` → `bereshit`). Sert seulement à
+/// rattacher une ligne du §2.6 à son livre ; voir `read_book_names`.
+fn forme_reduite(id: &str) -> String {
+    let mut sortie = String::with_capacity(id.len());
+    let mut precedent: Option<char> = None;
+    for c in id
+        .chars()
+        .filter(|c| !matches!(c, '\u{02BE}' | '\u{02BF}' | '-'))
+        // Les dossiers sont en ASCII : `hanokh`, et `vayiqra` d'avant le `w`.
+        .map(|c| match c {
+            'ḥ' => 'h',
+            'w' => 'v',
+            c => c,
+        })
+    {
+        if Some(c) == precedent && c.is_alphabetic() && !"aeiou".contains(c) {
+            continue;
+        }
+        // Le tav sans dagesh s'écrit `th` depuis le 21 décembre 2026.
+        if c == 'h' && precedent == Some('t') {
+            continue;
+        }
+        sortie.push(c);
+        precedent = Some(c);
+    }
+    sortie
+}
+
+/// Les consonnes d'une clé, sans ses voyelles ni les lettres qui en portent.
+fn ossature(id: &str) -> String {
+    forme_reduite(id)
+        .chars()
+        .filter(|c| !"aeiouyh".contains(*c))
+        .collect()
 }
 
 /// Les ordinaux hébreux, dans l'ordre de l'alphabet.
@@ -501,6 +581,20 @@ fn bloc_de_fiche(paragraphe: &str) -> Option<Block> {
             nodes: parse_inline(&paragraphe.replace('\n', " ")),
         })
     };
+
+    // **Une citation en retrait reste une citation** : le `>` sortait en
+    // paragraphe ordinaire, chevron compris, et le site l'affichait tel quel
+    // (35 paragraphes du lexique, relevés le 16/12/26). Les fiches d'iOS et
+    // d'Android rendent déjà `Block::Quote`.
+    if let Some(citation) = crate::blocks::quote_of_prose(paragraphe) {
+        return Some(citation);
+    }
+    if let Some(tableau) = crate::blocks::table_of(paragraphe) {
+        return Some(tableau);
+    }
+    if crate::blocks::is_rule_paragraph(paragraphe) {
+        return Some(Block::Rule);
+    }
 
     let diese = paragraphe.chars().take_while(|c| *c == '#').count();
     if diese == 0 {
@@ -776,7 +870,9 @@ pub fn read_fiches(racine: &Path) -> HashMap<String, Fiche> {
             fiches.insert(
                 lemme,
                 Fiche {
-                    titre: nom,
+                    titre: titre_de_fiche(&texte)
+                        .filter(|t| *t != nom)
+                        .unwrap_or_else(|| titre_lisible(&nom)),
                     blocs,
                     formes,
                     refus_de_formes,
@@ -786,6 +882,63 @@ pub fn read_fiches(racine: &Path) -> HashMap<String, Fiche> {
         }
     }
     fiches
+}
+
+/// **Le titre affiché d'une fiche : son `# …`**, quand elle en porte un — et
+/// non le nom de son fichier (16/12/26). Une fiche par personne a donné des
+/// noms de fichiers composés, `Lamekh-fils-de-Metoushael`, que le lexique
+/// affichait tels quels ; Gloire : « Lamekh, fils de… ». Le fichier garde son
+/// nom, qui fait la clé ; le titre se lit dans la fiche, où le vault l'écrit
+/// pour le lecteur. Sans `# …`, le nom du fichier reste le titre.
+fn titre_de_fiche(texte: &str) -> Option<String> {
+    let ligne = texte.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let titre = ligne.strip_prefix("# ")?.trim().trim_matches('*').trim();
+    (!titre.is_empty()).then(|| titre.to_string())
+}
+
+/// **Le repli : un nom de fichier composé, rendu lisible** (Gloire, 16/12/26 :
+/// « un petit script qui rend correctement "-" en " " sans changer le nom des
+/// .md »). Seuls les tirets autour des mots de liaison tombent : un tiret qui
+/// fait partie du nom reste (*Bat-Shevaʿ*, *Tuval-Qayin*).
+///
+/// `Lamekh-fils-de-Metoushael` → « Lamekh, fils de Metoushael » ;
+/// `Yeshuaʿ-de-Natsrat` → « Yeshuaʿ de Natsrat » ; après *qui*, c'est une
+/// phrase : `Ḥanokh-qui-marche-avec-ʾElohim` → « Ḥanokh, qui marche avec
+/// ʾElohim ». Le `# …` de la fiche, quand il dit autre chose que le nom du
+/// fichier, l'emporte : c'est le vault qui a le dernier mot.
+fn titre_lisible(nom: &str) -> String {
+    // Les relations ouvrent une apposition, précédée d'une virgule.
+    const RELATIONS: [&str; 15] = [
+        "fils", "fille", "frère", "sœur", "femme", "mari", "père", "mère", "roi", "reine", "qui",
+        "le", "la", "les", "melekh",
+    ];
+    // Les liaisons se lisent avec une espace, sans virgule.
+    const LIAISONS: [&str; 5] = ["de", "d", "du", "des", "et"];
+    let mots: Vec<&str> = nom.split('-').collect();
+    let mut sortie = String::new();
+    let mut phrase = false;
+    for (i, mot) in mots.iter().enumerate() {
+        if i == 0 {
+            sortie.push_str(mot);
+            continue;
+        }
+        let precedent = mots[i - 1];
+        if phrase {
+            sortie.push(' ');
+        } else if RELATIONS.contains(mot) {
+            sortie.push_str(", ");
+            phrase = *mot == "qui";
+        } else if LIAISONS.contains(mot)
+            || RELATIONS.contains(&precedent)
+            || LIAISONS.contains(&precedent)
+        {
+            sortie.push(' ');
+        } else {
+            sortie.push('-');
+        }
+        sortie.push_str(mot);
+    }
+    sortie
 }
 
 /// Lit `CLAUDE.md` et en tire le glossaire et les noms de livres.
@@ -1004,6 +1157,23 @@ Ce paragraphe n'est pas une forme.
 mod tests {
     use super::*;
 
+    /// Un titre dans la graphie du 21 décembre se rattache à son dossier ASCII.
+    #[test]
+    fn un_titre_reforme_garde_son_livre() {
+        for (title, id) in [
+            ("Bə-řéʾshīth", "bereshit"),
+            ("Wa-yiqřāʾ", "vayiqra"),
+            ("Bə-midbař", "bemidbar"),
+            ("Ḥănōkh", "hanokh"),
+            ("ʾÉl ha-Qōřintiyyīm ʾĀlèf", "el-ha-qorintiyim-alef"),
+        ] {
+            assert_eq!(
+                super::forme_reduite(&slugify(title)),
+                super::forme_reduite(id)
+            );
+        }
+    }
+
     fn reference(texte: &str) -> Reference {
         read_reference(texte, &HashSet::new())
     }
@@ -1109,7 +1279,97 @@ mod tests {
 
 #[cfg(test)]
 mod fiches {
-    use super::bloc_de_fiche;
+    use super::{bloc_de_fiche, titre_de_fiche, titre_lisible};
+
+    use crate::schema::Inline;
+
+    /// Une citation repliée sur deux lignes est une seule phrase : pas de
+    /// coupure forcée, et le surlignage qui chevauche la ligne se referme.
+    #[test]
+    fn une_citation_de_fiche_se_lit_comme_une_phrase() {
+        let bloc = super::bloc_de_fiche(
+            "> Une phrase qui se replie à la largeur de l'éditeur et ==dont le surlignage\n> passe la ligne== — puis se poursuit.",
+        );
+        let Some(Block::Quote { nodes }) = bloc else {
+            panic!("une citation attendue, reçu {bloc:?}");
+        };
+        assert!(
+            !nodes.iter().any(|n| matches!(n, Inline::Break)),
+            "{nodes:?}"
+        );
+        let texte = format!("{nodes:?}");
+        assert!(
+            !texte.contains("=="),
+            "le surlignage reste en toutes lettres : {texte}"
+        );
+    }
+
+    /// Un tableau de fiche est un tableau, pas un paragraphe de barres.
+    #[test]
+    fn un_tableau_de_fiche_est_un_tableau() {
+        let bloc = super::bloc_de_fiche(
+            "| mot | ce qu'il désigne |\n|---|---|\n| *basar* | la chair |\n| *nefesh* | le souffle |",
+        );
+        let Some(Block::Table { headers, rows }) = bloc else {
+            panic!("un tableau attendu, reçu {bloc:?}");
+        };
+        assert_eq!(headers.len(), 2);
+        assert_eq!(rows.len(), 2);
+    }
+
+    /// Des barres sans ligne de séparation restent du texte.
+    #[test]
+    fn des_barres_sans_separation_restent_un_paragraphe() {
+        let bloc = super::bloc_de_fiche("| ceci | n'est pas un tableau |");
+        assert!(matches!(bloc, Some(Block::Para { .. })), "{bloc:?}");
+    }
+
+    /// Un `---` seul est un filet, pas trois tirets affichés.
+    #[test]
+    fn un_filet_de_fiche_est_un_filet() {
+        assert!(matches!(super::bloc_de_fiche("---"), Some(Block::Rule)));
+    }
+
+    /// Le repli rend lisible un nom composé, sans toucher aux tirets d'un nom.
+    #[test]
+    fn un_nom_de_fichier_compose_se_lit() {
+        assert_eq!(
+            titre_lisible("Lamekh-fils-de-Metoushael"),
+            "Lamekh, fils de Metoushael"
+        );
+        assert_eq!(titre_lisible("Yeshuaʿ-de-Natsrat"), "Yeshuaʿ de Natsrat");
+        assert_eq!(
+            titre_lisible("Yaʿaqov-frère-de-Yeshuaʿ"),
+            "Yaʿaqov, frère de Yeshuaʿ"
+        );
+        assert_eq!(
+            titre_lisible("Ḥanokh-qui-marche-avec-ʾElohim"),
+            "Ḥanokh, qui marche avec ʾElohim"
+        );
+        assert_eq!(titre_lisible("Bat-Shevaʿ"), "Bat-Shevaʿ");
+        assert_eq!(titre_lisible("Tuval-Qayin"), "Tuval-Qayin");
+        assert_eq!(
+            titre_lisible("Miryam-fille-de-Bat-Shevaʿ"),
+            "Miryam, fille de Bat-Shevaʿ"
+        );
+        assert_eq!(titre_lisible("Natan-le-naviʾ"), "Natan, le naviʾ");
+        assert_eq!(
+            titre_lisible("Dareyawesh-melekh-de-Paras"),
+            "Dareyawesh, melekh de Paras"
+        );
+        assert_eq!(titre_lisible("Malki-tsedeq"), "Malki-tsedeq");
+    }
+
+    /// Le titre lisible de la fiche l'emporte sur le nom de son fichier.
+    #[test]
+    fn le_titre_de_la_fiche_vient_de_son_titre_de_niveau_un() {
+        assert_eq!(
+            titre_de_fiche("# Lamekh, fils de Metoushaʾël\n\n## Prononciation").as_deref(),
+            Some("Lamekh, fils de Metoushaʾël")
+        );
+        assert_eq!(titre_de_fiche("## Prononciation\n\ndu texte"), None);
+        assert_eq!(titre_de_fiche("#Sans espace"), None);
+    }
     use crate::schema::Block;
 
     fn titre(bloc: &Option<Block>) -> Option<(u8, String)> {
@@ -1120,6 +1380,32 @@ mod fiches {
             )),
             _ => None,
         }
+    }
+
+    /// **Une citation en retrait reste une citation** (16/12/26). Le `>` du
+    /// vault sortait en paragraphe ordinaire, chevron compris, et le site
+    /// l'affichait tel quel — 35 paragraphes du lexique, relevés par le Vault
+    /// et le site. Le texte cité garde ses guillemets, et perd son chevron.
+    #[test]
+    fn une_citation_en_retrait_devient_un_bloc_de_citation() {
+        let bloc = bloc_de_fiche("> « *Le texte cité* », dit-il.\n> Et la suite.");
+        let Some(Block::Quote { nodes }) = bloc else {
+            panic!("pas une citation : {bloc:?}");
+        };
+        let texte = crate::inline::plain_text(&nodes, crate::inline::PlainOptions::default());
+        assert!(!texte.contains('>'), "le chevron est resté : {texte}");
+        assert!(texte.starts_with("« Le texte cité »"), "{texte}");
+        assert!(texte.contains("Et la suite."), "{texte}");
+    }
+
+    /// Un paragraphe dont **une seule** ligne commence par `>` n'est pas une
+    /// citation : la prose qui en contient un reste de la prose.
+    #[test]
+    fn un_chevron_dans_la_prose_ne_fait_pas_une_citation() {
+        assert!(matches!(
+            bloc_de_fiche("Du texte.\n> une ligne"),
+            Some(Block::Para { .. })
+        ));
     }
 
     /// **Les titres portent la structure d'une fiche.**
@@ -1263,5 +1549,52 @@ mod la_prose_n_est_pas_une_forme {
         ));
         assert!(ne_peut_pas_etre_une_forme("820 emplois"));
         assert!(!ne_peut_pas_etre_une_forme("shalom"));
+    }
+}
+
+#[cfg(test)]
+mod noms_de_livres {
+    use super::{read_book_names, Section};
+    use std::collections::HashSet;
+
+    /// Une ligne écrite dans la nouvelle graphie (consonnes géminées
+    /// redoublées) se rattache au livre dont le dossier garde l'ancienne.
+    #[test]
+    fn la_gemination_ne_separe_pas_une_ligne_de_son_livre() {
+        let section = Section {
+            number: Some("2.6".into()),
+            lines: vec![
+                "| Français | ONT | Hébreu |".into(),
+                "|---|---|---|".into(),
+                "| 2 Corinthiens | *ʾEl ha-Qorintiyyim Bet* | אֶל הַקּוֹרִינְתִּיִּים ב׳ |".into(),
+            ],
+        };
+        let ids: HashSet<String> = ["el-ha-qorintiyim-bet".to_string()].into();
+        let noms = read_book_names(&section, &ids);
+        let nom = noms
+            .get("el-ha-qorintiyim-bet")
+            .expect("la ligne doit se rattacher au livre");
+        assert_eq!(nom.french, "2 Corinthiens");
+    }
+
+    /// Deux livres qui ne diffèrent que par une gémination ne se volent pas
+    /// leur ligne : sans rattachement unique, la ligne ne se rattache pas.
+    #[test]
+    fn une_forme_reduite_ambigue_ne_rattache_rien() {
+        let section = Section {
+            number: Some("2.6".into()),
+            lines: vec![
+                "| Français | ONT | Hébreu |".into(),
+                "|---|---|---|".into(),
+                "| Exemple | *Abbabb* | אבב |".into(),
+            ],
+        };
+        // « abbab » et « ababb » se réduisent tous deux à « abab » : la ligne
+        // « Abbabb » n'a pas de livre unique, elle ne se rattache à aucun.
+        let ambigus: HashSet<String> = ["abbab".to_string(), "ababb".to_string()].into();
+        assert!(read_book_names(&section, &ambigus).is_empty());
+        // Et l'exact gagne toujours.
+        let exact: HashSet<String> = ["abbabb".to_string(), "abab".to_string()].into();
+        assert!(read_book_names(&section, &exact).contains_key("abbabb"));
     }
 }

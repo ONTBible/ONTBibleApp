@@ -145,7 +145,7 @@ extension ONTKit.Temoin {
 extension CauseDeLAbsence {
     init(_ brut: String) {
         switch brut {
-        case "témoin": self = .temoin
+        case "témoin": self = .temoin  // ne se traduit pas : valeur du fichier, pas un texte
         case "fichier": self = .fichier
         default: self = .autre(brut)
         }

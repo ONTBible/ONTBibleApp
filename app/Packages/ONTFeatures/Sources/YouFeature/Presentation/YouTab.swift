@@ -34,28 +34,22 @@ public struct YouTab: View {
     /// lecteur choisit. Georgia n'y est pas : Apple la livre, nous ne la
     /// distribuons pas, et l'OFL ne porte que sur ce qu'on distribue.
     public static let fontesDuCorps = [
-        "Literata", "EB Garamond", "Spectral",
-        "Source Serif 4", "Newsreader", "Jost",
+        "Literata", "EB Garamond", "Spectral",  // ne se traduit pas : noms de fontes
+        "Source Serif 4", "Newsreader", "Jost",  // ne se traduit pas : noms de fontes
     ]
 
-    /// Les familles **embarquées sans rôle actif**.
+    /// Les familles **hébraïques** embarquées, toutes au choix du lecteur
+    /// depuis le 23 décembre 2026 (`HebrewFont`).
     ///
-    /// Frank Ruhl Libre a rendu les titres jusqu'en août 2026, puis Jost l'a
-    /// remplacée. Elle reste dans le bundle sur décision de l'auteur du
-    /// 10 décembre 2026 — et c'est précisément pour ça qu'elle doit figurer
-    /// ici : **l'OFL porte sur ce qu'on distribue, pas sur ce qu'on emploie.**
-    /// Une fonte qui voyage dans l'app sans être nommée est un manquement,
-    /// qu'elle dessine quelque chose à l'écran ou non.
-    ///
-    /// Elle est tenue à part des deux autres listes parce qu'un crédit doit
-    /// dire **ce qui est vrai** : la ranger sous « Titres » reproduirait
-    /// exactement l'erreur qu'on vient de corriger, et la ranger sous
-    /// « Corps » ferait croire au lecteur qu'il peut la choisir.
-    public static let fontesEmbarqueesSansRole = ["Frank Ruhl Libre"]
+    /// Frank Ruhl Libre y est : embarquée sans rôle depuis août 2026, elle
+    /// est redevenue un choix de l'hébreu de l'interface. **L'OFL porte sur
+    /// ce qu'on distribue, pas sur ce qu'on emploie** : la liste suit donc
+    /// l'énumération, et une fonte ajoutée là est créditée ici d'office.
+    public static var fontesHebraiques: [String] { HebrewFont.allCases.map(\.label) }
 
     /// Tout ce que l'écran crédite — hébreu compris.
     public static var creditsDesFontes: [String] {
-        (["Ezra SIL", fonteDesTitres] + fontesDuCorps + fontesEmbarqueesSansRole)
+        ([fonteDesTitres] + fontesHebraiques + fontesDuCorps)
             .reduce(into: []) { liste, nom in
                 if !liste.contains(nom) { liste.append(nom) }
             }
@@ -161,7 +155,39 @@ public struct YouTab: View {
             // qui décide de ce qu'on lit plutôt que de son état.
             Section {
                 Toggle(isOn: $reading.preferences.french) {
-                    Label("Le français reçu", systemImage: "character.book.closed")
+                    Label("Le nom reçu", systemImage: "character.book.closed")
+                }
+                .ontCarteDeLigne()
+                // La langue du pont, à part de celle de l'interface : on peut
+                // lire l'app en anglais et garder les ponts en français.
+                // Demande de Gloire, 10 décembre 2026. Éteint, il n'y a pas de
+                // pont, donc rien à choisir : la ligne disparaît.
+                if reading.preferences.french {
+                    Picker(selection: $reading.preferences.bridgeLanguage) {
+                        Text("Comme l'interface").tag(String?.none)
+                        ForEach(Registre.bridgeLanguages) { langue in
+                            Text(verbatim: langue.name).tag(Optional(langue.code))
+                        }
+                    } label: {
+                        Label("Langue du pont", systemImage: "globe")
+                    }
+                    .ontCarteDeLigne()
+                }
+                // Le nom court par défaut — « Titos » plutôt que « El Titos » —,
+                // le nom complet du vault pour qui l'allume. Gloire, 16 décembre
+                // 2026. Visible pont allumé aussi : le nom ONT passe alors
+                // sous le pont, et c'est lui que ce réglage change.
+                Toggle(isOn: $reading.preferences.fullBookNames) {
+                    Label("Noms complets", systemImage: "textformat.abc")
+                }
+                .ontCarteDeLigne()
+                Picker(selection: $reading.preferences.bookNumbering) {
+                    // ne se traduit pas : les noms hébreux des numéros, tels que le vault les écrit
+                    Text(verbatim: "Alef, Bet").tag(BookNumbering.hebrew)
+                    // ne se traduit pas : des chiffres
+                    Text(verbatim: "1, 2").tag(BookNumbering.digits)
+                } label: {
+                    Label("Numérotation des livres", systemImage: "number")
                 }
                 .ontCarteDeLigne()
             } header: {
@@ -189,6 +215,12 @@ public struct YouTab: View {
             }
             .ontLigneDeCarte()
             .ontApparition(3)
+
+            // Ouvrir ailleurs ce que l'ONT ne porte pas encore — juste sous le
+            // corpus, dont elle comble les livres manquants.
+            ExternalBibleSection()
+                .ontLigneDeCarte()
+                .ontApparition(3)
 
             Section {
                 LabeledContent("Slots rédigés") {
@@ -262,9 +294,12 @@ public struct YouTab: View {
                 // lequel l'auteur travaille, pas celui sous lequel il
                 // signe. Cet écran est la seule page de l'app où le crédit
                 // paraît, donc le seul endroit où la confusion se voyait.
-                LabeledContent("Traduction", value: "Gloire Bikouta").ontCarteDeLigne()
-                LabeledContent("Hébreu", value: "Ezra SIL — SIL Open Font License")
-                    .ontCarteDeLigne()
+                LabeledContent("Traduction", value: "Gloire Bikouta").ontCarteDeLigne()  // ne se traduit pas : nom de l'auteur
+                LabeledContent(
+                    "Hébreu",
+                    value: Self.fontesHebraiques.joined(separator: ", ") + " — OFL"  // ne se traduit pas : licence
+                )
+                .ontCarteDeLigne()
                 // **Les crédits de fonte disent ce que l'app embarque,
                 // pas ce qu'elle embarquait.**
                 //
@@ -285,18 +320,17 @@ public struct YouTab: View {
                 // seule dirait de quoi est fait l'écran de celui qui a
                 // écrit la ligne. Georgia n'y est pas : Apple la livre,
                 // nous ne la distribuons pas.
-                LabeledContent("Titres", value: "\(Self.fonteDesTitres) — OFL")
+                LabeledContent("Titres", value: "\(Self.fonteDesTitres) — OFL")  // ne se traduit pas : fonte et licence
                     .ontCarteDeLigne()
                 LabeledContent(
                     "Corps",
-                    value: Self.fontesDuCorps.joined(separator: ", ") + " — OFL"
+                    value: Self.fontesDuCorps.joined(separator: ", ") + " — OFL"  // ne se traduit pas : licence
                 )
                 .ontCarteDeLigne()
-                LabeledContent(
-                    "Également embarquée",
-                    value: Self.fontesEmbarqueesSansRole.joined(separator: ", ") + " — OFL"
-                )
-                .ontCarteDeLigne()
+                ONTLienDePile(RouteDeVous.licences) {
+                    Text("Licences open source")
+                        .ontCarteDeLigne()
+                }
             }
             .ontLigneDeCarte()
             .ontApparition(6)
@@ -400,6 +434,7 @@ public struct YouTab: View {
         case .comptesLies: EcranDesComptesLies()
         case .profil: EditeurDuProfil()
         case .registreDesDroits: RightsRegistryScreen()
+        case .licences: LicencesOpenSource()
         case .catalogue:
             // Le cas existe toujours ; seule la vue dépend de la
             // configuration. Sans la branche `#else`, le `switch` ne rendrait
@@ -666,7 +701,7 @@ private struct AccountSection: View {
             // qui part est son affichage.
 
             Section {
-                Button("Se déconnecter") { account.signOut() }
+                Button("Se déconnecter") { account.signOutVoluntarily() }
                     .ontCarteDeLigne()
                 // La braise et non le rouge du système — même refus, même voix.
                 Button("Supprimer mon compte", role: .destructive) {

@@ -46,6 +46,9 @@ public struct TermSheet: View {
                     )
                 }
             }
+            // Une fiche n'est pas le corpus : gloses et niveau 3 y restent
+            // visibles. Voir `ONTTheme.horsCorpus`.
+            .environment(\.ontTheme, theme.horsCorpus)
             .ontScreen()
             .ontTitreCompact()
             .toolbar {
@@ -75,10 +78,10 @@ public struct TermSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if let hebrew = entry.hebrew {
                         Text(hebrew)
-                            .font(.custom(ONTFonts.hebrew, size: ONTUI.points(40)))
+                            .font(theme.hebreuDInterface(ONTUI.points(40)))
                     }
                     Text(entry.title)
-                        .font(.custom(ONTFonts.display, size: ONTUI.points(26)))
+                        .font(ONTUI.hebreu(.ecran(26)))
                         .foregroundStyle(ONTColors.brandInk(theme.mode))
 
                     if let rendering = entry.rendering, rendering != entry.title {
@@ -127,21 +130,17 @@ public struct TermSheet: View {
                     .foregroundStyle(.secondary)
                         .font(ONTUI.ligneDeListe)
                 } else if let definition = entry.definition {
+                    // **Pas de trait entre deux paragraphes** : chaque bloc est
+                    // une rangée de liste, et SwiftUI les sépare d'un trait qui
+                    // coupait le texte sans raison. L'espace suffit (Gloire,
+                    // 16/12/26).
                     ForEach(Array(definition.enumerated()), id: \.offset) { _, block in
                         BlocDeFiche(block: block)
+                            .listRowSeparator(.hidden)
                     }
                 }
             }
             .ontRow()
-
-            if let note = entry.taggingNote {
-                Section(header: Text("Règle de balisage").font(ONTUI.enteteDeListe)) {
-                    ForEach(Array(note.enumerated()), id: \.offset) { _, block in
-                        BlocDeFiche(block: block)
-                    }
-                }
-                .ontRow()
-            }
 
             Section(header: Text("Repères").font(ONTUI.enteteDeListe)) {
                 if let firstUse = entry.firstUse {
@@ -205,9 +204,9 @@ public struct TermSheet: View {
             // l'autre.
             ONTSegments(
                 selection: $bodyOnly,
-                segments: [(true, "Dans le texte"), (false, "Tout")]
+                segments: [(true, String(localized: "Dans le texte")), (false, String(localized: "Tout"))]
             )
-            .textCase(nil)
+            .ontSegmentsDeListe()
         }
         .ontRow()
     }
@@ -217,6 +216,6 @@ public struct TermSheet: View {
             .replacingOccurrences(of: "-", with: " ")
             .replacingOccurrences(of: " 0 intro", with: " — intro")
         guard let verse = occurrence.verse else { return unit }
-        return "\(unit):\(verse)"
+        return ReferenceStyle.chapterVerse(unit, "\(verse)")
     }
 }

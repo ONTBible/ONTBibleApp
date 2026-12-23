@@ -12,18 +12,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.text.BlocDeFiche
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
-import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.ONTProse
 import com.labibleont.ont.designsystem.typography.ONTTypography
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.kit.corpus.ShemEntry
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.horsCorpus
 
 /**
  * La fiche d'un **Shem** — un porteur de nom.
@@ -46,11 +47,13 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
 @Composable
 public fun ShemSheet(
     entree: ShemEntry,
-    preferences: ReadingPreferences,
+    reglages: ReadingPreferences,
     modifier: Modifier = Modifier,
 ) {
+    // Une fiche est hors corpus : gloses et hébreu toujours visibles (iOS #751).
+    val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
-    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
     val espace = ontSpacing
     val interligne =
         (preferences.textSize * com.labibleont.ont.designsystem.typography.interligne(
@@ -68,9 +71,7 @@ public fun ShemSheet(
         // porteur et non du nom.
         Text(
             entree.title,
-            fontFamily = ONTFonts.display,
-            fontSize = (preferences.textSize * 1.5f).sp,
-            fontWeight = FontWeight.SemiBold,
+            style = hebreu(RoleDHebreu.Ecran(preferences.textSize.toFloat() * 1.5f)),
             color = ONTColors.shem(theme),
             modifier = Modifier.semantics { heading() },
         )

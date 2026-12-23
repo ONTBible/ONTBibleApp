@@ -28,7 +28,15 @@ public struct SearchRecord: Sendable, Hashable {
         t: String, g: String, h: String, l: [String], x: String
     ) {
         self.b = b; self.c = c; self.v = v; self.k = k
-        self.t = t; self.g = g; self.h = h; self.l = l; self.x = x
+        // **Les contractions s'appliquent ici, à la lecture, et pas dans le
+        // pipeline.** L'index arrive aux apps déjà installées par le corpus
+        // publié : plié avec les contractions, il ne répondrait plus à leur
+        // requête, pliée sans (« theologie » contre « teologie », zéro
+        // résultat, sans message). Le pipeline garde donc l'ancien repli, et
+        // l'app qui connaît les contractions les pose sur ce qu'elle lit.
+        // Elles sont idempotentes : un index déjà contracté ne bouge pas.
+        self.t = SearchEngine.contracted(t); self.g = SearchEngine.contracted(g)
+        self.h = h; self.l = l; self.x = x
     }
 
     public var bookId: String { b }
@@ -43,9 +51,18 @@ public struct SearchRecord: Sendable, Hashable {
 /// « Où le texte dit-il **chesed** » et « où l'explique-t-on » sont deux
 /// questions distinctes (§2.1), et l'une ne doit pas noyer l'autre.
 public enum SearchScope: String, CaseIterable, Sendable {
-    case body = "Dans le texte"
-    case gloss = "Dans les gloses"
-    case all = "Partout"
+    case body = "Dans le texte"  // ne se traduit pas : identifiant, le libellé est `label`
+    case gloss = "Dans les gloses"  // ne se traduit pas : identifiant, le libellé est `label`
+    case all = "Partout"  // ne se traduit pas : identifiant, le libellé est `label`
+
+    /// Le libellé affiché, dans la langue du lecteur.
+    public var label: String {
+        switch self {
+        case .body: String(localized: "Dans le texte")
+        case .gloss: String(localized: "Dans les gloses")
+        case .all: String(localized: "Partout")
+        }
+    }
 }
 
 public struct SearchHit: Identifiable, Hashable, Sendable {
@@ -94,8 +111,18 @@ public enum SearchEngine {
     /// Doit rester **identique** au `fold` du pipeline, sinon l'index et la
     /// requête ne se rencontrent jamais.
     public static func fold(_ input: String) -> String {
-        input
+        let base = input
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            // Les demi-anneaux tombent, comme dans le pipeline : ʾ et ʿ sont
+            // des caractères, que le repli des accents laisse — « malakhi » ne
+            // trouvait pas *Malʾakhi* (Gloire, 16/12/26). L'apostrophe reste :
+            // le français élide.
+            .replacingOccurrences(of: "\u{02BE}", with: "")
+            .replacingOccurrences(of: "\u{02BF}", with: "")
+            // Le schwa est une lettre, pas un accent : le repli des accents le
+            // laisse. La translittération du 21/12/26 l'écrit (*bə-řéʾshīth*),
+            // et taper « bereshith » doit la trouver. ə vaut e.
+            .replacingOccurrences(of: "ə", with: "e")
             .replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: "ʼ", with: "'")
             .replacingOccurrences(
@@ -104,6 +131,145 @@ public enum SearchEngine {
                 options: .regularExpression
             )
             .trimmingCharacters(in: .whitespaces)
+        return contracted(base)
+    }
+
+    /// Le texte, après les deux contractions de `contractions`.
+    public static func contracted(_ input: String) -> String {
+        let characters = Array(input)
+        return String(contractions(characters).map { characters[$0.source] })
+    }
+
+    /// **Les contractions de la graphie du 21/12/26** : le tiret entre deux
+    /// lettres tombe, « th » vaut « t », et « ch » vaut « h ».
+    ///
+    /// La translittération écrit désormais *bə-řéʾshīth* : sans elles,
+    /// « bereshit » ne trouvait plus le texte (Vault, 23/12/26 : 360
+    /// « be-reshith », 0 « bereshit »). Le pipeline ne les applique pas : voir
+    /// `SearchRecord.init`. Le français y passe aussi
+    /// (« peut-être » → « peutetre », « théologie » → « teologie ») sans rien
+    /// perdre : texte et requête se plient de la même façon.
+    ///
+    /// Rend, pour chaque caractère gardé, la première et la dernière position
+    /// d'origine qu'il couvre, pour que `rangeOfMatch` reporte le surlignage
+    /// sur le « th » entier et non sur son seul « t ».
+    static func contractions(_ characters: [Character]) -> [Contraction] {
+        var kept: [Contraction] = []
+        for (position, character) in characters.enumerated() {
+            let isJoiningHyphen = character == "-"
+                && position > 0 && characters[position - 1].isLetter
+                && position + 1 < characters.count && characters[position + 1].isLetter
+            if isJoiningHyphen { continue }
+            if character == "h" {
+                // Le h se fond dans ce qui le précède, de proche en proche :
+                // « ch » vaut « h » (c'est ainsi qu'on tape ḥ, qui se plie en
+                // h : « ruach » pour *ruaḥ*, Webapp, 23/12/26), et « th » vaut
+                // « t ». En un seul passage, pour que la contraction soit
+                // idempotente : « tch » donne « t », jamais « th ».
+                var entry = Contraction(source: position, first: position, last: position)
+                var absorbed = false
+                while let previous = kept.last {
+                    let before = characters[previous.source]
+                    if before == "c" {
+                        entry.first = previous.first
+                        kept.removeLast()
+                        continue
+                    }
+                    if before == "t" {
+                        kept[kept.count - 1].last = entry.last
+                        absorbed = true
+                    }
+                    break
+                }
+                if !absorbed { kept.append(entry) }
+                continue
+            }
+            kept.append(Contraction(source: position, first: position, last: position))
+        }
+        return kept
+    }
+
+    /// Un caractère gardé par les contractions : d'où il vient, et l'étendue
+    /// d'origine qu'il couvre.
+    struct Contraction {
+        var source: Int
+        var first: Int
+        var last: Int
+    }
+
+    /// **Le repli d'une requête** : celui du texte, plus le retrait des
+    /// apostrophes qui ne sont pas une élision française.
+    ///
+    /// Le clavier tape une apostrophe devant un mot hébreu (« 'Ĕlohīm ») là où
+    /// le texte porte un demi-anneau (*ʾĔlōhīm*), que le repli retire : la
+    /// requête gardait son apostrophe, le texte l'avait perdue, et rien ne se
+    /// rencontrait (Gloire, capture du 21/12/26). Le texte, lui, ne change
+    /// pas — `rangeOfMatch` le replie caractère par caractère, et une règle
+    /// qui dépend du mot précédent ne s'y applique pas.
+    ///
+    /// Une apostrophe reste quand elle suit une élision au début du mot
+    /// (« l'arbre », « qu'il », « aujourd'hui ») ; partout ailleurs elle tombe
+    /// (« 'elohim » → « elohim », « mal'akhi » → « malakhi »).
+    public static func foldQuery(_ input: String) -> String {
+        let plie = fold(input)
+        var sortie = ""
+        var debutDuMot = sortie.startIndex
+        for caractere in plie {
+            if caractere == " " {
+                sortie.append(caractere)
+                debutDuMot = sortie.endIndex
+                continue
+            }
+            if caractere == "'" {
+                let prefixe = String(sortie[debutDuMot...])
+                if elisions.contains(prefixe) { sortie.append(caractere) }
+                continue
+            }
+            sortie.append(caractere)
+        }
+        return sortie.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Ce qui s'élide en français devant une voyelle, en début de mot.
+    static let elisions: Set<String> = [
+        "l", "d", "j", "m", "n", "s", "t", "c", "qu",
+        "jusqu", "lorsqu", "puisqu", "quoiqu", "presqu", "quelqu", "aujourd",
+    ]
+
+    /// Où la requête paraît dans un texte **non plié** — pour le surligner.
+    ///
+    /// Le repli change le nombre de caractères (ʾ disparaît), donc une
+    /// position dans le texte plié ne vaut rien dans l'original. On plie
+    /// caractère par caractère en gardant, pour chaque caractère plié, le
+    /// caractère d'origine d'où il vient : la plage trouvée dans le plié se
+    /// reporte exactement. Sans ça, « malakhi » trouvait *Malʾakhi* sans le
+    /// surligner.
+    public static func rangeOfMatch(_ query: String, in text: String) -> Range<String.Index>? {
+        let needle = foldQuery(query)
+        guard !needle.isEmpty else { return nil }
+        var folded: [Character] = []
+        var origins: [Range<String.Index>] = []
+        var index = text.startIndex
+        while index < text.endIndex {
+            let next = text.index(after: index)
+            let character = text[index]
+            let piece = character.isWhitespace ? " " : fold(String(character))
+            for foldedCharacter in piece {
+                folded.append(foldedCharacter)
+                origins.append(index..<next)
+            }
+            index = next
+        }
+        let kept = contractions(folded)
+        origins = kept.map { origins[$0.first].lowerBound..<origins[$0.last].upperBound }
+        folded = kept.map { folded[$0.source] }
+        let target = Array(needle)
+        guard target.count <= folded.count else { return nil }
+        for start in 0...(folded.count - target.count)
+        where Array(folded[start..<(start + target.count)]) == target {
+            return origins[start].lowerBound..<origins[start + target.count - 1].upperBound
+        }
+        return nil
     }
 
     /// Dénude l'hébreu : consonnes seules, sans niqqud ni te'amim.
@@ -145,8 +311,13 @@ public enum SearchEngine {
 
         // Une requête en écriture hébraïque se compare à la forme dénudée.
         let hebrewNeedle = isHebrew(raw) ? stripHebrew(raw) : nil
-        let needle = fold(raw)
-        let lemmaNeedle = lemmas.contains(needle) ? needle : nil
+        let needle = foldQuery(raw)
+        // Les identifiants de lemme s'écrivent sans contraction (« chesed »),
+        // la requête en porte (« hesed ») : on compare par la contraction, et
+        // l'on garde l'identifiant brut pour le chercher dans `record.l`.
+        let lemmaNeedle = lemmas.contains(needle)
+            ? needle
+            : lemmas.first { contracted($0) == needle }
 
         var hits: [SearchHit] = []
 

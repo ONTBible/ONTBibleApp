@@ -11,11 +11,13 @@ public enum HighlightColor: String, Codable, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .gold: "Or"
-        case .olive: "Olive"
-        case .sky: "Ciel"
-        case .rose: "Rose"
-        case .violet: "Violet"
+        // Le libellé affiché suit la langue du lecteur ; la `rawValue`, elle,
+        // est persistée et ne change jamais.
+        case .gold: String(localized: "Or")
+        case .olive: String(localized: "Olive")
+        case .sky: String(localized: "Ciel")
+        case .rose: String(localized: "Rose")
+        case .violet: String(localized: "Violet")
         }
     }
 }
@@ -128,10 +130,10 @@ public enum ReadingTheme: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .parchment: "Parchemin"
-        case .light: "Clair"
-        case .dark: "Sombre"
-        case .mystique: "Mystique"
+        case .parchment: String(localized: "Parchemin")
+        case .light: String(localized: "Clair")
+        case .dark: String(localized: "Sombre")
+        case .mystique: String(localized: "Mystique")
         }
     }
 
@@ -171,13 +173,13 @@ public enum ReadingFont: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .literata: "Literata"
-        case .ebGaramond: "EB Garamond"
-        case .spectral: "Spectral"
-        case .sourceSerif: "Source Serif"
-        case .newsreader: "Newsreader"
-        case .jost: "Jost"
-        case .georgia: "Georgia"
+        case .literata: "Literata"  // ne se traduit pas : nom de police
+        case .ebGaramond: "EB Garamond"  // ne se traduit pas : nom de police
+        case .spectral: "Spectral"  // ne se traduit pas : nom de police
+        case .sourceSerif: "Source Serif"  // ne se traduit pas : nom de police
+        case .newsreader: "Newsreader"  // ne se traduit pas : nom de police
+        case .jost: "Jost"  // ne se traduit pas : nom de police
+        case .georgia: "Georgia"  // ne se traduit pas : nom de police
         }
     }
 
@@ -185,13 +187,74 @@ public enum ReadingFont: String, CaseIterable, Codable, Sendable {
     /// typographe.
     public var note: String {
         switch self {
-        case .literata: "Dessinée pour la lecture longue à l'écran"
-        case .ebGaramond: "La lettre du livre imprimé classique"
-        case .spectral: "Ouverte et franche, tient les petites tailles"
-        case .sourceSerif: "Neutre, elle s'efface derrière le texte"
-        case .newsreader: "Étroite, plus de texte par écran"
-        case .jost: "Géométrique — la fonte de l'édition imprimée"
-        case .georgia: "La fonte du système, robuste et familière"
+        case .literata: String(localized: "Dessinée pour la lecture longue à l'écran")
+        case .ebGaramond: String(localized: "La lettre du livre imprimé classique")
+        case .spectral: String(localized: "Ouverte et franche, tient les petites tailles")
+        case .sourceSerif: String(localized: "Neutre, elle s'efface derrière le texte")
+        case .newsreader: String(localized: "Étroite, plus de texte par écran")
+        case .jost: String(localized: "Géométrique — la fonte de l'édition imprimée")
+        case .georgia: String(localized: "La fonte du système, robuste et familière")
+        }
+    }
+}
+
+/// La fonte de l'écriture hébraïque carrée.
+///
+/// **Deux réglages, pas un** (Gloire, 23/12/26) : l'hébreu du corpus porte les
+/// teʿamim, celui de l'interface — lexique, fiches, titres — n'a que le
+/// niqqud, et toutes les fontes ne tiennent pas les deux.
+///
+/// Mesuré le 23/12/26 avec HarfBuzz sur les 3 777 mots distincts de Bereshit
+/// (témoin WLC) :
+/// - le niqqud seul est bien placé par toutes les fontes listées ici ;
+/// - quand une voyelle et un taʿam tombent sous la même lettre, seules Ezra SIL
+///   et Cardo les posent côte à côte. Noto Sans Hebrew et Arimo les empilent
+///   (265 et 607 cas), d'où `forCorpus` ;
+/// - David Libre, Libertinus, Alef, Bellefair n'ont aucun des 31 teʿamim ;
+/// - Open Sans, proposée aussi, perd le ḥolam et le dagesh : écartée.
+public enum HebrewFont: String, CaseIterable, Codable, Sendable {
+    case ezraSIL
+    case cardo
+    case frankRuhlLibre
+    case davidLibre
+    case libertinusSerif
+    case bellefair
+    case notoSansHebrew
+    case arimo
+    case alef
+
+    /// Ce que le texte du corpus peut prendre : les fontes qui posent voyelle
+    /// et taʿam côte à côte.
+    public static let forCorpus: [HebrewFont] = [.ezraSIL, .cardo]
+
+    /// Ce que l'interface peut prendre : toutes celles qui placent le niqqud.
+    public static let forInterface: [HebrewFont] = allCases
+
+    public var label: String {
+        switch self {
+        case .ezraSIL: "Ezra SIL"  // ne se traduit pas : nom de police
+        case .cardo: "Cardo"  // ne se traduit pas : nom de police
+        case .frankRuhlLibre: "Frank Ruhl Libre"  // ne se traduit pas : nom de police
+        case .davidLibre: "David Libre"  // ne se traduit pas : nom de police
+        case .libertinusSerif: "Libertinus Serif"  // ne se traduit pas : nom de police
+        case .bellefair: "Bellefair"  // ne se traduit pas : nom de police
+        case .notoSansHebrew: "Noto Sans Hebrew"  // ne se traduit pas : nom de police
+        case .arimo: "Arimo"  // ne se traduit pas : nom de police
+        case .alef: "Alef"  // ne se traduit pas : nom de police
+        }
+    }
+
+    public var note: String {
+        switch self {
+        case .ezraSIL: String(localized: "Dessinée pour le texte biblique, teʿamim compris")
+        case .cardo: String(localized: "Dessinée pour les philologues, teʿamim compris")
+        case .frankRuhlLibre: String(localized: "La lettre classique de l'imprimerie hébraïque")
+        case .davidLibre: String(localized: "Une lettre de livre, sobre")
+        case .libertinusSerif: String(localized: "Une lettre de livre, fine")
+        case .bellefair: String(localized: "Élancée, une lettre de titre")
+        case .notoSansHebrew: String(localized: "Sans empattement, nette et légère")
+        case .arimo: String(localized: "Sans empattement, franche")
+        case .alef: String(localized: "Sans empattement, ronde")
         }
     }
 }
@@ -229,23 +292,22 @@ public enum RetourHaptique: String, CaseIterable, Codable, Sendable {
 
     public var titre: String {
         switch self {
-        case .contact: "Le doigt se pose"
-        case .entree: "On entre en sélection"
-        case .changement: "On ajoute ou on retire"
-        case .sortie: "On sort de la sélection"
-        case .feuille: "Le verset d'origine se lève"
+        case .contact: String(localized: "Le doigt se pose")
+        case .entree: String(localized: "On entre en sélection")
+        case .changement: String(localized: "On ajoute ou on retire")
+        case .sortie: String(localized: "On sort de la sélection")
+        case .feuille: String(localized: "Le verset d'origine se lève")
         }
     }
 
     public var explication: String {
         switch self {
         case .contact:
-            "Répond dès le contact, avant même que l'appui long ait compté. "
-                + "Se déclenche aussi quand vous faites défiler."
-        case .entree: "Un choc net : un mode s'ouvre."
-        case .changement: "Le retour que le système réserve aux poignées de sélection."
-        case .sortie: "Plus discret que l'entrée : sortir rend la page."
-        case .feuille: "Une autre matière, pour la distinguer d'un verset de plus."
+            String(localized: "Répond dès le contact, avant même que l'appui long ait compté. Se déclenche aussi quand vous faites défiler.")
+        case .entree: String(localized: "Un choc net : un mode s'ouvre.")
+        case .changement: String(localized: "Le retour que le système réserve aux poignées de sélection.")
+        case .sortie: String(localized: "Plus discret que l'entrée : sortir rend la page.")
+        case .feuille: String(localized: "Une autre matière, pour la distinguer d'un verset de plus.")
         }
     }
 }
@@ -271,6 +333,10 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
     /// La fonte du corps. `Codable` avec une valeur par défaut : un réglage
     /// enregistré avant l'arrivée de ce champ doit se relire sans erreur.
     public var bodyFont: ReadingFont
+    /// L'hébreu du corpus (verset, teʿamim) — toujours l'une de `forCorpus`.
+    public var corpusHebrewFont: HebrewFont
+    /// L'hébreu de l'interface : lexique, fiches, titres, introductions.
+    public var interfaceHebrewFont: HebrewFont
     /// Les versets à la suite, en prose continue, plutôt qu'un par bloc.
     ///
     /// Deux façons de lire, pas deux goûts : le bloc par verset sert l'étude —
@@ -296,6 +362,15 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
     /// `Codable` avec une valeur par défaut : un réglage enregistré avant
     /// l'arrivée de ce champ doit se relire sans erreur.
     public var french: Bool
+    /// La langue du pont, quand `french` est allumé — un code de langue
+    /// (`fr`, `en`, `zh-Hans`…), ou `nil` pour suivre l'interface.
+    ///
+    /// Le pont n'est pas la traduction ONT : c'est le nom que le lecteur
+    /// connaît déjà, dans *sa* tradition — « la Loi », *the Law*, 律法. Il
+    /// peut vouloir une interface en anglais et des ponts en français :
+    /// demande de Gloire, 10 décembre 2026, francophone qui teste en anglais.
+    /// La glose, elle, ne se traduit jamais.
+    public var bridgeLanguage: String?
     /// Couper les mots en fin de ligne.
     ///
     /// **Éteinte par défaut**, et c'est une décision de l'auteur. La césure
@@ -324,6 +399,27 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
     /// plus que la petite impureté de ranger un rappel avec des réglages
     /// d'affichage.
     public var daily: DailyVerseSchedule
+    /// La Bible d'une autre app, où ouvrir un verset que l'ONT ne porte pas.
+    /// `nil` : aucune. Voir `ExternalBible`.
+    public var externalBible: ExternalBible?
+    /// **Éteint par défaut** : sans lui, un renvoi vers un livre pas encore
+    /// traduit le dit, comme avant. Allumé, avec une app choisie, il ouvre le
+    /// verset dans cette app (Gloire, 10 décembre 2026).
+    public var opensMissingVersesExternally: Bool
+    /// Le nom complet des livres plutôt que leur nom court.
+    ///
+    /// **Éteint par défaut**, décision de Gloire du 16 décembre 2026 :
+    /// *Titos* plutôt que *El Titos*, *Yohanan Alef* plutôt que *Igeret
+    /// Yohanan Alef*. Voir `BookNaming`.
+    public var fullBookNames: Bool
+    /// *Qorintiyim Alef* ou *1 Qorintiyim* — l'hébreu par défaut, l'écriture
+    /// du vault (Gloire, même jour). Vaut pour les noms courts comme complets.
+    public var bookNumbering: BookNumbering
+
+    /// Les deux réglages du nom des livres, réunis pour qui l'affiche.
+    public var bookNaming: BookNaming {
+        BookNaming(full: fullBookNames, numbering: bookNumbering)
+    }
 
     public init(
         showGloss: Bool = true,
@@ -333,6 +429,8 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
         lineSpacing: Double = 0.5,
         theme: ReadingTheme = .parchment,
         bodyFont: ReadingFont = .literata,
+        corpusHebrewFont: HebrewFont = .ezraSIL,
+        interfaceHebrewFont: HebrewFont = .ezraSIL,
         // À la suite par défaut : on ouvre une Bible pour la lire, et la
         // découpe en versets est un appareil de travail, pas le texte. Qui
         // vient étudier trouvera le mode blocs dans les réglages ; l'inverse
@@ -340,24 +438,37 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
         // fatalité.
         continuous: Bool = true,
         french: Bool = true,
+        bridgeLanguage: String? = nil,
         hyphenation: Bool = false,
         // Toutes allumées : c'est l'app telle qu'elle a toujours été, et un
         // réglage ne s'introduit pas en éteignant quelque chose.
         haptiques: Set<RetourHaptique> = Set(RetourHaptique.allCases),
-        daily: DailyVerseSchedule = .default
+        daily: DailyVerseSchedule = .default,
+        externalBible: ExternalBible? = nil,
+        opensMissingVersesExternally: Bool = false,
+        fullBookNames: Bool = false,
+        bookNumbering: BookNumbering = .hebrew
     ) {
         self.showGloss = showGloss
         self.showLevel3 = showLevel3
         self.partage = partage
         self.french = french
+        self.bridgeLanguage = bridgeLanguage
         self.hyphenation = hyphenation
         self.haptiques = haptiques
         self.textSize = textSize
         self.lineSpacing = lineSpacing
         self.theme = theme
         self.bodyFont = bodyFont
+        self.corpusHebrewFont =
+            HebrewFont.forCorpus.contains(corpusHebrewFont) ? corpusHebrewFont : .ezraSIL
+        self.interfaceHebrewFont = interfaceHebrewFont
         self.continuous = continuous
         self.daily = daily
+        self.externalBible = externalBible
+        self.opensMissingVersesExternally = opensMissingVersesExternally
+        self.fullBookNames = fullBookNames
+        self.bookNumbering = bookNumbering
     }
 
     // Décodage tolérant : les réglages du lecteur sont sur son appareil, et
@@ -374,13 +485,31 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
             ?? defauts.lineSpacing
         theme = try c.decodeIfPresent(ReadingTheme.self, forKey: .theme) ?? defauts.theme
         bodyFont = try c.decodeIfPresent(ReadingFont.self, forKey: .bodyFont) ?? defauts.bodyFont
+        // Une valeur inconnue (fonte retirée, réglage d'une version future)
+        // retombe sur le défaut au lieu d'effacer tous les réglages.
+        let hebreuDuCorpus = (try? c.decodeIfPresent(HebrewFont.self, forKey: .corpusHebrewFont))
+            ?? nil
+        corpusHebrewFont = hebreuDuCorpus.flatMap { HebrewFont.forCorpus.contains($0) ? $0 : nil }
+            ?? defauts.corpusHebrewFont
+        interfaceHebrewFont =
+            ((try? c.decodeIfPresent(HebrewFont.self, forKey: .interfaceHebrewFont)) ?? nil)
+            ?? defauts.interfaceHebrewFont
         continuous = try c.decodeIfPresent(Bool.self, forKey: .continuous) ?? defauts.continuous
         french = try c.decodeIfPresent(Bool.self, forKey: .french) ?? defauts.french
+        bridgeLanguage = try c.decodeIfPresent(String.self, forKey: .bridgeLanguage)
         hyphenation = try c.decodeIfPresent(Bool.self, forKey: .hyphenation)
             ?? defauts.hyphenation
         haptiques = try c.decodeIfPresent(Set<RetourHaptique>.self, forKey: .haptiques)
             ?? defauts.haptiques
         daily = try c.decodeIfPresent(DailyVerseSchedule.self, forKey: .daily) ?? defauts.daily
+        externalBible = try c.decodeIfPresent(ExternalBible.self, forKey: .externalBible)
+        opensMissingVersesExternally =
+            try c.decodeIfPresent(Bool.self, forKey: .opensMissingVersesExternally)
+            ?? defauts.opensMissingVersesExternally
+        fullBookNames = try c.decodeIfPresent(Bool.self, forKey: .fullBookNames)
+            ?? defauts.fullBookNames
+        bookNumbering = try c.decodeIfPresent(BookNumbering.self, forKey: .bookNumbering)
+            ?? defauts.bookNumbering
     }
 
     public static let `default` = ReadingPreferences()
@@ -397,8 +526,13 @@ public struct ReadingPreferences: Codable, Hashable, Sendable {
     /// Reconstruit par l'init mémberwise plutôt que champ par champ : un
     /// réglage d'affichage ajouté demain revient au départ sans qu'on y pense,
     /// alors qu'une liste à recopier s'oublie exactement une fois.
+    ///
+    /// La Bible externe traverse aussi : ce n'est pas un réglage d'affichage,
+    /// et la remettre au départ éteindrait un choix fait sur un autre écran.
     public func resettingDisplay() -> ReadingPreferences {
-        ReadingPreferences(daily: daily)
+        ReadingPreferences(
+            daily: daily, externalBible: externalBible,
+            opensMissingVersesExternally: opensMissingVersesExternally)
     }
 
     /// Vrai quand aucun réglage d'affichage ne s'écarte du départ.

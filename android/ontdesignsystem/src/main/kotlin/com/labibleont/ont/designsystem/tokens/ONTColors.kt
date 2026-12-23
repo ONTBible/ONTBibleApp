@@ -1,6 +1,7 @@
 package com.labibleont.ont.designsystem.tokens
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import com.labibleont.ont.kit.reader.HighlightColor
 import com.labibleont.ont.kit.reader.ReadingTheme
 
@@ -167,6 +168,23 @@ public object ONTColors {
     // ─────────────────────────────────────────────────────────────────────
     // Surfaces de lecture
     // ─────────────────────────────────────────────────────────────────────
+
+    /**
+     * **Le voile des écrans d'onglet** : un noir de 45 % posé sur le fond du
+     * thème (fond et grain), en thème sombre seulement — rien sur le parchemin
+     * ni sur le clair.
+     *
+     * Décision de Gloire du 11 décembre 2026 (iOS 9e5a350), pour le contraste :
+     * « ça me réussit de ouf ». Sur la nuit, (24, 9, 13) devient ≈ (13, 5, 7).
+     * **Jamais sur la page de lecture**, qui garde le fond du thème : les cartes
+     * de Récents en sont des miniatures, plus claires que le fond.
+     */
+    public fun screenVeil(theme: ReadingTheme): Color? =
+        if (theme.isDark) Color.Black.copy(alpha = 0.45f) else null
+
+    /** Le fond d'un écran d'onglet ou d'une feuille : le fond du thème, voilé s'il est sombre. */
+    public fun screenBackground(theme: ReadingTheme): Color =
+        screenVeil(theme)?.compositeOver(background(theme)) ?: background(theme)
 
     public fun background(theme: ReadingTheme): Color = when (theme) {
         ReadingTheme.PARCHMENT -> Color(0xFFFAF5EB)

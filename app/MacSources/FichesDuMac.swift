@@ -34,7 +34,7 @@ enum ModeDeFiche: String, CaseIterable, Sendable {
     }
 
     var titreDeBascule: String {
-        self == .apercu ? "Ouvrir sur le côté" : "Ouvrir au centre"
+        self == .apercu ? String(localized: "Ouvrir sur le côté") : String(localized: "Ouvrir au centre")
     }
 }
 
@@ -271,7 +271,7 @@ private struct CadreDeFiche<Contenu: View>: View {
                     symbole: mode.symboleDeBascule, titre: mode.titreDeBascule,
                     action: basculer)
                 Spacer(minLength: 0)
-                BoutonDeCadre(symbole: "xmark", titre: "Fermer", action: fermer)
+                BoutonDeCadre(symbole: "xmark", titre: String(localized: "Fermer"), action: fermer)
             }
             .padding(.horizontal, espace.s)
             .padding(.vertical, espace.xs + 2)

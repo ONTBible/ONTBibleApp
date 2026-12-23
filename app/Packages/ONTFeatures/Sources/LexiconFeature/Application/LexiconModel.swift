@@ -75,22 +75,28 @@ public final class LexiconModel {
 
     /// Le filtre du catalogue.
     public enum Scope: String, CaseIterable, Sendable {
-        case tagged = "Intraduisibles"
-        case fixed = "Vocabulaire fixé"
-        case all = "Tout"
-        case shemot = "Shemot"
+        case all = "Tout"  // ne se traduit pas : identifiant, le libellé est `label`
+        case tagged = "Intraduisibles"  // ne se traduit pas : identifiant, le libellé est `label`
+        case fixed = "Vocabulaire fixé"  // ne se traduit pas : identifiant, le libellé est `label`
+        case shemot = "Shemot"  // ne se traduit pas : identifiant, le libellé est `label`
 
-        // **« Tout » avait été retiré, puis rendu.**
-        //
-        // Je l'avais ôté au motif qu'il mentait : il montre toutes les entrées
-        // de glossaire, donc pas les Shemot, qui vivent dans un autre fichier.
-        // Gloire l'a redemandé, et il a raison — lu à sa place, entre
-        // « Vocabulaire fixé » et « Shemot », il se comprend comme **tout le
-        // vocabulaire**, ce qui est exact. Les deux premiers segments en sont
-        // les parts ; le quatrième est une autre espèce.
-        //
-        // Retirer une porte parce que son nom pourrait s'entendre de travers
-        // coûte plus que de laisser l'ordre l'expliquer.
+        /// Le libellé affiché, dans la langue du lecteur.
+        public var label: String {
+            switch self {
+            case .tagged: String(localized: "Intraduisibles")
+            case .fixed: String(localized: "Vocabulaire fixé")
+            case .all: String(localized: "Tout")
+            case .shemot: String(localized: "Shemot")
+            }
+        }
+
+        // **L'ordre des segments est celui de `allCases`.** « Tout » avait été
+        // retiré, puis rendu à la demande de Gloire : il montre tout le
+        // vocabulaire du glossaire, pas les Shemot, qui vivent dans un autre
+        // fichier. Le 16/12/26, Gloire a fait passer Shemot en troisième :
+        // « ce n'est pas logique de le mettre après Tout ». Le 23/12/26, « Tout »
+        // passe en tête, et devient le filtre d'ouverture : « c'est bizarre de
+        // devoir aller chercher le tout ». Suivent les trois espèces.
 
         /// Vrai quand ce cas montre des **noms propres** et non des termes.
         ///
@@ -107,13 +113,12 @@ public final class LexiconModel {
     /// « Michel » et on trouve `Mikhaʾel`.
     public func nomsFiltres(search: String) -> [ShemEntry] {
         guard !search.isEmpty else { return noms }
-        let needle = search.folding(
-            options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        // Le repli de la recherche, demi-anneaux compris : « mikhael »
+        // trouve `Mikhaʾel`.
+        let needle = SearchEngine.foldQuery(search)
         return noms.filter { nom in
             [nom.title, nom.lemma].contains { champ in
-                champ.folding(
-                    options: [.diacriticInsensitive, .caseInsensitive], locale: .current
-                ).contains(needle)
+                SearchEngine.fold(champ).contains(needle)
             }
         }
     }
@@ -129,17 +134,12 @@ public final class LexiconModel {
         }
 
         guard !search.isEmpty else { return pool }
-        let needle = search.folding(
-            options: [.diacriticInsensitive, .caseInsensitive],
-            locale: .current
-        )
+        let needle = SearchEngine.foldQuery(search)
 
         return pool.filter { entry in
-            [entry.title, entry.lemma, entry.rendering ?? "", entry.hebrew ?? "",
-             entry.forms.joined(separator: " ")]
-                .joined(separator: " ")
-                .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-                .contains(needle)
+            let fields = [entry.title, entry.lemma, entry.rendering ?? "", entry.hebrew ?? "",
+                          entry.forms.joined(separator: " ")]
+            return SearchEngine.fold(fields.joined(separator: " ")).contains(needle)
         }
     }
 }

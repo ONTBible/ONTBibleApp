@@ -152,7 +152,7 @@ public struct Profil: Codable, Hashable, Sendable {
     public var nomDeBarre: String {
         if let nomAffiche { return nomAffiche }
         if !nomDUsage.isEmpty { return nomDUsage }
-        return "Vous"
+        return String(localized: "Vous")
     }
 
     /// Les initiales, pour tenir lieu de portrait tant qu'il n'y en a pas.

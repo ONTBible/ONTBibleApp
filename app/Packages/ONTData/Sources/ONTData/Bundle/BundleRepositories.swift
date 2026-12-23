@@ -23,7 +23,7 @@ public enum BundleLoader {
                 // c'est ainsi qu'une note de lecteur serait interceptée. Un
                 // nom de ressource ne doit pas ressembler à une note, sinon
                 // le diagnostic part expurgé et ne dit plus rien.
-                "Ressource introuvable dans le bundle : \(name)"
+                "Ressource introuvable dans le bundle : \(name)"  // ne se traduit pas : diagnostic interne
             }
         }
     }

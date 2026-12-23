@@ -195,7 +195,7 @@ targets:
         #
         # Le numéro de build, lui, n'a pas ce problème : il est daté et croît
         # tout seul (voir l'en-tête de `.github/workflows/livraison.yml`).
-        CFBundleShortVersionString: "1.0.11"
+        CFBundleShortVersionString: "1.1.0"
         CFBundleVersion: "1"
         # Sans cette clé, iOS lance l'app en mode compatibilité letterboxé.
         # Le dictionnaire vide suffit : il déclare une scène de lancement
@@ -251,6 +251,16 @@ targets:
         UIAppFonts:
           - EzraSIL.ttf
           - FrankRuhlLibre-Medium.ttf
+          # L'hébreu au choix du lecteur (23/12/26). Fichiers d'origine, non
+          # élagués : l'OFL d'Alef réserve le nom « Alef », qu'une version
+          # modifiée n'aurait plus le droit de porter.
+          - Cardo-Regular.ttf
+          - DavidLibre-Regular.ttf
+          - LibertinusSerif-Regular.ttf
+          - Bellefair-Regular.ttf
+          - Alef-Regular.ttf
+          - NotoSansHebrew-Regular.ttf
+          - Arimo-Variable.ttf
           - Literata-Regular.ttf
           - Literata-Italic.ttf
           - Literata-SemiBold.ttf
@@ -284,6 +294,12 @@ targets:
           - CFBundleURLName: com.labibleont.ONT.term
             CFBundleURLSchemes:
               - ont
+        # Les Bibles externes (`ExternalBible`) : sans ces schémas déclarés,
+        # `canOpenURL` répond toujours non, et l'écran proposerait de
+        # télécharger une app déjà installée.
+        LSApplicationQueriesSchemes:
+          - youversion
+          - com.smontlouis.biblestrong
     settings:
       base:
         # Le nom de l'icône, posé par xcodegen lui-même — voir `ONT.icon` dans
@@ -316,7 +332,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Verset du jour
-        CFBundleShortVersionString: "1.0.11"
+        CFBundleShortVersionString: "1.1.0"
         CFBundleVersion: "1"
         UIAppFonts:
           - Literata-Regular.ttf
@@ -326,6 +342,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.labibleont.ONT.widget
+        # Le groupe d'apps : les références du verset du jour selon le
+        # registre du lecteur, écrites par l'app (voir `SharedDailyReferences`).
+        CODE_SIGN_ENTITLEMENTS: Widget/ONTWidget.entitlements
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
 
@@ -436,7 +455,13 @@ targets:
         # juste — d'où un défaut visible partout sauf là où on l'avait vérifié.
         CFBundleName: La Bible ONT
         CFBundleDisplayName: La Bible ONT
-        CFBundleShortVersionString: "1.0.11"
+        # **Le nom suit la langue du Mac** — « ONT Bible » en anglais,
+        # « ONT聖書 » en japonais… — par `InfoPlist.xcstrings`. La barre des
+        # menus lit `CFBundleName` localisé d'elle-même ; le Finder et
+        # l'infobulle du Dock ne lisent le nom localisé que si l'app le
+        # déclare ici. Sans cette clé, ils restaient sur le nom du disque.
+        LSHasLocalizedDisplayName: true
+        CFBundleShortVersionString: "1.1.0"
         CFBundleVersion: "1"
         # Le même contrat de lien public que sur iOS.
         ONTWebBaseURL: https://ontbible.com
@@ -604,6 +629,14 @@ schemes:
         ONTUITests: [test]
     test:
       config: Debug
+      # **Les épreuves tournent en français, quelle que soit la langue du
+      # simulateur.** Elles cherchent l'interface par ses libellés —
+      # `app.buttons["Lexique"]` — et l'app se traduit depuis le 10 décembre
+      # 2026 : sur un simulateur anglais, « Lexique » devient « Lexicon » et
+      # l'épreuve échoue pour une raison qui n'a rien à voir avec ce qu'elle
+      # mesure. Une seule ligne ici plutôt que vingt-deux lanceurs touchés.
+      language: fr
+      region: FR
       targets:
         - ONTUITests
 
@@ -617,6 +650,14 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # **Les épreuves tournent en français, quelle que soit la langue du
+      # simulateur.** Elles cherchent l'interface par ses libellés —
+      # `app.buttons["Lexique"]` — et l'app se traduit depuis le 10 décembre
+      # 2026 : sur un simulateur anglais, « Lexique » devient « Lexicon » et
+      # l'épreuve échoue pour une raison qui n'a rien à voir avec ce qu'elle
+      # mesure. Une seule ligne ici plutôt que vingt-deux lanceurs touchés.
+      language: fr
+      region: FR
       targets:
         - ONTTests
 
@@ -635,5 +676,13 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # **Les épreuves tournent en français, quelle que soit la langue du
+      # simulateur.** Elles cherchent l'interface par ses libellés —
+      # `app.buttons["Lexique"]` — et l'app se traduit depuis le 10 décembre
+      # 2026 : sur un simulateur anglais, « Lexique » devient « Lexicon » et
+      # l'épreuve échoue pour une raison qui n'a rien à voir avec ce qu'elle
+      # mesure. Une seule ligne ici plutôt que vingt-deux lanceurs touchés.
+      language: fr
+      region: FR
       targets:
         - ONTMacTests

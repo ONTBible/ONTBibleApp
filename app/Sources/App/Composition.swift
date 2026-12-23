@@ -21,6 +21,8 @@ final class Composition {
     let router = Router()
 
     let reading: ReadingModel
+    /// Les onglets de lecture — « Récents ».
+    let recents: RecentsModel
     let lexicon: LexiconModel
     let chuqqot: ChuqqotModel
     let search: SearchModel
@@ -190,6 +192,9 @@ final class Composition {
         // `Application Support/atelier` et `…/corpus` coexistent. Écrire l'un
         // dans l'autre serait irréversible sans retéléchargement : l'auteur qui
         // voudrait revoir ce que le public voit n'aurait plus de public à voir.
+        // Un oubli en attente — déconnexion voulue, droit retiré — s'applique
+        // ici, avant le choix du dossier : ce lancement lit alors le public.
+        AtelierUpdater.appliquerLOubliEnAttente()
         let atelierPose = AtelierUpdater.manifestePose()
         let dossierDuCorpus: URL =
             if ProcessInfo.processInfo.arguments.contains("-corpusDuBundle") {
@@ -204,6 +209,18 @@ final class Composition {
             } else {
                 CorpusUpdater.dossierParDefaut()
             }
+
+        // Un atelier neuf ne se relit sans relancement que si les lecteurs
+        // tiennent déjà `actif` : la bascule remplace ce dossier-là, et aucun
+        // autre. Voir `AtelierModel`.
+        let readsWorkshop = dossierDuCorpus == AtelierUpdater.dossierParDefaut()
+            .appendingPathComponent("actif", isDirectory: true)
+
+        // Les ponts traduits des sections que seul l'atelier porte : ils
+        // voyagent dans son paquet privé, jamais dans la table publique.
+        Registre.workshopBridges = readsWorkshop
+            ? Registre.workshopBridges(from: dossierDuCorpus.appendingPathComponent("ponts.json"))  // ne se traduit pas : nom de fichier
+            : [:]
 
         let corpus = DiskCorpusRepository(
             dossier: dossierDuCorpus, socle: BundleCorpusRepository(bundle: source))
@@ -264,6 +281,13 @@ final class Composition {
         // Un fichier à part : le profil se supprime avec le compte, les
         // réglages de lecture survivent à une déconnexion.
         let profils = FileProfilStore()
+        // Les onglets de lecture, dans le même dossier que le lecteur — le
+        // dossier jetable des captures compris, pour qu'une capture parte
+        // d'onglets connus.
+        recents = RecentsModel(
+            store: FileReadingTabsStore(
+                directory: UserDefaults.standard.string(forKey: "lecteurJetable")
+                    .map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory))
 
         reading = ReadingModel(
             corpus: corpus,
@@ -419,13 +443,33 @@ final class Composition {
         // c'est la génération réellement affichée. Celle que `synchroniser`
         // posera ensuite n'est active qu'au prochain lancement, et les
         // confondre ferait annoncer comme actif un corpus que personne ne lit.
+        // Le geste de la mise à jour du corpus public au lancement, à
+        // l'identique : oublier les caches, puis le dire aux vues. Typé à part :
+        // en ternaire avec `nil`, la fermeture faisait renoncer le compilateur
+        // (« failed to produce diagnostic for expression »).
+        let reloadWorkshop: @MainActor () -> Void = {
+            [corpusSurDisque, lexiqueSurDisque, shemotSurDisque, rechercheSurDisque,
+             chuqqotSurDisque, sourcesSurDisque, reading, lexicon, chuqqot] in
+            corpusSurDisque.oublier()
+            lexiqueSurDisque.oublier()
+            shemotSurDisque.oublier()
+            rechercheSurDisque.oublier()
+            chuqqotSurDisque.oublier()
+            sourcesSurDisque.oublier()
+            reading.corpusChanged()
+            lexicon.glossaryChanged()
+            chuqqot.corpusChanged()
+        }
         atelier = AtelierModel(
             updater: AtelierUpdater(
                 origine: baseURL,
                 jeton: { [api] in try? await api.jetonValide() }
             ),
-            lu: atelierPose
+            lu: atelierPose,
+            reloadFromDisk: readsWorkshop ? reloadWorkshop : nil
         )
+        // Se déconnecter, c'est quitter l'atelier : il part au lancement suivant.
+        account.onVoluntarySignOut = { AtelierUpdater.oublierAuProchainLancement() }
 
         // Le corpus est embarqué : s'il ne se charge pas, c'est un défaut de
         // build, pas un incident réseau. Silencieux jusqu'ici — donc invisible.
