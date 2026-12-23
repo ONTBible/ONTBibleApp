@@ -63,6 +63,10 @@ pub fn fold(input: &str) -> String {
             autre => autre,
         })
         .collect();
+    // **Ni tiret ni « th » ne se contractent ici**, et c'est voulu : les apps
+    // déjà installées lisent cet index avec leur propre repli de requête, qui
+    // ne les contracte pas. Les apps qui les connaissent (23/12/26) les posent
+    // à la lecture — `SearchRecord.init` côté Swift, son pendant Kotlin.
     ESPACES.replace_all(&normalisees, " ").trim().to_string()
 }
 

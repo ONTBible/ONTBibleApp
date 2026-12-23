@@ -194,7 +194,9 @@ struct RepliDeLaRequeteTests {
 
     @Test("la translittération réformée se trouve par ce qu'on tape")
     func translitterationReformee() {
-        #expect(SearchEngine.fold("bə-řéʾshīth") == "be-reshith")
+        #expect(SearchEngine.fold("bə-řéʾshīth") == "bereshit")
+        #expect(SearchEngine.fold("bə-řéʾshīth").contains(SearchEngine.foldQuery("bereshit")))
+        #expect(SearchEngine.fold("Kəthūvīm") == "ketuvim")
         #expect(SearchEngine.fold("Řūaḥ").contains(SearchEngine.foldQuery("ruah")))
         #expect(SearchEngine.fold("ʾĔlōhīm").contains(SearchEngine.foldQuery("elo")))
     }
@@ -213,5 +215,32 @@ struct RepliDeLaRequeteTests {
         // Le demi-anneau se replie en rien : il n'a pas de place dans la
         // correspondance, et le surlignage commence au mot lui-même.
         #expect(texte[plage] == "Ĕlōhīm")
+    }
+
+    @Test("le tiret entre deux lettres tombe, et th vaut t, des deux côtés")
+    func tiretEtTh() {
+        #expect(SearchEngine.fold("peut-être") == SearchEngine.foldQuery("peut-etre"))
+        #expect(SearchEngine.fold("Théologie") == "teologie")
+        #expect(SearchEngine.fold("1-3") == "1-3")
+        #expect(SearchEngine.fold("a - b") == "a - b")
+    }
+
+    @Test("un index plié à l'ancienne répond à la requête contractée")
+    func indexAncien() {
+        // L'index du pipeline garde tiret et « th » : l'entrée les contracte.
+        let entree = SearchRecord(
+            b: "bereshit", c: "bereshit-1", v: 1, k: .verse,
+            t: "au be-reshith, la theologie", g: "", h: "", l: [], x: "Au bə-řéʾshīth"
+        )
+        #expect(entree.t.contains(SearchEngine.foldQuery("bereshit")))
+        #expect(entree.t.contains(SearchEngine.foldQuery("théologie")))
+        #expect(SearchEngine.contracted(entree.t) == entree.t)
+    }
+
+    @Test("le surlignage couvre le « th » et le tiret entiers")
+    func surlignageDeLaGraphie() throws {
+        let texte = "Au bə-řéʾshīth, il créa."
+        let plage = try #require(SearchEngine.rangeOfMatch("bereshit", in: texte))
+        #expect(texte[plage] == "bə-řéʾshīth")
     }
 }
