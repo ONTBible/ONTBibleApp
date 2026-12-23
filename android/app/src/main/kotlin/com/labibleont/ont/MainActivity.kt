@@ -161,6 +161,7 @@ import com.labibleont.ont.features.reading.ReadingSettingsSheet
 import com.labibleont.ont.features.reading.ReferencePicker
 import com.labibleont.ont.features.reading.SelectionBar
 import com.labibleont.ont.features.recents.RecentsActions
+import com.labibleont.ont.features.recents.RecentsBarTitle
 import com.labibleont.ont.features.recents.RecentsContexte
 import com.labibleont.ont.features.recents.RecentsModel
 import com.labibleont.ont.features.recents.RecentsTab
@@ -1206,8 +1207,21 @@ private fun Racine(
     // Un état par onglet : la barre repliée du Lexique ne replie pas celle de
     // la Bible, et chacune se retrouve comme on l'a laissée.
     val etatsDesBarres = Onglet.entries.associateWith { rememberTopAppBarState() }
-    val repliDeLaBarre = titreDeLOnglet?.let {
+    // Récents a son titre à lui — le nom du groupe courant, renommable — que
+    // `RecentsBarTitle` dessine dans la même grande barre.
+    val recentsEnGrandeBarre = ecran == Ecran.Onglets && onglet == Onglet.RECENTS
+    val repliDeLaBarre = if (titreDeLOnglet != null || recentsEnGrandeBarre) {
         TopAppBarDefaults.exitUntilCollapsedScrollBehavior(etatsDesBarres.getValue(onglet))
+    } else {
+        null
+    }
+    // Changer de groupe rouvre la barre : la grille du groupe d'arrivée n'a
+    // rien à voir avec le défilement du précédent.
+    LaunchedEffect(recents.current.id) {
+        etatsDesBarres.getValue(Onglet.RECENTS).apply {
+            heightOffset = 0f
+            contentOffset = 0f
+        }
     }
     Scaffold(
         // Transparent : le fond et son grain sont posés par `ontScreen`, en un
@@ -1337,7 +1351,7 @@ private fun Racine(
                         actionIconContentColor = ONTColors.brandInk(theme),
                     ),
                 )
-            } else if (titreDeLOnglet != null && repliDeLaBarre != null) {
+            } else if (repliDeLaBarre != null) {
                 // ## Le grand titre se replie dans la barre (refonte #788)
                 //
                 // Chaque onglet posait son titre dans son propre contenu, à sa
@@ -1347,8 +1361,10 @@ private fun Racine(
                 // moindre retour vers le haut, comme dans les apps Pixel.
                 LargeFlexibleTopAppBar(
                     title = {
-                        Text(
-                            titreDeLOnglet,
+                        if (recentsEnGrandeBarre) {
+                            RecentsBarTitle(recentsUi, recents)
+                        } else Text(
+                            titreDeLOnglet.orEmpty(),
                             fontFamily = ONTFonts.display,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -1356,11 +1372,28 @@ private fun Racine(
                             modifier = Modifier.semantics { heading() },
                         )
                     },
+                    // « Sélection : N » en sous-titre de la barre, la place que
+                    // Material lui donne ; elle était posée à 143 dp dans la page.
+                    subtitle = recentsUi.selection
+                        ?.takeIf { recentsEnGrandeBarre && it.isNotEmpty() }
+                        ?.let { choisis -> { Text(stringResource(FeaturesR.string.selection_count, choisis.size)) } },
                     navigationIcon = {
-                        if (compact) {
+                        // En renommage d'un groupe de Récents, ✕ prend la place
+                        // du ☰ : il annule, comme sur iOS.
+                        if (recentsEnGrandeBarre && recentsUi.renaming) {
+                            IconButton(onClick = { recentsUi.renaming = false }) {
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(FeaturesR.string.annuler))
+                            }
+                        } else if (compact && !(recentsEnGrandeBarre && recentsUi.searchingTabs)) {
                             IconButton(onClick = { panneauOuvert = true }) {
                                 Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
                             }
+                        }
+                    },
+                    actions = {
+                        if (recentsEnGrandeBarre) {
+                            RecentsActions(recentsUi, recents, recentsCtx, remiseAuSommaire)
+                            Spacer(Modifier.width(8.dp))
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -1381,22 +1414,8 @@ private fun Racine(
                     // le panneau Qahal. Son nom pour le lecteur d'écran est
                     // celui du panneau, comme sur iOS.
                     navigationIcon = {
-                        // En renommage d'un groupe de Récents, ✕ prend la place
-                        // du ☰ : il annule, comme sur iOS.
-                        if (onglet == Onglet.RECENTS && recentsUi.renaming) {
-                            IconButton(onClick = { recentsUi.renaming = false }) {
-                                Icon(Icons.Filled.Close, contentDescription = stringResource(FeaturesR.string.annuler))
-                            }
-                        } else if (compact && !(onglet == Onglet.RECENTS && recentsUi.searchingTabs)) {
-                            IconButton(onClick = { panneauOuvert = true }) {
-                                Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
-                            }
-                        }
-                    },
-                    actions = {
-                        if (onglet == Onglet.RECENTS) {
-                            RecentsActions(recentsUi, recents, recentsCtx, remiseAuSommaire)
-                            Spacer(Modifier.width(8.dp))
+                        IconButton(onClick = { panneauOuvert = true }) {
+                            Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -1776,7 +1795,6 @@ private fun Racine(
                     },
                     onRemiseAuSommaire = remiseAuSommaire,
                     onCompte = { compteOuvert = true },
-                    actionsDansLaBarre = compact,
                     mouvementReduit = mouvementReduit,
                 )
 
