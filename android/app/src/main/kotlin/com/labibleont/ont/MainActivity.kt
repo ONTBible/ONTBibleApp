@@ -1809,10 +1809,12 @@ private fun PastilleDeRenvoi(livre: String, suite: String, livreEnHebreu: Boolea
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
     ) {
-        // **Un plafond, et le nom du livre qui cède** (170 dp, iOS #608) : un nom
-        // long — « Apocalypse of Abraham · 2 » — poussait la pastille hors de
-        // la barre. Le rang et la sélection restent entiers.
-        Row(Modifier.widthIn(max = 170.dp), verticalAlignment = Alignment.CenterVertically) {
+        // **Le nom du livre cède, et seulement lui** (iOS #608) : un nom long —
+        // « Apocalypse of Abraham · 2 » — poussait la pastille hors de la barre.
+        // Le plafond était 170 dp fixes : avec le texte agrandi, il coupait un
+        // nom qui tenait. Il est désormais la place que la barre laisse
+        // (refonte #788) ; le rang et la sélection restent entiers.
+        Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 livre,
                 color = ONTColors.brandInk(theme),
