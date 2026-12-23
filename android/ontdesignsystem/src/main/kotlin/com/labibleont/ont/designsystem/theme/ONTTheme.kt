@@ -143,7 +143,12 @@ public fun ONTTheme(
         surfaceDim = rampe.dim,
         surfaceBright = rampe.bright,
 
-        outline = ONTColors.separator(theme),
+        // Les deux rôles de Material 3, qui ne se confondent pas : `outline`
+        // trace une limite qu'il faut voir (3:1 contre la surface, comme le
+        // contour d'une pastille de couleur) ; `outlineVariant` sépare sans
+        // insister. Les deux valaient le séparateur, et le contour des
+        // pastilles tombait à 1,9:1 sur la carte des actions (refonte #788).
+        outline = lerp(fond, encre, PART_D_ENCRE_DU_CONTOUR),
         outlineVariant = ONTColors.separator(theme),
         scrim = ONTColors.nuit.copy(alpha = 0.6f),
 
@@ -250,3 +255,6 @@ private object SansMouvement : MotionScheme {
     override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = snap()
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = snap()
 }
+
+/** L'encre mêlée au fond pour `outline` : 3:1 au moins sur la surface la plus haute, dans les deux thèmes. */
+private const val PART_D_ENCRE_DU_CONTOUR = 0.60f

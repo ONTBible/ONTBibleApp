@@ -175,8 +175,11 @@ public fun SelectionBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 14.dp),
+            // Les pastilles se répartissent sur toute la largeur de la carte :
+            // serrées à gauche, elles laissaient un grand vide à droite (iOS,
+            // revue de #787).
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (couleur in HighlightColor.entries) {
@@ -216,7 +219,10 @@ private fun Pastille(couleur: HighlightColor, onClick: () -> Unit) {
                     // décevrait au moment de la poser.
                     ONTColors.highlight(couleur, theme).copy(alpha = ONTColors.HIGHLIGHT_OPACITY),
                 )
-                .border(1.dp, ONTColors.separator(theme), CircleShape),
+                // Le contour du thème : en sombre, Or et Olive se confondaient
+                // avec le fond de la carte. `outlineVariant` ne montait qu'à
+                // 1,9:1 sur la carte ; `outline` tient les 3:1 d'un contour.
+                .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape),
         ) {}
         Text(
             stringResource(couleur.labelRes()),
@@ -240,7 +246,7 @@ private const val GRAIN_DU_FLOU = 0.04f
  * Le voile posé sur le flou. C'est lui qui tient le contraste des libellés en
  * sombre, mesuré sur le pire fond : un verset surligné en or sous la carte.
  */
-private const val OPACITE_DU_VOILE = 0.78f
+private const val OPACITE_DU_VOILE = 0.70f
 
 /**
  * Le flou d'arrière-plan est-il possible ici ? Non avant Android 12 (pas de
