@@ -7,16 +7,16 @@ import com.labibleont.ont.kit.search.SearchEngine
 /**
  * Les segments du lexique, dans l'ordre où ils s'affichent.
  *
- * Le 16/12/26, Gloire a fait passer Shemot en troisième, avant Tout : « ce
- * n'est pas logique de le mettre après Tout » (iOS #733). Les trois premiers
+ * Le 16/12/26, Gloire a fait passer Shemot avant Tout (iOS #733) ; le 23/12/26,
+ * il a fait de Tout le premier filtre, et celui de l'ouverture (iOS #798). Les trois premiers
  * sont les trois espèces ; Tout ferme la rangée, et montre tout le vocabulaire
  * du glossaire, pas les Shemot, qui vivent dans un autre fichier.
  */
 public enum class LexiconScope {
+    ALL,
     TAGGED,
     FIXED,
     SHEMOT,
-    ALL,
     ;
 
     /** Ce segment montre des noms propres, pas des entrées de glossaire. */
