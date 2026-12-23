@@ -25,4 +25,16 @@ class ReplisDeRequeteTest {
     fun `une requete avec apostrophe trouve le mot au demi-anneau`() {
         assertNotNull(SearchEngine.rangeOfMatch("'elohim", "Et ʾĔlōhīm dit"))
     }
+
+    @Test
+    fun `le schwa vaut e, dans le texte comme dans la requete`() {
+        assertEquals("be-reshith", SearchEngine.fold("bə-řéʾshīth"))
+        assertNotNull(SearchEngine.rangeOfMatch("be-reshith", "Au commencement, bə-řéʾshīth"))
+        assertEquals("be-reshith", SearchEngine.foldQuery("Bə-řéʾshīth"))
+    }
+
+    @Test
+    fun `un fragment trouve le mot entier`() {
+        assertNotNull(SearchEngine.rangeOfMatch("elo", "Et ʾĔlōhīm dit"))
+    }
 }

@@ -121,6 +121,10 @@ public object SearchEngine {
         val normalisees = minuscules.map { c ->
             when (c) {
                 '’', 'ʼ' -> '\''
+                // Le schwa est une lettre, pas une marque : NFD ne le décompose
+                // pas. Seconde réforme de la translittération (bə-řéʾshīth) :
+                // « bereshith » doit trouver *bə-řéʾshīth* (iOS #791).
+                'ə' -> 'e'
                 else -> c
             }
         }.joinToString("")
