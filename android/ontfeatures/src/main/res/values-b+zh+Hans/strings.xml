@@ -241,4 +241,17 @@
     <string name="lexique_vocabulaire_fixe">固定词汇</string>
     <string name="lexique_shemot">谢莫特</string>
     <string name="lexique_tout">全部</string>
+    <string name="hebrew_text_font">正文希伯来文</string>
+    <string name="hebrew_interface_font">界面希伯来文</string>
+    <string name="hebrew_text_font_footer">只有这两种字体能将同一字母下的元音符号与诵读符号并排放置。</string>
+    <string name="hebrew_interface_font_footer">词典、条目、引言和标题。</string>
+    <string name="hebrew_font_ezra_note">为圣经文本设计，含诵读符号</string>
+    <string name="hebrew_font_cardo_note">为语文学家设计，含诵读符号</string>
+    <string name="hebrew_font_frank_note">希伯来印刷的经典字体</string>
+    <string name="hebrew_font_david_note">书籍字体，朴素</string>
+    <string name="hebrew_font_libertinus_note">书籍字体，纤细</string>
+    <string name="hebrew_font_bellefair_note">修长，标题字体</string>
+    <string name="hebrew_font_noto_note">无衬线，清晰轻盈</string>
+    <string name="hebrew_font_arimo_note">无衬线，直率</string>
+    <string name="hebrew_font_alef_note">无衬线，圆润</string>
 </resources>

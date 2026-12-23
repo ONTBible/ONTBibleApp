@@ -76,6 +76,7 @@ import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.ONTProse
 import com.labibleont.ont.designsystem.typography.ONTTypography
+import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
 import com.labibleont.ont.designsystem.typography.interligne
 import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Block
@@ -190,6 +191,9 @@ public fun ChapterScreen(
         size = preferences.textSize.toFloat(),
         theme = theme,
         face = preferences.bodyFont,
+        // L'hébreu du corpus porte les teʿamim ; l'introduction est hors du
+        // corpus, et prend la fonte de l'interface (iOS #796).
+        hebrewFace = if (chapitre.n == 0) preferences.interfaceHebrewFont else preferences.corpusHebrewFont,
     )
     val blocs = if (preferences.continuous) {
         chapitre.blocks.continuousReadingBlocks()
@@ -480,8 +484,9 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
                         append(" ")
                         withStyle(
                             SpanStyle(
-                                fontFamily = ONTFonts.hebrew,
-                                fontSize = (typo.size * 0.8f * ONTFonts.HEBREW_SCALE).sp,
+                                // Le nom hébreu de l'unité est un titre : fonte de l'interface.
+                                fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
+                                fontSize = (typo.size * 0.8f * ONTFonts.hebrewScale(LocalHebreuDInterface.current)).sp,
                             ),
                         ) { append(sous.hebrew) }
                     }

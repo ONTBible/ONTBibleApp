@@ -2,6 +2,7 @@ package com.labibleont.ont.designsystem.typography
 
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import com.labibleont.ont.kit.reader.HebrewFont
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.labibleont.ont.designsystem.R
@@ -150,4 +151,51 @@ public object ONTFonts {
      * correction, les deux écritures ne s'accordent pas sur une même ligne.
      */
     public const val HEBREW_SCALE: Float = 1.08f
+
+    /**
+     * La famille de chaque fonte hébraïque proposée (iOS #796).
+     *
+     * Arimo n'existe qu'en fonte variable chez Google ; son instance par défaut
+     * est déjà wght 400 (lu par iOS dans `fvar`), donc elle rend en Regular
+     * sans `FontVariation`, encore expérimental dans Compose. Noto Sans Hebrew est le
+     * statique Regular de notofonts : la variable de Google a pour défaut le
+     * Thin.
+     */
+    public fun hebrewFamily(font: HebrewFont): FontFamily = famillesHebraiques.getValue(font)
+
+    private val famillesHebraiques: Map<HebrewFont, FontFamily> by lazy {
+        mapOf(
+            HebrewFont.EZRA_SIL to hebrew,
+            HebrewFont.CARDO to FontFamily(Font(R.font.cardo_regular)),
+            HebrewFont.FRANK_RUHL_LIBRE to FontFamily(Font(R.font.frank_ruhl_libre_medium)),
+            HebrewFont.DAVID_LIBRE to FontFamily(Font(R.font.david_libre_regular)),
+            HebrewFont.LIBERTINUS_SERIF to FontFamily(Font(R.font.libertinus_serif_regular)),
+            HebrewFont.BELLEFAIR to FontFamily(Font(R.font.bellefair_regular)),
+            HebrewFont.NOTO_SANS_HEBREW to FontFamily(Font(R.font.noto_sans_hebrew_regular)),
+            HebrewFont.ARIMO to FontFamily(Font(R.font.arimo_variable)),
+            HebrewFont.ALEF to FontFamily(Font(R.font.alef_regular)),
+        )
+    }
+
+    /**
+     * L'échelle qui donne à chaque fonte **la même taille apparente** qu'Ezra
+     * SIL : changer de fonte ne doit pas rapetisser l'hébreu. La mesure est la
+     * hauteur du ב en fraction du cadratin, lue par iOS dans la table `glyf` de
+     * chaque fichier (23/12/26) ; Ezra SIL a un œil très grand (0,705).
+     */
+    public fun hebrewScale(font: HebrewFont): Float = HEBREW_SCALE * HAUTEUR_DU_BET_EZRA / hauteurDuBet(font)
+
+    private const val HAUTEUR_DU_BET_EZRA = 0.705f
+
+    private fun hauteurDuBet(font: HebrewFont): Float = when (font) {
+        HebrewFont.EZRA_SIL -> HAUTEUR_DU_BET_EZRA
+        HebrewFont.CARDO -> 0.617f
+        HebrewFont.FRANK_RUHL_LIBRE -> 0.597f
+        HebrewFont.DAVID_LIBRE -> 0.528f
+        HebrewFont.LIBERTINUS_SERIF -> 0.565f
+        HebrewFont.BELLEFAIR -> 0.456f
+        HebrewFont.NOTO_SANS_HEBREW -> 0.584f
+        HebrewFont.ARIMO -> 0.599f
+        HebrewFont.ALEF -> 0.525f
+    }
 }

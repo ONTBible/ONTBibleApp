@@ -248,4 +248,17 @@
     <string name="lexique_vocabulaire_fixe">אוצר מילים קבוע</string>
     <string name="lexique_shemot">שמות</string>
     <string name="lexique_tout">הכול</string>
+    <string name="hebrew_text_font">עברית של הטקסט</string>
+    <string name="hebrew_interface_font">עברית של הממשק</string>
+    <string name="hebrew_text_font_footer">רק שני הגופנים האלה מציבים את הניקוד ואת הטעם זה לצד זה מתחת לאותה אות.</string>
+    <string name="hebrew_interface_font_footer">הלקסיקון, הכרטיסים, המבואות והכותרות.</string>
+    <string name="hebrew_font_ezra_note">עוצב לטקסט המקראי, כולל טעמים</string>
+    <string name="hebrew_font_cardo_note">עוצב לפילולוגים, כולל טעמים</string>
+    <string name="hebrew_font_frank_note">האות הקלאסית של הדפוס העברי</string>
+    <string name="hebrew_font_david_note">אות של ספר, מאופקת</string>
+    <string name="hebrew_font_libertinus_note">אות של ספר, עדינה</string>
+    <string name="hebrew_font_bellefair_note">תמירה, אות לכותרות</string>
+    <string name="hebrew_font_noto_note">ללא תגים, חדה וקלה</string>
+    <string name="hebrew_font_arimo_note">ללא תגים, ישירה</string>
+    <string name="hebrew_font_alef_note">ללא תגים, מעוגלת</string>
 </resources>

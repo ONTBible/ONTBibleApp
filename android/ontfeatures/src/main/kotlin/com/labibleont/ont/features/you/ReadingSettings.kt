@@ -23,7 +23,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.typography.tailleHebraique
+import com.labibleont.ont.kit.reader.HebrewFont
 import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.surfaces.ONTGroup
 import com.labibleont.ont.designsystem.surfaces.ONTGroupDivider
@@ -292,10 +295,76 @@ public fun ReadingSettings(
                 }
             }
 
+            // ## Deux réglages pour l'hébreu, et pas un (Gloire, 23/12/26 ; iOS #796)
+            //
+            // L'hébreu du corpus porte les teʿamim : seules deux fontes les
+            // posent à côté de la voyelle. Celui de l'interface n'a que le
+            // niqqud, et toutes le placent.
+            Spacer(Modifier.height(espace.xl))
+            ChoixDeLHebreu(
+                titre = stringResource(R.string.hebrew_text_font),
+                pied = stringResource(R.string.hebrew_text_font_footer),
+                fontes = HebrewFont.forCorpus,
+                choisie = preferences.corpusHebrewFont,
+                onChoix = { onChange(preferences.copy(corpusHebrewFont = it)) },
+            )
+            Spacer(Modifier.height(espace.xl))
+            ChoixDeLHebreu(
+                titre = stringResource(R.string.hebrew_interface_font),
+                pied = stringResource(R.string.hebrew_interface_font_footer),
+                fontes = HebrewFont.forInterface,
+                choisie = preferences.interfaceHebrewFont,
+                onChoix = { onChange(preferences.copy(interfaceHebrewFont = it)) },
+            )
+
             Spacer(Modifier.height(espace.xxl))
         }
     }
 }
+
+/**
+ * Une liste de fontes hébraïques, chacune montrée sur un mot vocalisé : c'est
+ * le niqqud qu'on choisit autant que la lettre.
+ */
+@Composable
+private fun ChoixDeLHebreu(
+    titre: String,
+    pied: String,
+    fontes: List<HebrewFont>,
+    choisie: HebrewFont,
+    onChoix: (HebrewFont) -> Unit,
+) {
+    val theme = LocalReadingTheme.current
+    ONTSectionHeader(titre)
+    ONTGroup {
+        fontes.forEachIndexed { i, f ->
+            if (i > 0) ONTGroupDivider()
+            ONTRow(
+                titre = f.label,
+                detail = stringResource(f.noteRes()),
+                onClick = { onChoix(f) },
+                fin = {
+                    Text(
+                        MOT_DE_DEMONSTRATION,
+                        fontFamily = ONTFonts.hebrewFamily(f),
+                        fontSize = tailleHebraique(f, 24f).sp,
+                        color = if (f == choisie) ONTColors.accent(theme) else ONTColors.inkSoft(theme),
+                    )
+                },
+            )
+        }
+    }
+    Text(
+        pied,
+        fontSize = 13.sp,
+        color = ONTColors.inkSoft(theme),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+    )
+}
+
+/** « Au commencement », vocalisé : bet, shva, resh, tsere, alef, shin, ḥiriq, yod, tav. */
+private const val MOT_DE_DEMONSTRATION = "בְּרֵאשִׁית"
+
 
 /**
  * « Numérotation des livres » : « Alef, Bet » ou « 1, 2 ». Les deux valeurs ne

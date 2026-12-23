@@ -132,7 +132,7 @@ public fun PrononciationSheet(
     // a besoin de la **taille de texte** choisie par le lecteur, qui est la
     // raison d'être de ce réglage. La passer par ses parties ferait rendre la
     // feuille à une taille fixe pendant que le reste du corpus suit le curseur.
-    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
 
     Column(
         modifier = modifier

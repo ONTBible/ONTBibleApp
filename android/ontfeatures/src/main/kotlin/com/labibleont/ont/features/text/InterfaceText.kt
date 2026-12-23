@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
+import com.labibleont.ont.kit.reader.HebrewFont
 import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Status
 import com.labibleont.ont.kit.corpus.UnitWords
@@ -88,4 +89,17 @@ public fun rememberUnitWords(): UnitWords {
             override val parashiotNoun = resources.getString(R.string.parashiot_noun)
         }
     }
+}
+
+/** Ce que chaque fonte hébraïque apporte, en une ligne (iOS #796). */
+public fun HebrewFont.noteRes(): Int = when (this) {
+    HebrewFont.EZRA_SIL -> R.string.hebrew_font_ezra_note
+    HebrewFont.CARDO -> R.string.hebrew_font_cardo_note
+    HebrewFont.FRANK_RUHL_LIBRE -> R.string.hebrew_font_frank_note
+    HebrewFont.DAVID_LIBRE -> R.string.hebrew_font_david_note
+    HebrewFont.LIBERTINUS_SERIF -> R.string.hebrew_font_libertinus_note
+    HebrewFont.BELLEFAIR -> R.string.hebrew_font_bellefair_note
+    HebrewFont.NOTO_SANS_HEBREW -> R.string.hebrew_font_noto_note
+    HebrewFont.ARIMO -> R.string.hebrew_font_arimo_note
+    HebrewFont.ALEF -> R.string.hebrew_font_alef_note
 }

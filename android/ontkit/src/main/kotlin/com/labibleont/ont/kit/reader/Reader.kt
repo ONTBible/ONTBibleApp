@@ -170,6 +170,44 @@ public enum class ReadingFont(
 }
 
 /**
+ * La fonte de l'écriture hébraïque carrée (iOS #796).
+ *
+ * **Deux réglages, pas un** (Gloire, 23/12/26) : l'hébreu du corpus porte les
+ * teʿamim, celui de l'interface — lexique, fiches, titres — n'a que le
+ * niqqud, et toutes les fontes ne tiennent pas les deux. Mesuré par iOS avec
+ * HarfBuzz sur les 3 777 mots de Bereshit : seules Ezra SIL et Cardo posent
+ * une voyelle et un taʿam côte à côte sous la même lettre ([forCorpus]).
+ *
+ * La clé est celle d'iOS, pour que lecteur.json se lise des deux côtés.
+ */
+public enum class HebrewFont(public val cle: String, public val label: String) {
+    EZRA_SIL("ezraSIL", "Ezra SIL"),
+    CARDO("cardo", "Cardo"),
+    FRANK_RUHL_LIBRE("frankRuhlLibre", "Frank Ruhl Libre"),
+    DAVID_LIBRE("davidLibre", "David Libre"),
+    LIBERTINUS_SERIF("libertinusSerif", "Libertinus Serif"),
+    BELLEFAIR("bellefair", "Bellefair"),
+    NOTO_SANS_HEBREW("notoSansHebrew", "Noto Sans Hebrew"),
+    ARIMO("arimo", "Arimo"),
+    ALEF("alef", "Alef"),
+    ;
+
+    public companion object {
+        /** Ce que le texte du corpus peut prendre. */
+        public val forCorpus: List<HebrewFont> = listOf(EZRA_SIL, CARDO)
+
+        /** Ce que l'interface peut prendre : toutes celles qui placent le niqqud. */
+        public val forInterface: List<HebrewFont> = entries
+
+        /** Une clé inconnue retombe sur Ezra SIL, sans effacer le reste. */
+        public fun depuis(cle: String?): HebrewFont = entries.firstOrNull { it.cle == cle } ?: EZRA_SIL
+
+        /** Pour le corpus : hors de [forCorpus], on retombe aussi sur Ezra SIL. */
+        public fun duCorpus(cle: String?): HebrewFont = depuis(cle).takeIf { it in forCorpus } ?: EZRA_SIL
+    }
+}
+
+/**
  * Quand le lecteur veut recevoir le verset du jour.
  *
  * L'heure est à la minute près parce que la minute est ce qui rend le rappel
@@ -220,6 +258,10 @@ public data class ReadingPreferences(
     public val lineSpacing: Double = 0.5,
     public val theme: ReadingTheme = ReadingTheme.PARCHMENT,
     public val bodyFont: ReadingFont = ReadingFont.LITERATA,
+    /** L'hébreu du corpus (verset, teʿamim) — toujours l'une de [HebrewFont.forCorpus]. */
+    public val corpusHebrewFont: HebrewFont = HebrewFont.EZRA_SIL,
+    /** L'hébreu de l'interface : lexique, fiches, introductions, ḥuqqot, titres. */
+    public val interfaceHebrewFont: HebrewFont = HebrewFont.EZRA_SIL,
     /**
      * Les versets à la suite, en prose continue, plutôt qu'un par bloc.
      *
