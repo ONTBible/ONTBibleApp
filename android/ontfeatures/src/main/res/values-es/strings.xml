@@ -135,6 +135,7 @@
     <string name="sign_out">Cerrar sesión</string>
     <string name="slots_written">Espacios redactados</string>
     <string name="titles">Títulos</string>
+    <string name="body_fonts">Cuerpo del texto</string>
     <string name="translation">Traducción</string>
     <string name="verses">Versículos</string>
     <string name="the_corpus">El corpus</string>

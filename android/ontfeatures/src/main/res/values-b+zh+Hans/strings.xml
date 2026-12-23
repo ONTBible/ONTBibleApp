@@ -134,6 +134,7 @@
     <string name="sign_out">退出登录</string>
     <string name="slots_written">已撰写的位置</string>
     <string name="titles">标题</string>
+    <string name="body_fonts">正文</string>
     <string name="translation">翻译</string>
     <string name="verses">经节</string>
     <string name="the_corpus">语料</string>
