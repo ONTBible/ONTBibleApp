@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.components.ONTBookName
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.metrics.ontSpacing
@@ -110,22 +111,11 @@ public fun BibleTab(
             // Le nom de l'app, dans la langue de l'appareil — voir values/nom.xml.
             ONTLargeTitle(stringResource(R.string.app_name))
 
-            OutlinedTextField(
+            ONTSearchField(
                 value = filtre,
                 onValueChange = onFiltre,
-                placeholder = { Text(stringResource(R.string.search)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = ONTColors.surface(theme),
-                    unfocusedContainerColor = ONTColors.surface(theme),
-                    focusedIndicatorColor = ONTColors.accent(theme),
-                    unfocusedIndicatorColor = ONTColors.separator(theme),
-                    cursorColor = ONTColors.accent(theme),
-                    focusedLeadingIconColor = ONTColors.inkSoft(theme),
-                    unfocusedLeadingIconColor = ONTColors.inkSoft(theme),
-                ),
+                placeholder = stringResource(R.string.search),
+                effacer = stringResource(R.string.clear),
                 modifier = Modifier
                     .zoneDeSaisie().fillMaxWidth().padding(bottom = espace.m),
             )

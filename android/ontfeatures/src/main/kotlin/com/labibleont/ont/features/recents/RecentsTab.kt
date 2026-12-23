@@ -170,6 +170,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
@@ -831,23 +832,13 @@ public fun RecentsTab(
                     }
                 }
 
-                OutlinedTextField(
-                    value = filtre,
-                    onValueChange = onFiltre,
-                    placeholder = { Text(stringResource(R.string.search)) },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    singleLine = true,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = ONTColors.surface(theme),
-                        unfocusedContainerColor = ONTColors.surface(theme),
-                        focusedIndicatorColor = ONTColors.accent(theme),
-                        unfocusedIndicatorColor = ONTColors.separator(theme),
-                        cursorColor = ONTColors.accent(theme),
-                        focusedLeadingIconColor = ONTColors.inkSoft(theme),
-                        unfocusedLeadingIconColor = ONTColors.inkSoft(theme),
-                    ),
-                    modifier = Modifier.zoneDeSaisie().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+                ONTSearchField(
+                value = filtre,
+                onValueChange = onFiltre,
+                placeholder = stringResource(R.string.search),
+                effacer = stringResource(R.string.clear),
+                modifier = Modifier.zoneDeSaisie().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
 
                 // ## Les épinglés, en pastilles au-dessus de la grille.
                 if (epingles.isNotEmpty()) {
