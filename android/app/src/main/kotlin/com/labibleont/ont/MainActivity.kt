@@ -1,5 +1,9 @@
 package com.labibleont.ont
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.rememberTextMeasurer
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -79,7 +83,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.fadeOut
@@ -1101,6 +1104,10 @@ private fun Racine(
             }
         },
     ) {
+    val tailleDesLibelles = tailleCommuneDesLibelles(
+        Onglet.entries.filter { !compact || it in ONGLETS_DE_LA_BARRE }.map { it.libelle() },
+        compact,
+    )
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             // La barre reste pendant la lecture, comme sur iOS : c'est par elle
@@ -1154,25 +1161,17 @@ private fun Racine(
                             )
                         },
                         // Un libellé d'onglet ne se coupe jamais au milieu du
-                        // mot : à 2×, « Récents » devenait « Récen / ts ». Il
-                        // suit l'échelle du système tant qu'il tient sur une
-                        // ligne, puis ne rétrécit que de ce qui manque — l'icône
-                        // et la description d'accessibilité restent entières
-                        // (refonte #788).
+                        // mot : à 2×, « Récents » devenait « Récen / ts ». Les
+                        // cinq partagent une taille, celle où tient le plus
+                        // long (tailleCommuneDesLibelles) : rétrécis chacun de
+                        // son côté, « Rechercher » sortait plus petit que les
+                        // autres (refonte #788).
                         label = {
                             Text(
                                 o.libelle(),
                                 maxLines = 1,
                                 softWrap = false,
-                                autoSize = TextAutoSize.StepBased(
-                                    // Le plancher en dp, pas en sp : en sp il
-                                    // grandit lui aussi avec l'échelle, et à 2×
-                                    // « Rechercher » ne tenait plus même au
-                                    // plancher — il était rogné au bord.
-                                    minFontSize = with(LocalDensity.current) { 10.dp.toSp() },
-                                    maxFontSize = MaterialTheme.typography.labelMedium.fontSize,
-                                    stepSize = 0.5.sp,
-                                ),
+                                fontSize = tailleDesLibelles,
                             )
                         },
                         colors = couleursDeSuite,
@@ -1913,3 +1912,43 @@ private fun suiteCouleurs(theme: ReadingTheme): NavigationSuiteItemColors {
         ),
     )
 }
+
+/**
+ * La taille commune des libellés de la barre : celle où le plus long tient
+ * sur une ligne dans la largeur d'un onglet, sans dépasser `labelMedium` ni
+ * descendre sous [PLANCHER_DES_LIBELLES].
+ *
+ * Mesuré en gras, pour que l'onglet choisi tienne aussi. Hors téléphone, le
+ * rail laisse la place : la taille du thème.
+ */
+@Composable
+private fun tailleCommuneDesLibelles(libelles: List<String>, compact: Boolean): TextUnit {
+    val style = MaterialTheme.typography.labelMedium
+    val densite = LocalDensity.current
+    val mesureur = rememberTextMeasurer()
+    val largeurDeLaFenetre = LocalWindowInfo.current.containerSize.width
+    return remember(libelles, compact, largeurDeLaFenetre, densite, style) {
+        if (!compact || libelles.isEmpty() || largeurDeLaFenetre == 0) return@remember style.fontSize
+        val disponible = largeurDeLaFenetre / libelles.size - with(densite) { (MARGE_DES_LIBELLES * 2).roundToPx() }
+        val plancher = with(densite) { PLANCHER_DES_LIBELLES.toSp() }.value
+        fun plusLargeA(taille: Float) = libelles.maxOf {
+            mesureur.measure(
+                it,
+                style.copy(fontSize = taille.sp, fontWeight = FontWeight.Bold),
+                softWrap = false,
+                maxLines = 1,
+            ).size.width
+        }
+        // Mesuré à chaque taille, pas par une règle de trois : l'espacement des
+        // lettres de `labelMedium` est fixe et ne rétrécit pas avec la fonte.
+        var taille = style.fontSize.value
+        while (taille > plancher && plusLargeA(taille) > disponible) taille -= 0.5f
+        maxOf(plancher, taille).sp
+    }
+}
+
+/** En dp, pas en sp : en sp le plancher grandirait avec l'échelle, et à 2× « Rechercher » ne tiendrait plus. */
+private val PLANCHER_DES_LIBELLES = 10.dp
+
+/** L'air laissé de chaque côté d'un libellé, dans la largeur de son onglet. */
+private val MARGE_DES_LIBELLES = 4.dp
