@@ -8,7 +8,7 @@ La même liseuse que sur iPhone, iPad et Mac, écrite en **Kotlin** et
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
 cd android
-./gradlew test                 # 361 épreuves, dans les cinq modules
+./gradlew test                 # 383 épreuves, dans les cinq modules
 ./gradlew :app:assembleDebug   # l'APK de mise au point
 ```
 
@@ -176,12 +176,12 @@ recoupé avec les `@Test` des sources) :
 
 | module | suites | épreuves |
 |---|---:|---:|
-| `ontkit` | 24 | 171 |
-| `ontdata` | 24 | 131 |
+| `ontkit` | 25 | 187 |
+| `ontdata` | 25 | 135 |
 | `app` | 4 | 25 |
-| `ontfeatures` | 5 | 23 |
+| `ontfeatures` | 5 | 25 |
 | `ontdesignsystem` | 4 | 11 |
-| **total** | **61** | **361** |
+| **total** | **63** | **383** |
 
 Plusieurs épreuves d'`ontdata` lisent les **fichiers réels**, pas des
 doublures : le corpus du pipeline, `Ponts.xcstrings`, `Gloses.xcstrings`. Elles
