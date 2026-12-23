@@ -327,6 +327,10 @@ public struct YouTab: View {
                     value: Self.fontesDuCorps.joined(separator: ", ") + " — OFL"  // ne se traduit pas : licence
                 )
                 .ontCarteDeLigne()
+                ONTLienDePile(RouteDeVous.licences) {
+                    Text("Licences open source")
+                        .ontCarteDeLigne()
+                }
             }
             .ontLigneDeCarte()
             .ontApparition(6)
@@ -430,6 +434,7 @@ public struct YouTab: View {
         case .comptesLies: EcranDesComptesLies()
         case .profil: EditeurDuProfil()
         case .registreDesDroits: RightsRegistryScreen()
+        case .licences: LicencesOpenSource()
         case .catalogue:
             // Le cas existe toujours ; seule la vue dépend de la
             // configuration. Sans la branche `#else`, le `switch` ne rendrait
