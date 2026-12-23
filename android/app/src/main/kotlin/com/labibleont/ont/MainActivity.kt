@@ -1,5 +1,9 @@
 package com.labibleont.ont
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.rememberTextMeasurer
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -77,6 +81,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.AnimatedVisibility
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -722,6 +737,7 @@ private fun Racine(
     // arrivée-là crée une carte de Récents, les autres la font suivre.
     var depuisLeSommaire by remember { mutableStateOf(false) }
     val gestionDuFocus = LocalFocusManager.current
+    val flouDeLaLecture = rememberHazeState()
     val mouvementReduit = remember {
         android.provider.Settings.Global.getFloat(
             contexte.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
@@ -1088,6 +1104,10 @@ private fun Racine(
             }
         },
     ) {
+    val tailleDesLibelles = tailleCommuneDesLibelles(
+        Onglet.entries.filter { !compact || it in ONGLETS_DE_LA_BARRE }.map { it.libelle() },
+        compact,
+    )
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             // La barre reste pendant la lecture, comme sur iOS : c'est par elle
@@ -1140,7 +1160,20 @@ private fun Racine(
                                 contentDescription = o.libelle(),
                             )
                         },
-                        label = { Text(o.libelle()) },
+                        // Un libellé d'onglet ne se coupe jamais au milieu du
+                        // mot : à 2×, « Récents » devenait « Récen / ts ». Les
+                        // cinq partagent une taille, celle où tient le plus
+                        // long (tailleCommuneDesLibelles) : rétrécis chacun de
+                        // son côté, « Rechercher » sortait plus petit que les
+                        // autres (refonte #788).
+                        label = {
+                            Text(
+                                o.libelle(),
+                                maxLines = 1,
+                                softWrap = false,
+                                fontSize = tailleDesLibelles,
+                            )
+                        },
                         colors = couleursDeSuite,
                     )
                 }
@@ -1309,10 +1342,27 @@ private fun Racine(
                 )
             }
         },
-        bottomBar = {
-            if (ecran == Ecran.Lecture && lecture.selection.isNotEmpty()) {
+    ) { marges ->
+        Box(modifier = Modifier.fillMaxSize().padding(marges)) {
+            // ## La carte arrive et repart, elle ne clignote pas (refonte #788)
+            //
+            // Elle monte du bas en fondu, sur les ressorts du thème Expressive,
+            // et redescend de même ; « Réduire les animations » les coupe. Le
+            // renvoi affiché reste le dernier tant que la carte repart : sans
+            // lui, elle descendrait vide.
+            val carteVisible = ecran == Ecran.Lecture && lecture.selection.isNotEmpty()
+            var dernierRenvoi by remember { mutableStateOf("") }
+            if (carteVisible) dernierRenvoi = lecture.renvoiAffiche()
+            val ressort = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+            val fondu = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+            AnimatedVisibility(
+                visible = carteVisible,
+                enter = slideInVertically(ressort) { it } + fadeIn(fondu),
+                exit = slideOutVertically(ressort) { it } + fadeOut(fondu),
+                modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f),
+            ) {
                 SelectionBar(
-                    renvoi = lecture.renvoiAffiche(),
+                    renvoi = dernierRenvoi,
                     dejaMarquee = lecture.selectionEstMarquee(),
                     onCouleur = lecture::surligner,
                     onEffacer = lecture::effacerLesMarques,
@@ -1337,11 +1387,14 @@ private fun Racine(
                         partager(contexte, Partage.texte(passage, lecture.renvoi(), lien))
                     },
                     onFermer = lecture::deselectionner,
+                    // Posée **sur** la page, et non sous elle : la page passe
+                    // derrière la carte translucide (iOS #769, refonte #788).
+                    pageAFlouter = flouDeLaLecture,
                 )
             }
-        },
-    ) { marges ->
-        Box(modifier = Modifier.fillMaxSize().padding(marges)) {
+            // La page de lecture est la source du flou de la carte des actions
+            // (Haze, refonte #788) : la carte floute ce qui est dessous.
+            Box(Modifier.fillMaxSize().hazeSource(flouDeLaLecture)) {
             when {
                 lecture.chargement -> CircularProgressIndicator(
                     color = ONTColors.accent(theme),
@@ -1690,6 +1743,7 @@ private fun Racine(
 
                 else -> ecranDuCompte()
             }
+            }
         }
     }
     }
@@ -1777,10 +1831,12 @@ private fun PastilleDeRenvoi(livre: String, suite: String, livreEnHebreu: Boolea
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
     ) {
-        // **Un plafond, et le nom du livre qui cède** (170 dp, iOS #608) : un nom
-        // long — « Apocalypse of Abraham · 2 » — poussait la pastille hors de
-        // la barre. Le rang et la sélection restent entiers.
-        Row(Modifier.widthIn(max = 170.dp), verticalAlignment = Alignment.CenterVertically) {
+        // **Le nom du livre cède, et seulement lui** (iOS #608) : un nom long —
+        // « Apocalypse of Abraham · 2 » — poussait la pastille hors de la barre.
+        // Le plafond était 170 dp fixes : avec le texte agrandi, il coupait un
+        // nom qui tenait. Il est désormais la place que la barre laisse
+        // (refonte #788) ; le rang et la sélection restent entiers.
+        Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 livre,
                 color = ONTColors.brandInk(theme),
@@ -1856,3 +1912,43 @@ private fun suiteCouleurs(theme: ReadingTheme): NavigationSuiteItemColors {
         ),
     )
 }
+
+/**
+ * La taille commune des libellés de la barre : celle où le plus long tient
+ * sur une ligne dans la largeur d'un onglet, sans dépasser `labelMedium` ni
+ * descendre sous [PLANCHER_DES_LIBELLES].
+ *
+ * Mesuré en gras, pour que l'onglet choisi tienne aussi. Hors téléphone, le
+ * rail laisse la place : la taille du thème.
+ */
+@Composable
+private fun tailleCommuneDesLibelles(libelles: List<String>, compact: Boolean): TextUnit {
+    val style = MaterialTheme.typography.labelMedium
+    val densite = LocalDensity.current
+    val mesureur = rememberTextMeasurer()
+    val largeurDeLaFenetre = LocalWindowInfo.current.containerSize.width
+    return remember(libelles, compact, largeurDeLaFenetre, densite, style) {
+        if (!compact || libelles.isEmpty() || largeurDeLaFenetre == 0) return@remember style.fontSize
+        val disponible = largeurDeLaFenetre / libelles.size - with(densite) { (MARGE_DES_LIBELLES * 2).roundToPx() }
+        val plancher = with(densite) { PLANCHER_DES_LIBELLES.toSp() }.value
+        fun plusLargeA(taille: Float) = libelles.maxOf {
+            mesureur.measure(
+                it,
+                style.copy(fontSize = taille.sp, fontWeight = FontWeight.Bold),
+                softWrap = false,
+                maxLines = 1,
+            ).size.width
+        }
+        // Mesuré à chaque taille, pas par une règle de trois : l'espacement des
+        // lettres de `labelMedium` est fixe et ne rétrécit pas avec la fonte.
+        var taille = style.fontSize.value
+        while (taille > plancher && plusLargeA(taille) > disponible) taille -= 0.5f
+        maxOf(plancher, taille).sp
+    }
+}
+
+/** En dp, pas en sp : en sp le plancher grandirait avec l'échelle, et à 2× « Rechercher » ne tiendrait plus. */
+private val PLANCHER_DES_LIBELLES = 10.dp
+
+/** L'air laissé de chaque côté d'un libellé, dans la largeur de son onglet. */
+private val MARGE_DES_LIBELLES = 4.dp

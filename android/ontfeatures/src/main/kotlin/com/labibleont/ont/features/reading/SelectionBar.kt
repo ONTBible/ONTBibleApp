@@ -1,6 +1,23 @@
 package com.labibleont.ont.features.reading
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeInput
+import androidx.compose.ui.platform.LocalContext
+import android.view.WindowManager
+import android.os.PowerManager
+import android.os.Build
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +72,8 @@ public fun SelectionBar(
     onPartager: () -> Unit,
     onFermer: () -> Unit,
     modifier: Modifier = Modifier,
+    /** La page à flouter sous la carte — `null` : la carte reste opaque. */
+    pageAFlouter: HazeState? = null,
 ) {
     val theme = LocalReadingTheme.current
     val haptique = LocalHapticFeedback.current
@@ -77,12 +96,44 @@ public fun SelectionBar(
         onEffacer()
     }
 
+    // ## Une carte flottante, sur la page floutée (iOS #769, refonte #788)
+    //
+    // Arrondie, détachée des bords, ombrée, posée **sur** la page. Derrière
+    // elle, la page est réellement floutée (Haze, RenderEffect en API 31+),
+    // puis voilée du niveau de surface « haut » : c'est le voile, et non le
+    // flou, qui tient le contraste des libellés en sombre. Gloire : « les
+    // users Android ont le droit à un truc qualy aussi ».
+    //
+    // Le repli opaque — la même surface, pleine — ne sert qu'aux appareils qui
+    // ne savent pas flouter : avant Android 12, ou quand le système coupe les
+    // flous (économie d'énergie, flous désactivés).
+    val forme = RoundedCornerShape(28.dp)
+    val surface = MaterialTheme.colorScheme.surfaceContainerHigh
+    val floutable = pageAFlouter != null && flouPossible()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(ONTColors.surface(theme)),
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .shadow(8.dp, forme)
+            .clip(forme)
+            .then(
+                if (floutable && pageAFlouter != null) {
+                    Modifier.hazeBlur(
+                        input = HazeInput.Sources(pageAFlouter),
+                        style = HazeBlurStyle {
+                            blurRadius(RAYON_DU_FLOU)
+                            noiseFactor(GRAIN_DU_FLOU)
+                            backgroundColor(surface)
+                            colorEffects(listOf(HazeColorEffect.tint(surface.copy(alpha = OPACITE_DU_VOILE))))
+                            fallbackColorEffect(HazeColorEffect.tint(surface))
+                        },
+                    )
+                } else {
+                    Modifier.background(surface)
+                },
+            ),
     ) {
-        HorizontalDivider(color = ONTColors.separator(theme))
 
         Row(
             modifier = Modifier
@@ -90,12 +141,21 @@ public fun SelectionBar(
                 .padding(start = 20.dp, end = 8.dp, top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                renvoi,
-                color = ONTColors.brandInk(theme),
-                fontSize = 15.sp,
+            // Changer de sélection remplace le renvoi en fondu, au lieu de le
+            // faire sauter d'un coup.
+            val fonduRapide = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            AnimatedContent(
+                targetState = renvoi,
+                transitionSpec = { fadeIn(fonduRapide) togetherWith fadeOut(fonduRapide) },
                 modifier = Modifier.weight(1f),
-            )
+                label = "renvoi",
+            ) { texte ->
+                Text(
+                    texte,
+                    color = ONTColors.brandInk(theme),
+                    fontSize = 15.sp,
+                )
+            }
             IconButton(onClick = onPartager) {
                 Icon(
                     Icons.Filled.Share,
@@ -115,8 +175,11 @@ public fun SelectionBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 14.dp),
+            // Les pastilles se répartissent sur toute la largeur de la carte :
+            // serrées à gauche, elles laissaient un grand vide à droite (iOS,
+            // revue de #787).
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (couleur in HighlightColor.entries) {
@@ -156,13 +219,45 @@ private fun Pastille(couleur: HighlightColor, onClick: () -> Unit) {
                     // décevrait au moment de la poser.
                     ONTColors.highlight(couleur, theme).copy(alpha = ONTColors.HIGHLIGHT_OPACITY),
                 )
-                .border(1.dp, ONTColors.separator(theme), CircleShape),
+                // Le contour du thème : en sombre, Or et Olive se confondaient
+                // avec le fond de la carte. `outlineVariant` ne montait qu'à
+                // 1,9:1 sur la carte ; `outline` tient les 3:1 d'un contour.
+                .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape),
         ) {}
         Text(
             stringResource(couleur.labelRes()),
             fontSize = 10.sp,
-            color = ONTColors.inkSoft(theme),
+            // L'encre du texte, et non l'encre douce : sur le voile de la carte,
+            // l'encre douce tombait à 3,8:1 en Parchemin, mesuré sous un verset
+            // surligné en or (refonte #788).
+            color = ONTColors.ink(theme),
             modifier = Modifier.padding(top = 2.dp),
         )
     }
+}
+
+/** Assez pour que les lettres de la page ne se lisent plus, pas au point d'en perdre la couleur. */
+private val RAYON_DU_FLOU = 28.dp
+
+/** Le léger grain du verre dépoli : il évite un aplat trop lisse. */
+private const val GRAIN_DU_FLOU = 0.04f
+
+/**
+ * Le voile posé sur le flou. C'est lui qui tient le contraste des libellés en
+ * sombre, mesuré sur le pire fond : un verset surligné en or sous la carte.
+ */
+private const val OPACITE_DU_VOILE = 0.70f
+
+/**
+ * Le flou d'arrière-plan est-il possible ici ? Non avant Android 12 (pas de
+ * RenderEffect), ni quand le système coupe les flous : économie d'énergie, ou
+ * flous désactivés (`isCrossWindowBlurEnabled`).
+ */
+@Composable
+private fun flouPossible(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+    val contexte = LocalContext.current
+    val energie = contexte.getSystemService(PowerManager::class.java)
+    val fenetres = contexte.getSystemService(WindowManager::class.java)
+    return energie?.isPowerSaveMode != true && fenetres?.isCrossWindowBlurEnabled != false
 }

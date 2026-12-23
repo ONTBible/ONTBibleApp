@@ -90,7 +90,9 @@ fun numeroDeVersion(): Int {
 
 android {
     namespace = "com.labibleont.ont"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.labibleont.ont"

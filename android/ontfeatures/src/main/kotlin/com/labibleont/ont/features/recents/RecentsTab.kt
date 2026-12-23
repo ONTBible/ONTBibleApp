@@ -1,5 +1,8 @@
 package com.labibleont.ont.features.recents
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.ColumnScope
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -17,6 +20,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -82,6 +86,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -166,6 +173,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
@@ -273,36 +281,35 @@ private fun partager(context: Context, texte: String) {
 
 private fun tousLesOnglets(model: RecentsModel): List<ReadingTab> = model.tabs.groups.flatMap { it.tabs }
 
-/** Un rond de verre de la taille d'un bouton de barre (44 dp) ; [plein] pour « Terminé ». */
+/**
+ * Un bouton d'icône de barre, à l'idiome Material (refonte, #788) : nu au
+ * repos, rempli pour l'action qui valide ([plein]). Il remplace le rond de
+ * verre copié d'iOS.
+ */
 @Composable
 private fun RondDeBarre(description: String, onClick: () -> Unit, plein: Boolean = false, contenu: @Composable () -> Unit) {
     val theme = LocalReadingTheme.current
-    Box(
-        Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(if (plein) ONTColors.brandInk(theme) else ONTColors.surface(theme).copy(alpha = 0.78f))
-            .border(1.dp, ONTColors.ink(theme).copy(alpha = 0.12f), CircleShape)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) { contenu() }
+    if (plein) {
+        FilledIconButton(
+            onClick = onClick,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = ONTColors.accent(theme),
+                contentColor = ONTColors.screenBackground(theme),
+            ),
+            modifier = Modifier.semantics { contentDescription = description },
+        ) { contenu() }
+    } else {
+        IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = description }) { contenu() }
+    }
 }
 
-/** Une capsule de verre qui groupe des boutons. */
+/**
+ * Les actions d'une barre, côte à côte, **sans** la capsule de verre d'iOS :
+ * sur un Pixel, les actions du haut sont des icônes nues.
+ */
 @Composable
 private fun CapsuleDeBarre(contenu: @Composable RowScope.() -> Unit) {
-    val theme = LocalReadingTheme.current
-    Row(
-        Modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(ONTColors.surface(theme).copy(alpha = 0.78f))
-            .border(1.dp, ONTColors.ink(theme).copy(alpha = 0.12f), RoundedCornerShape(22.dp))
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = contenu,
-    )
+    Row(verticalAlignment = Alignment.CenterVertically, content = contenu)
 }
 
 /**
@@ -338,7 +345,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
             ui.renaming -> RondDeBarre(stringResource(R.string.ok), onClick = {
                 model.rename(model.current.id, ui.renamedName)
                 ui.renaming = false
-            }, plein = true) { Icon(Icons.Filled.Check, null, tint = ONTColors.background(theme)) }
+            }, plein = true) { Icon(Icons.Filled.Check, null) }
 
             selection != null -> {
                 val vide = selection.isEmpty()
@@ -361,7 +368,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
                     var options by remember { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { options = true }, enabled = !vide) {
-                            Icon(Icons.Filled.MoreHoriz, stringResource(R.string.options), tint = encre.copy(alpha = if (vide) 0.35f else 1f))
+                            Icon(Icons.Filled.MoreVert, stringResource(R.string.options), tint = encre.copy(alpha = if (vide) 0.35f else 1f))
                         }
                         DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
                             val epingles = tousLesOnglets(model).filter { it.id in selection }.all { it.isPinned }
@@ -382,7 +389,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
                     }
                 }
                 RondDeBarre(stringResource(R.string.done), onClick = { ui.selection = null }, plein = true) {
-                    Icon(Icons.Filled.Check, null, tint = ONTColors.background(theme))
+                    Icon(Icons.Filled.Check, null)
                 }
             }
 
@@ -411,7 +418,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
                             .semantics { contentDescription = libelle },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Filled.MoreHoriz, null, tint = encre)
+                        Icon(Icons.Filled.MoreVert, null, tint = encre)
                         MenuOptions(options, { options = false }, ui, model, ctx)
                     }
                 }
@@ -828,23 +835,13 @@ public fun RecentsTab(
                     }
                 }
 
-                OutlinedTextField(
-                    value = filtre,
-                    onValueChange = onFiltre,
-                    placeholder = { Text(stringResource(R.string.search)) },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    singleLine = true,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = ONTColors.surface(theme),
-                        unfocusedContainerColor = ONTColors.surface(theme),
-                        focusedIndicatorColor = ONTColors.accent(theme),
-                        unfocusedIndicatorColor = ONTColors.separator(theme),
-                        cursorColor = ONTColors.accent(theme),
-                        focusedLeadingIconColor = ONTColors.inkSoft(theme),
-                        unfocusedLeadingIconColor = ONTColors.inkSoft(theme),
-                    ),
-                    modifier = Modifier.zoneDeSaisie().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+                ONTSearchField(
+                value = filtre,
+                onValueChange = onFiltre,
+                placeholder = stringResource(R.string.search),
+                effacer = stringResource(R.string.clear),
+                modifier = Modifier.zoneDeSaisie().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
 
                 // ## Les épinglés, en pastilles au-dessus de la grille.
                 if (epingles.isNotEmpty()) {
@@ -981,12 +978,37 @@ public fun RecentsTab(
             Box(Modifier.fillMaxWidth().weight(1f)) {
             BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().blur(flou)) {
                 val largeurPx = constraints.maxWidth.toFloat()
+                // ## Glisser la page change de groupe — le geste des onglets
+                // d'un Pixel, qui remplace la capsule qu'on tirait (#788). La
+                // page suit le doigt ; lâchée, elle rejoint le groupe le plus
+                // proche sur le ressort des pages. Pas pendant une sélection,
+                // une recherche ou un glisser de carte.
+                val glisserLesPages = Modifier.pointerInput(groupes.size, selection == null, ui.searchingTabs) {
+                    if (groupes.size < 2 || selection != null || ui.searchingTabs) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = { defilement = true },
+                        onHorizontalDrag = { changement, dx ->
+                            if (glisser.tenue != null) return@detectHorizontalDragGestures
+                            changement.consume()
+                            portee.launch {
+                                position.snapTo((position.value - dx / largeurPx).coerceIn(0f, (groupes.size - 1).toFloat()))
+                            }
+                        },
+                        onDragEnd = {
+                            val cible = position.value.roundToInt().coerceIn(0, groupes.size - 1)
+                            groupes.getOrNull(cible)?.let { if (it.id != model.current.id) model.select(it.id) }
+                            defilement = false
+                        },
+                        onDragCancel = { defilement = false },
+                    )
+                }
                 groupes.forEachIndexed { i, g ->
                     if (abs(i - position.value) < 1.5f) {
                         key(g.id) {
                             Box(
                                 Modifier
                                     .fillMaxSize()
+                                    .then(glisserLesPages)
                                     .offset { IntOffset(((i - position.value) * largeurPx).roundToInt(), 0) }
                                     .then(if (g.id == model.current.id) Modifier else Modifier.bloquerLesTouchers()),
                             ) { Page(g) }
@@ -1007,10 +1029,8 @@ public fun RecentsTab(
             }
             if (ui.searchingTabs) {
                 BarreDeRecherche(ui)
-            } else BarreDesGroupes(
+            } else BarreExpressiveDesGroupes(
                 model = model,
-                position = position,
-                onDefilement = { defilement = it },
                 nouvelOnglet = { entrer("+", onNouvelOnglet) },
                 termine = { retourALaLecture() },
                 gererLesGroupes = { ui.managingGroups = true },
@@ -1018,7 +1038,6 @@ public fun RecentsTab(
                 menuDeLaCapsule = { ouvert, fermerMenu ->
                     MenuDeLaCapsule(ouvert, fermerMenu, ui, model, ctx, onRemiseAuSommaire)
                 },
-                mouvementReduit = mouvementReduit,
             )
         }
 
@@ -1269,9 +1288,12 @@ private fun Carte(
     val unitePrefixe = tab.chapterId.removePrefix("${tab.bookId}-")
     val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unitePrefixe, it.toString()) } ?: unitePrefixe
     val or = ONTColors.accent(theme)
+    // Choisie, l'or du thème ; sinon un filet du séparateur. La page de la
+    // carte et l'écran voilé sont trop proches en sombre pour que la carte
+    // se détache d'elle-même (refonte #788).
     val contour = when {
         choisie == true -> BorderStroke(3.dp, or)
-        else -> null
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
     val echelle = remember { Animatable(1f) }
     LaunchedEffect(souleve) { echelle.animateTo(if (souleve) 1.05f else 1f, spring(dampingRatio = 0.8f)) }
@@ -1354,7 +1376,7 @@ private fun Carte(
                     .clip(forme)
                     // La page garde le fond du thème : plus claire que l'écran voilé.
                     .background(ONTColors.background(theme))
-                    .then(if (contour != null) Modifier.border(contour, forme) else Modifier)
+                    .border(contour, forme)
                     // **L'appui long ouvre le menu ; si le doigt part, le menu se
                     // referme et la carte suit** — comme chez Safari, où les deux
                     // interactions vivent sur la même vue (iOS `CardHost`).
@@ -1440,7 +1462,7 @@ private fun Carte(
 
 /** Ce que montre la page d'une carte : le second nom, puis jusqu'à huit versets, numéros en or. */
 @Composable
-private fun ContenuDeLaPage(tab: ReadingTab, livre: BookOutline?, unite: Chapter?, francaisRecu: Boolean, choisie: Boolean?) {
+private fun ColumnScope.ContenuDeLaPage(tab: ReadingTab, livre: BookOutline?, unite: Chapter?, francaisRecu: Boolean, choisie: Boolean?) {
     val theme = LocalReadingTheme.current
     val or = ONTColors.accent(theme)
     if (livre != null) {
@@ -1469,15 +1491,32 @@ private fun ContenuDeLaPage(tab: ReadingTab, livre: BookOutline?, unite: Chapter
             }
         }
     }
-    Text(
-        page,
-        fontFamily = ONTFonts.family(ReadingFont.LITERATA),
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        color = ONTColors.ink(theme).copy(alpha = 0.85f),
-        overflow = TextOverflow.Clip,
-    )
+    // La page s'efface vers le bas au lieu d'être tranchée au milieu d'une
+    // ligne : comme la vignette d'un onglet de Chrome, on voit qu'elle
+    // continue (refonte #788).
+    val fond = ONTColors.background(theme)
+    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+        Text(
+            page,
+            fontFamily = ONTFonts.family(ReadingFont.LITERATA),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            color = ONTColors.ink(theme).copy(alpha = 0.85f),
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.wrapContentHeight(Alignment.Top, unbounded = true),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(HAUTEUR_DU_FONDU)
+                .background(Brush.verticalGradient(listOf(fond.copy(alpha = 0f), fond))),
+        )
+    }
 }
+
+/** La hauteur où la page d'une carte s'efface : trois lignes et demie. */
+private val HAUTEUR_DU_FONDU = 56.dp
 
 /** Une pastille épinglée : nom court, adresse, punaise — sur l'encre du thème. */
 @OptIn(ExperimentalFoundationApi::class)

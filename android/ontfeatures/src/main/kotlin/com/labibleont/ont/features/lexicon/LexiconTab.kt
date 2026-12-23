@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
@@ -73,24 +74,16 @@ public fun LexiconTab(
             modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
         )
 
-        OutlinedTextField(
-            value = model.requete,
-            onValueChange = { model.requete = it },
-            placeholder = { Text(stringResource(R.string.lexicon_prompt)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = ONTColors.surface(theme),
-                unfocusedContainerColor = ONTColors.surface(theme),
-                focusedIndicatorColor = ONTColors.accent(theme),
-                unfocusedIndicatorColor = ONTColors.separator(theme),
-                cursorColor = ONTColors.accent(theme),
-            ),
-            modifier = Modifier
+        ONTSearchField(
+                value = model.requete,
+                onValueChange = { model.requete = it },
+                placeholder = stringResource(R.string.lexicon_prompt),
+                effacer = stringResource(R.string.clear),
+                modifier = Modifier
                 .zoneDeSaisie()
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-        )
+            )
 
         // Le pavé de prononciation, **au-dessus** de la liste et non dedans.
         //
