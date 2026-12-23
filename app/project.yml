@@ -279,6 +279,7 @@ targets:
           - Jost-Regular.ttf
           - Jost-Italic.ttf
           - Jost-SemiBold.ttf
+          - JostONT-SemiBold.ttf
         # Schéma interne : toucher un intraduisible ouvre sa fiche de lexique.
         # L'adresse du backend. Les identifiants clients ci-dessous sont
         # publics par nature (ils voyagent dans l'URL d'autorisation) ; les
