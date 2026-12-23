@@ -488,7 +488,14 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
                                 fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
                                 fontSize = (typo.size * 0.8f * ONTFonts.hebrewScale(LocalHebreuDInterface.current)).sp,
                             ),
-                        ) { append(sous.hebrew) }
+                        ) {
+                            // Isolé (U+2068 … U+2069) : sans quoi l'algorithme
+                            // bidi range la plage qui suit dans le sens de
+                            // l'hébreu, et « 1:1 — 2:3 » se lisait « 2:3 — 1:1 ».
+                            append("\u2068")
+                            append(sous.hebrew)
+                            append("\u2069")
+                        }
                     }
                     sous.reference?.let {
                         append(" ")
