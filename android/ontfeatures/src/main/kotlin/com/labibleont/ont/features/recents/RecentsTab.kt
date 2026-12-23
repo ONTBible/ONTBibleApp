@@ -1548,7 +1548,15 @@ private fun PastilleEpinglee(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Filled.Book, null, tint = ONTColors.accent(theme), modifier = Modifier.size(14.dp))
-            Text(livre?.ontName(LocalBookNaming.current) ?: tab.bookId, color = fond, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            // Récents garde la Jost ONT pour ses noms de livres — l'exception
+            // de Gloire à « toute translittération en Literata » (iOS #854).
+            Text(
+                livre?.ontName(LocalBookNaming.current) ?: tab.bookId,
+                color = fond,
+                fontFamily = ONTFonts.displayTransliterated,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
             Text(adresse, color = ONTColors.accent(theme), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             Box(
                 Modifier.size(26.dp).clip(CircleShape).background(fond.copy(alpha = 0.18f)),

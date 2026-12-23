@@ -143,9 +143,20 @@ public data class ONTTypography(
      */
     public fun enIntertitre(): ONTTypography = copy(fond = heading)
 
+    /**
+     * L'hébreu pris dans le texte — intraduisible ou Shem — à la taille du texte
+     * qui l'entoure : le corps, ou l'intertitre quand [fond] est posé (iOS #848).
+     * À la taille du corps, un terme d'intertitre sortait plus petit que les
+     * mots autour de lui.
+     */
+    private fun inlineHebrew(color: Color): SpanStyle {
+        val style = hebreu(size, color)
+        return fond?.let { style.copy(fontSize = it.fontSize) } ?: style
+    }
+
     /** Niveau 1 — un intraduisible, touchable. */
     public val term: SpanStyle
-        get() = hebreu(size, ONTColors.accent(theme))
+        get() = inlineHebrew(ONTColors.accent(theme))
 
     /**
      * Niveau 1 — un **Shem**, touchable.
@@ -156,7 +167,7 @@ public data class ONTTypography(
      * phrase.
      */
     public val shem: SpanStyle
-        get() = hebreu(size, ONTColors.shem(theme))
+        get() = inlineHebrew(ONTColors.shem(theme))
 
     /** Un **renvoi** entre chuqqot — même graisse que le corps, seule la
      * teinte distingue, comme pour le Shem. */

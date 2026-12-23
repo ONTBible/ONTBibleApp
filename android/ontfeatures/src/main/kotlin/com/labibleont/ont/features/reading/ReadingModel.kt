@@ -283,6 +283,16 @@ public class ReadingModel(
         Registre.title(book.ontName(preferences.bookNaming), book.french, preferences.french)
 
     /**
+     * Le nom du livre s'affiche-t-il en nom ONT, donc en Literata italique
+     * (iOS #854) ? Sans livre connu, le titre enregistré est celui du corpus :
+     * un nom ONT.
+     */
+    public fun bookNameIsHebrew(bookId: String): Boolean {
+        val book = tousLesLivres().firstOrNull { it.id == bookId } ?: return true
+        return !Registre.frenchIsTitle(book.french, preferences.french)
+    }
+
+    /**
      * Le titre d'une unité retenue — « Genèse 9 » en français reçu.
      *
      * La position garde le titre écrit au moment où on l'a quittée : le relire

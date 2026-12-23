@@ -1,5 +1,7 @@
 package com.labibleont.ont.features.qahal
 
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -172,12 +174,12 @@ private fun CarteDuVersetDuJour(
 
         // Le renvoi est **gras**, pas italique : c'est une étiquette qu'on
         // repère, pas une citation dans une citation.
+        // Le titre de l'unité est un nom ONT : Literata italique, une seule
+        // coupe, la normale (iOS #854).
         Text(
             renvoiAffiche,
             color = ONTColors.gold,
-            fontFamily = ONTFonts.display,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = hebreu(RoleDHebreu.Etiquette),
             maxLines = 1,
         )
         Spacer(Modifier.height(18.dp))
