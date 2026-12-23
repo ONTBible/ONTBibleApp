@@ -285,7 +285,7 @@ public fun RecentsBarTitle(ui: RecentsUi, model: RecentsModel) {
     AnimatedContent(
         targetState = titreDe(groupe),
         transitionSpec = { fadeIn(fondu) togetherWith fadeOut(fondu) },
-        label = "titre du groupe",
+        label = "groupTitle",
     ) { titre ->
         Text(
             titre,
