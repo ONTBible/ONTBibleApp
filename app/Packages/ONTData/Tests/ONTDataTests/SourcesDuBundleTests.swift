@@ -200,9 +200,12 @@ struct SourcesDuBundleTests {
             elohim.translitteration,
             "le mot le mieux glosé du corpus doit porter sa translittération"
         )
-        // L'aleph initial s'écrit avec sa demi-apostrophe ou sans, selon l'état
-        // du vault. Le radical, lui, tient.
-        #expect(translit.hasSuffix("elohim"))
+        // **La forme repliée, pas la graphie.** L'aleph initial s'écrit avec sa
+        // demi-apostrophe ou sans, et depuis le 21/12/26 les voyelles longues
+        // portent leur trait (*ʾĕlōhīm*) : la graphie bouge avec le vault, le
+        // radical replié tient. Comparer l'écrit faisait tomber cette épreuve à
+        // chaque réforme de la translittération.
+        #expect(SearchEngine.fold(translit).hasSuffix("elohim"))
 
         let portees = v.mots.filter { $0.translitteration != nil }.count
         #expect(portees > 0, "au moins une traverse — sinon le champ ne traverse pas")

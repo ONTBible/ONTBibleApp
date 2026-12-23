@@ -114,7 +114,7 @@ public final class LexiconModel {
         guard !search.isEmpty else { return noms }
         // Le repli de la recherche, demi-anneaux compris : « mikhael »
         // trouve `Mikhaʾel`.
-        let needle = SearchEngine.fold(search)
+        let needle = SearchEngine.foldQuery(search)
         return noms.filter { nom in
             [nom.title, nom.lemma].contains { champ in
                 SearchEngine.fold(champ).contains(needle)
@@ -133,7 +133,7 @@ public final class LexiconModel {
         }
 
         guard !search.isEmpty else { return pool }
-        let needle = SearchEngine.fold(search)
+        let needle = SearchEngine.foldQuery(search)
 
         return pool.filter { entry in
             let fields = [entry.title, entry.lemma, entry.rendering ?? "", entry.hebrew ?? "",

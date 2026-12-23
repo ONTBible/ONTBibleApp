@@ -245,7 +245,7 @@ public struct ReferencePicker: View {
 
     private func correspond(_ livre: BookOutline) -> Bool {
         guard !recherche.isEmpty else { return true }
-        let cherche = replie(recherche)
+        let cherche = SearchEngine.foldQuery(recherche)
         // Les deux seconds noms sont interrogés, quel que soit celui qui est
         // affiché : le lecteur qui tape « actes » doit trouver le livre même
         // s'il lit en glose, et l'inverse.
