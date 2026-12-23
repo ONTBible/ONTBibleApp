@@ -141,11 +141,43 @@ public enum ONTUI {
         /// défaut d'iOS. Sans la graisse, un titre de section et un corps de
         /// texte se confondent.
         public var graisse: Font.Weight? { declaration.graisse }
+
+        /// The Dynamic Type style and its size at iOS's default setting —
+        /// what a **custom** font needs to stand at the same size as the
+        /// system font of this role, and to follow it when the reader
+        /// enlarges the text. Apple's table, « Large » setting.
+        var textStyle: (style: Font.TextStyle, defaultPoints: CGFloat) {
+            switch self {
+            case .largeTitle: (.largeTitle, 34)
+            case .title: (.title, 28)
+            case .title2: (.title2, 22)
+            case .title3: (.title3, 20)
+            case .headline: (.headline, 17)
+            case .subheadline: (.subheadline, 15)
+            case .body: (.body, 17)
+            case .callout: (.callout, 16)
+            case .footnote: (.footnote, 13)
+            case .caption: (.caption, 12)
+            case .caption2: (.caption2, 11)
+            }
+        }
     }
 
     /// La fonte d'un rôle, sur la plateforme où l'on tourne.
     public static func fonte(_ role: Role) -> Font {
         police(role.semantique, role.pointsSurMac, role.graisse)
+    }
+
+    /// **Literata Italic at the size of a role** — a Hebrew word inside a
+    /// text set in that role (a heading of a sheet), standing as tall as its
+    /// neighbours and following Dynamic Type like them.
+    public static func hebrew(matching role: Role) -> Font {
+        #if os(macOS)
+            return .custom(ONTFonts.hebreu, size: role.pointsSurMac * f)
+        #else
+            let (style, points) = role.textStyle
+            return .custom(ONTFonts.hebreu, size: points, relativeTo: style)
+        #endif
     }
 
     // Les onze membres dérivent du rôle, et ne redisent plus aucun nombre.
@@ -220,6 +252,9 @@ public enum ONTUI {
     /// Récents. Jost SemiBold, la voix des en-têtes. Écrit en dur cinq fois
     /// avant d'avoir un nom (audit du 11 décembre 2026).
     public static var etiquette: Font { .custom(ONTFonts.display, size: points(15)) }
+    /// `etiquette` pour un nom hébreu translittéré : la même Jost, qui dessine
+    /// en plus ə, ʾ ʿ et ḥ.
+    public static var etiquetteTranslitteree: Font { .custom(ONTFonts.displayTransliterated, size: points(15)) }
 
     /// **Le rôle d'un texte hébreu dans l'interface** — sa taille, rien d'autre :
     /// la fonte est toujours `ONTFonts.hebreu`.

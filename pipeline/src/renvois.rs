@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use regex::Regex;
 use std::sync::LazyLock;
 
-use crate::schema::{Block, Chapter, CibleDeLaReference, Inline, PorteeDeLaReference};
+use crate::schema::{Block, Chapter, CibleDeLaReference, Inline, PorteeDeLaReference, Reunion};
 
 /// Où mène un renvoi résolu.
 pub struct Cible {
@@ -110,8 +110,13 @@ pub struct Index {
     /// Nom de livre affiché → identifiant du livre.
     livres: HashMap<String, String>,
     /// Identifiant du livre → ses unités, avec leur plage et leur nombre de
-    /// versets. Le compte sert à **vérifier** le calcul de l'indice interne.
+    /// versets **bibliques** — ceux que l'unité porte, plus ceux que ses
+    /// réunions absorbent. Le compte sert à **vérifier** le calcul de l'indice
+    /// interne.
     plages: HashMap<String, Vec<(String, Plage, u32)>>,
+    /// Identifiant d'unité → ses réunions (`%% réunis : 2:11-12 %%`), là où
+    /// elle en déclare. Voir `interne_reunie`.
+    reunions: HashMap<String, Vec<Reunion>>,
     /// Identifiant du livre → ses unités **par numéro**, avec les versets
     /// qu'elles portent — pour les livres dont aucune unité n'a de plage reçue.
     ///
@@ -129,6 +134,7 @@ impl Index {
     pub fn nouveau(corpora: &[crate::schema::Corpus]) -> Self {
         let mut livres = HashMap::new();
         let mut plages: HashMap<String, Vec<(String, Plage, u32)>> = HashMap::new();
+        let mut reunions: HashMap<String, Vec<Reunion>> = HashMap::new();
         let mut unit_numbered = HashMap::new();
 
         for corpus in corpora {
@@ -168,8 +174,15 @@ impl Index {
                                     Block::Verses { verses } => verses.len() as u32,
                                     _ => 0,
                                 })
-                                .sum();
-                            Some((u.id.clone(), lire_plage(r)?, versets))
+                                .sum::<u32>();
+                            if !u.reunions.is_empty() {
+                                reunions.insert(u.id.clone(), u.reunions.clone());
+                            }
+                            Some((
+                                u.id.clone(),
+                                lire_plage(r)?,
+                                versets + absorbes(&u.reunions),
+                            ))
                         })
                         .collect();
                     let no_received_numbering = livre.chapters.iter().all(|u| {
@@ -195,6 +208,7 @@ impl Index {
         Self {
             livres,
             plages,
+            reunions,
             unit_numbered,
         }
     }
@@ -237,7 +251,10 @@ impl Index {
         Some(Cible {
             livre: id.clone(),
             unite: unite.clone(),
-            verset: verset.and_then(|v| interne(plage, *compte, chapitre, v)),
+            verset: verset.and_then(|v| {
+                let reunions = self.reunions.get(unite).map_or(&[][..], Vec::as_slice);
+                interne_reunie(plage, *compte, reunions, chapitre, v)
+            }),
         })
     }
 }
@@ -621,6 +638,7 @@ mod tests {
         ];
         let index = Index {
             livres: HashMap::from([("Bereshit".into(), "bereshit".into())]),
+            reunions: HashMap::new(),
             plages: HashMap::from([("bereshit".to_string(), plages)]),
             unit_numbered: HashMap::new(),
         };
@@ -640,6 +658,7 @@ mod tests {
                 ("Bereshit".into(), "bereshit".into()),
                 ("Genèse".into(), "bereshit".into()),
             ]),
+            reunions: HashMap::new(),
             plages: HashMap::from([(
                 "bereshit".to_string(),
                 vec![
@@ -683,6 +702,7 @@ mod tests {
                 .iter()
                 .map(|(nom, id)| (normalize_name(nom), id.to_string()))
                 .collect(),
+            reunions: HashMap::new(),
             plages: HashMap::new(),
             unit_numbered: HashMap::new(),
         }
@@ -820,6 +840,7 @@ mod tests {
             verse_count: 34,
             lemmas: vec![],
             source: String::new(),
+            reunions: Vec::new(),
         };
 
         resoudre_l_unite(&mut unite, &index);
@@ -991,6 +1012,41 @@ fn interne(plage: &Plage, compte: u32, chapitre: u32, verset: u32) -> Option<u32
     (indice <= compte).then_some(indice)
 }
 
+/// Le nombre de versets bibliques que des réunions absorbent : `2:11-12`
+/// porte deux versets dans un seul, donc en absorbe un.
+fn absorbes(reunions: &[Reunion]) -> u32 {
+    reunions.iter().map(|r| r.dernier - r.premier).sum()
+}
+
+/// L'indice interne d'un verset biblique, dans une unité qui peut en réunir.
+///
+/// `compte_biblique` compte les versets **bibliques** de l'unité. `interne`
+/// rend donc la position du verset dans la plage dépliée, qu'on ramène ensuite
+/// au verset ONT : chaque réunion placée avant retire ce qu'elle absorbe, et
+/// un verset pris dans une réunion rejoint son premier verset. Dans
+/// `bereshit-2` (2:4-25, 2:11-12 réunis), 2:11 et 2:12 mènent au verset 8,
+/// 2:13 au verset 9.
+fn interne_reunie(
+    plage: &Plage,
+    compte_biblique: u32,
+    reunions: &[Reunion],
+    chapitre: u32,
+    verset: u32,
+) -> Option<u32> {
+    let i = interne(plage, compte_biblique, chapitre, verset)?;
+    let mut retrait = 0;
+    for r in reunions {
+        let debut = interne(plage, compte_biblique, r.chapitre, r.premier)?;
+        let absorbes = r.dernier - r.premier;
+        if i > debut + absorbes {
+            retrait += absorbes;
+        } else if i > debut {
+            retrait += i - debut;
+        }
+    }
+    Some(i - retrait)
+}
+
 /// La longueur **déduite** du premier chapitre d'une plage à cheval.
 ///
 /// Une plage `d:a — f:b` avec `f = d+1` contient la fin du chapitre `d` puis
@@ -1109,7 +1165,8 @@ pub fn eprouver_les_deductions(
         // plage d'un seul chapitre se vérifie toute seule, et une plage
         // indéductible rend déjà `None` — dans les deux cas, il n'y a aucune
         // affirmation à confronter.
-        let Some(deduite) = longueur_du_premier(&plage, u.verse_count) else {
+        let Some(deduite) = longueur_du_premier(&plage, u.verse_count + absorbes(&u.reunions))
+        else {
             continue;
         };
 
@@ -1156,6 +1213,24 @@ mod tests_du_verset {
     #[test]
     fn un_verset_ne_se_situe_pas_quand_l_unite_a_reuni() {
         assert_eq!(interne(&plage("2:4-25"), 21, 2, 10), None);
+
+        // Déclarée, la réunion rend le calcul juste au lieu de le refuser :
+        // 2:11 et 2:12 mènent au verset 8, 2:13 au verset 9.
+        let reunis = [Reunion {
+            chapitre: 2,
+            premier: 11,
+            dernier: 12,
+        }];
+        let p = plage("2:4-25");
+        let compte = 21 + absorbes(&reunis);
+        let cible = |v| interne_reunie(&p, compte, &reunis, 2, v);
+        assert_eq!(cible(4), Some(1));
+        assert_eq!(cible(10), Some(7));
+        assert_eq!(cible(11), Some(8));
+        assert_eq!(cible(12), Some(8));
+        assert_eq!(cible(13), Some(9));
+        assert_eq!(cible(25), Some(21));
+        assert_eq!(cible(26), None);
     }
 
     /// **Une plage à cheval sur deux chapitres se déduit.**
@@ -1220,6 +1295,7 @@ mod essai_de_l_epreuve {
             verse_count,
             lemmas: vec![],
             source: String::new(),
+            reunions: Vec::new(),
         }
     }
 
@@ -1320,6 +1396,7 @@ mod essai_des_renvois_du_texte {
                 ("1 Rois".into(), "melakhim-alef".into()),
                 ("Hénoch".into(), "chanokh".into()),
             ]),
+            reunions: HashMap::new(),
             plages: HashMap::from([
                 (
                     "bereshit".to_string(),

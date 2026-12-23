@@ -1031,8 +1031,23 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # ## Le cache s'écrit sur chaque `push`, pas seulement sur `app-store`
+      #
+      # Par défaut l'action n'écrit son cache que sur la branche par défaut du
+      # dépôt, `app-store`, et le lit seulement ailleurs. Une dépendance neuve
+      # se résout donc à froid sur le réseau à chaque passage, jusqu'à ce
+      # qu'elle atteigne `app-store`. Mesuré le 23/12/26 sur le greffon
+      # AboutLibraries (#812), publié sur le seul Plugin Portal : 2 jobs sur 12
+      # en `UnknownPluginException`, sans cause réseau dans la trace, dont un
+      # `push` rouge et un `pull_request` vert à dix secondes d'écart sur le
+      # même commit.
+      #
+      # Les `pull_request` restent en lecture : une PR ne doit pas écrire un
+      # cache que d'autres branches liront.
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       # ## Pourquoi pas `corpus.sh` directement
       #
@@ -1095,6 +1110,36 @@ jobs:
           mkdir -p app/Resources/data
           cp dist/*.json app/Resources/data/
           cp -R dist/books app/Resources/data/
+
+      # ## Résoudre les greffons à part, et réessayer ce seul raté
+      #
+      # Le greffon AboutLibraries n'est publié que sur le Plugin Portal (404
+      # sur Maven Central et sur Google, mesuré le 23/12/26), et le Portal
+      # répond parfois « introuvable » : 3 jobs en `UnknownPluginException`
+      # ce jour-là, sans cause réseau dans la trace. Le cache (#828) ne couvre
+      # pas le premier passage d'une branche, ni un cache expiré.
+      #
+      # `help` configure le projet, donc résout les greffons, sans rien
+      # compiler. On réessaie **seulement** sur ce message : toute autre
+      # erreur échoue tout de suite, pour qu'un vrai défaut ne soit jamais
+      # masqué par une seconde chance. Résolus, les greffons restent dans le
+      # cache Gradle du runner pour les pas qui suivent.
+      - name: La résolution des greffons
+        working-directory: ONTBibleApp/android
+        run: |
+          log="${RUNNER_TEMP:-.}/plugin-resolution.log"
+          for essai in 1 2 3; do
+            if ./gradlew help --quiet > "$log" 2>&1; then
+              exit 0
+            fi
+            cat "$log"
+            if ! grep -q "UnknownPluginException\|was not found in any of the following sources" "$log"; then
+              exit 1
+            fi
+            echo "::warning::Greffon introuvable (essai $essai sur 3), nouvel essai dans 20 s"
+            sleep 20
+          done
+          exit 1
 
       - name: Les tests
         working-directory: ONTBibleApp/android

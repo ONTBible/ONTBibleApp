@@ -259,6 +259,9 @@ fn structure(item: &syn::ItemStruct) -> Result<Structure, String> {
     for champ in &nommes.named {
         let nom = champ.ident.as_ref().expect("champ nommé").to_string();
         let propre = attributs_serde(&champ.attrs);
+        if propre.hors_contrat {
+            continue;
+        }
         champs.push(Champ {
             cle: propre
                 .rename
@@ -338,6 +341,10 @@ struct Serde {
     tag: Option<String>,
     /// `default` ou `skip_serializing_if` — voir [`Champ::escamotable`].
     escamotable: bool,
+    /// `skip` : le champ ne voyage jamais dans le JSON. Il n'est pas du
+    /// contrat, donc aucune liaison ne doit l'attendre — un champ engendré
+    /// pour une clé qui n'arrive jamais ferait échouer chaque décodage.
+    hors_contrat: bool,
 }
 
 fn attributs_serde(attrs: &[syn::Attribute]) -> Serde {
@@ -354,6 +361,10 @@ fn attributs_serde(attrs: &[syn::Attribute]) -> Serde {
         // doit savoir. Les tenir pour de simples détails de production a
         // engendré des champs obligatoires pour des clés omises.
         let _ = attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("skip") {
+                sortie.hors_contrat = true;
+                return Ok(());
+            }
             if meta.path.is_ident("default") || meta.path.is_ident("skip_serializing_if") {
                 sortie.escamotable = true;
                 // `default` s'écrit seul ou avec une valeur ; consommer celle-ci
@@ -506,6 +517,26 @@ mod tests {
         };
         let cles: Vec<&str> = s.champs.iter().map(|c| c.cle.as_str()).collect();
         assert_eq!(cles, ["id", "bookId", "verseCount"]);
+    }
+
+    #[test]
+    fn un_champ_saute_par_serde_n_entre_pas_dans_les_liaisons() {
+        let m = modele(
+            r#"
+            #[serde(rename_all = "camelCase")]
+            pub struct Chapter {
+                pub id: String,
+                #[serde(skip)]
+                pub reunions: Vec<crate::ailleurs::Inconnu>,
+                pub verse_count: u32,
+            }
+        "#,
+        );
+        let Decl::Structure(s) = &m.types[0] else {
+            panic!("structure attendue")
+        };
+        let cles: Vec<&str> = s.champs.iter().map(|c| c.cle.as_str()).collect();
+        assert_eq!(cles, ["id", "verseCount"]);
     }
 
     #[test]

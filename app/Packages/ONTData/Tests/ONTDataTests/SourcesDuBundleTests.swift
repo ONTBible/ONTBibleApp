@@ -207,11 +207,19 @@ struct SourcesDuBundleTests {
         // chaque réforme de la translittération.
         #expect(SearchEngine.fold(translit).hasSuffix("elohim"))
 
+        // **Toutes, désormais — et c'est voulu.** Jusqu'au 23/12/26, une
+        // borne haute exigeait qu'il en manque : seules les gloses du niveau 3
+        // translittéraient, et un mot sur trois au plus en portait — tout
+        // remplir aurait trahi un translittérateur deviné. Le vault tient
+        // depuis une table par livre, engendrée de ses règles depuis les
+        // points (pipeline, `lire_la_table_des_lectures`) : *Bereshit* 1:1 est
+        // pointé de bout en bout, chaque mot y a sa lecture. L'absence reste un
+        // état légitime ailleurs (un *ketiv* sans points), pas ici.
         let portees = v.mots.filter { $0.translitteration != nil }.count
         #expect(portees > 0, "au moins une traverse — sinon le champ ne traverse pas")
         #expect(
-            portees < v.mots.count,
-            "et pas toutes : l'absence est l'état ordinaire, deux mots sur trois n'en portent pas"
+            v.mots.allSatisfy { $0.translitteration.map { !$0.isEmpty } ?? true },
+            "une translittération présente n'est jamais vide"
         )
     }
 
