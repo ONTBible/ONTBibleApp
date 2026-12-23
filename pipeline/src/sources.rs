@@ -43,7 +43,7 @@
 //! voudra les lemmes, un fichier frère les portera, et la question se posera
 //! là, isolée.
 
-use crate::schema::{Block, Chapter, CibleDuNiveauTrois, Inline};
+use crate::schema::{Block, Chapter, CibleDuNiveauTrois, Inline, Reunion};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
@@ -1402,6 +1402,52 @@ fn deplier(reference: &str, versets_par_chapitre: &BTreeMap<u32, u32>) -> Option
     tout(nombre(&r)?)
 }
 
+/// Replie une plage biblique dépliée selon les réunions de l'unité.
+///
+/// Chaque élément rendu est **un verset ONT**, et porte les versets bibliques
+/// qu'il couvre — un seul d'ordinaire, plusieurs là où l'unité en réunit. La
+/// jointure reste positionnelle : la position `i` du résultat est le verset
+/// `i` de l'unité.
+///
+/// Refuse plutôt que deviner : une réunion hors de la plage, ou qui en
+/// chevauche une autre, donnerait une jointure décalée que rien ne trahit.
+pub fn replier(plage: &[(u32, u32)], reunions: &[Reunion]) -> Result<Vec<Vec<(u32, u32)>>, String> {
+    let mut triees = reunions.to_vec();
+    triees.sort_by_key(|r| (r.chapitre, r.premier));
+    for paire in triees.windows(2) {
+        let (a, b) = (paire[0], paire[1]);
+        if a.chapitre == b.chapitre && b.premier <= a.dernier {
+            return Err(format!(
+                "les réunions {}:{}-{} et {}:{}-{} se chevauchent",
+                a.chapitre, a.premier, a.dernier, b.chapitre, b.premier, b.dernier
+            ));
+        }
+    }
+
+    let mut groupes: Vec<Vec<(u32, u32)>> = plage.iter().map(|r| vec![*r]).collect();
+    // À rebours : replier une réunion ne déplace que ce qui la suit, donc les
+    // positions des réunions encore à traiter restent justes.
+    for r in triees.iter().rev() {
+        let hors_plage = || {
+            format!(
+                "la réunion {}:{}-{} sort de la plage de l'unité",
+                r.chapitre, r.premier, r.dernier
+            )
+        };
+        let debut = plage
+            .iter()
+            .position(|&x| x == (r.chapitre, r.premier))
+            .ok_or_else(hors_plage)?;
+        let fin = debut + (r.dernier - r.premier) as usize;
+        if plage.get(fin) != Some(&(r.chapitre, r.dernier)) {
+            return Err(hors_plage());
+        }
+        let reunis = plage[debut..=fin].to_vec();
+        groupes.splice(debut..=fin, [reunis]);
+    }
+    Ok(groupes)
+}
+
 // ───────────────────────────────── l'émission ─────────────────────────────
 
 /// Ce que la préparation rend : de quoi écrire, et de quoi parler.
@@ -1482,13 +1528,16 @@ pub struct Preparation {
 ///
 /// La position, elle, est unique par construction.
 fn attacher(
-    plage: &[(u32, u32)],
+    plage: &[Vec<(u32, u32)>],
     versets: &[VersetPublie],
     par_ref: &BTreeMap<(u32, u32), Vec<EntreeApparat>>,
 ) -> Vec<DivergencePubliee> {
     let mut out = Vec::new();
-    for (i, cle_ref) in plage.iter().enumerate() {
-        for e in par_ref.get(cle_ref).into_iter().flatten() {
+    for (i, refs) in plage.iter().enumerate() {
+        for e in refs
+            .iter()
+            .flat_map(|r| par_ref.get(r).into_iter().flatten())
+        {
             out.push(DivergencePubliee {
                 i,
                 n: versets[i].n,
@@ -1659,7 +1708,7 @@ pub fn preparer(
             let mut unites_publiees: BTreeMap<String, Vec<VersetPublie>> = BTreeMap::new();
             // La plage biblique de chaque unité, gardée pour l'apparat : il
             // s'accroche aux mêmes positions que les versets.
-            let mut plages: BTreeMap<String, Vec<(u32, u32)>> = BTreeMap::new();
+            let mut plages: BTreeMap<String, Vec<Vec<(u32, u32)>>> = BTreeMap::new();
             for u in unites.iter().filter(|u| u.book_id == meta.slug) {
                 let Some(reference) = u.subtitle.as_ref().and_then(|s| s.reference.as_deref())
                 else {
@@ -1672,6 +1721,27 @@ pub fn preparer(
                         cle, u.id
                     ));
                 };
+                let bibliques = plage.len();
+                let verrouillee = u.footer.as_ref().is_some_and(|f| f.locked);
+
+                // ── Les réunions du §2.2 ──────────────────────────────────
+                //
+                // Un verset ONT peut porter deux versets bibliques que le
+                // texte hébreu tient ensemble. L'unité le déclare ; la plage
+                // se replie, et chaque position porte alors tous les versets
+                // qu'elle couvre. Une déclaration qui ne tombe pas dans la
+                // plage suit le sort d'un compte discordant.
+                let plage = match replier(&plage, &u.reunions) {
+                    Ok(groupes) => groupes,
+                    Err(raison) => {
+                        let dit = format!("{} : {} — {raison}", cle, u.id);
+                        if verrouillee {
+                            return Err(dit);
+                        }
+                        sautees.push(dit);
+                        continue;
+                    }
+                };
 
                 // ── La garde de jointure ──────────────────────────────────
                 //
@@ -1680,14 +1750,19 @@ pub fn preparer(
                 // l'unité — et un décalage produit un fichier bien formé que
                 // rien ne distingue d'un fichier juste. On s'arrête.
                 if plage.len() != u.verse_count as usize {
-                    let verrouillee = u.footer.as_ref().is_some_and(|f| f.locked);
+                    let reunis = if plage.len() == bibliques {
+                        String::new()
+                    } else {
+                        format!(", {} une fois les réunions repliées", plage.len())
+                    };
                     let dit = format!(
-                        "{} : {} annonce « {reference} » — {} versets bibliques — \
+                        "{} : {} annonce « {reference} » — {bibliques} versets bibliques{reunis} — \
                          mais en porte {}. Soit le sous-titre est faux, soit l'unité \
-                         est incomplète ; dans les deux cas la jointure serait fausse.",
+                         est incomplète, soit une réunion n'est pas déclarée \
+                         (`%% réunis : 2:11-12 %%`) ; dans tous les cas la jointure \
+                         serait fausse.",
                         cle,
                         u.id,
-                        plage.len(),
                         u.verse_count
                     );
                     // Une unité **verrouillée** qui diverge est un défaut : elle a
@@ -1748,7 +1823,7 @@ pub fn preparer(
                     .filter(|&i| numeros[i] < numeros[i - 1])
                     .collect();
                 let changements: Vec<usize> = (1..plage.len())
-                    .filter(|&i| plage[i].0 != plage[i - 1].0)
+                    .filter(|&i| plage[i][0].0 != plage[i - 1][0].0)
                     .collect();
                 if ruptures != changements {
                     releves.push(format!(
@@ -1760,20 +1835,28 @@ pub fn preparer(
                 }
 
                 let mut sortie = Vec::with_capacity(plage.len());
-                for (i, cle_ref) in plage.iter().enumerate() {
-                    let Some(texte) = par_ref.get(cle_ref) else {
-                        return Err(format!(
-                            "{} : {}:{} manque au témoin, réclamé par {}.",
-                            cle, cle_ref.0, cle_ref.1, u.id
-                        ));
-                    };
+                for (i, refs) in plage.iter().enumerate() {
+                    let mut textes = Vec::with_capacity(refs.len());
+                    for cle_ref in refs {
+                        let Some(texte) = par_ref.get(cle_ref) else {
+                            return Err(format!(
+                                "{} : {}:{} manque au témoin, réclamé par {}.",
+                                cle, cle_ref.0, cle_ref.1, u.id
+                            ));
+                        };
+                        textes.push(texte.as_str());
+                    }
+                    let texte = textes.join(" ");
                     // ── La translittération, à l'occurrence ──────────────
                     //
                     // `i` est la position dans l'unité, la même clé que
                     // `attacher` : le niveau 3 de **ce verset-là** répond
                     // d'abord, le corpus entier ensuite. Voir
                     // `Translitterations`.
-                    let mut mots = mots_par_ref.get(cle_ref).cloned().unwrap_or_default();
+                    let mut mots: Vec<MotPublie> = refs
+                        .iter()
+                        .flat_map(|r| mots_par_ref.get(r).cloned().unwrap_or_default())
+                        .collect();
                     for mot in &mut mots {
                         mot.translit =
                             translitterations.a_l_occurrence(&u.id, i, &mot.t, &mut bilan);
@@ -1786,7 +1869,10 @@ pub fn preparer(
                     // qui n'en publie que 6 185 — un dénominateur qui n'est
                     // celui de personne, et un chiffre que le lecteur ne peut
                     // pas rapprocher de ce qu'il a sous les yeux.
-                    for m in mots_par_ref.get(cle_ref).into_iter().flatten() {
+                    for m in refs
+                        .iter()
+                        .flat_map(|r| mots_par_ref.get(r).into_iter().flatten())
+                    {
                         if !liaison.pretendants(&m.t, m.lem.as_deref()).is_empty() {
                             disputes.disputes += 1;
                             if m.cible.is_some() {
@@ -1796,7 +1882,7 @@ pub fn preparer(
                     }
                     sortie.push(VersetPublie {
                         n: numeros.get(i).copied().unwrap_or((i + 1) as u32),
-                        t: texte.clone(),
+                        t: texte,
                         mots,
                     });
                 }
@@ -2132,6 +2218,75 @@ mod tests {
 
     /// **La jointure d'un mot à sa fiche, et son refus.**
     ///
+    fn genese_2_4_25() -> Vec<(u32, u32)> {
+        (4..=25).map(|v| (2, v)).collect()
+    }
+
+    /// `bereshit-2` : 22 versets bibliques, 21 versets ONT. Le verset 8 porte
+    /// 2:11 et 2:12, le verset 9 porte 2:13 — sans la réunion, la garde voit
+    /// 22 contre 21 et l'unité perd tout son texte source.
+    #[test]
+    fn une_reunion_replie_deux_versets_bibliques_en_un_verset_ont() {
+        let reunion = Reunion {
+            chapitre: 2,
+            premier: 11,
+            dernier: 12,
+        };
+        let groupes = replier(&genese_2_4_25(), &[reunion]).expect("une réunion dans la plage");
+        assert_eq!(groupes.len(), 21);
+        assert_eq!(groupes[6], [(2, 10)]);
+        assert_eq!(groupes[7], [(2, 11), (2, 12)]);
+        assert_eq!(groupes[8], [(2, 13)]);
+        assert_eq!(groupes[20], [(2, 25)]);
+
+        let sans = replier(&genese_2_4_25(), &[]).expect("sans réunion");
+        assert_eq!(sans.len(), 22, "sans déclaration, rien ne se replie");
+    }
+
+    #[test]
+    fn deux_reunions_se_replient_chacune_a_sa_place() {
+        let groupes = replier(
+            &genese_2_4_25(),
+            &[
+                Reunion {
+                    chapitre: 2,
+                    premier: 20,
+                    dernier: 22,
+                },
+                Reunion {
+                    chapitre: 2,
+                    premier: 5,
+                    dernier: 6,
+                },
+            ],
+        )
+        .expect("deux réunions");
+        assert_eq!(groupes.len(), 22 - 1 - 2);
+        assert_eq!(groupes[1], [(2, 5), (2, 6)]);
+        assert_eq!(groupes[15], [(2, 20), (2, 21), (2, 22)]);
+        assert_eq!(groupes[16], [(2, 23)]);
+    }
+
+    #[test]
+    fn une_reunion_hors_plage_ou_qui_chevauche_refuse() {
+        let plage = genese_2_4_25();
+        let hors = |c, p, d| Reunion {
+            chapitre: c,
+            premier: p,
+            dernier: d,
+        };
+        assert!(
+            replier(&plage, &[hors(2, 24, 26)]).is_err(),
+            "déborde la fin"
+        );
+        assert!(replier(&plage, &[hors(2, 2, 5)]).is_err(), "commence avant");
+        assert!(replier(&plage, &[hors(3, 1, 2)]).is_err(), "autre chapitre");
+        assert!(
+            replier(&plage, &[hors(2, 10, 12), hors(2, 12, 13)]).is_err(),
+            "se chevauchent"
+        );
+    }
+
     /// Les trois cas qui décident, et le troisième est le seul qui compte :
     /// une jointure qui se trompe est invisible au lecteur.
     #[test]
@@ -2355,6 +2510,7 @@ mod tests {
             verse_count: 3,
             lemmas: Vec::new(),
             source: String::new(),
+            reunions: Vec::new(),
         };
 
         let table = translitterations(std::slice::from_ref(&unite));
@@ -3015,7 +3171,11 @@ mod tests {
         let mut par_ref = BTreeMap::new();
         par_ref.insert((3, 2), vec![entree(3, 2, "δεύτερον")]);
 
-        let out = attacher(&plage, &versets, &par_ref);
+        let out = attacher(
+            &replier(&plage, &[]).expect("une plage"),
+            &versets,
+            &par_ref,
+        );
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].i, 1, "la deuxième position, non la deuxième clé");
         assert_eq!(out[0].n, 2);
@@ -3034,7 +3194,11 @@ mod tests {
         par_ref.insert((7, 1), vec![entree(7, 1, "premier")]);
         par_ref.insert((8, 1), vec![entree(8, 1, "second")]);
 
-        let out = attacher(&plage, &versets, &par_ref);
+        let out = attacher(
+            &replier(&plage, &[]).expect("une plage"),
+            &versets,
+            &par_ref,
+        );
         assert_eq!(out.len(), 2);
         assert_eq!((out[0].i, out[0].n), (0, 1));
         assert_eq!((out[1].i, out[1].n), (2, 1), "même numéro, autre position");
@@ -3051,7 +3215,11 @@ mod tests {
             vec![entree(1, 1, "première"), entree(1, 1, "seconde")],
         );
 
-        let out = attacher(&plage, &versets, &par_ref);
+        let out = attacher(
+            &replier(&plage, &[]).expect("une plage"),
+            &versets,
+            &par_ref,
+        );
         assert_eq!(out.len(), 2, "un verset porte souvent plusieurs entrées");
         assert!(out.iter().all(|d| d.i == 0));
     }
@@ -3068,7 +3236,11 @@ mod tests {
         let mut par_ref = BTreeMap::new();
         par_ref.insert((22, 43), vec![e]);
 
-        let out = attacher(&plage, &versets, &par_ref);
+        let out = attacher(
+            &replier(&plage, &[]).expect("une plage"),
+            &versets,
+            &par_ref,
+        );
         assert_eq!(out[0].crochets, vec!["WH".to_string()]);
         assert!(
             !out[0].editions.contains(&"WH".to_string()) || !out[0].crochets.is_empty(),
@@ -3082,7 +3254,11 @@ mod tests {
     fn une_unite_sans_divergence_ne_rend_rien() {
         let plage = vec![(1, 1), (1, 2)];
         let versets = vec![verset(1), verset(2)];
-        let out = attacher(&plage, &versets, &BTreeMap::new());
+        let out = attacher(
+            &replier(&plage, &[]).expect("une plage"),
+            &versets,
+            &BTreeMap::new(),
+        );
         assert!(out.is_empty());
     }
 }

@@ -501,6 +501,24 @@ pub struct Chapter {
     pub lemmas: Vec<String>,
     /// Chemin du fichier source, relatif à la racine du vault.
     pub source: String,
+    /// Les versets bibliques que l'unité réunit en un seul verset ONT,
+    /// déclarés sous le sous-titre par `%% réunis : 2:11-12 %%` (§2.2).
+    ///
+    /// **Hors du JSON**, donc hors des liaisons : c'est une consigne du vault
+    /// au pipeline, qui s'en sert pour joindre le texte source et résoudre les
+    /// renvois. Aucune clé de verset ne change — les surlignages restent où
+    /// ils sont.
+    #[serde(skip)]
+    pub reunions: Vec<Reunion>,
+}
+
+/// Une suite de versets bibliques d'un même chapitre, portée par un seul
+/// verset ONT — Genèse 2:11-12 dans le verset 8 de `bereshit-2`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reunion {
+    pub chapitre: u32,
+    pub premier: u32,
+    pub dernier: u32,
 }
 
 /// Un livre — un slot de `corpus-order.md`.
