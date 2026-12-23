@@ -43,7 +43,7 @@ internal fun filtrerLesTermes(
         LexiconScope.SHEMOT -> return emptyList()
     }
     val brute = requete.trim()
-    val q = SearchEngine.fold(brute)
+    val q = SearchEngine.foldQuery(brute)
     if (q.length < 2) return vivier
     return vivier.filter { entree ->
         SearchEngine.fold(entree.title).contains(q) ||
@@ -54,7 +54,7 @@ internal fun filtrerLesTermes(
 }
 
 internal fun filtrerLesNoms(noms: List<ShemEntry>, requete: String): List<ShemEntry> {
-    val q = SearchEngine.fold(requete.trim())
+    val q = SearchEngine.foldQuery(requete.trim())
     if (q.length < 2) return noms
     return noms.filter { SearchEngine.fold(it.title).contains(q) || SearchEngine.fold(it.lemma).contains(q) }
 }

@@ -134,7 +134,7 @@ public fun BibleTab(
             //
             // Par nom ONT, par nom français, ou par le nom reçu dans la langue
             // du pont — accents et casse ignorés (`SearchEngine.fold`).
-            val requete = SearchEngine.fold(filtre.trim())
+            val requete = SearchEngine.foldQuery(filtre.trim())
             val nommage = LocalBookNaming.current
             if (requete.isNotEmpty()) {
                 val livres = model.tousLesLivres().filter { livre ->
