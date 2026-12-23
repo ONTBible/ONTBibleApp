@@ -13869,3 +13869,22 @@ Literata (`ontTitreDEcran(_:isHebrewName:)`). Le cliquet
 | `ONTBibleTranslation` | rien |
 | `ONTBibleApp` | iOS/iPadOS/macOS : cette PR. **Android : fait, #856** — la carte Reprendre, le renvoi de Qahal et la pastille de livre de Récents (Jost ONT, `ONTFonts.displayTransliterated`) ; le cliquet `scripts/check-android-transliteration-font.py`, dans le job `tests`, garde la règle (rouge sur device d'avant, exactement aux trois endroits) |
 | `ONTBibleWebapp` | **à vérifier** : `.hebrew-latin` impose déjà la Literata italique, mais chaque endroit qui affiche un nom ONT doit porter la classe — barres de titre, fil d'Ariane, résultats de recherche compris |
+
+## 23 décembre 2026 — les fiches de Shem ont leurs passages, et un hébreu sans numéro
+
+**Ce qui change dans `dist/`**, compatible avec un corpus déjà publié (tout
+est escamotable) :
+
+- `occurrences.json` gagne `byShem` : les passages des Shemot, dans une table
+  **à part** de `byLemma` — `moreh` nomme un intraduisible et un porteur ;
+- `shemot.json` : chaque fiche gagne `forms`, `bodyCount`, `glossCount`.
+  `null` veut dire « pas mesuré », jamais « zéro » ;
+- `## Source` d'une fiche du vault accepte `— · <hébreu>` : un hébreu sans
+  numéro de Strong, **pour l'affichage seulement**. Il n'entre jamais dans la
+  jointure des mots du verset, sans quoi deux homonymes se confondraient.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | les 16 Sources en `—` sont dans `lambda-corpus` (#313) ; une Source sans hébreu (`— · *(aucun témoin hébreu)*`) ne déclare toujours rien |
+| `ONTBibleApp` | iOS/iPadOS/macOS : `ShemSheet` à la forme de `TermSheet` (#870). **Android : même parité**, à porter dans la refonte |
+| `ONTBibleWebapp` | compile tel quel (`--no-default-features`) ; parité possible de la fiche de Shem ; `occurrences.json` passe de 795 Ko à 1,5 Mo (311 Ko en gzip) |
