@@ -67,6 +67,12 @@ public enum ONTFonts {
     /// capitales un peu plus. Corriger la taille « pour compenser » aurait
     /// grossi ce qu'il fallait laisser.
     public static let display = "Jost-SemiBold"
+    /// **La Jost complétée**, pour un nom hébreu écrit en Jost : Jost 3.710
+    /// plus ə Ə, ʾ ʿ et ḥ Ḥ ṣ, construits avec ses propres formes par
+    /// `scripts/complete-jost.py`. Choisie par Gloire le 23/12/26 pour les noms
+    /// des cartes de Récents, où la Jost d'origine empruntait ces signes à une
+    /// autre fonte.
+    public static let displayTransliterated = "JostONT-SemiBold"
 
     /// **Les noms hébreux** — titres de livres, de sections, d'unités, et les
     /// intertitres d'une unité. Literata, la fonte du titre en tête de

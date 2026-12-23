@@ -220,6 +220,9 @@ public enum ONTUI {
     /// Récents. Jost SemiBold, la voix des en-têtes. Écrit en dur cinq fois
     /// avant d'avoir un nom (audit du 11 décembre 2026).
     public static var etiquette: Font { .custom(ONTFonts.display, size: points(15)) }
+    /// `etiquette` pour un nom hébreu translittéré : la même Jost, qui dessine
+    /// en plus ə, ʾ ʿ et ḥ.
+    public static var etiquetteTranslitteree: Font { .custom(ONTFonts.displayTransliterated, size: points(15)) }
 
     /// **Le rôle d'un texte hébreu dans l'interface** — sa taille, rien d'autre :
     /// la fonte est toujours `ONTFonts.hebreu`.

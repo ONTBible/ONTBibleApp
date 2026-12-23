@@ -134,6 +134,7 @@
     <string name="sign_out">サインアウト</string>
     <string name="slots_written">執筆済みの枠</string>
     <string name="titles">見出し</string>
+    <string name="body_fonts">本文</string>
     <string name="translation">翻訳</string>
     <string name="verses">節</string>
     <string name="the_corpus">コーパス</string>

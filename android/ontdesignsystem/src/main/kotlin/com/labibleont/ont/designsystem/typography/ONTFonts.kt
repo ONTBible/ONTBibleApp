@@ -39,6 +39,19 @@ public object ONTFonts {
     )
 
     /**
+     * **La Jost complétée** — « Jost ONT » (iOS #835) : Jost 3.710 plus ə Ə,
+     * ʾ ʿ et ḥ Ḥ ṣ, construits avec ses propres formes par
+     * `scripts/complete-jost.py`. Les mêmes octets qu'iOS, copiés et non
+     * régénérés.
+     *
+     * Choisie par Gloire le 23/12/26 pour les noms des livres sous les cartes
+     * de Récents, où la Jost d'origine empruntait ces signes à une autre fonte.
+     */
+    public val displayTransliterated: FontFamily = FontFamily(
+        Font(R.font.jost_ont_semi_bold, FontWeight.SemiBold),
+    )
+
+    /**
      * **Les noms hébreux — Literata** (iOS #690, issue #689).
      *
      * Noms de livres, en-têtes de corpus, titres de mode, titre d'unité et

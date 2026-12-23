@@ -1031,8 +1031,23 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # ## Le cache s'écrit sur chaque `push`, pas seulement sur `app-store`
+      #
+      # Par défaut l'action n'écrit son cache que sur la branche par défaut du
+      # dépôt, `app-store`, et le lit seulement ailleurs. Une dépendance neuve
+      # se résout donc à froid sur le réseau à chaque passage, jusqu'à ce
+      # qu'elle atteigne `app-store`. Mesuré le 23/12/26 sur le greffon
+      # AboutLibraries (#812), publié sur le seul Plugin Portal : 2 jobs sur 12
+      # en `UnknownPluginException`, sans cause réseau dans la trace, dont un
+      # `push` rouge et un `pull_request` vert à dix secondes d'écart sur le
+      # même commit.
+      #
+      # Les `pull_request` restent en lecture : une PR ne doit pas écrire un
+      # cache que d'autres branches liront.
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       # ## Pourquoi pas `corpus.sh` directement
       #
