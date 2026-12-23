@@ -63,11 +63,61 @@ pub fn fold(input: &str) -> String {
             autre => autre,
         })
         .collect();
-    // **Ni tiret ni « th » ne se contractent ici**, et c'est voulu : les apps
+    // **Les contractions ne s'appliquent pas ici**, et c'est voulu : les apps
     // déjà installées lisent cet index avec leur propre repli de requête, qui
-    // ne les contracte pas. Les apps qui les connaissent (23/12/26) les posent
-    // à la lecture — `SearchRecord.init` côté Swift, son pendant Kotlin.
+    // ne les connaît pas. Qui les connaît les pose à la lecture : voir
+    // `contracter`.
     ESPACES.replace_all(&normalisees, " ").trim().to_string()
+}
+
+/// **Le repli d'une recherche** : `fold`, puis `contracter`.
+///
+/// À employer pour la requête **et** pour le texte d'index qu'on lit, jamais
+/// pour écrire l'index. C'est ce que fait le site ; l'app fait de même côté
+/// Swift (`SearchEngine.fold` et `SearchRecord.init`).
+pub fn fold_recherche(input: &str) -> String {
+    contracter(&fold(input))
+}
+
+/// **Les contractions de la graphie du 21/12/26**, sur un texte déjà plié :
+/// le tiret entre deux lettres tombe, « th » vaut « t », « ch » vaut « h ».
+///
+/// La translittération écrit *bə-řéʾshīth* et *ruaḥ* : sans elles,
+/// « bereshit » et « ruach » ne trouvaient plus rien. Le h se fond dans ce qui
+/// le précède en un seul passage, pour que la contraction soit idempotente :
+/// « tch » donne « t », jamais « th ». Même règle que
+/// `SearchEngine.contractions` côté Swift et que son jumeau Kotlin.
+pub fn contracter(plie: &str) -> String {
+    let lettres: Vec<char> = plie.chars().collect();
+    let mut gardees: Vec<char> = Vec::with_capacity(lettres.len());
+    for (position, &c) in lettres.iter().enumerate() {
+        let tiret_de_liaison = c == '-'
+            && position > 0
+            && lettres[position - 1].is_alphabetic()
+            && lettres
+                .get(position + 1)
+                .is_some_and(|suivant| suivant.is_alphabetic());
+        if tiret_de_liaison {
+            continue;
+        }
+        if c == 'h' {
+            let mut absorbe = false;
+            while let Some(&avant) = gardees.last() {
+                if avant == 'c' {
+                    gardees.pop();
+                    continue;
+                }
+                absorbe = avant == 't';
+                break;
+            }
+            if !absorbe {
+                gardees.push('h');
+            }
+            continue;
+        }
+        gardees.push(c);
+    }
+    gardees.into_iter().collect()
 }
 
 /// Dénude l'hébreu : retire niqqud, te'amim et ponctuation, ne laisse que les
@@ -208,6 +258,26 @@ pub fn index_chapter(chapter: &Chapter) -> Vec<SearchRecord> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ce que la requête et l'index lu contractent, et ce que l'index écrit
+    /// garde : voir `contracter`.
+    #[test]
+    fn les_contractions_de_la_recherche() {
+        assert_eq!(fold_recherche("bə-řéʾshīth"), "bereshit");
+        assert_eq!(fold_recherche("ruaḥ"), fold_recherche("ruach"));
+        assert_eq!(fold_recherche("Nōaḥ"), fold_recherche("Noach"));
+        assert_eq!(fold_recherche("Kəthūvīm"), "ketuvim");
+        assert_eq!(fold_recherche("peut-être"), fold_recherche("peut-etre"));
+        assert_eq!(fold_recherche("1-3"), "1-3");
+        // Idempotente : « tch » donne « t » en un passage.
+        assert_eq!(contracter("tch"), "t");
+        assert_eq!(
+            contracter(&contracter("matche-cch")),
+            contracter("matche-cch")
+        );
+        // L'index, lui, garde l'ancien repli.
+        assert_eq!(fold("ruach"), "ruach");
+    }
 
     /// La translittération réformée se replie sur ce qu'on tape : le schwa
     /// vaut e, le resh caron vaut r, les voyelles longues perdent leur trait.
