@@ -281,4 +281,5 @@
         <item quantity="other">Su cuenta tiene %1$d anotaciones en el servidor. Recuperarlas aquí activa «Sincronizar mis anotaciones».</item>
     </plurals>
     <string name="sync_consent_footer">Sus resaltados y sus notas dicen lo que lee y lo que le detiene. Mientras este interruptor esté apagado, no salen de este dispositivo.</string>
+    <string name="lexicon_pick_an_entry">Elija una entrada para leerla aquí.</string>
 </resources>
