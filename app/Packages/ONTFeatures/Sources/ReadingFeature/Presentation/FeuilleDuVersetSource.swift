@@ -133,12 +133,24 @@ public struct FeuilleDuVersetSource: View {
     @Binding var temoinChoisi: String
     @State private var position: Int
     @State private var mot: Int = 0
-    /// **Vrai quand la fiche a pris toute la feuille.**
+    /// **La carte agrandie est une surface posée par-dessus, pas le carrousel
+    /// qui change de forme.**
     ///
-    /// Un seul état pour les deux dispositions : le verset se replie, la fiche
-    /// s'étend, et l'animation n'a rien à orchestrer — c'est la même vue qui
-    /// change de place.
+    /// Le premier jet élargissait les cartes du carrousel et repliait le
+    /// verset. Filmé à 60 images par seconde, le 23 décembre 2026, ça donnait
+    /// trois mouvements au lieu d'un : la carte montait, *puis* s'élargissait,
+    /// le carrousel recalait son défilement en route, et le verset revenait
+    /// par-dessus le titre. Gloire voulait la fluidité de Récents, où une
+    /// surface naît sur la carte et grandit d'un seul ressort — c'est ce
+    /// patron-ci.
+    ///
+    /// Deux états, parce qu'il faut deux temps : `agrandie` pose la surface
+    /// **sur** la carte, `couvre` la fait grandir. Sans le premier temps, elle
+    /// naîtrait déjà grande.
     @State private var agrandie = false
+    @State private var couvre = false
+    @State private var cadres = CadresDesCartes()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
         titreDeLUnite: String,
@@ -163,20 +175,18 @@ public struct FeuilleDuVersetSource: View {
             entete
             Divider().overlay(theme.separator)
             if let verset {
-                // **Le verset et son filet partent ensemble.**
-                //
-                // Séparés, le filet n'avait aucune transition et disparaissait
-                // d'un coup pendant que le verset glissait — l'aller et le
-                // retour n'avaient donc pas le même mouvement. Un seul groupe,
-                // une seule transition, et les deux sens se ressemblent.
-                if !agrandie {
-                    VStack(spacing: 0) {
-                        corpsDuVerset(verset)
-                        Divider().overlay(theme.separator)
-                    }
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                // Le verset et le carrousel ne bougent jamais : ils s'effacent
+                // sous la surface qui grandit. Rien ne change de place, donc
+                // rien ne peut passer par-dessus le titre.
+                VStack(spacing: 0) {
+                    corpsDuVerset(verset)
+                    Divider().overlay(theme.separator)
+                    cartesDesMots(verset)
                 }
-                cartesDesMots(verset)
+                .opacity(couvre ? 0 : 1)
+                .allowsHitTesting(!agrandie)
+                .overlay { surfaceAgrandie(verset) }
+                .coordinateSpace(.named(Self.espace))
             } else {
                 indisponible
             }
@@ -396,16 +406,15 @@ extension FeuilleDuVersetSource {
     /// et faire défiler les cartes désigne le mot en haut. Un seul état — `mot`
     /// — tient les deux, sinon ils divergent au premier geste rapide.
     ///
-    /// ## Une seule zone défilante, agrandie ou non
+    /// ## Le carrousel ne change jamais de forme
     ///
-    /// Le premier jet échangeait deux vues : un carrousel en petit, une carte
-    /// seule en grand. Agrandir **détruisait** donc le carrousel, et revenir le
-    /// reconstruisait à l'offset zéro — la carte arrivait de la droite au lieu
-    /// de se redimensionner sur place, et le mot choisi se perdait en chemin.
-    ///
-    /// Deux symptômes, une cause : *ce que SwiftUI croit être la même chose*.
-    /// La zone reste donc la même, et seule la largeur des cartes change. Il
-    /// n'y a plus de transition à orchestrer — un cadre s'anime tout seul.
+    /// Deux jets l'ont précédé. Le premier échangeait un carrousel et une carte
+    /// seule : agrandir détruisait le carrousel, et revenir le reconstruisait à
+    /// l'offset zéro. Le second gardait la zone et élargissait les cartes —
+    /// mais changer leur largeur décale le défilement, que SwiftUI n'interpole
+    /// pas : il fallait le recaler par un second `scrollTo`, et l'œil voyait
+    /// deux mouvements. Agrandir passe désormais par une surface au-dessus
+    /// (`surfaceAgrandie`), et le carrousel reste tel quel dessous.
     ///
     /// La marge est sur la **zone** et non sur son contenu : c'est elle que
     /// `containerRelativeFrame` mesure, et une carte pleine largeur débordait
@@ -417,16 +426,16 @@ extension FeuilleDuVersetSource {
                     ForEach(v.mots) { m in
                         CarteDuMot(
                             mot: m,
-                            actif: agrandie ? m.id == mot : true,
                             fiche: m.fiche.flatMap(ficheDunMot),
-                            agrandie: $agrandie
-                        )
-                        .containerRelativeFrame(
-                            .horizontal,
-                            count: agrandie ? 1 : 4,
-                            span: agrandie ? 1 : 3,
-                            spacing: spacing.m
-                        )
+                            agrandie: false
+                        ) { agrandir(m.id) }
+                        .containerRelativeFrame(.horizontal, count: 4, span: 3, spacing: spacing.m)
+                        .onGeometryChange(for: CGRect.self) {
+                            $0.frame(in: .named(Self.espace))
+                        } action: { cadres.parMot[m.id] = $0 }
+                        // La surface la recouvre exactement : visible dessous,
+                        // elle déborderait d'un liseré pendant le ressort.
+                        .opacity(agrandie && m.id == mot ? 0 : 1)
                         .id(m.id)
                     }
                 }
@@ -434,9 +443,6 @@ extension FeuilleDuVersetSource {
             }
             .scrollTargetBehavior(.viewAligned)
             .scrollIndicators(.hidden)
-            // Agrandie, on lit : le glissement horizontal n'a plus rien à
-            // atteindre, et il volerait le geste de défilement du texte.
-            .scrollDisabled(agrandie)
             .scrollPosition(
                 id: Binding(
                     get: { Optional(mot) },
@@ -446,16 +452,92 @@ extension FeuilleDuVersetSource {
             .onChange(of: mot) { _, n in
                 withAnimation(ONTMouvement.ressortVif) { proxy.scrollTo(n, anchor: .leading) }
             }
-            // Le changement de largeur déplace la carte choisie : on la
-            // remet sous l'œil dans le même mouvement.
-            .onChange(of: agrandie) { _, _ in
-                withAnimation(ONTMouvement.arrivee) { proxy.scrollTo(mot, anchor: .leading) }
-            }
             .id(v.id)
         }
         .padding(.horizontal, spacing.page)
         .padding(.vertical, spacing.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    // MARK: - La carte agrandie
+
+    fileprivate static let espace = "feuille-du-verset-source"
+
+    /// **La surface part du cadre de la carte et grandit jusqu'à la zone sous
+    /// l'en-tête**, d'un seul ressort — le patron de l'ouverture d'une carte
+    /// dans Récents (`RecentsTab.enter`).
+    ///
+    /// Le cadre de départ est relu à chaque bascule : si le carrousel a défilé
+    /// entre-temps, la carte revient se poser là où elle est *maintenant*.
+    @ViewBuilder
+    private func surfaceAgrandie(_ v: VersetAffiche) -> some View {
+        if agrandie, let m = v.mots.first(where: { $0.id == mot }), let depart = cadres.parMot[m.id] {
+            GeometryReader { zone in
+                let pleine = CGRect(origin: .zero, size: zone.size)
+                    .insetBy(dx: spacing.page, dy: spacing.m)
+                let cadre = couvre ? pleine : depart
+                let fiche = m.fiche.flatMap(ficheDunMot)
+                // **Le cadre grandit, le contenu se fond.** Chaque version de
+                // la carte garde sa propre largeur : interpolé, le texte se
+                // recoupait à chaque image, et deux morceaux de la même phrase
+                // se chevauchaient en route. La petite s'efface vite, la grande
+                // vient un peu après — elles ne se superposent presque pas.
+                ZStack(alignment: .topLeading) {
+                    CarteDuMot(mot: m, fiche: fiche, agrandie: false, habillee: false) {}
+                        .frame(width: depart.width, height: depart.height)
+                        // La courbe ne vise que l'opacité : posée en
+                        // `.animation(_:value:)`, elle emportait aussi la place
+                        // de la carte, qui filait devant son cadre.
+                        .animation(couvre ? .easeOut(duration: 0.1) : .easeOut(duration: 0.16).delay(0.06)) {
+                            $0.opacity(couvre ? 0 : 1)
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    CarteDuMot(mot: m, fiche: fiche, agrandie: true, habillee: false) { reduire() }
+                        .frame(width: pleine.width, height: pleine.height)
+                        .animation(couvre ? .easeOut(duration: 0.2).delay(0.06) : .easeOut(duration: 0.1)) {
+                            $0.opacity(couvre ? 1 : 0)
+                        }
+                        .allowsHitTesting(couvre)
+                        .accessibilityHidden(!couvre)
+                }
+                .frame(width: cadre.width, height: cadre.height, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: ONTRadius.card))
+                .modifier(HabitDeCarte())
+                .position(x: cadre.midX, y: cadre.midY)
+            }
+        }
+    }
+
+    private func agrandir(_ n: Int) {
+        if mot != n { mot = n }
+        guard !reduceMotion else {
+            agrandie = true
+            couvre = true
+            return
+        }
+        agrandie = true
+        Task { @MainActor in
+            // Un tour pour que la surface soit posée sur la carte avant de
+            // grandir — même raison que dans Récents.
+            try? await Task.sleep(for: .milliseconds(16))
+            withAnimation(ONTMouvement.arrivee) { couvre = true }
+        }
+    }
+
+    private func reduire() {
+        guard !reduceMotion else {
+            couvre = false
+            agrandie = false
+            return
+        }
+        // `.removed` et non le défaut : le ressort rebondit, et retirer la
+        // surface avant qu'il soit posé ferait sauter la carte d'un point.
+        withAnimation(ONTMouvement.arrivee, completionCriteria: .removed) {
+            couvre = false
+        } completion: {
+            agrandie = false
+        }
     }
 
     /// Ouvre la fiche ONT du mot, quand il en a une.
@@ -476,34 +558,60 @@ extension FeuilleDuVersetSource {
 }
 
 /// Une carte : le mot, sa morphologie, et **ce que l'ONT en dit**.
+/// Les cadres des cartes, relus au moment d'agrandir ou de réduire.
+///
+/// **Une classe sans observation, exprès.** Les cadres changent à chaque
+/// image d'un défilement : dans un `@State` de valeur, chacun réévaluerait la
+/// feuille entière pour une donnée qu'on ne lit qu'au toucher.
+/// Le fond et le liseré d'une carte, posés sur le cadre qu'on leur donne.
+private struct HabitDeCarte: ViewModifier {
+    @Environment(\.ontTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .background(theme.surface, in: RoundedRectangle(cornerRadius: ONTRadius.card))
+            .overlay {
+                RoundedRectangle(cornerRadius: ONTRadius.card)
+                    .strokeBorder(theme.accent.opacity(0.5))
+            }
+    }
+}
+
+private final class CadresDesCartes {
+    var parMot: [Int: CGRect] = [:]
+}
+
 private struct CarteDuMot: View {
     @Environment(\.ontTheme) private var theme
     private let spacing = ONTSpacing()
 
     let mot: MotAffiche
-    let actif: Bool
     let fiche: FicheAffichee?
-    @Binding var agrandie: Bool
+    let agrandie: Bool
+    /// Faux quand la surface agrandie porte elle-même le fond et le liseré :
+    /// elle les fait grandir d'un seul tenant, et la carte n'apporte que son
+    /// contenu.
+    var habillee = true
+    let basculer: () -> Void
 
     var body: some View {
+        if habillee {
+            interieur.modifier(HabitDeCarte())
+        } else {
+            interieur
+        }
+    }
+
+    private var interieur: some View {
         VStack(alignment: .leading, spacing: spacing.s) {
             entete
             Rectangle()
-                .fill(actif ? theme.accent : theme.separator)
+                .fill(theme.accent)
                 .frame(width: 44, height: 2)
             contenu
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(spacing.m)
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: ONTRadius.card))
-        .overlay {
-            RoundedRectangle(cornerRadius: ONTRadius.card)
-                .strokeBorder(actif ? theme.accent.opacity(0.5) : theme.separator)
-        }
-        // **L'opacité dit lequel est choisi**, et non un cadre seul : l'auteur
-        // lit à moins d'un dixième d'acuité, et un liseré de un point ne se
-        // distingue pas d'un défaut de rendu.
-        .opacity(actif ? 1 : 0.55)
     }
 
     private var entete: some View {
@@ -526,12 +634,9 @@ private struct CarteDuMot: View {
                 }
             }
             Spacer(minLength: spacing.s)
-            // **Le bouton d'agrandissement.** Il n'y a rien à orchestrer : le
-            // verset se replie, la carte s'étend, et `withAnimation` interpole
-            // la même vue d'une place à l'autre.
-            Button {
-                withAnimation(ONTMouvement.arrivee) { agrandie.toggle() }
-            } label: {
+            // Le mouvement appartient à la feuille, qui seule connaît les deux
+            // cadres : la carte ne fait que le demander.
+            Button(action: basculer) {
                 Image(
                     systemName: agrandie
                         ? "arrow.down.right.and.arrow.up.left"
