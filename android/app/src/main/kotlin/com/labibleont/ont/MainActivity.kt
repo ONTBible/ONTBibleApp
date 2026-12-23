@@ -77,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -1309,7 +1310,8 @@ private fun Racine(
                 )
             }
         },
-        bottomBar = {
+    ) { marges ->
+        Box(modifier = Modifier.fillMaxSize().padding(marges)) {
             if (ecran == Ecran.Lecture && lecture.selection.isNotEmpty()) {
                 SelectionBar(
                     renvoi = lecture.renvoiAffiche(),
@@ -1337,11 +1339,11 @@ private fun Racine(
                         partager(contexte, Partage.texte(passage, lecture.renvoi(), lien))
                     },
                     onFermer = lecture::deselectionner,
+                    // Posée **sur** la page, et non sous elle : la page passe
+                    // derrière la carte translucide (iOS #769, refonte #788).
+                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f),
                 )
             }
-        },
-    ) { marges ->
-        Box(modifier = Modifier.fillMaxSize().padding(marges)) {
             when {
                 lecture.chargement -> CircularProgressIndicator(
                     color = ONTColors.accent(theme),

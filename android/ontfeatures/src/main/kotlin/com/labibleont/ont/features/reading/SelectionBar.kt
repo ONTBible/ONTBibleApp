@@ -1,6 +1,10 @@
 package com.labibleont.ont.features.reading
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -77,12 +81,25 @@ public fun SelectionBar(
         onEffacer()
     }
 
+    // ## Une carte flottante (iOS #769, refonte #788)
+    //
+    // Arrondie, détachée des bords, ombrée, posée **sur** la page : la surface
+    // flottante de Material. iOS la veut translucide, comme la feuille de
+    // partage d'iOS 26 ; essayée à 90, 94 et 96 % sur l'émulateur en sombre, la
+    // page restait lisible à travers et brouillait les libellés des couleurs.
+    // Compose n'a pas de flou d'arrière-plan natif, et l'invariant « sombre,
+    // fort contraste » prime : la carte est opaque, sur le niveau de surface
+    // « haut » de la palette ONT.
+    val forme = RoundedCornerShape(28.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(ONTColors.surface(theme)),
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .shadow(8.dp, forme)
+            .clip(forme)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
-        HorizontalDivider(color = ONTColors.separator(theme))
 
         Row(
             modifier = Modifier
