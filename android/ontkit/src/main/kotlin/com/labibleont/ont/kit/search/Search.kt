@@ -128,7 +128,48 @@ public object SearchEngine {
                 else -> c
             }
         }.joinToString("")
-        return ESPACES.replace(normalisees, " ").trim()
+        return contracted(ESPACES.replace(normalisees, " ").trim())
+    }
+
+    /** Le texte, après les deux contractions de [contractions]. */
+    public fun contracted(input: String): String =
+        contractions(input).joinToString("") { input[it.first].toString() }
+
+    /**
+     * **Les deux contractions de la graphie du 21/12/26** (iOS #805) : le tiret
+     * entre deux lettres tombe, et « th » vaut « t ».
+     *
+     * La translittération écrit désormais *bə-řéʾshīth* : sans elles,
+     * « bereshit » ne trouvait plus le texte. Le français y passe aussi
+     * (« peut-être » → « peutetre », « théologie » → « teologie ») sans rien
+     * perdre : texte et requête se plient de la même façon. « 1-3 » et
+     * « a - b » gardent leur tiret : ce sont ses voisins d'origine qui
+     * décident, pas ce qui reste après lui.
+     *
+     * **L'index publié n'est pas touché** : il arrive plié à l'ancienne aux
+     * apps déjà installées. C'est `versDomaine` qui le replie par [fold] à la
+     * lecture, donc avec les contractions — et elles sont idempotentes.
+     *
+     * Rend, pour chaque caractère gardé, la première et la dernière position
+     * d'origine qu'il couvre, pour que [rangeOfMatch] reporte le surlignage
+     * sur le « th » entier et non sur son seul « t ».
+     */
+    internal fun contractions(text: CharSequence): List<IntRange> {
+        val gardes = ArrayList<IntRange>(text.length)
+        for (position in text.indices) {
+            val c = text[position]
+            val tiretDeLiaison = c == '-' &&
+                position > 0 && text[position - 1].isLetter() &&
+                position + 1 < text.length && text[position + 1].isLetter()
+            if (tiretDeLiaison) continue
+            val precedent = gardes.lastOrNull()
+            if (c == 'h' && precedent != null && text[precedent.first] == 't') {
+                gardes[gardes.size - 1] = precedent.first..position
+                continue
+            }
+            gardes.add(position..position)
+        }
+        return gardes
     }
 
     /**
@@ -182,9 +223,16 @@ public object SearchEngine {
             }
             i = suivant
         }
-        val debut = folded.indexOf(needle)
+        // Les contractions se font sur le texte replié entier — elles
+        // dépendent des voisins —, et chaque caractère gardé couvre de la
+        // première à la dernière position d'origine qu'il remplace.
+        val gardes = contractions(folded)
+        val contracte = gardes.joinToString("") { folded[it.first].toString() }
+        val debutsGardes = gardes.map { debuts[it.first] }
+        val finsGardes = gardes.map { fins[it.last] }
+        val debut = contracte.indexOf(needle)
         if (debut < 0) return null
-        return debuts[debut] until fins[debut + needle.length - 1]
+        return debutsGardes[debut] until finsGardes[debut + needle.length - 1]
     }
 
     /**
