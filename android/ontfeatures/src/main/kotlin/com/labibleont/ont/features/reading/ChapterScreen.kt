@@ -1,6 +1,7 @@
 package com.labibleont.ont.features.reading
 
 import android.os.Build
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -575,8 +576,13 @@ private fun BlocDeTexte(
             // Figé à 10 dp, il se refermait à mesure qu'on grossissait le
             // texte : à 34 pt, iOS respire de 17 points là où Android en
             // gardait 10, et les versets finissaient par se toucher.
+            //
+            // Et il suit la taille du texte du système **une fois**, comme le
+            // corps : on passe par des `sp`. En `dp`, il n'en suivait aucune,
+            // et à fontScale 2 les versets se rapprochaient de moitié par
+            // rapport au texte (vérification de parité d'iOS #886, 23/12/26).
             verticalArrangement = Arrangement.spacedBy(
-                (preferences.textSize * preferences.lineSpacing).dp,
+                with(LocalDensity.current) { (preferences.textSize * preferences.lineSpacing).toFloat().sp.toDp() },
             ),
             modifier = Modifier.padding(vertical = 4.dp),
         ) {
