@@ -51,6 +51,9 @@ public struct ONTHero: View {
     private let titre: LocalizedStringKey
     private let sousTitre: LocalizedStringKey
     private let icone: String
+    /// Le sous-titre est un nom ONT — « Bə-řéʾshīth 6:1 » — et se compose en
+    /// Literata italique ; un nom français reste droit.
+    private let subtitleIsHebrewName: Bool
     private let action: () -> Void
 
     /// - Parameters:
@@ -61,11 +64,13 @@ public struct ONTHero: View {
     public init(
         _ titre: LocalizedStringKey,
         sousTitre: LocalizedStringKey,
+        subtitleIsHebrewName: Bool = false,
         icone: String,
         action: @escaping () -> Void
     ) {
         self.titre = titre
         self.sousTitre = sousTitre
+        self.subtitleIsHebrewName = subtitleIsHebrewName
         self.icone = icone
         self.action = action
     }
@@ -76,7 +81,7 @@ public struct ONTHero: View {
                 VStack(alignment: .leading, spacing: spacing.xs) {
                     Text(titre).font(ONTUI.headline)
                     Text(sousTitre)
-                        .font(ONTUI.footnote)
+                        .font(subtitleIsHebrewName ? ONTUI.hebrew(matching: .footnote) : ONTUI.footnote)
                         // **0,85 et non `.secondary`.** Sur un aplat doré, la
                         // hiérarchie sémantique du système part du fond de
                         // l'écran, pas de celui du pavé : elle rend un gris qui

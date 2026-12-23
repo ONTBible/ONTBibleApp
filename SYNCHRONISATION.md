@@ -13849,3 +13849,23 @@ Literata italique à la taille de la translittération, comme Android depuis #70
 | `ONTBibleTranslation` | rien |
 | `ONTBibleApp` | iOS : cette PR. **Android : à vérifier** — `ONTTextRenderer.kt` n'a pas de fond, et un terme d'intertitre y garde `typo.term`, donc probablement la taille du corps et non celle du titre |
 | `ONTBibleWebapp` | rien : `.hebrew-latin` impose déjà la Literata italique partout, titres compris |
+
+## 23 décembre 2026 — toute translittération en Literata, partout sauf Récents
+
+**La règle** (Gloire) : tout mot hébreu écrit en caractères latins — nom ONT d'un
+livre, d'un groupe ou d'une unité, translittération d'un mot du texte source,
+formes d'une fiche — se compose en **Literata italique**, au Dynamic Type du
+rôle qu'il occupe. Le français reste droit : chaque site garde la bascule du
+registre (`frenchIsTitle`). **Seule exception : l'onglet Récents**, qui garde
+la Jost ONT pour les noms de ses cartes.
+
+iOS : `ONTUI.hebreu(_:)`, `ONTUI.nom(_:hebreu:)` et `ONTUI.hebrew(matching:)`
+portent le jeton ; un titre de barre fait d'un nom ONT passe au centre en
+Literata (`ontTitreDEcran(_:isHebrewName:)`). Le cliquet
+`scripts/check-transliteration-font.py`, dans le job `tests`, garde la règle.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | rien |
+| `ONTBibleApp` | iOS/iPadOS/macOS : cette PR. **Android : même règle** — à intégrer aux étapes de la refonte #787 (Récents excepté, en Jost ONT) |
+| `ONTBibleWebapp` | **à vérifier** : `.hebrew-latin` impose déjà la Literata italique, mais chaque endroit qui affiche un nom ONT doit porter la classe — barres de titre, fil d'Ariane, résultats de recherche compris |

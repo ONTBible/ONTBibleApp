@@ -522,7 +522,8 @@ struct ChapterView: View {
         }
         // Le titre central ne double plus la pastille : il ne sert qu'à
         // porter le renvoi pendant une sélection, comme dans Bible Strong.
-        .ontTitreDEcran(actif && !selection.isEmpty ? reference : "")
+        // Le renvoi part du titre de l'unité, qui est son nom ONT.
+        .ontTitreDEcran(actif && !selection.isEmpty ? reference : "", isHebrewName: true)
         .ontTitreCompact()
         .toolbar {
             if actif {
