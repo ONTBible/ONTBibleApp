@@ -53,6 +53,12 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -127,6 +133,7 @@ import com.labibleont.ont.data.remote.DiskSearchIndex
 import com.labibleont.ont.data.remote.DiskShemotRepository
 import com.labibleont.ont.data.store.FileReaderStore
 import com.labibleont.ont.data.store.FileReadingTabsStore
+import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
 import com.labibleont.ont.designsystem.catalog.DSCatalog
 import com.labibleont.ont.designsystem.metrics.ONTRadius
@@ -624,7 +631,7 @@ public class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Racine(
     adresse: String?,
@@ -1009,8 +1016,9 @@ private fun Racine(
         bibleGardeSaPage = false
         if (ecran == Ecran.Lecture) ecran = Ecran.Onglets
     }
-    val ecranDuCompte: @Composable () -> Unit = {
+    val ecranDuCompte: @Composable (avecTitre: Boolean) -> Unit = { avecTitre ->
         YouTab(
+            avecTitre = avecTitre,
             preferences = preferences,
             slotsRediges = lecture.slotsRediges,
             slotsTotal = lecture.slotsTotal,
@@ -1186,12 +1194,32 @@ private fun Racine(
         },
         containerColor = ONTColors.background(theme),
     ) {
+    val titreDeLOnglet: String? = when {
+        ecran != Ecran.Onglets -> null
+        onglet == Onglet.BIBLE -> stringResource(FeaturesR.string.app_name)
+        onglet == Onglet.LEXIQUE -> stringResource(FeaturesR.string.tab_lexicon)
+        // Une ḥuqqah ouverte porte son propre en-tête, avec son retour.
+        onglet == Onglet.HUQQOT && chuqqot.ouverte == null -> stringResource(FeaturesR.string.tab_huqqot)
+        onglet == Onglet.VOUS && !compact -> stringResource(FeaturesR.string.compte)
+        else -> null
+    }
+    // Un état par onglet : la barre repliée du Lexique ne replie pas celle de
+    // la Bible, et chacune se retrouve comme on l'a laissée.
+    val etatsDesBarres = Onglet.entries.associateWith { rememberTopAppBarState() }
+    val repliDeLaBarre = titreDeLOnglet?.let {
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(etatsDesBarres.getValue(onglet))
+    }
     Scaffold(
         // Transparent : le fond et son grain sont posés par `ontScreen`, en un
         // seul endroit, pour qu'ils ne puissent ni manquer ni se doubler.
         containerColor = Color.Transparent,
         // Le voile partout, sauf sur la page de lecture (iOS 9e5a350).
-        modifier = Modifier.ontScreen(voile = ecran != Ecran.Lecture),
+        modifier = Modifier
+            .ontScreen(voile = ecran != Ecran.Lecture)
+            // Branché seulement quand la grande barre est là : sans elle, sa
+            // limite de repli n'est pas mesurée, et le comportement avalerait
+            // le défilement de l'écran.
+            .then(repliDeLaBarre?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier),
         snackbarHost = { SnackbarHost(messages) },
         topBar = {
             if (titreDeLEcran != null) {
@@ -1308,6 +1336,43 @@ private fun Racine(
                         navigationIconContentColor = ONTColors.brandInk(theme),
                         actionIconContentColor = ONTColors.brandInk(theme),
                     ),
+                )
+            } else if (titreDeLOnglet != null && repliDeLaBarre != null) {
+                // ## Le grand titre se replie dans la barre (refonte #788)
+                //
+                // Chaque onglet posait son titre dans son propre contenu, à sa
+                // taille — 34, 32, 32 sp — et le Lexique ne l'annonçait même
+                // pas comme un titre. La barre Expressive le porte pour tous :
+                // grand au repos, il se replie au défilement et revient au
+                // moindre retour vers le haut, comme dans les apps Pixel.
+                LargeFlexibleTopAppBar(
+                    title = {
+                        Text(
+                            titreDeLOnglet,
+                            fontFamily = ONTFonts.display,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                    },
+                    navigationIcon = {
+                        if (compact) {
+                            IconButton(onClick = { panneauOuvert = true }) {
+                                Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        // Repliée, la barre passe au-dessus du texte qui défile :
+                        // elle prend alors un niveau de surface de la palette ONT.
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        titleContentColor = ONTColors.inkStrong(theme),
+                        navigationIconContentColor = ONTColors.brandInk(theme),
+                        actionIconContentColor = ONTColors.brandInk(theme),
+                    ),
+                    scrollBehavior = repliDeLaBarre,
                 )
             } else if (compact) {
                 TopAppBar(
@@ -1741,7 +1806,7 @@ private fun Racine(
                     onOuvrirLaPrononciation = { prononciationOuverte = true },
                 )
 
-                else -> ecranDuCompte()
+                else -> ecranDuCompte(false)
             }
             }
         }
@@ -1756,7 +1821,7 @@ private fun Racine(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = ONTColors.screenBackground(theme),
         ) {
-            ecranDuCompte()
+            ecranDuCompte(true)
         }
     }
 

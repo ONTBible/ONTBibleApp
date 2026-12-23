@@ -91,6 +91,8 @@ public enum class DestinationVous {
  */
 @Composable
 public fun YouTab(
+    /** Le grand titre dans le contenu : vrai en feuille, faux en onglet, où la barre le porte. */
+    avecTitre: Boolean = true,
     preferences: ReadingPreferences,
     slotsRediges: Int,
     slotsTotal: Int,
@@ -145,7 +147,9 @@ public fun YouTab(
             // « Compte » et non plus « Vous » — Gloire, le 10 décembre 2026 :
             // « compte en FR, account en EN ». Le mot nomme l'écran ; il ne
             // s'adresse plus à la personne.
-            ONTLargeTitle(stringResource(R.string.compte))
+            // En onglet, le titre est dans la grande barre repliable ; en feuille,
+            // ouverte depuis le panneau, aucune barre ne le porte.
+            if (avecTitre) ONTLargeTitle(stringResource(R.string.compte))
 
             // ## L'administration, au-dessus du compte
             //
