@@ -78,6 +78,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.AnimatedVisibility
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -723,6 +732,7 @@ private fun Racine(
     // arrivée-là crée une carte de Récents, les autres la font suivre.
     var depuisLeSommaire by remember { mutableStateOf(false) }
     val gestionDuFocus = LocalFocusManager.current
+    val flouDeLaLecture = rememberHazeState()
     val mouvementReduit = remember {
         android.provider.Settings.Global.getFloat(
             contexte.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
@@ -1312,9 +1322,25 @@ private fun Racine(
         },
     ) { marges ->
         Box(modifier = Modifier.fillMaxSize().padding(marges)) {
-            if (ecran == Ecran.Lecture && lecture.selection.isNotEmpty()) {
+            // ## La carte arrive et repart, elle ne clignote pas (refonte #788)
+            //
+            // Elle monte du bas en fondu, sur les ressorts du thème Expressive,
+            // et redescend de même ; « Réduire les animations » les coupe. Le
+            // renvoi affiché reste le dernier tant que la carte repart : sans
+            // lui, elle descendrait vide.
+            val carteVisible = ecran == Ecran.Lecture && lecture.selection.isNotEmpty()
+            var dernierRenvoi by remember { mutableStateOf("") }
+            if (carteVisible) dernierRenvoi = lecture.renvoiAffiche()
+            val ressort = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+            val fondu = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+            AnimatedVisibility(
+                visible = carteVisible,
+                enter = slideInVertically(ressort) { it } + fadeIn(fondu),
+                exit = slideOutVertically(ressort) { it } + fadeOut(fondu),
+                modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f),
+            ) {
                 SelectionBar(
-                    renvoi = lecture.renvoiAffiche(),
+                    renvoi = dernierRenvoi,
                     dejaMarquee = lecture.selectionEstMarquee(),
                     onCouleur = lecture::surligner,
                     onEffacer = lecture::effacerLesMarques,
@@ -1341,9 +1367,12 @@ private fun Racine(
                     onFermer = lecture::deselectionner,
                     // Posée **sur** la page, et non sous elle : la page passe
                     // derrière la carte translucide (iOS #769, refonte #788).
-                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f),
+                    pageAFlouter = flouDeLaLecture,
                 )
             }
+            // La page de lecture est la source du flou de la carte des actions
+            // (Haze, refonte #788) : la carte floute ce qui est dessous.
+            Box(Modifier.fillMaxSize().hazeSource(flouDeLaLecture)) {
             when {
                 lecture.chargement -> CircularProgressIndicator(
                     color = ONTColors.accent(theme),
@@ -1691,6 +1720,7 @@ private fun Racine(
                 )
 
                 else -> ecranDuCompte()
+            }
             }
         }
     }

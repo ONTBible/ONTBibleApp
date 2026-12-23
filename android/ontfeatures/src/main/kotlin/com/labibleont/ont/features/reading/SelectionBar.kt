@@ -1,6 +1,19 @@
 package com.labibleont.ont.features.reading
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeInput
+import androidx.compose.ui.platform.LocalContext
+import android.view.WindowManager
+import android.os.PowerManager
+import android.os.Build
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.draw.shadow
@@ -59,6 +72,8 @@ public fun SelectionBar(
     onPartager: () -> Unit,
     onFermer: () -> Unit,
     modifier: Modifier = Modifier,
+    /** La page à flouter sous la carte — `null` : la carte reste opaque. */
+    pageAFlouter: HazeState? = null,
 ) {
     val theme = LocalReadingTheme.current
     val haptique = LocalHapticFeedback.current
@@ -81,16 +96,20 @@ public fun SelectionBar(
         onEffacer()
     }
 
-    // ## Une carte flottante (iOS #769, refonte #788)
+    // ## Une carte flottante, sur la page floutée (iOS #769, refonte #788)
     //
-    // Arrondie, détachée des bords, ombrée, posée **sur** la page : la surface
-    // flottante de Material. iOS la veut translucide, comme la feuille de
-    // partage d'iOS 26 ; essayée à 90, 94 et 96 % sur l'émulateur en sombre, la
-    // page restait lisible à travers et brouillait les libellés des couleurs.
-    // Compose n'a pas de flou d'arrière-plan natif, et l'invariant « sombre,
-    // fort contraste » prime : la carte est opaque, sur le niveau de surface
-    // « haut » de la palette ONT.
+    // Arrondie, détachée des bords, ombrée, posée **sur** la page. Derrière
+    // elle, la page est réellement floutée (Haze, RenderEffect en API 31+),
+    // puis voilée du niveau de surface « haut » : c'est le voile, et non le
+    // flou, qui tient le contraste des libellés en sombre. Gloire : « les
+    // users Android ont le droit à un truc qualy aussi ».
+    //
+    // Le repli opaque — la même surface, pleine — ne sert qu'aux appareils qui
+    // ne savent pas flouter : avant Android 12, ou quand le système coupe les
+    // flous (économie d'énergie, flous désactivés).
     val forme = RoundedCornerShape(28.dp)
+    val surface = MaterialTheme.colorScheme.surfaceContainerHigh
+    val floutable = pageAFlouter != null && flouPossible()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -98,7 +117,22 @@ public fun SelectionBar(
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .shadow(8.dp, forme)
             .clip(forme)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .then(
+                if (floutable && pageAFlouter != null) {
+                    Modifier.hazeBlur(
+                        input = HazeInput.Sources(pageAFlouter),
+                        style = HazeBlurStyle {
+                            blurRadius(RAYON_DU_FLOU)
+                            noiseFactor(GRAIN_DU_FLOU)
+                            backgroundColor(surface)
+                            colorEffects(listOf(HazeColorEffect.tint(surface.copy(alpha = OPACITE_DU_VOILE))))
+                            fallbackColorEffect(HazeColorEffect.tint(surface))
+                        },
+                    )
+                } else {
+                    Modifier.background(surface)
+                },
+            ),
     ) {
 
         Row(
@@ -107,12 +141,21 @@ public fun SelectionBar(
                 .padding(start = 20.dp, end = 8.dp, top = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                renvoi,
-                color = ONTColors.brandInk(theme),
-                fontSize = 15.sp,
+            // Changer de sélection remplace le renvoi en fondu, au lieu de le
+            // faire sauter d'un coup.
+            val fonduRapide = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            AnimatedContent(
+                targetState = renvoi,
+                transitionSpec = { fadeIn(fonduRapide) togetherWith fadeOut(fonduRapide) },
                 modifier = Modifier.weight(1f),
-            )
+                label = "renvoi",
+            ) { texte ->
+                Text(
+                    texte,
+                    color = ONTColors.brandInk(theme),
+                    fontSize = 15.sp,
+                )
+            }
             IconButton(onClick = onPartager) {
                 Icon(
                     Icons.Filled.Share,
@@ -178,8 +221,37 @@ private fun Pastille(couleur: HighlightColor, onClick: () -> Unit) {
         Text(
             stringResource(couleur.labelRes()),
             fontSize = 10.sp,
-            color = ONTColors.inkSoft(theme),
+            // L'encre du texte, et non l'encre douce : sur le voile de la carte,
+            // l'encre douce tombait à 3,8:1 en Parchemin, mesuré sous un verset
+            // surligné en or (refonte #788).
+            color = ONTColors.ink(theme),
             modifier = Modifier.padding(top = 2.dp),
         )
     }
+}
+
+/** Assez pour que les lettres de la page ne se lisent plus, pas au point d'en perdre la couleur. */
+private val RAYON_DU_FLOU = 28.dp
+
+/** Le léger grain du verre dépoli : il évite un aplat trop lisse. */
+private const val GRAIN_DU_FLOU = 0.04f
+
+/**
+ * Le voile posé sur le flou. C'est lui qui tient le contraste des libellés en
+ * sombre, mesuré sur le pire fond : un verset surligné en or sous la carte.
+ */
+private const val OPACITE_DU_VOILE = 0.78f
+
+/**
+ * Le flou d'arrière-plan est-il possible ici ? Non avant Android 12 (pas de
+ * RenderEffect), ni quand le système coupe les flous : économie d'énergie, ou
+ * flous désactivés (`isCrossWindowBlurEnabled`).
+ */
+@Composable
+private fun flouPossible(): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+    val contexte = LocalContext.current
+    val energie = contexte.getSystemService(PowerManager::class.java)
+    val fenetres = contexte.getSystemService(WindowManager::class.java)
+    return energie?.isPowerSaveMode != true && fenetres?.isCrossWindowBlurEnabled != false
 }

@@ -100,6 +100,10 @@ dependencies {
     api(libs.compose.ui)
     api(libs.compose.ui.graphics)
     api(libs.compose.material3)
+    // Le flou d'arrière-plan (Haze) : la carte des actions laisse deviner la
+    // page floutée, comme sur iOS — refonte #788.
+    api(libs.haze)
+    api(libs.haze.blur)
     // `WindowCompat`, pour que le thème règle lui-même la polarité des
     // icônes de barre système — voir `ONTTheme`.
     implementation(libs.core.ktx)
