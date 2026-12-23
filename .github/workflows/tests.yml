@@ -1034,6 +1034,13 @@ jobs:
           # d'iOS : retouchés à la main, ou en retard sur lui, ils rougissent.
           ./scripts/import-ios-strings.py --check
 
+      # « Toute translittération en Literata, partout sauf Récents » (Gloire,
+      # 23/12/26) : le pendant de `check-transliteration-font.py` d'iOS (#854).
+      # Lecture lexicale, avant Gradle : il ne lit que la source.
+      - name: Les translittérations en Literata
+        working-directory: ONTBibleApp
+        run: ./scripts/check-android-transliteration-font.py
+
       - name: Java
         uses: actions/setup-java@v4
         with:
