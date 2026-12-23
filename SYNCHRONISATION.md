@@ -13888,3 +13888,25 @@ est escamotable) :
 | `ONTBibleTranslation` | les 16 Sources en `—` sont dans `lambda-corpus` (#313) ; une Source sans hébreu (`— · *(aucun témoin hébreu)*`) ne déclare toujours rien |
 | `ONTBibleApp` | iOS/iPadOS/macOS : `ShemSheet` à la forme de `TermSheet` (#870). **Android : même parité**, à porter dans la refonte |
 | `ONTBibleWebapp` | compile tel quel (`--no-default-features`) ; parité possible de la fiche de Shem ; `occurrences.json` passe de 795 Ko à 1,5 Mo (311 Ko en gzip) |
+
+## 23 décembre 2026 — les passages dans l'ordre du texte ; le profil d'un appareil neuf
+
+**L'ordre des passages (#875).** `occurrences.json` livre `byLemma` et
+`byShem` dans l'ordre de lecture : le livre dans l'ordre du corpus, l'unité
+par son numéro (`bereshit-4` avant `bereshit-11`, que le tri de chaînes
+inversait), le verset, le corps avant la glose. Les introductions de livre
+passent en tête. Aucune forme ne change. Le « premier emploi » d'un Shem est
+le premier passage du corps **qui a un verset**.
+
+**Le profil d'un appareil neuf (#877).** Le nom donné par Apple à la première
+connexion était daté de maintenant : il a battu, puis écrasé sur le serveur, le
+profil du compte de l'auteur. Règle désormais : ==une valeur que le lecteur
+n'a pas écrite ne bat jamais une valeur qu'il a écrite== — sur un profil vide,
+elle est datée de `distantPast`. Et, décision de l'auteur, la connexion
+propose les annotations du compte quand leur synchronisation est éteinte.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | iOS : fait. **Android** : pas exposé au défaut du profil (aucun profil local) ; mais il synchronisait les annotations **sans consentement** — l'auteur a tranché (a) : consentement porté, éteint par défaut, sessions existantes à « non » avec la proposition (#881) ; fiches de Shem (#871) |
+| `ONTBibleWebapp` | se fie à l'ordre reçu : rien à faire. Le serveur n'amorce le profil qu'à la création, donc le site n'est pas exposé |
+| `ONTBibleTranslation` | rien |
