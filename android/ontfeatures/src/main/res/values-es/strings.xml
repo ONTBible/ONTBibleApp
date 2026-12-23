@@ -52,7 +52,6 @@
     <string name="lexicon_prompt">Un término, una palabra francesa, hebreo…</string>
     <string name="how_to_pronounce">Cómo se pronuncia</string>
     <string name="five_sounds">Los cinco sonidos que el francés no tiene</string>
-    <string name="tagging_rule">Regla de marcado</string>
     <string name="undocumented_term">Término no documentado</string>
     <string name="fixed_vocabulary">Vocabulario fijo: traducido en el cuerpo del texto</string>
     <string name="tagged_without_entry">«%1$s» está marcado en el texto, pero aún no tiene entrada en el glosario.</string>
@@ -246,4 +245,17 @@
     <string name="lexique_vocabulaire_fixe">Vocabulario fijo</string>
     <string name="lexique_shemot">Shemot</string>
     <string name="lexique_tout">Todo</string>
+    <string name="hebrew_text_font">Hebreo del texto</string>
+    <string name="hebrew_interface_font">Hebreo de la interfaz</string>
+    <string name="hebrew_text_font_footer">Solo estas dos fuentes colocan la vocal y el acento de cantilación uno junto a otro bajo una misma letra.</string>
+    <string name="hebrew_interface_font_footer">El léxico, las fichas, las introducciones y los títulos.</string>
+    <string name="hebrew_font_ezra_note">Diseñada para el texto bíblico, teʿamim incluidos</string>
+    <string name="hebrew_font_cardo_note">Diseñada para filólogos, teʿamim incluidos</string>
+    <string name="hebrew_font_frank_note">La letra clásica de la imprenta hebrea</string>
+    <string name="hebrew_font_david_note">Una letra de libro, sobria</string>
+    <string name="hebrew_font_libertinus_note">Una letra de libro, fina</string>
+    <string name="hebrew_font_bellefair_note">Esbelta, una letra de título</string>
+    <string name="hebrew_font_noto_note">Sin serifa, nítida y ligera</string>
+    <string name="hebrew_font_arimo_note">Sin serifa, franca</string>
+    <string name="hebrew_font_alef_note">Sin serifa, redondeada</string>
 </resources>

@@ -13,6 +13,9 @@ public struct ONTTheme: Sendable, Equatable {
     public var preferences: ReadingPreferences
     /// La taille du corps, déjà mise à l'échelle par Dynamic Type.
     public var scaledTextSize: CGFloat
+    /// Vrai hors du texte du corpus — fiches, introductions, ḥuqqot. L'hébreu
+    /// y prend la fonte de l'interface, et non celle du corpus.
+    public var horsDuCorpus = false
 
     public init(
         preferences: ReadingPreferences = .default,
@@ -23,6 +26,12 @@ public struct ONTTheme: Sendable, Equatable {
     }
 
     public var mode: ReadingTheme { preferences.theme }
+
+    /// L'hébreu carré de l'interface — lexique, fiches, titres —, à une
+    /// taille pensée pour Ezra SIL.
+    public func hebreuDInterface(_ taille: CGFloat) -> Font {
+        ONTFonts.hebrew(preferences.interfaceHebrewFont, size: taille)
+    }
     public var background: Color { ONTColors.background(mode) }
     public var screenVeil: Color { ONTColors.screenVeil(mode) }
     public var ink: Color { ONTColors.ink(mode) }
@@ -46,7 +55,10 @@ public struct ONTTheme: Sendable, Equatable {
     public var voilePression: Color { ink.opacity(0.13) }
 
     public var type: ONTTypography {
-        ONTTypography(size: scaledTextSize, theme: mode, face: preferences.bodyFont)
+        ONTTypography(
+            size: scaledTextSize, theme: mode, face: preferences.bodyFont,
+            hebrewFace: horsDuCorpus ? preferences.interfaceHebrewFont : preferences.corpusHebrewFont
+        )
     }
 
     /// L'interligne effectif, en points.
@@ -163,6 +175,7 @@ extension ONTTheme {
         var complet = self
         complet.preferences.showGloss = true
         complet.preferences.showLevel3 = true
+        complet.horsDuCorpus = true
         return complet
     }
 }

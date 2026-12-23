@@ -80,6 +80,15 @@ public data class SearchHit(
 public object SearchEngine {
 
     private val MARQUES = Regex("\\p{M}")
+    /** Une apostrophe, avec le mot qui la précède (vide en début de mot). */
+    private val APOSTROPHE = Regex("""(\p{L}*)'""")
+
+    /** Les élisions françaises qu'une apostrophe a le droit de suivre. */
+    private val ELISIONS = setOf(
+        "l", "d", "j", "m", "n", "s", "t", "c", "qu", "jusqu", "lorsqu", "puisqu",
+        "quoiqu", "presqu", "quelqu", "aujourd",
+    )
+
     private val ESPACES = Regex("\\s+")
     private val PONCTUATION_HEBRAIQUE = setOf('־', '׀', '׃', '׆', '׳', '״')
 
@@ -112,11 +121,33 @@ public object SearchEngine {
         val normalisees = minuscules.map { c ->
             when (c) {
                 '’', 'ʼ' -> '\''
+                // Le schwa est une lettre, pas une marque : NFD ne le décompose
+                // pas. Seconde réforme de la translittération (bə-řéʾshīth) :
+                // « bereshith » doit trouver *bə-řéʾshīth* (iOS #791).
+                'ə' -> 'e'
                 else -> c
             }
         }.joinToString("")
         return ESPACES.replace(normalisees, " ").trim()
     }
+
+    /**
+     * **Le repli d'une requête** — [fold], puis le retrait de toute apostrophe
+     * qui n'est pas une élision française en début de mot (iOS #791).
+     *
+     * Le texte perd ses demi-anneaux au repli ; une requête tapée au clavier
+     * les remplace par une apostrophe — « 'Ĕlohīm » —, que [fold] garde pour
+     * le français. La requête ne trouvait donc pas *ʾĔlōhīm*. « 'elohim »
+     * devient « elohim », « mal'akhi » devient « malakhi », « l'arbre » reste
+     * « l'arbre ».
+     *
+     * **Sur la requête seulement** : le texte garde le repli de [fold].
+     */
+    public fun foldQuery(input: String): String =
+        APOSTROPHE.replace(fold(input)) { trouve ->
+            val avant = trouve.groupValues[1]
+            if (avant.isNotEmpty() && avant in ELISIONS) trouve.value else avant
+        }
 
     /**
      * **Où la requête se trouve dans le texte d'origine**, repli compris —
@@ -134,7 +165,7 @@ public object SearchEngine {
      * @return la plage `[début, fin)` dans [text], ou `null`.
      */
     public fun rangeOfMatch(query: String, text: String): IntRange? {
-        val needle = fold(query)
+        val needle = foldQuery(query)
         if (needle.isEmpty()) return null
         val folded = StringBuilder()
         val debuts = ArrayList<Int>()
@@ -191,7 +222,7 @@ public object SearchEngine {
 
         // Une requête en écriture hébraïque se compare à la forme dénudée.
         val hebrewNeedle = if (isHebrew(raw)) stripHebrew(raw) else null
-        val needle = fold(raw)
+        val needle = foldQuery(raw)
         val lemmaNeedle = if (lemmas.contains(needle)) needle else null
 
         val hits = mutableListOf<SearchHit>()

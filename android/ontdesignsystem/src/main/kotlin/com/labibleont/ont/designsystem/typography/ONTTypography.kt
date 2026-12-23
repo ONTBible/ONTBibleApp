@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.tokens.ONTColors
+import com.labibleont.ont.kit.reader.HebrewFont
 import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.reader.ReadingTheme
 
@@ -35,6 +36,11 @@ public data class ONTTypography(
     public val theme: ReadingTheme,
     /** La fonte du corps, choisie par le lecteur. */
     public val face: ReadingFont = ReadingFont.LITERATA,
+    /**
+     * La fonte de l'hébreu carré dans ce contexte : celle du corpus dans un
+     * chapitre, celle de l'interface hors du corpus (iOS #796).
+     */
+    public val hebrewFace: HebrewFont = HebrewFont.EZRA_SIL,
     /**
      * Le style du texte ordinaire, quand il n'est pas celui du corps — le
      * « fond » que le moteur d'iOS reçoit. Voir [enIntertitre].
@@ -198,16 +204,16 @@ public data class ONTTypography(
     /** Niveau 3 — l'hébreu. */
     public val hebrew: SpanStyle
         get() = SpanStyle(
-            fontFamily = ONTFonts.hebrew,
-            fontSize = (size * ONTFonts.HEBREW_SCALE).pt,
+            fontFamily = ONTFonts.hebrewFamily(hebrewFace),
+            fontSize = (size * ONTFonts.hebrewScale(hebrewFace)).pt,
             color = ink.copy(alpha = 0.85f),
         )
 
     /** L'hébreu à l'intérieur d'une glose ou d'une translittération. */
     public val hebrewSmall: SpanStyle
         get() = SpanStyle(
-            fontFamily = ONTFonts.hebrew,
-            fontSize = (glossSize * ONTFonts.HEBREW_SCALE).pt,
+            fontFamily = ONTFonts.hebrewFamily(hebrewFace),
+            fontSize = (glossSize * ONTFonts.hebrewScale(hebrewFace)).pt,
             color = ink.copy(alpha = 0.85f),
         )
 

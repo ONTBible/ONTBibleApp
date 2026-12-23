@@ -251,6 +251,16 @@ targets:
         UIAppFonts:
           - EzraSIL.ttf
           - FrankRuhlLibre-Medium.ttf
+          # L'hébreu au choix du lecteur (23/12/26). Fichiers d'origine, non
+          # élagués : l'OFL d'Alef réserve le nom « Alef », qu'une version
+          # modifiée n'aurait plus le droit de porter.
+          - Cardo-Regular.ttf
+          - DavidLibre-Regular.ttf
+          - LibertinusSerif-Regular.ttf
+          - Bellefair-Regular.ttf
+          - Alef-Regular.ttf
+          - NotoSansHebrew-Regular.ttf
+          - Arimo-Variable.ttf
           - Literata-Regular.ttf
           - Literata-Italic.ttf
           - Literata-SemiBold.ttf

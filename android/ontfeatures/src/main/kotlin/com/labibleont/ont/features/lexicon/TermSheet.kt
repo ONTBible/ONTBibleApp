@@ -26,6 +26,8 @@ import com.labibleont.ont.designsystem.text.ONTTextRenderer
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
+import com.labibleont.ont.designsystem.typography.tailleHebraique
 import com.labibleont.ont.designsystem.typography.ONTTypography
 import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
@@ -55,7 +57,7 @@ public fun TermSheet(
     // Une fiche est hors corpus : gloses et hébreu toujours visibles (iOS #751).
     val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
-    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
     val entree = model.entree(lemme)
     // `rememberSaveable` et non `remember` : une rotation recrée l'activité,
     // et le lecteur qui a déplié l'entrée pour lire au-delà du corps la
@@ -93,8 +95,8 @@ public fun TermSheet(
             entree.hebrew?.let {
                 Text(
                     it,
-                    fontFamily = ONTFonts.hebrew,
-                    fontSize = 26.sp,
+                    fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
+                    fontSize = tailleHebraique(LocalHebreuDInterface.current, 26f).sp,
                     color = ONTColors.ink(theme).copy(alpha = 0.85f),
                 )
             }
@@ -151,29 +153,6 @@ public fun TermSheet(
         Spacer(Modifier.height(16.dp))
 
         entree.definition?.let { blocs ->
-            for (bloc in blocs) {
-                BlocDeFiche(
-                    bloc = bloc,
-                    typo = typo,
-                    preferences = preferences,
-                    titresPleins = true,
-                )
-            }
-        }
-
-        // La règle de balisage — pourquoi ce mot est traité comme il l'est.
-        //
-        // C'est du texte éditorial, comme les décisions terminologiques du pied
-        // d'unité : il dit la règle, pas le mot. Android le taisait.
-        entree.taggingNote?.let { blocs ->
-            Spacer(Modifier.height(20.dp))
-            Text(
-                stringResource(R.string.tagging_rule),
-                fontFamily = ONTFonts.display,
-                fontSize = 18.sp,
-                color = ONTColors.brandInk(theme),
-            )
-            Spacer(Modifier.height(8.dp))
             for (bloc in blocs) {
                 BlocDeFiche(
                     bloc = bloc,

@@ -38,24 +38,18 @@ public struct YouTab: View {
         "Source Serif 4", "Newsreader", "Jost",  // ne se traduit pas : noms de fontes
     ]
 
-    /// Les familles **embarquées sans rôle actif**.
+    /// Les familles **hébraïques** embarquées, toutes au choix du lecteur
+    /// depuis le 23 décembre 2026 (`HebrewFont`).
     ///
-    /// Frank Ruhl Libre a rendu les titres jusqu'en août 2026, puis Jost l'a
-    /// remplacée. Elle reste dans le bundle sur décision de l'auteur du
-    /// 10 décembre 2026 — et c'est précisément pour ça qu'elle doit figurer
-    /// ici : **l'OFL porte sur ce qu'on distribue, pas sur ce qu'on emploie.**
-    /// Une fonte qui voyage dans l'app sans être nommée est un manquement,
-    /// qu'elle dessine quelque chose à l'écran ou non.
-    ///
-    /// Elle est tenue à part des deux autres listes parce qu'un crédit doit
-    /// dire **ce qui est vrai** : la ranger sous « Titres » reproduirait
-    /// exactement l'erreur qu'on vient de corriger, et la ranger sous
-    /// « Corps » ferait croire au lecteur qu'il peut la choisir.
-    public static let fontesEmbarqueesSansRole = ["Frank Ruhl Libre"]  // ne se traduit pas : nom de fonte
+    /// Frank Ruhl Libre y est : embarquée sans rôle depuis août 2026, elle
+    /// est redevenue un choix de l'hébreu de l'interface. **L'OFL porte sur
+    /// ce qu'on distribue, pas sur ce qu'on emploie** : la liste suit donc
+    /// l'énumération, et une fonte ajoutée là est créditée ici d'office.
+    public static var fontesHebraiques: [String] { HebrewFont.allCases.map(\.label) }
 
     /// Tout ce que l'écran crédite — hébreu compris.
     public static var creditsDesFontes: [String] {
-        (["Ezra SIL", fonteDesTitres] + fontesDuCorps + fontesEmbarqueesSansRole)  // ne se traduit pas : nom de fonte
+        ([fonteDesTitres] + fontesHebraiques + fontesDuCorps)
             .reduce(into: []) { liste, nom in
                 if !liste.contains(nom) { liste.append(nom) }
             }
@@ -301,8 +295,11 @@ public struct YouTab: View {
                 // signe. Cet écran est la seule page de l'app où le crédit
                 // paraît, donc le seul endroit où la confusion se voyait.
                 LabeledContent("Traduction", value: "Gloire Bikouta").ontCarteDeLigne()  // ne se traduit pas : nom de l'auteur
-                LabeledContent("Hébreu", value: "Ezra SIL — SIL Open Font License")  // ne se traduit pas : fonte et licence
-                    .ontCarteDeLigne()
+                LabeledContent(
+                    "Hébreu",
+                    value: Self.fontesHebraiques.joined(separator: ", ") + " — OFL"  // ne se traduit pas : licence
+                )
+                .ontCarteDeLigne()
                 // **Les crédits de fonte disent ce que l'app embarque,
                 // pas ce qu'elle embarquait.**
                 //
@@ -328,11 +325,6 @@ public struct YouTab: View {
                 LabeledContent(
                     "Corps",
                     value: Self.fontesDuCorps.joined(separator: ", ") + " — OFL"  // ne se traduit pas : licence
-                )
-                .ontCarteDeLigne()
-                LabeledContent(
-                    "Également embarquée",
-                    value: Self.fontesEmbarqueesSansRole.joined(separator: ", ") + " — OFL"  // ne se traduit pas : licence
                 )
                 .ontCarteDeLigne()
             }

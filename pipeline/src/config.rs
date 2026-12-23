@@ -396,18 +396,18 @@ pub const LEXIQUE: &str = "lexique";
 /// Ces quelques formes-là ne se déduisent pas mécaniquement de l'identifiant :
 /// elles sont donc énoncées ici, et nulle part ailleurs.
 const DISPLAY_NAMES: [(&str, &str); 12] = [
-    ("kenesset", "Kenesset"),
-    ("berit-hadashah", "Berit Hadashah"),
-    ("torah", "Torah"),
-    ("neviim", "Nevi'im"),
-    ("ketouvim", "Ketouvim"),
-    ("nistarot", "Nistarot"),
-    ("besorot", "Besorot"),
-    ("eduyot", "Eduyot"),
-    ("trei-asar", "Trei Asar"),
-    ("igerot", "Igerot"),
-    ("igerot-lifnei-ha-hurban", "Igerot lifnei ha-Ḥurban"),
-    ("igerot-aharei-ha-hurban", "Igerot aḥarei ha-Ḥurban"),
+    ("kenesset", "Kənèsèth"),
+    ("berit-hadashah", "Bəřīth Ḥădāshāh"),
+    ("torah", "Tōřāh"),
+    ("neviim", "Nəvīʾīm"),
+    ("ketouvim", "Kəthūvīm"),
+    ("nistarot", "Nistāřōth"),
+    ("besorot", "Bəsōřōth"),
+    ("eduyot", "ʿÉduyyōth"),
+    ("trei-asar", "Təřé ʿĀsāř"),
+    ("igerot", "ʾIggəřōth"),
+    ("igerot-lifnei-ha-hurban", "ʾIggəřōth lifné ha-Ḥuřbān"),
+    ("igerot-aharei-ha-hurban", "ʾIggəřōth ʾaḥăřé ha-Ḥuřbān"),
 ];
 
 /// Le titre d'affichage d'un identifiant, à défaut une mise en capitales.
@@ -515,7 +515,7 @@ pub const SECTIONS: [(&str, &str, Option<&str>); 7] = [
     // « la Torah, comme les Évangiles » (Gloire, 16 décembre 2026) : le mot
     // reste reçu tel quel, avec son article.
     ("torah", "la Torah", Some("la Fondation")),
-    ("neviim", "les Prophètes", Some("ceux qui portent le davar")),
+    ("neviim", "les Prophètes", Some("ceux qui portent le dāvār")),
     ("ketouvim", "les Écrits", None),
     (
         "nistarot",
@@ -525,7 +525,7 @@ pub const SECTIONS: [(&str, &str, Option<&str>); 7] = [
     (
         "berit-hadashah",
         "la Nouvelle Alliance",
-        Some("la berith renouvelée"),
+        Some("la bəřīth renouvelée"),
     ),
     (
         "besorot",
@@ -1037,9 +1037,9 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
             },
         );
         let labels = corpus_labels("berit-hadashah", &declared);
-        assert_eq!(labels.title, "Berit Hadashah");
+        assert_eq!(labels.title, "Bəřīth Ḥădāshāh");
         assert_eq!(labels.french.as_deref(), Some("la Nouvelle Alliance"));
-        assert_eq!(labels.glose.as_deref(), Some("la berith renouvelée"));
+        assert_eq!(labels.glose.as_deref(), Some("la bəřīth renouvelée"));
     }
 
     #[test]
@@ -1051,8 +1051,8 @@ Pont français : **le Livre d'exemple** — un commentaire libre.
 
     #[test]
     fn les_noms_declares_l_emportent() {
-        assert_eq!(display_name("neviim"), "Nevi'im");
-        assert_eq!(display_name("trei-asar"), "Trei Asar");
+        assert_eq!(display_name("neviim"), "Nəvīʾīm");
+        assert_eq!(display_name("trei-asar"), "Təřé ʿĀsāř");
     }
 
     #[test]

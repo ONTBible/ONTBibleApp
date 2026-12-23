@@ -210,10 +210,6 @@
       "ios": "Les cinq sons que le français n'a pas"
     },
     {
-      "name": "tagging_rule",
-      "ios": "Règle de balisage"
-    },
-    {
       "name": "undocumented_term",
       "ios": "Terme non documenté"
     },
@@ -1338,6 +1334,58 @@
     {
       "name": "lexique_tout",
       "ios": "Tout"
+    },
+    {
+      "name": "hebrew_text_font",
+      "ios": "Hébreu du texte"
+    },
+    {
+      "name": "hebrew_interface_font",
+      "ios": "Hébreu de l'interface"
+    },
+    {
+      "name": "hebrew_text_font_footer",
+      "ios": "Seules ces deux fontes posent la voyelle et l'accent de cantillation côte à côte sous une même lettre."
+    },
+    {
+      "name": "hebrew_interface_font_footer",
+      "ios": "Le lexique, les fiches, les introductions et les titres."
+    },
+    {
+      "name": "hebrew_font_ezra_note",
+      "ios": "Dessinée pour le texte biblique, teʿamim compris"
+    },
+    {
+      "name": "hebrew_font_cardo_note",
+      "ios": "Dessinée pour les philologues, teʿamim compris"
+    },
+    {
+      "name": "hebrew_font_frank_note",
+      "ios": "La lettre classique de l'imprimerie hébraïque"
+    },
+    {
+      "name": "hebrew_font_david_note",
+      "ios": "Une lettre de livre, sobre"
+    },
+    {
+      "name": "hebrew_font_libertinus_note",
+      "ios": "Une lettre de livre, fine"
+    },
+    {
+      "name": "hebrew_font_bellefair_note",
+      "ios": "Élancée, une lettre de titre"
+    },
+    {
+      "name": "hebrew_font_noto_note",
+      "ios": "Sans empattement, nette et légère"
+    },
+    {
+      "name": "hebrew_font_arimo_note",
+      "ios": "Sans empattement, franche"
+    },
+    {
+      "name": "hebrew_font_alef_note",
+      "ios": "Sans empattement, ronde"
     }
   ]
 }

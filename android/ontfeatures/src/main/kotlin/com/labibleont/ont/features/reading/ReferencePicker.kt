@@ -236,7 +236,7 @@ private fun EtapeDesLivres(
  * *Bereshit* et « genese » trouve *Genèse* — ce qu'un lecteur tape vraiment.
  */
 private fun correspond(livre: BookOutline, recherche: String, nommage: BookNaming): Boolean {
-    val cherche = SearchEngine.fold(recherche.trim())
+    val cherche = SearchEngine.foldQuery(recherche.trim())
     if (cherche.isEmpty()) return true
     return SearchEngine.fold(livre.title).contains(cherche) ||
         // Le nom affiché aussi : « 2 Qorintiyim » se retrouve en tapant « 2 qor » (iOS #674).

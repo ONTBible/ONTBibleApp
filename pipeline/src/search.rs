@@ -56,6 +56,10 @@ pub fn fold(input: &str) -> String {
         .filter(|c| !matches!(c, '\u{02BE}' | '\u{02BF}'))
         .map(|c| match c {
             '\u{2019}' | '\u{02BC}' => '\'',
+            // Le schwa est une lettre, pas une marque : le retrait des `\p{M}`
+            // le laisse. La translittération du 21/12/26 l'écrit
+            // (*bə-řéʾshīth*), et « bereshith » doit la trouver.
+            'ə' => 'e',
             autre => autre,
         })
         .collect();
@@ -200,6 +204,15 @@ pub fn index_chapter(chapter: &Chapter) -> Vec<SearchRecord> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// La translittération réformée se replie sur ce qu'on tape : le schwa
+    /// vaut e, le resh caron vaut r, les voyelles longues perdent leur trait.
+    #[test]
+    fn la_translitteration_reformee_se_replie() {
+        assert_eq!(fold("bə-řéʾshīth"), "be-reshith");
+        assert_eq!(fold("Řūaḥ"), "ruah");
+        assert!(fold("ʾĔlōhīm").contains("elo"));
+    }
     use crate::inline::parse_inline;
 
     #[test]

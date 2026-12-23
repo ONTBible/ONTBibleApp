@@ -1,3 +1,4 @@
+import ONTKit
 import SwiftUI
 
 // **Le champ de la barre d'onglets filtre l'onglet où l'on est.**
@@ -24,9 +25,12 @@ public enum ONTTabFilter {
     }
 
     public static func matches(_ query: String, in labels: [String]) -> Bool {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Le repli de la recherche, et non `localizedStandardContains` : celui-ci
+        // gardait les demi-anneaux, et « malakhi » ne trouvait pas *Malʾakhi*
+        // dans un onglet alors que la recherche le trouvait (21/12/26).
+        let needle = SearchEngine.foldQuery(query)
         guard !needle.isEmpty else { return true }
-        return labels.contains { $0.localizedStandardContains(needle) }
+        return labels.contains { SearchEngine.fold($0).contains(needle) }
     }
 
     /// Vrai si la requête filtre quelque chose.

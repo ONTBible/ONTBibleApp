@@ -52,7 +52,6 @@
     <string name="lexicon_prompt">用語、フランス語の単語、ヘブライ語…</string>
     <string name="how_to_pronounce">発音のしかた</string>
     <string name="five_sounds">フランス語にない五つの音</string>
-    <string name="tagging_rule">タグ付けの規則</string>
     <string name="undocumented_term">未記載の用語</string>
     <string name="fixed_vocabulary">固定訳語 — 本文で翻訳されています</string>
     <string name="tagged_without_entry">「%1$s」は本文でタグ付けされていますが、まだ用語集の項目がありません。</string>
@@ -242,4 +241,17 @@
     <string name="lexique_vocabulaire_fixe">固定訳語</string>
     <string name="lexique_shemot">シェモート</string>
     <string name="lexique_tout">すべて</string>
+    <string name="hebrew_text_font">本文のヘブライ語</string>
+    <string name="hebrew_interface_font">インターフェースのヘブライ語</string>
+    <string name="hebrew_text_font_footer">同じ文字の下で母音記号とカンティレーション記号を並べて置けるのは、この2書体だけです。</string>
+    <string name="hebrew_interface_font_footer">辞典、項目、序文、見出し。</string>
+    <string name="hebrew_font_ezra_note">聖書本文のために設計、テアミーム付き</string>
+    <string name="hebrew_font_cardo_note">文献学者のために設計、テアミーム付き</string>
+    <string name="hebrew_font_frank_note">ヘブライ語印刷の古典的な書体</string>
+    <string name="hebrew_font_david_note">本のための書体、簡素</string>
+    <string name="hebrew_font_libertinus_note">本のための書体、繊細</string>
+    <string name="hebrew_font_bellefair_note">すらりとした見出し用書体</string>
+    <string name="hebrew_font_noto_note">サンセリフ、明快で軽やか</string>
+    <string name="hebrew_font_arimo_note">サンセリフ、率直</string>
+    <string name="hebrew_font_alef_note">サンセリフ、丸みのある</string>
 </resources>

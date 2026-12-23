@@ -112,6 +112,7 @@ import com.labibleont.ont.data.remote.DiskSearchIndex
 import com.labibleont.ont.data.remote.DiskShemotRepository
 import com.labibleont.ont.data.store.FileReaderStore
 import com.labibleont.ont.data.store.FileReadingTabsStore
+import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
 import com.labibleont.ont.designsystem.catalog.DSCatalog
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.surfaces.ontScreen
@@ -564,6 +565,7 @@ public class MainActivity : ComponentActivity() {
             ) {}
 
             ONTTheme(theme = preferences.theme) {
+            CompositionLocalProvider(LocalHebreuDInterface provides preferences.interfaceHebrewFont) {
               CompositionLocalProvider(LocalBookNaming provides preferences.bookNaming) {
                 AvecOuverture(
                     afterOpening = {
@@ -595,6 +597,7 @@ public class MainActivity : ComponentActivity() {
                 }
                 }
               }
+            }
             }
         }
     }

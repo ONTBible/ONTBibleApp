@@ -120,7 +120,7 @@ private fun CarteDuVersetDuJour(
     onPartager: (String) -> Unit,
 ) {
     val theme = LocalReadingTheme.current
-    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.corpusHebrewFont)
     // Deux écritures : « 8\u202F:\u202F5 » à l'écran, « 8:5 » dans le texte
     // partagé (`ReferenceStyle`).
     val renvoi = "${chapitre.title}:${verset.n}"

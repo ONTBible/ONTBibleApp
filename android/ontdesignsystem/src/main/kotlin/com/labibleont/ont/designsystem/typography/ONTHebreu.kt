@@ -29,3 +29,18 @@ public fun hebreu(role: RoleDHebreu): TextStyle = TextStyle(
     fontWeight = FontWeight.Normal,
     fontSize = role.taille.sp,
 )
+
+/**
+ * La fonte de l'hébreu carré **hors du corpus** — lexique, fiches, titres
+ * (iOS #796). Posée à la racine de l'app depuis les réglages ; les écrans qui
+ * ne reçoivent pas les réglages la lisent ici.
+ */
+public val LocalHebreuDInterface: androidx.compose.runtime.ProvidableCompositionLocal<com.labibleont.ont.kit.reader.HebrewFont> =
+    androidx.compose.runtime.compositionLocalOf { com.labibleont.ont.kit.reader.HebrewFont.EZRA_SIL }
+
+/**
+ * Une taille écrite pour Ezra SIL, rendue juste pour [font] : les tailles
+ * posées dans les vues restent bonnes quelle que soit la fonte choisie.
+ */
+public fun tailleHebraique(font: com.labibleont.ont.kit.reader.HebrewFont, taillePourEzra: Float): Float =
+    taillePourEzra * ONTFonts.hebrewScale(font) / ONTFonts.HEBREW_SCALE

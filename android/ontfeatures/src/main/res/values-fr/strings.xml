@@ -52,7 +52,6 @@
     <string name="lexicon_prompt">Un terme, un mot français, de l\'hébreu…</string>
     <string name="how_to_pronounce">Comment ça se prononce</string>
     <string name="five_sounds">Les cinq sons que le français n\'a pas</string>
-    <string name="tagging_rule">Règle de balisage</string>
     <string name="undocumented_term">Terme non documenté</string>
     <string name="fixed_vocabulary">Vocabulaire fixé — traduit dans le corps du texte</string>
     <string name="tagged_without_entry">« %1$s » est balisé dans le texte mais n\'a pas encore d\'entrée dans le glossaire.</string>
@@ -246,4 +245,17 @@
     <string name="lexique_vocabulaire_fixe">Vocabulaire fixé</string>
     <string name="lexique_shemot">Shemot</string>
     <string name="lexique_tout">Tout</string>
+    <string name="hebrew_text_font">Hébreu du texte</string>
+    <string name="hebrew_interface_font">Hébreu de l\'interface</string>
+    <string name="hebrew_text_font_footer">Seules ces deux fontes posent la voyelle et l\'accent de cantillation côte à côte sous une même lettre.</string>
+    <string name="hebrew_interface_font_footer">Le lexique, les fiches, les introductions et les titres.</string>
+    <string name="hebrew_font_ezra_note">Dessinée pour le texte biblique, teʿamim compris</string>
+    <string name="hebrew_font_cardo_note">Dessinée pour les philologues, teʿamim compris</string>
+    <string name="hebrew_font_frank_note">La lettre classique de l\'imprimerie hébraïque</string>
+    <string name="hebrew_font_david_note">Une lettre de livre, sobre</string>
+    <string name="hebrew_font_libertinus_note">Une lettre de livre, fine</string>
+    <string name="hebrew_font_bellefair_note">Élancée, une lettre de titre</string>
+    <string name="hebrew_font_noto_note">Sans empattement, nette et légère</string>
+    <string name="hebrew_font_arimo_note">Sans empattement, franche</string>
+    <string name="hebrew_font_alef_note">Sans empattement, ronde</string>
 </resources>

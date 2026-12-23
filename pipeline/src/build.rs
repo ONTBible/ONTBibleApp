@@ -808,14 +808,17 @@ pub fn build() -> Result<BuildResult, String> {
     for (forme, lemme) in formes_des_fiches {
         form_index.entry(forme).or_insert(lemme);
     }
+    // Les graphies en `th` du §2.9, une fois toutes les formes réunies.
+    let mut known = form_index.clone();
+    known.extend(lemmes_du_glossaire.iter().map(|l| (l.clone(), l.clone())));
+    form_index.extend(crate::inline::tav_index(&known));
     let form_index = form_index;
     // `fiches_orphelines` se calcule plus bas, une fois les Shemot connus : le
     // dossier `lexique/` porte deux espèces de fiches depuis la troisième
     // couche, et il fallait les deux pour savoir laquelle est orpheline.
     for entry in glossary.iter_mut() {
         if let Some(fiche) = fiches.get(&entry.lemma) {
-            let blocs = &fiche.blocs;
-            entry.definition = Some(blocs.clone());
+            wear_fiche(entry, fiche);
             // **La source déclarée traverse jusqu'à l'entrée émise.**
             //
             // Écrite dans la fiche et non au §3, sur arbitrage de l'auteur : au
@@ -853,6 +856,9 @@ pub fn build() -> Result<BuildResult, String> {
             std::iter::once(e.lemma.clone())
                 .chain(e.forms.iter().map(|f| crate::inline::slugify(f)))
         })
+        // Les formes que les fiches déclarent et leurs graphies en `th`
+        // ouvrent une fiche elles aussi.
+        .chain(form_index.keys().cloned())
         .collect();
     let mut ors_morts: Vec<String> = Vec::new();
     for entry in &glossary {
@@ -1229,10 +1235,22 @@ pub fn build() -> Result<BuildResult, String> {
     // Le détail de la décision — et de ce qu'on refuse de deviner — vit dans
     // `niveau_trois.rs`.
     let restes_du_niveau_trois = {
+        // Une fiche de Shem déclare ses formes comme les autres : *Kūsh* ouvre
+        // `Koush`, que sa clé seule ne laisse pas retrouver.
+        let published: HashSet<String> = shemot.iter().map(|e| e.lemma.clone()).collect();
+        let (shem_forms, _) = forms_declared_by_cards(
+            published
+                .iter()
+                .filter_map(|l| fiches.get(l).map(|f| (l.as_str(), f.formes.as_slice()))),
+            &published,
+        );
         let index = niveau_trois::Index::nouveau(
             glossary.iter().map(|e| e.lemma.clone()),
             form_index.iter().map(|(f, l)| (f.clone(), l.clone())),
-            shemot.iter().map(|e| e.lemma.clone()),
+            published
+                .iter()
+                .map(|l| (l.clone(), l.clone()))
+                .chain(shem_forms),
         );
         let mut restes = niveau_trois::Restes::default();
         for corpus in &mut corpora {
@@ -2773,9 +2791,43 @@ fn unites_mut(livre: &mut Book) -> impl Iterator<Item = &mut Chapter> {
     livre.intro.iter_mut().chain(livre.chapters.iter_mut())
 }
 
+/// Donne à une entrée de glossaire ce que sa fiche dit au lecteur.
+fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
+    entry.definition = Some(fiche.blocs.clone());
+    // Le `# …` de la fiche est ce que le lecteur lit en tête, comme pour les
+    // noms (#729) : la clé garde sa graphie, le titre suit celle du texte.
+    entry.title = fiche.titre.clone();
+    // La note du §2.5 est une consigne de traduction : elle cite nos règles par
+    // leur numéro, et les applis l'affichaient sous la fiche. Décision de
+    // Gloire, 23/12/26 : aucun lecteur ne voit nos règles internes.
+    entry.tagging_note = None;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// La note du §2.5 parle au traducteur : une entrée qui a sa fiche ne la
+    /// livre pas.
+    #[test]
+    fn an_entry_with_its_fiche_drops_the_translator_note() {
+        let source = "## 2.5 Marquage\n\n- `**ruaḥ**` — intraduisible : le souffle (§2.9).\n";
+        let mut entry = read_reference(source, &HashSet::new()).glossary.remove(0);
+        assert!(entry.tagging_note.is_some());
+
+        let fiche = crate::reference::Fiche {
+            titre: "řūaḥ".into(),
+            blocs: vec![Block::Rule],
+            refus_de_formes: vec![],
+            formes: vec![],
+            source: None,
+        };
+        wear_fiche(&mut entry, &fiche);
+
+        assert!(entry.tagging_note.is_none());
+        assert_eq!(entry.title, "řūaḥ");
+        assert_eq!(entry.definition.map(|blocs| blocs.len()), Some(1));
+    }
 
     /// Une unité d'introduction dans un livre qui n'a que ça.
     fn livre_sans_chapitre(lemme: &str) -> Book {

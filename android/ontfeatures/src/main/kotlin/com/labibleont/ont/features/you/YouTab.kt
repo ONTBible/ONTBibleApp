@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.kit.reader.HebrewFont
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.surfaces.ONTGroup
@@ -309,7 +310,8 @@ public fun YouTab(
             ONTGroup {
                 ONTRow(titre = stringResource(R.string.translation), fin = { Valeur("Gloire Bikouta") })
                 ONTGroupDivider()
-                ONTRow(titre = stringResource(R.string.hebrew), fin = { Valeur("Ezra SIL — SIL Open Font License") })
+                // Chaque fonte hébraïque embarquée est créditée : l'OFL l'exige (iOS #796).
+                ONTRow(titre = stringResource(R.string.hebrew), fin = { Valeur(HebrewFont.entries.joinToString { it.label } + " — OFL") })
                 ONTGroupDivider()
                 ONTRow(titre = stringResource(R.string.titles), fin = { Valeur("Frank Ruhl Libre — OFL") })
             }
