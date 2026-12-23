@@ -103,7 +103,7 @@ public enum SearchEngine {
     /// Doit rester **identique** au `fold` du pipeline, sinon l'index et la
     /// requête ne se rencontrent jamais.
     public static func fold(_ input: String) -> String {
-        input
+        let base = input
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
             // Les demi-anneaux tombent, comme dans le pipeline : ʾ et ʿ sont
             // des caractères, que le repli des accents laisse — « malakhi » ne
@@ -123,6 +123,36 @@ public enum SearchEngine {
                 options: .regularExpression
             )
             .trimmingCharacters(in: .whitespaces)
+        let characters = Array(base)
+        return String(contractions(characters).map { characters[$0.first] })
+    }
+
+    /// **Les deux contractions de la graphie du 21/12/26** : le tiret entre
+    /// deux lettres tombe, et « th » vaut « t ».
+    ///
+    /// La translittération écrit désormais *bə-řéʾshīth* : sans elles,
+    /// « bereshit » ne trouvait plus le texte (Vault, 23/12/26 : 360
+    /// « be-reshith », 0 « bereshit »). Le français y passe aussi
+    /// (« peut-être » → « peutetre », « théologie » → « teologie ») sans rien
+    /// perdre : texte et requête se plient de la même façon.
+    ///
+    /// Rend, pour chaque caractère gardé, la première et la dernière position
+    /// d'origine qu'il couvre, pour que `rangeOfMatch` reporte le surlignage
+    /// sur le « th » entier et non sur son seul « t ».
+    static func contractions(_ characters: [Character]) -> [(first: Int, last: Int)] {
+        var kept: [(first: Int, last: Int)] = []
+        for (position, character) in characters.enumerated() {
+            let isJoiningHyphen = character == "-"
+                && position > 0 && characters[position - 1].isLetter
+                && position + 1 < characters.count && characters[position + 1].isLetter
+            if isJoiningHyphen { continue }
+            if character == "h", let previous = kept.last, characters[previous.first] == "t" {
+                kept[kept.count - 1].last = position
+                continue
+            }
+            kept.append((position, position))
+        }
+        return kept
     }
 
     /// **Le repli d'une requête** : celui du texte, plus le retrait des
@@ -188,6 +218,9 @@ public enum SearchEngine {
             }
             index = next
         }
+        let kept = contractions(folded)
+        origins = kept.map { origins[$0.first].lowerBound..<origins[$0.last].upperBound }
+        folded = kept.map { folded[$0.first] }
         let target = Array(needle)
         guard target.count <= folded.count else { return nil }
         for start in 0...(folded.count - target.count)

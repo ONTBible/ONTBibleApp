@@ -63,7 +63,29 @@ pub fn fold(input: &str) -> String {
             autre => autre,
         })
         .collect();
-    ESPACES.replace_all(&normalisees, " ").trim().to_string()
+    contracter(ESPACES.replace_all(&normalisees, " ").trim())
+}
+
+/// **Les deux contractions de la graphie du 21/12/26** : le tiret entre deux
+/// lettres tombe, et « th » vaut « t ». La translittération écrit
+/// *bə-řéʾshīth* ; sans elles, « bereshit » ne trouvait plus le texte. Même
+/// règle que `SearchEngine.contractions` côté Swift et que le repli Kotlin.
+fn contracter(texte: &str) -> String {
+    let lettres: Vec<char> = texte.chars().collect();
+    let mut sortie = String::with_capacity(texte.len());
+    let mut dernier: Option<char> = None;
+    for (position, &c) in lettres.iter().enumerate() {
+        let tiret_de_liaison = c == '-'
+            && position > 0
+            && lettres[position - 1].is_alphabetic()
+            && lettres.get(position + 1).is_some_and(|suivant| suivant.is_alphabetic());
+        if tiret_de_liaison || (c == 'h' && dernier == Some('t')) {
+            continue;
+        }
+        sortie.push(c);
+        dernier = Some(c);
+    }
+    sortie
 }
 
 /// Dénude l'hébreu : retire niqqud, te'amim et ponctuation, ne laisse que les
@@ -209,7 +231,15 @@ mod tests {
     /// vaut e, le resh caron vaut r, les voyelles longues perdent leur trait.
     #[test]
     fn la_translitteration_reformee_se_replie() {
-        assert_eq!(fold("bə-řéʾshīth"), "be-reshith");
+        assert_eq!(fold("bə-řéʾshīth"), "bereshit");
+        assert_eq!(fold("bereshit"), "bereshit");
+        assert_eq!(fold("Kəthūvīm"), "ketuvim");
+        // Le français se plie pareil des deux côtés : rien ne se perd.
+        assert_eq!(fold("peut-être"), fold("peut-etre"));
+        assert_eq!(fold("Théologie"), "teologie");
+        // Un tiret hors de deux lettres reste : « 1-3 », « - ».
+        assert_eq!(fold("1-3"), "1-3");
+        assert_eq!(fold("a - b"), "a - b");
         assert_eq!(fold("Řūaḥ"), "ruah");
         assert!(fold("ʾĔlōhīm").contains("elo"));
     }
