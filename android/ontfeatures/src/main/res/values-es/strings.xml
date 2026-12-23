@@ -52,7 +52,6 @@
     <string name="lexicon_prompt">Un término, una palabra francesa, hebreo…</string>
     <string name="how_to_pronounce">Cómo se pronuncia</string>
     <string name="five_sounds">Los cinco sonidos que el francés no tiene</string>
-    <string name="tagging_rule">Regla de marcado</string>
     <string name="undocumented_term">Término no documentado</string>
     <string name="fixed_vocabulary">Vocabulario fijo: traducido en el cuerpo del texto</string>
     <string name="tagged_without_entry">«%1$s» está marcado en el texto, pero aún no tiene entrada en el glosario.</string>

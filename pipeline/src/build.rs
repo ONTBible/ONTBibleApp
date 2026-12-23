@@ -818,12 +818,7 @@ pub fn build() -> Result<BuildResult, String> {
     // couche, et il fallait les deux pour savoir laquelle est orpheline.
     for entry in glossary.iter_mut() {
         if let Some(fiche) = fiches.get(&entry.lemma) {
-            let blocs = &fiche.blocs;
-            entry.definition = Some(blocs.clone());
-            // Le `# …` de la fiche est ce que le lecteur lit en tête, comme
-            // pour les noms (#729) : la clé garde sa graphie, le titre suit
-            // celle du texte.
-            entry.title = fiche.titre.clone();
+            wear_fiche(entry, fiche);
             // **La source déclarée traverse jusqu'à l'entrée émise.**
             //
             // Écrite dans la fiche et non au §3, sur arbitrage de l'auteur : au
@@ -2796,9 +2791,43 @@ fn unites_mut(livre: &mut Book) -> impl Iterator<Item = &mut Chapter> {
     livre.intro.iter_mut().chain(livre.chapters.iter_mut())
 }
 
+/// Donne à une entrée de glossaire ce que sa fiche dit au lecteur.
+fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
+    entry.definition = Some(fiche.blocs.clone());
+    // Le `# …` de la fiche est ce que le lecteur lit en tête, comme pour les
+    // noms (#729) : la clé garde sa graphie, le titre suit celle du texte.
+    entry.title = fiche.titre.clone();
+    // La note du §2.5 est une consigne de traduction : elle cite nos règles par
+    // leur numéro, et les applis l'affichaient sous la fiche. Décision de
+    // Gloire, 23/12/26 : aucun lecteur ne voit nos règles internes.
+    entry.tagging_note = None;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// La note du §2.5 parle au traducteur : une entrée qui a sa fiche ne la
+    /// livre pas.
+    #[test]
+    fn an_entry_with_its_fiche_drops_the_translator_note() {
+        let source = "## 2.5 Marquage\n\n- `**ruaḥ**` — intraduisible : le souffle (§2.9).\n";
+        let mut entry = read_reference(source, &HashSet::new()).glossary.remove(0);
+        assert!(entry.tagging_note.is_some());
+
+        let fiche = crate::reference::Fiche {
+            titre: "řūaḥ".into(),
+            blocs: vec![Block::Rule],
+            refus_de_formes: vec![],
+            formes: vec![],
+            source: None,
+        };
+        wear_fiche(&mut entry, &fiche);
+
+        assert!(entry.tagging_note.is_none());
+        assert_eq!(entry.title, "řūaḥ");
+        assert_eq!(entry.definition.map(|blocs| blocs.len()), Some(1));
+    }
 
     /// Une unité d'introduction dans un livre qui n'a que ça.
     fn livre_sans_chapitre(lemme: &str) -> Book {

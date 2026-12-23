@@ -52,7 +52,6 @@
     <string name="lexicon_prompt">A term, a French word, Hebrew…</string>
     <string name="how_to_pronounce">How It\'s Pronounced</string>
     <string name="five_sounds">The five sounds French doesn\'t have</string>
-    <string name="tagging_rule">Tagging rule</string>
     <string name="undocumented_term">Undocumented term</string>
     <string name="fixed_vocabulary">Fixed vocabulary — translated in the body of the text</string>
     <string name="tagged_without_entry">“%1$s” is tagged in the text but has no glossary entry yet.</string>
