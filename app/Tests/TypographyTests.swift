@@ -241,7 +241,8 @@ struct AccentuationTests {
 struct FondDUnBlocTests {
     private static let fond = ONTTextStyle(
         font: .system(size: 42, weight: .black),
-        color: ONTColors.accentuation(.dark)
+        color: ONTColors.accentuation(.dark),
+        termFont: .custom(ONTFonts.hebreu, size: 42)
     )
 
     @Test("le fond descend sur le texte ordinaire")
@@ -269,8 +270,52 @@ struct FondDUnBlocTests {
             "l'or de l'intraduisible est son rôle, pas son style — un fond ne le prend pas"
         )
         #expect(!couleurs.contains(Self.fond.color), "le fond ne peint pas ce qui porte un rôle")
-        #expect(composed.runs.allSatisfy { $0.font == Self.fond.font })
         #expect(composed.runs.contains { $0.link != nil }, "et il se touche toujours")
+    }
+
+    /// Un intraduisible au bout d'un intertitre sortait dans la fonte du
+    /// titre, droit — seul l'or disait encore « mot hébreu ». Gloire, le
+    /// 23 décembre 2026 : il le veut en Literata italique, comme dans le
+    /// paragraphe d'en dessous, à la taille du titre.
+    @Test("un mot hébreu prend sa fonte à la taille du fond, pas la fonte du fond",
+          arguments: [
+              Inline.term("Elohim", lemma: "elohim"),
+              Inline.shem("Noach", lemma: "noach"),
+          ])
+    func leMotHebreuGardeSaFonte(_ mot: Inline) throws {
+        let composed = ONTTextRenderer.compose([mot], theme: ONTTheme(), fond: Self.fond)
+        #expect(composed.runs.allSatisfy { $0.font == Self.fond.termFont })
+        #expect(composed.runs.allSatisfy { $0.font != Self.fond.font })
+    }
+
+    @Test("sans fonte de mot hébreu, le fond laisse au mot la sienne")
+    func sansTermFontLeMotGardeLaSienne() throws {
+        let sansTermFont = ONTTextStyle(font: Self.fond.font, color: Self.fond.color)
+        let theme = ONTTheme()
+        let composed = ONTTextRenderer.compose(
+            [.term("Elohim", lemma: "elohim")], theme: theme, fond: sansTermFont)
+        #expect(composed.runs.allSatisfy { $0.font == theme.type.term.font })
+    }
+
+    @Test("un renvoi est un mot français : il suit le fond")
+    func leRenvoiSuitLeFond() throws {
+        let composed = ONTTextRenderer.compose(
+            [.renvoi("la lumière", cible: "lumiere")], theme: ONTTheme(), fond: Self.fond)
+        #expect(composed.runs.allSatisfy { $0.font == Self.fond.font })
+    }
+
+    @Test("les intertitres de lecture portent une fonte de mot hébreu")
+    func lesIntertitresDeLecturePortentLaFonte() throws {
+        let type = ONTTheme().type
+        for titre in [type.heading, type.subheading] {
+            let composed = ONTTextRenderer.compose(
+                [.text("ce que voit "), .term("Elohim", lemma: "elohim")],
+                theme: ONTTheme(), fond: titre)
+            let fonteDuMot = composed.runs.first { $0.link != nil }?.font
+            #expect(titre.termFont != nil)
+            #expect(fonteDuMot == titre.termFont)
+            #expect(fonteDuMot != titre.font)
+        }
     }
 
     @Test("l'hébreu garde sa fonte, qui n'est pas un choix de style")

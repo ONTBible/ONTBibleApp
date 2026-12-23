@@ -413,6 +413,12 @@ public enum ONTTextRenderer {
         // glose d'abord, parce qu'une glose dans un intertitre reste une
         // glose ; le fond ensuite ; sinon rien, et le rôle garde la sienne.
         let fonteDuContexte: Font? = inGloss ? type.gloss.font : fond?.font
+        // Un mot hébreu ne prend pas la fonte du fond, mais **la sienne à la
+        // taille du fond** : Literata italique, comme dans le corps. Prendre
+        // la fonte de l'intertitre le rendait droit, dans la coupe du titre
+        // (Gloire, 23/12/26). Un renvoi, lui, est un mot français : il suit
+        // le fond.
+        let hebrewWordFont: Font? = inGloss ? type.gloss.font : fond?.termFont
         for node in nodes {
             switch node {
             case .text(let value):
@@ -420,7 +426,7 @@ public enum ONTTextRenderer {
 
             case .term(let value, let lemma):
                 var style = type.term
-                if let fonte = fonteDuContexte { style.font = fonte }
+                if let fonte = hebrewWordFont { style.font = fonte }
                 var piece = run(value, style)
                 piece.link = termURL(lemma)
                 // La marque que le rendu de survol lit — voir `MarqueDeTerme`.
@@ -429,7 +435,7 @@ public enum ONTTextRenderer {
 
             case .shem(let value, let lemma):
                 var style = type.shem
-                if let fonte = fonteDuContexte { style.font = fonte }
+                if let fonte = hebrewWordFont { style.font = fonte }
                 var piece = run(value, style)
                 piece.link = shemURL(lemma)
                 piece[MarqueDeTerme.self] = true
