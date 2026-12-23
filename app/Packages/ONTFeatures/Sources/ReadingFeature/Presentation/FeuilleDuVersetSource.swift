@@ -201,8 +201,9 @@ public struct FeuilleDuVersetSource: View {
 
     private var entete: some View {
         VStack(alignment: .leading, spacing: spacing.xs) {
+            // Le titre de l'unité est son nom ONT : Literata italique.
             Text(titreDeLUnite)
-                .font(ONTUI.headline)
+                .font(ONTUI.hebreu(.titre))
                 .foregroundStyle(theme.ink)
             // **Le sélecteur ne paraît qu'à partir de deux témoins.** Un
             // segment unique n'offre aucun choix : il occupe la hauteur d'une
@@ -700,9 +701,16 @@ private struct CarteDuMot: View {
                     .foregroundStyle(theme.ink)
                     .environment(\.layoutDirection, .rightToLeft)
                 if let titre = fiche?.titre ?? mot.translitteration {
+                    // La Literata est plus large que le sans-serif, et la
+                    // carte a une largeur fixe : au réglage AX3, « bə-réshīth »
+                    // ne tenait plus et sortait « bə-… ». Deux lignes d'abord,
+                    // une taille réduite seulement en dernier recours.
                     Text(titre)
-                        .font(ONTUI.callout)
+                        .font(ONTUI.hebreu(.rappel))
                         .foregroundStyle(theme.accent)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.6)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let morphologie = mot.morphologie {
                     Text(morphologie)
@@ -884,7 +892,7 @@ private struct FlotDeMots: View {
                     // donnée.
                     if let t = m.translitteration {
                         Text(t)
-                            .font(ONTUI.caption)
+                            .font(ONTUI.hebreu(.legende))
                             .opacity(0.75)
                     }
                 }

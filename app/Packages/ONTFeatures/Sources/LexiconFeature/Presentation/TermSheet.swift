@@ -150,9 +150,10 @@ public struct TermSheet: View {
                 LabeledContent("Dans les gloses", value: "\(entry.glossCount)")
                 if entry.forms.count > 1 {
                     LabeledContent("Formes") {
+                        // Des formes translittérées : Literata italique.
                         Text(entry.forms.joined(separator: " · "))
                             .multilineTextAlignment(.trailing)
-                            .font(ONTUI.ligneDeListe)
+                            .font(ONTUI.hebreu(.ligne))
                     }
                 }
             }

@@ -402,6 +402,15 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/check-translations.py
 
+      # Toute translittération en Literata, partout sauf l'onglet Récents
+      # (Gloire, 23 décembre 2026). Une lecture lexicale : il suit dans son
+      # fichier chaque nom qui porte un mot hébreu en caractères latins, et
+      # exige une fonte Literata sur le `Text` qui l'affiche. Il rougit contre
+      # le code d'avant le correctif — les dix endroits de l'inventaire.
+      - name: Toute translittération se compose en Literata
+        working-directory: ONTBibleApp
+        run: ./scripts/check-transliteration-font.py
+
       # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
       # celui de tous les jours, et c'est celui qu'on veut.
 
