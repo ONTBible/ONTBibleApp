@@ -769,6 +769,18 @@ fn outline(book: &Book) -> BookOutline {
 /// orphelines **et** à l'émettre, et les deux doivent parler du même fichier.
 const PRONONCIATION: &str = "prononciation";
 
+/// **La feuille de prononciation, ses renvois résolus.**
+///
+/// Elle partait telle que lue : ses « Genèse 1:1 » sortaient sans `cible` ni
+/// `usfm`, et la liseuse, ne sachant où les ouvrir, disait « Genèse n'est pas
+/// encore traduite ». Relevé par l'auteur le 23 décembre 2026, alors que la
+/// Genèse est traduite. Les fiches et les Shemot passaient déjà par là.
+fn pronunciation_blocks(blocs: &[Block], index: &renvois::Index) -> Vec<Block> {
+    let mut blocs = blocs.to_vec();
+    renvois::resoudre_les_references(&mut blocs, index);
+    blocs
+}
+
 fn write_json<T: Serialize>(file: &Path, data: &T) -> std::io::Result<usize> {
     let body = crate::sources::corps_json(data).expect("sérialisation");
     if let Some(parent) = file.parent() {
@@ -1591,7 +1603,7 @@ pub fn build() -> Result<BuildResult, String> {
             &PrononciationFile {
                 schema: 1,
                 title: titre,
-                blocks: feuille.blocs.clone(),
+                blocks: pronunciation_blocks(&feuille.blocs, &renvois::Index::nouveau(&corpora)),
             },
         )
         .map_err(|e| e.to_string())?;
@@ -2959,6 +2971,31 @@ fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pronunciation_sheet_resolves_its_references() {
+        let blocs = vec![Block::Para {
+            nodes: vec![Inline::Reference {
+                v: "2 Rois 2:11".into(),
+                livre: "2 Rois".into(),
+                systeme: "recu".into(),
+                chapitre: 2,
+                portee: crate::schema::PorteeDeLaReference::Verset { n: 11 },
+                cible: None,
+                usfm: None,
+            }],
+        }];
+        // Un index vide suffit : le code USFM d'un nom numéroté se lit du nom
+        // seul, ce qui prouve que la feuille passe par la résolution.
+        let resolved = pronunciation_blocks(&blocs, &renvois::Index::nouveau(&[]));
+        let Some(Block::Para { nodes }) = resolved.first() else {
+            panic!("the paragraph must survive");
+        };
+        let Some(Inline::Reference { usfm, .. }) = nodes.first() else {
+            panic!("the reference must survive");
+        };
+        assert_eq!(usfm.as_deref(), Some("2KI"));
+    }
 
     /// La note du §2.5 parle au traducteur : une entrée qui a sa fiche ne la
     /// livre pas.
