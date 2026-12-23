@@ -36,7 +36,7 @@
 
 use once_cell::sync::Lazy;
 use regex::Regex;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
 use crate::schema::{Inline, PorteeDeLaReference, TermLevel};
@@ -188,10 +188,86 @@ pub fn slugify(input: &str) -> String {
                 tiret_en_attente = false;
                 out.push(c);
             }
+            // **Le shva se lit `e` dans une clé.** La graphie du vault l'écrit
+            // `ə` depuis le 21 décembre 2026 (§2.9), et les clés l'écrivent
+            // `e` : `bəřīth` et `berit` sont le même mot. Aucune clé n'a jamais
+            // porté `ə` ; sans cette branche il deviendrait un tiret.
+            'ə' => {
+                if tiret_en_attente && !out.is_empty() {
+                    out.push('-');
+                }
+                tiret_en_attente = false;
+                out.push('e');
+            }
             _ => tiret_en_attente = true,
         }
     }
     out
+}
+
+/// Les graphies d'une clé où un `t` s'écrit `th` : `berit` → `berith`.
+///
+/// Le vault rend le tav sans dagesh par `th` depuis le 21 décembre 2026, et ses
+/// clés gardent `t`. Le même mot s'écrit des deux façons selon le verset
+/// (*tōhū*, *thohū*) : c'est donc la **table des formes** qui les connaît, pas
+/// [`slugify`] — y replier `th` changerait la clé des fiches grecques
+/// (*theos*), qui sont des adresses du site.
+///
+/// `ts` est le tsade et `tt` un tav redoublé : ni l'un ni l'autre ne s'écrit
+/// `th`.
+pub(crate) fn tav_spellings(slug: &str) -> Vec<String> {
+    const MAX_TAVS: usize = 5;
+    let letters: Vec<char> = slug.chars().collect();
+    let tavs: Vec<usize> = (0..letters.len())
+        .filter(|&i| letters[i] == 't')
+        .filter(|&i| !matches!(letters.get(i + 1), Some('h' | 's' | 't')))
+        .filter(|&i| i == 0 || letters[i - 1] != 't')
+        .take(MAX_TAVS)
+        .collect();
+    (1..1usize << tavs.len())
+        .map(|choice| {
+            let mut spelling = String::with_capacity(slug.len() + tavs.len());
+            for (i, letter) in letters.iter().enumerate() {
+                spelling.push(*letter);
+                if tavs
+                    .iter()
+                    .position(|&t| t == i)
+                    .is_some_and(|rank| choice & (1 << rank) != 0)
+                {
+                    spelling.push('h');
+                }
+            }
+            spelling
+        })
+        .collect()
+}
+
+/// Complète une table de formes par leurs graphies en `th`.
+///
+/// `known` associe chaque clé au lemme qu'elle ouvre. Une graphie déjà prise
+/// garde son lemme, et une graphie que deux lemmes réclament reste absente :
+/// un mot inerte se voit, un mot qui ouvre la fiche d'un autre ne se voit pas.
+pub(crate) fn tav_index(known: &HashMap<String, String>) -> HashMap<String, String> {
+    let mut claimed: HashMap<String, Option<String>> = HashMap::new();
+    for (key, lemma) in known {
+        for spelling in tav_spellings(key) {
+            if known.contains_key(&spelling) {
+                continue;
+            }
+            claimed
+                .entry(spelling)
+                .and_modify(|owner| {
+                    if owner.as_deref() != Some(lemma) {
+                        *owner = None;
+                    }
+                })
+                .or_insert_with(|| Some(lemma.clone()));
+        }
+    }
+    claimed
+        .into_iter()
+        .filter_map(|(spelling, owner)| owner.map(|lemma| (spelling, lemma)))
+        .collect()
 }
 
 /// Décompose une chaîne en forme canonique NFD.
@@ -843,9 +919,13 @@ pub fn declarer_les_livres(livres: BTreeMap<String, Systeme>) {
 /// externe. Relevé par l'auteur le 16 décembre 2026, capture à l'appui. Les
 /// échappements `\u{…}` rendent l'intention lisible là où deux espaces
 /// identiques à l'œil la cachaient.
+///
+/// **Un demi-anneau peut précéder la majuscule**, et un préfixe hébreu ouvrir
+/// un mot du titre : *ʾIyyōv* 14:14, *ʿĀmōs* 5:24, *Divřé ha-Yāmīm* 16:9. La
+/// graphie du vault les écrit ainsi (§2.9).
 static REFERENCE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(concat!(
-        r"^(\*?)((?:[1-3][ \u{00A0}\u{202F}])?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: [\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*)(\*?)[ \u{00A0}\u{202F}]+(\d+)",
+        r"^(\*?)((?:[1-3][ \u{00A0}\u{202F}])?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: (?:h[aā]-|w[aāə]-)?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*)(\*?)[ \u{00A0}\u{202F}]+(\d+)",
         r"(?::(\d+)(?:\s*[-–]\s*(\d+))?",
         r"|,?[ \u{00A0}\u{202F}]*(?:versets?|vv?\.)[ \u{00A0}\u{202F}]*(\d+)(?:\s*[-–]\s*(\d+))?)?"
     ))
@@ -1100,6 +1180,44 @@ mod tests {
             }
             autre => panic!("attendu un Shem, obtenu {autre:?}"),
         }
+    }
+
+    /// La graphie du 21 décembre 2026 retrouve les clés d'avant.
+    #[test]
+    fn le_shva_se_lit_e_dans_une_cle() {
+        assert_eq!(slugify("məlākhīm"), slugify("melakhim"));
+        assert_eq!(slugify("ʾĔlohīm"), slugify("ʾElohim"));
+        assert_eq!(slugify("lə-ʿōlām"), slugify("le-ʿolam"));
+    }
+
+    #[test]
+    fn une_graphie_en_th_ouvre_la_fiche_en_t() {
+        let known = HashMap::from([("berit".to_string(), "berit".to_string())]);
+        let index = tav_index(&known);
+        assert_eq!(
+            index.get(&slugify("bəřīth")).map(String::as_str),
+            Some("berit")
+        );
+    }
+
+    #[test]
+    fn ni_le_tsade_ni_le_tav_redouble_ne_s_ecrivent_th() {
+        assert!(tav_spellings("tsedeq").is_empty());
+        assert_eq!(tav_spellings("ḥattat"), ["ḥattath"]);
+    }
+
+    /// Deux fiches qui réclament la même graphie : le mot reste inerte plutôt
+    /// que d'ouvrir celle de l'autre.
+    #[test]
+    fn une_graphie_disputee_reste_absente() {
+        let known = HashMap::from([
+            ("batat".to_string(), "un".to_string()),
+            ("bathat".to_string(), "deux".to_string()),
+        ]);
+        let index = tav_index(&known);
+        assert!(!index.contains_key("bathath"));
+        assert_eq!(index.get("batath").map(String::as_str), Some("un"));
+        assert!(!index.contains_key("bathat"), "déjà prise");
     }
 
     #[test]
@@ -1804,6 +1922,17 @@ mod tests_de_la_reference {
 
         let seul = detecter_une_reference("*Genèse* 3", &l).expect("un chapitre");
         assert_eq!((seul.chapitre, seul.verset), (3, None));
+    }
+
+    #[test]
+    fn un_titre_reforme_est_une_reference() {
+        let l: BTreeMap<String, Systeme> = ["ʾIyyōv", "Divřé ha-Yāmīm", "Bə-řéʾshīth"]
+            .into_iter()
+            .map(|n| (n.to_string(), Systeme::Ont))
+            .collect();
+        for source in ["*ʾIyyōv* 14:14", "Divřé ha-Yāmīm 16:9", "*Bə-řéʾshīth* 9:8"] {
+            assert!(detecter_une_reference(source, &l).is_some(), "{source}");
+        }
     }
 
     #[test]
