@@ -245,7 +245,7 @@ public struct LexiconTab: View {
             .ontFeuille(objet: $nomChoisi) { choix in
                 ShemSheet(lemma: choix.id, shemot: model.depotDesNoms)
             }
-            .ontFeuille(presentee: $feuilleOuverte, titre: String(localized: "Prononciation")) {
+            .ontFeuille(presentee: $feuilleOuverte, titre: String(localized: "Prononciation"), paliers: .pleine) {
                 FeuilleDePrononciationView(feuille: model.prononciation)
             }
             }
