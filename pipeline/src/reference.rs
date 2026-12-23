@@ -345,11 +345,24 @@ fn read_book_names(section: &Section, known_ids: &HashSet<String>) -> HashMap<St
             .or_default()
             .push(id.clone());
     }
+    // Les voyelles aussi ont bougé le 21 décembre 2026 : *Shofətīm* pour
+    // `shoftim`, *Mishlé* pour `mishlei`. En dernier recours, et toujours à la
+    // condition qu'un seul livre réponde.
+    let mut par_ossature: HashMap<String, Vec<String>> = HashMap::new();
+    for id in known_ids {
+        par_ossature
+            .entry(ossature(id))
+            .or_default()
+            .push(id.clone());
+    }
     let rattacher = |id: &str| -> Option<String> {
         if known_ids.contains(id) {
             return Some(id.to_string());
         }
-        match par_forme_reduite.get(&forme_reduite(id)).map(Vec::as_slice) {
+        if let Some([unique]) = par_forme_reduite.get(&forme_reduite(id)).map(Vec::as_slice) {
+            return Some(unique.clone());
+        }
+        match par_ossature.get(&ossature(id)).map(Vec::as_slice) {
             Some([unique]) => Some(unique.clone()),
             _ => None,
         }
@@ -396,19 +409,41 @@ fn read_book_names(section: &Section, known_ids: &HashSet<String>) -> HashMap<St
 
 /// Une clé sans ce que la réforme de la graphie ajoute : les demi-anneaux de
 /// l'alef et de l'ayin (`ʾel` → `el`) et les consonnes redoublées
-/// (`qorintiyyim` → `qorintiyim`, `iggeret` → `igeret`). Sert seulement à
+/// (`qorintiyyim` → `qorintiyim`, `iggeret` → `igeret`), le trait d'union des
+/// préfixes et le `th` du tav (`be-reʾshith` → `bereshit`). Sert seulement à
 /// rattacher une ligne du §2.6 à son livre ; voir `read_book_names`.
 fn forme_reduite(id: &str) -> String {
     let mut sortie = String::with_capacity(id.len());
     let mut precedent: Option<char> = None;
-    for c in id.chars().filter(|c| !matches!(c, '\u{02BE}' | '\u{02BF}')) {
+    for c in id
+        .chars()
+        .filter(|c| !matches!(c, '\u{02BE}' | '\u{02BF}' | '-'))
+        // Les dossiers sont en ASCII : `hanokh`, et `vayiqra` d'avant le `w`.
+        .map(|c| match c {
+            'ḥ' => 'h',
+            'w' => 'v',
+            c => c,
+        })
+    {
         if Some(c) == precedent && c.is_alphabetic() && !"aeiou".contains(c) {
+            continue;
+        }
+        // Le tav sans dagesh s'écrit `th` depuis le 21 décembre 2026.
+        if c == 'h' && precedent == Some('t') {
             continue;
         }
         sortie.push(c);
         precedent = Some(c);
     }
     sortie
+}
+
+/// Les consonnes d'une clé, sans ses voyelles ni les lettres qui en portent.
+fn ossature(id: &str) -> String {
+    forme_reduite(id)
+        .chars()
+        .filter(|c| !"aeiouyh".contains(*c))
+        .collect()
 }
 
 /// Les ordinaux hébreux, dans l'ordre de l'alphabet.
@@ -1121,6 +1156,23 @@ Ce paragraphe n'est pas une forme.
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un titre dans la graphie du 21 décembre se rattache à son dossier ASCII.
+    #[test]
+    fn un_titre_reforme_garde_son_livre() {
+        for (title, id) in [
+            ("Bə-řéʾshīth", "bereshit"),
+            ("Wa-yiqřāʾ", "vayiqra"),
+            ("Bə-midbař", "bemidbar"),
+            ("Ḥănōkh", "hanokh"),
+            ("ʾÉl ha-Qōřintiyyīm ʾĀlèf", "el-ha-qorintiyim-alef"),
+        ] {
+            assert_eq!(
+                super::forme_reduite(&slugify(title)),
+                super::forme_reduite(id)
+            );
+        }
+    }
 
     fn reference(texte: &str) -> Reference {
         read_reference(texte, &HashSet::new())
