@@ -142,16 +142,6 @@ public struct TermSheet: View {
             }
             .ontRow()
 
-            if let note = entry.taggingNote {
-                Section(header: Text("Règle de balisage").font(ONTUI.enteteDeListe)) {
-                    ForEach(Array(note.enumerated()), id: \.offset) { _, block in
-                        BlocDeFiche(block: block)
-                            .listRowSeparator(.hidden)
-                    }
-                }
-                .ontRow()
-            }
-
             Section(header: Text("Repères").font(ONTUI.enteteDeListe)) {
                 if let firstUse = entry.firstUse {
                     LabeledContent("Premier emploi", value: firstUse)

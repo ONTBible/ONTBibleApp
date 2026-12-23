@@ -161,29 +161,6 @@ public fun TermSheet(
             }
         }
 
-        // La règle de balisage — pourquoi ce mot est traité comme il l'est.
-        //
-        // C'est du texte éditorial, comme les décisions terminologiques du pied
-        // d'unité : il dit la règle, pas le mot. Android le taisait.
-        entree.taggingNote?.let { blocs ->
-            Spacer(Modifier.height(20.dp))
-            Text(
-                stringResource(R.string.tagging_rule),
-                fontFamily = ONTFonts.display,
-                fontSize = 18.sp,
-                color = ONTColors.brandInk(theme),
-            )
-            Spacer(Modifier.height(8.dp))
-            for (bloc in blocs) {
-                BlocDeFiche(
-                    bloc = bloc,
-                    typo = typo,
-                    preferences = preferences,
-                    titresPleins = true,
-                )
-            }
-        }
-
         Spacer(Modifier.height(20.dp))
         Text(
             stringResource(R.string.where_it_appears),

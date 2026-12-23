@@ -52,7 +52,6 @@
     <string name="lexicon_prompt">用語、フランス語の単語、ヘブライ語…</string>
     <string name="how_to_pronounce">発音のしかた</string>
     <string name="five_sounds">フランス語にない五つの音</string>
-    <string name="tagging_rule">タグ付けの規則</string>
     <string name="undocumented_term">未記載の用語</string>
     <string name="fixed_vocabulary">固定訳語 — 本文で翻訳されています</string>
     <string name="tagged_without_entry">「%1$s」は本文でタグ付けされていますが、まだ用語集の項目がありません。</string>

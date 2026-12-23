@@ -52,7 +52,6 @@
     <string name="lexicon_prompt">Un terme, un mot français, de l\'hébreu…</string>
     <string name="how_to_pronounce">Comment ça se prononce</string>
     <string name="five_sounds">Les cinq sons que le français n\'a pas</string>
-    <string name="tagging_rule">Règle de balisage</string>
     <string name="undocumented_term">Terme non documenté</string>
     <string name="fixed_vocabulary">Vocabulaire fixé — traduit dans le corps du texte</string>
     <string name="tagged_without_entry">« %1$s » est balisé dans le texte mais n\'a pas encore d\'entrée dans le glossaire.</string>
