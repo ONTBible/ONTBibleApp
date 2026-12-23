@@ -259,6 +259,18 @@
     <string name="hebrew_font_arimo_note">Serifenlos, geradlinig</string>
     <string name="hebrew_font_alef_note">Serifenlos, rund</string>
     <string name="open_source_licenses">Open-Source-Lizenzen</string>
+    <string name="proper_noun">Eigenname</string>
+    <string name="landmarks">Anhaltspunkte</string>
+    <string name="in_the_body">Im Grundtext</string>
+    <string name="forms_label">Formen</string>
+    <string name="no_occurrence_yet">Bisher kein Vorkommen im verfassten Korpus.</string>
+    <plurals name="and_n_others">
+        <item quantity="one">… und %1$d weiterer</item>
+        <item quantity="other">… und %1$d weitere</item>
+    </plurals>
+    <string name="what_the_name_carries">Was sein Name trägt</string>
+    <string name="shem_without_entry">Dieser Name ist im Text markiert, aber sein Eintrag ist noch nicht geschrieben.</string>
+    <string name="what_it_means">Was es bedeutet</string>
     <string name="sync_my_annotations">Meine Anmerkungen synchronisieren</string>
     <string name="restore_annotations_title">Ihre Anmerkungen wiederherstellen?</string>
     <string name="restore_annotations">Wiederherstellen</string>

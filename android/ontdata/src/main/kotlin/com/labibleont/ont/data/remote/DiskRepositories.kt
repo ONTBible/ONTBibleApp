@@ -161,6 +161,18 @@ public class DiskShemotRepository(
     // rendrait des noms que le corpus publié a retirés.
     override fun all(): kotlin.collections.List<ShemEntry> =
         duDisque?.values?.toList() ?: bundle.all()
+
+    // Le fichier du disque **tout entier** dès qu'il existe, comme pour les
+    // fiches : un corpus publié avant `byShem` rend une table vide, et la
+    // fiche dit alors « aucune occurrence » plutôt que de servir les passages
+    // d'un bundle qui ne correspond plus aux fiches affichées.
+    private val passagesDuDisque: Map<String, kotlin.collections.List<Occurrence>>? by lazy {
+        lireDuDisque<OccurrencesFile>(dossier, "occurrences.json")
+            ?.byShem?.mapValues { (_, v) -> v.map { it.versDomaine() } }
+    }
+
+    override fun occurrences(lemma: String): kotlin.collections.List<Occurrence> =
+        passagesDuDisque?.let { it[lemma].orEmpty() } ?: bundle.occurrences(lemma)
 }
 
 /**

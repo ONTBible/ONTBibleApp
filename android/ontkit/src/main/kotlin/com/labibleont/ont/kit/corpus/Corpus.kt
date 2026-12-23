@@ -242,6 +242,20 @@ public data class ShemEntry(
     /** La forme d'affichage, avec sa casse et son apostrophe — `Na'amah`. */
     public val title: String,
     public val definition: kotlin.collections.List<Block>,
+    /**
+     * La forme hébraïque que la fiche déclare — vocalisée, ou en consonnes
+     * seules quand le témoin n'a pas de voyelles : elle s'affiche telle quelle.
+     */
+    public val hebrew: String? = null,
+    /** Les formes sous lesquelles le nom paraît dans le corpus. */
+    public val forms: kotlin.collections.List<String> = emptyList(),
+    /**
+     * Les passages dans le corps du texte. `null` quand le corpus publié est
+     * antérieur à la mesure — ce qui n'est pas la même chose que zéro.
+     */
+    public val bodyCount: Int? = null,
+    /** Les passages dans les gloses, même réserve que [bodyCount]. */
+    public val glossCount: Int? = null,
 )
 
 /** La forme allégée d'une unité dans l'arborescence de navigation. */

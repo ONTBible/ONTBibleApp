@@ -263,6 +263,19 @@
     <string name="hebrew_font_arimo_note">ללא תגים, ישירה</string>
     <string name="hebrew_font_alef_note">ללא תגים, מעוגלת</string>
     <string name="open_source_licenses">רישיונות קוד פתוח</string>
+    <string name="proper_noun">שם פרטי</string>
+    <string name="landmarks">ציוני דרך</string>
+    <string name="in_the_body">בגוף הטקסט</string>
+    <string name="forms_label">צורות</string>
+    <string name="no_occurrence_yet">אין הופעה בקורפוס שנכתב עד כה.</string>
+    <plurals name="and_n_others">
+        <item quantity="one">… ועוד אחד</item>
+        <item quantity="two">… ועוד ⁨%1$d⁩</item>
+        <item quantity="other">… ועוד ⁨%1$d⁩</item>
+    </plurals>
+    <string name="what_the_name_carries">מה ששמו נושא</string>
+    <string name="shem_without_entry">השם הזה מסומן בטקסט, אבל הערך שלו טרם נכתב.</string>
+    <string name="what_it_means">מה פירושו</string>
     <string name="sync_my_annotations">סנכרון ההערות שלי</string>
     <string name="restore_annotations_title">לשחזר את ההערות שלך?</string>
     <string name="restore_annotations">שחזור</string>

@@ -81,17 +81,22 @@ public struct ShemSheet: View {
                     }
                     .ontRow()
 
+                    let passages = shemot.occurrences(of: lemma)
+
                     LexiconLandmarksSection(
-                        firstUse: nil,
+                        // Le pipeline livre les passages dans l'ordre du
+                        // texte, introduction du livre en tête. Le premier
+                        // emploi est le premier **verset** où le nom paraît
+                        // dans le corps : une introduction le commente, elle
+                        // ne l'emploie pas.
+                        firstUse: passages.first { $0.level == .body && $0.verse != nil }
+                            .map(LexiconOccurrencesSection.reference),
                         bodyCount: entree.bodyCount,
                         glossCount: entree.glossCount,
                         forms: entree.forms
                     )
 
-                    LexiconOccurrencesSection(
-                        occurrences: shemot.occurrences(of: lemma),
-                        bodyOnly: $bodyOnly
-                    )
+                    LexiconOccurrencesSection(occurrences: passages, bodyOnly: $bodyOnly)
                 } else {
                     Section {
                         // Un lemme qu'aucune fiche ne porte : le corpus et

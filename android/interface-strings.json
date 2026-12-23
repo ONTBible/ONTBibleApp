@@ -1396,6 +1396,42 @@
       "ios": "Licences open source"
     },
     {
+      "name": "proper_noun",
+      "ios": "Nom propre"
+    },
+    {
+      "name": "landmarks",
+      "ios": "Repères"
+    },
+    {
+      "name": "in_the_body",
+      "ios": "Dans le corps"
+    },
+    {
+      "name": "forms_label",
+      "ios": "Formes"
+    },
+    {
+      "name": "no_occurrence_yet",
+      "ios": "Aucune occurrence dans le corpus rédigé à ce jour."
+    },
+    {
+      "name": "and_n_others",
+      "ios": "… et %lld autres"
+    },
+    {
+      "name": "what_the_name_carries",
+      "ios": "Ce que son nom porte"
+    },
+    {
+      "name": "shem_without_entry",
+      "ios": "Ce nom est balisé dans le texte, mais sa fiche n'est pas encore écrite."
+    },
+    {
+      "name": "what_it_means",
+      "ios": "Ce qu'il signifie"
+    },
+    {
       "name": "sync_my_annotations",
       "ios": "Synchroniser mes annotations"
     },
