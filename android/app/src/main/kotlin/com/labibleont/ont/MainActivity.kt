@@ -159,6 +159,8 @@ import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R as FeaturesR
 import com.labibleont.ont.features.chuqqot.ChuqqotModel
 import com.labibleont.ont.features.chuqqot.ChuqqotTab
+import com.labibleont.ont.features.lexicon.cleDeNom
+import com.labibleont.ont.features.lexicon.cleDeTerme
 import com.labibleont.ont.features.lexicon.LexiconModel
 import com.labibleont.ont.features.lexicon.LexiconTab
 import com.labibleont.ont.features.lexicon.PrononciationSheet
@@ -2101,6 +2103,7 @@ private fun Racine(
                             onOuvrirUnNom = { ficheDuVolet = FicheDuVolet(it, nom = true) },
                             onOuvrirLaPrononciation = { prononciationOuverte = true },
                             modifier = Modifier.weight(0.42f),
+                            selection = ficheDuVolet?.let { if (it.nom) cleDeNom(it.lemme) else cleDeTerme(it.lemme) },
                         )
                         VoletDeFiche(
                             fiche = ficheDuVolet,
