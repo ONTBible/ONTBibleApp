@@ -136,6 +136,7 @@
     <string name="sign_out">התנתקות</string>
     <string name="slots_written">משבצות שנכתבו</string>
     <string name="titles">כותרות</string>
+    <string name="body_fonts">גוף הטקסט</string>
     <string name="translation">תרגום</string>
     <string name="verses">פסוקים</string>
     <string name="the_corpus">הקורפוס</string>
