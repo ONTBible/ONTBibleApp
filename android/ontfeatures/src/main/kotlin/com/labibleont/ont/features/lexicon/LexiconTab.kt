@@ -1,5 +1,7 @@
 package com.labibleont.ont.features.lexicon
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -62,6 +64,12 @@ public fun LexiconTab(
     onOuvrirUnNom: (String) -> Unit,
     onOuvrirLaPrononciation: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * L'entrée que le volet de détail montre, sur tablette — `"terme:<lemme>"`
+     * ou `"shem:<lemme>"` (voir [cleDeTerme], [cleDeNom]). Sa rangée est
+     * marquée, pour que la liste dise ce qu'on lit à côté. Nul ailleurs.
+     */
+    selection: String? = null,
 ) {
     val theme = LocalReadingTheme.current
 
@@ -112,25 +120,25 @@ public fun LexiconTab(
             if (model.portee.showsNames) {
                 // Un Shem n'est pas une entrée de glossaire : pas de forme
                 // rendue ni de compte. Sa rangée ne porte que son nom.
-                items(noms, key = { "shem:" + it.lemma }) { nom ->
-                    LigneDeNom(nom = nom, onOuvrir = onOuvrirUnNom)
+                items(noms, key = { cleDeNom(it.lemma) }) { nom ->
+                    LigneDeNom(nom = nom, onOuvrir = onOuvrirUnNom, choisie = selection == cleDeNom(nom.lemma))
                 }
             } else if (model.portee.mixesNames) {
                 // Chaque rangée garde sa forme et ouvre sa propre fiche.
                 items(mele, key = { e ->
                     when (e) {
-                        is EntreeDuLexique.Terme -> "terme:" + e.entree.lemma
-                        is EntreeDuLexique.Nom -> "shem:" + e.nom.lemma
+                        is EntreeDuLexique.Terme -> cleDeTerme(e.entree.lemma)
+                        is EntreeDuLexique.Nom -> cleDeNom(e.nom.lemma)
                     }
                 }) { e ->
                     when (e) {
-                        is EntreeDuLexique.Terme -> LigneDeTerme(entree = e.entree, onOuvrir = onOuvrir)
-                        is EntreeDuLexique.Nom -> LigneDeNom(nom = e.nom, onOuvrir = onOuvrirUnNom)
+                        is EntreeDuLexique.Terme -> LigneDeTerme(entree = e.entree, onOuvrir = onOuvrir, choisie = selection == cleDeTerme(e.entree.lemma))
+                        is EntreeDuLexique.Nom -> LigneDeNom(nom = e.nom, onOuvrir = onOuvrirUnNom, choisie = selection == cleDeNom(e.nom.lemma))
                     }
                 }
             } else {
                 items(visibles, key = { it.lemma }) { entree ->
-                    LigneDeTerme(entree = entree, onOuvrir = onOuvrir)
+                    LigneDeTerme(entree = entree, onOuvrir = onOuvrir, choisie = selection == cleDeTerme(entree.lemma))
                 }
             }
             if (vide) {
@@ -146,13 +154,29 @@ public fun LexiconTab(
     }
 }
 
+/** La clé d'un terme dans la liste, et dans [LexiconTab]'s `selection`. */
+public fun cleDeTerme(lemme: String): String = "terme:$lemme"
+
+/** La clé d'un Shem dans la liste, et dans [LexiconTab]'s `selection`. */
+public fun cleDeNom(lemme: String): String = "shem:$lemme"
+
+/** Le fond et la sémantique d'une rangée choisie : la liste dit ce que montre le volet. */
 @Composable
-private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit) {
+private fun Modifier.rangeeChoisie(choisie: Boolean): Modifier {
+    val theme = LocalReadingTheme.current
+    return this
+        .then(if (choisie) Modifier.background(ONTColors.accent(theme).copy(alpha = 0.16f)) else Modifier)
+        .semantics { selected = choisie }
+}
+
+@Composable
+private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit, choisie: Boolean = false) {
     val theme = LocalReadingTheme.current
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .rangeeChoisie(choisie)
             .clickable { onOuvrir(entree.lemma) }
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
@@ -245,7 +269,7 @@ private fun LexiconScope.libelle(): Int = when (this) {
 }
 
 @Composable
-private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit) {
+private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit, choisie: Boolean = false) {
     val theme = LocalReadingTheme.current
     Text(
         nom.title,
@@ -253,6 +277,7 @@ private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit) {
         color = ONTColors.shem(theme),
         modifier = Modifier
             .fillMaxWidth()
+            .rangeeChoisie(choisie)
             .clickable { onOuvrir(nom.lemma) }
             .padding(horizontal = 20.dp, vertical = 14.dp),
     )
