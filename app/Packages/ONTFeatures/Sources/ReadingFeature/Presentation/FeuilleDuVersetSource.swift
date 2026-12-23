@@ -150,6 +150,9 @@ public struct FeuilleDuVersetSource: View {
     @State private var agrandie = false
     @State private var couvre = false
     @State private var cadres = CadresDesCartes()
+    /// De combien on tire le carrousel au-delà de ses bords : négatif avant la
+    /// première carte, positif après la dernière, zéro entre les deux.
+    @State private var depassement: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
@@ -452,6 +455,44 @@ extension FeuilleDuVersetSource {
             .onChange(of: mot) { _, n in
                 withAnimation(ONTMouvement.ressortVif) { proxy.scrollTo(n, anchor: .leading) }
             }
+            // **Un verset neuf s'ouvre sur son mot choisi.** Le carrousel est
+            // recréé à chaque verset (`.id` plus bas), et il partait toujours de
+            // la première carte : revenir au verset précédent par son dernier
+            // mot montait la pastille sur le dernier mot et la carte du premier.
+            // Un tour d'attente, que les cartes soient posées avant d'y aller.
+            .onAppear {
+                guard mot > 0 else { return }
+                Task { @MainActor in proxy.scrollTo(mot, anchor: .leading) }
+            }
+            // **Tirer au-delà du bord change de verset.**
+            //
+            // Gloire, le 23 décembre 2026 : arrivé au dernier mot, glisser
+            // encore mène au verset suivant ; au premier, au précédent — et
+            // l'on y arrive par son **dernier** mot, pour que le geste continue
+            // la lecture au lieu de la recommencer. On mesure le dépassement
+            // pendant le geste, et l'on décide quand le doigt se lève : décider
+            // en route changerait de verset sous le doigt.
+            .onScrollGeometryChange(for: CGFloat.self) { g in
+                let avant = -(g.contentOffset.x + g.contentInsets.leading)
+                let apres = g.contentOffset.x + g.containerSize.width
+                    - g.contentSize.width - g.contentInsets.trailing
+                return avant > 0 ? -avant : max(apres, 0)
+            } action: { _, d in
+                depassement = d
+            }
+            .onScrollPhaseChange { ancienne, nouvelle in
+                guard ancienne == .interacting, nouvelle != .interacting else { return }
+                if depassement > Self.seuilDuBord {
+                    changerDeVerset(1)
+                } else if depassement < -Self.seuilDuBord {
+                    changerDeVerset(-1, parDerriere: true)
+                }
+            }
+            // Un petit choc quand le seuil est franchi : le doigt sait, avant
+            // de lâcher, que lâcher changera de verset.
+            .sensoryFeedback(.impact(weight: .light), trigger: abs(depassement) > Self.seuilDuBord) { _, franchi in
+                franchi
+            }
             .id(v.id)
         }
         .padding(.horizontal, spacing.page)
@@ -462,6 +503,8 @@ extension FeuilleDuVersetSource {
     // MARK: - La carte agrandie
 
     fileprivate static let espace = "feuille-du-verset-source"
+    /// Assez pour qu'un rebond ordinaire sur le bord ne change rien.
+    private static let seuilDuBord: CGFloat = 56
 
     /// **La surface part du cadre de la carte et grandit jusqu'à la zone sous
     /// l'en-tête**, d'un seul ressort — le patron de l'ouverture d'une carte
@@ -483,21 +526,13 @@ extension FeuilleDuVersetSource {
                 // se chevauchaient en route. La petite s'efface vite, la grande
                 // vient un peu après — elles ne se superposent presque pas.
                 ZStack(alignment: .topLeading) {
-                    CarteDuMot(mot: m, fiche: fiche, agrandie: false, habillee: false) {}
+                    // Chaque bloc se dévoile lui-même — voir `Devoilement`.
+                    CarteDuMot(mot: m, fiche: fiche, agrandie: false, habillee: false, devoilee: !couvre) {}
                         .frame(width: depart.width, height: depart.height)
-                        // La courbe ne vise que l'opacité : posée en
-                        // `.animation(_:value:)`, elle emportait aussi la place
-                        // de la carte, qui filait devant son cadre.
-                        .animation(couvre ? .easeOut(duration: 0.1) : .easeOut(duration: 0.16).delay(0.06)) {
-                            $0.opacity(couvre ? 0 : 1)
-                        }
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
-                    CarteDuMot(mot: m, fiche: fiche, agrandie: true, habillee: false) { reduire() }
+                    CarteDuMot(mot: m, fiche: fiche, agrandie: true, habillee: false, devoilee: couvre) { reduire() }
                         .frame(width: pleine.width, height: pleine.height)
-                        .animation(couvre ? .easeOut(duration: 0.2).delay(0.06) : .easeOut(duration: 0.1)) {
-                            $0.opacity(couvre ? 1 : 0)
-                        }
                         .allowsHitTesting(couvre)
                         .accessibilityHidden(!couvre)
                 }
@@ -563,6 +598,44 @@ extension FeuilleDuVersetSource {
 /// **Une classe sans observation, exprès.** Les cadres changent à chaque
 /// image d'un défilement : dans un `@State` de valeur, chacun réévaluerait la
 /// feuille entière pour une donnée qu'on ne lit qu'au toucher.
+/// **Un bloc de la carte qui se dévoile** : flou, un peu plus bas et
+/// transparent, il se précise en remontant à sa place, un rang après l'autre.
+///
+/// Gloire, le 23 décembre 2026, après la surface agrandie : « je veux une
+/// animation pour le texte ». Le simple fondu entre les deux versions de la
+/// carte était juste mais muet ; le dévoilement dit l'ordre de lecture — le
+/// mot, puis ce que l'ONT en dit.
+///
+/// **Se voiler est bref et d'un bloc**, sans échelonnement : ce qui part ne
+/// doit pas retenir l'œil pendant que la surface bouge. Sous Reduce Motion, ni
+/// flou ni glissement — un fondu seul.
+///
+/// La courbe ne vise que ces trois effets (`animation(_:body:)`) : posée en
+/// `.animation(_:value:)`, elle emporterait aussi la place du bloc, qui
+/// filerait devant le cadre de la carte.
+private struct Devoilement: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let visible: Bool
+    let rang: Int
+
+    func body(content: Content) -> some View {
+        let bouge = !reduceMotion
+        content.animation(courbe) {
+            $0.opacity(visible ? 1 : 0)
+                .blur(radius: visible || !bouge ? 0 : 6)
+                .offset(y: visible || !bouge ? 0 : 10)
+        }
+    }
+
+    private var courbe: Animation {
+        guard visible else { return .easeOut(duration: 0.1) }
+        // Au-delà de huit rangs, on n'attend plus : une longue fiche ne doit
+        // pas faire patienter son dernier paragraphe, que l'œil n'atteint pas
+        // avant d'avoir lu les premiers.
+        return .spring(duration: 0.42, bounce: 0.08).delay(0.08 + 0.04 * Double(min(rang, 8)))
+    }
+}
+
 /// Le fond et le liseré d'une carte, posés sur le cadre qu'on leur donne.
 private struct HabitDeCarte: ViewModifier {
     @Environment(\.ontTheme) private var theme
@@ -592,6 +665,9 @@ private struct CarteDuMot: View {
     /// elle les fait grandir d'un seul tenant, et la carte n'apporte que son
     /// contenu.
     var habillee = true
+    /// Faux pendant que la carte s'efface sous la surface agrandie : ses blocs
+    /// se voilent. Toujours vrai dans le carrousel, où rien ne se dévoile.
+    var devoilee = true
     let basculer: () -> Void
 
     var body: some View {
@@ -605,9 +681,11 @@ private struct CarteDuMot: View {
     private var interieur: some View {
         VStack(alignment: .leading, spacing: spacing.s) {
             entete
+                .modifier(Devoilement(visible: devoilee, rang: 0))
             Rectangle()
                 .fill(theme.accent)
                 .frame(width: 44, height: 2)
+                .modifier(Devoilement(visible: devoilee, rang: 1))
             contenu
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -663,8 +741,9 @@ private struct CarteDuMot: View {
             // second étage reconduisait ce qu'elle venait supprimer.
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: spacing.s) {
-                    ForEach(Array(fiche.definition.enumerated()), id: \.offset) { _, bloc in
+                    ForEach(Array(fiche.definition.enumerated()), id: \.offset) { rang, bloc in
                         BlocDeFiche(block: bloc)
+                            .modifier(Devoilement(visible: devoilee, rang: 2 + rang))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -675,6 +754,7 @@ private struct CarteDuMot: View {
                 .font(ONTUI.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .modifier(Devoilement(visible: devoilee, rang: 2))
         } else {
             // **Le message plutôt que le vide**, arbitré par l'auteur : il dit
             // l'état du lexique au lieu de laisser croire à une panne.
@@ -682,10 +762,12 @@ private struct CarteDuMot: View {
                 .font(ONTUI.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .modifier(Devoilement(visible: devoilee, rang: 2))
             if let strong = mot.strong {
                 Text("Strong \(strong)")
                     .font(ONTUI.caption)
                     .foregroundStyle(.tertiary)
+                    .modifier(Devoilement(visible: devoilee, rang: 3))
             }
         }
     }
@@ -710,7 +792,83 @@ private struct FlotDeMots: View {
     let spacing: ONTSpacing
     let toucher: (Int) -> Void
 
+    /// **Une seule pastille, qui voyage d'un mot à l'autre.**
+    ///
+    /// Elle naissait sur le nouveau mot et mourait sur l'ancien, sans rien
+    /// entre les deux. Gloire, le 23 décembre 2026 : qu'elle se déplace, avec
+    /// le rebond, en prenant la taille du mot. `matchedGeometryEffect` fait de
+    /// toutes les pastilles possibles une seule surface pour SwiftUI, qui
+    /// interpole alors sa place et sa largeur d'un cadre à l'autre — même d'une
+    /// ligne à la suivante.
+    @Namespace private var pastille
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Les couches du verset — voir `body`.
+    private enum Couche {
+        /// Les mots dans leurs couleurs, et sous chacun un repère invisible
+        /// que la pastille peut suivre.
+        case base
+        /// Les mêmes mots, tous à l'encre de la pastille.
+        case inverse
+    }
+
+    /// **L'encre inversée n'existe que sous la pastille.**
+    ///
+    /// Le premier jet changeait la couleur du mot choisi d'un coup : filmé, le
+    /// mot d'arrivée prenait l'encre claire avant que la pastille l'atteigne,
+    /// et s'effaçait sur le parchemin pendant quatre images. Désormais une
+    /// copie du verset, entièrement à l'encre claire, est découpée par une
+    /// seconde pastille qui suit le même ressort : chaque lettre s'inverse à
+    /// l'instant exact où la pastille la recouvre — à mi-chemin, un mot est
+    /// clair d'un côté et sombre de l'autre, comme dans un sélecteur segmenté
+    /// du système.
+    ///
+    /// La pastille sert trois fois : visible, puis pour **creuser** l'encre
+    /// ordinaire — sans quoi ses lettres débordaient d'un liseré sombre sous
+    /// les claires —, puis pour **découper** l'encre claire.
+    ///
+    /// ## Une pastille qui ne naît jamais
+    ///
+    /// La pastille vivait dans le fond du mot choisi : changer de mot la
+    /// retirait d'un endroit et l'insérait ailleurs. Filmé, ça donnait soit un
+    /// fondu croisé de deux pastilles à demi-teinte, soit — transition coupée —
+    /// un saut. Désormais chaque mot pose un repère invisible, et une pastille
+    /// unique, toujours présente, **suit** le repère du mot choisi
+    /// (`isSource: false`) : SwiftUI n'a plus qu'un cadre à interpoler.
     var body: some View {
+        ZStack {
+            pastilleSuivie
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            flot(.base)
+                .mask {
+                    Rectangle()
+                        .overlay { pastilleSuivie.blendMode(.destinationOut) }
+                        .compositingGroup()
+                }
+            flot(.inverse)
+                .mask { pastilleSuivie }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+            // **Sur le changement de mot, quelle qu'en soit l'origine** — un
+            // toucher en haut, ou les cartes qu'on fait défiler en bas, qui
+            // désignent le mot sans passer par `withAnimation`. Le ressort
+            // `pop` est celui de l'app qui rebondit le plus.
+            .animation(reduceMotion ? nil : ONTMouvement.pop, value: choisi)
+    }
+
+    /// **L'ambre à pleine force, et l'encre inversée.** À 22 % d'opacité la
+    /// surface sortait presque noire sur le thème sombre — mesuré à l'écran.
+    /// L'auteur lit à moins d'un dixième d'acuité : une marque qu'il faut
+    /// chercher n'est pas une marque.
+    private var pastilleSuivie: some View {
+        RoundedRectangle(cornerRadius: ONTRadius.highlight)
+            .fill(theme.accent)
+            .matchedGeometryEffect(id: choisi, in: pastille, isSource: false)
+    }
+
+    private func flot(_ couche: Couche) -> some View {
         FlotLayout(espace: spacing.xs, interligne: spacing.s) {
             ForEach(mots) { m in
                 VStack(spacing: 1) {
@@ -730,34 +888,29 @@ private struct FlotDeMots: View {
                             .opacity(0.75)
                     }
                 }
-                    .foregroundStyle(
-                        m.id == choisi
-                            ? theme.background
-                            : (m.fiche == nil ? theme.ink : theme.accent)
-                    )
-                    .padding(.horizontal, spacing.xs)
-                    .padding(.vertical, 2)
-                    .background {
-                        // Le mot choisi porte une surface, les autres rien.
-                        // C'est la même grammaire que le surlignage d'un verset
-                        // : une surface dit « c'est celui-ci », jamais « il
-                        // s'est passé quelque chose ».
-                        if m.id == choisi {
-                            // **L'ambre à pleine force, et l'encre inversée.**
-                            //
-                            // À 22 % d'opacité la surface sortait presque noire
-                            // sur le thème sombre — mesuré à l'écran. L'auteur
-                            // lit à moins d'un dixième d'acuité : une marque
-                            // qu'il faut chercher n'est pas une marque.
-                            RoundedRectangle(cornerRadius: ONTRadius.highlight)
-                                .fill(theme.accent)
-                        }
+                .foregroundStyle(encre(de: m, dans: couche))
+                .padding(.horizontal, spacing.xs)
+                .padding(.vertical, 2)
+                .background {
+                    // Le repère que la pastille suit. Une surface dit « c'est
+                    // celui-ci », jamais « il s'est passé quelque chose » —
+                    // la même grammaire que le surlignage d'un verset.
+                    if couche == .base {
+                        Color.clear.matchedGeometryEffect(id: m.id, in: pastille)
                     }
-                    .contentShape(.rect)
-                    .onTapGesture { toucher(m.id) }
-                    .accessibilityLabel(m.forme)
-                    .accessibilityAddTraits(m.id == choisi ? [.isButton, .isSelected] : .isButton)
+                }
+                .contentShape(.rect)
+                .onTapGesture { toucher(m.id) }
+                .accessibilityLabel(m.forme)
+                .accessibilityAddTraits(m.id == choisi ? [.isButton, .isSelected] : .isButton)
             }
+        }
+    }
+
+    private func encre(de m: MotAffiche, dans couche: Couche) -> Color {
+        switch couche {
+        case .inverse: theme.background
+        case .base: m.fiche == nil ? theme.ink : theme.accent
         }
     }
 }
