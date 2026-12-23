@@ -26,13 +26,35 @@ public struct ShemEntry: Hashable, Sendable, Identifiable {
     /// prose : la racine, le porteur, ce qu'il fait ailleurs dans le corpus, ce
     /// que son nom porte après lui, et les renvois.
     public let definition: [Block]
+    /// La forme hébraïque de la fiche, quand le vault la déclare — vocalisée,
+    /// ou en consonnes seules quand le témoin n'a pas de voyelles.
+    public let hebrew: String?
+    /// Les formes sous lesquelles le nom paraît dans le corpus.
+    public let forms: [String]
+    /// Les passages dans le corps du texte — `nil` quand le corpus publié
+    /// est antérieur à la mesure, ce qui n'est pas la même chose que zéro.
+    public let bodyCount: Int?
+    /// Les passages dans les gloses.
+    public let glossCount: Int?
 
     public var id: String { lemma }
 
-    public init(lemma: String, title: String, definition: [Block]) {
+    public init(
+        lemma: String,
+        title: String,
+        definition: [Block],
+        hebrew: String? = nil,
+        forms: [String] = [],
+        bodyCount: Int? = nil,
+        glossCount: Int? = nil
+    ) {
         self.lemma = lemma
         self.title = title
         self.definition = definition
+        self.hebrew = hebrew
+        self.forms = forms
+        self.bodyCount = bodyCount
+        self.glossCount = glossCount
     }
 
     /// Vrai quand la fiche n'a rien à dire du nom.

@@ -1097,6 +1097,7 @@ pub struct GlossaryFile {
 /// le porte, et ce qui reste à venir. D'où les titres de section, que les fiches
 /// de concepts n'ont pas — 197 sur 305 en portent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ShemEntry {
     /// La clé de jointure avec [`Inline::Shem::lemma`].
     pub lemma: String,
@@ -1128,6 +1129,20 @@ pub struct ShemEntry {
     /// pour les entrées de glossaire.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hebrew: Option<String>,
+    /// Les formes sous lesquelles le nom paraît dans le corpus, dans l'ordre
+    /// de leur première apparition — relevées, pas déclarées.
+    ///
+    /// Les champs qui suivent sont **escamotables** : un corpus publié avant
+    /// eux se décode encore, et la liseuse sait que l'absence veut dire « pas
+    /// mesuré », pas « jamais employé ».
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<String>,
+    /// Les occurrences dans le corps du texte.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_count: Option<u32>,
+    /// Les occurrences dans les gloses — le commentaire, pas le texte.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gloss_count: Option<u32>,
 }
 
 /// `dist/shemot.json` — les fiches des noms propres.
@@ -1154,6 +1169,14 @@ pub struct ShemotFile {
 pub struct OccurrencesFile {
     pub schema: u32,
     pub by_lemma: std::collections::BTreeMap<String, Vec<Occurrence>>,
+    /// Les occurrences des **Shemot**, par lemme de fiche.
+    ///
+    /// **Une table à part, et pas des clés de plus dans `by_lemma`** : un même
+    /// lemme peut nommer un intraduisible et un porteur — `moreh` est les deux.
+    /// Une table commune verserait les passages de l'un dans la fiche de
+    /// l'autre, sans rien qui le signale.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub by_shem: std::collections::BTreeMap<String, Vec<Occurrence>>,
 }
 
 /// `dist/search.json` — l'index de recherche.

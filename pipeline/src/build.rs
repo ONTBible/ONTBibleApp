@@ -30,7 +30,7 @@ use crate::config::{
 };
 use crate::controles;
 use crate::emissions;
-use crate::inline::{collect_terms, plain_text, tidy, PlainOptions};
+use crate::inline::{collect_shemot, collect_terms, plain_text, tidy, FoundTerm, PlainOptions};
 use crate::inline::{declarer_les_livres, Systeme};
 use crate::niveau_trois;
 use crate::reference::{read_fiches, read_reference, BookName, Reference};
@@ -483,27 +483,61 @@ fn groupes_du_mode(books: &[Book]) -> Vec<Group> {
 
 struct Indexed {
     occurrences: BTreeMap<String, Vec<Occurrence>>,
+    shem_occurrences: BTreeMap<String, Vec<Occurrence>>,
     unknown: BTreeMap<String, Unknown>,
 }
 
-/// Construit l'index inversé des intraduisibles.
+/// Avance le curseur d'une forme dans le texte de son niveau, et rend la
+/// position d'où la chercher.
+///
+/// Une même forme peut paraître plusieurs fois dans un fragment : chaque
+/// occurrence doit centrer son extrait sur **elle**, pas sur la première.
+fn advance_cursor(
+    plain_chars: &[char],
+    found: &FoundTerm,
+    family: &str,
+    cursors: &mut HashMap<String, usize>,
+) -> usize {
+    let cle = format!("{family} {:?} {}", found.level, found.v);
+    let from = *cursors.get(&cle).unwrap_or(&0);
+    let forme: Vec<char> = found.v.chars().collect();
+    let at = index_of_chars(plain_chars, &forme, from);
+    cursors.insert(
+        cle,
+        match at {
+            Some(i) => i + forme.len(),
+            None => from,
+        },
+    );
+    from
+}
+
+/// Construit l'index inversé des intraduisibles **et des Shemot**.
 ///
 /// C'est ce qui rend possible le geste à la Bible Strong : toucher `chesed`
-/// ouvre sa fiche **et** la liste de tous les passages où il paraît.
+/// ouvre sa fiche **et** la liste de tous les passages où il paraît. Un nom
+/// propre ouvre la sienne de la même façon, depuis le 23 décembre 2026.
 fn index_occurrences(
     chapters: &[Chapter],
     glossary: &mut [GlossaryEntry],
     form_index: &HashMap<String, String>,
+    shem_lemmas: &HashSet<String>,
 ) -> Indexed {
     let known: HashSet<String> = glossary.iter().map(|e| e.lemma.clone()).collect();
     let mut occurrences: BTreeMap<String, Vec<Occurrence>> = BTreeMap::new();
+    let mut shem_occurrences: BTreeMap<String, Vec<Occurrence>> = BTreeMap::new();
     let mut unknown: BTreeMap<String, Unknown> = BTreeMap::new();
 
     for chapter in chapters {
         for unit in text_units(chapter) {
             let mut terms = Vec::new();
             collect_terms(unit.nodes, TermLevel::Body, &mut terms);
-            if terms.is_empty() {
+            let mut shemot = Vec::new();
+            collect_shemot(unit.nodes, TermLevel::Body, &mut shemot);
+            // Un nom sans fiche n'a nulle part où lister ses passages : le
+            // relevé « Shemot sans fiche » du rapport le dit déjà.
+            shemot.retain(|s| shem_lemmas.contains(&s.lemma));
+            if terms.is_empty() && shemot.is_empty() {
                 continue;
             }
 
@@ -537,17 +571,7 @@ fn index_occurrences(
                     TermLevel::Gloss => (&avec_gloses, &gloses_chars),
                 };
 
-                let cle = format!("{:?} {}", term.level, term.v);
-                let from = *cursors.get(&cle).unwrap_or(&0);
-                let forme: Vec<char> = term.v.chars().collect();
-                let at = index_of_chars(plain_chars, &forme, from);
-                cursors.insert(
-                    cle,
-                    match at {
-                        Some(i) => i + forme.len(),
-                        None => from,
-                    },
-                );
+                let from = advance_cursor(plain_chars, &term, "term", &mut cursors);
 
                 let Some(lemma) = lemma else {
                     unknown
@@ -574,6 +598,25 @@ fn index_occurrences(
                     snippet: make_snippet(plain, &term.v, 150, from),
                 });
             }
+
+            for shem in shemot {
+                let (plain, plain_chars) = match shem.level {
+                    TermLevel::Body => (&corps, &corps_chars),
+                    TermLevel::Gloss => (&avec_gloses, &gloses_chars),
+                };
+                let from = advance_cursor(plain_chars, &shem, "shem", &mut cursors);
+                shem_occurrences
+                    .entry(shem.lemma.clone())
+                    .or_default()
+                    .push(Occurrence {
+                        book_id: chapter.book_id.clone(),
+                        chapter_id: chapter.id.clone(),
+                        verse: unit.verse,
+                        form: shem.v.clone(),
+                        level: shem.level,
+                        snippet: make_snippet(plain, &shem.v, 150, from),
+                    });
+            }
         }
     }
 
@@ -587,8 +630,48 @@ fn index_occurrences(
 
     Indexed {
         occurrences,
+        shem_occurrences,
         unknown,
     }
+}
+
+/// Ce qu'une fiche de Shem apporte à la jointure des mots du verset.
+///
+/// **Un hébreu sans numéro ne joint rien.** Le vault l'écrit pour l'affichage
+/// (`— · לֶמֶךְ`) : deux porteurs qui partagent une forme se confondraient ici,
+/// et toucher un Nāḥōř ouvrirait la fiche de son homonyme (bereshit-11,
+/// 23 décembre 2026).
+fn shem_for_linking(e: &ShemEntry) -> crate::sources::FichePourLaJointure<'_> {
+    crate::sources::FichePourLaJointure {
+        lemme: e.lemma.as_str(),
+        hebreu: e.strong.as_ref().and(e.hebrew.as_deref()),
+        strong: e.strong.as_deref(),
+        shem: true,
+    }
+}
+
+/// Porte sur chaque fiche de Shem ce que l'index a relevé : ses formes et ses
+/// comptes. Une fiche sans passage reçoit des comptes à zéro — mesurés, donc
+/// présents —, ce qui la distingue d'un corpus qui ne les mesurait pas.
+fn with_occurrence_stats(
+    mut shemot: Vec<ShemEntry>,
+    shem_occurrences: &BTreeMap<String, Vec<Occurrence>>,
+) -> Vec<ShemEntry> {
+    for shem in &mut shemot {
+        let vide = Vec::new();
+        let list = shem_occurrences.get(&shem.lemma).unwrap_or(&vide);
+        let mut forms: Vec<String> = Vec::new();
+        for o in list {
+            if !forms.contains(&o.form) {
+                forms.push(o.form.clone());
+            }
+        }
+        let body = list.iter().filter(|o| o.level == TermLevel::Body).count() as u32;
+        shem.forms = forms;
+        shem.body_count = Some(body);
+        shem.gloss_count = Some(list.len() as u32 - body);
+    }
+    shemot
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -831,8 +914,14 @@ pub fn build() -> Result<BuildResult, String> {
             // cent soixante-quatre formes écrites, zéro effet — et il se
             // reconnaît au même signe : une donnée que l'auteur écrit et qu'un
             // lecteur n'a jamais appris à lire.
-            if let Some(source) = &fiche.source {
-                entry.strong = Some(source.strong.clone());
+            // Sans numéro, l'hébreu de la fiche ne sert qu'à l'affichage —
+            // et `hebreu_de_la_fiche` est une clé de jointure : il n'y entre pas.
+            if let Some((source, strong)) = fiche
+                .source
+                .as_ref()
+                .and_then(|s| Some((s, s.strong.as_ref()?)))
+            {
+                entry.strong = Some(strong.clone());
                 entry.hebreu_de_la_fiche = Some(source.hebreu.clone());
             }
         }
@@ -1177,8 +1266,12 @@ pub fn build() -> Result<BuildResult, String> {
                 // **La Source traverse jusqu'à l'entrée émise.** Elle s'arrêtait
                 // ici : le vault l'écrit dans 119 fiches de Shem, et le champ
                 // n'existait pas pour la porter.
-                strong: fiche.source.as_ref().map(|s| s.strong.clone()),
+                strong: fiche.source.as_ref().and_then(|s| s.strong.clone()),
                 hebrew: fiche.source.as_ref().map(|s| s.hebreu.clone()),
+                // Remplis par `with_occurrence_stats`, une fois l'index bâti.
+                forms: Vec::new(),
+                body_count: None,
+                gloss_count: None,
             })
         })
         .collect();
@@ -1322,7 +1415,9 @@ pub fn build() -> Result<BuildResult, String> {
     }
     let chuqqot = chuqqot;
 
-    let indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index);
+    let shem_lemmas: HashSet<String> = shemot.iter().map(|s| s.lemma.clone()).collect();
+    let indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index, &shem_lemmas);
+    let shemot = with_occurrence_stats(shemot, &indexed.shem_occurrences);
 
     let books: Vec<&Book> = corpora
         .iter()
@@ -1455,6 +1550,7 @@ pub fn build() -> Result<BuildResult, String> {
         &OccurrencesFile {
             schema: 1,
             by_lemma: indexed.occurrences.clone(),
+            by_shem: indexed.shem_occurrences.clone(),
         },
     )
     .map_err(|e| e.to_string())?;
@@ -1527,12 +1623,7 @@ pub fn build() -> Result<BuildResult, String> {
             // Elles n'y entraient pas, et 350 noms propres de la Genèse restaient
             // muets au toucher : Noach, Sarai, Lot, Nachor. Leur fiche existait, elle
             // déclarait son numéro, et la table qui joint ne l'avait jamais vue.
-            .chain(shemot.iter().map(|e| crate::sources::FichePourLaJointure {
-                lemme: e.lemma.as_str(),
-                hebreu: e.hebrew.as_deref(),
-                strong: e.strong.as_deref(),
-                shem: true,
-            })),
+            .chain(shemot.iter().map(shem_for_linking)),
     );
 
     // **La translittération des mots sources se récolte ici, sur le corpus
@@ -2828,6 +2919,116 @@ mod tests {
         assert!(entry.tagging_note.is_none());
         assert_eq!(entry.title, "řūaḥ");
         assert_eq!(entry.definition.map(|blocs| blocs.len()), Some(1));
+    }
+
+    fn bereshit_4(verses: Vec<crate::schema::Verse>) -> Chapter {
+        Chapter {
+            id: "bereshit-4".into(),
+            book_id: "bereshit".into(),
+            kind: ChapterKind::Chapter,
+            n: 4,
+            title: "Bereshit 4".into(),
+            title_nodes: vec![],
+            subtitle: None,
+            status: Status::Brouillon,
+            blocks: vec![Block::Verses { verses }],
+            footer: None,
+            verse_count: 0,
+            lemmas: vec![],
+            source: "bereshit.md".into(),
+            reunions: Vec::new(),
+        }
+    }
+
+    fn shem_entry(lemma: &str) -> ShemEntry {
+        ShemEntry {
+            lemma: lemma.into(),
+            title: lemma.into(),
+            definition: vec![],
+            strong: None,
+            hebrew: None,
+            forms: Vec::new(),
+            body_count: None,
+            gloss_count: None,
+        }
+    }
+
+    /// L'hébreu d'une fiche sans numéro s'affiche, mais n'entre pas dans la
+    /// jointure ; avec un numéro, les deux y entrent ensemble.
+    #[test]
+    fn un_hebreu_sans_numero_ne_joint_aucun_mot() {
+        let mut sans_numero = shem_entry("lamekh-fils-de-metoushael");
+        sans_numero.hebrew = Some("לֶמֶךְ".into());
+        let porte = shem_for_linking(&sans_numero);
+        assert_eq!((porte.hebreu, porte.strong), (None, None));
+
+        let mut numerote = shem_entry("qayin");
+        numerote.hebrew = Some("קַיִן".into());
+        numerote.strong = Some("7014 b".into());
+        let porte = shem_for_linking(&numerote);
+        assert_eq!((porte.hebreu, porte.strong), (Some("קַיִן"), Some("7014 b")));
+    }
+
+    /// Un nom propre ouvre ses passages comme un intraduisible : corps et
+    /// gloses séparés, extrait centré sur lui, et dans **sa** table — `moreh`
+    /// nomme à la fois un intraduisible et un porteur.
+    #[test]
+    fn les_shemot_ont_leurs_occurrences_dans_une_table_a_part() {
+        let chapitre = bereshit_4(vec![
+            crate::schema::Verse {
+                n: 1,
+                nodes: crate::inline::parse_inline("Et [[Qayin]] naquit"),
+            },
+            crate::schema::Verse {
+                n: 17,
+                nodes: crate::inline::parse_inline(
+                    "[[Qayin]] bâtit une ville *[que [[Qayin]] nomme comme son fils]*",
+                ),
+            },
+            crate::schema::Verse {
+                n: 18,
+                nodes: crate::inline::parse_inline("[[Moreh]] et **moreh** et [[Inconnu]]"),
+            },
+        ]);
+        let mut glossary = vec![];
+        let shem_lemmas: HashSet<String> =
+            ["qayin", "moreh"].iter().map(|s| s.to_string()).collect();
+        let indexed = index_occurrences(&[chapitre], &mut glossary, &HashMap::new(), &shem_lemmas);
+
+        let qayin = &indexed.shem_occurrences["qayin"];
+        let lieux: Vec<(Option<u32>, TermLevel)> =
+            qayin.iter().map(|o| (o.verse, o.level)).collect();
+        assert_eq!(
+            lieux,
+            [
+                (Some(1), TermLevel::Body),
+                (Some(17), TermLevel::Body),
+                (Some(17), TermLevel::Gloss),
+            ]
+        );
+        assert!(qayin.iter().all(|o| o.snippet.contains("Qayin")));
+
+        // Le porteur dans sa table, l'intraduisible dans la sienne.
+        assert_eq!(indexed.shem_occurrences["moreh"].len(), 1);
+        assert!(!indexed.occurrences.contains_key("qayin"));
+        // Un nom sans fiche n'a pas de table où vivre.
+        assert!(!indexed.shem_occurrences.contains_key("inconnu"));
+
+        let shemot = with_occurrence_stats(
+            vec![shem_entry("qayin"), shem_entry("hevel")],
+            &indexed.shem_occurrences,
+        );
+        assert_eq!(shemot[0].forms, ["Qayin"]);
+        assert_eq!(
+            (shemot[0].body_count, shemot[0].gloss_count),
+            (Some(2), Some(1))
+        );
+        // Mesuré et jamais employé : zéro, pas « inconnu ».
+        assert_eq!(
+            (shemot[1].body_count, shemot[1].gloss_count),
+            (Some(0), Some(0))
+        );
+        assert!(shemot[1].forms.is_empty());
     }
 
     /// Une unité d'introduction dans un livre qui n'a que ça.

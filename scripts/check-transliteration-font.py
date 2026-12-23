@@ -64,7 +64,7 @@ TRANSLIT_SOURCES = (
     "unitTitle(",          # « Bə-řéʾshīth 6 », selon le registre
     "chapterTitle:",       # un renvoi composé sur le titre d'une unité
     "fiche?.titre",        # le titre de la fiche d'un mot
-    "entry.forms",         # les formes d'un mot du lexique
+    "forms.joined(",       # les formes d'un mot ou d'un nom, en repères
     "ontName(",            # le nom ONT d'un livre
     "Registre.title(",     # nom ONT ou français, selon le registre
 )

@@ -55,6 +55,14 @@ public protocol GlossaryRepository: Sendable {
 /// sans rien dire.
 public protocol ShemotRepository: Sendable {
     func entries() throws -> [ShemEntry]
+    /// Les passages où un nom paraît — lus de `occurrences.json`, table
+    /// `byShem`, à part de celle des intraduisibles.
+    func occurrences(of lemma: String) -> [Occurrence]
+}
+
+extension ShemotRepository {
+    /// Aucune occurrence connue : la fiche le dit plutôt que de rester muette.
+    public func occurrences(of lemma: String) -> [Occurrence] { [] }
 }
 
 // MARK: - Les langues sources

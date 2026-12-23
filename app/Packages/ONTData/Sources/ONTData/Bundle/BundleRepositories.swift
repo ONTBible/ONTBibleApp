@@ -194,6 +194,7 @@ public final class BundleShemotRepository: ShemotRepository, @unchecked Sendable
     private let bundle: Foundation.Bundle
     private let lock = NSLock()
     private var cached: [ShemEntry]?
+    private var cachedOccurrences: [String: [Occurrence]]?
 
     public init(bundle: Foundation.Bundle = .main) {
         self.bundle = bundle
@@ -208,5 +209,19 @@ public final class BundleShemotRepository: ShemotRepository, @unchecked Sendable
         let entries = file.entries.map(ShemEntry.init)
         cached = entries
         return entries
+    }
+
+    public func occurrences(of lemma: String) -> [Occurrence] {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if cachedOccurrences == nil {
+            cachedOccurrences = (try? BundleLoader.decode(
+                "occurrences",
+                as: ONTSchema.OccurrencesFile.self,
+                bundle: bundle
+            ))?.byShem.mapValues { $0.map(Occurrence.init) } ?? [:]
+        }
+        return cachedOccurrences?[lemma] ?? []
     }
 }

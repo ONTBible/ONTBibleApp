@@ -345,7 +345,11 @@ extension ShemEntry {
         self.init(
             lemma: dto.lemma,
             title: dto.title,
-            definition: dto.definition.map(Block.init)
+            definition: dto.definition.map(Block.init),
+            hebrew: dto.hebrew,
+            forms: dto.forms,
+            bodyCount: dto.bodyCount,
+            glossCount: dto.glossCount
         )
     }
 }

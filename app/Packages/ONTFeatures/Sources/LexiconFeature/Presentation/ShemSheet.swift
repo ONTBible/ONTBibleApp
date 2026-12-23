@@ -4,10 +4,11 @@ import SwiftUI
 
 /// La fiche d'un **Shem** — un porteur de nom.
 ///
-/// **Plus sobre que celle d'un intraduisible, et c'est voulu.** Une fiche de
-/// concept porte des repères qu'un nom propre n'a pas : la traduction arrêtée,
-/// les formes dérivées, la règle de balisage, le décompte des gloses. Les
-/// afficher vides ferait un écran qui promet ce qu'il n'a pas.
+/// **La forme de la fiche d'un intraduisible, sans ce qu'un nom n'a pas.**
+/// Elle a l'hébreu en tête, ses repères et ses passages depuis le 23 décembre
+/// 2026 (Gloire : « les fiches des shemot n'ont pas eu leur refonte »). Elle n'a
+/// ni traduction arrêtée ni règle de balisage : un nom propre ne se traduit pas.
+/// Un repère que le corpus publié ne mesure pas encore est omis, pas mis à zéro.
 ///
 /// Ce qu'elle porte, elle, est sa **structure** : quatre à six mouvements — la
 /// racine, le porteur, ce qu'il fait ailleurs dans le corpus, ce que son nom
@@ -23,6 +24,7 @@ public struct ShemSheet: View {
 
     let lemma: String
     private let shemot: any ShemotRepository
+    @State private var bodyOnly = true
 
     public init(lemma: String, shemot: any ShemotRepository) {
         self.lemma = lemma
@@ -38,18 +40,18 @@ public struct ShemSheet: View {
             List {
                 if let entree {
                     Section {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(entree.title)
-                                .font(ONTUI.hebreu(.ecran(26)))
-                                // La terre brûlée, la même qu'en lecture : le
-                                // lecteur doit reconnaître la couleur qu'il
-                                // vient de toucher.
-                                .foregroundStyle(ONTColors.shem(theme.mode))
+                        LexiconSheetHeader(
+                            hebrew: entree.hebrew,
+                            title: entree.title,
+                            // La terre brûlée, la même qu'en lecture : le
+                            // lecteur doit reconnaître la couleur qu'il vient
+                            // de toucher.
+                            titleColor: ONTColors.shem(theme.mode)
+                        ) {
                             Text("Nom propre")
                                 .font(ONTUI.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        .padding(.vertical, 4)
                         .accessibilityElement(children: .combine)
                     }
                     .ontRow()
@@ -78,6 +80,18 @@ public struct ShemSheet: View {
                         }
                     }
                     .ontRow()
+
+                    LexiconLandmarksSection(
+                        firstUse: nil,
+                        bodyCount: entree.bodyCount,
+                        glossCount: entree.glossCount,
+                        forms: entree.forms
+                    )
+
+                    LexiconOccurrencesSection(
+                        occurrences: shemot.occurrences(of: lemma),
+                        bodyOnly: $bodyOnly
+                    )
                 } else {
                     Section {
                         // Un lemme qu'aucune fiche ne porte : le corpus et
