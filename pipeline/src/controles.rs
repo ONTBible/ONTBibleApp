@@ -903,6 +903,7 @@ mod tests {
             verse_count: 1,
             lemmas: vec![],
             source: "essai.md".into(),
+            reunions: Vec::new(),
         }
     }
 
@@ -1195,6 +1196,7 @@ mod epreuves_du_niveau_trois {
             verse_count: 1,
             lemmas: vec![],
             source: "bereshit-1.md".into(),
+            reunions: Vec::new(),
         }
     }
 
