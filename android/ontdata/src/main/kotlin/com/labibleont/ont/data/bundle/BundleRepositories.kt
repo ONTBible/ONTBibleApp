@@ -134,6 +134,14 @@ public class AssetShemotRepository(private val context: Context) : ShemotReposit
     override fun fiche(lemma: String): ShemEntry? = parLemme.get()[lemma]
 
     override fun all(): kotlin.collections.List<ShemEntry> = parLemme.get().values.toList()
+
+    private val passages = Cache {
+        AssetLoader.decode<OccurrencesFile>(context, "data/occurrences.json")
+            .byShem.mapValues { (_, v) -> v.map { it.versDomaine() } }
+    }
+
+    override fun occurrences(lemma: String): kotlin.collections.List<Occurrence> =
+        passages.get()[lemma].orEmpty()
 }
 
 /** L'index de recherche. */

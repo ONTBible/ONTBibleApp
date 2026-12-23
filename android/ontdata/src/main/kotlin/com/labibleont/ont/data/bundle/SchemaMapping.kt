@@ -121,7 +121,15 @@ internal fun kotlin.collections.List<DtoInline>.versDomaine(): kotlin.collection
     map { it.versDomaine() }
 
 internal fun DtoShemEntry.versDomaine(): ShemEntry =
-    ShemEntry(lemma = lemma, title = title, definition = definition.map { it.versDomaine() })
+    ShemEntry(
+        lemma = lemma,
+        title = title,
+        definition = definition.map { it.versDomaine() },
+        hebrew = hebrew,
+        forms = forms,
+        bodyCount = bodyCount,
+        glossCount = glossCount,
+    )
 
 internal fun DtoVerse.versDomaine(): Verse = Verse(n = n, nodes = nodes.versDomaine())
 
