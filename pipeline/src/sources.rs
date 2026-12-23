@@ -315,6 +315,23 @@ pub struct MotPublie {
     /// vault.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub translit: Option<String>,
+    /// **La personne que ce mot nomme** : la clé de sa fiche dans
+    /// `shemot.json`, telle que la carte des personnes du vault la donne —
+    /// `sources/personnes/<témoin>/<livre>.json`.
+    ///
+    /// Absente sur la plupart des mots, comme `translit` : un mot qui ne
+    /// nomme personne n'écrit pas la clé. `default` en plus de
+    /// `skip_serializing_if`, pour que `bin/departager` relise un fichier
+    /// d'avant la carte sans échouer.
+    ///
+    /// Quand elle est là, `cible` est la même fiche de Shem : la carte a été
+    /// faite verset par verset, le numéro de Strong ne sépare pas deux
+    /// homonymes, et c'est elle qui l'emporte. Le champ reste distinct de
+    /// `cible` parce qu'il dit autre chose — « ce mot désigne ce porteur-là »,
+    /// un fait établi par le vault, et non « ce mot ouvre cette fiche », une
+    /// jointure que le pipeline a pu déduire de la forme.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     /// La fiche ONT que ce mot ouvre — absente quand aucune ne lui correspond.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cible: Option<CibleDuNiveauTrois>,
@@ -1526,6 +1543,8 @@ pub struct Preparation {
     /// Ce que la jointure des translittérations a donné — voir
     /// [`BilanDesTranslitterations`].
     pub translitterations: BilanDesTranslitterations,
+    /// Les mots émis qui nomment une personne de la carte.
+    pub person_words: u32,
 }
 
 /// Accroche les divergences d'éditions aux positions d'une unité.
@@ -1588,8 +1607,36 @@ fn lire_la_table_des_lectures(
     temoin: &str,
     livre: &str,
 ) -> Result<HashMap<String, Vec<Option<String>>>, String> {
+    read_word_table(dossier, "translitterations", temoin, livre)
+}
+
+/// **La carte des personnes d'un livre**, tenue par le vault :
+/// `sources/personnes/<témoin>/<livre>.json`, de la même forme que la table
+/// des translittérations — par verset, une liste alignée sur `w`, qui porte la
+/// clé d'une fiche de `lexique/` ou `null`. Les versets sans personne sont
+/// absents. Voir [`attach_persons`] pour ce qu'on en fait, et ce qu'on refuse.
+fn read_person_map(
+    dossier: &Path,
+    temoin: &str,
+    livre: &str,
+) -> Result<HashMap<String, Vec<Option<String>>>, String> {
+    read_word_table(dossier, PERSONS, temoin, livre)
+}
+
+/// Le dossier de `sources/` qui porte la carte des personnes.
+const PERSONS: &str = "personnes";
+
+/// Une table du vault **alignée sur les mots** d'un témoin :
+/// `sources/<couche>/<témoin>/<livre>.json`. Absente, elle est vide ;
+/// présente mais illisible, elle arrête tout.
+fn read_word_table(
+    dossier: &Path,
+    layer: &str,
+    temoin: &str,
+    livre: &str,
+) -> Result<HashMap<String, Vec<Option<String>>>, String> {
     let chemin = dossier
-        .join("translitterations")
+        .join(layer)
         .join(temoin)
         .join(format!("{livre}.json"));
     if !chemin.is_file() {
@@ -1600,13 +1647,109 @@ fn lire_la_table_des_lectures(
     serde_json::from_str(&brut).map_err(|e| format!("{} illisible : {e}", chemin.display()))
 }
 
+/// **Les personnes d'un verset**, alignées sur les mots que le témoin
+/// étiquette — ceux que [`MotPublie`] émet.
+///
+/// `words` est le verset entier, `w` du témoin : sa forme, et s'il est
+/// étiqueté. `keys` est la ligne de la carte pour ce verset, alignée sur
+/// `w`. `resolve_person` rend la clé de la fiche **livrée** que la clé de la
+/// carte désigne, ou rien.
+///
+/// ## Trois refus, et tous arrêtent la construction
+///
+/// La table des translittérations se contente d'un relevé quand elle ne
+/// s'aligne pas : le verset s'en passe, et rien de faux ne s'affiche. Une
+/// personne, si : rattacher un nom au mauvais mot, c'est faire toucher au
+/// lecteur un porteur qui n'est pas celui du texte. Et une clé qui ne mène à
+/// aucune fiche ouvrirait une feuille vide. Le vault engendre la carte ; une
+/// carte fausse est un défaut du vault, et il se dit avec le livre, le verset
+/// et le mot.
+///
+/// - **une clé sans fiche livrée** ;
+/// - **une ligne qui ne compte pas autant de mots que le verset** ;
+/// - **une clé posée sur un mot que le témoin n'étiquette pas** : ce mot
+///   n'est pas émis, la personne serait perdue en silence.
+fn attach_persons(
+    reference: &str,
+    words: &[(&str, bool)],
+    keys: &[Option<String>],
+    resolve_person: &dyn Fn(&str) -> Option<String>,
+) -> Result<Vec<Option<String>>, String> {
+    if keys.len() != words.len() {
+        return Err(format!(
+            "{reference} : la carte des personnes porte {} mots, le témoin {} — \
+             elle ne s'aligne plus sur le verset",
+            keys.len(),
+            words.len()
+        ));
+    }
+    let mut persons = Vec::new();
+    for (position, ((form, tagged), key)) in words.iter().zip(keys).enumerate() {
+        let person = match key {
+            Some(key) => {
+                let Some(lemma) = resolve_person(key) else {
+                    return Err(format!(
+                        "{reference}, mot {} ({form}) : la carte des personnes désigne \
+                         « {key} », qui n'est aucune fiche livrée",
+                        position + 1
+                    ));
+                };
+                if !tagged {
+                    return Err(format!(
+                        "{reference}, mot {} ({form}) : la carte des personnes y place \
+                         « {key} », mais le témoin n'étiquette pas ce mot — il n'est pas \
+                         émis, et la personne serait perdue",
+                        position + 1
+                    ));
+                }
+                Some(lemma)
+            }
+            None => None,
+        };
+        if *tagged {
+            persons.push(person);
+        }
+    }
+    Ok(persons)
+}
+
+/// **La carte l'emporte sur le numéro de Strong.** Le numéro ne sépare pas
+/// deux porteurs du même nom ; la carte, faite verset par verset, sait lequel
+/// le texte désigne. Mesuré sur la copie d'essai du vault du 23 décembre
+/// 2026 : sur 522 mots rattachés, 86 ouvraient une autre fiche par le numéro —
+/// `Ḥawilah` le pays là où *Bereshit* 10:7 nomme `Ḥawilah`, fils de Kush.
+fn apply_persons(mots: &mut [MotPublie], persons: Vec<Option<String>>) {
+    for (mot, person) in mots.iter_mut().zip(persons) {
+        if let Some(lemma) = person {
+            mot.cible = Some(CibleDuNiveauTrois::Shem {
+                lemma: lemma.clone(),
+            });
+            mot.person = Some(lemma);
+        }
+    }
+}
+
+/// **Ce que `preparer` pose sur chaque mot émis**, et qu'il reçoit de
+/// `build` parce que c'est là que les fiches existent : la fiche qu'il ouvre,
+/// sa translittération, la personne qu'il nomme.
+pub struct WordAnnotations<'a> {
+    pub liaison: &'a mut LiaisonDesMots,
+    pub translitterations: &'a Translitterations,
+    /// **La fiche livrée qu'une clé de la carte des personnes désigne.**
+    ///
+    /// Passée, et non calculée ici : la clé d'une fiche est son nom de
+    /// fichier passé par `inline::slugify`, et `inline` vit derrière
+    /// `parsers`, comme `config`. C'est `build` qui sait quelles fiches
+    /// partent.
+    pub resolve_person: &'a dyn Fn(&str) -> Option<String>,
+}
+
 pub fn preparer(
     racine: &Path,
     unites: &[Chapter],
     transmissions: &BTreeMap<u32, (String, String)>,
     numero_vers_slug: &BTreeMap<u32, String>,
-    liaison: &mut LiaisonDesMots,
-    translitterations: &Translitterations,
+    annotations: WordAnnotations<'_>,
     // **L'estampille de cette génération, passée et non cherchée.**
     //
     // `config` vit derrière le jeu de fonctionnalités `parsers` ; ce module-ci
@@ -1620,6 +1763,11 @@ pub fn preparer(
     // quand une génération date, il l'inscrit.
     genere: &str,
 ) -> Result<Option<Preparation>, String> {
+    let WordAnnotations {
+        liaison,
+        translitterations,
+        resolve_person,
+    } = annotations;
     let dossier = racine.join(SOURCES);
     let manifeste = dossier.join("MANIFEST.json");
     if !manifeste.is_file() {
@@ -1650,6 +1798,9 @@ pub fn preparer(
     let mut longueurs: BTreeMap<(String, u32), Option<u32>> = BTreeMap::new();
     // Ce que la jointure des translittérations aura donné, pour le relevé.
     let mut bilan = BilanDesTranslitterations::default();
+    // Les mots émis qu'une personne de la carte a reçus — comptés à
+    // l'émission, pour la même raison que les disputes.
+    let mut person_words: u32 = 0;
 
     for (cle, t) in &vault.sources {
         temoins.insert(
@@ -1691,6 +1842,10 @@ pub fn preparer(
             );
 
             let table = lire_la_table_des_lectures(&dossier, cle, livre_source)?;
+            let person_map = read_person_map(&dossier, cle, livre_source)?;
+            // Les versets de la carte que le témoin a bien portés ; ceux qui
+            // restent après la lecture désignent un verset qui n'existe pas.
+            let mut mapped_verses: Vec<&str> = Vec::new();
             // (chapitre, verset) → la lecture de chaque mot étiqueté, alignée
             // sur `mots_par_ref` ; absent quand la table ne connaît pas le
             // verset.
@@ -1708,7 +1863,7 @@ pub fn preparer(
                         .map(|m| m.t.as_str())
                         .collect::<Vec<_>>()
                         .join(" ");
-                let mots: Vec<MotPublie> =
+                let mut mots: Vec<MotPublie> =
                     v.w.iter()
                         .filter(|m| m.oshb.is_some())
                         .map(|m| {
@@ -1722,6 +1877,8 @@ pub fn preparer(
                                 // décide de la translittération. Elle est posée
                                 // plus bas, quand la jointure est faite.
                                 translit: None,
+                                // Posée juste après, depuis la carte.
+                                person: None,
                                 t: m.t.clone(),
                                 lem: Some(o.lem.clone()),
                                 morph: Some(o.morph.clone()),
@@ -1733,6 +1890,15 @@ pub fn preparer(
                 // alignée. Une longueur qui ne concorde pas ne s'aligne pas au
                 // hasard — le verset est relevé et se passe de la table.
                 let reference = format!("{livre_source}.{}.{}", v.c, v.v);
+                if let Some((mapped, keys)) = person_map.get_key_value(&reference) {
+                    let words: Vec<(&str, bool)> =
+                        v.w.iter()
+                            .map(|m| (m.t.as_str(), m.oshb.is_some()))
+                            .collect();
+                    let persons = attach_persons(&reference, &words, keys, resolve_person)?;
+                    apply_persons(&mut mots, persons);
+                    mapped_verses.push(mapped);
+                }
                 match table.get(&reference) {
                     Some(lectures) if lectures.len() == v.w.len() => {
                         let alignees: Vec<Option<String>> =
@@ -1759,6 +1925,20 @@ pub fn preparer(
                 par_ref.insert((v.c, v.v), texte);
                 let e = par_chapitre.entry(v.c).or_insert(0);
                 *e = (*e).max(v.v);
+            }
+
+            if mapped_verses.len() != person_map.len() {
+                let mut absent: Vec<&str> = person_map
+                    .keys()
+                    .map(String::as_str)
+                    .filter(|r| !mapped_verses.contains(r))
+                    .collect();
+                absent.sort();
+                return Err(format!(
+                    "{livre_source} : la carte des personnes désigne des versets que le \
+                     témoin {cle} ne porte pas — {}",
+                    absent.join(", ")
+                ));
             }
 
             // **Le versement au relevé des longueurs, ici et pas plus bas.**
@@ -1970,6 +2150,7 @@ pub fn preparer(
                             }
                         }
                     }
+                    person_words += mots.iter().filter(|m| m.person.is_some()).count() as u32;
                     sortie.push(VersetPublie {
                         n: numeros.get(i).copied().unwrap_or((i + 1) as u32),
                         t: texte,
@@ -2113,6 +2294,7 @@ pub fn preparer(
             .filter_map(|(cle, n)| n.map(|n| (cle, n)))
             .collect(),
         translitterations: bilan,
+        person_words,
     }))
 }
 
@@ -3393,5 +3575,178 @@ mod tests {
             &BTreeMap::new(),
         );
         assert!(out.is_empty());
+    }
+}
+
+/// **La carte des personnes, de bout en bout** : un vault d'épreuve sur
+/// disque — manifeste, témoin, carte —, une unité, et `preparer` qui émet.
+#[cfg(test)]
+mod persons {
+    use super::*;
+    use crate::schema::{ChapterKind, Status, Subtitle, Verse};
+
+    /// Deux homonymes : le numéro de Strong n'en connaît qu'un — la fiche
+    /// `nachor` le déclare —, la carte désigne l'autre.
+    const NACHOR: &str = "נָחוֹר";
+
+    fn vault_with_map(map: &str) -> std::path::PathBuf {
+        let racine = {
+            // Un compteur, et non l'horloge seule : macOS rend la microseconde,
+            // et deux épreuves lancées en parallèle tombaient sur le même
+            // dossier — l'une effaçait celui de l'autre.
+            static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            std::env::temp_dir().join(format!("ont-personnes-{}-{n}", std::process::id()))
+        };
+        let _ = std::fs::remove_dir_all(&racine);
+        let sources = racine.join(SOURCES);
+        fs::create_dir_all(sources.join("he-wlc")).expect("dossier d'épreuve");
+        fs::create_dir_all(sources.join(PERSONS).join("he-wlc")).expect("dossier d'épreuve");
+        fs::write(
+            sources.join("MANIFEST.json"),
+            r#"{"sources":{"he-wlc":{"nom":"WLC","langue":"he","attribution":"—",
+                "livres":{"Gen":{"ont":1,"slug":"bereshit"}}}}}"#,
+        )
+        .expect("manifeste d'épreuve");
+        fs::write(
+            sources.join("he-wlc/Gen.jsonl"),
+            r#"{"c":1,"v":1,"w":[{"t":"וְ"},{"t":"נָח֖וֹר","oshb":{"lem":"5152","morph":"HNpm"}},{"t":"אָחִ֑יו","oshb":{"lem":"251","morph":"HNcmsc"}}]}"#,
+        )
+        .expect("témoin d'épreuve");
+        fs::write(sources.join(PERSONS).join("he-wlc/Gen.json"), map).expect("carte d'épreuve");
+        racine
+    }
+
+    fn unit() -> Chapter {
+        Chapter {
+            id: "bereshit-1".into(),
+            book_id: "bereshit".into(),
+            kind: ChapterKind::Chapter,
+            n: 1,
+            title: "Bereshit 1".into(),
+            title_nodes: Vec::new(),
+            subtitle: Some(Subtitle {
+                french: String::new(),
+                hebrew: String::new(),
+                reference: Some("1".into()),
+            }),
+            status: Status::Brouillon,
+            blocks: vec![Block::Verses {
+                verses: vec![Verse {
+                    n: 1,
+                    nodes: Vec::new(),
+                }],
+            }],
+            footer: None,
+            verse_count: 1,
+            lemmas: Vec::new(),
+            source: String::new(),
+            reunions: Vec::new(),
+        }
+    }
+
+    fn prepare(map: &str) -> Result<Option<Preparation>, String> {
+        let racine = vault_with_map(map);
+        let mut liaison = LiaisonDesMots::nouvelle([FichePourLaJointure {
+            lemme: "nachor",
+            hebreu: Some(NACHOR),
+            strong: Some("5152"),
+            shem: true,
+        }]);
+        let delivered = ["nachor", "nachor-fils-de-terach"];
+        let resolve = |key: &str| {
+            let lemma = key.to_lowercase();
+            delivered.contains(&lemma.as_str()).then_some(lemma)
+        };
+        let prepared = preparer(
+            &racine,
+            &[unit()],
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            WordAnnotations {
+                liaison: &mut liaison,
+                translitterations: &Translitterations::default(),
+                resolve_person: &resolve,
+            },
+            "2026-12-23T00:00:00Z",
+        );
+        let _ = fs::remove_dir_all(&racine);
+        prepared
+    }
+
+    /// **La clé traverse jusqu'au mot émis, et la carte l'emporte sur le
+    /// numéro.** Sans la carte, le Strong 5152 ouvre `nachor` ; la carte dit
+    /// que ce verset parle de l'autre.
+    #[test]
+    fn la_carte_l_emporte_sur_le_numero_de_strong() {
+        let preparation = prepare(r#"{"Gen.1.1":[null,"Nachor-fils-de-Terach",null]}"#)
+            .expect("le build passe")
+            .expect("des sources");
+        let mots = &preparation.fichiers[0].1.unites["bereshit-1"][0].mots;
+        assert_eq!(mots.len(), 2, "le mot non étiqueté n'est pas émis");
+        assert_eq!(mots[0].person.as_deref(), Some("nachor-fils-de-terach"));
+        assert_eq!(
+            mots[0].cible,
+            Some(CibleDuNiveauTrois::Shem {
+                lemma: "nachor-fils-de-terach".into()
+            }),
+            "la carte, et non le numéro"
+        );
+        assert_eq!(mots[1].person, None);
+        assert_eq!(preparation.person_words, 1);
+
+        let json = corps_json(&preparation.fichiers[0].1).expect("sérialisable");
+        assert_eq!(
+            json.matches("\"person\"").count(),
+            1,
+            "escamoté là où il n'y a personne : {json}"
+        );
+    }
+
+    /// **Une clé sans fiche livrée arrête la construction**, et l'erreur dit
+    /// le livre, le verset et le mot.
+    #[test]
+    fn une_cle_sans_fiche_livree_est_une_erreur_de_build() {
+        let erreur = prepare(r#"{"Gen.1.1":[null,"Nachor-fils-de-Haran",null]}"#)
+            .err()
+            .expect("le build s'arrête");
+        assert!(erreur.contains("Gen.1.1, mot 2 (נָח֖וֹר)"), "{erreur}");
+        assert!(erreur.contains("« Nachor-fils-de-Haran »"), "{erreur}");
+    }
+
+    /// Une ligne qui ne s'aligne plus sur le verset, une clé sur un mot que
+    /// le témoin n'émet pas, un verset que le témoin ne porte pas : trois
+    /// cartes fausses, trois arrêts.
+    #[test]
+    fn une_carte_qui_ne_s_aligne_pas_arrete_aussi() {
+        for (carte, attendu) in [
+            (
+                r#"{"Gen.1.1":[null,"Nachor"]}"#,
+                "porte 2 mots, le témoin 3",
+            ),
+            (
+                r#"{"Gen.1.1":["Nachor",null,null]}"#,
+                "n'étiquette pas ce mot",
+            ),
+            (r#"{"Gen.1.2":[null,"Nachor",null]}"#, "Gen.1.2"),
+        ] {
+            let erreur = prepare(carte).err().expect("le build s'arrête");
+            assert!(erreur.contains(attendu), "{carte} → {erreur}");
+        }
+    }
+
+    /// Sans carte, rien ne change : le numéro ouvre sa fiche, et aucun mot ne
+    /// porte de personne.
+    #[test]
+    fn sans_carte_le_numero_repond_comme_avant() {
+        let preparation = prepare("{}").expect("le build passe").expect("des sources");
+        let mots = &preparation.fichiers[0].1.unites["bereshit-1"][0].mots;
+        assert_eq!(
+            mots[0].cible,
+            Some(CibleDuNiveauTrois::Shem {
+                lemma: "nachor".into()
+            })
+        );
+        assert_eq!(mots[0].person, None);
     }
 }
