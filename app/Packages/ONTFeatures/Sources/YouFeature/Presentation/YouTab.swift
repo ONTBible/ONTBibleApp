@@ -47,9 +47,13 @@ public struct YouTab: View {
     /// l'énumération, et une fonte ajoutée là est créditée ici d'office.
     public static var fontesHebraiques: [String] { HebrewFont.allCases.map(\.label) }
 
+    /// Les fontes **dérivées** qu'on distribue : l'OFL autorise la
+    /// modification, à condition de la créditer sous son propre nom.
+    public static let fontesDerivees = ["Jost ONT"]  // ne se traduit pas : nom de fonte
+
     /// Tout ce que l'écran crédite — hébreu compris.
     public static var creditsDesFontes: [String] {
-        ([fonteDesTitres] + fontesHebraiques + fontesDuCorps)
+        ([fonteDesTitres] + fontesDerivees + fontesHebraiques + fontesDuCorps)
             .reduce(into: []) { liste, nom in
                 if !liste.contains(nom) { liste.append(nom) }
             }
@@ -320,7 +324,7 @@ public struct YouTab: View {
                 // seule dirait de quoi est fait l'écran de celui qui a
                 // écrit la ligne. Georgia n'y est pas : Apple la livre,
                 // nous ne la distribuons pas.
-                LabeledContent("Titres", value: "\(Self.fonteDesTitres) — OFL")  // ne se traduit pas : fonte et licence
+                LabeledContent("Titres", value: ([Self.fonteDesTitres] + Self.fontesDerivees).joined(separator: ", ") + " — OFL")  // ne se traduit pas : fonte et licence
                     .ontCarteDeLigne()
                 LabeledContent(
                     "Corps",

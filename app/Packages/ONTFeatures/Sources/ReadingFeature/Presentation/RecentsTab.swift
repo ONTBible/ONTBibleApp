@@ -1551,8 +1551,9 @@ private struct TabCard: View {
                     // **En Jost, l'exception voulue** à l'hébreu en Literata
                     // italique : Gloire, 16 décembre 2026, « remets en Jost
                     // dans la tab Récents les noms des livres ». Une carte se
-                    // repère, elle ne se lit pas.
-                    .font(ONTUI.etiquette)
+                    // repère, elle ne se lit pas. La Jost complétée, depuis le
+                    // 23/12/26 : l'originale n'a ni ə, ni ʾ ʿ, ni ḥ.
+                    .font(ONTUI.etiquetteTranslitteree)
                     .lineLimit(1)
                     .truncationMode(.tail)
             } else {
