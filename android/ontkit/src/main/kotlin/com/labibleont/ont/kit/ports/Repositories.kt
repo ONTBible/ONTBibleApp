@@ -72,6 +72,15 @@ public interface ShemotRepository {
 
     /** Toutes les fiches, sans ordre garanti : le segment Shemot du lexique. */
     public fun all(): kotlin.collections.List<ShemEntry>
+
+    /**
+     * Les passages où un nom paraît — `occurrences.json`, table `byShem`.
+     *
+     * **Une table à part de celle des intraduisibles** : un même lemme peut
+     * nommer un concept et un porteur — `moreh` est les deux —, et une table
+     * commune verserait les passages de l'un dans la fiche de l'autre.
+     */
+    public fun occurrences(lemma: String): kotlin.collections.List<Occurrence> = emptyList()
 }
 
 /** L'index de recherche. */

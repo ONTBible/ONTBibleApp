@@ -260,4 +260,16 @@
     <string name="hebrew_font_arimo_note">Sans empattement, franche</string>
     <string name="hebrew_font_alef_note">Sans empattement, ronde</string>
     <string name="open_source_licenses">Licences open source</string>
+    <string name="proper_noun">Nom propre</string>
+    <string name="landmarks">Repères</string>
+    <string name="in_the_body">Dans le corps</string>
+    <string name="forms_label">Formes</string>
+    <string name="no_occurrence_yet">Aucune occurrence dans le corpus rédigé à ce jour.</string>
+    <plurals name="and_n_others">
+        <item quantity="one">… et %1$d autre</item>
+        <item quantity="other">… et %1$d autres</item>
+    </plurals>
+    <string name="what_the_name_carries">Ce que son nom porte</string>
+    <string name="shem_without_entry">Ce nom est balisé dans le texte, mais sa fiche n\'est pas encore écrite.</string>
+    <string name="what_it_means">Ce qu\'il signifie</string>
 </resources>

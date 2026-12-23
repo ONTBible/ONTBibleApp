@@ -77,6 +77,8 @@ EXEMPT_LITERALS = {
     "David Libre": "nom de fonte",
     "Libertinus Serif": "nom de fonte",
     "Noto Sans Hebrew": "nom de fonte",
+    " 0 intro": "motif cherché dans un identifiant d'unité, jamais affiché",
+    " — intro": "référence d'un passage d'introduction, comme iOS `LexiconOccurrencesSection.reference` qui ne la traduit pas",
     " — OFL": "nom de licence, après la liste des fontes hébraïques des crédits",
     "Google": "marque",
     "Hant": "code de script ISO 15924, pas du texte",

@@ -725,6 +725,58 @@ fn orphan_fiches(
     orphans
 }
 
+/// **L'ordre du texte**, pour les listes de passages.
+///
+/// Les unités arrivent à l'index dans l'ordre de leurs identifiants, triés
+/// comme des chaînes : `bereshit-11` passait avant `bereshit-4`, et le premier
+/// passage d'une fiche n'était pas le premier du livre. Décision d'iOS, le
+/// 23 décembre 2026 : le pipeline trie, une fois, et les trois liseuses
+/// reçoivent la liste dans l'ordre de lecture — le livre dans l'ordre du
+/// corpus, puis l'unité par son numéro, puis le verset, puis le corps avant la
+/// glose. À clés égales, l'ordre d'écriture reste (tri stable).
+struct ReadingOrder {
+    book_rank: HashMap<String, usize>,
+    unit_number: HashMap<String, u32>,
+}
+
+impl ReadingOrder {
+    fn new<'a>(
+        books_in_corpus_order: impl IntoIterator<Item = &'a str>,
+        chapters: &[Chapter],
+    ) -> Self {
+        let mut book_rank = HashMap::new();
+        for (rank, id) in books_in_corpus_order.into_iter().enumerate() {
+            book_rank.entry(id.to_string()).or_insert(rank);
+        }
+        let unit_number = chapters.iter().map(|c| (c.id.clone(), c.n)).collect();
+        ReadingOrder {
+            book_rank,
+            unit_number,
+        }
+    }
+
+    fn sort(&self, table: &mut BTreeMap<String, Vec<Occurrence>>) {
+        for list in table.values_mut() {
+            list.sort_by_key(|o| {
+                (
+                    // Un livre que le corpus ne publie pas passe en dernier,
+                    // plutôt que de s'intercaler au hasard.
+                    self.book_rank
+                        .get(&o.book_id)
+                        .copied()
+                        .unwrap_or(usize::MAX),
+                    self.unit_number
+                        .get(&o.chapter_id)
+                        .copied()
+                        .unwrap_or(u32::MAX),
+                    o.verse.unwrap_or(0),
+                    matches!(o.level, TermLevel::Gloss),
+                )
+            });
+        }
+    }
+}
+
 /// Ce qu'une fiche de Shem apporte à la jointure des mots du verset.
 ///
 /// **Un hébreu sans numéro ne joint rien.** Le vault l'écrit pour l'affichage
@@ -1454,7 +1506,16 @@ pub fn build() -> Result<BuildResult, String> {
     let chuqqot = chuqqot;
 
     let shem_lemmas: HashSet<String> = shemot.iter().map(|s| s.lemma.clone()).collect();
-    let indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index, &shem_lemmas);
+    let mut indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index, &shem_lemmas);
+    let order = ReadingOrder::new(
+        corpora
+            .iter()
+            .flat_map(|c| c.modes.iter().flat_map(|m| m.books.iter()))
+            .map(|b| b.id.as_str()),
+        &lu.chapters,
+    );
+    order.sort(&mut indexed.occurrences);
+    order.sort(&mut indexed.shem_occurrences);
     let shemot = with_occurrence_stats(shemot, &indexed.shem_occurrences);
 
     let books: Vec<&Book> = corpora
@@ -3012,6 +3073,59 @@ mod tests {
             body_count: None,
             gloss_count: None,
         }
+    }
+
+    /// Les passages suivent l'ordre de lecture : `bereshit-4` avant
+    /// `bereshit-11`, que le tri de chaînes inversait ; le livre dans l'ordre
+    /// du corpus ; et, dans un verset, le corps avant la glose.
+    #[test]
+    fn les_passages_suivent_l_ordre_du_texte() {
+        fn passage(book: &str, chapter: &str, verse: u32, level: TermLevel) -> Occurrence {
+            Occurrence {
+                book_id: book.into(),
+                chapter_id: chapter.into(),
+                verse: Some(verse),
+                form: "Qayin".into(),
+                level,
+                snippet: String::new(),
+            }
+        }
+        let mut b4 = bereshit_4(vec![]);
+        b4.n = 4;
+        let mut b11 = bereshit_4(vec![]);
+        b11.id = "bereshit-11".into();
+        b11.n = 11;
+        let mut shemot_2 = bereshit_4(vec![]);
+        shemot_2.id = "shemot-2".into();
+        shemot_2.book_id = "shemot".into();
+        shemot_2.n = 2;
+        let order = ReadingOrder::new(["bereshit", "shemot"], &[b11, b4, shemot_2]);
+
+        let mut table = BTreeMap::from([(
+            "qayin".to_string(),
+            vec![
+                passage("shemot", "shemot-2", 1, TermLevel::Body),
+                passage("bereshit", "bereshit-11", 2, TermLevel::Gloss),
+                passage("bereshit", "bereshit-4", 17, TermLevel::Gloss),
+                passage("bereshit", "bereshit-4", 17, TermLevel::Body),
+                passage("bereshit", "bereshit-4", 1, TermLevel::Body),
+            ],
+        )]);
+        order.sort(&mut table);
+        let lieux: Vec<(&str, Option<u32>, TermLevel)> = table["qayin"]
+            .iter()
+            .map(|o| (o.chapter_id.as_str(), o.verse, o.level))
+            .collect();
+        assert_eq!(
+            lieux,
+            [
+                ("bereshit-4", Some(1), TermLevel::Body),
+                ("bereshit-4", Some(17), TermLevel::Body),
+                ("bereshit-4", Some(17), TermLevel::Gloss),
+                ("bereshit-11", Some(2), TermLevel::Gloss),
+                ("shemot-2", Some(1), TermLevel::Body),
+            ]
+        );
     }
 
     /// L'hébreu d'une fiche sans numéro s'affiche, mais n'entre pas dans la

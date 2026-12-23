@@ -256,4 +256,15 @@
     <string name="hebrew_font_arimo_note">サンセリフ、率直</string>
     <string name="hebrew_font_alef_note">サンセリフ、丸みのある</string>
     <string name="open_source_licenses">オープンソースライセンス</string>
+    <string name="proper_noun">固有名詞</string>
+    <string name="landmarks">目印</string>
+    <string name="in_the_body">本文中</string>
+    <string name="forms_label">語形</string>
+    <string name="no_occurrence_yet">これまでに書かれた本文には出現しません。</string>
+    <plurals name="and_n_others">
+        <item quantity="other">…ほか %1$d 件</item>
+    </plurals>
+    <string name="what_the_name_carries">その名が担うもの</string>
+    <string name="shem_without_entry">この名前は本文でタグ付けされていますが、項目はまだ書かれていません。</string>
+    <string name="what_it_means">意味</string>
 </resources>

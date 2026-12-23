@@ -1864,7 +1864,7 @@ private fun Racine(
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = ONTColors.surface(theme),
             ) {
-                ShemSheet(entree = entree, reglages = preferences)
+                ShemSheet(entree = entree, occurrences = remember(lemme) { shemot.occurrences(lemme) }, reglages = preferences)
             }
         }
     }

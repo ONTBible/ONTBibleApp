@@ -256,4 +256,15 @@
     <string name="hebrew_font_arimo_note">无衬线，直率</string>
     <string name="hebrew_font_alef_note">无衬线，圆润</string>
     <string name="open_source_licenses">开源许可</string>
+    <string name="proper_noun">专有名词</string>
+    <string name="landmarks">要点</string>
+    <string name="in_the_body">正文中</string>
+    <string name="forms_label">词形</string>
+    <string name="no_occurrence_yet">迄今已撰写的语料中没有出现。</string>
+    <plurals name="and_n_others">
+        <item quantity="other">……另有 %1$d 条</item>
+    </plurals>
+    <string name="what_the_name_carries">其名所承载的</string>
+    <string name="shem_without_entry">此名称已在经文中标注，但其词条尚未撰写。</string>
+    <string name="what_it_means">含义</string>
 </resources>
