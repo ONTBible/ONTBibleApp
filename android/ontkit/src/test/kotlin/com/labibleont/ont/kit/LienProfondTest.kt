@@ -181,6 +181,35 @@ public class LienProfondTest {
         assertNull(LienProfond.lire("https://ontbible.com/fr/reader/bereshit/bereshit-1"))
     }
 
+    // ── La webapp sur app.ontbible.com (#813) ───────────────────────────
+
+    @Test
+    public fun `la webapp sur son hote propre, sans arbre, ouvre le passage`() {
+        assertEquals(
+            LienProfond.Unite("bereshit", "bereshit-1", setOf(2)),
+            LienProfond.lire("https://app.ontbible.com/fr/bible/bereshit/bereshit-1?v=2"),
+        )
+        assertEquals(LienProfond.Livre("bereshit"), LienProfond.lire("https://app.ontbible.com/fr/bible/bereshit"))
+        assertEquals(
+            LienProfond.Unite("bereshit", "bereshit-1"),
+            LienProfond.lire("https://app.ontbible.com/fr/webapp/bible/bereshit/bereshit-1"),
+        )
+    }
+
+    @Test
+    public fun `ni un autre hote, ni un prefixe de bible`() {
+        assertNull(LienProfond.lire("https://evil.ontbible.com/fr/bible/bereshit"))
+        assertNull(LienProfond.lire("https://app.example.com/fr/bible/bereshit"))
+        assertNull(LienProfond.lire("https://app.ontbible.com/fr/bibliotheque/bereshit"))
+        assertNull(LienProfond.lire("https://app.ontbible.com/fr/compte"))
+    }
+
+    @Test
+    public fun `une base deja sous app lit encore le site`() {
+        assertEquals(setOf("ontbible.com", "app.ontbible.com"), LienProfond.hotesDuSite("app.ontbible.com"))
+        assertEquals(setOf("ontbible.com", "app.ontbible.com"), LienProfond.hotesDuSite("ontbible.com"))
+    }
+
     // ── Le retour du partage ─────────────────────────────────────────────
 
     @Test

@@ -257,4 +257,5 @@
     <string name="hebrew_font_noto_note">Sans serif, crisp and light</string>
     <string name="hebrew_font_arimo_note">Sans serif, straightforward</string>
     <string name="hebrew_font_alef_note">Sans serif, rounded</string>
+    <string name="open_source_licenses">Open Source Licenses</string>
 </resources>

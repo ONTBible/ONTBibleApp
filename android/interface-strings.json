@@ -1386,6 +1386,10 @@
     {
       "name": "hebrew_font_alef_note",
       "ios": "Sans empattement, ronde"
+    },
+    {
+      "name": "open_source_licenses",
+      "ios": "Licences open source"
     }
   ]
 }

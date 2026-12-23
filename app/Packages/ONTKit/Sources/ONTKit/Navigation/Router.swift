@@ -589,7 +589,8 @@ public final class Router {
     private func openWeb(_ url: URL) -> Bool {
         guard
             let base = Self.webBase,
-            url.host == base.host
+            let host = url.host,
+            Self.hotesDuSite(base).contains(host)
         else { return false }
 
         // Le segment de langue coûte trois caractères aujourd'hui et épargne
@@ -614,6 +615,21 @@ public final class Router {
             biblePath = [.book(lecture.livre)]
         }
         return true
+    }
+
+    /// Les hôtes dont l'app lit les liens : le site, et la webapp sous `app.`.
+    ///
+    /// Le 23 décembre 2026, Gloire a décidé que la webapp partirait sur
+    /// `app.ontbible.com`, et `ontbible.com` deviendrait la vitrine. L'app
+    /// reconnaît les deux **avant** la bascule : une livraison Apple met des
+    /// jours à atteindre les lecteurs, et un lien de l'hôte neuf reçu par une
+    /// app qui ne le connaît pas ouvrirait l'accueil sans rien dire. Les deux
+    /// sens sont couverts, pour que le jour où `ONTWebBaseURL` vaudra
+    /// `app.ontbible.com`, les liens de `ontbible.com` restent lus.
+    static func hotesDuSite(_ base: URL) -> Set<String> {
+        guard let host = base.host else { return [] }
+        let racine = host.hasPrefix("app.") ? String(host.dropFirst(4)) : host
+        return [racine, "app." + racine]
     }
 
     /// Le livre et l'unité qu'une adresse du site désigne, s'il y en a.
@@ -686,6 +702,13 @@ public final class Router {
         // ouvrent le même passage que `/fr/`.
         if parts.count >= 4, Self.arbresDeLecture.contains(parts[1]), parts[2] == "bible" {
             return (parts[3], parts.count >= 5 ? parts[4] : nil)
+        }
+
+        // `/<langue>/bible/<livre>[/<unité>]` — la webapp sur `app.ontbible.com`,
+        // sans arbre : l'hôte dit déjà qu'on est dans l'app web (décision du
+        // 23 décembre 2026). `bible` reste une égalité, jamais un préfixe.
+        if parts.count >= 3, parts[1] == "bible" {
+            return (parts[2], parts.count >= 4 ? parts[3] : nil)
         }
 
         return nil

@@ -26,7 +26,9 @@ class HeadingVersesTest {
             unite(titre("L'état sans ordre"), versets(1, 2), titre("Jour-Un — La Lumière"), versets(3, 4, 5)),
         )
         assertEquals(1, ouverts["l'etat sans ordre"])
-        assertEquals(3, ouverts["jour-un — la lumiere"])
+        // Le tiret entre deux lettres tombe au repli (iOS #805) — et la
+        // recherche relit la clé par le même repli (`hit.record.t`).
+        assertEquals(3, ouverts["jourun — la lumiere"])
     }
 
     /** Deux titres de suite ouvrent le même verset. */

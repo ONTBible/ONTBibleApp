@@ -261,4 +261,5 @@
     <string name="hebrew_font_noto_note">ללא תגים, חדה וקלה</string>
     <string name="hebrew_font_arimo_note">ללא תגים, ישירה</string>
     <string name="hebrew_font_alef_note">ללא תגים, מעוגלת</string>
+    <string name="open_source_licenses">רישיונות קוד פתוח</string>
 </resources>
