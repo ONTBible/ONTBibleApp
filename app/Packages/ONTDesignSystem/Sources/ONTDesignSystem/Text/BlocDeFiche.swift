@@ -210,7 +210,9 @@ struct LigneEtiquetee: Equatable {
         else { return nil }
         let apresLeSigne = suite.drop { $0 == " " || $0 == "\u{00A0}" || $0 == "\u{202F}" }
         guard apresLeSigne.first == ":" else { return nil }
-        let reste = String(apresLeSigne.dropFirst()).trimmingCharacters(in: .whitespaces)
+        // Seulement les espaces de tête : celle de fin sépare du nœud suivant
+        // (« un *a* très bref » se lisait « una »).
+        let reste = String(apresLeSigne.dropFirst().drop { $0 == " " || $0 == "\u{00A0}" })
         etiquette = [.emphasis(signe)]
         explication = (reste.isEmpty ? [] : [.text(reste)]) + item.dropFirst(2)
     }

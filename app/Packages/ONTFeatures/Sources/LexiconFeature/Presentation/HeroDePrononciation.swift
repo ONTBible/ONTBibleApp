@@ -143,7 +143,7 @@ enum MorceauDeFeuille: Equatable {
         var morceaux: [MorceauDeFeuille] = []
         for bloc in blocs {
             if case .heading(let niveau, let nodes) = bloc {
-                if niveau >= 3, let son = SonDeFeuille(titre: nodes.plainText()) {
+                if niveau >= 3, let son = SonDeFeuille(titre: nodes.plainText(level3: true)) {
                     morceaux.append(.son(son))
                 } else {
                     morceaux.append(.bloc(bloc))
