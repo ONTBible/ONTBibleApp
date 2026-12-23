@@ -107,6 +107,10 @@ struct LiensQuiNeSontPasALAppTests {
         // La langue n'est pas comparée : les éditions d'interface à venir.
         "https://ontbible.com/en/reader/bible/bereshit/bereshit-1",
         "https://ontbible.com/zh/reader/bible/bereshit",
+        // La webapp sur son hôte propre, sans arbre (23 décembre 2026).
+        "https://app.ontbible.com/fr/bible/bereshit/bereshit-1?v=2",
+        "https://app.ontbible.com/fr/bible/bereshit",
+        "https://app.ontbible.com/fr/webapp/bible/bereshit/bereshit-1",
     ])
     func lesLiensDeLecturePassent(adresse: String) {
         #expect(
@@ -211,5 +215,21 @@ struct LiensQuiNeSontPasALAppTests {
     func unPrefixeQuiRessembleNeSuffitPas() {
         #expect(!ouvre("https://ontbible.com/fr/lirelesnotes/bereshit/1"))
         #expect(!ouvre("https://ontbible.com/fr/li/bereshit/1"))
+    }
+
+    @Test("Ni un autre hôte, ni un préfixe de « bible »", arguments: [
+        "https://evil.ontbible.com/fr/bible/bereshit",
+        "https://app.example.com/fr/bible/bereshit",
+        "https://app.ontbible.com/fr/bibliotheque/bereshit",
+        "https://app.ontbible.com/fr/compte",
+    ])
+    func niUnAutreHoteNiUnPrefixe(adresse: String) {
+        #expect(!ouvre(adresse), "l'app a pris \(adresse)")
+    }
+
+    @Test("Une base déjà sous app. lit encore le site")
+    func uneBaseSousAppLitLeSite() throws {
+        let base = try #require(URL(string: "https://app.ontbible.com"))
+        #expect(Router.hotesDuSite(base) == ["ontbible.com", "app.ontbible.com"])
     }
 }
