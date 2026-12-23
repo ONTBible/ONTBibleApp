@@ -83,6 +83,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -274,36 +277,35 @@ private fun partager(context: Context, texte: String) {
 
 private fun tousLesOnglets(model: RecentsModel): List<ReadingTab> = model.tabs.groups.flatMap { it.tabs }
 
-/** Un rond de verre de la taille d'un bouton de barre (44 dp) ; [plein] pour « Terminé ». */
+/**
+ * Un bouton d'icône de barre, à l'idiome Material (refonte, #788) : nu au
+ * repos, rempli pour l'action qui valide ([plein]). Il remplace le rond de
+ * verre copié d'iOS.
+ */
 @Composable
 private fun RondDeBarre(description: String, onClick: () -> Unit, plein: Boolean = false, contenu: @Composable () -> Unit) {
     val theme = LocalReadingTheme.current
-    Box(
-        Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(if (plein) ONTColors.brandInk(theme) else ONTColors.surface(theme).copy(alpha = 0.78f))
-            .border(1.dp, ONTColors.ink(theme).copy(alpha = 0.12f), CircleShape)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) { contenu() }
+    if (plein) {
+        FilledIconButton(
+            onClick = onClick,
+            colors = IconButtonDefaults.filledIconButtonColors(
+                containerColor = ONTColors.accent(theme),
+                contentColor = ONTColors.screenBackground(theme),
+            ),
+            modifier = Modifier.semantics { contentDescription = description },
+        ) { contenu() }
+    } else {
+        IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = description }) { contenu() }
+    }
 }
 
-/** Une capsule de verre qui groupe des boutons. */
+/**
+ * Les actions d'une barre, côte à côte, **sans** la capsule de verre d'iOS :
+ * sur un Pixel, les actions du haut sont des icônes nues.
+ */
 @Composable
 private fun CapsuleDeBarre(contenu: @Composable RowScope.() -> Unit) {
-    val theme = LocalReadingTheme.current
-    Row(
-        Modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(ONTColors.surface(theme).copy(alpha = 0.78f))
-            .border(1.dp, ONTColors.ink(theme).copy(alpha = 0.12f), RoundedCornerShape(22.dp))
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = contenu,
-    )
+    Row(verticalAlignment = Alignment.CenterVertically, content = contenu)
 }
 
 /**
@@ -339,7 +341,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
             ui.renaming -> RondDeBarre(stringResource(R.string.ok), onClick = {
                 model.rename(model.current.id, ui.renamedName)
                 ui.renaming = false
-            }, plein = true) { Icon(Icons.Filled.Check, null, tint = ONTColors.background(theme)) }
+            }, plein = true) { Icon(Icons.Filled.Check, null) }
 
             selection != null -> {
                 val vide = selection.isEmpty()
@@ -362,7 +364,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
                     var options by remember { mutableStateOf(false) }
                     Box {
                         IconButton(onClick = { options = true }, enabled = !vide) {
-                            Icon(Icons.Filled.MoreHoriz, stringResource(R.string.options), tint = encre.copy(alpha = if (vide) 0.35f else 1f))
+                            Icon(Icons.Filled.MoreVert, stringResource(R.string.options), tint = encre.copy(alpha = if (vide) 0.35f else 1f))
                         }
                         DropdownMenu(expanded = options, onDismissRequest = { options = false }) {
                             val epingles = tousLesOnglets(model).filter { it.id in selection }.all { it.isPinned }
@@ -383,7 +385,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
                     }
                 }
                 RondDeBarre(stringResource(R.string.done), onClick = { ui.selection = null }, plein = true) {
-                    Icon(Icons.Filled.Check, null, tint = ONTColors.background(theme))
+                    Icon(Icons.Filled.Check, null)
                 }
             }
 
@@ -412,7 +414,7 @@ public fun RecentsActions(ui: RecentsUi, model: RecentsModel, ctx: RecentsContex
                             .semantics { contentDescription = libelle },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Filled.MoreHoriz, null, tint = encre)
+                        Icon(Icons.Filled.MoreVert, null, tint = encre)
                         MenuOptions(options, { options = false }, ui, model, ctx)
                     }
                 }
