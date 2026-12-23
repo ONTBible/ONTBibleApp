@@ -75,6 +75,11 @@ struct HeroDePrononciation: View {
 /// ici.
 struct FeuilleDePrononciationView: View {
     @Environment(\.ontTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    /// Posé quand la présentation a déjà sa croix (la carte du Mac) — voir
+    /// `ONTFermeture`. Comme `TermSheet`, la feuille ne pose son « Fermer »
+    /// qu'en son absence.
+    @Environment(\.ontFermer) private var fermer
     private var spacing = ONTSpacing()
 
     let feuille: FeuilleDePrononciation?
@@ -84,6 +89,21 @@ struct FeuilleDePrononciationView: View {
     }
 
     var body: some View {
+        // La barre porte le « Fermer » des autres fiches, et décolle le titre
+        // du haut de la feuille.
+        NavigationStack {
+            page
+                .toolbar {
+                    if fermer == nil {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Fermer") { dismiss() }
+                        }
+                    }
+                }
+        }
+    }
+
+    private var page: some View {
         Group {
             if let feuille {
                 ScrollView {
