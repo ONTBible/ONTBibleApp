@@ -64,6 +64,9 @@ public enum class DestinationVous {
      * qui porte le droit `administration` ; le serveur le refuse aux autres.
      */
     REGISTRE_DES_DROITS,
+
+    /** Les licences des bibliothèques embarquées, engendrées depuis Gradle. */
+    LICENCES,
 }
 
 /**
@@ -314,6 +317,12 @@ public fun YouTab(
                 ONTRow(titre = stringResource(R.string.hebrew), fin = { Valeur(HebrewFont.entries.joinToString { it.label } + " — OFL") })
                 ONTGroupDivider()
                 ONTRow(titre = stringResource(R.string.titles), fin = { Valeur("Frank Ruhl Libre — OFL") })
+                ONTGroupDivider()
+                ONTRow(
+                    titre = stringResource(R.string.open_source_licenses),
+                    onClick = { onAller(DestinationVous.LICENCES) },
+                    fin = { Chevron() },
+                )
             }
 
             if (enDeveloppement) {

@@ -254,4 +254,5 @@
     <string name="hebrew_font_noto_note">サンセリフ、明快で軽やか</string>
     <string name="hebrew_font_arimo_note">サンセリフ、率直</string>
     <string name="hebrew_font_alef_note">サンセリフ、丸みのある</string>
+    <string name="open_source_licenses">オープンソースライセンス</string>
 </resources>

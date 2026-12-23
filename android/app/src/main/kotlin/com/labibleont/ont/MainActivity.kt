@@ -150,6 +150,7 @@ import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.rememberUnitWords
 import com.labibleont.ont.features.you.DailyVerseSettings
 import com.labibleont.ont.features.you.DestinationVous
+import com.labibleont.ont.features.you.OpenSourceLicenses
 import com.labibleont.ont.features.you.ParutionsSettings
 import com.labibleont.ont.features.you.ReadingSettings
 import com.labibleont.ont.features.you.RegistreDesDroits
@@ -973,6 +974,7 @@ private fun Racine(
             DestinationVous.PARUTIONS -> stringResource(FeaturesR.string.new_releases)
             DestinationVous.CATALOGUE -> "Design system"
             DestinationVous.REGISTRE_DES_DROITS -> stringResource(FeaturesR.string.registre_titre)
+            DestinationVous.LICENCES -> stringResource(FeaturesR.string.open_source_licenses)
         }
         Ecran.Onglets -> null
     }
@@ -1383,6 +1385,7 @@ private fun Racine(
                     )
                     DestinationVous.PARUTIONS -> ParutionsSettings()
                     DestinationVous.CATALOGUE -> DSCatalog()
+                    DestinationVous.LICENCES -> OpenSourceLicenses()
                     // Le registre se lit hors du fil principal : le service est
                     // bloquant. Le serveur revérifie le droit à chaque lecture —
                     // un 403 s'affiche, il ne se contourne pas.

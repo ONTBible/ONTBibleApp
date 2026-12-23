@@ -12,6 +12,12 @@ sentry = "8.30.0"
 # Relevés en août 2026. AGP 9.3.0 est sorti en juillet, Kotlin 2.4.10 est la
 # stable en cours, et le BOM de Compose suit son propre calendrier daté.
 agp = "9.3.0"
+# Les licences des bibliothèques embarquées, engendrées depuis Gradle
+# (mikepenz/AboutLibraries, Apache-2.0). 14.0.0 et non la 15.x : la 15.3.0
+# tire Compose 1.12 (le BOM de device en est à 1.11.4), et toutes les 15.x
+# tirent androidx.core 1.19, qui exige compileSdk 37 (device en est à 36).
+# On montera avec la refonte, qui porte le BOM 2026.11 et le SDK 37.1.
+aboutlibraries = "14.0.0"
 kotlin = "2.4.10"
 composeBom = "2026.06.01"
 coreKtx = "1.15.0"
@@ -31,6 +37,8 @@ espresso = "3.6.1"
 kotlinxCoroutinesTest = "1.9.0"
 
 [libraries]
+aboutlibraries-core = { group = "com.mikepenz", name = "aboutlibraries-core", version.ref = "aboutlibraries" }
+aboutlibraries-compose-m3 = { group = "com.mikepenz", name = "aboutlibraries-compose-m3", version.ref = "aboutlibraries" }
 # — La remontée d'erreurs
 #
 # Le même Sentry qu'iOS, et pour la même raison : un plantage se voit dans la
@@ -107,3 +115,4 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 # plus fréquente sur ce point — d'où cette ligne.
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+aboutlibraries-android = { id = "com.mikepenz.aboutlibraries.plugin.android", version.ref = "aboutlibraries" }

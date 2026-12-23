@@ -254,4 +254,5 @@
     <string name="hebrew_font_noto_note">无衬线，清晰轻盈</string>
     <string name="hebrew_font_arimo_note">无衬线，直率</string>
     <string name="hebrew_font_alef_note">无衬线，圆润</string>
+    <string name="open_source_licenses">开源许可</string>
 </resources>
