@@ -100,13 +100,7 @@ public fun ChuqqotTab(
     }
     val theme = LocalReadingTheme.current
     Column(modifier.fillMaxSize()) {
-        Text(
-            stringResource(R.string.tab_huqqot),
-            fontFamily = ONTFonts.display,
-            fontSize = 32.sp,
-            color = ONTColors.inkStrong(theme),
-            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },
-        )
+        // Le titre est dans la grande barre repliable de la racine (refonte #788).
         if (model.chuqqot.isEmpty()) {
             EnAttenteDeValidation()
         } else {

@@ -66,14 +66,7 @@ public fun LexiconTab(
     val theme = LocalReadingTheme.current
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            stringResource(R.string.tab_lexicon),
-            fontFamily = ONTFonts.display,
-            fontSize = 32.sp,
-            color = ONTColors.inkStrong(theme),
-            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
-        )
-
+        // Le titre est dans la grande barre repliable de la racine (refonte #788).
         ONTSearchField(
                 value = model.requete,
                 onValueChange = { model.requete = it },

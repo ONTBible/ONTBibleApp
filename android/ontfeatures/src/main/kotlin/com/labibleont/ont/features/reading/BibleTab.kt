@@ -46,7 +46,6 @@ import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.surfaces.ONTGroup
 import com.labibleont.ont.designsystem.surfaces.ONTGroupDivider
-import com.labibleont.ont.designsystem.surfaces.ONTLargeTitle
 import com.labibleont.ont.designsystem.surfaces.ONTPage
 import com.labibleont.ont.designsystem.surfaces.SectionCaption
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
@@ -108,9 +107,8 @@ public fun BibleTab(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
     ) {
         ONTPage {
-            // Le nom de l'app, dans la langue de l'appareil — voir values/nom.xml.
-            ONTLargeTitle(stringResource(R.string.app_name))
-
+            // Le nom de l'app est le titre de la grande barre repliable, posée
+            // par la racine (refonte #788) — voir values/nom.xml.
             ONTSearchField(
                 value = filtre,
                 onValueChange = onFiltre,
