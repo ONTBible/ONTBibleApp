@@ -18,9 +18,9 @@ class LexiconScopeTest {
     private val noms = listOf(ShemEntry("mikhael", "Mikhaʾel", emptyList()), ShemEntry("naamah", "Na'amah", emptyList()))
 
     @Test
-    fun `l'ordre est celui de Gloire, Shemot avant Tout`() {
+    fun `l'ordre est celui de Gloire, Tout d'abord`() {
         assertEquals(
-            listOf(LexiconScope.TAGGED, LexiconScope.FIXED, LexiconScope.SHEMOT, LexiconScope.ALL),
+            listOf(LexiconScope.ALL, LexiconScope.TAGGED, LexiconScope.FIXED, LexiconScope.SHEMOT),
             LexiconScope.entries.toList(),
         )
     }

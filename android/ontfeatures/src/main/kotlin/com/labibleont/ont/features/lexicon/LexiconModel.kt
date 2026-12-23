@@ -38,7 +38,7 @@ public class LexiconModel(
     public var noms: kotlin.collections.List<ShemEntry> by mutableStateOf(emptyList())
         private set
 
-    public var portee: LexiconScope by mutableStateOf(LexiconScope.TAGGED)
+    public var portee: LexiconScope by mutableStateOf(LexiconScope.ALL)
 
     /**
      * La feuille de prononciation, ou `null` tant que le vault ne la porte pas.
