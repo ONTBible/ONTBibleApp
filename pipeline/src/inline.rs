@@ -1163,11 +1163,48 @@ pub fn collect_terms(nodes: &[Inline], level: TermLevel, into: &mut Vec<FoundTer
     }
 }
 
+/// Collecte tous les nœuds `shem` d'un arbre, dans l'ordre du texte.
+///
+/// La même règle de niveau que [`collect_terms`] : un nom propre cité dans une
+/// glose appartient au commentaire. C'est ce qui permet à la fiche d'un Shem de
+/// séparer « Dans le texte » de « Tout », comme celle d'un intraduisible.
+pub fn collect_shemot(nodes: &[Inline], level: TermLevel, into: &mut Vec<FoundTerm>) {
+    for node in nodes {
+        match node {
+            Inline::Shem { v, lemma } => into.push(FoundTerm {
+                v: v.clone(),
+                lemma: lemma.clone(),
+                level,
+            }),
+            Inline::Gloss { children } => collect_shemot(children, TermLevel::Gloss, into),
+            Inline::Em { children }
+            | Inline::Accentuation { children }
+            | Inline::Link { children, .. } => collect_shemot(children, level, into),
+            _ => {}
+        }
+    }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_shem_cite_dans_une_glose_est_compte_en_glose() {
+        let n = parse_inline("[[Qayin]] bâtit une ville *[comme [[Chanokh]] après lui]*");
+        let mut trouves = Vec::new();
+        collect_shemot(&n, TermLevel::Body, &mut trouves);
+        let vus: Vec<(&str, TermLevel)> = trouves
+            .iter()
+            .map(|t| (t.lemma.as_str(), t.level))
+            .collect();
+        assert_eq!(
+            vus,
+            [("qayin", TermLevel::Body), ("chanokh", TermLevel::Gloss)]
+        );
+    }
 
     #[test]
     fn le_shem_naît_de_la_marque_obsidian() {

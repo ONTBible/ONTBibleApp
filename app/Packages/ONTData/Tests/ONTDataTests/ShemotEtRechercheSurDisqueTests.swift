@@ -43,6 +43,47 @@ struct ShemotEtRechercheSurDisqueTests {
         #expect(fiches.first?.lemma == "gavriel")
     }
 
+    /// La fiche d'un Shem a ses passages, dans **sa** table : `moreh` nomme un
+    /// intraduisible et un porteur, et `byLemma` ne doit pas répondre pour le
+    /// second (23 décembre 2026).
+    @Test("les passages d'un Shem se lisent dans byShem, pas dans byLemma")
+    func occurrencesDuShem() {
+        let d = dossierAvec(
+            "occurrences.json",
+            #"{"schema":1,"byLemma":{"moreh":[{"bookId":"bereshit","chapterId":"bereshit-12","verse":6,"form":"moreh","level":"body","snippet":"l'enseignant"}]},"byShem":{"qayin":[{"bookId":"bereshit","chapterId":"bereshit-4","verse":1,"form":"Qayin","level":"body","snippet":"et enfanta Qayin"},{"bookId":"bereshit","chapterId":"bereshit-4","verse":17,"form":"Qayin","level":"gloss","snippet":"comme Qayin"}]}}"#)
+        let depot = DiskShemotRepository(dossier: d, socle: SocleShemot())
+        let qayin = depot.occurrences(of: "qayin")
+        #expect(qayin.map(\.verse) == [1, 17])
+        #expect(qayin.map(\.level) == [.body, .gloss])
+        #expect(depot.occurrences(of: "moreh").isEmpty)
+    }
+
+    /// Un corpus publié avant `byShem` se lit encore : la fiche dit « aucune
+    /// occurrence », elle ne tombe pas.
+    @Test("un occurrences.json sans byShem se décode encore")
+    func occurrencesAnciennes() {
+        let d = dossierAvec("occurrences.json", #"{"schema":1,"byLemma":{}}"#)
+        #expect(DiskShemotRepository(dossier: d, socle: SocleShemot()).occurrences(of: "qayin").isEmpty)
+    }
+
+    /// Les champs mesurés de la fiche, et leur absence dans un corpus ancien.
+    @Test("formes et comptes d'un Shem, absents d'un corpus ancien")
+    func comptesDuShem() throws {
+        let neuf = dossierAvec(
+            "shemot.json",
+            #"{"schema":1,"entries":[{"lemma":"qayin","title":"Qayin","definition":[],"hebrew":"קַיִן","strong":"7014 b","forms":["Qayin"],"bodyCount":29,"glossCount":54}]}"#)
+        let qayin = try #require(try DiskShemotRepository(dossier: neuf, socle: SocleShemot()).entries().first)
+        #expect(qayin.hebrew == "קַיִן")
+        #expect(qayin.forms == ["Qayin"])
+        #expect(qayin.bodyCount == 29 && qayin.glossCount == 54)
+
+        let ancien = dossierAvec(
+            "shemot.json",
+            #"{"schema":1,"entries":[{"lemma":"qayin","title":"Qayin","definition":[]}]}"#)
+        let vieux = try #require(try DiskShemotRepository(dossier: ancien, socle: SocleShemot()).entries().first)
+        #expect(vieux.bodyCount == nil && vieux.forms.isEmpty && vieux.hebrew == nil)
+    }
+
     /// **Le piège des deux noms.**
     ///
     /// Le nœud du manifeste s'appelle `recherche`, écrit en français comme le

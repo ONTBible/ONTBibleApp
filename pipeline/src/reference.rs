@@ -723,7 +723,14 @@ pub struct SourceDeclaree {
     /// Sans le préfixe de segmentation du témoin : `c/853` appartient à
     /// l'occurrence, pas au lemme. La lettre, elle, reste — `1254 a` et
     /// `1254 b` sont deux mots.
-    pub strong: String,
+    ///
+    /// **Absent quand la fiche écrit `—`**, et c'est une déclaration, pas un
+    /// oubli (vault, 23 décembre 2026) : un nom hors du lexique de Strong n'a
+    /// pas de numéro, et deux porteurs qui partagent le même — les deux Lèmèkh —
+    /// n'en prennent aucun. L'hébreu se lit alors **pour l'affichage
+    /// seulement** : sans numéro, il ne joint jamais un mot du verset à une
+    /// fiche — sinon toucher un Nāḥōř ouvrirait la fiche de son homonyme.
+    pub strong: Option<String>,
     /// La forme absolue en hébreu — celle du dictionnaire.
     ///
     /// Les formes fléchies sont déjà dans `## Formes` ; celle-ci est le lemme.
@@ -765,6 +772,14 @@ fn source_declaree(texte: &str) -> Option<SourceDeclaree> {
         let (strong, hebreu) = t.split_once('·')?;
         let strong = strong.trim();
         let hebreu = hebreu.trim();
+        // `—` déclare « pas de numéro » : l'hébreu reste lisible, pourvu
+        // qu'il en soit. `— · *(aucun témoin hébreu)*` ne déclare rien.
+        if strong == "—" {
+            return crate::inline::has_hebrew(hebreu).then(|| SourceDeclaree {
+                strong: None,
+                hebreu: hebreu.to_string(),
+            });
+        }
         // Le numéro commence par un chiffre — sinon on lit autre chose que ce
         // qu'on croit, et mieux vaut se taire.
         if strong.is_empty()
@@ -774,7 +789,7 @@ fn source_declaree(texte: &str) -> Option<SourceDeclaree> {
             return None;
         }
         return Some(SourceDeclaree {
-            strong: strong.to_string(),
+            strong: Some(strong.to_string()),
             hebreu: hebreu.to_string(),
         });
     }
@@ -1117,6 +1132,42 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
         glossary: entries.into_values().collect(),
         form_index,
         book_names,
+    }
+}
+
+#[cfg(test)]
+mod source_de_fiche {
+    use super::source_declaree;
+
+    fn fiche(source: &str) -> String {
+        format!("# Qayin\n\nLe premier fils.\n\n## Source\n\n{source}\n")
+    }
+
+    #[test]
+    fn un_numero_et_son_hebreu_se_lisent_ensemble() {
+        let s = source_declaree(&fiche("7014 b · קַיִן")).expect("source lue");
+        assert_eq!(s.strong.as_deref(), Some("7014 b"));
+        assert_eq!(s.hebreu, "קַיִן");
+    }
+
+    /// `—` : pas de numéro, et l'hébreu reste — pour l'affichage.
+    #[test]
+    fn un_tiret_declare_un_hebreu_sans_numero() {
+        let s = source_declaree(&fiche("— · לֶמֶךְ")).expect("source lue");
+        assert_eq!(s.strong, None);
+        assert_eq!(s.hebreu, "לֶמֶךְ");
+    }
+
+    /// Sans hébreu à droite, le tiret ne déclare rien : rien ne s'affiche.
+    #[test]
+    fn un_tiret_sans_hebreu_ne_declare_rien() {
+        assert_eq!(source_declaree(&fiche("— · *(aucun témoin hébreu)*")), None);
+    }
+
+    /// La garde d'origine tient : ce qui n'est ni un numéro ni `—` se tait.
+    #[test]
+    fn une_ligne_d_une_autre_forme_se_tait() {
+        assert_eq!(source_declaree(&fiche("voir · קַיִן")), None);
     }
 }
 

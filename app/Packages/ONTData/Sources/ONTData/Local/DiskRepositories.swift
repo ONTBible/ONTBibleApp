@@ -215,6 +215,7 @@ public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
     private let socle: any ShemotRepository
     private let lock = NSLock()
     private var cached: [ShemEntry]?
+    private var cachedOccurrences: [String: [Occurrence]]?
 
     public init(
         dossier: URL = CorpusUpdater.dossierParDefaut(),
@@ -239,6 +240,22 @@ public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
         return entries
     }
 
+    /// Même partage que `DiskGlossaryRepository.occurrences(of:)` : le disque
+    /// d'abord, le socle sinon, et le verrou rendu avant d'appeler le socle.
+    public func occurrences(of lemma: String) -> [Occurrence] {
+        lock.lock()
+
+        if cachedOccurrences == nil, let file: ONTSchema.OccurrencesFile = lire("occurrences.json") {
+            cachedOccurrences = file.byShem.mapValues { $0.map(Occurrence.init) }
+        }
+        if let table = cachedOccurrences {
+            defer { lock.unlock() }
+            return table[lemma] ?? []
+        }
+        lock.unlock()
+        return socle.occurrences(of: lemma)
+    }
+
     private func lire<T: Decodable>(_ nom: String) -> T? {
         guard let octets = try? Data(contentsOf: dossier.appendingPathComponent(nom)) else {
             return nil
@@ -251,6 +268,7 @@ public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         cached = nil
+        cachedOccurrences = nil
     }
 }
 
