@@ -105,6 +105,31 @@ public struct BlocDeFiche: View {
                 // comme une phrase de plus dans le flot.
                 .accessibilityAddTraits(.isHeader)
 
+        case .list(_, let items) where items.contains(where: { LigneEtiquetee($0) != nil }):
+            // **Une liste de « *signe* : explication » se lit en deux
+            // colonnes.** La prononciation en est faite, et les rubriques
+            // « Prononciation » des fiches aussi : le signe en or à gauche,
+            // l'explication alignée à droite. Une ligne sans signe occupe les
+            // deux colonnes.
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 8) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    GridRow {
+                        if let ligne = LigneEtiquetee(item) {
+                            Text(ONTTextRenderer.compose(ligne.etiquette, theme: theme, fond: ONTTextStyle(
+                                font: theme.type.corpus.font.weight(.semibold), color: theme.accent
+                            )))
+                            Text(ONTTextRenderer.compose(ligne.explication, theme: theme))
+                                .lineSpacing(4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            Text(ONTTextRenderer.compose(item, theme: theme))
+                                .lineSpacing(4)
+                                .gridCellColumns(2)
+                        }
+                    }
+                }
+            }
+
         case .list(_, let items):
             // Le « Voir aussi » est une liste, et c'est le bloc qui devenait le
             // plus illisible collé à la prose.
@@ -169,6 +194,25 @@ extension BlocDeFiche {
         sortie += texte
         sortie += AttributedString("\u{00A0}»")
         return sortie
+    }
+}
+
+/// Un élément de liste de la forme « *signe* : explication ».
+struct LigneEtiquetee: Equatable {
+    let etiquette: [Inline]
+    let explication: [Inline]
+
+    /// `nil` quand l'élément ne s'ouvre pas sur un italique suivi de « : ».
+    init?(_ item: [Inline]) {
+        guard item.count >= 2,
+            case .emphasis(let signe) = item[0],
+            case .text(let suite) = item[1]
+        else { return nil }
+        let apresLeSigne = suite.drop { $0 == " " || $0 == "\u{00A0}" || $0 == "\u{202F}" }
+        guard apresLeSigne.first == ":" else { return nil }
+        let reste = String(apresLeSigne.dropFirst()).trimmingCharacters(in: .whitespaces)
+        etiquette = [.emphasis(signe)]
+        explication = (reste.isEmpty ? [] : [.text(reste)]) + item.dropFirst(2)
     }
 }
 
