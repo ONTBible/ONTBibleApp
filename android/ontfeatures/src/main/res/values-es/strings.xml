@@ -258,4 +258,5 @@
     <string name="hebrew_font_noto_note">Sin serifa, nítida y ligera</string>
     <string name="hebrew_font_arimo_note">Sin serifa, franca</string>
     <string name="hebrew_font_alef_note">Sin serifa, redondeada</string>
+    <string name="open_source_licenses">Licencias de código abierto</string>
 </resources>

@@ -12,6 +12,9 @@ import java.time.ZoneOffset
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    // Engendre res/raw/aboutlibraries.json depuis les dépendances résolues :
+    // la liste des licences ne s'écrit pas à la main, elle suit Gradle.
+    alias(libs.plugins.aboutlibraries.android)
 }
 
 /**
