@@ -13,7 +13,6 @@ import com.labibleont.ont.kit.ports.FeuilleDePrononciation
 import com.labibleont.ont.kit.ports.PrononciationRepository
 import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.kit.corpus.ShemEntry
-import com.labibleont.ont.kit.search.SearchEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,10 +76,10 @@ public class LexiconModel(
             entrees = withContext(Dispatchers.IO) {
                 // Triées sur la forme pliée : sans ça, « Élohîm » se rangerait
                 // après « Zohar » dans l'ordre des codes de caractères.
-                glossaire.entries().sortedBy { SearchEngine.fold(it.title) }
+                glossaire.entries().sortedBy { cleDeTri(it.title) }
             }
             noms = withContext(Dispatchers.IO) {
-                depotDesNoms.all().sortedBy { SearchEngine.fold(it.title) }
+                depotDesNoms.all().sortedBy { cleDeTri(it.title) }
             }
             // Dans le même `launch` et le même `Dispatchers.IO` : la feuille est
             // un fichier de treize kilo-octets, lu une fois. Lui donner son

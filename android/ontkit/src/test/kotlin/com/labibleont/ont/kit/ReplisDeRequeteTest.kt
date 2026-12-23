@@ -1,6 +1,9 @@
 package com.labibleont.ont.kit
 
 import com.labibleont.ont.kit.search.SearchEngine
+import com.labibleont.ont.kit.search.SearchKind
+import com.labibleont.ont.kit.search.SearchRecord
+import com.labibleont.ont.kit.search.SearchScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -71,5 +74,42 @@ class ReplisDeRequeteTest {
     @Test
     fun `un fragment trouve le mot entier`() {
         assertNotNull(SearchEngine.rangeOfMatch("elo", "Et ʾĔlōhīm dit"))
+    }
+
+    // ── « ch » vaut « h » (iOS #821) ────────────────────────────────────
+
+    @Test
+    fun `ch vaut h, ruach trouve ruah`() {
+        assertEquals(SearchEngine.fold("ruaḥ"), SearchEngine.foldQuery("ruach"))
+        assertEquals(SearchEngine.fold("Nōaḥ"), SearchEngine.foldQuery("Noach"))
+    }
+
+    @Test
+    fun `la contraction du h est idempotente`() {
+        assertEquals("t", SearchEngine.contracted("tch"))
+        assertEquals("h", SearchEngine.contracted("cch"))
+        val une = SearchEngine.contracted("matche-cch")
+        assertEquals(une, SearchEngine.contracted(une))
+    }
+
+    @Test
+    fun `le surlignage couvre le h entier depuis ch`() {
+        val texte = "le ruaḥ souffle"
+        val plage = SearchEngine.rangeOfMatch("ruach", texte)
+        assertNotNull(plage)
+        assertEquals("ruaḥ", texte.substring(plage!!.first, plage.last + 1))
+    }
+
+    /** Les identifiants de lemme s'écrivent sans contraction ; la requête, avec. */
+    @Test
+    fun `un lemme en ch ou en th se trouve par la contraction`() {
+        fun fiche(lemme: String) = SearchRecord(
+            b = "bereshit", c = "bereshit-1", v = 1, k = SearchKind.VERSE,
+            t = "rien a voir", g = "", h = "", l = listOf(lemme), x = "rien à voir",
+        )
+        for (lemme in listOf("chesed", "toledoth")) {
+            val trouves = SearchEngine.search(lemme, listOf(fiche(lemme)), SearchScope.ALL, lemmas = setOf(lemme))
+            assertEquals("« $lemme » doit trouver sa fiche par le lemme", 1, trouves.size)
+        }
     }
 }

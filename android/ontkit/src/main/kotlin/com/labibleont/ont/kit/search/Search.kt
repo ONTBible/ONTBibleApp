@@ -111,7 +111,17 @@ public object SearchEngine {
      * sigma ou le turc sans point — le genre d'écart qui ne se voit jamais
      * pendant les essais.
      */
-    public fun fold(input: String): String {
+    public fun fold(input: String): String = contracted(foldForSorting(input))
+
+    /**
+     * [fold] **sans les contractions** : accents, casse, demi-anneaux, schwa,
+     * apostrophe et espaces, mais « ch » reste « ch ».
+     *
+     * Pour ranger par ordre alphabétique, pas pour trouver : depuis #821, le
+     * repli de la recherche contracte « ch » en « h », et « chesed » se serait
+     * rangé après « Élohîm » dans le Lexique.
+     */
+    public fun foldForSorting(input: String): String {
         val decompose = Normalizer.normalize(input, Normalizer.Form.NFD)
         val sansMarques = MARQUES.replace(decompose, "")
         // Les demi-anneaux tombent, comme dans le pipeline : ʾ et ʿ sont des
@@ -128,16 +138,16 @@ public object SearchEngine {
                 else -> c
             }
         }.joinToString("")
-        return contracted(ESPACES.replace(normalisees, " ").trim())
+        return ESPACES.replace(normalisees, " ").trim()
     }
 
-    /** Le texte, après les deux contractions de [contractions]. */
+    /** Le texte, après les contractions de [contractions]. */
     public fun contracted(input: String): String =
-        contractions(input).joinToString("") { input[it.first].toString() }
+        contractions(input).joinToString("") { input[it.source].toString() }
 
     /**
-     * **Les deux contractions de la graphie du 21/12/26** (iOS #805) : le tiret
-     * entre deux lettres tombe, et « th » vaut « t ».
+     * **Les contractions de la graphie du 21/12/26** (iOS #805, #821) : le
+     * tiret entre deux lettres tombe, « th » vaut « t », et « ch » vaut « h ».
      *
      * La translittération écrit désormais *bə-řéʾshīth* : sans elles,
      * « bereshit » ne trouvait plus le texte. Le français y passe aussi
@@ -150,27 +160,43 @@ public object SearchEngine {
      * apps déjà installées. C'est `versDomaine` qui le replie par [fold] à la
      * lecture, donc avec les contractions — et elles sont idempotentes.
      *
-     * Rend, pour chaque caractère gardé, la première et la dernière position
+     * Rend, pour chaque caractère gardé, sa position d'origine et l'étendue
      * d'origine qu'il couvre, pour que [rangeOfMatch] reporte le surlignage
-     * sur le « th » entier et non sur son seul « t ».
+     * sur le « th » ou le « ḥ » entier et non sur une seule lettre.
      */
-    internal fun contractions(text: CharSequence): List<IntRange> {
-        val gardes = ArrayList<IntRange>(text.length)
+    internal fun contractions(text: CharSequence): List<Contraction> {
+        val gardes = ArrayList<Contraction>(text.length)
         for (position in text.indices) {
             val c = text[position]
             val tiretDeLiaison = c == '-' &&
                 position > 0 && text[position - 1].isLetter() &&
                 position + 1 < text.length && text[position + 1].isLetter()
             if (tiretDeLiaison) continue
-            val precedent = gardes.lastOrNull()
-            if (c == 'h' && precedent != null && text[precedent.first] == 't') {
-                gardes[gardes.size - 1] = precedent.first..position
+            if (c == 'h') {
+                // Le h se fond dans ce qui le précède, de proche en proche :
+                // « ch » vaut « h » (c'est ainsi qu'on tape ḥ, qui se plie en
+                // h : « ruach » pour *ruaḥ*, iOS #821), et « th » vaut « t ».
+                // En un seul passage, pour que la contraction soit idempotente :
+                // « tch » donne « t », jamais « th ».
+                var debut = position
+                while (gardes.isNotEmpty() && text[gardes.last().source] == 'c') {
+                    debut = gardes.removeAt(gardes.size - 1).first
+                }
+                val precedent = gardes.lastOrNull()
+                if (precedent != null && text[precedent.source] == 't') {
+                    gardes[gardes.size - 1] = precedent.copy(last = position)
+                } else {
+                    gardes.add(Contraction(source = position, first = debut, last = position))
+                }
                 continue
             }
-            gardes.add(position..position)
+            gardes.add(Contraction(source = position, first = position, last = position))
         }
         return gardes
     }
+
+    /** Un caractère gardé par [contractions] : d'où il vient, et l'étendue d'origine qu'il couvre. */
+    internal data class Contraction(val source: Int, val first: Int, val last: Int)
 
     /**
      * **Le repli d'une requête** — [fold], puis le retrait de toute apostrophe
@@ -227,7 +253,7 @@ public object SearchEngine {
         // dépendent des voisins —, et chaque caractère gardé couvre de la
         // première à la dernière position d'origine qu'il remplace.
         val gardes = contractions(folded)
-        val contracte = gardes.joinToString("") { folded[it.first].toString() }
+        val contracte = gardes.joinToString("") { folded[it.source].toString() }
         val debutsGardes = gardes.map { debuts[it.first] }
         val finsGardes = gardes.map { fins[it.last] }
         val debut = contracte.indexOf(needle)
@@ -271,7 +297,10 @@ public object SearchEngine {
         // Une requête en écriture hébraïque se compare à la forme dénudée.
         val hebrewNeedle = if (isHebrew(raw)) stripHebrew(raw) else null
         val needle = foldQuery(raw)
-        val lemmaNeedle = if (lemmas.contains(needle)) needle else null
+        // Les identifiants de lemme s'écrivent sans contraction (« chesed »),
+        // la requête en porte (« hesed ») : on compare par la contraction, et
+        // l'on garde l'identifiant brut pour le chercher dans `record.l` (#821).
+        val lemmaNeedle = if (lemmas.contains(needle)) needle else lemmas.firstOrNull { contracted(it) == needle }
 
         val hits = mutableListOf<SearchHit>()
 
