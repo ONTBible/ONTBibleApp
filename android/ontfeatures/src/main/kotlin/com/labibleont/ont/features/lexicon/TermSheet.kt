@@ -85,74 +85,28 @@ public fun TermSheet(
             return@Column
         }
 
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                entree.title,
-                style = hebreu(RoleDHebreu.Ecran(28f)),
-                color = ONTColors.accent(theme),
-                modifier = Modifier.weight(1f),
-            )
-            entree.hebrew?.let {
+        LexiconSheetHeader(
+            hebrew = entree.hebrew,
+            title = entree.title,
+            titleColor = ONTColors.accent(theme),
+        ) {
+            entree.rendering?.takeIf { it != entree.title }?.let {
+                Text(it, fontSize = 16.sp, color = ONTColors.ink(theme))
+            }
+            // Un terme non balisé n'est pas un terme oublié : c'est un mot que
+            // la traduction a fixé et qui se lit dans le corps. Le dire évite
+            // qu'on cherche un intraduisible là où il n'y en a pas.
+            if (!entree.tagged) {
                 Text(
-                    it,
-                    fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
-                    fontSize = tailleHebraique(LocalHebreuDInterface.current, 26f).sp,
-                    color = ONTColors.ink(theme).copy(alpha = 0.85f),
+                    stringResource(R.string.fixed_vocabulary),
+                    fontSize = 13.sp,
+                    color = ONTColors.inkSoft(theme),
                 )
             }
         }
 
-        entree.rendering?.let {
-            Spacer(Modifier.height(4.dp))
-            Text(it, fontSize = 16.sp, color = ONTColors.ink(theme))
-        }
-
-        // Les formes attestées : c'est ce qui permet de reconnaître le terme
-        // sous ses flexions, et donc de comprendre qu'`ishto` est `ishah`.
-        if (entree.forms.size > 1) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                entree.forms.joinToString(" · "),
-                style = hebreu(RoleDHebreu.Legende).copy(fontSize = 13.sp),
-                color = ONTColors.inkSoft(theme),
-            )
-        }
-
-        entree.firstUse?.let {
-            Spacer(Modifier.height(6.dp))
-            Text("${stringResource(R.string.first_use)} — $it", fontSize = 13.sp, color = ONTColors.inkSoft(theme))
-        }
-
-        // « Dans les gloses », que la fiche taisait.
-        //
-        // Les deux pastilles plus bas comptent « dans le texte » et « partout » ;
-        // ni l'une ni l'autre ne dit **combien de fois l'ONT l'explique**. C'est
-        // pourtant la mesure qui distingue un mot que le corpus emploie d'un
-        // mot que le projet commente — iOS la nomme, il fallait la porter.
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "${stringResource(R.string.in_the_glosses)} — ${entree.glossCount}",
-            fontSize = 13.sp,
-            color = ONTColors.inkSoft(theme),
-        )
-
-        // Un terme non balisé n'est pas un terme oublié : c'est un mot que la
-        // traduction a fixé et qui se lit dans le corps. Le dire évite qu'on
-        // cherche un intraduisible là où il n'y en a pas.
-        if (!entree.tagged) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.fixed_vocabulary),
-                fontSize = 13.sp,
-                color = ONTColors.inkSoft(theme).copy(alpha = 0.8f),
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-        HorizontalDivider(color = ONTColors.separator(theme))
-        Spacer(Modifier.height(16.dp))
-
         entree.definition?.let { blocs ->
+            LexiconSectionTitle(stringResource(R.string.what_it_means))
             for (bloc in blocs) {
                 BlocDeFiche(
                     bloc = bloc,
@@ -163,42 +117,19 @@ public fun TermSheet(
             }
         }
 
-        Spacer(Modifier.height(20.dp))
-        Text(
-            stringResource(R.string.where_it_appears),
-            fontFamily = ONTFonts.display,
-            fontSize = 18.sp,
-            color = ONTColors.brandInk(theme),
+        // Les formes attestées permettent de reconnaître le terme sous ses
+        // flexions — de comprendre qu'`ishto` est `ishah`. « Dans les gloses »
+        // dit combien de fois l'ONT l'explique, ce que « Tout » ne dit pas.
+        LexiconLandmarksSection(
+            firstUse = entree.firstUse,
+            bodyCount = entree.bodyCount,
+            glossCount = entree.glossCount,
+            forms = entree.forms,
         )
-        Spacer(Modifier.height(8.dp))
-
-        // Deux questions, pas deux filtres : « où le texte dit ce mot » et
-        // « où on l'explique » (§2.1).
-        Row {
-            FilterChip(
-                selected = corpsSeulement,
-                onClick = { corpsSeulement = true },
-                label = { Text("${stringResource(R.string.in_the_text)} (${entree.bodyCount})") },
-            )
-            Spacer(Modifier.padding(4.dp))
-            FilterChip(
-                selected = !corpsSeulement,
-                onClick = { corpsSeulement = false },
-                label = { Text("${stringResource(R.string.everywhere)} (${entree.count})") },
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-        for (occurrence in model.occurrences(entree.lemma, corpsSeulement).take(60)) {
-            Column(modifier = Modifier.padding(bottom = 10.dp)) {
-                Text(
-                    listOfNotNull(occurrence.chapterId, occurrence.verse?.toString())
-                        .joinToString(ReferenceStyle.CHAPTER_VERSE_SEPARATOR),
-                    fontSize = 12.sp,
-                    color = ONTColors.accent(theme),
-                )
-                Text(occurrence.snippet, fontSize = 14.sp, color = ONTColors.ink(theme))
-            }
-        }
+        LexiconOccurrencesSection(
+            occurrences = model.occurrences(entree.lemma, corpsSeulement = false),
+            bodyOnly = corpsSeulement,
+            onBodyOnlyChange = { corpsSeulement = it },
+        )
     }
 }
