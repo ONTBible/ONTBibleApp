@@ -853,6 +853,27 @@ fn formes_et_refus(texte: &str) -> (Vec<String>, Vec<String>) {
     (formes, refus)
 }
 
+/// The card as a reader should see it: `## Formes` and `## Source` are data for
+/// the joins, already carried by [`Fiche::formes`] and [`Fiche::source`].
+///
+/// Elles sortaient aussi en prose : le lecteur voyait « 7307 · רוּחַ », et des
+/// notes de travail (« Dérivé du témoin, non tapé ») dans 351 fiches
+/// (relevé le 23/12/26).
+fn without_machine_sections(text: &str) -> String {
+    let mut in_machine_section = false;
+    text.lines()
+        .filter(|line| {
+            if let Some(title) = line.strip_prefix("## ") {
+                in_machine_section = ["formes", "source"]
+                    .iter()
+                    .any(|section| title.trim().eq_ignore_ascii_case(section));
+            }
+            !in_machine_section
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 pub fn read_fiches(racine: &Path) -> HashMap<String, Fiche> {
     let mut fiches = HashMap::new();
     let dossier = racine.join(crate::config::LEXIQUE);
@@ -876,7 +897,7 @@ pub fn read_fiches(racine: &Path) -> HashMap<String, Fiche> {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
         let lemme = slugify(&nom);
-        let blocs: Vec<Block> = blocs_de_prose(&texte);
+        let blocs: Vec<Block> = blocs_de_prose(&without_machine_sections(&texte));
         if !blocs.is_empty() {
             let (formes, refus_de_formes) = formes_et_refus(&texte);
             let source = source_declaree(&texte);
@@ -1342,6 +1363,17 @@ mod fiches {
         assert!(!ordered);
         assert_eq!(items.len(), 2);
         assert!(!items[0].iter().any(|n| matches!(n, Inline::Break)));
+    }
+
+    /// Les sections de jointure ne s'affichent pas ; la rubrique des sources,
+    /// et ce qui les suit, si.
+    #[test]
+    fn a_reader_does_not_see_the_machine_sections() {
+        let seen = super::without_machine_sections(
+            "# ruaḥ\n\nLe souffle.\n\n## D'où nous le savons\n\n- Khan.\n\n## Formes\n\nruḥot\n\n## Source\n\n7307 · רוּחַ\n\nNote.\n\n## Voir aussi\n\nLe vent.",
+        );
+        assert!(seen.contains("D'où nous le savons") && seen.contains("Le vent."));
+        assert!(!seen.contains("ruḥot") && !seen.contains("7307") && !seen.contains("Note."));
     }
 
     /// Un nombre en tête de ligne au milieu d'une phrase n'ouvre pas une liste.
