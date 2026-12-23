@@ -78,6 +78,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.fadeOut
@@ -1151,7 +1153,28 @@ private fun Racine(
                                 contentDescription = o.libelle(),
                             )
                         },
-                        label = { Text(o.libelle()) },
+                        // Un libellé d'onglet ne se coupe jamais au milieu du
+                        // mot : à 2×, « Récents » devenait « Récen / ts ». Il
+                        // suit l'échelle du système tant qu'il tient sur une
+                        // ligne, puis ne rétrécit que de ce qui manque — l'icône
+                        // et la description d'accessibilité restent entières
+                        // (refonte #788).
+                        label = {
+                            Text(
+                                o.libelle(),
+                                maxLines = 1,
+                                softWrap = false,
+                                autoSize = TextAutoSize.StepBased(
+                                    // Le plancher en dp, pas en sp : en sp il
+                                    // grandit lui aussi avec l'échelle, et à 2×
+                                    // « Rechercher » ne tenait plus même au
+                                    // plancher — il était rogné au bord.
+                                    minFontSize = with(LocalDensity.current) { 10.dp.toSp() },
+                                    maxFontSize = MaterialTheme.typography.labelMedium.fontSize,
+                                    stepSize = 0.5.sp,
+                                ),
+                            )
+                        },
                         colors = couleursDeSuite,
                     )
                 }
