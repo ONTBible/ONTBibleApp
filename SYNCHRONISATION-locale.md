@@ -1,0 +1,782 @@
+# Les entrées locales de ONTBibleApp
+
+Ce fichier porte ce que **ce dépôt seul** a appris : une barre latérale qui ne
+se ferme pas, un test qui rougit chez lui. Il ne voyage jamais.
+
+`SYNCHRONISATION.md`, à côté, est une **copie engendrée** du tronc commun, qui
+vit dans `ONTBible/ONTBibleTranslation`. Le workflow Journal la réécrit en
+entier : une entrée locale écrite là-bas disparaîtrait au prochain passage.
+Elle s'écrit donc ici, avec la marque `*(local)*` dans son titre.
+
+Les vingt-sept premières entrées ont déménagé du journal le 23 décembre 2026,
+le jour où le receveur est arrivé dans ce dépôt.
+
+---
+
+## 3 septembre 2026 — une feuille du Mac ne se ferme pas d'un clic à côté *(local)*
+
+Deux captures, deux griefs : « le bas de l'interface est pas ouf, en plus cliquer
+à l'extérieur ne ferme pas la modal ». Les deux sortent de la **présentation**,
+et aucun n'est réparable depuis le contenu.
+
+- **Le bandeau gris.** Un `ToolbarItem(.confirmationAction)` posé dans une
+  `.sheet` du Mac descend dans une barre qu'**AppKit** dessine, en gris du
+  système, sous une carte qui porte l'aubergine. Ni `presentationBackground` ni
+  le thème ne l'atteignent : la barre est hors de la vue.
+- **Le clic à côté.** Une feuille du Mac est modale à sa fenêtre par
+  construction. Il n'existe pas d'API pour la refermer d'un clic dehors — ce
+  n'est pas un réglage manquant, c'est ce qu'est une feuille.
+
+D'où `ONTFeuille` : sur iOS `.sheet` reste `.sheet`, à l'identique ; sur le Mac
+l'app dessine la carte, avec le voile, la croix et ⎋.
+
+### Ce qui traverse
+
+**La règle vaut pour les trois plateformes, pas seulement pour le Mac** : une
+modale se ferme au clic à côté. iOS l'a par le glissement, le Mac vient de
+l'avoir — **et Android l'avait déjà**, vérifié plutôt que supposé : ses trois
+modales (`MainActivity.kt:961`, `:976`, `:987`) sont des `ModalBottomSheet` de
+Material 3, dont le tap sur le voile appelle `onDismissRequest`, et les trois y
+vident bien leur état.
+
+Rien à porter, donc. Ça méritait d'être écrit quand même : le jour où l'une
+d'elles deviendrait une `Surface` posée à la main, elle perdrait le geste sans
+que rien ne le dise — c'est un défaut de la présentation, invisible dans le
+contenu, exactement comme celui qu'on vient de corriger ici.
+
+### La surimpression est la sœur, pas la fille
+
+Posée **après** `.ontTheme(from:)`, la carte sortait en clair sur une app en
+aubergine, et son voile — dont l'opacité dépend du mode — devenait invisible.
+Le contenu d'un `.overlay` est le frère de la vue à laquelle on l'attache : il
+ne voit pas l'environnement que les modificateurs d'avant ont posé.
+
+Vu à la capture, invisible à la lecture. C'est aussi pourquoi la carte se rend à
+la **racine** et non au point d'appel : dans un `NavigationSplitView`, un voile
+posé dans `ChapterView` s'arrêterait au bord de la barre latérale, qui resterait
+allumée et cliquable sous une modale.
+
+### Ce qui n'a pas pu être éprouvé, et pourquoi c'est écrit
+
+**Le clic dans le voile lui-même ne l'a pas été.** Un poseur d'événements
+CoreGraphics a été écrit ; il ne passe pas — l'accessibilité est refusée sur
+cette machine, comme à `osascript`. Les captures d'avant et d'après le clic sont
+identiques au bit près, y compris en visant la croix : cela ne prouve rien sinon
+que l'événement n'arrive pas.
+
+Les trois épreuves gardées portent donc sur ce que le clic **appelle** : que le
+geste déposé est bien celui qu'on rend, que retirer n'enlève que la sienne, et
+que c'est la dernière posée qui se dessine. Chacune a été retournée contre son
+propre défaut — geste jeté, `removeAll()`, `.first` au lieu de `.last` — et
+rougit sur lui seul.
+
+---
+
+## 3 septembre 2026 — le tour des quatorze vues, et le crasheur que la veille avait posé *(local)*
+
+« L'app macOS paraît rigide, formes strictes ; iOS est fluffy, rebondie. » Le
+constat de l'auteur, vérifié en capturant **chaque vue** du Mac — quatorze — et
+quatre références iPad, en planche-contact.
+
+### Ce que la planche a montré
+
+- **le mouvement d'abord** : tout le Mac bougeait en `easeOut` 0,12–0,18 s, une
+  rampe qui s'arrête net ; l'iPhone bouge en ressorts. Aucune animation du Mac
+  ne rebondissait, pas une. D'où `ONTMouvement` — trois ressorts nommés
+  (`ressort`, `ressortVif`, `arrivee`) au lieu de valeurs posées sur place ;
+- **les formes** : cartes à 22 pt + liseré d'1 px + Divider sec, contre la
+  feuille iPad à ~40 pt sans bordure. D'où `ONTRadius.feuille` (34), l'ombre
+  seule, le filet du thème ;
+- **la taille figée** : la carte faisait 66 % × 84 % de la fenêtre quel que soit
+  le contenu — la note flottait dans 500 pt de vide. Le plafond se pose
+  **après** la peinture : `frame(maxHeight:)` s'étire jusqu'à sa borne (la
+  règle du `maxWidth: .infinity`), et peint avant lui, le fond suivait.
+
+### Trois défauts fonctionnels, qu'on ne voit qu'en regardant chaque vue
+
+- la **note** : « Annuler / Enregistrer » projetés dans la barre de la
+  *fenêtre*, à 400 pt de la carte. Sur le Mac elle a maintenant sa mise en page
+  propre, boutons dans la carte ;
+- la **recherche** : son *champ* projeté pareil — `.searchable` est un vœu
+  adressé à la barre d'outils la plus proche, et dans une surimpression c'est
+  celle de la fenêtre. D'où `ONTChampDeRecherche`, le champ des cartes ;
+- le **sélecteur** : trois captures identiques — l'app *morte*. Un
+  `NavigationStack` qui pousse une étape inscrit son bouton retour dans le
+  `NSToolbar` de la fenêtre ; dans une surimpression, l'insertion lève une
+  exception en plein layout et AppKit abat le processus
+  (`AppKitToolbarStrategy.update` sous `_insertNewItemWithItemIdentifier:`).
+
+### Le crasheur venait de la veille, et la leçon est là
+
+La migration `.sheet` → carte (la veille au soir) avait éprouvé quatre modales
+et pas le sélecteur — le seul dont la pile **pousse** à l'ouverture. La règle
+qui en sort : **dans une carte du Mac, pas de `NavigationStack` qui navigue**.
+Le sélecteur garde son modèle d'étapes (`chemin`) et le rend à la main,
+transitions au ressort, retour dans la carte. Ce qui projette vers la barre de
+fenêtre — toolbar, searchable, bouton retour — n'a rien à faire dans une
+surimpression.
+
+### Ce qui traverse
+
+Rien de `dist/` ni du schéma. Android : ses modales sont des `ModalBottomSheet`
+Material, le système y tient la chrome — la classe de défaut n'existe pas
+là-bas. Le chantier suivant est décidé avec l'auteur : micro-animations
+(survol, pression) sur tout ce qui se clique, et la palette en **gammes
+50→900** à la Tailwind avec les rôles sémantiques (accent, danger…) par-dessus
+— ancrée sur les couleurs relevées du logo et du site, pas redessinée.
+
+---
+
+## 3 septembre 2026 — la refonte du mouvement, couche des fondations *(local)*
+
+L'auteur, designer : « en termes d'UI/UX motion design on est loin, je veux une
+refonte ». Ses références : Craft, CleanMyMac pour la densité de micro-
+animations, ChatGPT iOS pour la tenue du branding. Sa signature, choisie sur
+deux options : **rebond assumé** (amortis 0,66–0,78, dépassement visible). Sa
+dose : « limite trop — si y en a trop c'est moi qui te dirai ».
+
+### La gamme, générée et ancrée
+
+`ONTGamme` — six teintes × onze crans (50→950), interpolées en **OKLCH** autour
+des couleurs relevées : `#421B26` **est** `aubergine800`, `#CDBE83` **est**
+`or300`, la nuit du site **est** `aubergine950`, au bit près. Trois teintes
+fonctionnelles accordées à la DA : `braise` (danger — terre cuite qui penche
+bordeaux), `cedre` (succès — sauge boisée), `ambre` (avertissement). Le
+générateur vit hors dépôt ; ses contrastes sont vérifiés à la génération **et**
+re-vérifiés par `GammeContrastTests`, qui a refusé le cèdre 600 (4,4:1 sur
+parchemin) avant qu'il ne soit committé — le rôle prend le 700.
+
+Les rôles passent par le thème : `theme.danger`, `theme.succes`,
+`theme.avertissement` + leurs surfaces, et deux voiles d'interaction nommés
+(`voileSurvol` 7 %, `voilePression` 13 % d'encre).
+
+### Les états d'interaction, qui n'existaient pas
+
+Vingt-quatre `buttonStyle(.plain)` dans l'app du Mac, **aucun état de
+pression**. `ONTInteraction` pose : `ONTPresse` (l'échelle cède, l'encre se
+voile, le ressort ramène — `.ontPresse` / `.ontLigne`), `ontSurvol(dans:)` (le
+voile épouse la forme, levée optionnelle), `ontApparition(_:)` (la cascade de
+Craft — huit points plus bas, remonte au `pop`, décalée par le rang, bornée au
+douzième).
+
+Appliqué : cases du sélecteur (survol levé + pression + cascade des grilles
+d'unités et de versets), segments (pression + glissement du choisi au ressort),
+barre latérale (pression rejoint le survol), boutons de cadre des fiches, croix
+des feuilles, balai du champ de recherche.
+
+### Ce qui traverse
+
+**iOS reçoit les mêmes jetons** — la gamme, les rôles, `ONTMouvement` — mais la
+cascade et les survols sont posés là où iOS a déjà ses réponses système ; rien
+ne double. Le site : sa palette CSS et la gamme partagent les ancres — le jour
+où `ontbible.com` veut ses crans, la gamme se transpose en variables CSS depuis
+le même générateur. Android : les initiatives restent à iOS ; le portage des
+jetons attendra que la refonte soit arbitrée ici.
+
+### Reste à faire, dit à l'auteur
+
+Les listes en cartes par ligne (corpus, lexique, Vous, résultats), les rangées
+restantes (NavigationLink du corpus), l'orchestration d'arrivée des écrans, le
+survol des intraduisibles dans le texte, la pastille de la barre. Vue par vue,
+planche à l'appui.
+
+---
+
+## 4 septembre 2026 — la reprise sans geste, et deux écrans passés en cartes *(local)*
+
+### « Impossible de swiper » — les deux chemins, encore
+
+L'auteur, depuis la vue Reprendre : ni la traîne au clic maintenu, ni le
+glissement à deux doigts. `RepriseDeLecture` rendait **`ChapterView` nu**, quand
+le chemin du sommaire rend `ChapterSwipe` — l'enveloppe qui porte le geste
+horizontal. La même unité glissait par une porte et pas par l'autre. C'est le
+motif « deux chemins, une vue » du 30 août, revenu par une porte de plus ; le
+balayage n'a trouvé aucun autre `ChapterView` nu.
+
+L'audit demandé (« scrute tout ») sur la classe cible-partielle : les rangées du
+lexique et les cases de versets portaient déjà leur `contentShape` ; les
+`DisclosureGroup` ont tous quitté le Mac ; les `onTapGesture` restants couvrent
+leur boîte entière.
+
+### Lexique et Vous en cartes par ligne
+
+La leçon du lexique : deux `listRowBackground` sur la même rangée, c'est
+**l'intérieur** qui gagne — le `clear` posé par-dessus n'éteignait pas la
+surface d'`ontRow`, et les cartes se noyaient dans un bloc. D'où
+`ontLigneDeCarte()`, un seul appel qui choisit par plateforme, au lieu de deux
+qui s'empilent. Et le style : la `List` était déjà `.plain` — le bloc n'était
+pas le style groupé, c'était nous.
+
+Vous : chaque rangée sa carte, l'échec de connexion en **braise dans sa
+pastille** (`theme.danger` sur `dangerSurface`) au lieu du `.red` système,
+« Supprimer mon compte » teinté braise, capsules de connexion avec levée au
+survol et pression. Les capsules ont servi le soir même : l'auteur s'est
+connecté avec Apple sur le Mac — première connexion réussie de la plateforme.
+
+---
+
+## 4 septembre 2026 — la barre qui flotte pour de vrai, et l'interface qui répond au doigt *(local)*
+
+« Tu te moques de moi pour la sidebar ? » — et le reproche était juste : le
+panneau flottant avait été posé, mais la barre peignait encore son fond opaque
+par-dessus la vitre. Un demi-pas livré comme un pas. La leçon est celle
+d'`implementer-plutot-que-declarer`, version visuelle : une translucidité
+annoncée dont rien ne traverse.
+
+### La vitre, la vraie
+
+`NSVisualEffectView` en `.behindWindow` — pas un matériau SwiftUI, qui ne
+floute que ce que la fenêtre dessine : la translucidité de Craft traverse la
+**fenêtre**, c'est le bureau qu'on devine. Voile aubergine à 0,65 par-dessus
+(à 0,5, mesuré sur capture, la barre tirait au gris du système), coins 18,
+marges 12, filet qui prend la lumière. La barre elle-même ne peint **plus
+rien** — quatre jours de `background(theme.surface)` retirés.
+
+### L'anneau qui se déplaçait
+
+Le focus initial de la fenêtre a montré l'anneau du système sur la carte
+« Reprendre », puis — celle-ci l'ayant décliné — sur le bouton de barre
+d'outils, cerceau mauve au lancement sur les captures de l'auteur. Éteindre
+l'anneau élément par élément ne faisait que le déplacer : la fenêtre s'ouvre
+maintenant **sans premier répondeur**.
+
+### Le ratio volé par les captures
+
+`defaultSize` portait déjà le 1,29 relevé sur la référence de l'auteur — mais
+chaque campagne de captures forçait 1440 × 900, et la restauration d'état le
+gardait : les lancements normaux rouvraient au format App Store. Le mode
+capture pose désormais `isRestorable = false`. Un outil de mesure qui modifie
+l'état qu'il mesure — la troisième fois que ce motif coûte, après la vignette
+de Stage Manager et le garde-fou qui mesurait la fenêtre d'avant.
+
+### Les haptiques et le verre
+
+`ONTHaptique` — tic (pression), cran (plis, segments), palier (cartes) — sur
+le moteur que `ChapterSwipe` éprouvait déjà. Câblé dans `ONTPresse` même :
+tout bouton au style de la maison sonne, sans site à instrumenter.
+`ontVerre(dans:)` pose le verre du système (macOS 26, matière fine en repli)
+sur ce qui flotte au-dessus du texte — la pastille de lecture d'abord. Sur
+iOS, les deux ne font rien : le système y donne déjà ses retours.
+
+---
+
+## 4 septembre 2026 — le survol par mot, et l'attribut qui ne voyageait pas *(local)*
+
+La table d'un livre et les résultats de recherche ont rejoint les cartes par
+ligne — même recette, cascade comprise ; la carte du Qahal a pris la pression.
+Le morceau qui se raconte est ailleurs : **le survol des intraduisibles**, mot
+à mot, dans un `Text` de SwiftUI qui n'offre rien pour ça.
+
+### Le mécanisme
+
+`TextRenderer` (macOS 15) : le point du curseur descend dans le rendu, chaque
+run du layout expose ses indices de caractères, et le run marqué qui contient
+le point reçoit son voile avant d'être dessiné. Pas de relayout — du dessin.
+Posé sur le mode étude seulement : sur la prose continue, chaque mouvement de
+souris redessinerait le chapitre entier, et c'est le canon de performance.
+
+### L'attribut qui ne voyageait pas — l'épreuve l'a tué avant un lecteur
+
+Premier essai : une double conformité `TextAttribute` + `AttributedStringKey`,
+en espérant que la marque voyage de l'`AttributedString` jusqu'aux runs du
+layout. **Elle ne voyage pas.** Et rien ne l'aurait dit : un attribut perdu
+donne exactement l'écran d'un survol au repos.
+
+D'où le mode **sonde** — tous les runs marqués voilés, sans curseur — et une
+épreuve de pixels : sonde et repos doivent différer sur un texte qui porte un
+terme, et rester identiques sur un texte qui n'en porte pas. Elle a rougi du
+premier coup sur la double conformité, et c'est elle qui a imposé le chemin
+qui marche : des **plages de caractères** extraites de la chaîne finale
+(césures comprises), passées au rendu comme données, recollées aux runs par
+`CharacterIndex` — opaque, mais `Strideable` : le minimum du layout est le
+caractère zéro, `distance(to:)` rend chaque index absolu. Le minimum et non le
+premier run : l'hébreu en RTL réordonne les runs visuellement.
+
+---
+
+## 4 septembre 2026 — la barre flottante, construite puis écartée en main *(local)*
+
+Trois états en une soirée : la barre opaque, la barre flottante à la Craft
+(coins, marges, ombre, sol unifié), puis — l'auteur l'ayant prise en main —
+le retour au **bord à bord** : « on voit que ce rendu est pas natif, ça fait
+bizarre ». Il avait raison sur la sensation : les barres du Mac sont des
+colonnes, pas des cartes.
+
+Ce qui reste du voyage est le morceau qui comptait : la **translucidité** —
+`NSVisualEffectView` en `.behindWindow`, le bureau qui se devine, le voile
+aubergine à 0,65 — et une barre qui ne peint plus son propre fond. Le détour
+n'était pas gratuit : c'est en la voyant flotter qu'on a su que ce n'était pas
+elle. Décision d'auteur, consignée pour que personne ne la reconstruise.
+
+---
+
+## 4 septembre 2026 — la toile et les deux panneaux : Craft, lu pour de bon *(local)*
+
+« Non, la sidebar Craft elle flotte, mec. » Exact — et la relecture de sa
+capture a montré ce que la première tentative avait raté : **ce n'est pas la
+barre qui flotte, c'est tout ce que la fenêtre porte**. Chez Craft, la fenêtre
+est une toile plus sombre, et DEUX panneaux y sont posés — la barre *et* le
+contenu — coins ronds fins, retraits de ~8 pt, ni bordure ni ombre : la
+séparation se fait au ton.
+
+C'est pour ça que la version « carte flottante » sonnait faux : un panneau
+seul contre une page pleine est un objet collé sur un mur. Le flottement est
+un écosystème, pas une propriété d'objet.
+
+Construit : `Toile` (marge 8, coin 12), `PanneauDeBarre` (vitre arrière +
+voile 0,65, découpé), `PanneauDeContenu` (la page de lecture, découpée),
+`CouleurDeToile` (le fond du thème sous un voile noir à 0,35). Deux pièges
+mesurés au passage : la matière-système de la colonne remplissait les marges
+avec la même vitre que le panneau — marges posées, marges invisibles — et il
+faut recouvrir son sol comme pour la page ; et une prévisualisation réduite
+écrase un écart de ton réel (14,6,8 contre 48,37,40 au pixel) — juger les
+retraits fins à l'échelle 1.
+
+---
+
+## 4 septembre 2026 — la mesure a clos le débat de la barre *(local)*
+
+L'entrée précédente (« deux panneaux sur une toile ») était la **troisième
+lecture fausse** de la même capture. L'auteur a corrigé une fois de plus — « les
+trois boutons sont dans la sidebar chez Craft » — et cette fois la capture a été
+**balayée au pixel** au lieu d'être relue à l'œil :
+
+    bord gauche   : fenêtre → barre (76), sans gouttière
+    zone des feux : posés SUR la barre — elle monte jusqu'au bord
+    barre→contenu : 76 → 59 sur ~20 pt → 35
+    bord droit    : 35 → 59 sur ~23 pt → fenêtre
+
+**La barre est soudée ; c'est la page qui flotte**, posée sur une toile visible
+en gouttière, et la hiérarchie des tons est barre > toile > page. Transposé
+dans la peau : 48 > 30 > 22, vérifié sur notre propre capture au même balayage.
+
+Quatre allers-retours pour une capture qui était là depuis le début. La leçon
+est celle de toute la semaine : **une référence visuelle se mesure, elle ne se
+relit pas** — l'œil a affirmé trois architectures différentes du même écran,
+le balayage en a établi une en trente lignes.
+
+---
+
+## 4 septembre 2026 — la bidouille retirée : la barre est celle du système *(local)*
+
+Fin du feuilleton de la barre, sur l'ordre de l'auteur : « enlève la bidouille ».
+`PanneauFlottant.swift` est supprimé — vitre à la main, voile, toile, page en
+panneau — et le `NavigationSplitView` rend sa colonne au système, qui la fait
+translucide tout seul depuis que la barre ne peint plus son propre fond.
+
+Le solde net de l'aller-retour tient en deux lignes de vrai : **la barre ne
+peint plus rien** (c'était l'opacité d'origine, le seul vrai défaut), et la
+fouille — SDK balayé, web croisé, deux sondes — a établi qu'il n'existe pas
+d'API « barre flottante » : sur cette machine, la forme native est la colonne
+de verre pleine hauteur, et ce qui flotte chez Craft est leur page. Quatre
+constructions écrites, une gardée : celle du système.
+
+---
+
+## 11 septembre 2026 — le contrôle lisait ce que le pipeline venait d'écrire *(local)*
+
+Une session voisine a rapporté que `origin/device` cassait déjà `scripts/corpus.sh`,
+et a nommé le coupable : `android/app/build.gradle.kts` porte
+`exclude("prononciation.json")`, et le contrôle des émissions compterait cette
+**exclusion** comme une **mention** — donc comme la preuve qu'Android lit le
+fichier. La cause était fausse. Le symptôme ne l'était pas.
+
+### Ce que `.kts` ne fait pas
+
+`Liseuse::extensions()` rend `["kt"]` pour Android, et `aspirer` compare
+l'extension **entière**, par `Path::extension`. `build.gradle.kts` a pour
+extension `kts`, qui n'est pas `kt` : il n'entre jamais. Un
+`chemin.contains(".kt")` l'aurait laissé passer, et c'est bien le piège que le
+module documentait — mais il l'avait évité. La mesure le confirme : sur un
+worktree neuf de `25c219f`, `build.gradle.kts` présent avec ses deux lignes,
+`corpus.sh` rend **0** et le rapport dit « Aucun écart bloquant ».
+
+### Ce qui cassait vraiment
+
+Le second `corpus.sh`. Pas le premier.
+
+`Schema.swift` et `Schema.kt` ne sont pas committés : le pipeline les engendre
+depuis `schema.rs`, à l'étape qui suit le relevé des émissions. Sur un arbre
+neuf ils n'existent pas encore, et le contrôle ne les voit pas. Au passage
+suivant ils sont là — avec la bonne extension, au milieu du source de la
+liseuse, et leurs commentaires de documentation nomment les fichiers de `dist/`
+qu'ils décrivent.
+
+    run 1   Schema.kt absent    → exit 0, aucun écart
+    run 2   Schema.kt présent   → exit 1, `prononciation.json` × Android
+
+Le tableau dit, avec raison, qu'Android **ignore** `prononciation.json`. Le
+contrôle trouvait le jeton dans un fichier que le pipeline avait écrit lui-même,
+et accusait le tableau d'avoir tort.
+
+C'est pour cela que la CI restait verte, et qu'elle l'est : ses deux jobs
+partent d'un checkout neuf et lancent le relevé **avant** `engendrer`. Le
+dernier passage sur `device` est au vert. Le défaut n'était visible que sur une
+machine de travail, au deuxième geste — la forme d'intermittence qui se range en
+« c'était sûrement autre chose ».
+
+### Le faux rouge n'était pas le pire
+
+`Schema.swift` nomme **sept des neuf jetons** du tableau. Chaque
+`Lecture::Lit` d'iOS pouvait donc être satisfait par le schéma engendré seul —
+c'est-à-dire satisfait *aussi* le jour où le vrai lecteur disparaît. Un faux
+rouge se voit et fâche ; ==un contrôle qui ne peut plus rougir ne mesure plus
+rien, et ne fâche personne==.
+
+### Le correctif
+
+`aspirer` refuse tout fichier dont la première ligne est la marque
+`// ENGENDRÉ PAR LE PIPELINE — NE PAS MODIFIER À LA MAIN.` La marque est hissée
+en `schema::MARQUE_ENGENDRE`, seul exemplaire, écrite par `codegen::swift` et
+`codegen::kotlin`, lue par `emissions::aspirer` — le compilateur tient les trois
+ensemble, et un fichier engendré demain sera écarté sans que personne n'y pense.
+Les octets émis sont inchangés, vérifiés par `diff`.
+
+La règle générale, qui manquait à côté de celle sur la configuration :
+
+    la configuration de build n'est pas un lecteur
+    un fichier engendré par le pipeline non plus
+
+### L'épreuve, retournée contre le code d'avant
+
+Trois tests, dont une paire discriminante. Garde retirée, mesurée test par test
+et **nommée** — un filtre `cargo test aspirer` ne correspondait à aucun nom et
+rendait « ok. 0 passed », ce qui est exactement le défaut qu'on chassait, une
+couche plus haut :
+
+    un_schema_engendre_ne_prouve_aucune_lecture   sans la garde → FAILED
+    un_vrai_lecteur_kotlin_compte_toujours        sans la garde → ok
+    un_gradle_kts_n_est_pas_du_source_kotlin      sans la garde → ok
+
+Le premier rougit sur le code fautif ; les deux autres interdisent de sur-exclure
+— écarter *tous* les `.kt` passerait le premier test et casserait le contrôle.
+Le troisième fige la comparaison d'extension entière, que la relecture ne
+distingue pas d'un `contains`.
+
+Un piège de mesure au passage : restaurer le fichier par `mv` lui a rendu un
+mtime plus ancien que le dernier build, et `cargo` a réutilisé l'objet périmé —
+la suite rougissait sur un code déjà corrigé. **Un `touch` avant de conclure**,
+comme pour toute vérification qui remet un fichier en place.
+
+### Pourquoi cette entrée est locale
+
+Rien ne traverse, et il faut le dire plutôt que de le laisser supposer. Le
+tableau des émissions n'a pas bougé d'une ligne, aucun nom JSON ne change,
+`dist/` sort octet pour octet identique — `diff` le vérifie sur `Schema.swift`
+et `Schema.kt`. Ce qui a changé est ce que le contrôle accepte comme **preuve**,
+et ce contrôle vit dans le pipeline, chez nous.
+
+Le site est mesuré par ses `.rs`, dont aucun n'est engendré par le pipeline : sa
+colonne ne pouvait pas porter ce défaut. Le vault n'entre pas dans le relevé.
+
+Ce qui vaut ailleurs est la leçon, pas le correctif : ==un contrôle qui lit un
+artefact de sa propre construction se croit informé==. Elle est ici, et elle
+attendra d'avoir coûté quelque chose chez un voisin pour y monter au tronc.
+
+---
+
+## 10 décembre 2026, après-midi — la bibliothèque App Store Connect retirée, la flèche retournée *(local)*
+
+PR #431 remplace les neuf scripts de `.github/scripts/` (et `exigences.txt`)
+par `pommier`, un binaire Rust statique, épinglé par commit et vérifié par
+SHA-256. Il ne reste dans le dossier qu'`ACCESSIBILITE.md`.
+
+**Ce qui change de sens.** L'app fournissait du code à deux lecteurs du
+dehors ; elle consomme maintenant un outil du dehors. La section « Ce qui
+consomme ces dépôts du dehors » est réécrite en ce sens, et
+`consommateurs-des-scripts.yml` retiré — dans la même PR, pour qu'aucune
+fenêtre ne laisse `device` décrire un dossier disparu.
+
+**Ce que la fusion avec `device` a demandé.** `eprouver-les-dependances-python.sh`
+exemptait `.github/scripts/` tant qu'`exigences.txt` y déclarait, et rougissait
+si le fichier disparaissait. L'exemption part avec son motif.
+
+**Ce que la relecture d'iOS a trouvé**, sur la garde du numéro public :
+
+- `pommier available` rend 2 sur un appel mal formé. Rangé avec « Apple n'a pas
+  répondu », un drapeau renommé aurait fait de la garde un avertissement pour
+  toujours. Désormais : 1 avertit, tout code inconnu **rougit**.
+- le numéro était lu par `head -1` — la cible ONT — y compris dans le job macOS.
+  Les trois `CFBundleShortVersionString` sont maintenant relevés, et des valeurs
+  différentes arrêtent la livraison.
+
+    Un rang là où un nom est promis : le défaut qui a fait naître `pommier`
+    s'était glissé dans le workflow qui l'appelle.
+
+**Une référence laissée telle quelle.** L'entrée « Et l'adresse est posée »
+nomme `ADRESSE` dans `.github/scripts/accessibilite.py` comme la tenue de
+l'adresse d'accessibilité côté app. Elle vit désormais dans `fiche.yml`
+(`pommier accessibility --url …`). L'entrée est datée, on ne la réécrit pas ;
+le geste qu'elle décrit — corriger l'adresse, puis relancer `fiche.yml` — reste
+juste.
+
+---
+
+## 16 décembre 2026 — Android, Récents à la Safari, R4a : rechercher dans les onglets *(local)*
+
+Première moitié de R4 (iOS #636, issue #629) ; le glisser-déposer suit.
+
+- **La loupe** dans la capsule du haut, avant « … », éteinte sur un groupe
+  vide.
+- **En recherche** : les boutons du haut et le ☰ s'en vont (flous, remontés,
+  0,12 s) ; la barre des groupes cède au champ « Rechercher dans les
+  onglets », avec son effacement et un rond ✕ qui referme ; la carte « + »
+  se cache.
+- **Tant que rien n'est tapé**, la grille est floutée (16 dp) et voilée
+  (noir à 35 % en sombre, 15 % en clair) ; toucher le voile referme. Dès le
+  premier caractère, elle se montre, filtrée par tous les noms du livre :
+  ONT, français, pont, nom court (`searchableNames` d'iOS).
+- Quitter Récents referme la recherche.
+- Le champ de filtre de l'onglet reste : c'est l'équivalent, sur Android,
+  du champ de la barre d'onglets d'iOS.
+- Deux textes de plus en sept langues, depuis le catalogue d'iOS.
+
+---
+
+## 16 décembre 2026 — Android, « ḥuqqah » dans son seul texte (iOS #668, issue #667) *(local)*
+
+- Android n'a ni onglet ni écran Ḥuqqot : l'import du catalogue après #668
+  ne change rien. Seul `chuqqah_not_readable`, propre à Android, portait le
+  mot. Il passe à « ḥuqqah » en fr, en, es (ḥ U+1E25) et « Ḥuqqah » en de
+  (U+1E24), avec les formes de l'assistante iOS ; ja, he et zh-Hans gardent
+  フッカー, חקה, 胡卡. La clé ne change pas : c'est un identifiant.
+
+Pour les voisins : rien.
+
+---
+
+## 16 décembre 2026 — Android, les noms courts des livres (iOS #674, issue #673) *(local)*
+
+- **La règle**, dans le domaine : `BookNaming` (ontkit, `corpus/BookNaming.kt`),
+  avec les huit épreuves d'iOS. Le nom affiché vaut le nom court du vault,
+  ou le titre ; le titre seul en « Noms complets ». En chiffres, le numéro
+  final (Alef, Bet, Gimel, Dalet, « alef » compris) passe devant.
+- **Les préférences** `fullBookNames` et `bookNumbering`, décodées avec leur
+  défaut : un `lecteur.json` d'avant se relit avec le nom court et l'hébreu.
+- **Partout où un nom ONT de livre s'affiche**, par `LocalBookNaming`, posé à
+  la racine : le sommaire et son filtre, le sélecteur et sa recherche (qui
+  trouve aussi le nom affiché), l'en-tête et la pastille du chapitre, les
+  Récents (cartes, pastilles, références copiées), la recherche. Pont allumé,
+  le français reste en titre : c'est le nom ONT dessous qui suit.
+- **Les réglages**, section « Noms des livres », sous la langue du pont :
+  « Noms complets » et « Numérotation des livres » (« Alef, Bet » ou
+  « 1, 2 », non traduits, exemptés au cliquet avec leur raison).
+- **Hénoch** perd son « 1 » sans rien faire : Android copie `Ponts.xcstrings`
+  d'iOS à la compilation.
+
+Vérifié sur l'émulateur, en chiffres et pont éteint : « qor » trouve
+« 1 El ha-Qorintiyim » et « 2 El ha-Qorintiyim ». Ce sont des titres
+complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
+
+---
+
+## 16 décembre 2026 — Android, le surlignage replié et « la Torah » (iOS #677, #679) *(local)*
+
+- **Le surlignage des résultats** suit le repli de la recherche :
+  `SearchEngine.rangeOfMatch` (ontkit) replie le texte caractère par
+  caractère, et garde pour chacun la plage d'origine. « malakhi » surligne
+  donc *Malʾakhi* et « hanokh » *Ḥanokh*. Avant, le surlignage repliait à
+  part, sans ʾ ni ʿ : le résultat était trouvé mais pas marqué.
+- **« la Torah »** : le registre retire l'article du pont avant de le
+  comparer au nom ONT (`withoutArticle`). « Torah » ne se lit plus sous
+  « La Torah ». L'épreuve d'iOS est portée, et elle rougit sans le
+  correctif.
+
+---
+
+## 16 décembre 2026 — Android, Récents : glisser-déposer les cartes (R4b, issue #629) *(local)*
+
+- **L'appui long ouvre le menu de la carte ; si le doigt part, le menu se
+  referme et la carte suit**, comme le `CardHost` d'iOS. La vignette, à
+  pleine taille, est dessinée par-dessus les pages ; sa case reste vide.
+- **La case la plus proche du centre de la vignette lui revient** (pas du
+  doigt), au plus un échange toutes les 250 ms ; les autres cartes glissent
+  en 0,3 s sans dépassement (`animateItem`).
+- **La grille défile au bord** : bande de 72 dp, vitesse quadratique jusqu'à
+  1 200 dp/s. L'échange est retenté à chaque image, pour qu'une grille en
+  butée ne garde pas la carte au-dessus de la dernière.
+- **Au lâcher**, la vignette rejoint sa case en 0,3 s ; le titre revient
+  250 ms après le lâcher.
+- Pas de glisser en sélection ni sous un filtre (iOS `canReorder`). La carte
+  tenue est épinglée dans la grille paresseuse (`LocalPinnableContainer`) :
+  défilée hors de l'écran, elle garde son geste.
+- Reste à faire : le réordonnancement des groupes au doigt, dans la feuille.
+
+---
+
+## 16 décembre 2026 — Android, Récents : réordonner les groupes au doigt (R4b, issue #629) *(local)*
+
+- En mode Modifier, la feuille « Groupes d'onglets » porte une **poignée**
+  (iOS `.onMove`). Tirée, la rangée suit le doigt, avec une ombre, et prend la
+  place de sa voisine dès qu'elle en a franchi la moitié. Le groupe principal
+  reste en tête.
+- Les flèches ↑↓ visibles sont retirées. **Pour TalkBack**, la rangée se lit
+  d'un bloc et propose « Monter » et « Descendre » (`move_up`, `move_down` :
+  libellés propres à Android, valeurs de l'assistante iOS).
+
+---
+
+## 16 décembre 2026 — Android lit enfin le corpus téléchargé (issue #696) *(local)*
+
+- **Le défaut** : les dépôts disque d'Android décodaient avec un `Json` par
+  défaut, qui cherche le discriminant `type` quand le schéma écrit `t`. Les
+  livres, le glossaire, les occurrences, les Shemot et la recherche échouaient
+  donc, et `runCatching` retombait **en silence** sur le corpus embarqué. Une
+  correction publiée n'atteignait pas le texte sur Android ; seul le plan
+  (`corpus.json`, sans polymorphisme) passait.
+- **Le correctif** : une seule fonction, `lireDuDisque`, décode tout le disque
+  avec `ontJson`. Un dépôt de plus ne peut plus choisir son propre réglage.
+- **L'épreuve** (`LireDuDisqueTest`) donne au décodeur les vrais fichiers du
+  pipeline ; elle rougit avec l'ancien décodeur.
+- iOS et le site ne sont pas concernés : ils décodent par `Codable` et par
+  `serde`, avec le même schéma.
+
+---
+
+## 16 décembre 2026 — Android, les noms hébreux en Literata (iOS #690, issue #689) *(local)*
+
+- **Literata remplace Jost** pour : le nom de livre en étiquette, les
+  en-têtes de corpus (Bible et sélecteur), les titres de mode, l'adresse d'un
+  résultat de recherche, le titre d'unité et les intertitres `##`. Jost ne
+  dessine ni ʾ, ni ʿ, ni Ḥ ; Literata dessine ʾ ʿ Ḥ ḥ, et ḇ retombe sur la
+  fonte système, qui l'a.
+- **Les tailles** sont corrigées à hauteur d'x égale. Là où Jost était, ×0,90
+  (Literata 0,507, Jost 0,460, mesurés avec fontTools). Là où la fonte
+  système était, la taille ne change pas (Roboto 0,528 : un écart de 4 % qui
+  ne se voit pas). Le nom de livre en ligne était déjà en Literata sur
+  Android.
+- **Défaut trouvé en chemin** : les intertitres de lecture sortaient dans la
+  fonte et à l'encre du corps, parce que les fragments composés l'emportent
+  sur le style du `Text`. `ONTTypography.enIntertitre()` donne au moteur son
+  fond, comme le `fond:` d'iOS.
+
+---
+
+## 16 décembre 2026 — Android, l'écran Ḥuqqot (issue #273) *(local)*
+
+- **Cinquième onglet**, entre le Lexique et la recherche, comme sur
+  l'iPhone. Il montre l'index des ḥuqqot dans l'ordre de leur rang, puis la
+  page d'une ḥuqqah, rendue en blocs de fiche ; le retour du système ramène à
+  l'index. Quand aucune n'est publiée, il montre l'état vide « Rien à lire pour
+  l'instant », avec les textes du catalogue d'iOS.
+- **`chuqqot.json`** entre dans le paquet : l'exclusion de Gradle est retirée,
+  et le manifeste du corpus le télécharge (`"chuqqot"`). Il est relu à chaque
+  arrivée sur l'onglet.
+- **Un renvoi `((cible))`** ouvre la page de la ḥuqqah si elle est publiée,
+  sinon il garde le message « pas encore lisible ici ».
+- Le dépôt disque des ḥuqqot lit par `lireDuDisque`, le décodeur unique
+  posé par #697 (issue #696).
+- Le titre d'une page de ḥuqqah est en Literata, comme les noms hébreux
+  (#698) : c'est une phrase pleine de ʾ et de ʿ, que Jost ne dessine pas.
+- **Le tableau des émissions du pipeline** (`pipeline/src/emissions.rs`)
+  passe `chuqqot.json` à `Lit` pour Android. Sa `Lacune` a fait ce qu'elle
+  promettait : la trace a paru, et le contrôle a refusé la PR tant que le
+  tableau n'était pas à jour. L'épreuve qui servait de cobaye vise
+  maintenant la lacune du site, la suivante.
+
+---
+
+## 16 décembre 2026 — Android, l'onglet Bible garde sa page (issue #699) *(local)*
+
+- **La barre d'onglets reste pendant la lecture**, comme sur iOS. C'est par
+  elle qu'on passe à Récents ou au Lexique, puis qu'on revient lire.
+- **L'onglet Bible tient une pile** d'une page, comme celle d'iOS :
+  - changer d'onglet en lisant la garde, et toucher Bible la rend, à la même
+    hauteur ;
+  - toucher Bible pendant qu'on lit, le retour ou « Terminé » ramènent au
+    sommaire ;
+  - une carte de Récents ouverte la remplace.
+- **La lecture suit le groupe** (iOS e4a049d3) : changer de groupe dans
+  Récents prépare la Bible sur l'onglet actif du nouveau groupe, ou sur le
+  sommaire s'il est vide.
+- **La garde d'iOS `Router.admits`** a son pendant : pendant le chargement
+  d'une unité, la page à l'écran est l'ancienne, et `retenir` ne l'écrit
+  plus. Sans quoi l'ancienne page s'écrirait dans l'onglet actif du nouveau
+  groupe.
+
+---
+
+## 16 décembre 2026 — Android, l'hébreu translittéré en Literata Italic (iOS #705, issue #704) *(local)*
+
+- **Un seul jeton** : `ONTFonts.hebreu`, une famille à une seule coupe,
+  Literata Italic. Il remplace les `FontStyle.Italic` posés sur des familles
+  complètes.
+- **Dans le texte** : `term`, `shem` et `translit` le prennent, à la taille
+  apparente de la fonte de lecture (`xHeight(face) / 0,507`). Georgia vaut
+  0,536 ici : sur Android, c'est Noto Serif qui la rend (mesuré).
+- **Dans l'interface** : `hebreu(RoleDHebreu…)`, pour les cas suivants.
+  - Noms de livres et seconds noms.
+  - En-têtes de corpus et de conteneur, titres de mode.
+  - Sélecteur et son fil d'Ariane (« Parashah N » quand `n > 0` et que le
+    pont est éteint).
+  - En-tête et pastille de lecture, cartes de Récents.
+  - Termes du lexique, titres des fiches de terme et de Shem.
+- **Pas d'équivalent Android** pour l'écran des surlignages d'iOS : rien à
+  porter là pour l'instant.
+- L'hébreu carré garde Ezra SIL.
+
+---
+
+## 16 décembre 2026 — Android, gloses traduites et compte sur la ligne (iOS #710, issue #709) *(local)*
+
+- **Les gloses se traduisent.** `Registre.gloss` lit `Gloses.xcstrings`,
+  copié d'iOS comme `Ponts.xcstrings` : `copierLesDonnees`, et une entrée
+  déclarée des épreuves de `ontdata`. Une glose absente de la table reste en
+  français.
+  - `second()` et `subtitle()` l'emploient.
+  - Android n'a pas d'atelier : il n'y a donc pas d'étape « ponts du paquet »
+    avant la table publique.
+  - `GlossLanguageTest` lit la table réelle. Il rougit si `second()` reprend
+    la glose brute.
+- **Ligne de livre** : le compte (ou « à venir ») reste à droite et ne se coupe
+  pas. Le nom se replie, et les trois éléments s'alignent sur la première ligne
+  du nom.
+
+---
+
+## 16 décembre 2026 — Android a son README *(local)*
+
+- `android/README.md` est fait sur le modèle de #702. Il décrit :
+  - les modules, avec un schéma D2 (`docs/diagrams/modules-android.d2`, rendu
+    sombre et clair) ;
+  - ce que le build copie d'ailleurs ;
+  - le corpus recouvert, la typographie ;
+  - les épreuves, comptées le 16 décembre, après #711 : 328 dans 55 suites ;
+  - la boucle sur l'émulateur et la livraison.
+- Le README du dépôt y renvoie depuis sa section Android.
+- Rien à porter chez les voisins.
+
+---
+
+## 16 décembre 2026 — Android, les noms de livres en Jost dans Récents (iOS #714, issue #713) *(local)*
+
+- Sur la ligne de référence des cartes, le nom du livre est en Jost. C'est
+  l'exception voulue par Gloire à l'hébreu en Literata Italic : « remets en
+  Jost dans la tab Récents les noms des livres ».
+- La relance au toucher de la notification d'atelier neuf est sans objet sur
+  Android, qui n'a pas d'atelier. Sa seule notification est le verset du jour.
+
+---
+
+## 16 décembre 2026 — Android lit l'atelier (décision de Gloire) *(local)*
+
+- Android ne recevait pas l'atelier, faute de client, et non par décision : le
+  backend le sert à tout compte qui a le droit. Gloire a choisi de le porter.
+- `AtelierUpdater` (ontdata) reprend le contrat d'iOS :
+  - le manifeste d'abord, puis le corpus si l'empreinte change ;
+  - le compte d'unités vérifié, les chemins gardés, le gzip défait ;
+  - `401` et `503` valent « pas concerné ».
+- **La bascule est un pointeur.** Chaque génération a son dossier, et le
+  fichier `actif` la désigne. Linux ne remplace pas un dossier non vide d'un
+  seul geste.
+- **La déconnexion** suit #717 : la déconnexion voulue et un `403` posent
+  `atelier-a-oublier`, et le lancement suivant efface l'atelier.
+- **Le toucher de la notification relance vraiment l'app**, ce qu'Android
+  permet : une tâche neuve, et l'ouverture rejouée.
+- **Les ponts de l'atelier** passent avant la table publique, pour les noms
+  comme pour les gloses.
+- **La purge ne touche jamais la génération désignée**, même incomplète.
+  Si le pointeur est illisible, elle ne purge rien. La marque d'oubli
+  s'applique avant elle (contrat vérifié avec iOS).
+- Épreuves : `AtelierUpdaterTest` (15), `PontsDeLAtelierTest` (4), avec des
+  noms fictifs.

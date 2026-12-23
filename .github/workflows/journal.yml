@@ -1,0 +1,139 @@
+# Ce dépôt ne tient pas le journal : il en reçoit une copie.
+#
+# ## Où il vit
+#
+# `SYNCHRONISATION.md` a une seule source : `ONTBible/ONTBibleTranslation`,
+# fichier `.github/workflows/journal.yml` pour l'émetteur. **Une entrée
+# s'écrit là-bas**, jamais ici. Ce workflow va la chercher et ouvre une PR
+# pour mettre la copie à jour.
+#
+# Modèle : le receveur du site (ONTBibleWebapp, `.github/workflows/journal.yml`).
+# Deux écarts, propres à ce dépôt, sont expliqués à leur place : la PR vise
+# `device`, et le commit passe par l'API pour être signé.
+#
+# ## Pourquoi il échouait depuis le 20 septembre 2026
+#
+# L'émetteur du vault déclenche ce workflow par `workflow_dispatch`, et GitHub
+# ne cherche un workflow déclenchable que sur la **branche par défaut** :
+# `app-store`. Ce fichier n'y était pas, d'où un échec à chaque push du vault.
+# Il n'y sera qu'après la prochaine promotion jusqu'à `app-store`, qui est
+# une décision de l'auteur. D'ici là, le journal se porte à la main.
+#
+# ## Ce qui reste à ce dépôt
+#
+# `SYNCHRONISATION-locale.md` : ses entrées à lui, écrites à la main, que ce
+# workflow ne touche jamais.
+
+name: Journal
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  recopier:
+    runs-on: ubuntu-latest
+
+    steps:
+      # La copie se compare à `device`, la voie de travail, et pas à la branche
+      # par défaut d'où le workflow est lancé : c'est `device` qui reçoit la PR.
+      - uses: actions/checkout@v5
+        with:
+          ref: device
+
+      - name: Aller chercher le journal à sa source
+        run: |
+          set -euo pipefail
+          SOURCE=https://raw.githubusercontent.com/ONTBible/ONTBibleTranslation/lambda-corpus/SYNCHRONISATION.md
+
+          # `--fail` : sans lui, une 404 écrirait une page d'erreur HTML dans
+          # le fichier, et la PR proposerait de remplacer le journal par du HTML.
+          curl --fail --silent --show-error --location "$SOURCE" -o corps.md
+
+          # `--fail` ne couvre pas un fichier vide ou tronqué. Le journal n'est
+          # jamais court.
+          lignes=$(wc -l < corps.md)
+          if [ "$lignes" -lt 100 ]; then
+            echo "::error::Le journal récupéré fait $lignes lignes. Trop court pour être lui."
+            exit 1
+          fi
+          echo "Récupéré : $lignes lignes."
+
+      - name: Reconstruire la copie
+        run: |
+          set -euo pipefail
+          {
+            echo "<!--"
+            echo "  COPIE ENGENDRÉE — NE PAS ÉDITER DANS CE DÉPÔT."
+            echo ""
+            echo "  La source est ONTBible/ONTBibleTranslation, fichier"
+            echo "  SYNCHRONISATION.md. Une entrée qui concerne les trois dépôts"
+            echo "  s'écrit là-bas ; le workflow Journal la rapporte ici."
+            echo ""
+            echo "  Ce qui n'appartient qu'à ce dépôt va dans"
+            echo "  SYNCHRONISATION-locale.md, que rien ne propage."
+            echo "-->"
+            echo ""
+            cat corps.md
+          } > SYNCHRONISATION.md
+          rm corps.md
+
+      - name: Ouvrir une PR vers device si la copie a changé
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPOT: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- SYNCHRONISATION.md; then
+            echo "La copie est déjà à jour. Rien à faire."
+            exit 0
+          fi
+
+          # **La PR vise `device`, pas la branche par défaut.** Le receveur du
+          # site demande la branche par défaut, et chez lui c'est `main`, sa
+          # voie de travail. Ici, la branche par défaut est `app-store`, le
+          # dernier palier de la chaîne `device → webapp → dev → beta-test →
+          # app-store`, qu'on ne saute pas : la copie entre par `device` et
+          # monte avec le reste.
+          base=device
+          if ! git ls-remote --exit-code --heads origin "$base" > /dev/null; then
+            echo "::error::La branche « $base » n'existe pas sur ce dépôt."
+            exit 1
+          fi
+          branche="journal-$(date +%Y%m%d-%H%M%S)"
+
+          # **Le commit passe par l'API, parce que `device` exige des commits
+          # signés.** Un `git commit` dans le job ne l'est pas, et la PR serait
+          # infusionnable. Un commit créé par l'API avec le jeton du workflow
+          # est signé par GitHub. Blob, arbre, commit, puis la branche.
+          parent=$(git rev-parse HEAD)
+          arbre_parent=$(git rev-parse "HEAD^{tree}")
+          base64 -w0 SYNCHRONISATION.md > contenu.b64
+          jq -n --rawfile c contenu.b64 '{content: $c, encoding: "base64"}' > blob.json
+          blob=$(gh api "repos/$DEPOT/git/blobs" --input blob.json -q .sha)
+          arbre=$(jq -n --arg base "$arbre_parent" --arg blob "$blob" \
+            '{base_tree: $base, tree: [{path: "SYNCHRONISATION.md", mode: "100644", type: "blob", sha: $blob}]}' \
+            | gh api "repos/$DEPOT/git/trees" --input - -q .sha)
+          commit=$(jq -n --arg arbre "$arbre" --arg parent "$parent" \
+            --arg message "$(printf 'Rapporter le journal depuis le vault\n\nLa source est ONTBible/ONTBibleTranslation. Cette copie est\nengendree : elle ne s edite pas ici, et son en-tete le dit.\n\nOuvert par le workflow Journal.')" \
+            '{message: $message, tree: $arbre, parents: [$parent]}' \
+            | gh api "repos/$DEPOT/git/commits" --input - -q .sha)
+          gh api "repos/$DEPOT/git/refs" -f ref="refs/heads/$branche" -f sha="$commit" > /dev/null
+          rm contenu.b64 blob.json
+
+          # Les corps multi-lignes passent par un fichier : écrits en clair dans
+          # le YAML, leurs lignes vides refermeraient le bloc littéral.
+          {
+            echo "Le journal a change a sa source. Cette PR met la copie a jour."
+            echo
+            echo "**Ne pas editer SYNCHRONISATION.md dans ce depot** : une entree"
+            echo "s'ecrit dans ONTBibleTranslation, et revient ici toute seule."
+            echo
+            echo "Ce qui n'appartient qu'a ce depot va dans SYNCHRONISATION-locale.md."
+          } > .corps
+          gh pr create --title "Rapporter le journal depuis le vault" \
+                       --body-file .corps --base "$base" --head "$branche"
+          rm .corps
