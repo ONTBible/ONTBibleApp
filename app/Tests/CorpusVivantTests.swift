@@ -152,6 +152,9 @@ struct CorpusVivantTests {
 /// Un dépôt de Shemot qui n'en porte aucun.
 private struct AucunShem: ShemotRepository {
     func entries() throws -> [ShemEntry] { [] }
+    func definition(of lemma: String) throws -> [Block] {
+        throw ShemDefinitionFailure.unavailable(lemma: lemma)
+    }
 }
 
 /// Un dépôt de feuille qui n'en porte aucune — l'état d'un vault qui ne l'a pas
