@@ -281,4 +281,5 @@
         <item quantity="other">Votre compte a %1$d annotations sur le serveur. Les retrouver ici allume « Synchroniser mes annotations ».</item>
     </plurals>
     <string name="sync_consent_footer">Vos surlignages et vos notes disent ce que vous lisez et ce qui vous arrête. Tant que cet interrupteur est éteint, ils ne quittent pas cet appareil.</string>
+    <string name="people">Personnes</string>
 </resources>

@@ -71,6 +71,7 @@ EXEMPT_LITERALS = {
     "EB Garamond": "nom de fonte",
     "Source Serif": "nom de fonte",
     "Jost, Jost ONT — OFL": "noms de fontes et de licence, crédit des titres (iOS #835)",
+    "TIPNR — STEPBible.org, Tyndale House Cambridge — CC BY 4.0": "sources et licence, crédit des personnes (iOS #895)",
     "Source Serif 4": "nom de fonte, crédit du corps",
     "Ezra SIL": "nom de fonte (HebrewFont, iOS #796)",
     "Frank Ruhl Libre": "nom de fonte",

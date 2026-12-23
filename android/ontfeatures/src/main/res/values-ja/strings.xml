@@ -275,4 +275,5 @@
         <item quantity="other">アカウントにはサーバー上の注釈が %1$d 件あります。ここで復元すると「注釈を同期」がオンになります。</item>
     </plurals>
     <string name="sync_consent_footer">ハイライトとメモは、あなたが何を読み、どこで立ち止まるかを物語ります。このスイッチがオフの間、それらはこの端末から出ません。</string>
+    <string name="people">人物</string>
 </resources>

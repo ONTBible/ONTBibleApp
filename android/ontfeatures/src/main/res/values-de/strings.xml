@@ -280,4 +280,5 @@
         <item quantity="other">Ihr Konto hat %1$d Anmerkungen auf dem Server. Sie hier wiederherzustellen schaltet „Meine Anmerkungen synchronisieren“ ein.</item>
     </plurals>
     <string name="sync_consent_footer">Ihre Markierungen und Notizen verraten, was Sie lesen und wo Sie innehalten. Solange dieser Schalter aus ist, verlassen sie dieses Gerät nicht.</string>
+    <string name="people">Personen</string>
 </resources>
