@@ -126,6 +126,45 @@ public struct LexiconTab: View {
                         }
                         .id(tranche.lettre)
                     }
+                } else if scope == .all {
+                    // **« Tout » est tout le lexique, noms propres compris.**
+                    // Il ne montrait que les termes : « Shaʾul » répondait
+                    // sous Shemot et « aucun résultat » sous Tout (vidéo de
+                    // Gloire, 17/12/26 : « ce n'est pas cohérent »). Chaque
+                    // rangée garde sa forme et ouvre sa propre fiche.
+                    ForEach(Array(tranchesMelees.enumerated()), id: \.element.id) {
+                        rangDeTranche, tranche in
+                        Section {
+                            ForEach(Array(tranche.entrees.enumerated()), id: \.element.id) {
+                                rang, entree in
+                                Button {
+                                    switch entree {
+                                    case .terme(let entry): selected = LemmaSelection(entry.lemma)
+                                    case .nom(let nom): nomChoisi = NomSelectionne(nom.lemma)
+                                    }
+                                } label: {
+                                    Group {
+                                        switch entree {
+                                        case .terme(let entry): EntryRow(entry: entry)
+                                        case .nom(let nom): RangeeDeNom(nom: nom)
+                                        }
+                                    }
+                                    .contentShape(.rect)
+                                    .ontCarteDeLigne()
+                                }
+                                .buttonStyle(.ontLigne)
+                                .ontLigneDeCarte()
+                                .ontApparition(rang + 2)
+                            }
+                        } header: {
+                            Text(tranche.lettre)
+                                .font(ONTUI.footnote.weight(.semibold))
+                                .foregroundStyle(theme.accent)
+                                .ontApparition(rangDeTranche + 2)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        .id(tranche.lettre)
+                    }
                 } else {
                 ForEach(Array(tranches.enumerated()), id: \.element.id) {
                     rangDeTranche, tranche in
@@ -204,7 +243,7 @@ public struct LexiconTab: View {
                 FeuilleDePrononciationView(feuille: model.prononciation)
             }
             .overlay {
-                if scope.montreLesNoms ? nomsFiltres.isEmpty : filtered.isEmpty {
+                if nombreDEntrees == 0 {
                     ContentUnavailableView.search(text: search)
                 }
             }
@@ -223,16 +262,34 @@ public struct LexiconTab: View {
     /// Sur un résultat de recherche il mentirait : ses lettres porteraient sur
     /// le lexique complet, la liste sur autre chose.
     private var railVisible: Bool {
-        let sections = scope.montreLesNoms ? tranchesDeNoms.count : tranches.count
-        let entrees = scope.montreLesNoms ? nomsFiltres.count : filtered.count
-        return search.isEmpty && sections > 1 && entrees >= 20
+        return search.isEmpty && lettresDuRail.count > 1 && nombreDEntrees >= 20
     }
 
     /// Les entrées découpées par lettre, dans l'ordre où le modèle les rend.
     /// Les noms propres que la recherche laisse passer — vides hors du bascule
     /// des Shemot, pour que rien ne se calcule quand rien ne s'affiche.
     private var nomsFiltres: [ShemEntry] {
-        scope.montreLesNoms ? model.nomsFiltres(search: search) : []
+        scope.montreLesNoms || scope == .all ? model.nomsFiltres(search: search) : []
+    }
+
+    /// Ce que la liste montre, quel que soit le filtre.
+    private var nombreDEntrees: Int {
+        if scope.montreLesNoms { return nomsFiltres.count }
+        if scope == .all { return filtered.count + nomsFiltres.count }
+        return filtered.count
+    }
+
+    /// Termes et noms propres mêlés, pour « Tout ». L'index ne trie pas : il
+    /// découpe une liste déjà triée. On range donc par lettre — la même
+    /// fonction que le rail —, puis par titre replié, sans accents ni signes.
+    private var tranchesMelees: [TrancheAlphabetique<EntreeDuLexique>] {
+        let melees = filtered.map(EntreeDuLexique.terme) + nomsFiltres.map(EntreeDuLexique.nom)
+        let triees = melees.sorted { a, b in
+            let (la, lb) = (IndexAlphabetique.lettre(de: a.titre), IndexAlphabetique.lettre(de: b.titre))
+            if la != lb { return la == "#" ? false : (lb == "#" ? true : la < lb) }
+            return a.cleDeTri < b.cleDeTri
+        }
+        return IndexAlphabetique.trancher(triees) { $0.titre }
     }
 
     private var tranches: [TrancheAlphabetique<GlossaryEntry>] {
@@ -255,7 +312,35 @@ public struct LexiconTab: View {
     /// noms : des cibles qui n'existent pas, et un saut qui ne saute nulle
     /// part.
     private var lettresDuRail: [String] {
-        scope.montreLesNoms ? tranchesDeNoms.map(\.lettre) : tranches.map(\.lettre)
+        if scope.montreLesNoms { return tranchesDeNoms.map(\.lettre) }
+        if scope == .all { return tranchesMelees.map(\.lettre) }
+        return tranches.map(\.lettre)
+    }
+}
+
+/// Une rangée de « Tout » : un terme ou un nom propre.
+private enum EntreeDuLexique: Identifiable, Sendable {
+    case terme(GlossaryEntry)
+    case nom(ShemEntry)
+
+    var id: String {
+        switch self {
+        case .terme(let entry): "terme:" + entry.lemma
+        case .nom(let nom): "nom:" + nom.lemma
+        }
+    }
+
+    var titre: String {
+        switch self {
+        case .terme(let entry): entry.title
+        case .nom(let nom): nom.title
+        }
+    }
+
+    /// Le titre replié : sans casse, sans accents, sans signes.
+    var cleDeTri: String {
+        titre.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .filter { $0.isLetter || $0.isNumber || $0 == " " }
     }
 }
 
