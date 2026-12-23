@@ -88,17 +88,20 @@ public struct BlocDeFiche: View {
             // modificateur du `Text`. L'arbitrage à quatre branches ci-dessus
             // était donc écrit, raisonné, et sans effet : relevé le
             // 10 décembre 2026 en balayant les appelants de `compose`.
+            let role: ONTUI.Role = titresPleins
+                ? (level <= 2 ? .title3 : .headline)
+                : (level <= 2 ? .subheadline : .footnote)
             Text(ONTTextRenderer.compose(nodes, theme: theme, fond: ONTTextStyle(
-                font: titresPleins
-                    ? (level <= 2 ? ONTUI.title3.weight(.semibold) : ONTUI.headline)
-                    : (level <= 2
-                        ? .subheadline.weight(.semibold) : .footnote.weight(.semibold)),
+                font: ONTUI.fonte(role).weight(.semibold),
                 // **`##` en or, `###` à l'encre** : une partie, puis une
                 // sous-partie. Les deux étaient dorés et ne différaient que
                 // d'un cran de taille, si bien que la hiérarchie du vault ne
                 // se voyait pas (Gloire, 16/12/26 : « mes yeux ont besoin
                 // d'aide »). La couleur la dit en plus de la taille.
-                color: level <= 2 ? theme.accent : theme.ink
+                color: level <= 2 ? theme.accent : theme.ink,
+                // Un intraduisible y reste en Literata italique, à la taille
+                // du titre (Gloire, 23/12/26).
+                termFont: ONTUI.hebrew(matching: role)
             )))
                 .padding(.top, titresPleins ? 14 : 6)
                 // Un titre est un en-tête pour VoiceOver, sans quoi il se lit
@@ -116,7 +119,8 @@ public struct BlocDeFiche: View {
                     GridRow {
                         if let ligne = LigneEtiquetee(item) {
                             Text(ONTTextRenderer.compose(ligne.etiquette, theme: theme, fond: ONTTextStyle(
-                                font: theme.type.corpus.font.weight(.semibold), color: theme.accent
+                                font: theme.type.corpus.font.weight(.semibold), color: theme.accent,
+                                termFont: theme.type.term.font
                             )))
                             Text(ONTTextRenderer.compose(ligne.explication, theme: theme))
                                 .lineSpacing(4)

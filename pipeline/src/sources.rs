@@ -930,6 +930,9 @@ pub struct Translitterations {
 pub struct BilanDesTranslitterations {
     /// Mots translittérés par le niveau 3 de leur **propre verset**.
     pub par_le_verset: u32,
+    /// Mots que la table du vault translittère, faute de niveau 3 dans leur
+    /// verset.
+    pub par_la_table: u32,
     /// Mots que seul le corpus entier a su translittérer.
     pub par_le_corpus: u32,
     /// Mots dont le verset et le corpus ne disent **pas la même chose**. Le
@@ -948,7 +951,7 @@ pub struct BilanDesTranslitterations {
 
 impl BilanDesTranslitterations {
     pub fn couverts(&self) -> u32 {
-        self.par_le_verset + self.par_le_corpus
+        self.par_le_verset + self.par_la_table + self.par_le_corpus
     }
 
     pub fn total(&self) -> u32 {
@@ -1189,7 +1192,14 @@ impl Translitterations {
         self.par_forme.get(&sans_cantillation(mot)).cloned()
     }
 
-    /// **La jointure telle qu'elle est publiée** — le verset, puis le corpus.
+    /// **La jointure telle qu'elle est publiée** — le verset, puis la table du
+    /// vault, puis le corpus.
+    ///
+    /// `de_la_table` est ce que la table dit du mot **à sa place** :
+    /// - `None` : la table ne connaît pas ce verset — le corpus répond ;
+    /// - `Some(None)` : elle le connaît, et ce mot n'a pas de lecture (un
+    ///   *ketiv* sans points). Rien ne s'affiche, et le corpus n'est pas
+    ///   consulté : il ne connaît que la forme, la table connaît le mot.
     ///
     /// Rend aussi ce qu'il faut pour le bilan : le verset l'emporte, et l'on
     /// sait dire quand il contredit le corpus.
@@ -1198,6 +1208,7 @@ impl Translitterations {
         unite: &str,
         position: usize,
         mot: &str,
+        de_la_table: Option<Option<&str>>,
         bilan: &mut BilanDesTranslitterations,
     ) -> Option<String> {
         let du_corpus = self.pour(mot);
@@ -1215,14 +1226,18 @@ impl Translitterations {
                 bilan.par_le_verset += 1;
                 Some(du_verset)
             }
-            None => match du_corpus {
-                Some(d) => {
-                    bilan.par_le_corpus += 1;
-                    Some(d)
+            None => match (de_la_table, du_corpus) {
+                (Some(Some(lue)), _) => {
+                    bilan.par_la_table += 1;
+                    Some(lue.to_string())
                 }
-                None => {
+                (Some(None), _) | (None, None) => {
                     bilan.sans += 1;
                     None
+                }
+                (None, Some(d)) => {
+                    bilan.par_le_corpus += 1;
+                    Some(d)
                 }
             },
         }
@@ -1555,6 +1570,36 @@ fn attacher(
 ///
 /// Un vault sans `sources/` rend `Ok(None)` : la couche est facultative, et
 /// son absence n'est pas une panne.
+/// La table des translittérations d'un livre, tenue par le vault :
+/// `sources/translitterations/<témoin>/<livre>.json`, de la forme
+/// `{"Gen.5.1": ["zèh", "séfèř", …]}`.
+///
+/// **La clé est la place du mot**, alignée sur `w` dans le `.jsonl` du témoin
+/// — pas sa forme : l'accent change parfois la lecture d'une même graphie. Le
+/// vault l'engendre de ses règles depuis les points, et c'est lui qui en
+/// répond ; on la lit, on ne la corrige pas.
+///
+/// Absente, elle rend une table vide : un livre sans table garde la récolte
+/// du niveau 3. Présente mais illisible, elle arrête tout — se taire ferait
+/// disparaître des milliers de translittérations sans qu'aucun compte ne le
+/// dise autrement qu'en baisse.
+fn lire_la_table_des_lectures(
+    dossier: &Path,
+    temoin: &str,
+    livre: &str,
+) -> Result<HashMap<String, Vec<Option<String>>>, String> {
+    let chemin = dossier
+        .join("translitterations")
+        .join(temoin)
+        .join(format!("{livre}.json"));
+    if !chemin.is_file() {
+        return Ok(HashMap::new());
+    }
+    let brut =
+        fs::read_to_string(&chemin).map_err(|e| format!("lecture de {}: {e}", chemin.display()))?;
+    serde_json::from_str(&brut).map_err(|e| format!("{} illisible : {e}", chemin.display()))
+}
+
 pub fn preparer(
     racine: &Path,
     unites: &[Chapter],
@@ -1645,6 +1690,11 @@ pub fn preparer(
                     .flatten(),
             );
 
+            let table = lire_la_table_des_lectures(&dossier, cle, livre_source)?;
+            // (chapitre, verset) → la lecture de chaque mot étiqueté, alignée
+            // sur `mots_par_ref` ; absent quand la table ne connaît pas le
+            // verset.
+            let mut lectures_par_ref: BTreeMap<(u32, u32), Vec<Option<String>>> = BTreeMap::new();
             // (chapitre, verset) → texte joint
             let mut par_ref: BTreeMap<(u32, u32), String> = BTreeMap::new();
             // (chapitre, verset) → les mots, quand le témoin les étiquette.
@@ -1678,6 +1728,31 @@ pub fn preparer(
                             }
                         })
                         .collect();
+                // **La table est lue par la place du mot dans `w`**, avant le
+                // filtre des mots étiquetés : c'est sur `w` entier qu'elle est
+                // alignée. Une longueur qui ne concorde pas ne s'aligne pas au
+                // hasard — le verset est relevé et se passe de la table.
+                let reference = format!("{livre_source}.{}.{}", v.c, v.v);
+                match table.get(&reference) {
+                    Some(lectures) if lectures.len() == v.w.len() => {
+                        let alignees: Vec<Option<String>> =
+                            v.w.iter()
+                                .zip(lectures)
+                                .filter(|(m, _)| m.oshb.is_some())
+                                .map(|(_, l)| l.clone())
+                                .collect();
+                        if !mots.is_empty() {
+                            lectures_par_ref.insert((v.c, v.v), alignees);
+                        }
+                    }
+                    Some(lectures) => releves.push(format!(
+                        "{reference} : la table des translittérations porte {} mots, le témoin {} \
+                         — le verset s'en passe",
+                        lectures.len(),
+                        v.w.len()
+                    )),
+                    None => {}
+                }
                 if !mots.is_empty() {
                     mots_par_ref.insert((v.c, v.v), mots);
                 }
@@ -1857,9 +1932,24 @@ pub fn preparer(
                         .iter()
                         .flat_map(|r| mots_par_ref.get(r).cloned().unwrap_or_default())
                         .collect();
-                    for mot in &mut mots {
-                        mot.translit =
-                            translitterations.a_l_occurrence(&u.id, i, &mot.t, &mut bilan);
+                    // La table se lit par référence biblique, donc avant tout
+                    // repli : un verset ONT qui en réunit deux enchaîne leurs
+                    // lectures dans l'ordre de leurs mots.
+                    let lectures: Vec<Option<Option<String>>> = refs
+                        .iter()
+                        .flat_map(|r| match lectures_par_ref.get(r) {
+                            Some(l) => l.iter().cloned().map(Some).collect::<Vec<_>>(),
+                            None => vec![None; mots_par_ref.get(r).map_or(0, Vec::len)],
+                        })
+                        .collect();
+                    for (mot, lecture) in mots.iter_mut().zip(&lectures) {
+                        mot.translit = translitterations.a_l_occurrence(
+                            &u.id,
+                            i,
+                            &mot.t,
+                            lecture.as_ref().map(Option::as_deref),
+                            &mut bilan,
+                        );
                     }
                     // **On compte à l'émission, pas à la lecture.**
                     //
@@ -2401,28 +2491,28 @@ mod tests {
         // **Le même mot, deux versets, deux translittérations** — et aucune
         // des deux n'a été devinée.
         assert_eq!(
-            table.a_l_occurrence("bereshit-1", 0, "אֱלֹהִ֑ים", &mut bilan),
+            table.a_l_occurrence("bereshit-1", 0, "אֱלֹהִ֑ים", None, &mut bilan),
             Some("ʾElohim".to_string()),
             "au verset où l'auteur parle de YHWH"
         );
         assert_eq!(
-            table.a_l_occurrence("bereshit-1", 30, "אֱלֹהִ֖ים", &mut bilan),
+            table.a_l_occurrence("bereshit-1", 30, "אֱלֹהִ֖ים", None, &mut bilan),
             Some("ʾelohim".to_string()),
             "au verset où il parle des autres"
         );
         // Un mot qu'aucun apparat de son verset ne glose retombe sur le corpus.
         assert_eq!(
-            table.a_l_occurrence("bereshit-1", 5, "בְּרֹ֤א", &mut bilan),
+            table.a_l_occurrence("bereshit-1", 5, "בְּרֹ֤א", None, &mut bilan),
             None,
             "le corpus ne connaît que la forme exacte, pas le squelette"
         );
         assert_eq!(
-            table.a_l_occurrence("bereshit-1", 5, "בָּרָ֣א", &mut bilan),
+            table.a_l_occurrence("bereshit-1", 5, "בָּרָ֣א", None, &mut bilan),
             Some("bara".to_string())
         );
         // Et là où aucun verset ne tranche, l'ambiguïté vaut toujours silence.
         assert_eq!(
-            table.a_l_occurrence("bereshit-1", 5, "אֱלֹהִ֑ים", &mut bilan),
+            table.a_l_occurrence("bereshit-1", 5, "אֱלֹהִ֑ים", None, &mut bilan),
             None,
             "hors d'un verset qui le dise, choisir serait trancher"
         );
@@ -2448,18 +2538,61 @@ mod tests {
 
         let mut bilan = BilanDesTranslitterations::default();
         assert_eq!(
-            table.a_l_occurrence("bereshit-3", 2, "וַיִּקַּ֥ח", &mut bilan),
+            table.a_l_occurrence("bereshit-3", 2, "וַיִּקַּ֥ח", None, &mut bilan),
             Some("vayiqqach".to_string()),
             "ce que dit le verset, non ce que dit la moyenne du corpus"
         );
         assert_eq!(bilan.discordants, 1);
         // Ailleurs, le corpus reste la réponse.
         assert_eq!(
-            table.a_l_occurrence("bereshit-3", 9, "וַיִּקַּ֖ח", &mut bilan),
+            table.a_l_occurrence("bereshit-3", 9, "וַיִּקַּ֖ח", None, &mut bilan),
             Some("vayiqach".to_string())
         );
         assert_eq!(bilan.discordants, 1, "un désaccord, pas deux");
         assert_eq!(bilan.par_le_corpus, 1);
+    }
+
+    /// **Le verset, puis la table du vault, puis le corpus** — et une lecture
+    /// absente de la table fait taire le corpus.
+    #[test]
+    fn la_table_du_vault_passe_apres_le_verset_et_avant_le_corpus() {
+        let mut table = Translitterations::recoltee([("vayiqach", "וַיִּקַּח")]);
+        table.ajouter_le_verset(
+            "bereshit-3",
+            2,
+            &[("vayiqqach".to_string(), "וַיִּקַּח".to_string())],
+        );
+        let mut bilan = BilanDesTranslitterations::default();
+
+        assert_eq!(
+            table.a_l_occurrence("bereshit-3", 2, "וַיִּקַּ֥ח", Some(Some("wa-yiqqaḥ")), &mut bilan),
+            Some("vayiqqach".to_string()),
+            "le niveau 3 du verset reste la décision de l'auteur"
+        );
+        assert_eq!(
+            table.a_l_occurrence("bereshit-3", 9, "וַיִּקַּ֖ח", Some(Some("wa-yiqqaḥ")), &mut bilan),
+            Some("wa-yiqqaḥ".to_string()),
+            "la table connaît le mot à sa place ; le corpus n'en connaît que la forme"
+        );
+        assert_eq!(
+            table.a_l_occurrence("bereshit-3", 9, "וַיִּקַּ֖ח", Some(None), &mut bilan),
+            None,
+            "un mot sans lecture dans la table ne retombe pas sur le corpus"
+        );
+        assert_eq!(
+            table.a_l_occurrence("bereshit-3", 9, "וַיִּקַּ֖ח", None, &mut bilan),
+            Some("vayiqach".to_string()),
+            "sans table pour ce verset, la récolte répond comme avant"
+        );
+        assert_eq!(
+            (
+                bilan.par_le_verset,
+                bilan.par_la_table,
+                bilan.par_le_corpus,
+                bilan.sans
+            ),
+            (1, 1, 1, 1)
+        );
     }
 
     /// **La position, et non le numéro affiché.**
@@ -2516,12 +2649,12 @@ mod tests {
         let table = translitterations(std::slice::from_ref(&unite));
         let mut bilan = BilanDesTranslitterations::default();
         assert_eq!(
-            table.a_l_occurrence("bereshit-7", 0, "אֱלֹהִ֑ים", &mut bilan),
+            table.a_l_occurrence("bereshit-7", 0, "אֱלֹהִ֑ים", None, &mut bilan),
             Some("ʾElohim".to_string()),
             "position 0 — le premier verset « 1 »"
         );
         assert_eq!(
-            table.a_l_occurrence("bereshit-7", 2, "אֱלֹהִ֖ים", &mut bilan),
+            table.a_l_occurrence("bereshit-7", 2, "אֱלֹהִ֖ים", None, &mut bilan),
             Some("ʾelohim".to_string()),
             "position 2 — le second verset « 1 », dans le bloc suivant"
         );

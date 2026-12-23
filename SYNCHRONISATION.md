@@ -13832,3 +13832,20 @@ affichait aussi une « Règle de balisage », retirée des applis et du corpus �
 | `ONTBibleApp` | #794 et #802 dans `device`. ==La promotion vers `webapp` (#800) passe avant la fusion du vault (#285)== : l'ancien pipeline perdrait presque tous les renvois cliquables, 86 au lieu de 1587 |
 | `ONTBibleWebapp` | rien à coder pour lire. La comparaison d'un titre et de son pont (`register.rs`, `fold`) ne retire pas les marques : *Řūth* et « Ruth » paraîtraient tous les deux |
 | Pinkha | les identifiants et `?v=` ne changent pas ; les textes insérés changent de graphie |
+
+## 23 décembre 2026 — un intraduisible garde sa Literata, dans un titre comme dans une glose
+
+**Ce qui traverse** : dans un intertitre de lecture ou un titre de fiche, un
+intraduisible ou un Shem prenait la fonte du titre, droite — seul l'or disait
+encore « mot hébreu ». Il garde désormais sa Literata italique, à la taille du
+titre et selon le Dynamic Type, comme dans le paragraphe d'en dessous (Gloire).
+iOS : `ONTTextStyle.termFont`, que `compose(_:theme:fond:)` donne aux termes et
+aux Shemot ; un renvoi, mot français, suit toujours le fond. **Même règle dans
+une glose** : le mot y prenait la fonte de la glose, droite ; il garde la
+Literata italique à la taille de la translittération, comme Android depuis #705.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | rien |
+| `ONTBibleApp` | iOS : cette PR. **Android : à vérifier** — `ONTTextRenderer.kt` n'a pas de fond, et un terme d'intertitre y garde `typo.term`, donc probablement la taille du corps et non celle du titre |
+| `ONTBibleWebapp` | rien : `.hebrew-latin` impose déjà la Literata italique partout, titres compris |
