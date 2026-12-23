@@ -1595,8 +1595,8 @@ fn lire_la_table_des_lectures(
     if !chemin.is_file() {
         return Ok(HashMap::new());
     }
-    let brut = fs::read_to_string(&chemin)
-        .map_err(|e| format!("lecture de {}: {e}", chemin.display()))?;
+    let brut =
+        fs::read_to_string(&chemin).map_err(|e| format!("lecture de {}: {e}", chemin.display()))?;
     serde_json::from_str(&brut).map_err(|e| format!("{} illisible : {e}", chemin.display()))
 }
 
@@ -1735,13 +1735,12 @@ pub fn preparer(
                 let reference = format!("{livre_source}.{}.{}", v.c, v.v);
                 match table.get(&reference) {
                     Some(lectures) if lectures.len() == v.w.len() => {
-                        let alignees: Vec<Option<String>> = v
-                            .w
-                            .iter()
-                            .zip(lectures)
-                            .filter(|(m, _)| m.oshb.is_some())
-                            .map(|(_, l)| l.clone())
-                            .collect();
+                        let alignees: Vec<Option<String>> =
+                            v.w.iter()
+                                .zip(lectures)
+                                .filter(|(m, _)| m.oshb.is_some())
+                                .map(|(_, l)| l.clone())
+                                .collect();
                         if !mots.is_empty() {
                             lectures_par_ref.insert((v.c, v.v), alignees);
                         }
@@ -2586,7 +2585,12 @@ mod tests {
             "sans table pour ce verset, la récolte répond comme avant"
         );
         assert_eq!(
-            (bilan.par_le_verset, bilan.par_la_table, bilan.par_le_corpus, bilan.sans),
+            (
+                bilan.par_le_verset,
+                bilan.par_la_table,
+                bilan.par_le_corpus,
+                bilan.sans
+            ),
             (1, 1, 1, 1)
         );
     }
