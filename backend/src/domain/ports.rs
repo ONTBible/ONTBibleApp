@@ -367,4 +367,22 @@ impl Clock for SystemClock {
 #[async_trait]
 pub trait WorkshopStore: Send + Sync {
     async fn package(&self, channel: WorkshopChannel) -> Option<Arc<Atelier>>;
+
+    /// Une adresse de lecture **directe et temporaire** du paquet de ce canal,
+    /// ou `None` si ce stockage ne sait pas en donner.
+    ///
+    /// Elle existe parce qu'une réponse Lambda plafonne à 6 Mo, base64
+    /// compris : un paquet de 5,87 Mo gzippés en fait ~7,5 sur le fil
+    /// (23 décembre 2026). Le client télécharge alors l'objet lui-même, et la
+    /// Lambda ne lui rend que l'adresse.
+    ///
+    /// `None` par défaut : un stockage sans adresse laisse la route servir le
+    /// corps, comme avant.
+    async fn download_url(
+        &self,
+        _channel: WorkshopChannel,
+        _valid_for: std::time::Duration,
+    ) -> Option<String> {
+        None
+    }
 }

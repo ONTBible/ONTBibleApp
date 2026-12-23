@@ -298,3 +298,113 @@ final class ReseauFigeDeLAtelier: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
 }
+
+/// **Le pointeur, au-delà de 6 Mo** (23 décembre 2026).
+///
+/// Sérialisées : les deux épreuves partagent le faux réseau ci-dessous.
+@Suite(.serialized)
+struct AtelierParPointeurTests {
+    private static func passage() async throws -> (AtelierUpdater.Resultat, URL) {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ReseauDuPointeur.self]
+        let dossier = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("ont-atelier-\(UUID().uuidString)", isDirectory: true)
+        let updater = AtelierUpdater(
+            origine: URL(string: "https://api.test/")!, dossier: dossier,
+            session: URLSession(configuration: configuration), jeton: { "jeton-du-compte" })
+        return (try await updater.synchroniser(), dossier)
+    }
+
+    /// **La requête vers S3 ne porte pas `Authorization`.** S3 rend `400` à
+    /// une URL signée qui arrive avec un `Bearer` — mesuré le 24 décembre 2026.
+    /// Et la requête au backend, elle, demande bien le pointeur.
+    @Test("l'objet se télécharge chez S3, sans le jeton du compte")
+    func lObjetSeTelechargeSansLeJeton() async throws {
+        ReseauDuPointeur.remettre(pointeur: true)
+        let (resultat, dossier) = try await Self.passage()
+        defer { try? FileManager.default.removeItem(at: dossier) }
+
+        guard case .posee(let manifeste) = resultat else {
+            Issue.record("l'atelier n'a pas été posé : \(resultat)")
+            return
+        }
+        #expect(manifeste.unites == 1)
+
+        let requetes = ReseauDuPointeur.requetes()
+        let atelier = requetes.first { $0.url?.path == "/atelier" }
+        #expect(
+            atelier?.value(forHTTPHeaderField: "Accept")?
+                .contains(AtelierUpdater.typeDuPointeur) == true,
+            "le backend n'a pas été prié de rendre le pointeur")
+        let objet = try #require(
+            requetes.first { $0.url?.host == "bucket.test" }, "S3 n'a pas été appelé")
+        #expect(
+            objet.value(forHTTPHeaderField: "Authorization") == nil,
+            "le jeton du compte est parti chez S3")
+    }
+
+    /// Un serveur d'avant le pointeur — ou un paquet servi depuis le zip — rend
+    /// le corps : il est adopté comme hier, sans aller chez S3.
+    @Test("un serveur qui rend le corps est lu comme avant")
+    func unCorpsEstLuCommeAvant() async throws {
+        ReseauDuPointeur.remettre(pointeur: false)
+        let (resultat, dossier) = try await Self.passage()
+        defer { try? FileManager.default.removeItem(at: dossier) }
+
+        guard case .posee = resultat else {
+            Issue.record("l'atelier n'a pas été posé : \(resultat)")
+            return
+        }
+        #expect(!ReseauDuPointeur.requetes().contains { $0.url?.host == "bucket.test" })
+    }
+}
+
+/// Un backend et un S3 en mémoire, qui retiennent les requêtes reçues.
+final class ReseauDuPointeur: URLProtocol {
+    private static let verrou = NSLock()
+    nonisolated(unsafe) private static var recues: [URLRequest] = []
+    nonisolated(unsafe) private static var rendLePointeur = true
+
+    static func remettre(pointeur: Bool) {
+        verrou.withLock {
+            recues = []
+            rendLePointeur = pointeur
+        }
+    }
+
+    static func requetes() -> [URLRequest] { verrou.withLock { recues } }
+
+    private static let manifeste = Data(
+        #"{"genere":"2026-12-23T21:44:00Z","unites":1,"empreinte":"abc","octets":10}"#.utf8)
+    private static let enveloppe = Data(
+        #"{"genere":"2026-12-23T21:44:00Z","unites":1,"fichiers":{"corpus.json":{"n":1}}}"#.utf8)
+    private static let pointeur = Data(
+        #"{"url":"https://bucket.test/lambda-atelier/atelier.json.gz?X-Amz-Signature=s","etag":"\"abc\""}"#
+            .utf8)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let (pointe, _) = Self.verrou.withLock {
+            Self.recues.append(request)
+            return (Self.rendLePointeur, ())
+        }
+        let (corps, type): (Data, String) =
+            switch (request.url?.host, request.url?.path) {
+            case ("bucket.test", _): (Self.enveloppe, "application/json")
+            case (_, "/atelier/manifeste"): (Self.manifeste, "application/json")
+            case (_, "/atelier") where pointe: (Self.pointeur, AtelierUpdater.typeDuPointeur)
+            default: (Self.enveloppe, "application/json")
+            }
+        client?.urlProtocol(
+            self,
+            didReceive: HTTPURLResponse(
+                url: request.url!, statusCode: 200, httpVersion: nil,
+                headerFields: ["Content-Type": type])!,
+            cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: corps)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
