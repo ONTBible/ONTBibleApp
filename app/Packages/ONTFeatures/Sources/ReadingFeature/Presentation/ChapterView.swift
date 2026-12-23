@@ -1003,7 +1003,7 @@ struct ChapterView: View {
                     // Le second nom est l'hébreu quand le français est en titre.
                     Text(headerNames.second ?? subtitle.french)
                         .font(headerBookIsHebrew ? ONTUI.callout.italic() : ONTUI.hebreu(.rappel))
-                    Text(subtitle.hebrew).font(theme.type.hebrew.font)
+                    Text(subtitle.hebrew).font(theme.horsCorpus.type.hebrew.font)
                     if let reference = subtitle.reference {
                         Text(reference).font(ONTUI.callout.monospacedDigit())
                     }
@@ -2580,6 +2580,39 @@ public struct ReadingSettingsSheet: View {
                 }
                 .ontRow()
 
+                // Deux réglages pour l'hébreu, et pas un (Gloire, 23/12/26) :
+                // voir `HebrewFont`.
+                Section {
+                    ForEach(HebrewFont.forCorpus, id: \.self) { font in
+                        HebrewFontRow(font: font, selection: $model.preferences.corpusHebrewFont)
+                    }
+                } header: {
+                    Text("Hébreu du texte")
+                        .font(ONTUI.enteteDeListe)
+                } footer: {
+                    Text(
+                        """
+                            Seules ces deux fontes posent la voyelle et l'accent \
+                            de cantillation côte à côte sous une même lettre.
+                            """
+                    )
+                        .font(ONTUI.piedDeListe)
+                }
+                .ontRow()
+
+                Section {
+                    ForEach(HebrewFont.forInterface, id: \.self) { font in
+                        HebrewFontRow(font: font, selection: $model.preferences.interfaceHebrewFont)
+                    }
+                } header: {
+                    Text("Hébreu de l'interface")
+                        .font(ONTUI.enteteDeListe)
+                } footer: {
+                    Text("Le lexique, les fiches, les introductions et les titres.")
+                        .font(ONTUI.piedDeListe)
+                }
+                .ontRow()
+
                 Section {
                     ThemeRow(selection: $model.preferences.theme)
                 } header: {
@@ -2880,6 +2913,45 @@ private struct ThemeRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Une fonte hébraïque, montrée sur un mot vocalisé : c'est le niqqud qu'on
+/// choisit autant que la lettre.
+private struct HebrewFontRow: View {
+    @Environment(\.ontTheme) private var theme
+    let font: HebrewFont
+    @Binding var selection: HebrewFont
+
+    private var chosen: Bool { selection == font }
+
+    var body: some View {
+        Button {
+            selection = font
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(font.label)
+                        .font(ONTUI.body)
+                        .foregroundStyle(theme.ink)
+                    Text(font.note)
+                        .font(ONTUI.footnote)
+                        .foregroundStyle(theme.ink.opacity(0.6))
+                }
+                Spacer(minLength: 8)
+                Text(verbatim: "בְּרֵאשִׁית")
+                    .font(ONTFonts.hebrew(font, size: ONTUI.points(24)))
+                    .foregroundStyle(theme.ink)
+                    .accessibilityHidden(true)
+                Image(systemName: "checkmark")
+                    .font(ONTUI.body.weight(.semibold))
+                    .foregroundStyle(theme.accent)
+                    .opacity(chosen ? 1 : 0)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
     }
 }
 

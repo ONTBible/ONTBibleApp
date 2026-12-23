@@ -78,7 +78,7 @@ public struct TermSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if let hebrew = entry.hebrew {
                         Text(hebrew)
-                            .font(.custom(ONTFonts.hebrew, size: ONTUI.points(40)))
+                            .font(theme.hebreuDInterface(ONTUI.points(40)))
                     }
                     Text(entry.title)
                         .font(ONTUI.hebreu(.ecran(26)))
