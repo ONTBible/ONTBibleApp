@@ -17,6 +17,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -981,12 +982,37 @@ public fun RecentsTab(
             Box(Modifier.fillMaxWidth().weight(1f)) {
             BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().blur(flou)) {
                 val largeurPx = constraints.maxWidth.toFloat()
+                // ## Glisser la page change de groupe — le geste des onglets
+                // d'un Pixel, qui remplace la capsule qu'on tirait (#788). La
+                // page suit le doigt ; lâchée, elle rejoint le groupe le plus
+                // proche sur le ressort des pages. Pas pendant une sélection,
+                // une recherche ou un glisser de carte.
+                val glisserLesPages = Modifier.pointerInput(groupes.size, selection == null, ui.searchingTabs) {
+                    if (groupes.size < 2 || selection != null || ui.searchingTabs) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = { defilement = true },
+                        onHorizontalDrag = { changement, dx ->
+                            if (glisser.tenue != null) return@detectHorizontalDragGestures
+                            changement.consume()
+                            portee.launch {
+                                position.snapTo((position.value - dx / largeurPx).coerceIn(0f, (groupes.size - 1).toFloat()))
+                            }
+                        },
+                        onDragEnd = {
+                            val cible = position.value.roundToInt().coerceIn(0, groupes.size - 1)
+                            groupes.getOrNull(cible)?.let { if (it.id != model.current.id) model.select(it.id) }
+                            defilement = false
+                        },
+                        onDragCancel = { defilement = false },
+                    )
+                }
                 groupes.forEachIndexed { i, g ->
                     if (abs(i - position.value) < 1.5f) {
                         key(g.id) {
                             Box(
                                 Modifier
                                     .fillMaxSize()
+                                    .then(glisserLesPages)
                                     .offset { IntOffset(((i - position.value) * largeurPx).roundToInt(), 0) }
                                     .then(if (g.id == model.current.id) Modifier else Modifier.bloquerLesTouchers()),
                             ) { Page(g) }
@@ -1007,10 +1033,8 @@ public fun RecentsTab(
             }
             if (ui.searchingTabs) {
                 BarreDeRecherche(ui)
-            } else BarreDesGroupes(
+            } else BarreExpressiveDesGroupes(
                 model = model,
-                position = position,
-                onDefilement = { defilement = it },
                 nouvelOnglet = { entrer("+", onNouvelOnglet) },
                 termine = { retourALaLecture() },
                 gererLesGroupes = { ui.managingGroups = true },
@@ -1018,7 +1042,6 @@ public fun RecentsTab(
                 menuDeLaCapsule = { ouvert, fermerMenu ->
                     MenuDeLaCapsule(ouvert, fermerMenu, ui, model, ctx, onRemiseAuSommaire)
                 },
-                mouvementReduit = mouvementReduit,
             )
         }
 
