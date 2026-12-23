@@ -411,6 +411,14 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/check-transliteration-font.py
 
+      # Le texte de lecture grandit une seule fois avec Dynamic Type (23
+      # décembre 2026) : `ONTTypography` tire ses polices d'une taille déjà
+      # mise à l'échelle, et `Font.custom(_, size:)` la remultipliait. Il
+      # rougit contre le code d'avant — les seize polices du thème.
+      - name: Le texte de lecture grandit une seule fois
+        working-directory: ONTBibleApp
+        run: ./scripts/check-theme-font-scaling.py
+
       # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
       # celui de tous les jours, et c'est celui qu'on veut.
 
