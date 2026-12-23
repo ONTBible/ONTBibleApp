@@ -1005,11 +1005,19 @@ public fun RecentsTab(
                 groupes.forEachIndexed { i, g ->
                     if (abs(i - position.value) < 1.5f) {
                         key(g.id) {
+                            // **Le geste après le décalage, jamais avant.** Un
+                            // `pointerInput` posé avant `offset` garde la place
+                            // d'origine — tout l'écran — et les pages sont
+                            // empilées : la voisine, dessinée au-dessus, prenait
+                            // donc chaque toucher, pour une page hors de l'écran.
+                            // La grille ne défilait plus et ses cartes ne
+                            // répondaient plus, dès qu'un groupe suivait le
+                            // groupe courant (refonte #788).
                             Box(
                                 Modifier
                                     .fillMaxSize()
-                                    .then(glisserLesPages)
                                     .offset { IntOffset(((i - position.value) * largeurPx).roundToInt(), 0) }
+                                    .then(glisserLesPages)
                                     .then(if (g.id == model.current.id) Modifier else Modifier.bloquerLesTouchers()),
                             ) { Page(g) }
                         }
