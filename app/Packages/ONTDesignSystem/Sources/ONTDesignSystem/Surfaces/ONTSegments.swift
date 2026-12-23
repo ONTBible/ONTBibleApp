@@ -189,3 +189,25 @@ extension View {
             .listRowSeparator(.hidden)
     }
 }
+
+/// **« Aucun résultat », posé dans la liste, sous ses filtres.**
+///
+/// En surimpression, `ContentUnavailableView` se centrait sur tout l'écran,
+/// sans voir l'en-tête ni les filtres qui en occupent le haut : clavier
+/// ouvert, le centre remontait et la loupe venait se cogner contre les
+/// segments du Lexique (Gloire, capture du 21/12/26). Rangé comme une rangée
+/// de la liste, il se place après ce qui le précède et ne chevauche rien.
+public struct ONTEtatVideDeRecherche: View {
+    let texte: String
+
+    public init(texte: String) { self.texte = texte }
+
+    public var body: some View {
+        ContentUnavailableView.search(text: texte)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 24)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets())
+    }
+}

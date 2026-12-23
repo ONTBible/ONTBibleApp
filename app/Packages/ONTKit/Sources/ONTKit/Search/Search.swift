@@ -111,6 +111,10 @@ public enum SearchEngine {
             // le français élide.
             .replacingOccurrences(of: "\u{02BE}", with: "")
             .replacingOccurrences(of: "\u{02BF}", with: "")
+            // Le schwa est une lettre, pas un accent : le repli des accents le
+            // laisse. La translittération du 21/12/26 l'écrit (*bə-řéʾshīth*),
+            // et taper « bereshith » doit la trouver. ə vaut e.
+            .replacingOccurrences(of: "ə", with: "e")
             .replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: "ʼ", with: "'")
             .replacingOccurrences(
@@ -121,6 +125,45 @@ public enum SearchEngine {
             .trimmingCharacters(in: .whitespaces)
     }
 
+    /// **Le repli d'une requête** : celui du texte, plus le retrait des
+    /// apostrophes qui ne sont pas une élision française.
+    ///
+    /// Le clavier tape une apostrophe devant un mot hébreu (« 'Ĕlohīm ») là où
+    /// le texte porte un demi-anneau (*ʾĔlōhīm*), que le repli retire : la
+    /// requête gardait son apostrophe, le texte l'avait perdue, et rien ne se
+    /// rencontrait (Gloire, capture du 21/12/26). Le texte, lui, ne change
+    /// pas — `rangeOfMatch` le replie caractère par caractère, et une règle
+    /// qui dépend du mot précédent ne s'y applique pas.
+    ///
+    /// Une apostrophe reste quand elle suit une élision au début du mot
+    /// (« l'arbre », « qu'il », « aujourd'hui ») ; partout ailleurs elle tombe
+    /// (« 'elohim » → « elohim », « mal'akhi » → « malakhi »).
+    public static func foldQuery(_ input: String) -> String {
+        let plie = fold(input)
+        var sortie = ""
+        var debutDuMot = sortie.startIndex
+        for caractere in plie {
+            if caractere == " " {
+                sortie.append(caractere)
+                debutDuMot = sortie.endIndex
+                continue
+            }
+            if caractere == "'" {
+                let prefixe = String(sortie[debutDuMot...])
+                if elisions.contains(prefixe) { sortie.append(caractere) }
+                continue
+            }
+            sortie.append(caractere)
+        }
+        return sortie.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Ce qui s'élide en français devant une voyelle, en début de mot.
+    static let elisions: Set<String> = [
+        "l", "d", "j", "m", "n", "s", "t", "c", "qu",
+        "jusqu", "lorsqu", "puisqu", "quoiqu", "presqu", "quelqu", "aujourd",
+    ]
+
     /// Où la requête paraît dans un texte **non plié** — pour le surligner.
     ///
     /// Le repli change le nombre de caractères (ʾ disparaît), donc une
@@ -130,7 +173,7 @@ public enum SearchEngine {
     /// reporte exactement. Sans ça, « malakhi » trouvait *Malʾakhi* sans le
     /// surligner.
     public static func rangeOfMatch(_ query: String, in text: String) -> Range<String.Index>? {
-        let needle = fold(query)
+        let needle = foldQuery(query)
         guard !needle.isEmpty else { return nil }
         var folded: [Character] = []
         var origins: [Range<String.Index>] = []
@@ -193,7 +236,7 @@ public enum SearchEngine {
 
         // Une requête en écriture hébraïque se compare à la forme dénudée.
         let hebrewNeedle = isHebrew(raw) ? stripHebrew(raw) : nil
-        let needle = fold(raw)
+        let needle = foldQuery(raw)
         let lemmaNeedle = lemmas.contains(needle) ? needle : nil
 
         var hits: [SearchHit] = []

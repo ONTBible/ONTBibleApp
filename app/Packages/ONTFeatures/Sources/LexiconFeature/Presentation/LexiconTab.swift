@@ -74,6 +74,12 @@ public struct LexiconTab: View {
                     .ontApparition(1)
                 }
 
+                // Sous les filtres, et non par-dessus la liste : voir
+                // `ONTEtatVideDeRecherche`.
+                if nombreDEntrees == 0 {
+                    Section { ONTEtatVideDeRecherche(texte: search) }
+                }
+
                 // **Une section par lettre**, et non une seule liste plate.
                 //
                 // Le rail a besoin d'une cible pour chaque lettre, et les
@@ -241,11 +247,6 @@ public struct LexiconTab: View {
             }
             .ontFeuille(presentee: $feuilleOuverte, titre: String(localized: "Prononciation")) {
                 FeuilleDePrononciationView(feuille: model.prononciation)
-            }
-            .overlay {
-                if nombreDEntrees == 0 {
-                    ContentUnavailableView.search(text: search)
-                }
             }
             }
         }

@@ -177,3 +177,41 @@ struct IdentiteDUnResultatTests {
         #expect(premier == second)
     }
 }
+
+/// Le repli d'une requête : une apostrophe qui n'élide pas tombe.
+@Suite("Le repli d'une requête")
+struct RepliDeLaRequeteTests {
+    @Test("une apostrophe tapée devant un mot hébreu tombe")
+    func apostropheDevantUnMotHebreu() {
+        #expect(SearchEngine.foldQuery("'Ĕlohīm") == SearchEngine.fold("ʾĔlōhīm"))
+        #expect(SearchEngine.foldQuery("’Ĕlohīm ") == "elohim")
+    }
+
+    @Test("une apostrophe au milieu d'un nom tombe")
+    func apostropheAuMilieu() {
+        #expect(SearchEngine.foldQuery("mal'akhi") == SearchEngine.fold("Malʾakhi"))
+    }
+
+    @Test("la translittération réformée se trouve par ce qu'on tape")
+    func translitterationReformee() {
+        #expect(SearchEngine.fold("bə-řéʾshīth") == "be-reshith")
+        #expect(SearchEngine.fold("Řūaḥ").contains(SearchEngine.foldQuery("ruah")))
+        #expect(SearchEngine.fold("ʾĔlōhīm").contains(SearchEngine.foldQuery("elo")))
+    }
+
+    @Test("une élision française garde son apostrophe")
+    func elisionFrancaise() {
+        #expect(SearchEngine.foldQuery("l'arbre") == "l'arbre")
+        #expect(SearchEngine.foldQuery("qu'il dit") == "qu'il dit")
+        #expect(SearchEngine.foldQuery("aujourd’hui") == "aujourd'hui")
+    }
+
+    @Test("le surlignage retrouve le mot hébreu depuis l'apostrophe tapée")
+    func surlignage() throws {
+        let texte = "Et ʾĔlōhīm dit."
+        let plage = try #require(SearchEngine.rangeOfMatch("'Ĕlohim", in: texte))
+        // Le demi-anneau se replie en rien : il n'a pas de place dans la
+        // correspondance, et le surlignage commence au mot lui-même.
+        #expect(texte[plage] == "Ĕlōhīm")
+    }
+}
