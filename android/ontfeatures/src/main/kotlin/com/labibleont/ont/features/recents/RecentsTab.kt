@@ -749,7 +749,7 @@ public fun RecentsTab(
         // Le champ de la recherche dans les onglets prend le pas sur le filtre
         // de l'onglet ; on cherche par tous les noms du livre, comme iOS
         // (`searchableNames`) : ONT, français, pont, nom court.
-        val requete = SearchEngine.fold((if (ui.searchingTabs) ui.tabQuery else filtre).trim())
+        val requete = SearchEngine.foldQuery((if (ui.searchingTabs) ui.tabQuery else filtre).trim())
         val visibles = groupe.tabs.filter { tab ->
             if (requete.isEmpty()) return@filter true
             val livre = ctx.livreDe(tab.bookId) ?: return@filter true
