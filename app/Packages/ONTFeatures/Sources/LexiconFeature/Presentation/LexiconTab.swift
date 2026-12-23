@@ -14,7 +14,7 @@ public struct LexiconTab: View {
     @Environment(\.ontTheme) private var theme
 
     @State private var search = ""
-    @State private var scope: LexiconModel.Scope = .tagged
+    @State private var scope: LexiconModel.Scope = .all
     @State private var selected: LemmaSelection?
     @State private var nomChoisi: NomSelectionne?
     @State private var feuilleOuverte = false
