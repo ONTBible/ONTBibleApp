@@ -32,6 +32,8 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # Pour convoquer `tests` sur la branche de la copie : voir la dernière étape.
+  actions: write
 
 jobs:
   recopier:
@@ -137,3 +139,11 @@ jobs:
           gh pr create --title "Rapporter le journal depuis le vault" \
                        --body-file .corps --base "$base" --head "$branche"
           rm .corps
+
+          # **Une PR ouverte avec le GITHUB_TOKEN ne déclenche aucun workflow** :
+          # GitHub le refuse, pour qu'un workflow ne s'appelle pas en boucle.
+          # `tests` ne tournerait donc jamais sur cette PR. On le convoque
+          # explicitement sur la branche : le contrôle se rattache au commit,
+          # donc à la PR. Relevé par le site à son premier passage réel
+          # (run 51319330798), corrigé chez lui par ONTBibleWebapp #346.
+          gh workflow run tests.yml --ref "$branche"
