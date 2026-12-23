@@ -571,8 +571,21 @@ pub fn blocs_de_prose(texte: &str) -> Vec<Block> {
         .split("\n\n")
         .map(str::trim)
         .filter(|p| !p.is_empty())
-        .filter_map(bloc_de_fiche)
+        .flat_map(blocks_of_paragraph)
         .collect()
+}
+
+/// A paragraph is one block, except when it introduces a list: then it is two.
+fn blocks_of_paragraph(paragraph: &str) -> Vec<Block> {
+    match crate::blocks::lead_in_and_list(paragraph) {
+        Some((lead_in, list)) => lead_in
+            .as_deref()
+            .and_then(bloc_de_fiche)
+            .into_iter()
+            .chain([list])
+            .collect(),
+        None => bloc_de_fiche(paragraph).into_iter().collect(),
+    }
 }
 
 fn bloc_de_fiche(paragraphe: &str) -> Option<Block> {
@@ -1315,6 +1328,30 @@ mod fiches {
         };
         assert_eq!(headers.len(), 2);
         assert_eq!(rows.len(), 2);
+    }
+
+    /// Les puces d'une fiche sont une liste, et une puce repliée reste une puce.
+    #[test]
+    fn the_bullets_of_a_card_are_a_list() {
+        let blocks = super::blocs_de_prose(
+            "On le dit ainsi :\n- *ř* : roulé du bout de la langue,\n  jamais de la gorge.\n- *ou* : comme dans « loup ».",
+        );
+        let [Block::Para { .. }, Block::List { ordered, items }] = blocks.as_slice() else {
+            panic!("un paragraphe puis une liste attendus, reçu {blocks:?}");
+        };
+        assert!(!ordered);
+        assert_eq!(items.len(), 2);
+        assert!(!items[0].iter().any(|n| matches!(n, Inline::Break)));
+    }
+
+    /// Un nombre en tête de ligne au milieu d'une phrase n'ouvre pas une liste.
+    #[test]
+    fn a_wrapped_year_does_not_open_a_list() {
+        let blocks = super::blocs_de_prose("Le codex fut copié en l'an\n1008. Il est à Leningrad.");
+        assert!(
+            matches!(blocks.as_slice(), [Block::Para { .. }]),
+            "{blocks:?}"
+        );
     }
 
     /// Des barres sans ligne de séparation restent du texte.
