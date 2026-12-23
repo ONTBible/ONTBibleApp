@@ -1,5 +1,10 @@
 package com.labibleont.ont.features.recents
 
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.ColumnScope
@@ -244,6 +249,65 @@ public class RecentsUi {
 
 @Composable
 public fun rememberRecentsUi(): RecentsUi = remember { RecentsUi() }
+
+/**
+ * **Le titre de Récents dans la grande barre repliable** (refonte #788) : le nom
+ * du groupe courant.
+ *
+ * Il glissait avec sa page, comme les groupes d'onglets de Safari ; l'idiome
+ * Pixel est une barre unique dont le titre change en fondu. Toucher le nom d'un
+ * groupe nommé le renomme en place, hors sélection ; ✕, dans la barre, annule.
+ */
+@Composable
+public fun RecentsBarTitle(ui: RecentsUi, model: RecentsModel) {
+    val groupe = model.current
+    if (ui.renaming) {
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        OutlinedTextField(
+            value = ui.renamedName,
+            onValueChange = { ui.renamedName = it },
+            placeholder = { Text(stringResource(R.string.group_name)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = {
+                model.rename(groupe.id, ui.renamedName)
+                ui.renaming = false
+            }),
+            textStyle = LocalTextStyle.current.copy(fontFamily = ONTFonts.display),
+            modifier = Modifier.fillMaxWidth().padding(end = 8.dp).zoneDeSaisie().focusRequester(focus),
+        )
+        return
+    }
+    val renommable = !groupe.isMain && ui.selection == null
+    // Les ressorts du thème Expressive, que « Réduire les animations » coupe.
+    val fondu = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    AnimatedContent(
+        targetState = titreDe(groupe),
+        transitionSpec = { fadeIn(fondu) togetherWith fadeOut(fondu) },
+        label = "titre du groupe",
+    ) { titre ->
+        Text(
+            titre,
+            fontFamily = ONTFonts.display,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .then(
+                    if (renommable) {
+                        Modifier.clickable {
+                            ui.renamedName = groupe.name
+                            ui.renaming = true
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .semantics { heading() },
+        )
+    }
+}
 
 @Composable
 internal fun titreDe(groupe: ReadingTabGroup): String =
@@ -554,7 +618,6 @@ public fun RecentsTab(
     /** « Compte », depuis la feuille des groupes. */
     onCompte: () -> Unit,
     /** Vrai quand les boutons du haut sont dans la barre de l'app (téléphone). */
-    actionsDansLaBarre: Boolean,
     mouvementReduit: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -773,68 +836,9 @@ public fun RecentsTab(
         CompositionLocalProvider(LocalRepereDePage provides repere) {
         Box(Modifier.fillMaxSize().onPlaced { repere.coordonnees = it }) {
             Column(Modifier.fillMaxSize()) {
-                // ## Le titre : toucher celui d'un groupe nommé le renomme en
-                // place ; la pastille « Sélection : N » s'y pose, à 143 dp du bord.
-                Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (ui.renaming && estCourant) {
-                            val focus = remember { FocusRequester() }
-                            LaunchedEffect(Unit) { focus.requestFocus() }
-                            OutlinedTextField(
-                                value = ui.renamedName,
-                                onValueChange = { ui.renamedName = it },
-                                placeholder = { Text(stringResource(R.string.group_name)) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                keyboardActions = KeyboardActions(onDone = {
-                                    model.rename(groupe.id, ui.renamedName)
-                                    ui.renaming = false
-                                }),
-                                textStyle = MaterialTheme.typography.headlineSmall.copy(fontFamily = ONTFonts.display),
-                                modifier = Modifier.weight(1f).zoneDeSaisie().focusRequester(focus),
-                            )
-                        } else {
-                            Text(
-                                titreDe(groupe),
-                                fontFamily = ONTFonts.display,
-                                fontSize = 30.sp,
-                                color = ONTColors.inkStrong(theme),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .then(
-                                        if (estCourant && !groupe.isMain && selection == null) {
-                                            Modifier.clickable {
-                                                ui.renamedName = groupe.name
-                                                ui.renaming = true
-                                            }
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .semantics { heading() },
-                            )
-                            if (!actionsDansLaBarre && estCourant) {
-                                RecentsActions(ui, model, ctx, onRemiseAuSommaire)
-                            }
-                        }
-                    }
-                    if (estCourant && selection != null && selection.isNotEmpty()) {
-                        Text(
-                            stringResource(R.string.selection_count, selection.size),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = ONTColors.inkSoft(theme),
-                            modifier = Modifier
-                                .padding(start = (143 - 16).dp, top = 6.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(ONTColors.surface(theme).copy(alpha = 0.9f))
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-
+                // Le titre du groupe vit dans la grande barre repliable de la
+                // racine (`RecentsBarTitle`, refonte #788), et non plus dans la
+                // page qui glisse.
                 ONTSearchField(
                 value = filtre,
                 onValueChange = onFiltre,
