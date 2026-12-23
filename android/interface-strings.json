@@ -1394,6 +1394,39 @@
     {
       "name": "open_source_licenses",
       "ios": "Licences open source"
+    },
+    {
+      "name": "sync_my_annotations",
+      "ios": "Synchroniser mes annotations"
+    },
+    {
+      "name": "restore_annotations_title",
+      "ios": "Retrouver vos annotations ?"
+    },
+    {
+      "name": "restore_annotations",
+      "ios": "Les retrouver"
+    },
+    {
+      "name": "not_now",
+      "ios": "Pas maintenant"
+    },
+    {
+      "name": "restore_annotations_message",
+      "ios": "Votre compte a %lld annotations sur le serveur. Les retrouver ici allume « Synchroniser mes annotations »."
+    },
+    {
+      "name": "sync_consent_footer",
+      "source": "propre à Android : le pied d'iOS (« Vos surlignages et vos notes disent… ») sans sa dernière phrase, sur le nom et le portrait — Android n'a pas de profil, 23 décembre 2026",
+      "values": {
+        "fr": "Vos surlignages et vos notes disent ce que vous lisez et ce qui vous arrête. Tant que cet interrupteur est éteint, ils ne quittent pas cet appareil.",
+        "en": "Your highlights and notes say what you read and what stops you. While this switch is off, they never leave this device.",
+        "ja": "ハイライトとメモは、あなたが何を読み、どこで立ち止まるかを物語ります。このスイッチがオフの間、それらはこの端末から出ません。",
+        "de": "Ihre Markierungen und Notizen verraten, was Sie lesen und wo Sie innehalten. Solange dieser Schalter aus ist, verlassen sie dieses Gerät nicht.",
+        "es": "Sus resaltados y sus notas dicen lo que lee y lo que le detiene. Mientras este interruptor esté apagado, no salen de este dispositivo.",
+        "he": "הסימונים וההערות מגלים מה נקרא ומה עוצר את הקריאה. כל עוד המתג כבוי, הם אינם יוצאים מהמכשיר הזה.",
+        "zh-Hans": "您的标记和笔记反映了您在读什么、在哪里停下。只要此开关关闭，它们就不会离开此设备。"
+      }
     }
   ]
 }

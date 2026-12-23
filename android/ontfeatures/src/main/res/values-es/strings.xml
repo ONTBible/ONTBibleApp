@@ -260,4 +260,13 @@
     <string name="hebrew_font_arimo_note">Sin serifa, franca</string>
     <string name="hebrew_font_alef_note">Sin serifa, redondeada</string>
     <string name="open_source_licenses">Licencias de código abierto</string>
+    <string name="sync_my_annotations">Sincronizar mis anotaciones</string>
+    <string name="restore_annotations_title">¿Recuperar sus anotaciones?</string>
+    <string name="restore_annotations">Recuperar</string>
+    <string name="not_now">Ahora no</string>
+    <plurals name="restore_annotations_message">
+        <item quantity="one">Su cuenta tiene una anotación en el servidor. Recuperarla aquí activa «Sincronizar mis anotaciones».</item>
+        <item quantity="other">Su cuenta tiene %1$d anotaciones en el servidor. Recuperarlas aquí activa «Sincronizar mis anotaciones».</item>
+    </plurals>
+    <string name="sync_consent_footer">Sus resaltados y sus notas dicen lo que lee y lo que le detiene. Mientras este interruptor esté apagado, no salen de este dispositivo.</string>
 </resources>

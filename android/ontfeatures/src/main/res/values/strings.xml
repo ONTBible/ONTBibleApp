@@ -259,4 +259,13 @@
     <string name="hebrew_font_arimo_note">Sans serif, straightforward</string>
     <string name="hebrew_font_alef_note">Sans serif, rounded</string>
     <string name="open_source_licenses">Open Source Licenses</string>
+    <string name="sync_my_annotations">Sync my annotations</string>
+    <string name="restore_annotations_title">Restore your annotations?</string>
+    <string name="restore_annotations">Restore</string>
+    <string name="not_now">Not now</string>
+    <plurals name="restore_annotations_message">
+        <item quantity="one">Your account has one annotation on the server. Restoring it here turns on “Sync my annotations”.</item>
+        <item quantity="other">Your account has %1$d annotations on the server. Restoring them here turns on “Sync my annotations”.</item>
+    </plurals>
+    <string name="sync_consent_footer">Your highlights and notes say what you read and what stops you. While this switch is off, they never leave this device.</string>
 </resources>

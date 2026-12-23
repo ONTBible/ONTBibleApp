@@ -1,5 +1,9 @@
 package com.labibleont.ont
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -365,6 +369,9 @@ private val EcranSaver: Saver<Ecran, Any> = listSaver(
  */
 public class MainActivity : ComponentActivity() {
 
+    /** Les annotations que le serveur garde, quand il faut proposer de les retrouver. */
+    private val annotationsEnAttente = mutableStateOf<Int?>(null)
+
     /**
      * L'adresse qu'on nous demande d'ouvrir, s'il y en a une.
      *
@@ -481,6 +488,7 @@ public class MainActivity : ComponentActivity() {
             compte = compte,
             marques = lecteur,
             positions = lecteur,
+            consentement = { coffre.consentement },
             rapporteur = rapporteur,
         )
         val flux = FluxDeConnexion(
@@ -509,13 +517,31 @@ public class MainActivity : ComponentActivity() {
         // `runBlocking` dans un fil à part plutôt qu'une coroutine de l'écran :
         // l'échange doit survivre à une rotation, et une portée liée à la
         // composition l'annulerait au milieu.
-        Thread {
-            runCatching {
-                kotlinx.coroutines.runBlocking { synchronisation.synchroniser() }
-            }.onFailure { rapporteur.report(it, "synchronisation des marques") }
+        //
+        // ## La proposition « Retrouver vos annotations ? » (iOS #877)
+        //
+        // Sans consentement, l'échange ne fait que compter ce que le serveur
+        // garde. S'il garde quelque chose, on le propose : juste après une
+        // connexion, et au premier lancement d'une session qui synchronisait
+        // avant que le consentement existe — sans quoi elle perdrait sa synchro
+        // sans que rien ne le lui dise.
+        val lancerLaSynchronisation: (Boolean) -> Unit = { proposer ->
+            Thread {
+                runCatching {
+                    val bilan = kotlinx.coroutines.runBlocking { synchronisation.synchroniser() }
+                        ?: return@runCatching
+                    if (proposer && !coffre.consentement) {
+                        // La question est posée — ou n'avait pas lieu d'être :
+                        // dans les deux cas, on ne la reposera pas au lancement.
+                        coffre.consentement = false
+                        bilan.enAttenteSurLeServeur.takeIf { it > 0 }?.let { annotationsEnAttente.value = it }
+                    }
+                }.onFailure { rapporteur.report(it, "synchronisation des marques") }
+            }
+                .apply { isDaemon = true }
+                .start()
         }
-            .apply { isDaemon = true }
-            .start()
+        lancerLaSynchronisation(coffre.consentementJamaisDemande())
 
         Thread {
             runCatching { CorpusUpdater(applicationContext, rapporteur = rapporteur).synchroniser() }
@@ -613,6 +639,8 @@ public class MainActivity : ComponentActivity() {
                     adresse = adresse,
                     onAdresseSuivie = { adresseRecue.value = null },
                     coffre = coffre,
+                    annotationsEnAttente = annotationsEnAttente,
+                    synchroniser = lancerLaSynchronisation,
                     compte = compte,
                     droitsDuCompte = droitsDuCompte,
                     flux = flux,
@@ -651,6 +679,8 @@ private fun Racine(
     droitsDuCompte: RightsRepository,
     flux: FluxDeConnexion,
     oublierLAtelier: () -> Unit,
+    annotationsEnAttente: MutableState<Int?>,
+    synchroniser: (proposer: Boolean) -> Unit,
 ) {
     val theme = LocalReadingTheme.current
     val contexte = LocalContext.current
@@ -776,6 +806,34 @@ private fun Racine(
     // chaque lecture, et cet état est consulté à chaque recomposition de
     // l'onglet « Vous ».
     var fournisseurConnecte by remember { mutableStateOf(coffre.fournisseur()) }
+    var consentement by remember { mutableStateOf(coffre.consentement) }
+    val allumerLeConsentement: () -> Unit = {
+        coffre.consentement = true
+        consentement = true
+        synchroniser(false)
+    }
+
+    // « Retrouver vos annotations ? » — iOS #877, texte et boutons du catalogue.
+    // « Les retrouver » allume le consentement et synchronise ; « Pas
+    // maintenant » ne change rien. Les pierres tombales ne sont pas comptées.
+    annotationsEnAttente.value?.let { nombre ->
+        AlertDialog(
+            onDismissRequest = { annotationsEnAttente.value = null },
+            title = { Text(stringResource(FeaturesR.string.restore_annotations_title)) },
+            text = { Text(pluralStringResource(FeaturesR.plurals.restore_annotations_message, nombre, nombre)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    annotationsEnAttente.value = null
+                    allumerLeConsentement()
+                }) { Text(stringResource(FeaturesR.string.restore_annotations)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { annotationsEnAttente.value = null }) {
+                    Text(stringResource(FeaturesR.string.not_now))
+                }
+            },
+        )
+    }
 
     // Les droits du compte connecté — `GET /droits`. **Vides par défaut, et
     // vides sur toute panne** : ce n'est pas une garde, le serveur refuse le
@@ -828,6 +886,11 @@ private fun Racine(
                     }.onSuccess {
                         coffre.noterLeFournisseur(retour.fournisseur.cle)
                         fournisseurConnecte = retour.fournisseur.cle
+                        consentement = coffre.consentement
+                        // Comme iOS `completeSignIn` : un échange tout de suite,
+                        // qui pose la proposition si le serveur garde des
+                        // annotations que le consentement éteint retient là-bas.
+                        synchroniser(true)
                         messages.showSnackbar(ressources.getString(FeaturesR.string.signed_in))
                     }.onFailure {
                         messages.showSnackbar(ressources.getString(FeaturesR.string.sign_in_failed))
@@ -1026,6 +1089,15 @@ private fun Racine(
             versets = lecture.versets,
             entreesDeLexique = lexique.entrees.size,
             fournisseurConnecte = fournisseurConnecte,
+            consentement = consentement,
+            onConsentement = { allume ->
+                if (allume) {
+                    allumerLeConsentement()
+                } else {
+                    coffre.consentement = false
+                    consentement = false
+                }
+            },
             peutAdministrer = DroitsAffiches.peutAdministrer(droits),
             onAller = {
             // Depuis la feuille du compte : on la referme, et le réglage
@@ -1045,6 +1117,8 @@ private fun Racine(
             },
             onDeconnecter = {
                 compte.fermer()
+                // Le coffre s'efface avec la session, consentement compris.
+                consentement = false
                 // La déconnexion voulue marque l'atelier à oublier : sans ça, le
                 // texte non relu resterait lisible hors ligne après le compte.
                 // Le lancement suivant l'efface et lit le public (iOS #717).

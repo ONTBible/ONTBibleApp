@@ -259,4 +259,13 @@
     <string name="hebrew_font_arimo_note">Serifenlos, geradlinig</string>
     <string name="hebrew_font_alef_note">Serifenlos, rund</string>
     <string name="open_source_licenses">Open-Source-Lizenzen</string>
+    <string name="sync_my_annotations">Meine Anmerkungen synchronisieren</string>
+    <string name="restore_annotations_title">Ihre Anmerkungen wiederherstellen?</string>
+    <string name="restore_annotations">Wiederherstellen</string>
+    <string name="not_now">Nicht jetzt</string>
+    <plurals name="restore_annotations_message">
+        <item quantity="one">Ihr Konto hat eine Anmerkung auf dem Server. Sie hier wiederherzustellen schaltet „Meine Anmerkungen synchronisieren“ ein.</item>
+        <item quantity="other">Ihr Konto hat %1$d Anmerkungen auf dem Server. Sie hier wiederherzustellen schaltet „Meine Anmerkungen synchronisieren“ ein.</item>
+    </plurals>
+    <string name="sync_consent_footer">Ihre Markierungen und Notizen verraten, was Sie lesen und wo Sie innehalten. Solange dieser Schalter aus ist, verlassen sie dieses Gerät nicht.</string>
 </resources>

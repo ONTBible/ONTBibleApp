@@ -256,4 +256,12 @@
     <string name="hebrew_font_arimo_note">无衬线，直率</string>
     <string name="hebrew_font_alef_note">无衬线，圆润</string>
     <string name="open_source_licenses">开源许可</string>
+    <string name="sync_my_annotations">同步我的批注</string>
+    <string name="restore_annotations_title">恢复您的批注？</string>
+    <string name="restore_annotations">恢复</string>
+    <string name="not_now">以后再说</string>
+    <plurals name="restore_annotations_message">
+        <item quantity="other">您的账户在服务器上有 %1$d 条批注。在此恢复将开启“同步我的批注”。</item>
+    </plurals>
+    <string name="sync_consent_footer">您的标记和笔记反映了您在读什么、在哪里停下。只要此开关关闭，它们就不会离开此设备。</string>
 </resources>
