@@ -238,12 +238,14 @@ public struct LexiconTab: View {
             )
             .ontFeuille(objet: $selected) { selection in
                 TermSheet(lemma: selection.id)
+                    .ontEmpilerLesFiches(shemot: model.depotDesNoms)
             }
             // La feuille des Shemot existe déjà, et c'est elle qu'il faut :
             // une fiche de nom propre a quatre à six mouvements là où une
             // fiche d'intraduisible est un bloc de définition.
             .ontFeuille(objet: $nomChoisi) { choix in
                 ShemSheet(lemma: choix.id, shemot: model.depotDesNoms)
+                    .ontEmpilerLesFiches(shemot: model.depotDesNoms)
             }
             .ontFeuille(presentee: $feuilleOuverte, titre: String(localized: "Prononciation"), paliers: .pleine) {
                 FeuilleDePrononciationView(feuille: model.prononciation)
