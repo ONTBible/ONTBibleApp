@@ -11,6 +11,7 @@ import com.labibleont.ont.kit.ports.SilentReporter
 import com.labibleont.ont.kit.reader.DailyVerseSchedule
 import com.labibleont.ont.kit.reader.Highlight
 import com.labibleont.ont.kit.reader.HighlightColor
+import com.labibleont.ont.kit.reader.HebrewFont
 import com.labibleont.ont.kit.reader.ReadingFont
 import com.labibleont.ont.kit.reader.ReadingPosition
 import com.labibleont.ont.kit.reader.ReadingPreferences
@@ -328,6 +329,8 @@ internal data class PreferencesFichier(
     val lineSpacing: Double = 0.5,
     val theme: String = "parchment",
     val bodyFont: String = "literata",
+    val corpusHebrewFont: String = "ezraSIL",
+    val interfaceHebrewFont: String = "ezraSIL",
     val continuous: Boolean = true,
     val french: Boolean = true,
     val bridgeLanguage: String? = null,
@@ -370,6 +373,8 @@ internal fun PreferencesFichier.versDomaine() = ReadingPreferences(
     lineSpacing = lineSpacing,
     theme = ReadingTheme.depuis(theme),
     bodyFont = ReadingFont.depuis(bodyFont),
+    corpusHebrewFont = HebrewFont.duCorpus(corpusHebrewFont),
+    interfaceHebrewFont = HebrewFont.depuis(interfaceHebrewFont),
     continuous = continuous,
     french = french,
     bridgeLanguage = bridgeLanguage,
@@ -385,6 +390,8 @@ internal fun ReadingPreferences.versFichier() = PreferencesFichier(
     lineSpacing = lineSpacing,
     theme = theme.cle,
     bodyFont = bodyFont.cle,
+    corpusHebrewFont = corpusHebrewFont.cle,
+    interfaceHebrewFont = interfaceHebrewFont.cle,
     continuous = continuous,
     french = french,
     bridgeLanguage = bridgeLanguage,

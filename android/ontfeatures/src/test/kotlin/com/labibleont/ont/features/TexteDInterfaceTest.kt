@@ -1,5 +1,6 @@
 package com.labibleont.ont.features
 
+import com.labibleont.ont.kit.reader.HebrewFont
 import com.labibleont.ont.features.text.labelRes
 import com.labibleont.ont.features.text.noteRes
 import com.labibleont.ont.features.text.warningRes
@@ -26,6 +27,7 @@ class TexteDInterfaceTest {
     @Test
     fun `chaque fonte et chaque portee ont leur texte`() {
         assertEquals(ReadingFont.entries.size, ReadingFont.entries.map { it.noteRes() }.toSet().size)
+        assertEquals(HebrewFont.entries.size, HebrewFont.entries.map { it.noteRes() }.toSet().size)
         assertEquals(SearchScope.entries.size, SearchScope.entries.map { it.labelRes() }.toSet().size)
     }
 }

@@ -245,4 +245,17 @@
     <string name="lexique_vocabulaire_fixe">Festes Vokabular</string>
     <string name="lexique_shemot">Shemot</string>
     <string name="lexique_tout">Alle</string>
+    <string name="hebrew_text_font">Hebräisch des Textes</string>
+    <string name="hebrew_interface_font">Hebräisch der Oberfläche</string>
+    <string name="hebrew_text_font_footer">Nur diese beiden Schriften setzen Vokal und Kantillationszeichen unter demselben Buchstaben nebeneinander.</string>
+    <string name="hebrew_interface_font_footer">Das Lexikon, die Einträge, die Einleitungen und die Titel.</string>
+    <string name="hebrew_font_ezra_note">Für den biblischen Text gezeichnet, Teʿamim inbegriffen</string>
+    <string name="hebrew_font_cardo_note">Für Philologen gezeichnet, Teʿamim inbegriffen</string>
+    <string name="hebrew_font_frank_note">Die klassische Schrift des hebräischen Buchdrucks</string>
+    <string name="hebrew_font_david_note">Eine Buchschrift, schlicht</string>
+    <string name="hebrew_font_libertinus_note">Eine Buchschrift, fein</string>
+    <string name="hebrew_font_bellefair_note">Schlank, eine Titelschrift</string>
+    <string name="hebrew_font_noto_note">Serifenlos, klar und leicht</string>
+    <string name="hebrew_font_arimo_note">Serifenlos, geradlinig</string>
+    <string name="hebrew_font_alef_note">Serifenlos, rund</string>
 </resources>

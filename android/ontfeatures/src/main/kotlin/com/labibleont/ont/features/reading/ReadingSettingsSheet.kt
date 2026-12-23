@@ -82,7 +82,7 @@ public fun ReadingSettingsSheet(
 private fun Apercu(chapitre: Chapter, preferences: ReadingPreferences) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
-    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.corpusHebrewFont)
 
     /*
      * Les deux premiers versets, et rien de plus : ils suffisent à faire

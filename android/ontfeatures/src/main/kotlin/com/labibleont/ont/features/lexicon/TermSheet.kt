@@ -26,6 +26,8 @@ import com.labibleont.ont.designsystem.text.ONTTextRenderer
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
+import com.labibleont.ont.designsystem.typography.tailleHebraique
 import com.labibleont.ont.designsystem.typography.ONTTypography
 import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
@@ -55,7 +57,7 @@ public fun TermSheet(
     // Une fiche est hors corpus : gloses et hébreu toujours visibles (iOS #751).
     val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
-    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
     val entree = model.entree(lemme)
     // `rememberSaveable` et non `remember` : une rotation recrée l'activité,
     // et le lecteur qui a déplié l'entrée pour lire au-delà du corps la
@@ -93,8 +95,8 @@ public fun TermSheet(
             entree.hebrew?.let {
                 Text(
                     it,
-                    fontFamily = ONTFonts.hebrew,
-                    fontSize = 26.sp,
+                    fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
+                    fontSize = tailleHebraique(LocalHebreuDInterface.current, 26f).sp,
                     color = ONTColors.ink(theme).copy(alpha = 0.85f),
                 )
             }

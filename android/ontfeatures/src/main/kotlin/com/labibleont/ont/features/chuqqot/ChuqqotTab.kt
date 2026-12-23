@@ -382,7 +382,7 @@ internal fun titreBrut(titre: String): String = morceauxDuTitre(titre).joinToStr
 private fun PageDeChuqqah(chuqqah: Chuqqah, reglages: ReadingPreferences, retour: () -> Unit, modifier: Modifier) {
     val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
-    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         IconButton(onClick = retour, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_huqqot), tint = ONTColors.brandInk(theme))

@@ -245,4 +245,17 @@
     <string name="lexique_vocabulaire_fixe">Fixed Vocabulary</string>
     <string name="lexique_shemot">Shemot</string>
     <string name="lexique_tout">All</string>
+    <string name="hebrew_text_font">Hebrew of the text</string>
+    <string name="hebrew_interface_font">Hebrew of the interface</string>
+    <string name="hebrew_text_font_footer">Only these two fonts set the vowel and the cantillation mark side by side under the same letter.</string>
+    <string name="hebrew_interface_font_footer">The lexicon, entries, introductions and titles.</string>
+    <string name="hebrew_font_ezra_note">Designed for the biblical text, teʿamim included</string>
+    <string name="hebrew_font_cardo_note">Designed for philologists, teʿamim included</string>
+    <string name="hebrew_font_frank_note">The classic letter of Hebrew printing</string>
+    <string name="hebrew_font_david_note">A book letter, restrained</string>
+    <string name="hebrew_font_libertinus_note">A book letter, delicate</string>
+    <string name="hebrew_font_bellefair_note">Slender, a display letter</string>
+    <string name="hebrew_font_noto_note">Sans serif, crisp and light</string>
+    <string name="hebrew_font_arimo_note">Sans serif, straightforward</string>
+    <string name="hebrew_font_alef_note">Sans serif, rounded</string>
 </resources>

@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
+import com.labibleont.ont.designsystem.typography.tailleHebraique
 import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
@@ -183,8 +185,8 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit) {
             entree.hebrew?.let {
                 Text(
                     it,
-                    fontFamily = ONTFonts.hebrew,
-                    fontSize = 18.sp,
+                    fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
+                    fontSize = tailleHebraique(LocalHebreuDInterface.current, 18f).sp,
                     color = ONTColors.ink(theme).copy(alpha = 0.85f),
                 )
             }

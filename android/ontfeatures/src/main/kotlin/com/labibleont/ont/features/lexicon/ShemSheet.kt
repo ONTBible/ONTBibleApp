@@ -53,7 +53,7 @@ public fun ShemSheet(
     // Une fiche est hors corpus : gloses et hébreu toujours visibles (iOS #751).
     val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
-    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
     val espace = ontSpacing
     val interligne =
         (preferences.textSize * com.labibleont.ont.designsystem.typography.interligne(
