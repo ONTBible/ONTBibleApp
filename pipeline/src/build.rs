@@ -2850,6 +2850,7 @@ mod tests {
             verse_count: 0,
             lemmas: vec![],
             source: "chazon-avraham.md".into(),
+            reunions: Vec::new(),
         };
         Book {
             id: "chazon-avraham".into(),
