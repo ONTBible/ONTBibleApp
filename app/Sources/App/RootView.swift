@@ -338,6 +338,7 @@ struct RootView: View {
         // montrer qu'on a décidé.
         .ontFeuille(objet: $router.openedLemma, titre: String(localized: "Terme")) { selection in
             TermSheet(lemma: selection.id)
+                .ontEmpilerLesFiches(shemot: composition.shemotSurDisque)
                 .ontTheme(from: reading.preferences)
         }
         // **Deux feuilles et non une.** Un nom propre et un intraduisible ne
@@ -346,6 +347,7 @@ struct RootView: View {
         // tout nom dont un concept porte le lemme.
         .ontFeuille(objet: $router.openedShem, titre: String(localized: "Shem")) { selection in
             ShemSheet(lemma: selection.id, shemot: composition.shemotSurDisque)
+                .ontEmpilerLesFiches(shemot: composition.shemotSurDisque)
                 .ontTheme(from: reading.preferences)
         }
         // **Une référence qui ne mène nulle part répond quand même.**
