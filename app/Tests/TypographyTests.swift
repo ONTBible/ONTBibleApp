@@ -339,6 +339,20 @@ struct FondDUnBlocTests {
         )
     }
 
+    /// Même défaut que dans un titre, un bloc plus bas : dans une glose, le
+    /// mot prenait la fonte de la glose — celle du corps, droite.
+    @Test("dans une glose, un mot hébreu garde sa Literata, à la taille de la glose",
+          arguments: [ONTTextStyle?.none, Self.fond])
+    func leMotHebreuDUneGlose(_ fond: ONTTextStyle?) throws {
+        let theme = ONTTheme()
+        let composed = ONTTextRenderer.compose(
+            [.gloss([.text("comme "), .term("Elohim", lemma: "elohim")])],
+            theme: theme, fond: fond)
+        let fonteDuMot = composed.runs.first { $0.link != nil }?.font
+        #expect(fonteDuMot == theme.type.translit.font)
+        #expect(fonteDuMot != theme.type.gloss.font)
+    }
+
     @Test("sans fond, rien ne change pour personne")
     func sansFondLeRenduEstIdentique() throws {
         // La garde de non-régression : `fond:` est facultatif, et son absence

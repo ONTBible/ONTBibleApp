@@ -413,12 +413,15 @@ public enum ONTTextRenderer {
         // glose d'abord, parce qu'une glose dans un intertitre reste une
         // glose ; le fond ensuite ; sinon rien, et le rôle garde la sienne.
         let fonteDuContexte: Font? = inGloss ? type.gloss.font : fond?.font
-        // Un mot hébreu ne prend pas la fonte du fond, mais **la sienne à la
-        // taille du fond** : Literata italique, comme dans le corps. Prendre
-        // la fonte de l'intertitre le rendait droit, dans la coupe du titre
-        // (Gloire, 23/12/26). Un renvoi, lui, est un mot français : il suit
-        // le fond.
-        let hebrewWordFont: Font? = inGloss ? type.gloss.font : fond?.termFont
+        // Un mot hébreu ne prend ni la fonte de la glose ni celle du fond,
+        // mais **la sienne à leur taille** : Literata italique, comme dans le
+        // corps. Prendre la fonte de l'intertitre le rendait droit, dans la
+        // coupe du titre ; celle de la glose, droit dans la fonte du corps
+        // (Gloire, 23/12/26 : un intraduisible est toujours en Literata,
+        // quel que soit le bloc). Dans une glose, la taille est celle de la
+        // translittération, comme sur Android (#705). Un renvoi, lui, est un
+        // mot français : il suit la glose ou le fond.
+        let hebrewWordFont: Font? = inGloss ? type.translit.font : fond?.termFont
         for node in nodes {
             switch node {
             case .text(let value):
