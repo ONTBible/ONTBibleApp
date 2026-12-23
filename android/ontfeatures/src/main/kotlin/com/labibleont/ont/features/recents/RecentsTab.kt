@@ -1,5 +1,8 @@
 package com.labibleont.ont.features.recents
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.ColumnScope
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -1285,9 +1288,12 @@ private fun Carte(
     val unitePrefixe = tab.chapterId.removePrefix("${tab.bookId}-")
     val adresse = tab.verse?.let { ReferenceStyle.chapterVerse(unitePrefixe, it.toString()) } ?: unitePrefixe
     val or = ONTColors.accent(theme)
+    // Choisie, l'or du thème ; sinon un filet du séparateur. La page de la
+    // carte et l'écran voilé sont trop proches en sombre pour que la carte
+    // se détache d'elle-même (refonte #788).
     val contour = when {
         choisie == true -> BorderStroke(3.dp, or)
-        else -> null
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
     val echelle = remember { Animatable(1f) }
     LaunchedEffect(souleve) { echelle.animateTo(if (souleve) 1.05f else 1f, spring(dampingRatio = 0.8f)) }
@@ -1370,7 +1376,7 @@ private fun Carte(
                     .clip(forme)
                     // La page garde le fond du thème : plus claire que l'écran voilé.
                     .background(ONTColors.background(theme))
-                    .then(if (contour != null) Modifier.border(contour, forme) else Modifier)
+                    .border(contour, forme)
                     // **L'appui long ouvre le menu ; si le doigt part, le menu se
                     // referme et la carte suit** — comme chez Safari, où les deux
                     // interactions vivent sur la même vue (iOS `CardHost`).
@@ -1456,7 +1462,7 @@ private fun Carte(
 
 /** Ce que montre la page d'une carte : le second nom, puis jusqu'à huit versets, numéros en or. */
 @Composable
-private fun ContenuDeLaPage(tab: ReadingTab, livre: BookOutline?, unite: Chapter?, francaisRecu: Boolean, choisie: Boolean?) {
+private fun ColumnScope.ContenuDeLaPage(tab: ReadingTab, livre: BookOutline?, unite: Chapter?, francaisRecu: Boolean, choisie: Boolean?) {
     val theme = LocalReadingTheme.current
     val or = ONTColors.accent(theme)
     if (livre != null) {
@@ -1485,15 +1491,32 @@ private fun ContenuDeLaPage(tab: ReadingTab, livre: BookOutline?, unite: Chapter
             }
         }
     }
-    Text(
-        page,
-        fontFamily = ONTFonts.family(ReadingFont.LITERATA),
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        color = ONTColors.ink(theme).copy(alpha = 0.85f),
-        overflow = TextOverflow.Clip,
-    )
+    // La page s'efface vers le bas au lieu d'être tranchée au milieu d'une
+    // ligne : comme la vignette d'un onglet de Chrome, on voit qu'elle
+    // continue (refonte #788).
+    val fond = ONTColors.background(theme)
+    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+        Text(
+            page,
+            fontFamily = ONTFonts.family(ReadingFont.LITERATA),
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            color = ONTColors.ink(theme).copy(alpha = 0.85f),
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.wrapContentHeight(Alignment.Top, unbounded = true),
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(HAUTEUR_DU_FONDU)
+                .background(Brush.verticalGradient(listOf(fond.copy(alpha = 0f), fond))),
+        )
+    }
 }
+
+/** La hauteur où la page d'une carte s'efface : trois lignes et demie. */
+private val HAUTEUR_DU_FONDU = 56.dp
 
 /** Une pastille épinglée : nom court, adresse, punaise — sur l'encre du thème. */
 @OptIn(ExperimentalFoundationApi::class)
