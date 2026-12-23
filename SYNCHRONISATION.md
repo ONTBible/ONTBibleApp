@@ -13847,7 +13847,7 @@ Literata italique à la taille de la translittération, comme Android depuis #70
 | dépôt | ce que ça engage |
 |---|---|
 | `ONTBibleTranslation` | rien |
-| `ONTBibleApp` | iOS : cette PR. **Android : à vérifier** — `ONTTextRenderer.kt` n'a pas de fond, et un terme d'intertitre y garde `typo.term`, donc probablement la taille du corps et non celle du titre |
+| `ONTBibleApp` | iOS : cette PR. **Android : fait, #856** — `ONTTextRenderer.kt` a bien un fond (`enIntertitre()`, `enSousTitre()`), mais `typo.term` et `typo.shem` y gardaient la taille du corps ; ils prennent maintenant celle du fond (`inlineHebrew`), gardée par `HebreuDansUnIntertitreTest` |
 | `ONTBibleWebapp` | rien : `.hebrew-latin` impose déjà la Literata italique partout, titres compris |
 
 ## 23 décembre 2026 — toute translittération en Literata, partout sauf Récents
@@ -13867,5 +13867,5 @@ Literata (`ontTitreDEcran(_:isHebrewName:)`). Le cliquet
 | dépôt | ce que ça engage |
 |---|---|
 | `ONTBibleTranslation` | rien |
-| `ONTBibleApp` | iOS/iPadOS/macOS : cette PR. **Android : même règle** — à intégrer aux étapes de la refonte #787 (Récents excepté, en Jost ONT) |
+| `ONTBibleApp` | iOS/iPadOS/macOS : cette PR. **Android : fait, #856** — la carte Reprendre, le renvoi de Qahal et la pastille de livre de Récents (Jost ONT, `ONTFonts.displayTransliterated`) ; le cliquet `scripts/check-android-transliteration-font.py`, dans le job `tests`, garde la règle (rouge sur device d'avant, exactement aux trois endroits) |
 | `ONTBibleWebapp` | **à vérifier** : `.hebrew-latin` impose déjà la Literata italique, mais chaque endroit qui affiche un nom ONT doit porter la classe — barres de titre, fil d'Ariane, résultats de recherche compris |
