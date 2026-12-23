@@ -1111,6 +1111,36 @@ jobs:
           cp dist/*.json app/Resources/data/
           cp -R dist/books app/Resources/data/
 
+      # ## Résoudre les greffons à part, et réessayer ce seul raté
+      #
+      # Le greffon AboutLibraries n'est publié que sur le Plugin Portal (404
+      # sur Maven Central et sur Google, mesuré le 23/12/26), et le Portal
+      # répond parfois « introuvable » : 3 jobs en `UnknownPluginException`
+      # ce jour-là, sans cause réseau dans la trace. Le cache (#828) ne couvre
+      # pas le premier passage d'une branche, ni un cache expiré.
+      #
+      # `help` configure le projet, donc résout les greffons, sans rien
+      # compiler. On réessaie **seulement** sur ce message : toute autre
+      # erreur échoue tout de suite, pour qu'un vrai défaut ne soit jamais
+      # masqué par une seconde chance. Résolus, les greffons restent dans le
+      # cache Gradle du runner pour les pas qui suivent.
+      - name: La résolution des greffons
+        working-directory: ONTBibleApp/android
+        run: |
+          log="${RUNNER_TEMP:-.}/plugin-resolution.log"
+          for essai in 1 2 3; do
+            if ./gradlew help --quiet > "$log" 2>&1; then
+              exit 0
+            fi
+            cat "$log"
+            if ! grep -q "UnknownPluginException\|was not found in any of the following sources" "$log"; then
+              exit 1
+            fi
+            echo "::warning::Greffon introuvable (essai $essai sur 3), nouvel essai dans 20 s"
+            sleep 20
+          done
+          exit 1
+
       - name: Les tests
         working-directory: ONTBibleApp/android
         run: ./gradlew test --stacktrace
