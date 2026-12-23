@@ -272,4 +272,13 @@
     <string name="what_the_name_carries">Ce que son nom porte</string>
     <string name="shem_without_entry">Ce nom est balisé dans le texte, mais sa fiche n\'est pas encore écrite.</string>
     <string name="what_it_means">Ce qu\'il signifie</string>
+    <string name="sync_my_annotations">Synchroniser mes annotations</string>
+    <string name="restore_annotations_title">Retrouver vos annotations ?</string>
+    <string name="restore_annotations">Les retrouver</string>
+    <string name="not_now">Pas maintenant</string>
+    <plurals name="restore_annotations_message">
+        <item quantity="one">Votre compte a une annotation sur le serveur. La retrouver ici allume « Synchroniser mes annotations ».</item>
+        <item quantity="other">Votre compte a %1$d annotations sur le serveur. Les retrouver ici allume « Synchroniser mes annotations ».</item>
+    </plurals>
+    <string name="sync_consent_footer">Vos surlignages et vos notes disent ce que vous lisez et ce qui vous arrête. Tant que cet interrupteur est éteint, ils ne quittent pas cet appareil.</string>
 </resources>

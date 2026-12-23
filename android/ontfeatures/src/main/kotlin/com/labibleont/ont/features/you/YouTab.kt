@@ -1,5 +1,8 @@
 package com.labibleont.ont.features.you
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -126,6 +129,9 @@ public fun YouTab(
     onConnecter: (String) -> Unit,
     onDeconnecter: () -> Unit,
     onPasEncore: () -> Unit,
+    /** « Synchroniser mes annotations » : n'a de sens qu'un compte ouvert. */
+    consentement: Boolean = false,
+    onConsentement: (Boolean) -> Unit = {},
     /**
      * Vrai en build de développement.
      *
@@ -200,9 +206,36 @@ public fun YouTab(
                             color = ONTColors.ink(theme),
                             fontSize = 15.sp,
                         )
+                        // Le consentement est explicite et séparé : les
+                        // annotations d'un lecteur de Bible révèlent des
+                        // convictions religieuses (RGPD, article 9), et ne
+                        // partent pas sur la foi d'une case noyée ailleurs.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .toggleable(value = consentement, role = Role.Switch, onValueChange = onConsentement)
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.sync_my_annotations),
+                                color = ONTColors.ink(theme),
+                                fontSize = 16.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(checked = consentement, onCheckedChange = null)
+                        }
                         BoutonDeConnexion(stringResource(R.string.sign_out)) { onDeconnecter() }
                     }
                 }
+            }
+            if (fournisseurConnecte != null) {
+                Text(
+                    stringResource(R.string.sync_consent_footer),
+                    color = ONTColors.inkSoft(theme),
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(start = espace.l, end = espace.l, top = espace.s),
+                )
             }
             Text(
                 // Le dire avant qu'on se demande : rien n'oblige à créer un

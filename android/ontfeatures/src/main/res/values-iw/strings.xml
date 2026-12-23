@@ -276,4 +276,14 @@
     <string name="what_the_name_carries">מה ששמו נושא</string>
     <string name="shem_without_entry">השם הזה מסומן בטקסט, אבל הערך שלו טרם נכתב.</string>
     <string name="what_it_means">מה פירושו</string>
+    <string name="sync_my_annotations">סנכרון ההערות שלי</string>
+    <string name="restore_annotations_title">לשחזר את ההערות שלך?</string>
+    <string name="restore_annotations">שחזור</string>
+    <string name="not_now">לא עכשיו</string>
+    <plurals name="restore_annotations_message">
+        <item quantity="one">בחשבון שלך הערה אחת בשרת. שחזורה כאן מפעיל את „סנכרון ההערות שלי”.</item>
+        <item quantity="two">בחשבון שלך ⁨%1$d⁩ הערות בשרת. שחזורן כאן מפעיל את „סנכרון ההערות שלי”.</item>
+        <item quantity="other">בחשבון שלך ⁨%1$d⁩ הערות בשרת. שחזורן כאן מפעיל את „סנכרון ההערות שלי”.</item>
+    </plurals>
+    <string name="sync_consent_footer">הסימונים וההערות מגלים מה נקרא ומה עוצר את הקריאה. כל עוד המתג כבוי, הם אינם יוצאים מהמכשיר הזה.</string>
 </resources>

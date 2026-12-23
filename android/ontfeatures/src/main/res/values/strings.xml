@@ -271,4 +271,13 @@
     <string name="what_the_name_carries">What the name carries</string>
     <string name="shem_without_entry">This name is tagged in the text, but its entry has not been written yet.</string>
     <string name="what_it_means">What it means</string>
+    <string name="sync_my_annotations">Sync my annotations</string>
+    <string name="restore_annotations_title">Restore your annotations?</string>
+    <string name="restore_annotations">Restore</string>
+    <string name="not_now">Not now</string>
+    <plurals name="restore_annotations_message">
+        <item quantity="one">Your account has one annotation on the server. Restoring it here turns on “Sync my annotations”.</item>
+        <item quantity="other">Your account has %1$d annotations on the server. Restoring them here turns on “Sync my annotations”.</item>
+    </plurals>
+    <string name="sync_consent_footer">Your highlights and notes say what you read and what stops you. While this switch is off, they never leave this device.</string>
 </resources>
