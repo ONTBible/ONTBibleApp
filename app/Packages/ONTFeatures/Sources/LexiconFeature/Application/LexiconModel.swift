@@ -75,10 +75,10 @@ public final class LexiconModel {
 
     /// Le filtre du catalogue.
     public enum Scope: String, CaseIterable, Sendable {
+        case all = "Tout"  // ne se traduit pas : identifiant, le libellé est `label`
         case tagged = "Intraduisibles"  // ne se traduit pas : identifiant, le libellé est `label`
         case fixed = "Vocabulaire fixé"  // ne se traduit pas : identifiant, le libellé est `label`
         case shemot = "Shemot"  // ne se traduit pas : identifiant, le libellé est `label`
-        case all = "Tout"  // ne se traduit pas : identifiant, le libellé est `label`
 
         /// Le libellé affiché, dans la langue du lecteur.
         public var label: String {
@@ -94,8 +94,9 @@ public final class LexiconModel {
         // retiré, puis rendu à la demande de Gloire : il montre tout le
         // vocabulaire du glossaire, pas les Shemot, qui vivent dans un autre
         // fichier. Le 16/12/26, Gloire a fait passer Shemot en troisième :
-        // « ce n'est pas logique de le mettre après Tout ». Les trois premiers
-        // sont les trois espèces ; « Tout » ferme la rangée.
+        // « ce n'est pas logique de le mettre après Tout ». Le 23/12/26, « Tout »
+        // passe en tête, et devient le filtre d'ouverture : « c'est bizarre de
+        // devoir aller chercher le tout ». Suivent les trois espèces.
 
         /// Vrai quand ce cas montre des **noms propres** et non des termes.
         ///
