@@ -94,9 +94,16 @@ internal fun toutLeLexique(
     )
 }
 
-/** Le titre replié, débarrassé de ce qui précède sa première lettre (« 'Adam » → « adam »). */
-private fun cleDeTri(titre: String): String {
-    val replie = SearchEngine.fold(titre)
+/**
+ * Le titre replié, débarrassé de ce qui précède sa première lettre (« 'Adam » →
+ * « adam »).
+ *
+ * Par [SearchEngine.foldForSorting], **sans les contractions** de la
+ * recherche : depuis #821, « ch » s'y contracte en « h », et « chesed » se
+ * serait rangé après « Élohîm ». Ranger et trouver sont deux questions.
+ */
+internal fun cleDeTri(titre: String): String {
+    val replie = SearchEngine.foldForSorting(titre)
     val debut = replie.indexOfFirst { it.isLetterOrDigit() }
     return if (debut < 0) replie else replie.substring(debut)
 }

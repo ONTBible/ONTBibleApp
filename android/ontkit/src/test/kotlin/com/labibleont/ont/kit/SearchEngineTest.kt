@@ -31,8 +31,10 @@ class SearchEngineTest {
     fun `l'apostrophe courbe devient droite`() {
         // Le vault écrit « chesed’s » avec l'apostrophe typographique, un
         // lecteur tape la droite. Sans cette normalisation, il ne trouve rien.
-        assertEquals("chesed's", SearchEngine.fold("chesed’s"))
-        assertEquals("chesed's", SearchEngine.fold("chesedʼs"))
+        // « ch » se contracte en « h » depuis #821 : c'est l'apostrophe que
+        // l'épreuve garde, pas la graphie du mot.
+        assertEquals("hesed's", SearchEngine.fold("chesed’s"))
+        assertEquals("hesed's", SearchEngine.fold("chesedʼs"))
     }
 
     @Test
@@ -75,5 +77,13 @@ class SearchEngineTest {
         assertEquals("Ḥanokh", lu(SearchEngine.rangeOfMatch("HANOKH", texte)))
         assertEquals("de Malʾakhi", lu(SearchEngine.rangeOfMatch("de malakhi", texte)))
         assertEquals(null, SearchEngine.rangeOfMatch("absent", texte))
+    }
+
+    /** Ranger n'est pas trouver : « ch » ne se contracte pas pour l'ordre (#821). */
+    @Test
+    fun `le repli de tri garde ch et plie le schwa`() {
+        assertEquals("chesed", SearchEngine.foldForSorting("chesed"))
+        assertTrue(SearchEngine.foldForSorting("chesed") < SearchEngine.foldForSorting("Élohîm"))
+        assertTrue(SearchEngine.foldForSorting("bəhémāh") < SearchEngine.foldForSorting("boqèř"))
     }
 }
