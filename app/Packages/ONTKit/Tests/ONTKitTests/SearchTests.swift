@@ -225,6 +225,18 @@ struct RepliDeLaRequeteTests {
         #expect(SearchEngine.fold("a - b") == "a - b")
     }
 
+    @Test("un index plié à l'ancienne répond à la requête contractée")
+    func indexAncien() {
+        // L'index du pipeline garde tiret et « th » : l'entrée les contracte.
+        let entree = SearchRecord(
+            b: "bereshit", c: "bereshit-1", v: 1, k: .verse,
+            t: "au be-reshith, la theologie", g: "", h: "", l: [], x: "Au bə-řéʾshīth"
+        )
+        #expect(entree.t.contains(SearchEngine.foldQuery("bereshit")))
+        #expect(entree.t.contains(SearchEngine.foldQuery("théologie")))
+        #expect(SearchEngine.contracted(entree.t) == entree.t)
+    }
+
     @Test("le surlignage couvre le « th » et le tiret entiers")
     func surlignageDeLaGraphie() throws {
         let texte = "Au bə-řéʾshīth, il créa."

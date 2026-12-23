@@ -28,7 +28,15 @@ public struct SearchRecord: Sendable, Hashable {
         t: String, g: String, h: String, l: [String], x: String
     ) {
         self.b = b; self.c = c; self.v = v; self.k = k
-        self.t = t; self.g = g; self.h = h; self.l = l; self.x = x
+        // **Les contractions s'appliquent ici, à la lecture, et pas dans le
+        // pipeline.** L'index arrive aux apps déjà installées par le corpus
+        // publié : plié avec les contractions, il ne répondrait plus à leur
+        // requête, pliée sans (« theologie » contre « teologie », zéro
+        // résultat, sans message). Le pipeline garde donc l'ancien repli, et
+        // l'app qui connaît les contractions les pose sur ce qu'elle lit.
+        // Elles sont idempotentes : un index déjà contracté ne bouge pas.
+        self.t = SearchEngine.contracted(t); self.g = SearchEngine.contracted(g)
+        self.h = h; self.l = l; self.x = x
     }
 
     public var bookId: String { b }
@@ -123,7 +131,12 @@ public enum SearchEngine {
                 options: .regularExpression
             )
             .trimmingCharacters(in: .whitespaces)
-        let characters = Array(base)
+        return contracted(base)
+    }
+
+    /// Le texte, après les deux contractions de `contractions`.
+    public static func contracted(_ input: String) -> String {
+        let characters = Array(input)
         return String(contractions(characters).map { characters[$0.first] })
     }
 
@@ -132,7 +145,8 @@ public enum SearchEngine {
     ///
     /// La translittération écrit désormais *bə-řéʾshīth* : sans elles,
     /// « bereshit » ne trouvait plus le texte (Vault, 23/12/26 : 360
-    /// « be-reshith », 0 « bereshit »). Le français y passe aussi
+    /// « be-reshith », 0 « bereshit »). Le pipeline ne les applique pas : voir
+    /// `SearchRecord.init`. Le français y passe aussi
     /// (« peut-être » → « peutetre », « théologie » → « teologie ») sans rien
     /// perdre : texte et requête se plient de la même façon.
     ///
