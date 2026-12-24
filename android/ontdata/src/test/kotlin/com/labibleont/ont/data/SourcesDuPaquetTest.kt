@@ -20,6 +20,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.labibleont.ont.kit.search.SearchEngine
 import org.junit.Test
 
 /**
@@ -125,9 +126,10 @@ class SourcesDuPaquetTest {
         val elohim = v.word(2)!!
         assertEquals("אֱלֹהִ֑ים".nfc(), elohim.text.nfc())
         val translit = checkNotNull(elohim.transliteration) { "le mot le mieux glosé du corpus doit porter sa translittération" }
-        // La forme repliée, pas la graphie : le vault réforme ses signes.
-        val repliee = Normalizer.normalize(translit, Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}|ʾ|ʿ"), "")
+        // La forme repliée, pas la graphie : le vault réforme ses signes, et
+        // depuis le 21/12/26 la majuscule et les traits (« ʾĔlohīm »). Le pli de
+        // la recherche, comme iOS (`SearchEngine.fold`).
+        val repliee = SearchEngine.fold(translit)
         assertTrue("« $translit » devrait se replier en …elohim", repliee.endsWith("elohim"))
         assertTrue("une translittération présente n'est jamais vide", v.words.all { it.transliteration?.isNotEmpty() ?: true })
     }
@@ -138,10 +140,13 @@ class SourcesDuPaquetTest {
         assertEquals(46, u.verses.size)
         val premier = u.verse(0)!!
         val second = u.verse(24)!!
-        // Deux versets « 1 » dans la même unité : la parashah couvre deux
-        // chapitres reçus, et la numérotation repart.
+        // Jusqu'au 17/12/26, la numérotation repartait de 1 au second chapitre
+        // reçu : deux « 1 » aux rangs 0 et 24. Le vault l'a fait numéroter d'un
+        // seul tenant (vault #259) — le rang 24 porte 25. Le piège ne se montre
+        // plus, mais le rang reste l'adresse : c'est ce qu'on éprouve (iOS
+        // `leRangAdresseUnVerset`).
         assertEquals(1, premier.number)
-        assertEquals(1, second.number)
+        assertEquals(25, second.number)
         assertNotEquals("deux rangs, deux versets distincts", premier.text, second.text)
         assertTrue(premier.text.nfc().startsWith("וַיֹּ֤אמֶר".nfc()))
         assertTrue(second.text.nfc().startsWith("וַיִּזְכֹּ֤ר".nfc()))
@@ -208,8 +213,10 @@ class SourcesDuPaquetTest {
         }
         assertTrue("au moins une unité devait être jointe", unitesVerifiees > 10)
 
+        // Le premier verset du second chapitre reçu (vault #259 : il porte 25,
+        // et portait un second « 1 » avant le 17/12/26).
         val septieme = livre.chapters.first { it.id == "bereshit-7" }
-        val secondUn = septieme.verses.filter { it.n == 1 }[1]
+        val secondUn = septieme.verses.single { it.n == 25 }
         val position = septieme.positionOf(secondUn)!!
         assertEquals(24, position.position)
         assertTrue(
