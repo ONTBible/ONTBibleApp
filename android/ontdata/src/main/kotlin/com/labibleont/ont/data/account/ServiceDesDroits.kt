@@ -1,6 +1,7 @@
 package com.labibleont.ont.data.account
 
 import com.labibleont.ont.kit.account.ChangementDeDroits
+import com.labibleont.ont.kit.account.DroitDuCompte
 import com.labibleont.ont.kit.account.EchecDeDroits
 import com.labibleont.ont.kit.account.EntreeDuRegistre
 import com.labibleont.ont.kit.account.ErreurDeDroits
@@ -146,18 +147,18 @@ public class ServiceDesDroits(
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun droitsPropres(): Set<String> =
-        requete<DroitsPropresDto>("GET", "/droits").droits.toSet()
+        DroitDuCompte.canonical(requete<DroitsPropresDto>("GET", "/droits").droits).toSet()
 
     override suspend fun registre(): List<EntreeDuRegistre> =
         requete<RegistreDto>("GET", "/administration/droits").sujets.map {
             EntreeDuRegistre(
                 sujet = it.sujet,
                 natureBrute = it.nature,
-                droits = it.droits,
+                droits = DroitDuCompte.canonical(it.droits),
                 designe = it.designe,
                 nomActuel = it.nomActuel,
-                socle = it.socle,
-                accordes = it.accordes,
+                socle = it.socle?.let(DroitDuCompte::canonical),
+                accordes = it.accordes?.let(DroitDuCompte::canonical),
             )
         }
 
@@ -166,12 +167,21 @@ public class ServiceDesDroits(
         // se relit et s'éprouve mieux. Le serveur, lui, n'en dépend pas.
         val corps = json.encodeToString(DemandeDeDroitsDto(sujet.trim(), droits.sorted()))
         val dto = requete<AccordDto>("PUT", "/administration/droits", corps)
-        return ResultatDAccord(dto.sujet, dto.nature, dto.avant, dto.accordes, dto.socle)
+        return ResultatDAccord(
+            dto.sujet,
+            dto.nature,
+            DroitDuCompte.canonical(dto.avant),
+            DroitDuCompte.canonical(dto.accordes),
+            DroitDuCompte.canonical(dto.socle),
+        )
     }
 
     override suspend fun journal(): List<ChangementDeDroits> =
         requete<JournalDto>("GET", "/administration/journal").entrees.map {
-            ChangementDeDroits(it.quand, it.par, it.sujet, it.nature, it.avant, it.apres)
+            ChangementDeDroits(
+                it.quand, it.par, it.sujet, it.nature,
+                DroitDuCompte.canonical(it.avant), DroitDuCompte.canonical(it.apres),
+            )
         }
 
     /**

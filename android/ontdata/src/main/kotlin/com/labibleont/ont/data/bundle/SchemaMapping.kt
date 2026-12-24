@@ -164,7 +164,7 @@ internal fun kotlin.collections.List<DtoBlock>.versDomaine(): kotlin.collections
 internal fun DtoStatus.versDomaine(): Status = when (this) {
     DtoStatus.LOCKED -> Status.LOCKED
     DtoStatus.BROUILLON -> Status.BROUILLON
-    DtoStatus.ATELIER -> Status.ATELIER
+    DtoStatus.ATELIER -> Status.WORKSHOP
 }
 
 internal fun DtoChapterKind.versDomaine(): ChapterKind = when (this) {

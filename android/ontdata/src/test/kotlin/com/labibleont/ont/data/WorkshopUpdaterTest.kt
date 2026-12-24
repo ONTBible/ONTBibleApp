@@ -1,11 +1,12 @@
 package com.labibleont.ont.data
 
-import com.labibleont.ont.data.remote.AtelierUpdater
-import com.labibleont.ont.data.remote.AtelierUpdater.Resultat
+import com.labibleont.ont.data.remote.WorkshopUpdater
+import com.labibleont.ont.data.remote.WorkshopUpdater.Resultat
 import java.io.File
 import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -16,7 +17,7 @@ import org.junit.Test
  * serveur local. Les livres sont **fictifs** : rien de l'atelier ne paraît
  * dans le dépôt public.
  */
-class AtelierUpdaterTest {
+class WorkshopUpdaterTest {
 
     private val serveur = ServeurDEpreuve()
     private val dossier: File = Files.createTempDirectory("atelier").toFile()
@@ -28,7 +29,7 @@ class AtelierUpdaterTest {
         File(dossier.parentFile, "${dossier.name}-a-oublier").delete()
     }
 
-    private fun updater(jeton: String? = "jwt") = AtelierUpdater(serveur.racine, dossier, { jeton })
+    private fun updater(jeton: String? = "jwt") = WorkshopUpdater(serveur.racine, dossier, { jeton })
 
     private fun manifeste(empreinte: String = "e1", unites: Int = 2, genere: String = "2026-12-16T10:00:00Z") =
         """{"genere":"$genere","unites":$unites,"empreinte":"$empreinte","octets":120}"""
@@ -45,10 +46,10 @@ class AtelierUpdaterTest {
         serveur.route("/atelier", gzip = gzip) { 200 to corpus }
     }
 
-    private fun echoue(bloc: () -> Unit): AtelierUpdater.Echec {
+    private fun echoue(bloc: () -> Unit): WorkshopUpdater.Echec {
         try {
             bloc()
-        } catch (e: AtelierUpdater.Echec) {
+        } catch (e: WorkshopUpdater.Echec) {
             return e
         }
         fail("le passage devait échouer")
@@ -68,8 +69,8 @@ class AtelierUpdaterTest {
         val resultat = updater().synchroniser()
         assertTrue(resultat is Resultat.Posee)
         assertEquals("Bearer jwt", serveur.recu("/atelier/manifeste").autorisation)
-        assertEquals("e1", AtelierUpdater.manifestePose(dossier)?.empreinte)
-        val generation = AtelierUpdater.generationActive(dossier)!!
+        assertEquals("e1", WorkshopUpdater.manifestePose(dossier)?.empreinte)
+        val generation = WorkshopUpdater.generationActive(dossier)!!
         assertTrue(File(generation, "corpus.json").readText().contains("\"t\":\"corpus\""))
     }
 
@@ -78,7 +79,7 @@ class AtelierUpdaterTest {
     fun `un grand entier traverse sans perte`() {
         servir()
         updater().synchroniser()
-        val livre = File(AtelierUpdater.generationActive(dossier), "books/livre-fictif.json").readText()
+        val livre = File(WorkshopUpdater.generationActive(dossier), "books/livre-fictif.json").readText()
         assertTrue(livre, livre.contains("9007199254740993"))
     }
 
@@ -91,7 +92,7 @@ class AtelierUpdaterTest {
     fun `par le pointeur l objet se telecharge sans le jeton du compte`() {
         serveur.route("/atelier/manifeste") { 200 to manifeste() }
         serveur.route("/objet-signe", gzip = true) { 200 to enveloppe() }
-        serveur.route("/atelier", typeDeContenu = AtelierUpdater.TYPE_DU_POINTEUR) {
+        serveur.route("/atelier", typeDeContenu = WorkshopUpdater.TYPE_DU_POINTEUR) {
             200 to """{"url":"${serveur.racine}/objet-signe?X-Amz-Signature=fictive","etag":"\"e1\""}"""
         }
 
@@ -101,7 +102,7 @@ class AtelierUpdaterTest {
         assertEquals("Bearer jeton-du-compte", serveur.recu("/atelier").autorisation)
         assertTrue(
             "le backend n'a pas été prié de rendre le pointeur",
-            serveur.recu("/atelier").accepte?.contains(AtelierUpdater.TYPE_DU_POINTEUR) == true,
+            serveur.recu("/atelier").accepte?.contains(WorkshopUpdater.TYPE_DU_POINTEUR) == true,
         )
         assertEquals("l'objet n'a pas été demandé", 1, serveur.recu("/objet-signe").appels.get())
         assertNull("le jeton du compte est parti vers l'objet", serveur.recu("/objet-signe").autorisation)
@@ -137,10 +138,10 @@ class AtelierUpdaterTest {
         updater().synchroniser()
         for (statut in listOf(401, 503)) {
             val autre = ServeurDEpreuve().apply { route("/atelier/manifeste") { statut to "" } }
-            val resultat = AtelierUpdater(autre.racine, dossier, { "jwt" }).synchroniser()
+            val resultat = WorkshopUpdater(autre.racine, dossier, { "jwt" }).synchroniser()
             autre.close()
             assertEquals(Resultat.PasConcerne, resultat)
-            assertEquals("e1", AtelierUpdater.manifestePose(dossier)?.empreinte)
+            assertEquals("e1", WorkshopUpdater.manifestePose(dossier)?.empreinte)
             assertTrue(!File(dossier.parentFile, "${dossier.name}-a-oublier").exists())
         }
     }
@@ -154,14 +155,14 @@ class AtelierUpdaterTest {
         servir()
         updater().synchroniser()
         val autre = ServeurDEpreuve().apply { route("/atelier/manifeste") { 403 to "" } }
-        val resultat = AtelierUpdater(autre.racine, dossier, { "jwt" }).synchroniser()
+        val resultat = WorkshopUpdater(autre.racine, dossier, { "jwt" }).synchroniser()
         autre.close()
         assertEquals(Resultat.Retire, resultat)
         val marque = File(dossier.parentFile, "${dossier.name}-a-oublier")
         assertTrue(marque.exists())
-        assertEquals("e1", AtelierUpdater.manifestePose(dossier)?.empreinte)
-        AtelierUpdater.appliquerLOubli(dossier)
-        assertNull(AtelierUpdater.manifestePose(dossier))
+        assertEquals("e1", WorkshopUpdater.manifestePose(dossier)?.empreinte)
+        WorkshopUpdater.appliquerLOubli(dossier)
+        assertNull(WorkshopUpdater.manifestePose(dossier))
         assertTrue(!dossier.exists() && !marque.exists())
     }
 
@@ -169,8 +170,8 @@ class AtelierUpdaterTest {
     fun `sans marque le lancement garde l atelier`() {
         servir()
         updater().synchroniser()
-        AtelierUpdater.appliquerLOubli(dossier)
-        assertEquals("e1", AtelierUpdater.manifestePose(dossier)?.empreinte)
+        WorkshopUpdater.appliquerLOubli(dossier)
+        assertEquals("e1", WorkshopUpdater.manifestePose(dossier)?.empreinte)
     }
 
     @Test
@@ -181,9 +182,9 @@ class AtelierUpdaterTest {
             route("/atelier/manifeste") { 200 to manifeste(empreinte = "e2", unites = 3) }
             route("/atelier") { 200 to enveloppe(unites = 2) }
         }
-        echoue { AtelierUpdater(autre.racine, dossier, { "jwt" }).synchroniser() }
+        echoue { WorkshopUpdater(autre.racine, dossier, { "jwt" }).synchroniser() }
         autre.close()
-        assertEquals("e1", AtelierUpdater.manifestePose(dossier)?.empreinte)
+        assertEquals("e1", WorkshopUpdater.manifestePose(dossier)?.empreinte)
         assertEquals(1, dossier.listFiles()!!.count { it.name.startsWith("gen-") })
     }
 
@@ -191,7 +192,7 @@ class AtelierUpdaterTest {
     fun `un chemin qui sort de la generation est refuse`() {
         servir(corpus = enveloppe(chemin = "../evade.json"))
         echoue { updater().synchroniser() }
-        assertNull(AtelierUpdater.manifestePose(dossier))
+        assertNull(WorkshopUpdater.manifestePose(dossier))
         assertTrue(!File(dossier.parentFile, "evade.json").exists())
         assertEquals(0, dossier.listFiles().orEmpty().count { it.name.startsWith("gen-") })
     }
@@ -207,17 +208,17 @@ class AtelierUpdaterTest {
     fun `la purge garde la designee et la lue`() {
         servir()
         updater().synchroniser()
-        val premiere = AtelierUpdater.generationActive(dossier)!!
+        val premiere = WorkshopUpdater.generationActive(dossier)!!
         val autre = ServeurDEpreuve().apply {
             route("/atelier/manifeste") { 200 to manifeste(empreinte = "e2") }
             route("/atelier") { 200 to enveloppe() }
         }
-        AtelierUpdater(autre.racine, dossier, { "jwt" }).synchroniser()
+        WorkshopUpdater(autre.racine, dossier, { "jwt" }).synchroniser()
         autre.close()
-        val seconde = AtelierUpdater.generationActive(dossier)!!
-        AtelierUpdater.purger(dossier, lue = premiere)
+        val seconde = WorkshopUpdater.generationActive(dossier)!!
+        WorkshopUpdater.purger(dossier, lue = premiere)
         assertTrue(premiere.isDirectory && seconde.isDirectory)
-        AtelierUpdater.purger(dossier, lue = null)
+        WorkshopUpdater.purger(dossier, lue = null)
         assertTrue(!premiere.exists() && seconde.isDirectory)
     }
 
@@ -226,10 +227,10 @@ class AtelierUpdaterTest {
     fun `un pointeur illisible ne purge rien`() {
         servir()
         updater().synchroniser()
-        val designee = AtelierUpdater.generationActive(dossier)!!
+        val designee = WorkshopUpdater.generationActive(dossier)!!
         val morte = File(dossier, "gen-morte").apply { mkdirs() }
         File(dossier, "actif").writeText("../ailleurs")
-        AtelierUpdater.purger(dossier, lue = null)
+        WorkshopUpdater.purger(dossier, lue = null)
         assertTrue(designee.isDirectory && morte.isDirectory)
     }
 
@@ -239,7 +240,7 @@ class AtelierUpdaterTest {
         val incomplete = File(dossier, "gen-incomplete").apply { mkdirs() }
         val morte = File(dossier, "gen-morte").apply { mkdirs() }
         File(dossier, "actif").writeText("gen-incomplete")
-        AtelierUpdater.purger(dossier, lue = null)
+        WorkshopUpdater.purger(dossier, lue = null)
         assertTrue(incomplete.isDirectory)
         assertTrue(!morte.exists())
     }
@@ -251,7 +252,94 @@ class AtelierUpdaterTest {
             "ponts.json":{"un pont fictif":{"en":"a fictional bridge"}}
         }}""")
         updater().synchroniser()
-        val ponts = AtelierUpdater.pontsDeLAtelier(AtelierUpdater.generationActive(dossier)!!)
+        val ponts = WorkshopUpdater.workshopBridges(WorkshopUpdater.generationActive(dossier)!!)
         assertEquals("a fictional bridge", ponts["un pont fictif"]?.get("en"))
+    }
+
+    // ── « atelier » devient « workshop » (24 décembre 2026) ───────────────
+
+    @Test
+    fun `un backend d avant le renommage rend son pointeur sous l ancien nom`() {
+        serveur.route("/atelier/manifeste") { 200 to manifeste() }
+        serveur.route("/objet-signe") { 200 to enveloppe() }
+        serveur.route("/atelier", typeDeContenu = WorkshopUpdater.ANCIEN_TYPE_DU_POINTEUR) {
+            200 to """{"url":"${serveur.racine}/objet-signe","etag":"\"e1\""}"""
+        }
+
+        assertTrue(updater().synchroniser() is Resultat.Posee)
+        assertEquals("le pointeur d'avant n'a pas été suivi", 1, serveur.recu("/objet-signe").appels.get())
+        val accepte = serveur.recu("/atelier").accepte.orEmpty()
+        assertTrue("l'ancien nom n'est plus demandé : $accepte", WorkshopUpdater.ANCIEN_TYPE_DU_POINTEUR in accepte)
+        assertTrue(
+            "le nouveau nom n'est pas demandé en premier : $accepte",
+            accepte.indexOf(WorkshopUpdater.TYPE_DU_POINTEUR) < accepte.indexOf(WorkshopUpdater.ANCIEN_TYPE_DU_POINTEUR),
+        )
+    }
+
+    private val racine: File = Files.createTempDirectory("files").toFile()
+
+    @After
+    fun fermerLaRacine() {
+        racine.deleteRecursively()
+    }
+
+    /** Un atelier posé par une app d'avant le renommage : dossier, pointeur, génération, manifeste. */
+    private fun ancienAtelier(): File {
+        val ancien = File(racine, "atelier").apply { mkdirs() }
+        File(ancien, "actif").writeText("gen-1")
+        File(ancien, "gen-1/books").mkdirs()
+        File(ancien, "gen-1/atelier-manifeste.json").writeText(manifeste(empreinte = "ancien"))
+        File(ancien, "gen-1/books/livre-fictif.json").writeText("{}")
+        return ancien
+    }
+
+    @Test
+    fun `l atelier d avant le renommage est lu sous son nouveau nom`() {
+        ancienAtelier()
+
+        WorkshopUpdater.migrerLAncienDossier(racine)
+
+        val nouveau = File(racine, "workshop")
+        assertFalse("l'ancien dossier est resté", File(racine, "atelier").exists())
+        assertEquals("ancien", WorkshopUpdater.manifestePose(nouveau)?.empreinte)
+        assertTrue(File(WorkshopUpdater.generationActive(nouveau), "books/livre-fictif.json").isFile)
+    }
+
+    @Test
+    fun `la marque d oubli suit le dossier`() {
+        ancienAtelier()
+        File(racine, "atelier-a-oublier").writeText("")
+
+        WorkshopUpdater.migrerLAncienDossier(racine)
+        WorkshopUpdater.appliquerLOubli(File(racine, "workshop"))
+
+        assertFalse("l'oubli demandé avant la mise à jour s'est perdu", File(racine, "workshop").exists())
+        assertFalse(File(racine, "atelier-a-oublier").exists())
+    }
+
+    @Test
+    fun `la migration rejouee ne change rien`() {
+        ancienAtelier()
+        WorkshopUpdater.migrerLAncienDossier(racine)
+        val avant = File(racine, "workshop").walkTopDown().map { it.relativeTo(racine).path }.toSet()
+
+        WorkshopUpdater.migrerLAncienDossier(racine)
+
+        assertEquals(avant, File(racine, "workshop").walkTopDown().map { it.relativeTo(racine).path }.toSet())
+        assertEquals("ancien", WorkshopUpdater.manifestePose(File(racine, "workshop"))?.empreinte)
+    }
+
+    @Test
+    fun `un atelier deja au nouveau nom l emporte sur un reste de l ancien`() {
+        ancienAtelier()
+        val nouveau = File(racine, "workshop").apply { mkdirs() }
+        File(nouveau, "actif").writeText("gen-2")
+        File(nouveau, "gen-2").mkdirs()
+        File(nouveau, "gen-2/workshop-manifest.json").writeText(manifeste(empreinte = "neuf"))
+
+        WorkshopUpdater.migrerLAncienDossier(racine)
+
+        assertFalse(File(racine, "atelier").exists())
+        assertEquals("neuf", WorkshopUpdater.manifestePose(nouveau)?.empreinte)
     }
 }

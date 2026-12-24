@@ -137,7 +137,7 @@ import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
 import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.BridgeCatalog
-import com.labibleont.ont.data.remote.AtelierUpdater
+import com.labibleont.ont.data.remote.WorkshopUpdater
 import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.data.remote.DiskChuqqotRepository
 import com.labibleont.ont.data.remote.DiskCorpusRepository
@@ -210,7 +210,7 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.ReadingTheme
 import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.reader.VerseRange
-import com.labibleont.ont.notifications.AtelierNeuf
+import com.labibleont.ont.notifications.WorkshopNotification
 import com.labibleont.ont.notifications.LaunchNotificationPrompt
 import com.labibleont.ont.notifications.VersetDuJourWorker
 import com.labibleont.ont.observabilite.SentryReporter
@@ -588,24 +588,27 @@ public class MainActivity : ComponentActivity() {
         // désignée s'il y en a une, le corpus public sinon. Un atelier posé
         // pendant la lecture n'y change rien ; il sera lu à la prochaine
         // ouverture, ou tout de suite par le toucher de sa notification, qui
-        // relance l'app (`AtelierNeuf`). Jamais deux versions d'un verset à
+        // relance l'app (`WorkshopNotification`). Jamais deux versions d'un verset à
         // l'écran.
         // Le toucher de « Atelier mis à jour » relance l'app : la tâche est
         // neuve, le dossier se choisit à nouveau, et l'ouverture se rejoue
         // pour que la relance se voie (iOS #714). Pas après une rotation,
         // qui recrée l'activité sans `savedInstanceState` nul.
-        if (savedInstanceState == null && intent?.action == AtelierNeuf.ACTION_RELANCER) rejouerLOuverture()
-        val dossierDeLAtelier = AtelierUpdater.dossierParDefaut(applicationContext)
+        if (savedInstanceState == null && WorkshopNotification.estUneRelance(intent?.action)) rejouerLOuverture()
+        // L'atelier d'avant le renommage passe sous `files/workshop`, avant
+        // tout le reste : l'oubli et le choix lisent le nouveau nom.
+        WorkshopUpdater.migrerLAncienDossier(applicationContext.filesDir)
+        val workshopDir = WorkshopUpdater.dossierParDefaut(applicationContext)
         // Une déconnexion voulue, ou un droit retiré, a marqué l'atelier à
         // oublier : il s'efface ici, avant le choix, et ce lancement lit le
         // public (iOS #717).
-        AtelierUpdater.appliquerLOubli(dossierDeLAtelier)
-        val atelierLu = AtelierUpdater.generationActive(dossierDeLAtelier)
-        AtelierUpdater.purger(dossierDeLAtelier, lue = atelierLu)
-        val dossierDuCorpus = atelierLu ?: CorpusUpdater.dossierParDefaut(applicationContext)
+        WorkshopUpdater.appliquerLOubli(workshopDir)
+        val workshopInUse = WorkshopUpdater.generationActive(workshopDir)
+        WorkshopUpdater.purger(workshopDir, lue = workshopInUse)
+        val dossierDuCorpus = workshopInUse ?: CorpusUpdater.dossierParDefaut(applicationContext)
         // Les ponts que seul l'atelier porte : ils voyagent dans son paquet
         // privé, jamais dans la table publique.
-        Registre.workshopBridges = atelierLu?.let(AtelierUpdater::pontsDeLAtelier).orEmpty()
+        Registre.workshopBridges = workshopInUse?.let(WorkshopUpdater::workshopBridges).orEmpty()
 
         val corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus)
         val glossaire = DiskGlossaryRepository(applicationContext, dossierDuCorpus)
@@ -706,12 +709,12 @@ public class MainActivity : ComponentActivity() {
         // Le manifeste, puis les octets s'ils ont changé, posés dans une
         // génération neuve. Un échec ne remplace jamais ce qui est posé, et ne
         // notifie pas : il est seulement tracé.
-        val atelier = AtelierUpdater(applicationContext, getString(R.string.api_base), compte::jetonValide)
+        val workshop = WorkshopUpdater(applicationContext, getString(R.string.api_base), compte::jetonValide)
         Thread {
-            runCatching { atelier.synchroniser() }
+            runCatching { workshop.synchroniser() }
                 .onSuccess { resultat ->
-                    if (resultat is AtelierUpdater.Resultat.Posee) {
-                        AtelierNeuf.annoncer(applicationContext, resultat.manifeste)
+                    if (resultat is WorkshopUpdater.Resultat.Posee) {
+                        WorkshopNotification.annoncer(applicationContext, resultat.manifeste)
                     }
                 }
                 .onFailure { rapporteur.report(it, "synchronisation de l'atelier") }
@@ -791,7 +794,7 @@ public class MainActivity : ComponentActivity() {
                     compte = compte,
                     droitsDuCompte = droitsDuCompte,
                     flux = flux,
-                    oublierLAtelier = { Thread { atelier.oublier() }.start() },
+                    forgetWorkshop = { Thread { workshop.oublier() }.start() },
                 )
                 }
                 }
@@ -825,7 +828,7 @@ private fun Racine(
     compte: ServiceDeCompte,
     droitsDuCompte: RightsRepository,
     flux: FluxDeConnexion,
-    oublierLAtelier: () -> Unit,
+    forgetWorkshop: () -> Unit,
     annotationsEnAttente: MutableState<Int?>,
     synchroniser: (proposer: Boolean) -> Unit,
 ) {
@@ -1311,7 +1314,7 @@ private fun Racine(
                 // La déconnexion voulue marque l'atelier à oublier : sans ça, le
                 // texte non relu resterait lisible hors ligne après le compte.
                 // Le lancement suivant l'efface et lit le public (iOS #717).
-                oublierLAtelier()
+                forgetWorkshop()
                 fournisseurConnecte = null
                 // Les droits appartiennent au compte, pas à l'appareil :
                 // un lecteur qui se connecte ensuite ne doit pas hériter,

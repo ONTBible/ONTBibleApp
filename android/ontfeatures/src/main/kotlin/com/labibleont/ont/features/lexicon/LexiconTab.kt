@@ -271,15 +271,49 @@ private fun LexiconScope.libelle(): Int = when (this) {
 @Composable
 private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit, choisie: Boolean = false) {
     val theme = LocalReadingTheme.current
-    Text(
-        nom.title,
-        style = hebreu(RoleDHebreu.Ligne),
-        color = ONTColors.shem(theme),
+    // ## L'hébreu à droite, comme pour un terme (iOS #923, Gloire, 24/12/26)
+    //
+    // Le nom propre est d'abord un mot hébreu ; la rangée qui n'avait que son
+    // titre le faisait passer pour une étiquette française. Même tenue que
+    // `LigneDeTerme` — l'hébreu à droite, même fonte, taille et encre, et la
+    // ligne des passages dessous — pour que les deux s'alignent dans « Tout ».
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .rangeeChoisie(choisie)
             .clickable { onOuvrir(nom.lemma) }
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-    )
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                nom.title,
+                style = hebreu(RoleDHebreu.Ligne),
+                color = ONTColors.shem(theme),
+                modifier = Modifier.weight(1f),
+            )
+            nom.hebrew?.let {
+                Text(
+                    it,
+                    fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
+                    fontSize = tailleHebraique(LocalHebreuDInterface.current, 18f).sp,
+                    color = ONTColors.ink(theme).copy(alpha = 0.85f),
+                )
+            }
+        }
+        // `null` : un corpus publié avant la mesure, ce qui n'est pas zéro ;
+        // zéro : un nom sans passage dans le corps. Ni l'un ni l'autre ne
+        // s'affiche, comme sur iOS.
+        nom.bodyCount?.takeIf { it > 0 }?.let { passages ->
+            Text(
+                stringResource(R.string.occurrences_text_glosses, passages, nom.glossCount ?: 0),
+                fontSize = 12.sp,
+                color = ONTColors.inkSoft(theme),
+            )
+        }
+    }
     HorizontalDivider(color = ONTColors.separator(theme))
 }

@@ -81,7 +81,7 @@
       "ios": "non vérifié"
     },
     {
-      "name": "droit_atelier",
+      "name": "droit_workshop",
       "ios": "Atelier"
     },
     {
@@ -1312,15 +1312,15 @@
       }
     },
     {
-      "name": "atelier_mis_a_jour",
+      "name": "workshop_updated",
       "ios": "Atelier mis à jour"
     },
     {
-      "name": "atelier_mis_a_jour_corps",
+      "name": "workshop_updated_body",
       "ios": "%lld unités · %@ — touchez pour l'ouvrir maintenant"
     },
     {
-      "name": "atelier_canal",
+      "name": "workshop_channel",
       "ios": "Atelier"
     },
     {
