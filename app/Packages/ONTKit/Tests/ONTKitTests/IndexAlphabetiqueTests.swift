@@ -20,6 +20,21 @@ struct IndexAlphabetiqueTests {
         #expect(IndexAlphabetique.lettre(de: "She'ol") == "S")
     }
 
+    /// ʾ et ʿ sont des lettres pour Unicode (catégorie Lm) : le repli des
+    /// accents les laissait, et le rail portait deux entrées « ʾ » et « ʿ »
+    /// pour 87 titres.
+    @Test("un demi-anneau de tête ne fait pas une lettre")
+    func lesDemiAnneaux() {
+        #expect(IndexAlphabetique.lettre(de: "ʿĀdāh") == "A")
+        #expect(IndexAlphabetique.lettre(de: "ʾAdmāh") == "A")
+        #expect(IndexAlphabetique.lettre(de: "ʾĔlohīm") == "E")
+    }
+
+    @Test("le schwa de tête se range sous E")
+    func leSchwa() {
+        #expect(IndexAlphabetique.lettre(de: "əlōhīm") == "E")
+    }
+
     @Test("ce qui n'a aucune lettre va sous le dièse")
     func leReste() {
         #expect(IndexAlphabetique.lettre(de: "70") == "#")
