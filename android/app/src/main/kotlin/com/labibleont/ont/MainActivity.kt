@@ -140,10 +140,10 @@ import com.labibleont.ont.data.remote.WorkshopUpdater
 import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.data.remote.DiskChuqqotRepository
 import com.labibleont.ont.data.remote.DiskCorpusRepository
+import com.labibleont.ont.data.remote.ChainedShemotRepository
 import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
-import com.labibleont.ont.data.remote.DiskShemotRepository
 import com.labibleont.ont.data.remote.DiskSourcesRepository
 import com.labibleont.ont.data.remote.SourcesUpdater
 import com.labibleont.ont.data.store.FileReaderStore
@@ -623,9 +623,13 @@ public class MainActivity : ComponentActivity() {
         val corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus)
         val glossaire = DiskGlossaryRepository(applicationContext, dossierDuCorpus)
         val prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus)
-        // Les fiches dans la langue de l'interface, quand le vault les traduit (iOS #911).
-        val langueDesFiches = ShemotLanguage.codeDuVault(Registre.interfaceLanguage)
-        val shemot = DiskShemotRepository(applicationContext, dossierDuCorpus, langueDesFiches)
+        // Les fiches dans la langue de l'interface, quand le vault les traduit
+        // (iOS #911) — et sa variante régionale d'abord, `en-GB` puis `en`
+        // pour un appareil britannique (iOS #950). La région est celle de
+        // l'appareil, pas de la langue choisie pour l'app : voir
+        // `ShemotLanguage.deviceRegion`.
+        val chaineDesFiches = ShemotLanguage.chain(Registre.interfaceLanguage, ShemotLanguage.deviceRegion())
+        val shemot = ChainedShemotRepository(applicationContext, dossierDuCorpus, chaineDesFiches)
         // Les langues sources : l'atelier s'il en porte, sinon la génération
         // téléchargée par `SourcesUpdater`, sinon l'hébreu du paquet. Choisi
         // ici, une fois, comme le corpus ; les générations que plus rien ne lit
@@ -711,7 +715,7 @@ public class MainActivity : ComponentActivity() {
 
         Thread {
             runCatching {
-                CorpusUpdater(applicationContext, rapporteur = rapporteur, langue = langueDesFiches).synchroniser()
+                CorpusUpdater(applicationContext, rapporteur = rapporteur, languages = chaineDesFiches).synchroniser()
             }
                 // La prise la plus large de l'app : elle enveloppait toute la
                 // synchronisation et jetait tout. Un corpus qui ne se met

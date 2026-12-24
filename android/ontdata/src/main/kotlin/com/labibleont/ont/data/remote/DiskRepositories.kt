@@ -150,14 +150,19 @@ public class DiskSearchIndex(
 }
 
 /** Les fiches des noms propres, disque par-dessus bundle. */
-public class DiskShemotRepository(
-    private val context: Context,
-    private val dossier: File = CorpusUpdater.dossierParDefaut(context),
+public class DiskShemotRepository internal constructor(
+    private val dossier: File,
+    /** Le paquet, **de la même langue** : chaque étage de [ChainedShemotRepository] a le sien. */
+    private val bundle: AssetShemotRepository,
     /** Le code de dossier du vault ([ShemotLanguage]), `null` pour le français. */
-    langue: String? = null,
+    langue: String?,
 ) : ShemotRepository {
 
-    private val bundle = AssetShemotRepository(context, langue)
+    public constructor(
+        context: Context,
+        dossier: File = CorpusUpdater.dossierParDefaut(context),
+        langue: String? = null,
+    ) : this(dossier, AssetShemotRepository(context, langue), langue)
 
     private val etagere = ShemotShelf(
         lire = { chemin -> runCatching { File(dossier, chemin).takeIf { it.exists() }?.readText() }.getOrNull() },
@@ -188,9 +193,13 @@ public class DiskShemotRepository(
     /**
      * Les titres traduits à afficher. L'index du disque fait foi dès qu'il
      * est là ; une fiche n'y passe que si la part de son corps est là, sur le
-     * disque **ou** dans le paquet.
+     * disque **ou** dans le paquet. `null` quand ni l'un ni l'autre ne porte
+     * la langue.
+     *
+     * Interne et non privée : [ChainedShemotRepository] pose ceux d'une
+     * variante régionale par-dessus ceux de sa langue.
      */
-    private fun titresTraduits(): Map<String, String>? {
+    internal fun titresTraduits(): Map<String, String>? {
         val indexDuDisque = etagere.indexTraduit() ?: return bundle.titresTraduits()
         val surLeDisque = etagere.titresTraduits().orEmpty()
         val dansLePaquet = bundle.titresTraduits().orEmpty()
@@ -199,7 +208,8 @@ public class DiskShemotRepository(
 
     // Une fiche que l'index du disque ne traduit plus ne reprend pas la
     // traduction d'un paquet plus ancien : l'index du disque fait foi.
-    private fun corpsTraduit(lemma: String): kotlin.collections.List<Block>? {
+    // Interne pour la même raison que `titresTraduits`.
+    internal fun corpsTraduit(lemma: String): kotlin.collections.List<Block>? {
         etagere.corpsTraduit(lemma)?.let { return it }
         val index = etagere.indexTraduit()
         if (index != null && lemma !in index) return null
@@ -217,6 +227,80 @@ public class DiskShemotRepository(
 
     override fun occurrences(lemma: String): kotlin.collections.List<Occurrence> =
         passagesDuDisque?.let { it[lemma].orEmpty() } ?: bundle.occurrences(lemma)
+}
+
+/**
+ * Les fiches de Shem dans la langue de l'interface, **variante régionale
+ * comprise** : `en-GB`, puis `en`, puis le français — fiche par fiche (iOS
+ * #950, `ChainedShemotRepository`).
+ *
+ * ## Un étage par dossier du vault
+ *
+ * Chaque code de [ShemotLanguage.chain] reçoit son propre
+ * [DiskShemotRepository] sur son propre paquet. Un étage ne connaît qu'une
+ * langue, et il applique seul la règle de #911 : une fiche ne passe à sa
+ * langue que si son corps traduit y est, du disque ou du paquet.
+ *
+ * Ce dépôt-ci ne fait qu'**interroger les étages dans l'ordre**. Le plus
+ * particulier répond d'abord ; ce qu'il ne traduit pas descend à l'étage
+ * suivant ; le dernier rend le français quand lui non plus ne traduit pas.
+ *
+ * ## Pourquoi pas une liste de langues dans `ShemotShelf`
+ *
+ * Le partage disque / paquet de [DiskShemotRepository] se décide **par
+ * langue** : « le disque fait foi quand il porte la langue ». Une étagère à
+ * deux langues aurait mêlé les deux questions — un titre `en` du disque sur un
+ * corps `en-GB` du paquet. Empiler des dépôts entiers garde chaque langue
+ * cohérente, et ne touche à rien de ce que #911 a éprouvé. Le prix, celui
+ * d'iOS : un lecteur britannique décode l'index français une fois de plus.
+ */
+public class ChainedShemotRepository internal constructor(
+    /** Du plus particulier au plus général ; jamais vide. */
+    private val layers: kotlin.collections.List<DiskShemotRepository>,
+) : ShemotRepository {
+
+    /** @param languages les dossiers du vault, dans l'ordre ; vide pour le français seul. */
+    public constructor(
+        context: Context,
+        dossier: File = CorpusUpdater.dossierParDefaut(context),
+        languages: kotlin.collections.List<String>,
+    ) : this(layersFor(languages) { langue -> DiskShemotRepository(context, dossier, langue) })
+
+    private val base: DiskShemotRepository = layers.last()
+    private val variants: kotlin.collections.List<DiskShemotRepository> = layers.dropLast(1)
+
+    // La fiche du dernier étage — le français, titre de sa langue posé —,
+    // puis le titre de chaque variante par-dessus, la plus particulière en
+    // dernier pour qu'elle l'emporte.
+    override fun fiche(lemma: String): ShemEntry? =
+        base.fiche(lemma)?.let { entry -> overlay(listOf(entry)).first() }
+
+    override fun all(): kotlin.collections.List<ShemEntry> = overlay(base.all())
+
+    override fun definition(lemma: String): kotlin.collections.List<Block>? =
+        variants.firstNotNullOfOrNull { it.corpsTraduit(lemma) } ?: base.definition(lemma)
+
+    // Les passages ne dépendent pas de la langue : ceux du dernier étage.
+    override fun occurrences(lemma: String): kotlin.collections.List<Occurrence> = base.occurrences(lemma)
+
+    /** Les titres affichables, tous étages confondus ; `null` quand aucun étage ne porte sa langue. */
+    internal fun titresTraduits(): Map<String, String>? =
+        layers.reversed().fold(null as Map<String, String>?) { merged, layer ->
+            val titles = layer.titresTraduits() ?: return@fold merged
+            merged.orEmpty() + titles
+        }
+
+    private fun overlay(entries: kotlin.collections.List<ShemEntry>): kotlin.collections.List<ShemEntry> =
+        variants.reversed().fold(entries) { acc, variant -> ShemotShelf.superposer(acc, variant.titresTraduits()) }
+
+    internal companion object {
+        /** Un étage par code, ou un seul étage français quand la chaîne est vide. */
+        fun layersFor(
+            languages: kotlin.collections.List<String>,
+            layer: (String?) -> DiskShemotRepository,
+        ): kotlin.collections.List<DiskShemotRepository> =
+            (if (languages.isEmpty()) listOf(null) else languages).map(layer)
+    }
 }
 
 /**
