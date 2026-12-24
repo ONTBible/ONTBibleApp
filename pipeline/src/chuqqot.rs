@@ -91,8 +91,8 @@ pub fn lire(vault: &Path, corpus: &Path, arbres: &[(Status, &str)]) -> Lecture {
 
     for (status, dossier) in arbres {
         let mut fichiers: Vec<_> = [
-            vault.join(crate::config::HUQQOT).join(dossier),
-            corpus.join(dossier).join(crate::config::CHUQQOT),
+            crate::config::dossier_d_arbre(&vault.join(crate::config::HUQQOT), dossier),
+            crate::config::dossier_d_arbre(corpus, dossier).join(crate::config::CHUQQOT),
         ]
         .iter()
         .filter_map(|chemin| std::fs::read_dir(chemin).ok())
@@ -750,6 +750,20 @@ mod tests {
 
         let titres: Vec<_> = lu.publiees.iter().map(|c| c.title.as_str()).collect();
         assert_eq!(titres, ["La version validée"]);
+    }
+
+    /// Les ḥuqqot en attente se lisent sous `drafts/`, et encore sous
+    /// `brouillons/` tant que le vault n'a pas changé le nom.
+    #[test]
+    fn les_huqqot_en_attente_se_lisent_sous_les_deux_noms() {
+        let arbres = [(Status::Locked, "locked"), (Status::Brouillon, "drafts")];
+        for ancien_ou_nouveau in ["drafts", "brouillons"] {
+            let v = vault_range(&[(ancien_ou_nouveau, "en-cours", "# En cours\n\nB.\n")]);
+            let lu = lire(v.path(), v.path(), &arbres);
+
+            assert!(lu.publiees.is_empty(), "{:?}", lu.publiees);
+            assert_eq!(lu.en_attente, ["En cours"], "sous {ancien_ou_nouveau}/");
+        }
     }
 
     /// Pendant la transition, l'ancien et le nouveau rangement se lisent
