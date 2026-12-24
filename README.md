@@ -142,6 +142,7 @@ dist/
   daily.json          le vivier du verset du jour
   chuqqot.json        les ḥuqqot verrouillées
   prononciation.json  la feuille de prononciation
+  prononciation/<langue>.json  la même, traduite — une langue par fichier
   sources/            les langues sources — le témoin hébreu
   manifest.json       les empreintes, le contrat, les compteurs
   report.md           l'état du corpus, et ce que le build trouve dans le vault

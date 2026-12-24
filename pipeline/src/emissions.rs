@@ -474,6 +474,34 @@ pub const ARTEFACTS: &[Artefact] = &[
         ],
     },
     Artefact {
+        cible: Cible::Sous("prononciation/"),
+        emission: Emission::Facultative(
+            "la feuille traduite ne s'écrit que si le vault porte \
+             `traductions/<langue>/lexique/prononciation.md`",
+        ),
+        plancher: Some(Plancher {
+            champ: "blocks",
+            minimum: 1,
+        }),
+        jetons: &["prononciation/"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            (
+                Liseuse::Android,
+                Lecture::Lacune(
+                    "la feuille s'y ouvre encore en français, quelle que soit la langue de \
+                     l'interface ; iOS la lit depuis le 24 décembre 2026",
+                ),
+            ),
+            (
+                Liseuse::Site,
+                Lecture::Lacune(
+                    "le site ne lit que `prononciation.json`, la feuille française",
+                ),
+            ),
+        ],
+    },
+    Artefact {
         cible: Cible::Exact("prononciation.json"),
         emission: Emission::Facultative(
             "écrit seulement si le vault porte `lexique/prononciation.md`",

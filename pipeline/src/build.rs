@@ -875,6 +875,27 @@ fn pronunciation_blocks(blocs: &[Block], index: &renvois::Index) -> Vec<Block> {
     blocs
 }
 
+/// Le dossier des feuilles de prononciation traduites, relatif à `dist/` :
+/// un fichier par langue. Le français reste `prononciation.json`.
+const PRONUNCIATION_DIR: &str = "prononciation";
+
+/// La feuille d'une langue, prête à écrire : son titre — le `#` traduit, ou
+/// le titre français s'il manque — et son corps, renvois résolus.
+fn translated_pronunciation(
+    sheet: &crate::reference::TranslatedFiche,
+    french_title: &str,
+    index: &renvois::Index,
+) -> PrononciationFile {
+    PrononciationFile {
+        schema: 1,
+        title: sheet
+            .title
+            .clone()
+            .unwrap_or_else(|| french_title.to_string()),
+        blocks: pronunciation_blocks(&sheet.blocks, index),
+    }
+}
+
 fn write_json<T: Serialize>(file: &Path, data: &T) -> std::io::Result<usize> {
     let body = crate::sources::corps_json(data).expect("sérialisation");
     if let Some(parent) = file.parent() {
@@ -892,6 +913,8 @@ pub struct BuildResult {
     pub translated_shemot: Vec<(String, usize)>,
     /// Les mots d'or traduits émis, par langue — `("en", 223)`.
     pub translated_glossary: Vec<(String, usize)>,
+    /// Les langues dont la feuille de prononciation traduite est émise.
+    pub translated_pronunciations: Vec<String>,
     pub search_records: usize,
     pub issues: usize,
     pub bytes: usize,
@@ -1707,6 +1730,7 @@ pub fn build() -> Result<BuildResult, String> {
         }
     }
 
+    let mut translated_pronunciations: Vec<String> = Vec::new();
     // La feuille de prononciation, quand le vault la porte.
     //
     // Absente, on n'écrit rien : la liseuse a un état vide qui dit ce qu'elle
@@ -1740,15 +1764,33 @@ pub fn build() -> Result<BuildResult, String> {
                 .map(|l| l[2..].trim().to_string())
         })
         .unwrap_or_else(|| feuille.titre.clone());
+        let index = renvois::Index::nouveau(&corpora);
         bytes += write_json(
             &sortie.join("prononciation.json"),
             &PrononciationFile {
                 schema: 1,
-                title: titre,
-                blocks: pronunciation_blocks(&feuille.blocs, &renvois::Index::nouveau(&corpora)),
+                title: titre.clone(),
+                blocks: pronunciation_blocks(&feuille.blocs, &index),
             },
         )
         .map_err(|e| e.to_string())?;
+
+        // **La feuille traduite, un fichier par langue** —
+        // `prononciation/en.json`, de `traductions/en/lexique/prononciation.md`.
+        // Elle sortait en français seul, alors que le vault la traduit. Une
+        // langue qui ne la traduit pas n'a pas de fichier : la liseuse garde
+        // la française, entière.
+        let dossier = sortie.join(PRONUNCIATION_DIR);
+        for (language, by_key) in &translated_fiches {
+            if let Some(sheet) = by_key.get(PRONONCIATION) {
+                bytes += write_json(
+                    &dossier.join(format!("{language}.json")),
+                    &translated_pronunciation(sheet, &titre, &index),
+                )
+                .map_err(|e| e.to_string())?;
+                translated_pronunciations.push(language.clone());
+            }
+        }
     }
 
     bytes += write_json(
@@ -2317,6 +2359,7 @@ pub fn build() -> Result<BuildResult, String> {
             .iter()
             .map(|(language, entries)| (language.clone(), entries.len()))
             .collect(),
+        translated_pronunciations,
         translated_glossary: translated_glossary
             .iter()
             .map(|(language, entries)| (language.clone(), entries.len()))
@@ -3223,6 +3266,43 @@ mod tests {
             panic!("the reference must survive");
         };
         assert_eq!(usfm.as_deref(), Some("2KI"));
+    }
+
+    /// La feuille traduite porte son propre titre, et ses renvois passent par
+    /// la même résolution que la française.
+    #[test]
+    fn a_translated_pronunciation_sheet_keeps_its_title_and_resolves_its_references() {
+        let reference = Inline::Reference {
+            v: "2 Kings 2:11".into(),
+            livre: "2 Kings".into(),
+            systeme: "recu".into(),
+            chapitre: 2,
+            portee: crate::schema::PorteeDeLaReference::Verset { n: 11 },
+            cible: None,
+            usfm: None,
+        };
+        let mut sheet = crate::reference::TranslatedFiche {
+            title: Some("How to say what is written".into()),
+            blocks: vec![Block::Para {
+                nodes: vec![reference],
+            }],
+        };
+        let index = renvois::Index::nouveau(&[]);
+
+        let english = translated_pronunciation(&sheet, "Comment se prononce", &index);
+        assert_eq!(english.title, "How to say what is written");
+        let Some(Block::Para { nodes }) = english.blocks.first() else {
+            panic!("the paragraph must survive");
+        };
+        let Some(Inline::Reference { usfm, .. }) = nodes.first() else {
+            panic!("the reference must survive");
+        };
+        assert_eq!(usfm.as_deref(), Some("2KI"));
+
+        // Sans `#` traduit, le titre français plutôt qu'un titre vide.
+        sheet.title = None;
+        let untitled = translated_pronunciation(&sheet, "Comment se prononce", &index);
+        assert_eq!(untitled.title, "Comment se prononce");
     }
 
     /// La note du §2.5 parle au traducteur : une entrée qui a sa fiche ne la

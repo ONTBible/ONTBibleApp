@@ -291,6 +291,16 @@ if [ -d dist/glossary ]; then
 fi
 sh scripts/trim-shemot-languages.sh app/Resources/data
 
+# **La feuille de prononciation traduite**, `prononciation/<langue>.json` — un
+# fichier par langue, ~55 Ko, donc sans plafond. Même montage que `glossary` :
+# le dossier est refait à chaque passe et son `.gitkeep` est committé.
+rm -rf app/Resources/data/prononciation
+mkdir -p app/Resources/data/prononciation
+touch app/Resources/data/prononciation/.gitkeep
+if [ -d dist/prononciation ]; then
+  cp -R dist/prononciation/. app/Resources/data/prononciation/
+fi
+
 # **Le vivier du widget, qui est une copie et non un partage.**
 #
 # Une extension ne lit pas le bundle de l'app qui la contient : `project.yml`

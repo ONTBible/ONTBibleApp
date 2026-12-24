@@ -424,18 +424,44 @@ public final class DiskSearchIndex: SearchIndex, @unchecked Sendable {
 ///
 /// Même montage que le glossaire, pour la même raison : le texte se corrige, et
 /// une feuille figée à l'installation expliquerait la prononciation d'hier.
+///
+/// ## Dans la langue de l'interface
+///
+/// Le pipeline émet la feuille traduite sous `prononciation/<langue>.json`.
+/// La première langue de la chaîne qui la porte répond — `en-GB`, puis `en` —,
+/// du disque puis du paquet ; aucune : la feuille française. **La feuille
+/// entière change de langue ou reste française** : elle n'a qu'un corps, donc
+/// pas de repli morceau par morceau.
 public final class DiskPrononciationRepository: PrononciationRepository, @unchecked Sendable {
     private let dossier: URL
     private let bundle: Foundation.Bundle
+    private let languages: [String]
     private let lock = NSLock()
     private var cachee: FeuilleDePrononciation??
 
+    /// - Parameter languages: les langues à essayer, de la plus particulière
+    ///   à la plus générale ; vide pour le français seul.
     public init(
         dossier: URL = CorpusUpdater.dossierParDefaut(),
-        bundle: Foundation.Bundle = .main
+        bundle: Foundation.Bundle = .main,
+        languages: [String] = ShemotLanguage.chain
     ) {
         self.dossier = dossier
         self.bundle = bundle
+        self.languages = languages.filter(ShemotShelf.isSafeLanguage)
+    }
+
+    static func translationPath(_ language: String) -> String {
+        "prononciation/\(language).json"  // ne se traduit pas : chemin de fichier
+    }
+
+    private func translated() -> ONTSchema.PrononciationFile? {
+        languages.lazy.compactMap { language -> ONTSchema.PrononciationFile? in
+            let path = Self.translationPath(language)
+            if let onDisk: ONTSchema.PrononciationFile = self.lire(path) { return onDisk }
+            return BundleShemotRepository.read(path, in: self.bundle)
+                .flatMap { try? JSONDecoder().decode(ONTSchema.PrononciationFile.self, from: $0) }
+        }.first
     }
 
     public func feuille() -> FeuilleDePrononciation? {
@@ -444,7 +470,8 @@ public final class DiskPrononciationRepository: PrononciationRepository, @unchec
 
         if let cachee { return cachee }
         let dto: ONTSchema.PrononciationFile? =
-            lire("prononciation.json")
+            translated()
+            ?? lire("prononciation.json")
             ?? (try? BundleLoader.decode("prononciation", bundle: bundle))
         let feuille = dto.map {
             FeuilleDePrononciation(titre: $0.title, blocs: $0.blocks.map(Block.init))
