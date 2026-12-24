@@ -780,3 +780,25 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   s'applique avant elle (contrat vérifié avec iOS).
 - Épreuves : `AtelierUpdaterTest` (15), `PontsDeLAtelierTest` (4), avec des
   noms fictifs.
+
+## 24 décembre 2026 — le Lexique montre l'hébreu des noms propres, et la feuille Compte ne se répète plus (iOS #923 et #952, Android #924 et #947) *(local)*
+
+Deux retouches d'interface, sans contrat ni donnée nouvelle. Elles ne
+concernent que les deux apps.
+
+- **L'hébreu des noms propres.** Dans la liste du Lexique, les rangées des noms
+  ne montraient que la translittération, alors que celles des termes portaient
+  l'hébreu à droite et leur compte de passages. `RangeeDeNom` reprend la forme
+  d'`EntryRow` : hébreu en police d'interface, puis le nombre de passages en
+  chiffres tabulaires. Un nom sans hébreu dans les données reste sans hébreu :
+  il en manque 40 sur 218, et c'est au vault de les fournir, pas à l'app de les
+  deviner. Android a la même rangée (#924).
+- **« Compte » une seule fois.** La feuille Compte disait son nom en titre de
+  navigation, puis en en-tête de la section de connexion juste dessous, dans
+  ses trois états. L'en-tête est retiré ; le pied de section reste. Relevé par
+  Android, qui a fait de même (#947).
+
+### Pourquoi cette entrée est locale
+
+Le site a son propre lexique et sa propre page de compte, et aucune des deux
+retouches ne change ce que le backend ou `dist/` lui donnent.
