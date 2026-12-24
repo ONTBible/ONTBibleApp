@@ -78,10 +78,11 @@ public actor CorpusUpdater {
         /// **publié**, lui, porte l'empreinte — c'est ce qui autorise un cache
         /// d'un an.
         ///
-        /// **Une seule langue descend**, celle de l'interface : chacune pèse
-        /// autant que le français, et un lecteur n'en lit qu'une. `nil` : le
-        /// français seul.
-        func tout(language: String?) -> [(local: String, entree: Entry)] {
+        /// **Seule la langue de l'interface descend** : chacune pèse autant
+        /// que le français, et un lecteur n'en lit qu'une. Elle peut tenir en
+        /// deux dossiers — une variante régionale, `en-GB`, et sa langue,
+        /// `en` —, d'où la liste. Vide : le français seul.
+        func tout(languages: [String]) -> [(local: String, entree: Entry)] {
             let noms = [
                 "plan": "corpus.json",
                 "quotidien": "daily.json",
@@ -105,15 +106,15 @@ public actor CorpusUpdater {
             return fichiers.compactMap { cle, entree in
                 skipped.contains(cle) ? nil : noms[cle].map { (local: $0, entree: entree) }
             } + livres.map { (local: "books/\($0.key).json", entree: $0.value) }  // ne se traduit pas : chemin de fichier
-                + shemFiles + translationFiles(language)
+                + shemFiles + languages.flatMap(translationFiles)
         }
 
         /// L'index et les parts d'une langue, sous leurs noms locaux —
         /// `shemot/en/index.json`, `shemot/en/a.json`. Rien si le manifeste ne
         /// la porte pas, ou si son code ou une clé de part sortiraient du
         /// dossier.
-        private func translationFiles(_ language: String?) -> [(local: String, entree: Entry)] {
-            guard let language, ShemotShelf.isSafeLanguage(language),
+        private func translationFiles(_ language: String) -> [(local: String, entree: Entry)] {
+            guard ShemotShelf.isSafeLanguage(language),
                   let published = shemot?.languages?[language]
             else { return [] }
             return [(local: ShemotShelf.translationIndexPath(language), entree: published.index)]
@@ -162,8 +163,9 @@ public actor CorpusUpdater {
     private let origine: URL
     private let dossier: URL
     private let session: URLSession
-    /// La langue des fiches traduites à télécharger ; `nil` : le français seul.
-    let language: String?
+    /// Les dossiers de fiches traduites à télécharger — voir
+    /// `ShemotLanguage.chain` ; vide : le français seul.
+    let languages: [String]
     /// Injectable : sans ça, l'épreuve de la garde dépendrait du bundle de
     /// l'hôte des tests, qui ne porte pas le corpus.
     let estampilleEmbarquee: Estampille?
@@ -172,10 +174,10 @@ public actor CorpusUpdater {
         origine: URL = URL(string: "https://ontbible.com/corpus/")!,
         dossier: URL? = nil,
         session: URLSession = .shared,
-        language: String? = ShemotLanguage.current
+        languages: [String] = ShemotLanguage.chain
     ) {
         self.init(origine: origine, dossier: dossier, session: session,
-                  estampilleEmbarquee: Self.estampilleEmbarquee(), language: language)
+                  estampilleEmbarquee: Self.estampilleEmbarquee(), languages: languages)
     }
 
     init(
@@ -183,13 +185,13 @@ public actor CorpusUpdater {
         dossier: URL?,
         session: URLSession,
         estampilleEmbarquee: Estampille?,
-        language: String? = nil
+        languages: [String] = []
     ) {
         self.origine = origine
         self.dossier = dossier ?? Self.dossierParDefaut()
         self.session = session
         self.estampilleEmbarquee = estampilleEmbarquee
-        self.language = language.flatMap { ShemotShelf.isSafeLanguage($0) ? $0 : nil }
+        self.languages = languages.filter(ShemotShelf.isSafeLanguage)
     }
 
     /// `Application Support/corpus`.
@@ -313,7 +315,7 @@ public actor CorpusUpdater {
         var connus = empreintesConnues()
         var remplaces = 0
 
-        for (local, entree) in manifeste.tout(language: language) where connus[local] != entree.empreinte {
+        for (local, entree) in manifeste.tout(languages: languages) where connus[local] != entree.empreinte {
             // Un fichier qui échoue n'emporte pas les autres : le corpus est
             // fait de morceaux indépendants, et sept livres sur huit valent
             // mieux que rien.
@@ -348,7 +350,7 @@ public actor CorpusUpdater {
             // passe ne retélécharge que ce qui manque.
             //
             // Relevé par un audit externe, le 8 septembre 2026.
-            let entier = manifeste.tout(language: language).allSatisfy { connus[$0.local] == $0.entree.empreinte }
+            let entier = manifeste.tout(languages: languages).allSatisfy { connus[$0.local] == $0.entree.empreinte }
             if entier {
                 try? publiee.texte.write(
                     to: estampilleDuDisque, atomically: true, encoding: .utf8)
@@ -431,7 +433,7 @@ public actor CorpusUpdater {
     private func preparerLeDossier() throws {
         var dossier = self.dossier
         var subfolders = ["books", "shemot"]  // ne se traduit pas : noms de dossiers
-        if let language { subfolders.append("shemot/\(language)") }  // ne se traduit pas : nom de dossier
+        subfolders += languages.map { "shemot/\($0)" }  // ne se traduit pas : nom de dossier
         for subfolder in subfolders {
             try FileManager.default.createDirectory(
                 at: dossier.appendingPathComponent(subfolder, isDirectory: true),

@@ -64,7 +64,7 @@ final class Composition {
     /// désormais avec le corpus. Sans ça, les fiches des noms propres et
     /// l'index de recherche restaient ceux de l'installation pendant que le
     /// texte se corrigeait en minutes.
-    let shemotSurDisque: DiskShemotRepository
+    let shemotSurDisque: ChainedShemotRepository
     /// L'index de recherche, doublé lui aussi.
     ///
     /// Gardé sur la composition pour la seule raison qui vaut : il faut
@@ -228,8 +228,9 @@ final class Composition {
         let glossary = DiskGlossaryRepository(dossier: dossierDuCorpus)
         self.corpusSurDisque = corpus
         self.lexiqueSurDisque = glossary
-        let shemot = DiskShemotRepository(
-            dossier: dossierDuCorpus, socle: BundleShemotRepository(bundle: source))
+        // Un étage par dossier de langue : `en-GB` puis `en` pour un lecteur
+        // britannique, un seul partout ailleurs.
+        let shemot = ChainedShemotRepository(dossier: dossierDuCorpus, bundle: source)
         self.shemotSurDisque = shemot
         let index = DiskSearchIndex(
             dossier: dossierDuCorpus, socle: BundleSearchIndex(bundle: source))
