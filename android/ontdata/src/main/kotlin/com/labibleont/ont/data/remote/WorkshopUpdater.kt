@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * **L'atelier** : le corpus en cours d'écriture, descendu du backend et gardé
- * sur l'appareil. C'est le pendant d'`AtelierUpdater` d'iOS.
+ * sur l'appareil. C'est le pendant d'`WorkshopUpdater` d'iOS.
  *
  * Il arrive par `GET /atelier`, que le backend ne sert qu'à un compte portant
  * le droit `atelier` (canal publié) ou `atelier-essai` (canal d'essai). C'est
@@ -48,7 +48,7 @@ import kotlinx.serialization.json.JsonObject
  * même commit du vault portent la même date tout en différant. L'empreinte
  * répond à la question posée ; la date sert à la notification.
  */
-public class AtelierUpdater(
+public class WorkshopUpdater(
     private val origine: String,
     private val dossier: File,
     /** Ce qui donne le jeton du compte. Il vit dans l'app, pas ici. */
@@ -179,12 +179,15 @@ public class AtelierUpdater(
         // 5,87 Mo gzippés en faisait ~7,5. On demande l'adresse plutôt que les
         // octets ; `application/json` suit, pour un serveur d'avant le
         // pointeur ou un paquet servi depuis le zip de la Lambda.
-        connexion.setRequestProperty("Accept", "$TYPE_DU_POINTEUR, application/json;q=0.5")
+        // Les deux noms du pointeur, le nouveau d'abord : le backend d'avant le
+        // renommage cherche le sien parmi les valeurs, celui d'après préfère
+        // le nouveau quand les deux y sont.
+        connexion.setRequestProperty("Accept", "$TYPE_DU_POINTEUR, $ANCIEN_TYPE_DU_POINTEUR, application/json;q=0.5")
         val enveloppe = try {
             val code = connexion.responseCode
             if (code != 200) throw Echec("statut $code sur le corpus")
             val corps = lireLeCorps(connexion)
-            val pointeur = connexion.contentType?.lowercase()?.startsWith(TYPE_DU_POINTEUR) == true
+            val pointeur = estUnPointeur(connexion.contentType)
             val texte = (if (pointeur) suivreLePointeur(corps) else corps).decodeToString()
             runCatching { json.decodeFromString<Enveloppe>(texte) }
                 .getOrElse { throw Echec("L'atelier reçu est illisible : ${it.message}") }
@@ -322,11 +325,23 @@ public class AtelierUpdater(
         private const val POINTEUR = "actif"
 
         /** Ce que l'app met dans `Accept` pour recevoir l'adresse de l'atelier plutôt que ses octets. */
-        public const val TYPE_DU_POINTEUR: String = "application/vnd.ont.atelier-pointer+json"
-        private const val MANIFESTE = "atelier-manifeste.json"
+        public const val TYPE_DU_POINTEUR: String = "application/vnd.ont.workshop-pointer+json"
+
+        /**
+         * Le nom d'avant le renommage (24 décembre 2026). Encore demandé et
+         * reconnu : un backend non redéployé ne connaît que lui.
+         */
+        public const val ANCIEN_TYPE_DU_POINTEUR: String = "application/vnd.ont.atelier-pointer+json"
+
+        /** Une réponse qui porte l'adresse de l'atelier, sous l'un ou l'autre nom. */
+        internal fun estUnPointeur(typeDeContenu: String?): Boolean {
+            val type = typeDeContenu?.lowercase() ?: return false
+            return type.startsWith(TYPE_DU_POINTEUR) || type.startsWith(ANCIEN_TYPE_DU_POINTEUR)
+        }
+        private const val MANIFESTE = "workshop-manifest.json"
         private val json = Json { ignoreUnknownKeys = true }
 
-        /** La marque d'oubli, posée **à côté** du dossier : `atelier-a-oublier`. */
+        /** La marque d'oubli, posée **à côté** du dossier : `workshop-a-oublier`. */
         private fun marque(dossier: File): File = File(dossier.parentFile, "${dossier.name}-a-oublier")
 
         /**
@@ -339,8 +354,48 @@ public class AtelierUpdater(
             if (dossier.deleteRecursively()) marque.delete()
         }
 
-        /** `files/atelier` — **à côté** de `files/corpus`, jamais dedans. */
-        public fun dossierParDefaut(context: Context): File = File(context.filesDir, "atelier")
+        /** `files/workshop` — **à côté** de `files/corpus`, jamais dedans. */
+        public fun dossierParDefaut(context: Context): File = File(context.filesDir, DOSSIER)
+
+        private const val DOSSIER = "workshop"
+
+        // Les noms d'avant le renommage (24 décembre 2026), que seule la
+        // migration lit encore.
+        private const val ANCIEN_DOSSIER = "atelier"
+        private const val ANCIEN_MANIFESTE = "atelier-manifeste.json"
+
+        /**
+         * Au lancement, **avant** l'oubli et le choix du dossier : déplace
+         * l'atelier d'avant le renommage sous son nouveau nom.
+         *
+         * `files/atelier` devient `files/workshop`, sa marque d'oubli suit, et
+         * le manifeste de chaque génération prend son nouveau nom. Sans elle,
+         * une mise à jour de l'app perdrait l'atelier posé : le lancement ne le
+         * trouverait plus et lirait le corpus public jusqu'à la synchronisation
+         * suivante — une relecture qui changerait de texte sous les yeux.
+         *
+         * Des renommages sur le même volume, donc atomiques un par un ; et
+         * rejouable : un lancement interrompu reprend où il s'est arrêté, et un
+         * appareil déjà migré n'y fait rien.
+         */
+        public fun migrerLAncienDossier(racine: File) {
+            val ancien = File(racine, ANCIEN_DOSSIER)
+            val nouveau = File(racine, DOSSIER)
+            if (ancien.isDirectory) {
+                // Les deux à la fois ne devrait pas arriver ; si c'est le cas,
+                // le nouveau est celui qu'une app d'après a écrit, il l'emporte.
+                if (nouveau.exists()) ancien.deleteRecursively() else ancien.renameTo(nouveau)
+            }
+            val ancienneMarque = marque(ancien)
+            if (ancienneMarque.exists()) {
+                val nouvelleMarque = marque(nouveau)
+                if (nouvelleMarque.exists()) ancienneMarque.delete() else ancienneMarque.renameTo(nouvelleMarque)
+            }
+            nouveau.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith("gen-") }.forEach { generation ->
+                val vieux = File(generation, ANCIEN_MANIFESTE)
+                if (vieux.isFile && !File(generation, MANIFESTE).exists()) vieux.renameTo(File(generation, MANIFESTE))
+            }
+        }
 
         /**
          * La génération désignée, ou `null` s'il n'y en a pas de complète.
@@ -390,7 +445,7 @@ public class AtelierUpdater(
          * Les ponts traduits que seul l'atelier porte, lus dans son `ponts.json`
          * (pont français → langue → nom). Absent ou illisible : aucun.
          */
-        public fun pontsDeLAtelier(generation: File): Map<String, Map<String, String>> = runCatching {
+        public fun workshopBridges(generation: File): Map<String, Map<String, String>> = runCatching {
             val racine = json.parseToJsonElement(File(generation, "ponts.json").readText()) as JsonObject
             racine.mapValues { (_, langues) ->
                 (langues as JsonObject).mapValues { (_, nom) -> json.decodeFromJsonElement(String.serializer(), nom) }

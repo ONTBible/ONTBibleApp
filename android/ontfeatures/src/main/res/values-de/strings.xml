@@ -22,7 +22,7 @@
     <string name="oui">ja</string>
     <string name="non">nein</string>
     <string name="non_verifie">nicht geprüft</string>
-    <string name="droit_atelier">Werkstatt</string>
+    <string name="droit_workshop">Werkstatt</string>
     <string name="droit_administration">Verwaltung</string>
     <string name="socle">Basis</string>
     <string name="socle_description">Vom Server gesetzt: lässt sich nicht in der App entfernen.</string>
@@ -235,12 +235,12 @@
     <string name="huqqot_permanent">Eine bleibende Aussage wird nicht „vorläufig“ veröffentlicht: Sie würde sich selbst widersprechen.</string>
     <string name="move_up">Nach oben verschieben</string>
     <string name="move_down">Nach unten verschieben</string>
-    <string name="atelier_mis_a_jour">Werkstatt aktualisiert</string>
-    <plurals name="atelier_mis_a_jour_corps">
+    <string name="workshop_updated">Werkstatt aktualisiert</string>
+    <plurals name="workshop_updated_body">
         <item quantity="one">%1$d Einheit · %2$s — tippen, um es jetzt zu öffnen</item>
         <item quantity="other">%1$d Einheiten · %2$s — tippen, um es jetzt zu öffnen</item>
     </plurals>
-    <string name="atelier_canal">Werkstatt</string>
+    <string name="workshop_channel">Werkstatt</string>
     <string name="lexique_intraduisibles">Unübersetzbares</string>
     <string name="lexique_vocabulaire_fixe">Festes Vokabular</string>
     <string name="lexique_shemot">Shemot</string>

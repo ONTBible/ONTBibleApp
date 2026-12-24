@@ -10,7 +10,7 @@ import org.junit.Test
  * les noms comme pour les gloses (iOS #710). Noms fictifs : rien de l'atelier
  * dans le dépôt public.
  */
-public class PontsDeLAtelierTest {
+public class WorkshopBridgesTest {
 
     @After
     public fun retirer() {

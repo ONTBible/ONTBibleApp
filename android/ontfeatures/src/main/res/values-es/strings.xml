@@ -22,7 +22,7 @@
     <string name="oui">sí</string>
     <string name="non">no</string>
     <string name="non_verifie">no verificado</string>
-    <string name="droit_atelier">Taller</string>
+    <string name="droit_workshop">Taller</string>
     <string name="droit_administration">Administración</string>
     <string name="socle">base</string>
     <string name="socle_description">Establecido en el servidor: no se puede quitar desde la app.</string>
@@ -236,12 +236,12 @@
     <string name="huqqot_permanent">Un enunciado permanente no se publica «pendiente»: se contradiría a sí mismo.</string>
     <string name="move_up">Subir</string>
     <string name="move_down">Bajar</string>
-    <string name="atelier_mis_a_jour">Taller actualizado</string>
-    <plurals name="atelier_mis_a_jour_corps">
+    <string name="workshop_updated">Taller actualizado</string>
+    <plurals name="workshop_updated_body">
         <item quantity="one">%1$d unidad · %2$s — toca para abrirlo ahora</item>
         <item quantity="other">%1$d unidades · %2$s — toca para abrirlo ahora</item>
     </plurals>
-    <string name="atelier_canal">Taller</string>
+    <string name="workshop_channel">Taller</string>
     <string name="lexique_intraduisibles">Intraducibles</string>
     <string name="lexique_vocabulaire_fixe">Vocabulario fijo</string>
     <string name="lexique_shemot">Shemot</string>

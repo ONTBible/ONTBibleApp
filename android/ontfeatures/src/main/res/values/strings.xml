@@ -22,7 +22,7 @@
     <string name="oui">yes</string>
     <string name="non">no</string>
     <string name="non_verifie">not verified</string>
-    <string name="droit_atelier">Workshop</string>
+    <string name="droit_workshop">Workshop</string>
     <string name="droit_administration">Administration</string>
     <string name="socle">base</string>
     <string name="socle_description">Set on the server: it can\'t be removed from the app.</string>
@@ -235,12 +235,12 @@
     <string name="huqqot_permanent">A permanent statement is not published as “pending”: it would contradict itself.</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
-    <string name="atelier_mis_a_jour">Workshop updated</string>
-    <plurals name="atelier_mis_a_jour_corps">
+    <string name="workshop_updated">Workshop updated</string>
+    <plurals name="workshop_updated_body">
         <item quantity="one">%1$d unit · %2$s — tap to open it now</item>
         <item quantity="other">%1$d units · %2$s — tap to open it now</item>
     </plurals>
-    <string name="atelier_canal">Workshop</string>
+    <string name="workshop_channel">Workshop</string>
     <string name="lexique_intraduisibles">Untranslatables</string>
     <string name="lexique_vocabulaire_fixe">Fixed Vocabulary</string>
     <string name="lexique_shemot">Shemot</string>

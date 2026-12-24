@@ -64,7 +64,7 @@ class StatutTest {
     /** L'atelier n'est pas publiable, et il est le seul. */
     @Test
     fun `l'atelier est le seul statut non publiable`() {
-        assertEquals(listOf(Status.ATELIER), Status.entries.filter { !it.publiable })
+        assertEquals(listOf(Status.WORKSHOP), Status.entries.filter { !it.publiable })
     }
 
     /**
@@ -109,7 +109,7 @@ class StatutTest {
     fun `les cles sont celles du pipeline`() {
         assertEquals("locked", Status.LOCKED.cle)
         assertEquals("brouillon", Status.BROUILLON.cle)
-        assertEquals("atelier", Status.ATELIER.cle)
+        assertEquals("atelier", Status.WORKSHOP.cle)
         assertEquals(3, Status.entries.size)
     }
 

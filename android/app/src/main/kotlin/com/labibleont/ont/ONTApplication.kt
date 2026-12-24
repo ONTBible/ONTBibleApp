@@ -66,13 +66,20 @@ public class ONTApplication : Application() {
             },
         )
 
+        // Le canal a changé d'identifiant au renommage (24 décembre 2026).
+        // Le neuf reprend l'importance de l'ancien — un lecteur qui l'avait
+        // coupé ne le voit pas revenir — puis l'ancien disparaît des réglages.
+        // Android ne laisse fixer l'importance qu'à la création : c'est donc
+        // ici, une seule fois, que le choix du lecteur se transmet.
+        val ancien = gestionnaire.getNotificationChannel(ANCIEN_CANAL_WORKSHOP)
         gestionnaire.createNotificationChannel(
             NotificationChannel(
-                CANAL_ATELIER,
-                getString(FeaturesR.string.atelier_canal),
-                NotificationManager.IMPORTANCE_DEFAULT,
+                WORKSHOP_CHANNEL,
+                getString(FeaturesR.string.workshop_channel),
+                ancien?.importance ?: NotificationManager.IMPORTANCE_DEFAULT,
             ),
         )
+        if (ancien != null) gestionnaire.deleteNotificationChannel(ANCIEN_CANAL_WORKSHOP)
     }
 
     public companion object {
@@ -83,6 +90,8 @@ public class ONTApplication : Application() {
         public const val CANAL_PARUTIONS: String = "parutions"
 
         /** Un atelier neuf est posé : le toucher relance l'app dessus. */
-        public const val CANAL_ATELIER: String = "atelier"
+        public const val WORKSHOP_CHANNEL: String = "workshop"
+
+        private const val ANCIEN_CANAL_WORKSHOP: String = "atelier"
     }
 }

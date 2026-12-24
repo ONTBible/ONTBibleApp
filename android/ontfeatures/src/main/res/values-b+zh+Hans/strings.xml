@@ -22,7 +22,7 @@
     <string name="oui">是</string>
     <string name="non">否</string>
     <string name="non_verifie">未验证</string>
-    <string name="droit_atelier">工作室</string>
+    <string name="droit_workshop">工作室</string>
     <string name="droit_administration">管理</string>
     <string name="socle">基础</string>
     <string name="socle_description">由服务器设置：无法在应用中移除。</string>
@@ -233,11 +233,11 @@
     <string name="huqqot_permanent">永久的陈述不会以“待定”状态发布：那样会自相矛盾。</string>
     <string name="move_up">上移</string>
     <string name="move_down">下移</string>
-    <string name="atelier_mis_a_jour">工作室已更新</string>
-    <plurals name="atelier_mis_a_jour_corps">
+    <string name="workshop_updated">工作室已更新</string>
+    <plurals name="workshop_updated_body">
         <item quantity="other">%1$d个单元 · %2$s — 轻点立即打开</item>
     </plurals>
-    <string name="atelier_canal">工作室</string>
+    <string name="workshop_channel">工作室</string>
     <string name="lexique_intraduisibles">不可译词</string>
     <string name="lexique_vocabulaire_fixe">固定词汇</string>
     <string name="lexique_shemot">谢莫特</string>

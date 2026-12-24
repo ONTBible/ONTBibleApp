@@ -6,7 +6,7 @@ package com.labibleont.ont.kit.corpus
  * ## Ce qu'un statut implique est **demandé**, non déduit
  *
  * `ReferencePicker` comparait directement — `unite.status == Status.BROUILLON`.
- * À l'arrivée d'`ATELIER`, la comparaison rend `false` et une unité non relue
+ * À l'arrivée d'`WORKSHOP`, la comparaison rend `false` et une unité non relue
  * s'affiche **sans son point** d'avertissement. Le compilateur reste muet :
  * comparer deux statuts est légitime en soi.
  *
@@ -26,7 +26,7 @@ public enum class Status(public val cle: String) {
      * Encore dans `in-writing/`. **Ne voyage pas dans la distribution** — elle
      * n'arrive que par le corpus d'atelier, servi contre un droit.
      */
-    ATELIER("atelier");
+    WORKSHOP("atelier");
 
     /**
      * Le texte fait-il référence ?
@@ -37,7 +37,7 @@ public enum class Status(public val cle: String) {
     public val faitReference: Boolean
         get() = when (this) {
             LOCKED -> true
-            BROUILLON, ATELIER -> false
+            BROUILLON, WORKSHOP -> false
         }
 
     /** Le lecteur doit-il être averti que ce texte n'est pas arrêté ? */
@@ -48,7 +48,7 @@ public enum class Status(public val cle: String) {
     public val publiable: Boolean
         get() = when (this) {
             LOCKED, BROUILLON -> true
-            ATELIER -> false
+            WORKSHOP -> false
         }
 
     public companion object {
@@ -65,7 +65,7 @@ public enum class Status(public val cle: String) {
          * Et le défaut est muet par nature : rien ne distingue, à l'écran, un
          * `LOCKED` reçu d'un `LOCKED` inventé par le repli.
          *
-         * `BROUILLON` est désormais le repli. Pas `ATELIER` : celui-ci
+         * `BROUILLON` est désormais le repli. Pas `WORKSHOP` : celui-ci
          * affirmerait une **origine** — « ce texte vient de in-writing » — qu'on
          * ne sait pas. `BROUILLON` ne dit que « ce texte n'est pas arrêté », ce
          * qui est tout ce qu'on sait, et suffit à porter l'avertissement.
