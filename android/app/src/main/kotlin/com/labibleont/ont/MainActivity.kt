@@ -144,6 +144,7 @@ import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
 import com.labibleont.ont.data.remote.DiskShemotRepository
 import com.labibleont.ont.data.remote.DiskSourcesRepository
+import com.labibleont.ont.data.remote.SourcesUpdater
 import com.labibleont.ont.data.store.FileReaderStore
 import com.labibleont.ont.data.store.FileReadingTabsStore
 import com.labibleont.ont.designsystem.components.ONTModalSheet
@@ -563,6 +564,9 @@ public class MainActivity : ComponentActivity() {
         // dépôts ci-dessous lisent dès qu'on les interroge, et une purge qui
         // arrive après eux ne répare que le lancement suivant.
         CorpusUpdater.purgerSiLeBundleEstPlusNeuf(applicationContext)
+        // Les langues sources, même règle et même moment : une génération
+        // téléchargée sous le plancher du paquet est écartée avant le choix.
+        SourcesUpdater.purgeIfBundleIsNewer(applicationContext)
 
         // **Le nom reçu, dans sa langue** (iOS, #587). La table est celle
         // d'iOS, lue une fois par processus ; la langue d'interface est relue
@@ -621,9 +625,14 @@ public class MainActivity : ComponentActivity() {
         // Les fiches dans la langue de l'interface, quand le vault les traduit (iOS #911).
         val langueDesFiches = ShemotLanguage.codeDuVault(Registre.interfaceLanguage)
         val shemot = DiskShemotRepository(applicationContext, dossierDuCorpus, langueDesFiches)
-        // Les langues sources : l'hébreu embarqué, le disque par-dessus quand
-        // un manifeste y est (le téléchargement viendra, iOS `SourcesUpdater`).
-        val sources = DiskSourcesRepository(applicationContext, dossierDuCorpus)
+        // Les langues sources : l'atelier s'il en porte, sinon la génération
+        // téléchargée par `SourcesUpdater`, sinon l'hébreu du paquet. Choisi
+        // ici, une fois, comme le corpus ; les générations que plus rien ne lit
+        // partent après le choix, jamais celle qu'on vient de choisir.
+        val sourcesRoot = SourcesUpdater.defaultDirectory(applicationContext)
+        val sourcesDir = SourcesUpdater.directoryToRead(workshopInUse, sourcesRoot, dossierDuCorpus)
+        SourcesUpdater.purge(sourcesRoot, inUse = sourcesDir)
+        val sources = DiskSourcesRepository(applicationContext, sourcesDir)
         val chuqqotDuCorpus = DiskChuqqotRepository(applicationContext, dossierDuCorpus)
         val index = DiskSearchIndex(applicationContext, dossierDuCorpus)
         val vivier = AssetDailyVerseRepository(applicationContext)
@@ -708,6 +717,32 @@ public class MainActivity : ComponentActivity() {
                 // jamais à jour se voit — le texte ne bouge plus — mais rien
                 // ne dit pourquoi, ni à qui.
                 .onFailure { rapporteur.report(it, "synchronisation du corpus") }
+        }
+            .apply { isDaemon = true }
+            .start()
+
+        // ## Les langues sources, en fond, à chaque lancement
+        //
+        // La génération entière ou rien, désignée d'un geste ; elle se lit au
+        // lancement suivant, comme l'atelier — et surtout comme le corpus, dont
+        // les dépôts disque ne se rechargent pas à chaud. Les sources doivent
+        // basculer au même moment que les fiches : à chaud seules, elles
+        // pointeraient jusqu'au relancement vers des fiches d'une autre
+        // génération (noach / noaḥ). iOS les applique à chaud parce que son
+        // corpus l'est aussi ; le jour où Android recharge son corpus à chaud,
+        // les sources suivent dans le même geste. « Rien de neuf » et une panne de
+        // réseau ne laissent qu'une miette ; les autres refus se remontent —
+        // une garde qui refuse sans le dire est un gel programmé (iOS).
+        Thread {
+            runCatching { SourcesUpdater(applicationContext).synchronize() }
+                .onSuccess { resultat ->
+                    if (resultat.isRefusal && resultat != SourcesUpdater.Result.ManifestUnreachable) {
+                        rapporteur.report(IllegalStateException("sources : $resultat"), "synchronisation des sources")
+                    } else {
+                        rapporteur.breadcrumb("synchronisation des sources : $resultat")
+                    }
+                }
+                .onFailure { rapporteur.report(it, "synchronisation des sources") }
         }
             .apply { isDaemon = true }
             .start()

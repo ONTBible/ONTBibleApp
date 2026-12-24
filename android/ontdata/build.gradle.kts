@@ -68,4 +68,10 @@ tasks.withType<Test>().configureEach {
         .file("../../app/Resources/Gloses.xcstrings")
         .withPropertyName("catalogueDesGloses")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // Les fixtures des sources sont celles d'iOS (`SourcesUpdaterTest`) : une
+    // fixture changée là-bas doit relancer l'épreuve ici.
+    inputs
+        .dir("../../app/Packages/ONTData/Tests/ONTDataTests/Fixtures/sources")
+        .withPropertyName("fixturesDesSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

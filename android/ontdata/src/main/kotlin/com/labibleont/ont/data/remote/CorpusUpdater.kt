@@ -315,8 +315,14 @@ public class CorpusUpdater(
             return p > e
         }
 
-        /** `2026-08-30T22:45:48Z` — vingt signes, UTC, secondes obligatoires. */
-        private fun bienFormee(s: String): Boolean =
+        /**
+         * `2026-08-30T22:45:48Z` — vingt signes, UTC, secondes obligatoires.
+         *
+         * Partagée avec [SourcesUpdater] : c'est la même estampille des deux
+         * côtés, et deux écritures de la règle finiraient par ordonner
+         * différemment les mêmes dates.
+         */
+        internal fun bienFormee(s: String): Boolean =
             s.length == 20 &&
                 s[4] == '-' && s[7] == '-' && s[10] == 'T' &&
                 s[13] == ':' && s[16] == ':' && s[19] == 'Z' &&

@@ -576,7 +576,9 @@ pub const ARTEFACTS: &[Artefact] = &[
             ),
             // **Android la lit depuis le 24 décembre 2026** — la feuille du
             // verset d'origine, sur un appui long (`DiskSourcesRepository`,
-            // `SourceVerseSheet`), depuis le paquet ; le téléchargement suivra.
+            // `SourceVerseSheet`), depuis le paquet, puis téléchargée en
+            // génération entière par `SourcesUpdater` (même jeton,
+            // `sources/manifeste.json`).
             // La lacune a tenu sa promesse : la trace a paru avec le lecteur, et
             // le tableau l'apprend dans le même changement.
             (Liseuse::Android, Lecture::Lit),
