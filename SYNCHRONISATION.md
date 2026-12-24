@@ -13986,3 +13986,29 @@ de Strong. Les règles sont au §2.10 de `CLAUDE.md`.
 | `ONTBibleApp` | #879 : lire la carte, livrer toute personne même sans lien, découper `shemot.json`. ==Elle doit atteindre `webapp` et `app-store` avant la fusion du vault==. Et le crédit STEPBible à ajouter |
 | `ONTBibleWebapp` | la liste des noms passe à plus de 3 000 entrées ; même crédit |
 | Pinkha | rien |
+
+## 24 décembre 2026 — l'atelier au-delà de 6 Mo, par un pointeur S3
+
+Avec les fiches de personnes, le paquet d'atelier a atteint 5,87 Mo gzippés.
+Dans une réponse Lambda, un corps binaire voyage en base64 : ~7,5 Mo, au-dessus
+du plafond de 6 Mo. Le vault ne pouvait plus publier.
+
+**La forme (#899).** `GET /atelier` avec
+`Accept: application/vnd.ont.atelier-pointer+json` rend `{"url", "etag"}` :
+une URL S3 signée cinq minutes, qui force `Content-Encoding: gzip` et
+`Content-Type: application/json`. Le client la télécharge **sans**
+`Authorization` : S3 répond `400` à une URL signée qui arrive avec un
+`Bearer`. La garde du droit et le `304` restent devant. Sans l'en-tête, ou pour
+un paquet servi par le zip de la Lambda, le corps part comme avant. Un client
+doit donc accepter les deux formes et choisir d'après le `Content-Type`.
+
+**La condition de publication.** Un paquet de plus de 6 Mo en base64 n'atteint
+que les apps qui demandent le pointeur. Le vault ne le publie qu'une fois cette
+version installée chez tous les détenteurs du droit d'atelier.
+`empaqueter-l-atelier.sh` compte désormais en base64 et l'avertit.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | backend et iOS : faits. **Android** : demander le pointeur, télécharger sans `Authorization`, accepter les deux formes. **Déploiement du backend : décision de l'auteur** |
+| `ONTBibleWebapp` | rien : le site ne sert jamais l'atelier |
+| `ONTBibleTranslation` | ne publier un paquet de plus de 6 Mo en base64 qu'après le déploiement du backend **et** l'installation de la version au pointeur chez les détenteurs du droit |

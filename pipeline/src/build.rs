@@ -5,6 +5,8 @@
 //! dist/books/<id>.json    le contenu complet d'un livre
 //! dist/glossary.json      le lexique des intraduisibles
 //! dist/shemot.json        les fiches des noms propres
+//! dist/shemot/index.json  les mêmes, sans leur corps
+//! dist/shemot/<part>.json leurs corps, une part par lettre
 //! dist/occurrences.json   lemme → toutes ses occurrences
 //! dist/search.json        l'index de recherche
 //! dist/daily.json         le vivier du verset du jour
@@ -42,6 +44,7 @@ use crate::schema::{
     ShemEntry, ShemotFile, Status, Stub, TermLevel,
 };
 use crate::search::index_chapter;
+use crate::shem_parts;
 use crate::vault::{read_tree, VaultBook};
 
 #[derive(Debug, Clone)]
@@ -1602,6 +1605,22 @@ pub fn build() -> Result<BuildResult, String> {
         },
     )
     .map_err(|e| e.to_string())?;
+
+    // **Les mêmes fiches, partagées** — un index sans corps et une part par
+    // lettre. `shemot.json` ci-dessus reste émis entier : le site le compile
+    // dans son binaire, et les versions de l'app déjà installées le lisent.
+    // Voir `shem_parts`.
+    let decoupe = shem_parts::split(&shemot);
+    let dossier_des_parts = sortie.join(shem_parts::SHEMOT_DIR);
+    bytes += write_json(
+        &dossier_des_parts.join(shem_parts::INDEX_FILE),
+        &decoupe.index,
+    )
+    .map_err(|e| e.to_string())?;
+    for (cle, part) in &decoupe.parts {
+        bytes += write_json(&dossier_des_parts.join(format!("{cle}.json")), part)
+            .map_err(|e| e.to_string())?;
+    }
 
     // La feuille de prononciation, quand le vault la porte.
     //

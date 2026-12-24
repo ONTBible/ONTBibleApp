@@ -26,6 +26,9 @@ struct ShemotEtRechercheSurDisqueTests {
     /// Un socle qui répond toujours la même chose — ce que porterait le bundle.
     private struct SocleShemot: ShemotRepository {
         func entries() throws -> [ShemEntry] { [] }
+        func definition(of lemma: String) throws -> [Block] {
+            throw ShemDefinitionFailure.unavailable(lemma: lemma)
+        }
     }
 
     private struct SocleRecherche: SearchIndex {

@@ -82,6 +82,41 @@ class AtelierUpdaterTest {
         assertTrue(livre, livre.contains("9007199254740993"))
     }
 
+    /**
+     * **Le pointeur, au-delà de 6 Mo** (23 décembre 2026). La requête vers
+     * l'objet ne porte pas `Authorization` : S3 rend `400` à une URL signée qui
+     * arrive avec un `Bearer`. Et le backend, lui, est prié de rendre l'adresse.
+     */
+    @Test
+    fun `par le pointeur l objet se telecharge sans le jeton du compte`() {
+        serveur.route("/atelier/manifeste") { 200 to manifeste() }
+        serveur.route("/objet-signe", gzip = true) { 200 to enveloppe() }
+        serveur.route("/atelier", typeDeContenu = AtelierUpdater.TYPE_DU_POINTEUR) {
+            200 to """{"url":"${serveur.racine}/objet-signe?X-Amz-Signature=fictive","etag":"\"e1\""}"""
+        }
+
+        val resultat = updater("jeton-du-compte").synchroniser()
+
+        assertTrue("l'atelier n'a pas été posé : $resultat", resultat is Resultat.Posee)
+        assertEquals("Bearer jeton-du-compte", serveur.recu("/atelier").autorisation)
+        assertTrue(
+            "le backend n'a pas été prié de rendre le pointeur",
+            serveur.recu("/atelier").accepte?.contains(AtelierUpdater.TYPE_DU_POINTEUR) == true,
+        )
+        assertEquals("l'objet n'a pas été demandé", 1, serveur.recu("/objet-signe").appels.get())
+        assertNull("le jeton du compte est parti vers l'objet", serveur.recu("/objet-signe").autorisation)
+    }
+
+    /** Un serveur d'avant le pointeur — ou un paquet servi depuis le zip — rend le corps : adopté comme hier. */
+    @Test
+    fun `un serveur qui rend le corps est lu comme avant`() {
+        servir(gzip = true)
+        serveur.route("/objet-signe") { 200 to enveloppe() }
+
+        assertTrue(updater().synchroniser() is Resultat.Posee)
+        assertEquals(0, serveur.recu("/objet-signe").appels.get())
+    }
+
     @Test
     fun `le corps gzip est decompresse`() {
         servir(gzip = true)

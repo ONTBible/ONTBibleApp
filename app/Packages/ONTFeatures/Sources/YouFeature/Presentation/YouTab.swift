@@ -331,6 +331,16 @@ public struct YouTab: View {
                     value: Self.fontesDuCorps.joined(separator: ", ") + " — OFL"  // ne se traduit pas : licence
                 )
                 .ontCarteDeLigne()
+                // **La carte des personnes est sous CC BY 4.0** : qui est
+                // derrière chaque nom, et la séparation des homonymes,
+                // viennent de TIPNR. La licence exige l'attribution là où
+                // l'œuvre est distribuée — le vault l'a demandé le
+                // 24 décembre 2026, à l'arrivée des fiches de personnes.
+                LabeledContent(
+                    "Personnes",
+                    value: "TIPNR — STEPBible.org, Tyndale House Cambridge — CC BY 4.0"  // ne se traduit pas : sources et licence
+                )
+                .ontCarteDeLigne()
                 ONTLienDePile(RouteDeVous.licences) {
                     Text("Licences open source")
                         .ontCarteDeLigne()

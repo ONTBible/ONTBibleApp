@@ -1158,6 +1158,71 @@ pub struct ShemotFile {
     pub entries: Vec<ShemEntry>,
 }
 
+/// Une fiche de Shem **sans son corps** — l'entrée de `dist/shemot/index.json`.
+///
+/// ## Pourquoi un index à part
+///
+/// À ~3 300 fiches, `shemot.json` pèse 16,8 Mo bruts et 2,25 Mo compressés.
+/// L'app le retéléchargeait entier à chaque publication — une seule fiche
+/// corrigée change son empreinte — et le décodait entier au lancement, pour
+/// n'afficher qu'une liste de noms. Le corps (`definition`) fait presque tout
+/// le poids, et il ne sert qu'à la fiche ouverte.
+///
+/// D'où le partage : l'index porte ce que la liste et les repères affichent,
+/// les parts portent les corps, rangés par lettre — voir [`ShemotPartFile`].
+/// `shemot.json` reste émis entier, pour le site et les versions de l'app déjà
+/// installées.
+///
+/// Les champs sont **ceux de [`ShemEntry`]**, `definition` exceptée, plus
+/// `part`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShemIndexEntry {
+    pub lemma: String,
+    pub title: String,
+    /// **La part qui porte le corps de cette fiche** — `a`, `h`, `_`.
+    ///
+    /// Écrite par le pipeline plutôt que recalculée par chaque liseuse : la
+    /// clé saute ʾ et ʿ, retire les diacritiques et range le reste sous `_`.
+    /// Trois réimplémentations de cette règle — Swift, Kotlin, et qui viendra
+    /// ensuite — divergeraient au premier caractère inattendu, et la fiche
+    /// s'ouvrirait vide sans rien qui le dise.
+    pub part: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strong: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hebrew: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gloss_count: Option<u32>,
+}
+
+/// `dist/shemot/index.json` — toutes les fiches de Shem, sans leur corps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShemotIndexFile {
+    pub schema: u32,
+    pub entries: Vec<ShemIndexEntry>,
+}
+
+/// `dist/shemot/<part>.json` — les corps des fiches d'une même lettre.
+///
+/// La clé de la table est le lemme, la valeur le corps de sa fiche. Une fiche
+/// au corps vide y figure quand même, avec une liste vide : « pas encore
+/// écrite » et « part qui ne la porte pas » sont deux états, et le second est
+/// une divergence que la liseuse doit pouvoir voir.
+///
+/// `BTreeMap` pour la même raison que partout ailleurs : deux exécutions sur
+/// le même vault rendent le même octet, donc la même empreinte, donc seules
+/// les parts réellement changées se retéléchargent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShemotPartFile {
+    pub schema: u32,
+    pub definitions: std::collections::BTreeMap<String, Vec<Block>>,
+}
+
 /// `dist/occurrences.json` — lemme → toutes ses occurrences.
 ///
 /// `BTreeMap` et non `HashMap` : la sortie doit être **déterministe**. Deux

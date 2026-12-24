@@ -1,5 +1,9 @@
 package com.labibleont.ont
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.Surface
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.key
 import androidx.compose.animation.core.tween
@@ -155,6 +159,8 @@ import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R as FeaturesR
 import com.labibleont.ont.features.chuqqot.ChuqqotModel
 import com.labibleont.ont.features.chuqqot.ChuqqotTab
+import com.labibleont.ont.features.lexicon.cleDeNom
+import com.labibleont.ont.features.lexicon.cleDeTerme
 import com.labibleont.ont.features.lexicon.LexiconModel
 import com.labibleont.ont.features.lexicon.LexiconTab
 import com.labibleont.ont.features.lexicon.PrononciationSheet
@@ -364,6 +370,67 @@ private val EcranSaver: Saver<Ecran, Any> = listSaver(
         }
     },
 )
+
+/** La fiche que le volet de détail montre : un terme, ou un Shem. */
+private data class FicheDuVolet(val lemme: String, val nom: Boolean)
+
+private val FicheDuVoletSaver: Saver<FicheDuVolet?, Any> = listSaver(
+    save = { fiche -> if (fiche == null) emptyList() else listOf(fiche.lemme, fiche.nom) },
+    restore = { enregistre ->
+        val lemme = enregistre.getOrNull(0) as? String
+        val nom = enregistre.getOrNull(1) as? Boolean
+        if (lemme != null && nom != null) FicheDuVolet(lemme, nom) else null
+    },
+)
+
+/**
+ * Le volet de détail du Lexique sur grande largeur.
+ *
+ * Une carte posée à droite de la liste, à la couleur des feuilles qu'elle
+ * remplace. Vide, il dit quoi faire plutôt que de laisser un trou.
+ *
+ * Sous `key(lemme)` : une autre entrée repart en haut, au lieu d'hériter du
+ * défilement de la précédente.
+ */
+@Composable
+private fun VoletDeFiche(
+    fiche: FicheDuVolet?,
+    lexique: LexiconModel,
+    shemot: ShemotRepository,
+    preferences: ReadingPreferences,
+    modifier: Modifier = Modifier,
+) {
+    val theme = LocalReadingTheme.current
+    Surface(
+        color = ONTColors.surface(theme),
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = modifier
+            .fillMaxHeight()
+            .padding(end = 16.dp, bottom = 16.dp),
+    ) {
+        when {
+            fiche == null -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(FeaturesR.string.lexicon_pick_an_entry),
+                    color = ONTColors.inkSoft(theme),
+                    textAlign = TextAlign.Center,
+                )
+            }
+            fiche.nom -> key(fiche.lemme) {
+                shemot.fiche(fiche.lemme)?.let { entree ->
+                    ShemSheet(
+                        entree = entree,
+                        occurrences = remember(fiche.lemme) { shemot.occurrences(fiche.lemme) },
+                        reglages = preferences,
+                    )
+                }
+            }
+            else -> key(fiche.lemme) {
+                TermSheet(lemme = fiche.lemme, model = lexique, reglages = preferences)
+            }
+        }
+    }
+}
 
 /** Un geste de retour en cours : où il mène, et jusqu'où le doigt est allé. */
 private data class RetourEnCours(
@@ -796,6 +863,17 @@ private fun Racine(
     // basculent ensemble.
     val compact = !currentWindowAdaptiveInfo().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    // ## La liste et le détail, sur grande largeur (refonte #788)
+    //
+    // Sur une tablette en largeur « expanded », le Lexique garde sa liste à
+    // gauche et ouvre la fiche dans un volet à droite, plutôt qu'en feuille
+    // qui masquerait la liste. L'iPad n'a pas cette forme — il empile — :
+    // c'est l'idiome de la tablette Android, le contenu reste le même.
+    // Ouvertes ailleurs (une glose, la recherche), les fiches restent des
+    // feuilles : la liste n'est pas là pour les accueillir.
+    val listeEtDetail = currentWindowAdaptiveInfo().windowSizeClass
+        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    var ficheDuVolet: FicheDuVolet? by rememberSaveable(stateSaver = FicheDuVoletSaver) { mutableStateOf(null) }
     var panneauOuvert by rememberSaveable { mutableStateOf(false) }
     var compteOuvert by rememberSaveable { mutableStateOf(false) }
     // L'onglet de la barre qu'on retrouve quand Qahal ou le compte, visés
@@ -1098,6 +1176,11 @@ private fun Racine(
     // d'un renvoi restent dans la même page, ils s'accomplissent au lâcher.
     // Le bouton retour et la navigation à trois boutons rendent un flux vide,
     // qui accomplit aussitôt.
+    // Le volet ouvert, le retour le referme d'abord : c'est la forme d'un
+    // détail qu'on quitte, et sans cela le geste sortirait de l'app.
+    BackHandler(enabled = ecran == Ecran.Onglets && onglet == Onglet.LEXIQUE && listeEtDetail && ficheDuVolet != null) {
+        ficheDuVolet = null
+    }
     var retourEnCours by remember { mutableStateOf<RetourEnCours?>(null) }
     val retourAccompli: () -> Unit = {
         when {
@@ -2012,6 +2095,24 @@ private fun Racine(
                     )
 
                     onglet == Onglet.HUQQOT -> ChuqqotTab(model = chuqqot, preferences = preferences)
+
+                    onglet == Onglet.LEXIQUE && listeEtDetail -> Row(Modifier.fillMaxSize()) {
+                        LexiconTab(
+                            model = lexique,
+                            onOuvrir = { ficheDuVolet = FicheDuVolet(it, nom = false) },
+                            onOuvrirUnNom = { ficheDuVolet = FicheDuVolet(it, nom = true) },
+                            onOuvrirLaPrononciation = { prononciationOuverte = true },
+                            modifier = Modifier.weight(0.42f),
+                            selection = ficheDuVolet?.let { if (it.nom) cleDeNom(it.lemme) else cleDeTerme(it.lemme) },
+                        )
+                        VoletDeFiche(
+                            fiche = ficheDuVolet,
+                            lexique = lexique,
+                            shemot = shemot,
+                            preferences = preferences,
+                            modifier = Modifier.weight(0.58f),
+                        )
+                    }
 
                     onglet == Onglet.LEXIQUE -> LexiconTab(
                         model = lexique,
