@@ -126,8 +126,9 @@ public class AssetGlossaryRepository(private val context: Context) : GlossaryRep
  */
 public class AssetShemotRepository(private val context: Context) : ShemotRepository {
 
-    // L'index et ses parts dans `assets/data/shemot/`, `shemot.json` entier à
-    // défaut : voir `ShemotShelf`.
+    // L'index et ses parts dans `assets/data/shemot/`. `shemot.json` n'est plus
+    // embarqué depuis le 24 décembre 2026 : le repli de `ShemotShelf` ne sert
+    // ici qu'à un paquet construit avant le découpage.
     private val etagere = ShemotShelf { chemin ->
         runCatching { context.assets.open("data/$chemin").bufferedReader().use { it.readText() } }.getOrNull()
     }
