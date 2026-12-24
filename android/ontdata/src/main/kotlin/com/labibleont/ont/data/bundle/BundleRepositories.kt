@@ -8,8 +8,8 @@ import com.labibleont.ont.data.schema.DailyFile
 import com.labibleont.ont.data.schema.GlossaryFile
 import com.labibleont.ont.data.schema.OccurrencesFile
 import com.labibleont.ont.data.schema.SearchFile
-import com.labibleont.ont.data.schema.ShemotFile
 import com.labibleont.ont.data.schema.ontJson
+import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.corpus.Book
 import com.labibleont.ont.kit.corpus.Chuqqah
 import com.labibleont.ont.kit.corpus.Corpus
@@ -124,16 +124,45 @@ public class AssetGlossaryRepository(private val context: Context) : GlossaryRep
  * pas besoin — les Shemot s'affichent en terre brûlée sans que rien ne soit lu.
  * C'est le toucher qui appelle le fichier.
  */
-public class AssetShemotRepository(private val context: Context) : ShemotRepository {
+public class AssetShemotRepository(
+    private val context: Context,
+    /** Le code de dossier du vault ([ShemotLanguage]), `null` pour le français. */
+    langue: String? = null,
+) : ShemotRepository {
+
+    // L'index et ses parts dans `assets/data/shemot/`. `shemot.json` n'est plus
+    // embarqué depuis le 24 décembre 2026 : le repli de `ShemotShelf` ne sert
+    // ici qu'à un paquet construit avant le découpage.
+    private val etagere = ShemotShelf(
+        lire = { chemin ->
+            runCatching { context.assets.open("data/$chemin").bufferedReader().use { it.readText() } }.getOrNull()
+        },
+        existe = { chemin -> runCatching { context.assets.open("data/$chemin").close() }.isSuccess },
+        langue = langue,
+    )
 
     private val parLemme = Cache {
-        AssetLoader.decode<ShemotFile>(context, "data/shemot.json")
-            .entries.associate { it.lemma to it.versDomaine() }
+        (etagere.entrees() ?: throw AssetLoader.Introuvable("data/${ShemotShelf.INDEX}"))
+            .associateBy { it.lemma }
     }
 
     override fun fiche(lemma: String): ShemEntry? = parLemme.get()[lemma]
 
     override fun all(): kotlin.collections.List<ShemEntry> = parLemme.get().values.toList()
+
+    override fun definition(lemma: String): kotlin.collections.List<Block>? = etagere.definition(lemma)
+
+    internal fun titresTraduits(): Map<String, String>? = etagere.titresTraduits()
+
+    internal fun corpsTraduit(lemma: String): kotlin.collections.List<Block>? = etagere.corpsTraduit(lemma)
+
+    private val passages = Cache {
+        AssetLoader.decode<OccurrencesFile>(context, "data/occurrences.json")
+            .byShem.mapValues { (_, v) -> v.map { it.versDomaine() } }
+    }
+
+    override fun occurrences(lemma: String): kotlin.collections.List<Occurrence> =
+        passages.get()[lemma].orEmpty()
 }
 
 /** L'index de recherche. */

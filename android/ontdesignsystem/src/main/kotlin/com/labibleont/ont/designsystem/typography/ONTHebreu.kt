@@ -15,6 +15,8 @@ public sealed class RoleDHebreu(internal val taille: Float) {
     public data object Etiquette : RoleDHebreu(15f * ONTFonts.NAMES_SCALE_FROM_DISPLAY)
     public data object Titre : RoleDHebreu(17f)
     public data object Legende : RoleDHebreu(12f)
+    /** Le `.footnote` d'iOS : le sous-titre d'une carte (iOS #854). */
+    public data object Footnote : RoleDHebreu(13f)
     public data object LegendeFine : RoleDHebreu(11f)
     public data object Rappel : RoleDHebreu(16f)
 

@@ -334,7 +334,7 @@ public struct ONTTypography: Sendable {
 
     /// L'hébreu à une taille donnée, à la taille apparente de la fonte choisie.
     private func hebreu(_ taille: CGFloat) -> Font {
-        .custom(ONTFonts.hebreu, size: taille * ONTFonts.hebreuScale(nextTo: face))
+        .custom(ONTFonts.hebreu, fixedSize: taille * ONTFonts.hebreuScale(nextTo: face))
     }
 
     private var ink: Color { ONTColors.ink(theme) }
@@ -351,7 +351,7 @@ public struct ONTTypography: Sendable {
     /// Titre d'unité.
     public var display: ONTTextStyle {
         .init(
-            font: .custom(ONTFonts.namesStrong, size: size * 1.7 * ONTFonts.namesStrongScale),
+            font: .custom(ONTFonts.namesStrong, fixedSize: size * 1.7 * ONTFonts.namesStrongScale),
             color: ONTColors.inkStrong(theme))
     }
 
@@ -359,7 +359,7 @@ public struct ONTTypography: Sendable {
     /// fonte du corps, comme la Bible que Gloire a montrée le 16 décembre 2026
     /// (« Hebrews », puis un grand « 11 »).
     public var unitBook: ONTTextStyle {
-        .init(font: .custom(body, size: size * 1.45), color: ink)
+        .init(font: .custom(body, fixedSize: size * 1.45), color: ink)
     }
 
     /// Le même, quand le nom du livre est son nom ONT : l'hébreu.
@@ -370,7 +370,7 @@ public struct ONTTypography: Sendable {
     /// **Le numéro de l'unité, en grand** : environ quatre fois le corps,
     /// rapport relevé sur la même image. La fonte du corps, en gras.
     public var unitNumber: ONTTextStyle {
-        .init(font: .custom(body, size: size * 4.2).weight(.bold), color: ONTColors.inkStrong(theme))
+        .init(font: .custom(body, fixedSize: size * 4.2).weight(.bold), color: ONTColors.inkStrong(theme))
     }
 
     /// Titre de section, à l'intérieur d'une unité.
@@ -379,9 +379,9 @@ public struct ONTTypography: Sendable {
     /// en dur donnait 1,23:1 sur le fond sombre. Un titre invisible.
     public var heading: ONTTextStyle {
         .init(
-            font: .custom(ONTFonts.namesStrong, size: headingSize),
+            font: .custom(ONTFonts.namesStrong, fixedSize: headingSize),
             color: ONTColors.brandInk(theme),
-            termFont: .custom(ONTFonts.hebreu, size: headingSize)
+            termFont: .custom(ONTFonts.hebreu, fixedSize: headingSize)
         )
     }
 
@@ -394,15 +394,15 @@ public struct ONTTypography: Sendable {
     /// une partie en couleur, une sous-partie à l'encre.
     public var subheading: ONTTextStyle {
         .init(
-            font: .custom(ONTFonts.namesStrong, size: headingSize * 0.85),
+            font: .custom(ONTFonts.namesStrong, fixedSize: headingSize * 0.85),
             color: ONTColors.ink(theme),
-            termFont: .custom(ONTFonts.hebreu, size: headingSize * 0.85)
+            termFont: .custom(ONTFonts.hebreu, fixedSize: headingSize * 0.85)
         )
     }
 
     /// Niveau 1 — le corps de la traduction.
     public var corpus: ONTTextStyle {
-        .init(font: .custom(body, size: size), color: ink)
+        .init(font: .custom(body, fixedSize: size), color: ink)
     }
 
     /// Niveau 1 — un intraduisible, touchable.
@@ -425,7 +425,7 @@ public struct ONTTypography: Sendable {
     /// Même graisse que le corps, pour la même raison que le Shem : c'est la
     /// couleur qui distingue, et le mot doit se lire dans le fil de la phrase.
     public var renvoi: ONTTextStyle {
-        .init(font: .custom(body, size: size), color: ONTColors.renvoi(theme))
+        .init(font: .custom(body, fixedSize: size), color: ONTColors.renvoi(theme))
     }
 
     /// Niveau 1 — une accentuation, qui ne se touche pas.
@@ -435,14 +435,14 @@ public struct ONTTypography: Sendable {
     /// un texte qu'on lit des heures.
     public var accentuation: ONTTextStyle {
         .init(
-            font: .custom(body, size: size).weight(.semibold),
+            font: .custom(body, fixedSize: size).weight(.semibold),
             color: ONTColors.accentuation(theme)
         )
     }
 
     /// Niveau 2 — une glose.
     public var gloss: ONTTextStyle {
-        .init(font: .custom(body, size: glossSize), color: soft)
+        .init(font: .custom(body, fixedSize: glossSize), color: soft)
     }
 
     /// Niveau 3 — la translittération, latine italique.
@@ -457,7 +457,7 @@ public struct ONTTypography: Sendable {
     public var hebrew: ONTTextStyle {
         .init(
             font: .custom(
-                ONTFonts.hebrewFamily(hebrewFace), size: size * ONTFonts.hebrewScale(hebrewFace)),
+                ONTFonts.hebrewFamily(hebrewFace), fixedSize: size * ONTFonts.hebrewScale(hebrewFace)),
             color: ink.opacity(0.85)
         )
     }
@@ -467,14 +467,14 @@ public struct ONTTypography: Sendable {
         .init(
             font: .custom(
                 ONTFonts.hebrewFamily(hebrewFace),
-                size: glossSize * ONTFonts.hebrewScale(hebrewFace)),
+                fixedSize: glossSize * ONTFonts.hebrewScale(hebrewFace)),
             color: ink.opacity(0.85)
         )
     }
 
     /// Le numéro de verset, en exposant.
     public var verseNumber: ONTTextStyle {
-        .init(font: .custom(body, size: size * 0.62), color: ONTColors.accent(theme))
+        .init(font: .custom(body, fixedSize: size * 0.62), color: ONTColors.accent(theme))
     }
 
     /// Le décalage vertical du numéro de verset.
@@ -486,6 +486,6 @@ public struct ONTTypography: Sendable {
     /// et un « [ » penché se confond avec une barre oblique. L'appareil doit
     /// rester droit même quand ce qu'il encadre ne l'est pas.
     public var apparatus: ONTTextStyle {
-        .init(font: .custom(body, size: glossSize), color: soft)
+        .init(font: .custom(body, fixedSize: glossSize), color: soft)
     }
 }

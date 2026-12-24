@@ -6,7 +6,7 @@ package com.labibleont.ont.kit.corpus
  * ## Ce qu'un statut implique est **demandé**, non déduit
  *
  * `ReferencePicker` comparait directement — `unite.status == Status.BROUILLON`.
- * À l'arrivée d'`ATELIER`, la comparaison rend `false` et une unité non relue
+ * À l'arrivée d'`WORKSHOP`, la comparaison rend `false` et une unité non relue
  * s'affiche **sans son point** d'avertissement. Le compilateur reste muet :
  * comparer deux statuts est légitime en soi.
  *
@@ -26,7 +26,7 @@ public enum class Status(public val cle: String) {
      * Encore dans `in-writing/`. **Ne voyage pas dans la distribution** — elle
      * n'arrive que par le corpus d'atelier, servi contre un droit.
      */
-    ATELIER("atelier");
+    WORKSHOP("atelier");
 
     /**
      * Le texte fait-il référence ?
@@ -37,7 +37,7 @@ public enum class Status(public val cle: String) {
     public val faitReference: Boolean
         get() = when (this) {
             LOCKED -> true
-            BROUILLON, ATELIER -> false
+            BROUILLON, WORKSHOP -> false
         }
 
     /** Le lecteur doit-il être averti que ce texte n'est pas arrêté ? */
@@ -48,7 +48,7 @@ public enum class Status(public val cle: String) {
     public val publiable: Boolean
         get() = when (this) {
             LOCKED, BROUILLON -> true
-            ATELIER -> false
+            WORKSHOP -> false
         }
 
     public companion object {
@@ -65,7 +65,7 @@ public enum class Status(public val cle: String) {
          * Et le défaut est muet par nature : rien ne distingue, à l'écran, un
          * `LOCKED` reçu d'un `LOCKED` inventé par le repli.
          *
-         * `BROUILLON` est désormais le repli. Pas `ATELIER` : celui-ci
+         * `BROUILLON` est désormais le repli. Pas `WORKSHOP` : celui-ci
          * affirmerait une **origine** — « ce texte vient de in-writing » — qu'on
          * ne sait pas. `BROUILLON` ne dit que « ce texte n'est pas arrêté », ce
          * qui est tout ce qu'on sait, et suffit à porter l'avertissement.
@@ -241,7 +241,22 @@ public data class ShemEntry(
     public val lemma: String,
     /** La forme d'affichage, avec sa casse et son apostrophe — `Na'amah`. */
     public val title: String,
-    public val definition: kotlin.collections.List<Block>,
+    // Le corps de la fiche n'est pas ici : il se demande à
+    // `ShemotRepository.definition`, à l'ouverture. Voir ce port.
+    /**
+     * La forme hébraïque que la fiche déclare — vocalisée, ou en consonnes
+     * seules quand le témoin n'a pas de voyelles : elle s'affiche telle quelle.
+     */
+    public val hebrew: String? = null,
+    /** Les formes sous lesquelles le nom paraît dans le corpus. */
+    public val forms: kotlin.collections.List<String> = emptyList(),
+    /**
+     * Les passages dans le corps du texte. `null` quand le corpus publié est
+     * antérieur à la mesure — ce qui n'est pas la même chose que zéro.
+     */
+    public val bodyCount: Int? = null,
+    /** Les passages dans les gloses, même réserve que [bodyCount]. */
+    public val glossCount: Int? = null,
 )
 
 /** La forme allégée d'une unité dans l'arborescence de navigation. */

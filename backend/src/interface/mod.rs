@@ -531,7 +531,7 @@ async fn authentifier(app: &App, headers: &HeaderMap) -> Result<UserId, ApiError
 async fn workshop_for(
     app: &App,
     headers: &HeaderMap,
-) -> Result<Option<std::sync::Arc<crate::domain::atelier::Atelier>>, ApiError> {
+) -> Result<Option<crate::application::ServedWorkshop>, ApiError> {
     let user = authentifier(app, headers).await?;
     let registre = app.registre_effectif().await;
     let nom = nom_d_usage_si_utile(app, &registre, &user).await;
@@ -541,11 +541,42 @@ async fn workshop_for(
         return Err(ApiError::Forbidden);
     }
     if preview {
-        if let Some(essai) = app.workshop_package(WorkshopChannel::Preview).await {
+        if let Some(essai) = app.served_workshop(WorkshopChannel::Preview).await {
             return Ok(Some(essai));
         }
     }
-    Ok(app.workshop_package(WorkshopChannel::Published).await)
+    Ok(app.served_workshop(WorkshopChannel::Published).await)
+}
+
+/// Ce que l'app envoie dans `Accept` pour recevoir **l'adresse** de l'atelier
+/// plutôt que ses octets.
+pub const WORKSHOP_POINTER_MEDIA_TYPE: &str = "application/vnd.ont.atelier-pointer+json";
+
+/// Combien de temps vaut l'adresse signée : le temps de la télécharger, pas
+/// celui de la garder. Elle n'ouvre qu'un objet, en lecture.
+const WORKSHOP_POINTER_LIFETIME: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+/// Le corps d'une réponse pointeur.
+#[derive(serde::Serialize)]
+struct WorkshopPointer {
+    url: String,
+    /// Le même que l'en-tête `ETag` — celui des octets servis, pas celui que
+    /// S3 rendra : c'est lui que le client renvoie dans `If-None-Match`.
+    etag: String,
+}
+
+fn asks_for_pointer(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(header::ACCEPT)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|media| {
+            media.split(';').next().is_some_and(|kind| {
+                kind.trim()
+                    .eq_ignore_ascii_case(WORKSHOP_POINTER_MEDIA_TYPE)
+            })
+        })
 }
 
 async fn autoriser(app: &App, headers: &HeaderMap, droit: Droit) -> Result<UserId, ApiError> {
@@ -640,8 +671,20 @@ async fn nom_d_usage_si_utile(
 /// suivant du chantier. La garde, elle, est complète et éprouvée dès maintenant :
 /// aucune donnée d'atelier ne pourra être servie par une route sans droit, parce
 /// que la route existe déjà avec sa garde.
+///
+/// ## Le pointeur, au-delà de 6 Mo — 23 décembre 2026
+///
+/// Une réponse Lambda plafonne à 6 Mo, et un corps binaire y voyage en base64 :
+/// 5,87 Mo gzippés en font ~7,5. Un client qui envoie
+/// `Accept: application/vnd.ont.atelier-pointer+json` reçoit donc
+/// `{"url", "etag"}` — une URL S3 signée cinq minutes — et télécharge l'objet
+/// lui-même. La garde du droit et le `304` restent ceux d'avant, en amont.
+///
+/// Sans cet en-tête, ou quand le paquet vient du zip de la Lambda (pas
+/// d'objet à désigner), le corps part comme avant : les versions d'avant le
+/// pointeur ne voient aucune différence.
 async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
-    let Some(atelier) = workshop_for(&app, &headers).await? else {
+    let Some(served) = workshop_for(&app, &headers).await? else {
         return Ok((
             StatusCode::SERVICE_UNAVAILABLE,
             "le corpus d'atelier n'est pas installé sur ce déploiement",
@@ -649,6 +692,7 @@ async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response,
             .into_response());
     };
 
+    let atelier = &served.package;
     let presente = headers.get("if-none-match").and_then(|v| v.to_str().ok());
 
     // **`304` plutôt que 2,7 Mo.** L'app demande l'atelier à chaque lancement
@@ -656,6 +700,30 @@ async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response,
     // même corpus chaque fois — sur réseau mobile, pour rien.
     if atelier.deja_vu(presente) {
         return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, atelier.etag())]).into_response());
+    }
+
+    if served.from_store && asks_for_pointer(&headers) {
+        if let Some(url) = app
+            .workshop_download_url(served.channel, WORKSHOP_POINTER_LIFETIME)
+            .await
+        {
+            return Ok((
+                StatusCode::OK,
+                [
+                    (header::CONTENT_TYPE, WORKSHOP_POINTER_MEDIA_TYPE.to_owned()),
+                    (header::ETAG, atelier.etag()),
+                    // L'adresse expire : la garder en cache, ce serait rendre
+                    // plus tard une URL morte.
+                    (header::CACHE_CONTROL, "no-store".to_owned()),
+                    (header::VARY, "Accept".to_owned()),
+                ],
+                Json(WorkshopPointer {
+                    url,
+                    etag: atelier.etag(),
+                }),
+            )
+                .into_response());
+        }
     }
 
     // Les octets partent **tels quels** : ils sont gzippés depuis la
@@ -677,6 +745,7 @@ async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response,
             // le client garde ses octets et demande seulement s'ils valent
             // encore.
             (header::CACHE_CONTROL, "no-cache".to_owned()),
+            (header::VARY, "Accept".to_owned()),
         ],
         atelier.octets.clone(),
     )
@@ -945,7 +1014,7 @@ async fn atelier_manifeste(
             .into_response());
     };
 
-    Ok(Json(&atelier.manifeste).into_response())
+    Ok(Json(&atelier.package.manifeste).into_response())
 }
 
 /// Ce que **ce compte** a le droit de voir, et l'identifiant qui le désigne.
@@ -1966,6 +2035,164 @@ mod tests {
         ) -> Option<std::sync::Arc<crate::domain::atelier::Atelier>> {
             self.0.get(&channel).cloned()
         }
+
+        async fn download_url(
+            &self,
+            channel: WorkshopChannel,
+            valid_for: std::time::Duration,
+        ) -> Option<String> {
+            // Signe **tout** canal, même absent : c'est la route qui doit
+            // refuser de pointer un paquet venu du zip, et l'épreuve
+            // `le_zip_sert_le_corps…` mesure sa garde, pas celle du stockage.
+            Some(format!(
+                "https://bucket.test/{channel:?}?expires={}",
+                valid_for.as_secs()
+            ))
+        }
+    }
+
+    /// Un backend dont le canal publié vient du stockage, et l'essai du zip.
+    fn app_au_stockage(declaration: &str) -> App {
+        let mut app = app_avec_deux_canaux(declaration, b"zip-publie", b"zip-essai");
+        app.workshop_store = Some(std::sync::Arc::new(StockageFixe(
+            std::collections::HashMap::from([(
+                WorkshopChannel::Published,
+                std::sync::Arc::new(atelier_de_test(b"s3-publie")),
+            )]),
+        )));
+        app
+    }
+
+    /// `GET /atelier` avec un `Accept` et un `If-None-Match` au choix.
+    async fn demander_l_atelier(
+        app: App,
+        jeton: Option<&str>,
+        accept: Option<&str>,
+        inm: Option<&str>,
+    ) -> Response {
+        let mut requete = Request::builder().uri("/atelier");
+        if let Some(jeton) = jeton {
+            requete = requete.header("authorization", format!("Bearer {jeton}"));
+        }
+        if let Some(accept) = accept {
+            requete = requete.header("accept", accept);
+        }
+        if let Some(inm) = inm {
+            requete = requete.header("if-none-match", inm);
+        }
+        router(app)
+            .oneshot(requete.body(Body::empty()).unwrap())
+            .await
+            .expect("une réponse")
+    }
+
+    /// **Qui demande le pointeur reçoit l'adresse, pas les octets** — au-delà
+    /// de 6 Mo, les octets ne tiennent plus dans une réponse Lambda. L'adresse
+    /// vaut cinq minutes, et l'`etag` est celui des octets servis.
+    #[tokio::test]
+    async fn le_pointeur_rend_l_adresse_signee() {
+        let app = app_au_stockage("u-1=atelier");
+        let jeton = jeton_de(&app, "u-1").await;
+        let attendu = atelier_de_test(b"s3-publie").etag();
+
+        let vue = demander_l_atelier(
+            app,
+            Some(&jeton),
+            Some("application/vnd.ont.atelier-pointer+json, application/json;q=0.5"),
+            None,
+        )
+        .await;
+        assert_eq!(vue.status(), StatusCode::OK);
+        assert_eq!(vue.headers()["content-type"], WORKSHOP_POINTER_MEDIA_TYPE);
+        assert!(
+            !vue.headers().contains_key("content-encoding"),
+            "le pointeur n'est pas comprimé"
+        );
+        assert_eq!(vue.headers()["etag"], attendu.as_str());
+        assert_eq!(vue.headers()["cache-control"], "no-store");
+        let corps = vue
+            .into_body()
+            .collect()
+            .await
+            .expect("un corps")
+            .to_bytes();
+        let pointeur: serde_json::Value = serde_json::from_slice(&corps).expect("du JSON");
+        assert_eq!(pointeur["url"], "https://bucket.test/Published?expires=300");
+        assert_eq!(pointeur["etag"], attendu.as_str());
+    }
+
+    /// **Sans l'en-tête, rien ne change** : les versions d'avant le pointeur
+    /// reçoivent les octets, comme hier.
+    #[tokio::test]
+    async fn sans_l_en_tete_les_octets_partent_comme_avant() {
+        let app = app_au_stockage("u-1=atelier");
+        let jeton = jeton_de(&app, "u-1").await;
+        for accept in [None, Some("application/json"), Some("*/*")] {
+            let vue = demander_l_atelier(app.clone(), Some(&jeton), accept, None).await;
+            assert_eq!(vue.status(), StatusCode::OK, "{accept:?}");
+            assert_eq!(
+                vue.headers()["content-type"],
+                "application/json",
+                "{accept:?}"
+            );
+            assert_eq!(vue.headers()["content-encoding"], "gzip", "{accept:?}");
+            let corps = vue
+                .into_body()
+                .collect()
+                .await
+                .expect("un corps")
+                .to_bytes();
+            assert_eq!(&corps[..], b"s3-publie", "{accept:?}");
+        }
+    }
+
+    /// Un paquet venu du zip n'a pas d'objet à désigner : même au client qui
+    /// demande le pointeur, le corps part.
+    #[tokio::test]
+    async fn le_zip_sert_le_corps_meme_a_qui_demande_le_pointeur() {
+        let app = app_au_stockage("u-1=atelier-essai");
+        let jeton = jeton_de(&app, "u-1").await;
+        let vue =
+            demander_l_atelier(app, Some(&jeton), Some(WORKSHOP_POINTER_MEDIA_TYPE), None).await;
+        assert_eq!(vue.status(), StatusCode::OK);
+        assert_eq!(vue.headers()["content-type"], "application/json");
+        let corps = vue
+            .into_body()
+            .collect()
+            .await
+            .expect("un corps")
+            .to_bytes();
+        assert_eq!(&corps[..], b"zip-essai");
+    }
+
+    /// **La garde et le `304` passent avant le pointeur.** Un compte sans droit
+    /// n'obtient pas d'adresse ; un client à jour n'en obtient pas non plus.
+    #[tokio::test]
+    async fn le_pointeur_garde_le_droit_et_le_304() {
+        let app = app_au_stockage("u-1=atelier");
+        let avec_droit = jeton_de(&app, "u-1").await;
+        let sans_droit = jeton_de(&app, "u-2").await;
+        let pointeur = Some(WORKSHOP_POINTER_MEDIA_TYPE);
+
+        assert_eq!(
+            demander_l_atelier(app.clone(), None, pointeur, None)
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            demander_l_atelier(app.clone(), Some(&sans_droit), pointeur, None)
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        let etag = atelier_de_test(b"s3-publie").etag();
+        assert_eq!(
+            demander_l_atelier(app, Some(&avec_droit), pointeur, Some(&etag))
+                .await
+                .status(),
+            StatusCode::NOT_MODIFIED
+        );
     }
 
     /// **Le stockage passe avant le zip, canal par canal** (#605). Le publié

@@ -1,6 +1,7 @@
 package com.labibleont.ont.data
 
 import com.labibleont.ont.data.account.ServiceDesDroits
+import com.labibleont.ont.kit.account.DroitDuCompte
 import com.labibleont.ont.kit.account.EchecDeDroits
 import com.labibleont.ont.kit.account.EntreeDuRegistre
 import com.labibleont.ont.kit.account.ErreurDeDroits
@@ -221,5 +222,47 @@ class ContratDesDroitsTest {
         assertEquals(listOf("atelier"), a.accordes)
         assertNull("un serveur d'avant n'écrit pas socle", b.socle)
         assertNull(b.accordes)
+    }
+
+    // ── « atelier » devient « workshop » (24 décembre 2026) ───────────────
+    // Le backend émettra un jour les nouveaux noms ; l'app doit déjà les lire.
+
+    @Test
+    fun `les nouveaux noms des droits se lisent comme les anciens`() = runTest {
+        serveur.route("/droits") {
+            200 to """{"compte":"6f1c-uuid","droits":["workshop","workshop-preview","administration"]}"""
+        }
+
+        assertEquals(setOf("atelier", "atelier-essai", "administration"), service().droitsPropres())
+    }
+
+    @Test
+    fun `le registre et le journal lisent aussi les nouveaux noms`() = runTest {
+        serveur.route("/administration/droits") {
+            200 to """{"sujets":[{"sujet":"@a","nature":"nom","droits":["workshop","atelier"],"designe":true,
+                "socle":["workshop"],"accordes":["workshop-preview"]}]}"""
+        }
+        serveur.route("/administration/journal") {
+            200 to """{"entrees":[{"quand":"2026-12-24T10:00:00Z","par":"6f1c-uuid","sujet":"@a","nature":"nom",
+                "avant":[],"apres":["workshop"]}]}"""
+        }
+
+        val entree = service().registre().single()
+        assertEquals("deux noms du même droit ne font qu'un", listOf("atelier"), entree.droits)
+        assertEquals(listOf("atelier"), entree.socle)
+        assertEquals(listOf("atelier-essai"), entree.accordes)
+        assertEquals(listOf("atelier"), service().journal().single().apres)
+    }
+
+    @Test
+    fun `l app emet toujours les anciens noms`() = runTest {
+        serveur.route("/administration/droits") {
+            200 to """{"sujet":"@x","nature":"nom","avant":[],"accordes":["workshop"],"socle":[]}"""
+        }
+
+        val rendu = service().accorder("@x", setOf(DroitDuCompte.WORKSHOP))
+
+        assertEquals("""{"sujet":"@x","droits":["atelier"]}""", serveur.recu("/administration/droits").corps)
+        assertEquals(listOf("atelier"), rendu.accordes)
     }
 }

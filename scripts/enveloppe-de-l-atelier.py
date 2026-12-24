@@ -53,11 +53,23 @@ import pathlib
 import sys
 
 
+# Les dossiers de `dist/` que l'enveloppe laisse : ils redisent un fichier
+# qu'elle emporte déjà.
+#
+# `shemot/` (24 décembre 2026, #903) porte les fiches de `shemot.json`
+# découpées — un index et une part par lettre. Le client d'atelier lit
+# `shemot.json` entier : emporter aussi les parts ajouterait ~2 Mo au paquet,
+# pour rien, au moment même où il dépasse le plafond d'une réponse Lambda.
+DOSSIERS_REDONDANTS = frozenset({"shemot"})
+
+
 def enveloppe(brut: pathlib.Path) -> dict:
-    """Lit tous les JSON de `brut` et les range sous leur chemin relatif."""
+    """Lit les JSON de `brut` et les range sous leur chemin relatif."""
     fichiers: dict[str, object] = {}
     for chemin in sorted(brut.rglob("*.json")):
         relatif = chemin.relative_to(brut).as_posix()
+        if relatif.split("/", 1)[0] in DOSSIERS_REDONDANTS and "/" in relatif:
+            continue
         try:
             fichiers[relatif] = json.loads(chemin.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as erreur:

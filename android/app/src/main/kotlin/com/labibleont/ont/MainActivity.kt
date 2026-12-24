@@ -1,11 +1,28 @@
 package com.labibleont.ont
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.Surface
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.key
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.rememberTextMeasurer
 import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -49,6 +66,12 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -77,6 +100,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.AnimatedVisibility
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -93,6 +127,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.window.core.layout.WindowSizeClass
 import com.labibleont.ont.compte.FluxDeConnexion
+import com.labibleont.ont.data.bundle.ShemotLanguage
 import com.labibleont.ont.data.account.CoffreDeJetons
 import com.labibleont.ont.data.account.ServiceDeCompte
 import com.labibleont.ont.data.account.ServiceDeSynchronisation
@@ -102,7 +137,7 @@ import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
 import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.BridgeCatalog
-import com.labibleont.ont.data.remote.AtelierUpdater
+import com.labibleont.ont.data.remote.WorkshopUpdater
 import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.data.remote.DiskChuqqotRepository
 import com.labibleont.ont.data.remote.DiskCorpusRepository
@@ -112,6 +147,7 @@ import com.labibleont.ont.data.remote.DiskSearchIndex
 import com.labibleont.ont.data.remote.DiskShemotRepository
 import com.labibleont.ont.data.store.FileReaderStore
 import com.labibleont.ont.data.store.FileReadingTabsStore
+import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
 import com.labibleont.ont.designsystem.catalog.DSCatalog
 import com.labibleont.ont.designsystem.metrics.ONTRadius
@@ -124,6 +160,8 @@ import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R as FeaturesR
 import com.labibleont.ont.features.chuqqot.ChuqqotModel
 import com.labibleont.ont.features.chuqqot.ChuqqotTab
+import com.labibleont.ont.features.lexicon.cleDeNom
+import com.labibleont.ont.features.lexicon.cleDeTerme
 import com.labibleont.ont.features.lexicon.LexiconModel
 import com.labibleont.ont.features.lexicon.LexiconTab
 import com.labibleont.ont.features.lexicon.PrononciationSheet
@@ -139,6 +177,7 @@ import com.labibleont.ont.features.reading.ReadingSettingsSheet
 import com.labibleont.ont.features.reading.ReferencePicker
 import com.labibleont.ont.features.reading.SelectionBar
 import com.labibleont.ont.features.recents.RecentsActions
+import com.labibleont.ont.features.recents.RecentsBarTitle
 import com.labibleont.ont.features.recents.RecentsContexte
 import com.labibleont.ont.features.recents.RecentsModel
 import com.labibleont.ont.features.recents.RecentsTab
@@ -171,7 +210,7 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.ReadingTheme
 import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.reader.VerseRange
-import com.labibleont.ont.notifications.AtelierNeuf
+import com.labibleont.ont.notifications.WorkshopNotification
 import com.labibleont.ont.notifications.LaunchNotificationPrompt
 import com.labibleont.ont.notifications.VersetDuJourWorker
 import com.labibleont.ont.observabilite.SentryReporter
@@ -333,6 +372,137 @@ private val EcranSaver: Saver<Ecran, Any> = listSaver(
     },
 )
 
+/** La fiche que le volet de détail montre : un terme, ou un Shem. */
+private data class FicheDuVolet(val lemme: String, val nom: Boolean)
+
+private val FicheDuVoletSaver: Saver<FicheDuVolet?, Any> = listSaver(
+    save = { fiche -> if (fiche == null) emptyList() else listOf(fiche.lemme, fiche.nom) },
+    restore = { enregistre ->
+        val lemme = enregistre.getOrNull(0) as? String
+        val nom = enregistre.getOrNull(1) as? Boolean
+        if (lemme != null && nom != null) FicheDuVolet(lemme, nom) else null
+    },
+)
+
+/**
+ * Le volet de détail du Lexique sur grande largeur.
+ *
+ * Une carte posée à droite de la liste, à la couleur des feuilles qu'elle
+ * remplace. Vide, il dit quoi faire plutôt que de laisser un trou.
+ *
+ * Sous `key(lemme)` : une autre entrée repart en haut, au lieu d'hériter du
+ * défilement de la précédente.
+ */
+@Composable
+private fun VoletDeFiche(
+    fiche: FicheDuVolet?,
+    lexique: LexiconModel,
+    shemot: ShemotRepository,
+    preferences: ReadingPreferences,
+    modifier: Modifier = Modifier,
+) {
+    val theme = LocalReadingTheme.current
+    Surface(
+        color = ONTColors.surface(theme),
+        shape = MaterialTheme.shapes.extraLarge,
+        modifier = modifier
+            .fillMaxHeight()
+            .padding(end = 16.dp, bottom = 16.dp),
+    ) {
+        when {
+            fiche == null -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(FeaturesR.string.lexicon_pick_an_entry),
+                    color = ONTColors.inkSoft(theme),
+                    textAlign = TextAlign.Center,
+                )
+            }
+            fiche.nom -> key(fiche.lemme) {
+                shemot.fiche(fiche.lemme)?.let { entree ->
+                    ShemSheet(
+                        entree = entree,
+                        occurrences = remember(fiche.lemme) { shemot.occurrences(fiche.lemme) },
+                        reglages = preferences,
+                        lireLeCorps = shemot::definition,
+                    )
+                }
+            }
+            else -> key(fiche.lemme) {
+                TermSheet(lemme = fiche.lemme, model = lexique, reglages = preferences)
+            }
+        }
+    }
+}
+
+/** Un geste de retour en cours : où il mène, et jusqu'où le doigt est allé. */
+private data class RetourEnCours(
+    val destination: Ecran,
+    val progression: Float,
+    val depuisLaDroite: Boolean,
+    /** De 0 à 1 une fois le geste lâché, le temps que l'écran courant s'efface. */
+    val sortie: Float = 0f,
+)
+
+private const val SORTIE_DU_RETOUR_MS = 160
+
+/**
+ * L'écran courant, et pendant un geste de retour celui où il mène, dessous.
+ *
+ * Chaque écran est rendu sous sa propre `key` : au lâcher, la destination
+ * devient l'écran courant **sans être recomposée** — elle garde son
+ * défilement et son état, et rien ne clignote. Annuler le geste la retire.
+ *
+ * La forme suit le retour prédictif de Material 3 : l'écran courant rétrécit
+ * jusqu'à 90 %, glisse du côté du geste et s'arrondit ; la destination se
+ * dégage d'un voile qui s'éclaircit à mesure.
+ */
+@Composable
+private fun EcransEmpiles(
+    ecran: Ecran,
+    retour: RetourEnCours?,
+    contenu: @Composable (affiche: Ecran, auPremierPlan: Boolean) -> Unit,
+) {
+    val pile = listOfNotNull(retour?.destination?.takeIf { it != ecran }, ecran)
+    Box(Modifier.fillMaxSize()) {
+        for (affiche in pile) {
+            key(affiche) {
+                val auPremierPlan = affiche == ecran
+                val geste = retour?.takeIf { auPremierPlan }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (geste == null) {
+                                Modifier
+                            } else {
+                                Modifier.graphicsLayer {
+                                    val p = geste.progression
+                                    val echelle = 1f - 0.1f * p
+                                    scaleX = echelle
+                                    scaleY = echelle
+                                    val decalage = (size.width / 20f - 8.dp.toPx()).coerceAtLeast(0f) * p
+                                    translationX = if (geste.depuisLaDroite) -decalage else decalage
+                                    shape = RoundedCornerShape((32f * p).dp)
+                                    clip = true
+                                    alpha = 1f - geste.sortie
+                                }
+                            },
+                        ),
+                ) {
+                    contenu(affiche, auPremierPlan)
+                    if (!auPremierPlan && retour != null) {
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .background(Color.Black.copy(alpha = 0.32f * (1f - retour.progression))),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 /**
  * L'unique activité, et la racine de composition.
  *
@@ -341,6 +511,9 @@ private val EcranSaver: Saver<Ecran, Any> = listSaver(
  * derrière il y a des assets et un fichier JSON.
  */
 public class MainActivity : ComponentActivity() {
+
+    /** Les annotations que le serveur garde, quand il faut proposer de les retrouver. */
+    private val annotationsEnAttente = mutableStateOf<Int?>(null)
 
     /**
      * L'adresse qu'on nous demande d'ouvrir, s'il y en a une.
@@ -415,29 +588,34 @@ public class MainActivity : ComponentActivity() {
         // désignée s'il y en a une, le corpus public sinon. Un atelier posé
         // pendant la lecture n'y change rien ; il sera lu à la prochaine
         // ouverture, ou tout de suite par le toucher de sa notification, qui
-        // relance l'app (`AtelierNeuf`). Jamais deux versions d'un verset à
+        // relance l'app (`WorkshopNotification`). Jamais deux versions d'un verset à
         // l'écran.
         // Le toucher de « Atelier mis à jour » relance l'app : la tâche est
         // neuve, le dossier se choisit à nouveau, et l'ouverture se rejoue
         // pour que la relance se voie (iOS #714). Pas après une rotation,
         // qui recrée l'activité sans `savedInstanceState` nul.
-        if (savedInstanceState == null && intent?.action == AtelierNeuf.ACTION_RELANCER) rejouerLOuverture()
-        val dossierDeLAtelier = AtelierUpdater.dossierParDefaut(applicationContext)
+        if (savedInstanceState == null && WorkshopNotification.estUneRelance(intent?.action)) rejouerLOuverture()
+        // L'atelier d'avant le renommage passe sous `files/workshop`, avant
+        // tout le reste : l'oubli et le choix lisent le nouveau nom.
+        WorkshopUpdater.migrerLAncienDossier(applicationContext.filesDir)
+        val workshopDir = WorkshopUpdater.dossierParDefaut(applicationContext)
         // Une déconnexion voulue, ou un droit retiré, a marqué l'atelier à
         // oublier : il s'efface ici, avant le choix, et ce lancement lit le
         // public (iOS #717).
-        AtelierUpdater.appliquerLOubli(dossierDeLAtelier)
-        val atelierLu = AtelierUpdater.generationActive(dossierDeLAtelier)
-        AtelierUpdater.purger(dossierDeLAtelier, lue = atelierLu)
-        val dossierDuCorpus = atelierLu ?: CorpusUpdater.dossierParDefaut(applicationContext)
+        WorkshopUpdater.appliquerLOubli(workshopDir)
+        val workshopInUse = WorkshopUpdater.generationActive(workshopDir)
+        WorkshopUpdater.purger(workshopDir, lue = workshopInUse)
+        val dossierDuCorpus = workshopInUse ?: CorpusUpdater.dossierParDefaut(applicationContext)
         // Les ponts que seul l'atelier porte : ils voyagent dans son paquet
         // privé, jamais dans la table publique.
-        Registre.workshopBridges = atelierLu?.let(AtelierUpdater::pontsDeLAtelier).orEmpty()
+        Registre.workshopBridges = workshopInUse?.let(WorkshopUpdater::workshopBridges).orEmpty()
 
         val corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus)
         val glossaire = DiskGlossaryRepository(applicationContext, dossierDuCorpus)
         val prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus)
-        val shemot = DiskShemotRepository(applicationContext, dossierDuCorpus)
+        // Les fiches dans la langue de l'interface, quand le vault les traduit (iOS #911).
+        val langueDesFiches = ShemotLanguage.codeDuVault(Registre.interfaceLanguage)
+        val shemot = DiskShemotRepository(applicationContext, dossierDuCorpus, langueDesFiches)
         val chuqqotDuCorpus = DiskChuqqotRepository(applicationContext, dossierDuCorpus)
         val index = DiskSearchIndex(applicationContext, dossierDuCorpus)
         val vivier = AssetDailyVerseRepository(applicationContext)
@@ -458,6 +636,7 @@ public class MainActivity : ComponentActivity() {
             compte = compte,
             marques = lecteur,
             positions = lecteur,
+            consentement = { coffre.consentement },
             rapporteur = rapporteur,
         )
         val flux = FluxDeConnexion(
@@ -486,16 +665,36 @@ public class MainActivity : ComponentActivity() {
         // `runBlocking` dans un fil à part plutôt qu'une coroutine de l'écran :
         // l'échange doit survivre à une rotation, et une portée liée à la
         // composition l'annulerait au milieu.
-        Thread {
-            runCatching {
-                kotlinx.coroutines.runBlocking { synchronisation.synchroniser() }
-            }.onFailure { rapporteur.report(it, "synchronisation des marques") }
+        //
+        // ## La proposition « Retrouver vos annotations ? » (iOS #877)
+        //
+        // Sans consentement, l'échange ne fait que compter ce que le serveur
+        // garde. S'il garde quelque chose, on le propose : juste après une
+        // connexion, et au premier lancement d'une session qui synchronisait
+        // avant que le consentement existe — sans quoi elle perdrait sa synchro
+        // sans que rien ne le lui dise.
+        val lancerLaSynchronisation: (Boolean) -> Unit = { proposer ->
+            Thread {
+                runCatching {
+                    val bilan = kotlinx.coroutines.runBlocking { synchronisation.synchroniser() }
+                        ?: return@runCatching
+                    if (proposer && !coffre.consentement) {
+                        // La question est posée — ou n'avait pas lieu d'être :
+                        // dans les deux cas, on ne la reposera pas au lancement.
+                        coffre.consentement = false
+                        bilan.enAttenteSurLeServeur.takeIf { it > 0 }?.let { annotationsEnAttente.value = it }
+                    }
+                }.onFailure { rapporteur.report(it, "synchronisation des marques") }
+            }
+                .apply { isDaemon = true }
+                .start()
         }
-            .apply { isDaemon = true }
-            .start()
+        lancerLaSynchronisation(coffre.consentementJamaisDemande())
 
         Thread {
-            runCatching { CorpusUpdater(applicationContext, rapporteur = rapporteur).synchroniser() }
+            runCatching {
+                CorpusUpdater(applicationContext, rapporteur = rapporteur, langue = langueDesFiches).synchroniser()
+            }
                 // La prise la plus large de l'app : elle enveloppait toute la
                 // synchronisation et jetait tout. Un corpus qui ne se met
                 // jamais à jour se voit — le texte ne bouge plus — mais rien
@@ -510,12 +709,12 @@ public class MainActivity : ComponentActivity() {
         // Le manifeste, puis les octets s'ils ont changé, posés dans une
         // génération neuve. Un échec ne remplace jamais ce qui est posé, et ne
         // notifie pas : il est seulement tracé.
-        val atelier = AtelierUpdater(applicationContext, getString(R.string.api_base), compte::jetonValide)
+        val workshop = WorkshopUpdater(applicationContext, getString(R.string.api_base), compte::jetonValide)
         Thread {
-            runCatching { atelier.synchroniser() }
+            runCatching { workshop.synchroniser() }
                 .onSuccess { resultat ->
-                    if (resultat is AtelierUpdater.Resultat.Posee) {
-                        AtelierNeuf.annoncer(applicationContext, resultat.manifeste)
+                    if (resultat is WorkshopUpdater.Resultat.Posee) {
+                        WorkshopNotification.annoncer(applicationContext, resultat.manifeste)
                     }
                 }
                 .onFailure { rapporteur.report(it, "synchronisation de l'atelier") }
@@ -590,10 +789,12 @@ public class MainActivity : ComponentActivity() {
                     adresse = adresse,
                     onAdresseSuivie = { adresseRecue.value = null },
                     coffre = coffre,
+                    annotationsEnAttente = annotationsEnAttente,
+                    synchroniser = lancerLaSynchronisation,
                     compte = compte,
                     droitsDuCompte = droitsDuCompte,
                     flux = flux,
-                    oublierLAtelier = { Thread { atelier.oublier() }.start() },
+                    forgetWorkshop = { Thread { workshop.oublier() }.start() },
                 )
                 }
                 }
@@ -609,7 +810,7 @@ public class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Racine(
     adresse: String?,
@@ -627,7 +828,9 @@ private fun Racine(
     compte: ServiceDeCompte,
     droitsDuCompte: RightsRepository,
     flux: FluxDeConnexion,
-    oublierLAtelier: () -> Unit,
+    forgetWorkshop: () -> Unit,
+    annotationsEnAttente: MutableState<Int?>,
+    synchroniser: (proposer: Boolean) -> Unit,
 ) {
     val theme = LocalReadingTheme.current
     val contexte = LocalContext.current
@@ -669,6 +872,17 @@ private fun Racine(
     // basculent ensemble.
     val compact = !currentWindowAdaptiveInfo().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    // ## La liste et le détail, sur grande largeur (refonte #788)
+    //
+    // Sur une tablette en largeur « expanded », le Lexique garde sa liste à
+    // gauche et ouvre la fiche dans un volet à droite, plutôt qu'en feuille
+    // qui masquerait la liste. L'iPad n'a pas cette forme — il empile — :
+    // c'est l'idiome de la tablette Android, le contenu reste le même.
+    // Ouvertes ailleurs (une glose, la recherche), les fiches restent des
+    // feuilles : la liste n'est pas là pour les accueillir.
+    val listeEtDetail = currentWindowAdaptiveInfo().windowSizeClass
+        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+    var ficheDuVolet: FicheDuVolet? by rememberSaveable(stateSaver = FicheDuVoletSaver) { mutableStateOf(null) }
     var panneauOuvert by rememberSaveable { mutableStateOf(false) }
     var compteOuvert by rememberSaveable { mutableStateOf(false) }
     // L'onglet de la barre qu'on retrouve quand Qahal ou le compte, visés
@@ -722,6 +936,7 @@ private fun Racine(
     // arrivée-là crée une carte de Récents, les autres la font suivre.
     var depuisLeSommaire by remember { mutableStateOf(false) }
     val gestionDuFocus = LocalFocusManager.current
+    val flouDeLaLecture = rememberHazeState()
     val mouvementReduit = remember {
         android.provider.Settings.Global.getFloat(
             contexte.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
@@ -752,6 +967,34 @@ private fun Racine(
     // chaque lecture, et cet état est consulté à chaque recomposition de
     // l'onglet « Vous ».
     var fournisseurConnecte by remember { mutableStateOf(coffre.fournisseur()) }
+    var consentement by remember { mutableStateOf(coffre.consentement) }
+    val allumerLeConsentement: () -> Unit = {
+        coffre.consentement = true
+        consentement = true
+        synchroniser(false)
+    }
+
+    // « Retrouver vos annotations ? » — iOS #877, texte et boutons du catalogue.
+    // « Les retrouver » allume le consentement et synchronise ; « Pas
+    // maintenant » ne change rien. Les pierres tombales ne sont pas comptées.
+    annotationsEnAttente.value?.let { nombre ->
+        AlertDialog(
+            onDismissRequest = { annotationsEnAttente.value = null },
+            title = { Text(stringResource(FeaturesR.string.restore_annotations_title)) },
+            text = { Text(pluralStringResource(FeaturesR.plurals.restore_annotations_message, nombre, nombre)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    annotationsEnAttente.value = null
+                    allumerLeConsentement()
+                }) { Text(stringResource(FeaturesR.string.restore_annotations)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { annotationsEnAttente.value = null }) {
+                    Text(stringResource(FeaturesR.string.not_now))
+                }
+            },
+        )
+    }
 
     // Les droits du compte connecté — `GET /droits`. **Vides par défaut, et
     // vides sur toute panne** : ce n'est pas une garde, le serveur refuse le
@@ -804,6 +1047,11 @@ private fun Racine(
                     }.onSuccess {
                         coffre.noterLeFournisseur(retour.fournisseur.cle)
                         fournisseurConnecte = retour.fournisseur.cle
+                        consentement = coffre.consentement
+                        // Comme iOS `completeSignIn` : un échange tout de suite,
+                        // qui pose la proposition si le serveur garde des
+                        // annotations que le consentement éteint retient là-bas.
+                        synchroniser(true)
                         messages.showSnackbar(ressources.getString(FeaturesR.string.signed_in))
                     }.onFailure {
                         messages.showSnackbar(ressources.getString(FeaturesR.string.sign_in_failed))
@@ -929,11 +1177,21 @@ private fun Racine(
     //
     // Dépiler restaure la lecture **entière** : l'unité, ses versets désignés,
     // et la hauteur où l'œil s'était arrêté.
-    BackHandler(
-        enabled = ecran != Ecran.Onglets ||
-            lecture.selection.isNotEmpty() ||
-            retoursDeRenvoi.isNotEmpty(),
-    ) {
+    // ## Le retour prédictif (refonte #788)
+    //
+    // Le geste se suit au doigt : l'écran courant rétrécit et s'arrondit, et
+    // celui où l'on revient se dessine dessous — `EcransEmpiles`. Seul un
+    // changement d'écran se prévisualise : défaire une sélection ou revenir
+    // d'un renvoi restent dans la même page, ils s'accomplissent au lâcher.
+    // Le bouton retour et la navigation à trois boutons rendent un flux vide,
+    // qui accomplit aussitôt.
+    // Le volet ouvert, le retour le referme d'abord : c'est la forme d'un
+    // détail qu'on quitte, et sans cela le geste sortirait de l'app.
+    BackHandler(enabled = ecran == Ecran.Onglets && onglet == Onglet.LEXIQUE && listeEtDetail && ficheDuVolet != null) {
+        ficheDuVolet = null
+    }
+    var retourEnCours by remember { mutableStateOf<RetourEnCours?>(null) }
+    val retourAccompli: () -> Unit = {
         when {
             ecran is Ecran.Lecture && retoursDeRenvoi.isNotEmpty() -> {
                 val retour = retoursDeRenvoi.removeAt(retoursDeRenvoi.lastIndex)
@@ -964,20 +1222,41 @@ private fun Racine(
             }
         }
     }
-
-    val titreDeLEcran = when (val e = ecran) {
-        Ecran.Lecture -> lecture.livre?.let(lecture::bookTitle).orEmpty()
-        is Ecran.Selecteur -> stringResource(FeaturesR.string.go_to)
-        is Ecran.Reglage -> when (e.ou) {
-            DestinationVous.LECTURE -> stringResource(FeaturesR.string.reading_settings)
-            DestinationVous.VERSET_DU_JOUR -> stringResource(FeaturesR.string.daily_verse)
-            DestinationVous.PARUTIONS -> stringResource(FeaturesR.string.new_releases)
-            DestinationVous.CATALOGUE -> "Design system"
-            DestinationVous.REGISTRE_DES_DROITS -> stringResource(FeaturesR.string.registre_titre)
-            DestinationVous.LICENCES -> stringResource(FeaturesR.string.open_source_licenses)
+    PredictiveBackHandler(
+        enabled = ecran != Ecran.Onglets ||
+            lecture.selection.isNotEmpty() ||
+            retoursDeRenvoi.isNotEmpty(),
+    ) { progression ->
+        val destination = when {
+            ecran is Ecran.Lecture && retoursDeRenvoi.isNotEmpty() -> null
+            lecture.selection.isNotEmpty() -> null
+            ecran is Ecran.Selecteur -> Ecran.Lecture
+            ecran != Ecran.Onglets -> Ecran.Onglets
+            else -> null
         }
-        Ecran.Onglets -> null
+        try {
+            progression.collect { evenement ->
+                if (destination != null) {
+                    retourEnCours = RetourEnCours(
+                        destination = destination,
+                        progression = evenement.progress,
+                        depuisLaDroite = evenement.swipeEdge == BackEventCompat.EDGE_RIGHT,
+                    )
+                }
+            }
+            // Au lâcher, l'écran courant finit de s'effacer avant de céder la
+            // place : la destination, déjà composée dessous, reste telle quelle.
+            retourEnCours?.let { enCours ->
+                animate(0f, 1f, animationSpec = tween(SORTIE_DU_RETOUR_MS)) { sortie, _ ->
+                    retourEnCours = enCours.copy(sortie = sortie)
+                }
+            }
+            retourAccompli()
+        } finally {
+            retourEnCours = null
+        }
     }
+
 
     // L'écran du compte, posé à deux endroits : l'onglet (tablette) et la
     // feuille du compte (téléphone). Une seule écriture, pour qu'ils ne
@@ -993,14 +1272,24 @@ private fun Racine(
         bibleGardeSaPage = false
         if (ecran == Ecran.Lecture) ecran = Ecran.Onglets
     }
-    val ecranDuCompte: @Composable () -> Unit = {
+    val ecranDuCompte: @Composable (avecTitre: Boolean) -> Unit = { avecTitre ->
         YouTab(
+            avecTitre = avecTitre,
             preferences = preferences,
             slotsRediges = lecture.slotsRediges,
             slotsTotal = lecture.slotsTotal,
             versets = lecture.versets,
             entreesDeLexique = lexique.entrees.size,
             fournisseurConnecte = fournisseurConnecte,
+            consentement = consentement,
+            onConsentement = { allume ->
+                if (allume) {
+                    allumerLeConsentement()
+                } else {
+                    coffre.consentement = false
+                    consentement = false
+                }
+            },
             peutAdministrer = DroitsAffiches.peutAdministrer(droits),
             onAller = {
             // Depuis la feuille du compte : on la referme, et le réglage
@@ -1020,10 +1309,12 @@ private fun Racine(
             },
             onDeconnecter = {
                 compte.fermer()
+                // Le coffre s'efface avec la session, consentement compris.
+                consentement = false
                 // La déconnexion voulue marque l'atelier à oublier : sans ça, le
                 // texte non relu resterait lisible hors ligne après le compte.
                 // Le lancement suivant l'efface et lit le public (iOS #717).
-                oublierLAtelier()
+                forgetWorkshop()
                 fournisseurConnecte = null
                 // Les droits appartiennent au compte, pas à l'appareil :
                 // un lecteur qui se connecte ensuite ne doit pas hériter,
@@ -1088,6 +1379,10 @@ private fun Racine(
             }
         },
     ) {
+    val tailleDesLibelles = tailleCommuneDesLibelles(
+        Onglet.entries.filter { !compact || it in ONGLETS_DE_LA_BARRE }.map { it.libelle() },
+        compact,
+    )
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             // La barre reste pendant la lecture, comme sur iOS : c'est par elle
@@ -1140,7 +1435,20 @@ private fun Racine(
                                 contentDescription = o.libelle(),
                             )
                         },
-                        label = { Text(o.libelle()) },
+                        // Un libellé d'onglet ne se coupe jamais au milieu du
+                        // mot : à 2×, « Récents » devenait « Récen / ts ». Les
+                        // cinq partagent une taille, celle où tient le plus
+                        // long (tailleCommuneDesLibelles) : rétrécis chacun de
+                        // son côté, « Rechercher » sortait plus petit que les
+                        // autres (refonte #788).
+                        label = {
+                            Text(
+                                o.libelle(),
+                                maxLines = 1,
+                                softWrap = false,
+                                fontSize = tailleDesLibelles,
+                            )
+                        },
                         colors = couleursDeSuite,
                     )
                 }
@@ -1153,544 +1461,684 @@ private fun Racine(
         },
         containerColor = ONTColors.background(theme),
     ) {
-    Scaffold(
-        // Transparent : le fond et son grain sont posés par `ontScreen`, en un
-        // seul endroit, pour qu'ils ne puissent ni manquer ni se doubler.
-        containerColor = Color.Transparent,
-        // Le voile partout, sauf sur la page de lecture (iOS 9e5a350).
-        modifier = Modifier.ontScreen(voile = ecran != Ecran.Lecture),
-        snackbarHost = { SnackbarHost(messages) },
-        topBar = {
-            if (titreDeLEcran != null) {
-                TopAppBar(
-                    title = {
-                        if (ecran == Ecran.Lecture) {
-                            // Une pastille, pas un titre : elle dit où l'on est
-                            // **et** elle s'ouvre. C'est le geste de YouVersion
-                            // et de Bible Strong. Sans elle, aller de
-                            // Bereshit 1 à Bereshit 18 demandait de revenir au
-                            // sommaire, replier le livre, le déplier, viser.
-                            //
-                            // ## Elle suit le registre, et c'est ici que ça
-                            // compte le plus
-                            //
-                            // Elle portait `chapitre.title` — « Bereshit 2 »,
-                            // le nom ONT, identique dans les deux registres.
-                            // Or c'est le seul endroit où le lecteur croise le
-                            // mot **pendant** qu'il lit : le sommaire et le
-                            // sélecteur se traversent, celle-ci reste sous les
-                            // yeux. Si le réglage doit se voir quelque part,
-                            // c'est ici.
-                            //
-                            // Une introduction garde son titre : elle n'a pas
-                            // de rang à traduire.
-                            // ## Une ligne, le seul nom du registre (iOS #608)
-                            //
-                            // Pont allumé : le pont ; éteint : le nom ONT. Puis
-                            // le rang seul (« · 9 »), et la sélection en
-                            // référence (« · 9 : 5 »). Une introduction porte
-                            // le nom du livre selon le registre, sans petites
-                            // capitales : c'est un repère, pas un titre (iOS
-                            // #725). Seul le nom du livre se coupe.
-                            val (livreDeLaPastille, suiteDeLaPastille) = lecture.chapitre?.let { u ->
-                                val livre = lecture.livre
-                                if (u.n <= 0) {
-                                    return@let (livre?.let { Registre.title(it.ontName(lecture.preferences.bookNaming), it.french, lecture.preferences.french) } ?: u.title) to ""
+    // Un état par onglet : la barre repliée du Lexique ne replie pas celle de
+    // la Bible, et chacune se retrouve comme on l'a laissée.
+    val etatsDesBarres = Onglet.entries.associateWith { rememberTopAppBarState() }
+    // Récents a son titre à lui — le nom du groupe courant, renommable — que
+    // `RecentsBarTitle` dessine dans la même grande barre.
+    // Changer de groupe rouvre la barre : la grille du groupe d'arrivée n'a
+    // rien à voir avec le défilement du précédent.
+    LaunchedEffect(recents.current.id) {
+        etatsDesBarres.getValue(Onglet.RECENTS).apply {
+            heightOffset = 0f
+            contentOffset = 0f
+        }
+    }
+    // ## Un écran, rendu pour lui-même (retour prédictif, refonte #788)
+    //
+    // Tout ce que l'écran dessine est fonction de **l'écran affiché**, et non
+    // de `ecran` : pendant un geste de retour, la destination se rend dessous
+    // pendant que l'écran courant suit le doigt. Les écritures, elles, vont
+    // toujours à `ecran`. Ce qui n'existe qu'une fois — le flou de la carte,
+    // les messages éphémères — ne s'attache qu'à l'instance du premier plan.
+    @Composable
+    fun CorpsDeLEcran(affiche: Ecran, auPremierPlan: Boolean) {
+        val titreDeLEcran = when (val e = affiche) {
+            Ecran.Lecture -> lecture.livre?.let(lecture::bookTitle).orEmpty()
+            is Ecran.Selecteur -> stringResource(FeaturesR.string.go_to)
+            is Ecran.Reglage -> when (e.ou) {
+                DestinationVous.LECTURE -> stringResource(FeaturesR.string.reading_settings)
+                DestinationVous.VERSET_DU_JOUR -> stringResource(FeaturesR.string.daily_verse)
+                DestinationVous.PARUTIONS -> stringResource(FeaturesR.string.new_releases)
+                DestinationVous.CATALOGUE -> "Design system"
+                DestinationVous.REGISTRE_DES_DROITS -> stringResource(FeaturesR.string.registre_titre)
+                DestinationVous.LICENCES -> stringResource(FeaturesR.string.open_source_licenses)
+            }
+            Ecran.Onglets -> null
+        }
+        val titreDeLOnglet: String? = when {
+            affiche != Ecran.Onglets -> null
+            onglet == Onglet.BIBLE -> stringResource(FeaturesR.string.app_name)
+            onglet == Onglet.LEXIQUE -> stringResource(FeaturesR.string.tab_lexicon)
+            // Une ḥuqqah ouverte porte son propre en-tête, avec son retour.
+            onglet == Onglet.HUQQOT && chuqqot.ouverte == null -> stringResource(FeaturesR.string.tab_huqqot)
+            onglet == Onglet.VOUS && !compact -> stringResource(FeaturesR.string.compte)
+            else -> null
+        }
+        val recentsEnGrandeBarre = affiche == Ecran.Onglets && onglet == Onglet.RECENTS
+        val repliDeLaBarre = if (titreDeLOnglet != null || recentsEnGrandeBarre) {
+            TopAppBarDefaults.exitUntilCollapsedScrollBehavior(etatsDesBarres.getValue(onglet))
+        } else {
+            null
+        }
+        Scaffold(
+            // Transparent : le fond et son grain sont posés par `ontScreen`, en un
+            // seul endroit, pour qu'ils ne puissent ni manquer ni se doubler.
+            containerColor = Color.Transparent,
+            // Le voile partout, sauf sur la page de lecture (iOS 9e5a350).
+            modifier = Modifier
+                .ontScreen(voile = affiche != Ecran.Lecture)
+                // Branché seulement quand la grande barre est là : sans elle, sa
+                // limite de repli n'est pas mesurée, et le comportement avalerait
+                // le défilement de l'écran.
+                .then(repliDeLaBarre?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier),
+            snackbarHost = { if (auPremierPlan) SnackbarHost(messages) },
+            topBar = {
+                if (titreDeLEcran != null) {
+                    TopAppBar(
+                        title = {
+                            if (affiche == Ecran.Lecture) {
+                                // Une pastille, pas un titre : elle dit où l'on est
+                                // **et** elle s'ouvre. C'est le geste de YouVersion
+                                // et de Bible Strong. Sans elle, aller de
+                                // Bereshit 1 à Bereshit 18 demandait de revenir au
+                                // sommaire, replier le livre, le déplier, viser.
+                                //
+                                // ## Elle suit le registre, et c'est ici que ça
+                                // compte le plus
+                                //
+                                // Elle portait `chapitre.title` — « Bereshit 2 »,
+                                // le nom ONT, identique dans les deux registres.
+                                // Or c'est le seul endroit où le lecteur croise le
+                                // mot **pendant** qu'il lit : le sommaire et le
+                                // sélecteur se traversent, celle-ci reste sous les
+                                // yeux. Si le réglage doit se voir quelque part,
+                                // c'est ici.
+                                //
+                                // Une introduction garde son titre : elle n'a pas
+                                // de rang à traduire.
+                                // ## Une ligne, le seul nom du registre (iOS #608)
+                                //
+                                // Pont allumé : le pont ; éteint : le nom ONT. Puis
+                                // le rang seul (« · 9 »), et la sélection en
+                                // référence (« · 9 : 5 »). Une introduction porte
+                                // le nom du livre selon le registre, sans petites
+                                // capitales : c'est un repère, pas un titre (iOS
+                                // #725). Seul le nom du livre se coupe.
+                                val (livreDeLaPastille, suiteDeLaPastille) = lecture.chapitre?.let { u ->
+                                    val livre = lecture.livre
+                                    if (u.n <= 0) {
+                                        return@let (livre?.let { Registre.title(it.ontName(lecture.preferences.bookNaming), it.french, lecture.preferences.french) } ?: u.title) to ""
+                                    }
+                                    val nom = when {
+                                        livre == null -> ""
+                                        Registre.frenchIsTitle(livre.french, lecture.preferences.french) ->
+                                            Registre.title(livre.title, livre.french, receivedFrench = true)
+                                        // Pont éteint : le nom ONT tel que le lecteur l'a
+                                        // choisi — court ou complet, Alef ou 1 (iOS #674).
+                                        else -> livre.ontName(lecture.preferences.bookNaming)
+                                    }
+                                    val rang = " · ${u.n}"
+                                    nom to if (lecture.selection.isEmpty()) {
+                                        rang
+                                    } else {
+                                        rang + ReferenceStyle.CHAPTER_VERSE_SEPARATOR + VerseRange.label(lecture.selection)
+                                    }
+                                } ?: (lecture.livre?.let(lecture::bookTitle).orEmpty() to "")
+                                val livreDeLecture = lecture.livre
+                                PastilleDeRenvoi(
+                                    livre = livreDeLaPastille,
+                                    suite = suiteDeLaPastille,
+                                    // Le nom ONT est de l'hébreu : le jeton, même ici (#705).
+                                    livreEnHebreu = lecture.chapitre != null && livreDeLecture != null &&
+                                        !Registre.frenchIsTitle(livreDeLecture.french, lecture.preferences.french),
+                                    onClick = { ecran = Ecran.Selecteur() },
+                                )
+                            } else {
+                                Text(titreDeLEcran)
+                            }
+                        },
+                        actions = {
+                            if (affiche == Ecran.Lecture) {
+                                // On règle la taille du texte quand on bute dessus,
+                                // pas quand on y pense. Obliger à quitter le
+                                // chapitre pour y aller, c'est garantir que
+                                // personne n'y touchera jamais.
+                                IconButton(onClick = { reglagesOuverts = true }) {
+                                    Icon(
+                                        Icons.Filled.FormatSize,
+                                        contentDescription = stringResource(FeaturesR.string.reading_settings),
+                                    )
                                 }
-                                val nom = when {
-                                    livre == null -> ""
-                                    Registre.frenchIsTitle(livre.french, lecture.preferences.french) ->
-                                        Registre.title(livre.title, livre.french, receivedFrench = true)
-                                    // Pont éteint : le nom ONT tel que le lecteur l'a
-                                    // choisi — court ou complet, Alef ou 1 (iOS #674).
-                                    else -> livre.ontName(lecture.preferences.bookNaming)
-                                }
-                                val rang = " · ${u.n}"
-                                nom to if (lecture.selection.isEmpty()) {
-                                    rang
-                                } else {
-                                    rang + ReferenceStyle.CHAPTER_VERSE_SEPARATOR + VerseRange.label(lecture.selection)
-                                }
-                            } ?: (lecture.livre?.let(lecture::bookTitle).orEmpty() to "")
-                            val livreDeLecture = lecture.livre
-                            PastilleDeRenvoi(
-                                livre = livreDeLaPastille,
-                                suite = suiteDeLaPastille,
-                                // Le nom ONT est de l'hébreu : le jeton, même ici (#705).
-                                livreEnHebreu = lecture.chapitre != null && livreDeLecture != null &&
-                                    !Registre.frenchIsTitle(livreDeLecture.french, lecture.preferences.french),
-                                onClick = { ecran = Ecran.Selecteur() },
-                            )
-                        } else {
-                            Text(titreDeLEcran)
-                        }
-                    },
-                    actions = {
-                        if (ecran == Ecran.Lecture) {
-                            // On règle la taille du texte quand on bute dessus,
-                            // pas quand on y pense. Obliger à quitter le
-                            // chapitre pour y aller, c'est garantir que
-                            // personne n'y touchera jamais.
-                            IconButton(onClick = { reglagesOuverts = true }) {
+                            }
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                onClick = {
+                                    // Le sélecteur revient à la lecture, pas au
+                                    // sommaire : on l'a ouvert **depuis** un
+                                    // chapitre, et le fermer ne doit pas le perdre.
+                                    ecran = if (affiche is Ecran.Selecteur) {
+                                        Ecran.Lecture
+                                    } else {
+                                        Ecran.Onglets
+                                    }
+                                },
+                            ) {
+                                // Une croix pour **fermer**, une flèche pour
+                                // **revenir**. Le sélecteur porte déjà une flèche
+                                // qui remonte d'une étape ; deux flèches empilées
+                                // qui ne font pas la même chose se lisent comme un
+                                // défaut, et on ne sait plus laquelle presser.
                                 Icon(
-                                    Icons.Filled.FormatSize,
-                                    contentDescription = stringResource(FeaturesR.string.reading_settings),
+                                    if (affiche is Ecran.Selecteur) {
+                                        Icons.Filled.Close
+                                    } else {
+                                        Icons.AutoMirrored.Filled.ArrowBack
+                                    },
+                                    contentDescription = stringResource(
+                                        if (affiche is Ecran.Selecteur) FeaturesR.string.close_without_changing else FeaturesR.string.back,
+                                    ),
                                 )
                             }
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = {
-                                // Le sélecteur revient à la lecture, pas au
-                                // sommaire : on l'a ouvert **depuis** un
-                                // chapitre, et le fermer ne doit pas le perdre.
-                                ecran = if (ecran is Ecran.Selecteur) {
-                                    Ecran.Lecture
-                                } else {
-                                    Ecran.Onglets
-                                }
-                            },
-                        ) {
-                            // Une croix pour **fermer**, une flèche pour
-                            // **revenir**. Le sélecteur porte déjà une flèche
-                            // qui remonte d'une étape ; deux flèches empilées
-                            // qui ne font pas la même chose se lisent comme un
-                            // défaut, et on ne sait plus laquelle presser.
-                            Icon(
-                                if (ecran is Ecran.Selecteur) {
-                                    Icons.Filled.Close
-                                } else {
-                                    Icons.AutoMirrored.Filled.ArrowBack
-                                },
-                                contentDescription = stringResource(
-                                    if (ecran is Ecran.Selecteur) FeaturesR.string.close_without_changing else FeaturesR.string.back,
-                                ),
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                            titleContentColor = ONTColors.brandInk(theme),
+                            navigationIconContentColor = ONTColors.brandInk(theme),
+                            actionIconContentColor = ONTColors.brandInk(theme),
+                        ),
+                    )
+                } else if (repliDeLaBarre != null) {
+                    // ## Le grand titre se replie dans la barre (refonte #788)
+                    //
+                    // Chaque onglet posait son titre dans son propre contenu, à sa
+                    // taille — 34, 32, 32 sp — et le Lexique ne l'annonçait même
+                    // pas comme un titre. La barre Expressive le porte pour tous :
+                    // grand au repos, il se replie au défilement et revient au
+                    // moindre retour vers le haut, comme dans les apps Pixel.
+                    LargeFlexibleTopAppBar(
+                        title = {
+                            if (recentsEnGrandeBarre) {
+                                RecentsBarTitle(recentsUi, recents)
+                            } else Text(
+                                titreDeLOnglet.orEmpty(),
+                                fontFamily = ONTFonts.display,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.semantics { heading() },
                             )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        titleContentColor = ONTColors.brandInk(theme),
-                        navigationIconContentColor = ONTColors.brandInk(theme),
-                        actionIconContentColor = ONTColors.brandInk(theme),
-                    ),
-                )
-            } else if (compact) {
-                TopAppBar(
-                    title = {},
-                    // ☰ en tête, à la racine de chaque onglet : il découvre
-                    // le panneau Qahal. Son nom pour le lecteur d'écran est
-                    // celui du panneau, comme sur iOS.
-                    navigationIcon = {
-                        // En renommage d'un groupe de Récents, ✕ prend la place
-                        // du ☰ : il annule, comme sur iOS.
-                        if (onglet == Onglet.RECENTS && recentsUi.renaming) {
-                            IconButton(onClick = { recentsUi.renaming = false }) {
-                                Icon(Icons.Filled.Close, contentDescription = stringResource(FeaturesR.string.annuler))
+                        },
+                        // « Sélection : N » en sous-titre de la barre, la place que
+                        // Material lui donne ; elle était posée à 143 dp dans la page.
+                        subtitle = recentsUi.selection
+                            ?.takeIf { recentsEnGrandeBarre && it.isNotEmpty() }
+                            ?.let { choisis -> { Text(stringResource(FeaturesR.string.selection_count, choisis.size)) } },
+                        navigationIcon = {
+                            // En renommage d'un groupe de Récents, ✕ prend la place
+                            // du ☰ : il annule, comme sur iOS.
+                            if (recentsEnGrandeBarre && recentsUi.renaming) {
+                                IconButton(onClick = { recentsUi.renaming = false }) {
+                                    Icon(Icons.Filled.Close, contentDescription = stringResource(FeaturesR.string.annuler))
+                                }
+                            } else if (compact && !(recentsEnGrandeBarre && recentsUi.searchingTabs)) {
+                                IconButton(onClick = { panneauOuvert = true }) {
+                                    Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
+                                }
                             }
-                        } else if (compact && !(onglet == Onglet.RECENTS && recentsUi.searchingTabs)) {
+                        },
+                        actions = {
+                            if (recentsEnGrandeBarre) {
+                                RecentsActions(recentsUi, recents, recentsCtx, remiseAuSommaire)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                            // Repliée, la barre passe au-dessus du texte qui défile :
+                            // elle prend alors un niveau de surface de la palette ONT.
+                            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            titleContentColor = ONTColors.inkStrong(theme),
+                            navigationIconContentColor = ONTColors.brandInk(theme),
+                            actionIconContentColor = ONTColors.brandInk(theme),
+                        ),
+                        scrollBehavior = repliDeLaBarre,
+                    )
+                } else if (compact) {
+                    TopAppBar(
+                        title = {},
+                        // ☰ en tête, à la racine de chaque onglet : il découvre
+                        // le panneau Qahal. Son nom pour le lecteur d'écran est
+                        // celui du panneau, comme sur iOS.
+                        navigationIcon = {
                             IconButton(onClick = { panneauOuvert = true }) {
                                 Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
                             }
-                        }
-                    },
-                    actions = {
-                        if (onglet == Onglet.RECENTS) {
-                            RecentsActions(recentsUi, recents, recentsCtx, remiseAuSommaire)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        navigationIconContentColor = ONTColors.brandInk(theme),
-                        actionIconContentColor = ONTColors.brandInk(theme),
-                    ),
-                )
-            }
-        },
-        bottomBar = {
-            if (ecran == Ecran.Lecture && lecture.selection.isNotEmpty()) {
-                SelectionBar(
-                    renvoi = lecture.renvoiAffiche(),
-                    dejaMarquee = lecture.selectionEstMarquee(),
-                    onCouleur = lecture::surligner,
-                    onEffacer = lecture::effacerLesMarques,
-                    onPartager = {
-                        val passage = lecture.chapitre?.verses
-                            ?.filter { it.n in lecture.selection }
-                            ?.joinToString(" ") { it.nodes.plainText() }
-                            .orEmpty()
-                        // **Le lien manquait, et il ne manquait que chez le
-                        // destinataire.** Le texte partagé semblait complet
-                        // depuis l'app ; celui qui le recevait n'avait aucun
-                        // moyen d'ouvrir ce qu'on lui citait. iOS en pose un
-                        // depuis toujours — c'est lui qui produit la carte
-                        // d'aperçu avec la vignette de la marque.
-                        val lien = lecture.chapitre?.let {
-                            LienPublic.passage(it.bookId, it.id, lecture.selection)
-                        }
-                        // La forme vit dans `Partage`, pas ici. Écrite au
-                        // point d'appel, elle s'écrivait deux fois — et les deux
-                        // avaient déjà divergé : le verset du jour partait sans
-                        // le lien que cet écran-ci y mettait.
-                        partager(contexte, Partage.texte(passage, lecture.renvoi(), lien))
-                    },
-                    onFermer = lecture::deselectionner,
-                )
-            }
-        },
-    ) { marges ->
-        Box(modifier = Modifier.fillMaxSize().padding(marges)) {
-            when {
-                lecture.chargement -> CircularProgressIndicator(
-                    color = ONTColors.accent(theme),
-                    modifier = Modifier.align(Alignment.Center),
-                )
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                            navigationIconContentColor = ONTColors.brandInk(theme),
+                            actionIconContentColor = ONTColors.brandInk(theme),
+                        ),
+                    )
+                }
+            },
+        ) { marges ->
+            Box(modifier = Modifier.fillMaxSize().padding(marges)) {
+                // ## La carte arrive et repart, elle ne clignote pas (refonte #788)
+                //
+                // Elle monte du bas en fondu, sur les ressorts du thème Expressive,
+                // et redescend de même ; « Réduire les animations » les coupe. Le
+                // renvoi affiché reste le dernier tant que la carte repart : sans
+                // lui, elle descendrait vide.
+                val carteVisible = affiche == Ecran.Lecture && lecture.selection.isNotEmpty()
+                var dernierRenvoi by remember { mutableStateOf("") }
+                if (carteVisible) dernierRenvoi = lecture.renvoiAffiche()
+                val ressort = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+                val fondu = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+                AnimatedVisibility(
+                    visible = carteVisible,
+                    enter = slideInVertically(ressort) { it } + fadeIn(fondu),
+                    exit = slideOutVertically(ressort) { it } + fadeOut(fondu),
+                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f),
+                ) {
+                    SelectionBar(
+                        renvoi = dernierRenvoi,
+                        dejaMarquee = lecture.selectionEstMarquee(),
+                        onCouleur = lecture::surligner,
+                        onEffacer = lecture::effacerLesMarques,
+                        onPartager = {
+                            val passage = lecture.chapitre?.verses
+                                ?.filter { it.n in lecture.selection }
+                                ?.joinToString(" ") { it.nodes.plainText() }
+                                .orEmpty()
+                            // **Le lien manquait, et il ne manquait que chez le
+                            // destinataire.** Le texte partagé semblait complet
+                            // depuis l'app ; celui qui le recevait n'avait aucun
+                            // moyen d'ouvrir ce qu'on lui citait. iOS en pose un
+                            // depuis toujours — c'est lui qui produit la carte
+                            // d'aperçu avec la vignette de la marque.
+                            val lien = lecture.chapitre?.let {
+                                LienPublic.passage(it.bookId, it.id, lecture.selection)
+                            }
+                            // La forme vit dans `Partage`, pas ici. Écrite au
+                            // point d'appel, elle s'écrivait deux fois — et les deux
+                            // avaient déjà divergé : le verset du jour partait sans
+                            // le lien que cet écran-ci y mettait.
+                            partager(contexte, Partage.texte(passage, lecture.renvoi(), lien))
+                        },
+                        onFermer = lecture::deselectionner,
+                        // Posée **sur** la page, et non sous elle : la page passe
+                        // derrière la carte translucide (iOS #769, refonte #788).
+                        pageAFlouter = flouDeLaLecture,
+                    )
+                }
+                // La page de lecture est la source du flou de la carte des actions
+                // (Haze, refonte #788) : la carte floute ce qui est dessous.
+                Box(Modifier.fillMaxSize().then(if (auPremierPlan) Modifier.hazeSource(flouDeLaLecture) else Modifier)) {
+                when {
+                    lecture.chargement -> CircularProgressIndicator(
+                        color = ONTColors.accent(theme),
+                        modifier = Modifier.align(Alignment.Center),
+                    )
 
-                ecran is Ecran.Selecteur -> ReferencePicker(
-                    model = lecture,
-                    livreCourant = lecture.livre?.id,
-                    uniteCourante = lecture.chapitre?.id,
-                    livreImpose = (ecran as Ecran.Selecteur).livre,
-                    onAller = { livre, unite, verset ->
-                        // Un livre ouvert depuis le sommaire crée une carte ;
-                        // le reste fait suivre la carte active (iOS #608).
-                        if (depuisLeSommaire) recents.open(livre, unite, verset)
-                        depuisLeSommaire = false
-                        lecture.ouvrir(livre, unite)
-                        // Un verset choisi dans le sélecteur est une arrivée
-                        // visée : le focus, et non plus une sélection.
-                        versetVise = verset
-                        focusVise = verset != null
-                        ecran = Ecran.Lecture
-                    },
-                )
+                    affiche is Ecran.Selecteur -> ReferencePicker(
+                        model = lecture,
+                        livreCourant = lecture.livre?.id,
+                        uniteCourante = lecture.chapitre?.id,
+                        livreImpose = affiche.livre,
+                        onAller = { livre, unite, verset ->
+                            // Un livre ouvert depuis le sommaire crée une carte ;
+                            // le reste fait suivre la carte active (iOS #608).
+                            if (depuisLeSommaire) recents.open(livre, unite, verset)
+                            depuisLeSommaire = false
+                            lecture.ouvrir(livre, unite)
+                            // Un verset choisi dans le sélecteur est une arrivée
+                            // visée : le focus, et non plus une sélection.
+                            versetVise = verset
+                            focusVise = verset != null
+                            ecran = Ecran.Lecture
+                        },
+                    )
 
-                ecran is Ecran.Reglage -> when ((ecran as Ecran.Reglage).ou) {
-                    DestinationVous.LECTURE -> ReadingSettings(preferences, onPreferences)
-                    DestinationVous.VERSET_DU_JOUR -> DailyVerseSettings(
-                        preferences = preferences,
-                        apercu = remember { VersetDuJourWorker.apercu(contexte) },
-                        onChange = { rappel ->
-                            onPreferences(preferences.copy(daily = rappel))
-                            if (rappel.enabled &&
-                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    affiche is Ecran.Reglage -> when (affiche.ou) {
+                        DestinationVous.LECTURE -> ReadingSettings(preferences, onPreferences)
+                        DestinationVous.VERSET_DU_JOUR -> DailyVerseSettings(
+                            preferences = preferences,
+                            apercu = remember { VersetDuJourWorker.apercu(contexte) },
+                            onChange = { rappel ->
+                                onPreferences(preferences.copy(daily = rappel))
+                                if (rappel.enabled &&
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                                ) {
+                                    demanderLaPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    VersetDuJourWorker.programmer(contexte, rappel)
+                                }
+                            },
+                        )
+                        DestinationVous.PARUTIONS -> ParutionsSettings()
+                        DestinationVous.CATALOGUE -> DSCatalog()
+                        DestinationVous.LICENCES -> OpenSourceLicenses()
+                        // Le registre se lit hors du fil principal : le service est
+                        // bloquant. Le serveur revérifie le droit à chaque lecture —
+                        // un 403 s'affiche, il ne se contourne pas.
+                        DestinationVous.REGISTRE_DES_DROITS -> RegistreDesDroits(
+                            charger = { withContext(Dispatchers.IO) { droitsDuCompte.registre() } },
+                            accorder = { sujet, droits ->
+                                withContext(Dispatchers.IO) { droitsDuCompte.accorder(sujet, droits) }
+                            },
+                            chargerLeJournal = { withContext(Dispatchers.IO) { droitsDuCompte.journal() } },
+                        )
+                    }
+
+                    affiche is Ecran.Lecture -> {
+                        val chapitre = lecture.chapitre
+                        if (chapitre == null) {
+                            Text(
+                                lecture.echec ?: stringResource(FeaturesR.string.nothing_to_read),
+                                color = ONTColors.inkSoft(theme),
+                                modifier = Modifier.align(Alignment.Center),
+                            )
+                        } else {
+                            @Suppress("UNUSED_EXPRESSION") lecture.revisionDesMarques
+                            GlissementDUnite(
+                                peutAllerAvant = lecture.precedente() != null,
+                                peutAllerApres = lecture.suivante() != null,
+                                uniteCourante = chapitre.id,
+                                // Le numéro montré dans le creux, comme sur iOS :
+                                // il dit **où l'on va** avant d'y aller.
+                                numeroAvant = lecture.precedente()?.n,
+                                numeroApres = lecture.suivante()?.n,
+                                onAvant = { lecture.precedente()?.let { lecture.aller(it) } },
+                                onApres = { lecture.suivante()?.let { lecture.aller(it) } },
                             ) {
-                                demanderLaPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            ChapterScreen(
+                                chapitre = chapitre,
+                                reglages = preferences,
+                                livre = lecture.esquisse(chapitre.bookId),
+                                versetVise = versetVise,
+                                focusVise = focusVise,
+                                etatListe = etatDeLecture,
+                                selection = lecture.selection,
+                                onVerset = { n ->
+                                    // Désigner un verset ouvre le mode sélection,
+                                    // l'étend, ou le referme. **Trois** sensations
+                                    // distinctes, pas deux : le système réserve
+                                    // `LongPress` à l'entrée dans un mode,
+                                    // `TextHandleMove` au déplacement d'une poignée
+                                    // de sélection de texte — ce qu'étendre la
+                                    // sélection est exactement —, et `ToggleOff` à
+                                    // ce qu'on éteint.
+                                    //
+                                    // La troisième vient d'iOS, qui l'a posée avant
+                                    // nous et pour une raison qui vaut ici :
+                                    // **entrer dans un mode demande de l'attention,
+                                    // en sortir rend la page.** Tant que fermer et
+                                    // retirer un verset se sentaient pareil, c'était
+                                    // le seul geste qu'on ne pouvait pas distinguer
+                                    // sans regarder — or savoir sans regarder est
+                                    // tout l'objet de ces vibrations.
+                                    val dernier =
+                                        lecture.selection.size == 1 && n in lecture.selection
+                                    haptique.performHapticFeedback(
+                                        when {
+                                            lecture.selection.isEmpty() -> HapticFeedbackType.LongPress
+                                            dernier -> HapticFeedbackType.ToggleOff
+                                            else -> HapticFeedbackType.TextHandleMove
+                                        },
+                                    )
+                                    lecture.basculer(n)
+                                    lecture.retenir(n)
+                                },
+                                onPositionLue = { n -> lecture.retenir(n) },
+                                marque = { verset -> lecture.surlignage(verset)?.color },
+                                onShem = { lemme -> shem = lemme },
+                                // ## Un renvoi ouvre la ḥuqqah qu'il désigne
+                                //
+                                // Publiée, sa page s'ouvre dans l'onglet Ḥuqqot
+                                // (#273). Pas encore publiée, on dit la vérité, comme
+                                // la fiche d'un lemme sans entrée : « pas encore
+                                // lisible ici », jamais « introuvable ». Laisser le
+                                // renvoi muet serait pire : coloré, donc promettant
+                                // un ailleurs, et sourd au doigt.
+                                onRenvoi = { cible ->
+                                    portee.launch {
+                                        val chuqqah = chuqqot.trouver(cible)
+                                        if (chuqqah != null) {
+                                            chuqqot.ouverte = chuqqah
+                                            onglet = Onglet.HUQQOT
+                                            // On sort de la lecture comme par la
+                                            // barre : la Bible garde sa page.
+                                            bibleGardeSaPage = true
+                                            ecran = Ecran.Onglets
+                                        } else {
+                                            messages.showSnackbar(
+                                                ressources.getString(FeaturesR.string.chuqqah_not_readable, cible),
+                                            )
+                                        }
+                                    }
+                                },
+                                // ## Une référence répond toujours, résolue ou non
+                                //
+                                // L'auteur l'a arbitré à l'écran : toutes portent
+                                // l'ambre et le pointillé, et l'apparence ne se
+                                // scinde pas. Scinder aurait appris au lecteur à
+                                // lire une marque de plus ; ici il touche, et le
+                                // vide devient une réponse au lieu d'un silence.
+                                //
+                                // 208 des 915 références du corpus visent des
+                                // livres que personne n'a traduits. Un toucher sans
+                                // réponse s'y lit comme une panne de l'app, pas
+                                // comme un état de la traduction.
+                                onReference = { reference ->
+                                    val cible = reference.cible
+                                    if (cible == null) {
+                                        // Le **nom du livre**, jamais un « ce
+                                        // passage » générique : « Ésaïe n'est pas
+                                        // encore traduit » dit ce qui manque et où
+                                        // en est le projet. « Indisponible » ne dit
+                                        // rien et se lit comme une panne.
+                                        //
+                                        // Un `Snackbar` là où iOS pose une alerte :
+                                        // il n'y a rien à consulter, rien à faire
+                                        // défiler, et c'est déjà la réponse que le
+                                        // renvoi de chuqqah donne dix lignes plus
+                                        // haut. Une boîte modale demanderait un
+                                        // geste pour refermer ce qui n'a rien à
+                                        // offrir.
+                                        portee.launch {
+                                            messages.showSnackbar(
+                                                ressources.getString(FeaturesR.string.not_translated_yet, reference.livre),
+                                            )
+                                        }
+                                    } else {
+                                        val depart = lecture.chapitre
+                                        // **Ne pas empiler sur soi-même.** Un
+                                        // renvoi vise parfois l'unité qu'on lit
+                                        // déjà — « voir plus haut au verset 4 » —,
+                                        // et le retour ramènerait alors à l'endroit
+                                        // d'où l'on n'est jamais parti.
+                                        if (depart != null && depart.id != cible.unite) {
+                                            retoursDeRenvoi.add(
+                                                RetourDeLecture(
+                                                    livreId = depart.bookId,
+                                                    uniteId = depart.id,
+                                                    versets = lecture.selection,
+                                                    rang = etatDeLecture.firstVisibleItemIndex,
+                                                    decalage =
+                                                        etatDeLecture.firstVisibleItemScrollOffset,
+                                                ),
+                                            )
+                                        }
+                                        onglet = Onglet.BIBLE
+                                        ecran = Ecran.Lecture
+                                        lecture.ouvrir(cible.livre, cible.unite)
+                                        portee.launch {
+                                            // `ouvrir` charge dans une coroutine :
+                                            // désigner tout de suite désignerait
+                                            // dans l'unité d'avant. On attend celle
+                                            // qu'on a demandée — avec une borne de
+                                            // temps, faute de quoi un identifiant
+                                            // inconnu suspendrait la coroutine pour
+                                            // toujours.
+                                            val arrivee = withTimeoutOrNull(5_000) {
+                                                snapshotFlow { lecture.chapitre }
+                                                    .filterNotNull()
+                                                    .first { it.id == cible.unite }
+                                            }
+                                            // ## Le verset demandé est borné à ceux qui existent
+                                            //
+                                            // `cible` est calculée par le pipeline
+                                            // contre la table des plages du corpus.
+                                            // Elle peut viser un numéro que l'unité
+                                            // ne porte pas si le corpus embarqué est
+                                            // plus ancien que celui qui l'a produite
+                                            // — et la position de lecture retenue
+                                            // s'en trouverait empoisonnée. La leçon
+                                            // vient des liens profonds, vingt lignes
+                                            // plus haut ; elle vaut mot pour mot ici.
+                                            val n = cible.verset
+                                            val existe =
+                                                arrivee?.verses.orEmpty().any { it.n == n }
+                                            lecture.deselectionner()
+                                            if (n != null && existe) {
+                                                // La sélection **ordinaire**, celle
+                                                // qu'un doigt obtient : l'auteur l'a
+                                                // arbitré, et ce qu'elle ouvre chez
+                                                // nous s'ouvre avec elle.
+                                                lecture.basculer(n)
+                                                versetVise = n
+                                                focusVise = false
+                                            } else {
+                                                versetVise = null
+                                            }
+                                        }
+                                    }
+                                },
+                                onTerme = { lemme ->
+                                    lexique.charger()
+                                    terme = lemme
+                                },
+                            )
+                            }
+                        }
+                    }
+
+                    onglet == Onglet.QAHAL -> QahalTab(
+                        chapitre = qahal.chapitre,
+                        verset = qahal.verset,
+                        preferences = preferences,
+                        onPartager = { partager(contexte, it) },
+                    )
+
+                    onglet == Onglet.BIBLE -> BibleTab(
+                        model = lecture,
+                        position = lecture.reprendre(),
+                        filtre = filtreDeLaBible,
+                        onFiltre = { filtreDeLaBible = it },
+                        onReprendre = { position ->
+                            lecture.ouvrir(position.bookId, position.chapterId)
+                            versetVise = position.verse
+                            focusVise = true
+                            ecran = Ecran.Lecture
+                        },
+                        onOuvrir = { livre, unite ->
+                            if (unite == null) {
+                                // Toucher un livre montre **ses unités**, il ne
+                                // saute pas à la première. C'était le manque :
+                                // aucun chemin vers un autre chapitre depuis le
+                                // sommaire.
+                                depuisLeSommaire = true
+                                ecran = Ecran.Selecteur(livre)
                             } else {
-                                VersetDuJourWorker.programmer(contexte, rappel)
+                                lecture.ouvrir(livre, unite)
+                                ecran = Ecran.Lecture
                             }
                         },
                     )
-                    DestinationVous.PARUTIONS -> ParutionsSettings()
-                    DestinationVous.CATALOGUE -> DSCatalog()
-                    DestinationVous.LICENCES -> OpenSourceLicenses()
-                    // Le registre se lit hors du fil principal : le service est
-                    // bloquant. Le serveur revérifie le droit à chaque lecture —
-                    // un 403 s'affiche, il ne se contourne pas.
-                    DestinationVous.REGISTRE_DES_DROITS -> RegistreDesDroits(
-                        charger = { withContext(Dispatchers.IO) { droitsDuCompte.registre() } },
-                        accorder = { sujet, droits ->
-                            withContext(Dispatchers.IO) { droitsDuCompte.accorder(sujet, droits) }
-                        },
-                        chargerLeJournal = { withContext(Dispatchers.IO) { droitsDuCompte.journal() } },
-                    )
-                }
 
-                ecran is Ecran.Lecture -> {
-                    val chapitre = lecture.chapitre
-                    if (chapitre == null) {
-                        Text(
-                            lecture.echec ?: stringResource(FeaturesR.string.nothing_to_read),
-                            color = ONTColors.inkSoft(theme),
-                            modifier = Modifier.align(Alignment.Center),
-                        )
-                    } else {
-                        @Suppress("UNUSED_EXPRESSION") lecture.revisionDesMarques
-                        GlissementDUnite(
-                            peutAllerAvant = lecture.precedente() != null,
-                            peutAllerApres = lecture.suivante() != null,
-                            uniteCourante = chapitre.id,
-                            // Le numéro montré dans le creux, comme sur iOS :
-                            // il dit **où l'on va** avant d'y aller.
-                            numeroAvant = lecture.precedente()?.n,
-                            numeroApres = lecture.suivante()?.n,
-                            onAvant = { lecture.precedente()?.let { lecture.aller(it) } },
-                            onApres = { lecture.suivante()?.let { lecture.aller(it) } },
-                        ) {
-                        ChapterScreen(
-                            chapitre = chapitre,
-                            reglages = preferences,
-                            livre = lecture.esquisse(chapitre.bookId),
-                            versetVise = versetVise,
-                            focusVise = focusVise,
-                            etatListe = etatDeLecture,
-                            selection = lecture.selection,
-                            onVerset = { n ->
-                                // Désigner un verset ouvre le mode sélection,
-                                // l'étend, ou le referme. **Trois** sensations
-                                // distinctes, pas deux : le système réserve
-                                // `LongPress` à l'entrée dans un mode,
-                                // `TextHandleMove` au déplacement d'une poignée
-                                // de sélection de texte — ce qu'étendre la
-                                // sélection est exactement —, et `ToggleOff` à
-                                // ce qu'on éteint.
-                                //
-                                // La troisième vient d'iOS, qui l'a posée avant
-                                // nous et pour une raison qui vaut ici :
-                                // **entrer dans un mode demande de l'attention,
-                                // en sortir rend la page.** Tant que fermer et
-                                // retirer un verset se sentaient pareil, c'était
-                                // le seul geste qu'on ne pouvait pas distinguer
-                                // sans regarder — or savoir sans regarder est
-                                // tout l'objet de ces vibrations.
-                                val dernier =
-                                    lecture.selection.size == 1 && n in lecture.selection
-                                haptique.performHapticFeedback(
-                                    when {
-                                        lecture.selection.isEmpty() -> HapticFeedbackType.LongPress
-                                        dernier -> HapticFeedbackType.ToggleOff
-                                        else -> HapticFeedbackType.TextHandleMove
-                                    },
-                                )
-                                lecture.basculer(n)
-                                lecture.retenir(n)
-                            },
-                            onPositionLue = { n -> lecture.retenir(n) },
-                            marque = { verset -> lecture.surlignage(verset)?.color },
-                            onShem = { lemme -> shem = lemme },
-                            // ## Un renvoi ouvre la ḥuqqah qu'il désigne
-                            //
-                            // Publiée, sa page s'ouvre dans l'onglet Ḥuqqot
-                            // (#273). Pas encore publiée, on dit la vérité, comme
-                            // la fiche d'un lemme sans entrée : « pas encore
-                            // lisible ici », jamais « introuvable ». Laisser le
-                            // renvoi muet serait pire : coloré, donc promettant
-                            // un ailleurs, et sourd au doigt.
-                            onRenvoi = { cible ->
-                                portee.launch {
-                                    val chuqqah = chuqqot.trouver(cible)
-                                    if (chuqqah != null) {
-                                        chuqqot.ouverte = chuqqah
-                                        onglet = Onglet.HUQQOT
-                                        // On sort de la lecture comme par la
-                                        // barre : la Bible garde sa page.
-                                        bibleGardeSaPage = true
-                                        ecran = Ecran.Onglets
-                                    } else {
-                                        messages.showSnackbar(
-                                            ressources.getString(FeaturesR.string.chuqqah_not_readable, cible),
-                                        )
-                                    }
-                                }
-                            },
-                            // ## Une référence répond toujours, résolue ou non
-                            //
-                            // L'auteur l'a arbitré à l'écran : toutes portent
-                            // l'ambre et le pointillé, et l'apparence ne se
-                            // scinde pas. Scinder aurait appris au lecteur à
-                            // lire une marque de plus ; ici il touche, et le
-                            // vide devient une réponse au lieu d'un silence.
-                            //
-                            // 208 des 915 références du corpus visent des
-                            // livres que personne n'a traduits. Un toucher sans
-                            // réponse s'y lit comme une panne de l'app, pas
-                            // comme un état de la traduction.
-                            onReference = { reference ->
-                                val cible = reference.cible
-                                if (cible == null) {
-                                    // Le **nom du livre**, jamais un « ce
-                                    // passage » générique : « Ésaïe n'est pas
-                                    // encore traduit » dit ce qui manque et où
-                                    // en est le projet. « Indisponible » ne dit
-                                    // rien et se lit comme une panne.
-                                    //
-                                    // Un `Snackbar` là où iOS pose une alerte :
-                                    // il n'y a rien à consulter, rien à faire
-                                    // défiler, et c'est déjà la réponse que le
-                                    // renvoi de chuqqah donne dix lignes plus
-                                    // haut. Une boîte modale demanderait un
-                                    // geste pour refermer ce qui n'a rien à
-                                    // offrir.
-                                    portee.launch {
-                                        messages.showSnackbar(
-                                            ressources.getString(FeaturesR.string.not_translated_yet, reference.livre),
-                                        )
-                                    }
-                                } else {
-                                    val depart = lecture.chapitre
-                                    // **Ne pas empiler sur soi-même.** Un
-                                    // renvoi vise parfois l'unité qu'on lit
-                                    // déjà — « voir plus haut au verset 4 » —,
-                                    // et le retour ramènerait alors à l'endroit
-                                    // d'où l'on n'est jamais parti.
-                                    if (depart != null && depart.id != cible.unite) {
-                                        retoursDeRenvoi.add(
-                                            RetourDeLecture(
-                                                livreId = depart.bookId,
-                                                uniteId = depart.id,
-                                                versets = lecture.selection,
-                                                rang = etatDeLecture.firstVisibleItemIndex,
-                                                decalage =
-                                                    etatDeLecture.firstVisibleItemScrollOffset,
-                                            ),
-                                        )
-                                    }
-                                    onglet = Onglet.BIBLE
-                                    ecran = Ecran.Lecture
-                                    lecture.ouvrir(cible.livre, cible.unite)
-                                    portee.launch {
-                                        // `ouvrir` charge dans une coroutine :
-                                        // désigner tout de suite désignerait
-                                        // dans l'unité d'avant. On attend celle
-                                        // qu'on a demandée — avec une borne de
-                                        // temps, faute de quoi un identifiant
-                                        // inconnu suspendrait la coroutine pour
-                                        // toujours.
-                                        val arrivee = withTimeoutOrNull(5_000) {
-                                            snapshotFlow { lecture.chapitre }
-                                                .filterNotNull()
-                                                .first { it.id == cible.unite }
-                                        }
-                                        // ## Le verset demandé est borné à ceux qui existent
-                                        //
-                                        // `cible` est calculée par le pipeline
-                                        // contre la table des plages du corpus.
-                                        // Elle peut viser un numéro que l'unité
-                                        // ne porte pas si le corpus embarqué est
-                                        // plus ancien que celui qui l'a produite
-                                        // — et la position de lecture retenue
-                                        // s'en trouverait empoisonnée. La leçon
-                                        // vient des liens profonds, vingt lignes
-                                        // plus haut ; elle vaut mot pour mot ici.
-                                        val n = cible.verset
-                                        val existe =
-                                            arrivee?.verses.orEmpty().any { it.n == n }
-                                        lecture.deselectionner()
-                                        if (n != null && existe) {
-                                            // La sélection **ordinaire**, celle
-                                            // qu'un doigt obtient : l'auteur l'a
-                                            // arbitré, et ce qu'elle ouvre chez
-                                            // nous s'ouvre avec elle.
-                                            lecture.basculer(n)
-                                            versetVise = n
-                                            focusVise = false
-                                        } else {
-                                            versetVise = null
-                                        }
-                                    }
-                                }
-                            },
-                            onTerme = { lemme ->
-                                lexique.charger()
-                                terme = lemme
-                            },
-                        )
-                        }
-                    }
-                }
-
-                onglet == Onglet.QAHAL -> QahalTab(
-                    chapitre = qahal.chapitre,
-                    verset = qahal.verset,
-                    preferences = preferences,
-                    onPartager = { partager(contexte, it) },
-                )
-
-                onglet == Onglet.BIBLE -> BibleTab(
-                    model = lecture,
-                    position = lecture.reprendre(),
-                    filtre = filtreDeLaBible,
-                    onFiltre = { filtreDeLaBible = it },
-                    onReprendre = { position ->
-                        lecture.ouvrir(position.bookId, position.chapterId)
-                        versetVise = position.verse
-                        focusVise = true
-                        ecran = Ecran.Lecture
-                    },
-                    onOuvrir = { livre, unite ->
-                        if (unite == null) {
-                            // Toucher un livre montre **ses unités**, il ne
-                            // saute pas à la première. C'était le manque :
-                            // aucun chemin vers un autre chapitre depuis le
-                            // sommaire.
-                            depuisLeSommaire = true
-                            ecran = Ecran.Selecteur(livre)
-                        } else {
-                            lecture.ouvrir(livre, unite)
+                    onglet == Onglet.RECENTS -> RecentsTab(
+                        ui = recentsUi,
+                        model = recents,
+                        ctx = recentsCtx,
+                        uniteDe = { lecture.unite(it.bookId, it.chapterId) },
+                        filtre = filtreDeRecents,
+                        onFiltre = { filtreDeRecents = it },
+                        onOuvrir = { tab ->
+                            lecture.ouvrir(tab.bookId, tab.chapterId)
+                            versetVise = tab.verse
+                            focusVise = tab.verse != null
+                            onglet = Onglet.BIBLE
                             ecran = Ecran.Lecture
-                        }
-                    },
-                )
+                        },
+                        onPreparer = { tab ->
+                            // « Préparer la Bible » ouvre le chapitre en fond, sans
+                            // quitter Récents : c'est la page que l'onglet Bible
+                            // rendra (#699).
+                            lecture.ouvrir(tab.bookId, tab.chapterId)
+                            versetVise = tab.verse
+                            bibleGardeSaPage = true
+                        },
+                        onBible = {
+                            onglet = Onglet.BIBLE
+                            bibleGardeSaPage = false
+                            ecran = Ecran.Onglets
+                        },
+                        onNouvelOnglet = {
+                            onglet = Onglet.BIBLE
+                            bibleGardeSaPage = false
+                            ecran = Ecran.Onglets
+                        },
+                        onRemiseAuSommaire = remiseAuSommaire,
+                        onCompte = { compteOuvert = true },
+                        mouvementReduit = mouvementReduit,
+                    )
 
-                onglet == Onglet.RECENTS -> RecentsTab(
-                    ui = recentsUi,
-                    model = recents,
-                    ctx = recentsCtx,
-                    uniteDe = { lecture.unite(it.bookId, it.chapterId) },
-                    filtre = filtreDeRecents,
-                    onFiltre = { filtreDeRecents = it },
-                    onOuvrir = { tab ->
-                        lecture.ouvrir(tab.bookId, tab.chapterId)
-                        versetVise = tab.verse
-                        focusVise = tab.verse != null
-                        onglet = Onglet.BIBLE
-                        ecran = Ecran.Lecture
-                    },
-                    onPreparer = { tab ->
-                        // « Préparer la Bible » ouvre le chapitre en fond, sans
-                        // quitter Récents : c'est la page que l'onglet Bible
-                        // rendra (#699).
-                        lecture.ouvrir(tab.bookId, tab.chapterId)
-                        versetVise = tab.verse
-                        bibleGardeSaPage = true
-                    },
-                    onBible = {
-                        onglet = Onglet.BIBLE
-                        bibleGardeSaPage = false
-                        ecran = Ecran.Onglets
-                    },
-                    onNouvelOnglet = {
-                        onglet = Onglet.BIBLE
-                        bibleGardeSaPage = false
-                        ecran = Ecran.Onglets
-                    },
-                    onRemiseAuSommaire = remiseAuSommaire,
-                    onCompte = { compteOuvert = true },
-                    actionsDansLaBarre = compact,
-                    mouvementReduit = mouvementReduit,
-                )
+                    onglet == Onglet.RECHERCHE -> SearchScreen(
+                        model = recherche,
+                        francaisRecu = preferences.french,
+                        livresRediges = lecture.slotsRediges,
+                        livresTotal = lecture.slotsTotal,
+                        onOuvrir = { livre, unite, verset ->
+                            // Un résultat de recherche ouvre une carte de Récents.
+                            recents.open(livre, unite, verset)
+                            lecture.ouvrir(livre, unite)
+                            // Le verset du résultat — ou celui qu'ouvre un titre —
+                            // reçoit le focus d'arrivée.
+                            versetVise = verset
+                            focusVise = verset != null
+                            ecran = Ecran.Lecture
+                        },
+                    )
 
-                onglet == Onglet.RECHERCHE -> SearchScreen(
-                    model = recherche,
-                    francaisRecu = preferences.french,
-                    livresRediges = lecture.slotsRediges,
-                    livresTotal = lecture.slotsTotal,
-                    onOuvrir = { livre, unite, verset ->
-                        // Un résultat de recherche ouvre une carte de Récents.
-                        recents.open(livre, unite, verset)
-                        lecture.ouvrir(livre, unite)
-                        // Le verset du résultat — ou celui qu'ouvre un titre —
-                        // reçoit le focus d'arrivée.
-                        versetVise = verset
-                        focusVise = verset != null
-                        ecran = Ecran.Lecture
-                    },
-                )
+                    onglet == Onglet.HUQQOT -> ChuqqotTab(model = chuqqot, preferences = preferences)
 
-                onglet == Onglet.HUQQOT -> ChuqqotTab(model = chuqqot, preferences = preferences)
+                    onglet == Onglet.LEXIQUE && listeEtDetail -> Row(Modifier.fillMaxSize()) {
+                        LexiconTab(
+                            model = lexique,
+                            onOuvrir = { ficheDuVolet = FicheDuVolet(it, nom = false) },
+                            onOuvrirUnNom = { ficheDuVolet = FicheDuVolet(it, nom = true) },
+                            onOuvrirLaPrononciation = { prononciationOuverte = true },
+                            modifier = Modifier.weight(0.42f),
+                            selection = ficheDuVolet?.let { if (it.nom) cleDeNom(it.lemme) else cleDeTerme(it.lemme) },
+                        )
+                        VoletDeFiche(
+                            fiche = ficheDuVolet,
+                            lexique = lexique,
+                            shemot = shemot,
+                            preferences = preferences,
+                            modifier = Modifier.weight(0.58f),
+                        )
+                    }
 
-                onglet == Onglet.LEXIQUE -> LexiconTab(
-                    model = lexique,
-                    onOuvrir = { terme = it },
-                    onOuvrirUnNom = { shem = it },
-                    onOuvrirLaPrononciation = { prononciationOuverte = true },
-                )
+                    onglet == Onglet.LEXIQUE -> LexiconTab(
+                        model = lexique,
+                        onOuvrir = { terme = it },
+                        onOuvrirUnNom = { shem = it },
+                        onOuvrirLaPrononciation = { prononciationOuverte = true },
+                    )
 
-                else -> ecranDuCompte()
+                    else -> ecranDuCompte(false)
+                }
+                }
             }
         }
+    }
+
+    EcransEmpiles(ecran = ecran, retour = retourEnCours) { affiche, auPremierPlan ->
+        CorpsDeLEcran(affiche, auPremierPlan)
     }
     }
     }
@@ -1702,7 +2150,7 @@ private fun Racine(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = ONTColors.screenBackground(theme),
         ) {
-            ecranDuCompte()
+            ecranDuCompte(true)
         }
     }
 
@@ -1727,7 +2175,12 @@ private fun Racine(
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = ONTColors.surface(theme),
             ) {
-                ShemSheet(entree = entree, reglages = preferences)
+                ShemSheet(
+                    entree = entree,
+                    occurrences = remember(lemme) { shemot.occurrences(lemme) },
+                    reglages = preferences,
+                    lireLeCorps = shemot::definition,
+                )
             }
         }
     }
@@ -1777,10 +2230,12 @@ private fun PastilleDeRenvoi(livre: String, suite: String, livreEnHebreu: Boolea
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
     ) {
-        // **Un plafond, et le nom du livre qui cède** (170 dp, iOS #608) : un nom
-        // long — « Apocalypse of Abraham · 2 » — poussait la pastille hors de
-        // la barre. Le rang et la sélection restent entiers.
-        Row(Modifier.widthIn(max = 170.dp), verticalAlignment = Alignment.CenterVertically) {
+        // **Le nom du livre cède, et seulement lui** (iOS #608) : un nom long —
+        // « Apocalypse of Abraham · 2 » — poussait la pastille hors de la barre.
+        // Le plafond était 170 dp fixes : avec le texte agrandi, il coupait un
+        // nom qui tenait. Il est désormais la place que la barre laisse
+        // (refonte #788) ; le rang et la sélection restent entiers.
+        Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 livre,
                 color = ONTColors.brandInk(theme),
@@ -1856,3 +2311,43 @@ private fun suiteCouleurs(theme: ReadingTheme): NavigationSuiteItemColors {
         ),
     )
 }
+
+/**
+ * La taille commune des libellés de la barre : celle où le plus long tient
+ * sur une ligne dans la largeur d'un onglet, sans dépasser `labelMedium` ni
+ * descendre sous [PLANCHER_DES_LIBELLES].
+ *
+ * Mesuré en gras, pour que l'onglet choisi tienne aussi. Hors téléphone, le
+ * rail laisse la place : la taille du thème.
+ */
+@Composable
+private fun tailleCommuneDesLibelles(libelles: List<String>, compact: Boolean): TextUnit {
+    val style = MaterialTheme.typography.labelMedium
+    val densite = LocalDensity.current
+    val mesureur = rememberTextMeasurer()
+    val largeurDeLaFenetre = LocalWindowInfo.current.containerSize.width
+    return remember(libelles, compact, largeurDeLaFenetre, densite, style) {
+        if (!compact || libelles.isEmpty() || largeurDeLaFenetre == 0) return@remember style.fontSize
+        val disponible = largeurDeLaFenetre / libelles.size - with(densite) { (MARGE_DES_LIBELLES * 2).roundToPx() }
+        val plancher = with(densite) { PLANCHER_DES_LIBELLES.toSp() }.value
+        fun plusLargeA(taille: Float) = libelles.maxOf {
+            mesureur.measure(
+                it,
+                style.copy(fontSize = taille.sp, fontWeight = FontWeight.Bold),
+                softWrap = false,
+                maxLines = 1,
+            ).size.width
+        }
+        // Mesuré à chaque taille, pas par une règle de trois : l'espacement des
+        // lettres de `labelMedium` est fixe et ne rétrécit pas avec la fonte.
+        var taille = style.fontSize.value
+        while (taille > plancher && plusLargeA(taille) > disponible) taille -= 0.5f
+        maxOf(plancher, taille).sp
+    }
+}
+
+/** En dp, pas en sp : en sp le plancher grandirait avec l'échelle, et à 2× « Rechercher » ne tiendrait plus. */
+private val PLANCHER_DES_LIBELLES = 10.dp
+
+/** L'air laissé de chaque côté d'un libellé, dans la largeur de son onglet. */
+private val MARGE_DES_LIBELLES = 4.dp

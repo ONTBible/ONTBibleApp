@@ -1773,7 +1773,9 @@ mod gerer_les_droits {
 /// une passkey ne s'écrit pas deux fois.
 pub(crate) mod passkeys {
     use super::*;
-    use crate::domain::passkey::{StoredPasskey, ORIGIN, RP_ID};
+    use crate::domain::passkey::{StoredPasskey, ORIGINS, RP_ID};
+
+    const ORIGIN: &str = ORIGINS[0];
     use ring::digest::{digest, SHA256};
     use ring::rand::SystemRandom;
     use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};

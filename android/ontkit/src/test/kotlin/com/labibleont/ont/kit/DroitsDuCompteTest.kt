@@ -237,7 +237,7 @@ class DroitsDuCompteTest {
      */
     @Test
     fun `l essai est connu mais pas propose a l accord`() {
-        assertEquals("atelier-essai", DroitDuCompte.ATELIER_ESSAI)
-        assertFalse(DroitDuCompte.ATELIER_ESSAI in GestionDesDroits.DROITS_CONNUS)
+        assertEquals("atelier-essai", DroitDuCompte.WORKSHOP_PREVIEW)
+        assertFalse(DroitDuCompte.WORKSHOP_PREVIEW in GestionDesDroits.DROITS_CONNUS)
     }
 }

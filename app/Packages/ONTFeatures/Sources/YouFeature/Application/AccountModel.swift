@@ -85,6 +85,16 @@ public final class AccountModel {
     public private(set) var lastSync: Date?
     public private(set) var syncing = false
 
+    /// Les annotations que le compte porte déjà sur le serveur, proposées
+    /// **une fois, juste après la connexion**, tant que la synchronisation des
+    /// annotations est éteinte sur cet appareil.
+    ///
+    /// Décision de l'auteur, le 23 décembre 2026 : un appareil neuf ne montrait
+    /// rien de ses surlignages, et rien ne disait qu'ils existaient. On propose ;
+    /// « oui » allume la synchronisation. Rien ne quitte l'appareil sans ce choix.
+    public private(set) var pendingAnnotationOffer: Int?
+    private var offerAnnotationsAfterSignIn = false
+
     /// Ce que le lecteur dit de lui — privé aujourd'hui, profil du Qahal
     /// demain.
     ///
@@ -357,10 +367,7 @@ public final class AccountModel {
                 redirectURI: grant.redirectURI,
                 verifier: grant.verifier
             )
-            store.session = session
-            reconnaitreLeProprietaire(de: session)
-            amorcerLeProfil(depuis: grant)
-            state = .signedIn
+            await completeSignIn(session, grant: grant)
         } catch AccountError.cancelled {
             // Annuler n'est pas une erreur.
             state = .signedOut
@@ -375,6 +382,20 @@ public final class AccountModel {
             let lisible = AccountError.lisible(error, for: provider)
             state = .failed(lisible.localizedDescription)
         }
+    }
+
+    /// Ce qui suit l'accord du fournisseur, séparé de `signIn` pour être
+    /// éprouvé : `SignInFlow` parle à `ASAuthorizationController`, qu'aucune
+    /// épreuve ne peut faire répondre.
+    func completeSignIn(_ session: Session, grant: AuthorizationGrant) async {
+        store.session = session
+        reconnaitreLeProprietaire(de: session)
+        amorcerLeProfil(depuis: grant)
+        state = .signedIn
+        // Le profil du compte descend tout de suite, et les annotations qui
+        // attendent sur le serveur se proposent.
+        offerAnnotationsAfterSignIn = true
+        await synchronise(declenchee: .automatique)
     }
 
     /// Pose le nom qu'Apple vient de confier, **et seulement s'il y a la place**.
@@ -424,10 +445,24 @@ public final class AccountModel {
         }
         guard change else { return }
 
-        // La date suit l'écriture, comme partout ailleurs : c'est elle qui
-        // arbitre entre deux appareils, et un profil modifié sans elle perdrait
-        // sa fusion au prochain échange.
-        neuf.updatedAt = Date()
+        // ## Le nom d'Apple n'est pas une écriture du lecteur
+        //
+        // Il était daté de maintenant, « comme toute écriture ». Le
+        // 23 décembre 2026, l'auteur s'est connecté sur un appareil neuf :
+        // Apple y a redonné son nom d'état civil, daté de la seconde même. La
+        // fusion a jugé le profil du serveur plus ancien, et l'envoi qui a
+        // suivi l'a écrasé : nom d'usage, prénom choisi, courriel et portrait.
+        // L'iPhone l'a ensuite adopté à son tour.
+        //
+        // > ==Une valeur que le lecteur n'a pas écrite ne bat jamais une valeur
+        // > qu'il a écrite.==
+        //
+        // Sur un profil vide, le nom d'Apple est donc daté du plus loin
+        // possible : le profil du compte, s'il en existe un, gagne toujours,
+        // et un compte neuf garde le nom d'Apple, qui monte au premier envoi
+        // (le serveur accepte tout profil quand il n'en a aucun). Sur un profil
+        // déjà rempli, la date ne bouge pas.
+        neuf.updatedAt = profil.estVide ? .distantPast : profil.updatedAt
         profil = neuf
     }
 
@@ -499,6 +534,8 @@ public final class AccountModel {
         store.session = nil
         state = .signedOut
         lastSync = nil
+        pendingAnnotationOffer = nil
+        offerAnnotationsAfterSignIn = false
         // Les droits appartiennent au compte, pas à l'appareil : un lecteur qui
         // se connecte ensuite ne doit pas hériter, même un instant, de
         // l'entrée « Administrer » du précédent.
@@ -657,6 +694,19 @@ public final class AccountModel {
         case automatique
     }
 
+    /// « Les retrouver » : le lecteur accorde la synchronisation des
+    /// annotations, et elles descendent aussitôt.
+    public func acceptAnnotationOffer() async {
+        pendingAnnotationOffer = nil
+        consent = true
+        await synchronise(declenchee: .automatique)
+    }
+
+    /// « Pas maintenant » : rien ne change, l'interrupteur reste éteint.
+    public func declineAnnotationOffer() {
+        pendingAnnotationOffer = nil
+    }
+
     public func synchronise() async {
         await synchronise(declenchee: .bouton)
     }
@@ -696,6 +746,12 @@ public final class AccountModel {
 
         do {
             let remote = try await sync.pull(since: nil)
+
+            if offerAnnotationsAfterSignIn {
+                offerAnnotationsAfterSignIn = false
+                let waiting = remote.highlights.filter { !$0.deleted }.count
+                if !consent, waiting > 0 { pendingAnnotationOffer = waiting }
+            }
 
             // **La descente est filtrée, pas refusée.** Sans consentement, on
             // prend le profil et l'on jette les annotations — plutôt que de ne

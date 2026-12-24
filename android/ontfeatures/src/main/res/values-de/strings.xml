@@ -22,7 +22,7 @@
     <string name="oui">ja</string>
     <string name="non">nein</string>
     <string name="non_verifie">nicht geprüft</string>
-    <string name="droit_atelier">Werkstatt</string>
+    <string name="droit_workshop">Werkstatt</string>
     <string name="droit_administration">Verwaltung</string>
     <string name="socle">Basis</string>
     <string name="socle_description">Vom Server gesetzt: lässt sich nicht in der App entfernen.</string>
@@ -235,12 +235,12 @@
     <string name="huqqot_permanent">Eine bleibende Aussage wird nicht „vorläufig“ veröffentlicht: Sie würde sich selbst widersprechen.</string>
     <string name="move_up">Nach oben verschieben</string>
     <string name="move_down">Nach unten verschieben</string>
-    <string name="atelier_mis_a_jour">Werkstatt aktualisiert</string>
-    <plurals name="atelier_mis_a_jour_corps">
+    <string name="workshop_updated">Werkstatt aktualisiert</string>
+    <plurals name="workshop_updated_body">
         <item quantity="one">%1$d Einheit · %2$s — tippen, um es jetzt zu öffnen</item>
         <item quantity="other">%1$d Einheiten · %2$s — tippen, um es jetzt zu öffnen</item>
     </plurals>
-    <string name="atelier_canal">Werkstatt</string>
+    <string name="workshop_channel">Werkstatt</string>
     <string name="lexique_intraduisibles">Unübersetzbares</string>
     <string name="lexique_vocabulaire_fixe">Festes Vokabular</string>
     <string name="lexique_shemot">Shemot</string>
@@ -259,4 +259,28 @@
     <string name="hebrew_font_arimo_note">Serifenlos, geradlinig</string>
     <string name="hebrew_font_alef_note">Serifenlos, rund</string>
     <string name="open_source_licenses">Open-Source-Lizenzen</string>
+    <string name="proper_noun">Eigenname</string>
+    <string name="landmarks">Anhaltspunkte</string>
+    <string name="in_the_body">Im Grundtext</string>
+    <string name="forms_label">Formen</string>
+    <string name="no_occurrence_yet">Bisher kein Vorkommen im verfassten Korpus.</string>
+    <plurals name="and_n_others">
+        <item quantity="one">… und %1$d weiterer</item>
+        <item quantity="other">… und %1$d weitere</item>
+    </plurals>
+    <string name="what_the_name_carries">Was sein Name trägt</string>
+    <string name="shem_without_entry">Dieser Name ist im Text markiert, aber sein Eintrag ist noch nicht geschrieben.</string>
+    <string name="what_it_means">Was es bedeutet</string>
+    <string name="sync_my_annotations">Meine Anmerkungen synchronisieren</string>
+    <string name="restore_annotations_title">Ihre Anmerkungen wiederherstellen?</string>
+    <string name="restore_annotations">Wiederherstellen</string>
+    <string name="not_now">Nicht jetzt</string>
+    <plurals name="restore_annotations_message">
+        <item quantity="one">Ihr Konto hat eine Anmerkung auf dem Server. Sie hier wiederherzustellen schaltet „Meine Anmerkungen synchronisieren“ ein.</item>
+        <item quantity="other">Ihr Konto hat %1$d Anmerkungen auf dem Server. Sie hier wiederherzustellen schaltet „Meine Anmerkungen synchronisieren“ ein.</item>
+    </plurals>
+    <string name="sync_consent_footer">Ihre Markierungen und Notizen verraten, was Sie lesen und wo Sie innehalten. Solange dieser Schalter aus ist, verlassen sie dieses Gerät nicht.</string>
+    <string name="lexicon_pick_an_entry">Wählen Sie einen Eintrag, um ihn hier zu lesen.</string>
+    <string name="shem_unreadable">Eintrag nicht gefunden</string>
+    <string name="people">Personen</string>
 </resources>

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.components.ONTBookName
 import com.labibleont.ont.designsystem.components.ONTBookNameStyle
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
@@ -85,25 +86,17 @@ public fun SearchScreen(
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = model.requete,
-            onValueChange = model::saisir,
-            placeholder = { Text(stringResource(R.string.search_prompt)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = ONTColors.surface(theme),
-                unfocusedContainerColor = ONTColors.surface(theme),
-                focusedIndicatorColor = ONTColors.accent(theme),
-                unfocusedIndicatorColor = ONTColors.separator(theme),
-                cursorColor = ONTColors.accent(theme),
-            ),
-            modifier = Modifier
+        ONTSearchField(
+                value = model.requete,
+                onValueChange = model::saisir,
+                placeholder = stringResource(R.string.search_prompt),
+                effacer = stringResource(R.string.clear),
+                modifier = Modifier
                 .zoneDeSaisie()
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 8.dp)
                 .focusRequester(focus),
-        )
+            )
 
         Row(modifier = Modifier.padding(horizontal = 20.dp)) {
             for (p in SearchScope.entries) {

@@ -210,33 +210,123 @@ public final class DiskGlossaryRepository: GlossaryRepository, @unchecked Sendab
 /// l'indexation du pipeline dans **trois liseuses**, avec la certitude qu'elles
 /// divergeront. Le pipeline est le seul endroit où la forme se décide ; les
 /// liseuses la lisent.
+///
+/// ## La langue, couche par couche
+///
+/// Les fiches traduites suivent la même règle, une couche plus loin : **la
+/// langue du disque fait foi quand il la porte**, celle du socle sinon. Le
+/// site ne publie pas encore les langues — un disque à jour en français ne
+/// doit pas pour autant masquer les fiches traduites que le paquet embarque.
+/// Et quand le disque porte la langue, une fiche qu'il ne traduit pas reste
+/// française : la traduction du paquet serait d'avant la sienne.
+///
+/// Dans tous les cas, **une fiche n'affiche son titre traduit que si son
+/// corps traduit est disponible**, du disque ou du socle — voir
+/// `ShemotShelf`.
 public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
     private let dossier: URL
     private let socle: any ShemotRepository
+    private let language: String?
     private let lock = NSLock()
-    private var cached: [ShemEntry]?
+    private var shelf: ShemotShelf
+    private var cachedOccurrences: [String: [Occurrence]]?
 
     public init(
         dossier: URL = CorpusUpdater.dossierParDefaut(),
-        socle: any ShemotRepository = BundleShemotRepository()
+        socle: any ShemotRepository = BundleShemotRepository(),
+        language: String? = ShemotLanguage.current
     ) {
         self.dossier = dossier
         self.socle = socle
+        self.language = language
+        self.shelf = Self.shelf(in: dossier, language: language)
     }
 
+    private static func shelf(in folder: URL, language: String?) -> ShemotShelf {
+        ShemotShelf(
+            read: { path in try? Data(contentsOf: folder.appendingPathComponent(path)) },
+            exists: { path in
+                FileManager.default.fileExists(atPath: folder.appendingPathComponent(path).path)
+            },
+            language: language)
+    }
+
+    /// L'index du disque, `shemot.json` du disque à défaut, le socle sinon —
+    /// chaque fiche sous son titre traduit quand son corps traduit est là —
+    /// voir `translatedTitles()`.
+    ///
+    /// Le verrou est rendu avant d'appeler le socle, comme partout ici.
     public func entries() throws -> [ShemEntry] {
         lock.lock()
-        defer { lock.unlock() }
+        let french = shelf.frenchEntries()
+        lock.unlock()
+        guard let french else { return try socle.entries() }
+        return ShemotShelf.overlay(french, titles: translatedTitles())
+    }
 
-        if let cached { return cached }
-        let entries: [ShemEntry]
-        if let file: ONTSchema.ShemotFile = lire("shemot.json") {
-            entries = file.entries.map(ShemEntry.init)
-        } else {
-            entries = try socle.entries()
+    /// Les titres traduits affichables : ceux de l'index du disque dont le
+    /// corps est là, sur le disque ou dans le socle ; ceux du socle quand le
+    /// disque ne porte pas la langue.
+    public func translatedTitles() -> [String: String]? {
+        lock.lock()
+        let indexOnDisk = shelf.translationIndex()
+        let availableOnDisk = shelf.translatedTitles() ?? [:]
+        lock.unlock()
+        guard let indexOnDisk else { return socle.translatedTitles() }
+        let availableInSocle = socle.translatedTitles() ?? [:]
+        return indexOnDisk.filter { lemma, _ in
+            availableOnDisk[lemma] != nil || availableInSocle[lemma] != nil
         }
-        cached = entries
-        return entries
+    }
+
+    /// Le corps traduit : du disque, ou du socle quand le disque ne porte
+    /// pas la langue, ou qu'il la porte sans la part de cette fiche.
+    public func translatedDefinition(of lemma: String) -> [Block]? {
+        lock.lock()
+        let indexOnDisk = shelf.translationIndex()
+        let fromDisk = shelf.translatedDefinition(of: lemma)
+        lock.unlock()
+        if let fromDisk { return fromDisk }
+        if let indexOnDisk, indexOnDisk[lemma] == nil { return nil }
+        return socle.translatedDefinition(of: lemma)
+    }
+
+    /// Le corps d'une fiche, **de la même source que la liste** quand elle le
+    /// porte.
+    ///
+    /// Le socle ne répond que pour ce que le disque ne donne pas : une part
+    /// pas encore téléchargée, ou un disque sans fiches. C'est la règle de
+    /// tout le corpus — le disque recouvre le bundle fichier par fichier —,
+    /// appliquée part par part.
+    ///
+    /// Le verrou est rendu avant d'appeler le socle, comme pour les
+    /// occurrences : il a le sien.
+    ///
+    /// La traduction passe devant le français, d'où qu'elle vienne : voir
+    /// `translatedDefinition(of:)` pour l'ordre de ses sources.
+    public func definition(of lemma: String) throws -> [Block] {
+        if let translated = translatedDefinition(of: lemma) { return translated }
+        lock.lock()
+        let fromDisk = shelf.frenchDefinition(of: lemma)
+        lock.unlock()
+        if let fromDisk { return fromDisk }
+        return try socle.definition(of: lemma)
+    }
+
+    /// Même partage que `DiskGlossaryRepository.occurrences(of:)` : le disque
+    /// d'abord, le socle sinon, et le verrou rendu avant d'appeler le socle.
+    public func occurrences(of lemma: String) -> [Occurrence] {
+        lock.lock()
+
+        if cachedOccurrences == nil, let file: ONTSchema.OccurrencesFile = lire("occurrences.json") {
+            cachedOccurrences = file.byShem.mapValues { $0.map(Occurrence.init) }
+        }
+        if let table = cachedOccurrences {
+            defer { lock.unlock() }
+            return table[lemma] ?? []
+        }
+        lock.unlock()
+        return socle.occurrences(of: lemma)
     }
 
     private func lire<T: Decodable>(_ nom: String) -> T? {
@@ -250,7 +340,8 @@ public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
     public func oublier() {
         lock.lock()
         defer { lock.unlock() }
-        cached = nil
+        shelf = Self.shelf(in: dossier, language: language)
+        cachedOccurrences = nil
     }
 }
 

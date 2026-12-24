@@ -1,5 +1,7 @@
 package com.labibleont.ont.features.lexicon
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,6 +35,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
@@ -61,36 +64,27 @@ public fun LexiconTab(
     onOuvrirUnNom: (String) -> Unit,
     onOuvrirLaPrononciation: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * L'entrée que le volet de détail montre, sur tablette — `"terme:<lemme>"`
+     * ou `"shem:<lemme>"` (voir [cleDeTerme], [cleDeNom]). Sa rangée est
+     * marquée, pour que la liste dise ce qu'on lit à côté. Nul ailleurs.
+     */
+    selection: String? = null,
 ) {
     val theme = LocalReadingTheme.current
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            stringResource(R.string.tab_lexicon),
-            fontFamily = ONTFonts.display,
-            fontSize = 32.sp,
-            color = ONTColors.inkStrong(theme),
-            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
-        )
-
-        OutlinedTextField(
-            value = model.requete,
-            onValueChange = { model.requete = it },
-            placeholder = { Text(stringResource(R.string.lexicon_prompt)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = ONTColors.surface(theme),
-                unfocusedContainerColor = ONTColors.surface(theme),
-                focusedIndicatorColor = ONTColors.accent(theme),
-                unfocusedIndicatorColor = ONTColors.separator(theme),
-                cursorColor = ONTColors.accent(theme),
-            ),
-            modifier = Modifier
+        // Le titre est dans la grande barre repliable de la racine (refonte #788).
+        ONTSearchField(
+                value = model.requete,
+                onValueChange = { model.requete = it },
+                placeholder = stringResource(R.string.lexicon_prompt),
+                effacer = stringResource(R.string.clear),
+                modifier = Modifier
                 .zoneDeSaisie()
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-        )
+            )
 
         // Le pavé de prononciation, **au-dessus** de la liste et non dedans.
         //
@@ -126,25 +120,25 @@ public fun LexiconTab(
             if (model.portee.showsNames) {
                 // Un Shem n'est pas une entrée de glossaire : pas de forme
                 // rendue ni de compte. Sa rangée ne porte que son nom.
-                items(noms, key = { "shem:" + it.lemma }) { nom ->
-                    LigneDeNom(nom = nom, onOuvrir = onOuvrirUnNom)
+                items(noms, key = { cleDeNom(it.lemma) }) { nom ->
+                    LigneDeNom(nom = nom, onOuvrir = onOuvrirUnNom, choisie = selection == cleDeNom(nom.lemma))
                 }
             } else if (model.portee.mixesNames) {
                 // Chaque rangée garde sa forme et ouvre sa propre fiche.
                 items(mele, key = { e ->
                     when (e) {
-                        is EntreeDuLexique.Terme -> "terme:" + e.entree.lemma
-                        is EntreeDuLexique.Nom -> "shem:" + e.nom.lemma
+                        is EntreeDuLexique.Terme -> cleDeTerme(e.entree.lemma)
+                        is EntreeDuLexique.Nom -> cleDeNom(e.nom.lemma)
                     }
                 }) { e ->
                     when (e) {
-                        is EntreeDuLexique.Terme -> LigneDeTerme(entree = e.entree, onOuvrir = onOuvrir)
-                        is EntreeDuLexique.Nom -> LigneDeNom(nom = e.nom, onOuvrir = onOuvrirUnNom)
+                        is EntreeDuLexique.Terme -> LigneDeTerme(entree = e.entree, onOuvrir = onOuvrir, choisie = selection == cleDeTerme(e.entree.lemma))
+                        is EntreeDuLexique.Nom -> LigneDeNom(nom = e.nom, onOuvrir = onOuvrirUnNom, choisie = selection == cleDeNom(e.nom.lemma))
                     }
                 }
             } else {
                 items(visibles, key = { it.lemma }) { entree ->
-                    LigneDeTerme(entree = entree, onOuvrir = onOuvrir)
+                    LigneDeTerme(entree = entree, onOuvrir = onOuvrir, choisie = selection == cleDeTerme(entree.lemma))
                 }
             }
             if (vide) {
@@ -160,13 +154,29 @@ public fun LexiconTab(
     }
 }
 
+/** La clé d'un terme dans la liste, et dans [LexiconTab]'s `selection`. */
+public fun cleDeTerme(lemme: String): String = "terme:$lemme"
+
+/** La clé d'un Shem dans la liste, et dans [LexiconTab]'s `selection`. */
+public fun cleDeNom(lemme: String): String = "shem:$lemme"
+
+/** Le fond et la sémantique d'une rangée choisie : la liste dit ce que montre le volet. */
 @Composable
-private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit) {
+private fun Modifier.rangeeChoisie(choisie: Boolean): Modifier {
+    val theme = LocalReadingTheme.current
+    return this
+        .then(if (choisie) Modifier.background(ONTColors.accent(theme).copy(alpha = 0.16f)) else Modifier)
+        .semantics { selected = choisie }
+}
+
+@Composable
+private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit, choisie: Boolean = false) {
     val theme = LocalReadingTheme.current
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .rangeeChoisie(choisie)
             .clickable { onOuvrir(entree.lemma) }
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
@@ -259,16 +269,51 @@ private fun LexiconScope.libelle(): Int = when (this) {
 }
 
 @Composable
-private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit) {
+private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit, choisie: Boolean = false) {
     val theme = LocalReadingTheme.current
-    Text(
-        nom.title,
-        style = hebreu(RoleDHebreu.Ligne),
-        color = ONTColors.shem(theme),
+    // ## L'hébreu à droite, comme pour un terme (iOS #923, Gloire, 24/12/26)
+    //
+    // Le nom propre est d'abord un mot hébreu ; la rangée qui n'avait que son
+    // titre le faisait passer pour une étiquette française. Même tenue que
+    // `LigneDeTerme` — l'hébreu à droite, même fonte, taille et encre, et la
+    // ligne des passages dessous — pour que les deux s'alignent dans « Tout ».
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .rangeeChoisie(choisie)
             .clickable { onOuvrir(nom.lemma) }
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-    )
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                nom.title,
+                style = hebreu(RoleDHebreu.Ligne),
+                color = ONTColors.shem(theme),
+                modifier = Modifier.weight(1f),
+            )
+            nom.hebrew?.let {
+                Text(
+                    it,
+                    fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
+                    fontSize = tailleHebraique(LocalHebreuDInterface.current, 18f).sp,
+                    color = ONTColors.ink(theme).copy(alpha = 0.85f),
+                )
+            }
+        }
+        // `null` : un corpus publié avant la mesure, ce qui n'est pas zéro ;
+        // zéro : un nom sans passage dans le corps. Ni l'un ni l'autre ne
+        // s'affiche, comme sur iOS.
+        nom.bodyCount?.takeIf { it > 0 }?.let { passages ->
+            Text(
+                stringResource(R.string.occurrences_text_glosses, passages, nom.glossCount ?: 0),
+                fontSize = 12.sp,
+                color = ONTColors.inkSoft(theme),
+            )
+        }
+    }
     HorizontalDivider(color = ONTColors.separator(theme))
 }
