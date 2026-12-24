@@ -1134,6 +1134,11 @@ jobs:
           mkdir -p app/Resources/data
           cp dist/*.json app/Resources/data/
           cp -R dist/books app/Resources/data/
+          # Les fiches de Shem en index et en parts, comme `corpus.sh` depuis
+          # #903. Cette copie-ci en est une réplique : sans cette ligne, le
+          # paquet Android de la CI partait sans `shemot/`, et
+          # `verifierLeCorpus` le refusait (#905, 24 décembre 2026).
+          cp -R dist/shemot app/Resources/data/
 
       # ## Résoudre les greffons à part, et réessayer ce seul raté
       #
