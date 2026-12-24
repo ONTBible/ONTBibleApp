@@ -222,7 +222,7 @@ public struct BibleTab: View {
                                 ouvert: rayonsOuverts.contains(situe.id)
                             ) {
                                 ONTHaptique.cran()
-                                withAnimation(ONTMouvement.ressort) {
+                                ONTMouvement.avec(reduireLeMouvement, ONTMouvement.ressort) {
                                     if rayonsOuverts.contains(situe.id) {
                                         rayonsOuverts.remove(situe.id)
                                     } else {

@@ -304,7 +304,7 @@ public struct FeuilleDuVersetSource: View {
             // Une animation courte : le lecteur suit son doigt du haut vers le
             // bas, et une transition lente lui ferait perdre le lien entre le
             // mot qu'il touche et la carte qui répond.
-            withAnimation(ONTMouvement.ressortVif) { mot = index }
+            ONTMouvement.avec(reduceMotion, ONTMouvement.ressortVif) { mot = index }
         }
         .environment(\.layoutDirection, .rightToLeft)
     }
@@ -372,7 +372,7 @@ public struct FeuilleDuVersetSource: View {
     private func changerDeVerset(_ pas: Int, parDerriere: Bool = false) {
         let vise = position + pas
         guard versets.indices.contains(vise) else { return }
-        withAnimation(ONTMouvement.arrivee) {
+        ONTMouvement.avec(reduceMotion, ONTMouvement.arrivee) {
             position = vise
             // **Le mot ne se conserve jamais d'un verset à l'autre** : garder
             // l'index désignerait un mot sans rapport, au hasard de deux
@@ -467,7 +467,7 @@ extension FeuilleDuVersetSource {
                 )
             )
             .onChange(of: mot) { _, n in
-                withAnimation(ONTMouvement.ressortVif) { proxy.scrollTo(n, anchor: .leading) }
+                ONTMouvement.avec(reduceMotion, ONTMouvement.ressortVif) { proxy.scrollTo(n, anchor: .leading) }
             }
             // **Un verset neuf s'ouvre sur son mot choisi.** Le carrousel est
             // recréé à chaque verset (`.id` plus bas), et il partait toujours de
