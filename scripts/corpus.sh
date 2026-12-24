@@ -277,18 +277,7 @@ fi
 # La règle porte sur la mesure, pas sur une liste de langues : une langue qui
 # n'a encore que vingt fiches embarque tout, et passera d'elle-même à l'index
 # seul le jour où elle grossira.
-LANGUAGE_BUNDLE_LIMIT=$((2 * 1024 * 1024))
-for language_dir in app/Resources/data/shemot/*/; do
-  [ -f "${language_dir}index.json" ] || continue
-  compressed=0
-  for file in "${language_dir}"*.json; do
-    compressed=$((compressed + $(gzip -9c "$file" | wc -c)))
-  done
-  if [ "$compressed" -gt "$LANGUAGE_BUNDLE_LIMIT" ]; then
-    find "$language_dir" -name '*.json' ! -name index.json -delete
-    echo "→ shemot/$(basename "$language_dir") : $((compressed / 1024)) Ko compressés, l'index seul embarque"
-  fi
-done
+sh scripts/trim-shemot-languages.sh app/Resources/data
 
 # **Le vivier du widget, qui est une copie et non un partage.**
 #

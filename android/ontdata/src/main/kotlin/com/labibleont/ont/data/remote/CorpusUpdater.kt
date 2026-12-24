@@ -44,6 +44,8 @@ public class CorpusUpdater(
      * Muet par défaut, pour que les tests ne remontent rien.
      */
     private val rapporteur: Reporter = SilentReporter,
+    /** La langue des fiches traduites à télécharger ([ShemotLanguage]), `null` pour le français seul. */
+    private val langue: String? = null,
 ) {
 
     /**
@@ -76,7 +78,15 @@ public class CorpusUpdater(
          * versions : plus aucune correction ne les atteindrait.
          */
         @Serializable
-        internal data class CarteDesShemot(val index: Entree, val parts: Map<String, Entree> = emptyMap())
+        internal data class CarteDesShemot(
+            val index: Entree,
+            val parts: Map<String, Entree> = emptyMap(),
+            /** Les fiches traduites, par code de langue — absente tant que le site ne les publie pas (iOS #911). */
+            val languages: Map<String, CarteDeLangue>? = null,
+        )
+
+        @Serializable
+        internal data class CarteDeLangue(val index: Entree, val parts: Map<String, Entree> = emptyMap())
 
         /**
          * Tout ce qu'il désigne, sous la forme `nom local → entrée`.
@@ -88,6 +98,24 @@ public class CorpusUpdater(
          * ferait qu'occuper le disque.
          */
         val tout: kotlin.collections.List<Pair<String, Entree>>
+            get() = toutPour(langue = null)
+
+        /**
+         * [tout], plus les fiches traduites de **la seule** [langue] : un
+         * lecteur ne lit que la langue de son interface, et télécharger les
+         * six autres occuperait le disque pour rien.
+         */
+        fun toutPour(langue: String?): kotlin.collections.List<Pair<String, Entree>> = toutEnFrancais + fichiersTraduits(langue)
+
+        private fun fichiersTraduits(langue: String?): kotlin.collections.List<Pair<String, Entree>> {
+            val l = langue?.takeIf { ShemotShelf.langueSure(it) } ?: return emptyList()
+            val publiee = shemot?.languages?.get(l) ?: return emptyList()
+            return listOf(ShemotShelf.cheminDeLIndexTraduit(l) to publiee.index) +
+                publiee.parts.filterKeys { ShemotShelf.cleDePartSure(it) }
+                    .map { (cle, e) -> ShemotShelf.cheminDeLaPartTraduite(l, cle) to e }
+        }
+
+        private val toutEnFrancais: kotlin.collections.List<Pair<String, Entree>>
             get() {
                 val noms = mapOf(
                     "plan" to "corpus.json",
@@ -325,7 +353,7 @@ public class CorpusUpdater(
         val connus = empreintesConnues().toMutableMap()
         var remplaces = 0
 
-        for ((local, entree) in manifeste.tout) {
+        for ((local, entree) in manifeste.toutPour(langue)) {
             if (connus[local] == entree.empreinte) continue
             val octets = telecharger(entree) ?: continue
             if (!ecrire(octets, local)) continue

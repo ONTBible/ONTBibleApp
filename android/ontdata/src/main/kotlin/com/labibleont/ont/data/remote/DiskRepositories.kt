@@ -7,6 +7,7 @@ import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetLoader
 import com.labibleont.ont.data.bundle.AssetSearchIndex
 import com.labibleont.ont.data.bundle.AssetShemotRepository
+import com.labibleont.ont.data.bundle.ShemotLanguage
 import com.labibleont.ont.data.bundle.ShemotShelf
 import com.labibleont.ont.data.bundle.versDomaine
 import com.labibleont.ont.data.schema.Book as DtoBook
@@ -147,16 +148,20 @@ public class DiskSearchIndex(
 public class DiskShemotRepository(
     private val context: Context,
     private val dossier: File = CorpusUpdater.dossierParDefaut(context),
+    /** Le code de dossier du vault ([ShemotLanguage]), `null` pour le français. */
+    langue: String? = null,
 ) : ShemotRepository {
 
-    private val bundle = AssetShemotRepository(context)
+    private val bundle = AssetShemotRepository(context, langue)
 
-    private val etagere = ShemotShelf { chemin ->
-        runCatching { File(dossier, chemin).takeIf { it.exists() }?.readText() }.getOrNull()
-    }
+    private val etagere = ShemotShelf(
+        lire = { chemin -> runCatching { File(dossier, chemin).takeIf { it.exists() }?.readText() }.getOrNull() },
+        existe = { chemin -> File(dossier, chemin).exists() },
+        langue = langue,
+    )
 
     private val duDisque: Map<String, ShemEntry>? by lazy {
-        etagere.entrees()?.associateBy { it.lemma }
+        etagere.entreesFrancaises()?.let { ShemotShelf.superposer(it, titresTraduits()) }?.associateBy { it.lemma }
     }
 
     override fun fiche(lemma: String): ShemEntry? =
@@ -171,9 +176,30 @@ public class DiskShemotRepository(
     // bundle ne répond que pour ce que le disque ne donne pas : une part pas
     // encore téléchargée, ou un disque sans fiches. C'est la règle de tout le
     // corpus — le disque recouvre le bundle fichier par fichier —, appliquée
-    // part par part.
+    // part par part. Le corps traduit passe d'abord, quand il est là.
     override fun definition(lemma: String): kotlin.collections.List<Block>? =
-        etagere.definition(lemma) ?: bundle.definition(lemma)
+        corpsTraduit(lemma) ?: etagere.definitionFrancaise(lemma) ?: bundle.definition(lemma)
+
+    /**
+     * Les titres traduits à afficher. L'index du disque fait foi dès qu'il
+     * est là ; une fiche n'y passe que si la part de son corps est là, sur le
+     * disque **ou** dans le paquet.
+     */
+    private fun titresTraduits(): Map<String, String>? {
+        val indexDuDisque = etagere.indexTraduit() ?: return bundle.titresTraduits()
+        val surLeDisque = etagere.titresTraduits().orEmpty()
+        val dansLePaquet = bundle.titresTraduits().orEmpty()
+        return indexDuDisque.filterKeys { it in surLeDisque || it in dansLePaquet }
+    }
+
+    // Une fiche que l'index du disque ne traduit plus ne reprend pas la
+    // traduction d'un paquet plus ancien : l'index du disque fait foi.
+    private fun corpsTraduit(lemma: String): kotlin.collections.List<Block>? {
+        etagere.corpsTraduit(lemma)?.let { return it }
+        val index = etagere.indexTraduit()
+        if (index != null && lemma !in index) return null
+        return bundle.corpsTraduit(lemma)
+    }
 
     // Le fichier du disque **tout entier** dès qu'il existe, comme pour les
     // fiches : un corpus publié avant `byShem` rend une table vide, et la

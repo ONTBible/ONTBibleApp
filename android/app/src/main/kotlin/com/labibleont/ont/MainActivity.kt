@@ -127,6 +127,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.window.core.layout.WindowSizeClass
 import com.labibleont.ont.compte.FluxDeConnexion
+import com.labibleont.ont.data.bundle.ShemotLanguage
 import com.labibleont.ont.data.account.CoffreDeJetons
 import com.labibleont.ont.data.account.ServiceDeCompte
 import com.labibleont.ont.data.account.ServiceDeSynchronisation
@@ -609,7 +610,9 @@ public class MainActivity : ComponentActivity() {
         val corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus)
         val glossaire = DiskGlossaryRepository(applicationContext, dossierDuCorpus)
         val prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus)
-        val shemot = DiskShemotRepository(applicationContext, dossierDuCorpus)
+        // Les fiches dans la langue de l'interface, quand le vault les traduit (iOS #911).
+        val langueDesFiches = ShemotLanguage.codeDuVault(Registre.interfaceLanguage)
+        val shemot = DiskShemotRepository(applicationContext, dossierDuCorpus, langueDesFiches)
         val chuqqotDuCorpus = DiskChuqqotRepository(applicationContext, dossierDuCorpus)
         val index = DiskSearchIndex(applicationContext, dossierDuCorpus)
         val vivier = AssetDailyVerseRepository(applicationContext)
@@ -686,7 +689,9 @@ public class MainActivity : ComponentActivity() {
         lancerLaSynchronisation(coffre.consentementJamaisDemande())
 
         Thread {
-            runCatching { CorpusUpdater(applicationContext, rapporteur = rapporteur).synchroniser() }
+            runCatching {
+                CorpusUpdater(applicationContext, rapporteur = rapporteur, langue = langueDesFiches).synchroniser()
+            }
                 // La prise la plus large de l'app : elle enveloppait toute la
                 // synchronisation et jetait tout. Un corpus qui ne se met
                 // jamais à jour se voit — le texte ne bouge plus — mais rien
