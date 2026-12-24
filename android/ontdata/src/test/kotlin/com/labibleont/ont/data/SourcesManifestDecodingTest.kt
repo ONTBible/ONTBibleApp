@@ -56,8 +56,9 @@ class SourcesManifestDecodingTest {
           "unites": {
             "u1": [
               {"n": 1, "t": "καὶ εἶπεν", "mots": [{"t": "καὶ"}, {"t": "εἶπεν"}], "bloc": "12"},
-              {"n": 2, "t": "", "bloc": "12"},
-              {"n": 3, "t": "ἐγένετο"}
+              {"n": 2, "t": ""},
+              {"n": 3, "t": "", "bloc": "13"},
+              {"n": 4, "t": "ἐγένετο"}
             ]
           }
         }
@@ -110,16 +111,18 @@ class SourcesManifestDecodingTest {
     @Test
     fun `le chapitre du grec suit chaque verset`() {
         val verses = checkNotNull(shelf().unit("livre-en-vis-a-vis", "grc-tischendorf", "u1")).verses
-        assertEquals(listOf("12", "12", null), verses.map { it.block })
+        assertEquals(listOf("12", null, "13", null), verses.map { it.block })
     }
 
     @Test
     fun `un verset sans vis-a-vis garde son rang`() {
         val verses = checkNotNull(shelf().unit("livre-en-vis-a-vis", "grc-tischendorf", "u1")).verses
-        assertEquals(listOf(0, 1, 2), verses.map { it.rank })
-        assertEquals(listOf(1, 2, 3), verses.map { it.number })
+        assertEquals(listOf(0, 1, 2, 3), verses.map { it.rank })
+        assertEquals(listOf(1, 2, 3, 4), verses.map { it.number })
         assertFalse(verses[0].hasNoCounterpart)
         assertTrue("le verset 2 n'a rien en face", verses[1].hasNoCounterpart)
-        assertFalse(verses[2].hasNoCounterpart)
+        // Un bloc sans texte reste un vis-à-vis : la règle d'iOS (#1008).
+        assertFalse("le verset 3 a un bloc en face", verses[2].hasNoCounterpart)
+        assertFalse(verses[3].hasNoCounterpart)
     }
 }

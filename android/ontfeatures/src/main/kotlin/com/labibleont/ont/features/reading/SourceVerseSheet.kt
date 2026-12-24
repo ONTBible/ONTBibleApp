@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -195,7 +196,9 @@ public fun SourceVerseSheet(
                 }
                 Verses(
                     verses = versets,
-                    direction = sourceLayoutDirection(choisi?.language),
+                    script = SourceScript.of(choisi?.language),
+                    transmission = c.transmission,
+                    witnessName = choisi?.name?.let(::shortWitnessName)?.takeIf { it.isNotBlank() },
                     initialRank = position.position,
                     preferences = preferences,
                     entryOf = entryOf,
@@ -210,15 +213,21 @@ public fun SourceVerseSheet(
 private sealed interface SheetContent {
     data object Loading : SheetContent
 
-    data class Loaded(val witnesses: List<Witness>, val firstVerses: List<SourceVerse>) : SheetContent
+    data class Loaded(
+        val witnesses: List<Witness>,
+        val firstVerses: List<SourceVerse>,
+        /** Ce que le vault dit de la transmission du livre, mot pour mot, avec ou sans témoin. */
+        val transmission: String? = null,
+    ) : SheetContent
 
     companion object {
         fun load(sources: SourcesRepository, position: VersePosition): Loaded {
-            val temoins = sources.sources(position.book).availableWitnesses
+            val duLivre = sources.sources(position.book)
+            val temoins = duLivre.availableWitnesses
             val premiers = temoins.firstOrNull()
                 ?.let { sources.unit(position.book, it.key, position.unit)?.verses }
                 .orEmpty()
-            return Loaded(temoins, premiers)
+            return Loaded(temoins, premiers, duLivre.transmissionNote?.explanation)
         }
     }
 }
@@ -265,7 +274,9 @@ private fun Header(unitTitle: String, witnesses: List<Witness>, chosen: Witness?
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Verses(
     verses: List<SourceVerse>,
-    direction: LayoutDirection,
+    script: SourceScript,
+    transmission: String?,
+    witnessName: String?,
     initialRank: Int,
     preferences: ReadingPreferences,
     entryOf: (CibleDuNiveauTrois) -> WordEntry?,
@@ -312,24 +323,53 @@ private fun androidx.compose.foundation.layout.ColumnScope.Verses(
                 )
             },
     ) {
+        // **La phrase du vault reste au-dessus du texte qu'elle nuance**, sur
+        // chaque verset (iOS #1008) : un témoin tardif montré seul passerait
+        // pour la source.
+        if (transmission != null) {
+            Text(transmission, fontSize = 13.sp, color = ONTColors.inkSoft(theme))
+        }
         Text(
             stringResource(R.string.source_verse_number, verset.number),
             fontSize = 12.sp,
             color = ONTColors.inkSoft(theme),
         )
+        // Un chapitre entier en face d'un verset se dit : sans cette ligne, il
+        // passerait pour le grec exact du verset.
+        verset.block?.let { bloc ->
+            Text(
+                if (witnessName == null) {
+                    stringResource(R.string.source_block_chapter, bloc)
+                } else {
+                    stringResource(R.string.source_block_chapter_of_witness, bloc, witnessName)
+                },
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ONTColors.ink(theme),
+            )
+        }
         // **Le verset prend ce qu'il lui faut, et la fiche prend le reste** —
         // jusqu'à 240 dp, au-delà il défile (iOS, même plafond).
         Box(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
             // La direction est celle de la langue du témoin : l'hébreu et le
             // syriaque courent vers la gauche, le grec, le latin et le guèze
             // vers la droite. Le premier mot est du côté où la langue commence.
-            CompositionLocalProvider(LocalLayoutDirection provides direction) {
-                if (verset.words.isEmpty()) {
+            CompositionLocalProvider(LocalLayoutDirection provides script.direction) {
+                if (verset.hasNoCounterpart) {
+                    // Le rang est tenu, le texte est vide : on le dit, plutôt
+                    // que de laisser un blanc qui se lirait comme une panne.
+                    Text(
+                        stringResource(R.string.source_verse_without_counterpart),
+                        fontSize = 13.sp,
+                        color = ONTColors.inkSoft(theme),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = espace.l),
+                    )
+                } else if (verset.words.isEmpty()) {
                     // Un témoin qui n'étiquette pas : le verset entier, sans rien à toucher.
                     Text(
                         verset.text,
-                        fontFamily = hebrewFamily(preferences),
-                        fontSize = hebrewSize(preferences, 26f).sp,
+                        fontFamily = script.family(preferences),
+                        fontSize = script.size(preferences, 26f).sp,
                         color = ONTColors.ink(theme),
                         modifier = Modifier.fillMaxWidth().padding(vertical = espace.l),
                     )
@@ -340,7 +380,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Verses(
                         modifier = Modifier.fillMaxWidth().padding(vertical = espace.l),
                     ) {
                         for (w in verset.words) {
-                            WordChip(w, chosen = w.rank == mot, preferences = preferences, onClick = { mot = w.rank })
+                            WordChip(w, chosen = w.rank == mot, script = script, preferences = preferences, onClick = { mot = w.rank })
                         }
                     }
                 }
@@ -374,7 +414,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Verses(
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = espace.m),
             ) { page ->
                 WordCard(
-                    direction = direction,
+                    script = script,
                     word = verset.words[page],
                     preferences = preferences,
                     entryOf = entryOf,
@@ -409,7 +449,7 @@ private fun Unavailable() {
 
 /** Un mot du verset : la forme, et sa translittération quand le vault l'a écrite. */
 @Composable
-private fun WordChip(word: SourceWord, chosen: Boolean, preferences: ReadingPreferences, onClick: () -> Unit) {
+private fun WordChip(word: SourceWord, chosen: Boolean, script: SourceScript, preferences: ReadingPreferences, onClick: () -> Unit) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
     // Choisi : l'encre du fond sur l'or, comme la pastille d'iOS. Sinon, l'or
@@ -433,8 +473,8 @@ private fun WordChip(word: SourceWord, chosen: Boolean, preferences: ReadingPref
     ) {
         Text(
             word.text,
-            fontFamily = hebrewFamily(preferences),
-            fontSize = hebrewSize(preferences, 28f).sp,
+            fontFamily = script.family(preferences),
+            fontSize = script.size(preferences, 28f).sp,
             color = encre,
         )
         word.transliteration?.let {
@@ -450,7 +490,7 @@ private fun WordChip(word: SourceWord, chosen: Boolean, preferences: ReadingPref
  */
 @Composable
 private fun WordCard(
-    direction: LayoutDirection,
+    script: SourceScript,
     word: SourceWord,
     preferences: ReadingPreferences,
     entryOf: (CibleDuNiveauTrois) -> WordEntry?,
@@ -491,11 +531,11 @@ private fun WordCard(
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                CompositionLocalProvider(LocalLayoutDirection provides script.direction) {
                     Text(
                         word.text,
-                        fontFamily = hebrewFamily(preferences),
-                        fontSize = hebrewSize(preferences, 32f).sp,
+                        fontFamily = script.family(preferences),
+                        fontSize = script.size(preferences, 32f).sp,
                         color = ONTColors.ink(theme),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -598,13 +638,43 @@ private fun hebrewSize(preferences: ReadingPreferences, sizeForEzra: Float): Flo
  * licences exigent exact.
  */
 /**
- * La direction du texte d'un témoin, lue dans sa langue (décision d'iOS du
- * 24 décembre 2026, sur les deux plateformes). Sans témoin choisi, la feuille
- * garde la droite-à-gauche de l'hébreu, le seul témoin qu'elle ait connu
- * jusque-là.
+ * **Comment l'écriture d'un témoin se pose à l'écran** (iOS `SourceScript`,
+ * #1008 ; décision d'iOS du 24 décembre 2026, sur les deux plateformes).
+ *
+ * La feuille est née avec un seul témoin, l'hébreu, et imposait sa direction
+ * et sa police à tout ce qu'elle montrait : le grec, le latin ou le guèze s'y
+ * seraient affichés à l'envers. La direction se **lit** dans
+ * [SourceLanguage.rightToLeft], qui n'est pas recopiée ici.
  */
-internal fun sourceLayoutDirection(language: SourceLanguage?): LayoutDirection =
-    if (language == null || language.rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr
+internal data class SourceScript(
+    val direction: LayoutDirection,
+    /** L'hébreu et l'araméen prennent la police hébraïque du lecteur ; le reste, la police de lecture. */
+    val usesHebrewFace: Boolean,
+) {
+    companion object {
+        private val HEBREW_FACE_LANGUAGES = setOf("he", "hbo", "arc")
+
+        /** Sans témoin connu, l'écriture de la feuille d'origine : l'hébreu. */
+        fun of(language: SourceLanguage?): SourceScript {
+            val lang = language ?: SourceLanguage("he")
+            return SourceScript(
+                direction = if (lang.rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr,
+                usesHebrewFace = lang.code in HEBREW_FACE_LANGUAGES,
+            )
+        }
+    }
+
+    fun family(preferences: ReadingPreferences): FontFamily =
+        if (usesHebrewFace) hebrewFamily(preferences) else ONTFonts.family(preferences.bodyFont)
+
+    /**
+     * La taille hébraïque garde ses réglages par fonte. Les autres écritures
+     * partent de la taille de lecture, dans la même proportion que l'hébreu
+     * entre le verset (26), le mot (28) et la carte (32).
+     */
+    fun size(preferences: ReadingPreferences, sizeForEzra: Float): Float =
+        if (usesHebrewFace) hebrewSize(preferences, sizeForEzra) else preferences.textSize.toFloat() * sizeForEzra / 26f
+}
 
 internal fun shortWitnessName(name: String): String {
     for (cut in listOf(" + ", " — ", " - ")) {

@@ -159,8 +159,12 @@ public data class SourceVerse(
 ) {
     public fun word(rank: Int): SourceWord? = words.getOrNull(rank)
 
-    /** Un verset gardé à son rang sans rien en face : ni texte ni mots. */
-    public val hasNoCounterpart: Boolean get() = text.isBlank() && words.isEmpty()
+    /**
+     * Un verset gardé à son rang sans rien en face : ni bloc, ni texte, ni mots
+     * (iOS `isWithoutCounterpart`, #1008). Un bloc, même sans texte, est un
+     * vis-à-vis : il dit quel chapitre du témoin fait face.
+     */
+    public val hasNoCounterpart: Boolean get() = block == null && text.isEmpty() && words.isEmpty()
 }
 
 /** Le texte d'une unité chez un témoin (iOS `UniteSource`). */

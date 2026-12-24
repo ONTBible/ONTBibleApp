@@ -49,16 +49,18 @@ class SourceVerseSheetTest {
         assertNull(emptyCardMessage(EntryLookup.Found(WordEntry("bāřāʾ", null, listOf(bloc)))))
     }
 
-    /** Décision d'iOS du 24/12/26 : la direction suit la langue du témoin. */
+    /** Décision d'iOS du 24/12/26, forme d'iOS #1008 : l'écriture suit la langue du témoin. */
     @Test
-    fun laDirectionSuitLaLangueDuTemoin() {
-        for (code in listOf("he", "syr", "arc")) {
-            assertEquals(code, LayoutDirection.Rtl, sourceLayoutDirection(SourceLanguage(code)))
+    fun lEcritureSuitLaLangueDuTemoin() {
+        for (code in listOf("he", "hbo", "arc")) {
+            assertEquals(code, SourceScript(LayoutDirection.Rtl, usesHebrewFace = true), SourceScript.of(SourceLanguage(code)))
         }
-        for (code in listOf("grc", "lat", "gez")) {
-            assertEquals(code, LayoutDirection.Ltr, sourceLayoutDirection(SourceLanguage(code)))
+        // Le syriaque court vers la gauche, mais la police hébraïque ne le porte pas.
+        assertEquals(SourceScript(LayoutDirection.Rtl, usesHebrewFace = false), SourceScript.of(SourceLanguage("syr")))
+        for (code in listOf("grc", "lat", "gez", "xx")) {
+            assertEquals(code, SourceScript(LayoutDirection.Ltr, usesHebrewFace = false), SourceScript.of(SourceLanguage(code)))
         }
-        assertEquals(LayoutDirection.Rtl, sourceLayoutDirection(null))
+        assertEquals(SourceScript(LayoutDirection.Rtl, usesHebrewFace = true), SourceScript.of(null))
     }
 
     /**
@@ -71,6 +73,6 @@ class SourceVerseSheetTest {
         assertTrue("témoin : le fichier doit exister depuis ${File(".").absolutePath}", source.isFile)
         val texte = source.readText()
         assertFalse(texte.contains("provides LayoutDirection.Rtl"))
-        assertEquals(2, Regex("""LocalLayoutDirection provides direction""").findAll(texte).count())
+        assertEquals(2, Regex("""LocalLayoutDirection provides script\.direction""").findAll(texte).count())
     }
 }
