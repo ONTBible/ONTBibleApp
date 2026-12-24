@@ -449,7 +449,10 @@ pub enum Block {
 pub enum Status {
     Locked,
     Brouillon,
-    Atelier,
+    /// Sur le fil, `"atelier"` : c'est ce que lisent les apps installées et le
+    /// site, et ce nom ne change pas.
+    #[serde(rename = "atelier")]
+    Workshop,
 }
 
 /// Le sous-titre de référence — `*(Genèse / בְּרֵאשִׁית 18:1-33)*`.
@@ -1423,7 +1426,7 @@ mod tests_du_statut {
         }
 
         for (statut, attendu) in [
-            (Status::Atelier, r#""status":"atelier""#),
+            (Status::Workshop, r#""status":"atelier""#),
             (Status::Locked, r#""status":"locked""#),
             (Status::Brouillon, r#""status":"brouillon""#),
         ] {
@@ -1443,7 +1446,7 @@ mod tests_du_statut {
     /// que la clé, cesserait de pouvoir nommer ce qu'elle a trouvé.
     #[test]
     fn les_trois_statuts_se_relisent() {
-        for statut in [Status::Locked, Status::Brouillon, Status::Atelier] {
+        for statut in [Status::Locked, Status::Brouillon, Status::Workshop] {
             let json = serde_json::to_string(&statut).expect("sérialisable");
             let relu: Status = serde_json::from_str(&json).expect("relisible");
             assert_eq!(relu, statut, "{json} ne se relit pas en lui-même");

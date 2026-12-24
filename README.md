@@ -60,7 +60,7 @@ cargo run --manifest-path pipeline/Cargo.toml --bin ont-pipeline --release
 |---|---|
 | `ONT_VAULT` | viser un vault ailleurs qu'à côté — ce dont les CI se servent |
 | `ONT_OUT` | changer la destination de `dist/` |
-| `ONT_ATELIER=1` | lire aussi `in-writing/` — **pour le paquet de l'atelier seulement**, jamais pour `dist/` public |
+| `ONT_WORKSHOP=1` (ancien nom : `ONT_ATELIER=1`) | lire aussi `in-writing/` — **pour le paquet de l'atelier seulement**, jamais pour `dist/` public |
 | `ONT_PRETTY=1` | indenter le JSON pour l'inspecter — **à ne jamais livrer** : l'indentation change les empreintes, et tout le corpus serait retéléchargé |
 | `ONT_GENERE` | la date du **contenu** ; `scripts/corpus.sh` la calcule depuis le dernier commit du vault |
 

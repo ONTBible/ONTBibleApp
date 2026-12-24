@@ -425,12 +425,12 @@ pub const PLAFOND_LIENS_MORTS: usize = 0;
 /// l'atelier est une erreur, pas un réglage ignoré, parce qu'une valeur
 /// oubliée dans un terminal ne doit pas desserrer en silence le corpus
 /// publié. Vide vaut absente.
-pub fn plafond_liens_morts(atelier: bool, demande: Option<&str>) -> Result<usize, String> {
+pub fn plafond_liens_morts(workshop: bool, demande: Option<&str>) -> Result<usize, String> {
     let demande = demande.map(str::trim).filter(|v| !v.is_empty());
-    match (atelier, demande) {
+    match (workshop, demande) {
         (_, None) => Ok(PLAFOND_LIENS_MORTS),
         (false, Some(_)) => Err(
-            "ONT_PLAFOND_LIENS_MORTS ne vaut que pour l'atelier (ONT_ATELIER=1) : \
+            "ONT_PLAFOND_LIENS_MORTS ne vaut que pour l'atelier (ONT_WORKSHOP=1) : \
              le corpus public garde son plafond"
                 .to_string(),
         ),
@@ -781,7 +781,7 @@ mod tests {
     }
 
     #[test]
-    fn le_plafond_de_l_atelier_se_desserre_par_un_nombre() {
+    fn workshop_ceiling_loosens_by_a_number() {
         assert_eq!(plafond_liens_morts(true, None), Ok(PLAFOND_LIENS_MORTS));
         assert_eq!(plafond_liens_morts(true, Some(" 1000 ")), Ok(1000));
         assert!(plafond_liens_morts(true, Some("tout")).is_err());

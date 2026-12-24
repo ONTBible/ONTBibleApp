@@ -2205,7 +2205,7 @@ pub fn build() -> Result<BuildResult, String> {
 
     let occurrences_mortes: usize = liens_morts.iter().map(|l| l.occurrences).sum();
     let plafond = controles::plafond_liens_morts(
-        crate::config::atelier_demande(),
+        crate::config::workshop_requested(),
         std::env::var("ONT_PLAFOND_LIENS_MORTS").ok().as_deref(),
     )?;
     if plafond != controles::PLAFOND_LIENS_MORTS {
