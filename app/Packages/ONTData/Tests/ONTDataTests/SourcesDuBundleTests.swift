@@ -136,13 +136,30 @@ struct SourcesDuBundleTests {
     /// La cause est écrite **accentuée** dans le manifeste — « témoin ». Un
     /// décodage qui attendrait « temoin » tomberait sur `.autre("témoin")` et
     /// perdrait la nuance sans qu'aucune erreur ne le dise.
+    ///
+    /// **Le livre se cherche, il ne se nomme pas.** L'épreuve nommait
+    /// `chazon-barukh` ; le 24/12/26, le vault lui a donné son témoin
+    /// syriaque, et l'épreuve a rougi sur les deux plateformes sans qu'aucun
+    /// code n'ait changé. Ce qu'elle garde, c'est le décodage de « témoin »,
+    /// pas l'état d'un livre.
     @Test("la cause accentuée du manifeste tombe sur le bon cas")
     func laCauseAccentuee() throws {
-        guard case .aucune(let transmission) = depot().sources(livre: "chazon-barukh") else {
-            Issue.record("chazon-barukh ne devrait porter aucun témoin")
+        let brut = try Data(
+            contentsOf: Self.ressources.appendingPathComponent("sources/manifeste.json"))
+        let livres = try #require(
+            (try JSONSerialization.jsonObject(with: brut) as? [String: Any])?["livres"]
+                as? [String: Any])
+        let ecritTemoin = livres.keys.sorted().filter { cle in
+            (livres[cle] as? [String: Any])?["cause"] as? String == "témoin"
+        }
+        let livre = try #require(
+            ecritTemoin.first,
+            "plus aucun livre du manifeste n'écrit la cause « témoin » : l'épreuve n'a plus de quoi mesurer")
+        guard case .aucune(let transmission) = depot().sources(livre: livre) else {
+            Issue.record("\(livre) écrit « témoin » dans le manifeste mais porte un témoin")
             return
         }
-        #expect(try #require(transmission).cause == .temoin)
+        #expect(try #require(transmission).cause == .temoin, "\(livre)")
     }
 
     // MARK: - Le texte, mot à mot
