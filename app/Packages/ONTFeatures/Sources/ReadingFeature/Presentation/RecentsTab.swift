@@ -2401,6 +2401,7 @@ private struct NewTabCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Nouvel onglet"))
+        .accessibilityIdentifier("new-tab-card")
     }
 }
 
