@@ -398,6 +398,10 @@ struct NomSelectionne: Identifiable {
 /// Plus dépouillée que celle d'un terme, et c'est le sujet : un Shem n'a ni
 /// forme rendue ni famille de formes. Y afficher des colonnes vides ferait
 /// croire à une fiche incomplète.
+///
+/// **Mais l'hébreu y est, à droite, comme pour un terme.** Le nom propre est
+/// d'abord un mot hébreu ; la colonne vide le faisait passer pour une simple
+/// étiquette française (Gloire, 24/12/26).
 private struct RangeeDeNom: View {
     @Environment(\.ontTheme) private var theme
     let nom: ShemEntry
@@ -407,7 +411,21 @@ private struct RangeeDeNom: View {
             Text(nom.title)
                 .font(ONTUI.hebreu(.ligne))
                 .foregroundStyle(ONTColors.shem(theme.mode))
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            if let hebrew = nom.hebrew {
+                Text(hebrew)
+                    .font(theme.hebreuDInterface(ONTUI.points(21)))
+                    .foregroundStyle(.secondary)
+            }
+            // Le compte des passages, dans la même colonne que celui d'un
+            // terme : sans lui, l'hébreu d'un nom ne s'alignerait pas sur
+            // celui des termes.
+            if let passages = nom.bodyCount, passages > 0 {
+                Text("\(passages)")
+                    .font(ONTUI.caption2.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+                    .frame(minWidth: 28, alignment: .trailing)
+            }
         }
     }
 }
