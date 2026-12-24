@@ -42,8 +42,8 @@ class WorkshopUpdaterTest {
         }}"""
 
     private fun servir(manifeste: String = manifeste(), corpus: String = enveloppe(), gzip: Boolean = false) {
-        serveur.route("/atelier/manifeste") { 200 to manifeste }
-        serveur.route("/atelier", gzip = gzip) { 200 to corpus }
+        serveur.route("/workshop/manifest") { 200 to manifeste }
+        serveur.route("/workshop", gzip = gzip) { 200 to corpus }
     }
 
     private fun echoue(bloc: () -> Unit): WorkshopUpdater.Echec {
@@ -60,7 +60,7 @@ class WorkshopUpdaterTest {
     fun `sans jeton rien n est demande`() {
         servir()
         assertEquals(Resultat.PasConcerne, updater(jeton = null).synchroniser())
-        assertEquals(0, serveur.recu("/atelier/manifeste").appels.get())
+        assertEquals(0, serveur.recu("/workshop/manifest").appels.get())
     }
 
     @Test
@@ -68,7 +68,7 @@ class WorkshopUpdaterTest {
         servir()
         val resultat = updater().synchroniser()
         assertTrue(resultat is Resultat.Posee)
-        assertEquals("Bearer jwt", serveur.recu("/atelier/manifeste").autorisation)
+        assertEquals("Bearer jwt", serveur.recu("/workshop/manifest").autorisation)
         assertEquals("e1", WorkshopUpdater.manifestePose(dossier)?.empreinte)
         val generation = WorkshopUpdater.generationActive(dossier)!!
         assertTrue(File(generation, "corpus.json").readText().contains("\"t\":\"corpus\""))
@@ -90,19 +90,19 @@ class WorkshopUpdaterTest {
      */
     @Test
     fun `par le pointeur l objet se telecharge sans le jeton du compte`() {
-        serveur.route("/atelier/manifeste") { 200 to manifeste() }
+        serveur.route("/workshop/manifest") { 200 to manifeste() }
         serveur.route("/objet-signe", gzip = true) { 200 to enveloppe() }
-        serveur.route("/atelier", typeDeContenu = WorkshopUpdater.TYPE_DU_POINTEUR) {
+        serveur.route("/workshop", typeDeContenu = WorkshopUpdater.TYPE_DU_POINTEUR) {
             200 to """{"url":"${serveur.racine}/objet-signe?X-Amz-Signature=fictive","etag":"\"e1\""}"""
         }
 
         val resultat = updater("jeton-du-compte").synchroniser()
 
         assertTrue("l'atelier n'a pas été posé : $resultat", resultat is Resultat.Posee)
-        assertEquals("Bearer jeton-du-compte", serveur.recu("/atelier").autorisation)
+        assertEquals("Bearer jeton-du-compte", serveur.recu("/workshop").autorisation)
         assertTrue(
             "le backend n'a pas été prié de rendre le pointeur",
-            serveur.recu("/atelier").accepte?.contains(WorkshopUpdater.TYPE_DU_POINTEUR) == true,
+            serveur.recu("/workshop").accepte?.contains(WorkshopUpdater.TYPE_DU_POINTEUR) == true,
         )
         assertEquals("l'objet n'a pas été demandé", 1, serveur.recu("/objet-signe").appels.get())
         assertNull("le jeton du compte est parti vers l'objet", serveur.recu("/objet-signe").autorisation)
@@ -129,7 +129,7 @@ class WorkshopUpdaterTest {
         servir()
         updater().synchroniser()
         assertEquals(Resultat.DejaAJour, updater().synchroniser())
-        assertEquals(1, serveur.recu("/atelier").appels.get())
+        assertEquals(1, serveur.recu("/workshop").appels.get())
     }
 
     @Test
@@ -137,7 +137,7 @@ class WorkshopUpdaterTest {
         servir()
         updater().synchroniser()
         for (statut in listOf(401, 503)) {
-            val autre = ServeurDEpreuve().apply { route("/atelier/manifeste") { statut to "" } }
+            val autre = ServeurDEpreuve().apply { route("/workshop/manifest") { statut to "" } }
             val resultat = WorkshopUpdater(autre.racine, dossier, { "jwt" }).synchroniser()
             autre.close()
             assertEquals(Resultat.PasConcerne, resultat)
@@ -154,7 +154,7 @@ class WorkshopUpdaterTest {
     fun `403 marque l atelier et le lancement suivant l efface`() {
         servir()
         updater().synchroniser()
-        val autre = ServeurDEpreuve().apply { route("/atelier/manifeste") { 403 to "" } }
+        val autre = ServeurDEpreuve().apply { route("/workshop/manifest") { 403 to "" } }
         val resultat = WorkshopUpdater(autre.racine, dossier, { "jwt" }).synchroniser()
         autre.close()
         assertEquals(Resultat.Retire, resultat)
@@ -179,8 +179,8 @@ class WorkshopUpdaterTest {
         servir()
         updater().synchroniser()
         val autre = ServeurDEpreuve().apply {
-            route("/atelier/manifeste") { 200 to manifeste(empreinte = "e2", unites = 3) }
-            route("/atelier") { 200 to enveloppe(unites = 2) }
+            route("/workshop/manifest") { 200 to manifeste(empreinte = "e2", unites = 3) }
+            route("/workshop") { 200 to enveloppe(unites = 2) }
         }
         echoue { WorkshopUpdater(autre.racine, dossier, { "jwt" }).synchroniser() }
         autre.close()
@@ -201,7 +201,7 @@ class WorkshopUpdaterTest {
     fun `un atelier sans date n est pas adopte`() {
         servir(manifeste = manifeste(genere = ""))
         echoue { updater().synchroniser() }
-        assertEquals(0, serveur.recu("/atelier").appels.get())
+        assertEquals(0, serveur.recu("/workshop").appels.get())
     }
 
     @Test
@@ -210,8 +210,8 @@ class WorkshopUpdaterTest {
         updater().synchroniser()
         val premiere = WorkshopUpdater.generationActive(dossier)!!
         val autre = ServeurDEpreuve().apply {
-            route("/atelier/manifeste") { 200 to manifeste(empreinte = "e2") }
-            route("/atelier") { 200 to enveloppe() }
+            route("/workshop/manifest") { 200 to manifeste(empreinte = "e2") }
+            route("/workshop") { 200 to enveloppe() }
         }
         WorkshopUpdater(autre.racine, dossier, { "jwt" }).synchroniser()
         autre.close()
@@ -260,15 +260,15 @@ class WorkshopUpdaterTest {
 
     @Test
     fun `un backend d avant le renommage rend son pointeur sous l ancien nom`() {
-        serveur.route("/atelier/manifeste") { 200 to manifeste() }
+        serveur.route("/workshop/manifest") { 200 to manifeste() }
         serveur.route("/objet-signe") { 200 to enveloppe() }
-        serveur.route("/atelier", typeDeContenu = WorkshopUpdater.ANCIEN_TYPE_DU_POINTEUR) {
+        serveur.route("/workshop", typeDeContenu = WorkshopUpdater.ANCIEN_TYPE_DU_POINTEUR) {
             200 to """{"url":"${serveur.racine}/objet-signe","etag":"\"e1\""}"""
         }
 
         assertTrue(updater().synchroniser() is Resultat.Posee)
         assertEquals("le pointeur d'avant n'a pas été suivi", 1, serveur.recu("/objet-signe").appels.get())
-        val accepte = serveur.recu("/atelier").accepte.orEmpty()
+        val accepte = serveur.recu("/workshop").accepte.orEmpty()
         assertTrue("l'ancien nom n'est plus demandé : $accepte", WorkshopUpdater.ANCIEN_TYPE_DU_POINTEUR in accepte)
         assertTrue(
             "le nouveau nom n'est pas demandé en premier : $accepte",

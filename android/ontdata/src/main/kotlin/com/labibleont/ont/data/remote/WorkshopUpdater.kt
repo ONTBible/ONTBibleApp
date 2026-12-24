@@ -17,7 +17,7 @@ import kotlinx.serialization.json.JsonObject
  * **L'atelier** : le corpus en cours d'écriture, descendu du backend et gardé
  * sur l'appareil. C'est le pendant d'`WorkshopUpdater` d'iOS.
  *
- * Il arrive par `GET /atelier`, que le backend ne sert qu'à un compte portant
+ * Il arrive par `GET /workshop`, que le backend ne sert qu'à un compte portant
  * le droit `atelier` (canal publié) ou `atelier-essai` (canal d'essai). C'est
  * le serveur qui choisit le canal. Le client ne connaît que deux routes : le
  * manifeste, puis le corpus.
@@ -150,7 +150,7 @@ public class WorkshopUpdater(
     }
 
     private fun demanderLeManifeste(jeton: String): Reponse {
-        val connexion = ouvrir("$origine/atelier/manifeste", jeton)
+        val connexion = ouvrir("$origine/$ROUTE_DU_MANIFESTE", jeton)
         try {
             val code = connexion.responseCode
             if (code in setOf(401, 403, 503)) return Reponse.Statut(code)
@@ -170,7 +170,7 @@ public class WorkshopUpdater(
     }
 
     private fun descendreLeCorpus(jeton: String, manifeste: Manifeste): Enveloppe {
-        val connexion = ouvrir("$origine/atelier", jeton)
+        val connexion = ouvrir("$origine/$ROUTE_DU_PAQUET", jeton)
         manifestePose(dossier)?.let { connexion.setRequestProperty("If-None-Match", "\"${it.empreinte}\"") }
         // ## Au-delà de 6 Mo, le pointeur — 23 décembre 2026
         //
@@ -309,6 +309,17 @@ public class WorkshopUpdater(
     }
 
     public companion object {
+        /**
+         * Les routes, sous leur nom d'après le renommage (#929). Le backend qui
+         * les sert est déployé depuis le 24 décembre 2026 (décision de Gloire) ;
+         * `/atelier` et `/atelier/manifeste` y restent en service pour les
+         * versions déjà installées. Avant ce déploiement, le nom neuf aurait
+         * rendu 404 et l'atelier aurait cessé de se mettre à jour sans un mot :
+         * c'est pourquoi Android est resté sur l'ancien jusque-là.
+         */
+        internal const val ROUTE_DU_PAQUET: String = "workshop"
+        internal const val ROUTE_DU_MANIFESTE: String = "workshop/manifest"
+
         /** Ce que l'app met dans `Accept` pour recevoir l'adresse de l'atelier plutôt que ses octets. */
         public const val TYPE_DU_POINTEUR: String = "application/vnd.ont.workshop-pointer+json"
 
