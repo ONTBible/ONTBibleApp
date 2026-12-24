@@ -1,6 +1,7 @@
 package com.labibleont.ont.data.remote
 
 import android.content.Context
+import com.labibleont.ont.data.bundle.GlossaryTranslationShelf
 import com.labibleont.ont.data.bundle.ShemotLanguage
 import com.labibleont.ont.data.bundle.ShemotShelf
 import com.labibleont.ont.kit.ports.Reporter
@@ -88,6 +89,8 @@ public class CorpusUpdater internal constructor(
         val livres: Map<String, Entree> = emptyMap(),
         /** Absente d'un manifeste publié avant le partage des fiches de Shem. */
         val shemot: CarteDesShemot? = null,
+        /** Absente tant que le site ne publie pas les mots d'or traduits (iOS #966). */
+        val glossary: GlossaryMap? = null,
     ) {
         @Serializable
         internal data class Entree(val chemin: String, val empreinte: String, val octets: Int)
@@ -114,6 +117,17 @@ public class CorpusUpdater internal constructor(
         internal data class CarteDeLangue(val index: Entree, val parts: Map<String, Entree> = emptyMap())
 
         /**
+         * Les mots d'or traduits — `glossary.languages.en` (iOS #966).
+         *
+         * Le français n'y est pas : il reste `fichiers.glossaire`, entier.
+         * **Une carte à part et facultative**, pour la raison de
+         * [CarteDesShemot] : une version installée avant elle décode le
+         * manifeste sans la voir, et `schema` ne monte pas.
+         */
+        @Serializable
+        internal data class GlossaryMap(val languages: Map<String, CarteDeLangue>? = null)
+
+        /**
          * Tout ce qu'il désigne, sous la forme `nom local → entrée`.
          *
          * Les noms locaux sont ceux qu'attend le lecteur de disque, calqués sur
@@ -133,7 +147,21 @@ public class CorpusUpdater internal constructor(
          * #950) —, d'où la liste. Vide : le français seul.
          */
         fun toutPour(languages: kotlin.collections.List<String>): kotlin.collections.List<Pair<String, Entree>> =
-            toutEnFrancais + languages.flatMap { fichiersTraduits(it) }
+            toutEnFrancais + languages.flatMap { fichiersTraduits(it) } + languages.flatMap { glossaryTranslationFiles(it) }
+
+        /**
+         * L'index et les parts des mots d'or d'une langue, sous leurs noms
+         * locaux — `glossary/en/index.json`, `glossary/en/b.json`. Rien si le
+         * manifeste ne la porte pas, ou si son code ou une clé de part
+         * sortiraient du dossier.
+         */
+        private fun glossaryTranslationFiles(language: String): kotlin.collections.List<Pair<String, Entree>> {
+            if (!ShemotShelf.langueSure(language)) return emptyList()
+            val published = glossary?.languages?.get(language) ?: return emptyList()
+            return listOf(GlossaryTranslationShelf.indexPath(language) to published.index) +
+                published.parts.filterKeys { ShemotShelf.cleDePartSure(it) }
+                    .map { (key, e) -> GlossaryTranslationShelf.partPath(language, key) to e }
+        }
 
         private fun fichiersTraduits(langue: String): kotlin.collections.List<Pair<String, Entree>> {
             val l = langue.takeIf { ShemotShelf.langueSure(it) } ?: return emptyList()

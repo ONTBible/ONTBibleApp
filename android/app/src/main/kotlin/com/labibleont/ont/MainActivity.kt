@@ -621,14 +621,15 @@ public class MainActivity : ComponentActivity() {
         Registre.workshopBridges = workshopInUse?.let(WorkshopUpdater::workshopBridges).orEmpty()
 
         val corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus)
-        val glossaire = DiskGlossaryRepository(applicationContext, dossierDuCorpus)
-        val prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus)
         // Les fiches dans la langue de l'interface, quand le vault les traduit
         // (iOS #911) — et sa variante régionale d'abord, `en-GB` puis `en`
         // pour un appareil britannique (iOS #950). La région est celle de
         // l'appareil, pas de la langue choisie pour l'app : voir
-        // `ShemotLanguage.deviceRegion`.
+        // `ShemotLanguage.deviceRegion`. Les mots d'or suivent la même
+        // chaîne (iOS #966).
         val chaineDesFiches = ShemotLanguage.chain(Registre.interfaceLanguage, ShemotLanguage.deviceRegion())
+        val glossaire = DiskGlossaryRepository(applicationContext, dossierDuCorpus, chaineDesFiches)
+        val prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus)
         val shemot = ChainedShemotRepository(applicationContext, dossierDuCorpus, chaineDesFiches)
         // Les langues sources : l'atelier s'il en porte, sinon la génération
         // téléchargée par `SourcesUpdater`, sinon l'hébreu du paquet. Choisi
