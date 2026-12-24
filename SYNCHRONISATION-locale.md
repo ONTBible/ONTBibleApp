@@ -802,3 +802,35 @@ concernent que les deux apps.
 
 Le site a son propre lexique et sa propre page de compte, et aucune des deux
 retouches ne change ce que le backend ou `dist/` lui donnent.
+
+## 24 décembre 2026 — Android : les feuilles passent par `ONTModalSheet`, le code mort de la barre part, deux épreuves de plus (Android #939, #946, #949, #945) *(local)*
+
+Quatre PR de la refonte Android (#788), fusionnées dans `device` au dégel.
+
+- **#939, toute feuille passe par `ONTModalSheet`.** Un `ModalBottomSheet`
+  sans `contentColor` calcule l'apparence des icônes de la barre d'état sur
+  sa couleur de contenu par défaut : en thème nuit, l'heure et la batterie
+  devenaient noires sur fond sombre, et rien d'autre ne le trahissait. Les
+  six feuilles y passent. L'état de la feuille est créé par
+  `rememberBottomSheetState(Hidden, {Hidden, Expanded})` à la place de l'API
+  dépréciée. `FeuillesTest` lit les sources et refuse tout `ModalBottomSheet(`
+  posé ailleurs, avec un témoin.
+- **#946, `BarreDesGroupes.kt` retiré** (676 lignes de code mort depuis la
+  barre flottante). Ce qui servait encore part dans `BarreDeRecherche.kt`.
+- **#949, une épreuve garde l'isolement du sous-titre de chapitre.**
+  `sousTitreDuChapitre()` est extraite de `ChapterScreen`, et
+  `SousTitreDuChapitreTest` vérifie avec `java.text.Bidi` que le nom hébreu
+  reste isolé (FSI … PDI). Le correctif d'origine date du 23 décembre (#831) ;
+  il n'avait pas d'épreuve.
+- **#945, le README d'Android** décrit l'atelier sous ses noms `workshop`,
+  avec la table des tolérances aux deux noms. Il compte 67 suites et
+  419 épreuves au 24 décembre, et dit que `CollisionDesVersetsTest` rougit sur
+  un corpus local périmé : il faut le régénérer par `scripts/corpus.sh` avant
+  d'accuser le code.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Le motif de
+#939, une couleur de contenu non posée qui retourne la barre d'état, est propre
+à Material 3. Le site n'a pas de barre d'état, et iOS règle la sienne
+autrement.
