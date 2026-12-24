@@ -143,6 +143,7 @@ import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
 import com.labibleont.ont.data.remote.DiskShemotRepository
+import com.labibleont.ont.data.remote.DiskSourcesRepository
 import com.labibleont.ont.data.store.FileReaderStore
 import com.labibleont.ont.data.store.FileReadingTabsStore
 import com.labibleont.ont.designsystem.components.ONTModalSheet
@@ -175,6 +176,8 @@ import com.labibleont.ont.features.reading.ReadingModel
 import com.labibleont.ont.features.reading.ReadingSettingsSheet
 import com.labibleont.ont.features.reading.ReferencePicker
 import com.labibleont.ont.features.reading.SelectionBar
+import com.labibleont.ont.features.reading.SourceVerseSheet
+import com.labibleont.ont.features.reading.WordEntry
 import com.labibleont.ont.features.recents.RecentsActions
 import com.labibleont.ont.features.recents.RecentsBarTitle
 import com.labibleont.ont.features.recents.RecentsContexte
@@ -202,6 +205,9 @@ import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.ports.ShemotRepository
+import com.labibleont.ont.kit.ports.SourcesRepository
+import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
+import com.labibleont.ont.kit.sources.VersePosition
 import com.labibleont.ont.kit.reader.LienProfond
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
@@ -615,6 +621,9 @@ public class MainActivity : ComponentActivity() {
         // Les fiches dans la langue de l'interface, quand le vault les traduit (iOS #911).
         val langueDesFiches = ShemotLanguage.codeDuVault(Registre.interfaceLanguage)
         val shemot = DiskShemotRepository(applicationContext, dossierDuCorpus, langueDesFiches)
+        // Les langues sources : l'hébreu embarqué, le disque par-dessus quand
+        // un manifeste y est (le téléchargement viendra, iOS `SourcesUpdater`).
+        val sources = DiskSourcesRepository(applicationContext, dossierDuCorpus)
         val chuqqotDuCorpus = DiskChuqqotRepository(applicationContext, dossierDuCorpus)
         val index = DiskSearchIndex(applicationContext, dossierDuCorpus)
         val vivier = AssetDailyVerseRepository(applicationContext)
@@ -780,6 +789,7 @@ public class MainActivity : ComponentActivity() {
                     lexique = lexique,
                     chuqqot = chuqqot,
                     shemot = shemot,
+                    sources = sources,
                     recherche = recherche,
                     recents = recents,
                     qahal = qahal,
@@ -818,6 +828,7 @@ private fun Racine(
     lexique: LexiconModel,
     chuqqot: ChuqqotModel,
     shemot: ShemotRepository,
+    sources: SourcesRepository,
     recherche: SearchModel,
     recents: RecentsModel,
     qahal: QahalModel,
@@ -914,6 +925,9 @@ private fun Racine(
     // ouvre un nom depuis une fiche de concept doit retrouver la sienne en
     // fermant.
     var shem: String? by rememberSaveable { mutableStateOf(null) }
+    // Le verset dont on a demandé la source — sa **position**, jamais son
+    // numéro, et le titre de son unité pour l'en-tête de la feuille.
+    var sourceDemandee: SourceRequest? by rememberSaveable(stateSaver = SourceRequest.Saver) { mutableStateOf(null) }
     // Le verset qu'un renvoi vient rejoindre — il fait **défiler**. La
     // désignation, elle, passe par `lecture.basculer` : l'auteur a arbitré que
     // le verset visé soit sélectionné comme s'il l'avait touché du doigt.
@@ -2010,6 +2024,14 @@ private fun Racine(
                                     lexique.charger()
                                     terme = lemme
                                 },
+                                // L'appui long montre la source. Sa vibration est
+                                // celle de l'appui long du système : elle dit qu'un
+                                // geste a abouti, pas qu'un verset est désigné.
+                                onSource = { position ->
+                                    haptique.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    lexique.charger()
+                                    sourceDemandee = SourceRequest(position, chapitre.title)
+                                },
                             )
                             }
                         }
@@ -2161,6 +2183,46 @@ private fun Racine(
                 chapitre = lecture.chapitre,
                 preferences = preferences,
                 onChange = onPreferences,
+            )
+        }
+    }
+
+    // ## La feuille du verset d'origine
+    //
+    // Composée **avant** les feuilles de fiche : une fiche ouverte depuis un mot
+    // de l'hébreu se pose par-dessus, et la refermer rend le verset.
+    sourceDemandee?.let { demande ->
+        // Le lexique arrive en fond : la fonction change quand il est là, et les
+        // cartes relisent leur fiche.
+        val termes = lexique.entrees
+        val ficheDUnMot = remember(termes, shemot) {
+            { cible: CibleDuNiveauTrois ->
+                when (cible) {
+                    is CibleDuNiveauTrois.Term -> termes.firstOrNull { it.lemma == cible.lemma }
+                        ?.let { WordEntry(it.title, it.hebrew, it.definition.orEmpty()) }
+                    // Le corps se lit dans la part de sa lettre ; illisible, la
+                    // fiche garde son titre plutôt que de disparaître (iOS).
+                    is CibleDuNiveauTrois.Shem -> shemot.fiche(cible.lemma)
+                        ?.let { WordEntry(it.title, null, shemot.definition(cible.lemma).orEmpty()) }
+                }
+            }
+        }
+        ONTModalSheet(
+            onDismissRequest = { sourceDemandee = null },
+            containerColor = ONTColors.background(theme),
+        ) {
+            SourceVerseSheet(
+                unitTitle = demande.unitTitle,
+                position = demande.position,
+                sources = sources,
+                reglages = preferences,
+                entryOf = ficheDUnMot,
+                onOpenEntry = { cible ->
+                    when (cible) {
+                        is CibleDuNiveauTrois.Term -> terme = cible.lemma
+                        is CibleDuNiveauTrois.Shem -> shem = cible.lemma
+                    }
+                },
             )
         }
     }
@@ -2345,3 +2407,25 @@ private val PLANCHER_DES_LIBELLES = 10.dp
 
 /** L'air laissé de chaque côté d'un libellé, dans la largeur de son onglet. */
 private val MARGE_DES_LIBELLES = 4.dp
+
+/**
+ * La demande de la feuille du verset d'origine : **où** — la position, jamais le
+ * numéro — et le titre ONT de l'unité pour son en-tête. Sauvegardée comme les
+ * autres feuilles : une rotation recrée l'activité, et le lecteur doit retrouver
+ * la feuille qu'il lisait.
+ */
+private data class SourceRequest(val position: VersePosition, val unitTitle: String) {
+    companion object {
+        val Saver: androidx.compose.runtime.saveable.Saver<SourceRequest?, Any> =
+            androidx.compose.runtime.saveable.listSaver(
+                save = { r -> r?.let { listOf(it.position.book, it.position.unit, it.position.position, it.unitTitle) }.orEmpty() },
+                restore = { l ->
+                    if (l.size < 4) {
+                        null
+                    } else {
+                        SourceRequest(VersePosition(l[0] as String, l[1] as String, l[2] as Int), l[3] as String)
+                    }
+                },
+            )
+    }
+}

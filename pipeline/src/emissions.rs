@@ -574,10 +574,12 @@ pub const ARTEFACTS: &[Artefact] = &[
                 // exactement ce pour quoi il existe.
                 Lecture::Lit,
             ),
-            (
-                Liseuse::Android,
-                Lecture::Lacune("Android suit iOS sur ce chantier"),
-            ),
+            // **Android la lit depuis le 24 décembre 2026** — la feuille du
+            // verset d'origine, sur un appui long (`DiskSourcesRepository`,
+            // `SourceVerseSheet`), depuis le paquet ; le téléchargement suivra.
+            // La lacune a tenu sa promesse : la trace a paru avec le lecteur, et
+            // le tableau l'apprend dans le même changement.
+            (Liseuse::Android, Lecture::Lit),
             (
                 Liseuse::Site,
                 Lecture::Lacune("le site n'expose pas encore les langues sources"),

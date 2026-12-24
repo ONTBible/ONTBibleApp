@@ -13,6 +13,9 @@ import com.labibleont.ont.kit.reader.Highlight
 import com.labibleont.ont.kit.reader.ReadingPosition
 import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.search.SearchRecord
+import com.labibleont.ont.kit.sources.BookSources
+import com.labibleont.ont.kit.sources.SourceUnit
+import com.labibleont.ont.kit.sources.VerseAtWitness
 
 /*
  * Les ports — ce que le domaine attend du monde extérieur.
@@ -100,6 +103,43 @@ public interface ShemotRepository {
      * commune verserait les passages de l'un dans la fiche de l'autre.
      */
     public fun occurrences(lemma: String): kotlin.collections.List<Occurrence> = emptyList()
+}
+
+/**
+ * **Les langues sources** — le texte de chaque livre dans sa langue, joint aux
+ * unités ONT (iOS `SourcesRepository`, même contrat).
+ *
+ * Deux questions et pas une : savoir **si** un livre a des sources ne lit que
+ * le manifeste (2 Ko) ; le texte d'un témoin (476 Ko pour *Bereshit*) ne se
+ * charge que quand on demande à le voir.
+ */
+public interface SourcesRepository {
+    /** Les témoins d'un livre, ou ce qu'on dit quand il n'y en a pas. */
+    public fun sources(book: String): BookSources
+
+    /**
+     * Le texte d'une unité chez un témoin, chargé à la demande. `null` quand ce
+     * témoin ne porte pas ce livre, quand son fichier n'est ni sur le disque ni
+     * dans le paquet, ou quand l'unité n'y figure pas.
+     */
+    public fun unit(book: String, witness: String, unit: String): SourceUnit?
+
+    /**
+     * Le texte d'une unité chez **tous** ses témoins, dans l'ordre du manifeste.
+     * Un témoin annoncé mais absent — le grec, le guèze, que le paquet ne porte
+     * pas — est omis, jamais rendu vide.
+     */
+    public fun units(book: String, unit: String): kotlin.collections.List<SourceUnit> =
+        sources(book).availableWitnesses.mapNotNull { unit(book, it.key, unit) }
+
+    /**
+     * **La question que cette couche existe pour répondre** : pour telle unité et
+     * telle **position**, le verset de chaque témoin disponible. Un témoin qui
+     * n'a pas de verset à ce rang est absent du résultat — les témoins ne
+     * comptent pas toujours pareil.
+     */
+    public fun verse(book: String, unit: String, rank: Int): kotlin.collections.List<VerseAtWitness> =
+        units(book, unit).mapNotNull { source -> source.verse(rank)?.let { VerseAtWitness(source.witness, it) } }
 }
 
 /** L'index de recherche. */

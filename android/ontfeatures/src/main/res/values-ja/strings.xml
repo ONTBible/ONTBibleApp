@@ -278,4 +278,14 @@
     <string name="lexicon_pick_an_entry">項目を選ぶと、ここで読めます。</string>
     <string name="shem_unreadable">項目が見つかりません</string>
     <string name="people">人物</string>
+    <string name="source_verse">原典の節</string>
+    <string name="source_verse_number">%1$d節</string>
+    <string name="previous_verse">前の節</string>
+    <string name="next_verse">次の節</string>
+    <string name="no_source_text">この単元には原典がありません</string>
+    <string name="witness_not_covering">底本はまだこの箇所を収録していません。</string>
+    <string name="entry_without_definition">この項目にはまだ定義がありません。</string>
+    <string name="word_without_entry">この語にはまだ ONT の項目がありません。</string>
+    <string name="strong_number">ストロング番号 %1$s</string>
+    <string name="expand_entry">項目を拡大</string>
 </resources>

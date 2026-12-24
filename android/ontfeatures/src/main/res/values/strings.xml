@@ -283,4 +283,14 @@
     <string name="lexicon_pick_an_entry">Choose an entry to read it here.</string>
     <string name="shem_unreadable">Entry not found</string>
     <string name="people">People</string>
+    <string name="source_verse">Source verse</string>
+    <string name="source_verse_number">verse %1$d</string>
+    <string name="previous_verse">Previous verse</string>
+    <string name="next_verse">Next verse</string>
+    <string name="no_source_text">No source text for this unit</string>
+    <string name="witness_not_covering">The witness does not yet cover this passage.</string>
+    <string name="entry_without_definition">This entry has no definition yet.</string>
+    <string name="word_without_entry">This word has no ONT entry yet.</string>
+    <string name="strong_number">Strong’s %1$s</string>
+    <string name="expand_entry">Expand entry</string>
 </resources>
