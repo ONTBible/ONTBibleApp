@@ -7,6 +7,7 @@ import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetLoader
 import com.labibleont.ont.data.bundle.AssetSearchIndex
 import com.labibleont.ont.data.bundle.AssetShemotRepository
+import com.labibleont.ont.data.bundle.ShemotShelf
 import com.labibleont.ont.data.bundle.versDomaine
 import com.labibleont.ont.data.schema.Book as DtoBook
 import com.labibleont.ont.data.schema.ChuqqotFile
@@ -15,8 +16,8 @@ import com.labibleont.ont.data.schema.GlossaryFile
 import com.labibleont.ont.data.schema.OccurrencesFile
 import com.labibleont.ont.data.schema.PrononciationFile
 import com.labibleont.ont.data.schema.SearchFile
-import com.labibleont.ont.data.schema.ShemotFile
 import com.labibleont.ont.data.schema.ontJson
+import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.corpus.Book
 import com.labibleont.ont.kit.corpus.Chuqqah
 import com.labibleont.ont.kit.corpus.Corpus
@@ -150,8 +151,12 @@ public class DiskShemotRepository(
 
     private val bundle = AssetShemotRepository(context)
 
+    private val etagere = ShemotShelf { chemin ->
+        runCatching { File(dossier, chemin).takeIf { it.exists() }?.readText() }.getOrNull()
+    }
+
     private val duDisque: Map<String, ShemEntry>? by lazy {
-        lireDuDisque<ShemotFile>(dossier, "shemot.json")?.entries?.associate { it.lemma to it.versDomaine() }
+        etagere.entrees()?.associateBy { it.lemma }
     }
 
     override fun fiche(lemma: String): ShemEntry? =
@@ -161,6 +166,14 @@ public class DiskShemotRepository(
     // rendrait des noms que le corpus publié a retirés.
     override fun all(): kotlin.collections.List<ShemEntry> =
         duDisque?.values?.toList() ?: bundle.all()
+
+    // Le corps **de la même source que la liste** quand elle le porte. Le
+    // bundle ne répond que pour ce que le disque ne donne pas : une part pas
+    // encore téléchargée, ou un disque sans fiches. C'est la règle de tout le
+    // corpus — le disque recouvre le bundle fichier par fichier —, appliquée
+    // part par part.
+    override fun definition(lemma: String): kotlin.collections.List<Block>? =
+        etagere.definition(lemma) ?: bundle.definition(lemma)
 
     // Le fichier du disque **tout entier** dès qu'il existe, comme pour les
     // fiches : un corpus publié avant `byShem` rend une table vide, et la

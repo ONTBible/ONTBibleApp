@@ -281,4 +281,5 @@
     </plurals>
     <string name="sync_consent_footer">Ihre Markierungen und Notizen verraten, was Sie lesen und wo Sie innehalten. Solange dieser Schalter aus ist, verlassen sie dieses Gerät nicht.</string>
     <string name="lexicon_pick_an_entry">Wählen Sie einen Eintrag, um ihn hier zu lesen.</string>
+    <string name="shem_unreadable">Eintrag nicht gefunden</string>
 </resources>
