@@ -25,7 +25,7 @@
 //! reconnaît pas est ignorée, jamais fatale.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -930,30 +930,7 @@ fn without_machine_sections(text: &str) -> String {
 /// ce qui est la pire place pour le découvrir. On refuse, en nommant les deux.
 pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
     let mut fiches = HashMap::new();
-    let dossier = racine.join(crate::config::LEXIQUE);
-    let Ok(entrées) = std::fs::read_dir(&dossier) else {
-        return Ok(fiches);
-    };
-
-    let mut noms: Vec<_> = entrées
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "md"))
-        .collect();
-    noms.sort();
-
-    let collisions = slug_collisions(noms.iter().filter_map(|p| {
-        p.file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .zip(p.file_stem().map(|s| slugify(&s.to_string_lossy())))
-    }));
-    if !collisions.is_empty() {
-        return Err(format!(
-            "deux fiches de `lexique/` tombent sur la même clé — APFS ne les distingue \
-             pas, et l'une effacerait l'autre. Renommer l'une des deux :\n  {}",
-            collisions.join("\n  ")
-        ));
-    }
+    let noms = fiche_files(&racine.join(crate::config::LEXIQUE))?;
 
     for chemin in noms {
         let Ok(texte) = std::fs::read_to_string(&chemin) else {
@@ -984,6 +961,110 @@ pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
         }
     }
     Ok(fiches)
+}
+
+/// Les fichiers `.md` d'un dossier de fiches, triés — ou l'erreur qui nomme
+/// deux fiches tombées sur la même clé. Un dossier absent n'en porte aucune.
+fn fiche_files(dossier: &Path) -> Result<Vec<PathBuf>, String> {
+    let Ok(entrées) = std::fs::read_dir(dossier) else {
+        return Ok(Vec::new());
+    };
+
+    let mut noms: Vec<_> = entrées
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "md"))
+        .collect();
+    noms.sort();
+
+    let collisions = slug_collisions(noms.iter().filter_map(|p| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .zip(p.file_stem().map(|s| slugify(&s.to_string_lossy())))
+    }));
+    if !collisions.is_empty() {
+        return Err(format!(
+            "deux fiches de `{}` tombent sur la même clé — APFS ne les distingue \
+             pas, et l'une effacerait l'autre. Renommer l'une des deux :\n  {}",
+            dossier.display(),
+            collisions.join("\n  ")
+        ));
+    }
+    Ok(noms)
+}
+
+/// Une fiche traduite : **son titre et son corps, rien d'autre.**
+///
+/// Pas de `source`, pas de `formes` : la fiche traduite recopie `## Source`
+/// et `## Formes` du français, parfois avec une note traduite à côté du
+/// numéro, et ce sont des données de jointure. Elles restent lues dans la
+/// fiche française, qui en est la seule source. Le type ne leur laisse pas de
+/// place : aucun chemin ne peut les reprendre d'ici par mégarde.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TranslatedFiche {
+    /// Le `# …` de tête, dans la langue de la fiche ; `None` sans lui.
+    pub title: Option<String>,
+    pub blocks: Vec<Block>,
+}
+
+/// Une fiche traduite, lue de son texte — avec le même traitement que la
+/// fiche française : sections de jointure ôtées, puis `blocs_de_prose`.
+pub fn translated_fiche(text: &str) -> Option<TranslatedFiche> {
+    let blocks = blocs_de_prose(&without_machine_sections(text));
+    (!blocks.is_empty()).then(|| TranslatedFiche {
+        title: titre_de_fiche(text),
+        blocks,
+    })
+}
+
+/// Un code de langue tel que le vault nomme ses dossiers — `en`, `zh-Hans`.
+///
+/// Le nom du dossier devient un chemin de `dist/` et une clé de manifeste :
+/// rien d'autre que de l'ASCII alphanumérique et un tiret n'y entre. Le
+/// français n'est pas une traduction : `lexique/` le porte.
+fn is_language_code(name: &str) -> bool {
+    let mut parts = name.split('-');
+    let head_ok = parts
+        .next()
+        .is_some_and(|h| (2..=3).contains(&h.len()) && h.chars().all(|c| c.is_ascii_lowercase()));
+    head_ok
+        && parts.all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric()))
+        && name != "fr"
+}
+
+/// Les fiches traduites du vault, par langue puis par clé.
+///
+/// Lit `traductions/<langue>/lexique/*.md` pour chaque dossier de langue qui
+/// porte un `lexique/` ; les autres (`outils/`) sont ignorés. La clé est celle
+/// de la fiche française : `slugify` du nom de fichier.
+pub fn read_translated_fiches(
+    racine: &Path,
+) -> Result<BTreeMap<String, HashMap<String, TranslatedFiche>>, String> {
+    let mut by_language = BTreeMap::new();
+    let Ok(dossiers) = std::fs::read_dir(racine.join(crate::config::TRANSLATIONS)) else {
+        return Ok(by_language);
+    };
+    for dossier in dossiers.flatten() {
+        let language = dossier.file_name().to_string_lossy().into_owned();
+        let lexique = dossier.path().join(crate::config::LEXIQUE);
+        if !is_language_code(&language) || !lexique.is_dir() {
+            continue;
+        }
+        let mut fiches = HashMap::new();
+        for chemin in fiche_files(&lexique)? {
+            let Ok(texte) = std::fs::read_to_string(&chemin) else {
+                continue;
+            };
+            let Some(stem) = chemin.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
+                continue;
+            };
+            if let Some(fiche) = translated_fiche(&texte) {
+                fiches.insert(slugify(&stem), fiche);
+            }
+        }
+        by_language.insert(language, fiches);
+    }
+    Ok(by_language)
 }
 
 /// Les clés que plusieurs fichiers revendiquent, une ligne par clé, chaque
@@ -1258,6 +1339,79 @@ mod source_de_fiche {
 /// Les deux formes de `## Source` des fiches de personnes sans hébreu, lues
 /// par `read_fiches` sur un vrai dossier : la fiche entre, sans source, et
 /// sa prose reste — la section `## Source` ne sort pas en texte.
+/// Les fiches traduites : la même clé que la française, son titre et son
+/// corps — jamais ses sections de jointure.
+#[cfg(test)]
+mod fiches_traduites {
+    use super::{read_fiches, read_translated_fiches, translated_fiche};
+    use crate::schema::Block;
+
+    const FRENCH: &str = "# Le serviteur d'ʾAvřāhām\n\n## Au puits\n\nIl part avec dix chameaux (*Genèse* 24:10).\n\n## Source\n\n— · *(le texte ne donne pas son nom)*\n";
+    const ENGLISH: &str = "# The servant of ʾAvřāhām\n\n## At the well\n\nHe leaves with ten camels (*Genesis* 24:10).\n\n## Formes\n\nʿèvèd\n\n## Source\n\n5650 · עֶבֶד *(the text does not give the name)*\n";
+
+    fn text_of(blocks: &[Block]) -> String {
+        serde_json::to_string(blocks).expect("sérialisable")
+    }
+
+    /// **`## Source` ne vient jamais de la fiche traduite.** Elle recopie la
+    /// section du français, et elle peut y glisser une note traduite — ou,
+    /// comme ici, un numéro que le français n'a pas : rien n'en sort.
+    #[test]
+    fn la_source_et_les_formes_de_la_fiche_traduite_ne_sortent_pas() {
+        let fiche = translated_fiche(ENGLISH).expect("la fiche se lit");
+        let corps = text_of(&fiche.blocks);
+        assert!(corps.contains("ten camels"), "{corps}");
+        for absent in ["5650", "עֶבֶד", "does not give", "ʿèvèd", "Source", "Formes"] {
+            assert!(
+                !corps.contains(absent),
+                "« {absent} » sort de la fiche traduite : {corps}"
+            );
+        }
+        assert_eq!(fiche.title.as_deref(), Some("The servant of ʾAvřāhām"));
+    }
+
+    fn vault_with(files: &[(&str, &str)]) -> std::path::PathBuf {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let racine = std::env::temp_dir().join(format!("ont-traduites-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&racine);
+        for (path, text) in files {
+            let chemin = racine.join(path);
+            std::fs::create_dir_all(chemin.parent().expect("un dossier")).expect("dossier");
+            std::fs::write(chemin, text).expect("fiche d'épreuve");
+        }
+        racine
+    }
+
+    #[test]
+    fn les_fiches_traduites_se_rangent_par_langue_sous_la_cle_francaise() {
+        let racine = vault_with(&[
+            ("lexique/Le-serviteur-d-ʾAvraham.md", FRENCH),
+            ("traductions/en/lexique/Le-serviteur-d-ʾAvraham.md", ENGLISH),
+            ("traductions/outils/CONSIGNE.md", "# Consigne"),
+            ("traductions/fr/lexique/Le-serviteur-d-ʾAvraham.md", FRENCH),
+        ]);
+        let francaises = read_fiches(&racine).expect("lexique lisible");
+        let traduites = read_translated_fiches(&racine).expect("traductions lisibles");
+        let _ = std::fs::remove_dir_all(&racine);
+
+        assert_eq!(traduites.keys().collect::<Vec<_>>(), vec!["en"]);
+        let cle = francaises.keys().next().expect("une fiche française");
+        let anglaise = traduites["en"].get(cle).expect("la même clé");
+        assert!(text_of(&anglaise.blocks).contains("ten camels"));
+        // Et la fiche française garde sa source, lue chez elle.
+        assert!(francaises[cle].source.is_none());
+    }
+
+    #[test]
+    fn un_vault_sans_traductions_n_en_rend_aucune() {
+        let racine = vault_with(&[("lexique/Avraham.md", FRENCH)]);
+        let traduites = read_translated_fiches(&racine).expect("lisible");
+        let _ = std::fs::remove_dir_all(&racine);
+        assert!(traduites.is_empty());
+    }
+}
+
 #[cfg(test)]
 mod fiches_sans_hebreu {
     use super::read_fiches;

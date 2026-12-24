@@ -193,17 +193,20 @@ public final class BundleDailyVerseRepository: DailyVerseRepository, @unchecked 
 /// l'ouverture d'une fiche de sa lettre.
 ///
 /// `shemot.json` entier reste le repli d'un paquet construit avant les parts.
+///
+/// **Dans la langue de l'interface**, fiche par fiche : `shemot/<langue>/`
+/// recouvre le français là où il traduit. Voir `ShemotShelf`.
 public final class BundleShemotRepository: ShemotRepository, @unchecked Sendable {
     private let bundle: Foundation.Bundle
     private let lock = NSLock()
     private let shelf: ShemotShelf
     private var cachedOccurrences: [String: [Occurrence]]?
 
-    public init(bundle: Foundation.Bundle = .main) {
+    public init(bundle: Foundation.Bundle = .main, language: String? = ShemotLanguage.current) {
         self.bundle = bundle
-        self.shelf = ShemotShelf { [bundle] path in
-            BundleShemotRepository.read(path, in: bundle)
-        }
+        self.shelf = ShemotShelf(
+            read: { [bundle] path in BundleShemotRepository.read(path, in: bundle) },
+            language: language)
     }
 
     public func entries() throws -> [ShemEntry] {
@@ -224,6 +227,18 @@ public final class BundleShemotRepository: ShemotRepository, @unchecked Sendable
             throw ShemDefinitionFailure.unavailable(lemma: lemma)
         }
         return definition
+    }
+
+    public func translatedTitles() -> [String: String]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return shelf.translatedTitles()
+    }
+
+    public func translatedDefinition(of lemma: String) -> [Block]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return shelf.translatedDefinition(of: lemma)
     }
 
     public func occurrences(of lemma: String) -> [Occurrence] {

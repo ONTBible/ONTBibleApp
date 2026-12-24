@@ -923,9 +923,16 @@ pub fn declarer_les_livres(livres: BTreeMap<String, Systeme>) {
 /// **Un demi-anneau peut précéder la majuscule**, et un préfixe hébreu ouvrir
 /// un mot du titre : *ʾIyyōv* 14:14, *ʿĀmōs* 5:24, *Divřé ha-Yāmīm* 16:9. La
 /// graphie du vault les écrit ainsi (§2.9).
+///
+/// **Les noms des fiches traduites** (24 décembre 2026) demandent deux formes
+/// de plus. Des mots de liaison en minuscules entre deux capitales — *Acts of
+/// the Apostles*, *Hechos de los Apóstoles*, et le français *Actes des
+/// Apôtres*, qui ne passait pas non plus. Et le point de l'ordinal allemand,
+/// *1. Könige*. La liste blanche reste juge : ces formes élargissent ce que le
+/// motif lit, jamais ce qu'il accepte.
 static REFERENCE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(concat!(
-        r"^(\*?)((?:[1-3][ \u{00A0}\u{202F}])?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: (?:h[aā]-|w[aāə]-)?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*)(\*?)[ \u{00A0}\u{202F}]+(\d+)",
+        r"^(\*?)((?:[1-3]\.?[ \u{00A0}\u{202F}])?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: (?:(?:of|the|de|los|des|del) )*(?:h[aā]-|w[aāə]-)?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*)(\*?)[ \u{00A0}\u{202F}]+(\d+)",
         r"(?::(\d+)(?:\s*[-–]\s*(\d+))?",
         r"|,?[ \u{00A0}\u{202F}]*(?:versets?|vv?\.)[ \u{00A0}\u{202F}]*(\d+)(?:\s*[-–]\s*(\d+))?)?"
     ))
@@ -1916,6 +1923,39 @@ mod tests_de_la_reference {
             detecter_une_reference("1\u{00A0}Rois\u{00A0}22:34", &l).expect("une référence");
         assert_eq!(ordinal.livre, "1 Rois");
         assert_eq!((ordinal.chapitre, ordinal.verset), (22, Some(34)));
+    }
+
+    /// Les noms que le script de traduction écrit dans les fiches anglaises,
+    /// espagnoles et allemandes : des mots de liaison en minuscules, et le
+    /// point de l'ordinal allemand.
+    #[test]
+    fn les_noms_des_fiches_traduites_se_lisent_entiers() {
+        let l: BTreeMap<String, Systeme> = crate::usfm::RECEIVED_BOOKS
+            .iter()
+            .flat_map(|b| b.names())
+            .map(|n| (n.to_string(), Systeme::Recu))
+            .collect();
+        for (texte, livre, chapitre, verset) in [
+            ("*Genesis* 12:3", "Genesis", 12, 3),
+            ("*Acts of the Apostles* 18:2", "Acts of the Apostles", 18, 2),
+            (
+                "*Hechos de los Apóstoles* 18:2",
+                "Hechos de los Apóstoles",
+                18,
+                2,
+            ),
+            ("*Actes des Apôtres* 18:2", "Actes des Apôtres", 18, 2),
+            ("*Song of Songs* 2:1", "Song of Songs", 2, 1),
+            ("*1. Könige* 22:34", "1. Könige", 22, 34),
+        ] {
+            let r = detecter_une_reference(texte, &l).expect(texte);
+            assert_eq!(r.livre, livre);
+            assert_eq!((r.chapitre, r.verset), (chapitre, Some(verset)));
+            assert_eq!(r.largeur, texte.len(), "{texte}");
+        }
+        // Les mots de liaison n'ouvrent pas la porte à n'importe quoi : le
+        // nom entier doit encore être dans la liste.
+        assert!(detecter_une_reference("Book of the Dead 3:4", &l).is_none());
     }
 
     #[test]

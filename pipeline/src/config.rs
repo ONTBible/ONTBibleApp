@@ -389,6 +389,12 @@ pub const SOURCES: &str = "sources";
 /// existe.
 pub const LEXIQUE: &str = "lexique";
 
+/// Les fiches traduites — `traductions/<langue>/lexique/<clé>.md`, une clé
+/// par fiche, la même que dans `lexique/`.
+///
+/// Facultatif : un vault sans ce dossier construit comme avant, en français.
+pub const TRANSLATIONS: &str = "traductions";
+
 /// Les titres d'affichage des corpus et des modes.
 ///
 /// Les dossiers portent des identifiants sans apostrophe ni majuscule —

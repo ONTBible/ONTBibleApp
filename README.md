@@ -131,6 +131,8 @@ dist/
   shemot.json         les fiches des noms propres, entières — le site, les anciennes apps
   shemot/index.json   les mêmes sans leur corps — ce que l'app lit au lancement
   shemot/<part>.json  leurs corps, une part par lettre — lus à l'ouverture d'une fiche
+  shemot/<langue>/    les fiches traduites (`traductions/<langue>/lexique/` du vault) :
+                      index.json (titres des seules fiches traduites), <part>.json (corps)
   occurrences.json    lemme → tous ses passages, corps ou glose
   search.json         l'index — texte plié, hébreu dénudé
   daily.json          le vivier du verset du jour

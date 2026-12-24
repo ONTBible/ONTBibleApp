@@ -75,6 +75,18 @@ public protocol ShemotRepository: Sendable {
     /// Les passages où un nom paraît — lus de `occurrences.json`, table
     /// `byShem`, à part de celle des intraduisibles.
     func occurrences(of lemma: String) -> [Occurrence]
+    /// Les titres traduits de cette source, dans la langue de l'interface :
+    /// lemme → titre, pour les seules fiches traduites. `nil` quand la source
+    /// ne porte pas cette langue — ce qui n'est pas la même chose qu'une
+    /// langue qui ne traduit aucune fiche.
+    ///
+    /// `entries()` et `definition(of:)` rendent déjà la fiche dans la langue
+    /// quand elle y est. Ces deux-ci ne servent qu'à un dépôt qui en recouvre
+    /// un autre, pour demander au socle sa traduction sans prendre son
+    /// français.
+    func translatedTitles() -> [String: String]?
+    /// Le corps traduit d'une fiche ; `nil` quand cette source ne le porte pas.
+    func translatedDefinition(of lemma: String) -> [Block]?
 }
 
 /// Pourquoi le corps d'une fiche de Shem n'a pas pu être lu.
@@ -86,6 +98,9 @@ public enum ShemDefinitionFailure: Error, Equatable {
 extension ShemotRepository {
     /// Aucune occurrence connue : la fiche le dit plutôt que de rester muette.
     public func occurrences(of lemma: String) -> [Occurrence] { [] }
+    /// Aucune langue que le français : la source ne traduit rien.
+    public func translatedTitles() -> [String: String]? { nil }
+    public func translatedDefinition(of lemma: String) -> [Block]? { nil }
 }
 
 // MARK: - Les langues sources
