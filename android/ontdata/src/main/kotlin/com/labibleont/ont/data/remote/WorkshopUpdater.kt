@@ -17,7 +17,7 @@ import kotlinx.serialization.json.JsonObject
  * **L'atelier** : le corpus en cours d'écriture, descendu du backend et gardé
  * sur l'appareil. C'est le pendant d'`WorkshopUpdater` d'iOS.
  *
- * Il arrive par `GET /atelier`, que le backend ne sert qu'à un compte portant
+ * Il arrive par `GET /workshop`, que le backend ne sert qu'à un compte portant
  * le droit `atelier` (canal publié) ou `atelier-essai` (canal d'essai). C'est
  * le serveur qui choisit le canal. Le client ne connaît que deux routes : le
  * manifeste, puis le corpus.
@@ -150,7 +150,7 @@ public class WorkshopUpdater(
     }
 
     private fun demanderLeManifeste(jeton: String): Reponse {
-        val connexion = ouvrir("$origine/atelier/manifeste", jeton)
+        val connexion = ouvrir("$origine/$ROUTE_DU_MANIFESTE", jeton)
         try {
             val code = connexion.responseCode
             if (code in setOf(401, 403, 503)) return Reponse.Statut(code)
@@ -170,7 +170,7 @@ public class WorkshopUpdater(
     }
 
     private fun descendreLeCorpus(jeton: String, manifeste: Manifeste): Enveloppe {
-        val connexion = ouvrir("$origine/atelier", jeton)
+        val connexion = ouvrir("$origine/$ROUTE_DU_PAQUET", jeton)
         manifestePose(dossier)?.let { connexion.setRequestProperty("If-None-Match", "\"${it.empreinte}\"") }
         // ## Au-delà de 6 Mo, le pointeur — 23 décembre 2026
         //
@@ -178,10 +178,9 @@ public class WorkshopUpdater(
         // 5,87 Mo gzippés en faisait ~7,5. On demande l'adresse plutôt que les
         // octets ; `application/json` suit, pour un serveur d'avant le
         // pointeur ou un paquet servi depuis le zip de la Lambda.
-        // Les deux noms du pointeur, le nouveau d'abord : le backend d'avant le
-        // renommage cherche le sien parmi les valeurs, celui d'après préfère
-        // le nouveau quand les deux y sont.
-        connexion.setRequestProperty("Accept", "$TYPE_DU_POINTEUR, $ANCIEN_TYPE_DU_POINTEUR, application/json;q=0.5")
+        // Le pointeur sous son seul nom neuf : le backend déployé le connaît,
+        // et iOS ne demande plus l'ancien non plus (#983).
+        connexion.setRequestProperty("Accept", "$TYPE_DU_POINTEUR, application/json;q=0.5")
         val enveloppe = try {
             val code = connexion.responseCode
             if (code != 200) throw Echec("statut $code sur le corpus")
@@ -309,20 +308,27 @@ public class WorkshopUpdater(
     }
 
     public companion object {
+        /**
+         * Les routes, sous leur nom d'après le renommage (#929). Le backend qui
+         * les sert est déployé depuis le 24 décembre 2026 (décision de Gloire) ;
+         * `/atelier` et `/atelier/manifeste` y restent en service pour les
+         * versions déjà installées. Avant ce déploiement, le nom neuf aurait
+         * rendu 404 et l'atelier aurait cessé de se mettre à jour sans un mot :
+         * c'est pourquoi Android est resté sur l'ancien jusque-là.
+         */
+        internal const val ROUTE_DU_PAQUET: String = "workshop"
+        internal const val ROUTE_DU_MANIFESTE: String = "workshop/manifest"
+
         /** Ce que l'app met dans `Accept` pour recevoir l'adresse de l'atelier plutôt que ses octets. */
         public const val TYPE_DU_POINTEUR: String = "application/vnd.ont.workshop-pointer+json"
 
         /**
-         * Le nom d'avant le renommage (24 décembre 2026). Encore demandé et
-         * reconnu : un backend non redéployé ne connaît que lui.
+         * Une réponse qui porte l'adresse de l'atelier. L'ancien nom du type,
+         * `atelier-pointer`, n'est plus ni demandé ni reconnu depuis le
+         * déploiement du backend renommé (24 décembre 2026), comme sur iOS.
          */
-        public const val ANCIEN_TYPE_DU_POINTEUR: String = "application/vnd.ont.atelier-pointer+json"
-
-        /** Une réponse qui porte l'adresse de l'atelier, sous l'un ou l'autre nom. */
-        internal fun estUnPointeur(typeDeContenu: String?): Boolean {
-            val type = typeDeContenu?.lowercase() ?: return false
-            return type.startsWith(TYPE_DU_POINTEUR) || type.startsWith(ANCIEN_TYPE_DU_POINTEUR)
-        }
+        internal fun estUnPointeur(typeDeContenu: String?): Boolean =
+            typeDeContenu?.lowercase()?.startsWith(TYPE_DU_POINTEUR) == true
         private const val MANIFESTE = "workshop-manifest.json"
         private val json = Json { ignoreUnknownKeys = true }
 

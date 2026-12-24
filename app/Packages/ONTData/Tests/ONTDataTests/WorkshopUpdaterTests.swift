@@ -400,7 +400,7 @@ struct WorkshopPointerTests {
         #expect(manifeste.unites == 1)
 
         let requetes = ReseauDuPointeur.requetes()
-        let workshop = requetes.first { $0.url?.path == "/atelier" }
+        let workshop = requetes.first { $0.url?.path == "/workshop" }
         #expect(
             workshop?.value(forHTTPHeaderField: "Accept")?
                 .contains(WorkshopUpdater.typeDuPointeur) == true,
@@ -412,12 +412,14 @@ struct WorkshopPointerTests {
             "le jeton du compte est parti chez S3")
     }
 
-    /// **Un backend d'avant le renommage** (#929) ne connaît que l'ancien type
-    /// du pointeur, et le rend dans sa réponse. L'app demande les deux, et
-    /// suit le pointeur sous l'un comme sous l'autre.
-    @Test("le pointeur sous son nom d'avant le renommage est suivi")
-    func lePointeurDAvantLeRenommageEstSuivi() async throws {
-        ReseauDuPointeur.remettre(pointeur: true, type: WorkshopUpdater.typeDuPointeurDAvant)
+    /// **L'app parle sous le nom neuf**, et seulement sous lui, depuis le
+    /// déploiement du backend du 24 décembre 2026 (#929). Les routes
+    /// `/atelier` restent servies aux apps d'avant : c'est le backend qui
+    /// garde la compatibilité, et un client neuf qui y retournerait la
+    /// prolongerait sans raison.
+    @Test("l'atelier se demande sous les routes et le type de workshop")
+    func lesRoutesSontCellesDeWorkshop() async throws {
+        ReseauDuPointeur.remettre(pointeur: true)
         let (resultat, dossier) = try await Self.passage()
         defer { try? FileManager.default.removeItem(at: dossier) }
 
@@ -425,12 +427,14 @@ struct WorkshopPointerTests {
             Issue.record("l'atelier n'a pas été posé : \(resultat)")
             return
         }
+        let chemins = ReseauDuPointeur.requetes()
+            .filter { $0.url?.host != "bucket.test" }
+            .compactMap { $0.url?.path }
+        #expect(chemins == ["/workshop/manifest", "/workshop"], "\(chemins)")
         let accept = ReseauDuPointeur.requetes()
-            .first { $0.url?.path == "/atelier" }?
+            .first { $0.url?.path == "/workshop" }?
             .value(forHTTPHeaderField: "Accept") ?? ""
-        #expect(accept.contains(WorkshopUpdater.typeDuPointeur), "\(accept)")
-        #expect(accept.contains(WorkshopUpdater.typeDuPointeurDAvant), "\(accept)")
-        #expect(ReseauDuPointeur.requetes().contains { $0.url?.host == "bucket.test" })
+        #expect(!accept.contains("atelier-pointer"), "\(accept)")
     }
 
     /// Un serveur d'avant le pointeur — ou un paquet servi depuis le zip — rend
@@ -454,13 +458,11 @@ final class ReseauDuPointeur: URLProtocol {
     private static let verrou = NSLock()
     nonisolated(unsafe) private static var recues: [URLRequest] = []
     nonisolated(unsafe) private static var rendLePointeur = true
-    nonisolated(unsafe) private static var typeDuPointeur = WorkshopUpdater.typeDuPointeur
 
-    static func remettre(pointeur: Bool, type: String = WorkshopUpdater.typeDuPointeur) {
+    static func remettre(pointeur: Bool) {
         verrou.withLock {
             recues = []
             rendLePointeur = pointeur
-            typeDuPointeur = type
         }
     }
 
@@ -479,21 +481,23 @@ final class ReseauDuPointeur: URLProtocol {
     override func stopLoading() {}
 
     override func startLoading() {
-        let (pointe, typeRendu) = Self.verrou.withLock {
+        let pointe = Self.verrou.withLock {
             Self.recues.append(request)
-            return (Self.rendLePointeur, Self.typeDuPointeur)
+            return Self.rendLePointeur
         }
         let (corps, type): (Data, String) =
             switch (request.url?.host, request.url?.path) {
             case ("bucket.test", _): (Self.enveloppe, "application/json")
-            case (_, "/atelier/manifeste"): (Self.manifeste, "application/json")
-            case (_, "/atelier") where pointe: (Self.pointeur, typeRendu)
-            default: (Self.enveloppe, "application/json")
+            case (_, "/workshop/manifest"): (Self.manifeste, "application/json")
+            case (_, "/workshop") where pointe: (Self.pointeur, WorkshopUpdater.typeDuPointeur)
+            case (_, "/workshop"): (Self.enveloppe, "application/json")
+            // Une route que le backend ne sert pas : 404, comme lui.
+            default: (Data(), "")
             }
         client?.urlProtocol(
             self,
             didReceive: HTTPURLResponse(
-                url: request.url!, statusCode: 200, httpVersion: nil,
+                url: request.url!, statusCode: corps.isEmpty ? 404 : 200, httpVersion: nil,
                 headerFields: ["Content-Type": type])!,
             cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: corps)
