@@ -365,12 +365,16 @@ private struct EntryRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            // Le titre passe avant l'hébreu, qui se replie entre ses mots
+            // (WordWrappingHebrew) : sans quoi une transcription insécable
+            // plus large que sa colonne se fait couper de force avant « ） »
+            // (tirʿatim en japonais, 24/12/26).
+            .layoutPriority(1)
 
             Spacer(minLength: 8)
 
             if let hebrew = entry.hebrew {
-                Text(hebrew)
-                    .font(theme.hebreuDInterface(ONTUI.points(21)))
+                WordWrappingHebrew(text: hebrew, font: theme.hebreuDInterface(ONTUI.points(21)))
                     .foregroundStyle(.secondary)
             }
 
@@ -402,6 +406,26 @@ struct NomSelectionne: Identifiable {
 /// **Mais l'hébreu y est, à droite, comme pour un terme.** Le nom propre est
 /// d'abord un mot hébreu ; la colonne vide le faisait passer pour une simple
 /// étiquette française (Gloire, 24/12/26).
+/// L'hébreu d'une rangée se replie entre ses mots, jamais dans un mot.
+///
+/// Le titre a la priorité de mise en page ; un `Text` seul se laisserait
+/// alors réduire jusqu'à une lettre par ligne. Les mots, mesurés à leur
+/// taille fixe et cachés, donnent à la colonne la largeur de son mot le plus
+/// large : c'est son minimum.
+private struct WordWrappingHebrew: View {
+    let text: String
+    let font: Font
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            ForEach(Array(text.split(separator: " ").enumerated()), id: \.offset) { _, word in
+                Text(word).font(font).fixedSize().hidden().accessibilityHidden(true)
+            }
+            Text(text).font(font)
+        }
+    }
+}
+
 private struct RangeeDeNom: View {
     @Environment(\.ontTheme) private var theme
     let nom: ShemEntry
@@ -411,10 +435,10 @@ private struct RangeeDeNom: View {
             Text(UnbrokenTranscription.display(nom.title))
                 .font(ONTUI.hebreu(.ligne))
                 .foregroundStyle(ONTColors.shem(theme.mode))
+                .layoutPriority(1)  // même raison que dans EntryRow
             Spacer(minLength: 8)
             if let hebrew = nom.hebrew {
-                Text(hebrew)
-                    .font(theme.hebreuDInterface(ONTUI.points(21)))
+                WordWrappingHebrew(text: hebrew, font: theme.hebreuDInterface(ONTUI.points(21)))
                     .foregroundStyle(.secondary)
             }
             // Le compte des passages, dans la même colonne que celui d'un
