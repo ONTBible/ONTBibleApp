@@ -5,6 +5,7 @@
 //! dist/shemot/index.json    toutes les fiches, sans corps  (la liste, les repères)
 //! dist/shemot/<part>.json   les corps d'une même lettre    (la fiche ouverte)
 //! dist/shemot/<langue>/     les mêmes, traduits            (titres et corps seulement)
+//! dist/glossary/<langue>/   les mots d'or, traduits        (titres et corps seulement)
 //! ```
 //!
 //! ## Le défaut que ce partage répare
@@ -29,13 +30,18 @@ use std::collections::BTreeMap;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::schema::{
-    Block, ShemEntry, ShemIndexEntry, ShemotIndexFile, ShemotPartFile, ShemotTranslationIndexFile,
+    Block, GlossaryEntry, GlossaryTranslationIndexEntry, GlossaryTranslationIndexFile, ShemEntry,
+    ShemIndexEntry, ShemotIndexFile, ShemotPartFile, ShemotTranslationIndexFile,
 };
 
 /// Le dossier des parts, relatif à `dist/`.
 pub const SHEMOT_DIR: &str = "shemot";
 
-/// Le nom de l'index, dans [`SHEMOT_DIR`].
+/// Le dossier des mots d'or traduits, relatif à `dist/` : une langue par
+/// sous-dossier. Le français n'y est pas — `glossary.json` le porte entier.
+pub const GLOSSARY_DIR: &str = "glossary";
+
+/// Le nom de l'index, dans [`SHEMOT_DIR`] et dans chaque dossier de langue.
 pub const INDEX_FILE: &str = "index.json";
 
 /// La part de tout lemme dont la lettre de tête n'est pas une latine de base.
@@ -104,11 +110,12 @@ pub fn split(entries: &[ShemEntry]) -> ShemotSplit {
     }
 }
 
-/// Une fiche de Shem traduite, prête à partager : son titre et son corps.
+/// Une fiche traduite — de Shem ou de mot d'or —, prête à partager : son
+/// titre et son corps.
 ///
 /// Rien d'autre, et c'est le contrat : l'hébreu, le Strong et les formes ne
 /// changent pas avec la langue — ils restent ceux de la fiche française.
-pub struct TranslatedShem {
+pub struct TranslatedCard {
     pub lemma: String,
     pub title: String,
     pub definition: Vec<Block>,
@@ -125,12 +132,12 @@ pub struct TranslatedShem {
 pub fn translated(
     french: &[ShemEntry],
     by_key: &std::collections::HashMap<String, crate::reference::TranslatedFiche>,
-) -> Vec<TranslatedShem> {
+) -> Vec<TranslatedCard> {
     french
         .iter()
         .filter_map(|entry| {
             let fiche = by_key.get(&entry.lemma)?;
-            Some(TranslatedShem {
+            Some(TranslatedCard {
                 lemma: entry.lemma.clone(),
                 title: fiche.title.clone().unwrap_or_else(|| entry.title.clone()),
                 definition: fiche.blocks.clone(),
@@ -151,7 +158,7 @@ pub struct TranslationSplit {
 ///
 /// Une fiche absente de `entries` n'est ni dans l'index ni dans une part :
 /// c'est le repli au français, fiche par fiche.
-pub fn split_translation(entries: &[TranslatedShem]) -> TranslationSplit {
+pub fn split_translation(entries: &[TranslatedCard]) -> TranslationSplit {
     let mut titles = BTreeMap::new();
     let mut parts: BTreeMap<String, ShemotPartFile> = BTreeMap::new();
     for entry in entries {
@@ -167,6 +174,70 @@ pub fn split_translation(entries: &[TranslatedShem]) -> TranslationSplit {
     }
     TranslationSplit {
         index: ShemotTranslationIndexFile { schema: 1, titles },
+        parts,
+    }
+}
+
+/// Les mots d'or qu'une langue traduit, dans l'ordre de `glossary.json`.
+///
+/// Même repli que [`translated`], fiche par fiche : une entrée sans
+/// traduction n'entre pas, et la liseuse affichera la française ; une
+/// traduction sans entrée au glossaire n'entre pas non plus.
+pub fn translated_glossary(
+    french: &[GlossaryEntry],
+    by_key: &std::collections::HashMap<String, crate::reference::TranslatedFiche>,
+) -> Vec<TranslatedCard> {
+    french
+        .iter()
+        .filter_map(|entry| {
+            let fiche = by_key.get(&entry.lemma)?;
+            Some(TranslatedCard {
+                lemma: entry.lemma.clone(),
+                title: fiche.title.clone().unwrap_or_else(|| entry.title.clone()),
+                definition: fiche.blocks.clone(),
+            })
+        })
+        .collect()
+}
+
+/// Les mots d'or d'une langue : un index et des parts par initiale.
+pub struct GlossaryTranslationSplit {
+    pub index: GlossaryTranslationIndexFile,
+    /// Clé de part → les corps. Seules les parts habitées existent.
+    pub parts: BTreeMap<String, ShemotPartFile>,
+}
+
+/// Partage les mots d'or traduits d'une langue.
+///
+/// **L'index nomme la part de chaque fiche**, à la différence de
+/// [`split_translation`] : les Shemot ont un index français qui la porte,
+/// `glossary.json` n'en a pas.
+pub fn split_glossary_translation(entries: &[TranslatedCard]) -> GlossaryTranslationSplit {
+    let mut index = BTreeMap::new();
+    let mut parts: BTreeMap<String, ShemotPartFile> = BTreeMap::new();
+    for entry in entries {
+        let part = part_key(&entry.lemma);
+        parts
+            .entry(part.clone())
+            .or_insert_with(|| ShemotPartFile {
+                schema: 1,
+                definitions: BTreeMap::new(),
+            })
+            .definitions
+            .insert(entry.lemma.clone(), entry.definition.clone());
+        index.insert(
+            entry.lemma.clone(),
+            GlossaryTranslationIndexEntry {
+                title: entry.title.clone(),
+                part,
+            },
+        );
+    }
+    GlossaryTranslationSplit {
+        index: GlossaryTranslationIndexFile {
+            schema: 1,
+            entries: index,
+        },
         parts,
     }
 }
@@ -275,8 +346,8 @@ mod tests {
         }
     }
 
-    fn traduite(lemma: &str, corps: &str) -> TranslatedShem {
-        TranslatedShem {
+    fn traduite(lemma: &str, corps: &str) -> TranslatedCard {
+        TranslatedCard {
             lemma: lemma.into(),
             title: format!("{lemma} (en)"),
             definition: vec![Block::Para {
@@ -350,6 +421,103 @@ mod tests {
         // Et l'index de la langue ne porte que des titres.
         let json = serde_json::to_string(&decoupe.index).expect("sérialisation");
         assert_eq!(json, r#"{"schema":1,"titles":{"ʾavram":"ʾavram (en)"}}"#);
+    }
+
+    fn golden_word(lemma: &str, title: &str) -> GlossaryEntry {
+        GlossaryEntry {
+            lemma: lemma.into(),
+            title: title.into(),
+            tagged: true,
+            forms: vec![],
+            hebrew: None,
+            strong: None,
+            hebreu_de_la_fiche: None,
+            rendering: None,
+            definition: None,
+            tagging_note: None,
+            first_use: None,
+            source_section: None,
+            count: 0,
+            body_count: 0,
+            gloss_count: 0,
+        }
+    }
+
+    /// Le repli des mots d'or, fiche par fiche : seule l'entrée traduite
+    /// entre, sous son titre traduit — ou le français quand le `#` manque.
+    #[test]
+    fn only_translated_golden_words_enter_the_language() {
+        use crate::reference::TranslatedFiche;
+        let french = [
+            golden_word("berit", "bəřīth"),
+            golden_word("nefesh", "nèfèsh"),
+            golden_word("ʿavodah", "ʿăvōdāh"),
+        ];
+        let body = |v: &str| {
+            vec![Block::Para {
+                nodes: vec![Inline::Text { v: v.into() }],
+            }]
+        };
+        let translations = std::collections::HashMap::from([
+            (
+                "berit".to_string(),
+                TranslatedFiche {
+                    title: Some("bəřīth (en)".into()),
+                    blocks: body("a word given"),
+                },
+            ),
+            (
+                "ʿavodah".to_string(),
+                TranslatedFiche {
+                    title: None,
+                    blocks: body("the service"),
+                },
+            ),
+            (
+                "avraham".to_string(),
+                TranslatedFiche {
+                    title: None,
+                    blocks: body("a name, not a golden word"),
+                },
+            ),
+        ]);
+        let english = translated_glossary(&french, &translations);
+        assert_eq!(
+            english
+                .iter()
+                .map(|e| (e.lemma.as_str(), e.title.as_str()))
+                .collect::<Vec<_>>(),
+            vec![("berit", "bəřīth (en)"), ("ʿavodah", "ʿăvōdāh")]
+        );
+        assert_eq!(english[0].definition, body("a word given"));
+    }
+
+    /// **L'index nomme la part de chaque mot d'or** : la liseuse n'a aucun
+    /// index français où la lire, et ne recalcule jamais la clé.
+    #[test]
+    fn the_glossary_index_names_the_part_of_each_body() {
+        let english = [
+            traduite("berit", "a word given"),
+            traduite("ʿavodah", "the service"),
+            traduite("bara", "to orchestrate"),
+        ];
+        let split = split_glossary_translation(&english);
+        assert_eq!(split.parts.keys().collect::<Vec<_>>(), vec!["a", "b"]);
+        for (lemma, entry) in &split.index.entries {
+            assert!(
+                split.parts[&entry.part].definitions.contains_key(lemma),
+                "{lemma} is not in the part its index names"
+            );
+        }
+        assert_eq!(split.index.entries["ʿavodah"].part, "a");
+        // L'index ne porte aucun corps.
+        let json = serde_json::to_string(&split.index).expect("serialisation");
+        assert!(!json.contains("definition"), "{json}");
+        assert!(!json.contains("the service"), "{json}");
+        assert!(
+            json.contains(r#""berit":{"title":"berit (en)","part":"b"}"#),
+            "{json}"
+        );
     }
 
     /// Une fiche pas encore écrite a sa place dans sa part, corps vide : la

@@ -86,6 +86,14 @@ fn main() {
                     .collect();
                 println!("Traduites  fiches de Shem — {}", langues.join(" · "));
             }
+            if !r.translated_glossary.is_empty() {
+                let languages: Vec<String> = r
+                    .translated_glossary
+                    .iter()
+                    .map(|(language, n)| format!("{language} {n}"))
+                    .collect();
+                println!("Traduits   mots d'or — {}", languages.join(" · "));
+            }
             println!("Sortie     {} Ko", r.bytes / 1024);
         }
         Err(message) => {

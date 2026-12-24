@@ -890,6 +890,8 @@ pub struct BuildResult {
     pub stats: BuildStats,
     /// Les fiches de Shem traduites émises, par langue — `("en", 3 278)`.
     pub translated_shemot: Vec<(String, usize)>,
+    /// Les mots d'or traduits émis, par langue — `("en", 223)`.
+    pub translated_glossary: Vec<(String, usize)>,
     pub search_records: usize,
     pub issues: usize,
     pub bytes: usize,
@@ -1400,9 +1402,25 @@ pub fn build() -> Result<BuildResult, String> {
     // fiches françaises — canonisation, niveau 3, renvois. Une passe qui
     // oublierait les traductions rendrait en anglais des mots dorés inertes,
     // là même où le français les rend touchables.
-    let mut translated_shemot: Vec<(String, Vec<shem_parts::TranslatedShem>)> = translated_fiches
+    let mut translated_shemot: Vec<(String, Vec<shem_parts::TranslatedCard>)> = translated_fiches
         .iter()
         .map(|(language, by_key)| (language.clone(), shem_parts::translated(&shemot, by_key)))
+        .collect();
+
+    // **Les mots d'or traduits**, lus dans les mêmes dossiers que les fiches
+    // de Shem — `traductions/<langue>/lexique/berit.md` — et joints par la
+    // même clé. Ils n'étaient pas émis : un lecteur en anglais qui touchait un
+    // mot d'or lisait du français. Eux aussi traversent toutes les passes qui
+    // suivent.
+    let mut translated_glossary: Vec<(String, Vec<shem_parts::TranslatedCard>)> = translated_fiches
+        .iter()
+        .map(|(language, by_key)| {
+            (
+                language.clone(),
+                shem_parts::translated_glossary(&glossary, by_key),
+            )
+        })
+        .filter(|(_, entries)| !entries.is_empty())
         .collect();
 
     // **Les fiches de Shemot aussi.** Oubliées au premier essai, et le contrôle
@@ -1424,6 +1442,7 @@ pub fn build() -> Result<BuildResult, String> {
         }
         for e in translated_shemot
             .iter_mut()
+            .chain(translated_glossary.iter_mut())
             .flat_map(|(_, entries)| entries)
         {
             controles::canoniser(&mut e.definition, &formes);
@@ -1501,6 +1520,7 @@ pub fn build() -> Result<BuildResult, String> {
         let mut restes_des_traductions = niveau_trois::Restes::default();
         for e in translated_shemot
             .iter_mut()
+            .chain(translated_glossary.iter_mut())
             .flat_map(|(_, entries)| entries)
         {
             niveau_trois::resoudre(&mut e.definition, &index, &mut restes_des_traductions);
@@ -1531,6 +1551,7 @@ pub fn build() -> Result<BuildResult, String> {
         // résolvent par la table des noms reçus, voir `usfm::RECEIVED_BOOKS`.
         for e in translated_shemot
             .iter_mut()
+            .chain(translated_glossary.iter_mut())
             .flat_map(|(_, entries)| entries)
         {
             renvois::resoudre_les_references(&mut e.definition, &index);
@@ -1549,6 +1570,7 @@ pub fn build() -> Result<BuildResult, String> {
     let corpora = corpora;
     let shemot = shemot;
     let translated_shemot = translated_shemot;
+    let translated_glossary = translated_glossary;
 
     // **Les chuqqot**, lues des deux arbres et publiées d'un seul.
     //
@@ -1737,6 +1759,23 @@ pub fn build() -> Result<BuildResult, String> {
         },
     )
     .map_err(|e| e.to_string())?;
+
+    // **Les mots d'or traduits, une langue par dossier** —
+    // `glossary/en/index.json` pour les titres et la part de chaque fiche,
+    // `glossary/en/<part>.json` pour les corps. Le français reste entier dans
+    // `glossary.json` ; une fiche non traduite n'est pas dans le dossier, et
+    // la liseuse garde la française.
+    let dossier_du_glossaire = sortie.join(shem_parts::GLOSSARY_DIR);
+    for (language, entries) in &translated_glossary {
+        let split = shem_parts::split_glossary_translation(entries);
+        let dossier = dossier_du_glossaire.join(language);
+        bytes += write_json(&dossier.join(shem_parts::INDEX_FILE), &split.index)
+            .map_err(|e| e.to_string())?;
+        for (cle, part) in &split.parts {
+            bytes += write_json(&dossier.join(format!("{cle}.json")), part)
+                .map_err(|e| e.to_string())?;
+        }
+    }
 
     bytes += write_json(
         &sortie.join("occurrences.json"),
@@ -2275,6 +2314,10 @@ pub fn build() -> Result<BuildResult, String> {
     Ok(BuildResult {
         stats,
         translated_shemot: translated_shemot
+            .iter()
+            .map(|(language, entries)| (language.clone(), entries.len()))
+            .collect(),
+        translated_glossary: translated_glossary
             .iter()
             .map(|(language, entries)| (language.clone(), entries.len()))
             .collect(),

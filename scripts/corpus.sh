@@ -277,6 +277,18 @@ fi
 # La règle porte sur la mesure, pas sur une liste de langues : une langue qui
 # n'a encore que vingt fiches embarque tout, et passera d'elle-même à l'index
 # seul le jour où elle grossira.
+#
+# **Les mots d'or traduits, de même** — `glossary/en/index.json` et ses parts
+# (`glossary.json`, le français, est copié plus haut). Le dossier est refait à
+# chaque passe, pour qu'une langue retirée du vault quitte le paquet ; son
+# `.gitkeep` est committé, parce que le projet Xcode référence le dossier et
+# qu'un vault sans traductions n'en émet aucun.
+rm -rf app/Resources/data/glossary
+mkdir -p app/Resources/data/glossary
+touch app/Resources/data/glossary/.gitkeep
+if [ -d dist/glossary ]; then
+  cp -R dist/glossary/. app/Resources/data/glossary/
+fi
 sh scripts/trim-shemot-languages.sh app/Resources/data
 
 # **Le vivier du widget, qui est une copie et non un partage.**

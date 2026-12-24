@@ -120,6 +120,8 @@ targets:
           - "data/sources/**"
           - "data/shemot"
           - "data/shemot/**"
+          - "data/glossary"
+          - "data/glossary/**"
           # `shemot.json` entier (16,8 Mo pour le corpus complet) ne sert plus
           # au paquet : l'index et les parts le remplacent. `corpus.sh` le
           # copie encore, pour le site et pour Android qui lisent `dist/`.
@@ -135,6 +137,11 @@ targets:
       # n'est plus embarqué. S'il manquait, le paquet partirait sans aucun
       # nom propre ; mieux vaut que `xcodegen` refuse l'arbre.
       - path: Resources/data/shemot
+        type: folder
+      # **Les mots d'or traduits, en dossier eux aussi** — `glossary/en/index.json`
+      # et ses parts. Le dossier est committé vide (`.gitkeep`) : un vault sans
+      # traductions n'en émet aucun, et `xcodegen` refuserait un chemin absent.
+      - path: Resources/data/glossary
         type: folder
     postBuildScripts:
       # Le dSYM est apparié au binaire par UUID : celui d'un autre build ne
@@ -442,6 +449,8 @@ targets:
           - "data/sources/**"
           - "data/shemot"
           - "data/shemot/**"
+          - "data/glossary"
+          - "data/glossary/**"
           # `shemot.json` entier (16,8 Mo pour le corpus complet) ne sert plus
           # au paquet : l'index et les parts le remplacent. `corpus.sh` le
           # copie encore, pour le site et pour Android qui lisent `dist/`.
@@ -451,6 +460,11 @@ targets:
       # Les fiches de Shem partagées — même référence de dossier qu'iOS, et
       # pour la même raison. Voir la cible iOS.
       - path: Resources/data/shemot
+        type: folder
+      # **Les mots d'or traduits, en dossier eux aussi** — `glossary/en/index.json`
+      # et ses parts. Le dossier est committé vide (`.gitkeep`) : un vault sans
+      # traductions n'en émet aucun, et `xcodegen` refuserait un chemin absent.
+      - path: Resources/data/glossary
         type: folder
     info:
       path: Info-Mac.plist
