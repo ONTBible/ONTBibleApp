@@ -14078,5 +14078,38 @@ liront les deux noms, sur décision de Gloire. Terraform et les clés S3
 | dépôt | quoi |
 |---|---|
 | `ONTBibleApp` | backend : fait (#929). iOS, pipeline, scripts et CI suivent par PR séparées. **Android** : lit les deux noms de droits et de pointeur (#930) |
-| `ONTBibleWebapp` | l'écran `/admin` compare `"atelier"` : lire aussi `workshop` et `workshop-preview` avant que l'émission ne bascule. Rien ne casse aujourd'hui |
+| `ONTBibleWebapp` | fait (site #393) : `/admin` lit `workshop` et `workshop-preview` comme les anciens noms, et ses PUT écrivent toujours les anciens |
 | `ONTBibleTranslation` | ses dossiers suivent de son côté ; les clés S3 de publication ne changent pas |
+
+## 24 décembre 2026 — « atelier » devient « workshop » dans le pipeline et les scripts
+
+**Ce qui traverse** : la suite de l'entrée du même jour sur le backend. Le
+pipeline et les scripts disent « workshop », et tout ce qu'un poste ou un
+service en place connaît encore sous l'ancien nom reste lu.
+
+| ce qui change | le nom neuf | l'ancien, encore lu |
+|---|---|---|
+| drapeau du pipeline | `ONT_WORKSHOP=1` | `ONT_ATELIER=1` |
+| bucket des deux canaux | `ONT_WORKSHOP_BUCKET` | `ONT_ATELIER_BUCKET` |
+| référence du vault privé | `ONT_WORKSHOP_REF` | `ONT_ATELIER_REF` |
+| paquets locaux du déploiement | `ONT_WORKSHOP_PACKAGE`, `ONT_WORKSHOP_PREVIEW_PACKAGE` | `ONT_ATELIER_PAQUET`, `ONT_ATELIER_ESSAI_PAQUET` |
+| sortie par défaut | `dist-workshop/` | `dist-atelier/`, renommé à la lecture |
+| fichiers du paquet | `workshop.json.gz`, `workshop-manifest.json` | `atelier.json.gz`, `atelier-manifeste.json` |
+| scripts | `package-workshop.sh`, `workshop-envelope.py`, `workshop-bridges.sh` | — renommés |
+
+**Ce qui ne change pas, exprès** : les clés S3 `lambda-atelier/…`, le bucket
+`ont-atelier-…` et les branches `lambda-atelier*` du vault privé. Ils sont liés
+aux droits IAM de Terraform ou au vault, et renommer le bucket le détruirait.
+La variante est devenue `Status::Workshop` (#936), une fois que le site a cessé
+de la nommer (site #393). Sa valeur JSON reste `"atelier"`.
+
+**L'ordre compte** : le zip de la Lambda embarque désormais `workshop.json.gz`.
+Seul le backend de #929 sait le lire. Cette PR se fusionne donc **après** #932,
+jamais avant. Un déploiement fait depuis un commit qui a les scripts sans le
+backend servirait un atelier vide.
+
+| dépôt | ce qu'il a à faire |
+|---|---|
+| `ONTBibleApp` | relancer `engendrer-les-alias.sh` après la fusion : trois scripts ont changé de nom |
+| `ONTBibleWebapp` | rien : il ne lit ni le paquet ni ces scripts |
+| `ONTBibleTranslation` | rien : `workshop/ponts.json` est déjà le nom lu en premier (#928) |

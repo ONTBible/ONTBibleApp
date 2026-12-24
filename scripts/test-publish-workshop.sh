@@ -91,16 +91,16 @@ else:
 FAUX
 chmod +x "$BAC/bin/aws"
 
-export PATH="$BAC/bin:$PATH" FAKE_S3="$BAC/s3" ONT_ATELIER_BUCKET="bac-d-essai"
+export PATH="$BAC/bin:$PATH" FAKE_S3="$BAC/s3" ONT_WORKSHOP_BUCKET="bac-d-essai"
 
 paquet() {  # paquet <dossier> <unités | vide> [branche | -]
   mkdir -p "$1"
-  head -c 2048 /dev/urandom > "$1/atelier.json.gz"
+  head -c 2048 /dev/urandom > "$1/workshop.json.gz"
   local branche="${3:-lambda-atelier}" champs
   champs='"genere":"2026-12-11T04:00:00Z"'
   if [ -n "$2" ]; then champs="$champs,\"unites\":$2"; fi
   if [ "$branche" != - ]; then champs="$champs,\"branche\":\"$branche\",\"commit\":\"0123456789ab\""; fi
-  printf '{%s}' "$champs" > "$1/atelier-manifeste.json"
+  printf '{%s}' "$champs" > "$1/workshop-manifest.json"
 }
 zip_servi() {  # zip_servi <archive> [unités du publié]
   local boite; boite="$(mktemp -d)"

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 #
-# Éprouve scripts/ponts-de-l-atelier.sh : quel fichier il joint, et quand il
+# Éprouve scripts/workshop-bridges.sh : quel fichier il joint, et quand il
 # refuse.
 #
-#   ./scripts/test-ponts-de-l-atelier.sh
+#   ./scripts/test-workshop-bridges.sh
 #
 # `PONTS_DE_L_ATELIER` désigne un autre script : c'est ce qui permet de
 # vérifier que cette épreuve rougit contre une version mutée.
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SCRIPT="${PONTS_DE_L_ATELIER:-$ROOT/scripts/ponts-de-l-atelier.sh}"
+SCRIPT="${PONTS_DE_L_ATELIER:-$ROOT/scripts/workshop-bridges.sh}"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT

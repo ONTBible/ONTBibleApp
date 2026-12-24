@@ -195,14 +195,14 @@ cargo run --manifest-path pipeline/Cargo.toml --bin ont-pipeline --release --qui
 # d'espaces. Une épreuve Rust fixe cette forme, pour qu'un changement de
 # sérialisation fasse rougir au lieu de rendre ce grep muet.
 echo "→ le corpus publié ne porte pas d'atelier"
-if ATELIER_TROUVE="$(grep -rl '"status":"atelier"' dist/ 2>/dev/null)"; then
+if WORKSHOP_FOUND="$(grep -rl '"status":"atelier"' dist/ 2>/dev/null)"; then
   echo "::error::Le corpus construit porte des unités d'atelier — rien n'est publié." >&2
   echo "Fichiers en cause :" >&2
-  printf '  %s\n' $ATELIER_TROUVE >&2
+  printf '  %s\n' $WORKSHOP_FOUND >&2
   echo >&2
   echo "in-writing/ ne doit jamais atteindre dist/, qui est servi en clair sur" >&2
-  echo "ontbible.com. Reconstruire sans ONT_ATELIER :" >&2
-  echo "    unset ONT_ATELIER && rm -rf dist && ./scripts/corpus.sh" >&2
+  echo "ontbible.com. Reconstruire sans ONT_WORKSHOP ni ONT_ATELIER :" >&2
+  echo "    unset ONT_WORKSHOP ONT_ATELIER && rm -rf dist && ./scripts/corpus.sh" >&2
   exit 1
 fi
 
