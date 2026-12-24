@@ -140,6 +140,7 @@ final class Composition {
         // Ici et pas plus tard : après la construction, le dépôt aurait déjà
         // ouvert des fichiers qu'on s'apprête à retirer.
         CorpusUpdater.purgerSiLeBundleEstPlusNeuf()
+        SourcesUpdater.purgerSiLeBundleEstPlusNeuf()
 
         // **En mode capture, le corpus est celui du bundle — et il le faut.**
         //
@@ -242,7 +243,8 @@ final class Composition {
         // langues sources — sinon la feuille répondrait encore sur une app
         // qu'on éprouve précisément sans corpus.
         let sources = DiskSourcesRepository(
-            dossier: dossierDuCorpus, socle: BundleSourcesRepository(bundle: source))
+            dossier: Self.sourcesFolder(corpusFolder: dossierDuCorpus, readsWorkshop: readsWorkshop),
+            socle: BundleSourcesRepository(bundle: source))
         self.sourcesSurDisque = sources
         // **En mode capture, le lecteur est neuf — et c'est le seul moyen.**
         //
@@ -341,6 +343,10 @@ final class Composition {
             }
             CorpusRefresh.schedule()
         #endif
+
+        Task { [sourcesSurDisque, reporter] in
+            await Self.refreshSources(sourcesSurDisque, reporter: reporter)
+        }
 
         Task { [corpusSurDisque, lexiqueSurDisque, shemotSurDisque, rechercheSurDisque, chuqqotSurDisque, sourcesSurDisque, reading, lexicon, chuqqot] in
             // La mise à jour du corpus, en arrière-plan, une fois l'app posée.
@@ -497,6 +503,61 @@ final class Composition {
     /// le compte.
     ///
     /// `nil` ramène au corpus publié — c'est ce que fait « Cesser de suivre ».
+    /// **Où se lisent les langues sources.**
+    ///
+    /// Elles ne vivent pas dans le dossier du corpus : `SourcesUpdater` les
+    /// télécharge par générations entières dans `Application Support/sources`,
+    /// et la génération active est `actif/`. Jusqu'au 24/12/26, personne
+    /// n'appelait ce téléchargeur, et ce dépôt lisait le dossier du corpus, où
+    /// rien n'écrit `sources/` : les sources venaient donc toujours du bundle.
+    /// Dès que le corpus publié était plus neuf que le bundle, une graphie
+    /// renommée (`noach` → `noaḥ`) laissait les mots du verset source sans
+    /// fiche. Relevé par Android en portant la feuille (#957).
+    ///
+    /// L'atelier garde la main quand il emporte ses propres sources ; sinon on
+    /// lit les sources publiques, comme on lit le bundle sous le corpus. En
+    /// mode vitrine (`-corpusDuBundle`) et sans corpus (`-corpus-absent`), les
+    /// sources suivent le dossier du corpus, vide ou ignoré, pour que le
+    /// bundle réponde seul.
+    nonisolated static func sourcesFolder(corpusFolder: URL, readsWorkshop: Bool) -> URL {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-corpusDuBundle") || arguments.contains("-corpus-absent") {
+            return corpusFolder
+        }
+        let workshopManifest = corpusFolder.appendingPathComponent("sources/manifeste.json")
+        if readsWorkshop, FileManager.default.fileExists(atPath: workshopManifest.path) {
+            return corpusFolder
+        }
+        return SourcesUpdater.dossierParDefaut().appendingPathComponent("actif", isDirectory: true)
+    }
+
+    /// **Télécharge une génération de sources plus neuve, et la lit aussitôt.**
+    ///
+    /// Aussitôt, et non au lancement suivant : le corpus se recharge à chaud
+    /// (la tâche voisine), et des sources qui attendraient le prochain
+    /// lancement rouvriraient, entre les deux, l'écart qu'on referme ici.
+    ///
+    /// Un refus autre que le réseau (date indécidable, empreinte fausse,
+    /// génération incomplète…) remonte : ce sont des défauts du publieur ou
+    /// du build, jamais des aléas.
+    private static func refreshSources(
+        _ sources: DiskSourcesRepository, reporter: any Reporter
+    ) async {
+        do {
+            let resultat = try await SourcesUpdater().synchroniser()
+            switch resultat {
+            case .installee:
+                sources.oublier()
+            case .rienDeNeuf, .manifesteInjoignable:
+                break
+            case .dateIndecidable, .plancherIllisible, .generationIncomplete, .basculeRefusee:
+                reporter.report(SourcesRefreshRefused(resultat: resultat), context: "langues sources")
+            }
+        } catch {
+            reporter.report(error, context: "langues sources")
+        }
+    }
+
     func regarderLApercu(_ dossier: URL?) {
         let cible = dossier ?? CorpusUpdater.dossierParDefaut()
         corpusSurDisque.regarder(cible)
@@ -504,9 +565,16 @@ final class Composition {
         // Les langues sources suivent le corpus, sans quoi l'aperçu montrerait
         // l'hébreu du publié sous une traduction reconstruite — deux textes
         // justes, un accord faux, et rien à l'écran pour le dire.
-        sourcesSurDisque.regarder(cible)
+        sourcesSurDisque.regarder(
+            dossier ?? Self.sourcesFolder(corpusFolder: cible, readsWorkshop: false))
         reading.corpusChanged()
         lexicon.glossaryChanged()
     }
 
+}
+
+/// Un refus de `SourcesUpdater` porté comme une erreur, pour Sentry.
+struct SourcesRefreshRefused: LocalizedError {
+    let resultat: SourcesUpdater.Resultat
+    var errorDescription: String? { "langues sources refusées : \(resultat)" }
 }
