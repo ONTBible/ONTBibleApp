@@ -98,7 +98,7 @@ struct SourcesDuBundleTests {
 
     @Test("le manifeste nomme le témoin hébreu et son crédit littéral")
     func leTemoinHebreu() throws {
-        guard case .temoins(let temoins) = depot().sources(livre: "bereshit") else {
+        guard case .temoins(let temoins, _) = depot().sources(livre: "bereshit") else {
             Issue.record("bereshit devrait porter au moins un témoin")
             return
         }
@@ -155,10 +155,9 @@ struct SourcesDuBundleTests {
         let livre = try #require(
             ecritTemoin.first,
             "plus aucun livre du manifeste n'écrit la cause « témoin » : l'épreuve n'a plus de quoi mesurer")
-        guard case .aucune(let transmission) = depot().sources(livre: livre) else {
-            Issue.record("\(livre) écrit « témoin » dans le manifeste mais porte un témoin")
-            return
-        }
+        // Avec ou sans témoin : un livre peut montrer un témoin tardif et
+        // garder sa phrase. Ce que l'épreuve garde, c'est le décodage.
+        let transmission = depot().sources(livre: livre).transmission
         #expect(try #require(transmission).cause == .temoin, "\(livre)")
     }
 
