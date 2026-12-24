@@ -576,5 +576,5 @@ final class Composition {
 /// Un refus de `SourcesUpdater` porté comme une erreur, pour Sentry.
 struct SourcesRefreshRefused: LocalizedError {
     let resultat: SourcesUpdater.Resultat
-    var errorDescription: String? { "langues sources refusées : \(resultat)" }
+    var errorDescription: String? { "sources refresh refused: \(resultat)" }  // ne se traduit pas : message pour Sentry
 }
