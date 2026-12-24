@@ -22,7 +22,7 @@
     <string name="oui">כן</string>
     <string name="non">לא</string>
     <string name="non_verifie">לא אומת</string>
-    <string name="droit_atelier">סדנה</string>
+    <string name="droit_workshop">סדנה</string>
     <string name="droit_administration">ניהול</string>
     <string name="socle">בסיס</string>
     <string name="socle_description">הוגדר בשרת: לא ניתן להסיר מהאפליקציה.</string>
@@ -238,13 +238,13 @@
     <string name="huqqot_permanent">קביעה קבועה אינה מתפרסמת ״בהמתנה״: היא הייתה סותרת את עצמה.</string>
     <string name="move_up">הזז למעלה</string>
     <string name="move_down">הזז למטה</string>
-    <string name="atelier_mis_a_jour">הסדנה עודכנה</string>
-    <plurals name="atelier_mis_a_jour_corps">
+    <string name="workshop_updated">הסדנה עודכנה</string>
+    <plurals name="workshop_updated_body">
         <item quantity="one">⁨%1$d⁩ יחידה · ⁨%2$s⁩ — הקישו כדי לפתוח עכשיו</item>
         <item quantity="two">⁨%1$d⁩ יחידות · ⁨%2$s⁩ — הקישו כדי לפתוח עכשיו</item>
         <item quantity="other">⁨%1$d⁩ יחידות · ⁨%2$s⁩ — הקישו כדי לפתוח עכשיו</item>
     </plurals>
-    <string name="atelier_canal">סדנה</string>
+    <string name="workshop_channel">סדנה</string>
     <string name="lexique_intraduisibles">בלתי־מתורגמים</string>
     <string name="lexique_vocabulaire_fixe">אוצר מילים קבוע</string>
     <string name="lexique_shemot">שמות</string>

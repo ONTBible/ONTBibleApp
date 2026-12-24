@@ -22,7 +22,7 @@
     <string name="oui">oui</string>
     <string name="non">non</string>
     <string name="non_verifie">non vérifié</string>
-    <string name="droit_atelier">Atelier</string>
+    <string name="droit_workshop">Atelier</string>
     <string name="droit_administration">Administration</string>
     <string name="socle">socle</string>
     <string name="socle_description">Vient du serveur : ne se retire pas depuis l\'app.</string>
@@ -236,12 +236,12 @@
     <string name="huqqot_permanent">Un énoncé permanent ne se publie pas « en attente » : il se contredirait lui-même.</string>
     <string name="move_up">Monter</string>
     <string name="move_down">Descendre</string>
-    <string name="atelier_mis_a_jour">Atelier mis à jour</string>
-    <plurals name="atelier_mis_a_jour_corps">
+    <string name="workshop_updated">Atelier mis à jour</string>
+    <plurals name="workshop_updated_body">
         <item quantity="one">%1$d unité · %2$s — touchez pour l\'ouvrir maintenant</item>
         <item quantity="other">%1$d unités · %2$s — touchez pour l\'ouvrir maintenant</item>
     </plurals>
-    <string name="atelier_canal">Atelier</string>
+    <string name="workshop_channel">Atelier</string>
     <string name="lexique_intraduisibles">Intraduisibles</string>
     <string name="lexique_vocabulaire_fixe">Vocabulaire fixé</string>
     <string name="lexique_shemot">Shemot</string>

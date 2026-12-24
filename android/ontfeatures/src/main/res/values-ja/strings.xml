@@ -22,7 +22,7 @@
     <string name="oui">はい</string>
     <string name="non">いいえ</string>
     <string name="non_verifie">未確認</string>
-    <string name="droit_atelier">工房</string>
+    <string name="droit_workshop">工房</string>
     <string name="droit_administration">管理</string>
     <string name="socle">基盤</string>
     <string name="socle_description">サーバーで設定されています。アプリからは外せません。</string>
@@ -233,11 +233,11 @@
     <string name="huqqot_permanent">恒久の言明を「保留中」のまま公開することはありません。それ自体と矛盾してしまうからです。</string>
     <string name="move_up">上へ移動</string>
     <string name="move_down">下へ移動</string>
-    <string name="atelier_mis_a_jour">工房を更新しました</string>
-    <plurals name="atelier_mis_a_jour_corps">
+    <string name="workshop_updated">工房を更新しました</string>
+    <plurals name="workshop_updated_body">
         <item quantity="other">%1$d単元 · %2$s — タップして今すぐ開く</item>
     </plurals>
-    <string name="atelier_canal">工房</string>
+    <string name="workshop_channel">工房</string>
     <string name="lexique_intraduisibles">翻訳不能語</string>
     <string name="lexique_vocabulaire_fixe">固定訳語</string>
     <string name="lexique_shemot">シェモート</string>
