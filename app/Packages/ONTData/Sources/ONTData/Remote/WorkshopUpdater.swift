@@ -307,16 +307,14 @@ public actor WorkshopUpdater {
     /// plutôt que ses octets. `application/json` suit : un serveur d'avant le
     /// pointeur, ou un paquet servi depuis le zip de la Lambda, rend le corps.
     static let typeDuPointeur = "application/vnd.ont.workshop-pointer+json"
-    /// Le même type sous son nom d'avant #929 : un backend non redéployé ne
-    /// connaît que lui, et le rend dans sa réponse.
-    static let typeDuPointeurDAvant = "application/vnd.ont.atelier-pointer+json"
 
-    /// Les routes, sous leur nom d'avant le renommage (#929). **Elles ne
-    /// passeront à `/workshop` qu'une fois le backend déployé** : un backend
-    /// d'avant ne connaît pas le nom neuf, et rendrait 404 — l'atelier
-    /// cesserait de se mettre à jour sur l'appareil, sans un mot.
-    static let packageRoute = "atelier"
-    static let manifestRoute = "atelier/manifeste"
+    /// Les routes sous leur nom neuf, depuis le déploiement du backend du
+    /// 24 décembre 2026 (#929). Le backend sert encore `/atelier` et
+    /// `/atelier/manifeste` aux apps installées avant ce changement, et
+    /// l'ancien type du pointeur avec : c'est lui qui porte la compatibilité,
+    /// plus le client.
+    static let packageRoute = "workshop"
+    static let manifestRoute = "workshop/manifest"
 
     /// La réponse pointeur : une URL S3 signée cinq minutes.
     struct Pointeur: Decodable {
@@ -341,7 +339,7 @@ public actor WorkshopUpdater {
         var requete = URLRequest(url: origine.appendingPathComponent(Self.packageRoute))
         requete.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
         requete.setValue(
-            "\(Self.typeDuPointeur), \(Self.typeDuPointeurDAvant), application/json;q=0.5",
+            "\(Self.typeDuPointeur), application/json;q=0.5",
             forHTTPHeaderField: "Accept")
         // L'`ETag` que nous avons déjà, s'il y en a un. Le serveur rend `304`
         // quand il est à jour — et ce cas est déjà écarté par la comparaison
@@ -366,7 +364,7 @@ public actor WorkshopUpdater {
 
         let typeRecu = http.value(forHTTPHeaderField: "Content-Type") ?? ""
         let typeRecuNormalise = typeRecu.lowercased()
-        if [Self.typeDuPointeur, Self.typeDuPointeurDAvant].contains(where: { typeRecuNormalise.hasPrefix($0) }) {
+        if typeRecuNormalise.hasPrefix(Self.typeDuPointeur) {
             octets = try await suivreLePointeur(octets)
         }
 
