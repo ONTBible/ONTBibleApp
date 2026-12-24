@@ -307,12 +307,13 @@ public class DiskChuqqotRepository(
  * connaît pas. Donc : si `sources/manifeste.json` est sur le disque, **tout** se
  * lit du disque et le paquet ne répond plus ; sinon, tout vient du paquet.
  *
- * ## Ce que le téléchargeur n'apporte pas encore
+ * ## Quel disque
  *
- * `CorpusUpdater` ignore `sources/` : rien n'écrit ces fichiers sur le disque
- * aujourd'hui, et ce dépôt lit de fait le paquet. Le téléchargement est l'étape
- * suivante (iOS `SourcesUpdater`) ; le jour où il arrive, il n'a rien à changer
- * ici.
+ * `CorpusUpdater` ignore `sources/` : c'est [SourcesUpdater] qui les télécharge,
+ * en génération entière, sous `files/sources/gen-…`. Le dossier passé ici est
+ * choisi au lancement par [SourcesUpdater.directoryToRead] — l'atelier s'il
+ * porte des sources, sinon la génération téléchargée, sinon le paquet répond.
+ * La règle de ce dépôt n'a pas eu à changer.
  *
  * Comme ses voisins, aucune invalidation : ce qui arrive se lit au lancement
  * suivant (voir la note de [DiskPrononciationRepository]).

@@ -86,6 +86,23 @@ internal class ServeurDEpreuve(concurrent: Boolean = true) : AutoCloseable {
         }
     }
 
+    /**
+     * Répond sur [chemin] par des **octets** exacts — pour les épreuves
+     * d'empreinte, où un aller-retour par une chaîne pourrait normaliser ce
+     * qu'on veut justement comparer.
+     */
+    fun routeBytes(chemin: String, reponse: () -> Pair<Int, ByteArray>) {
+        serveur.createContext(chemin) { echange: HttpExchange ->
+            echange.requestBody.use { it.readBytes() }
+            recu(chemin).appels.incrementAndGet()
+            val (statut, octets) = reponse()
+            echange.responseHeaders.add("Content-Type", "application/json")
+            echange.sendResponseHeaders(statut, if (octets.isEmpty()) -1 else octets.size.toLong())
+            if (octets.isNotEmpty()) echange.responseBody.use { it.write(octets) }
+            echange.close()
+        }
+    }
+
     override fun close() {
         serveur.stop(0)
     }
