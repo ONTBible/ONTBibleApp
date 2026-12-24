@@ -116,3 +116,14 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }
+
+// `FeuillesTest` lit les sources des modules voisins : elles sont ses entrées.
+// Sans cette déclaration, Gradle jugeait l'épreuve à jour quand seul un voisin
+// changeait, et une feuille posée hors d'`ONTModalSheet` passait au vert.
+tasks.withType<Test>().configureEach {
+    listOf("app", "ontfeatures", "ontdesignsystem").forEach { module ->
+        inputs.dir(rootProject.file("$module/src/main"))
+            .withPathSensitivity(PathSensitivity.RELATIVE)
+            .withPropertyName("sources-$module")
+    }
+}
