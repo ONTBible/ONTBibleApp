@@ -13992,7 +13992,7 @@ de Strong. Les règles sont au §2.10 de `CLAUDE.md`.
 | dépôt | ce que ça engage |
 |---|---|
 | `ONTBibleTranslation` | les fiches, la carte, un contrôle en CI |
-| `ONTBibleApp` | #879 : lire la carte, livrer toute personne même sans lien, découper `shemot.json`. ==Elle doit atteindre `webapp` et `app-store` avant la fusion du vault==. Et le crédit STEPBible à ajouter |
+| `ONTBibleApp` | #879 : lire la carte, livrer toute personne même sans lien, découper `shemot.json`. ==Elle doit atteindre `webapp` et `app-store` avant la fusion du vault==. Et le crédit STEPBible à ajouter. **Android** : crédit fait (#897), découpage lu (#905) |
 | `ONTBibleWebapp` | la liste des noms passe à plus de 3 000 entrées ; même crédit |
 | Pinkha | rien |
 
@@ -14018,7 +14018,7 @@ version installée chez tous les détenteurs du droit d'atelier.
 
 | dépôt | ce que ça engage |
 |---|---|
-| `ONTBibleApp` | backend et iOS : faits. **Android** : demander le pointeur, télécharger sans `Authorization`, accepter les deux formes. **Déploiement du backend : décision de l'auteur** |
+| `ONTBibleApp` | backend et iOS : faits. **Android** : fait (#901) — demande le pointeur, télécharge sans `Authorization`, accepte les deux formes. **Déploiement du backend : décision de l'auteur** |
 | `ONTBibleWebapp` | rien : le site ne sert jamais l'atelier |
 | `ONTBibleTranslation` | ne publier un paquet de plus de 6 Mo en base64 qu'après le déploiement du backend **et** l'installation de la version au pointeur chez les détenteurs du droit |
 
