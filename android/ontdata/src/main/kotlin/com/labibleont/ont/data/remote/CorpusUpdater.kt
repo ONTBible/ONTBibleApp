@@ -160,6 +160,17 @@ public class CorpusUpdater(
         }
 
         /**
+         * Tout ce que ce manifeste désigne pour [langue] est-il **réellement**
+         * posé, à l'empreinte près ?
+         *
+         * C'est la condition de l'estampille, qui ne parle pas d'un fichier :
+         * elle dit « le dossier porte la génération du tant ». Voir
+         * [synchroniser].
+         */
+        fun entierementPose(connus: Map<String, String>, langue: String?): Boolean =
+            toutPour(langue).all { (local, entree) -> connus[local] == entree.empreinte }
+
+        /**
          * L'index et les parts, sous leurs noms locaux — `shemot/index.json`,
          * `shemot/a.json`. Une clé de part qui ne nommerait pas un simple
          * fichier — `../x`, `a/b` — est écartée : elle écrirait hors du dossier.
@@ -372,12 +383,31 @@ public class CorpusUpdater(
             remplaces++
         }
 
+        // **L'estampille n'est posée que si le manifeste est entier.**
+        //
+        // Un fichier qui échoue n'emporte pas les autres : sept livres sur huit
+        // valent mieux que rien. Mais l'estampille ne parle pas d'un fichier,
+        // elle dit « le dossier porte la génération du tant ». Posée après un
+        // téléchargement partiel, elle mentirait, et le mensonge durerait :
+        // c'est elle que `purgerSiLeBundleEstPlusNeuf` compare, et une
+        // estampille trop neuve empêche la purge d'un corpus mêlé.
+        //
+        // Ne rien écrire est exact : le dossier est alors traité comme portant
+        // l'ancienne génération, ce qu'il porte en partie. Le registre, lui,
+        // garde ce qui est réellement arrivé, et la passe suivante ne
+        // retélécharge que ce qui manque.
+        //
+        // Relevé sur iOS par un audit externe le 8 septembre 2026 ; Android
+        // posait l'estampille dès un seul fichier remplacé jusqu'au
+        // 24 décembre 2026.
+        val entier = manifeste.entierementPose(connus, langue)
+
         // **Le fichier entier d'avant les parts n'a plus de lecteur** dès que
         // l'index est posé : l'index l'emporte sur lui. Le garder laisserait
-        // 16,8 Mo sur l'appareil pour rien. Seulement une fois l'index
-        // **réellement** sur le disque : sans lui, ce fichier est encore ce
-        // qui répond à la place d'un bundle plus ancien.
-        val entierRetire = manifeste.entierDesShemotPerime(connus) &&
+        // 16,8 Mo sur l'appareil pour rien. Seulement quand le manifeste est
+        // entier, comme sur iOS : avec une part manquante, c'est encore ce
+        // fichier qui répond pour elle.
+        val entierRetire = entier && manifeste.entierDesShemotPerime(connus) &&
             runCatching { File(dossier, ShemotShelf.ENTIER).delete() || !File(dossier, ShemotShelf.ENTIER).exists() }
                 .getOrDefault(false)
         if (entierRetire) connus.remove(ShemotShelf.ENTIER)
@@ -386,7 +416,7 @@ public class CorpusUpdater(
             // Après les fichiers, comme le registre et pour la même raison : une
             // estampille écrite d'avance promettrait un corpus qu'une coupure
             // aurait laissé à moitié posé.
-            runCatching { estampilleDuDisque.writeText(manifeste.genere) }
+            if (entier) runCatching { estampilleDuDisque.writeText(manifeste.genere) }
             enregistrerLesEmpreintes(connus)
         }
         return remplaces
