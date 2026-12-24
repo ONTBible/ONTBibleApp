@@ -41,6 +41,7 @@ elif [ -f "$ANCIEN" ]; then
   PONTS="$ANCIEN"
 else
   echo "::error::ni workshop/ponts.json ni atelier/ponts.json dans le vault — le paquet partirait sans les ponts traduits." >&2
+  echo "Ce n'est pas une panne : une référence d'avant le 11 décembre 2026, qui n'avait pas encore ce fichier, ne s'empaquette plus. Empaqueter une référence récente." >&2
   exit 1
 fi
 
