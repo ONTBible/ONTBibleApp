@@ -94,7 +94,11 @@ public class SourcesUpdater internal constructor(
      * `generationIncomplete`, `basculeRefusee`.
      */
     public sealed interface Result {
-        /** Une génération entière est désignée ; elle se lit au lancement suivant. */
+        /**
+         * Une génération entière est désignée. L'app ouverte la lit dès que
+         * [DiskSourcesRepository.oublier] est appelé — ce que la composition
+         * fait avec l'oubli du corpus ; sinon, au lancement suivant.
+         */
         public data class Installed(val files: Int) : Result
 
         /** Le publié n'est pas plus récent que ce qu'on a. **Le cas normal.** */

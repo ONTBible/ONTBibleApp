@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import com.labibleont.ont.corpus.CorpusRefresh
 import com.labibleont.ont.features.R as FeaturesR
 import com.labibleont.ont.observabilite.Observabilite
 
@@ -23,6 +24,11 @@ public class ONTApplication : Application() {
         // d'autre soit prêt à la remonter.
         Observabilite.demarrer(this, getString(R.string.sentry_dsn))
         declarerLesCanaux()
+        // Ici et non dans `MainActivity` : une fois par processus, pas à
+        // chaque rotation ni changement de langue, et y compris quand c'est
+        // la tâche elle-même qui réveille le processus — `KEEP` rend alors
+        // l'appel sans effet. L'activité, elle, n'est pas toujours là.
+        CorpusRefresh.schedule(this)
     }
 
     /**
