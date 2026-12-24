@@ -41,4 +41,36 @@ class UnbrokenTranscriptionTest {
         val original = "Alexandros（アレ\u309Aㇰサンㇳ\u3099ロㇲ′）"
         assertEquals(original, display(original).replace(j, ""))
     }
+
+    @Test
+    fun `un nom compose se coupe entre ses mots, pas de joint apres le separateur`() {
+        assertEquals("（${j}ヨ${j}ナ${j}・ベ${j}ン${j}）", display("（ヨナ・ベン）"))
+        assertEquals("（${j}ア${j}＝イ${j}゠ウ${j}）", display("（ア＝イ゠ウ）"))
+        // Le chinois sépare par · (U+00B7) et - (U+002D), mesuré dans le vault.
+        assertEquals("（${j}恩${j}·贝${j}-伍${j}）", display("（恩·贝-伍）"))
+    }
+
+    @Test
+    fun `au dela de vingt-quatre graphemes c'est de la prose, rien n'est soude`() {
+        val prose = "（" + "ア".repeat(25) + "）"
+        assertEquals(prose, display(prose))
+        val transcription = "（" + "ア".repeat(24) + "）"
+        assertEquals("（" + "${j}ア".repeat(24) + "${j}）", display(transcription))
+    }
+
+    /** Compté en graphèmes : レ゚ compte pour un, pas pour deux code points. */
+    @Test
+    fun `la borne compte les graphemes et non les code points`() {
+        val kana = "レ\u309A"
+        val twentyFour = "（" + kana.repeat(24) + "）"
+        assertEquals("（" + "${j}$kana".repeat(24) + "${j}）", display(twentyFour))
+        val twentyFive = "（" + kana.repeat(25) + "）"
+        assertEquals(twentyFive, display(twentyFive))
+    }
+
+    @Test
+    fun `une parenthese non fermee laisse le texte tel quel`() {
+        assertEquals("Alexandros（アレ", display("Alexandros（アレ"))
+        assertEquals("Ya（${j}ア${j}）, Bo（イ", display("Ya（ア）, Bo（イ"))
+    }
 }
