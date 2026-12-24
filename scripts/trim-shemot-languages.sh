@@ -16,17 +16,23 @@
 # embarque tout, et passera d'elle-même à l'index seul le jour où elle
 # grossira. En attendant leurs corps, les fiches restent entièrement
 # françaises — la liseuse n'affiche un titre traduit que si sa part est là.
+#
+# Les mots d'or traduits (`glossary/<langue>/`) suivent la même règle, mesurés
+# à part : ~400 Ko compressés par langue le 24 décembre 2026, donc embarqués
+# entiers tant qu'ils ne grossissent pas.
 set -eu
 data="${1:?le dossier des données}"
 LANGUAGE_BUNDLE_LIMIT=$((2 * 1024 * 1024))
-for language_dir in "$data"/shemot/*/; do
-  [ -f "${language_dir}index.json" ] || continue
-  compressed=0
-  for file in "${language_dir}"*.json; do
-    compressed=$((compressed + $(gzip -9c "$file" | wc -c)))
+for layer in shemot glossary; do
+  for language_dir in "$data/$layer"/*/; do
+    [ -f "${language_dir}index.json" ] || continue
+    compressed=0
+    for file in "${language_dir}"*.json; do
+      compressed=$((compressed + $(gzip -9c "$file" | wc -c)))
+    done
+    if [ "$compressed" -gt "$LANGUAGE_BUNDLE_LIMIT" ]; then
+      find "$language_dir" -name '*.json' ! -name index.json -delete
+      echo "→ $layer/$(basename "$language_dir") : $((compressed / 1024)) Ko compressés, l'index seul embarque"
+    fi
   done
-  if [ "$compressed" -gt "$LANGUAGE_BUNDLE_LIMIT" ]; then
-    find "$language_dir" -name '*.json' ! -name index.json -delete
-    echo "→ shemot/$(basename "$language_dir") : $((compressed / 1024)) Ko compressés, l'index seul embarque"
-  fi
 done

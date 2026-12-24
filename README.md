@@ -135,6 +135,8 @@ dist/
                       index.json (titres des seules fiches traduites), <part>.json (corps)
   shemot/en-GB/       une variante régionale : les seules fiches qui diffèrent de `en` ;
                       la liseuse replie fiche par fiche, en-GB → en → français
+  glossary/<langue>/  les mots d'or traduits (mêmes dossiers du vault) : index.json
+                      (titre et part de chaque fiche traduite), <part>.json (corps)
   occurrences.json    lemme → tous ses passages, corps ou glose
   search.json         l'index — texte plié, hébreu dénudé
   daily.json          le vivier du verset du jour

@@ -118,19 +118,34 @@ public final class DiskCorpusRepository: CorpusRepository, @unchecked Sendable {
 }
 
 /// Le lexique, même principe.
+///
+/// ## Dans la langue de l'interface
+///
+/// Les entrées viennent de `glossary.json`, en français, du disque ou du
+/// socle. Par-dessus, chaque mot d'or prend le titre et le corps de
+/// `glossary/<langue>/` quand ils y sont — voir `GlossaryTranslations`. Ce
+/// qui ne se traduit pas reste celui du français.
 public final class DiskGlossaryRepository: GlossaryRepository, @unchecked Sendable {
     private var dossier: URL
     private let socle: any GlossaryRepository
+    private let bundle: Foundation.Bundle
+    private let languages: [String]
     private let lock = NSLock()
     private var cachedEntries: [GlossaryEntry]?
     private var cachedOccurrences: [String: [Occurrence]]?
 
+    /// - Parameter languages: les dossiers de mots d'or traduits à lire, du
+    ///   plus particulier au plus général ; vide pour le français seul.
     public init(
         dossier: URL = CorpusUpdater.dossierParDefaut(),
-        socle: any GlossaryRepository = BundleGlossaryRepository()
+        socle: any GlossaryRepository = BundleGlossaryRepository(),
+        bundle: Foundation.Bundle = .main,
+        languages: [String] = ShemotLanguage.chain
     ) {
         self.dossier = dossier
         self.socle = socle
+        self.bundle = bundle
+        self.languages = languages
     }
 
     public func entries() throws -> [GlossaryEntry] {
@@ -138,12 +153,17 @@ public final class DiskGlossaryRepository: GlossaryRepository, @unchecked Sendab
         defer { lock.unlock() }
 
         if let cachedEntries { return cachedEntries }
-        let entries: [GlossaryEntry]
+        let french: [GlossaryEntry]
         if let file: ONTSchema.GlossaryFile = lire("glossary.json") {
-            entries = file.entries.map(GlossaryEntry.init)
+            french = file.entries.map(GlossaryEntry.init)
         } else {
-            entries = try socle.entries()
+            french = try socle.entries()
         }
+        // Les étagères sont rebâties à chaque relecture : `oublier()` et
+        // `regarder(_:)` vident `cachedEntries`, donc une part descendue ou un
+        // dossier changé se voit au chargement suivant.
+        let entries = GlossaryTranslations(folder: dossier, bundle: bundle, languages: languages)
+            .overlay(french)
         cachedEntries = entries
         return entries
     }

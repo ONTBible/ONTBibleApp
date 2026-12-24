@@ -365,6 +365,33 @@ pub const ARTEFACTS: &[Artefact] = &[
         ],
     },
     Artefact {
+        cible: Cible::Sous("glossary/"),
+        emission: Emission::Facultative(
+            "les mots d'or traduits ne s'écrivent que si le vault porte `traductions/<langue>/lexique/`",
+        ),
+        // Pas de plancher par fichier : une part ne porte que les fiches de
+        // son initiale, et une langue peut n'en traduire qu'une.
+        plancher: None,
+        jetons: &["glossary/"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            (
+                Liseuse::Android,
+                Lecture::Lacune(
+                    "les mots d'or s'y ouvrent encore en français, quelle que soit la langue \
+                     de l'interface ; iOS les lit depuis le 24 décembre 2026",
+                ),
+            ),
+            (
+                Liseuse::Site,
+                Lecture::Ignore(
+                    "le site compile `glossary.json` dans son binaire et n'a rien à \
+                     télécharger ; il republie ces fichiers pour l'app par `corpus-publie.py`",
+                ),
+            ),
+        ],
+    },
+    Artefact {
         cible: Cible::Exact("occurrences.json"),
         emission: Emission::Toujours,
         plancher: Some(Plancher {

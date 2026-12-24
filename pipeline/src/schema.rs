@@ -1228,6 +1228,37 @@ pub struct ShemotTranslationIndexFile {
     pub titles: std::collections::BTreeMap<String, String>,
 }
 
+/// `dist/glossary/<langue>/index.json` — les mots d'or qu'une langue traduit.
+///
+/// Les fiches du lexique sont **réécrites** pour chaque langue, pas alignées
+/// sur le français : seuls le titre et le corps changent. L'hébreu, le Strong,
+/// les formes, le rendu et les comptes restent ceux de `glossary.json`, qui en
+/// est la seule source.
+///
+/// **L'absence d'une clé est le repli**, fiche par fiche, comme pour
+/// [`ShemotTranslationIndexFile`] : la liseuse affiche alors la fiche
+/// française entière. Elle le fait aussi quand la clé est là mais que la part
+/// manque — un titre traduit ne s'affiche jamais sur un corps français.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GlossaryTranslationIndexFile {
+    pub schema: u32,
+    /// Lemme → son titre traduit et la part qui porte son corps.
+    pub entries: std::collections::BTreeMap<String, GlossaryTranslationIndexEntry>,
+}
+
+/// Un mot d'or traduit, sans son corps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GlossaryTranslationIndexEntry {
+    pub title: String,
+    /// **La part qui porte le corps** — `glossary/<langue>/<part>.json`, un
+    /// [`ShemotPartFile`].
+    ///
+    /// Écrite ici parce que `glossary.json` n'a pas d'index qui la nomme, et
+    /// pour la raison de [`ShemIndexEntry::part`] : une liseuse qui
+    /// recalculerait la clé divergerait au premier caractère inattendu.
+    pub part: String,
+}
+
 /// `dist/shemot/<part>.json` — les corps des fiches d'une même lettre.
 ///
 /// La clé de la table est le lemme, la valeur le corps de sa fiche. Une fiche

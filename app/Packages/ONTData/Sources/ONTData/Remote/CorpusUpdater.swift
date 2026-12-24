@@ -63,12 +63,24 @@ public actor CorpusUpdater {
             let parts: [String: Entry]
         }
 
+        /// Les mots d'or traduits — `glossary.languages.en`.
+        ///
+        /// Le français n'y est pas : il reste `fichiers.glossaire`, entier.
+        /// **Une carte à part et facultative**, pour la raison de `Shemot` :
+        /// une version installée avant elle décode le manifeste sans la voir,
+        /// et `schema` ne monte pas.
+        struct Glossary: Decodable, Sendable, Equatable {
+            let languages: [String: Language]?
+        }
+
         let schema: Int
         let genere: String
         let fichiers: [String: Entry]
         let livres: [String: Entry]
         /// Absente d'un manifeste publié avant le partage des fiches.
         let shemot: Shemot?
+        /// Absente tant que le site ne publie pas les mots d'or traduits.
+        let glossary: Glossary?
 
         /// Tout ce qu'il désigne pour un lecteur de cette langue, sous la
         /// forme `nom local → entrée`.
@@ -107,6 +119,21 @@ public actor CorpusUpdater {
                 skipped.contains(cle) ? nil : noms[cle].map { (local: $0, entree: entree) }
             } + livres.map { (local: "books/\($0.key).json", entree: $0.value) }  // ne se traduit pas : chemin de fichier
                 + shemFiles + languages.flatMap(translationFiles)
+                + languages.flatMap(glossaryTranslationFiles)
+        }
+
+        /// L'index et les parts des mots d'or d'une langue, sous leurs noms
+        /// locaux — `glossary/en/index.json`, `glossary/en/b.json`. Rien si le
+        /// manifeste ne la porte pas, ou si son code ou une clé de part
+        /// sortiraient du dossier.
+        private func glossaryTranslationFiles(_ language: String) -> [(local: String, entree: Entry)] {
+            guard ShemotShelf.isSafeLanguage(language),
+                  let published = glossary?.languages?[language]
+            else { return [] }
+            return [(local: GlossaryTranslationShelf.indexPath(language), entree: published.index)]
+                + published.parts
+                .filter { ShemotShelf.isSafePartKey($0.key) }
+                .map { (local: GlossaryTranslationShelf.partPath(language, $0.key), entree: $0.value) }
         }
 
         /// L'index et les parts d'une langue, sous leurs noms locaux —
@@ -434,6 +461,7 @@ public actor CorpusUpdater {
         var dossier = self.dossier
         var subfolders = ["books", "shemot"]  // ne se traduit pas : noms de dossiers
         subfolders += languages.map { "shemot/\($0)" }  // ne se traduit pas : nom de dossier
+        subfolders += languages.map { "glossary/\($0)" }  // ne se traduit pas : nom de dossier
         for subfolder in subfolders {
             try FileManager.default.createDirectory(
                 at: dossier.appendingPathComponent(subfolder, isDirectory: true),
