@@ -415,11 +415,15 @@ public class ChainedShemotRepository internal constructor(
 public class DiskPrononciationRepository internal constructor(
     private val dossier: File,
     private val duBundle: () -> PrononciationFile?,
+    /** Les langues à essayer, de la plus particulière à la plus générale ; vide pour le français seul. */
+    languages: kotlin.collections.List<String> = emptyList(),
+    private val traduiteDuBundle: (String) -> PrononciationFile? = { null },
 ) : PrononciationRepository {
 
     public constructor(
         context: Context,
         dossier: File = CorpusUpdater.dossierParDefaut(context),
+        languages: kotlin.collections.List<String> = emptyList(),
     ) : this(
         dossier,
         {
@@ -427,16 +431,39 @@ public class DiskPrononciationRepository internal constructor(
                 AssetLoader.decode<PrononciationFile>(context, "data/prononciation.json")
             }.getOrNull()
         },
+        languages,
+        { language ->
+            runCatching {
+                AssetLoader.decode<PrononciationFile>(context, "data/${cheminDeLaTraduction(language)}")
+            }.getOrNull()
+        },
     )
 
+    private val languages = languages.filter { ShemotShelf.langueSure(it) }
+
+    // ## Dans la langue de l'interface (iOS #969)
+    //
+    // La première langue de la chaîne qui porte la feuille répond — `en-GB`,
+    // puis `en` —, du disque puis du paquet ; aucune : la feuille française.
+    // **La feuille entière change de langue ou reste française** : elle n'a
+    // qu'un corps, donc pas de repli morceau par morceau.
     private val feuille = ForgettableLazy {
-        val dto = duDisque() ?: duBundle()
+        val dto = traduite() ?: duDisque() ?: duBundle()
         dto?.let { FeuilleDePrononciation(titre = it.title, blocs = it.blocks.map { b -> b.versDomaine() }) }
+    }
+
+    private fun traduite(): PrononciationFile? = languages.firstNotNullOfOrNull { language ->
+        lireDuDisque<PrononciationFile>(dossier, cheminDeLaTraduction(language)) ?: traduiteDuBundle(language)
     }
 
     private fun duDisque(): PrononciationFile? = lireDuDisque(dossier, "prononciation.json")
 
     override fun feuille(): FeuilleDePrononciation? = feuille.value
+
+    internal companion object {
+        /** Ne se traduit pas : chemin de fichier, celui qu'émet le pipeline. */
+        fun cheminDeLaTraduction(language: String): String = "prononciation/$language.json"
+    }
 
     /** La prochaine ouverture de la feuille relit le disque (iOS `oublier()`). */
     public fun oublier() {

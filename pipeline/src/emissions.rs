@@ -484,13 +484,9 @@ pub const ARTEFACTS: &[Artefact] = &[
         jetons: &["prononciation/"],
         lectures: &[
             (Liseuse::Ios, Lecture::Lit),
-            (
-                Liseuse::Android,
-                Lecture::Lacune(
-                    "la feuille s'y ouvre encore en français, quelle que soit la langue de \
-                     l'interface ; iOS la lit depuis le 24 décembre 2026",
-                ),
-            ),
+            // `DiskPrononciationRepository` d'Android la lit depuis le
+            // 24 décembre 2026, dans la chaîne de langues des fiches.
+            (Liseuse::Android, Lecture::Lit),
             (
                 Liseuse::Site,
                 Lecture::Lacune(

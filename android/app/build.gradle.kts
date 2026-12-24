@@ -277,10 +277,11 @@ tasks.register<Sync>("copierLesDonnees") {
     // s'applique ici comme aux fiches de Shem — `corpus.sh` et le job
     // `android` de `tests.yml` le font passer avant la copie.
 
-    // **La feuille de prononciation traduite, exclue faute de lecteur** :
-    // `prononciation/<langue>.json`, lue par iOS. Android ouvre encore la feuille
-    // française ; l'exclusion part le jour où il lit la traduite.
-    exclude("prononciation/**")
+    // ## La feuille de prononciation traduite : exclue jusqu'au 24 décembre 2026
+    //
+    // `prononciation/<langue>.json` (iOS #969). Android l'excluait tant que sa
+    // feuille s'ouvrait en français ; `DiskPrononciationRepository` la lit
+    // depuis, dans la chaîne de langues des fiches.
 
     // **Les fiches de Shem entières restent hors du paquet** — décision iOS et
     // Android du 24 décembre 2026, après #903. Le paquet porte toujours
@@ -366,6 +367,8 @@ val connusDuCorpus = setOf(
     // `glossary/<langue>/` — les mots d'or traduits, lus par
     // `DiskGlossaryRepository` depuis le 24 décembre 2026 (iOS #966).
     "glossary",
+    // `prononciation/<langue>.json` — la feuille traduite, lue par
+    // `DiskPrononciationRepository` depuis le 24 décembre 2026 (iOS #969).
     "prononciation",
     // L'index et les parts des fiches de Shem, lus par `ShemotShelf` depuis le
     // 24 décembre 2026 (iOS #903). `shemot.json`, plus haut, n'est plus copié
@@ -385,11 +388,10 @@ val connusDuCorpus = setOf(
  */
 // `sources` en est sorti le 24 décembre 2026 avec son lecteur (la feuille du
 // verset d'origine, #957), `glossary` le même jour avec le sien (les mots d'or
-// dans la langue de l'interface, iOS #966). Restent ceux dont Android n'a pas
-// encore le lecteur.
-val exclusDeLaCopie = setOf(
-    "prononciation", // la feuille de prononciation traduite (#969) : pas encore de lecteur
-)
+// dans la langue de l'interface, iOS #966), puis `prononciation` (la feuille
+// traduite, iOS #969). La liste est vide : Android lit tout ce que le
+// pipeline lui émet. Elle reste, pour le prochain fichier sans lecteur.
+val exclusDeLaCopie = emptySet<String>()
 
 tasks.register("verifierLeCorpus") {
     description = "Refuse d'embarquer un fichier du pipeline que rien ne lit."
