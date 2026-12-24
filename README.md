@@ -60,7 +60,7 @@ cargo run --manifest-path pipeline/Cargo.toml --bin ont-pipeline --release
 |---|---|
 | `ONT_VAULT` | viser un vault ailleurs qu'à côté — ce dont les CI se servent |
 | `ONT_OUT` | changer la destination de `dist/` |
-| `ONT_ATELIER=1` | lire aussi `in-writing/` — **pour le paquet de l'atelier seulement**, jamais pour `dist/` public |
+| `ONT_WORKSHOP=1` (ancien nom : `ONT_ATELIER=1`) | lire aussi `in-writing/` — **pour le paquet de l'atelier seulement**, jamais pour `dist/` public |
 | `ONT_PRETTY=1` | indenter le JSON pour l'inspecter — **à ne jamais livrer** : l'indentation change les empreintes, et tout le corpus serait retéléchargé |
 | `ONT_GENERE` | la date du **contenu** ; `scripts/corpus.sh` la calcule depuis le dernier commit du vault |
 
@@ -135,11 +135,14 @@ dist/
                       index.json (titres des seules fiches traduites), <part>.json (corps)
   shemot/en-GB/       une variante régionale : les seules fiches qui diffèrent de `en` ;
                       la liseuse replie fiche par fiche, en-GB → en → français
+  glossary/<langue>/  les mots d'or traduits (mêmes dossiers du vault) : index.json
+                      (titre et part de chaque fiche traduite), <part>.json (corps)
   occurrences.json    lemme → tous ses passages, corps ou glose
   search.json         l'index — texte plié, hébreu dénudé
   daily.json          le vivier du verset du jour
   chuqqot.json        les ḥuqqot verrouillées
   prononciation.json  la feuille de prononciation
+  prononciation/<langue>.json  la même, traduite — une langue par fichier
   sources/            les langues sources — le témoin hébreu
   manifest.json       les empreintes, le contrat, les compteurs
   report.md           l'état du corpus, et ce que le build trouve dans le vault

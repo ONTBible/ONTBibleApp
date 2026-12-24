@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use time::OffsetDateTime;
 
-use crate::domain::atelier::{Atelier, WorkshopChannel};
 use crate::domain::capacites::Capacite;
 use crate::domain::droits::{ChangementDeDroits, Droit, Registre, Sujet};
 use crate::domain::nom_d_usage::{NomDUsage, Reservation};
@@ -16,6 +15,7 @@ use crate::domain::ports::{
 };
 use crate::domain::sync::{resolve, ProfilLecteur, PullResponse, PushRequest};
 use crate::domain::token::{RefreshToken, TokenIssuer, UserId, REFRESH_TTL};
+use crate::domain::workshop::{Workshop, WorkshopChannel};
 use crate::domain::{DomainError, ExternalIdentity, LienDIdentite, Origine, Provider};
 
 /// Ce qu'une connexion réussie rend au client.
@@ -90,10 +90,10 @@ pub struct App {
     /// `None` est un état valide — le patron d'`appareils`, et pour la même
     /// raison : lire le corpus public ne dépend pas de savoir servir l'atelier.
     /// `GET /atelier` répond alors `503`, **après** la garde du droit.
-    pub atelier: Option<Arc<Atelier>>,
+    pub workshop: Option<Arc<Workshop>>,
     /// Le canal d'essai de l'atelier, servi à qui porte `atelier-essai`.
     /// Absent, le publié répond à tous.
-    pub workshop_preview: Option<Arc<Atelier>>,
+    pub workshop_preview: Option<Arc<Workshop>>,
     /// Le stockage des paquets de l'atelier — S3 en production (#605).
     ///
     /// Il passe **avant** les deux paquets du zip ci-dessus, qui restent le
@@ -105,7 +105,7 @@ pub struct App {
 
 /// Un paquet d'atelier, le canal qui le sert, et d'où il vient.
 pub struct ServedWorkshop {
-    pub package: Arc<Atelier>,
+    pub package: Arc<Workshop>,
     pub channel: WorkshopChannel,
     /// Vrai quand il vient du stockage (S3), faux quand c'est le zip de repli.
     pub from_store: bool,
@@ -114,7 +114,7 @@ pub struct ServedWorkshop {
 impl App {
     /// Le paquet servi sur un canal : celui du stockage s'il en a un, sinon
     /// celui du zip.
-    pub async fn workshop_package(&self, channel: WorkshopChannel) -> Option<Arc<Atelier>> {
+    pub async fn workshop_package(&self, channel: WorkshopChannel) -> Option<Arc<Workshop>> {
         self.served_workshop(channel)
             .await
             .map(|served| served.package)
@@ -134,7 +134,7 @@ impl App {
             }
         }
         let zip = match channel {
-            WorkshopChannel::Published => self.atelier.clone(),
+            WorkshopChannel::Published => self.workshop.clone(),
             WorkshopChannel::Preview => self.workshop_preview.clone(),
         };
         // Avec un stockage branché, le zip est un repli : il se dit, avec ce
@@ -143,7 +143,7 @@ impl App {
         if self.workshop_store.is_some() {
             tracing::info!(
                 canal = ?channel,
-                genere = ?zip.as_deref().map(|atelier| atelier.manifeste.genere.as_str()),
+                genere = ?zip.as_deref().map(|workshop| workshop.manifeste.genere.as_str()),
                 "atelier : servi depuis le zip de la Lambda"
             );
         }

@@ -195,14 +195,14 @@ cargo run --manifest-path pipeline/Cargo.toml --bin ont-pipeline --release --qui
 # d'espaces. Une épreuve Rust fixe cette forme, pour qu'un changement de
 # sérialisation fasse rougir au lieu de rendre ce grep muet.
 echo "→ le corpus publié ne porte pas d'atelier"
-if ATELIER_TROUVE="$(grep -rl '"status":"atelier"' dist/ 2>/dev/null)"; then
+if WORKSHOP_FOUND="$(grep -rl '"status":"atelier"' dist/ 2>/dev/null)"; then
   echo "::error::Le corpus construit porte des unités d'atelier — rien n'est publié." >&2
   echo "Fichiers en cause :" >&2
-  printf '  %s\n' $ATELIER_TROUVE >&2
+  printf '  %s\n' $WORKSHOP_FOUND >&2
   echo >&2
   echo "in-writing/ ne doit jamais atteindre dist/, qui est servi en clair sur" >&2
-  echo "ontbible.com. Reconstruire sans ONT_ATELIER :" >&2
-  echo "    unset ONT_ATELIER && rm -rf dist && ./scripts/corpus.sh" >&2
+  echo "ontbible.com. Reconstruire sans ONT_WORKSHOP ni ONT_ATELIER :" >&2
+  echo "    unset ONT_WORKSHOP ONT_ATELIER && rm -rf dist && ./scripts/corpus.sh" >&2
   exit 1
 fi
 
@@ -277,7 +277,29 @@ fi
 # La règle porte sur la mesure, pas sur une liste de langues : une langue qui
 # n'a encore que vingt fiches embarque tout, et passera d'elle-même à l'index
 # seul le jour où elle grossira.
+#
+# **Les mots d'or traduits, de même** — `glossary/en/index.json` et ses parts
+# (`glossary.json`, le français, est copié plus haut). Le dossier est refait à
+# chaque passe, pour qu'une langue retirée du vault quitte le paquet ; son
+# `.gitkeep` est committé, parce que le projet Xcode référence le dossier et
+# qu'un vault sans traductions n'en émet aucun.
+rm -rf app/Resources/data/glossary
+mkdir -p app/Resources/data/glossary
+touch app/Resources/data/glossary/.gitkeep
+if [ -d dist/glossary ]; then
+  cp -R dist/glossary/. app/Resources/data/glossary/
+fi
 sh scripts/trim-shemot-languages.sh app/Resources/data
+
+# **La feuille de prononciation traduite**, `prononciation/<langue>.json` — un
+# fichier par langue, ~55 Ko, donc sans plafond. Même montage que `glossary` :
+# le dossier est refait à chaque passe et son `.gitkeep` est committé.
+rm -rf app/Resources/data/prononciation
+mkdir -p app/Resources/data/prononciation
+touch app/Resources/data/prononciation/.gitkeep
+if [ -d dist/prononciation ]; then
+  cp -R dist/prononciation/. app/Resources/data/prononciation/
+fi
 
 # **Le vivier du widget, qui est une copie et non un partage.**
 #

@@ -46,6 +46,34 @@ struct SourcesDuBundleTests {
         return url.appendingPathComponent("Resources/data", isDirectory: true)
     }()
 
+    /// D'où sortent les données lues, pour le message d'une épreuve rouge.
+    ///
+    /// `app/Resources/data` est **committé**, dans son état du 28 novembre
+    /// 2026, et `scripts/corpus.sh` le réécrit depuis `dist/`. La consigne du
+    /// dépôt, avant un commit, est `git checkout -- app/Resources/data` : elle
+    /// ramène la copie committée, d'avant la numérotation continue de
+    /// *Bereshit* 7. Une épreuve lancée ensuite rougit sur des valeurs du
+    /// corpus sans que le code y soit pour rien — le 24 décembre 2026, deux
+    /// sessions ont d'abord accusé la branche du vault.
+    ///
+    /// Comparer à `dist/` tranche : s'ils diffèrent, les données ne sont pas
+    /// celles que le pipeline vient d'émettre.
+    private static let dataProvenance: String = {
+        let bundled = ressources.appendingPathComponent("sources/he-wlc/bereshit.json")
+        var root = ressources
+        for _ in 0..<3 { root.deleteLastPathComponent() }
+        let emitted = root.appendingPathComponent("dist/sources/he-wlc/bereshit.json")
+        guard let fresh = try? Data(contentsOf: emitted) else {
+            return "dist/ est absent : app/Resources/data est la copie committée, "
+                + "plus ancienne que le vault — lancer scripts/corpus.sh"
+        }
+        guard (try? Data(contentsOf: bundled)) == fresh else {
+            return "app/Resources/data diffère de dist/ : un `git checkout -- app/Resources/data` "
+                + "a ramené la copie committée — relancer scripts/corpus.sh avant d'accuser le code"
+        }
+        return "app/Resources/data est identique à dist/ : la valeur vient du vault ou du pipeline"
+    }()
+
     /// Un socle qui ne répond jamais : si le disque ne trouve pas le vrai
     /// fichier, l'épreuve échoue au lieu de mesurer autre chose.
     private struct SocleMuet: SourcesRepository {
@@ -244,7 +272,7 @@ struct SourcesDuBundleTests {
         let premier = try #require(unite.verset(rang: 0))
         let second = try #require(unite.verset(rang: 24))
         #expect(premier.numero == 1)
-        #expect(second.numero == 25)
+        #expect(second.numero == 25, "\(Self.dataProvenance)")
         #expect(premier.texte != second.texte, "deux rangs, deux versets distincts")
         #expect(premier.texte.hasPrefix("וַיֹּ֤אמֶר"))
         #expect(second.texte.hasPrefix("וַיִּזְכֹּ֤ר"))

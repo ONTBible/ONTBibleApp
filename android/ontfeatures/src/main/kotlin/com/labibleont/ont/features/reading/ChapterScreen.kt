@@ -482,7 +482,7 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
             // fonte système le décrocherait de sa consonne —, et les chiffres à
             // chasse fixe alignent le renvoi.
             Text(
-                buildAnnotatedString {
+                run {
                     // Le second nom est l'hébreu quand le français est en titre.
                     val styleDuSecond = if (livreEnHebreu) {
                         SpanStyle(fontStyle = FontStyle.Italic)
@@ -490,34 +490,17 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, 
                         // À la taille de la ligne, que le texte qui l'entoure fixe.
                         SpanStyle(fontFamily = ONTFonts.hebreu, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal)
                     }
-                    withStyle(styleDuSecond) {
-                        append(second ?: sous.french)
-                    }
-                    if (sous.hebrew.isNotBlank()) {
-                        append(" ")
-                        withStyle(
-                            SpanStyle(
-                                // Le nom hébreu de l'unité est un titre : fonte de l'interface.
-                                fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
-                                fontSize = (typo.size * 0.8f * ONTFonts.hebrewScale(LocalHebreuDInterface.current)).sp,
-                            ),
-                        ) {
-                            // Isolé (U+2068 … U+2069) : sans quoi l'algorithme
-                            // bidi range la plage qui suit dans le sens de
-                            // l'hébreu, et « 1:1 — 2:3 » se lisait « 2:3 — 1:1 ».
-                            append("\u2068")
-                            append(sous.hebrew)
-                            append("\u2069")
-                        }
-                    }
-                    sous.reference?.let {
-                        append(" ")
-                        withStyle(
-                            SpanStyle(
-                                fontFeatureSettings = "tnum",
-                            ),
-                        ) { append(it) }
-                    }
+                    sousTitreDuChapitre(
+                        nom = second ?: sous.french,
+                        styleDuNom = styleDuSecond,
+                        hebreu = sous.hebrew,
+                        // Le nom hébreu de l'unité est un titre : fonte de l'interface.
+                        styleDeLHebreu = SpanStyle(
+                            fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
+                            fontSize = (typo.size * 0.8f * ONTFonts.hebrewScale(LocalHebreuDInterface.current)).sp,
+                        ),
+                        reference = sous.reference,
+                    )
                 },
                 fontSize = (typo.size * 0.8f).sp,
                 // La même encre que sur iOS : l'encre du corps à 60 %, et non
@@ -1020,3 +1003,33 @@ private const val ANCRE_DU_FOCUS = 0.35f
 
 /** Le verset choisi, à 39 % de la hauteur : au-dessus de la carte (iOS #769). */
 private const val ANCRE_DE_LA_SELECTION = 0.39f
+
+/**
+ * La ligne sous le titre du chapitre : « Bə-řéʾshīth בְּרֵאשִׁית 1:1 — 2:3 ».
+ *
+ * Le nom hébreu est **isolé** (U+2068 … U+2069). Sans l'isolation, l'algorithme
+ * bidi range la plage qui le suit dans le sens de l'hébreu, et « 1:1 — 2:3 » se
+ * lisait « 2:3 — 1:1 » (#830). `SousTitreDuChapitreTest` le vérifie par
+ * `java.text.Bidi`, sur le texte que cette fonction rend.
+ */
+internal fun sousTitreDuChapitre(
+    nom: String,
+    styleDuNom: SpanStyle,
+    hebreu: String,
+    styleDeLHebreu: SpanStyle,
+    reference: String?,
+): AnnotatedString = buildAnnotatedString {
+    withStyle(styleDuNom) { append(nom) }
+    if (hebreu.isNotBlank()) {
+        append(" ")
+        withStyle(styleDeLHebreu) {
+            append("\u2068")
+            append(hebreu)
+            append("\u2069")
+        }
+    }
+    reference?.let {
+        append(" ")
+        withStyle(SpanStyle(fontFeatureSettings = "tnum")) { append(it) }
+    }
+}

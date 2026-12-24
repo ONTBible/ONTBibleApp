@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Mettre une arborescence de corpus dans un seul JSON, pour qu'elle voyage.
 
-    enveloppe-de-l-atelier.py <dossier-dist> <dossier-sortie>
+    workshop-envelope.py <dossier-dist> <dossier-sortie>
 
-Écrit `atelier.json` (l'enveloppe) et `atelier-manifeste.json` (ce qu'on peut
+Écrit `workshop.json` (l'enveloppe) et `workshop-manifest.json` (ce qu'on peut
 dire du corpus sans l'envoyer).
 
 ## Pourquoi une enveloppe, et non une archive
@@ -129,7 +129,7 @@ def main() -> None:
     # `separators` sans espaces : le paquet voyage, il n'est pas relu à la main.
     # `ensure_ascii=False` garde l'hébreu et les lettres savantes en UTF-8 —
     # les échapper en `\\uXXXX` triplerait leur poids avant compression.
-    (sortie / "atelier.json").write_text(
+    (sortie / "workshop.json").write_text(
         json.dumps(
             {"genere": genere, "unites": unites, "fichiers": fichiers},
             ensure_ascii=False,
@@ -137,7 +137,7 @@ def main() -> None:
         ),
         encoding="utf-8",
     )
-    (sortie / "atelier-manifeste.json").write_text(
+    (sortie / "workshop-manifest.json").write_text(
         json.dumps({"genere": genere, "unites": unites}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )

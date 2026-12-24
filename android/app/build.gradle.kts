@@ -268,6 +268,18 @@ tasks.register<Sync>("copierLesDonnees") {
     // que ce que `corpus.sh` recopie — l'hébreu et son manifeste ; le grec, le
     // guèze et le latin restent annoncés par le manifeste sans être présents.
 
+    // **Les mots d'or traduits, exclus faute de lecteur** (iOS #966).
+    //
+    // `corpus.sh` pose `glossary/<langue>/` dans les données partagées, ~14 Mo
+    // pour sept langues. Android ouvre encore ses mots d'or en français : les
+    // embarquer serait du poids sans lecteur. Le jour où le lecteur arrive,
+    // ces lignes partent, et l'élagage de `trim-shemot-languages.sh`
+    // s'applique ici comme aux fiches de Shem.
+    exclude("glossary/**")
+    // La feuille de prononciation traduite, `prononciation/<langue>.json` :
+    // même état, même sortie le jour où Android la lit.
+    exclude("prononciation/**")
+
     // **Les fiches de Shem entières restent hors du paquet** — décision iOS et
     // Android du 24 décembre 2026, après #903. Le paquet porte toujours
     // `shemot/` (l'index et les parts), et l'index l'emporte : `shemot.json`
@@ -349,6 +361,8 @@ val connusDuCorpus = setOf(
     // `sources/manifeste.json` et `sources/he-wlc/` — lus par
     // `DiskSourcesRepository` depuis le 24 décembre 2026.
     "sources",
+    "glossary",
+    "prononciation",
     // L'index et les parts des fiches de Shem, lus par `ShemotShelf` depuis le
     // 24 décembre 2026 (iOS #903). `shemot.json`, plus haut, n'est plus copié
     // dans le paquet (voir `copierLesDonnees`) ; il reste lu sur le disque.
@@ -365,9 +379,12 @@ val connusDuCorpus = setOf(
  *
  * Un nom qui quitte cette liste doit avoir gagné un lecteur le même jour.
  */
-// Vide depuis le 24 décembre 2026 : `sources` en est sorti avec son lecteur
-// (la feuille du verset d'origine). La liste reste, pour la prochaine arrivée.
-val exclusDeLaCopie = setOf<String>()
+// `sources` en est sorti le 24 décembre 2026 avec son lecteur (la feuille du
+// verset d'origine, #957). Restent ceux dont Android n'a pas encore le lecteur.
+val exclusDeLaCopie = setOf(
+    "glossary", // les mots d'or traduits (#966) : pas encore de lecteur
+    "prononciation", // la feuille de prononciation traduite (#969) : de même
+)
 
 tasks.register("verifierLeCorpus") {
     description = "Refuse d'embarquer un fichier du pipeline que rien ne lit."

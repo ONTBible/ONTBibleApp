@@ -51,7 +51,7 @@
     <string name="tab_lexicon">Lexikon</string>
     <string name="lexicon_prompt">Ein Begriff, ein französisches Wort, Hebräisch …</string>
     <string name="how_to_pronounce">Wie man es ausspricht</string>
-    <string name="five_sounds">Die fünf Laute, die das Französische nicht hat</string>
+    <string name="sounds_to_learn">Die Laute, die du üben musst</string>
     <string name="undocumented_term">Nicht dokumentierter Begriff</string>
     <string name="fixed_vocabulary">Festes Vokabular — im Grundtext übersetzt</string>
     <string name="tagged_without_entry">„%1$s“ ist im Text markiert, hat aber noch keinen Glossareintrag.</string>

@@ -365,6 +365,33 @@ pub const ARTEFACTS: &[Artefact] = &[
         ],
     },
     Artefact {
+        cible: Cible::Sous("glossary/"),
+        emission: Emission::Facultative(
+            "les mots d'or traduits ne s'écrivent que si le vault porte `traductions/<langue>/lexique/`",
+        ),
+        // Pas de plancher par fichier : une part ne porte que les fiches de
+        // son initiale, et une langue peut n'en traduire qu'une.
+        plancher: None,
+        jetons: &["glossary/"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            (
+                Liseuse::Android,
+                Lecture::Lacune(
+                    "les mots d'or s'y ouvrent encore en français, quelle que soit la langue \
+                     de l'interface ; iOS les lit depuis le 24 décembre 2026",
+                ),
+            ),
+            (
+                Liseuse::Site,
+                Lecture::Ignore(
+                    "le site compile `glossary.json` dans son binaire et n'a rien à \
+                     télécharger ; il republie ces fichiers pour l'app par `corpus-publie.py`",
+                ),
+            ),
+        ],
+    },
+    Artefact {
         cible: Cible::Exact("occurrences.json"),
         emission: Emission::Toujours,
         plancher: Some(Plancher {
@@ -442,6 +469,34 @@ pub const ARTEFACTS: &[Artefact] = &[
                 Lecture::Lacune(
                     "le site n'a pas d'espace d'adresses `/fr/chuqqot/…` ; les renvois y \
                      sont colorés et délibérément inertes",
+                ),
+            ),
+        ],
+    },
+    Artefact {
+        cible: Cible::Sous("prononciation/"),
+        emission: Emission::Facultative(
+            "la feuille traduite ne s'écrit que si le vault porte \
+             `traductions/<langue>/lexique/prononciation.md`",
+        ),
+        plancher: Some(Plancher {
+            champ: "blocks",
+            minimum: 1,
+        }),
+        jetons: &["prononciation/"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            (
+                Liseuse::Android,
+                Lecture::Lacune(
+                    "la feuille s'y ouvre encore en français, quelle que soit la langue de \
+                     l'interface ; iOS la lit depuis le 24 décembre 2026",
+                ),
+            ),
+            (
+                Liseuse::Site,
+                Lecture::Lacune(
+                    "le site ne lit que `prononciation.json`, la feuille française",
                 ),
             ),
         ],

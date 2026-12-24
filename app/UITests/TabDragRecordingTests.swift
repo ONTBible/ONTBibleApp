@@ -5,9 +5,7 @@ import XCTest
 /// simulateur se filme, le test ne fait que le geste, lentement.
 final class TabDragRecordingTests: XCTestCase {
     func testDragTheFirstCardOntoTheSecond() {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents"]
-        app.launch()
+        let app = XCUIApplication.ontRecentsWithTabs()
         XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
         let window = app.windows.firstMatch
@@ -26,9 +24,7 @@ final class TabDragRecordingTests: XCTestCase {
     /// première. Le doigt ne quitte pas la case de départ ; c'est la vignette
     /// qui recouvre la voisine — et les deux cartes doivent s'échanger.
     func testCarryingACardHalfwayOverItsNeighbourSwapsThem() {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents"]
-        app.launch()
+        let app = XCUIApplication.ontRecentsWithTabs()
         XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
         let cards = app.buttons.matching(identifier: "tab-card")
@@ -50,9 +46,7 @@ final class TabDragRecordingTests: XCTestCase {
     /// et, au film, la vraie carte ne doit pas se montrer sous la vignette
     /// qui rentre.
     func testLettingGoWithoutSwappingBringsTheCardBack() {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents"]
-        app.launch()
+        let app = XCUIApplication.ontRecentsWithTabs()
         XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
         let cards = app.buttons.matching(identifier: "tab-card")
@@ -75,9 +69,7 @@ final class TabDragRecordingTests: XCTestCase {
     /// La carte est logée dans une vue UIKit pour son menu et son glisser :
     /// un toucher doit toujours l'ouvrir.
     func testTappingACardStillOpensIt() {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents"]
-        app.launch()
+        let app = XCUIApplication.ontRecentsWithTabs()
         let select = app.buttons["tab-search-button"]
         XCTAssertTrue(select.waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
@@ -93,9 +85,7 @@ final class TabDragRecordingTests: XCTestCase {
     /// Deux glissers enchaînés : reprendre une carte aussitôt après en avoir
     /// posé une ne doit pas donner un geste mort.
     func testTwoDragsInARow() {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents"]
-        app.launch()
+        let app = XCUIApplication.ontRecentsWithTabs()
         XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
         let window = app.windows.firstMatch
@@ -118,9 +108,7 @@ final class TabDragRecordingTests: XCTestCase {
     /// aussi une grille plus haute que l'écran : une dizaine de cartes au
     /// groupe principal du simulateur.
     func testHoldingACardAtTheBottomEdgeScrollsTheGrid() {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents"]
-        app.launch()
+        let app = XCUIApplication.ontRecentsWithTabs(XCUIApplication.bereshitChapters(10))
         XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
         let title = app.staticTexts.matching(identifier: "group-title").firstMatch

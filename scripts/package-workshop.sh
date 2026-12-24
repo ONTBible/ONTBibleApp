@@ -2,7 +2,7 @@
 #
 # Le corpus d'atelier, prêt à être servi par le backend.
 #
-#   ./scripts/empaqueter-l-atelier.sh [dossier-de-sortie]
+#   ./scripts/package-workshop.sh [dossier-de-sortie]
 #
 # Écrit deux fichiers à côté l'un de l'autre :
 #
@@ -89,18 +89,23 @@ cd "$RACINE" || { echo "::error::impossible d'entrer dans $RACINE" >&2; exit 1; 
   echo "::error::$RACINE n'est pas la racine du dépôt" >&2; exit 1; }
 
 PRIVE="${ONT_PRIVE:-$HOME/ONTBible-prive}"
-REFERENCE="${ONT_ATELIER_REF:-prive/lambda-atelier}"
+# `ONT_WORKSHOP_REF`, sinon l'ancien `ONT_ATELIER_REF` (#929). La branche du
+# dépôt privé garde son nom : c'est celui du vault, pas du code.
+REFERENCE="${ONT_WORKSHOP_REF:-${ONT_ATELIER_REF:-prive/lambda-atelier}}"
 BRANCHE="${REFERENCE#prive/}"
 
+# shellcheck source=workshop-corpus.sh
+. "$RACINE/scripts/workshop-corpus.sh"
+
 # **Le canal se lit sur la branche**, et la sortie par défaut suit le canal :
-# l'essai s'écrit dans `dist-atelier/preview`, jamais à la place du publié. La
+# l'essai s'écrit dans `dist-workshop/preview`, jamais à la place du publié. La
 # vraie garde est ailleurs — la branche inscrite au manifeste, que
 # `publish-workshop.sh` vérifie — ; ceci n'est qu'une commodité.
 CANAL=published
-SORTIE_PAR_DEFAUT="$RACINE/dist-atelier"
+SORTIE_PAR_DEFAUT="$RACINE/dist-workshop"
 if [ "$BRANCHE" = lambda-atelier-essai ]; then
   CANAL=preview
-  SORTIE_PAR_DEFAUT="$RACINE/dist-atelier/preview"
+  SORTIE_PAR_DEFAUT="$RACINE/dist-workshop/preview"
 fi
 SORTIE="${1:-$SORTIE_PAR_DEFAUT}"
 PUBLIC_URL="${ONT_PUBLIC_URL:-https://github.com/ONTBible/ONTBibleTranslation.git}"
@@ -158,10 +163,10 @@ git -C "$PRIVE" worktree add -q --detach "$FIXE/vault" "$SHA"
 # Le vault range ses arbres sous `corpus/` depuis décembre 2026 ; une
 # référence d'avant le déménagement les porte encore à la racine. Même règle
 # que `corpus_root` dans le pipeline.
-ATELIER="$FIXE/vault/in-writing"
-[ -d "$FIXE/vault/corpus" ] && ATELIER="$FIXE/vault/corpus/in-writing"
-UNITES="$(find "$ATELIER" -name '*.md' -type f 2>/dev/null | wc -l | tr -d ' ')"
-echo "→ ${UNITES} unités sous ${ATELIER#"$FIXE/vault/"}"
+IN_WRITING="$FIXE/vault/in-writing"
+[ -d "$FIXE/vault/corpus" ] && IN_WRITING="$FIXE/vault/corpus/in-writing"
+UNITES="$(find "$IN_WRITING" -name '*.md' -type f 2>/dev/null | wc -l | tr -d ' ')"
+echo "→ ${UNITES} unités sous ${IN_WRITING#"$FIXE/vault/"}"
 if [ "$UNITES" -eq 0 ]; then
   echo "::warning::aucune unité d'atelier sur ${REFERENCE} — le corpus d'atelier sera identique au public" >&2
 fi
@@ -199,7 +204,7 @@ mkdir -p "$BRUT"
 # restent touchables même quand leur fiche n'est pas encore écrite. Le plafond
 # se desserre alors par un **nombre** écrit dans la commande —
 #
-#     ONT_PLAFOND_LIENS_MORTS=1000 ONT_ATELIER_REF=prive/lambda-atelier-essai ./scripts/empaqueter-l-atelier.sh dist-atelier/preview
+#     ONT_PLAFOND_LIENS_MORTS=1000 ONT_WORKSHOP_REF=prive/lambda-atelier-essai ./scripts/package-workshop.sh dist-workshop/preview
 #
 # — et seulement sur `lambda-atelier-essai`. Le canal des testeurs garde le
 # plafond du pipeline : la variable posée pour lui est refusée, pas ignorée.
@@ -215,12 +220,12 @@ fi
 
 echo "→ construction du corpus d'atelier"
 ONT_PLAFOND_LIENS_MORTS="$PLAFOND_ESSAI" \
-ONT_ATELIER=1 ONT_VAULT="$FIXE/vault" ONT_OUT="$BRUT" ONT_GENERE="$ONT_GENERE" \
+ONT_WORKSHOP=1 ONT_VAULT="$FIXE/vault" ONT_OUT="$BRUT" ONT_GENERE="$ONT_GENERE" \
   cargo run --manifest-path pipeline/Cargo.toml --bin ont-pipeline --release --quiet
 
 # ## Le témoin qui doit rougir si l'atelier n'y est pas
 #
-# `ONT_ATELIER=1` dit ce qu'on a **demandé**. Ce contrôle lit ce qui a été
+# `ONT_WORKSHOP=1` dit ce qu'on a **demandé**. Ce contrôle lit ce qui a été
 # **écrit** — et c'est la même règle que la garde inverse de `corpus.sh`, qui
 # refuse de publier un corpus où figure un statut d'atelier.
 #
@@ -237,28 +242,28 @@ fi
 #
 # Ils voyagent dans le paquet privé, jamais dans le dépôt public : le vault
 # privé les porte dans `atelier/ponts.json`, l'enveloppe les prend avec les
-# autres `.json`, et l'app les lit dans `atelier/actif/ponts.json` avant la
+# autres `.json`, et l'app les lit dans `workshop/actif/ponts.json` avant la
 # table publique. Décision de Gloire, le 11 décembre 2026.
 #
 # Le dossier du vault s'appelle `atelier/` ou `workshop/`, et le fichier doit
-# exister : voir `ponts-de-l-atelier.sh`.
-"$RACINE/scripts/ponts-de-l-atelier.sh" "$FIXE/vault" "$BRUT"
+# exister : voir `workshop-bridges.sh`.
+"$RACINE/scripts/workshop-bridges.sh" "$FIXE/vault" "$BRUT"
 
 # ── Empaqueter ──────────────────────────────────────────────────────────────
 #
 # Toute l'arborescence dans un seul JSON. Le détail et les raisons sont en tête
-# de `enveloppe-de-l-atelier.py` ; en un mot : `corpus.json` ne pèse que 48 Ko,
+# de `workshop-envelope.py` ; en un mot : `corpus.json` ne pèse que 48 Ko,
 # le texte vit dans `books/` et `search.json`.
 # Construit à part : le paquet en place n'est remplacé qu'après le cliquet.
 PAQUET="$FIXE/paquet"
 mkdir -p "$PAQUET"
-python3 "$RACINE/scripts/enveloppe-de-l-atelier.py" "$BRUT" "$PAQUET"
+python3 "$RACINE/scripts/workshop-envelope.py" "$BRUT" "$PAQUET"
 
 # **Le paquet dit d'où il vient** : la branche et le commit lus. C'est la garde
 # qui empêche un essai de partir chez les testeurs — `publish-workshop.sh`
 # refuse un paquet dont la branche n'est pas celle du canal visé. Le backend
 # ne lit que `genere` et `unites`, et ignore le reste.
-python3 - "$PAQUET/atelier-manifeste.json" "$BRANCHE" "$SHA" <<'MARQUER'
+python3 - "$PAQUET/$WORKSHOP_MANIFEST" "$BRANCHE" "$SHA" <<'MARQUER'
 import json, sys
 chemin, branche, commit = sys.argv[1:4]
 manifeste = json.load(open(chemin, encoding="utf-8"))
@@ -269,10 +274,10 @@ MARQUER
 # Gzippé une fois, ici. Le serveur rend ces octets tels quels : comprimer à
 # chaque requête coûterait du processeur sur une fonction à 256 Mo pour un
 # résultat identique à chaque fois.
-gzip -9 -c "$PAQUET/atelier.json" > "$PAQUET/atelier.json.gz"
-AVANT="$(wc -c < "$PAQUET/atelier.json" | tr -d ' ')"
-APRES="$(wc -c < "$PAQUET/atelier.json.gz" | tr -d ' ')"
-rm -f "$PAQUET/atelier.json"
+gzip -9 -c "$PAQUET/workshop.json" > "$PAQUET/$WORKSHOP_PACKAGE"
+AVANT="$(wc -c < "$PAQUET/workshop.json" | tr -d ' ')"
+APRES="$(wc -c < "$PAQUET/$WORKSHOP_PACKAGE" | tr -d ' ')"
+rm -f "$PAQUET/workshop.json"
 
 python3 -c "
 a, b = $AVANT, $APRES
@@ -294,15 +299,13 @@ if b >= 50 * 1024 * 1024:
     raise SystemExit('::error::le corpus compressé dépasse les 50 Mo du zip de la Lambda')
 "
 
-# shellcheck source=workshop-corpus.sh
-. "$RACINE/scripts/workshop-corpus.sh"
 # Le cliquet compare au paquet servi **sur ce canal** — l'objet S3, sinon le zip
 # (#605) ; pour un essai qui n'existe nulle part, au publié, que le compte
 # d'essai recevait jusque-là.
 if fetch_ratchet_reference "$FIXE/servi" "$CANAL" "${ONT_LAMBDA:-ont-api}" "${AWS_REGION:-eu-west-3}"; then
   REFERENCE_DU_CLIQUET="$FIXE/servi"
-  echo "→ cliquet du canal $CANAL : contre le paquet servi ($(workshop_units "$FIXE/servi/atelier-manifeste.json" || echo "?") unités)"
-elif [ -f "$SORTIE/atelier-manifeste.json" ]; then
+  echo "→ cliquet du canal $CANAL : contre le paquet servi ($(workshop_units "$FIXE/servi/$WORKSHOP_MANIFEST" || echo "?") unités)"
+elif has_workshop_package "$SORTIE"; then
   REFERENCE_DU_CLIQUET="$SORTIE"
   echo "→ cliquet : contre le paquet précédent — le corpus servi n'a pas pu être lu"
 else
@@ -310,13 +313,13 @@ else
   echo "::warning::ni corpus servi lisible, ni paquet précédent : rien à quoi comparer" >&2
 fi
 if [ -n "$REFERENCE_DU_CLIQUET" ]; then
-  refuse_workshop_shrink "$PAQUET/atelier-manifeste.json" \
-    "$REFERENCE_DU_CLIQUET/atelier-manifeste.json" || {
+  refuse_workshop_shrink "$PAQUET/$WORKSHOP_MANIFEST" \
+    "$REFERENCE_DU_CLIQUET/$WORKSHOP_MANIFEST" || {
     echo "::error::rien n'a été écrit en $SORTIE — le paquet précédent est intact" >&2
     exit 1
   }
 fi
 
 mkdir -p "$SORTIE"
-mv -f "$PAQUET/atelier.json.gz" "$PAQUET/atelier-manifeste.json" "$SORTIE/"
-echo "✓ $SORTIE/atelier.json.gz et atelier-manifeste.json — $(workshop_units "$SORTIE/atelier-manifeste.json" || echo "?") unités"
+mv -f "$PAQUET/$WORKSHOP_PACKAGE" "$PAQUET/$WORKSHOP_MANIFEST" "$SORTIE/"
+echo "✓ $SORTIE/$WORKSHOP_PACKAGE et $WORKSHOP_MANIFEST — $(workshop_units "$SORTIE/$WORKSHOP_MANIFEST" || echo "?") unités"

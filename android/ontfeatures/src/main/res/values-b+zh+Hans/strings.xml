@@ -51,7 +51,7 @@
     <string name="tab_lexicon">词典</string>
     <string name="lexicon_prompt">术语、法语单词、希伯来文…</string>
     <string name="how_to_pronounce">如何发音</string>
-    <string name="five_sounds">法语没有的五个音</string>
+    <string name="sounds_to_learn">普通话里没有的音</string>
     <string name="undocumented_term">未收录的术语</string>
     <string name="fixed_vocabulary">固定词汇——在正文中译出</string>
     <string name="tagged_without_entry">“%1$s”已在经文中标注，但词汇表中尚无条目。</string>

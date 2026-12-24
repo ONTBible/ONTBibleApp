@@ -44,7 +44,7 @@ struct HeroDePrononciation: View {
     var body: some View {
         ONTHero(
             "Comment ça se prononce",
-            sousTitre: "Les cinq sons que le français n'a pas",
+            sousTitre: "Les sons que le français n'a pas",
             icone: "waveform",
             action: action
         )

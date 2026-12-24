@@ -123,19 +123,39 @@ de plus neuf, avec le même manifeste et les mêmes gardes de date qu'iOS.
 ### L'atelier
 
 Un compte qui porte le droit `atelier` (ou `atelier-essai`) reçoit en plus le
-travail en cours, par `GET /atelier` (`AtelierUpdater`) :
+travail en cours, par `GET /atelier` (`WorkshopUpdater`) :
 
 - au lancement, en fond : le manifeste d'abord, et le corpus seulement si
   l'empreinte a changé. Le corpus est posé dans une génération neuve
-  (`files/atelier/gen-…`), désignée par le fichier `actif` ;
+  (`files/workshop/gen-…`), désignée par le fichier `actif` ;
 - le dossier lu est choisi **une fois, au lancement** : la génération
   désignée, sinon le corpus public. Jamais de rechargement en pleine lecture ;
 - un atelier neuf notifie « Atelier mis à jour ». Le toucher **relance**
   l'app (tâche neuve, ouverture rejouée), qui lit alors la génération neuve ;
 - `401` et `503` ne sont pas des erreurs. La déconnexion voulue et un `403`
-  posent la marque `atelier-a-oublier` ; le lancement suivant efface l'atelier
+  posent la marque `workshop-a-oublier` ; le lancement suivant efface l'atelier
   avant de choisir son dossier (iOS #717) ;
-- les ponts de son `ponts.json` passent avant la table publique.
+- les ponts de son `ponts.json` passent avant la table publique ;
+- au-delà de 6 Mo, le backend rend un **pointeur** vers l'objet S3 au lieu des
+  octets : l'app le demande dans `Accept`, puis télécharge l'objet **sans**
+  `Authorization` (S3 refuse une URL signée qui arrive avec un `Bearer`).
+
+#### « atelier » devient « workshop » — 24 décembre 2026
+
+Décision de Gloire : le code dit « workshop », les commentaires français
+gardent « atelier ». **Les contrats en service ne bougent pas d'un coup** :
+
+| | ce que l'app fait | jusqu'à quand |
+|---|---|---|
+| routes | `GET /atelier`, `/atelier/manifeste` | le déploiement du backend #932, puis `/workshop` |
+| pointeur | demande `workshop-pointer` **puis** `atelier-pointer`, reconnaît les deux | — |
+| droits | lit `workshop` et `workshop-preview` comme `atelier` et `atelier-essai` (`DroitDuCompte.canonical`), **émet** les anciens | la bascule de l'émission, sur décision de Gloire |
+| statut d'unité | `Status.WORKSHOP` lit la valeur `"atelier"` que le pipeline émet | un alias dans `schema.rs`, s'il vient |
+
+Sur l'appareil, le lancement **migre** avant tout le reste
+(`WorkshopUpdater.migrerLAncienDossier`) : `files/atelier` → `files/workshop`,
+sa marque d'oubli, et le manifeste de chaque génération. Le canal de
+notification change d'identifiant en **reprenant l'importance** de l'ancien.
 
 ---
 
@@ -171,17 +191,23 @@ l'entoure : `xHeight(fonte) / 0,507`, la hauteur d'x de Literata Italic.
 `ontkit`, un module Kotlin pur sans variante de build, et rend un total plus
 petit sans rien signaler.
 
-Compté le 16 décembre 2026, d'après les rapports de `./gradlew test` (et
-recoupé avec les `@Test` des sources) :
+Compté le 24 décembre 2026, d'après les rapports de `./gradlew test`
+(variante debug pour les modules Android) :
 
 | module | suites | épreuves |
 |---|---:|---:|
 | `ontkit` | 25 | 187 |
-| `ontdata` | 25 | 135 |
+| `ontdata` | 27 | 164 |
 | `app` | 4 | 25 |
-| `ontfeatures` | 5 | 25 |
-| `ontdesignsystem` | 4 | 11 |
-| **total** | **63** | **383** |
+| `ontfeatures` | 6 | 29 |
+| `ontdesignsystem` | 5 | 14 |
+| **total** | **67** | **419** |
+
+Deux épreuves de `CollisionDesVersetsTest` échouent **sur la machine** et
+passent en CI. Elles lisent le corpus de `../app/Resources/data/`. Sur la
+machine, au 24 décembre, `bereshit-7` y porte deux fois les versets 1 à 22. La
+CI, elle, régénère son corpus avant les épreuves. Régénérer celui de la machine
+(`scripts/corpus.sh`) est la première chose à essayer.
 
 Plusieurs épreuves d'`ontdata` lisent les **fichiers réels**, pas des
 doublures : le corpus du pipeline, `Ponts.xcstrings`, `Gloses.xcstrings`. Elles

@@ -8,7 +8,11 @@ public enum Status: String, CaseIterable, Sendable {
     case brouillon
     /// Encore dans `in-writing/`. **Ne voyage pas dans la distribution** — elle
     /// n'arrive que par le corpus d'atelier, servi contre un droit.
-    case atelier
+    ///
+    /// La valeur reste `"atelier"` : c'est celle que le pipeline émet, et que
+    /// lisent les apps installées, le site et Pinkha. Le code a changé de nom
+    /// (#929), pas le corpus.
+    case workshop = "atelier"
 }
 
 /// **Ce qu'un statut implique, demandé plutôt que déduit.**
@@ -51,7 +55,7 @@ extension Status {
     public var faitReference: Bool {
         switch self {
         case .locked: true
-        case .brouillon, .atelier: false
+        case .brouillon, .workshop: false
         }
     }
 
@@ -74,7 +78,7 @@ extension Status {
         switch self {
         case .locked: nil
         case .brouillon: String(localized: "Brouillon — en attente de validation")
-        case .atelier: String(localized: "Atelier — en cours d'écriture")
+        case .workshop: String(localized: "Atelier — en cours d'écriture")
         }
     }
 
@@ -86,7 +90,7 @@ extension Status {
     public var publiable: Bool {
         switch self {
         case .locked, .brouillon: true
-        case .atelier: false
+        case .workshop: false
         }
     }
 }

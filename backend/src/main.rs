@@ -7,10 +7,10 @@
 use std::sync::Arc;
 
 use ont_backend::application::App;
-use ont_backend::domain::atelier::Atelier;
 use ont_backend::domain::diffusion::Environnement;
 use ont_backend::domain::ports::{AppareilRepository, Notificateur, SystemClock, WorkshopStore};
 use ont_backend::domain::token::TokenIssuer;
+use ont_backend::domain::workshop::Workshop;
 use ont_backend::infrastructure::apns::Apns;
 use ont_backend::infrastructure::config::Config;
 use ont_backend::infrastructure::dynamo::Dynamo;
@@ -45,18 +45,32 @@ async fn vider_sentry(
     response
 }
 
+/// Une variable d'environnement sous son nom neuf, sinon sous celui d'avant
+/// le renommage atelier → workshop (#929). Terraform pose encore l'ancien :
+/// renommer chez lui est un `terraform apply`, donc une décision de Gloire, et
+/// le backend doit marcher avant comme après.
+fn renamed_env(new: &str, legacy: &str, lookup: impl Fn(&str) -> Option<String>) -> Option<String> {
+    [new, legacy]
+        .into_iter()
+        .filter_map(lookup)
+        .find(|value| !value.trim().is_empty())
+}
+
+fn process_env(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
 /// Où chercher le corpus d'atelier.
 ///
-/// `ONT_ATELIER_DIR` quand elle est posée, sinon le dossier du binaire — c'est
+/// `ONT_WORKSHOP_DIR` (ou l'ancien `ONT_ATELIER_DIR`) quand elle est posée,
+/// sinon le dossier du binaire — c'est
 /// là que l'archive de la Lambda dépose ses fichiers, à côté de `bootstrap`.
 ///
 /// Pas le répertoire courant : une Lambda démarre dans `/`, et le corpus serait
 /// introuvable sans que rien ne dise pourquoi.
-fn dossier_de_l_atelier() -> std::path::PathBuf {
-    if let Ok(dossier) = std::env::var("ONT_ATELIER_DIR") {
-        if !dossier.is_empty() {
-            return std::path::PathBuf::from(dossier);
-        }
+fn workshop_dir() -> std::path::PathBuf {
+    if let Some(dossier) = renamed_env("ONT_WORKSHOP_DIR", "ONT_ATELIER_DIR", process_env) {
+        return std::path::PathBuf::from(dossier);
     }
     std::env::current_exe()
         .ok()
@@ -175,22 +189,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // À côté du binaire, et non dans le binaire. `include_bytes!` aurait
         // lié la compilation du backend à la présence du corpus — un backend
         // qui ne compile plus faute de texte serait un couplage absurde.
-        atelier: Atelier::charger(&dossier_de_l_atelier()).map(std::sync::Arc::new),
+        workshop: Workshop::charger(&workshop_dir()).map(std::sync::Arc::new),
         // Le canal d'essai vit dans `preview/`, à côté du publié.
-        workshop_preview: Atelier::charger(&dossier_de_l_atelier().join("preview"))
+        workshop_preview: Workshop::charger(&workshop_dir().join("preview"))
             .map(std::sync::Arc::new),
         // Les deux canaux lus dans S3 quand un bucket est configuré (#605) ;
         // les paquets du zip ci-dessus restent le repli.
-        workshop_store: std::env::var("ONT_ATELIER_BUCKET")
-            .ok()
-            .filter(|bucket| !bucket.trim().is_empty())
-            .map(|bucket| {
+        workshop_store: renamed_env("ONT_WORKSHOP_BUCKET", "ONT_ATELIER_BUCKET", process_env).map(
+            |bucket| {
                 tracing::info!(%bucket, "paquets de l'atelier lus dans S3");
                 Arc::new(CachedWorkshopStore::new(
                     S3Objects::new(aws_sdk_s3::Client::new(&aws), bucket),
                     REVALIDATE_AFTER,
                 )) as Arc<dyn WorkshopStore>
-            }),
+            },
+        ),
     };
 
     // Les couches Sentry enveloppent chaque requête : une transaction par
@@ -213,4 +226,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         axum::serve(listener, router).await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::renamed_env;
+
+    fn env<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |name| {
+            vars.iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, v)| (*v).to_owned())
+        }
+    }
+
+    /// Le nom neuf l'emporte, l'ancien sert de repli, et une valeur vide ne
+    /// compte pour rien — sans quoi une variable posée vide masquerait l'autre.
+    #[test]
+    fn le_nom_neuf_d_abord_puis_l_ancien() {
+        let lire = |vars| renamed_env("ONT_WORKSHOP_BUCKET", "ONT_ATELIER_BUCKET", env(vars));
+        assert_eq!(
+            lire(&[
+                ("ONT_WORKSHOP_BUCKET", "neuf"),
+                ("ONT_ATELIER_BUCKET", "ancien")
+            ]),
+            Some("neuf".into())
+        );
+        assert_eq!(
+            lire(&[("ONT_ATELIER_BUCKET", "ancien")]),
+            Some("ancien".into())
+        );
+        assert_eq!(
+            lire(&[
+                ("ONT_WORKSHOP_BUCKET", " "),
+                ("ONT_ATELIER_BUCKET", "ancien")
+            ]),
+            Some("ancien".into())
+        );
+        assert_eq!(lire(&[]), None);
+    }
 }

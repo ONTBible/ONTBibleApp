@@ -76,15 +76,46 @@ pub struct ReceivedBook {
     pub en: &'static [&'static str],
     pub es: &'static [&'static str],
     pub de: &'static [&'static str],
+    pub he: &'static [&'static str],
+    pub ja: &'static [&'static str],
+    pub zh_hans: &'static [&'static str],
 }
 
 impl ReceivedBook {
+    /// Ajoute les noms des écritures sans capitale : hébreu, japonais,
+    /// chinois simplifié.
+    const fn uncased(
+        self,
+        he: &'static [&'static str],
+        ja: &'static [&'static str],
+        zh_hans: &'static [&'static str],
+    ) -> Self {
+        ReceivedBook {
+            usfm: self.usfm,
+            fr: self.fr,
+            en: self.en,
+            es: self.es,
+            de: self.de,
+            he,
+            ja,
+            zh_hans,
+        }
+    }
+
     /// Tous ses noms, toutes langues confondues.
     pub fn names(&self) -> impl Iterator<Item = &'static str> {
-        [self.fr, self.en, self.es, self.de]
-            .into_iter()
-            .flatten()
-            .copied()
+        [
+            self.fr,
+            self.en,
+            self.es,
+            self.de,
+            self.he,
+            self.ja,
+            self.zh_hans,
+        ]
+        .into_iter()
+        .flatten()
+        .copied()
     }
 }
 
@@ -106,11 +137,15 @@ impl ReceivedBook {
 /// les abrégés. Ce sont les deux tables que le script de traduction a lues :
 /// la fiche écrit exactement ces chaînes.
 ///
+/// ## L'hébreu, le japonais et le chinois
+///
+/// Ces écritures n'ont pas de capitale, et la détection en exigeait une en
+/// tête du nom : leurs fiches sortaient sans un seul lien. Leurs noms sont ici
+/// depuis le 24 décembre 2026, et `inline::REFERENCE` les lit par l'écriture
+/// plutôt que par la casse. Même origine que les autres colonnes.
+///
 /// ## Ce qu'elle ne porte pas, délibérément
 ///
-/// - **L'hébreu, le japonais et le chinois.** L'app les nomme, mais la
-///   détection exige une capitale en tête du nom (`\p{Lu}`) : ces écritures
-///   n'en ont pas, et leurs noms ne serviraient à rien ici.
 /// - **Les livres hors du canon** — Jubilés, Hénoch, Siracide : sans code
 ///   USFM, voir l'en-tête du module. Leurs noms français viennent du §2.6 du
 ///   vault, comme ceux de tous les livres du corpus.
@@ -121,231 +156,356 @@ impl ReceivedBook {
 /// la colonne française ne fait que lui ajouter les moitiés des livres réunis
 /// et les abrégés, que le §2.6 n'a pas à porter.
 pub const RECEIVED_BOOKS: &[ReceivedBook] = &[
-    book("GEN", &["Genèse"], &["Genesis"], &["Génesis"], &["Genesis"]),
-    book("EXO", &["Exode"], &["Exodus"], &["Éxodo"], &["Exodus"]),
+    book("GEN", &["Genèse"], &["Genesis"], &["Génesis"], &["Genesis"]).uncased(
+        &["בראשית"],
+        &["創世記"],
+        &["创世记"],
+    ),
+    book("EXO", &["Exode"], &["Exodus"], &["Éxodo"], &["Exodus"]).uncased(
+        &["שמות"],
+        &["出エジプト記"],
+        &["出埃及记"],
+    ),
     book(
         "LEV",
         &["Lévitique"],
         &["Leviticus"],
         &["Levítico"],
         &["Levitikus"],
+    )
+    .uncased(&["ויקרא"], &["レビ記"], &["利未记"]),
+    book("NUM", &["Nombres"], &["Numbers"], &["Números"], &["Numeri"]).uncased(
+        &["במדבר"],
+        &["民数記"],
+        &["民数记"],
     ),
-    book("NUM", &["Nombres"], &["Numbers"], &["Números"], &["Numeri"]),
     book(
         "DEU",
         &["Deutéronome"],
         &["Deuteronomy"],
         &["Deuteronomio"],
         &["Deuteronomium"],
+    )
+    .uncased(&["דברים"], &["申命記"], &["申命记"]),
+    book("JOS", &["Josué"], &["Joshua"], &["Josué"], &["Josua"]).uncased(
+        &["יהושע"],
+        &["ヨシュア記"],
+        &["约书亚记"],
     ),
-    book("JOS", &["Josué"], &["Joshua"], &["Josué"], &["Josua"]),
-    book("JDG", &["Juges"], &["Judges"], &["Jueces"], &["Richter"]),
-    book("RUT", &["Ruth"], &["Ruth"], &["Rut"], &["Rut"]),
+    book("JDG", &["Juges"], &["Judges"], &["Jueces"], &["Richter"]).uncased(
+        &["שפטים"],
+        &["士師記"],
+        &["士师记"],
+    ),
+    book("RUT", &["Ruth"], &["Ruth"], &["Rut"], &["Rut"]).uncased(
+        &["רות"],
+        &["ルツ記"],
+        &["路得记"],
+    ),
     book(
         "1SA",
         &["1 Samuel"],
         &["1 Samuel"],
         &["1 Samuel"],
         &["1. Samuel"],
-    ),
+    )
+    .uncased(&["שמואל א׳"], &["サムエル記上"], &["撒母耳记上"]),
     book(
         "2SA",
         &["2 Samuel"],
         &["2 Samuel"],
         &["2 Samuel"],
         &["2. Samuel"],
-    ),
+    )
+    .uncased(&["שמואל ב׳"], &["サムエル記下"], &["撒母耳记下"]),
     book(
         "1KI",
         &["1 Rois"],
         &["1 Kings"],
         &["1 Reyes"],
         &["1. Könige"],
-    ),
+    )
+    .uncased(&["מלכים א׳"], &["列王記上"], &["列王纪上"]),
     book(
         "2KI",
         &["2 Rois"],
         &["2 Kings"],
         &["2 Reyes"],
         &["2. Könige"],
-    ),
+    )
+    .uncased(&["מלכים ב׳"], &["列王記下"], &["列王纪下"]),
     book(
         "1CH",
         &["1 Chroniques"],
         &["1 Chronicles"],
         &["1 Crónicas"],
         &["1. Chronik"],
-    ),
+    )
+    .uncased(&["דברי הימים א׳"], &["歴代誌上"], &["历代志上"]),
     book(
         "2CH",
         &["2 Chroniques"],
         &["2 Chronicles"],
         &["2 Crónicas"],
         &["2. Chronik"],
+    )
+    .uncased(&["דברי הימים ב׳"], &["歴代誌下"], &["历代志下"]),
+    book("EZR", &["Esdras"], &["Ezra"], &["Esdras"], &["Esra"]).uncased(
+        &["עזרא"],
+        &["エズラ記"],
+        &["以斯拉记"],
     ),
-    book("EZR", &["Esdras"], &["Ezra"], &["Esdras"], &["Esra"]),
     book(
         "NEH",
         &["Néhémie"],
         &["Nehemiah"],
         &["Nehemías"],
         &["Nehemia"],
+    )
+    .uncased(&["נחמיה"], &["ネヘミヤ記"], &["尼希米记"]),
+    book("EST", &["Esther"], &["Esther"], &["Ester"], &["Ester"]).uncased(
+        &["אסתר"],
+        &["エステル記"],
+        &["以斯帖记"],
     ),
-    book("EST", &["Esther"], &["Esther"], &["Ester"], &["Ester"]),
-    book("JOB", &["Job"], &["Job"], &["Job"], &["Ijob"]),
+    book("JOB", &["Job"], &["Job"], &["Job"], &["Ijob"]).uncased(
+        &["איוב"],
+        &["ヨブ記"],
+        &["约伯记"],
+    ),
     book(
         "PSA",
         &["Psaumes", "Psaume"],
         &["Psalms", "Psalm"],
         &["Salmos", "Salmo"],
         &["Psalmen", "Psalm"],
-    ),
+    )
+    .uncased(&["תהלים"], &["詩編"], &["诗篇"]),
     book(
         "PRO",
         &["Proverbes"],
         &["Proverbs"],
         &["Proverbios"],
         &["Sprichwörter"],
-    ),
+    )
+    .uncased(&["משלי"], &["箴言"], &["箴言"]),
     book(
         "ECC",
         &["Ecclésiaste"],
         &["Ecclesiastes"],
         &["Eclesiastés"],
         &["Kohelet"],
-    ),
+    )
+    .uncased(&["קהלת"], &["コヘレトの言葉"], &["传道书"]),
     book(
         "SNG",
         &["Cantique des Cantiques", "Cantique"],
         &["Song of Songs"],
         &["Cantar de los Cantares"],
         &["Hoheslied"],
+    )
+    .uncased(&["שיר השירים"], &["雅歌"], &["雅歌"]),
+    book("ISA", &["Ésaïe"], &["Isaiah"], &["Isaías"], &["Jesaja"]).uncased(
+        &["ישעיהו"],
+        &["イザヤ書"],
+        &["以赛亚书"],
     ),
-    book("ISA", &["Ésaïe"], &["Isaiah"], &["Isaías"], &["Jesaja"]),
     book(
         "JER",
         &["Jérémie"],
         &["Jeremiah"],
         &["Jeremías"],
         &["Jeremia"],
-    ),
+    )
+    .uncased(&["ירמיהו"], &["エレミヤ書"], &["耶利米书"]),
     book(
         "LAM",
         &["Lamentations"],
         &["Lamentations"],
         &["Lamentaciones"],
         &["Klagelieder"],
-    ),
+    )
+    .uncased(&["איכה"], &["哀歌"], &["耶利米哀歌"]),
     book(
         "EZK",
         &["Ézéchiel"],
         &["Ezekiel"],
         &["Ezequiel"],
         &["Ezechiel"],
+    )
+    .uncased(&["יחזקאל"], &["エゼキエル書"], &["以西结书"]),
+    book("DAN", &["Daniel"], &["Daniel"], &["Daniel"], &["Daniel"]).uncased(
+        &["דניאל"],
+        &["ダニエル書"],
+        &["但以理书"],
     ),
-    book("DAN", &["Daniel"], &["Daniel"], &["Daniel"], &["Daniel"]),
-    book("HOS", &["Osée"], &["Hosea"], &["Oseas"], &["Hosea"]),
-    book("JOL", &["Joël"], &["Joel"], &["Joel"], &["Joel"]),
-    book("AMO", &["Amos"], &["Amos"], &["Amós"], &["Amos"]),
-    book("OBA", &["Abdias"], &["Obadiah"], &["Abdías"], &["Obadja"]),
-    book("JON", &["Jonas"], &["Jonah"], &["Jonás"], &["Jona"]),
-    book("MIC", &["Michée"], &["Micah"], &["Miqueas"], &["Micha"]),
-    book("NAM", &["Nahoum"], &["Nahum"], &["Nahúm"], &["Nahum"]),
+    book("HOS", &["Osée"], &["Hosea"], &["Oseas"], &["Hosea"]).uncased(
+        &["הושע"],
+        &["ホセア書"],
+        &["何西阿书"],
+    ),
+    book("JOL", &["Joël"], &["Joel"], &["Joel"], &["Joel"]).uncased(
+        &["יואל"],
+        &["ヨエル書"],
+        &["约珥书"],
+    ),
+    book("AMO", &["Amos"], &["Amos"], &["Amós"], &["Amos"]).uncased(
+        &["עמוס"],
+        &["アモス書"],
+        &["阿摩司书"],
+    ),
+    book("OBA", &["Abdias"], &["Obadiah"], &["Abdías"], &["Obadja"]).uncased(
+        &["עבדיה"],
+        &["オバデヤ書"],
+        &["俄巴底亚书"],
+    ),
+    book("JON", &["Jonas"], &["Jonah"], &["Jonás"], &["Jona"]).uncased(
+        &["יונה"],
+        &["ヨナ書"],
+        &["约拿书"],
+    ),
+    book("MIC", &["Michée"], &["Micah"], &["Miqueas"], &["Micha"]).uncased(
+        &["מיכה"],
+        &["ミカ書"],
+        &["弥迦书"],
+    ),
+    book("NAM", &["Nahoum"], &["Nahum"], &["Nahúm"], &["Nahum"]).uncased(
+        &["נחום"],
+        &["ナホム書"],
+        &["那鸿书"],
+    ),
     book(
         "HAB",
         &["Habacuc"],
         &["Habakkuk"],
         &["Habacuc"],
         &["Habakuk"],
-    ),
+    )
+    .uncased(&["חבקוק"], &["ハバクク書"], &["哈巴谷书"]),
     book(
         "ZEP",
         &["Sophonie"],
         &["Zephaniah"],
         &["Sofonías"],
         &["Zefanja"],
+    )
+    .uncased(&["צפניה"], &["ゼファニヤ書"], &["西番雅书"]),
+    book("HAG", &["Aggée"], &["Haggai"], &["Ageo"], &["Haggai"]).uncased(
+        &["חגי"],
+        &["ハガイ書"],
+        &["哈该书"],
     ),
-    book("HAG", &["Aggée"], &["Haggai"], &["Ageo"], &["Haggai"]),
     book(
         "ZEC",
         &["Zacharie"],
         &["Zechariah"],
         &["Zacarías"],
         &["Sacharja"],
-    ),
+    )
+    .uncased(&["זכריה"], &["ゼカリヤ書"], &["撒迦利亚书"]),
     book(
         "MAL",
         &["Malachie"],
         &["Malachi"],
         &["Malaquías"],
         &["Maleachi"],
-    ),
+    )
+    .uncased(&["מלאכי"], &["マラキ書"], &["玛拉基书"]),
     book(
         "MAT",
         &["Matthieu"],
         &["Matthew"],
         &["Mateo"],
         &["Matthäus"],
+    )
+    .uncased(&["מתי"], &["マタイ福音書"], &["马太福音"]),
+    book("MRK", &["Marc"], &["Mark"], &["Marcos"], &["Markus"]).uncased(
+        &["מרקוס"],
+        &["マルコ福音書"],
+        &["马可福音"],
     ),
-    book("MRK", &["Marc"], &["Mark"], &["Marcos"], &["Markus"]),
-    book("LUK", &["Luc"], &["Luke"], &["Lucas"], &["Lukas"]),
-    book("JHN", &["Jean"], &["John"], &["Juan"], &["Johannes"]),
+    book("LUK", &["Luc"], &["Luke"], &["Lucas"], &["Lukas"]).uncased(
+        &["לוקס"],
+        &["ルカ福音書"],
+        &["路加福音"],
+    ),
+    book("JHN", &["Jean"], &["John"], &["Juan"], &["Johannes"]).uncased(
+        &["יוחנן"],
+        &["ヨハネ福音書"],
+        &["约翰福音"],
+    ),
     book(
         "ACT",
         &["Actes des Apôtres", "Actes"],
         &["Acts of the Apostles"],
         &["Hechos de los Apóstoles"],
         &["Apostelgeschichte"],
+    )
+    .uncased(&["מעשי השליחים"], &["使徒言行録"], &["使徒行传"]),
+    book("ROM", &["Romains"], &["Romans"], &["Romanos"], &["Römer"]).uncased(
+        &["אל הרומיים"],
+        &["ローマ書"],
+        &["罗马书"],
     ),
-    book("ROM", &["Romains"], &["Romans"], &["Romanos"], &["Römer"]),
     book(
         "1CO",
         &["1 Corinthiens"],
         &["1 Corinthians"],
         &["1 Corintios"],
         &["1. Korinther"],
-    ),
+    )
+    .uncased(&["אל הקורינתיים א׳"], &["第一コリント書"], &["哥林多前书"]),
     book(
         "2CO",
         &["2 Corinthiens"],
         &["2 Corinthians"],
         &["2 Corintios"],
         &["2. Korinther"],
-    ),
+    )
+    .uncased(&["אל הקורינתיים ב׳"], &["第二コリント書"], &["哥林多后书"]),
     book(
         "GAL",
         &["Galates"],
         &["Galatians"],
         &["Gálatas"],
         &["Galater"],
-    ),
+    )
+    .uncased(&["אל הגלטיים"], &["ガラテヤ書"], &["加拉太书"]),
     book(
         "EPH",
         &["Éphésiens"],
         &["Ephesians"],
         &["Efesios"],
         &["Epheser"],
-    ),
+    )
+    .uncased(&["אל האפסיים"], &["エフェソ書"], &["以弗所书"]),
     book(
         "PHP",
         &["Philippiens"],
         &["Philippians"],
         &["Filipenses"],
         &["Philipper"],
-    ),
+    )
+    .uncased(&["אל הפיליפיים"], &["フィリピ書"], &["腓立比书"]),
     book(
         "COL",
         &["Colossiens"],
         &["Colossians"],
         &["Colosenses"],
         &["Kolosser"],
-    ),
+    )
+    .uncased(&["אל הקולוסיים"], &["コロサイ書"], &["歌罗西书"]),
     book(
         "1TH",
         &["1 Thessaloniciens"],
         &["1 Thessalonians"],
         &["1 Tesalonicenses"],
         &["1. Thessalonicher"],
+    )
+    .uncased(
+        &["אל התסלוניקיים א׳"],
+        &["第一テサロニケ書"],
+        &["帖撒罗尼迦前书"],
     ),
     book(
         "2TH",
@@ -353,6 +513,11 @@ pub const RECEIVED_BOOKS: &[ReceivedBook] = &[
         &["2 Thessalonians"],
         &["2 Tesalonicenses"],
         &["2. Thessalonicher"],
+    )
+    .uncased(
+        &["אל התסלוניקיים ב׳"],
+        &["第二テサロニケ書"],
+        &["帖撒罗尼迦后书"],
     ),
     book(
         "1TI",
@@ -360,73 +525,95 @@ pub const RECEIVED_BOOKS: &[ReceivedBook] = &[
         &["1 Timothy"],
         &["1 Timoteo"],
         &["1. Timotheus"],
-    ),
+    )
+    .uncased(&["אל טימותיוס א׳"], &["第一テモテ書"], &["提摩太前书"]),
     book(
         "2TI",
         &["2 Timothée"],
         &["2 Timothy"],
         &["2 Timoteo"],
         &["2. Timotheus"],
+    )
+    .uncased(&["אל טימותיוס ב׳"], &["第二テモテ書"], &["提摩太后书"]),
+    book("TIT", &["Tite"], &["Titus"], &["Tito"], &["Titus"]).uncased(
+        &["אל טיטוס"],
+        &["テトス書"],
+        &["提多书"],
     ),
-    book("TIT", &["Tite"], &["Titus"], &["Tito"], &["Titus"]),
     book(
         "PHM",
         &["Philémon"],
         &["Philemon"],
         &["Filemón"],
         &["Philemon"],
-    ),
+    )
+    .uncased(&["אל פילימון"], &["フィレモン書"], &["腓利门书"]),
     book(
         "HEB",
         &["Hébreux"],
         &["Hebrews"],
         &["Hebreos"],
         &["Hebräer"],
+    )
+    .uncased(&["אל העברים"], &["ヘブライ書"], &["希伯来书"]),
+    book("JAS", &["Jacques"], &["James"], &["Santiago"], &["Jakobus"]).uncased(
+        &["אגרת יעקב"],
+        &["ヤコブ書"],
+        &["雅各书"],
     ),
-    book("JAS", &["Jacques"], &["James"], &["Santiago"], &["Jakobus"]),
     book(
         "1PE",
         &["1 Pierre"],
         &["1 Peter"],
         &["1 Pedro"],
         &["1. Petrus"],
-    ),
+    )
+    .uncased(&["אגרת פטרוס א׳"], &["第一ペトロ書"], &["彼得前书"]),
     book(
         "2PE",
         &["2 Pierre"],
         &["2 Peter"],
         &["2 Pedro"],
         &["2. Petrus"],
-    ),
+    )
+    .uncased(&["אגרת פטרוס ב׳"], &["第二ペトロ書"], &["彼得后书"]),
     book(
         "1JN",
         &["1 Jean"],
         &["1 John"],
         &["1 Juan"],
         &["1. Johannes"],
-    ),
+    )
+    .uncased(&["אגרת יוחנן א׳"], &["第一ヨハネ書"], &["约翰一书"]),
     book(
         "2JN",
         &["2 Jean"],
         &["2 John"],
         &["2 Juan"],
         &["2. Johannes"],
-    ),
+    )
+    .uncased(&["אגרת יוחנן ב׳"], &["第二ヨハネ書"], &["约翰二书"]),
     book(
         "3JN",
         &["3 Jean"],
         &["3 John"],
         &["3 Juan"],
         &["3. Johannes"],
+    )
+    .uncased(&["אגרת יוחנן ג׳"], &["第三ヨハネ書"], &["约翰三书"]),
+    book("JUD", &["Jude"], &["Jude"], &["Judas"], &["Judas"]).uncased(
+        &["אגרת יהודה"],
+        &["ユダ書"],
+        &["犹大书"],
     ),
-    book("JUD", &["Jude"], &["Jude"], &["Judas"], &["Judas"]),
     book(
         "REV",
         &["Apocalypse"],
         &["Revelation"],
         &["Apocalipsis"],
         &["Offenbarung"],
-    ),
+    )
+    .uncased(&["חזון יוחנן"], &["ヨハネの黙示録"], &["启示录"]),
 ];
 
 const fn book(
@@ -442,6 +629,9 @@ const fn book(
         en,
         es,
         de,
+        he: &[],
+        ja: &[],
+        zh_hans: &[],
     }
 }
 
@@ -556,7 +746,15 @@ mod tests {
         assert_eq!(codes.len(), 66, "un livre par ligne, et 66 lignes");
         assert_eq!(uniques, CANON.iter().copied().collect::<HashSet<_>>());
         for b in RECEIVED_BOOKS {
-            for (langue, noms) in [("fr", b.fr), ("en", b.en), ("es", b.es), ("de", b.de)] {
+            for (langue, noms) in [
+                ("fr", b.fr),
+                ("en", b.en),
+                ("es", b.es),
+                ("de", b.de),
+                ("he", b.he),
+                ("ja", b.ja),
+                ("zh-Hans", b.zh_hans),
+            ] {
                 assert!(!noms.is_empty(), "{} n'a pas de nom en {langue}", b.usfm);
             }
         }
