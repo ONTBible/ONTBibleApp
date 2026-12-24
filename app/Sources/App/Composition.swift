@@ -72,12 +72,8 @@ final class Composition {
     private let rechercheSurDisque: DiskSearchIndex
     /// Les chuqqot, doublées comme le reste.
     ///
-    /// **Gardée, et pas construite en ligne comme la prononciation.** Cette
-    /// dernière est passée directement à `LexiconModel` : personne ne tient sa
-    /// référence, donc personne ne peut lui dire d'oublier, et une feuille
-    /// corrigée en cours de route attend le prochain lancement. Le trou est
-    /// discret parce que la feuille bouge rarement — une chuqqah validée, elle,
-    /// est précisément l'événement qu'on veut voir arriver sans relancer l'app.
+    /// Une chuqqah validée est précisément l'événement qu'on veut voir
+    /// arriver sans relancer l'app.
     private let chuqqotSurDisque: DiskChuqqotRepository
     /// Les langues sources, doublées comme le reste — et gardées pour la même
     /// raison : il faut pouvoir leur dire d'oublier, et leur faire regarder
@@ -88,6 +84,9 @@ final class Composition {
     /// publié — un texte juste, à côté d'une traduction qui ne l'est plus. Le
     /// défaut se lit comme un accord entre les deux.
     private let sourcesSurDisque: DiskSourcesRepository
+    /// Tous les lecteurs ci-dessus, et la prononciation, sous un seul
+    /// `forgetAll()` — voir `DiskReaders`.
+    private let lecteursDuDisque: DiskReaders
 
     var dailyPool: [DailyVerse] { daily.pool() }
 
@@ -250,6 +249,10 @@ final class Composition {
             dossier: Self.sourcesFolder(corpusFolder: dossierDuCorpus, readsWorkshop: readsWorkshop),
             socle: BundleSourcesRepository(bundle: source))
         self.sourcesSurDisque = sources
+        let prononciation = DiskPrononciationRepository(dossier: dossierDuCorpus, bundle: source)
+        self.lecteursDuDisque = DiskReaders(
+            corpus: corpus, glossary: glossary, shemot: shemot, search: index,
+            chuqqot: chuqqotDuDisque, sources: sources, pronunciation: prononciation)
         // **En mode capture, le lecteur est neuf — et c'est le seul moyen.**
         //
         // Une vitrine ne doit dépendre d'aucun état de la machine : ni de
@@ -304,7 +307,7 @@ final class Composition {
         )
         lexicon = LexiconModel(
             glossary: glossary, shemot: shemotSurDisque,
-            feuilles: DiskPrononciationRepository(dossier: dossierDuCorpus, bundle: source))
+            feuilles: prononciation)
         search = SearchModel(index: index, glossary: glossary, corpus: corpus)
         chuqqot = ChuqqotModel(depot: chuqqotDuDisque)
         qahal = QahalModel(corpus: corpus, daily: daily)
@@ -324,13 +327,8 @@ final class Composition {
             // un silence : on redemande un jeton. Voir `PushDistant`.
             PushDistant.reprendreSiBesoin()
 
-            CorpusRefresh.register { [corpusSurDisque, lexiqueSurDisque, shemotSurDisque, rechercheSurDisque, chuqqotSurDisque, sourcesSurDisque, reading, lexicon, chuqqot] in
-                corpusSurDisque.oublier()
-                lexiqueSurDisque.oublier()
-                shemotSurDisque.oublier()
-                rechercheSurDisque.oublier()
-                chuqqotSurDisque.oublier()
-                sourcesSurDisque.oublier()
+            CorpusRefresh.register { [lecteursDuDisque, corpusSurDisque, lexiqueSurDisque, reading, lexicon, chuqqot] in
+                lecteursDuDisque.forgetAll()
                 // Le réveil d'arrière-plan n'est pas sur l'acteur principal, et les
                 // modèles y vivent : on repasse par lui pour le dire aux vues.
                 Task { @MainActor in
@@ -352,7 +350,7 @@ final class Composition {
             await Self.refreshSources(sourcesSurDisque, reporter: reporter)
         }
 
-        Task { [corpusSurDisque, lexiqueSurDisque, shemotSurDisque, rechercheSurDisque, chuqqotSurDisque, sourcesSurDisque, reading, lexicon, chuqqot] in
+        Task { [lecteursDuDisque, corpusSurDisque, lexiqueSurDisque, reading, lexicon, chuqqot] in
             // La mise à jour du corpus, en arrière-plan, une fois l'app posée.
             //
             // Elle ne bloque **rien** : l'app a déjà tout ce qu'il lui faut,
@@ -367,12 +365,7 @@ final class Composition {
             // Sans cet oubli, le corpus fraîchement écrit n'apparaîtrait qu'au
             // prochain lancement : les caches en mémoire tiennent la version
             // d'avant, et rien ne leur dit qu'elle a vieilli.
-            corpusSurDisque.oublier()
-            lexiqueSurDisque.oublier()
-            shemotSurDisque.oublier()
-            rechercheSurDisque.oublier()
-            chuqqotSurDisque.oublier()
-            sourcesSurDisque.oublier()
+            lecteursDuDisque.forgetAll()
 
             // Et sans ces trois lignes, l'oubli ne se voit pas non plus.
             //
@@ -458,14 +451,8 @@ final class Composition {
         // en ternaire avec `nil`, la fermeture faisait renoncer le compilateur
         // (« failed to produce diagnostic for expression »).
         let reloadWorkshop: @MainActor () -> Void = {
-            [corpusSurDisque, lexiqueSurDisque, shemotSurDisque, rechercheSurDisque,
-             chuqqotSurDisque, sourcesSurDisque, reading, lexicon, chuqqot] in
-            corpusSurDisque.oublier()
-            lexiqueSurDisque.oublier()
-            shemotSurDisque.oublier()
-            rechercheSurDisque.oublier()
-            chuqqotSurDisque.oublier()
-            sourcesSurDisque.oublier()
+            [lecteursDuDisque, reading, lexicon, chuqqot] in
+            lecteursDuDisque.forgetAll()
             reading.corpusChanged()
             lexicon.glossaryChanged()
             chuqqot.corpusChanged()
