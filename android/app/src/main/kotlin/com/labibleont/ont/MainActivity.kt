@@ -724,7 +724,13 @@ public class MainActivity : ComponentActivity() {
         // ## Les langues sources, en fond, à chaque lancement
         //
         // La génération entière ou rien, désignée d'un geste ; elle se lit au
-        // lancement suivant, comme l'atelier. « Rien de neuf » et une panne de
+        // lancement suivant, comme l'atelier — et surtout comme le corpus, dont
+        // les dépôts disque ne se rechargent pas à chaud. Les sources doivent
+        // basculer au même moment que les fiches : à chaud seules, elles
+        // pointeraient jusqu'au relancement vers des fiches d'une autre
+        // génération (noach / noaḥ). iOS les applique à chaud parce que son
+        // corpus l'est aussi ; le jour où Android recharge son corpus à chaud,
+        // les sources suivent dans le même geste. « Rien de neuf » et une panne de
         // réseau ne laissent qu'une miette ; les autres refus se remontent —
         // une garde qui refuse sans le dire est un gel programmé (iOS).
         Thread {
