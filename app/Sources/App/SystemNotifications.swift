@@ -130,9 +130,9 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, S
     ) async {
         // **Un atelier neuf : relancer.** Le modèle rejoue l'ouverture et relit
         // l'atelier sous elle — voir `AtelierModel.relancer`.
-        if response.notification.request.content.userInfo["action"] as? String == AtelierModel.actionDeRelance {
+        if response.notification.request.content.userInfo["action"] as? String == WorkshopModel.actionDeRelance {
             await MainActor.run {
-                NotificationCenter.default.post(name: .ontRelancerLAtelier, object: nil)
+                NotificationCenter.default.post(name: .ontRelaunchWorkshop, object: nil)
             }
             return
         }

@@ -56,7 +56,7 @@ import Foundation
 ///
 /// L'empreinte répond exactement à la question posée. La date sert au bandeau,
 /// où elle dit quelque chose au lecteur ; elle ne décide rien.
-public actor AtelierUpdater {
+public actor WorkshopUpdater {
     /// Ce que le serveur dit de l'atelier sans l'envoyer.
     public struct Manifeste: Codable, Sendable, Equatable {
         /// La date du dernier commit du vault, telle que le pipeline l'a posée.
@@ -123,11 +123,49 @@ public actor AtelierUpdater {
         self.jeton = jeton
     }
 
-    /// `Application Support/atelier` — **à côté** de `corpus`, jamais dedans.
+    /// `Application Support/workshop` — **à côté** de `corpus`, jamais dedans.
     public static func dossierParDefaut() -> URL {
-        let base = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("atelier", isDirectory: true)
+        applicationSupport().appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    static let folderName = "workshop"
+    /// Le nom du dossier avant le renommage (#929), chez les appareils qui ont
+    /// reçu l'atelier d'une version antérieure.
+    static let legacyFolderName = "atelier"
+
+    private static func applicationSupport() -> URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    }
+
+    // MARK: - Le dossier d'avant le renommage
+
+    /// **Au lancement, avant tout le reste** : déplace `Application Support/atelier`
+    /// et sa marque d'oubli vers leurs noms neufs (#929).
+    ///
+    /// Un déplacement, et non une copie : sur le même volume, `moveItem` est un
+    /// renommage — instantané, sans doubler plusieurs mégaoctets. Si le nom
+    /// neuf existe déjà, c'est lui qui fait foi et l'ancien part : il ne peut
+    /// être que plus vieux. Se rejoue sans effet.
+    ///
+    /// Sans ce déplacement, la version renommée ne trouverait pas l'atelier
+    /// posé par la précédente, et lirait le corpus public jusqu'au prochain
+    /// téléchargement — ou pour toujours, hors réseau.
+    public static func migrateLegacyFolder(in base: URL? = nil) {
+        let base = base ?? applicationSupport()
+        let fichiers = FileManager.default
+        for (ancien, neuf) in [
+            (legacyFolderName, folderName),
+            (legacyFolderName + forgetMarkerSuffix, folderName + forgetMarkerSuffix),
+        ] {
+            let source = base.appendingPathComponent(ancien)
+            let cible = base.appendingPathComponent(neuf)
+            guard fichiers.fileExists(atPath: source.path) else { continue }
+            if fichiers.fileExists(atPath: cible.path) {
+                try? fichiers.removeItem(at: source)
+            } else {
+                try? fichiers.moveItem(at: source, to: cible)
+            }
+        }
     }
 
     // MARK: - L'oubli, au lancement suivant
@@ -135,11 +173,13 @@ public actor AtelierUpdater {
     /// La marque qui demande d'oublier l'atelier au prochain lancement — à
     /// côté du dossier, pas dedans : le dossier entier part.
     static func marqueDOubli(pour dossier: URL = dossierParDefaut()) -> URL {
-        // « atelier-a-oublier » pour le vrai dossier ; un nom propre à chaque
+        // « workshop-a-oublier » pour le vrai dossier ; un nom propre à chaque
         // dossier d'épreuve, pour que deux épreuves ne partagent pas leur marque.
         dossier.deletingLastPathComponent()
-            .appendingPathComponent(dossier.lastPathComponent + "-a-oublier")
+            .appendingPathComponent(dossier.lastPathComponent + forgetMarkerSuffix)
     }
+
+    static let forgetMarkerSuffix = "-a-oublier"
 
     /// **Oublier l'atelier, mais au lancement suivant** — décision de Gloire
     /// du 16 décembre 2026 : se déconnecter, ou perdre le droit, efface
@@ -178,13 +218,19 @@ public actor AtelierUpdater {
     /// lancement de savoir, **avant** toute requête, s'il a un atelier à lire et
     /// ce qu'il vaut.
     public static func manifestePose(dans dossier: URL? = nil) -> Manifeste? {
-        let racine = dossier ?? dossierParDefaut()
-        let chemin = racine
-            .appendingPathComponent("actif", isDirectory: true)
-            .appendingPathComponent("atelier-manifeste.json")
-        guard let octets = try? Data(contentsOf: chemin) else { return nil }
-        return try? JSONDecoder().decode(Manifeste.self, from: octets)
+        let actif = (dossier ?? dossierParDefaut()).appendingPathComponent("actif", isDirectory: true)
+        // Le nom neuf d'abord, puis celui qu'a écrit une génération posée
+        // avant le renommage (#929) : elle reste lisible sans retéléchargement.
+        for nom in [manifestFileName, legacyManifestFileName] {
+            if let octets = try? Data(contentsOf: actif.appendingPathComponent(nom)) {
+                return try? JSONDecoder().decode(Manifeste.self, from: octets)
+            }
+        }
+        return nil
     }
+
+    static let manifestFileName = "workshop-manifest.json"
+    static let legacyManifestFileName = "atelier-manifeste.json"
 
     /// Un passage complet : demander, comparer, télécharger s'il faut, basculer.
     ///
@@ -224,7 +270,7 @@ public actor AtelierUpdater {
     // ─────────────────────────────────────────────────────────────────────────
 
     private func demanderLeManifeste(jeton: String) async throws -> Manifeste? {
-        var requete = URLRequest(url: origine.appendingPathComponent("atelier/manifeste"))
+        var requete = URLRequest(url: origine.appendingPathComponent(Self.manifestRoute))
         requete.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
 
         let (octets, reponse): (Data, URLResponse)
@@ -260,7 +306,17 @@ public actor AtelierUpdater {
     /// Ce que l'app met dans `Accept` pour recevoir l'adresse de l'atelier
     /// plutôt que ses octets. `application/json` suit : un serveur d'avant le
     /// pointeur, ou un paquet servi depuis le zip de la Lambda, rend le corps.
-    static let typeDuPointeur = "application/vnd.ont.atelier-pointer+json"
+    static let typeDuPointeur = "application/vnd.ont.workshop-pointer+json"
+    /// Le même type sous son nom d'avant #929 : un backend non redéployé ne
+    /// connaît que lui, et le rend dans sa réponse.
+    static let typeDuPointeurDAvant = "application/vnd.ont.atelier-pointer+json"
+
+    /// Les routes, sous leur nom d'avant le renommage (#929). **Elles ne
+    /// passeront à `/workshop` qu'une fois le backend déployé** : un backend
+    /// d'avant ne connaît pas le nom neuf, et rendrait 404 — l'atelier
+    /// cesserait de se mettre à jour sur l'appareil, sans un mot.
+    static let packageRoute = "atelier"
+    static let manifestRoute = "atelier/manifeste"
 
     /// La réponse pointeur : une URL S3 signée cinq minutes.
     struct Pointeur: Decodable {
@@ -282,10 +338,11 @@ public actor AtelierUpdater {
     /// télécharge l'objet chez S3, qui force lui aussi
     /// `Content-Encoding: gzip` : la décompression ne change pas.
     private func descendreLeCorpus(jeton: String, manifeste: Manifeste) async throws -> Enveloppe {
-        var requete = URLRequest(url: origine.appendingPathComponent("atelier"))
+        var requete = URLRequest(url: origine.appendingPathComponent(Self.packageRoute))
         requete.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
         requete.setValue(
-            "\(Self.typeDuPointeur), application/json;q=0.5", forHTTPHeaderField: "Accept")
+            "\(Self.typeDuPointeur), \(Self.typeDuPointeurDAvant), application/json;q=0.5",
+            forHTTPHeaderField: "Accept")
         // L'`ETag` que nous avons déjà, s'il y en a un. Le serveur rend `304`
         // quand il est à jour — et ce cas est déjà écarté par la comparaison
         // d'empreintes plus haut, donc le recevoir ici dirait que le manifeste
@@ -308,7 +365,8 @@ public actor AtelierUpdater {
         }
 
         let typeRecu = http.value(forHTTPHeaderField: "Content-Type") ?? ""
-        if typeRecu.lowercased().hasPrefix(Self.typeDuPointeur) {
+        let typeRecuNormalise = typeRecu.lowercased()
+        if [Self.typeDuPointeur, Self.typeDuPointeurDAvant].contains(where: { typeRecuNormalise.hasPrefix($0) }) {
             octets = try await suivreLePointeur(octets)
         }
 
@@ -421,7 +479,7 @@ public actor AtelierUpdater {
         do {
             let preuve = try JSONEncoder().encode(manifeste)
             try preuve.write(
-                to: candidat.appendingPathComponent("atelier-manifeste.json"), options: .atomic)
+                to: candidat.appendingPathComponent(Self.manifestFileName), options: .atomic)
         } catch {
             throw Echec.ecriture("manifeste : \(error.localizedDescription)")  // ne se traduit pas : diagnostic interne
         }
