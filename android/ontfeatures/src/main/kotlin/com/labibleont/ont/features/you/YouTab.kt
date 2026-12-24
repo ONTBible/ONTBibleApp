@@ -365,6 +365,13 @@ public fun YouTab(
                 // Georgia n'y est pas : on ne la distribue pas.
                 ONTRow(titre = stringResource(R.string.body_fonts), fin = { Valeur(FONTES_DU_CORPS.joinToString() + " — OFL") })
                 ONTGroupDivider()
+                // La carte des personnes est sous CC BY 4.0 : qui est derrière
+                // chaque nom, et la séparation des homonymes, viennent de
+                // TIPNR. La licence exige l'attribution là où l'œuvre est
+                // distribuée (iOS #895, 24 décembre 2026). La valeur ne se
+                // traduit pas : ce sont des sources et une licence.
+                ONTRow(titre = stringResource(R.string.people), fin = { Valeur("TIPNR — STEPBible.org, Tyndale House Cambridge — CC BY 4.0") })
+                ONTGroupDivider()
                 ONTRow(
                     titre = stringResource(R.string.open_source_licenses),
                     onClick = { onAller(DestinationVous.LICENCES) },
