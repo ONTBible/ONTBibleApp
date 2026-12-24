@@ -14078,7 +14078,7 @@ liront les deux noms, sur décision de Gloire. Terraform et les clés S3
 | dépôt | quoi |
 |---|---|
 | `ONTBibleApp` | backend : fait (#929). iOS, pipeline, scripts et CI suivent par PR séparées. **Android** : lit les deux noms de droits et de pointeur (#930) |
-| `ONTBibleWebapp` | l'écran `/admin` compare `"atelier"` : lire aussi `workshop` et `workshop-preview` avant que l'émission ne bascule. Rien ne casse aujourd'hui |
+| `ONTBibleWebapp` | fait (site #393) : `/admin` lit `workshop` et `workshop-preview` comme les anciens noms, et ses PUT écrivent toujours les anciens |
 | `ONTBibleTranslation` | ses dossiers suivent de son côté ; les clés S3 de publication ne changent pas |
 
 ## 24 décembre 2026 — « atelier » devient « workshop » dans le pipeline et les scripts
@@ -14100,8 +14100,8 @@ service en place connaît encore sous l'ancien nom reste lu.
 **Ce qui ne change pas, exprès** : les clés S3 `lambda-atelier/…`, le bucket
 `ont-atelier-…` et les branches `lambda-atelier*` du vault privé. Ils sont liés
 aux droits IAM de Terraform ou au vault, et renommer le bucket le détruirait.
-La variante `Status::Atelier` et sa valeur JSON `"atelier"` restent aussi :
-le site la nomme dans un `match`.
+La variante est devenue `Status::Workshop` (#936), une fois que le site a cessé
+de la nommer (site #393). Sa valeur JSON reste `"atelier"`.
 
 **L'ordre compte** : le zip de la Lambda embarque désormais `workshop.json.gz`.
 Seul le backend de #929 sait le lire. Cette PR se fusionne donc **après** #932,
