@@ -259,21 +259,18 @@ class WorkshopUpdaterTest {
     // ── « atelier » devient « workshop » (24 décembre 2026) ───────────────
 
     @Test
-    fun `un backend d avant le renommage rend son pointeur sous l ancien nom`() {
+    fun `seul le nom neuf du pointeur est demande`() {
+        // Le pendant de `lesRoutesSontCellesDeWorkshop` d'iOS (#983).
         serveur.route("/workshop/manifest") { 200 to manifeste() }
         serveur.route("/objet-signe") { 200 to enveloppe() }
-        serveur.route("/workshop", typeDeContenu = WorkshopUpdater.ANCIEN_TYPE_DU_POINTEUR) {
+        serveur.route("/workshop", typeDeContenu = WorkshopUpdater.TYPE_DU_POINTEUR) {
             200 to """{"url":"${serveur.racine}/objet-signe","etag":"\"e1\""}"""
         }
 
         assertTrue(updater().synchroniser() is Resultat.Posee)
-        assertEquals("le pointeur d'avant n'a pas été suivi", 1, serveur.recu("/objet-signe").appels.get())
         val accepte = serveur.recu("/workshop").accepte.orEmpty()
-        assertTrue("l'ancien nom n'est plus demandé : $accepte", WorkshopUpdater.ANCIEN_TYPE_DU_POINTEUR in accepte)
-        assertTrue(
-            "le nouveau nom n'est pas demandé en premier : $accepte",
-            accepte.indexOf(WorkshopUpdater.TYPE_DU_POINTEUR) < accepte.indexOf(WorkshopUpdater.ANCIEN_TYPE_DU_POINTEUR),
-        )
+        assertTrue("le nom neuf n'est pas demandé : $accepte", WorkshopUpdater.TYPE_DU_POINTEUR in accepte)
+        assertFalse("l'ancien nom est encore demandé : $accepte", "atelier-pointer" in accepte)
     }
 
     private val racine: File = Files.createTempDirectory("files").toFile()

@@ -178,10 +178,9 @@ public class WorkshopUpdater(
         // 5,87 Mo gzippés en faisait ~7,5. On demande l'adresse plutôt que les
         // octets ; `application/json` suit, pour un serveur d'avant le
         // pointeur ou un paquet servi depuis le zip de la Lambda.
-        // Les deux noms du pointeur, le nouveau d'abord : le backend d'avant le
-        // renommage cherche le sien parmi les valeurs, celui d'après préfère
-        // le nouveau quand les deux y sont.
-        connexion.setRequestProperty("Accept", "$TYPE_DU_POINTEUR, $ANCIEN_TYPE_DU_POINTEUR, application/json;q=0.5")
+        // Le pointeur sous son seul nom neuf : le backend déployé le connaît,
+        // et iOS ne demande plus l'ancien non plus (#983).
+        connexion.setRequestProperty("Accept", "$TYPE_DU_POINTEUR, application/json;q=0.5")
         val enveloppe = try {
             val code = connexion.responseCode
             if (code != 200) throw Echec("statut $code sur le corpus")
@@ -324,16 +323,12 @@ public class WorkshopUpdater(
         public const val TYPE_DU_POINTEUR: String = "application/vnd.ont.workshop-pointer+json"
 
         /**
-         * Le nom d'avant le renommage (24 décembre 2026). Encore demandé et
-         * reconnu : un backend non redéployé ne connaît que lui.
+         * Une réponse qui porte l'adresse de l'atelier. L'ancien nom du type,
+         * `atelier-pointer`, n'est plus ni demandé ni reconnu depuis le
+         * déploiement du backend renommé (24 décembre 2026), comme sur iOS.
          */
-        public const val ANCIEN_TYPE_DU_POINTEUR: String = "application/vnd.ont.atelier-pointer+json"
-
-        /** Une réponse qui porte l'adresse de l'atelier, sous l'un ou l'autre nom. */
-        internal fun estUnPointeur(typeDeContenu: String?): Boolean {
-            val type = typeDeContenu?.lowercase() ?: return false
-            return type.startsWith(TYPE_DU_POINTEUR) || type.startsWith(ANCIEN_TYPE_DU_POINTEUR)
-        }
+        internal fun estUnPointeur(typeDeContenu: String?): Boolean =
+            typeDeContenu?.lowercase()?.startsWith(TYPE_DU_POINTEUR) == true
         private const val MANIFESTE = "workshop-manifest.json"
         private val json = Json { ignoreUnknownKeys = true }
 
