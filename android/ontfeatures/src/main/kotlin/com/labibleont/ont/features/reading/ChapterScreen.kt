@@ -80,6 +80,8 @@ import com.labibleont.ont.designsystem.typography.ONTTypography
 import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
 import com.labibleont.ont.designsystem.typography.interligne
 import com.labibleont.ont.features.R
+import com.labibleont.ont.kit.sources.VersePosition
+import com.labibleont.ont.kit.sources.positionOf
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.corpus.BookNaming
 import com.labibleont.ont.kit.corpus.BookOutline
@@ -87,6 +89,7 @@ import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.Footer
 import com.labibleont.ont.kit.corpus.Inline
 import com.labibleont.ont.kit.corpus.Registre
+import com.labibleont.ont.kit.corpus.Verse
 import com.labibleont.ont.kit.corpus.continuousReadingBlocks
 import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.reader.HighlightColor
@@ -138,6 +141,12 @@ public fun ChapterScreen(
     /** Les versets désignés — vide quand le lecteur lit sans rien viser. */
     selection: Set<Int> = emptySet(),
     onVerset: (Int) -> Unit = {},
+    /**
+     * L'appui long sur un verset : sa **position** dans l'unité, pour la feuille
+     * du verset d'origine (iOS `sourceDemandee`). Jamais son numéro — une unité
+     * à deux chapitres reçus porte deux versets « 1 ».
+     */
+    onSource: (VersePosition) -> Unit = {},
     /** La couleur posée par le lecteur sur un verset, s'il y en a une. */
     marque: (Int) -> HighlightColor? = { null },
     /**
@@ -351,6 +360,9 @@ public fun ChapterScreen(
                 onReference = onReference,
                 selection = selection,
                 onVerset = onVerset,
+                // La position se lit dans l'unité telle que le corpus la porte,
+                // pas dans les blocs réunis de la prose continue.
+                onLongVerse = { verset -> chapitre.positionOf(verset)?.let(onSource) },
                 marque = marque,
                 suivi = suivi,
             )
@@ -544,6 +556,8 @@ private fun BlocDeTexte(
     onReference: (Inline.Reference) -> Unit = {},
     selection: Set<Int> = emptySet(),
     onVerset: (Int) -> Unit = {},
+    /** L'appui long sur un verset — le verset lui-même, que l'appelant situe. */
+    onLongVerse: (Verse) -> Unit = {},
     marque: (Int) -> HighlightColor? = { null },
     /** Où chaque verset se trouve à l'écran, pour la reprise de lecture. */
     suivi: SuiviDeLecture? = null,
@@ -612,6 +626,10 @@ private fun BlocDeTexte(
                 // permet de lire ses bornes **réelles** dans la mise en page,
                 // là où iOS doit les estimer au prorata des signes affichés.
                 val ancres = remember(bloc, preferences) { mutableMapOf<Int, Int>() }
+                // Où commence chaque verset, **dans l'ordre et sans clé de
+                // numéro** : `ancres` se clé par numéro, et deux versets « 1 »
+                // s'y écraseraient. L'appui long a besoin du verset lui-même.
+                val debuts = remember(bloc, preferences) { mutableListOf<Pair<Int, Verse>>() }
                 var hautDuTexte by remember { mutableStateOf(0f) }
 
                 LaunchedEffect(mise, hautDuTexte, suivi) {
@@ -652,6 +670,7 @@ private fun BlocDeTexte(
                 val texte = remember(bloc, typo, preferences, selection, marques, theme, focusEteintOuAllume) {
                     plages.clear()
                     ancres.clear()
+                    debuts.clear()
                     androidx.compose.ui.text.buildAnnotatedString {
                     for (verset in bloc.verses) {
                         val debut = length
@@ -678,6 +697,7 @@ private fun BlocDeTexte(
                         // L'ancre vise le **numéro**, pas le corps : c'est là
                         // que le verset commence à l'œil.
                         ancres[verset.n] = debut
+                        debuts.add(debut to verset)
                         // Une espace pleine entre deux versets, jamais un
                         // retour à la ligne : c'est toute la différence entre
                         // les deux modes.
@@ -706,7 +726,16 @@ private fun BlocDeTexte(
                             // paraissaient alors visibles, et le plus petit
                             // numéro gagnait — c'est-à-dire celui qu'on venait
                             // justement de quitter.
-                            .onGloballyPositioned { hautDuTexte = it.positionInRoot().y },
+                            .onGloballyPositioned { hautDuTexte = it.positionInRoot().y }
+                            // **L'appui long, en prose continue.** Il n'y a pas
+                            // de vue par verset : on lit le signe sous le doigt
+                            // dans la mise en page réelle — là où iOS doit
+                            // l'estimer au prorata des signes.
+                            .longPressAnywhere(texte) { ou ->
+                                val pose = mise ?: return@longPressAnywhere
+                                val signe = pose.getOffsetForPosition(ou)
+                                debuts.lastOrNull { it.first <= signe }?.second?.let(onLongVerse)
+                            },
                     )
                     // **Deux pointillés, deux teintes, un seul nœud de dessin.**
                     //
@@ -772,6 +801,9 @@ private fun BlocDeTexte(
                                 },
                                 couleur = pointille2,
                             )
+                            // Le toucher désigne, l'appui long montre la source
+                            // — où qu'il tombe dans le verset, liens compris.
+                            .longPressAnywhere(verset) { onLongVerse(verset) }
                             .clickable { onVerset(verset.n) },
                     )
                 }

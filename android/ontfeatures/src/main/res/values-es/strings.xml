@@ -284,4 +284,14 @@
     <string name="lexicon_pick_an_entry">Elija una entrada para leerla aquí.</string>
     <string name="shem_unreadable">Ficha no encontrada</string>
     <string name="people">Personas</string>
+    <string name="source_verse">Versículo original</string>
+    <string name="source_verse_number">versículo %1$d</string>
+    <string name="previous_verse">Versículo anterior</string>
+    <string name="next_verse">Versículo siguiente</string>
+    <string name="no_source_text">No hay texto fuente para esta unidad</string>
+    <string name="witness_not_covering">El testimonio aún no cubre este pasaje.</string>
+    <string name="entry_without_definition">Esta ficha aún no tiene definición.</string>
+    <string name="word_without_entry">Esta palabra aún no tiene ficha ONT.</string>
+    <string name="strong_number">Strong %1$s</string>
+    <string name="expand_entry">Ampliar la ficha</string>
 </resources>

@@ -254,23 +254,19 @@ tasks.register<Sync>("copierLesDonnees") {
     // `chuqqot.json` arrivait sans lecteur ; il est lu depuis l'écran Ḥuqqot
     // (#273, `ChuqqotTab`). L'exclusion est retirée le même jour que le lecteur
     // arrive, comme `exclusDeLaCopie` l'exige.
-    // **Les langues sources, même raison et même date qu'au-dessus.**
+    // ## Les langues sources : exclues du 11 septembre au 24 décembre 2026
     //
-    // `corpus.sh` embarque `sources/he-wlc` depuis le 11 septembre 2026, sur
-    // décision de l'auteur : l'hébreu n'est pas une langue source parmi
-    // d'autres, c'est la langue de presque tout le corpus, et le mettre à la
-    // demande revenait à mettre la fonctionnalité à la demande.
+    // `corpus.sh` embarque `sources/manifeste.json` et `sources/he-wlc` depuis
+    // le 11 septembre 2026, sur décision de l'auteur : l'hébreu est la langue de
+    // presque tout le corpus, et le mettre à la demande revenait à mettre la
+    // fonctionnalité à la demande. Android ne savait pas les lire, et les
+    // excluait — un écart de parité consigné, pas une décision.
     //
-    // Ce que le commentaire ci-dessous annonçait est donc arrivé, mot pour
-    // mot : une ligne ajoutée dans un script partagé, pour le bénéfice d'iOS,
-    // et 476 Ko qui atterrissent ici sans qu'aucune décision ait été prise de
-    // ce côté-ci. Android ne sait pas encore lire ce dossier — l'exclure est
-    // exact, l'embarquer serait mentir.
-    //
-    // **Écart de parité, pas décision.** Le jour où Android ouvrira le verset
-    // d'origine, ces deux lignes disparaissent et `sources` rejoint
-    // `connusDuCorpus`.
-    exclude("sources/**")
+    // **Lues depuis le 24 décembre 2026** par la feuille du verset d'origine
+    // (`DiskSourcesRepository`, `SourceVerseSheet`). L'exclusion part le jour
+    // où le lecteur arrive, comme `exclusDeLaCopie` l'exige. Le paquet ne porte
+    // que ce que `corpus.sh` recopie — l'hébreu et son manifeste ; le grec, le
+    // guèze et le latin restent annoncés par le manifeste sans être présents.
 
     // **Les fiches de Shem entières restent hors du paquet** — décision iOS et
     // Android du 24 décembre 2026, après #903. Le paquet porte toujours
@@ -350,6 +346,8 @@ val connusDuCorpus = setOf(
     "prononciation.json",
     // Lu par l'écran Ḥuqqot depuis le 16 décembre 2026 (#273).
     "chuqqot.json",
+    // `sources/manifeste.json` et `sources/he-wlc/` — lus par
+    // `DiskSourcesRepository` depuis le 24 décembre 2026.
     "sources",
     // L'index et les parts des fiches de Shem, lus par `ShemotShelf` depuis le
     // 24 décembre 2026 (iOS #903). `shemot.json`, plus haut, n'est plus copié
@@ -367,9 +365,9 @@ val connusDuCorpus = setOf(
  *
  * Un nom qui quitte cette liste doit avoir gagné un lecteur le même jour.
  */
-val exclusDeLaCopie = setOf(
-    "sources", // les langues sources, même date et même raison
-)
+// Vide depuis le 24 décembre 2026 : `sources` en est sorti avec son lecteur
+// (la feuille du verset d'origine). La liste reste, pour la prochaine arrivée.
+val exclusDeLaCopie = setOf<String>()
 
 tasks.register("verifierLeCorpus") {
     description = "Refuse d'embarquer un fichier du pipeline que rien ne lit."

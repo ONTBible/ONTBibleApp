@@ -320,7 +320,7 @@ internal fun DtoDailyVerse.versDomaine(): DailyVerse =
  * `when` est exhaustif, donc une destination ajoutée au pipeline casse la
  * compilation au lieu de se perdre en silence.
  */
-private fun DtoCible.versDomaine(): CibleDuNiveauTrois = when (this) {
+internal fun DtoCible.versDomaine(): CibleDuNiveauTrois = when (this) {
     is DtoCible.Term -> CibleDuNiveauTrois.Term(lemma)
     is DtoCible.Shem -> CibleDuNiveauTrois.Shem(lemma)
 }

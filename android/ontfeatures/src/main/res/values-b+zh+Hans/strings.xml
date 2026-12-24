@@ -278,4 +278,14 @@
     <string name="lexicon_pick_an_entry">选择一个条目，在此阅读。</string>
     <string name="shem_unreadable">未找到词条</string>
     <string name="people">人物</string>
+    <string name="source_verse">原文经节</string>
+    <string name="source_verse_number">第 %1$d 节</string>
+    <string name="previous_verse">上一节</string>
+    <string name="next_verse">下一节</string>
+    <string name="no_source_text">此单元没有原文</string>
+    <string name="witness_not_covering">底本尚未涵盖此段落。</string>
+    <string name="entry_without_definition">此词条尚无释义。</string>
+    <string name="word_without_entry">此词尚无 ONT 词条。</string>
+    <string name="strong_number">斯特朗编号 %1$s</string>
+    <string name="expand_entry">展开词条</string>
 </resources>

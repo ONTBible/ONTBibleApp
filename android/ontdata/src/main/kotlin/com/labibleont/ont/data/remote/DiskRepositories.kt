@@ -7,6 +7,8 @@ import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetLoader
 import com.labibleont.ont.data.bundle.AssetSearchIndex
 import com.labibleont.ont.data.bundle.AssetShemotRepository
+import com.labibleont.ont.data.bundle.AssetSourcesRepository
+import com.labibleont.ont.data.bundle.SourcesShelf
 import com.labibleont.ont.data.bundle.ShemotLanguage
 import com.labibleont.ont.data.bundle.ShemotShelf
 import com.labibleont.ont.data.bundle.versDomaine
@@ -32,7 +34,10 @@ import com.labibleont.ont.kit.ports.GlossaryRepository
 import com.labibleont.ont.kit.ports.PrononciationRepository
 import com.labibleont.ont.kit.ports.SearchIndex
 import com.labibleont.ont.kit.ports.ShemotRepository
+import com.labibleont.ont.kit.ports.SourcesRepository
 import com.labibleont.ont.kit.search.SearchRecord
+import com.labibleont.ont.kit.sources.BookSources
+import com.labibleont.ont.kit.sources.SourceUnit
 import java.io.File
 
 /**
@@ -287,6 +292,50 @@ public class DiskChuqqotRepository(
 
     override fun chuqqot(): kotlin.collections.List<Chuqqah> =
         lireDuDisque<ChuqqotFile>(dossier, "chuqqot.json")?.versDomaine() ?: bundle.chuqqot()
+}
+
+/**
+ * Les langues sources, lues du disque quand elles y sont, du paquet sinon (iOS
+ * `DiskSourcesRepository`).
+ *
+ * ## Le manifeste se recouvre **en entier**, jamais par moitié
+ *
+ * C'est la seule différence avec les autres dépôts d'ici, qui recouvrent
+ * fichier par fichier — et elle compte. Le manifeste dit à la fois *quels
+ * témoins existent* et *où sont leurs fichiers*. Mêler un manifeste du disque
+ * et des fichiers du paquet ferait chercher un chemin que l'un des deux ne
+ * connaît pas. Donc : si `sources/manifeste.json` est sur le disque, **tout** se
+ * lit du disque et le paquet ne répond plus ; sinon, tout vient du paquet.
+ *
+ * ## Ce que le téléchargeur n'apporte pas encore
+ *
+ * `CorpusUpdater` ignore `sources/` : rien n'écrit ces fichiers sur le disque
+ * aujourd'hui, et ce dépôt lit de fait le paquet. Le téléchargement est l'étape
+ * suivante (iOS `SourcesUpdater`) ; le jour où il arrive, il n'a rien à changer
+ * ici.
+ *
+ * Comme ses voisins, aucune invalidation : ce qui arrive se lit au lancement
+ * suivant (voir la note de [DiskPrononciationRepository]).
+ */
+public class DiskSourcesRepository internal constructor(
+    dossier: File,
+    private val bundle: SourcesRepository,
+) : SourcesRepository {
+
+    public constructor(
+        context: Context,
+        dossier: File = CorpusUpdater.dossierParDefaut(context),
+    ) : this(dossier, AssetSourcesRepository(context))
+
+    private val disk = SourcesShelf { chemin ->
+        runCatching { File(dossier, chemin).takeIf { it.isFile }?.readText() }.getOrNull()
+    }
+
+    override fun sources(book: String): BookSources =
+        disk.sources(book) ?: bundle.sources(book)
+
+    override fun unit(book: String, witness: String, unit: String): SourceUnit? =
+        if (disk.hasManifest()) disk.unit(book, witness, unit) else bundle.unit(book, witness, unit)
 }
 
 /**
