@@ -133,6 +133,8 @@ dist/
   shemot/<part>.json  leurs corps, une part par lettre — lus à l'ouverture d'une fiche
   shemot/<langue>/    les fiches traduites (`traductions/<langue>/lexique/` du vault) :
                       index.json (titres des seules fiches traduites), <part>.json (corps)
+  shemot/en-GB/       une variante régionale : les seules fiches qui diffèrent de `en` ;
+                      la liseuse replie fiche par fiche, en-GB → en → français
   occurrences.json    lemme → tous ses passages, corps ou glose
   search.json         l'index — texte plié, hébreu dénudé
   daily.json          le vivier du verset du jour
