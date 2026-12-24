@@ -14097,7 +14097,7 @@ service s'apprennent donc sous les deux noms avant que l'ancien ne parte.
 
 | contrat | ce que le backend accepte | ce qu'il émet | qui le lit |
 |---|---|---|---|
-| routes | `/workshop`, `/workshop/manifest` **et** `/atelier`, `/atelier/manifeste` | — | iOS, Android |
+| routes | `/workshop`, `/workshop/manifest` **et** `/atelier`, `/atelier/manifeste` | — | iOS (#983) et Android (#985) n'appellent plus que les neuves ; les versions installées avant, les anciennes |
 | pointeur | `application/vnd.ont.workshop-pointer+json` **et** `application/vnd.ont.atelier-pointer+json` | le type demandé, le neuf si les deux | iOS, Android |
 | droits | `workshop`, `workshop-preview` **et** `atelier`, `atelier-essai` (ONT_DROITS, PUT, base) | **`atelier`, `atelier-essai`** — inchangé | iOS, Android, **le site** (écran d'administration) |
 | environnement | `ONT_WORKSHOP_BUCKET`/`_DIR`, sinon `ONT_ATELIER_*` | — | backend, pipeline |
@@ -14128,13 +14128,19 @@ S3 `lambda-atelier/…` restent tels quels : les renommer est un `terraform appl
 5. Plus tard, avec Gloire : retirer `ONT_ATELIER_BUCKET` (un `terraform apply`),
    basculer l'émission des droits, renommer les branches du dépôt privé.
 
-Les points 1 à 3 sont fusionnés dans `device` (le site, dans `main`).
+Les points 1 à 3 sont fusionnés dans `device` (le site, dans `main`), et le backend
+est déployé depuis le 24 décembre.
+
+> ==Les routes `/atelier` ne se retirent du backend qu'une fois toutes les apps
+> installées au-delà de #983 (iOS) et de #985 (Android).== Et un retour arrière du
+> backend sous #932 rendrait 404 aux apps neuves : elles garderaient l'atelier déjà
+> posé, sans mise à jour.
 
 ### Ce que ça change pour les voisins
 
 | dépôt | état |
 |---|---|
-| `ONTBibleApp` | fusionnés dans `device` : backend #932 (issue #929), iOS/macOS #944, pipeline #942, scripts et CI #943, Android #931 (issue #930). Android lit encore les anciens contrats : routes `/atelier`, pointeur sous les deux types, droits `workshop*` ramenés à `atelier*`, `files/atelier` migré vers `files/workshop` au lancement, canal de notification renommé sans perdre son importance |
+| `ONTBibleApp` | fusionnés dans `device` : backend #932 (issue #929), iOS/macOS #944, pipeline #942, scripts et CI #943, Android #931 (issue #930). iOS (#983) et Android (#985) demandent l'atelier sur `/workshop` et `/workshop/manifest`, et n'acceptent plus que le pointeur `workshop-pointer`. Côté Android : droits `workshop*` ramenés à `atelier*`, `files/atelier` migré vers `files/workshop` au lancement, canal de notification renommé sans perdre son importance |
 | `ONTBibleWebapp` | fait (site #393) : `/admin` lit `workshop` et `workshop-preview` comme les anciens noms, et ses PUT écrivent toujours les anciens |
 | `ONTBibleTranslation` | à faire en dernier : déplacer `atelier/`. Les clés S3 de publication ne changent pas |
 
@@ -14183,7 +14189,7 @@ en-GB, puis en, puis le français, fiche par fiche.
 | dépôt | ce que ça engage |
 |---|---|
 | `ONTBibleTranslation` | écrire `traductions/en-GB/lexique/` : en cours, sur la branche `traductions-essai` |
-| `ONTBibleApp` | iOS : fait (#950, dans `device`). **Android** : à porter |
+| `ONTBibleApp` | iOS (#950) et Android (#989) : fait, dans `device`. Android choisit la variante selon la région de l'appareil. ==Ce qui est publié sous `shemot/en-GB/` atteint donc les deux== |
 | `ONTBibleWebapp` | `corpus-publie.py` publie `shemot/en-GB/` sous `shemot.languages["en-GB"]` |
 
 ## 24 décembre 2026 — les scripts du vault lisent l'ancien et le nouveau rangement
@@ -14231,7 +14237,7 @@ ne livre que celles qui en ont une (ONTBibleApp #967, ouverte).
 | dépôt | ce que ça engage |
 |---|---|
 | `ONTBibleTranslation` | rien à changer : les fiches traduites sont sur la branche `traductions-essai`, pas encore dans `lambda-corpus` |
-| `ONTBibleApp` | iOS et macOS : fait (#966, dans `device`). **Android** : à porter. Pipeline : livrer les 47 fiches (#967) |
+| `ONTBibleApp` | iOS et macOS (#966), Android (#991) : fait, dans `device`. `pipeline/src/emissions.rs` déclare le glossaire lu par Android, et `tests.yml` copie `dist/glossary`. Pipeline : livrer les 47 fiches (#967) |
 | `ONTBibleWebapp` | `corpus-publie.py` publie `shemot/<langue>/`, pas encore `glossary/<langue>/` : à ajouter, avec la carte `glossary.languages`. Sans elle, l'app garde les mots d'or traduits de son paquet |
 
 ## 24 décembre 2026 — les langues sources se téléchargent sur iOS et sur Android
@@ -14276,6 +14282,14 @@ cache les résultats d'un autre corpus. Le dossier est maintenant une entrée d�
 > ==Une épreuve qui lit un fichier non déclaré reste verte sur des données
 > périmées.==
 
+**La même famille, le même jour : une épreuve qui nomme un livre du vault casse
+quand le vault le complète.** Le syriaque du *Ḥazon Barukh* a fait rougir `device`
+sur les deux plateformes : les épreuves désignaient ce livre comme un livre sans
+texte. Elles cherchent désormais dans le manifeste un livre dont la cause est
+« témoin » (iOS #995, Android #993). Il n'en reste qu'un, `toledot-adam-ve-chavah`,
+et Gloire a accepté d'en montrer le grec : ce jour-là l'épreuve échouera en le
+disant, et ce sera attendu.
+
 | dépôt | ce que ça engage |
 |---|---|
 | tous | un outil de construction à cache ne relance une épreuve que si une entrée **déclarée** a changé : déclarer le corpus partout où une épreuve le lit |
@@ -14296,3 +14310,49 @@ Le réglage de l'appareil n'éteignait qu'une partie des mouvements.
 | `ONTBibleApp` | fait, dans `device`. Une animation neuve passe par ces deux points d'entrée. Sur iOS, l'épreuve à l'écran avec le réglage allumé reste à faire |
 | `ONTBibleWebapp` | rien ne change de son côté |
 | `ONTBibleTranslation` | rien |
+
+## 24 décembre 2026 — le syriaque du Ḥazon Barukh, sixième témoin
+
+Décision de l'auteur, au sélecteur : « Importer maintenant ». Le livre 43 reçoit
+son texte en langue source (vault #335, issue #334).
+
+- **Le texte.** 2 Baruch, chapitres 1-77, d'après le Codex Ambrosianus, dans la
+  saisie de l'Online Critical Pseudepigrapha. Licence CC BY 4.0, et permission
+  écrite de Ken Penner du 2 septembre 2026. Clé `syr-ocp`, langue `syr`,
+  611 versets.
+- **Déclaré au manifeste.** La Lettre (78-87) manque à l'amont ; le verset 27:8
+  est blanc dans le manuscrit ; la suscription dit elle-même « traduit du grec
+  en syriaque ».
+- **`corpus-order.md`.** Le livre 43 quitte le tableau des livres sans texte en
+  langue source : il en reste cinq.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | rien aujourd'hui : le pipeline émet `syr-ocp` sans changement, essayé sur `device`. iOS a ouvert une issue pour la police syriaque (iOS, macOS, Android), à traiter avant la première parashah du livre |
+| `ONTBibleWebapp` | rien : `/sources/` publie les témoins du manifeste sans liste de clés, et aucune page n'affiche leur texte |
+| `ONTBibleTranslation` | fait. La session qui écrira la première parashah de *Ḥazon Barukh* prévient iOS d'abord |
+
+## 24 décembre 2026 — le syriaque de 4 Esdras, second témoin du Ḥazon Ezra
+
+Décision de l'auteur, au sélecteur : « Second témoin entier ». Le livre 42
+reçoit le syriaque de l'Ambrosianus à côté du latin, comme les deux grecs sont
+côte à côte (vault, issue #338).
+
+- **Le texte.** La version syriaque de `4Ezra.xml` (OCP, saisie d'Andy Chi Kit
+  Wong, CC BY 4.0), chapitres 3-14, 713 versets. Elle porte 7:36-105, que le
+  latin a perdus.
+- **Une seule source.** `syr-ocp` porte désormais deux livres, Baruch et Ezra :
+  c'est le même manuscrit. Le script devient
+  `importer-le-syriaque-de-l-ambrosianus.py`.
+- **La numérotation est celle du latin.** Trois écarts de l'amont sont ramenés
+  (le second 10:4 est 10:44 ; 7:139 est défusionné en 139 + 140) ; 14:11-12
+  n'existent pas en syriaque.
+- **Le latin corrigé au passage.** La Clémentine fusionnait aussi 5:55 et 5:56 ;
+  `lat-vulgata` les sépare désormais à « Et dixi ». Le latin passe de 644 à 645
+  versets.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | rien aujourd'hui : le livre 42 n'a aucune **parashah**. Quand il en aura, l'appui long montrera deux témoins, latin et syriaque — et la police syriaque déjà demandée servira ici aussi |
+| `ONTBibleWebapp` | rien : `/sources/` suit le manifeste |
+| `ONTBibleTranslation` | fait |
