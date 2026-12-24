@@ -80,6 +80,7 @@ import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
 import com.labibleont.ont.kit.ports.SourcesRepository
 import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.horsCorpus
+import com.labibleont.ont.kit.sources.SourceLanguage
 import com.labibleont.ont.kit.sources.SourceVerse
 import com.labibleont.ont.kit.sources.SourceWord
 import com.labibleont.ont.kit.sources.VersePosition
@@ -194,6 +195,7 @@ public fun SourceVerseSheet(
                 }
                 Verses(
                     verses = versets,
+                    direction = sourceLayoutDirection(choisi?.language),
                     initialRank = position.position,
                     preferences = preferences,
                     entryOf = entryOf,
@@ -263,6 +265,7 @@ private fun Header(unitTitle: String, witnesses: List<Witness>, chosen: Witness?
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Verses(
     verses: List<SourceVerse>,
+    direction: LayoutDirection,
     initialRank: Int,
     preferences: ReadingPreferences,
     entryOf: (CibleDuNiveauTrois) -> WordEntry?,
@@ -317,8 +320,10 @@ private fun androidx.compose.foundation.layout.ColumnScope.Verses(
         // **Le verset prend ce qu'il lui faut, et la fiche prend le reste** —
         // jusqu'à 240 dp, au-delà il défile (iOS, même plafond).
         Box(Modifier.fillMaxWidth().heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
-            // L'hébreu court de droite à gauche : le premier mot est à droite.
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            // La direction est celle de la langue du témoin : l'hébreu et le
+            // syriaque courent vers la gauche, le grec, le latin et le guèze
+            // vers la droite. Le premier mot est du côté où la langue commence.
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 if (verset.words.isEmpty()) {
                     // Un témoin qui n'étiquette pas : le verset entier, sans rien à toucher.
                     Text(
@@ -369,6 +374,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Verses(
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = espace.m),
             ) { page ->
                 WordCard(
+                    direction = direction,
                     word = verset.words[page],
                     preferences = preferences,
                     entryOf = entryOf,
@@ -444,6 +450,7 @@ private fun WordChip(word: SourceWord, chosen: Boolean, preferences: ReadingPref
  */
 @Composable
 private fun WordCard(
+    direction: LayoutDirection,
     word: SourceWord,
     preferences: ReadingPreferences,
     entryOf: (CibleDuNiveauTrois) -> WordEntry?,
@@ -484,7 +491,7 @@ private fun WordCard(
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
                     Text(
                         word.text,
                         fontFamily = hebrewFamily(preferences),
@@ -590,6 +597,15 @@ private fun hebrewSize(preferences: ReadingPreferences, sizeForEzra: Float): Flo
  * « + » ou le tiret. Le nom entier reste dans [Witness.attribution], que les
  * licences exigent exact.
  */
+/**
+ * La direction du texte d'un témoin, lue dans sa langue (décision d'iOS du
+ * 24 décembre 2026, sur les deux plateformes). Sans témoin choisi, la feuille
+ * garde la droite-à-gauche de l'hébreu, le seul témoin qu'elle ait connu
+ * jusque-là.
+ */
+internal fun sourceLayoutDirection(language: SourceLanguage?): LayoutDirection =
+    if (language == null || language.rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr
+
 internal fun shortWitnessName(name: String): String {
     for (cut in listOf(" + ", " — ", " - ")) {
         val i = name.indexOf(cut)
