@@ -272,6 +272,15 @@ tasks.register<Sync>("copierLesDonnees") {
     // `connusDuCorpus`.
     exclude("sources/**")
 
+    // **Les mots d'or traduits, exclus faute de lecteur** (iOS #966).
+    //
+    // `corpus.sh` pose `glossary/<langue>/` dans les données partagées, ~14 Mo
+    // pour sept langues. Android ouvre encore ses mots d'or en français : les
+    // embarquer serait du poids sans lecteur. Le jour où le lecteur arrive,
+    // ces lignes partent, et l'élagage de `trim-shemot-languages.sh`
+    // s'applique ici comme aux fiches de Shem.
+    exclude("glossary/**")
+
     // **Les fiches de Shem entières restent hors du paquet** — décision iOS et
     // Android du 24 décembre 2026, après #903. Le paquet porte toujours
     // `shemot/` (l'index et les parts), et l'index l'emporte : `shemot.json`
@@ -351,6 +360,7 @@ val connusDuCorpus = setOf(
     // Lu par l'écran Ḥuqqot depuis le 16 décembre 2026 (#273).
     "chuqqot.json",
     "sources",
+    "glossary",
     // L'index et les parts des fiches de Shem, lus par `ShemotShelf` depuis le
     // 24 décembre 2026 (iOS #903). `shemot.json`, plus haut, n'est plus copié
     // dans le paquet (voir `copierLesDonnees`) ; il reste lu sur le disque.
@@ -369,6 +379,7 @@ val connusDuCorpus = setOf(
  */
 val exclusDeLaCopie = setOf(
     "sources", // les langues sources, même date et même raison
+    "glossary", // les mots d'or traduits (#966) : pas encore de lecteur
 )
 
 tasks.register("verifierLeCorpus") {
