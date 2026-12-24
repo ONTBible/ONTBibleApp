@@ -50,8 +50,8 @@ use std::time::{Duration, Instant, SystemTime};
 use async_trait::async_trait;
 use tokio::sync::Mutex;
 
-use crate::domain::atelier::{Atelier, WorkshopChannel};
 use crate::domain::ports::WorkshopStore;
+use crate::domain::workshop::{Workshop, WorkshopChannel};
 
 /// Combien de temps un canal est servi sans demander à S3 s'il a changé.
 ///
@@ -106,7 +106,7 @@ pub trait ObjectSource: Send + Sync {
 }
 
 struct Entry {
-    package: Option<Arc<Atelier>>,
+    package: Option<Arc<Workshop>>,
     etag: Option<String>,
     /// La dernière vérification, à l'heure murale : c'est elle qui décide.
     checked_at: Option<SystemTime>,
@@ -142,7 +142,7 @@ impl<S: ObjectSource> CachedWorkshopStore<S> {
 
 #[async_trait]
 impl<S: ObjectSource> WorkshopStore for CachedWorkshopStore<S> {
-    async fn package(&self, channel: WorkshopChannel) -> Option<Arc<Atelier>> {
+    async fn package(&self, channel: WorkshopChannel) -> Option<Arc<Workshop>> {
         let key = object_key(channel);
         let mut entries = self.entries.lock().await;
         let entry = entries.entry(channel).or_insert(Entry {
@@ -182,7 +182,7 @@ impl<S: ObjectSource> WorkshopStore for CachedWorkshopStore<S> {
                 tracing::info!(
                     key,
                     %etag,
-                    genere = ?entry.package.as_ref().map(|atelier| atelier.manifeste.genere.as_str()),
+                    genere = ?entry.package.as_ref().map(|workshop| workshop.manifeste.genere.as_str()),
                     ?mural_s,
                     ?monotone_s,
                     "atelier : S3 inchangé"
@@ -190,17 +190,17 @@ impl<S: ObjectSource> WorkshopStore for CachedWorkshopStore<S> {
             }
             Ok(Some(_)) => match self.source.get(key).await {
                 Ok(Some(object)) => match package_from(object.bytes, &object.metadata) {
-                    Some(atelier) => {
+                    Some(workshop) => {
                         tracing::info!(
                             key,
                             etag = %object.etag,
-                            genere = %atelier.manifeste.genere,
-                            unites = atelier.manifeste.unites,
+                            genere = %workshop.manifeste.genere,
+                            unites = workshop.manifeste.unites,
                             ?mural_s,
                             ?monotone_s,
                             "atelier : relu dans S3"
                         );
-                        entry.package = Some(Arc::new(atelier));
+                        entry.package = Some(Arc::new(workshop));
                         entry.etag = Some(object.etag);
                     }
                     None => {
@@ -263,10 +263,10 @@ impl<S: ObjectSource> WorkshopStore for CachedWorkshopStore<S> {
 
 /// Un paquet à partir d'un objet : `unites` est exigé, `genere` peut être vide
 /// — « vide plutôt que fausse », la règle du manifeste.
-fn package_from(bytes: Vec<u8>, metadata: &HashMap<String, String>) -> Option<Atelier> {
+fn package_from(bytes: Vec<u8>, metadata: &HashMap<String, String>) -> Option<Workshop> {
     let unites = metadata.get("unites")?.trim().parse().ok()?;
     let genere = metadata.get("genere").cloned().unwrap_or_default();
-    Atelier::from_parts(bytes, genere, unites)
+    Workshop::from_parts(bytes, genere, unites)
 }
 
 /// L'implémentation réelle : un bucket S3.
