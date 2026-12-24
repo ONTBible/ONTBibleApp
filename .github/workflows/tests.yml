@@ -258,6 +258,12 @@ jobs:
       - name: La publication d'un canal refuse de servir moins
         working-directory: ONTBibleApp
         run: ./scripts/test-publish-workshop.sh
+      # L'enveloppe de l'atelier emporte chaque fichier une fois : les parts de
+      # `shemot/` (#903) doubleraient les fiches de `shemot.json`, ~2 Mo de
+      # plus dans un paquet qui frôle déjà le plafond.
+      - name: L'enveloppe de l'atelier n'emporte rien en double
+        working-directory: ONTBibleApp
+        run: ./scripts/test-workshop-envelope.sh
       # ## Un script Python qui importe un paquet tiers le déclare
       #
       # Quatre scripts importaient `yaml` ou `PIL` sans rien déclarer, et
