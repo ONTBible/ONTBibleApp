@@ -280,6 +280,9 @@ tasks.register<Sync>("copierLesDonnees") {
     // ces lignes partent, et l'élagage de `trim-shemot-languages.sh`
     // s'applique ici comme aux fiches de Shem.
     exclude("glossary/**")
+    // La feuille de prononciation traduite, `prononciation/<langue>.json` :
+    // même état, même sortie le jour où Android la lit.
+    exclude("prononciation/**")
 
     // **Les fiches de Shem entières restent hors du paquet** — décision iOS et
     // Android du 24 décembre 2026, après #903. Le paquet porte toujours
@@ -361,6 +364,7 @@ val connusDuCorpus = setOf(
     "chuqqot.json",
     "sources",
     "glossary",
+    "prononciation",
     // L'index et les parts des fiches de Shem, lus par `ShemotShelf` depuis le
     // 24 décembre 2026 (iOS #903). `shemot.json`, plus haut, n'est plus copié
     // dans le paquet (voir `copierLesDonnees`) ; il reste lu sur le disque.
@@ -380,6 +384,7 @@ val connusDuCorpus = setOf(
 val exclusDeLaCopie = setOf(
     "sources", // les langues sources, même date et même raison
     "glossary", // les mots d'or traduits (#966) : pas encore de lecteur
+    "prononciation", // la feuille de prononciation traduite : de même
 )
 
 tasks.register("verifierLeCorpus") {

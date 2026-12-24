@@ -94,6 +94,12 @@ fn main() {
                     .collect();
                 println!("Traduits   mots d'or — {}", languages.join(" · "));
             }
+            if !r.translated_pronunciations.is_empty() {
+                println!(
+                    "Traduite   feuille de prononciation — {}",
+                    r.translated_pronunciations.join(" · ")
+                );
+            }
             println!("Sortie     {} Ko", r.bytes / 1024);
         }
         Err(message) => {

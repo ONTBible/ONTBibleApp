@@ -122,6 +122,8 @@ targets:
           - "data/shemot/**"
           - "data/glossary"
           - "data/glossary/**"
+          - "data/prononciation"
+          - "data/prononciation/**"
           # `shemot.json` entier (16,8 Mo pour le corpus complet) ne sert plus
           # au paquet : l'index et les parts le remplacent. `corpus.sh` le
           # copie encore, pour le site et pour Android qui lisent `dist/`.
@@ -142,6 +144,11 @@ targets:
       # et ses parts. Le dossier est committé vide (`.gitkeep`) : un vault sans
       # traductions n'en émet aucun, et `xcodegen` refuserait un chemin absent.
       - path: Resources/data/glossary
+        type: folder
+      # **La feuille de prononciation traduite**, `prononciation/en.json` :
+      # aplatie, elle deviendrait `en.json` à la racine du paquet. Committé vide
+      # (`.gitkeep`), pour la même raison que `glossary`.
+      - path: Resources/data/prononciation
         type: folder
     postBuildScripts:
       # Le dSYM est apparié au binaire par UUID : celui d'un autre build ne
@@ -451,6 +458,8 @@ targets:
           - "data/shemot/**"
           - "data/glossary"
           - "data/glossary/**"
+          - "data/prononciation"
+          - "data/prononciation/**"
           # `shemot.json` entier (16,8 Mo pour le corpus complet) ne sert plus
           # au paquet : l'index et les parts le remplacent. `corpus.sh` le
           # copie encore, pour le site et pour Android qui lisent `dist/`.
@@ -465,6 +474,11 @@ targets:
       # et ses parts. Le dossier est committé vide (`.gitkeep`) : un vault sans
       # traductions n'en émet aucun, et `xcodegen` refuserait un chemin absent.
       - path: Resources/data/glossary
+        type: folder
+      # **La feuille de prononciation traduite**, `prononciation/en.json` :
+      # aplatie, elle deviendrait `en.json` à la racine du paquet. Committé vide
+      # (`.gitkeep`), pour la même raison que `glossary`.
+      - path: Resources/data/prononciation
         type: folder
     info:
       path: Info-Mac.plist
