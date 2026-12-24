@@ -1,3 +1,4 @@
+import Foundation
 import ONTData
 
 /// Les lecteurs du corpus qui gardent en mémoire ce qu'ils ont lu du disque.
@@ -34,5 +35,24 @@ struct DiskReaders: Sendable {
         chuqqot.oublier()
         sources.oublier()
         pronunciation.oublier()
+    }
+
+    /// Fait lire un autre dossier à chacun : l'aperçu du mode développeur du
+    /// Mac, qui reconstruit le corpus depuis le vault.
+    ///
+    /// Jusqu'au 24 décembre 2026, seuls le corpus, le lexique et les sources
+    /// suivaient : l'aperçu montrait les fiches des noms, la recherche, les
+    /// chuqqot et la prononciation du corpus publié, sous un texte reconstruit.
+    ///
+    /// - Parameter sources: le dossier des langues sources, qui n'est pas
+    ///   toujours celui du corpus — voir `Composition.sourcesFolder`.
+    func watchAll(_ corpusFolder: URL, sources sourcesFolder: URL) {
+        corpus.regarder(corpusFolder)
+        glossary.regarder(corpusFolder)
+        shemot.regarder(corpusFolder)
+        search.regarder(corpusFolder)
+        chuqqot.regarder(corpusFolder)
+        pronunciation.regarder(corpusFolder)
+        sources.regarder(sourcesFolder)
     }
 }

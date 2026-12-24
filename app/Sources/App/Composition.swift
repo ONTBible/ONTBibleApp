@@ -551,15 +551,15 @@ final class Composition {
 
     func regarderLApercu(_ dossier: URL?) {
         let cible = dossier ?? CorpusUpdater.dossierParDefaut()
-        corpusSurDisque.regarder(cible)
-        lexiqueSurDisque.regarder(cible)
         // Les langues sources suivent le corpus, sans quoi l'aperçu montrerait
         // l'hébreu du publié sous une traduction reconstruite — deux textes
         // justes, un accord faux, et rien à l'écran pour le dire.
-        sourcesSurDisque.regarder(
-            dossier ?? Self.sourcesFolder(corpusFolder: cible, readsWorkshop: false))
+        lecteursDuDisque.watchAll(
+            cible,
+            sources: dossier ?? Self.sourcesFolder(corpusFolder: cible, readsWorkshop: false))
         reading.corpusChanged()
         lexicon.glossaryChanged()
+        chuqqot.corpusChanged()
     }
 
 }
