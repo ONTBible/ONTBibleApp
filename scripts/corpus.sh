@@ -261,6 +261,35 @@ if [ -d dist/shemot ]; then
   cp -R dist/shemot app/Resources/data/
 fi
 
+# **Les fiches traduites, une langue par dossier** — `shemot/en/index.json`
+# (les titres) et `shemot/en/<part>.json` (les corps), depuis le 24 décembre
+# 2026. Elles traversent avec la copie ci-dessus.
+#
+# Mais une langue entière pèse autant que le français : mesuré sur la copie
+# d'essai du vault, 2,11 Mo compressés pour l'anglais, 2,15 Mo pour
+# l'espagnol. Au-delà de 2 Mo compressés, le paquet ne garde que l'index de
+# la langue, et les corps se téléchargent — seulement ceux de sa langue, voir
+# `CorpusUpdater`. En attendant, chaque fiche reste **entièrement** française,
+# titre compris : la liseuse n'affiche un titre traduit que si la part de son
+# corps est là (`ShemotShelf`). Une part arrivée fait basculer ses fiches au
+# prochain chargement.
+#
+# La règle porte sur la mesure, pas sur une liste de langues : une langue qui
+# n'a encore que vingt fiches embarque tout, et passera d'elle-même à l'index
+# seul le jour où elle grossira.
+LANGUAGE_BUNDLE_LIMIT=$((2 * 1024 * 1024))
+for language_dir in app/Resources/data/shemot/*/; do
+  [ -f "${language_dir}index.json" ] || continue
+  compressed=0
+  for file in "${language_dir}"*.json; do
+    compressed=$((compressed + $(gzip -9c "$file" | wc -c)))
+  done
+  if [ "$compressed" -gt "$LANGUAGE_BUNDLE_LIMIT" ]; then
+    find "$language_dir" -name '*.json' ! -name index.json -delete
+    echo "→ shemot/$(basename "$language_dir") : $((compressed / 1024)) Ko compressés, l'index seul embarque"
+  fi
+done
+
 # **Le vivier du widget, qui est une copie et non un partage.**
 #
 # Une extension ne lit pas le bundle de l'app qui la contient : `project.yml`

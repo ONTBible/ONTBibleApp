@@ -7,6 +7,7 @@
 //! dist/shemot.json        les fiches des noms propres
 //! dist/shemot/index.json  les mêmes, sans leur corps
 //! dist/shemot/<part>.json leurs corps, une part par lettre
+//! dist/shemot/<langue>/   les fiches traduites : titres (index.json), corps (<part>.json)
 //! dist/occurrences.json   lemme → toutes ses occurrences
 //! dist/search.json        l'index de recherche
 //! dist/daily.json         le vivier du verset du jour
@@ -887,6 +888,8 @@ fn write_json<T: Serialize>(file: &Path, data: &T) -> std::io::Result<usize> {
 
 pub struct BuildResult {
     pub stats: BuildStats,
+    /// Les fiches de Shem traduites émises, par langue — `("en", 3 278)`.
+    pub translated_shemot: Vec<(String, usize)>,
     pub search_records: usize,
     pub issues: usize,
     pub bytes: usize,
@@ -996,9 +999,12 @@ pub fn build() -> Result<BuildResult, String> {
     }
     // Les noms reçus des parties de livres que l'ONT réunit — « 1 Rois »,
     // « Néhémie » — n'ont pas de slot à eux, donc pas de ligne au §2.6. Ils
-    // viennent de la table du pipeline, qui porte aussi leur code USFM.
-    for (nom, _, _) in crate::usfm::RECEIVED_PARTS {
-        livres.insert((*nom).to_string(), Systeme::Recu);
+    // viennent de la table du pipeline, qui porte aussi leur code USFM — et
+    // les noms des fiches traduites, « *Genesis* 12:3 », « *Génesis* 12:3 ».
+    for book in crate::usfm::RECEIVED_BOOKS {
+        for nom in book.names() {
+            livres.insert(nom.to_string(), Systeme::Recu);
+        }
     }
     declarer_les_livres(livres);
 
@@ -1006,6 +1012,9 @@ pub fn build() -> Result<BuildResult, String> {
     // remplacent que ce champ : l'hébreu, les formes, le rendu et la règle de
     // balisage restent au document de référence, qui en est la source.
     let fiches = read_fiches(&racine)?;
+    // Les mêmes fiches, traduites — `traductions/<langue>/lexique/`. Leur
+    // titre et leur corps seulement : voir `TranslatedFiche`.
+    let translated_fiches = crate::reference::read_translated_fiches(&racine)?;
 
     // **Les formes que les fiches déclarent elles-mêmes**, §2.5 ter du vault.
     //
@@ -1381,6 +1390,19 @@ pub fn build() -> Result<BuildResult, String> {
         })
         .collect();
 
+    // **Les fiches de Shem traduites**, rangées dans l'ordre de `shemot` et
+    // réduites aux fiches livrées : une traduction de fiche que le français
+    // ne livre pas n'a personne pour l'ouvrir.
+    //
+    // Elles traversent **toutes les passes qui suivent**, aux côtés des
+    // fiches françaises — canonisation, niveau 3, renvois. Une passe qui
+    // oublierait les traductions rendrait en anglais des mots dorés inertes,
+    // là même où le français les rend touchables.
+    let mut translated_shemot: Vec<(String, Vec<shem_parts::TranslatedShem>)> = translated_fiches
+        .iter()
+        .map(|(language, by_key)| (language.clone(), shem_parts::translated(&shemot, by_key)))
+        .collect();
+
     // **Les fiches de Shemot aussi.** Oubliées au premier essai, et le contrôle
     // l'a dit : après avoir canonisé le corps et les fiches de glossaire, il
     // restait dix-huit liens morts, **tous dans des fiches de la couche des
@@ -1396,6 +1418,12 @@ pub fn build() -> Result<BuildResult, String> {
             .map(|(f, l)| (f.clone(), l.clone()))
             .collect();
         for e in &mut shemot {
+            controles::canoniser(&mut e.definition, &formes);
+        }
+        for e in translated_shemot
+            .iter_mut()
+            .flat_map(|(_, entries)| entries)
+        {
             controles::canoniser(&mut e.definition, &formes);
         }
     }
@@ -1466,6 +1494,15 @@ pub fn build() -> Result<BuildResult, String> {
         for e in &mut shemot {
             niveau_trois::resoudre(&mut e.definition, &index, &mut restes);
         }
+        // Les traductions aussi, mais leurs restes ne vont pas au rapport :
+        // il parle du vault français, et l'anglais y doublerait chaque ligne.
+        let mut restes_des_traductions = niveau_trois::Restes::default();
+        for e in translated_shemot
+            .iter_mut()
+            .flat_map(|(_, entries)| entries)
+        {
+            niveau_trois::resoudre(&mut e.definition, &index, &mut restes_des_traductions);
+        }
         for e in &mut glossary {
             if let Some(d) = &mut e.definition {
                 niveau_trois::resoudre(d, &index, &mut restes);
@@ -1488,6 +1525,14 @@ pub fn build() -> Result<BuildResult, String> {
         for e in &mut shemot {
             renvois::resoudre_les_references(&mut e.definition, &index);
         }
+        // Écrits dans la langue de la fiche — « *Genesis* 12:3 » —, ils se
+        // résolvent par la table des noms reçus, voir `usfm::RECEIVED_BOOKS`.
+        for e in translated_shemot
+            .iter_mut()
+            .flat_map(|(_, entries)| entries)
+        {
+            renvois::resoudre_les_references(&mut e.definition, &index);
+        }
         for e in &mut glossary {
             if let Some(d) = &mut e.definition {
                 renvois::resoudre_les_references(d, &index);
@@ -1501,6 +1546,7 @@ pub fn build() -> Result<BuildResult, String> {
     // relevés d'entre-temps ne font que le lire.
     let corpora = corpora;
     let shemot = shemot;
+    let translated_shemot = translated_shemot;
 
     // **Les chuqqot**, lues des deux arbres et publiées d'un seul.
     //
@@ -1620,6 +1666,21 @@ pub fn build() -> Result<BuildResult, String> {
     for (cle, part) in &decoupe.parts {
         bytes += write_json(&dossier_des_parts.join(format!("{cle}.json")), part)
             .map_err(|e| e.to_string())?;
+    }
+
+    // **Les fiches traduites, une langue par dossier** — `shemot/en/index.json`
+    // pour les titres, `shemot/en/<part>.json` pour les corps, sous la même
+    // clé de part que le français. Une fiche non traduite n'y est pas : la
+    // liseuse retombe sur le français, fiche par fiche.
+    for (language, entries) in &translated_shemot {
+        let split = shem_parts::split_translation(entries);
+        let dossier = dossier_des_parts.join(language);
+        bytes += write_json(&dossier.join(shem_parts::INDEX_FILE), &split.index)
+            .map_err(|e| e.to_string())?;
+        for (cle, part) in &split.parts {
+            bytes += write_json(&dossier.join(format!("{cle}.json")), part)
+                .map_err(|e| e.to_string())?;
+        }
     }
 
     // La feuille de prononciation, quand le vault la porte.
@@ -2210,6 +2271,10 @@ pub fn build() -> Result<BuildResult, String> {
 
     Ok(BuildResult {
         stats,
+        translated_shemot: translated_shemot
+            .iter()
+            .map(|(language, entries)| (language.clone(), entries.len()))
+            .collect(),
         search_records: search_records.len(),
         issues: lu.issues.len(),
         bytes,

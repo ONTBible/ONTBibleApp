@@ -193,17 +193,21 @@ public final class BundleDailyVerseRepository: DailyVerseRepository, @unchecked 
 /// l'ouverture d'une fiche de sa lettre.
 ///
 /// `shemot.json` entier reste le repli d'un paquet construit avant les parts.
+///
+/// **Dans la langue de l'interface**, fiche par fiche : `shemot/<langue>/`
+/// recouvre le français là où il traduit. Voir `ShemotShelf`.
 public final class BundleShemotRepository: ShemotRepository, @unchecked Sendable {
     private let bundle: Foundation.Bundle
     private let lock = NSLock()
     private let shelf: ShemotShelf
     private var cachedOccurrences: [String: [Occurrence]]?
 
-    public init(bundle: Foundation.Bundle = .main) {
+    public init(bundle: Foundation.Bundle = .main, language: String? = ShemotLanguage.current) {
         self.bundle = bundle
-        self.shelf = ShemotShelf { [bundle] path in
-            BundleShemotRepository.read(path, in: bundle)
-        }
+        self.shelf = ShemotShelf(
+            read: { [bundle] path in BundleShemotRepository.read(path, in: bundle) },
+            exists: { [bundle] path in BundleShemotRepository.url(path, in: bundle) != nil },
+            language: language)
     }
 
     public func entries() throws -> [ShemEntry] {
@@ -226,6 +230,18 @@ public final class BundleShemotRepository: ShemotRepository, @unchecked Sendable
         return definition
     }
 
+    public func translatedTitles() -> [String: String]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return shelf.translatedTitles()
+    }
+
+    public func translatedDefinition(of lemma: String) -> [Block]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return shelf.translatedDefinition(of: lemma)
+    }
+
     public func occurrences(of lemma: String) -> [Occurrence] {
         lock.lock()
         defer { lock.unlock() }
@@ -246,15 +262,16 @@ public final class BundleShemotRepository: ShemotRepository, @unchecked Sendable
     /// `shemot/a.json`, un `a.json` à la racine ne serait pas une part.
     /// `shemot.json`, lui, a toujours été aplati avec le reste du corpus.
     static func read(_ path: String, in bundle: Foundation.Bundle) -> Data? {
-        let url: URL?
+        url(path, in: bundle).flatMap { try? Data(contentsOf: $0) }
+    }
+
+    /// Où ce fichier vit dans le paquet ; `nil` s'il n'y est pas.
+    static func url(_ path: String, in bundle: Foundation.Bundle) -> URL? {
         if path == ShemotShelf.wholePath {
-            url = bundle.url(forResource: "shemot", withExtension: "json", subdirectory: "data")
+            return bundle.url(forResource: "shemot", withExtension: "json", subdirectory: "data")
                 ?? bundle.url(forResource: "shemot", withExtension: "json")
-        } else if let (folder, name) = BundleSourcesRepository.decouper(path) {
-            url = bundle.url(forResource: name, withExtension: "json", subdirectory: folder)
-        } else {
-            url = nil
         }
-        return url.flatMap { try? Data(contentsOf: $0) }
+        guard let (folder, name) = BundleSourcesRepository.decouper(path) else { return nil }
+        return bundle.url(forResource: name, withExtension: "json", subdirectory: folder)
     }
 }

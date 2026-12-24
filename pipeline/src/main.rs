@@ -78,6 +78,14 @@ fn main() {
                     r.disputes.inertes()
                 );
             }
+            if !r.translated_shemot.is_empty() {
+                let langues: Vec<String> = r
+                    .translated_shemot
+                    .iter()
+                    .map(|(langue, n)| format!("{langue} {n}"))
+                    .collect();
+                println!("Traduites  fiches de Shem — {}", langues.join(" · "));
+            }
             println!("Sortie     {} Ko", r.bytes / 1024);
         }
         Err(message) => {

@@ -1207,6 +1207,26 @@ pub struct ShemotIndexFile {
     pub entries: Vec<ShemIndexEntry>,
 }
 
+/// `dist/shemot/<langue>/index.json` — les titres traduits d'une langue,
+/// **pour les seules fiches traduites**.
+///
+/// Seul ce qui change avec la langue y entre : le titre. L'hébreu, le Strong,
+/// les formes, la part et les comptes restent ceux de `shemot/index.json` —
+/// ils sont lus dans la fiche française, qui en est la source.
+///
+/// **L'absence d'une clé est le repli**, fiche par fiche : la liseuse affiche
+/// alors le titre et le corps français. Elle le fait aussi quand la clé est là
+/// mais que la part du corps manque — un titre traduit ne s'affiche jamais sur
+/// un corps français. Ses corps vivent dans
+/// `shemot/<langue>/<part>.json`, un [`ShemotPartFile`] rangé sous la même
+/// clé de part que le français.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShemotTranslationIndexFile {
+    pub schema: u32,
+    /// Lemme → titre traduit.
+    pub titles: std::collections::BTreeMap<String, String>,
+}
+
 /// `dist/shemot/<part>.json` — les corps des fiches d'une même lettre.
 ///
 /// La clé de la table est le lemme, la valeur le corps de sa fiche. Une fiche

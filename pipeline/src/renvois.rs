@@ -213,9 +213,17 @@ impl Index {
         }
     }
 
-    /// L'identifiant du livre que ce nom désigne — nom ONT ou nom français.
-    fn livre(&self, nom: &str) -> Option<&String> {
-        self.livres.get(&normalize_name(nom))
+    /// L'identifiant du livre que ce nom désigne — nom ONT, nom français, ou
+    /// nom reçu dans la langue d'une fiche traduite (« Genesis »).
+    ///
+    /// Le corpus d'abord : le §2.6 du vault a le dernier mot sur les noms des
+    /// livres qu'il porte. La table du pipeline ne répond qu'à défaut.
+    fn livre(&self, nom: &str) -> Option<&str> {
+        let nom = normalize_name(nom);
+        self.livres
+            .get(&nom)
+            .map(String::as_str)
+            .or_else(|| crate::usfm::book_id_for_received_name(&nom))
     }
 
     /// Vrai quand le corpus porte cette unité.
@@ -249,7 +257,7 @@ impl Index {
             .iter()
             .find(|(_, p, _)| point >= p.debut && point <= p.fin)?;
         Some(Cible {
-            livre: id.clone(),
+            livre: id.to_string(),
             unite: unite.clone(),
             verset: verset.and_then(|v| {
                 let reunions = self.reunions.get(unite).map_or(&[][..], Vec::as_slice);
@@ -422,9 +430,8 @@ fn resoudre_inline(noeuds: &mut [Inline], index: &Index) {
                 // l'identifiant (`melakhim`) a perdu.
                 *usfm = (systeme == "recu")
                     .then(|| {
-                        crate::usfm::usfm_code_for_received_name(livre).or_else(|| {
-                            index.livre(livre).and_then(|id| crate::usfm::usfm_code(id))
-                        })
+                        crate::usfm::usfm_code_for_received_name(livre)
+                            .or_else(|| index.livre(livre).and_then(crate::usfm::usfm_code))
                     })
                     .flatten()
                     .map(str::to_string);
@@ -470,7 +477,7 @@ fn viser(
         // Le verset est **déjà** dans la numérotation de l'unité — le système
         // ONT ne connaît pas d'autre compte. Rien à traduire.
         return Some(CibleDeLaReference {
-            livre: id.clone(),
+            livre: id.to_string(),
             unite,
             verset,
         });
@@ -758,6 +765,46 @@ mod tests {
             !jubiles.contains("usfm"),
             "un champ vide ne s'écrit pas : {jubiles}"
         );
+    }
+
+    /// **Une fiche traduite écrit le nom du livre dans sa langue.** Le corpus,
+    /// lui, ne connaît que « Genèse » et « Bereshit » : « Genesis » doit
+    /// quand même porter son code et ouvrir l'unité qui couvre le passage.
+    #[test]
+    fn un_renvoi_ecrit_dans_la_langue_de_la_fiche_se_resout() {
+        let parsed = crate::inline::detecter_une_reference(
+            "*Genesis* 1:3",
+            &BTreeMap::from([("Genesis".to_string(), crate::inline::Systeme::Recu)]),
+        )
+        .expect("une référence");
+        let mut blocs = vec![Block::Para {
+            nodes: vec![reference(
+                &parsed.livre,
+                "recu",
+                parsed.chapitre,
+                PorteeDeLaReference::Verset { n: 3 },
+            )],
+        }];
+        resoudre_les_references(&mut blocs, &index_d_essai());
+        let Block::Para { nodes } = &blocs[0] else {
+            panic!("pas un paragraphe")
+        };
+        let Inline::Reference { usfm, cible, .. } = &nodes[0] else {
+            panic!("pas une référence")
+        };
+        assert_eq!(usfm.as_deref(), Some("GEN"));
+        let cible = cible.as_ref().expect("Genesis 1:3 est dans le corpus");
+        assert_eq!(
+            (cible.livre.as_str(), cible.unite.as_str()),
+            ("bereshit", "bereshit-1")
+        );
+        // Et hors du corpus, le code seul : « Acts of the Apostles 18:2 ».
+        assert_eq!(
+            usfm_de("Acts of the Apostles", "recu").as_deref(),
+            Some("ACT")
+        );
+        assert_eq!(usfm_de("Génesis", "recu").as_deref(), Some("GEN"));
+        assert_eq!(usfm_de("1 Kings", "recu").as_deref(), Some("1KI"));
     }
 
     #[test]

@@ -4,6 +4,7 @@
 //! dist/shemot.json          toutes les fiches, entières    (site, anciennes apps)
 //! dist/shemot/index.json    toutes les fiches, sans corps  (la liste, les repères)
 //! dist/shemot/<part>.json   les corps d'une même lettre    (la fiche ouverte)
+//! dist/shemot/<langue>/     les mêmes, traduits            (titres et corps seulement)
 //! ```
 //!
 //! ## Le défaut que ce partage répare
@@ -27,7 +28,9 @@ use std::collections::BTreeMap;
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::schema::{ShemEntry, ShemIndexEntry, ShemotIndexFile, ShemotPartFile};
+use crate::schema::{
+    Block, ShemEntry, ShemIndexEntry, ShemotIndexFile, ShemotPartFile, ShemotTranslationIndexFile,
+};
 
 /// Le dossier des parts, relatif à `dist/`.
 pub const SHEMOT_DIR: &str = "shemot";
@@ -97,6 +100,73 @@ pub fn split(entries: &[ShemEntry]) -> ShemotSplit {
             schema: 1,
             entries: index,
         },
+        parts,
+    }
+}
+
+/// Une fiche de Shem traduite, prête à partager : son titre et son corps.
+///
+/// Rien d'autre, et c'est le contrat : l'hébreu, le Strong et les formes ne
+/// changent pas avec la langue — ils restent ceux de la fiche française.
+pub struct TranslatedShem {
+    pub lemma: String,
+    pub title: String,
+    pub definition: Vec<Block>,
+}
+
+/// Les fiches livrées qu'une langue traduit, dans l'ordre des fiches
+/// françaises.
+///
+/// **Le repli se décide ici, fiche par fiche** : une fiche sans traduction
+/// n'entre pas, et la liseuse affichera la française. Une traduction dont la
+/// fiche française n'est pas livrée n'entre pas non plus — personne ne
+/// l'ouvrirait. Le titre traduit manque-t-il, la fiche garde le titre
+/// français plutôt qu'un nom de fichier.
+pub fn translated(
+    french: &[ShemEntry],
+    by_key: &std::collections::HashMap<String, crate::reference::TranslatedFiche>,
+) -> Vec<TranslatedShem> {
+    french
+        .iter()
+        .filter_map(|entry| {
+            let fiche = by_key.get(&entry.lemma)?;
+            Some(TranslatedShem {
+                lemma: entry.lemma.clone(),
+                title: fiche.title.clone().unwrap_or_else(|| entry.title.clone()),
+                definition: fiche.blocks.clone(),
+            })
+        })
+        .collect()
+}
+
+/// Les fiches d'une langue, partagées comme le français.
+pub struct TranslationSplit {
+    pub index: ShemotTranslationIndexFile,
+    /// Même clé de part que le français : `shemot/en/a.json` porte les corps
+    /// des lemmes que `shemot/index.json` range sous `a`.
+    pub parts: BTreeMap<String, ShemotPartFile>,
+}
+
+/// Partage les fiches traduites d'une langue en titres et parts par initiale.
+///
+/// Une fiche absente de `entries` n'est ni dans l'index ni dans une part :
+/// c'est le repli au français, fiche par fiche.
+pub fn split_translation(entries: &[TranslatedShem]) -> TranslationSplit {
+    let mut titles = BTreeMap::new();
+    let mut parts: BTreeMap<String, ShemotPartFile> = BTreeMap::new();
+    for entry in entries {
+        titles.insert(entry.lemma.clone(), entry.title.clone());
+        parts
+            .entry(part_key(&entry.lemma))
+            .or_insert_with(|| ShemotPartFile {
+                schema: 1,
+                definitions: BTreeMap::new(),
+            })
+            .definitions
+            .insert(entry.lemma.clone(), entry.definition.clone());
+    }
+    TranslationSplit {
+        index: ShemotTranslationIndexFile { schema: 1, titles },
         parts,
     }
 }
@@ -203,6 +273,83 @@ mod tests {
                 Some(&fiche.definition)
             );
         }
+    }
+
+    fn traduite(lemma: &str, corps: &str) -> TranslatedShem {
+        TranslatedShem {
+            lemma: lemma.into(),
+            title: format!("{lemma} (en)"),
+            definition: vec![Block::Para {
+                nodes: vec![Inline::Text { v: corps.into() }],
+            }],
+        }
+    }
+
+    /// **Le repli se décide fiche par fiche** : seule la fiche traduite
+    /// entre dans la langue, et une traduction sans fiche livrée n'entre pas.
+    #[test]
+    fn seules_les_fiches_traduites_et_livrees_entrent_dans_la_langue() {
+        use crate::reference::TranslatedFiche;
+        let francaises = [shem("ʾavram", "père élevé"), shem("ḥanokh", "dédié")];
+        let corps = |v: &str| {
+            vec![Block::Para {
+                nodes: vec![Inline::Text { v: v.into() }],
+            }]
+        };
+        let traductions = std::collections::HashMap::from([
+            (
+                "ʾavram".to_string(),
+                TranslatedFiche {
+                    title: Some("ʾAvram (en)".into()),
+                    blocks: corps("high father"),
+                },
+            ),
+            (
+                "orpheline".to_string(),
+                TranslatedFiche {
+                    title: None,
+                    blocks: corps("nobody opens me"),
+                },
+            ),
+        ]);
+        let anglaises = translated(&francaises, &traductions);
+        assert_eq!(
+            anglaises
+                .iter()
+                .map(|e| e.lemma.as_str())
+                .collect::<Vec<_>>(),
+            vec!["ʾavram"]
+        );
+        assert_eq!(anglaises[0].title, "ʾAvram (en)");
+        assert_eq!(anglaises[0].definition, corps("high father"));
+        let index = split_translation(&anglaises).index;
+        assert!(!index.titles.contains_key("ḥanokh"));
+    }
+
+    /// **Le repli au français, fiche par fiche** : une clé non traduite
+    /// n'est ni dans l'index de la langue ni dans ses parts.
+    #[test]
+    fn une_cle_non_traduite_est_absente_de_la_langue() {
+        let francaises = [shem("ʾavram", "père élevé"), shem("ḥanokh", "dédié")];
+        let traduites = [traduite("ʾavram", "high father")];
+        let decoupe = split_translation(&traduites);
+        assert_eq!(
+            decoupe.index.titles.keys().collect::<Vec<_>>(),
+            vec!["ʾavram"]
+        );
+        assert!(!decoupe.index.titles.contains_key("ḥanokh"));
+        assert_eq!(decoupe.parts.keys().collect::<Vec<_>>(), vec!["a"]);
+        assert!(decoupe
+            .parts
+            .values()
+            .all(|p| !p.definitions.contains_key("ḥanokh")));
+        // La part traduite porte le nom de la part française du même lemme.
+        let fr = split(&francaises);
+        let avram = fr.index.entries.iter().find(|e| e.lemma == "ʾavram");
+        assert_eq!(avram.map(|e| e.part.as_str()), Some("a"));
+        // Et l'index de la langue ne porte que des titres.
+        let json = serde_json::to_string(&decoupe.index).expect("sérialisation");
+        assert_eq!(json, r#"{"schema":1,"titles":{"ʾavram":"ʾavram (en)"}}"#);
     }
 
     /// Une fiche pas encore écrite a sa place dans sa part, corps vide : la
