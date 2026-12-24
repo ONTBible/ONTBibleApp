@@ -375,13 +375,11 @@ pub const ARTEFACTS: &[Artefact] = &[
         jetons: &["glossary/"],
         lectures: &[
             (Liseuse::Ios, Lecture::Lit),
-            (
-                Liseuse::Android,
-                Lecture::Lacune(
-                    "les mots d'or s'y ouvrent encore en français, quelle que soit la langue \
-                     de l'interface ; iOS les lit depuis le 24 décembre 2026",
-                ),
-            ),
+            // **Android les lit depuis le 24 décembre 2026**, le jour même
+            // qu'iOS : `DiskGlossaryRepository` pose titre et corps traduits
+            // par-dessus le français (`GlossaryTranslations`), et
+            // `CorpusUpdater` télécharge `glossary.languages.<langue>`.
+            (Liseuse::Android, Lecture::Lit),
             (
                 Liseuse::Site,
                 Lecture::Ignore(

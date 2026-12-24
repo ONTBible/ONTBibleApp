@@ -143,10 +143,10 @@ import com.labibleont.ont.data.remote.WorkshopUpdater
 import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.data.remote.DiskChuqqotRepository
 import com.labibleont.ont.data.remote.DiskCorpusRepository
+import com.labibleont.ont.data.remote.ChainedShemotRepository
 import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
-import com.labibleont.ont.data.remote.DiskShemotRepository
 import com.labibleont.ont.data.remote.DiskSourcesRepository
 import com.labibleont.ont.data.remote.SourcesUpdater
 import com.labibleont.ont.data.store.FileReaderStore
@@ -623,8 +623,13 @@ public class MainActivity : ComponentActivity() {
         // privé, jamais dans la table publique.
         Registre.workshopBridges = workshopInUse?.let(WorkshopUpdater::workshopBridges).orEmpty()
 
-        // Les fiches dans la langue de l'interface, quand le vault les traduit (iOS #911).
-        val langueDesFiches = ShemotLanguage.codeDuVault(Registre.interfaceLanguage)
+        // Les fiches dans la langue de l'interface, quand le vault les traduit
+        // (iOS #911) — et sa variante régionale d'abord, `en-GB` puis `en`
+        // pour un appareil britannique (iOS #950). La région est celle de
+        // l'appareil, pas de la langue choisie pour l'app : voir
+        // `ShemotLanguage.deviceRegion`. Les mots d'or suivent la même
+        // chaîne (iOS #966).
+        val chaineDesFiches = ShemotLanguage.chain(Registre.interfaceLanguage, ShemotLanguage.deviceRegion())
         // Les langues sources : l'atelier s'il en porte, sinon la génération
         // téléchargée par `SourcesUpdater`, sinon l'hébreu du paquet. Choisi
         // ici comme le corpus ; les générations que plus rien ne lit partent
@@ -645,9 +650,9 @@ public class MainActivity : ComponentActivity() {
             fabrique {
                 CorpusReaders(
                     corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus),
-                    glossary = DiskGlossaryRepository(applicationContext, dossierDuCorpus),
+                    glossary = DiskGlossaryRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
                     prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus),
-                    shemot = DiskShemotRepository(applicationContext, dossierDuCorpus, langueDesFiches),
+                    shemot = ChainedShemotRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
                     sources = DiskSourcesRepository(applicationContext, sourcesDir) {
                         SourcesUpdater.directoryToRead(workshopInUse, sourcesRoot, dossierDuCorpus)
                     },
@@ -746,7 +751,7 @@ public class MainActivity : ComponentActivity() {
         Thread {
             runCatching {
                 synchronized(CorpusRefresh.corpusLock) {
-                    CorpusUpdater(applicationContext, rapporteur = rapporteur, langue = langueDesFiches).synchroniser()
+                    CorpusUpdater(applicationContext, rapporteur = rapporteur, languages = chaineDesFiches).synchroniser()
                 }
             }
                 .onSuccess { remplaces -> if (BackgroundSync.shouldReload(remplaces, null)) lecteursDuDisque.reload() }

@@ -1181,6 +1181,15 @@ jobs:
             cp dist/sources/manifeste.json app/Resources/data/sources/
             cp -R dist/sources/he-wlc app/Resources/data/sources/
           fi
+          # Les mots d'or traduits, comme `corpus.sh` : le dossier existe
+          # toujours, vide quand le vault ne traduit rien. Android les lit
+          # depuis le 24 décembre 2026 (iOS #966) : sans ces lignes,
+          # `verifierLeCorpus` refuse un lecteur déclaré qui n'a rien à lire.
+          mkdir -p app/Resources/data/glossary
+          touch app/Resources/data/glossary/.gitkeep
+          if [ -d dist/glossary ]; then
+            cp -R dist/glossary/. app/Resources/data/glossary/
+          fi
           # Et la même règle des 2 Mo par langue que `corpus.sh` (iOS #911) :
           # l'APK de la CI doit être celui qu'on construit sur la machine.
           sh scripts/trim-shemot-languages.sh app/Resources/data

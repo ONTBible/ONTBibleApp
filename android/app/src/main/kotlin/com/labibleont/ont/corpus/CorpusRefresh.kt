@@ -17,7 +17,7 @@ import com.labibleont.ont.data.remote.DiskCorpusRepository
 import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
-import com.labibleont.ont.data.remote.DiskShemotRepository
+import com.labibleont.ont.data.remote.ChainedShemotRepository
 import com.labibleont.ont.data.remote.DiskSourcesRepository
 import com.labibleont.ont.data.remote.SourcesUpdater
 import com.labibleont.ont.kit.corpus.Registre
@@ -148,13 +148,13 @@ public class CorpusRefreshWorker(
         // Pas `Registre.interfaceLanguage` : sans activité dans ce processus,
         // il vaut son défaut (« fr ») et ferait télécharger les fiches d'une
         // autre langue que celle de l'interface.
-        val language = applicationContext.resources.configuration.locales[0].let {
-            ShemotLanguage.codeDuVault(Registre.interfaceLanguageOf(it.language, it.script, it.country))
+        val languages = applicationContext.resources.configuration.locales[0].let {
+            ShemotLanguage.chain(Registre.interfaceLanguageOf(it.language, it.script, it.country), ShemotLanguage.deviceRegion())
         }
         val changed = BackgroundSync.run(
             syncCorpus = {
                 synchronized(CorpusRefresh.corpusLock) {
-                    CorpusUpdater(applicationContext, rapporteur = reporter, langue = language).synchroniser()
+                    CorpusUpdater(applicationContext, rapporteur = reporter, languages = languages).synchroniser()
                 }
             },
             syncSources = {
@@ -196,7 +196,7 @@ internal class CorpusReaders(
     val corpus: DiskCorpusRepository,
     val glossary: DiskGlossaryRepository,
     val prononciation: DiskPrononciationRepository,
-    val shemot: DiskShemotRepository,
+    val shemot: ChainedShemotRepository,
     val sources: DiskSourcesRepository,
     val chuqqot: DiskChuqqotRepository,
     val index: DiskSearchIndex,

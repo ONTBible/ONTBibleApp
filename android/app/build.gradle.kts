@@ -268,16 +268,18 @@ tasks.register<Sync>("copierLesDonnees") {
     // que ce que `corpus.sh` recopie — l'hébreu et son manifeste ; le grec, le
     // guèze et le latin restent annoncés par le manifeste sans être présents.
 
-    // **Les mots d'or traduits, exclus faute de lecteur** (iOS #966).
+    // ## Les mots d'or traduits : exclus le 24 décembre 2026, le temps du lecteur
     //
-    // `corpus.sh` pose `glossary/<langue>/` dans les données partagées, ~14 Mo
-    // pour sept langues. Android ouvre encore ses mots d'or en français : les
-    // embarquer serait du poids sans lecteur. Le jour où le lecteur arrive,
-    // ces lignes partent, et l'élagage de `trim-shemot-languages.sh`
-    // s'applique ici comme aux fiches de Shem.
-    exclude("glossary/**")
-    // La feuille de prononciation traduite, `prononciation/<langue>.json` :
-    // même état, même sortie le jour où Android la lit.
+    // `corpus.sh` pose `glossary/<langue>/` dans les données partagées (iOS
+    // #966). Android les excluait tant que ses mots d'or s'ouvraient en
+    // français ; ils sont lus depuis par `DiskGlossaryRepository`
+    // (`GlossaryTranslations`), et l'élagage de `trim-shemot-languages.sh`
+    // s'applique ici comme aux fiches de Shem — `corpus.sh` et le job
+    // `android` de `tests.yml` le font passer avant la copie.
+
+    // **La feuille de prononciation traduite, exclue faute de lecteur** :
+    // `prononciation/<langue>.json`, lue par iOS. Android ouvre encore la feuille
+    // française ; l'exclusion part le jour où il lit la traduite.
     exclude("prononciation/**")
 
     // **Les fiches de Shem entières restent hors du paquet** — décision iOS et
@@ -361,6 +363,8 @@ val connusDuCorpus = setOf(
     // `sources/manifeste.json` et `sources/he-wlc/` — lus par
     // `DiskSourcesRepository` depuis le 24 décembre 2026.
     "sources",
+    // `glossary/<langue>/` — les mots d'or traduits, lus par
+    // `DiskGlossaryRepository` depuis le 24 décembre 2026 (iOS #966).
     "glossary",
     "prononciation",
     // L'index et les parts des fiches de Shem, lus par `ShemotShelf` depuis le
@@ -380,10 +384,11 @@ val connusDuCorpus = setOf(
  * Un nom qui quitte cette liste doit avoir gagné un lecteur le même jour.
  */
 // `sources` en est sorti le 24 décembre 2026 avec son lecteur (la feuille du
-// verset d'origine, #957). Restent ceux dont Android n'a pas encore le lecteur.
+// verset d'origine, #957), `glossary` le même jour avec le sien (les mots d'or
+// dans la langue de l'interface, iOS #966). Restent ceux dont Android n'a pas
+// encore le lecteur.
 val exclusDeLaCopie = setOf(
-    "glossary", // les mots d'or traduits (#966) : pas encore de lecteur
-    "prononciation", // la feuille de prononciation traduite (#969) : de même
+    "prononciation", // la feuille de prononciation traduite (#969) : pas encore de lecteur
 )
 
 tasks.register("verifierLeCorpus") {

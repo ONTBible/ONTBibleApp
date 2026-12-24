@@ -8,6 +8,7 @@ import com.labibleont.ont.data.bundle.AssetLoader
 import com.labibleont.ont.data.bundle.AssetSearchIndex
 import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.AssetSourcesRepository
+import com.labibleont.ont.data.bundle.GlossaryTranslations
 import com.labibleont.ont.data.bundle.SourcesShelf
 import com.labibleont.ont.data.bundle.ShemotLanguage
 import com.labibleont.ont.data.bundle.ShemotShelf
@@ -96,16 +97,44 @@ public class DiskCorpusRepository(
     public fun oublier() {}
 }
 
-/** Le lexique, disque par-dessus bundle. */
-public class DiskGlossaryRepository(
-    private val context: Context,
-    private val dossier: File = CorpusUpdater.dossierParDefaut(context),
+/**
+ * Le lexique, disque par-dessus bundle.
+ *
+ * ## Dans la langue de l'interface (iOS #966)
+ *
+ * Les entrées viennent de `glossary.json`, en français, du disque ou du
+ * paquet. Par-dessus, chaque mot d'or prend le titre et le corps de
+ * `glossary/<langue>/` quand ils y sont — `en-GB`, puis `en`, puis le
+ * français, fiche par fiche, le disque sur le paquet : voir
+ * [GlossaryTranslations]. Ce qui ne se traduit pas reste celui du français.
+ *
+ * Les étagères sont rebâties à chaque lecture de la liste, comme iOS les
+ * rebâtit à chaque relecture : une part descendue se voit au chargement
+ * suivant. La liste n'est lue qu'à l'ouverture du lexique et de la recherche.
+ */
+public class DiskGlossaryRepository internal constructor(
+    private val dossier: File,
+    private val bundle: AssetGlossaryRepository,
+    /** Les dossiers de mots d'or traduits, du plus particulier au plus général ; vide pour le français seul. */
+    private val languages: kotlin.collections.List<String>,
 ) : GlossaryRepository {
 
-    private val bundle = AssetGlossaryRepository(context)
+    public constructor(
+        context: Context,
+        dossier: File = CorpusUpdater.dossierParDefaut(context),
+        languages: kotlin.collections.List<String> = emptyList(),
+    ) : this(dossier, AssetGlossaryRepository(context), languages)
 
-    override fun entries(): kotlin.collections.List<GlossaryEntry> =
-        lireDuDisque<GlossaryFile>(dossier, "glossary.json")?.entries?.map { it.versDomaine() } ?: bundle.entries()
+    override fun entries(): kotlin.collections.List<GlossaryEntry> {
+        val french = lireDuDisque<GlossaryFile>(dossier, "glossary.json")?.entries?.map { it.versDomaine() }
+            ?: bundle.entries()
+        val translations = GlossaryTranslations(
+            readDisk = { chemin -> runCatching { File(dossier, chemin).takeIf { it.isFile }?.readText() }.getOrNull() },
+            readBundle = bundle.lire,
+            languages = languages,
+        )
+        return translations.overlay(french)
+    }
 
     // ## Le demi-mégaoctet était un bon argument, et la paresse le règle
     //
@@ -175,14 +204,19 @@ public class DiskSearchIndex internal constructor(
 }
 
 /** Les fiches des noms propres, disque par-dessus bundle. */
-public class DiskShemotRepository(
-    private val context: Context,
-    private val dossier: File = CorpusUpdater.dossierParDefaut(context),
+public class DiskShemotRepository internal constructor(
+    private val dossier: File,
+    /** Le paquet, **de la même langue** : chaque étage de [ChainedShemotRepository] a le sien. */
+    private val bundle: AssetShemotRepository,
     /** Le code de dossier du vault ([ShemotLanguage]), `null` pour le français. */
-    private val langue: String? = null,
+    private val langue: String?,
 ) : ShemotRepository {
 
-    private val bundle = AssetShemotRepository(context, langue)
+    public constructor(
+        context: Context,
+        dossier: File = CorpusUpdater.dossierParDefaut(context),
+        langue: String? = null,
+    ) : this(dossier, AssetShemotRepository(context, langue), langue)
 
     // L'étagère garde ses propres caches (index, parts) : l'oubli la
     // remplace d'un bloc, comme iOS remplace son `shelf`.
@@ -218,9 +252,13 @@ public class DiskShemotRepository(
     /**
      * Les titres traduits à afficher. L'index du disque fait foi dès qu'il
      * est là ; une fiche n'y passe que si la part de son corps est là, sur le
-     * disque **ou** dans le paquet.
+     * disque **ou** dans le paquet. `null` quand ni l'un ni l'autre ne porte
+     * la langue.
+     *
+     * Interne et non privée : [ChainedShemotRepository] pose ceux d'une
+     * variante régionale par-dessus ceux de sa langue.
      */
-    private fun titresTraduits(): Map<String, String>? {
+    internal fun titresTraduits(): Map<String, String>? {
         val indexDuDisque = etagere.indexTraduit() ?: return bundle.titresTraduits()
         val surLeDisque = etagere.titresTraduits().orEmpty()
         val dansLePaquet = bundle.titresTraduits().orEmpty()
@@ -229,7 +267,8 @@ public class DiskShemotRepository(
 
     // Une fiche que l'index du disque ne traduit plus ne reprend pas la
     // traduction d'un paquet plus ancien : l'index du disque fait foi.
-    private fun corpsTraduit(lemma: String): kotlin.collections.List<Block>? {
+    // Interne pour la même raison que `titresTraduits`.
+    internal fun corpsTraduit(lemma: String): kotlin.collections.List<Block>? {
         etagere.corpsTraduit(lemma)?.let { return it }
         val index = etagere.indexTraduit()
         if (index != null && lemma !in index) return null
@@ -257,6 +296,85 @@ public class DiskShemotRepository(
         etagere = nouvelleEtagere()
         duDisque.forget()
         passagesDuDisque.forget()
+    }
+}
+
+/**
+ * Les fiches de Shem dans la langue de l'interface, **variante régionale
+ * comprise** : `en-GB`, puis `en`, puis le français — fiche par fiche (iOS
+ * #950, `ChainedShemotRepository`).
+ *
+ * ## Un étage par dossier du vault
+ *
+ * Chaque code de [ShemotLanguage.chain] reçoit son propre
+ * [DiskShemotRepository] sur son propre paquet. Un étage ne connaît qu'une
+ * langue, et il applique seul la règle de #911 : une fiche ne passe à sa
+ * langue que si son corps traduit y est, du disque ou du paquet.
+ *
+ * Ce dépôt-ci ne fait qu'**interroger les étages dans l'ordre**. Le plus
+ * particulier répond d'abord ; ce qu'il ne traduit pas descend à l'étage
+ * suivant ; le dernier rend le français quand lui non plus ne traduit pas.
+ *
+ * ## Pourquoi pas une liste de langues dans `ShemotShelf`
+ *
+ * Le partage disque / paquet de [DiskShemotRepository] se décide **par
+ * langue** : « le disque fait foi quand il porte la langue ». Une étagère à
+ * deux langues aurait mêlé les deux questions — un titre `en` du disque sur un
+ * corps `en-GB` du paquet. Empiler des dépôts entiers garde chaque langue
+ * cohérente, et ne touche à rien de ce que #911 a éprouvé. Le prix, celui
+ * d'iOS : un lecteur britannique décode l'index français une fois de plus.
+ */
+public class ChainedShemotRepository internal constructor(
+    /** Du plus particulier au plus général ; jamais vide. */
+    private val layers: kotlin.collections.List<DiskShemotRepository>,
+) : ShemotRepository {
+
+    /** @param languages les dossiers du vault, dans l'ordre ; vide pour le français seul. */
+    public constructor(
+        context: Context,
+        dossier: File = CorpusUpdater.dossierParDefaut(context),
+        languages: kotlin.collections.List<String>,
+    ) : this(layersFor(languages) { langue -> DiskShemotRepository(context, dossier, langue) })
+
+    private val base: DiskShemotRepository = layers.last()
+    private val variants: kotlin.collections.List<DiskShemotRepository> = layers.dropLast(1)
+
+    // La fiche du dernier étage — le français, titre de sa langue posé —,
+    // puis le titre de chaque variante par-dessus, la plus particulière en
+    // dernier pour qu'elle l'emporte.
+    override fun fiche(lemma: String): ShemEntry? =
+        base.fiche(lemma)?.let { entry -> overlay(listOf(entry)).first() }
+
+    override fun all(): kotlin.collections.List<ShemEntry> = overlay(base.all())
+
+    override fun definition(lemma: String): kotlin.collections.List<Block>? =
+        variants.firstNotNullOfOrNull { it.corpsTraduit(lemma) } ?: base.definition(lemma)
+
+    // Les passages ne dépendent pas de la langue : ceux du dernier étage.
+    override fun occurrences(lemma: String): kotlin.collections.List<Occurrence> = base.occurrences(lemma)
+
+    /** Les titres affichables, tous étages confondus ; `null` quand aucun étage ne porte sa langue. */
+    internal fun titresTraduits(): Map<String, String>? =
+        layers.reversed().fold(null as Map<String, String>?) { merged, layer ->
+            val titles = layer.titresTraduits() ?: return@fold merged
+            merged.orEmpty() + titles
+        }
+
+    private fun overlay(entries: kotlin.collections.List<ShemEntry>): kotlin.collections.List<ShemEntry> =
+        variants.reversed().fold(entries) { acc, variant -> ShemotShelf.superposer(acc, variant.titresTraduits()) }
+
+    /** Chaque étage oublie ce qu'il tient (iOS `ChainedShemotRepository.oublier()`). */
+    public fun oublier() {
+        layers.forEach { it.oublier() }
+    }
+
+    internal companion object {
+        /** Un étage par code, ou un seul étage français quand la chaîne est vide. */
+        fun layersFor(
+            languages: kotlin.collections.List<String>,
+            layer: (String?) -> DiskShemotRepository,
+        ): kotlin.collections.List<DiskShemotRepository> =
+            (if (languages.isEmpty()) listOf(null) else languages).map(layer)
     }
 }
 
