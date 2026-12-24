@@ -120,6 +120,10 @@ targets:
           - "data/sources/**"
           - "data/shemot"
           - "data/shemot/**"
+          # `shemot.json` entier (16,8 Mo pour le corpus complet) ne sert plus
+          # au paquet : l'index et les parts le remplacent. `corpus.sh` le
+          # copie encore, pour le site et pour Android qui lisent `dist/`.
+          - "data/shemot.json"
       - path: Resources/data/sources
         type: folder
       # **Les fiches de Shem partagées, en dossier elles aussi.** Aplaties,
@@ -127,12 +131,11 @@ targets:
       # les parts `a.json`, `h.json` — des noms qui ne disent plus ce qu'ils
       # sont, et qu'un fichier de plus suffirait à faire entrer en collision.
       #
-      # `optional` : le dossier n'existe qu'après `scripts/corpus.sh`. Sans
-      # lui, `xcodegen` refuserait un arbre où le pipeline n'a pas encore
-      # tourné ; le dépôt de Shemot du bundle relit alors `shemot.json` entier.
+      # **Pas `optional`** : le dossier est committé, et `shemot.json` entier
+      # n'est plus embarqué. S'il manquait, le paquet partirait sans aucun
+      # nom propre ; mieux vaut que `xcodegen` refuse l'arbre.
       - path: Resources/data/shemot
         type: folder
-        optional: true
     postBuildScripts:
       # Le dSYM est apparié au binaire par UUID : celui d'un autre build ne
       # symbolise rien. Le téléversement doit donc vivre dans le build qui
@@ -439,13 +442,16 @@ targets:
           - "data/sources/**"
           - "data/shemot"
           - "data/shemot/**"
+          # `shemot.json` entier (16,8 Mo pour le corpus complet) ne sert plus
+          # au paquet : l'index et les parts le remplacent. `corpus.sh` le
+          # copie encore, pour le site et pour Android qui lisent `dist/`.
+          - "data/shemot.json"
       - path: Resources/data/sources
         type: folder
       # Les fiches de Shem partagées — même référence de dossier qu'iOS, et
       # pour la même raison. Voir la cible iOS.
       - path: Resources/data/shemot
         type: folder
-        optional: true
     info:
       path: Info-Mac.plist
       properties:
