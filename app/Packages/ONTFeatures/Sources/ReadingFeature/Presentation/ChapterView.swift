@@ -1189,6 +1189,7 @@ private struct VerseRow: View {
 private struct VerseActionBar: View {
     @Environment(ReadingModel.self) private var model
     @Environment(\.ontTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
     var spacing = ONTSpacing()
     var echelle = ONTScaled()
 
@@ -1277,7 +1278,7 @@ private struct VerseActionBar: View {
                         // reprend la carte là où le doigt l'a laissée.
                         selection.removeAll()
                     } else {
-                        withAnimation(ONTMouvement.retourDeCarte) {
+                        ONTMouvement.avec(reduireLeMouvement, ONTMouvement.retourDeCarte) {
                             glissement = 0
                         }
                     }
