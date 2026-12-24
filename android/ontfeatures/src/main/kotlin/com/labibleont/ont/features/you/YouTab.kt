@@ -178,7 +178,9 @@ public fun YouTab(
                 Spacer(Modifier.height(espace.xl))
             }
 
-            ONTSectionHeader(stringResource(R.string.compte))
+            // Pas d'en-tête « Compte » sur ce groupe : le titre de l'écran, ou
+            // celui de la feuille, le dit déjà. Retiré le 24 décembre 2026, avec
+            // iOS, parce que la feuille l'affichait deux fois de suite.
             ONTGroup {
                 Column(
                     modifier = Modifier.padding(espace.m),
