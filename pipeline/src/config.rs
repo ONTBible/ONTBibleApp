@@ -352,15 +352,14 @@ fn porte_des_unites(dossier: &Path) -> bool {
 /// suffit. Porter le statut dans la table rend l'oubli impossible plutôt
 /// qu'improbable.
 ///
-/// ## Pourquoi la variante s'appelle encore `Atelier`
+/// ## La variante a changé de nom, pas sa valeur
 ///
-/// Le code dit « workshop » depuis #929, mais `Status` est un type **partagé** :
-/// le site le nomme, `pipeline::Status::Atelier`, dans un `match` de
-/// `ONTBibleWebapp/src/infrastructure/corpus.rs`. Renommer la variante ici
-/// casserait la compilation du site à la prochaine promotion vers `webapp`. Elle
-/// changera de nom quand le site ne la nommera plus. Sa valeur JSON,
-/// `"atelier"`, ne change pas : c'est celle que lisent les apps installées.
-pub const WORKSHOP: (Status, &str) = (Status::Atelier, SKELETON);
+/// `Status::Workshop` s'appelait `Atelier` jusqu'à #936. Le type est
+/// **partagé** : le site le lit. Il ne la nommait plus depuis sa PR #393, qui a
+/// remplacé le bras par `_ => Status::Draft`, et c'est ce qui a permis le
+/// renommage. La valeur JSON reste `"atelier"` (`#[serde(rename)]`) : c'est
+/// celle que lisent les apps installées.
+pub const WORKSHOP: (Status, &str) = (Status::Workshop, SKELETON);
 
 /// Les arbres à lire — `TREES`, plus l'atelier quand on le demande.
 ///
@@ -1218,7 +1217,7 @@ mod workshop_tests {
         let liste = arbres_avec(false);
         assert_eq!(liste.len(), TREES.len());
         assert!(
-            !liste.iter().any(|(s, _)| *s == Status::Atelier),
+            !liste.iter().any(|(s, _)| *s == Status::Workshop),
             "l'atelier est dans la liste sans avoir été demandé : {liste:?}"
         );
         assert!(!liste.iter().any(|(_, d)| *d == SKELETON));
@@ -1247,8 +1246,8 @@ mod workshop_tests {
     fn workshop_comes_after_the_published() {
         let liste = arbres_avec(true);
         let position = |s: Status| liste.iter().position(|(st, _)| *st == s);
-        assert!(position(Status::Atelier) > position(Status::Locked));
-        assert!(position(Status::Atelier) > position(Status::Brouillon));
+        assert!(position(Status::Workshop) > position(Status::Locked));
+        assert!(position(Status::Workshop) > position(Status::Brouillon));
     }
 
     #[test]
