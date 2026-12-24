@@ -3,7 +3,8 @@ package com.labibleont.ont.designsystem.components
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
@@ -40,7 +41,12 @@ public fun ONTModalSheet(
     val theme = LocalReadingTheme.current
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // Pleine d'emblée, sans palier à mi-hauteur : seules « cachée » et
+        // « dépliée » sont permises (l'ancien `skipPartiallyExpanded = true`).
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
         containerColor = containerColor,
         contentColor = ONTColors.ink(theme),
         content = content,
