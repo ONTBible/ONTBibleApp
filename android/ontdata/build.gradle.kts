@@ -68,4 +68,14 @@ tasks.withType<Test>().configureEach {
         .file("../../app/Resources/Gloses.xcstrings")
         .withPropertyName("catalogueDesGloses")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // Le corpus du pipeline aussi : `CollisionDesVersetsTest`,
+    // `SourcesDuPaquetTest` et d'autres lisent `app/Resources/data` sur le
+    // disque. Non déclaré, un corpus régénéré laissait l'épreuve `UP-TO-DATE`,
+    // ou la faisait rendre `FROM-CACHE` des résultats calculés sur un autre
+    // corpus — vu le 24 décembre 2026 : des épreuves vertes sur une graine
+    // qu'elles auraient dû refuser.
+    inputs
+        .dir("../../app/Resources/data")
+        .withPropertyName("corpusDuPipeline")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
