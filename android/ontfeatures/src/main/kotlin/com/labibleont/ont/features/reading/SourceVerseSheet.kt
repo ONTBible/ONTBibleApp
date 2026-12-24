@@ -454,9 +454,18 @@ private fun WordCard(
     val cible = word.target
     // La part d'une fiche de Shem pèse jusqu'à 2,4 Mo : lue hors du fil principal.
     // `entryOf` en clé : le lexique arrive en fond, et la fonction change alors.
-    val fiche by produceState<WordEntry?>(null, cible, entryOf) {
-        value = cible?.let { withContext(Dispatchers.IO) { entryOf(it) } }
+    // `EntryLookup.Pending` tant que la lecture n'est pas revenue : sans ce
+    // troisième état, la carte affichait « pas de fiche » le temps de la lire.
+    val recherche by produceState<EntryLookup>(EntryLookup.Pending, cible, entryOf) {
+        value = if (cible == null) {
+            EntryLookup.Missing
+        } else {
+            withContext(Dispatchers.IO) { entryOf(cible) }?.let(EntryLookup::Found) ?: EntryLookup.Missing
+        }
     }
+    val fiche = (recherche as? EntryLookup.Found)?.entry
+    // On n'ouvre que ce qui existe : une cible sans fiche ouvrirait « Fiche introuvable ».
+    val ouvrable = cible.takeIf { fiche != null }
     val forme = RoundedCornerShape(ONTRadius.card)
     val typo = ONTTypography(
         preferences.textSize.toFloat(), theme, preferences.bodyFont,
@@ -470,7 +479,7 @@ private fun WordCard(
             .clip(forme)
             .background(ONTColors.surface(theme))
             .border(1.dp, ONTColors.accent(theme).copy(alpha = 0.5f), forme)
-            .then(if (cible != null) Modifier.clickable { onOpenEntry(cible) } else Modifier)
+            .then(if (ouvrable != null) Modifier.clickable { onOpenEntry(ouvrable) } else Modifier)
             .padding(espace.l),
     ) {
         Row(verticalAlignment = Alignment.Top) {
@@ -491,8 +500,8 @@ private fun WordCard(
                     Text(it, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = ONTColors.inkSoft(theme))
                 }
             }
-            if (cible != null) {
-                IconButton(onClick = { onOpenEntry(cible) }) {
+            if (ouvrable != null) {
+                IconButton(onClick = { onOpenEntry(ouvrable) }) {
                     Icon(
                         Icons.Filled.OpenInFull,
                         contentDescription = stringResource(R.string.expand_entry),
@@ -508,16 +517,17 @@ private fun WordCard(
             verticalArrangement = Arrangement.spacedBy(espace.s),
             modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
         ) {
-            when {
-                definition.isNotEmpty() -> for (bloc in definition) {
+            when (emptyCardMessage(recherche)) {
+                null -> for (bloc in definition) {
                     BlocDeFiche(bloc = bloc, typo = typo, preferences = preferences)
                 }
-                cible != null -> Text(
+                EmptyCardMessage.LOADING -> Unit
+                EmptyCardMessage.NO_DEFINITION -> Text(
                     stringResource(R.string.entry_without_definition),
                     fontSize = 16.sp,
                     color = ONTColors.inkSoft(theme),
                 )
-                else -> {
+                EmptyCardMessage.NO_ENTRY -> {
                     Text(
                         stringResource(R.string.word_without_entry),
                         fontSize = 16.sp,
@@ -592,4 +602,30 @@ internal fun shortWitnessName(name: String): String {
 internal fun stepVerse(rank: Int, step: Int, count: Int): Int {
     val target = rank + step
     return if (target in 0 until count) target else rank
+}
+
+/** Où en est la lecture de la fiche d'un mot. */
+internal sealed interface EntryLookup {
+    data object Pending : EntryLookup
+    data object Missing : EntryLookup
+    data class Found(val entry: WordEntry) : EntryLookup
+}
+
+internal enum class EmptyCardMessage { LOADING, NO_DEFINITION, NO_ENTRY }
+
+/**
+ * Ce que dit une carte qui n'a pas de définition à montrer — `null` quand elle
+ * en a une. La règle, la même sur iOS depuis le 24 décembre 2026 :
+ *
+ * - fiche trouvée, définition vide → « Cette fiche n'a pas encore de définition. »
+ * - cible sans fiche, ou aucune cible → « Ce mot n'a pas encore de fiche ONT. »
+ *
+ * Une cible sans fiche arrive quand les sources et les fiches ne sont pas de la
+ * même génération (graphie `noach` d'un côté, `noaḥ` de l'autre).
+ */
+internal fun emptyCardMessage(lookup: EntryLookup): EmptyCardMessage? = when (lookup) {
+    EntryLookup.Pending -> EmptyCardMessage.LOADING
+    EntryLookup.Missing -> EmptyCardMessage.NO_ENTRY
+    is EntryLookup.Found ->
+        if (lookup.entry.definition.isEmpty()) EmptyCardMessage.NO_DEFINITION else null
 }
