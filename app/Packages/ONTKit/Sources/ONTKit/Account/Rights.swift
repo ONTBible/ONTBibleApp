@@ -32,6 +32,25 @@ public enum AccountRight {
     /// Les droits que l'écran du registre propose, dans l'ordre où il les
     /// montre.
     public static let all = [workshop, administration]
+
+    /// Les noms que les clés prennent depuis le renommage atelier → workshop
+    /// (#929). Le serveur les accepte en entrée mais émet encore les anciens ;
+    /// le jour où il émettra les neufs, cette version doit les reconnaître.
+    static let renamedKeys = ["workshop": workshop, "workshop-preview": workshopPreview]
+
+    /// La clé sous le nom que cette version compare — l'ancien, celui qu'émet
+    /// le serveur et qu'elle renvoie dans un `PUT` : un backend non redéployé
+    /// refuserait le neuf.
+    public static func canonical(_ key: String) -> String {
+        renamedKeys[key] ?? key
+    }
+
+    /// Une liste de clés lue du serveur, ramenée aux noms comparés, sans
+    /// doublon et dans l'ordre reçu.
+    public static func canonical(_ keys: [String]) -> [String] {
+        var seen = Set<String>()
+        return keys.map(canonical).filter { seen.insert($0).inserted }
+    }
 }
 
 /// Une ligne du registre des droits, telle que `GET /administration/droits` la

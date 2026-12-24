@@ -107,9 +107,12 @@ public struct HTTPRightsService: RightsService {
         let droits: [String]
     }
 
+    // Chaque clé reçue passe par `AccountRight.canonical` : `workshop` se lit
+    // comme `atelier` depuis #929, pour qu'un serveur qui émettra le nom neuf
+    // ne retire rien à cette version.
     public func ownRights() async throws -> Set<String> {
         let body: OwnRightsBody = try await get("droits")
-        return Set(body.droits)
+        return Set(AccountRight.canonical(body.droits))
     }
 
     public func registry() async throws -> [RegistryEntry] {
@@ -118,11 +121,11 @@ public struct HTTPRightsService: RightsService {
             RegistryEntry(
                 subject: $0.sujet,
                 rawKind: $0.nature,
-                rights: $0.droits,
+                rights: AccountRight.canonical($0.droits),
                 designates: $0.designe,
                 currentName: $0.nom_actuel,
-                baseRights: $0.socle.map(Set.init),
-                grantedRights: $0.accordes.map(Set.init)
+                baseRights: $0.socle.map { Set(AccountRight.canonical($0)) },
+                grantedRights: $0.accordes.map { Set(AccountRight.canonical($0)) }
             )
         }
     }
@@ -134,9 +137,9 @@ public struct HTTPRightsService: RightsService {
         return RightsChange(
             subject: body.sujet,
             rawKind: body.nature,
-            before: Set(body.avant),
-            granted: Set(body.accordes),
-            base: Set(body.socle)
+            before: Set(AccountRight.canonical(body.avant)),
+            granted: Set(AccountRight.canonical(body.accordes)),
+            base: Set(AccountRight.canonical(body.socle))
         )
     }
 
@@ -149,8 +152,8 @@ public struct HTTPRightsService: RightsService {
                     author: $0.par,
                     subject: $0.sujet,
                     rawKind: $0.nature,
-                    before: Set($0.avant),
-                    after: Set($0.apres)
+                    before: Set(AccountRight.canonical($0.avant)),
+                    after: Set(AccountRight.canonical($0.apres))
                 )
             }
             // Le plus récent d'abord, quel que soit l'ordre du serveur ; une

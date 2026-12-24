@@ -91,7 +91,7 @@ struct RootView: View {
         // est choisi : un atelier descendu maintenant sera lu la prochaine
         // fois. Pas de tâche d'arrière-plan : le manifeste fait deux cents
         // octets, et le demander coûte moins que de décider quand le demander.
-        .task { await composition.atelier.synchroniser() }
+        .task { await composition.workshop.synchroniser() }
     }
 
     /// **Sur l'iPhone, Qahal et le compte vivent sous la vue principale.**
