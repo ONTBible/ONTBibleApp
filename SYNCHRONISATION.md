@@ -13826,6 +13826,15 @@ lu, et `scripts/verifier-les-textes-lus.py` le garde en CI. La fiche d'un mot
 affichait aussi une « Règle de balisage », retirée des applis et du corpus émis
 (app #802).
 
+==Le ř roulé est la valeur ancienne, pas un choix de l'ONT== : corrigé le même jour
+dans la feuille de prononciation et au §2.12, sources en KB-0076.
+
+==Lu sur le site en ligne, pas sur le corpus émis== : l'ancien rendu restait
+affiché sous 64 titres du lexique, quelque 460 mots cités dans les gloses
+gardaient l'ancienne graphie, et deux tableaux montraient des crochets bruts,
+le pipeline coupant leur ligne à chaque barre (#288). Le contrôle garde
+maintenant ces trois formes, sauf les mots cités : seule la lecture les trouve.
+
 | dépôt | ce que ça engage |
 |---|---|
 | `ONTBibleTranslation` | la conversion, deux scripts, un contrôle |
