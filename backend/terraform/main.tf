@@ -380,7 +380,14 @@ resource "aws_lambda_function" "api" {
       # réglage facultatif une panne.
       ONT_DROITS = var.ont_droits
       # Les deux canaux de l'atelier, lus dans S3 (#605) — voir workshop.tf.
-      ONT_ATELIER_BUCKET = aws_s3_bucket.workshop.bucket
+      #
+      # **Sous deux noms depuis le renommage atelier → workshop (#929).** Le
+      # backend renommé lit `ONT_WORKSHOP_BUCKET`, puis l'ancien ; celui d'avant
+      # ne lit que `ONT_ATELIER_BUCKET`. Les deux restent posés tant que ce
+      # dernier peut tourner : retirer l'ancien avant que #929 soit déployé
+      # couperait S3 à la Lambda, qui servirait le paquet de son zip.
+      ONT_WORKSHOP_BUCKET = aws_s3_bucket.workshop.bucket
+      ONT_ATELIER_BUCKET  = aws_s3_bucket.workshop.bucket
     }
   }
 

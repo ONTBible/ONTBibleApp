@@ -294,7 +294,23 @@ public struct FeuilleDuVersetSource: View {
     /// n'est pas du latin qu'on renverse, et le système sait déjà couper les
     /// lignes dans le bon sens. Le flot suit alors le texte réel — un verset
     /// long se replie comme il se replierait sur une page.
-    private func motsEnFlot(_ v: VersetAffiche) -> some View {
+    @ViewBuilder private func motsEnFlot(_ v: VersetAffiche) -> some View {
+        if v.mots.isEmpty {
+            // **Un témoin qui n'étiquette pas ses mots montre quand même son
+            // verset.** La feuille restait vide au-dessus de la pagination ;
+            // Android montrait le texte entier, et c'est lui qui avait raison
+            // (#957, 24/12/26).
+            Text(v.texte)
+                .font(theme.type.hebrew.font)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .environment(\.layoutDirection, .rightToLeft)
+        } else {
+            flotEtiquete(v)
+        }
+    }
+
+    private func flotEtiquete(_ v: VersetAffiche) -> some View {
         FlotDeMots(
             mots: v.mots,
             choisi: mot,
@@ -304,7 +320,7 @@ public struct FeuilleDuVersetSource: View {
             // Une animation courte : le lecteur suit son doigt du haut vers le
             // bas, et une transition lente lui ferait perdre le lien entre le
             // mot qu'il touche et la carte qui répond.
-            withAnimation(ONTMouvement.ressortVif) { mot = index }
+            ONTMouvement.avec(reduceMotion, ONTMouvement.ressortVif) { mot = index }
         }
         .environment(\.layoutDirection, .rightToLeft)
     }
@@ -372,7 +388,7 @@ public struct FeuilleDuVersetSource: View {
     private func changerDeVerset(_ pas: Int, parDerriere: Bool = false) {
         let vise = position + pas
         guard versets.indices.contains(vise) else { return }
-        withAnimation(ONTMouvement.arrivee) {
+        ONTMouvement.avec(reduceMotion, ONTMouvement.arrivee) {
             position = vise
             // **Le mot ne se conserve jamais d'un verset à l'autre** : garder
             // l'index désignerait un mot sans rapport, au hasard de deux
@@ -467,7 +483,7 @@ extension FeuilleDuVersetSource {
                 )
             )
             .onChange(of: mot) { _, n in
-                withAnimation(ONTMouvement.ressortVif) { proxy.scrollTo(n, anchor: .leading) }
+                ONTMouvement.avec(reduceMotion, ONTMouvement.ressortVif) { proxy.scrollTo(n, anchor: .leading) }
             }
             // **Un verset neuf s'ouvre sur son mot choisi.** Le carrousel est
             // recréé à chaque verset (`.id` plus bas), et il partait toujours de
@@ -784,7 +800,10 @@ private struct CarteDuMot: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollBounceBehavior(.basedOnSize)
-        } else if mot.fiche != nil {
+        } else if fiche != nil {
+            // La fiche existe, sa définition est vide. Une cible qui ne trouve
+            // pas sa fiche tombe dans le cas suivant : dire « cette fiche »
+            // d'une fiche introuvable affirmait ce qui n'est pas.
             Text("Cette fiche n'a pas encore de définition.")
                 .font(ONTUI.callout)
                 .foregroundStyle(.secondary)

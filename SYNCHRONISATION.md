@@ -14054,3 +14054,29 @@ langue courante. Une langue de plus de 2 Mo gzippés n'embarque que son index.
 | `ONTBibleWebapp` | `corpus-publie.py` publie `shemot/` et `shemot/<langue>/` avec empreintes, écrit les cartes `shemot` et `shemot.languages`, garde `fichiers.shemot`, et laisse `SCHEMA_DU_MANIFESTE` à 2. Le site compile toujours `shemot.json` entier |
 | `ONTBibleTranslation` | les fiches traduites gardent la clé française, et `## Source` et `## Formes` en français ; les renvois restent dans la langue de la fiche |
 | Pinkha | lit le manifeste de `/corpus/` : deux cartes facultatives de plus, rien de retiré |
+
+## 24 décembre 2026 — « atelier » devient « workshop » dans le code ; les contrats gardent l'ancien nom (#929)
+
+Décision de Gloire : le code dit « workshop » partout, les commentaires
+français gardent « atelier ». Le backend ouvre la marche, et ses contrats
+changent **en douceur** : aucune app installée ne perd l'atelier.
+
+| contrat | ce que le backend accepte | ce qu'il émet |
+|---|---|---|
+| routes | `/workshop`, `/workshop/manifest` **et** `/atelier`, `/atelier/manifeste` | — |
+| pointeur | `vnd.ont.workshop-pointer+json` **et** `vnd.ont.atelier-pointer+json` | le type demandé, le neuf si les deux |
+| droits | `workshop`, `workshop-preview` **et** `atelier`, `atelier-essai` | **`atelier`, `atelier-essai`** — inchangé |
+| environnement | `ONT_WORKSHOP_BUCKET`/`_DIR`, sinon `ONT_ATELIER_*` | — |
+
+**L'émission des droits ne change pas encore** : Android et le site comparent
+la chaîne `"atelier"`. Elle basculera quand toutes les versions installées
+liront les deux noms, sur décision de Gloire. Terraform et les clés S3
+`lambda-atelier/…` restent tels quels : les renommer est un `terraform apply`.
+
+### Ce que ça change pour les voisins
+
+| dépôt | quoi |
+|---|---|
+| `ONTBibleApp` | backend : fait (#929). iOS, pipeline, scripts et CI suivent par PR séparées. **Android** : lit les deux noms de droits et de pointeur (#930) |
+| `ONTBibleWebapp` | l'écran `/admin` compare `"atelier"` : lire aussi `workshop` et `workshop-preview` avant que l'émission ne bascule. Rien ne casse aujourd'hui |
+| `ONTBibleTranslation` | ses dossiers suivent de son côté ; les clés S3 de publication ne changent pas |

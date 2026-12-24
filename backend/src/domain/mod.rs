@@ -1,6 +1,5 @@
 //! Le domaine — ce que le backend sait, indépendamment d'AWS et d'axum.
 
-pub mod atelier;
 pub mod capacites;
 pub mod diffusion;
 pub mod droits;
@@ -9,6 +8,7 @@ pub mod passkey;
 pub mod ports;
 pub mod sync;
 pub mod token;
+pub mod workshop;
 
 use serde::{Deserialize, Serialize};
 

@@ -548,9 +548,6 @@ private struct AccountSection: View {
                     }
                 }
                 .padding(.vertical, spacing.xs)
-            } header: {
-                Text("Compte")
-                    .font(ONTUI.enteteDeListe)
             } footer: {
                 // L'échec **s'ajoute** à l'explication, il ne la remplace pas.
                 //
@@ -582,8 +579,11 @@ private struct AccountSection: View {
             }
             .ontLigneDeCarte()
 
+        // **Aucune section ne s'intitule « Compte »** : la feuille porte déjà ce
+        // titre, et l'en-tête le redisait juste dessous (relevé par Android,
+        // 24/12/26).
         case .working:
-            Section(header: Text("Compte").font(ONTUI.enteteDeListe)) {
+            Section {
                 HStack(spacing: spacing.m) {
                     ProgressView()
                     Text("Connexion…").foregroundStyle(.secondary)
@@ -665,9 +665,6 @@ private struct AccountSection: View {
                     }
                     .disabled(account.syncing)
                 }
-            } header: {
-                Text("Compte")
-                    .font(ONTUI.enteteDeListe)
             } footer: {
                 // **La phrase dit maintenant ce que l'interrupteur ne retient
                 // pas**, et c'est la moitié qui manquait.
