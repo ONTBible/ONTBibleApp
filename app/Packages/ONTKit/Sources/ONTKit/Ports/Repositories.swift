@@ -53,11 +53,34 @@ public protocol GlossaryRepository: Sendable {
 /// populations vivent dans deux fichiers, et un port commun ferait chercher un
 /// nom propre dans le glossaire — où il n'est pas, et où la jointure échouerait
 /// sans rien dire.
+///
+/// ## La liste d'un côté, le corps de l'autre
+///
+/// `entries()` rend les fiches **sans leur corps** : c'est ce que la liste et
+/// les repères affichent, et c'est tout ce qui se lit au lancement. Le corps
+/// d'une fiche se demande à part, par `definition(of:)`, à son ouverture.
+///
+/// À ~3 300 fiches, le corps fait presque tout le poids — 16,8 Mo sur 17 —, et
+/// le décoder entier pour dessiner une liste de noms faisait payer à chaque
+/// lancement ce que seule une fiche ouverte demande.
 public protocol ShemotRepository: Sendable {
     func entries() throws -> [ShemEntry]
+    /// Le corps de la fiche d'un nom, titres de section compris.
+    ///
+    /// Rend `[]` pour une fiche **pas encore écrite** ; lève quand le corps
+    /// ne peut pas être lu — fichier absent ou illisible, lemme que sa part ne
+    /// porte pas. Les deux états ne se confondent pas : le premier est une
+    /// fiche à écrire, le second une panne.
+    func definition(of lemma: String) throws -> [Block]
     /// Les passages où un nom paraît — lus de `occurrences.json`, table
     /// `byShem`, à part de celle des intraduisibles.
     func occurrences(of lemma: String) -> [Occurrence]
+}
+
+/// Pourquoi le corps d'une fiche de Shem n'a pas pu être lu.
+public enum ShemDefinitionFailure: Error, Equatable {
+    /// Aucune source ne porte le corps de ce lemme.
+    case unavailable(lemma: String)
 }
 
 extension ShemotRepository {

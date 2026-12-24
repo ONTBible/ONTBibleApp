@@ -241,7 +241,8 @@ public data class ShemEntry(
     public val lemma: String,
     /** La forme d'affichage, avec sa casse et son apostrophe — `Na'amah`. */
     public val title: String,
-    public val definition: kotlin.collections.List<Block>,
+    // Le corps de la fiche n'est pas ici : il se demande à
+    // `ShemotRepository.definition`, à l'ouverture. Voir ce port.
     /**
      * La forme hébraïque que la fiche déclare — vocalisée, ou en consonnes
      * seules quand le témoin n'a pas de voyelles : elle s'affiche telle quelle.

@@ -37,10 +37,26 @@ public actor CorpusUpdater {
             let octets: Int
         }
 
+        /// Les fiches de Shem partagées — l'index sans corps, et une part de
+        /// corps par lettre.
+        ///
+        /// **Une carte à part, et pas des clés de plus dans `fichiers`.** Une
+        /// version installée avant elle décode le manifeste sans la voir —
+        /// `JSONDecoder` ignore une clé que le type ne déclare pas — et continue
+        /// de prendre `fichiers.shemot`, le fichier entier. Monter `schema`
+        /// pour l'annoncer ferait refuser le manifeste **entier** à ces
+        /// versions : plus aucune correction ne les atteindrait.
+        struct Shemot: Decodable, Sendable, Equatable {
+            let index: Entry
+            let parts: [String: Entry]
+        }
+
         let schema: Int
         let genere: String
         let fichiers: [String: Entry]
         let livres: [String: Entry]
+        /// Absente d'un manifeste publié avant le partage des fiches.
+        let shemot: Shemot?
 
         /// Tout ce qu'il désigne, sous la forme `nom local → entrée`.
         ///
@@ -63,9 +79,29 @@ public actor CorpusUpdater {
                 "recherche": "search.json",
                 "shemot": "shemot.json",
             ]
+            // **Le fichier entier ou les parts, jamais les deux.** Quand le
+            // manifeste porte les parts, `fichiers.shemot` reste publié pour
+            // les versions d'avant — le prendre aussi retéléchargerait
+            // 2,25 Mo compressés à chaque fiche corrigée, le défaut même que
+            // les parts réparent.
+            let skipped: Set<String> = shemot == nil ? [] : ["shemot"]
             return fichiers.compactMap { cle, entree in
-                noms[cle].map { (local: $0, entree: entree) }
+                skipped.contains(cle) ? nil : noms[cle].map { (local: $0, entree: entree) }
             } + livres.map { (local: "books/\($0.key).json", entree: $0.value) }  // ne se traduit pas : chemin de fichier
+                + shemFiles
+        }
+
+        /// L'index et les parts, sous leurs noms locaux — `shemot/index.json`,
+        /// `shemot/a.json`.
+        ///
+        /// Une clé de part qui ne nommerait pas un simple fichier — `../x`,
+        /// `a/b` — est écartée : elle écrirait hors du dossier `shemot/`.
+        private var shemFiles: [(local: String, entree: Entry)] {
+            guard let shemot else { return [] }
+            return [(local: ShemotShelf.indexPath, entree: shemot.index)]
+                + shemot.parts
+                .filter { ShemotShelf.isSafePartKey($0.key) }
+                .map { (local: ShemotShelf.partPath($0.key), entree: $0.value) }
         }
     }
 
@@ -280,6 +316,16 @@ public actor CorpusUpdater {
             if entier {
                 try? publiee.texte.write(
                     to: estampilleDuDisque, atomically: true, encoding: .utf8)
+                // **Le fichier entier d'avant les parts n'a plus de lecteur.**
+                // L'index l'emporte sur lui dès qu'il est posé ; le garder
+                // laisserait 16,8 Mo sur l'appareil pour rien. Seulement quand
+                // le manifeste est entier : avec une part manquante, c'est
+                // encore le socle qui répond pour elle, pas ce fichier.
+                if manifeste.shemot != nil, connus[ShemotShelf.wholePath] != nil {
+                    try? FileManager.default.removeItem(
+                        at: dossier.appendingPathComponent(ShemotShelf.wholePath))
+                    connus[ShemotShelf.wholePath] = nil
+                }
             }
             // Écrit **après** les fichiers, et c'est tout le sujet — voir
             // ci-dessous.
@@ -348,10 +394,12 @@ public actor CorpusUpdater {
 
     private func preparerLeDossier() throws {
         var dossier = self.dossier
-        try FileManager.default.createDirectory(
-            at: dossier.appendingPathComponent("books", isDirectory: true),
-            withIntermediateDirectories: true
-        )
+        for subfolder in ["books", "shemot"] {  // ne se traduit pas : noms de dossiers
+            try FileManager.default.createDirectory(
+                at: dossier.appendingPathComponent(subfolder, isDirectory: true),
+                withIntermediateDirectories: true
+            )
+        }
         var valeurs = URLResourceValues()
         valeurs.isExcludedFromBackup = true
         try? dossier.setResourceValues(valeurs)

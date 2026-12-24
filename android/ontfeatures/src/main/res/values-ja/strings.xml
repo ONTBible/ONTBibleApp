@@ -276,5 +276,6 @@
     </plurals>
     <string name="sync_consent_footer">ハイライトとメモは、あなたが何を読み、どこで立ち止まるかを物語ります。このスイッチがオフの間、それらはこの端末から出ません。</string>
     <string name="lexicon_pick_an_entry">項目を選ぶと、ここで読めます。</string>
+    <string name="shem_unreadable">項目が見つかりません</string>
     <string name="people">人物</string>
 </resources>

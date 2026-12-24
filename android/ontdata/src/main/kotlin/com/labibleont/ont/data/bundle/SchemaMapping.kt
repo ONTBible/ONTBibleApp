@@ -21,6 +21,7 @@ import com.labibleont.ont.data.schema.PorteeDeLaReference as DtoPortee
 import com.labibleont.ont.data.schema.RecordKind as DtoRecordKind
 import com.labibleont.ont.data.schema.SearchRecord as DtoSearchRecord
 import com.labibleont.ont.data.schema.ShemEntry as DtoShemEntry
+import com.labibleont.ont.data.schema.ShemIndexEntry
 import com.labibleont.ont.data.schema.Status as DtoStatus
 import com.labibleont.ont.data.schema.Stub as DtoStub
 import com.labibleont.ont.data.schema.Subtitle as DtoSubtitle
@@ -120,11 +121,21 @@ internal fun DtoInline.versDomaine(): Inline = when (this) {
 internal fun kotlin.collections.List<DtoInline>.versDomaine(): kotlin.collections.List<Inline> =
     map { it.versDomaine() }
 
+// Sans le corps : il se lit à part, à l'ouverture de la fiche (`ShemotShelf`).
 internal fun DtoShemEntry.versDomaine(): ShemEntry =
     ShemEntry(
         lemma = lemma,
         title = title,
-        definition = definition.map { it.versDomaine() },
+        hebrew = hebrew,
+        forms = forms,
+        bodyCount = bodyCount,
+        glossCount = glossCount,
+    )
+
+internal fun ShemIndexEntry.versDomaine(): ShemEntry =
+    ShemEntry(
+        lemma = lemma,
+        title = title,
         hebrew = hebrew,
         forms = forms,
         bodyCount = bodyCount,

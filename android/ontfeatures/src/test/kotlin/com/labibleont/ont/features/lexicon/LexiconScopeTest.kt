@@ -15,7 +15,7 @@ class LexiconScopeTest {
     )
 
     private val entrees = listOf(terme("chesed", true), terme("bara", false), terme("elohim", true, "Élohîm"))
-    private val noms = listOf(ShemEntry("mikhael", "Mikhaʾel", emptyList()), ShemEntry("naamah", "Na'amah", emptyList()))
+    private val noms = listOf(ShemEntry("mikhael", "Mikhaʾel"), ShemEntry("naamah", "Na'amah"))
 
     @Test
     fun `l'ordre est celui de Gloire, Tout d'abord`() {
@@ -47,7 +47,7 @@ class LexiconScopeTest {
 
     @Test
     fun `Tout mele termes et noms, ranges par titre replie`() {
-        val l = toutLeLexique(entrees, noms + ShemEntry("shaul", "Shaʾul", emptyList()), "")
+        val l = toutLeLexique(entrees, noms + ShemEntry("shaul", "Shaʾul"), "")
         assertEquals(
             listOf("bara", "chesed", "Élohîm", "Mikhaʾel", "Na'amah", "Shaʾul"),
             l.map { it.titre },
@@ -56,7 +56,7 @@ class LexiconScopeTest {
 
     @Test
     fun `chercher un nom sous Tout le trouve`() {
-        val l = toutLeLexique(entrees, noms + ShemEntry("shaul", "Shaʾul", emptyList()), "shaul")
+        val l = toutLeLexique(entrees, noms + ShemEntry("shaul", "Shaʾul"), "shaul")
         assertEquals(listOf("shaul"), l.map { (it as EntreeDuLexique.Nom).nom.lemma })
     }
 }

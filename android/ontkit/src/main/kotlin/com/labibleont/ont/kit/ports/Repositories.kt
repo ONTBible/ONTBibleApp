@@ -70,8 +70,27 @@ public interface GlossaryRepository {
 public interface ShemotRepository {
     public fun fiche(lemma: String): ShemEntry?
 
-    /** Toutes les fiches, sans ordre garanti : le segment Shemot du lexique. */
+    /**
+     * Toutes les fiches, **sans leur corps** et sans ordre garanti : le segment
+     * Shemot du lexique.
+     *
+     * ## La liste d'un côté, le corps de l'autre (24 décembre 2026, iOS #903)
+     *
+     * À ~3 300 fiches, le corps fait presque tout le poids — 16,8 Mo sur 17 —,
+     * et le décoder entier pour dessiner une liste de noms faisait payer à
+     * chaque lancement ce que seule une fiche ouverte demande.
+     */
     public fun all(): kotlin.collections.List<ShemEntry>
+
+    /**
+     * Le corps de la fiche d'un nom, titres de section compris.
+     *
+     * Rend une liste vide pour une fiche **pas encore écrite**, et `null` quand
+     * le corps ne peut pas être lu — fichier absent ou illisible, lemme que sa
+     * part ne porte pas. Les deux états ne se confondent pas : le premier est
+     * une fiche à écrire, le second une panne.
+     */
+    public fun definition(lemma: String): kotlin.collections.List<Block>?
 
     /**
      * Les passages où un nom paraît — `occurrences.json`, table `byShem`.

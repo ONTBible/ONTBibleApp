@@ -254,6 +254,12 @@ mkdir -p app/Resources/data
 # que ces deux lignes décident de faire traverser.
 cp dist/*.json app/Resources/data/
 cp -R dist/books app/Resources/data/
+# **Les fiches de Shem partagées** — l'index sans corps et une part par
+# lettre, depuis le 24 décembre 2026. iOS, macOS et Android les lisent à la
+# place de `shemot.json`, qui reste copié : il ne répond que si l'index manque.
+if [ -d dist/shemot ]; then
+  cp -R dist/shemot app/Resources/data/
+fi
 
 # **Le vivier du widget, qui est une copie et non un partage.**
 #

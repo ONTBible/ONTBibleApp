@@ -1478,6 +1478,10 @@
       }
     },
     {
+      "name": "shem_unreadable",
+      "ios": "Fiche introuvable"
+    },
+    {
       "name": "people",
       "ios": "Personnes"
     }

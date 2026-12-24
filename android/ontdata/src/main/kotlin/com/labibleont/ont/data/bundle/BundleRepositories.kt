@@ -8,8 +8,8 @@ import com.labibleont.ont.data.schema.DailyFile
 import com.labibleont.ont.data.schema.GlossaryFile
 import com.labibleont.ont.data.schema.OccurrencesFile
 import com.labibleont.ont.data.schema.SearchFile
-import com.labibleont.ont.data.schema.ShemotFile
 import com.labibleont.ont.data.schema.ontJson
+import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.corpus.Book
 import com.labibleont.ont.kit.corpus.Chuqqah
 import com.labibleont.ont.kit.corpus.Corpus
@@ -126,14 +126,23 @@ public class AssetGlossaryRepository(private val context: Context) : GlossaryRep
  */
 public class AssetShemotRepository(private val context: Context) : ShemotRepository {
 
+    // L'index et ses parts dans `assets/data/shemot/`. `shemot.json` n'est plus
+    // embarqué depuis le 24 décembre 2026 : le repli de `ShemotShelf` ne sert
+    // ici qu'à un paquet construit avant le découpage.
+    private val etagere = ShemotShelf { chemin ->
+        runCatching { context.assets.open("data/$chemin").bufferedReader().use { it.readText() } }.getOrNull()
+    }
+
     private val parLemme = Cache {
-        AssetLoader.decode<ShemotFile>(context, "data/shemot.json")
-            .entries.associate { it.lemma to it.versDomaine() }
+        (etagere.entrees() ?: throw AssetLoader.Introuvable("data/${ShemotShelf.INDEX}"))
+            .associateBy { it.lemma }
     }
 
     override fun fiche(lemma: String): ShemEntry? = parLemme.get()[lemma]
 
     override fun all(): kotlin.collections.List<ShemEntry> = parLemme.get().values.toList()
+
+    override fun definition(lemma: String): kotlin.collections.List<Block>? = etagere.definition(lemma)
 
     private val passages = Cache {
         AssetLoader.decode<OccurrencesFile>(context, "data/occurrences.json")

@@ -173,10 +173,19 @@ public class AtelierUpdater(
     private fun descendreLeCorpus(jeton: String, manifeste: Manifeste): Enveloppe {
         val connexion = ouvrir("$origine/atelier", jeton)
         manifestePose(dossier)?.let { connexion.setRequestProperty("If-None-Match", "\"${it.empreinte}\"") }
+        // ## Au-delà de 6 Mo, le pointeur — 23 décembre 2026
+        //
+        // Une réponse Lambda plafonne à 6 Mo, base64 compris : le paquet de
+        // 5,87 Mo gzippés en faisait ~7,5. On demande l'adresse plutôt que les
+        // octets ; `application/json` suit, pour un serveur d'avant le
+        // pointeur ou un paquet servi depuis le zip de la Lambda.
+        connexion.setRequestProperty("Accept", "$TYPE_DU_POINTEUR, application/json;q=0.5")
         val enveloppe = try {
             val code = connexion.responseCode
             if (code != 200) throw Echec("statut $code sur le corpus")
-            val texte = lireLeCorps(connexion).decodeToString()
+            val corps = lireLeCorps(connexion)
+            val pointeur = connexion.contentType?.lowercase()?.startsWith(TYPE_DU_POINTEUR) == true
+            val texte = (if (pointeur) suivreLePointeur(corps) else corps).decodeToString()
             runCatching { json.decodeFromString<Enveloppe>(texte) }
                 .getOrElse { throw Echec("L'atelier reçu est illisible : ${it.message}") }
         } catch (e: Echec) {
@@ -254,6 +263,34 @@ public class AtelierUpdater(
         marque(dossier).createNewFile()
     }
 
+    /**
+     * Télécharge l'objet désigné par le pointeur, **sans `Authorization`**.
+     *
+     * L'URL porte sa signature dans ses paramètres ; S3 refuse une requête qui
+     * présente deux mécanismes d'authentification à la fois — `400` dès qu'un
+     * `Bearer` accompagne l'URL (mesuré le 24 décembre 2026). D'où une
+     * connexion neuve, et non [ouvrir], qui pose le jeton.
+     */
+    private fun suivreLePointeur(corps: ByteArray): ByteArray {
+        val pointeur = runCatching { json.decodeFromString<Pointeur>(corps.decodeToString()) }
+            .getOrElse { throw Echec("pointeur illisible : ${it.message}") }
+        val connexion = (URL(pointeur.url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 60_000
+        }
+        try {
+            val code = connexion.responseCode
+            if (code != 200) throw Echec("statut $code sur l'objet de l'atelier")
+            return lireLeCorps(connexion)
+        } finally {
+            connexion.disconnect()
+        }
+    }
+
+    /** La réponse pointeur : une URL S3 signée cinq minutes, et l'empreinte du paquet. */
+    @Serializable
+    private data class Pointeur(val url: String, val etag: String = "")
+
     private fun ouvrir(adresse: String, jeton: String): HttpURLConnection =
         (URL(adresse).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
@@ -283,6 +320,9 @@ public class AtelierUpdater(
 
     public companion object {
         private const val POINTEUR = "actif"
+
+        /** Ce que l'app met dans `Accept` pour recevoir l'adresse de l'atelier plutôt que ses octets. */
+        public const val TYPE_DU_POINTEUR: String = "application/vnd.ont.atelier-pointer+json"
         private const val MANIFESTE = "atelier-manifeste.json"
         private val json = Json { ignoreUnknownKeys = true }
 
