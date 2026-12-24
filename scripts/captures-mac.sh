@@ -331,8 +331,14 @@ fi
 # d'estampille ne le rattrape pas quand le changement vient du pipeline : le
 # 1er décembre 2026, la vitrine a montré l'ancienne glose de Besorot avec un
 # bundle qui portait la nouvelle. Voir `Composition.swift`.
+# **Et l'interface en français, imposée.** Depuis les sept langues (10 décembre
+# 2026), l'app suit la langue du système — et la VM est en anglais : le
+# 24 décembre, la série a rendu « Resume / Lexicon / You » à côté du texte
+# français. La langue de l'hôte n'y aurait rien changé non plus ; la vitrine
+# ne doit dépendre d'aucune des deux.
 ouvrir --args -tailleDeCapture "$TAILLE" -tab bible \
-  -lecteurJetable "$LECTEUR_JETABLE" -les-deux-registres -corpusDuBundle
+  -lecteurJetable "$LECTEUR_JETABLE" -les-deux-registres -corpusDuBundle \
+  -AppleLanguages '(fr)' -AppleLocale fr_FR
 LIGNE=$(attendre_la_fenetre) || echec "la fenêtre n'atteint pas $TAILLE — Stage Manager l'a peut-être garée"
 
 # **L'écran de lancement doit avoir fini.** La fenêtre atteint sa taille avant
