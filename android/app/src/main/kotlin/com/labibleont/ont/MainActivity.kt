@@ -59,7 +59,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -83,7 +82,6 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItemCo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -147,6 +145,7 @@ import com.labibleont.ont.data.remote.DiskSearchIndex
 import com.labibleont.ont.data.remote.DiskShemotRepository
 import com.labibleont.ont.data.store.FileReaderStore
 import com.labibleont.ont.data.store.FileReadingTabsStore
+import com.labibleont.ont.designsystem.components.ONTModalSheet
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
 import com.labibleont.ont.designsystem.catalog.DSCatalog
@@ -2145,9 +2144,8 @@ private fun Racine(
 
     // La feuille du compte, pleine, qui monte par le bas.
     if (compteOuvert) {
-        ModalBottomSheet(
+        ONTModalSheet(
             onDismissRequest = { compteOuvert = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = ONTColors.screenBackground(theme),
         ) {
             ecranDuCompte(true)
@@ -2155,9 +2153,8 @@ private fun Racine(
     }
 
     if (reglagesOuverts) {
-        ModalBottomSheet(
+        ONTModalSheet(
             onDismissRequest = { reglagesOuverts = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = ONTColors.screenBackground(theme),
         ) {
             ReadingSettingsSheet(
@@ -2170,9 +2167,8 @@ private fun Racine(
 
     shem?.let { lemme ->
         shemot.fiche(lemme)?.let { entree ->
-            ModalBottomSheet(
+            ONTModalSheet(
                 onDismissRequest = { shem = null },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = ONTColors.surface(theme),
             ) {
                 ShemSheet(
@@ -2192,9 +2188,8 @@ private fun Racine(
     // une rotation. Le `?.let` rend cet accord explicite plutôt que supposé.
     if (prononciationOuverte) {
         lexique.prononciation?.let { feuille ->
-            ModalBottomSheet(
+            ONTModalSheet(
                 onDismissRequest = { prononciationOuverte = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = ONTColors.surface(theme),
             ) {
                 PrononciationSheet(feuille = feuille, preferences = preferences)
@@ -2203,9 +2198,8 @@ private fun Racine(
     }
 
     terme?.let { lemme ->
-        ModalBottomSheet(
+        ONTModalSheet(
             onDismissRequest = { terme = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = ONTColors.surface(theme),
         ) {
             TermSheet(lemme = lemme, model = lexique, reglages = preferences)
