@@ -2207,11 +2207,9 @@ private fun Racine(
                 }
             }
         }
-        ModalBottomSheet(
+        ONTModalSheet(
             onDismissRequest = { sourceDemandee = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = ONTColors.background(theme),
-            contentColor = ONTColors.ink(theme),
         ) {
             SourceVerseSheet(
                 unitTitle = demande.unitTitle,
