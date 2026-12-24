@@ -14021,3 +14021,36 @@ version installée chez tous les détenteurs du droit d'atelier.
 | `ONTBibleApp` | backend et iOS : faits. **Android** : demander le pointeur, télécharger sans `Authorization`, accepter les deux formes. **Déploiement du backend : décision de l'auteur** |
 | `ONTBibleWebapp` | rien : le site ne sert jamais l'atelier |
 | `ONTBibleTranslation` | ne publier un paquet de plus de 6 Mo en base64 qu'après le déploiement du backend **et** l'installation de la version au pointeur chez les détenteurs du droit |
+
+## 24 décembre 2026 — les fiches de Shem en parts, puis dans la langue de l'interface
+
+Avec les fiches de personnes, `shemot.json` atteint 16,8 Mo bruts (2,25 Mo
+gzippés). L'app le retéléchargeait en entier à chaque publication et le
+décodait au lancement.
+
+**Le découpage (#903).** Le pipeline émet toujours `shemot.json` entier, pour
+le site et les versions installées, et en plus `shemot/index.json` (les
+entrées sans corps, chacune avec son champ `part`) et `shemot/<part>.json`
+(`{lemme → corps}`, une part par lettre latine de base, ʾ et ʿ sautés). L'index
+fait 70 Ko gzippés ; la plus grosse part, 310 Ko. Le manifeste publié gagne une
+carte facultative `shemot: {index, parts}`, **sans monter `schema`** : une
+ancienne app ignore le champ, et à 3 elle refuserait le manifeste entier.
+
+**Le paquet (#909, Android #905).** Les deux apps n'embarquent plus
+`shemot.json` entier ; `corpus.sh` le copie encore dans `dist/`.
+
+**Les langues (#911).** `traductions/<langue>/lexique/<clé>.md` donne
+`shemot/<langue>/index.json` (`{schema, titles}`) et ses parts. Une fiche passe
+à la langue de l'interface **seulement si sa part existe dans cette langue**,
+sinon elle reste entièrement en français. Les renvois s'écrivent dans la
+langue de la fiche : une seule table, `usfm::RECEIVED_BOOKS`, indexée par code
+USFM (fr, en, es, de), remplace la table française. Le manifeste pourra porter
+`shemot.languages.<langue> = {index, parts}`, et l'app ne télécharge que la
+langue courante. Une langue de plus de 2 Mo gzippés n'embarque que son index.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | iOS : fait. **Android** : parts faites (#905) ; langues à porter |
+| `ONTBibleWebapp` | `corpus-publie.py` publie `shemot/` et `shemot/<langue>/` avec empreintes, écrit les cartes `shemot` et `shemot.languages`, garde `fichiers.shemot`, et laisse `SCHEMA_DU_MANIFESTE` à 2. Le site compile toujours `shemot.json` entier |
+| `ONTBibleTranslation` | les fiches traduites gardent la clé française, et `## Source` et `## Formes` en français ; les renvois restent dans la langue de la fiche |
+| Pinkha | lit le manifeste de `/corpus/` : deux cartes facultatives de plus, rien de retiré |
