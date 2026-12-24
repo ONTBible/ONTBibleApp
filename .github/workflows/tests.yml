@@ -264,6 +264,12 @@ jobs:
       - name: L'enveloppe de l'atelier n'emporte rien en double
         working-directory: ONTBibleApp
         run: ./scripts/test-workshop-envelope.sh
+      # Les ponts traduits de l'atelier se lisent sous `workshop/` ou sous
+      # `atelier/`, et leur absence arrête l'empaquetage au lieu de partir sans
+      # eux. L'épreuve rougit contre deux mutants, mesuré à l'écriture.
+      - name: Les ponts de l'atelier ne partent pas en silence
+        working-directory: ONTBibleApp
+        run: ./scripts/test-ponts-de-l-atelier.sh
       # ## Un script Python qui importe un paquet tiers le déclare
       #
       # Quatre scripts importaient `yaml` ou `PIL` sans rien déclarer, et
