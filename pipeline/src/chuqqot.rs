@@ -126,7 +126,7 @@ pub fn lire(vault: &Path, corpus: &Path, arbres: &[(Status, &str)]) -> Lecture {
             // Un `match` et non un `!=` : en ajouter un statut ne compile pas
             // avant qu'on ait dit ce qu'il devient.
             match status {
-                Status::Locked | Status::Atelier => {}
+                Status::Locked | Status::Workshop => {}
                 Status::Brouillon => {
                     lecture.en_attente.push(titre);
                     continue;
@@ -359,7 +359,7 @@ mod tests {
     const AVEC_ATELIER: [(Status, &str); 3] = [
         (Status::Locked, "locked"),
         (Status::Brouillon, "brouillons"),
-        (Status::Atelier, "in-writing"),
+        (Status::Workshop, "in-writing"),
     ];
 
     /// Un vault de papier qui porte aussi un atelier.

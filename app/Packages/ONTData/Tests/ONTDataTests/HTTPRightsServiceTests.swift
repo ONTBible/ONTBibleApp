@@ -67,6 +67,19 @@ struct HTTPRightsServiceTests {
         #expect(try await sut.ownRights() == ["atelier", "administration"])
     }
 
+    /// **Un serveur qui émettra le nom neuf ne retire rien** (#929) : à la
+    /// lecture, `workshop` vaut `atelier` et `workshop-preview` vaut
+    /// `atelier-essai`, sans doublon quand les deux arrivent ensemble.
+    @Test("les noms neufs des droits se lisent comme les anciens")
+    func renamedRightsReadAsLegacy() async throws {
+        let sut = service {
+            (200, Data(#"{"compte":"u-1","droits":["workshop","atelier","workshop-preview","administration"]}"#.utf8))
+        }
+        #expect(try await sut.ownRights() == ["atelier", "atelier-essai", "administration"])
+        #expect(AccountRight.canonical(["workshop", "atelier"]) == ["atelier"])
+        #expect(AccountRight.canonical("administration") == "administration")
+    }
+
     @Test("les trois états de « désigne » restent trois")
     func designationKeepsItsThreeStates() async throws {
         let sut = service {

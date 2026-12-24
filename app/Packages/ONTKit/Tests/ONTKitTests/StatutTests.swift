@@ -70,9 +70,9 @@ struct StatutTests {
     /// et une liseuse qui recevrait de l'atelier dans le corpus public saurait
     /// le dire au lieu de l'afficher comme le reste.
     @Test("l'atelier est le seul statut non publiable")
-    func seulLAtelierNEstPasPubliable() {
+    func onlyTheWorkshopIsUnpublishable() {
         let interdits = Status.allCases.filter { !$0.publiable }
-        #expect(interdits == [.atelier], "\(interdits.map(\.rawValue))")
+        #expect(interdits == [.workshop], "\(interdits.map(\.rawValue))")
     }
 
     /// Deux avertissements distincts, et la distinction compte pour l'auteur.
@@ -96,7 +96,7 @@ struct StatutTests {
     func lesClesSontCellesDuPipeline() {
         #expect(Status.locked.rawValue == "locked")
         #expect(Status.brouillon.rawValue == "brouillon")
-        #expect(Status.atelier.rawValue == "atelier")
+        #expect(Status.workshop.rawValue == "atelier")
         #expect(Status.allCases.count == 3, "un statut est arrivé sans sa clé")
     }
 }

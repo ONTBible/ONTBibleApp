@@ -30,7 +30,7 @@ final class Composition {
     let you: YouModel
     let account: AccountModel
     /// Ce que l'app a à dire de l'atelier — le bandeau, et la génération lue.
-    let atelier: AtelierModel
+    let workshop: WorkshopModel
 
     /// Le vivier du verset du jour, pour la programmation des rappels.
     private let daily: any DailyVerseRepository
@@ -64,7 +64,7 @@ final class Composition {
     /// désormais avec le corpus. Sans ça, les fiches des noms propres et
     /// l'index de recherche restaient ceux de l'installation pendant que le
     /// texte se corrigeait en minutes.
-    let shemotSurDisque: DiskShemotRepository
+    let shemotSurDisque: ChainedShemotRepository
     /// L'index de recherche, doublé lui aussi.
     ///
     /// Gardé sur la composition pour la seule raison qui vaut : il faut
@@ -194,17 +194,20 @@ final class Composition {
         // voudrait revoir ce que le public voit n'aurait plus de public à voir.
         // Un oubli en attente — déconnexion voulue, droit retiré — s'applique
         // ici, avant le choix du dossier : ce lancement lit alors le public.
-        AtelierUpdater.appliquerLOubliEnAttente()
-        let atelierPose = AtelierUpdater.manifestePose()
+        // Le dossier d'avant le renommage (#929) d'abord : l'oubli en attente
+        // et le manifeste posé se lisent ensuite sous le nom neuf.
+        WorkshopUpdater.migrateLegacyFolder()
+        WorkshopUpdater.appliquerLOubliEnAttente()
+        let installedWorkshop = WorkshopUpdater.manifestePose()
         let dossierDuCorpus: URL =
             if ProcessInfo.processInfo.arguments.contains("-corpusDuBundle") {
                 URL(fileURLWithPath: NSTemporaryDirectory())
                     .appendingPathComponent("ont-vitrine-corpus-\(UUID().uuidString)",
                                             isDirectory: true)
-            } else if atelierPose != nil,
-                !ProcessInfo.processInfo.arguments.contains("-sansAtelier")
+            } else if installedWorkshop != nil,
+                !ProcessInfo.processInfo.arguments.contains("-withoutWorkshop")
             {
-                AtelierUpdater.dossierParDefaut()
+                WorkshopUpdater.dossierParDefaut()
                     .appendingPathComponent("actif", isDirectory: true)
             } else {
                 CorpusUpdater.dossierParDefaut()
@@ -213,7 +216,7 @@ final class Composition {
         // Un atelier neuf ne se relit sans relancement que si les lecteurs
         // tiennent déjà `actif` : la bascule remplace ce dossier-là, et aucun
         // autre. Voir `AtelierModel`.
-        let readsWorkshop = dossierDuCorpus == AtelierUpdater.dossierParDefaut()
+        let readsWorkshop = dossierDuCorpus == WorkshopUpdater.dossierParDefaut()
             .appendingPathComponent("actif", isDirectory: true)
 
         // Les ponts traduits des sections que seul l'atelier porte : ils
@@ -228,8 +231,9 @@ final class Composition {
         let glossary = DiskGlossaryRepository(dossier: dossierDuCorpus)
         self.corpusSurDisque = corpus
         self.lexiqueSurDisque = glossary
-        let shemot = DiskShemotRepository(
-            dossier: dossierDuCorpus, socle: BundleShemotRepository(bundle: source))
+        // Un étage par dossier de langue : `en-GB` puis `en` pour un lecteur
+        // britannique, un seul partout ailleurs.
+        let shemot = ChainedShemotRepository(dossier: dossierDuCorpus, bundle: source)
         self.shemotSurDisque = shemot
         let index = DiskSearchIndex(
             dossier: dossierDuCorpus, socle: BundleSearchIndex(bundle: source))
@@ -460,16 +464,16 @@ final class Composition {
             lexicon.glossaryChanged()
             chuqqot.corpusChanged()
         }
-        atelier = AtelierModel(
-            updater: AtelierUpdater(
+        workshop = WorkshopModel(
+            updater: WorkshopUpdater(
                 origine: baseURL,
                 jeton: { [api] in try? await api.jetonValide() }
             ),
-            lu: atelierPose,
+            lu: installedWorkshop,
             reloadFromDisk: readsWorkshop ? reloadWorkshop : nil
         )
         // Se déconnecter, c'est quitter l'atelier : il part au lancement suivant.
-        account.onVoluntarySignOut = { AtelierUpdater.oublierAuProchainLancement() }
+        account.onVoluntarySignOut = { WorkshopUpdater.oublierAuProchainLancement() }
 
         // Le corpus est embarqué : s'il ne se charge pas, c'est un défaut de
         // build, pas un incident réseau. Silencieux jusqu'ici — donc invisible.

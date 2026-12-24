@@ -96,14 +96,12 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -178,6 +176,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.labibleont.ont.designsystem.components.ONTModalSheet
 import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
@@ -1606,9 +1605,8 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
     val monter = stringResource(R.string.move_up)
     val descendre = stringResource(R.string.move_down)
 
-    ModalBottomSheet(
+    ONTModalSheet(
         onDismissRequest = fermerFeuille,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = ONTColors.screenBackground(theme),
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {

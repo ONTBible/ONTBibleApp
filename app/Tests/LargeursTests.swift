@@ -1003,7 +1003,7 @@ private struct TemoinSansMarge: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Comment ça se prononce")
                     .font(ONTUI.headline)
-                Text("Les cinq sons que le français n'a pas")
+                Text("Les sons que le français n'a pas")
                     .font(ONTUI.footnote)
             }
             .foregroundStyle(ONTColors.onBrandAccent(theme.mode))

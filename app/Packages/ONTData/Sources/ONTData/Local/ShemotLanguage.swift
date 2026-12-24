@@ -7,6 +7,13 @@ import Foundation
 /// pipeline les émet sous `shemot/<code>/`. Les codes sont ceux des sept
 /// langues de l'interface ; le français n'en a pas, puisque `lexique/` le
 /// porte. Une langue que le vault ne traduit pas retombe sur le français.
+///
+/// ## Une variante régionale, par-dessus sa langue
+///
+/// `traductions/en-GB/lexique/` ne porte que les fiches dont l'orthographe
+/// britannique diffère de l'anglais. Un lecteur britannique lit donc **deux**
+/// dossiers, dans l'ordre : `en-GB`, puis `en`, puis le français — fiche par
+/// fiche. D'où `chain`, une liste, là où `current` ne rend qu'un code.
 public enum ShemotLanguage {
     /// Les codes de dossier que le pipeline peut émettre.
     public static let vaultCodes: Set<String> = ["en", "de", "es", "he", "ja", "zh-Hans"]  // ne se traduit pas : codes de langue
@@ -18,6 +25,32 @@ public enum ShemotLanguage {
     /// pas la région de l'appareil.
     public static var current: String? {
         vaultCode(for: Foundation.Bundle.main.preferredLocalizations.first)
+    }
+
+    /// Les dossiers du vault à lire pour l'interface en cours, du plus
+    /// particulier au plus général — `["en-GB", "en"]`, `["de"]`, ou `[]`
+    /// pour le français.
+    public static var chain: [String] {
+        chain(
+            for: Foundation.Bundle.main.preferredLocalizations.first,
+            region: Locale.current.region?.identifier)
+    }
+
+    /// Les variantes régionales que le vault porte : langue → région → dossier.
+    static let regionalVariants: [String: [String: String]] = ["en": ["GB": "en-GB"]]  // ne se traduit pas : codes de langue
+
+    /// La chaîne des dossiers pour une localisation et une région d'appareil.
+    ///
+    /// **La région vient de l'appareil, pas de la localisation.** L'app n'a
+    /// qu'une localisation anglaise, `en` : un iPhone réglé sur « English
+    /// (UK) » la reçoit telle quelle, et seul `Locale.current.region` dit
+    /// qu'il est britannique.
+    public static func chain(for localization: String?, region: String?) -> [String] {
+        guard let language = vaultCode(for: localization) else { return [] }
+        guard let region, let variant = regionalVariants[language]?[region.uppercased()] else {
+            return [language]
+        }
+        return [variant, language]
     }
 
     /// Le code du vault pour une localisation — `en-GB` → `en`,
