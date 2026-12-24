@@ -1,5 +1,6 @@
 package com.labibleont.ont.features.reading
 
+import com.labibleont.ont.designsystem.motion.rememberReducedMotion
 import android.os.Build
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.core.Animatable
@@ -46,7 +47,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -253,12 +253,7 @@ public fun ChapterScreen(
     // **Jamais d'estompe ni de flou sur une vue haute** : sur iOS, un flou posé
     // sur une colonne entière dépassait la taille d'une texture et rendait
     // l'écran noir. Ici aussi, verset par verset, et bloc court par bloc court.
-    val contexte = LocalContext.current
-    val mouvementReduit = remember {
-        android.provider.Settings.Global.getFloat(
-            contexte.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
-        ) == 0f
-    }
+    val mouvementReduit = rememberReducedMotion()
     var focus by remember(chapitre.id) { mutableStateOf<Int?>(null) }
     val allumage = remember { Animatable(0f) }
 
@@ -291,7 +286,8 @@ public fun ChapterScreen(
         withFrameNanos {}
         amener(n, anime = !mouvementReduit)
         focus = n
-        delay(150)
+        // La pause rythme l'allumage ; sans mouvement, il n'y a rien à rythmer.
+        if (!mouvementReduit) delay(150)
         if (mouvementReduit) allumage.snapTo(1f) else allumage.animateTo(1f, tween(350))
         delay(300)
         amener(n, anime = false)

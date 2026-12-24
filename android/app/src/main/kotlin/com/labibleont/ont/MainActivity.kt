@@ -1,5 +1,6 @@
 package com.labibleont.ont
 
+import com.labibleont.ont.designsystem.motion.rememberReducedMotion
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Surface
@@ -950,11 +951,7 @@ private fun Racine(
     var depuisLeSommaire by remember { mutableStateOf(false) }
     val gestionDuFocus = LocalFocusManager.current
     val flouDeLaLecture = rememberHazeState()
-    val mouvementReduit = remember {
-        android.provider.Settings.Global.getFloat(
-            contexte.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
-        ) == 0f
-    }
+    val mouvementReduit = rememberReducedMotion()
     // Tout le reste fait suivre la carte active — changer d'unité, défiler —,
     // dès le lancement : sans carte active, la lecture en devient une.
     LaunchedEffect(lecture.derniereLue) {

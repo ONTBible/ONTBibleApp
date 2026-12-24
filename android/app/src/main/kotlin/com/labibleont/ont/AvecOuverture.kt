@@ -1,7 +1,7 @@
 package com.labibleont.ont
 
+import com.labibleont.ont.designsystem.motion.rememberReducedMotion
 import android.app.Activity
-import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -18,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -77,18 +76,11 @@ internal fun AvecOuverture(
     // d'orientation — et c'est le genre d'écart qu'un portage ne voit pas.
     var ouverte by remember { mutableStateOf(!ouvertureJouee) }
     LaunchedEffect(Unit) { ouvertureJouee = true }
-    val contexte = LocalContext.current
 
     // L'équivalent Android du « réduire le mouvement » d'iOS. Le lecteur qui
     // l'a demandé voit la montagne, pas le balayage — et il la voit moins
     // longtemps : l'attente et la rémanence n'ont plus rien à accompagner.
-    val mouvementReduit = remember {
-        Settings.Global.getFloat(
-            contexte.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        ) == 0f
-    }
+    val mouvementReduit = rememberReducedMotion()
     val duree = if (mouvementReduit) 1.2f else OUVERTURE_TOTALE
 
     // Le minutage est porté par une seule valeur qui va de 0 à 1 : c'est
