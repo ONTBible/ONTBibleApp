@@ -456,44 +456,50 @@ private struct EnAttenteDeValidation: View {
     // Les quatre éléments se suivent comme des rangées le feraient — l'onglet
     // ne dit pas « il n'y a rien » d'une autre voix que les autres.
     var body: some View {
-        VStack(alignment: .leading, spacing: spacing.s) {
-            Image(systemName: "books.vertical.fill")
-                .font(.system(size: ONTUI.points(28), weight: .light))
-                .foregroundStyle(ONTColors.brandInk(theme.mode))
-                .ontApparition(0)
-            Text("Rien à lire pour l'instant")
-                .font(ONTUI.headline)
-                .foregroundStyle(theme.ink)
-                .ontApparition(1)
-            Text(
-                """
-                    Les ḥuqqot sont écrites et attendent leur validation. \
-                    Elles paraîtront ici une à une, dès qu'elles seront arrêtées.
+        // **Dans une ScrollView, comme les autres onglets.** Posée nue sous
+        // `ONTPileAnimee`, avec `.frame(maxHeight: .infinity)`, la page vide
+        // remontait une hauteur idéale démesurée jusqu'à la
+        // `NavigationSplitView` du Mac : toute la fenêtre glissait hors champ,
+        // barre latérale comprise, et l'onglet paraissait blanc (#1012, mesuré
+        // le 24/12/26 dans une VM). Une ScrollView propose une hauteur finie,
+        // et range d'elle-même le contenu en haut — ce que le cadre
+        // demandait : centré, l'état vide se lirait comme une alerte.
+        ScrollView {
+            VStack(alignment: .leading, spacing: spacing.s) {
+                Image(systemName: "books.vertical.fill")
+                    .font(.system(size: ONTUI.points(28), weight: .light))
+                    .foregroundStyle(ONTColors.brandInk(theme.mode))
+                    .ontApparition(0)
+                Text("Rien à lire pour l'instant")
+                    .font(ONTUI.headline)
+                    .foregroundStyle(theme.ink)
+                    .ontApparition(1)
+                Text(
                     """
-            )
-            .font(ONTUI.body)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .ontApparition(2)
-            Text(
-                "Un énoncé permanent ne se publie pas « en attente » : il se contredirait lui-même."
-            )
-            .font(ONTUI.footnote)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, spacing.xs)
-            .ontApparition(3)
+                        Les ḥuqqot sont écrites et attendent leur validation. \
+                        Elles paraîtront ici une à une, dès qu'elles seront arrêtées.
+                        """
+                )
+                .font(ONTUI.body)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .ontApparition(2)
+                Text(
+                    "Un énoncé permanent ne se publie pas « en attente » : il se contredirait lui-même."
+                )
+                .font(ONTUI.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, spacing.xs)
+                .ontApparition(3)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, spacing.page)
+            .padding(.top, spacing.xl)
+            // Les trois textes se lisent d'un seul tenant à VoiceOver. Séparés, le
+            // lecteur entend « Rien à lire pour l'instant » et balaie avant la
+            // raison — c'est-à-dire avant la seule chose que cet écran a à dire.
+            .accessibilityElement(children: .combine)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, spacing.page)
-        .padding(.top, spacing.xl)
-        // L'état vide se range **en haut** de la page. Centré verticalement, il
-        // se lirait comme une alerte au milieu d'un écran, alors qu'il décrit
-        // une situation parfaitement normale.
-        .frame(maxHeight: .infinity, alignment: .top)
-        // Les trois textes se lisent d'un seul tenant à VoiceOver. Séparés, le
-        // lecteur entend « Rien à lire pour l'instant » et balaie avant la
-        // raison — c'est-à-dire avant la seule chose que cet écran a à dire.
-        .accessibilityElement(children: .combine)
     }
 }
