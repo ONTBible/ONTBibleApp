@@ -78,6 +78,28 @@ fn main() {
                     r.disputes.inertes()
                 );
             }
+            if !r.translated_shemot.is_empty() {
+                let langues: Vec<String> = r
+                    .translated_shemot
+                    .iter()
+                    .map(|(langue, n)| format!("{langue} {n}"))
+                    .collect();
+                println!("Traduites  fiches de Shem — {}", langues.join(" · "));
+            }
+            if !r.translated_glossary.is_empty() {
+                let languages: Vec<String> = r
+                    .translated_glossary
+                    .iter()
+                    .map(|(language, n)| format!("{language} {n}"))
+                    .collect();
+                println!("Traduits   mots d'or — {}", languages.join(" · "));
+            }
+            if !r.translated_pronunciations.is_empty() {
+                println!(
+                    "Traduite   feuille de prononciation — {}",
+                    r.translated_pronunciations.join(" · ")
+                );
+            }
             println!("Sortie     {} Ko", r.bytes / 1024);
         }
         Err(message) => {

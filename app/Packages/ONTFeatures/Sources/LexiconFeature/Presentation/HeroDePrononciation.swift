@@ -44,7 +44,7 @@ struct HeroDePrononciation: View {
     var body: some View {
         ONTHero(
             "Comment ça se prononce",
-            sousTitre: "Les cinq sons que le français n'a pas",
+            sousTitre: "Les sons que le français n'a pas",
             icone: "waveform",
             action: action
         )
@@ -224,23 +224,20 @@ private struct TuileDeSon: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing.s) {
-            HStack(alignment: .center, spacing: spacing.m) {
-                Text(son.lettre)
-                    .font(theme.hebreuDInterface(ONTUI.points(44)))
-                    .foregroundStyle(theme.accent)
-                    .frame(minWidth: ONTUI.points(56))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(son.signe)
-                        .font(.custom(ONTFonts.body, size: ONTUI.points(28), relativeTo: .title).italic())
-                        .foregroundStyle(theme.ink)
-                    if !son.precision.isEmpty {
-                        Text(son.precision)
-                            .font(ONTUI.footnote)
-                            .foregroundStyle(.secondary)
-                    }
+            // **Une lettre tient à côté de son signe ; un mot entier, pas
+            // toujours.** Depuis que la feuille décompose des mots
+            // (« bə-řéʾshīth — בְּרֵאשִׁית »), la rangée déborde en grand texte :
+            // elle passe alors en colonne, le mot au-dessus de sa lecture.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: spacing.m) {
+                    lettre
+                    signe
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: spacing.xs) {
+                    lettre
+                    signe
+                }
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
@@ -253,5 +250,31 @@ private struct TuileDeSon: View {
         .padding(spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.surface, in: .rect(cornerRadius: 20))
+    }
+
+    private var lettre: some View {
+        Text(son.lettre)
+            .font(theme.hebreuDInterface(ONTUI.points(44)))
+            // En colonne encore trop large, le mot se réduit plutôt que
+            // d'être coupé : un mot hébreu ne se coupe pas.
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .foregroundStyle(theme.accent)
+            .frame(minWidth: ONTUI.points(56), alignment: .leading)
+            .accessibilityHidden(true)
+    }
+
+    private var signe: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(son.signe)
+                .font(.custom(ONTFonts.body, size: ONTUI.points(28), relativeTo: .title).italic())
+                .foregroundStyle(theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if !son.precision.isEmpty {
+                Text(son.precision)
+                    .font(ONTUI.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }

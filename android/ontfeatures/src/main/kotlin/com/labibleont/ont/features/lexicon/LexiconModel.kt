@@ -72,6 +72,23 @@ public class LexiconModel(
 
     public fun charger() {
         if (entrees.isNotEmpty()) return
+        lire()
+    }
+
+    /**
+     * À appeler quand le lexique sur disque a changé (iOS `glossaryChanged()`).
+     *
+     * [charger] ne lit qu'une fois : une entrée corrigée en cours de route
+     * resterait invisible jusqu'au lancement suivant, alors même qu'elle est
+     * déjà écrite sur le disque. Ici, on relit sans condition — les termes, les
+     * noms et la feuille. La portée et la requête du lecteur restent ce
+     * qu'elles étaient : la liste se remplit sous le même filtre.
+     */
+    public fun glossaryChanged() {
+        lire()
+    }
+
+    private fun lire() {
         viewModelScope.launch {
             entrees = withContext(Dispatchers.IO) {
                 // Triées sur la forme pliée : sans ça, « Élohîm » se rangerait

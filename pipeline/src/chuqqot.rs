@@ -51,6 +51,23 @@ pub struct Lecture {
     /// lesquelles, il ne les recopie pas. Y verser la prose ferait passer par
     /// un fichier de diagnostic ce qu'on vient de décider de ne pas publier.
     pub en_attente: Vec<String>,
+    /// Ce qui ne s'accorde pas entre la liste d'ordre de l'introduction et les
+    /// textes lus, pour le rapport.
+    pub ecarts: Ecarts,
+}
+
+/// Les désaccords entre l'ordre déclaré et ce qui a été lu.
+///
+/// Ni l'un ni l'autre n'arrête la construction : un texte hors de la liste se
+/// range à la fin, un item sans texte ne range rien. Mais **rien ne le
+/// montrerait à l'écran** — l'ordre paraît juste tant qu'on ne compare pas —,
+/// donc le rapport le dit.
+#[derive(Debug, Default)]
+pub struct Ecarts {
+    /// Les titres des textes publiés que la liste ne nomme pas.
+    pub hors_liste: Vec<String>,
+    /// Les items de la liste qui ne commencent par aucun titre publié.
+    pub orphelins: Vec<String>,
 }
 
 /// Lit les arbres demandés, et ne rend publiable que ce qui doit sortir.
@@ -70,11 +87,12 @@ pub struct Lecture {
 pub fn lire(vault: &Path, corpus: &Path, arbres: &[(Status, &str)]) -> Lecture {
     let mut lecture = Lecture::default();
     let mut deja_publiees = std::collections::HashSet::new();
+    let mut liste_d_ordre: Option<Vec<String>> = None;
 
     for (status, dossier) in arbres {
         let mut fichiers: Vec<_> = [
-            vault.join(crate::config::HUQQOT).join(dossier),
-            corpus.join(dossier).join(crate::config::CHUQQOT),
+            crate::config::dossier_d_arbre(&vault.join(crate::config::HUQQOT), dossier),
+            crate::config::dossier_d_arbre(corpus, dossier).join(crate::config::CHUQQOT),
         ]
         .iter()
         .filter_map(|chemin| std::fs::read_dir(chemin).ok())
@@ -108,7 +126,7 @@ pub fn lire(vault: &Path, corpus: &Path, arbres: &[(Status, &str)]) -> Lecture {
             // Un `match` et non un `!=` : en ajouter un statut ne compile pas
             // avant qu'on ait dit ce qu'il devient.
             match status {
-                Status::Locked | Status::Atelier => {}
+                Status::Locked | Status::Workshop => {}
                 Status::Brouillon => {
                     lecture.en_attente.push(titre);
                     continue;
@@ -123,13 +141,22 @@ pub fn lire(vault: &Path, corpus: &Path, arbres: &[(Status, &str)]) -> Lecture {
                 continue;
             }
 
+            let rank = rang_de(&nom);
+            if rank == 0 && liste_d_ordre.is_none() {
+                liste_d_ordre = Some(liste_d_ordre_de(&texte));
+            }
+
             lecture.publiees.push(Chuqqah {
                 id,
-                rank: rang_de(&nom),
+                rank,
                 title: titre,
                 blocks: blocs_de(&texte),
             });
         }
+    }
+
+    if let Some(items) = liste_d_ordre.filter(|items| !items.is_empty()) {
+        lecture.ecarts = ranger_selon(&mut lecture.publiees, &items);
     }
 
     lecture
@@ -151,19 +178,115 @@ fn titre_de(texte: &str) -> Option<String> {
         .map(|t| t.trim().to_string())
 }
 
-/// L'ordre de lecture, tiré du nom quand il le porte.
+/// Le rang tiré du nom : seule l'introduction en porte un.
 ///
-/// `chuqqot-0-intro` ouvre la série — c'est la feuille d'introduction du §2.7.
-/// Les autres n'ont pas de rang déclaré et se rangent après, alphabétiquement.
-///
-/// **Un défaut assumé et écrit** : l'ordre des six n'est pas une donnée du
-/// vault aujourd'hui. L'alphabet n'est pas un ordre de lecture, et le jour où
-/// l'auteur en voudra un, il se déclarera — ici, pas dans un nom de fichier.
+/// `chuqqot-0-intro` ouvre la série. Les autres ne portent aucun numéro, et
+/// c'est délibéré : leur rang est déclaré par la liste d'ordre de
+/// l'introduction (`ranger_selon`), et un ordre écrit à la fois dans un nom de
+/// fichier et dans une liste finirait par diverger.
 fn rang_de(nom: &str) -> u32 {
     nom.strip_prefix("chuqqot-")
         .and_then(|reste| reste.split('-').next())
         .and_then(|n| n.parse().ok())
         .unwrap_or(u32::MAX)
+}
+
+/// La liste d'ordre : la **première liste numérotée** de l'introduction.
+///
+/// Repérée par sa forme et non par le titre de sa section. Le titre est de la
+/// prose de l'auteur, il peut se reformuler sans que l'ordre change ; un
+/// pipeline qui le chercherait se tairait le jour de la retouche. Les autres
+/// listes de l'introduction sont à puces.
+///
+/// Les items sont rendus **bruts**, balisage compris : on les compare aux
+/// lignes `# ` telles qu'elles sont écrites, sans rien interpréter.
+fn liste_d_ordre_de(texte: &str) -> Vec<String> {
+    let mut items = Vec::new();
+    for ligne in texte.lines() {
+        match item_numerote(ligne) {
+            Some(item) => items.push(item.to_string()),
+            None if items.is_empty() => {}
+            // Une ligne blanche ou une suite d'item ne ferme pas la liste ;
+            // un paragraphe qui reprend à gauche, si.
+            None if ligne.trim().is_empty() || ligne.starts_with(' ') => {}
+            None => break,
+        }
+    }
+    items
+}
+
+/// `12. Le texte` → `Le texte`.
+fn item_numerote(ligne: &str) -> Option<&str> {
+    let reste = ligne.trim_start();
+    let chiffres = reste.len() - reste.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    if chiffres == 0 {
+        return None;
+    }
+    let apres = &reste[chiffres..];
+    let apres = apres
+        .strip_prefix('.')
+        .or_else(|| apres.strip_prefix(')'))?;
+    let texte = apres.strip_prefix(' ')?;
+    Some(texte.trim())
+}
+
+/// Donne à chaque texte le rang de l'item qui commence par son titre.
+///
+/// **Un préfixe, et le plus long gagne.** Un item est le titre suivi de ce que
+/// la liste en dit ; un séparateur ne suffirait pas à les couper, puisqu'un
+/// titre peut porter lui-même un tiret ou un point. Et si deux titres
+/// commencent pareil, c'est le plus long qui décrit l'item.
+///
+/// Le préfixe doit s'arrêter à une frontière de mot : sans cela, « Second »
+/// prendrait l'item « Secondaire… ».
+///
+/// L'introduction garde son rang 0. Ce que la liste ne nomme pas passe à la
+/// fin, par ordre alphabétique, et le rapport le dit.
+fn ranger_selon(publiees: &mut [Chuqqah], items: &[String]) -> Ecarts {
+    let mut ecarts = Ecarts::default();
+    let mut rang_par_index: Vec<Option<u32>> = vec![None; publiees.len()];
+
+    for (position, item) in items.iter().enumerate() {
+        let elu = publiees
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.rank != 0 && commence_par_le_titre(item, &c.title))
+            .max_by_key(|(_, c)| c.title.len())
+            .map(|(index, _)| index);
+        match elu {
+            Some(index) => {
+                // Un texte nommé deux fois garde sa première place.
+                let rang = &mut rang_par_index[index];
+                if rang.is_none() {
+                    *rang = Some(u32::try_from(position + 1).unwrap_or(u32::MAX - 1));
+                }
+            }
+            None => ecarts.orphelins.push(item.clone()),
+        }
+    }
+
+    for (chuqqah, rang) in publiees.iter_mut().zip(rang_par_index) {
+        if chuqqah.rank == 0 {
+            continue;
+        }
+        match rang {
+            Some(r) => chuqqah.rank = r,
+            None => {
+                chuqqah.rank = u32::MAX;
+                ecarts.hors_liste.push(chuqqah.title.clone());
+            }
+        }
+    }
+    ecarts.hors_liste.sort();
+    ecarts
+}
+
+fn commence_par_le_titre(item: &str, titre: &str) -> bool {
+    if titre.is_empty() {
+        return false;
+    }
+    item.strip_prefix(titre)
+        .is_some_and(|reste| !reste.starts_with(char::is_alphanumeric))
 }
 
 /// Le corps, découpé en blocs comme une fiche de lexique.
@@ -236,15 +359,15 @@ mod tests {
     const AVEC_ATELIER: [(Status, &str); 3] = [
         (Status::Locked, "locked"),
         (Status::Brouillon, "brouillons"),
-        (Status::Atelier, "in-writing"),
+        (Status::Workshop, "in-writing"),
     ];
 
     /// Un vault de papier qui porte aussi un atelier.
-    fn vault_avec_atelier(atelier: &[(&str, &str)]) -> Dossier {
+    fn vault_with_workshop(workshop: &[(&str, &str)]) -> Dossier {
         let racine = vault(&[], &[]);
         let dossier = racine.path().join("in-writing").join("chuqqot");
         std::fs::create_dir_all(&dossier).expect("le dossier");
-        for (nom, contenu) in atelier {
+        for (nom, contenu) in workshop {
             std::fs::write(dossier.join(format!("{nom}.md")), contenu).expect("le fichier");
         }
         racine
@@ -256,8 +379,8 @@ mod tests {
     /// des ḥuqqot est servi au droit atelier, comme celui du corpus. Elle
     /// disait avant « l'atelier ne sort pas davantage qu'un brouillon ».
     #[test]
-    fn une_chuqqah_d_atelier_sort_quand_l_atelier_est_demande() {
-        let v = vault_avec_atelier(&[("en-cours", "# En cours\n\nPas encore.\n")]);
+    fn workshop_chuqqah_comes_out_when_workshop_is_requested() {
+        let v = vault_with_workshop(&[("en-cours", "# En cours\n\nPas encore.\n")]);
         let lu = lire(v.path(), v.path(), &AVEC_ATELIER);
 
         let titres: Vec<_> = lu.publiees.iter().map(|c| c.title.as_str()).collect();
@@ -272,8 +395,8 @@ mod tests {
     /// qu'elles tombent pour des raisons différentes — l'une si le `match`
     /// change, l'autre si `arbres()` se met à inclure l'atelier par défaut.
     #[test]
-    fn sans_l_atelier_dans_la_liste_il_n_est_pas_lu() {
-        let v = vault_avec_atelier(&[("en-cours", "# En cours\n\nPas encore.\n")]);
+    fn workshop_not_in_the_list_is_not_read() {
+        let v = vault_with_workshop(&[("en-cours", "# En cours\n\nPas encore.\n")]);
         let lu = lire(v.path(), v.path(), &ARBRES);
 
         assert!(lu.publiees.is_empty(), "{:?}", lu.publiees);
@@ -365,6 +488,192 @@ mod tests {
         assert_eq!(lu.publiees[0].title, "L'introduction");
     }
 
+    /// Une introduction de papier, dont la liste d'ordre nomme `items`.
+    ///
+    /// Entourée d'une liste à puces et de prose : seule la première liste
+    /// **numérotée** compte.
+    fn introduction(items: &[&str]) -> String {
+        let mut texte =
+            String::from("# Introduction\n\n- une puce\n- une autre\n\nDe la prose.\n\n");
+        for (i, item) in items.iter().enumerate() {
+            texte.push_str(&format!("{}. {item}\n", i + 1));
+        }
+        texte.push_str("\nLa suite.\n\n1. Une seconde liste, qui ne range rien.\n");
+        texte
+    }
+
+    fn titres(lu: &Lecture) -> Vec<&str> {
+        lu.publiees.iter().map(|c| c.title.as_str()).collect()
+    }
+
+    /// **L'ordre vient de la liste de l'introduction**, non de l'alphabet.
+    #[test]
+    fn la_liste_de_l_introduction_decide_l_ordre() {
+        let intro = introduction(&[
+            "Zéro alphabétiquement dernier. *Ce qu'il ajoute.*",
+            "Alpha premier par l'alphabet. *Ce qu'il ajoute.*",
+        ]);
+        let v = vault(
+            &[
+                ("chuqqot-0-intro", &intro),
+                ("a", "# Alpha premier par l'alphabet\n\nx\n"),
+                ("z", "# Zéro alphabétiquement dernier\n\nx\n"),
+            ],
+            &[],
+        );
+        let lu = lire(v.path(), v.path(), &ARBRES);
+
+        assert_eq!(
+            titres(&lu),
+            [
+                "Introduction",
+                "Zéro alphabétiquement dernier",
+                "Alpha premier par l'alphabet"
+            ]
+        );
+        assert!(lu.ecarts.hors_liste.is_empty(), "{:?}", lu.ecarts);
+        assert!(lu.ecarts.orphelins.is_empty(), "{:?}", lu.ecarts);
+    }
+
+    /// Un titre qui porte lui-même un tiret se reconnaît quand même : on
+    /// compare un préfixe, on ne coupe pas sur un séparateur.
+    #[test]
+    fn un_titre_avec_un_tiret_se_reconnait() {
+        let intro = introduction(&[
+            "Second titre. *Vient en premier.*",
+            "Premier titre — avec un tiret. *Vient ensuite — lui aussi a un tiret.*",
+        ]);
+        let v = vault(
+            &[
+                ("chuqqot-0-intro", &intro),
+                ("p", "# Premier titre — avec un tiret\n\nx\n"),
+                ("s", "# Second titre\n\nx\n"),
+            ],
+            &[],
+        );
+        let lu = lire(v.path(), v.path(), &ARBRES);
+
+        assert_eq!(
+            titres(&lu),
+            [
+                "Introduction",
+                "Second titre",
+                "Premier titre — avec un tiret"
+            ]
+        );
+    }
+
+    /// **Deux titres préfixes l'un de l'autre : le plus long gagne.**
+    #[test]
+    fn le_plus_long_prefixe_gagne() {
+        let intro = introduction(&[
+            "Titre commun et sa suite. *La version longue.*",
+            "Titre commun. *La version courte.*",
+        ]);
+        let v = vault(
+            &[
+                ("chuqqot-0-intro", &intro),
+                ("court", "# Titre commun\n\nx\n"),
+                ("long", "# Titre commun et sa suite\n\nx\n"),
+            ],
+            &[],
+        );
+        let lu = lire(v.path(), v.path(), &ARBRES);
+
+        assert_eq!(
+            titres(&lu),
+            ["Introduction", "Titre commun et sa suite", "Titre commun"]
+        );
+        assert!(lu.ecarts.orphelins.is_empty(), "{:?}", lu.ecarts);
+    }
+
+    /// Le balisage se compare tel qu'il est écrit, des deux côtés.
+    #[test]
+    fn le_balisage_se_compare_brut() {
+        let intro = introduction(&[
+            "Un **mot** en gras. *Premier.*",
+            "Un *mot* en italique. *Second.*",
+        ]);
+        let v = vault(
+            &[
+                ("chuqqot-0-intro", &intro),
+                ("a", "# Un *mot* en italique\n\nx\n"),
+                ("b", "# Un **mot** en gras\n\nx\n"),
+            ],
+            &[],
+        );
+        let lu = lire(v.path(), v.path(), &ARBRES);
+
+        assert_eq!(
+            titres(&lu),
+            ["Introduction", "Un **mot** en gras", "Un *mot* en italique"]
+        );
+    }
+
+    /// Un préfixe s'arrête à une frontière de mot : « Second » ne prend pas
+    /// l'item « Secondaire ».
+    #[test]
+    fn un_prefixe_s_arrete_a_un_mot() {
+        let intro = introduction(&["Secondaire. *Un autre texte.*"]);
+        let v = vault(
+            &[("chuqqot-0-intro", &intro), ("s", "# Second\n\nx\n")],
+            &[],
+        );
+        let lu = lire(v.path(), v.path(), &ARBRES);
+
+        assert_eq!(lu.ecarts.hors_liste, ["Second"]);
+        assert_eq!(lu.ecarts.orphelins, ["Secondaire. *Un autre texte.*"]);
+    }
+
+    /// **Ce que la liste ne nomme pas passe à la fin, par l'alphabet, et se
+    /// signale** ; un item sans texte se signale aussi.
+    #[test]
+    fn les_ecarts_se_rangent_a_la_fin_et_se_signalent() {
+        let intro = introduction(&[
+            "Nommé. *Dans la liste.*",
+            "Absent du vault. *Aucun texte ne lui répond.*",
+        ]);
+        let v = vault(
+            &[
+                ("chuqqot-0-intro", &intro),
+                ("n", "# Nommé\n\nx\n"),
+                ("y", "# Oublié second\n\nx\n"),
+                ("x", "# Oublié premier\n\nx\n"),
+            ],
+            &[],
+        );
+        let lu = lire(v.path(), v.path(), &ARBRES);
+
+        assert_eq!(
+            titres(&lu),
+            ["Introduction", "Nommé", "Oublié premier", "Oublié second"]
+        );
+        assert_eq!(lu.ecarts.hors_liste, ["Oublié premier", "Oublié second"]);
+        assert_eq!(
+            lu.ecarts.orphelins,
+            ["Absent du vault. *Aucun texte ne lui répond.*"]
+        );
+    }
+
+    /// Sans liste numérotée dans l'introduction, rien ne change : l'alphabet,
+    /// et aucun écart à signaler.
+    #[test]
+    fn sans_liste_l_alphabet_reste() {
+        let v = vault(
+            &[
+                ("chuqqot-0-intro", "# Introduction\n\n- une puce\n"),
+                ("b", "# Bravo\n\nx\n"),
+                ("a", "# Alpha\n\nx\n"),
+            ],
+            &[],
+        );
+        let lu = lire(v.path(), v.path(), &ARBRES);
+
+        assert_eq!(titres(&lu), ["Introduction", "Alpha", "Bravo"]);
+        assert!(lu.ecarts.hors_liste.is_empty());
+        assert!(lu.ecarts.orphelins.is_empty());
+    }
+
     /// Un dossier absent n'est pas une panne : un vault sans chuqqot est un
     /// vault, pas une erreur.
     #[test]
@@ -420,7 +729,7 @@ mod tests {
 
     /// Et sort au paquet de l'atelier.
     #[test]
-    fn huqqot_in_writing_sort_a_l_atelier() {
+    fn in_writing_huqqot_go_to_the_workshop() {
         let v = vault_range(&[("in-writing", "en-cours", "# En cours\n\nC.\n")]);
         let lu = lire(v.path(), v.path(), &AVEC_ATELIER);
 
@@ -432,7 +741,7 @@ mod tests {
     /// le verrouillé : le lecteur de l'atelier ne voit pas deux fois la même
     /// adresse `/fr/chuqqot/{id}`.
     #[test]
-    fn verrouillee_et_reprise_en_atelier_ne_sort_qu_une_fois() {
+    fn locked_and_reworked_in_workshop_comes_out_once() {
         let v = vault_range(&[
             ("locked", "meme-nom", "# La version validée\n\nA.\n"),
             ("in-writing", "meme-nom", "# La version reprise\n\nB.\n"),
@@ -441,6 +750,20 @@ mod tests {
 
         let titres: Vec<_> = lu.publiees.iter().map(|c| c.title.as_str()).collect();
         assert_eq!(titres, ["La version validée"]);
+    }
+
+    /// Les ḥuqqot en attente se lisent sous `drafts/`, et encore sous
+    /// `brouillons/` tant que le vault n'a pas changé le nom.
+    #[test]
+    fn les_huqqot_en_attente_se_lisent_sous_les_deux_noms() {
+        let arbres = [(Status::Locked, "locked"), (Status::Brouillon, "drafts")];
+        for ancien_ou_nouveau in ["drafts", "brouillons"] {
+            let v = vault_range(&[(ancien_ou_nouveau, "en-cours", "# En cours\n\nB.\n")]);
+            let lu = lire(v.path(), v.path(), &arbres);
+
+            assert!(lu.publiees.is_empty(), "{:?}", lu.publiees);
+            assert_eq!(lu.en_attente, ["En cours"], "sous {ancien_ou_nouveau}/");
+        }
     }
 
     /// Pendant la transition, l'ancien et le nouveau rangement se lisent

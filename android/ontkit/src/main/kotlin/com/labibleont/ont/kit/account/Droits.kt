@@ -19,7 +19,7 @@ import kotlin.coroutines.cancellation.CancellationException
  */
 public object DroitDuCompte {
     /** Lire le corpus de l'atelier — les unités en cours de rédaction. */
-    public const val ATELIER: String = "atelier"
+    public const val WORKSHOP: String = "atelier"
 
     /**
      * Lire le registre des droits — *qui* porte *quoi*.
@@ -38,7 +38,26 @@ public object DroitDuCompte {
      * hors de [GestionDesDroits.DROITS_CONNUS] tant que Gloire n'a pas décidé
      * que l'écran le propose.
      */
-    public const val ATELIER_ESSAI: String = "atelier-essai"
+    public const val WORKSHOP_PREVIEW: String = "atelier-essai"
+
+    // ## « atelier » devient « workshop » — en douceur (24 décembre 2026)
+    //
+    // Le backend accepte désormais les deux noms en entrée et continue
+    // d'émettre les anciens, pour que les apps d'avant gardent l'accès. Le jour
+    // où l'émission basculera — décision de Gloire, une fois toutes les
+    // versions installées capables de lire les deux —, l'app doit déjà
+    // reconnaître les nouveaux. Elle émet toujours les anciens : un backend non
+    // redéployé refuserait `workshop` en 422.
+    private val NEW_NAMES: Map<String, String> = mapOf(
+        "workshop" to WORKSHOP,
+        "workshop-preview" to WORKSHOP_PREVIEW,
+    )
+
+    /** Le nom qu'emploie l'app pour un droit reçu sous l'un ou l'autre nom. */
+    public fun canonical(right: String): String = NEW_NAMES[right] ?: right
+
+    /** [canonical] sur une liste reçue, sans doublon si le serveur portait les deux noms. */
+    public fun canonical(rights: List<String>): List<String> = rights.map(::canonical).distinct()
 }
 
 /**
@@ -236,7 +255,7 @@ public object GestionDesDroits {
 
     /** Les droits que l'écran sait nommer — une ligne chacun, par personne. */
     public val DROITS_CONNUS: List<String> =
-        listOf(DroitDuCompte.ATELIER, DroitDuCompte.ADMINISTRATION)
+        listOf(DroitDuCompte.WORKSHOP, DroitDuCompte.ADMINISTRATION)
 
     /** Ce qu'une ligne de droit montre pour une personne donnée. */
     public sealed interface Ligne {

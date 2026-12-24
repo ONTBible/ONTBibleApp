@@ -154,6 +154,7 @@ public struct FeuilleDuVersetSource: View {
     /// première carte, positif après la dernière, zéro entre les deux.
     @State private var depassement: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var tailleDuTexte
 
     public init(
         titreDeLUnite: String,
@@ -201,8 +202,9 @@ public struct FeuilleDuVersetSource: View {
 
     private var entete: some View {
         VStack(alignment: .leading, spacing: spacing.xs) {
+            // Le titre de l'unité est son nom ONT : Literata italique.
             Text(titreDeLUnite)
-                .font(ONTUI.headline)
+                .font(ONTUI.hebreu(.titre))
                 .foregroundStyle(theme.ink)
             // **Le sélecteur ne paraît qu'à partir de deux témoins.** Un
             // segment unique n'offre aucun choix : il occupe la hauteur d'une
@@ -292,7 +294,23 @@ public struct FeuilleDuVersetSource: View {
     /// n'est pas du latin qu'on renverse, et le système sait déjà couper les
     /// lignes dans le bon sens. Le flot suit alors le texte réel — un verset
     /// long se replie comme il se replierait sur une page.
-    private func motsEnFlot(_ v: VersetAffiche) -> some View {
+    @ViewBuilder private func motsEnFlot(_ v: VersetAffiche) -> some View {
+        if v.mots.isEmpty {
+            // **Un témoin qui n'étiquette pas ses mots montre quand même son
+            // verset.** La feuille restait vide au-dessus de la pagination ;
+            // Android montrait le texte entier, et c'est lui qui avait raison
+            // (#957, 24/12/26).
+            Text(v.texte)
+                .font(theme.type.hebrew.font)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .environment(\.layoutDirection, .rightToLeft)
+        } else {
+            flotEtiquete(v)
+        }
+    }
+
+    private func flotEtiquete(_ v: VersetAffiche) -> some View {
         FlotDeMots(
             mots: v.mots,
             choisi: mot,
@@ -302,7 +320,7 @@ public struct FeuilleDuVersetSource: View {
             // Une animation courte : le lecteur suit son doigt du haut vers le
             // bas, et une transition lente lui ferait perdre le lien entre le
             // mot qu'il touche et la carte qui répond.
-            withAnimation(ONTMouvement.ressortVif) { mot = index }
+            ONTMouvement.avec(reduceMotion, ONTMouvement.ressortVif) { mot = index }
         }
         .environment(\.layoutDirection, .rightToLeft)
     }
@@ -326,9 +344,16 @@ public struct FeuilleDuVersetSource: View {
     private func bouton(
         _ titre: String, _ symbole: String, actif: Bool, _ action: @escaping () -> Void
     ) -> some View {
+        // **En tailles d'accessibilité, le chevron seul.** Mesuré en AX3 :
+        // « Verset précédent » se coupait syllabe par syllabe sur cinq lignes
+        // et repoussait les cartes hors de l'écran. Le titre reste celui que
+        // VoiceOver lit.
         Button(action: action) {
-            Label(titre, systemImage: symbole)
-                .labelStyle(.titleAndIcon)
+            if tailleDuTexte.isAccessibilitySize {
+                Label(titre, systemImage: symbole).labelStyle(.iconOnly)
+            } else {
+                Label(titre, systemImage: symbole).labelStyle(.titleAndIcon)
+            }
         }
         .buttonStyle(.plain)
         .foregroundStyle(actif ? theme.accent : Color.secondary)
@@ -363,7 +388,7 @@ public struct FeuilleDuVersetSource: View {
     private func changerDeVerset(_ pas: Int, parDerriere: Bool = false) {
         let vise = position + pas
         guard versets.indices.contains(vise) else { return }
-        withAnimation(ONTMouvement.arrivee) {
+        ONTMouvement.avec(reduceMotion, ONTMouvement.arrivee) {
             position = vise
             // **Le mot ne se conserve jamais d'un verset à l'autre** : garder
             // l'index désignerait un mot sans rapport, au hasard de deux
@@ -432,7 +457,12 @@ extension FeuilleDuVersetSource {
                             fiche: m.fiche.flatMap(ficheDunMot),
                             agrandie: false
                         ) { agrandir(m.id) }
-                        .containerRelativeFrame(.horizontal, count: 4, span: 3, spacing: spacing.m)
+                        // Trois quarts de largeur laissent voir la suivante ;
+                        // en tailles d'accessibilité, ce quart volé à une
+                        // carte qui ne tient déjà plus rien coûte trop.
+                        .containerRelativeFrame(
+                            .horizontal, count: tailleDuTexte.isAccessibilitySize ? 1 : 4,
+                            span: tailleDuTexte.isAccessibilitySize ? 1 : 3, spacing: spacing.m)
                         .onGeometryChange(for: CGRect.self) {
                             $0.frame(in: .named(Self.espace))
                         } action: { cadres.parMot[m.id] = $0 }
@@ -453,7 +483,7 @@ extension FeuilleDuVersetSource {
                 )
             )
             .onChange(of: mot) { _, n in
-                withAnimation(ONTMouvement.ressortVif) { proxy.scrollTo(n, anchor: .leading) }
+                ONTMouvement.avec(reduceMotion, ONTMouvement.ressortVif) { proxy.scrollTo(n, anchor: .leading) }
             }
             // **Un verset neuf s'ouvre sur son mot choisi.** Le carrousel est
             // recréé à chaque verset (`.id` plus bas), et il partait toujours de
@@ -656,6 +686,7 @@ private final class CadresDesCartes {
 
 private struct CarteDuMot: View {
     @Environment(\.ontTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var tailleDuTexte
     private let spacing = ONTSpacing()
 
     let mot: MotAffiche
@@ -692,17 +723,37 @@ private struct CarteDuMot: View {
         .padding(spacing.m)
     }
 
+    /// En tailles d'accessibilité, le bouton passe sous le mot : à côté, il
+    /// lui volait le tiers d'une carte déjà étroite, et l'hébreu sortait
+    /// tronqué (« …בְּרֵ ») — mesuré en AX3.
+    private var dispositionDeLEntete: AnyLayout {
+        tailleDuTexte.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+    }
+
     private var entete: some View {
-        HStack(alignment: .firstTextBaseline) {
+        dispositionDeLEntete {
             VStack(alignment: .leading, spacing: 2) {
                 Text(isole(mot.forme))
                     .font(theme.type.hebrew.font)
+                    // Un mot hébreu ne se coupe pas : trop large pour la
+                    // carte, il se réduit au lieu d'être rogné.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.25)
                     .foregroundStyle(theme.ink)
                     .environment(\.layoutDirection, .rightToLeft)
                 if let titre = fiche?.titre ?? mot.translitteration {
+                    // La Literata est plus large que le sans-serif, et la
+                    // carte a une largeur fixe : au réglage AX3, « bə-réshīth »
+                    // ne tenait plus et sortait « bə-… ». Deux lignes d'abord,
+                    // une taille réduite seulement en dernier recours.
                     Text(titre)
-                        .font(ONTUI.callout)
+                        .font(ONTUI.hebreu(.rappel))
                         .foregroundStyle(theme.accent)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.6)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let morphologie = mot.morphologie {
                     Text(morphologie)
@@ -711,7 +762,7 @@ private struct CarteDuMot: View {
                         .monospaced()
                 }
             }
-            Spacer(minLength: spacing.s)
+            if !tailleDuTexte.isAccessibilitySize { Spacer(minLength: spacing.s) }
             // Le mouvement appartient à la feuille, qui seule connaît les deux
             // cadres : la carte ne fait que le demander.
             Button(action: basculer) {
@@ -749,7 +800,10 @@ private struct CarteDuMot: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollBounceBehavior(.basedOnSize)
-        } else if mot.fiche != nil {
+        } else if fiche != nil {
+            // La fiche existe, sa définition est vide. Une cible qui ne trouve
+            // pas sa fiche tombe dans le cas suivant : dire « cette fiche »
+            // d'une fiche introuvable affirmait ce qui n'est pas.
             Text("Cette fiche n'a pas encore de définition.")
                 .font(ONTUI.callout)
                 .foregroundStyle(.secondary)
@@ -874,6 +928,8 @@ private struct FlotDeMots: View {
                 VStack(spacing: 1) {
                     Text("\u{2068}\(m.forme)\u{2069}")
                         .font(theme.type.hebrew.font)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.25)
                     // **La translittération sous le mot**, demandée par
                     // l'auteur. Plus petite et plus pâle : elle aide à
                     // prononcer, elle ne concurrence pas le texte.
@@ -884,7 +940,7 @@ private struct FlotDeMots: View {
                     // donnée.
                     if let t = m.translitteration {
                         Text(t)
-                            .font(ONTUI.caption)
+                            .font(ONTUI.hebreu(.legende))
                             .opacity(0.75)
                     }
                 }
@@ -938,7 +994,7 @@ private struct FlotLayout: Layout {
         for ligne in lignes {
             var x = bounds.minX
             for i in ligne.indices {
-                let taille = subviews[i].sizeThatFits(.unspecified)
+                let taille = mesure(subviews[i], largeur: bounds.width)
                 subviews[i].place(
                     at: CGPoint(x: x, y: y + (ligne.hauteur - taille.height) / 2),
                     proposal: ProposedViewSize(taille)
@@ -947,6 +1003,16 @@ private struct FlotLayout: Layout {
             }
             y += ligne.hauteur + interligne
         }
+    }
+
+    /// **Un mot n'est jamais plus large que la ligne.** À sa taille idéale
+    /// tant qu'il tient ; au-delà, on lui propose la ligne entière et il se
+    /// réduit (`minimumScaleFactor`). En AX3, un seul mot dépassait l'écran
+    /// et la pastille sortait du cadre.
+    private func mesure(_ vue: LayoutSubview, largeur: CGFloat) -> CGSize {
+        let ideale = vue.sizeThatFits(.unspecified)
+        guard ideale.width > largeur, largeur.isFinite else { return ideale }
+        return vue.sizeThatFits(ProposedViewSize(width: largeur, height: nil))
     }
 
     private struct Ligne {
@@ -959,7 +1025,7 @@ private struct FlotLayout: Layout {
         var lignes: [Ligne] = []
         var courante = Ligne()
         for i in subviews.indices {
-            let taille = subviews[i].sizeThatFits(.unspecified)
+            let taille = mesure(subviews[i], largeur: largeur)
             let ajout = courante.indices.isEmpty ? taille.width : taille.width + espace
             // **Une ligne au moins un mot**, même trop large : sinon un mot plus
             // long que la colonne ferait boucler sans jamais être posé.

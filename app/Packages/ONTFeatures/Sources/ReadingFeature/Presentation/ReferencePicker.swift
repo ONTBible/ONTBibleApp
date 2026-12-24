@@ -320,7 +320,9 @@ public struct ReferencePicker: View {
                 Indisponible(message: String(localized: "Ce livre n'est pas encore rédigé."))
             }
         }
-        .ontTitreDEcran(livre.map { Registre.title(ont: $0.ontName(model.preferences.bookNaming), french: $0.french, receivedFrench: model.preferences.french) } ?? bookId)
+        .ontTitreDEcran(
+            livre.map { Registre.title(ont: $0.ontName(model.preferences.bookNaming), french: $0.french, receivedFrench: model.preferences.french) } ?? bookId,
+            isHebrewName: model.bookNameIsHebrew(bookId))
         .ontTitreCompact()
         .ontScreen()
     }
@@ -403,6 +405,7 @@ public struct ChoixDuVerset: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.ontLigne)
+                .accessibilityIdentifier("whole-unit")
 
                 if let unite, unite.verseCount > 0 {
                     // **Le verset où l'on est se marque.**
@@ -424,7 +427,11 @@ public struct ChoixDuVerset: View {
             }
             .padding(spacing.m)
         }
-        .ontTitreDEcran(unite?.label(french: model.preferences.french) ?? chapter)
+        // Une unité numérotée s'annonce « Chapitre 5 » ; une unité sans
+        // numéro, par son nom ONT.
+        .ontTitreDEcran(
+            unite?.label(french: model.preferences.french) ?? chapter,
+            isHebrewName: unite.map { $0.n <= 0 } ?? false)
         .ontTitreCompact()
         .ontScreen()
     }

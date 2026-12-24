@@ -449,7 +449,10 @@ pub enum Block {
 pub enum Status {
     Locked,
     Brouillon,
-    Atelier,
+    /// Sur le fil, `"atelier"` : c'est ce que lisent les apps installées et le
+    /// site, et ce nom ne change pas.
+    #[serde(rename = "atelier")]
+    Workshop,
 }
 
 /// Le sous-titre de référence — `*(Genèse / בְּרֵאשִׁית 18:1-33)*`.
@@ -1054,10 +1057,11 @@ pub struct Chuqqah {
     pub id: String,
     /// Le titre, lu de la ligne `# ` du fichier.
     pub title: String,
-    /// L'ordre de lecture, tiré du nom de fichier quand il le porte.
+    /// L'ordre de lecture.
     ///
-    /// `chuqqot-0-intro` ouvre la série. Les autres suivent, alphabétiquement,
-    /// faute d'un ordre déclaré ailleurs — et c'est dit plutôt que deviné.
+    /// `chuqqot-0-intro` ouvre la série, au rang 0. Les autres prennent le rang
+    /// que leur donne la liste numérotée de l'introduction ; celles qu'elle ne
+    /// nomme pas suivent, alphabétiquement, et le rapport les signale.
     pub rank: u32,
     pub blocks: Vec<Block>,
 }
@@ -1097,6 +1101,7 @@ pub struct GlossaryFile {
 /// le porte, et ce qui reste à venir. D'où les titres de section, que les fiches
 /// de concepts n'ont pas — 197 sur 305 en portent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ShemEntry {
     /// La clé de jointure avec [`Inline::Shem::lemma`].
     pub lemma: String,
@@ -1128,6 +1133,20 @@ pub struct ShemEntry {
     /// pour les entrées de glossaire.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hebrew: Option<String>,
+    /// Les formes sous lesquelles le nom paraît dans le corpus, dans l'ordre
+    /// de leur première apparition — relevées, pas déclarées.
+    ///
+    /// Les champs qui suivent sont **escamotables** : un corpus publié avant
+    /// eux se décode encore, et la liseuse sait que l'absence veut dire « pas
+    /// mesuré », pas « jamais employé ».
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<String>,
+    /// Les occurrences dans le corps du texte.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_count: Option<u32>,
+    /// Les occurrences dans les gloses — le commentaire, pas le texte.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gloss_count: Option<u32>,
 }
 
 /// `dist/shemot.json` — les fiches des noms propres.
@@ -1143,6 +1162,122 @@ pub struct ShemotFile {
     pub entries: Vec<ShemEntry>,
 }
 
+/// Une fiche de Shem **sans son corps** — l'entrée de `dist/shemot/index.json`.
+///
+/// ## Pourquoi un index à part
+///
+/// À ~3 300 fiches, `shemot.json` pèse 16,8 Mo bruts et 2,25 Mo compressés.
+/// L'app le retéléchargeait entier à chaque publication — une seule fiche
+/// corrigée change son empreinte — et le décodait entier au lancement, pour
+/// n'afficher qu'une liste de noms. Le corps (`definition`) fait presque tout
+/// le poids, et il ne sert qu'à la fiche ouverte.
+///
+/// D'où le partage : l'index porte ce que la liste et les repères affichent,
+/// les parts portent les corps, rangés par lettre — voir [`ShemotPartFile`].
+/// `shemot.json` reste émis entier, pour le site et les versions de l'app déjà
+/// installées.
+///
+/// Les champs sont **ceux de [`ShemEntry`]**, `definition` exceptée, plus
+/// `part`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShemIndexEntry {
+    pub lemma: String,
+    pub title: String,
+    /// **La part qui porte le corps de cette fiche** — `a`, `h`, `_`.
+    ///
+    /// Écrite par le pipeline plutôt que recalculée par chaque liseuse : la
+    /// clé saute ʾ et ʿ, retire les diacritiques et range le reste sous `_`.
+    /// Trois réimplémentations de cette règle — Swift, Kotlin, et qui viendra
+    /// ensuite — divergeraient au premier caractère inattendu, et la fiche
+    /// s'ouvrirait vide sans rien qui le dise.
+    pub part: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strong: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hebrew: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gloss_count: Option<u32>,
+}
+
+/// `dist/shemot/index.json` — toutes les fiches de Shem, sans leur corps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShemotIndexFile {
+    pub schema: u32,
+    pub entries: Vec<ShemIndexEntry>,
+}
+
+/// `dist/shemot/<langue>/index.json` — les titres traduits d'une langue,
+/// **pour les seules fiches traduites**.
+///
+/// Seul ce qui change avec la langue y entre : le titre. L'hébreu, le Strong,
+/// les formes, la part et les comptes restent ceux de `shemot/index.json` —
+/// ils sont lus dans la fiche française, qui en est la source.
+///
+/// **L'absence d'une clé est le repli**, fiche par fiche : la liseuse affiche
+/// alors le titre et le corps français. Elle le fait aussi quand la clé est là
+/// mais que la part du corps manque — un titre traduit ne s'affiche jamais sur
+/// un corps français. Ses corps vivent dans
+/// `shemot/<langue>/<part>.json`, un [`ShemotPartFile`] rangé sous la même
+/// clé de part que le français.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShemotTranslationIndexFile {
+    pub schema: u32,
+    /// Lemme → titre traduit.
+    pub titles: std::collections::BTreeMap<String, String>,
+}
+
+/// `dist/glossary/<langue>/index.json` — les mots d'or qu'une langue traduit.
+///
+/// Les fiches du lexique sont **réécrites** pour chaque langue, pas alignées
+/// sur le français : seuls le titre et le corps changent. L'hébreu, le Strong,
+/// les formes, le rendu et les comptes restent ceux de `glossary.json`, qui en
+/// est la seule source.
+///
+/// **L'absence d'une clé est le repli**, fiche par fiche, comme pour
+/// [`ShemotTranslationIndexFile`] : la liseuse affiche alors la fiche
+/// française entière. Elle le fait aussi quand la clé est là mais que la part
+/// manque — un titre traduit ne s'affiche jamais sur un corps français.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GlossaryTranslationIndexFile {
+    pub schema: u32,
+    /// Lemme → son titre traduit et la part qui porte son corps.
+    pub entries: std::collections::BTreeMap<String, GlossaryTranslationIndexEntry>,
+}
+
+/// Un mot d'or traduit, sans son corps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GlossaryTranslationIndexEntry {
+    pub title: String,
+    /// **La part qui porte le corps** — `glossary/<langue>/<part>.json`, un
+    /// [`ShemotPartFile`].
+    ///
+    /// Écrite ici parce que `glossary.json` n'a pas d'index qui la nomme, et
+    /// pour la raison de [`ShemIndexEntry::part`] : une liseuse qui
+    /// recalculerait la clé divergerait au premier caractère inattendu.
+    pub part: String,
+}
+
+/// `dist/shemot/<part>.json` — les corps des fiches d'une même lettre.
+///
+/// La clé de la table est le lemme, la valeur le corps de sa fiche. Une fiche
+/// au corps vide y figure quand même, avec une liste vide : « pas encore
+/// écrite » et « part qui ne la porte pas » sont deux états, et le second est
+/// une divergence que la liseuse doit pouvoir voir.
+///
+/// `BTreeMap` pour la même raison que partout ailleurs : deux exécutions sur
+/// le même vault rendent le même octet, donc la même empreinte, donc seules
+/// les parts réellement changées se retéléchargent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShemotPartFile {
+    pub schema: u32,
+    pub definitions: std::collections::BTreeMap<String, Vec<Block>>,
+}
+
 /// `dist/occurrences.json` — lemme → toutes ses occurrences.
 ///
 /// `BTreeMap` et non `HashMap` : la sortie doit être **déterministe**. Deux
@@ -1154,6 +1289,14 @@ pub struct ShemotFile {
 pub struct OccurrencesFile {
     pub schema: u32,
     pub by_lemma: std::collections::BTreeMap<String, Vec<Occurrence>>,
+    /// Les occurrences des **Shemot**, par lemme de fiche.
+    ///
+    /// **Une table à part, et pas des clés de plus dans `by_lemma`** : un même
+    /// lemme peut nommer un intraduisible et un porteur — `moreh` est les deux.
+    /// Une table commune verserait les passages de l'un dans la fiche de
+    /// l'autre, sans rien qui le signale.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub by_shem: std::collections::BTreeMap<String, Vec<Occurrence>>,
 }
 
 /// `dist/search.json` — l'index de recherche.
@@ -1314,7 +1457,7 @@ mod tests_du_statut {
         }
 
         for (statut, attendu) in [
-            (Status::Atelier, r#""status":"atelier""#),
+            (Status::Workshop, r#""status":"atelier""#),
             (Status::Locked, r#""status":"locked""#),
             (Status::Brouillon, r#""status":"brouillon""#),
         ] {
@@ -1334,7 +1477,7 @@ mod tests_du_statut {
     /// que la clé, cesserait de pouvoir nommer ce qu'elle a trouvé.
     #[test]
     fn les_trois_statuts_se_relisent() {
-        for statut in [Status::Locked, Status::Brouillon, Status::Atelier] {
+        for statut in [Status::Locked, Status::Brouillon, Status::Workshop] {
             let json = serde_json::to_string(&statut).expect("sérialisable");
             let relu: Status = serde_json::from_str(&json).expect("relisible");
             assert_eq!(relu, statut, "{json} ne se relit pas en lui-même");

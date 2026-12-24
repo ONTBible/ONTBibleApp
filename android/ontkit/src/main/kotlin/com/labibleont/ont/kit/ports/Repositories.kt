@@ -13,6 +13,9 @@ import com.labibleont.ont.kit.reader.Highlight
 import com.labibleont.ont.kit.reader.ReadingPosition
 import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.search.SearchRecord
+import com.labibleont.ont.kit.sources.BookSources
+import com.labibleont.ont.kit.sources.SourceUnit
+import com.labibleont.ont.kit.sources.VerseAtWitness
 
 /*
  * Les ports — ce que le domaine attend du monde extérieur.
@@ -70,8 +73,73 @@ public interface GlossaryRepository {
 public interface ShemotRepository {
     public fun fiche(lemma: String): ShemEntry?
 
-    /** Toutes les fiches, sans ordre garanti : le segment Shemot du lexique. */
+    /**
+     * Toutes les fiches, **sans leur corps** et sans ordre garanti : le segment
+     * Shemot du lexique.
+     *
+     * ## La liste d'un côté, le corps de l'autre (24 décembre 2026, iOS #903)
+     *
+     * À ~3 300 fiches, le corps fait presque tout le poids — 16,8 Mo sur 17 —,
+     * et le décoder entier pour dessiner une liste de noms faisait payer à
+     * chaque lancement ce que seule une fiche ouverte demande.
+     */
     public fun all(): kotlin.collections.List<ShemEntry>
+
+    /**
+     * Le corps de la fiche d'un nom, titres de section compris.
+     *
+     * Rend une liste vide pour une fiche **pas encore écrite**, et `null` quand
+     * le corps ne peut pas être lu — fichier absent ou illisible, lemme que sa
+     * part ne porte pas. Les deux états ne se confondent pas : le premier est
+     * une fiche à écrire, le second une panne.
+     */
+    public fun definition(lemma: String): kotlin.collections.List<Block>?
+
+    /**
+     * Les passages où un nom paraît — `occurrences.json`, table `byShem`.
+     *
+     * **Une table à part de celle des intraduisibles** : un même lemme peut
+     * nommer un concept et un porteur — `moreh` est les deux —, et une table
+     * commune verserait les passages de l'un dans la fiche de l'autre.
+     */
+    public fun occurrences(lemma: String): kotlin.collections.List<Occurrence> = emptyList()
+}
+
+/**
+ * **Les langues sources** — le texte de chaque livre dans sa langue, joint aux
+ * unités ONT (iOS `SourcesRepository`, même contrat).
+ *
+ * Deux questions et pas une : savoir **si** un livre a des sources ne lit que
+ * le manifeste (2 Ko) ; le texte d'un témoin (476 Ko pour *Bereshit*) ne se
+ * charge que quand on demande à le voir.
+ */
+public interface SourcesRepository {
+    /** Les témoins d'un livre, ou ce qu'on dit quand il n'y en a pas. */
+    public fun sources(book: String): BookSources
+
+    /**
+     * Le texte d'une unité chez un témoin, chargé à la demande. `null` quand ce
+     * témoin ne porte pas ce livre, quand son fichier n'est ni sur le disque ni
+     * dans le paquet, ou quand l'unité n'y figure pas.
+     */
+    public fun unit(book: String, witness: String, unit: String): SourceUnit?
+
+    /**
+     * Le texte d'une unité chez **tous** ses témoins, dans l'ordre du manifeste.
+     * Un témoin annoncé mais absent — le grec, le guèze, que le paquet ne porte
+     * pas — est omis, jamais rendu vide.
+     */
+    public fun units(book: String, unit: String): kotlin.collections.List<SourceUnit> =
+        sources(book).availableWitnesses.mapNotNull { unit(book, it.key, unit) }
+
+    /**
+     * **La question que cette couche existe pour répondre** : pour telle unité et
+     * telle **position**, le verset de chaque témoin disponible. Un témoin qui
+     * n'a pas de verset à ce rang est absent du résultat — les témoins ne
+     * comptent pas toujours pareil.
+     */
+    public fun verse(book: String, unit: String, rank: Int): kotlin.collections.List<VerseAtWitness> =
+        units(book, unit).mapNotNull { source -> source.verse(rank)?.let { VerseAtWitness(source.witness, it) } }
 }
 
 /** L'index de recherche. */

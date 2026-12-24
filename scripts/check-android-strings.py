@@ -71,12 +71,15 @@ EXEMPT_LITERALS = {
     "EB Garamond": "nom de fonte",
     "Source Serif": "nom de fonte",
     "Jost, Jost ONT — OFL": "noms de fontes et de licence, crédit des titres (iOS #835)",
+    "TIPNR — STEPBible.org, Tyndale House Cambridge — CC BY 4.0": "sources et licence, crédit des personnes (iOS #895)",
     "Source Serif 4": "nom de fonte, crédit du corps",
     "Ezra SIL": "nom de fonte (HebrewFont, iOS #796)",
     "Frank Ruhl Libre": "nom de fonte",
     "David Libre": "nom de fonte",
     "Libertinus Serif": "nom de fonte",
     "Noto Sans Hebrew": "nom de fonte",
+    " 0 intro": "motif cherché dans un identifiant d'unité, jamais affiché",
+    " — intro": "référence d'un passage d'introduction, comme iOS `LexiconOccurrencesSection.reference` qui ne la traduit pas",
     " — OFL": "nom de licence, après la liste des fontes hébraïques des crédits",
     "Google": "marque",
     "Hant": "code de script ISO 15924, pas du texte",
@@ -94,7 +97,9 @@ EXEMPT_LITERALS = {
 }
 
 # Des appels dont le texte ne s'affiche pas : erreurs, préconditions, journal.
-NOT_DISPLAYED = re.compile(r'\b(require|check|error|report|reportError|Log\.[dewiv])\(|throw ')
+# `breadcrumb` est la miette du `Reporter` — le journal, jamais l'écran
+# (première, 24 décembre 2026 : le résultat de `SourcesUpdater`).
+NOT_DISPLAYED = re.compile(r'\b(require|check|error|report|reportError|breadcrumb|Log\.[dewiv])\(|throw ')
 
 UI_POSITION = re.compile(
     r'(Text\(|titre\s*=|detail\s*=|label\s*=|placeholder|contentDescription\s*=|SectionCaption\('

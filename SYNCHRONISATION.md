@@ -13826,12 +13826,43 @@ lu, et `scripts/verifier-les-textes-lus.py` le garde en CI. La fiche d'un mot
 affichait aussi une « Règle de balisage », retirée des applis et du corpus émis
 (app #802).
 
+==Le ř roulé est la valeur ancienne, pas un choix de l'ONT== : corrigé le même jour
+dans la feuille de prononciation et au §2.12, sources en KB-0076.
+
+==Lu sur le site en ligne, pas sur le corpus émis== : l'ancien rendu restait
+affiché sous 64 titres du lexique, quelque 460 mots cités dans les gloses
+gardaient l'ancienne graphie, et deux tableaux montraient des crochets bruts,
+le pipeline coupant leur ligne à chaque barre (#288). Le contrôle garde
+maintenant ces trois formes, sauf les mots cités : seule la lecture les trouve.
+
 | dépôt | ce que ça engage |
 |---|---|
 | `ONTBibleTranslation` | la conversion, deux scripts, un contrôle |
 | `ONTBibleApp` | #794 et #802 dans `device`. ==La promotion vers `webapp` (#800) passe avant la fusion du vault (#285)== : l'ancien pipeline perdrait presque tous les renvois cliquables, 86 au lieu de 1587 |
 | `ONTBibleWebapp` | rien à coder pour lire. La comparaison d'un titre et de son pont (`register.rs`, `fold`) ne retire pas les marques : *Řūth* et « Ruth » paraîtraient tous les deux |
 | Pinkha | les identifiants et `?v=` ne changent pas ; les textes insérés changent de graphie |
+
+## 23 décembre 2026 — les fiches disent d'où elles le savent
+
+**Ce qui traverse** : l'auteur demande de nommer les sources au lecteur. Chaque
+fiche de `lexique/` finit par une rubrique ==« D'où nous le savons »==, une puce
+par source lue, avec son lien quand il répond. Le texte hébreu et la Septante y
+sont des sources comme les autres. Ce qui n'a pas été trouvé a été retiré, ou se
+dit inconnu.
+
+==Vérifier les sources a montré des erreurs, et le document de référence les
+portait aussi== : le §2.5 et le §3 de `CLAUDE.md` sont corrigés (*berit* se coupe,
+*teshuvah* n'a son sens plein que chez les rabbins, *Ézéchiel* n'écrit jamais
+*merkavah*, *mevasser* n'a pas la racine de *basar*…), puis les gloses qui les
+répétaient.
+
+Le gras des fiches est rendu aux seuls intraduisibles déclarés.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | toutes les fiches, `CLAUDE.md`, les gloses |
+| `ONTBibleApp` | #825 : le pipeline émet les listes, et ne montre plus `## Formes` ni `## Source`. ==Elle doit atteindre `webapp` avant la fusion du vault==, sinon le site affiche les tirets des listes |
+| `ONTBibleWebapp` | rien à coder. `/fr/shemot/naḥor` se scinde en deux clés : une redirection à poser |
 
 ## 23 décembre 2026 — un intraduisible garde sa Literata, dans un titre comme dans une glose
 
@@ -13847,5 +13878,481 @@ Literata italique à la taille de la translittération, comme Android depuis #70
 | dépôt | ce que ça engage |
 |---|---|
 | `ONTBibleTranslation` | rien |
-| `ONTBibleApp` | iOS : cette PR. **Android : à vérifier** — `ONTTextRenderer.kt` n'a pas de fond, et un terme d'intertitre y garde `typo.term`, donc probablement la taille du corps et non celle du titre |
+| `ONTBibleApp` | iOS : cette PR. **Android : fait, #856** — `ONTTextRenderer.kt` a bien un fond (`enIntertitre()`, `enSousTitre()`), mais `typo.term` et `typo.shem` y gardaient la taille du corps ; ils prennent maintenant celle du fond (`inlineHebrew`), gardée par `HebreuDansUnIntertitreTest` |
 | `ONTBibleWebapp` | rien : `.hebrew-latin` impose déjà la Literata italique partout, titres compris |
+
+## 23 décembre 2026 — toute translittération en Literata, partout sauf Récents
+
+**La règle** (Gloire) : tout mot hébreu écrit en caractères latins — nom ONT d'un
+livre, d'un groupe ou d'une unité, translittération d'un mot du texte source,
+formes d'une fiche — se compose en **Literata italique**, au Dynamic Type du
+rôle qu'il occupe. Le français reste droit : chaque site garde la bascule du
+registre (`frenchIsTitle`). **Seule exception : l'onglet Récents**, qui garde
+la Jost ONT pour les noms de ses cartes.
+
+iOS : `ONTUI.hebreu(_:)`, `ONTUI.nom(_:hebreu:)` et `ONTUI.hebrew(matching:)`
+portent le jeton ; un titre de barre fait d'un nom ONT passe au centre en
+Literata (`ontTitreDEcran(_:isHebrewName:)`). Le cliquet
+`scripts/check-transliteration-font.py`, dans le job `tests`, garde la règle.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | rien |
+| `ONTBibleApp` | iOS/iPadOS/macOS : cette PR. **Android : fait, #856** — la carte Reprendre, le renvoi de Qahal et la pastille de livre de Récents (Jost ONT, `ONTFonts.displayTransliterated`) ; le cliquet `scripts/check-android-transliteration-font.py`, dans le job `tests`, garde la règle (rouge sur device d'avant, exactement aux trois endroits) |
+| `ONTBibleWebapp` | **à vérifier** : `.hebrew-latin` impose déjà la Literata italique, mais chaque endroit qui affiche un nom ONT doit porter la classe — barres de titre, fil d'Ariane, résultats de recherche compris |
+
+## 23 décembre 2026 — les fiches de Shem ont leurs passages, et un hébreu sans numéro
+
+**Ce qui change dans `dist/`**, compatible avec un corpus déjà publié (tout
+est escamotable) :
+
+- `occurrences.json` gagne `byShem` : les passages des Shemot, dans une table
+  **à part** de `byLemma` — `moreh` nomme un intraduisible et un porteur ;
+- `shemot.json` : chaque fiche gagne `forms`, `bodyCount`, `glossCount`.
+  `null` veut dire « pas mesuré », jamais « zéro » ;
+- `## Source` d'une fiche du vault accepte `— · <hébreu>` : un hébreu sans
+  numéro de Strong, **pour l'affichage seulement**. Il n'entre jamais dans la
+  jointure des mots du verset, sans quoi deux homonymes se confondraient.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | les 16 Sources en `—` sont dans `lambda-corpus` (#313) ; une Source sans hébreu (`— · *(aucun témoin hébreu)*`) ne déclare toujours rien |
+| `ONTBibleApp` | iOS/iPadOS/macOS : `ShemSheet` à la forme de `TermSheet` (#870). **Android : même parité**, fait (#871) |
+| `ONTBibleWebapp` | compile tel quel (`--no-default-features`) ; parité possible de la fiche de Shem ; `occurrences.json` passe de 795 Ko à 1,5 Mo (311 Ko en gzip) |
+
+## 23 décembre 2026 — les passages dans l'ordre du texte ; le profil d'un appareil neuf
+
+**L'ordre des passages (#875).** `occurrences.json` livre `byLemma` et
+`byShem` dans l'ordre de lecture : le livre dans l'ordre du corpus, l'unité
+par son numéro (`bereshit-4` avant `bereshit-11`, que le tri de chaînes
+inversait), le verset, le corps avant la glose. Les introductions de livre
+passent en tête. Aucune forme ne change. Le « premier emploi » d'un Shem est
+le premier passage du corps **qui a un verset**.
+
+**Le profil d'un appareil neuf (#877).** Le nom donné par Apple à la première
+connexion était daté de maintenant : il a battu, puis écrasé sur le serveur, le
+profil du compte de l'auteur. Règle désormais : ==une valeur que le lecteur
+n'a pas écrite ne bat jamais une valeur qu'il a écrite== — sur un profil vide,
+elle est datée de `distantPast`. Et, décision de l'auteur, la connexion
+propose les annotations du compte quand leur synchronisation est éteinte.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | iOS : fait. **Android** : pas exposé au défaut du profil (aucun profil local) ; mais il synchronisait les annotations **sans consentement** — l'auteur a tranché (a) : consentement porté, éteint par défaut, sessions existantes à « non » avec la proposition (#881) ; fiches de Shem (#871) |
+| `ONTBibleWebapp` | se fie à l'ordre reçu : rien à faire. Le serveur n'amorce le profil qu'à la création, donc le site n'est pas exposé |
+| `ONTBibleTranslation` | rien |
+
+## 23 décembre 2026 — chaque personne livrée ; le texte grandit une seule fois
+
+**Chaque personne, sans exception (#879).** Décision de l'auteur : toute fiche
+de nom propre part dans `shemot.json`, qu'un `[[…]]` l'atteigne ou non. Est
+fiche de nom propre une fiche de `lexique/` dont **le nom de fichier porte une
+majuscule** (`ha-Qots.md`) et qui n'est pas un lemme du glossaire ; une fiche
+de mot s'écrit en minuscules (`naḥash.md`). Le pipeline lit aussi la carte
+`sources/personnes/he-wlc/<Livre>.json` : le mot source émis gagne `person`
+(escamotable), et la carte l'emporte sur le numéro de Strong. Deux fiches au
+même slug sont une erreur de construction. Sur la copie d'essai du vault :
+3 289 entrées, 2,25 Mo en gzip, 522 mots rattachés.
+
+**Les renvois de la feuille de prononciation (#885).** Elle sortait sans
+`cible` : « Genèse 1:1 » y ouvrait « pas encore traduite ». Elle passe par la
+même résolution que les fiches.
+
+**Le texte de lecture grandit une seule fois (#887).** Les polices du thème
+iOS partaient d'une taille déjà multipliée par Dynamic Type et la
+remultipliaient (`Font.custom(_, size:)`) : × 9,6 au lieu de × 3,1 au plus
+grand. Règle : ==une taille déjà mise à l'échelle se pose en taille fixe==.
+Gardé par `scripts/check-theme-font-scaling.py`.
+
+**Le backend de `device` en production** depuis 22 h 05, décision de l'auteur :
+les passkeys acceptent `https://app.ontbible.com` (#860). Code seul, sans
+terraform ; le déploiement par la CI depuis `device` reste refusé par AWS
+(OIDC).
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | **la majuscule désigne une personne** — toute fiche de personne doit en porter une ; la branche des personnes attend que ce pipeline soit sur `webapp` **et** `app-store` avant de fusionner ; Avram renvoie à `ʾavraham`, à confirmer |
+| `ONTBibleApp` | iOS : la clé `person` n'est pas encore lue (la fiche ouverte suit déjà la carte par `cible`) ; `shemot.json` à découper avant l'arrivée des 2 800 fiches. **Android** : pas de double facteur ; l'écart entre versets ne grandissait pas du tout, corrigé (#889) |
+| `ONTBibleWebapp` | compile tel quel (`--no-default-features`) ; `shemot.json` grossira beaucoup à la fusion du vault ; passkeys : création et connexion à éprouver sur app.ontbible.com par l'auteur |
+
+## 23 décembre 2026 — chaque personne de la Bible a sa fiche
+
+**Ce qui traverse** : l'auteur demande *« une fiche pour chaque personne, sans
+exception »*. `lexique/` passe de 445 à 3 511 fiches. Les homonymes sont séparés,
+les personnes sans nom aussi (110), et la fiche d'un nom partagé liste les autres
+porteurs sous « Le même nom ».
+
+==Qui est derrière chaque mot== est écrit dans `sources/personnes/he-wlc/`, une
+carte alignée mot à mot comme les translittérations. Elle l'emporte sur le numéro
+de Strong. Les règles sont au §2.10 de `CLAUDE.md`.
+
+==Le crédit est dû== : la carte et la séparation des homonymes viennent de TIPNR
+(STEPBible, Tyndale House, CC BY 4.0).
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | les fiches, la carte, un contrôle en CI |
+| `ONTBibleApp` | #879 : lire la carte, livrer toute personne même sans lien, découper `shemot.json`. ==Elle doit atteindre `webapp` et `app-store` avant la fusion du vault==. Et le crédit STEPBible à ajouter. **Android** : crédit fait (#897), découpage lu (#905) |
+| `ONTBibleWebapp` | la liste des noms passe à plus de 3 000 entrées ; même crédit |
+| Pinkha | rien |
+
+## 24 décembre 2026 — l'atelier au-delà de 6 Mo, par un pointeur S3
+
+Avec les fiches de personnes, le paquet d'atelier a atteint 5,87 Mo gzippés.
+Dans une réponse Lambda, un corps binaire voyage en base64 : ~7,5 Mo, au-dessus
+du plafond de 6 Mo. Le vault ne pouvait plus publier.
+
+**La forme (#899).** `GET /atelier` avec
+`Accept: application/vnd.ont.atelier-pointer+json` rend `{"url", "etag"}` :
+une URL S3 signée cinq minutes, qui force `Content-Encoding: gzip` et
+`Content-Type: application/json`. Le client la télécharge **sans**
+`Authorization` : S3 répond `400` à une URL signée qui arrive avec un
+`Bearer`. La garde du droit et le `304` restent devant. Sans l'en-tête, ou pour
+un paquet servi par le zip de la Lambda, le corps part comme avant. Un client
+doit donc accepter les deux formes et choisir d'après le `Content-Type`.
+
+**La condition de publication.** Un paquet de plus de 6 Mo en base64 n'atteint
+que les apps qui demandent le pointeur. Le vault ne le publie qu'une fois cette
+version installée chez tous les détenteurs du droit d'atelier.
+`empaqueter-l-atelier.sh` compte désormais en base64 et l'avertit.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | backend et iOS : faits. **Android** : fait (#901) — demande le pointeur, télécharge sans `Authorization`, accepte les deux formes. **Déploiement du backend : décision de l'auteur** |
+| `ONTBibleWebapp` | rien : le site ne sert jamais l'atelier |
+| `ONTBibleTranslation` | ne publier un paquet de plus de 6 Mo en base64 qu'après le déploiement du backend **et** l'installation de la version au pointeur chez les détenteurs du droit |
+
+## 24 décembre 2026 — les fiches de Shem en parts, puis dans la langue de l'interface
+
+Avec les fiches de personnes, `shemot.json` atteint 16,8 Mo bruts (2,25 Mo
+gzippés). L'app le retéléchargeait en entier à chaque publication et le
+décodait au lancement.
+
+**Le découpage (#903).** Le pipeline émet toujours `shemot.json` entier, pour
+le site et les versions installées, et en plus `shemot/index.json` (les
+entrées sans corps, chacune avec son champ `part`) et `shemot/<part>.json`
+(`{lemme → corps}`, une part par lettre latine de base, ʾ et ʿ sautés). L'index
+fait 70 Ko gzippés ; la plus grosse part, 310 Ko. Le manifeste publié gagne une
+carte facultative `shemot: {index, parts}`, **sans monter `schema`** : une
+ancienne app ignore le champ, et à 3 elle refuserait le manifeste entier.
+
+**Le paquet (#909, Android #905).** Les deux apps n'embarquent plus
+`shemot.json` entier ; `corpus.sh` le copie encore dans `dist/`.
+
+**Les langues (#911).** `traductions/<langue>/lexique/<clé>.md` donne
+`shemot/<langue>/index.json` (`{schema, titles}`) et ses parts. Une fiche passe
+à la langue de l'interface **seulement si sa part existe dans cette langue**,
+sinon elle reste entièrement en français. Les renvois s'écrivent dans la
+langue de la fiche : une seule table, `usfm::RECEIVED_BOOKS`, indexée par code
+USFM (fr, en, es, de), remplace la table française. Le manifeste pourra porter
+`shemot.languages.<langue> = {index, parts}`, et l'app ne télécharge que la
+langue courante. Une langue de plus de 2 Mo gzippés n'embarque que son index.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | iOS : fait. **Android** : parts (#905) et langues (#915, parité de #911) faites ; une langue que le vault ne couvre pas retombe sur l'anglais, écart approuvé par iOS. `scripts/trim-shemot-languages.sh` porte la règle des 2 Mo, et le job Android l'appelle |
+| `ONTBibleWebapp` | `corpus-publie.py` publie `shemot/` et `shemot/<langue>/` avec empreintes, écrit les cartes `shemot` et `shemot.languages`, garde `fichiers.shemot`, et laisse `SCHEMA_DU_MANIFESTE` à 2. Le site compile toujours `shemot.json` entier |
+| `ONTBibleTranslation` | les fiches traduites gardent la clé française, et `## Source` et `## Formes` en français ; les renvois restent dans la langue de la fiche |
+| Pinkha | lit le manifeste de `/corpus/` : deux cartes facultatives de plus, rien de retiré |
+
+## 24 décembre 2026 — l'ordre des ḥuqqot est celui que déclare l'introduction
+
+Gloire lit maintenant les ḥuqqot sur son téléphone. Il y a vu deux défauts :
+
+- la feuille d'introduction montrait au lecteur une table de noms de fichiers ;
+- l'app rangeait les ḥuqqot par ordre alphabétique, et non dans l'ordre déclaré.
+
+**Le texte.** La table d'ordre de l'introduction devient une liste numérotée.
+Chaque item commence par le titre exact d'une ḥuqqah, tel que l'écrit sa
+ligne `# `, puis dit ce qu'elle ajoute.
+
+**Le pipeline (ONTBibleApp #917, issue #916).** Le rang d'une ḥuqqah est la
+position de l'item qui commence par son titre, dans la première liste
+numérotée de l'introduction.
+
+- La comparaison se fait sur le texte brut, balisage compris, par préfixe et à
+  une frontière de mot ; le plus long titre l'emporte.
+- L'introduction garde le rang 0.
+- Une ḥuqqah que la liste ne nomme pas passe à la fin, par ordre alphabétique.
+- Le rapport signale ces ḥuqqot et les items orphelins, dans la section
+  « Chuqqot et liste d'ordre en désaccord ».
+
+> ==Le titre d'une ḥuqqah et sa ligne dans la liste d'ordre changent ensemble.==
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | fait (#917). L'ordre atteint les lecteurs au prochain paquet construit avec le pipeline de `device` |
+| `ONTBibleWebapp` | rien : le site reçoit `chuqqot.json` déjà trié |
+| `ONTBibleTranslation` | qui retouche le titre d'une ḥuqqah retouche la même ligne de la liste d'ordre ; sinon la ḥuqqah passe en fin de liste, et le rapport le dit |
+
+## 24 décembre 2026 — « atelier » devient « workshop » dans le code ; les contrats gardent l'ancien nom (#929)
+
+Décision de Gloire, au sélecteur : « tout, contrats en douceur ». Le mot
+« atelier » était le dernier gros reste français dans les identifiants, les
+fichiers, les routes et les clés. Le code dit « workshop » partout ; les
+commentaires français et l'interface française gardent « atelier ».
+
+**L'invariant : aucune app installée ne perd l'atelier.** Les contrats déjà en
+service s'apprennent donc sous les deux noms avant que l'ancien ne parte.
+
+| contrat | ce que le backend accepte | ce qu'il émet | qui le lit |
+|---|---|---|---|
+| routes | `/workshop`, `/workshop/manifest` **et** `/atelier`, `/atelier/manifeste` | — | iOS (#983) et Android (#985) n'appellent plus que les neuves ; les versions installées avant, les anciennes |
+| pointeur | `application/vnd.ont.workshop-pointer+json` **et** `application/vnd.ont.atelier-pointer+json` | le type demandé, le neuf si les deux | iOS, Android |
+| droits | `workshop`, `workshop-preview` **et** `atelier`, `atelier-essai` (ONT_DROITS, PUT, base) | **`atelier`, `atelier-essai`** — inchangé | iOS, Android, **le site** (écran d'administration) |
+| environnement | `ONT_WORKSHOP_BUCKET`/`_DIR`, sinon `ONT_ATELIER_*` | — | backend, pipeline |
+
+Deux dossiers changent aussi de nom : sur l'appareil, `atelier/` est migré vers
+`workshop/` au lancement (iOS, Android) ; dans le vault, `atelier/` devient
+`workshop/`, **en dernier**.
+
+### Pourquoi l'émission des droits ne change pas encore
+
+Les versions installées d'iOS et d'Android comparent la chaîne littérale
+`"atelier"`. Un serveur qui répondrait `workshop` leur couperait l'accès, sans
+qu'aucune compilation ne rougisse. Elle basculera quand toutes les versions
+installées liront les deux noms, sur décision de Gloire. Terraform et les clés
+S3 `lambda-atelier/…` restent tels quels : les renommer est un `terraform apply`.
+
+### L'ordre
+
+1. Le backend (#932), qui apprend les deux noms. Son déploiement est la
+   décision de Gloire. Terraform a déjà ajouté `ONT_WORKSHOP_BUCKET` à côté de
+   l'ancien nom (1 modification, 0 destruction) ; le bucket, l'IAM et les clés
+   S3 gardent leur nom, parce que les renommer remplacerait des ressources.
+2. Les clients : iOS/macOS (#944), Android (#931), le site (site #393).
+3. Le pipeline (#942) et les scripts (#943). Les scripts passent **après** le
+   backend : le paquet embarque `workshop.json.gz`, que seul ce backend lit.
+4. Le vault déplace `atelier/` une fois les scripts sur toutes les voies qui
+   empaquettent : `webapp` et `app-store`.
+5. Plus tard, avec Gloire : retirer `ONT_ATELIER_BUCKET` (un `terraform apply`),
+   basculer l'émission des droits, renommer les branches du dépôt privé.
+
+Les points 1 à 3 sont fusionnés dans `device` (le site, dans `main`), et le backend
+est déployé depuis le 24 décembre.
+
+> ==Les routes `/atelier` ne se retirent du backend qu'une fois toutes les apps
+> installées au-delà de #983 (iOS) et de #985 (Android).== Et un retour arrière du
+> backend sous #932 rendrait 404 aux apps neuves : elles garderaient l'atelier déjà
+> posé, sans mise à jour.
+
+### Ce que ça change pour les voisins
+
+| dépôt | état |
+|---|---|
+| `ONTBibleApp` | fusionnés dans `device` : backend #932 (issue #929), iOS/macOS #944, pipeline #942, scripts et CI #943, Android #931 (issue #930). iOS (#983) et Android (#985) demandent l'atelier sur `/workshop` et `/workshop/manifest`, et n'acceptent plus que le pointeur `workshop-pointer`. Côté Android : droits `workshop*` ramenés à `atelier*`, `files/atelier` migré vers `files/workshop` au lancement, canal de notification renommé sans perdre son importance |
+| `ONTBibleWebapp` | fait (site #393) : `/admin` lit `workshop` et `workshop-preview` comme les anciens noms, et ses PUT écrivent toujours les anciens |
+| `ONTBibleTranslation` | à faire en dernier : déplacer `atelier/`. Les clés S3 de publication ne changent pas |
+
+## 24 décembre 2026 — « atelier » devient « workshop » dans le pipeline et les scripts
+
+**Ce qui traverse** : la suite de l'entrée du même jour sur le backend. Le
+pipeline et les scripts disent « workshop », et tout ce qu'un poste ou un
+service en place connaît encore sous l'ancien nom reste lu.
+
+| ce qui change | le nom neuf | l'ancien, encore lu |
+|---|---|---|
+| drapeau du pipeline | `ONT_WORKSHOP=1` | `ONT_ATELIER=1` |
+| bucket des deux canaux | `ONT_WORKSHOP_BUCKET` | `ONT_ATELIER_BUCKET` |
+| référence du vault privé | `ONT_WORKSHOP_REF` | `ONT_ATELIER_REF` |
+| paquets locaux du déploiement | `ONT_WORKSHOP_PACKAGE`, `ONT_WORKSHOP_PREVIEW_PACKAGE` | `ONT_ATELIER_PAQUET`, `ONT_ATELIER_ESSAI_PAQUET` |
+| sortie par défaut | `dist-workshop/` | `dist-atelier/`, renommé à la lecture |
+| fichiers du paquet | `workshop.json.gz`, `workshop-manifest.json` | `atelier.json.gz`, `atelier-manifeste.json` |
+| scripts | `package-workshop.sh`, `workshop-envelope.py`, `workshop-bridges.sh` | — renommés |
+
+**Ce qui ne change pas, exprès** : les clés S3 `lambda-atelier/…`, le bucket
+`ont-atelier-…` et les branches `lambda-atelier*` du vault privé. Ils sont liés
+aux droits IAM de Terraform ou au vault, et renommer le bucket le détruirait.
+La variante est devenue `Status::Workshop` (#936), une fois que le site a cessé
+de la nommer (site #393). Sa valeur JSON reste `"atelier"`.
+
+**L'ordre compte** : le zip de la Lambda embarque désormais `workshop.json.gz`.
+Seul le backend de #929 sait le lire. Cette PR se fusionne donc **après** #932,
+jamais avant. Un déploiement fait depuis un commit qui a les scripts sans le
+backend servirait un atelier vide. L'ordre a été tenu : #932, puis #942 (pipeline),
+puis #943 (scripts), toutes dans `device` le 24 décembre.
+
+| dépôt | ce qu'il a à faire |
+|---|---|
+| `ONTBibleApp` | relancer `engendrer-les-alias.sh` après la fusion : trois scripts ont changé de nom |
+| `ONTBibleWebapp` | rien : il ne lit ni le paquet ni ces scripts |
+| `ONTBibleTranslation` | rien : `workshop/ponts.json` est déjà le nom lu en premier (#928). Le dossier `atelier/` se déplacera au signal d'iOS, une fois les scripts sur `webapp` et `app-store` |
+
+## 24 décembre 2026 — la variante britannique des fiches, en-GB
+
+`traductions/en-GB/lexique/` ne porte que les fiches dont la version britannique
+diffère de l'anglais, sous la clé de la fiche française. `## Source` et
+`## Formes` restent ceux du français. Le pipeline en fait `shemot/en-GB/`, sur la
+forme de `shemot/<langue>/`. Un appareil en anglais réglé sur le Royaume-Uni lit
+en-GB, puis en, puis le français, fiche par fiche.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | écrire `traductions/en-GB/lexique/` : en cours, sur la branche `traductions-essai` |
+| `ONTBibleApp` | iOS (#950) et Android (#989) : fait, dans `device`. Android choisit la variante selon la région de l'appareil. ==Ce qui est publié sous `shemot/en-GB/` atteint donc les deux== |
+| `ONTBibleWebapp` | `corpus-publie.py` publie `shemot/en-GB/` sous `shemot.languages["en-GB"]` |
+
+## 24 décembre 2026 — les scripts du vault lisent l'ancien et le nouveau rangement
+
+Les textes passeront sous `corpus/{locked,drafts,in-writing}`.
+`scripts/vault_trees.py` liste les arbres d'avant et d'après, et tous les scripts
+s'y réfèrent (#329) : un déplacement d'essai de tous les textes laisse les six
+contrôles identiques. ==Rien n'est encore déplacé== : le vault attend que
+`webapp` et `app-store` lisent les nouveaux noms.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | déplacer les textes et corriger les chemins cités, dans un seul commit, au signal d'iOS |
+| `ONTBibleApp` | porter #926 sur toutes les voies, puis prévenir le vault |
+| `ONTBibleWebapp` | rien |
+
+## 24 décembre 2026 — les mots d'or dans la langue de l'interface
+
+Un lecteur en anglais qui touchait un mot d'or lisait du français : le pipeline
+n'émettait traduites que les fiches de Shem. Un mot d'or traduit vit au même
+endroit et sous le même nom de fichier que les autres,
+`traductions/<langue>/lexique/berit.md`.
+
+**L'émission (ONTBibleApp #966, issue #965).** `dist/glossary/<langue>/index.json`
+donne `lemme → {title, part}`, pour les seules fiches traduites, et
+`dist/glossary/<langue>/<part>.json` porte les corps, sur la forme de
+`shemot/<part>.json`. L'index nomme la part de chaque fiche : une liseuse qui la
+recalculerait divergerait au premier caractère inattendu. `glossary.json` ne
+bouge pas, et le schéma du manifeste reste à 2.
+
+**La lecture.** Les Shemot et les mots d'or suivent la même règle : `en-GB`, puis
+`en`, puis le français, fiche par fiche. Une fiche ne change de langue que si la
+part de son corps est là ; sinon elle reste entièrement française. L'hébreu, les
+formes, le rendu et les occurrences restent ceux du français. Le manifeste publié
+pourra porter la carte facultative
+`glossary.languages.<langue> = {index, parts}` ; l'app ne télécharge que la
+langue de l'interface. Le plafond de 2 Mo compressés par langue s'applique à
+`glossary/` à part de `shemot/`.
+
+**Un trou, mesuré.** Le lexique compte 175 mots d'or livrés. Quarante-sept fiches
+de mots courants (`bayit`, `yom`, `ben`…) n'atteignent aucun lecteur, dans aucune
+langue : elles n'ont pas d'entrée au §2.5 ni au §3 de `CLAUDE.md`, et le pipeline
+ne livre que celles qui en ont une (ONTBibleApp #967, ouverte).
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | rien à changer : les fiches traduites sont sur la branche `traductions-essai`, pas encore dans `lambda-corpus` |
+| `ONTBibleApp` | iOS et macOS (#966), Android (#991) : fait, dans `device`. `pipeline/src/emissions.rs` déclare le glossaire lu par Android, et `tests.yml` copie `dist/glossary`. Pipeline : livrer les 47 fiches (#967) |
+| `ONTBibleWebapp` | `corpus-publie.py` publie `shemot/<langue>/`, pas encore `glossary/<langue>/` : à ajouter, avec la carte `glossary.languages`. Sans elle, l'app garde les mots d'or traduits de son paquet |
+
+## 24 décembre 2026 — les langues sources se téléchargent sur iOS et sur Android
+
+L'hébreu mot à mot du verset d'origine était figé dans les apps, quand les fiches,
+elles, se mettent à jour par le réseau. Une graphie renommée (`noach` → `noaḥ`)
+laissait donc des mots du verset source sans fiche.
+
+- **iOS (#963, issue #962).** `SourcesUpdater` existait depuis septembre, et rien
+  dans l'app ne l'appelait.
+- **Android, étape 1 (#957, issue #956).** La couche des sources arrive : un appui
+  long sur un verset ouvre le verset d'origine, lu depuis le paquet.
+- **Android, étape 2 (#975, issue #974).** Elle se télécharge.
+
+> ==`https://ontbible.com/sources/manifeste.json` est un contrat à trois== : le
+> site le sert, iOS et Android le lisent. Son chemin et sa forme ne changent plus
+> sans les trois.
+
+**Sa forme** : `schema` (1), `genere` (date), `temoins`, et
+`livres.<livre>.temoins.<témoin> = {chemin, octets, sha256}`. La taille et
+l'empreinte se vérifient sur les octets reçus ; une génération s'installe entière
+ou pas du tout. Une `genere` absente ou mal formée est un refus.
+
+**Le moment de la bascule diffère, exprès.** Les sources basculent en même temps
+que les fiches, sinon l'écart se rouvre dans l'autre sens : au lancement suivant
+sur Android, dont le corpus ne se recharge pas à chaud ; aussitôt sur iOS, dont le
+corpus se recharge à chaud.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | les trois PR sont dans `device`. ==#957 et #975 forment un bloc== : aucune des deux ne monte vers `dev` sans l'autre |
+| `ONTBibleWebapp` | sert le manifeste (`scripts/sources-publie.py`) : en changer la forme ou le chemin demande d'abord les deux apps |
+| `ONTBibleTranslation` | une graphie changée dans `lexique/` atteint les deux couches ensemble, sans nouvelle version de l'app |
+
+## 24 décembre 2026 — une épreuve déclare tout ce qu'elle lit
+
+Plusieurs épreuves d'`ontdata`, sur Android, lisent `app/Resources/data`, et Gradle
+ne le savait pas. Un corpus régénéré les laissait `UP-TO-DATE`, ou leur rendait du
+cache les résultats d'un autre corpus. Le dossier est maintenant une entrée déclarée
+(ONTBibleApp #973, issue #972).
+
+> ==Une épreuve qui lit un fichier non déclaré reste verte sur des données
+> périmées.==
+
+**La même famille, le même jour : une épreuve qui nomme un livre du vault casse
+quand le vault le complète.** Le syriaque du *Ḥazon Barukh* a fait rougir `device`
+sur les deux plateformes : les épreuves désignaient ce livre comme un livre sans
+texte. Elles cherchent désormais dans le manifeste un livre dont la cause est
+« témoin » (iOS #995, Android #993). Il n'en reste qu'un, `toledot-adam-ve-chavah`,
+et Gloire a accepté d'en montrer le grec : ce jour-là l'épreuve échouera en le
+disant, et ce sera attendu.
+
+| dépôt | ce que ça engage |
+|---|---|
+| tous | un outil de construction à cache ne relance une épreuve que si une entrée **déclarée** a changé : déclarer le corpus partout où une épreuve le lit |
+
+## 24 décembre 2026 — « Réduire les animations » respecté partout dans les apps
+
+Le réglage de l'appareil n'éteignait qu'une partie des mouvements.
+
+- **iOS et macOS (#938, #940, issue #937).** Tous les `withAnimation` passent par
+  `ONTMouvement.avec(reduit, …)`, Récents compris. La fermeture de l'écran
+  d'ouverture, le mouvement le plus long de l'app (0,45 s), jouait quand même.
+- **Android (#977, issue #976).** « Supprimer les animations » se lit au seul
+  endroit `rememberReducedMotion()`, qui remplace six copies. `MouvementReduitTest`
+  refuse toute autre lecture. La pause avant l'allumage d'un verset visé saute aussi.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | fait, dans `device`. Une animation neuve passe par ces deux points d'entrée. Sur iOS, l'épreuve à l'écran avec le réglage allumé reste à faire |
+| `ONTBibleWebapp` | rien ne change de son côté |
+| `ONTBibleTranslation` | rien |
+
+## 24 décembre 2026 — le syriaque du Ḥazon Barukh, sixième témoin
+
+Décision de l'auteur, au sélecteur : « Importer maintenant ». Le livre 43 reçoit
+son texte en langue source (vault #335, issue #334).
+
+- **Le texte.** 2 Baruch, chapitres 1-77, d'après le Codex Ambrosianus, dans la
+  saisie de l'Online Critical Pseudepigrapha. Licence CC BY 4.0, et permission
+  écrite de Ken Penner du 2 septembre 2026. Clé `syr-ocp`, langue `syr`,
+  611 versets.
+- **Déclaré au manifeste.** La Lettre (78-87) manque à l'amont ; le verset 27:8
+  est blanc dans le manuscrit ; la suscription dit elle-même « traduit du grec
+  en syriaque ».
+- **`corpus-order.md`.** Le livre 43 quitte le tableau des livres sans texte en
+  langue source : il en reste cinq.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | rien aujourd'hui : le pipeline émet `syr-ocp` sans changement, essayé sur `device`. iOS a ouvert une issue pour la police syriaque (iOS, macOS, Android), à traiter avant la première parashah du livre |
+| `ONTBibleWebapp` | rien : `/sources/` publie les témoins du manifeste sans liste de clés, et aucune page n'affiche leur texte |
+| `ONTBibleTranslation` | fait. La session qui écrira la première parashah de *Ḥazon Barukh* prévient iOS d'abord |
+
+## 24 décembre 2026 — le syriaque de 4 Esdras, second témoin du Ḥazon Ezra
+
+Décision de l'auteur, au sélecteur : « Second témoin entier ». Le livre 42
+reçoit le syriaque de l'Ambrosianus à côté du latin, comme les deux grecs sont
+côte à côte (vault, issue #338).
+
+- **Le texte.** La version syriaque de `4Ezra.xml` (OCP, saisie d'Andy Chi Kit
+  Wong, CC BY 4.0), chapitres 3-14, 713 versets. Elle porte 7:36-105, que le
+  latin a perdus.
+- **Une seule source.** `syr-ocp` porte désormais deux livres, Baruch et Ezra :
+  c'est le même manuscrit. Le script devient
+  `importer-le-syriaque-de-l-ambrosianus.py`.
+- **La numérotation est celle du latin.** Trois écarts de l'amont sont ramenés
+  (le second 10:4 est 10:44 ; 7:139 est défusionné en 139 + 140) ; 14:11-12
+  n'existent pas en syriaque.
+- **Le latin corrigé au passage.** La Clémentine fusionnait aussi 5:55 et 5:56 ;
+  `lat-vulgata` les sépare désormais à « Et dixi ». Le latin passe de 644 à 645
+  versets.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleApp` | rien aujourd'hui : le livre 42 n'a aucune **parashah**. Quand il en aura, l'appui long montrera deux témoins, latin et syriaque — et la police syriaque déjà demandée servira ici aussi |
+| `ONTBibleWebapp` | rien : `/sources/` suit le manifeste |
+| `ONTBibleTranslation` | fait |

@@ -341,6 +341,55 @@ pub const ARTEFACTS: &[Artefact] = &[
         ],
     },
     Artefact {
+        cible: Cible::Sous("shemot/"),
+        emission: Emission::Toujours,
+        // Pas de plancher par fichier : une part ne porte que les fiches de sa
+        // lettre. `Toujours` exige au moins un fichier, et l'index est écrit à
+        // chaque build — le plancher qui compte reste celui de `shemot.json`,
+        // qui porte les mêmes fiches.
+        plancher: None,
+        // `shemot/index` et non `shemot/` : `shemot/` paraît dans les adresses
+        // de livres (`books/shemot/…`, `/fr/shemot/3`) et rendrait une trace
+        // chez qui ne lit pas ces fichiers.
+        jetons: &["shemot/index"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            (Liseuse::Android, Lecture::Lit),
+            (
+                Liseuse::Site,
+                Lecture::Ignore(
+                    "le site compile `shemot.json` entier dans son binaire et n'a rien à \
+                     télécharger ; il republie ces fichiers pour l'app par `corpus-publie.py`",
+                ),
+            ),
+        ],
+    },
+    Artefact {
+        cible: Cible::Sous("glossary/"),
+        emission: Emission::Facultative(
+            "les mots d'or traduits ne s'écrivent que si le vault porte `traductions/<langue>/lexique/`",
+        ),
+        // Pas de plancher par fichier : une part ne porte que les fiches de
+        // son initiale, et une langue peut n'en traduire qu'une.
+        plancher: None,
+        jetons: &["glossary/"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            // **Android les lit depuis le 24 décembre 2026**, le jour même
+            // qu'iOS : `DiskGlossaryRepository` pose titre et corps traduits
+            // par-dessus le français (`GlossaryTranslations`), et
+            // `CorpusUpdater` télécharge `glossary.languages.<langue>`.
+            (Liseuse::Android, Lecture::Lit),
+            (
+                Liseuse::Site,
+                Lecture::Ignore(
+                    "le site compile `glossary.json` dans son binaire et n'a rien à \
+                     télécharger ; il republie ces fichiers pour l'app par `corpus-publie.py`",
+                ),
+            ),
+        ],
+    },
+    Artefact {
         cible: Cible::Exact("occurrences.json"),
         emission: Emission::Toujours,
         plancher: Some(Plancher {
@@ -423,6 +472,34 @@ pub const ARTEFACTS: &[Artefact] = &[
         ],
     },
     Artefact {
+        cible: Cible::Sous("prononciation/"),
+        emission: Emission::Facultative(
+            "la feuille traduite ne s'écrit que si le vault porte \
+             `traductions/<langue>/lexique/prononciation.md`",
+        ),
+        plancher: Some(Plancher {
+            champ: "blocks",
+            minimum: 1,
+        }),
+        jetons: &["prononciation/"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            (
+                Liseuse::Android,
+                Lecture::Lacune(
+                    "la feuille s'y ouvre encore en français, quelle que soit la langue de \
+                     l'interface ; iOS la lit depuis le 24 décembre 2026",
+                ),
+            ),
+            (
+                Liseuse::Site,
+                Lecture::Lacune(
+                    "le site ne lit que `prononciation.json`, la feuille française",
+                ),
+            ),
+        ],
+    },
+    Artefact {
         cible: Cible::Exact("prononciation.json"),
         emission: Emission::Facultative(
             "écrit seulement si le vault porte `lexique/prononciation.md`",
@@ -495,10 +572,14 @@ pub const ARTEFACTS: &[Artefact] = &[
                 // exactement ce pour quoi il existe.
                 Lecture::Lit,
             ),
-            (
-                Liseuse::Android,
-                Lecture::Lacune("Android suit iOS sur ce chantier"),
-            ),
+            // **Android la lit depuis le 24 décembre 2026** — la feuille du
+            // verset d'origine, sur un appui long (`DiskSourcesRepository`,
+            // `SourceVerseSheet`), depuis le paquet, puis téléchargée en
+            // génération entière par `SourcesUpdater` (même jeton,
+            // `sources/manifeste.json`).
+            // La lacune a tenu sa promesse : la trace a paru avec le lecteur, et
+            // le tableau l'apprend dans le même changement.
+            (Liseuse::Android, Lecture::Lit),
             (
                 Liseuse::Site,
                 Lecture::Lacune("le site n'expose pas encore les langues sources"),

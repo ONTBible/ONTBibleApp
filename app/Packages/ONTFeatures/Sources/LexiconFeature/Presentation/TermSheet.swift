@@ -75,15 +75,11 @@ public struct TermSheet: View {
     private func content(_ entry: GlossaryEntry) -> some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let hebrew = entry.hebrew {
-                        Text(hebrew)
-                            .font(theme.hebreuDInterface(ONTUI.points(40)))
-                    }
-                    Text(entry.title)
-                        .font(ONTUI.hebreu(.ecran(26)))
-                        .foregroundStyle(ONTColors.brandInk(theme.mode))
-
+                LexiconSheetHeader(
+                    hebrew: entry.hebrew,
+                    title: entry.title,
+                    titleColor: ONTColors.brandInk(theme.mode)
+                ) {
                     if let rendering = entry.rendering, rendering != entry.title {
                         Text(rendering)
                             .font(ONTUI.callout)
@@ -99,7 +95,6 @@ public struct TermSheet: View {
                         .foregroundStyle(.tertiary)
                     }
                 }
-                .padding(.vertical, 6)
             }
             // ## Section par section, et pas une fois pour toutes
             //
@@ -142,80 +137,17 @@ public struct TermSheet: View {
             }
             .ontRow()
 
-            Section(header: Text("Repères").font(ONTUI.enteteDeListe)) {
-                if let firstUse = entry.firstUse {
-                    LabeledContent("Premier emploi", value: firstUse)
-                }
-                LabeledContent("Dans le corps", value: "\(entry.bodyCount)")
-                LabeledContent("Dans les gloses", value: "\(entry.glossCount)")
-                if entry.forms.count > 1 {
-                    LabeledContent("Formes") {
-                        Text(entry.forms.joined(separator: " · "))
-                            .multilineTextAlignment(.trailing)
-                            .font(ONTUI.ligneDeListe)
-                    }
-                }
-            }
-
-            .ontRow()
-
-            occurrences(entry)
-        }
-    }
-
-    @ViewBuilder
-    private func occurrences(_ entry: GlossaryEntry) -> some View {
-        let list = model.occurrences(entry.lemma, bodyOnly: bodyOnly)
-
-        Section {
-            if list.isEmpty {
-                Text("Aucune occurrence dans le corpus rédigé à ce jour.")
-                    .foregroundStyle(.secondary)
-                    .font(ONTUI.ligneDeListe)
-            } else {
-                ForEach(Array(list.prefix(60).enumerated()), id: \.offset) { _, occurrence in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(reference(occurrence))
-                                .font(ONTUI.caption.monospaced())
-                                .foregroundStyle(ONTColors.accent(theme.mode))
-                            if occurrence.level == .gloss {
-                                Text("glose")
-                                    .font(ONTUI.caption2)
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                        Text(occurrence.snippet)
-                            .font(ONTUI.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 2)
-                }
-
-                if list.count > 60 {
-                    Text("… et \(list.count - 60) autres")
-                        .font(ONTUI.caption)
-                        .foregroundStyle(.tertiary)
-                }
-            }
-        } header: {
-            // « Où ce mot est dans le texte » et « où on l'explique » sont deux
-            // questions différentes — la fiche doit pouvoir poser l'une sans
-            // l'autre.
-            ONTSegments(
-                selection: $bodyOnly,
-                segments: [(true, String(localized: "Dans le texte")), (false, String(localized: "Tout"))]
+            LexiconLandmarksSection(
+                firstUse: entry.firstUse,
+                bodyCount: entry.bodyCount,
+                glossCount: entry.glossCount,
+                forms: entry.forms
             )
-            .ontSegmentsDeListe()
-        }
-        .ontRow()
-    }
 
-    private func reference(_ occurrence: Occurrence) -> String {
-        let unit = occurrence.chapterId
-            .replacingOccurrences(of: "-", with: " ")
-            .replacingOccurrences(of: " 0 intro", with: " — intro")
-        guard let verse = occurrence.verse else { return unit }
-        return ReferenceStyle.chapterVerse(unit, "\(verse)")
+            LexiconOccurrencesSection(
+                occurrences: model.occurrences(entry.lemma, bodyOnly: false),
+                bodyOnly: $bodyOnly
+            )
+        }
     }
 }

@@ -113,7 +113,7 @@ struct AvecOuverture<Contenu: View>: View {
         .task(id: relances) {
             guard relances > 0 else { return }
             debut = Date()
-            withAnimation(ONTMouvement.fermetureDeLOuverture) { ouverte = true }
+            ONTMouvement.avec(reduireLeMouvement, ONTMouvement.fermetureDeLOuverture) { ouverte = true }
             onCoverChange?(true)
             let duree = reduireLeMouvement ? 1.2 : ONTSplash.Minutage.total
             try? await Task.sleep(for: .seconds(duree))
@@ -124,7 +124,7 @@ struct AvecOuverture<Contenu: View>: View {
     private func fermer() {
         guard ouverte else { return }
         onCoverChange?(false)
-        withAnimation(ONTMouvement.fermetureDeLOuverture) { ouverte = false }
+        ONTMouvement.avec(reduireLeMouvement, ONTMouvement.fermetureDeLOuverture) { ouverte = false }
         guard !apresOuvertureFait else { return }
         apresOuvertureFait = true
         if let afterOpening { Task { await afterOpening() } }

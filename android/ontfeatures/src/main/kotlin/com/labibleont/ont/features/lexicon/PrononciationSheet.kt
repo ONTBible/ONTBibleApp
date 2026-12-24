@@ -96,7 +96,7 @@ public fun HeroDePrononciation(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                stringResource(R.string.five_sounds),
+                stringResource(R.string.sounds_to_learn),
                 style = MaterialTheme.typography.bodySmall,
                 color = ONTColors.onBrand(theme).copy(alpha = 0.85f),
             )

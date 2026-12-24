@@ -222,7 +222,7 @@ public struct BibleTab: View {
                                 ouvert: rayonsOuverts.contains(situe.id)
                             ) {
                                 ONTHaptique.cran()
-                                withAnimation(ONTMouvement.ressort) {
+                                ONTMouvement.avec(reduireLeMouvement, ONTMouvement.ressort) {
                                     if rayonsOuverts.contains(situe.id) {
                                         rayonsOuverts.remove(situe.id)
                                     } else {
@@ -333,6 +333,7 @@ public struct BibleTab: View {
                                 }
                             } label: {
                                 ModeLabel(mode: situe.mode)
+                                    .accessibilityIdentifier("mode-\(situe.id)")
                             }
                             .ontRow()
                             // Décalé de un : « Reprendre » tient le rang zéro
@@ -391,6 +392,7 @@ public struct BibleTab: View {
             ONTHero(
                 "Reprendre",
                 sousTitre: "\(model.unitTitle(book: position.bookId, unit: position.chapterId, recorded: position.chapterTitle)):\(position.verse)",
+                subtitleIsHebrewName: model.bookNameIsHebrew(position.bookId),
                 icone: "arrow.turn.down.right",
                 action: open
             )
@@ -487,6 +489,7 @@ private struct ResumeRow: View {
         ONTHero(
             "Reprendre",
             sousTitre: "\(model.unitTitle(book: position.bookId, unit: position.chapterId, recorded: position.chapterTitle)):\(position.verse)",
+            subtitleIsHebrewName: model.bookNameIsHebrew(position.bookId),
             icone: "arrow.turn.down.right",
             action: open
         )
@@ -539,6 +542,7 @@ private struct BookRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .accessibilityIdentifier("book-\(book.id)")
         }
     }
 
@@ -616,6 +620,7 @@ struct BookView: View {
                         .ontCarteDeLigne()
                     }
                     .ontLigneDeCarte()
+                    .accessibilityIdentifier("chapter-\(intro.id)")
                 }
             }
 
@@ -669,13 +674,16 @@ struct BookView: View {
                         .ontCarteDeLigne()
                     }
                     .ontLigneDeCarte()
+                    .accessibilityIdentifier("chapter-\(chapter.id)")
                     .ontApparition(rang)
                 }
             }
         }
         .ontListeDeCartes()
         .ontScreen()
-        .ontTitreDEcran(Registre.title(ont: outline.title, french: outline.french, receivedFrench: model.preferences.french))
+        .ontTitreDEcran(
+            Registre.title(ont: outline.title, french: outline.french, receivedFrench: model.preferences.french),
+            isHebrewName: !Registre.frenchIsTitle(french: outline.french, receivedFrench: model.preferences.french))
         // Le sous-titre de barre est arrivé avec iOS 26. En dessous, on n'a
         // rien à mettre à la place : le nom français figure déjà dans la ligne
         // du livre qu'on vient de toucher, et l'inventer ailleurs — un
@@ -885,14 +893,15 @@ private struct ConteneurLabel: View {
                     .foregroundStyle(.secondary)
                     .padding(.bottom, 6)
             }
+            let groupNameIsHebrew = !Registre.frenchIsTitle(french: groupe.french, receivedFrench: model.preferences.french)
             Text(Registre.title(ont: groupe.title, french: groupe.french, receivedFrench: model.preferences.french))
-                .font(ONTUI.caption.smallCaps())
+                .font(ONTUI.nom(.legende, hebreu: groupNameIsHebrew).smallCaps())
                 .foregroundStyle(.secondary)
             Text(
                 Registre.frenchIsTitle(french: groupe.french, receivedFrench: model.preferences.french)
                     ? groupe.title
                     : (model.preferences.french ? groupe.french : (groupe.glose ?? groupe.french)))
-                .font(ONTUI.caption2)
+                .font(ONTUI.nom(.legendeFine, hebreu: !groupNameIsHebrew))
                 .foregroundStyle(.tertiary)
         }
         .listRowSeparator(.hidden)

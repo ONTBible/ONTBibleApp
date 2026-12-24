@@ -2,11 +2,11 @@
 #
 # Publier un canal de l'atelier dans S3 (#605).
 #
-#   ./scripts/publish-workshop.sh published   dist-atelier/          → lambda-atelier/
-#   ./scripts/publish-workshop.sh preview     dist-atelier/preview/  → lambda-atelier-essai/
+#   ./scripts/publish-workshop.sh published   dist-workshop/          → lambda-atelier/
+#   ./scripts/publish-workshop.sh preview     dist-workshop/preview/  → lambda-atelier-essai/
 #
-# Le paquet vient d'`empaqueter-l-atelier.sh` ; le canal essai s'empaquette avec
-# `ONT_ATELIER_REF=prive/lambda-atelier-essai`, vers `dist-atelier/preview`. La
+# Le paquet vient d'`package-workshop.sh` ; le canal essai s'empaquette avec
+# `ONT_WORKSHOP_REF=prive/lambda-atelier-essai`, vers `dist-workshop/preview`. La
 # Lambda relit le canal dans la minute (`backend/src/infrastructure/workshop_s3.rs`) :
 # il n'y a rien à redéployer.
 #
@@ -25,7 +25,7 @@
 #
 # ## Un paquet ne part que sur le canal de sa branche
 #
-# `empaqueter-l-atelier.sh` inscrit au manifeste la branche et le commit lus. Un
+# `package-workshop.sh` inscrit au manifeste la branche et le commit lus. Un
 # paquet de `lambda-atelier-essai` ne se publie pas sur le canal publié, ni
 # l'inverse : sans cette garde, l'essai de l'auteur partirait chez les testeurs
 # dès qu'on se tromperait de dossier. Un paquet sans branche est refusé.
@@ -44,21 +44,22 @@ RACINE="$(cd "$(dirname "$0")/.." && pwd)"
 
 CANAL="${1:-}"
 case "$CANAL" in
-  published) DOSSIER="${2:-$RACINE/dist-atelier}" ;;
-  preview)   DOSSIER="${2:-$RACINE/dist-atelier/preview}" ;;
+  published) DOSSIER="${2:-$RACINE/dist-workshop}" ;;
+  preview)   DOSSIER="${2:-$RACINE/dist-workshop/preview}" ;;
   *) echo "usage : $0 published|preview [dossier du paquet]" >&2; exit 2 ;;
 esac
 CLE="$(workshop_channel_key "$CANAL")"
 REGION="${AWS_REGION:-eu-west-3}"
 BUCKET="$(workshop_bucket)" || {
-  echo "::error::bucket inconnu — poser ONT_ATELIER_BUCKET, ou ouvrir une session AWS" >&2
+  echo "::error::bucket inconnu — poser ONT_WORKSHOP_BUCKET, ou ouvrir une session AWS" >&2
   exit 1
 }
 
-PAQUET="$DOSSIER/atelier.json.gz"
-MANIFESTE="$DOSSIER/atelier-manifeste.json"
+adopt_legacy_package_names "$DOSSIER"
+PAQUET="$DOSSIER/$WORKSHOP_PACKAGE"
+MANIFESTE="$DOSSIER/$WORKSHOP_MANIFEST"
 [ -s "$PAQUET" ] && [ -f "$MANIFESTE" ] || {
-  echo "::error::pas de paquet complet dans $DOSSIER (atelier.json.gz et atelier-manifeste.json)" >&2
+  echo "::error::pas de paquet complet dans $DOSSIER ($WORKSHOP_PACKAGE et $WORKSHOP_MANIFEST)" >&2
   exit 1
 }
 UNITES="$(workshop_units "$MANIFESTE")" || {
@@ -70,7 +71,7 @@ BRANCHE="$(workshop_field "$MANIFESTE" branche)"
 COMMIT="$(workshop_field "$MANIFESTE" commit)"
 ATTENDUE="$(workshop_channel_branch "$CANAL")"
 if [ -z "$BRANCHE" ]; then
-  echo "::error::$MANIFESTE ne dit pas de quelle branche vient le paquet — réempaqueter avec empaqueter-l-atelier.sh" >&2
+  echo "::error::$MANIFESTE ne dit pas de quelle branche vient le paquet — réempaqueter avec package-workshop.sh" >&2
   exit 1
 fi
 if [ "$BRANCHE" != "$ATTENDUE" ]; then
@@ -97,8 +98,8 @@ fi
 if fetch_ratchet_reference "$TRAVAIL/servi" "$CANAL" "${ONT_LAMBDA:-ont-api}" "$REGION"; then ETAT=0; else ETAT=$?; fi
 case "$ETAT" in
   0)
-    echo "→ servi sur le canal $CANAL : $(workshop_units "$TRAVAIL/servi/atelier-manifeste.json" || echo "?") unités"
-    refuse_workshop_shrink "$MANIFESTE" "$TRAVAIL/servi/atelier-manifeste.json" || exit 1 ;;
+    echo "→ servi sur le canal $CANAL : $(workshop_units "$TRAVAIL/servi/$WORKSHOP_MANIFEST" || echo "?") unités"
+    refuse_workshop_shrink "$MANIFESTE" "$TRAVAIL/servi/$WORKSHOP_MANIFEST" || exit 1 ;;
   3)
     echo "→ rien n'est servi sur le canal $CANAL : première publication" ;;
   *)

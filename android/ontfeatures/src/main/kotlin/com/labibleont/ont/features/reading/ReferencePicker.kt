@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.surfaces.ONTGroup
@@ -181,19 +182,11 @@ private fun EtapeDesLivres(
 
     Column(modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
         ONTPage {
-            OutlinedTextField(
+            ONTSearchField(
                 value = recherche,
                 onValueChange = { recherche = it },
-                placeholder = { Text(stringResource(R.string.find_book)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = ONTColors.surface(theme),
-                    unfocusedContainerColor = ONTColors.surface(theme),
-                    focusedIndicatorColor = ONTColors.accent(theme),
-                    unfocusedIndicatorColor = ONTColors.separator(theme),
-                    cursorColor = ONTColors.accent(theme),
-                ),
+                placeholder = stringResource(R.string.find_book),
+                effacer = stringResource(R.string.clear),
                 modifier = Modifier
                     .zoneDeSaisie().fillMaxWidth().padding(vertical = espace.s),
             )

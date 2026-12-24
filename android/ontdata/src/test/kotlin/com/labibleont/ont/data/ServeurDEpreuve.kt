@@ -32,6 +32,7 @@ internal class ServeurDEpreuve(concurrent: Boolean = true) : AutoCloseable {
     class Recu {
         val appels = AtomicInteger(0)
         @Volatile var autorisation: String? = null
+        @Volatile var accepte: String? = null
         @Volatile var corps: String? = null
     }
 
@@ -55,12 +56,18 @@ internal class ServeurDEpreuve(concurrent: Boolean = true) : AutoCloseable {
      * l'appel et relevé son en-tête `Authorization` et son corps.
      */
     /** `gzip` : le corps part compressé, avec `Content-Encoding: gzip`, comme l'atelier du backend. */
-    fun route(chemin: String, gzip: Boolean = false, reponse: (corps: String) -> Pair<Int, String>) {
+    fun route(
+        chemin: String,
+        gzip: Boolean = false,
+        typeDeContenu: String = "application/json",
+        reponse: (corps: String) -> Pair<Int, String>,
+    ) {
         serveur.createContext(chemin) { echange: HttpExchange ->
             val corps = echange.requestBody.use { it.readBytes().decodeToString() }
             recu(chemin).apply {
                 appels.incrementAndGet()
                 autorisation = echange.requestHeaders.getFirst("Authorization")
+                accepte = echange.requestHeaders.getFirst("Accept")
                 this.corps = corps
             }
             val (statut, texte) = reponse(corps)
@@ -71,8 +78,25 @@ internal class ServeurDEpreuve(concurrent: Boolean = true) : AutoCloseable {
             } else {
                 texte.toByteArray()
             }
-            echange.responseHeaders.add("Content-Type", "application/json")
+            echange.responseHeaders.add("Content-Type", typeDeContenu)
             if (gzip) echange.responseHeaders.add("Content-Encoding", "gzip")
+            echange.sendResponseHeaders(statut, if (octets.isEmpty()) -1 else octets.size.toLong())
+            if (octets.isNotEmpty()) echange.responseBody.use { it.write(octets) }
+            echange.close()
+        }
+    }
+
+    /**
+     * Répond sur [chemin] par des **octets** exacts — pour les épreuves
+     * d'empreinte, où un aller-retour par une chaîne pourrait normaliser ce
+     * qu'on veut justement comparer.
+     */
+    fun routeBytes(chemin: String, reponse: () -> Pair<Int, ByteArray>) {
+        serveur.createContext(chemin) { echange: HttpExchange ->
+            echange.requestBody.use { it.readBytes() }
+            recu(chemin).appels.incrementAndGet()
+            val (statut, octets) = reponse()
+            echange.responseHeaders.add("Content-Type", "application/json")
             echange.sendResponseHeaders(statut, if (octets.isEmpty()) -1 else octets.size.toLong())
             if (octets.isNotEmpty()) echange.responseBody.use { it.write(octets) }
             echange.close()

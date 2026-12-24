@@ -145,6 +145,7 @@ class RegistreHorsLigneTest {
             compte = ServiceDeCompte(racine, coffre),
             marques = AucuneMarque,
             positions = AucunePosition,
+            consentement = { true },
         )
 
         assertNull(sync.synchroniser())

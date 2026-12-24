@@ -16,9 +16,12 @@
 //! - **le type** de la cérémonie (`webauthn.create` / `webauthn.get`) : une
 //!   signature de connexion ne doit pas passer pour une création ;
 //! - **le défi** : celui que le serveur a émis, et aucun autre ;
-//! - **l'origine** `https://ontbible.com` — la même pour le site et l'app : sur
-//!   iOS, l'assertion porte l'origine du domaine associé. `labibleont.com`
-//!   n'est jamais une origine ;
+//! - **l'origine**, dans une liste fermée de deux (`ORIGINS`) :
+//!   `https://ontbible.com` — le site, et l'app, dont l'assertion porte sur iOS
+//!   l'origine du domaine associé — et `https://app.ontbible.com`, qui sert
+//!   aussi la webapp (23 décembre 2026). Comparées **à l'égalité**, jamais par
+//!   suffixe : `https://evil-ontbible.com` finit par « ontbible.com ».
+//!   `labibleont.com` n'est jamais une origine ;
 //! - **l'empreinte du relying party**, `SHA-256("ontbible.com")`, dans les
 //!   données de l'authentificateur : c'est ce qui rend une passkey inutilisable
 //!   sur un faux site ;
@@ -55,8 +58,12 @@ use serde::Deserialize;
 /// Le domaine auquel les passkeys sont liées — le site comme l'app.
 pub const RP_ID: &str = "ontbible.com";
 
-/// La seule origine acceptée, sur le site comme dans l'app.
-pub const ORIGIN: &str = "https://ontbible.com";
+/// Les origines acceptées — une liste fermée, comparée à l'égalité.
+///
+/// `app.ontbible.com` partage le relying party `ontbible.com` : WebAuthn
+/// accepte un RP ID qui est un suffixe enregistrable de l'hôte de l'origine.
+/// Une passkey créée sur l'un sert donc sur l'autre.
+pub const ORIGINS: [&str; 2] = ["https://ontbible.com", "https://app.ontbible.com"];
 
 /// ECDSA P-256 avec SHA-256 — celui des passkeys d'Apple et de Google.
 pub const ALG_ES256: i64 = -7;
@@ -198,7 +205,7 @@ fn check_client_data(
     if unb64(&data.challenge)? != expected_challenge {
         return Err(PasskeyError::WrongChallenge);
     }
-    if data.origin != ORIGIN || data.cross_origin {
+    if !ORIGINS.contains(&data.origin.as_str()) || data.cross_origin {
         return Err(PasskeyError::WrongOrigin);
     }
     Ok(())
@@ -483,6 +490,9 @@ mod tests {
         }
     }
 
+    /// L'origine du site, celle des épreuves qui ne portent pas sur l'origine.
+    const ORIGIN: &str = ORIGINS[0];
+
     fn client_data(kind: &str, challenge: &[u8], origin: &str) -> Vec<u8> {
         format!(
             r#"{{"type":"{kind}","challenge":"{}","origin":"{origin}","crossOrigin":false}}"#,
@@ -532,7 +542,17 @@ mod tests {
         flags: u8,
         counter: u32,
     ) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
-        let cd = client_data("webauthn.get", CHALLENGE, ORIGIN);
+        assertion_from(ORIGIN, device, rp, flags, counter)
+    }
+
+    fn assertion_from(
+        origin: &str,
+        device: &Device,
+        rp: &str,
+        flags: u8,
+        counter: u32,
+    ) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+        let cd = client_data("webauthn.get", CHALLENGE, origin);
         let ad = auth_data(rp, flags, counter, &[]);
         let mut message = ad.clone();
         message.extend_from_slice(digest(&SHA256, &cd).as_ref());
@@ -586,13 +606,43 @@ mod tests {
         );
     }
 
+    /// `app.ontbible.com` sert la webapp : une passkey doit s'y créer et s'y
+    /// connecter comme sur le site (23 décembre 2026).
+    #[test]
+    fn both_origins_create_and_sign_in() {
+        for origin in ["https://ontbible.com", "https://app.ontbible.com"] {
+            let device = Device::new();
+            let credential = verify_registration(
+                &client_data("webauthn.create", CHALLENGE, origin),
+                &attestation(&device, "none", UP_UV),
+                CHALLENGE,
+            )
+            .unwrap_or_else(|e| panic!("création refusée depuis {origin} : {e:?}"));
+            let (cd, ad, sig) = assertion_from(origin, &device, RP_ID, UP_UV, 0);
+            assert_eq!(
+                verify_assertion(&cd, &ad, &sig, CHALLENGE, &credential),
+                Ok(0),
+                "{origin}"
+            );
+        }
+    }
+
+    /// Une liste fermée, pas un motif : chacune de ces origines ressemble à
+    /// l'une des deux, et aucune n'en est une.
     #[test]
     fn another_origin_is_refused() {
         let device = Device::new();
+        let credential = registered(&device);
         for origin in [
             "https://labibleont.com",
             "https://ontbible.com.evil.example",
             "http://ontbible.com",
+            "https://evil-ontbible.com",
+            "https://evilontbible.com",
+            "https://www.ontbible.com",
+            "https://app.ontbible.com.evil.example",
+            "http://app.ontbible.com",
+            "https://app.ontbible.com:8443",
         ] {
             assert_eq!(
                 verify_registration(
@@ -601,7 +651,13 @@ mod tests {
                     CHALLENGE,
                 ),
                 Err(PasskeyError::WrongOrigin),
-                "{origin}"
+                "création depuis {origin}"
+            );
+            let (cd, ad, sig) = assertion_from(origin, &device, RP_ID, UP_UV, 0);
+            assert_eq!(
+                verify_assertion(&cd, &ad, &sig, CHALLENGE, &credential),
+                Err(PasskeyError::WrongOrigin),
+                "connexion depuis {origin}"
             );
         }
     }

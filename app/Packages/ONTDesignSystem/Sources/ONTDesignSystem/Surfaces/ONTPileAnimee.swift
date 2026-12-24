@@ -232,7 +232,13 @@ extension View {
     ///
     /// Remplace `navigationTitle` sur tout écran qui peut être poussé. Les deux
     /// déclarations partent du même argument : elles ne peuvent pas diverger.
-    public func ontTitreDEcran(_ titre: String) -> some View {
+    ///
+    /// `isHebrewName` : le titre est un nom ONT translittéré. La barre d'iOS
+    /// ne prend pas de fonte par titre ; il y est alors posé en Literata
+    /// italique au centre, en titre compact (Gloire, 23/12/26 : toute
+    /// translittération en Literata, partout). Le `navigationTitle` reste —
+    /// c'est lui que lisent le bouton retour et VoiceOver.
+    public func ontTitreDEcran(_ titre: String, isHebrewName: Bool = false) -> some View {
         #if os(macOS)
             // **Pas de `navigationTitle` ici.** La racine et la vue poussée
             // sont des sœurs dans la pile : celle qui déclare un titre
@@ -246,10 +252,35 @@ extension View {
             // rien, et elle garde les deux plateformes sur une seule
             // déclaration.
             navigationTitle(titre)
+                .modifier(HebrewScreenTitle(title: titre, isActive: isHebrewName && !titre.isEmpty))
                 .preference(key: ONTTitreDePile.self, value: titre)
         #endif
     }
 }
+
+#if os(iOS)
+    private struct HebrewScreenTitle: ViewModifier {
+        let title: String
+        let isActive: Bool
+
+        func body(content: Content) -> some View {
+            if isActive {
+                content
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .principal) {
+                            Text(title)
+                                .font(ONTUI.hebrew(matching: .headline))
+                                .lineLimit(1)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                    }
+            } else {
+                content
+            }
+        }
+    }
+#endif
 
 /// Le geste de poussée, posé par la pile qui tient le chemin.
 ///

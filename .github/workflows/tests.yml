@@ -258,6 +258,18 @@ jobs:
       - name: La publication d'un canal refuse de servir moins
         working-directory: ONTBibleApp
         run: ./scripts/test-publish-workshop.sh
+      # L'enveloppe de l'atelier emporte chaque fichier une fois : les parts de
+      # `shemot/` (#903) doubleraient les fiches de `shemot.json`, ~2 Mo de
+      # plus dans un paquet qui frôle déjà le plafond.
+      - name: L'enveloppe de l'atelier n'emporte rien en double
+        working-directory: ONTBibleApp
+        run: ./scripts/test-workshop-envelope.sh
+      # Les ponts traduits de l'atelier se lisent sous `workshop/` ou sous
+      # `atelier/`, et leur absence arrête l'empaquetage au lieu de partir sans
+      # eux. L'épreuve rougit contre deux mutants, mesuré à l'écriture.
+      - name: Les ponts de l'atelier ne partent pas en silence
+        working-directory: ONTBibleApp
+        run: ./scripts/test-workshop-bridges.sh
       # ## Un script Python qui importe un paquet tiers le déclare
       #
       # Quatre scripts importaient `yaml` ou `PIL` sans rien déclarer, et
@@ -402,6 +414,23 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/check-translations.py
 
+      # Toute translittération en Literata, partout sauf l'onglet Récents
+      # (Gloire, 23 décembre 2026). Une lecture lexicale : il suit dans son
+      # fichier chaque nom qui porte un mot hébreu en caractères latins, et
+      # exige une fonte Literata sur le `Text` qui l'affiche. Il rougit contre
+      # le code d'avant le correctif — les dix endroits de l'inventaire.
+      - name: Toute translittération se compose en Literata
+        working-directory: ONTBibleApp
+        run: ./scripts/check-transliteration-font.py
+
+      # Le texte de lecture grandit une seule fois avec Dynamic Type (23
+      # décembre 2026) : `ONTTypography` tire ses polices d'une taille déjà
+      # mise à l'échelle, et `Font.custom(_, size:)` la remultipliait. Il
+      # rougit contre le code d'avant — les seize polices du thème.
+      - name: Le texte de lecture grandit une seule fois
+        working-directory: ONTBibleApp
+        run: ./scripts/check-theme-font-scaling.py
+
       # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
       # celui de tous les jours, et c'est celui qu'on veut.
 
@@ -443,6 +472,27 @@ jobs:
         env:
           ONT_VAULT: ${{ github.workspace }}/ONTBibleTranslation
         run: ./scripts/corpus.sh
+
+      # `app/Resources/data` est committé : une graine de 39 fichiers, qui
+      # laisse un clone neuf compiler et lancer les tests des paquets sans le
+      # vault. `corpus.sh` vient de la réécrire, donc `git diff` dit de combien
+      # la copie committée s'écarte du corpus du jour.
+      #
+      # **Un avertissement, jamais un échec.** Le vault bouge tous les jours :
+      # un rouge à chaque correction de presse bloquerait toute la flotte. Ce
+      # que la graine périmée coûte, c'est une épreuve locale qui rougit sans
+      # cause dans le code (#953) ; l'avertissement dit qu'il est temps de la
+      # rafraîchir.
+      - name: La graine du corpus s'écarte-t-elle du vault
+        working-directory: ONTBibleApp
+        run: |
+          stale=$(git diff --name-only -- app/Resources/data | wc -l | tr -d ' ')
+          tracked=$(git ls-files app/Resources/data | wc -l | tr -d ' ')
+          if [ "$stale" -gt 0 ]; then
+            echo "::warning title=Graine du corpus à rafraîchir::$stale des $tracked fichiers committés de app/Resources/data diffèrent du corpus du jour. Lancer scripts/corpus.sh sur un vault à jour, puis committer les seuls fichiers suivis (git add -u -- app/Resources/data)."
+          else
+            echo "La graine est à jour : $tracked fichiers, identiques au corpus du jour."
+          fi
 
       - name: Le pipeline
         working-directory: ONTBibleApp/pipeline
@@ -1025,6 +1075,13 @@ jobs:
           # d'iOS : retouchés à la main, ou en retard sur lui, ils rougissent.
           ./scripts/import-ios-strings.py --check
 
+      # « Toute translittération en Literata, partout sauf Récents » (Gloire,
+      # 23/12/26) : le pendant de `check-transliteration-font.py` d'iOS (#854).
+      # Lecture lexicale, avant Gradle : il ne lit que la source.
+      - name: Les translittérations en Literata
+        working-directory: ONTBibleApp
+        run: ./scripts/check-android-transliteration-font.py
+
       - name: Java
         uses: actions/setup-java@v4
         with:
@@ -1110,6 +1167,32 @@ jobs:
           mkdir -p app/Resources/data
           cp dist/*.json app/Resources/data/
           cp -R dist/books app/Resources/data/
+          # Les fiches de Shem en index et en parts, comme `corpus.sh` depuis
+          # #903. Cette copie-ci en est une réplique : sans cette ligne, le
+          # paquet Android de la CI partait sans `shemot/`, et
+          # `verifierLeCorpus` le refusait (#905, 24 décembre 2026).
+          cp -R dist/shemot app/Resources/data/
+          # Les langues sources, comme `corpus.sh` : le manifeste et l'hébreu,
+          # nommément, et rien d'autre. Android les lit depuis le 24 décembre
+          # 2026 (la feuille du verset d'origine) : sans ces lignes,
+          # `verifierLeCorpus` refuse un lecteur déclaré qui n'a rien à lire.
+          if [ -d dist/sources/he-wlc ]; then
+            mkdir -p app/Resources/data/sources
+            cp dist/sources/manifeste.json app/Resources/data/sources/
+            cp -R dist/sources/he-wlc app/Resources/data/sources/
+          fi
+          # Les mots d'or traduits, comme `corpus.sh` : le dossier existe
+          # toujours, vide quand le vault ne traduit rien. Android les lit
+          # depuis le 24 décembre 2026 (iOS #966) : sans ces lignes,
+          # `verifierLeCorpus` refuse un lecteur déclaré qui n'a rien à lire.
+          mkdir -p app/Resources/data/glossary
+          touch app/Resources/data/glossary/.gitkeep
+          if [ -d dist/glossary ]; then
+            cp -R dist/glossary/. app/Resources/data/glossary/
+          fi
+          # Et la même règle des 2 Mo par langue que `corpus.sh` (iOS #911) :
+          # l'APK de la CI doit être celui qu'on construit sur la machine.
+          sh scripts/trim-shemot-languages.sh app/Resources/data
 
       # ## Résoudre les greffons à part, et réessayer ce seul raté
       #

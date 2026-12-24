@@ -21,6 +21,7 @@ import com.labibleont.ont.data.schema.PorteeDeLaReference as DtoPortee
 import com.labibleont.ont.data.schema.RecordKind as DtoRecordKind
 import com.labibleont.ont.data.schema.SearchRecord as DtoSearchRecord
 import com.labibleont.ont.data.schema.ShemEntry as DtoShemEntry
+import com.labibleont.ont.data.schema.ShemIndexEntry
 import com.labibleont.ont.data.schema.Status as DtoStatus
 import com.labibleont.ont.data.schema.Stub as DtoStub
 import com.labibleont.ont.data.schema.Subtitle as DtoSubtitle
@@ -120,8 +121,26 @@ internal fun DtoInline.versDomaine(): Inline = when (this) {
 internal fun kotlin.collections.List<DtoInline>.versDomaine(): kotlin.collections.List<Inline> =
     map { it.versDomaine() }
 
+// Sans le corps : il se lit à part, à l'ouverture de la fiche (`ShemotShelf`).
 internal fun DtoShemEntry.versDomaine(): ShemEntry =
-    ShemEntry(lemma = lemma, title = title, definition = definition.map { it.versDomaine() })
+    ShemEntry(
+        lemma = lemma,
+        title = title,
+        hebrew = hebrew,
+        forms = forms,
+        bodyCount = bodyCount,
+        glossCount = glossCount,
+    )
+
+internal fun ShemIndexEntry.versDomaine(): ShemEntry =
+    ShemEntry(
+        lemma = lemma,
+        title = title,
+        hebrew = hebrew,
+        forms = forms,
+        bodyCount = bodyCount,
+        glossCount = glossCount,
+    )
 
 internal fun DtoVerse.versDomaine(): Verse = Verse(n = n, nodes = nodes.versDomaine())
 
@@ -145,7 +164,7 @@ internal fun kotlin.collections.List<DtoBlock>.versDomaine(): kotlin.collections
 internal fun DtoStatus.versDomaine(): Status = when (this) {
     DtoStatus.LOCKED -> Status.LOCKED
     DtoStatus.BROUILLON -> Status.BROUILLON
-    DtoStatus.ATELIER -> Status.ATELIER
+    DtoStatus.ATELIER -> Status.WORKSHOP
 }
 
 internal fun DtoChapterKind.versDomaine(): ChapterKind = when (this) {
@@ -301,7 +320,7 @@ internal fun DtoDailyVerse.versDomaine(): DailyVerse =
  * `when` est exhaustif, donc une destination ajoutée au pipeline casse la
  * compilation au lieu de se perdre en silence.
  */
-private fun DtoCible.versDomaine(): CibleDuNiveauTrois = when (this) {
+internal fun DtoCible.versDomaine(): CibleDuNiveauTrois = when (this) {
     is DtoCible.Term -> CibleDuNiveauTrois.Term(lemma)
     is DtoCible.Shem -> CibleDuNiveauTrois.Shem(lemma)
 }

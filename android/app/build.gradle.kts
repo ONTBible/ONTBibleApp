@@ -90,7 +90,9 @@ fun numeroDeVersion(): Int {
 
 android {
     namespace = "com.labibleont.ont"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.labibleont.ont"
@@ -252,23 +254,42 @@ tasks.register<Sync>("copierLesDonnees") {
     // `chuqqot.json` arrivait sans lecteur ; il est lu depuis l'écran Ḥuqqot
     // (#273, `ChuqqotTab`). L'exclusion est retirée le même jour que le lecteur
     // arrive, comme `exclusDeLaCopie` l'exige.
-    // **Les langues sources, même raison et même date qu'au-dessus.**
+    // ## Les langues sources : exclues du 11 septembre au 24 décembre 2026
     //
-    // `corpus.sh` embarque `sources/he-wlc` depuis le 11 septembre 2026, sur
-    // décision de l'auteur : l'hébreu n'est pas une langue source parmi
-    // d'autres, c'est la langue de presque tout le corpus, et le mettre à la
-    // demande revenait à mettre la fonctionnalité à la demande.
+    // `corpus.sh` embarque `sources/manifeste.json` et `sources/he-wlc` depuis
+    // le 11 septembre 2026, sur décision de l'auteur : l'hébreu est la langue de
+    // presque tout le corpus, et le mettre à la demande revenait à mettre la
+    // fonctionnalité à la demande. Android ne savait pas les lire, et les
+    // excluait — un écart de parité consigné, pas une décision.
     //
-    // Ce que le commentaire ci-dessous annonçait est donc arrivé, mot pour
-    // mot : une ligne ajoutée dans un script partagé, pour le bénéfice d'iOS,
-    // et 476 Ko qui atterrissent ici sans qu'aucune décision ait été prise de
-    // ce côté-ci. Android ne sait pas encore lire ce dossier — l'exclure est
-    // exact, l'embarquer serait mentir.
+    // **Lues depuis le 24 décembre 2026** par la feuille du verset d'origine
+    // (`DiskSourcesRepository`, `SourceVerseSheet`). L'exclusion part le jour
+    // où le lecteur arrive, comme `exclusDeLaCopie` l'exige. Le paquet ne porte
+    // que ce que `corpus.sh` recopie — l'hébreu et son manifeste ; le grec, le
+    // guèze et le latin restent annoncés par le manifeste sans être présents.
+
+    // ## Les mots d'or traduits : exclus le 24 décembre 2026, le temps du lecteur
     //
-    // **Écart de parité, pas décision.** Le jour où Android ouvrira le verset
-    // d'origine, ces deux lignes disparaissent et `sources` rejoint
-    // `connusDuCorpus`.
-    exclude("sources/**")
+    // `corpus.sh` pose `glossary/<langue>/` dans les données partagées (iOS
+    // #966). Android les excluait tant que ses mots d'or s'ouvraient en
+    // français ; ils sont lus depuis par `DiskGlossaryRepository`
+    // (`GlossaryTranslations`), et l'élagage de `trim-shemot-languages.sh`
+    // s'applique ici comme aux fiches de Shem — `corpus.sh` et le job
+    // `android` de `tests.yml` le font passer avant la copie.
+
+    // **La feuille de prononciation traduite, exclue faute de lecteur** :
+    // `prononciation/<langue>.json`, lue par iOS. Android ouvre encore la feuille
+    // française ; l'exclusion part le jour où il lit la traduite.
+    exclude("prononciation/**")
+
+    // **Les fiches de Shem entières restent hors du paquet** — décision iOS et
+    // Android du 24 décembre 2026, après #903. Le paquet porte toujours
+    // `shemot/` (l'index et les parts), et l'index l'emporte : `shemot.json`
+    // y serait 16,8 Mo que rien ne lit. Il reste publié dans `dist/` pour le
+    // site, et `ShemotShelf` garde sa lecture pour un **disque** d'avant le
+    // découpage — seule la copie dans le paquet part. Ancrée à la racine :
+    // `shemot/` n'est pas touché.
+    exclude("shemot.json")
 }
 
 /**
@@ -339,7 +360,17 @@ val connusDuCorpus = setOf(
     "prononciation.json",
     // Lu par l'écran Ḥuqqot depuis le 16 décembre 2026 (#273).
     "chuqqot.json",
+    // `sources/manifeste.json` et `sources/he-wlc/` — lus par
+    // `DiskSourcesRepository` depuis le 24 décembre 2026.
     "sources",
+    // `glossary/<langue>/` — les mots d'or traduits, lus par
+    // `DiskGlossaryRepository` depuis le 24 décembre 2026 (iOS #966).
+    "glossary",
+    "prononciation",
+    // L'index et les parts des fiches de Shem, lus par `ShemotShelf` depuis le
+    // 24 décembre 2026 (iOS #903). `shemot.json`, plus haut, n'est plus copié
+    // dans le paquet (voir `copierLesDonnees`) ; il reste lu sur le disque.
+    "shemot",
 )
 
 /**
@@ -352,8 +383,12 @@ val connusDuCorpus = setOf(
  *
  * Un nom qui quitte cette liste doit avoir gagné un lecteur le même jour.
  */
+// `sources` en est sorti le 24 décembre 2026 avec son lecteur (la feuille du
+// verset d'origine, #957), `glossary` le même jour avec le sien (les mots d'or
+// dans la langue de l'interface, iOS #966). Restent ceux dont Android n'a pas
+// encore le lecteur.
 val exclusDeLaCopie = setOf(
-    "sources", // les langues sources, même date et même raison
+    "prononciation", // la feuille de prononciation traduite (#969) : pas encore de lecteur
 )
 
 tasks.register("verifierLeCorpus") {

@@ -40,12 +40,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.components.ONTBookName
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.surfaces.ONTGroup
 import com.labibleont.ont.designsystem.surfaces.ONTGroupDivider
-import com.labibleont.ont.designsystem.surfaces.ONTLargeTitle
 import com.labibleont.ont.designsystem.surfaces.ONTPage
 import com.labibleont.ont.designsystem.surfaces.SectionCaption
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
@@ -107,25 +107,13 @@ public fun BibleTab(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
     ) {
         ONTPage {
-            // Le nom de l'app, dans la langue de l'appareil — voir values/nom.xml.
-            ONTLargeTitle(stringResource(R.string.app_name))
-
-            OutlinedTextField(
+            // Le nom de l'app est le titre de la grande barre repliable, posée
+            // par la racine (refonte #788) — voir values/nom.xml.
+            ONTSearchField(
                 value = filtre,
                 onValueChange = onFiltre,
-                placeholder = { Text(stringResource(R.string.search)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = ONTColors.surface(theme),
-                    unfocusedContainerColor = ONTColors.surface(theme),
-                    focusedIndicatorColor = ONTColors.accent(theme),
-                    unfocusedIndicatorColor = ONTColors.separator(theme),
-                    cursorColor = ONTColors.accent(theme),
-                    focusedLeadingIconColor = ONTColors.inkSoft(theme),
-                    unfocusedLeadingIconColor = ONTColors.inkSoft(theme),
-                ),
+                placeholder = stringResource(R.string.search),
+                effacer = stringResource(R.string.clear),
                 modifier = Modifier
                     .zoneDeSaisie().fillMaxWidth().padding(bottom = espace.m),
             )
@@ -156,7 +144,7 @@ public fun BibleTab(
             }
 
             position?.let {
-                CarteReprendre(it, model.unitTitle(it.bookId, it.chapterId, it.chapterTitle), onReprendre)
+                CarteReprendre(it, model.unitTitle(it.bookId, it.chapterId, it.chapterTitle), model.bookNameIsHebrew(it.bookId), onReprendre)
             }
 
             for (corpus in model.corpora.sortedBy { it.order }) {
@@ -209,7 +197,7 @@ public fun BibleTab(
  * entrées serait lui demander de refaire chaque jour le chemin qu'il connaît.
  */
 @Composable
-private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onReprendre: (ReadingPosition) -> Unit) {
+private fun CarteReprendre(position: ReadingPosition, unitTitle: String, unitTitleIsHebrew: Boolean, onReprendre: (ReadingPosition) -> Unit) {
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
 
@@ -224,10 +212,11 @@ private fun CarteReprendre(position: ReadingPosition, unitTitle: String, onRepre
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(stringResource(R.string.resume), color = ONTColors.ink(theme), fontSize = 16.sp)
+            // Un nom ONT, donc en Literata italique ; le français reste droit (iOS #854).
             Text(
                 ReferenceStyle.chapterVerse(unitTitle, position.verse.toString()),
+                style = if (unitTitleIsHebrew) hebreu(RoleDHebreu.Footnote) else TextStyle(fontSize = 13.sp),
                 color = ONTColors.inkSoft(theme),
-                fontSize = 13.sp,
             )
         }
         Icon(

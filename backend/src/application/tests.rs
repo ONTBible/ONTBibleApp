@@ -451,7 +451,7 @@ fn app_avec(identite: ExternalIdentity, accept: bool) -> (App, Arc<FakeUsers>, A
     let app = App {
         droits: Default::default(),
         accordes: None,
-        atelier: None,
+        workshop: None,
         workshop_preview: None,
         workshop_store: None,
         // La diffusion n'est pas branchée dans ces tests : ils portent sur
@@ -485,7 +485,7 @@ fn app_multi() -> (App, Arc<FakeUsers>) {
     let app = App {
         droits: Default::default(),
         accordes: None,
-        atelier: None,
+        workshop: None,
         workshop_preview: None,
         workshop_store: None,
         appareils: None,
@@ -920,7 +920,7 @@ pub(crate) fn app_de_test(
     App {
         droits: Default::default(),
         accordes: None,
-        atelier: None,
+        workshop: None,
         workshop_preview: None,
         workshop_store: None,
         appareils: None,
@@ -1667,12 +1667,12 @@ mod gerer_les_droits {
         assert!(!app
             .registre_effectif()
             .await
-            .porte(&compte(LECTEUR), None, Droit::LireLAtelier));
+            .porte(&compte(LECTEUR), None, Droit::ReadWorkshop));
 
         app.administrer(
             &compte(ADMIN),
             lecteur,
-            BTreeSet::from([Droit::LireLAtelier]),
+            BTreeSet::from([Droit::ReadWorkshop]),
         )
         .await
         .expect("l'accord");
@@ -1680,7 +1680,7 @@ mod gerer_les_droits {
         assert!(
             app.registre_effectif()
                 .await
-                .porte(&compte(LECTEUR), None, Droit::LireLAtelier),
+                .porte(&compte(LECTEUR), None, Droit::ReadWorkshop),
             "le droit accordé doit compter tout de suite, sans redémarrer"
         );
     }
@@ -1714,7 +1714,7 @@ mod gerer_les_droits {
         let effectif = app.registre_effectif().await;
 
         assert!(effectif.porte(&compte(ADMIN), None, Droit::LireLAdministration));
-        assert!(!effectif.porte(&compte(LECTEUR), None, Droit::LireLAtelier));
+        assert!(!effectif.porte(&compte(LECTEUR), None, Droit::ReadWorkshop));
         assert!(
             app.administrer(
                 &compte(ADMIN),
@@ -1736,7 +1736,7 @@ mod gerer_les_droits {
         app.administrer(
             &compte(ADMIN),
             lecteur.clone(),
-            BTreeSet::from([Droit::LireLAtelier]),
+            BTreeSet::from([Droit::ReadWorkshop]),
         )
         .await
         .unwrap();
@@ -1748,7 +1748,7 @@ mod gerer_les_droits {
         assert_eq!(journal.len(), 2);
         // Du plus récent au plus ancien : le retrait d'abord, et il sait ce
         // que le sujet portait.
-        assert_eq!(journal[0].avant, BTreeSet::from([Droit::LireLAtelier]));
+        assert_eq!(journal[0].avant, BTreeSet::from([Droit::ReadWorkshop]));
         assert!(journal[0].apres.is_empty());
         assert_eq!(journal[0].par, compte(ADMIN));
     }
@@ -1773,7 +1773,9 @@ mod gerer_les_droits {
 /// une passkey ne s'écrit pas deux fois.
 pub(crate) mod passkeys {
     use super::*;
-    use crate::domain::passkey::{StoredPasskey, ORIGIN, RP_ID};
+    use crate::domain::passkey::{StoredPasskey, ORIGINS, RP_ID};
+
+    const ORIGIN: &str = ORIGINS[0];
     use ring::digest::{digest, SHA256};
     use ring::rand::SystemRandom;
     use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_ASN1_SIGNING};

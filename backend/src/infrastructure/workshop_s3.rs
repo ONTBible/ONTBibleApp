@@ -50,8 +50,8 @@ use std::time::{Duration, Instant, SystemTime};
 use async_trait::async_trait;
 use tokio::sync::Mutex;
 
-use crate::domain::atelier::{Atelier, WorkshopChannel};
 use crate::domain::ports::WorkshopStore;
+use crate::domain::workshop::{Workshop, WorkshopChannel};
 
 /// Combien de temps un canal est servi sans demander à S3 s'il a changé.
 ///
@@ -97,10 +97,16 @@ pub trait ObjectSource: Send + Sync {
     async fn etag(&self, key: &str) -> Result<Option<String>, String>;
     /// L'objet entier, ou `None` s'il n'existe pas.
     async fn get(&self, key: &str) -> Result<Option<StoredObject>, String>;
+    /// Une URL `GET` signée pour l'objet, valable `valid_for`.
+    ///
+    /// Elle force `Content-Encoding: gzip` et `Content-Type: application/json`
+    /// sur la réponse de S3 : le client décompresse alors comme il le fait pour
+    /// le corps de la Lambda, sans savoir d'où viennent les octets.
+    async fn presigned_get(&self, key: &str, valid_for: Duration) -> Result<String, String>;
 }
 
 struct Entry {
-    package: Option<Arc<Atelier>>,
+    package: Option<Arc<Workshop>>,
     etag: Option<String>,
     /// La dernière vérification, à l'heure murale : c'est elle qui décide.
     checked_at: Option<SystemTime>,
@@ -136,7 +142,7 @@ impl<S: ObjectSource> CachedWorkshopStore<S> {
 
 #[async_trait]
 impl<S: ObjectSource> WorkshopStore for CachedWorkshopStore<S> {
-    async fn package(&self, channel: WorkshopChannel) -> Option<Arc<Atelier>> {
+    async fn package(&self, channel: WorkshopChannel) -> Option<Arc<Workshop>> {
         let key = object_key(channel);
         let mut entries = self.entries.lock().await;
         let entry = entries.entry(channel).or_insert(Entry {
@@ -176,7 +182,7 @@ impl<S: ObjectSource> WorkshopStore for CachedWorkshopStore<S> {
                 tracing::info!(
                     key,
                     %etag,
-                    genere = ?entry.package.as_ref().map(|atelier| atelier.manifeste.genere.as_str()),
+                    genere = ?entry.package.as_ref().map(|workshop| workshop.manifeste.genere.as_str()),
                     ?mural_s,
                     ?monotone_s,
                     "atelier : S3 inchangé"
@@ -184,17 +190,17 @@ impl<S: ObjectSource> WorkshopStore for CachedWorkshopStore<S> {
             }
             Ok(Some(_)) => match self.source.get(key).await {
                 Ok(Some(object)) => match package_from(object.bytes, &object.metadata) {
-                    Some(atelier) => {
+                    Some(workshop) => {
                         tracing::info!(
                             key,
                             etag = %object.etag,
-                            genere = %atelier.manifeste.genere,
-                            unites = atelier.manifeste.unites,
+                            genere = %workshop.manifeste.genere,
+                            unites = workshop.manifeste.unites,
                             ?mural_s,
                             ?monotone_s,
                             "atelier : relu dans S3"
                         );
-                        entry.package = Some(Arc::new(atelier));
+                        entry.package = Some(Arc::new(workshop));
                         entry.etag = Some(object.etag);
                     }
                     None => {
@@ -230,14 +236,37 @@ impl<S: ObjectSource> WorkshopStore for CachedWorkshopStore<S> {
         }
         entry.package.clone()
     }
+
+    /// Signée seulement pour un canal dont le paquet servi **vient de S3** :
+    /// un canal vide ou illisible n'a pas d'objet que le client pourrait lire,
+    /// et la route retombe alors sur le corps.
+    async fn download_url(&self, channel: WorkshopChannel, valid_for: Duration) -> Option<String> {
+        let served_from_s3 = self
+            .entries
+            .lock()
+            .await
+            .get(&channel)
+            .is_some_and(|entry| entry.package.is_some());
+        if !served_from_s3 {
+            return None;
+        }
+        let key = object_key(channel);
+        match self.source.presigned_get(key, valid_for).await {
+            Ok(url) => Some(url),
+            Err(error) => {
+                tracing::error!(key, %error, "signature de l'URL d'atelier en échec — le corps est servi");
+                None
+            }
+        }
+    }
 }
 
 /// Un paquet à partir d'un objet : `unites` est exigé, `genere` peut être vide
 /// — « vide plutôt que fausse », la règle du manifeste.
-fn package_from(bytes: Vec<u8>, metadata: &HashMap<String, String>) -> Option<Atelier> {
+fn package_from(bytes: Vec<u8>, metadata: &HashMap<String, String>) -> Option<Workshop> {
     let unites = metadata.get("unites")?.trim().parse().ok()?;
     let genere = metadata.get("genere").cloned().unwrap_or_default();
-    Atelier::from_parts(bytes, genere, unites)
+    Workshop::from_parts(bytes, genere, unites)
 }
 
 /// L'implémentation réelle : un bucket S3.
@@ -314,6 +343,22 @@ impl ObjectSource for S3Objects {
             .await
             .unwrap_or_else(|_| Err(format!("objet non reçu de S3 en {GET_TIMEOUT:?}")))
     }
+
+    async fn presigned_get(&self, key: &str, valid_for: Duration) -> Result<String, String> {
+        let config = aws_sdk_s3::presigning::PresigningConfig::expires_in(valid_for)
+            .map_err(|error| error.to_string())?;
+        let presigned = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(key)
+            .response_content_encoding("gzip")
+            .response_content_type("application/json")
+            .presigned(config)
+            .await
+            .map_err(|error| aws_sdk_s3::error::DisplayErrorContext(&error).to_string())?;
+        Ok(presigned.uri().to_owned())
+    }
 }
 
 #[cfg(test)]
@@ -378,6 +423,16 @@ mod tests {
                 return Err("panne simulée".to_owned());
             }
             Ok(self.objects.lock().expect("verrou").get(key).cloned())
+        }
+
+        async fn presigned_get(&self, key: &str, valid_for: Duration) -> Result<String, String> {
+            if *self.failing.lock().expect("verrou") {
+                return Err("panne simulée".to_owned());
+            }
+            Ok(format!(
+                "https://bucket.test/{key}?expires={}",
+                valid_for.as_secs()
+            ))
         }
     }
 
@@ -603,6 +658,45 @@ mod tests {
 
         bucket.remove(PUBLISHED);
         assert!(store.package(WorkshopChannel::Published).await.is_none());
+    }
+
+    /// **L'adresse ne se signe que pour un paquet venu de S3.** Un canal vide
+    /// n'a pas d'objet : signer quand même enverrait le client sur un `404`
+    /// alors que la Lambda aurait pu lui servir le zip.
+    #[tokio::test]
+    async fn l_adresse_ne_se_signe_que_pour_un_objet_servi() {
+        let bucket = Arc::new(FakeBucket::default());
+        bucket.put(PUBLISHED, b"publie", "\"e1\"", Some("225"));
+        let store = store(&bucket, REVALIDATE_AFTER);
+        let five_minutes = Duration::from_secs(300);
+
+        assert!(
+            store
+                .download_url(WorkshopChannel::Published, five_minutes)
+                .await
+                .is_none(),
+            "signée avant que le canal ait été lu"
+        );
+        store
+            .package(WorkshopChannel::Published)
+            .await
+            .expect("un paquet");
+        assert_eq!(
+            store
+                .download_url(WorkshopChannel::Published, five_minutes)
+                .await
+                .as_deref(),
+            Some("https://bucket.test/lambda-atelier/atelier.json.gz?expires=300")
+        );
+
+        assert!(store.package(WorkshopChannel::Preview).await.is_none());
+        assert!(
+            store
+                .download_url(WorkshopChannel::Preview, five_minutes)
+                .await
+                .is_none(),
+            "signée pour un canal que S3 n'a pas"
+        );
     }
 
     /// Les deux canaux sont indépendants : l'essai absent ne touche pas le

@@ -1,6 +1,6 @@
 package com.labibleont.ont.features.chuqqot
 
-import android.provider.Settings
+import com.labibleont.ont.designsystem.motion.rememberReducedMotion
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -100,13 +99,7 @@ public fun ChuqqotTab(
     }
     val theme = LocalReadingTheme.current
     Column(modifier.fillMaxSize()) {
-        Text(
-            stringResource(R.string.tab_huqqot),
-            fontFamily = ONTFonts.display,
-            fontSize = 32.sp,
-            color = ONTColors.inkStrong(theme),
-            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp).semantics { heading() },
-        )
+        // Le titre est dans la grande barre repliable de la racine (refonte #788).
         if (model.chuqqot.isEmpty()) {
             EnAttenteDeValidation()
         } else {
@@ -134,12 +127,9 @@ public fun ChuqqotTab(
 @Composable
 private fun ListeDesChuqqot(chuqqot: List<Chuqqah>, ouvrir: (Chuqqah) -> Unit) {
     val theme = LocalReadingTheme.current
-    val contexte = LocalContext.current
     val densite = LocalDensity.current
     // « Réduire les animations » coupe l'effet : les cartes défilent à plat.
-    val mouvementReduit = remember {
-        Settings.Global.getFloat(contexte.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
+    val mouvementReduit = rememberReducedMotion()
     // Mise à l'échelle avec la taille du texte, comme le `@ScaledMetric` d'iOS.
     val hauteur = with(densite) { Pile.HAUTEUR.sp.toDp() }
     val collage = with(densite) { Pile.collage.toPx() }

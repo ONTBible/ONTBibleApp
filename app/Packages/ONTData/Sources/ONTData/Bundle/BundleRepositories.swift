@@ -186,27 +186,92 @@ public final class BundleDailyVerseRepository: DailyVerseRepository, @unchecked 
 
 /// Les fiches des Shemot, embarquées avec l'app.
 ///
-/// La même forme que le glossaire, et un fichier à part — `shemot.json`, 564 Ko
-/// pour 194 fiches. Le charger paresseusement compte : c'est le plus gros
-/// fichier du bundle après le corpus, et un lecteur qui ne touche jamais un nom
-/// propre n'a aucune raison de le payer.
+/// **L'index et les parts**, dans le dossier `shemot/` du paquet — une
+/// référence de dossier, voir `project.yml` : sans elle, `shemot/index.json`
+/// atterrirait à la racine sous le nom `index.json`, et les parts sous `a.json`,
+/// `h.json`. Le lancement ne décode que l'index ; une part se lit à
+/// l'ouverture d'une fiche de sa lettre.
+///
+/// `shemot.json` entier reste le repli d'un paquet construit avant les parts.
+///
+/// **Dans la langue de l'interface**, fiche par fiche : `shemot/<langue>/`
+/// recouvre le français là où il traduit. Voir `ShemotShelf`.
 public final class BundleShemotRepository: ShemotRepository, @unchecked Sendable {
     private let bundle: Foundation.Bundle
     private let lock = NSLock()
-    private var cached: [ShemEntry]?
+    private let shelf: ShemotShelf
+    private var cachedOccurrences: [String: [Occurrence]]?
 
-    public init(bundle: Foundation.Bundle = .main) {
+    public init(bundle: Foundation.Bundle = .main, language: String? = ShemotLanguage.current) {
         self.bundle = bundle
+        self.shelf = ShemotShelf(
+            read: { [bundle] path in BundleShemotRepository.read(path, in: bundle) },
+            exists: { [bundle] path in BundleShemotRepository.url(path, in: bundle) != nil },
+            language: language)
     }
 
     public func entries() throws -> [ShemEntry] {
         lock.lock()
         defer { lock.unlock() }
 
-        if let cached { return cached }
-        let file: ONTSchema.ShemotFile = try BundleLoader.decode("shemot", bundle: bundle)
-        let entries = file.entries.map(ShemEntry.init)
-        cached = entries
+        guard let entries = shelf.entries() else {
+            throw BundleLoader.Failure.missing(ShemotShelf.indexPath)
+        }
         return entries
+    }
+
+    public func definition(of lemma: String) throws -> [Block] {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard let definition = shelf.definition(of: lemma) else {
+            throw ShemDefinitionFailure.unavailable(lemma: lemma)
+        }
+        return definition
+    }
+
+    public func translatedTitles() -> [String: String]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return shelf.translatedTitles()
+    }
+
+    public func translatedDefinition(of lemma: String) -> [Block]? {
+        lock.lock()
+        defer { lock.unlock() }
+        return shelf.translatedDefinition(of: lemma)
+    }
+
+    public func occurrences(of lemma: String) -> [Occurrence] {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if cachedOccurrences == nil {
+            cachedOccurrences = (try? BundleLoader.decode(
+                "occurrences",
+                as: ONTSchema.OccurrencesFile.self,
+                bundle: bundle
+            ))?.byShem.mapValues { $0.map(Occurrence.init) } ?? [:]
+        }
+        return cachedOccurrences?[lemma] ?? []
+    }
+
+    /// Un fichier des Shemot dans le paquet.
+    ///
+    /// **Les parts sans repli à plat**, comme les langues sources : faute de
+    /// `shemot/a.json`, un `a.json` à la racine ne serait pas une part.
+    /// `shemot.json`, lui, a toujours été aplati avec le reste du corpus.
+    static func read(_ path: String, in bundle: Foundation.Bundle) -> Data? {
+        url(path, in: bundle).flatMap { try? Data(contentsOf: $0) }
+    }
+
+    /// Où ce fichier vit dans le paquet ; `nil` s'il n'y est pas.
+    static func url(_ path: String, in bundle: Foundation.Bundle) -> URL? {
+        if path == ShemotShelf.wholePath {
+            return bundle.url(forResource: "shemot", withExtension: "json", subdirectory: "data")
+                ?? bundle.url(forResource: "shemot", withExtension: "json")
+        }
+        guard let (folder, name) = BundleSourcesRepository.decouper(path) else { return nil }
+        return bundle.url(forResource: name, withExtension: "json", subdirectory: folder)
     }
 }

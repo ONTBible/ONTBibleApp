@@ -128,6 +128,38 @@ public class CoffreDeJetons(
     }
 
     /** Le fournisseur de la session ouverte, pour le dire au lecteur. */
+    // ## Le consentement à la synchronisation des annotations (iOS `SyncConsent`)
+    //
+    // Distinct du fait d'avoir un compte : les annotations d'un lecteur de
+    // Bible disent ses convictions (RGPD, article 9). Éteint par défaut.
+    //
+    // **Il s'efface avec la session**, par `effacer()`. iOS le garde après une
+    // déconnexion parce qu'il sait reconnaître le compte suivant et retomber à
+    // « non » si c'en est un autre ; Android n'a pas ce propriétaire, et un
+    // consentement est donné par quelqu'un, pas par un appareil.
+
+    /** Vrai si le lecteur a allumé « Synchroniser mes annotations ». */
+    public var consentement: Boolean
+        get() = prefs?.getBoolean(CONSENTEMENT, false) ?: false
+        set(valeur) {
+            prefs?.edit()?.putBoolean(CONSENTEMENT, valeur)?.apply()
+        }
+
+    /**
+     * Vrai pour une session à qui la question n'a jamais été posée — ouverte
+     * **avant** que le consentement existe, quand elle synchronisait sans
+     * qu'on lui demande. Elle repart à « non » (la valeur par défaut), et la
+     * proposition lui redemande (décision du 23 décembre 2026).
+     *
+     * Non consommé ici : c'est l'écriture de [consentement] qui y répond, une
+     * fois la proposition réellement possible — une session hors ligne au
+     * premier lancement doit la recevoir au suivant.
+     */
+    public fun consentementJamaisDemande(): Boolean {
+        val p = prefs ?: return false
+        return lire() != null && !p.contains(CONSENTEMENT)
+    }
+
     public fun fournisseur(): String? = prefs?.getString(FOURNISSEUR, null)
 
     public fun noterLeFournisseur(cle: String) {
@@ -139,6 +171,7 @@ public class CoffreDeJetons(
         const val RAFRAICHISSEMENT = "rafraichissement"
         const val EXPIRATION = "expiration"
         const val FOURNISSEUR = "fournisseur"
+        const val CONSENTEMENT = "consentement"
         const val ATTENTE_FOURNISSEUR = "attente_fournisseur"
         const val ATTENTE_VERIFICATEUR = "attente_verificateur"
     }

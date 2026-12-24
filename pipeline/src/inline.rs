@@ -758,6 +758,8 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
         // seulement si la liste blanche connaît le nom — `*Pharaon* 4:25` a
         // exactement la même forme et n'en est pas une.
         // Un chiffre de 1 à 3 aussi : il peut ouvrir « 1 Rois ».
+        // `c >= 0xC0` est l'octet de tête de tout caractère hors ASCII : une
+        // capitale accentuée, et aussi un caractère hébreu ou un kanji.
         if c == b'*' || c.is_ascii_uppercase() || c >= 0xC0 || (b'1'..=b'3').contains(&c) {
             if let Some(livres) = LIVRES.get() {
                 if let Some(r) = detecter_une_reference(&src[i..], livres) {
@@ -923,9 +925,26 @@ pub fn declarer_les_livres(livres: BTreeMap<String, Systeme>) {
 /// **Un demi-anneau peut précéder la majuscule**, et un préfixe hébreu ouvrir
 /// un mot du titre : *ʾIyyōv* 14:14, *ʿĀmōs* 5:24, *Divřé ha-Yāmīm* 16:9. La
 /// graphie du vault les écrit ainsi (§2.9).
+///
+/// **Les noms des fiches traduites** (24 décembre 2026) demandent deux formes
+/// de plus. Des mots de liaison en minuscules entre deux capitales — *Acts of
+/// the Apostles*, *Hechos de los Apóstoles*, et le français *Actes des
+/// Apôtres*, qui ne passait pas non plus. Et le point de l'ordinal allemand,
+/// *1. Könige*. La liste blanche reste juge : ces formes élargissent ce que le
+/// motif lit, jamais ce qu'il accepte.
+///
+/// **Les écritures sans capitale** — l'hébreu, le japonais, le chinois —
+/// passent par une seconde branche du nom : *שמואל א׳* 10:14, *サムエル記上*
+/// 10:14, *撒母耳记上* 10:14. La première exige `\p{Lu}`, que ces écritures
+/// n'ont pas : leurs fiches traduites sortaient sans aucun lien. La branche
+/// lit une suite de caractères de ces écritures ; seul l'hébreu sépare ses mots
+/// d'une espace. Le `ー` des katakana y est nommé, parce qu'Unicode le range
+/// dans l'écriture « commune ». La liste blanche reste juge, ici plus encore.
 static REFERENCE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(concat!(
-        r"^(\*?)((?:[1-3][ \u{00A0}\u{202F}])?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: (?:h[aā]-|w[aāə]-)?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*)(\*?)[ \u{00A0}\u{202F}]+(\d+)",
+        r"^(\*?)((?:[1-3]\.?[ \u{00A0}\u{202F}])?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: (?:(?:of|the|de|los|des|del) )*(?:h[aā]-|w[aāə]-)?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*",
+        r"|[\p{Hebrew}\p{Han}\p{Hiragana}\p{Katakana}ー]+(?: \p{Hebrew}+)*)",
+        r"(\*?)[ \u{00A0}\u{202F}]+(\d+)",
         r"(?::(\d+)(?:\s*[-–]\s*(\d+))?",
         r"|,?[ \u{00A0}\u{202F}]*(?:versets?|vv?\.)[ \u{00A0}\u{202F}]*(\d+)(?:\s*[-–]\s*(\d+))?)?"
     ))
@@ -1163,11 +1182,48 @@ pub fn collect_terms(nodes: &[Inline], level: TermLevel, into: &mut Vec<FoundTer
     }
 }
 
+/// Collecte tous les nœuds `shem` d'un arbre, dans l'ordre du texte.
+///
+/// La même règle de niveau que [`collect_terms`] : un nom propre cité dans une
+/// glose appartient au commentaire. C'est ce qui permet à la fiche d'un Shem de
+/// séparer « Dans le texte » de « Tout », comme celle d'un intraduisible.
+pub fn collect_shemot(nodes: &[Inline], level: TermLevel, into: &mut Vec<FoundTerm>) {
+    for node in nodes {
+        match node {
+            Inline::Shem { v, lemma } => into.push(FoundTerm {
+                v: v.clone(),
+                lemma: lemma.clone(),
+                level,
+            }),
+            Inline::Gloss { children } => collect_shemot(children, TermLevel::Gloss, into),
+            Inline::Em { children }
+            | Inline::Accentuation { children }
+            | Inline::Link { children, .. } => collect_shemot(children, level, into),
+            _ => {}
+        }
+    }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_shem_cite_dans_une_glose_est_compte_en_glose() {
+        let n = parse_inline("[[Qayin]] bâtit une ville *[comme [[Chanokh]] après lui]*");
+        let mut trouves = Vec::new();
+        collect_shemot(&n, TermLevel::Body, &mut trouves);
+        let vus: Vec<(&str, TermLevel)> = trouves
+            .iter()
+            .map(|t| (t.lemma.as_str(), t.level))
+            .collect();
+        assert_eq!(
+            vus,
+            [("qayin", TermLevel::Body), ("chanokh", TermLevel::Gloss)]
+        );
+    }
 
     #[test]
     fn le_shem_naît_de_la_marque_obsidian() {
@@ -1879,6 +1935,85 @@ mod tests_de_la_reference {
             detecter_une_reference("1\u{00A0}Rois\u{00A0}22:34", &l).expect("une référence");
         assert_eq!(ordinal.livre, "1 Rois");
         assert_eq!((ordinal.chapitre, ordinal.verset), (22, Some(34)));
+    }
+
+    /// Les noms que le script de traduction écrit dans les fiches anglaises,
+    /// espagnoles et allemandes : des mots de liaison en minuscules, et le
+    /// point de l'ordinal allemand.
+    #[test]
+    fn les_noms_des_fiches_traduites_se_lisent_entiers() {
+        let l: BTreeMap<String, Systeme> = crate::usfm::RECEIVED_BOOKS
+            .iter()
+            .flat_map(|b| b.names())
+            .map(|n| (n.to_string(), Systeme::Recu))
+            .collect();
+        for (texte, livre, chapitre, verset) in [
+            ("*Genesis* 12:3", "Genesis", 12, 3),
+            ("*Acts of the Apostles* 18:2", "Acts of the Apostles", 18, 2),
+            (
+                "*Hechos de los Apóstoles* 18:2",
+                "Hechos de los Apóstoles",
+                18,
+                2,
+            ),
+            ("*Actes des Apôtres* 18:2", "Actes des Apôtres", 18, 2),
+            ("*Song of Songs* 2:1", "Song of Songs", 2, 1),
+            ("*1. Könige* 22:34", "1. Könige", 22, 34),
+        ] {
+            let r = detecter_une_reference(texte, &l).expect(texte);
+            assert_eq!(r.livre, livre);
+            assert_eq!((r.chapitre, r.verset), (chapitre, Some(verset)));
+            assert_eq!(r.largeur, texte.len(), "{texte}");
+        }
+        // Les mots de liaison n'ouvrent pas la porte à n'importe quoi : le
+        // nom entier doit encore être dans la liste.
+        assert!(detecter_une_reference("Book of the Dead 3:4", &l).is_none());
+    }
+
+    /// L'hébreu, le japonais et le chinois n'ont pas de capitale : le motif
+    /// les lit par leur écriture. Les formes sont celles que le vault écrit
+    /// sur `traductions-essai`, relevées le 24 décembre 2026.
+    #[test]
+    fn les_ecritures_sans_capitale_se_lisent_aussi() {
+        let l = noms_recus();
+        for (texte, livre, chapitre, verset) in [
+            ("*שמואל א׳* 10:14", "שמואל א׳", 10, Some(14)),
+            ("*שיר השירים* 2:16", "שיר השירים", 2, Some(16)),
+            ("*サムエル記上* 10:14", "サムエル記上", 10, Some(14)),
+            ("*雅歌* 2:16", "雅歌", 2, Some(16)),
+            ("*撒母耳记上* 10:14", "撒母耳记上", 10, Some(14)),
+            // Sans italique : le japonais écrit aussi « 創世記 21章 ».
+            ("創世記 21", "創世記", 21, None),
+        ] {
+            let r = detecter_une_reference(texte, &l).expect(texte);
+            assert_eq!(r.livre, livre);
+            assert_eq!((r.chapitre, r.verset), (chapitre, verset));
+            assert_eq!(r.largeur, texte.len(), "{texte}");
+        }
+        // La liste blanche reste juge : un mot hébreu ou japonais suivi d'un
+        // nombre n'est pas un renvoi.
+        assert!(detecter_une_reference("*דוד* 3:4", &l).is_none());
+        assert!(detecter_une_reference("羊飼い 3:4", &l).is_none());
+    }
+
+    /// Chaque nom de la table doit passer le motif : un nom que le motif ne
+    /// lit pas entier est une ligne morte, et rien d'autre ne le dirait.
+    #[test]
+    fn tout_nom_de_la_table_passe_le_motif() {
+        let l = noms_recus();
+        for nom in l.keys() {
+            let texte = format!("*{nom}* 3:4");
+            let r = detecter_une_reference(&texte, &l).unwrap_or_else(|| panic!("{nom}"));
+            assert_eq!(r.livre, *nom);
+        }
+    }
+
+    fn noms_recus() -> BTreeMap<String, Systeme> {
+        crate::usfm::RECEIVED_BOOKS
+            .iter()
+            .flat_map(|b| b.names())
+            .map(|n| (n.to_string(), Systeme::Recu))
+            .collect()
     }
 
     #[test]

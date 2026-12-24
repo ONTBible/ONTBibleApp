@@ -22,7 +22,7 @@
     <string name="oui">yes</string>
     <string name="non">no</string>
     <string name="non_verifie">not verified</string>
-    <string name="droit_atelier">Workshop</string>
+    <string name="droit_workshop">Workshop</string>
     <string name="droit_administration">Administration</string>
     <string name="socle">base</string>
     <string name="socle_description">Set on the server: it can\'t be removed from the app.</string>
@@ -51,7 +51,7 @@
     <string name="tab_lexicon">Lexicon</string>
     <string name="lexicon_prompt">A term, a French word, Hebrew…</string>
     <string name="how_to_pronounce">How It\'s Pronounced</string>
-    <string name="five_sounds">The five sounds French doesn\'t have</string>
+    <string name="sounds_to_learn">The sounds to learn one by one</string>
     <string name="undocumented_term">Undocumented term</string>
     <string name="fixed_vocabulary">Fixed vocabulary — translated in the body of the text</string>
     <string name="tagged_without_entry">“%1$s” is tagged in the text but has no glossary entry yet.</string>
@@ -235,12 +235,12 @@
     <string name="huqqot_permanent">A permanent statement is not published as “pending”: it would contradict itself.</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
-    <string name="atelier_mis_a_jour">Workshop updated</string>
-    <plurals name="atelier_mis_a_jour_corps">
+    <string name="workshop_updated">Workshop updated</string>
+    <plurals name="workshop_updated_body">
         <item quantity="one">%1$d unit · %2$s — tap to open it now</item>
         <item quantity="other">%1$d units · %2$s — tap to open it now</item>
     </plurals>
-    <string name="atelier_canal">Workshop</string>
+    <string name="workshop_channel">Workshop</string>
     <string name="lexique_intraduisibles">Untranslatables</string>
     <string name="lexique_vocabulaire_fixe">Fixed Vocabulary</string>
     <string name="lexique_shemot">Shemot</string>
@@ -259,4 +259,38 @@
     <string name="hebrew_font_arimo_note">Sans serif, straightforward</string>
     <string name="hebrew_font_alef_note">Sans serif, rounded</string>
     <string name="open_source_licenses">Open Source Licenses</string>
+    <string name="proper_noun">Proper Name</string>
+    <string name="landmarks">Landmarks</string>
+    <string name="in_the_body">In the body</string>
+    <string name="forms_label">Forms</string>
+    <string name="no_occurrence_yet">No occurrence in the corpus written so far.</string>
+    <plurals name="and_n_others">
+        <item quantity="one">… and %1$d more</item>
+        <item quantity="other">… and %1$d more</item>
+    </plurals>
+    <string name="what_the_name_carries">What the name carries</string>
+    <string name="shem_without_entry">This name is tagged in the text, but its entry has not been written yet.</string>
+    <string name="what_it_means">What it means</string>
+    <string name="sync_my_annotations">Sync my annotations</string>
+    <string name="restore_annotations_title">Restore your annotations?</string>
+    <string name="restore_annotations">Restore</string>
+    <string name="not_now">Not now</string>
+    <plurals name="restore_annotations_message">
+        <item quantity="one">Your account has one annotation on the server. Restoring it here turns on “Sync my annotations”.</item>
+        <item quantity="other">Your account has %1$d annotations on the server. Restoring them here turns on “Sync my annotations”.</item>
+    </plurals>
+    <string name="sync_consent_footer">Your highlights and notes say what you read and what stops you. While this switch is off, they never leave this device.</string>
+    <string name="lexicon_pick_an_entry">Choose an entry to read it here.</string>
+    <string name="shem_unreadable">Entry not found</string>
+    <string name="people">People</string>
+    <string name="source_verse">Source verse</string>
+    <string name="source_verse_number">verse %1$d</string>
+    <string name="previous_verse">Previous verse</string>
+    <string name="next_verse">Next verse</string>
+    <string name="no_source_text">No source text for this unit</string>
+    <string name="witness_not_covering">The witness does not yet cover this passage.</string>
+    <string name="entry_without_definition">This entry has no definition yet.</string>
+    <string name="word_without_entry">This word has no ONT entry yet.</string>
+    <string name="strong_number">Strong’s %1$s</string>
+    <string name="expand_entry">Expand entry</string>
 </resources>

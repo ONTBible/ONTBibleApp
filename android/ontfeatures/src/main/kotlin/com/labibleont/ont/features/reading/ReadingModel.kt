@@ -107,6 +107,28 @@ public class ReadingModel(
         }
     }
 
+    /**
+     * À appeler quand le corpus sur disque a changé sous nos pieds (iOS
+     * `corpusChanged()`).
+     *
+     * Le modèle ne télécharge rien et ne connaît pas le disque — c'est la
+     * composition qui sait quand un fichier neuf est arrivé, et qui a fait
+     * oublier ses caches au dépôt avant de le dire ici.
+     *
+     * **Seule l'arborescence se relit** : un livre qui paraît entre dans la
+     * table des matières. Le livre et l'unité ouverts ne bougent pas, comme
+     * sur iOS, où seul `corpusRevision` avance — recharger ce que le lecteur a
+     * sous les yeux déplacerait le texte pendant qu'il lit. Un échec garde
+     * l'arborescence d'avant et ne pose pas [echec] : ce message parle de
+     * l'ouverture d'un livre, pas d'une mise à jour que personne n'a demandée.
+     */
+    public fun corpusChanged() {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { corpusRepository.corpora() } }
+                .onSuccess { corpora = it }
+        }
+    }
+
     public fun ouvrir(bookId: String, chapterId: String? = null) {
         chargement = true
         echec = null
@@ -281,6 +303,16 @@ public class ReadingModel(
     /** Le nom d'un livre tel que le registre du lecteur le titre — voir [Registre.title]. */
     public fun bookTitle(book: Book): String =
         Registre.title(book.ontName(preferences.bookNaming), book.french, preferences.french)
+
+    /**
+     * Le nom du livre s'affiche-t-il en nom ONT, donc en Literata italique
+     * (iOS #854) ? Sans livre connu, le titre enregistré est celui du corpus :
+     * un nom ONT.
+     */
+    public fun bookNameIsHebrew(bookId: String): Boolean {
+        val book = tousLesLivres().firstOrNull { it.id == bookId } ?: return true
+        return !Registre.frenchIsTitle(book.french, preferences.french)
+    }
 
     /**
      * Le titre d'une unité retenue — « Genèse 9 » en français reçu.

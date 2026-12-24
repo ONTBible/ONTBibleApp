@@ -81,7 +81,7 @@
       "ios": "non vérifié"
     },
     {
-      "name": "droit_atelier",
+      "name": "droit_workshop",
       "ios": "Atelier"
     },
     {
@@ -206,8 +206,8 @@
       "ios": "Comment ça se prononce"
     },
     {
-      "name": "five_sounds",
-      "ios": "Les cinq sons que le français n'a pas"
+      "name": "sounds_to_learn",
+      "ios": "Les sons que le français n'a pas"
     },
     {
       "name": "undocumented_term",
@@ -1312,15 +1312,15 @@
       }
     },
     {
-      "name": "atelier_mis_a_jour",
+      "name": "workshop_updated",
       "ios": "Atelier mis à jour"
     },
     {
-      "name": "atelier_mis_a_jour_corps",
+      "name": "workshop_updated_body",
       "ios": "%lld unités · %@ — touchez pour l'ouvrir maintenant"
     },
     {
-      "name": "atelier_canal",
+      "name": "workshop_channel",
       "ios": "Atelier"
     },
     {
@@ -1394,6 +1394,136 @@
     {
       "name": "open_source_licenses",
       "ios": "Licences open source"
+    },
+    {
+      "name": "proper_noun",
+      "ios": "Nom propre"
+    },
+    {
+      "name": "landmarks",
+      "ios": "Repères"
+    },
+    {
+      "name": "in_the_body",
+      "ios": "Dans le corps"
+    },
+    {
+      "name": "forms_label",
+      "ios": "Formes"
+    },
+    {
+      "name": "no_occurrence_yet",
+      "ios": "Aucune occurrence dans le corpus rédigé à ce jour."
+    },
+    {
+      "name": "and_n_others",
+      "ios": "… et %lld autres"
+    },
+    {
+      "name": "what_the_name_carries",
+      "ios": "Ce que son nom porte"
+    },
+    {
+      "name": "shem_without_entry",
+      "ios": "Ce nom est balisé dans le texte, mais sa fiche n'est pas encore écrite."
+    },
+    {
+      "name": "what_it_means",
+      "ios": "Ce qu'il signifie"
+    },
+    {
+      "name": "sync_my_annotations",
+      "ios": "Synchroniser mes annotations"
+    },
+    {
+      "name": "restore_annotations_title",
+      "ios": "Retrouver vos annotations ?"
+    },
+    {
+      "name": "restore_annotations",
+      "ios": "Les retrouver"
+    },
+    {
+      "name": "not_now",
+      "ios": "Pas maintenant"
+    },
+    {
+      "name": "restore_annotations_message",
+      "ios": "Votre compte a %lld annotations sur le serveur. Les retrouver ici allume « Synchroniser mes annotations »."
+    },
+    {
+      "name": "sync_consent_footer",
+      "source": "propre à Android : le pied d'iOS (« Vos surlignages et vos notes disent… ») sans sa dernière phrase, sur le nom et le portrait — Android n'a pas de profil, 23 décembre 2026",
+      "values": {
+        "fr": "Vos surlignages et vos notes disent ce que vous lisez et ce qui vous arrête. Tant que cet interrupteur est éteint, ils ne quittent pas cet appareil.",
+        "en": "Your highlights and notes say what you read and what stops you. While this switch is off, they never leave this device.",
+        "ja": "ハイライトとメモは、あなたが何を読み、どこで立ち止まるかを物語ります。このスイッチがオフの間、それらはこの端末から出ません。",
+        "de": "Ihre Markierungen und Notizen verraten, was Sie lesen und wo Sie innehalten. Solange dieser Schalter aus ist, verlassen sie dieses Gerät nicht.",
+        "es": "Sus resaltados y sus notas dicen lo que lee y lo que le detiene. Mientras este interruptor esté apagado, no salen de este dispositivo.",
+        "he": "הסימונים וההערות מגלים מה נקרא ומה עוצר את הקריאה. כל עוד המתג כבוי, הם אינם יוצאים מהמכשיר הזה.",
+        "zh-Hans": "您的标记和笔记反映了您在读什么、在哪里停下。只要此开关关闭，它们就不会离开此设备。"
+      }
+    },
+    {
+      "name": "lexicon_pick_an_entry",
+      "source": "propre à Android : le volet vide du Lexique sur tablette, liste et détail (refonte #788), 23 décembre 2026",
+      "values": {
+        "fr": "Choisissez une entrée pour la lire ici.",
+        "en": "Choose an entry to read it here.",
+        "ja": "項目を選ぶと、ここで読めます。",
+        "de": "Wählen Sie einen Eintrag, um ihn hier zu lesen.",
+        "es": "Elija una entrada para leerla aquí.",
+        "he": "בחרו ערך כדי לקרוא אותו כאן.",
+        "zh-Hans": "选择一个条目，在此阅读。"
+      }
+    },
+    {
+      "name": "shem_unreadable",
+      "ios": "Fiche introuvable"
+    },
+    {
+      "name": "people",
+      "ios": "Personnes"
+    },
+    {
+      "name": "source_verse",
+      "ios": "Verset d'origine"
+    },
+    {
+      "name": "source_verse_number",
+      "ios": "verset %lld"
+    },
+    {
+      "name": "previous_verse",
+      "ios": "Verset précédent"
+    },
+    {
+      "name": "next_verse",
+      "ios": "Verset suivant"
+    },
+    {
+      "name": "no_source_text",
+      "ios": "Pas de texte source pour cette unité"
+    },
+    {
+      "name": "witness_not_covering",
+      "ios": "Le témoin ne couvre pas encore ce passage."
+    },
+    {
+      "name": "entry_without_definition",
+      "ios": "Cette fiche n'a pas encore de définition."
+    },
+    {
+      "name": "word_without_entry",
+      "ios": "Ce mot n'a pas encore de fiche ONT."
+    },
+    {
+      "name": "strong_number",
+      "ios": "Strong %@"
+    },
+    {
+      "name": "expand_entry",
+      "ios": "Agrandir la fiche"
     }
   ]
 }

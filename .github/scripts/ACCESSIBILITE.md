@@ -65,42 +65,51 @@ Insuffisant pour affirmer que **les quatre tâches principales** passent sans
 l'écran. À tenir : étendre les étiquettes, puis **tester VoiceOver allumé**,
 et consigner le résultat ici.
 
-### ⚠️ Reduced Motion — en cours
+### ⚠️ Reduced Motion — câblé, épreuve à l’écran en cours
 
-`ONTMouvement.avec(reduit:_:_:)` existe désormais : `withAnimation` qui
-s'efface quand le système le demande.
+`ONTMouvement.avec(reduit:_:_:)` : `withAnimation` qui s'efface quand le
+système le demande. Une seconde surcharge porte la clôture de fin
+(`completion:`) ; en mode réduit elle exécute le corps **et appelle la clôture
+elle-même** — le pli de `ChapterSwipe` y rend un verrou (`enTransition`), et
+une clôture jamais appelée tuerait le glissement pour la séance, chez ceux-là
+seuls qui ont activé le réglage.
 
 > **Une règle qu'il faut se rappeler à chaque appel n'est pas une règle,
 > c'est un pari répété.** Le paramètre est obligatoire, donc l'oubli devient
 > une erreur de compilation.
 
-**Câblés** (compilation vérifiée) :
+**L'état, mesuré le 24 décembre 2026 sur `device`** — les appels de
+`withAnimation` qui ne lisent pas le réglage, hors commentaires :
 
-| fichier | appels |
-|---|---|
-| `ONTSplash` | déjà conforme |
-| `AvecOuverture` | déjà conforme |
-| `ONTInteraction` → `ONTApparition` | 1 |
-| `ONTSegments` | 1 |
-
-**Restent 12 appels**, dans des paquets que la session n'a pas pu compiler
-seule :
-
-| fichier | paquet | appels |
+| où | appels | état |
 |---|---|---|
-| `FeuilleDuVersetSource` | ONTFeatures | 6 |
-| `ChapterSwipe` | ONTFeatures | 3 |
-| `BibleTab` | ONTFeatures | 1 |
-| `ChapterView` | ONTFeatures | 1 |
-| `BarreLateraleONT` | app/Sources | 1 |
+| `BibleTab`, `ChapterSwipe`, `ChapterView`, `FeuilleDuVersetSource`, `AvecOuverture`, `BarreLateraleONT` | 0 | câblés (PR #407 puis sa reprise) |
+| `FeuilleDuVersetSource` — agrandir, réduire | 2 | **déjà conformes** : un `guard !reduceMotion` les court-circuite |
+| `ONTRevealDrawer` | 1 | **déjà conforme** : la courbe devient un fondu de 0,2 s |
+| `RecentsTab` | 0 | câblés (30 appels), et `GroupsList` lit désormais le réglage |
+| `GroupSwitcher` | 0 | 3 câblés ; les 3 autres passaient déjà par `spring`, nulle en mode réduit |
 
-Le geste est mécanique : ajouter
-`@Environment(\.accessibilityReduceMotion) private var reduireLeMouvement`
-à la `View`, puis remplacer `withAnimation(X) {` par
-`ONTMouvement.avec(reduireLeMouvement, X) {`.
+`AvecOuverture` lisait le réglage pour **raccourcir l'attente** de l'écran
+d'ouverture, pas pour éteindre sa fermeture : `fermetureDeLOuverture`, le seul
+mouvement long de l'app (0,45 s), jouait à chaque lancement. ==Consulter le
+réglage n'est pas le respecter.==
 
-**La catégorie reste non déclarée tant que les douze ne sont pas faits** —
-une animation oubliée rend la déclaration fausse.
+**Ce que les épreuves de Récents ont mesuré, le 24 décembre** : les 15
+épreuves de cartes et de groupes passent, réglage allumé et relu à 1 pendant
+toute la série. Elles prouvent que **les gestes tiennent sans mouvement** —
+aucune clôture perdue, aucun verrou resté pris. Elles ne prouvent pas que
+rien ne glisse : ça se regarde à l'image.
+
+> **Le simulateur efface le réglage juste après son démarrage.** Écrit par
+> `defaults write com.apple.Accessibility ReduceMotionEnabled` dans les
+> premières secondes, il retombe à 0 avant la première épreuve — et la série
+> tourne en mouvement normal sous un titre qui dit le contraire. L'écrire une
+> fois le simulateur posé, et le relire pendant la série.
+
+**La catégorie reste non déclarée** : plus aucun `withAnimation` n’échappe au réglage, mais
+la compilation ne dit rien des transitions implicites —
+`.animation(_:value:)`, `.transition(_:)`. Il faudra allumer « Réduire les
+animations » et parcourir les tâches principales.
 
 ### ✅ Differentiate Without Color — corrigé
 

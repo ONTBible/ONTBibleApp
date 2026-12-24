@@ -22,7 +22,7 @@
     <string name="oui">是</string>
     <string name="non">否</string>
     <string name="non_verifie">未验证</string>
-    <string name="droit_atelier">工作室</string>
+    <string name="droit_workshop">工作室</string>
     <string name="droit_administration">管理</string>
     <string name="socle">基础</string>
     <string name="socle_description">由服务器设置：无法在应用中移除。</string>
@@ -51,7 +51,7 @@
     <string name="tab_lexicon">词典</string>
     <string name="lexicon_prompt">术语、法语单词、希伯来文…</string>
     <string name="how_to_pronounce">如何发音</string>
-    <string name="five_sounds">法语没有的五个音</string>
+    <string name="sounds_to_learn">普通话里没有的音</string>
     <string name="undocumented_term">未收录的术语</string>
     <string name="fixed_vocabulary">固定词汇——在正文中译出</string>
     <string name="tagged_without_entry">“%1$s”已在经文中标注，但词汇表中尚无条目。</string>
@@ -233,11 +233,11 @@
     <string name="huqqot_permanent">永久的陈述不会以“待定”状态发布：那样会自相矛盾。</string>
     <string name="move_up">上移</string>
     <string name="move_down">下移</string>
-    <string name="atelier_mis_a_jour">工作室已更新</string>
-    <plurals name="atelier_mis_a_jour_corps">
+    <string name="workshop_updated">工作室已更新</string>
+    <plurals name="workshop_updated_body">
         <item quantity="other">%1$d个单元 · %2$s — 轻点立即打开</item>
     </plurals>
-    <string name="atelier_canal">工作室</string>
+    <string name="workshop_channel">工作室</string>
     <string name="lexique_intraduisibles">不可译词</string>
     <string name="lexique_vocabulaire_fixe">固定词汇</string>
     <string name="lexique_shemot">谢莫特</string>
@@ -256,4 +256,36 @@
     <string name="hebrew_font_arimo_note">无衬线，直率</string>
     <string name="hebrew_font_alef_note">无衬线，圆润</string>
     <string name="open_source_licenses">开源许可</string>
+    <string name="proper_noun">专有名词</string>
+    <string name="landmarks">要点</string>
+    <string name="in_the_body">正文中</string>
+    <string name="forms_label">词形</string>
+    <string name="no_occurrence_yet">迄今已撰写的语料中没有出现。</string>
+    <plurals name="and_n_others">
+        <item quantity="other">……另有 %1$d 条</item>
+    </plurals>
+    <string name="what_the_name_carries">其名所承载的</string>
+    <string name="shem_without_entry">此名称已在经文中标注，但其词条尚未撰写。</string>
+    <string name="what_it_means">含义</string>
+    <string name="sync_my_annotations">同步我的批注</string>
+    <string name="restore_annotations_title">恢复您的批注？</string>
+    <string name="restore_annotations">恢复</string>
+    <string name="not_now">以后再说</string>
+    <plurals name="restore_annotations_message">
+        <item quantity="other">您的账户在服务器上有 %1$d 条批注。在此恢复将开启“同步我的批注”。</item>
+    </plurals>
+    <string name="sync_consent_footer">您的标记和笔记反映了您在读什么、在哪里停下。只要此开关关闭，它们就不会离开此设备。</string>
+    <string name="lexicon_pick_an_entry">选择一个条目，在此阅读。</string>
+    <string name="shem_unreadable">未找到词条</string>
+    <string name="people">人物</string>
+    <string name="source_verse">原文经节</string>
+    <string name="source_verse_number">第 %1$d 节</string>
+    <string name="previous_verse">上一节</string>
+    <string name="next_verse">下一节</string>
+    <string name="no_source_text">此单元没有原文</string>
+    <string name="witness_not_covering">底本尚未涵盖此段落。</string>
+    <string name="entry_without_definition">此词条尚无释义。</string>
+    <string name="word_without_entry">此词尚无 ONT 词条。</string>
+    <string name="strong_number">斯特朗编号 %1$s</string>
+    <string name="expand_entry">展开词条</string>
 </resources>

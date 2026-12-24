@@ -22,7 +22,7 @@
     <string name="oui">oui</string>
     <string name="non">non</string>
     <string name="non_verifie">non vérifié</string>
-    <string name="droit_atelier">Atelier</string>
+    <string name="droit_workshop">Atelier</string>
     <string name="droit_administration">Administration</string>
     <string name="socle">socle</string>
     <string name="socle_description">Vient du serveur : ne se retire pas depuis l\'app.</string>
@@ -51,7 +51,7 @@
     <string name="tab_lexicon">Lexique</string>
     <string name="lexicon_prompt">Un terme, un mot français, de l\'hébreu…</string>
     <string name="how_to_pronounce">Comment ça se prononce</string>
-    <string name="five_sounds">Les cinq sons que le français n\'a pas</string>
+    <string name="sounds_to_learn">Les sons que le français n\'a pas</string>
     <string name="undocumented_term">Terme non documenté</string>
     <string name="fixed_vocabulary">Vocabulaire fixé — traduit dans le corps du texte</string>
     <string name="tagged_without_entry">« %1$s » est balisé dans le texte mais n\'a pas encore d\'entrée dans le glossaire.</string>
@@ -236,12 +236,12 @@
     <string name="huqqot_permanent">Un énoncé permanent ne se publie pas « en attente » : il se contredirait lui-même.</string>
     <string name="move_up">Monter</string>
     <string name="move_down">Descendre</string>
-    <string name="atelier_mis_a_jour">Atelier mis à jour</string>
-    <plurals name="atelier_mis_a_jour_corps">
+    <string name="workshop_updated">Atelier mis à jour</string>
+    <plurals name="workshop_updated_body">
         <item quantity="one">%1$d unité · %2$s — touchez pour l\'ouvrir maintenant</item>
         <item quantity="other">%1$d unités · %2$s — touchez pour l\'ouvrir maintenant</item>
     </plurals>
-    <string name="atelier_canal">Atelier</string>
+    <string name="workshop_channel">Atelier</string>
     <string name="lexique_intraduisibles">Intraduisibles</string>
     <string name="lexique_vocabulaire_fixe">Vocabulaire fixé</string>
     <string name="lexique_shemot">Shemot</string>
@@ -260,4 +260,38 @@
     <string name="hebrew_font_arimo_note">Sans empattement, franche</string>
     <string name="hebrew_font_alef_note">Sans empattement, ronde</string>
     <string name="open_source_licenses">Licences open source</string>
+    <string name="proper_noun">Nom propre</string>
+    <string name="landmarks">Repères</string>
+    <string name="in_the_body">Dans le corps</string>
+    <string name="forms_label">Formes</string>
+    <string name="no_occurrence_yet">Aucune occurrence dans le corpus rédigé à ce jour.</string>
+    <plurals name="and_n_others">
+        <item quantity="one">… et %1$d autre</item>
+        <item quantity="other">… et %1$d autres</item>
+    </plurals>
+    <string name="what_the_name_carries">Ce que son nom porte</string>
+    <string name="shem_without_entry">Ce nom est balisé dans le texte, mais sa fiche n\'est pas encore écrite.</string>
+    <string name="what_it_means">Ce qu\'il signifie</string>
+    <string name="sync_my_annotations">Synchroniser mes annotations</string>
+    <string name="restore_annotations_title">Retrouver vos annotations ?</string>
+    <string name="restore_annotations">Les retrouver</string>
+    <string name="not_now">Pas maintenant</string>
+    <plurals name="restore_annotations_message">
+        <item quantity="one">Votre compte a une annotation sur le serveur. La retrouver ici allume « Synchroniser mes annotations ».</item>
+        <item quantity="other">Votre compte a %1$d annotations sur le serveur. Les retrouver ici allume « Synchroniser mes annotations ».</item>
+    </plurals>
+    <string name="sync_consent_footer">Vos surlignages et vos notes disent ce que vous lisez et ce qui vous arrête. Tant que cet interrupteur est éteint, ils ne quittent pas cet appareil.</string>
+    <string name="lexicon_pick_an_entry">Choisissez une entrée pour la lire ici.</string>
+    <string name="shem_unreadable">Fiche introuvable</string>
+    <string name="people">Personnes</string>
+    <string name="source_verse">Verset d\'origine</string>
+    <string name="source_verse_number">verset %1$d</string>
+    <string name="previous_verse">Verset précédent</string>
+    <string name="next_verse">Verset suivant</string>
+    <string name="no_source_text">Pas de texte source pour cette unité</string>
+    <string name="witness_not_covering">Le témoin ne couvre pas encore ce passage.</string>
+    <string name="entry_without_definition">Cette fiche n\'a pas encore de définition.</string>
+    <string name="word_without_entry">Ce mot n\'a pas encore de fiche ONT.</string>
+    <string name="strong_number">Strong %1$s</string>
+    <string name="expand_entry">Agrandir la fiche</string>
 </resources>

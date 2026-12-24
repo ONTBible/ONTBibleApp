@@ -152,11 +152,11 @@ public enum Registre {
     /// Les ponts traduits du paquet de l'atelier — `pont français` →
     /// `langue` → `nom reçu`. Vide hors de l'atelier.
     public static var workshopBridges: [String: [String: String]] {
-        get { pontsDeLAtelier.withLock { $0 } }
-        set { pontsDeLAtelier.withLock { $0 = newValue } }
+        get { workshopBridgesLock.withLock { $0 } }
+        set { workshopBridgesLock.withLock { $0 = newValue } }
     }
 
-    private static let pontsDeLAtelier = OSAllocatedUnfairLock<[String: [String: String]]>(
+    private static let workshopBridgesLock = OSAllocatedUnfairLock<[String: [String: String]]>(
         initialState: [:])
 
     /// Lit `ponts.json` d'un paquet d'atelier. Absent ou illisible : aucun

@@ -8275,46 +8275,6 @@
         }
       }
     },
-    "Les cinq sons que le français n'a pas": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die fünf Laute, die das Französische nicht hat"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The five sounds French doesn't have"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los cinco sonidos que el francés no tiene"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חמשת הצלילים שאין בצרפתית"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フランス語にない五つの音"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "法语没有的五个音"
-          }
-        }
-      }
-    },
     "Les droits s'accordent dans la variable ONT_DROITS du serveur.": {
       "localizations": {
         "de": {
@@ -8395,6 +8355,46 @@
         }
       }
     },
+    "Les retrouver": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederherstellen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recuperar"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שחזור"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "復元"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复"
+          }
+        }
+      }
+    },
     "Les résultats de recherche s'ouvrent ici, à côté de la lecture en cours.": {
       "localizations": {
         "en": {
@@ -8431,6 +8431,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索结果会在这里打开，与当前阅读并列。"
+          }
+        }
+      }
+    },
+    "Les sons que le français n'a pas": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Laute, die du üben musst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sounds to learn one by one"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los sonidos que hay que aprender uno por uno"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצלילים שהדיבור שלנו איבד"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カナでは書けない音"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "普通话里没有的音"
           }
         }
       }
@@ -11435,6 +11475,46 @@
         }
       }
     },
+    "Pas maintenant": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht jetzt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora no"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא עכשיו"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今はしない"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以后再说"
+          }
+        }
+      }
+    },
     "Passer l'ouverture": {
       "localizations": {
         "de": {
@@ -11511,6 +11591,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "其他人看不到这些信息。它们保存在您的账户中，并将在卡哈尔（读者的聚会）开放之日成为您的个人资料。"
+          }
+        }
+      }
+    },
+    "Personnes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "People"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personas"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אישים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人物"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人物"
           }
         }
       }
@@ -12631,6 +12751,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "触感反馈"
+          }
+        }
+      }
+    },
+    "Retrouver vos annotations ?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Anmerkungen wiederherstellen?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore your annotations?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Recuperar sus anotaciones?"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לשחזר את ההערות שלך?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "注釈を復元しますか？"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "恢复您的批注？"
           }
         }
       }
@@ -16031,6 +16191,130 @@
           "stringUnit": {
             "state": "translated",
             "value": "您的标记和笔记反映了您在读什么、在哪里停下。只要此开关关闭，它们就不会离开此设备。而您的名字和头像会随账户出现在您的所有设备上。"
+          }
+        }
+      }
+    },
+    "Votre compte a %lld annotations sur le serveur. Les retrouver ici allume « Synchroniser mes annotations ».": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ihr Konto hat eine Anmerkung auf dem Server. Sie hier wiederherzustellen schaltet „Meine Anmerkungen synchronisieren“ ein."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ihr Konto hat %lld Anmerkungen auf dem Server. Sie hier wiederherzustellen schaltet „Meine Anmerkungen synchronisieren“ ein."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Your account has one annotation on the server. Restoring it here turns on “Sync my annotations”."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Your account has %lld annotations on the server. Restoring them here turns on “Sync my annotations”."
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Su cuenta tiene una anotación en el servidor. Recuperarla aquí activa «Sincronizar mis anotaciones»."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Su cuenta tiene %lld anotaciones en el servidor. Recuperarlas aquí activa «Sincronizar mis anotaciones»."
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Votre compte a une annotation sur le serveur. La retrouver ici allume « Synchroniser mes annotations »."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Votre compte a %lld annotations sur le serveur. Les retrouver ici allume « Synchroniser mes annotations »."
+                }
+              }
+            }
+          }
+        },
+        "he": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "בחשבון שלך הערה אחת בשרת. שחזורה כאן מפעיל את „סנכרון ההערות שלי”."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "בחשבון שלך %lld הערות בשרת. שחזורן כאן מפעיל את „סנכרון ההערות שלי”."
+                }
+              },
+              "two": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "בחשבון שלך %lld הערות בשרת. שחזורן כאן מפעיל את „סנכרון ההערות שלי”."
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "アカウントにはサーバー上の注釈が %lld 件あります。ここで復元すると「注釈を同期」がオンになります。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "您的账户在服务器上有 %lld 条批注。在此恢复将开启“同步我的批注”。"
+                }
+              }
+            }
           }
         }
       }

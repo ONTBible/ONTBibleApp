@@ -331,6 +331,16 @@ public struct YouTab: View {
                     value: Self.fontesDuCorps.joined(separator: ", ") + " — OFL"  // ne se traduit pas : licence
                 )
                 .ontCarteDeLigne()
+                // **La carte des personnes est sous CC BY 4.0** : qui est
+                // derrière chaque nom, et la séparation des homonymes,
+                // viennent de TIPNR. La licence exige l'attribution là où
+                // l'œuvre est distribuée — le vault l'a demandé le
+                // 24 décembre 2026, à l'arrivée des fiches de personnes.
+                LabeledContent(
+                    "Personnes",
+                    value: "TIPNR — STEPBible.org, Tyndale House Cambridge — CC BY 4.0"  // ne se traduit pas : sources et licence
+                )
+                .ontCarteDeLigne()
                 ONTLienDePile(RouteDeVous.licences) {
                     Text("Licences open source")
                         .ontCarteDeLigne()
@@ -381,6 +391,19 @@ public struct YouTab: View {
         // entrée sans relancer l'app, et un compte qui se déconnecte la perd
         // aussitôt — `signOut()` vide déjà les droits, ceci les redemande.
         .task(id: account.state) { await account.refreshRights() }
+        .alert(
+            "Retrouver vos annotations ?",
+            isPresented: Binding(
+                get: { account.pendingAnnotationOffer != nil },
+                set: { if !$0 { account.declineAnnotationOffer() } }
+            ),
+            presenting: account.pendingAnnotationOffer
+        ) { _ in
+            Button("Les retrouver") { Task { await account.acceptAnnotationOffer() } }
+            Button("Pas maintenant", role: .cancel) { account.declineAnnotationOffer() }
+        } message: { count in
+            Text("Votre compte a \(count) annotations sur le serveur. Les retrouver ici allume « Synchroniser mes annotations ».")
+        }
 
         #if os(macOS)
             // La pile du Mac est à nous : SwiftUI n'anime pas une
@@ -525,9 +548,6 @@ private struct AccountSection: View {
                     }
                 }
                 .padding(.vertical, spacing.xs)
-            } header: {
-                Text("Compte")
-                    .font(ONTUI.enteteDeListe)
             } footer: {
                 // L'échec **s'ajoute** à l'explication, il ne la remplace pas.
                 //
@@ -559,8 +579,11 @@ private struct AccountSection: View {
             }
             .ontLigneDeCarte()
 
+        // **Aucune section ne s'intitule « Compte »** : la feuille porte déjà ce
+        // titre, et l'en-tête le redisait juste dessous (relevé par Android,
+        // 24/12/26).
         case .working:
-            Section(header: Text("Compte").font(ONTUI.enteteDeListe)) {
+            Section {
                 HStack(spacing: spacing.m) {
                     ProgressView()
                     Text("Connexion…").foregroundStyle(.secondary)
@@ -642,9 +665,6 @@ private struct AccountSection: View {
                     }
                     .disabled(account.syncing)
                 }
-            } header: {
-                Text("Compte")
-                    .font(ONTUI.enteteDeListe)
             } footer: {
                 // **La phrase dit maintenant ce que l'interrupteur ne retient
                 // pas**, et c'est la moitié qui manquait.

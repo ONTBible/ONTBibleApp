@@ -31,7 +31,7 @@ import com.labibleont.ont.kit.search.SearchScope
 public fun Status.warningRes(): Int? = when (this) {
     Status.LOCKED -> null
     Status.BROUILLON -> R.string.status_draft
-    Status.ATELIER -> R.string.status_workshop
+    Status.WORKSHOP -> R.string.status_workshop
 }
 
 @StringRes
