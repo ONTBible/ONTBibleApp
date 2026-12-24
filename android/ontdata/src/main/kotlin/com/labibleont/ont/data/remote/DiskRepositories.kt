@@ -8,6 +8,7 @@ import com.labibleont.ont.data.bundle.AssetLoader
 import com.labibleont.ont.data.bundle.AssetSearchIndex
 import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.AssetSourcesRepository
+import com.labibleont.ont.data.bundle.GlossaryTranslations
 import com.labibleont.ont.data.bundle.SourcesShelf
 import com.labibleont.ont.data.bundle.ShemotLanguage
 import com.labibleont.ont.data.bundle.ShemotShelf
@@ -87,16 +88,44 @@ public class DiskCorpusRepository(
     private inline fun <reified T> lire(nom: String): T? = lireDuDisque(dossier, nom)
 }
 
-/** Le lexique, disque par-dessus bundle. */
-public class DiskGlossaryRepository(
-    private val context: Context,
-    private val dossier: File = CorpusUpdater.dossierParDefaut(context),
+/**
+ * Le lexique, disque par-dessus bundle.
+ *
+ * ## Dans la langue de l'interface (iOS #966)
+ *
+ * Les entrées viennent de `glossary.json`, en français, du disque ou du
+ * paquet. Par-dessus, chaque mot d'or prend le titre et le corps de
+ * `glossary/<langue>/` quand ils y sont — `en-GB`, puis `en`, puis le
+ * français, fiche par fiche, le disque sur le paquet : voir
+ * [GlossaryTranslations]. Ce qui ne se traduit pas reste celui du français.
+ *
+ * Les étagères sont rebâties à chaque lecture de la liste, comme iOS les
+ * rebâtit à chaque relecture : une part descendue se voit au chargement
+ * suivant. La liste n'est lue qu'à l'ouverture du lexique et de la recherche.
+ */
+public class DiskGlossaryRepository internal constructor(
+    private val dossier: File,
+    private val bundle: AssetGlossaryRepository,
+    /** Les dossiers de mots d'or traduits, du plus particulier au plus général ; vide pour le français seul. */
+    private val languages: kotlin.collections.List<String>,
 ) : GlossaryRepository {
 
-    private val bundle = AssetGlossaryRepository(context)
+    public constructor(
+        context: Context,
+        dossier: File = CorpusUpdater.dossierParDefaut(context),
+        languages: kotlin.collections.List<String> = emptyList(),
+    ) : this(dossier, AssetGlossaryRepository(context), languages)
 
-    override fun entries(): kotlin.collections.List<GlossaryEntry> =
-        lireDuDisque<GlossaryFile>(dossier, "glossary.json")?.entries?.map { it.versDomaine() } ?: bundle.entries()
+    override fun entries(): kotlin.collections.List<GlossaryEntry> {
+        val french = lireDuDisque<GlossaryFile>(dossier, "glossary.json")?.entries?.map { it.versDomaine() }
+            ?: bundle.entries()
+        val translations = GlossaryTranslations(
+            readDisk = { chemin -> runCatching { File(dossier, chemin).takeIf { it.isFile }?.readText() }.getOrNull() },
+            readBundle = bundle.lire,
+            languages = languages,
+        )
+        return translations.overlay(french)
+    }
 
     // ## Le demi-mégaoctet était un bon argument, et la paresse le règle
     //

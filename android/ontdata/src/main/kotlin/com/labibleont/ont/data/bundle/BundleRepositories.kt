@@ -95,21 +95,43 @@ public class AssetCorpusRepository(private val context: Context) : CorpusReposit
     }
 }
 
-/** Le lexique des intraduisibles. */
-public class AssetGlossaryRepository(private val context: Context) : GlossaryRepository {
+/**
+ * Le lexique des intraduisibles, en français.
+ *
+ * Les mots d'or traduits (`glossary/<langue>/`, iOS #966) ne sont pas posés
+ * ici mais par [com.labibleont.ont.data.remote.DiskGlossaryRepository], qui
+ * lit ce paquet par [lire] sous le disque — comme `BundleGlossaryRepository`
+ * d'iOS reste français et laisse la surcouche à `DiskGlossaryRepository`.
+ */
+public class AssetGlossaryRepository internal constructor(
+    /** Le texte d'un fichier des données du paquet (`glossary.json`), ou `null`. */
+    internal val lire: (String) -> String?,
+) : GlossaryRepository {
+
+    // Les assets derrière une fonction, comme `AssetShemotRepository` : les
+    // épreuves des mots d'or traduits montent un paquet en mémoire.
+    public constructor(context: Context) : this(
+        lire = { chemin ->
+            runCatching { context.assets.open("data/$chemin").bufferedReader().use { it.readText() } }.getOrNull()
+        },
+    )
 
     private val entrees = Cache {
-        AssetLoader.decode<GlossaryFile>(context, "data/glossary.json")
-            .entries.map { it.versDomaine() }
+        decoder<GlossaryFile>("glossary.json").entries.map { it.versDomaine() }
     }
 
     // Les occurrences vivent dans leur propre fichier, et il fait 492 Ko. On ne
     // le charge qu'à la première fiche ouverte : la liste du lexique n'en a pas
     // besoin, elle affiche des compteurs que l'entrée porte déjà.
     private val parLemme = Cache {
-        AssetLoader.decode<OccurrencesFile>(context, "data/occurrences.json")
+        decoder<OccurrencesFile>("occurrences.json")
             .byLemma.mapValues { (_, v) -> v.map { it.versDomaine() } }
     }
+
+    // Les deux pannes d'`AssetLoader.decode`, gardées : un fichier absent
+    // lève `Introuvable`, un fichier illisible l'erreur du décodeur.
+    private inline fun <reified T> decoder(chemin: String): T =
+        ontJson.decodeFromString<T>(lire(chemin) ?: throw AssetLoader.Introuvable("data/$chemin"))
 
     override fun entries(): kotlin.collections.List<GlossaryEntry> = entrees.get()
 
