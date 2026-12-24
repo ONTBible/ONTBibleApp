@@ -1,5 +1,6 @@
 package com.labibleont.ont.features.lexicon
 
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import com.labibleont.ont.kit.corpus.ShemEntry
+import com.labibleont.ont.kit.text.UnbrokenTranscription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -182,15 +184,22 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit, choi
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                entree.title,
+                UnbrokenTranscription.display(entree.title),
                 // L'or, comme dans le texte : un intraduisible se reconnaît à
                 // sa couleur, ici comme à la lecture ; et à sa fonte (#705).
                 style = hebreu(RoleDHebreu.Ligne),
                 color = ONTColors.accent(theme),
+                // TalkBack lit le titre tel qu'écrit, jamais les joints. Et
+                // le poids, comme la rangée d'un nom : sans lui, un titre long
+                // (une transcription japonaise) prenait toute la largeur et
+                // l'hébreu s'écrasait en colonne, une lettre par ligne.
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = entree.title },
             )
             entree.hebrew?.let {
                 Text(
@@ -290,10 +299,12 @@ private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit, choisie: Bool
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                nom.title,
+                UnbrokenTranscription.display(nom.title),
                 style = hebreu(RoleDHebreu.Ligne),
                 color = ONTColors.shem(theme),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = nom.title },
             )
             nom.hebrew?.let {
                 Text(
