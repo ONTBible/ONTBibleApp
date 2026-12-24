@@ -206,6 +206,7 @@ public final class BundleShemotRepository: ShemotRepository, @unchecked Sendable
         self.bundle = bundle
         self.shelf = ShemotShelf(
             read: { [bundle] path in BundleShemotRepository.read(path, in: bundle) },
+            exists: { [bundle] path in BundleShemotRepository.url(path, in: bundle) != nil },
             language: language)
     }
 
@@ -261,15 +262,16 @@ public final class BundleShemotRepository: ShemotRepository, @unchecked Sendable
     /// `shemot/a.json`, un `a.json` à la racine ne serait pas une part.
     /// `shemot.json`, lui, a toujours été aplati avec le reste du corpus.
     static func read(_ path: String, in bundle: Foundation.Bundle) -> Data? {
-        let url: URL?
+        url(path, in: bundle).flatMap { try? Data(contentsOf: $0) }
+    }
+
+    /// Où ce fichier vit dans le paquet ; `nil` s'il n'y est pas.
+    static func url(_ path: String, in bundle: Foundation.Bundle) -> URL? {
         if path == ShemotShelf.wholePath {
-            url = bundle.url(forResource: "shemot", withExtension: "json", subdirectory: "data")
+            return bundle.url(forResource: "shemot", withExtension: "json", subdirectory: "data")
                 ?? bundle.url(forResource: "shemot", withExtension: "json")
-        } else if let (folder, name) = BundleSourcesRepository.decouper(path) {
-            url = bundle.url(forResource: name, withExtension: "json", subdirectory: folder)
-        } else {
-            url = nil
         }
-        return url.flatMap { try? Data(contentsOf: $0) }
+        guard let (folder, name) = BundleSourcesRepository.decouper(path) else { return nil }
+        return bundle.url(forResource: name, withExtension: "json", subdirectory: folder)
     }
 }

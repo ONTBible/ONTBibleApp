@@ -76,7 +76,9 @@ public protocol ShemotRepository: Sendable {
     /// `byShem`, à part de celle des intraduisibles.
     func occurrences(of lemma: String) -> [Occurrence]
     /// Les titres traduits de cette source, dans la langue de l'interface :
-    /// lemme → titre, pour les seules fiches traduites. `nil` quand la source
+    /// lemme → titre, pour les seules fiches traduites **dont le corps est
+    /// disponible** — un titre traduit ne coiffe jamais un corps français.
+    /// `nil` quand la source
     /// ne porte pas cette langue — ce qui n'est pas la même chose qu'une
     /// langue qui ne traduit aucune fiche.
     ///

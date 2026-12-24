@@ -63,15 +63,47 @@ struct ShemotTranslationsTests {
         #expect(avram.bodyCount == 61)
     }
 
-    /// Le paquet n'embarque que l'index d'une langue trop lourde : le titre
-    /// est traduit, le corps attend son téléchargement — en français.
-    @Test("un index de langue sans ses parts donne le titre traduit, le corps français")
-    func indexWithoutPartsKeepsTheFrenchBody() throws {
+    /// Le paquet n'embarque que l'index d'une langue trop lourde. Un titre
+    /// anglais sur un corps français serait une fiche incohérente : sans sa
+    /// part traduite, la fiche reste **entièrement** française.
+    @Test("un index de langue sans la part laisse la fiche entièrement en français")
+    func indexWithoutPartsKeepsTheWholeFicheFrench() throws {
         let repository = BundleShemotRepository(
             bundle: try ShemotPartsTests.bundle(Self.frenchAndEnglish(englishParts: false)),
             language: "en")
-        #expect(Self.titles(try repository.entries())["ʾavram"] == "ʾAvram, the high father")
+        #expect(Self.titles(try repository.entries())["ʾavram"] == "ʾAvram")
         #expect(Self.text(try repository.definition(of: "ʾavram")) == "Père élevé.")
+        #expect(repository.translatedTitles()?["ʾavram"] == nil)
+    }
+
+    /// La même chose une couche plus loin : le disque porte l'index anglais
+    /// sans la part, et le paquet ne l'a pas non plus.
+    @Test("un index de langue sur le disque sans part nulle part laisse la fiche en français")
+    func diskIndexWithoutAnyPartKeepsTheFicheFrench() throws {
+        let bundle = BundleShemotRepository(
+            bundle: try ShemotPartsTests.bundle(Self.frenchAndEnglish(englishParts: false)),
+            language: "en")
+        let disk = DiskShemotRepository(
+            dossier: ShemotPartsTests.folder([
+                "shemot/index.json": ShemotPartsTests.index,
+                "shemot/a.json": ShemotPartsTests.partA,
+                "shemot/en/index.json": Self.englishIndex,
+            ]),
+            socle: bundle, language: "en")
+        #expect(Self.titles(try disk.entries())["ʾavram"] == "ʾAvram")
+        #expect(Self.text(try disk.definition(of: "ʾavram")) == "Père élevé.")
+        // La part arrive dans le paquet : la fiche bascule, titre et corps.
+        let withPart = DiskShemotRepository(
+            dossier: ShemotPartsTests.folder([
+                "shemot/index.json": ShemotPartsTests.index,
+                "shemot/a.json": ShemotPartsTests.partA,
+                "shemot/en/index.json": Self.englishIndex,
+            ]),
+            socle: BundleShemotRepository(
+                bundle: try ShemotPartsTests.bundle(Self.frenchAndEnglish()), language: "en"),
+            language: "en")
+        #expect(Self.titles(try withPart.entries())["ʾavram"] == "ʾAvram, the high father")
+        #expect(Self.text(try withPart.definition(of: "ʾavram")) == "High father.")
     }
 
     // MARK: - Le français, et les langues que le vault ne porte pas

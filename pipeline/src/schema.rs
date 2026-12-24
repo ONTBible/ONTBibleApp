@@ -1215,7 +1215,9 @@ pub struct ShemotIndexFile {
 /// ils sont lus dans la fiche française, qui en est la source.
 ///
 /// **L'absence d'une clé est le repli**, fiche par fiche : la liseuse affiche
-/// alors le titre et le corps français. Ses corps vivent dans
+/// alors le titre et le corps français. Elle le fait aussi quand la clé est là
+/// mais que la part du corps manque — un titre traduit ne s'affiche jamais sur
+/// un corps français. Ses corps vivent dans
 /// `shemot/<langue>/<part>.json`, un [`ShemotPartFile`] rangé sous la même
 /// clé de part que le français.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

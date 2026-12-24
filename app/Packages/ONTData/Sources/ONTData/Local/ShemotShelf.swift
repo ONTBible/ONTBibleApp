@@ -27,9 +27,14 @@ import ONTKit
 /// Une source lue dans une langue rend, **pour chaque fiche**, le titre et le
 /// corps traduits s'ils y sont, le français sinon. L'hébreu, le Strong et les
 /// formes ne changent pas avec la langue : ils restent ceux de l'index
-/// français. Un index de langue sans ses parts — le paquet n'embarque que
-/// l'index d'une langue trop lourde — donne des titres traduits et des corps
-/// français, en attendant le téléchargement.
+/// français.
+///
+/// **Une fiche ne passe à la langue que si son corps traduit est là** — si
+/// sa part existe dans la langue. Sinon elle reste entièrement française,
+/// titre compris : un titre anglais sur un corps français serait une fiche
+/// incohérente. C'est le cas de toute une langue dont le paquet n'embarque
+/// que l'index ; une part téléchargée fait basculer ses fiches au prochain
+/// chargement de l'étagère.
 ///
 /// ## Qui la protège
 ///
@@ -39,11 +44,15 @@ import ONTKit
 final class ShemotShelf {
     /// Lit un fichier de la source par son chemin relatif — `shemot/a.json`.
     private let read: (String) -> Data?
+    /// Vrai si le fichier existe — sans le lire ni le décoder.
+    private let exists: (String) -> Bool
     /// La langue des fiches traduites, en code du vault ; `nil` : le français.
     let language: String?
     private var loaded: Loaded??
     private var parts: [String: [String: [Block]]] = [:]
-    private var translatedTitlesCache: [String: String]??
+    private var translationIndexCache: [String: String]??
+    /// Part → sa présence dans la langue, testée une fois par chargement.
+    private var translatedPartPresence: [String: Bool] = [:]
     private var translatedParts: [String: [String: [Block]]] = [:]
 
     private enum Loaded {
@@ -53,8 +62,13 @@ final class ShemotShelf {
         case whole(entries: [ShemEntry], definitions: [String: [Block]])
     }
 
-    init(read: @escaping (String) -> Data?, language: String? = nil) {
+    init(
+        read: @escaping (String) -> Data?,
+        exists: ((String) -> Bool)? = nil,
+        language: String? = nil
+    ) {
         self.read = read
+        self.exists = exists ?? { read($0) != nil }
         self.language = language.flatMap { Self.isSafeLanguage($0) ? $0 : nil }
     }
 
@@ -97,7 +111,7 @@ final class ShemotShelf {
     // MARK: - Dans la langue, fiche par fiche
 
     /// Les fiches de cette source, sans corps, titres traduits là où la
-    /// langue les porte ; `nil` si elle n'a pas de fiches.
+    /// langue porte le titre **et** le corps ; `nil` si elle n'a pas de fiches.
     func entries() -> [ShemEntry]? {
         frenchEntries().map { Self.overlay($0, titles: translatedTitles()) }
     }
@@ -121,17 +135,38 @@ final class ShemotShelf {
 
     // MARK: - La couche de la langue
 
-    /// Les titres traduits — lemme → titre — ; `nil` si cette source ne porte
-    /// pas la langue, ou si elle est lue en français.
-    func translatedTitles() -> [String: String]? {
-        if let translatedTitlesCache { return translatedTitlesCache }
+    /// L'index de la langue tel qu'il est publié — lemme → titre, corps
+    /// présent ou non — ; `nil` si cette source ne porte pas la langue, ou si
+    /// elle est lue en français.
+    ///
+    /// Il dit ce que la langue **traduit**, pas ce qui peut s'afficher : pour
+    /// cela, `translatedTitles()`.
+    func translationIndex() -> [String: String]? {
+        if let translationIndexCache { return translationIndexCache }
         let titles: [String: String]? = language.flatMap { language in
             let file: ONTSchema.ShemotTranslationIndexFile? = decode(
                 Self.translationIndexPath(language))
             return file?.titles
         }
-        translatedTitlesCache = .some(titles)
+        translationIndexCache = .some(titles)
         return titles
+    }
+
+    /// Les titres traduits **des seules fiches dont le corps traduit est
+    /// là** ; `nil` si cette source ne porte pas la langue.
+    ///
+    /// La présence se teste sur la part que l'index français nomme, par un
+    /// simple test d'existence : rien n'est décodé pour dessiner la liste.
+    func translatedTitles() -> [String: String]? {
+        guard let index = translationIndex() else { return nil }
+        guard let language, case .split(_, let partOf) = load() else { return [:] }
+        return index.filter { lemma, _ in
+            guard let part = partOf[lemma] else { return false }
+            if let known = translatedPartPresence[part] { return known }
+            let present = exists(Self.translationPartPath(language, part))
+            translatedPartPresence[part] = present
+            return present
+        }
     }
 
     /// Le corps traduit d'une fiche ; `nil` si la langue ne la traduit pas,
