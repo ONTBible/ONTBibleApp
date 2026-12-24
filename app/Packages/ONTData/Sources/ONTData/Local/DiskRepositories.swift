@@ -244,7 +244,7 @@ public final class DiskGlossaryRepository: GlossaryRepository, @unchecked Sendab
 /// corps traduit est disponible**, du disque ou du socle — voir
 /// `ShemotShelf`.
 public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
-    private let dossier: URL
+    private var dossier: URL
     private let socle: any ShemotRepository
     private let language: String?
     private let lock = NSLock()
@@ -363,6 +363,16 @@ public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
         shelf = Self.shelf(in: dossier, language: language)
         cachedOccurrences = nil
     }
+
+    /// Voir `DiskCorpusRepository.regarder(_:)` : les fiches suivent le
+    /// corpus, sans quoi l'aperçu montrerait les noms d'un autre texte.
+    public func regarder(_ nouveau: URL) {
+        lock.lock()
+        defer { lock.unlock() }
+        dossier = nouveau
+        shelf = Self.shelf(in: nouveau, language: language)
+        cachedOccurrences = nil
+    }
 }
 
 /// L'index de recherche, lu du disque quand il y est.
@@ -378,7 +388,7 @@ public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
 /// début. Les confondre ferait chercher un fichier qui n'existe pas, et le
 /// bundle répondrait à sa place — sans que rien ne le dise.
 public final class DiskSearchIndex: SearchIndex, @unchecked Sendable {
-    private let dossier: URL
+    private var dossier: URL
     private let socle: any SearchIndex
     private let lock = NSLock()
     private var cached: [SearchRecord]?
@@ -418,6 +428,15 @@ public final class DiskSearchIndex: SearchIndex, @unchecked Sendable {
         defer { lock.unlock() }
         cached = nil
     }
+
+    /// Voir `DiskCorpusRepository.regarder(_:)` : l'index suit le corpus,
+    /// sans quoi l'aperçu trouverait les versets d'un autre texte.
+    public func regarder(_ nouveau: URL) {
+        lock.lock()
+        defer { lock.unlock() }
+        dossier = nouveau
+        cached = nil
+    }
 }
 
 /// La feuille de prononciation, du disque quand elle y est, du bundle sinon.
@@ -433,7 +452,7 @@ public final class DiskSearchIndex: SearchIndex, @unchecked Sendable {
 /// entière change de langue ou reste française** : elle n'a qu'un corps, donc
 /// pas de repli morceau par morceau.
 public final class DiskPrononciationRepository: PrononciationRepository, @unchecked Sendable {
-    private let dossier: URL
+    private var dossier: URL
     private let bundle: Foundation.Bundle
     private let languages: [String]
     private let lock = NSLock()
@@ -492,6 +511,14 @@ public final class DiskPrononciationRepository: PrononciationRepository, @unchec
         defer { lock.unlock() }
         cachee = nil
     }
+
+    /// Voir `DiskCorpusRepository.regarder(_:)` : la feuille suit le corpus.
+    public func regarder(_ nouveau: URL) {
+        lock.lock()
+        defer { lock.unlock() }
+        dossier = nouveau
+        cachee = nil
+    }
 }
 
 /// Les **chuqqot**, du disque quand elles y sont, du bundle sinon.
@@ -529,7 +556,7 @@ public final class DiskPrononciationRepository: PrononciationRepository, @unchec
 /// `@unchecked Sendable` assumé comme les voisins : le cache est protégé par un
 /// verrou, et le contenu décodé est immuable.
 public final class DiskChuqqotRepository: ChuqqotRepository, @unchecked Sendable {
-    private let dossier: URL
+    private var dossier: URL
     private let bundle: Foundation.Bundle
     private let lock = NSLock()
     private var cachees: [Chuqqah]?
@@ -588,6 +615,15 @@ public final class DiskChuqqotRepository: ChuqqotRepository, @unchecked Sendable
     public func oublier() {
         lock.lock()
         defer { lock.unlock() }
+        cachees = nil
+    }
+
+    /// Voir `DiskCorpusRepository.regarder(_:)` : les chuqqot suivent le
+    /// corpus, sans quoi l'aperçu montrerait celles du publié.
+    public func regarder(_ nouveau: URL) {
+        lock.lock()
+        defer { lock.unlock() }
+        dossier = nouveau
         cachees = nil
     }
 }
