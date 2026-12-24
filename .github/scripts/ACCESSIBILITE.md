@@ -94,6 +94,18 @@ d'ouverture, pas pour éteindre sa fermeture : `fermetureDeLOuverture`, le seul
 mouvement long de l'app (0,45 s), jouait à chaque lancement. ==Consulter le
 réglage n'est pas le respecter.==
 
+**Ce que les épreuves de Récents ont mesuré, le 24 décembre** : les 15
+épreuves de cartes et de groupes passent, réglage allumé et relu à 1 pendant
+toute la série. Elles prouvent que **les gestes tiennent sans mouvement** —
+aucune clôture perdue, aucun verrou resté pris. Elles ne prouvent pas que
+rien ne glisse : ça se regarde à l'image.
+
+> **Le simulateur efface le réglage juste après son démarrage.** Écrit par
+> `defaults write com.apple.Accessibility ReduceMotionEnabled` dans les
+> premières secondes, il retombe à 0 avant la première épreuve — et la série
+> tourne en mouvement normal sous un titre qui dit le contraire. L'écrire une
+> fois le simulateur posé, et le relire pendant la série.
+
 **La catégorie reste non déclarée** : plus aucun `withAnimation` n’échappe au réglage, mais
 la compilation ne dit rien des transitions implicites —
 `.animation(_:value:)`, `.transition(_:)`. Il faudra allumer « Réduire les
