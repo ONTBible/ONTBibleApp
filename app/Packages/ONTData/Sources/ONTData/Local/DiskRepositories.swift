@@ -214,7 +214,7 @@ public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
     private let dossier: URL
     private let socle: any ShemotRepository
     private let lock = NSLock()
-    private var cached: [ShemEntry]?
+    private var shelf: ShemotShelf
     private var cachedOccurrences: [String: [Occurrence]]?
 
     public init(
@@ -223,21 +223,40 @@ public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
     ) {
         self.dossier = dossier
         self.socle = socle
+        self.shelf = Self.shelf(in: dossier)
     }
 
+    private static func shelf(in folder: URL) -> ShemotShelf {
+        ShemotShelf { path in try? Data(contentsOf: folder.appendingPathComponent(path)) }
+    }
+
+    /// L'index du disque, `shemot.json` du disque à défaut, le socle sinon.
     public func entries() throws -> [ShemEntry] {
         lock.lock()
-        defer { lock.unlock() }
-
-        if let cached { return cached }
-        let entries: [ShemEntry]
-        if let file: ONTSchema.ShemotFile = lire("shemot.json") {
-            entries = file.entries.map(ShemEntry.init)
-        } else {
-            entries = try socle.entries()
+        if let entries = shelf.entries() {
+            lock.unlock()
+            return entries
         }
-        cached = entries
-        return entries
+        lock.unlock()
+        return try socle.entries()
+    }
+
+    /// Le corps d'une fiche, **de la même source que la liste** quand elle le
+    /// porte.
+    ///
+    /// Le socle ne répond que pour ce que le disque ne donne pas : une part
+    /// pas encore téléchargée, ou un disque sans fiches. C'est la règle de
+    /// tout le corpus — le disque recouvre le bundle fichier par fichier —,
+    /// appliquée part par part.
+    ///
+    /// Le verrou est rendu avant d'appeler le socle, comme pour les
+    /// occurrences : il a le sien.
+    public func definition(of lemma: String) throws -> [Block] {
+        lock.lock()
+        let fromDisk = shelf.definition(of: lemma)
+        lock.unlock()
+        if let fromDisk { return fromDisk }
+        return try socle.definition(of: lemma)
     }
 
     /// Même partage que `DiskGlossaryRepository.occurrences(of:)` : le disque
@@ -267,7 +286,7 @@ public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
     public func oublier() {
         lock.lock()
         defer { lock.unlock() }
-        cached = nil
+        shelf = Self.shelf(in: dossier)
         cachedOccurrences = nil
     }
 }

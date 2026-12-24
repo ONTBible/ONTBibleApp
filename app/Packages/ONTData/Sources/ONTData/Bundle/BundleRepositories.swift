@@ -186,29 +186,44 @@ public final class BundleDailyVerseRepository: DailyVerseRepository, @unchecked 
 
 /// Les fiches des Shemot, embarquées avec l'app.
 ///
-/// La même forme que le glossaire, et un fichier à part — `shemot.json`, 564 Ko
-/// pour 194 fiches. Le charger paresseusement compte : c'est le plus gros
-/// fichier du bundle après le corpus, et un lecteur qui ne touche jamais un nom
-/// propre n'a aucune raison de le payer.
+/// **L'index et les parts**, dans le dossier `shemot/` du paquet — une
+/// référence de dossier, voir `project.yml` : sans elle, `shemot/index.json`
+/// atterrirait à la racine sous le nom `index.json`, et les parts sous `a.json`,
+/// `h.json`. Le lancement ne décode que l'index ; une part se lit à
+/// l'ouverture d'une fiche de sa lettre.
+///
+/// `shemot.json` entier reste le repli d'un paquet construit avant les parts.
 public final class BundleShemotRepository: ShemotRepository, @unchecked Sendable {
     private let bundle: Foundation.Bundle
     private let lock = NSLock()
-    private var cached: [ShemEntry]?
+    private let shelf: ShemotShelf
     private var cachedOccurrences: [String: [Occurrence]]?
 
     public init(bundle: Foundation.Bundle = .main) {
         self.bundle = bundle
+        self.shelf = ShemotShelf { [bundle] path in
+            BundleShemotRepository.read(path, in: bundle)
+        }
     }
 
     public func entries() throws -> [ShemEntry] {
         lock.lock()
         defer { lock.unlock() }
 
-        if let cached { return cached }
-        let file: ONTSchema.ShemotFile = try BundleLoader.decode("shemot", bundle: bundle)
-        let entries = file.entries.map(ShemEntry.init)
-        cached = entries
+        guard let entries = shelf.entries() else {
+            throw BundleLoader.Failure.missing(ShemotShelf.indexPath)
+        }
         return entries
+    }
+
+    public func definition(of lemma: String) throws -> [Block] {
+        lock.lock()
+        defer { lock.unlock() }
+
+        guard let definition = shelf.definition(of: lemma) else {
+            throw ShemDefinitionFailure.unavailable(lemma: lemma)
+        }
+        return definition
     }
 
     public func occurrences(of lemma: String) -> [Occurrence] {
@@ -223,5 +238,23 @@ public final class BundleShemotRepository: ShemotRepository, @unchecked Sendable
             ))?.byShem.mapValues { $0.map(Occurrence.init) } ?? [:]
         }
         return cachedOccurrences?[lemma] ?? []
+    }
+
+    /// Un fichier des Shemot dans le paquet.
+    ///
+    /// **Les parts sans repli à plat**, comme les langues sources : faute de
+    /// `shemot/a.json`, un `a.json` à la racine ne serait pas une part.
+    /// `shemot.json`, lui, a toujours été aplati avec le reste du corpus.
+    static func read(_ path: String, in bundle: Foundation.Bundle) -> Data? {
+        let url: URL?
+        if path == ShemotShelf.wholePath {
+            url = bundle.url(forResource: "shemot", withExtension: "json", subdirectory: "data")
+                ?? bundle.url(forResource: "shemot", withExtension: "json")
+        } else if let (folder, name) = BundleSourcesRepository.decouper(path) {
+            url = bundle.url(forResource: name, withExtension: "json", subdirectory: folder)
+        } else {
+            url = nil
+        }
+        return url.flatMap { try? Data(contentsOf: $0) }
     }
 }

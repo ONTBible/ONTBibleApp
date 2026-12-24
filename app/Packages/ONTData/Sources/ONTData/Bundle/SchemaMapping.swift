@@ -341,11 +341,24 @@ extension DailyVerse {
 }
 
 extension ShemEntry {
+    /// Une fiche de `shemot.json` entier — son corps ne passe pas : il se lit
+    /// à part, voir `ShemotRepository.definition(of:)`.
     init(_ dto: ONTSchema.ShemEntry) {
         self.init(
             lemma: dto.lemma,
             title: dto.title,
-            definition: dto.definition.map(Block.init),
+            hebrew: dto.hebrew,
+            forms: dto.forms,
+            bodyCount: dto.bodyCount,
+            glossCount: dto.glossCount
+        )
+    }
+
+    /// Une fiche de `shemot/index.json`, qui n'a pas de corps.
+    init(_ dto: ONTSchema.ShemIndexEntry) {
+        self.init(
+            lemma: dto.lemma,
+            title: dto.title,
             hebrew: dto.hebrew,
             forms: dto.forms,
             bodyCount: dto.bodyCount,
