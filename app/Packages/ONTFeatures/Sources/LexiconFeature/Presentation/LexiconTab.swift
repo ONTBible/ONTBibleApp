@@ -355,7 +355,7 @@ private struct EntryRow: View {
     public var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(entry.title)
+                Text(UnbrokenTranscription.display(entry.title))
                     .font(ONTUI.hebreu(.ligne))
                     .foregroundStyle(entry.tagged ? ONTColors.brandInk(theme.mode) : theme.ink)
 
@@ -408,7 +408,7 @@ private struct RangeeDeNom: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(nom.title)
+            Text(UnbrokenTranscription.display(nom.title))
                 .font(ONTUI.hebreu(.ligne))
                 .foregroundStyle(ONTColors.shem(theme.mode))
             Spacer(minLength: 8)
