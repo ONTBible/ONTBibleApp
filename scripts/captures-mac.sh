@@ -262,9 +262,19 @@ if [ "$MODE" = vm ]; then
   # L'app, copiée puis re-signée en ad-hoc — voir l'en-tête. `tar` par le
   # canal de l'agent : pas de dossier partagé, donc pas de redémarrage.
   fermer_l_app
-  dans_la_vm rm -rf "$ICI_VM/La Bible ONT.app"
-  tar -C "$(dirname "$APP")" -cf - "$(basename "$APP")" \
-    | tart exec -i "$VM" tar -xf - -C "$ICI_VM" || echec "copie de l'app dans la VM impossible"
+  dans_la_vm rm -rf "$ICI_VM/La Bible ONT.app" "$ICI_VM/app.tgz"
+  # **Par morceaux de 8 Mo.** Le canal de `tart exec -i` (tart 2.43) tombe
+  # au-delà d'une quinzaine de Mo d'entrée — « Transport became inactive ».
+  # Mesuré le 24 décembre 2026 : 15 Mo passent, 40 Mo tombent, et l'app pèse
+  # 36 Mo. D'un seul tenant, la copie échouait à chaque série.
+  tar -C "$(dirname "$APP")" -czf "$TRAVAIL/app.tgz" "$(basename "$APP")"
+  (cd "$TRAVAIL" && split -b 8m app.tgz morceau.)
+  for MORCEAU in "$TRAVAIL"/morceau.*; do
+    tart exec -i "$VM" sh -c "cat >> '$ICI_VM/app.tgz'" < "$MORCEAU" \
+      || echec "copie de l'app dans la VM impossible ($(basename "$MORCEAU"))"
+  done
+  dans_la_vm tar -xzf "$ICI_VM/app.tgz" -C "$ICI_VM" || echec "l'app ne se décompresse pas dans la VM"
+  dans_la_vm rm -f "$ICI_VM/app.tgz"
   APP_LANCEE="$ICI_VM/$(basename "$APP")"
   dans_la_vm rm -f "$APP_LANCEE/Contents/embedded.provisionprofile"
   dans_la_vm codesign --force --deep --sign - "$APP_LANCEE" 2>/dev/null \
