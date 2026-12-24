@@ -6,9 +6,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
-import java.util.UUID
 import java.util.zip.GZIPInputStream
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
@@ -20,7 +17,7 @@ import kotlinx.serialization.json.JsonObject
  * **L'atelier** : le corpus en cours d'écriture, descendu du backend et gardé
  * sur l'appareil. C'est le pendant d'`WorkshopUpdater` d'iOS.
  *
- * Il arrive par `GET /atelier`, que le backend ne sert qu'à un compte portant
+ * Il arrive par `GET /workshop`, que le backend ne sert qu'à un compte portant
  * le droit `atelier` (canal publié) ou `atelier-essai` (canal d'essai). C'est
  * le serveur qui choisit le canal. Le client ne connaît que deux routes : le
  * manifeste, puis le corpus.
@@ -35,7 +32,9 @@ import kotlinx.serialization.json.JsonObject
  * iOS bascule par `replaceItemAt`, atomique sur APFS. Linux ne sait pas
  * remplacer un dossier non vide d'un seul geste. On écrit donc chaque
  * génération dans son propre dossier, `gen-<uuid>`, et le fichier `actif` la
- * désigne. Ce fichier se remplace par un `rename`, qui est atomique.
+ * désigne. Ce fichier se remplace par un `rename`, qui est atomique. Le
+ * montage vit dans [Generations], partagé avec [SourcesUpdater] depuis le
+ * 24 décembre 2026.
  *
  * Il y a un bénéfice de plus. L'app en cours garde la génération qu'elle a
  * choisie au lancement, et une bascule pendant la lecture n'y change pas un
@@ -151,7 +150,7 @@ public class WorkshopUpdater(
     }
 
     private fun demanderLeManifeste(jeton: String): Reponse {
-        val connexion = ouvrir("$origine/atelier/manifeste", jeton)
+        val connexion = ouvrir("$origine/$ROUTE_DU_MANIFESTE", jeton)
         try {
             val code = connexion.responseCode
             if (code in setOf(401, 403, 503)) return Reponse.Statut(code)
@@ -171,7 +170,7 @@ public class WorkshopUpdater(
     }
 
     private fun descendreLeCorpus(jeton: String, manifeste: Manifeste): Enveloppe {
-        val connexion = ouvrir("$origine/atelier", jeton)
+        val connexion = ouvrir("$origine/$ROUTE_DU_PAQUET", jeton)
         manifestePose(dossier)?.let { connexion.setRequestProperty("If-None-Match", "\"${it.empreinte}\"") }
         // ## Au-delà de 6 Mo, le pointeur — 23 décembre 2026
         //
@@ -179,10 +178,9 @@ public class WorkshopUpdater(
         // 5,87 Mo gzippés en faisait ~7,5. On demande l'adresse plutôt que les
         // octets ; `application/json` suit, pour un serveur d'avant le
         // pointeur ou un paquet servi depuis le zip de la Lambda.
-        // Les deux noms du pointeur, le nouveau d'abord : le backend d'avant le
-        // renommage cherche le sien parmi les valeurs, celui d'après préfère
-        // le nouveau quand les deux y sont.
-        connexion.setRequestProperty("Accept", "$TYPE_DU_POINTEUR, $ANCIEN_TYPE_DU_POINTEUR, application/json;q=0.5")
+        // Le pointeur sous son seul nom neuf : le backend déployé le connaît,
+        // et iOS ne demande plus l'ancien non plus (#983).
+        connexion.setRequestProperty("Accept", "$TYPE_DU_POINTEUR, application/json;q=0.5")
         val enveloppe = try {
             val code = connexion.responseCode
             if (code != 200) throw Echec("statut $code sur le corpus")
@@ -215,7 +213,7 @@ public class WorkshopUpdater(
      * que le dossier est complet — s'écrit en dernier.
      */
     private fun poser(enveloppe: Enveloppe, manifeste: Manifeste) {
-        val generation = "gen-${UUID.randomUUID()}"
+        val generation = Generations.newName()
         val cible = File(dossier, generation)
         try {
             if (!cible.mkdirs()) throw Echec("L'atelier n'a pas pu être écrit : $generation")
@@ -229,25 +227,13 @@ public class WorkshopUpdater(
                 fichier.writeText(json.encodeToString(JsonElement.serializer(), contenu))
             }
             File(cible, MANIFESTE).writeText(json.encodeToString(Manifeste.serializer(), manifeste))
-            designer(generation)
+            Generations.designate(dossier, generation)
         } catch (e: Exception) {
             // Une génération ratée part aussitôt : chaque passage raté
             // laisserait sinon un dossier de plusieurs mégaoctets.
             cible.deleteRecursively()
             throw e as? Echec ?: Echec("L'atelier n'a pas pu être écrit : ${e.message}")
         }
-    }
-
-    /** Le pointeur se remplace par un `rename` : à aucun instant il ne désigne une génération à moitié. */
-    private fun designer(generation: String) {
-        val provisoire = File(dossier, "$POINTEUR.${UUID.randomUUID()}")
-        provisoire.writeText(generation)
-        Files.move(
-            provisoire.toPath(),
-            File(dossier, POINTEUR).toPath(),
-            StandardCopyOption.ATOMIC_MOVE,
-            StandardCopyOption.REPLACE_EXISTING,
-        )
     }
 
     /**
@@ -322,22 +308,27 @@ public class WorkshopUpdater(
     }
 
     public companion object {
-        private const val POINTEUR = "actif"
+        /**
+         * Les routes, sous leur nom d'après le renommage (#929). Le backend qui
+         * les sert est déployé depuis le 24 décembre 2026 (décision de Gloire) ;
+         * `/atelier` et `/atelier/manifeste` y restent en service pour les
+         * versions déjà installées. Avant ce déploiement, le nom neuf aurait
+         * rendu 404 et l'atelier aurait cessé de se mettre à jour sans un mot :
+         * c'est pourquoi Android est resté sur l'ancien jusque-là.
+         */
+        internal const val ROUTE_DU_PAQUET: String = "workshop"
+        internal const val ROUTE_DU_MANIFESTE: String = "workshop/manifest"
 
         /** Ce que l'app met dans `Accept` pour recevoir l'adresse de l'atelier plutôt que ses octets. */
         public const val TYPE_DU_POINTEUR: String = "application/vnd.ont.workshop-pointer+json"
 
         /**
-         * Le nom d'avant le renommage (24 décembre 2026). Encore demandé et
-         * reconnu : un backend non redéployé ne connaît que lui.
+         * Une réponse qui porte l'adresse de l'atelier. L'ancien nom du type,
+         * `atelier-pointer`, n'est plus ni demandé ni reconnu depuis le
+         * déploiement du backend renommé (24 décembre 2026), comme sur iOS.
          */
-        public const val ANCIEN_TYPE_DU_POINTEUR: String = "application/vnd.ont.atelier-pointer+json"
-
-        /** Une réponse qui porte l'adresse de l'atelier, sous l'un ou l'autre nom. */
-        internal fun estUnPointeur(typeDeContenu: String?): Boolean {
-            val type = typeDeContenu?.lowercase() ?: return false
-            return type.startsWith(TYPE_DU_POINTEUR) || type.startsWith(ANCIEN_TYPE_DU_POINTEUR)
-        }
+        internal fun estUnPointeur(typeDeContenu: String?): Boolean =
+            typeDeContenu?.lowercase()?.startsWith(TYPE_DU_POINTEUR) == true
         private const val MANIFESTE = "workshop-manifest.json"
         private val json = Json { ignoreUnknownKeys = true }
 
@@ -403,8 +394,7 @@ public class WorkshopUpdater(
          * atelier à lire.
          */
         public fun generationActive(dossier: File): File? {
-            val nom = runCatching { File(dossier, POINTEUR).readText().trim() }.getOrNull() ?: return null
-            if (nom.isEmpty() || nom.contains('/') || nom.contains("..")) return null
+            val nom = Generations.designated(dossier) ?: return null
             return File(dossier, nom).takeIf { File(it, MANIFESTE).isFile }
         }
 
@@ -419,26 +409,10 @@ public class WorkshopUpdater(
          * désignée et celle que l'app lit depuis son lancement.
          */
         public fun purger(dossier: File, lue: File?) {
-            // **La désignée ne se touche jamais**, même incomplète : on la lit
-            // dans le pointeur, pas dans `generationActive`, qui l'écarterait
-            // faute de manifeste. Et un pointeur présent mais illisible ne
-            // désigne rien de sûr : alors on ne purge **rien** (contrat vérifié
-            // avec iOS, 16 décembre 2026). Sans pointeur, rien n'est désigné.
-            val pointeur = File(dossier, POINTEUR)
-            val designee: String? = if (pointeur.exists()) {
-                val nom = runCatching { pointeur.readText().trim() }.getOrNull()
-                if (nom.isNullOrEmpty() || nom.contains('/') || nom.contains("..")) return
-                nom
-            } else {
-                null
-            }
-            val garder = setOfNotNull(designee, lue?.name)
-            dossier.listFiles().orEmpty()
-                .filter { it.isDirectory && it.name.startsWith("gen-") && it.name !in garder }
-                .forEach { it.deleteRecursively() }
-            dossier.listFiles().orEmpty()
-                .filter { it.isFile && it.name.startsWith("$POINTEUR.") }
-                .forEach { it.delete() }
+            // Le montage et sa règle — la désignée ne se touche jamais, un
+            // pointeur illisible ne purge rien — vivent dans [Generations],
+            // partagés avec les sources.
+            Generations.purge(dossier, lue)
         }
 
         /**

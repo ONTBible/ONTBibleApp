@@ -8275,46 +8275,6 @@
         }
       }
     },
-    "Les cinq sons que le français n'a pas": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die fünf Laute, die das Französische nicht hat"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The five sounds French doesn't have"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Los cinco sonidos que el francés no tiene"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "חמשת הצלילים שאין בצרפתית"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フランス語にない五つの音"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "法语没有的五个音"
-          }
-        }
-      }
-    },
     "Les droits s'accordent dans la variable ONT_DROITS du serveur.": {
       "localizations": {
         "de": {
@@ -8471,6 +8431,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索结果会在这里打开，与当前阅读并列。"
+          }
+        }
+      }
+    },
+    "Les sons que le français n'a pas": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Laute, die du üben musst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sounds to learn one by one"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los sonidos que hay que aprender uno por uno"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצלילים שהדיבור שלנו איבד"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カナでは書けない音"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "普通话里没有的音"
           }
         }
       }

@@ -1,5 +1,6 @@
 package com.labibleont.ont
 
+import com.labibleont.ont.designsystem.motion.rememberReducedMotion
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -39,7 +40,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -94,10 +94,7 @@ internal fun PanneauDecouvert(
     panneau: @Composable () -> Unit,
     contenu: @Composable () -> Unit,
 ) {
-    val contexte = LocalContext.current
-    val mouvementReduit = remember {
-        Settings.Global.getFloat(contexte.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
+    val mouvementReduit = rememberReducedMotion()
     val sens = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val densite = LocalDensity.current
     val portee = rememberCoroutineScope()

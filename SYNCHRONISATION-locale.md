@@ -780,3 +780,93 @@ complets, puisque le Vault n'a pas encore écrit la colonne `Court`.
   s'applique avant elle (contrat vérifié avec iOS).
 - Épreuves : `AtelierUpdaterTest` (15), `PontsDeLAtelierTest` (4), avec des
   noms fictifs.
+
+## 24 décembre 2026 — le Lexique montre l'hébreu des noms propres, et la feuille Compte ne se répète plus (iOS #923 et #952, Android #924 et #947) *(local)*
+
+Deux retouches d'interface, sans contrat ni donnée nouvelle. Elles ne
+concernent que les deux apps.
+
+- **L'hébreu des noms propres.** Dans la liste du Lexique, les rangées des noms
+  ne montraient que la translittération, alors que celles des termes portaient
+  l'hébreu à droite et leur compte de passages. `RangeeDeNom` reprend la forme
+  d'`EntryRow` : hébreu en police d'interface, puis le nombre de passages en
+  chiffres tabulaires. Un nom sans hébreu dans les données reste sans hébreu :
+  il en manque 40 sur 218, et c'est au vault de les fournir, pas à l'app de les
+  deviner. Android a la même rangée (#924).
+- **« Compte » une seule fois.** La feuille Compte disait son nom en titre de
+  navigation, puis en en-tête de la section de connexion juste dessous, dans
+  ses trois états. L'en-tête est retiré ; le pied de section reste. Relevé par
+  Android, qui a fait de même (#947).
+
+### Pourquoi cette entrée est locale
+
+Le site a son propre lexique et sa propre page de compte, et aucune des deux
+retouches ne change ce que le backend ou `dist/` lui donnent.
+
+## 24 décembre 2026 — Android : les feuilles passent par `ONTModalSheet`, le code mort de la barre part, deux épreuves de plus (Android #939, #946, #949, #945) *(local)*
+
+Quatre PR de la refonte Android (#788), fusionnées dans `device` au dégel.
+
+- **#939, toute feuille passe par `ONTModalSheet`.** Un `ModalBottomSheet`
+  sans `contentColor` calcule l'apparence des icônes de la barre d'état sur
+  sa couleur de contenu par défaut : en thème nuit, l'heure et la batterie
+  devenaient noires sur fond sombre, et rien d'autre ne le trahissait. Les
+  six feuilles y passent. L'état de la feuille est créé par
+  `rememberBottomSheetState(Hidden, {Hidden, Expanded})` à la place de l'API
+  dépréciée. `FeuillesTest` lit les sources et refuse tout `ModalBottomSheet(`
+  posé ailleurs, avec un témoin.
+- **#946, `BarreDesGroupes.kt` retiré** (676 lignes de code mort depuis la
+  barre flottante). Ce qui servait encore part dans `BarreDeRecherche.kt`.
+- **#949, une épreuve garde l'isolement du sous-titre de chapitre.**
+  `sousTitreDuChapitre()` est extraite de `ChapterScreen`, et
+  `SousTitreDuChapitreTest` vérifie avec `java.text.Bidi` que le nom hébreu
+  reste isolé (FSI … PDI). Le correctif d'origine date du 23 décembre (#831) ;
+  il n'avait pas d'épreuve.
+- **#945, le README d'Android** décrit l'atelier sous ses noms `workshop`,
+  avec la table des tolérances aux deux noms. Il compte 67 suites et
+  419 épreuves au 24 décembre, et dit que `CollisionDesVersetsTest` rougit sur
+  un corpus local périmé : il faut le régénérer par `scripts/corpus.sh` avant
+  d'accuser le code.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Le motif de
+#939, une couleur de contenu non posée qui retourne la barre d'état, est propre
+à Material 3. Le site n'a pas de barre d'état, et iOS règle la sienne
+autrement.
+
+## 24 décembre 2026 — Android : l'estampille ne se pose que sur un corpus entier, et le corpus se rafraîchit en fond (Android #980, #997) *(local)*
+
+Deux PR de parité avec iOS, fusionnées dans `device`.
+
+- **#980 : l'estampille du corpus ne se pose que si le manifeste est
+  entièrement posé.** C'est la règle d'iOS depuis l'audit externe du
+  8 septembre. Android posait l'estampille même après un téléchargement
+  partiel : le corpus se déclarait alors à jour avec des fichiers manquants,
+  et rien ne les redemandait. `CorpusUpdater.entierementPose()` compare chaque
+  empreinte du manifeste, dans la langue des fiches, à ce qui est posé.
+  `EstampilleSiEntierTest` (5 épreuves) rougit si `all` devient `any`, ou si
+  la langue est ignorée.
+- **#997 : le corpus et les sources se rafraîchissent en fond, toutes les
+  12 h.** C'est le pendant de `CorpusRefresh.swift`.
+  - Un `CorpusRefreshWorker` (WorkManager) tourne avec réseau exigé,
+    `KEEP`, et un premier passage à 12 h : sans ce délai, il partirait en même
+    temps que la synchronisation du lancement.
+  - Les 7 dépôts disque vivent dans un `ViewModel`, `CorpusReaders`, qu'un
+    registre de processus retrouve. `reload()` fait `oublier()` sur chacun,
+    puis la composition prévient les modèles sur le fil principal. C'est
+    l'ordre d'iOS.
+  - Le lancement recharge aussi à chaud quand il pose du neuf, comme
+    `Composition.swift`.
+  - Des verrous sérialisent les deux écrivains, le lancement et le Worker.
+  - Trois écarts avec iOS sont assumés :
+    - les sources posées au lancement font tout oublier ;
+    - la prononciation est oubliée elle aussi ;
+    - la notification de parution n'est pas portée, faute de textes
+      d'interface décidés.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Les deux PR
+changent la façon dont Android consomme ce que le serveur publie déjà ; le site
+ne télécharge pas de corpus, et le vault n'a rien à émettre de plus.

@@ -73,7 +73,7 @@ Lues dans `src/interface/mod.rs`.
 | `POST /auth/passkey/register/start`, `…/finish` | ajouter une passkey |
 | `GET /passkeys`, `DELETE /passkeys/{id}` | les lister, en retirer une |
 | `GET /noms/{nom}` | ce nom d'usage est-il libre ? |
-| `GET /atelier`, `GET /atelier/manifeste` | le paquet de l'atelier — droit `atelier` ou `atelier-essai` |
+| `GET /workshop`, `GET /workshop/manifest` | le paquet de l'atelier — droit `atelier` ou `atelier-essai` ; `GET /atelier` et `GET /atelier/manifeste` restent, pour les apps d'avant le renommage (#929) |
 | `GET /administration/droits`, `PUT /administration/droits`, `GET /administration/journal` | le registre des droits — droit `administration` |
 
 **Pour le site seulement**
@@ -98,6 +98,14 @@ droit de voir ». Trois droits aujourd'hui :
 | `atelier-essai` | le canal **essai** — l'auteur |
 | `administration` | le registre des droits, depuis l'écran `/admin` du site |
 
+**Deux noms en entrée, un seul en sortie** (#929). Depuis que le code dit
+« workshop », `workshop` et `workshop-preview` sont acceptés partout où une clé
+entre — `ONT_DROITS`, `PUT /administration/droits`, la relecture de la base —
+comme `atelier` et `atelier-essai`. Mais le serveur **émet** toujours l'ancien
+nom : les apps installées avant le renommage comparent cette chaîne, et
+perdraient l'atelier en recevant l'autre. Émettre `workshop` attendra que
+toutes les versions en service lisent les deux, sur décision de Gloire.
+
 Le registre suit la personne par l'identifiant de son compte, pas par son nom
 d'usage. `ONT_DROITS`, dans l'environnement de la Lambda, pose un **socle**
 qu'aucun écran ne peut retirer.
@@ -116,9 +124,16 @@ publication atteint donc les lecteurs **dans la minute, sans redéploiement**.
 Sur toute erreur de S3, elle garde le paquet déjà servi, et le zip déployé en
 porte un en repli. Le détail est dans `src/infrastructure/workshop_s3.rs`.
 
+Le bucket se lit dans `ONT_WORKSHOP_BUCKET`, sinon dans `ONT_ATELIER_BUCKET`,
+que Terraform pose encore ; de même `ONT_WORKSHOP_DIR` avant `ONT_ATELIER_DIR`.
+Les clés `lambda-atelier/…` ne changent pas : elles sont liées aux droits IAM
+de Terraform. Dans le zip, le paquet se lit sous `workshop.json.gz` et
+`workshop-manifest.json`, sinon sous les anciens noms.
+
 **Au-delà de 6 Mo, un pointeur** (#899). Une réponse Lambda plafonne à 6 Mo,
 base64 compris. Un client qui envoie
-`Accept: application/vnd.ont.atelier-pointer+json` reçoit `{"url", "etag"}` :
+`Accept: application/vnd.ont.workshop-pointer+json` (ou l'ancien
+`application/vnd.ont.atelier-pointer+json`, rendu à qui le demande) reçoit `{"url", "etag"}` :
 une URL S3 signée cinq minutes, qu'il télécharge **sans** `Authorization` (S3
 refuse deux authentifications à la fois). Sans cet en-tête, ou pour un paquet
 servi par le zip, le corps part comme avant.

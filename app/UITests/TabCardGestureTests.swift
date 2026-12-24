@@ -5,9 +5,7 @@ import XCTest
 /// qu'elle faisait déjà : se fermer d'un balayage, se choisir d'un toucher.
 final class TabCardGestureTests: XCTestCase {
     private func openRecents() -> XCUIApplication {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents"]
-        app.launch()
+        let app = XCUIApplication.ontRecentsWithTabs()
         XCTAssertTrue(app.buttons["tab-search-button"].waitForExistence(timeout: 20), "Récents ne s'est pas ouvert")
         sleep(5)
         return app

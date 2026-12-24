@@ -126,7 +126,7 @@ pub fn lire(vault: &Path, corpus: &Path, arbres: &[(Status, &str)]) -> Lecture {
             // Un `match` et non un `!=` : en ajouter un statut ne compile pas
             // avant qu'on ait dit ce qu'il devient.
             match status {
-                Status::Locked | Status::Atelier => {}
+                Status::Locked | Status::Workshop => {}
                 Status::Brouillon => {
                     lecture.en_attente.push(titre);
                     continue;
@@ -359,15 +359,15 @@ mod tests {
     const AVEC_ATELIER: [(Status, &str); 3] = [
         (Status::Locked, "locked"),
         (Status::Brouillon, "brouillons"),
-        (Status::Atelier, "in-writing"),
+        (Status::Workshop, "in-writing"),
     ];
 
     /// Un vault de papier qui porte aussi un atelier.
-    fn vault_avec_atelier(atelier: &[(&str, &str)]) -> Dossier {
+    fn vault_with_workshop(workshop: &[(&str, &str)]) -> Dossier {
         let racine = vault(&[], &[]);
         let dossier = racine.path().join("in-writing").join("chuqqot");
         std::fs::create_dir_all(&dossier).expect("le dossier");
-        for (nom, contenu) in atelier {
+        for (nom, contenu) in workshop {
             std::fs::write(dossier.join(format!("{nom}.md")), contenu).expect("le fichier");
         }
         racine
@@ -379,8 +379,8 @@ mod tests {
     /// des ḥuqqot est servi au droit atelier, comme celui du corpus. Elle
     /// disait avant « l'atelier ne sort pas davantage qu'un brouillon ».
     #[test]
-    fn une_chuqqah_d_atelier_sort_quand_l_atelier_est_demande() {
-        let v = vault_avec_atelier(&[("en-cours", "# En cours\n\nPas encore.\n")]);
+    fn workshop_chuqqah_comes_out_when_workshop_is_requested() {
+        let v = vault_with_workshop(&[("en-cours", "# En cours\n\nPas encore.\n")]);
         let lu = lire(v.path(), v.path(), &AVEC_ATELIER);
 
         let titres: Vec<_> = lu.publiees.iter().map(|c| c.title.as_str()).collect();
@@ -395,8 +395,8 @@ mod tests {
     /// qu'elles tombent pour des raisons différentes — l'une si le `match`
     /// change, l'autre si `arbres()` se met à inclure l'atelier par défaut.
     #[test]
-    fn sans_l_atelier_dans_la_liste_il_n_est_pas_lu() {
-        let v = vault_avec_atelier(&[("en-cours", "# En cours\n\nPas encore.\n")]);
+    fn workshop_not_in_the_list_is_not_read() {
+        let v = vault_with_workshop(&[("en-cours", "# En cours\n\nPas encore.\n")]);
         let lu = lire(v.path(), v.path(), &ARBRES);
 
         assert!(lu.publiees.is_empty(), "{:?}", lu.publiees);
@@ -729,7 +729,7 @@ mod tests {
 
     /// Et sort au paquet de l'atelier.
     #[test]
-    fn huqqot_in_writing_sort_a_l_atelier() {
+    fn in_writing_huqqot_go_to_the_workshop() {
         let v = vault_range(&[("in-writing", "en-cours", "# En cours\n\nC.\n")]);
         let lu = lire(v.path(), v.path(), &AVEC_ATELIER);
 
@@ -741,7 +741,7 @@ mod tests {
     /// le verrouillé : le lecteur de l'atelier ne voit pas deux fois la même
     /// adresse `/fr/chuqqot/{id}`.
     #[test]
-    fn verrouillee_et_reprise_en_atelier_ne_sort_qu_une_fois() {
+    fn locked_and_reworked_in_workshop_comes_out_once() {
         let v = vault_range(&[
             ("locked", "meme-nom", "# La version validée\n\nA.\n"),
             ("in-writing", "meme-nom", "# La version reprise\n\nB.\n"),

@@ -97,7 +97,9 @@ EXEMPT_LITERALS = {
 }
 
 # Des appels dont le texte ne s'affiche pas : erreurs, préconditions, journal.
-NOT_DISPLAYED = re.compile(r'\b(require|check|error|report|reportError|Log\.[dewiv])\(|throw ')
+# `breadcrumb` est la miette du `Reporter` — le journal, jamais l'écran
+# (première, 24 décembre 2026 : le résultat de `SourcesUpdater`).
+NOT_DISPLAYED = re.compile(r'\b(require|check|error|report|reportError|breadcrumb|Log\.[dewiv])\(|throw ')
 
 UI_POSITION = re.compile(
     r'(Text\(|titre\s*=|detail\s*=|label\s*=|placeholder|contentDescription\s*=|SectionCaption\('

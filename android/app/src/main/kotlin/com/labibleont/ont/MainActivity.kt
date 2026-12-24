@@ -1,5 +1,6 @@
 package com.labibleont.ont
 
+import com.labibleont.ont.designsystem.motion.rememberReducedMotion
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Surface
@@ -59,7 +60,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -83,7 +83,6 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItemCo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -137,16 +136,22 @@ import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
 import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.BridgeCatalog
+import com.labibleont.ont.corpus.CorpusReaders
+import com.labibleont.ont.corpus.CorpusRefresh
+import com.labibleont.ont.data.remote.BackgroundSync
 import com.labibleont.ont.data.remote.WorkshopUpdater
 import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.data.remote.DiskChuqqotRepository
 import com.labibleont.ont.data.remote.DiskCorpusRepository
+import com.labibleont.ont.data.remote.ChainedShemotRepository
 import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
-import com.labibleont.ont.data.remote.DiskShemotRepository
+import com.labibleont.ont.data.remote.DiskSourcesRepository
+import com.labibleont.ont.data.remote.SourcesUpdater
 import com.labibleont.ont.data.store.FileReaderStore
 import com.labibleont.ont.data.store.FileReadingTabsStore
+import com.labibleont.ont.designsystem.components.ONTModalSheet
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
 import com.labibleont.ont.designsystem.catalog.DSCatalog
@@ -176,6 +181,8 @@ import com.labibleont.ont.features.reading.ReadingModel
 import com.labibleont.ont.features.reading.ReadingSettingsSheet
 import com.labibleont.ont.features.reading.ReferencePicker
 import com.labibleont.ont.features.reading.SelectionBar
+import com.labibleont.ont.features.reading.SourceVerseSheet
+import com.labibleont.ont.features.reading.WordEntry
 import com.labibleont.ont.features.recents.RecentsActions
 import com.labibleont.ont.features.recents.RecentsBarTitle
 import com.labibleont.ont.features.recents.RecentsContexte
@@ -203,6 +210,9 @@ import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.ports.ShemotRepository
+import com.labibleont.ont.kit.ports.SourcesRepository
+import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
+import com.labibleont.ont.kit.sources.VersePosition
 import com.labibleont.ont.kit.reader.LienProfond
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
@@ -558,6 +568,9 @@ public class MainActivity : ComponentActivity() {
         // dépôts ci-dessous lisent dès qu'on les interroge, et une purge qui
         // arrive après eux ne répare que le lancement suivant.
         CorpusUpdater.purgerSiLeBundleEstPlusNeuf(applicationContext)
+        // Les langues sources, même règle et même moment : une génération
+        // téléchargée sous le plancher du paquet est écartée avant le choix.
+        SourcesUpdater.purgeIfBundleIsNewer(applicationContext)
 
         // **Le nom reçu, dans sa langue** (iOS, #587). La table est celle
         // d'iOS, lue une fois par processus ; la langue d'interface est relue
@@ -610,14 +623,51 @@ public class MainActivity : ComponentActivity() {
         // privé, jamais dans la table publique.
         Registre.workshopBridges = workshopInUse?.let(WorkshopUpdater::workshopBridges).orEmpty()
 
-        val corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus)
-        val glossaire = DiskGlossaryRepository(applicationContext, dossierDuCorpus)
-        val prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus)
-        // Les fiches dans la langue de l'interface, quand le vault les traduit (iOS #911).
-        val langueDesFiches = ShemotLanguage.codeDuVault(Registre.interfaceLanguage)
-        val shemot = DiskShemotRepository(applicationContext, dossierDuCorpus, langueDesFiches)
-        val chuqqotDuCorpus = DiskChuqqotRepository(applicationContext, dossierDuCorpus)
-        val index = DiskSearchIndex(applicationContext, dossierDuCorpus)
+        // Les fiches dans la langue de l'interface, quand le vault les traduit
+        // (iOS #911) — et sa variante régionale d'abord, `en-GB` puis `en`
+        // pour un appareil britannique (iOS #950). La région est celle de
+        // l'appareil, pas de la langue choisie pour l'app : voir
+        // `ShemotLanguage.deviceRegion`. Les mots d'or suivent la même
+        // chaîne (iOS #966).
+        val chaineDesFiches = ShemotLanguage.chain(Registre.interfaceLanguage, ShemotLanguage.deviceRegion())
+        // Les langues sources : l'atelier s'il en porte, sinon la génération
+        // téléchargée par `SourcesUpdater`, sinon l'hébreu du paquet. Choisi
+        // ici comme le corpus ; les générations que plus rien ne lit partent
+        // après le choix, jamais celle qu'on vient de choisir. Après un oubli
+        // (`CorpusRefresh`), le dépôt repose la même question — la génération
+        // quittée reste alors sur le disque jusqu'à la purge du lancement
+        // suivant.
+        val sourcesRoot = SourcesUpdater.defaultDirectory(applicationContext)
+        val sourcesDir = SourcesUpdater.directoryToRead(workshopInUse, sourcesRoot, dossierDuCorpus)
+        SourcesUpdater.purge(sourcesRoot, inUse = sourcesDir)
+
+        // Les lecteurs de disque, dans le magasin des modèles : ils survivent à
+        // une rotation comme eux, et `CorpusRefresh` les trouve pour leur dire
+        // d'oublier (voir `CorpusReaders`). La fabrique ne tourne qu'à la
+        // première création ; une recréation reprend les mêmes.
+        val lecteursDuDisque = ViewModelProvider(
+            this,
+            fabrique {
+                CorpusReaders(
+                    corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus),
+                    glossary = DiskGlossaryRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
+                    prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus),
+                    shemot = ChainedShemotRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
+                    sources = DiskSourcesRepository(applicationContext, sourcesDir) {
+                        SourcesUpdater.directoryToRead(workshopInUse, sourcesRoot, dossierDuCorpus)
+                    },
+                    chuqqot = DiskChuqqotRepository(applicationContext, dossierDuCorpus),
+                    index = DiskSearchIndex(applicationContext, dossierDuCorpus),
+                )
+            },
+        )["lecteurs-du-disque", CorpusReaders::class.java]
+        val corpus = lecteursDuDisque.corpus
+        val glossaire = lecteursDuDisque.glossary
+        val prononciation = lecteursDuDisque.prononciation
+        val shemot = lecteursDuDisque.shemot
+        val sources = lecteursDuDisque.sources
+        val chuqqotDuCorpus = lecteursDuDisque.chuqqot
+        val index = lecteursDuDisque.index
         val vivier = AssetDailyVerseRepository(applicationContext)
         val rapporteur = SentryReporter()
         val lecteur = FileReaderStore(applicationContext, rapporteur)
@@ -645,17 +695,6 @@ public class MainActivity : ComponentActivity() {
             clientGitHub = getString(R.string.client_github),
         )
 
-        // **La mise à jour du corpus, en fond, à chaque lancement.**
-        //
-        // Une correction de traduction ne devrait pas attendre une revue de
-        // Play. Le vault bouge tous les jours ; l'app, bien plus rarement.
-        //
-        // Sans attendre, et sans rien bloquer : ce qui arrive sera lu au
-        // prochain lancement. Recharger l'écran en cours de lecture déplacerait
-        // le texte sous les yeux de quelqu'un — le prix est plus élevé que le
-        // délai qu'on économise.
-        //
-        // Une panne de réseau n'est pas une erreur : l'app lit ce qu'elle a.
         // ## Les marques du lecteur, s'il a un compte
         //
         // Au lancement, une fois, et sans rien bloquer. Le corpus et les
@@ -691,15 +730,59 @@ public class MainActivity : ComponentActivity() {
         }
         lancerLaSynchronisation(coffre.consentementJamaisDemande())
 
+        // **La mise à jour du corpus, en fond, à chaque lancement.**
+        //
+        // Une correction de traduction ne devrait pas attendre une revue de
+        // Play. Le vault bouge tous les jours ; l'app, bien plus rarement.
+        //
+        // Sans rien bloquer : l'app a déjà tout ce qu'il lui faut, dans son
+        // paquet ou sur son disque. Le corpus s'écrit **en place**, fichier
+        // par fichier, et l'oubli qui suit le rend visible tout de suite,
+        // comme sur iOS : l'arborescence, le lexique, les ḥuqqot et les
+        // sources se relisent (`CorpusReaders.reload`). Le livre et l'unité
+        // ouverts ne bougent pas — `corpusChanged()` ne relit que la table des
+        // matières ; le texte neuf paraît à la prochaine ouverture d'un livre,
+        // que `ReadingModel` relit chaque fois. Rien ne se déplace sous les
+        // yeux de quelqu'un qui lit.
+        //
+        // Une panne de réseau n'est pas une erreur : l'app lit ce qu'elle a.
+        // Entre deux ouvertures, la tâche de fond fait le même travail toutes
+        // les douze heures (`CorpusRefresh`).
         Thread {
             runCatching {
-                CorpusUpdater(applicationContext, rapporteur = rapporteur, langue = langueDesFiches).synchroniser()
+                synchronized(CorpusRefresh.corpusLock) {
+                    CorpusUpdater(applicationContext, rapporteur = rapporteur, languages = chaineDesFiches).synchroniser()
+                }
             }
+                .onSuccess { remplaces -> if (BackgroundSync.shouldReload(remplaces, null)) lecteursDuDisque.reload() }
                 // La prise la plus large de l'app : elle enveloppait toute la
                 // synchronisation et jetait tout. Un corpus qui ne se met
                 // jamais à jour se voit — le texte ne bouge plus — mais rien
                 // ne dit pourquoi, ni à qui.
                 .onFailure { rapporteur.report(it, "synchronisation du corpus") }
+        }
+            .apply { isDaemon = true }
+            .start()
+
+        // ## Les langues sources, en fond, à chaque lancement
+        //
+        // La génération entière ou rien, désignée d'un geste. **Corpus et
+        // sources s'oublient ensemble, dans le même geste** — après la tâche de
+        // fond comme ici : une génération désignée fait tout relire, fiches
+        // comprises. Les sources doivent basculer au même moment que les
+        // fiches : à chaud seules, elles pointeraient vers des fiches d'une
+        // autre génération (noach / noaḥ). iOS les applique à chaud aussi
+        // (`refreshSources`), sans relire le reste ; relire davantage ne coûte
+        // qu'une lecture de disque. « Rien de neuf » et une panne de réseau ne
+        // laissent qu'une miette ; les autres refus se remontent — une garde
+        // qui refuse sans le dire est un gel programmé (iOS).
+        Thread {
+            runCatching { synchronized(CorpusRefresh.sourcesLock) { SourcesUpdater(applicationContext).synchronize() } }
+                .onSuccess { resultat ->
+                    BackgroundSync.reportSources(resultat, rapporteur)
+                    if (BackgroundSync.shouldReload(0, resultat)) lecteursDuDisque.reload()
+                }
+                .onFailure { rapporteur.report(it, "synchronisation des sources") }
         }
             .apply { isDaemon = true }
             .start()
@@ -749,6 +832,22 @@ public class MainActivity : ComponentActivity() {
                 factory = fabrique { RecentsModel(FileReadingTabsStore(applicationContext, rapporteur)) },
             )
 
+            // **Le disque a changé sous nos pieds** : les dépôts ont oublié
+            // (`CorpusReaders.reload`), encore faut-il que les modèles relisent
+            // — un cache vidé ne change aucun état observé. Sur le fil
+            // principal, où vivent les modèles, comme le `@MainActor` d'iOS.
+            // La révision déjà dite est gardée par les lecteurs, qui survivent
+            // à la rotation : une composition neuve ne la redit pas.
+            val revisionDuDisque by lecteursDuDisque.revision.collectAsState()
+            LaunchedEffect(revisionDuDisque) {
+                if (revisionDuDisque != lecteursDuDisque.signalledRevision) {
+                    lecteursDuDisque.signalledRevision = revisionDuDisque
+                    lecture.corpusChanged()
+                    lexique.glossaryChanged()
+                    chuqqot.corpusChanged()
+                }
+            }
+
             // Une seule source de vérité pour les réglages : celle du modèle.
             // Une copie locale ici avait paru inoffensive tant que la feuille
             // de réglages était seule à écrire — mais deux états pour un même
@@ -781,6 +880,7 @@ public class MainActivity : ComponentActivity() {
                     lexique = lexique,
                     chuqqot = chuqqot,
                     shemot = shemot,
+                    sources = sources,
                     recherche = recherche,
                     recents = recents,
                     qahal = qahal,
@@ -819,6 +919,7 @@ private fun Racine(
     lexique: LexiconModel,
     chuqqot: ChuqqotModel,
     shemot: ShemotRepository,
+    sources: SourcesRepository,
     recherche: SearchModel,
     recents: RecentsModel,
     qahal: QahalModel,
@@ -915,6 +1016,9 @@ private fun Racine(
     // ouvre un nom depuis une fiche de concept doit retrouver la sienne en
     // fermant.
     var shem: String? by rememberSaveable { mutableStateOf(null) }
+    // Le verset dont on a demandé la source — sa **position**, jamais son
+    // numéro, et le titre de son unité pour l'en-tête de la feuille.
+    var sourceDemandee: SourceRequest? by rememberSaveable(stateSaver = SourceRequest.Saver) { mutableStateOf(null) }
     // Le verset qu'un renvoi vient rejoindre — il fait **défiler**. La
     // désignation, elle, passe par `lecture.basculer` : l'auteur a arbitré que
     // le verset visé soit sélectionné comme s'il l'avait touché du doigt.
@@ -937,11 +1041,7 @@ private fun Racine(
     var depuisLeSommaire by remember { mutableStateOf(false) }
     val gestionDuFocus = LocalFocusManager.current
     val flouDeLaLecture = rememberHazeState()
-    val mouvementReduit = remember {
-        android.provider.Settings.Global.getFloat(
-            contexte.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f,
-        ) == 0f
-    }
+    val mouvementReduit = rememberReducedMotion()
     // Tout le reste fait suivre la carte active — changer d'unité, défiler —,
     // dès le lancement : sans carte active, la lecture en devient une.
     LaunchedEffect(lecture.derniereLue) {
@@ -2011,6 +2111,14 @@ private fun Racine(
                                     lexique.charger()
                                     terme = lemme
                                 },
+                                // L'appui long montre la source. Sa vibration est
+                                // celle de l'appui long du système : elle dit qu'un
+                                // geste a abouti, pas qu'un verset est désigné.
+                                onSource = { position ->
+                                    haptique.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    lexique.charger()
+                                    sourceDemandee = SourceRequest(position, chapitre.title)
+                                },
                             )
                             }
                         }
@@ -2145,9 +2253,8 @@ private fun Racine(
 
     // La feuille du compte, pleine, qui monte par le bas.
     if (compteOuvert) {
-        ModalBottomSheet(
+        ONTModalSheet(
             onDismissRequest = { compteOuvert = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = ONTColors.screenBackground(theme),
         ) {
             ecranDuCompte(true)
@@ -2155,9 +2262,8 @@ private fun Racine(
     }
 
     if (reglagesOuverts) {
-        ModalBottomSheet(
+        ONTModalSheet(
             onDismissRequest = { reglagesOuverts = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = ONTColors.screenBackground(theme),
         ) {
             ReadingSettingsSheet(
@@ -2168,11 +2274,50 @@ private fun Racine(
         }
     }
 
+    // ## La feuille du verset d'origine
+    //
+    // Composée **avant** les feuilles de fiche : une fiche ouverte depuis un mot
+    // de l'hébreu se pose par-dessus, et la refermer rend le verset.
+    sourceDemandee?.let { demande ->
+        // Le lexique arrive en fond : la fonction change quand il est là, et les
+        // cartes relisent leur fiche.
+        val termes = lexique.entrees
+        val ficheDUnMot = remember(termes, shemot) {
+            { cible: CibleDuNiveauTrois ->
+                when (cible) {
+                    is CibleDuNiveauTrois.Term -> termes.firstOrNull { it.lemma == cible.lemma }
+                        ?.let { WordEntry(it.title, it.hebrew, it.definition.orEmpty()) }
+                    // Le corps se lit dans la part de sa lettre ; illisible, la
+                    // fiche garde son titre plutôt que de disparaître (iOS).
+                    is CibleDuNiveauTrois.Shem -> shemot.fiche(cible.lemma)
+                        ?.let { WordEntry(it.title, null, shemot.definition(cible.lemma).orEmpty()) }
+                }
+            }
+        }
+        ONTModalSheet(
+            onDismissRequest = { sourceDemandee = null },
+            containerColor = ONTColors.background(theme),
+        ) {
+            SourceVerseSheet(
+                unitTitle = demande.unitTitle,
+                position = demande.position,
+                sources = sources,
+                reglages = preferences,
+                entryOf = ficheDUnMot,
+                onOpenEntry = { cible ->
+                    when (cible) {
+                        is CibleDuNiveauTrois.Term -> terme = cible.lemma
+                        is CibleDuNiveauTrois.Shem -> shem = cible.lemma
+                    }
+                },
+            )
+        }
+    }
+
     shem?.let { lemme ->
         shemot.fiche(lemme)?.let { entree ->
-            ModalBottomSheet(
+            ONTModalSheet(
                 onDismissRequest = { shem = null },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = ONTColors.surface(theme),
             ) {
                 ShemSheet(
@@ -2192,9 +2337,8 @@ private fun Racine(
     // une rotation. Le `?.let` rend cet accord explicite plutôt que supposé.
     if (prononciationOuverte) {
         lexique.prononciation?.let { feuille ->
-            ModalBottomSheet(
+            ONTModalSheet(
                 onDismissRequest = { prononciationOuverte = false },
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = ONTColors.surface(theme),
             ) {
                 PrononciationSheet(feuille = feuille, preferences = preferences)
@@ -2203,9 +2347,8 @@ private fun Racine(
     }
 
     terme?.let { lemme ->
-        ModalBottomSheet(
+        ONTModalSheet(
             onDismissRequest = { terme = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = ONTColors.surface(theme),
         ) {
             TermSheet(lemme = lemme, model = lexique, reglages = preferences)
@@ -2351,3 +2494,25 @@ private val PLANCHER_DES_LIBELLES = 10.dp
 
 /** L'air laissé de chaque côté d'un libellé, dans la largeur de son onglet. */
 private val MARGE_DES_LIBELLES = 4.dp
+
+/**
+ * La demande de la feuille du verset d'origine : **où** — la position, jamais le
+ * numéro — et le titre ONT de l'unité pour son en-tête. Sauvegardée comme les
+ * autres feuilles : une rotation recrée l'activité, et le lecteur doit retrouver
+ * la feuille qu'il lisait.
+ */
+private data class SourceRequest(val position: VersePosition, val unitTitle: String) {
+    companion object {
+        val Saver: androidx.compose.runtime.saveable.Saver<SourceRequest?, Any> =
+            androidx.compose.runtime.saveable.listSaver(
+                save = { r -> r?.let { listOf(it.position.book, it.position.unit, it.position.position, it.unitTitle) }.orEmpty() },
+                restore = { l ->
+                    if (l.size < 4) {
+                        null
+                    } else {
+                        SourceRequest(VersePosition(l[0] as String, l[1] as String, l[2] as Int), l[3] as String)
+                    }
+                },
+            )
+    }
+}

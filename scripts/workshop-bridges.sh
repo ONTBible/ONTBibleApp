@@ -2,10 +2,10 @@
 #
 # Joint au paquet de l'atelier les ponts traduits du vault privé.
 #
-#   ./scripts/ponts-de-l-atelier.sh <vault> <brut>
+#   ./scripts/workshop-bridges.sh <vault> <brut>
 #
-# Appelé par `empaqueter-l-atelier.sh`, et isolé ici pour être éprouvé seul
-# (`test-ponts-de-l-atelier.sh`).
+# Appelé par `package-workshop.sh`, et isolé ici pour être éprouvé seul
+# (`test-workshop-bridges.sh`).
 #
 # ## Deux noms pour le dossier, et l'absence arrête tout
 #

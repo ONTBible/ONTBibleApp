@@ -57,7 +57,7 @@ import SwiftUI
 /// sont maintenant ceux du système — voir `SystemNotifications`.
 @MainActor
 @Observable
-public final class AtelierModel {
+public final class WorkshopModel {
     /// Ce que l'app doit annoncer, ou `nil` quand il n'y a rien à dire.
     public enum Annonce: Equatable, Sendable {
         /// Un atelier neuf est posé, et sera lu au prochain lancement.
@@ -74,7 +74,7 @@ public final class AtelierModel {
     /// a un lancement — sauf sous la montagne, où le rechargement les fait
     /// coïncider. Les confondre ferait annoncer comme actif un corpus que
     /// personne ne lit encore — exactement ce que l'annonce existe pour éviter.
-    public private(set) var lu: AtelierUpdater.Manifeste?
+    public private(set) var lu: WorkshopUpdater.Manifeste?
 
     /// Vrai tant que la montagne couvre l'écran — `AvecOuverture` le dit.
     /// Faux par défaut : un modèle qu'on n'a pas prévenu, comme celui du Mac,
@@ -101,9 +101,9 @@ public final class AtelierModel {
 
     /// Le passage auprès du serveur — l'`updater`, ou une doublure qui rend un
     /// résultat sans réseau dans les épreuves.
-    private let fetch: @MainActor () async throws -> AtelierUpdater.Resultat
+    private let fetch: @MainActor () async throws -> WorkshopUpdater.Resultat
 
-    private let updater: AtelierUpdater
+    private let updater: WorkshopUpdater
 
     /// Une notification, telle que l'app la pose.
     public struct Notification: Equatable, Sendable {
@@ -127,31 +127,31 @@ public final class AtelierModel {
     // `internal` et non `public` : la valeur par défaut nomme `SystemNotifications`,
     // qui l'est, et rien hors de l'app ne construit ce modèle.
     init(
-        updater: AtelierUpdater,
-        lu: AtelierUpdater.Manifeste? = nil,
+        updater: WorkshopUpdater,
+        lu: WorkshopUpdater.Manifeste? = nil,
         notifier: @escaping @MainActor (Notification) async -> Void = { notification in
             await SystemNotifications.post(
                 id: notification.id, title: notification.title, body: notification.body,
-                userInfo: notification.relance ? ["action": AtelierModel.actionDeRelance] : [:])
+                userInfo: notification.relance ? ["action": WorkshopModel.actionDeRelance] : [:])
         },
         reloadFromDisk: (@MainActor () -> Void)? = nil,
-        fetch: (@MainActor () async throws -> AtelierUpdater.Resultat)? = nil
+        fetch: (@MainActor () async throws -> WorkshopUpdater.Resultat)? = nil
     ) {
         self.updater = updater
-        self.lu = lu ?? AtelierUpdater.manifestePose()
+        self.lu = lu ?? WorkshopUpdater.manifestePose()
         self.notifier = notifier
         self.reloadFromDisk = reloadFromDisk
         self.fetch = fetch ?? { [updater] in try await updater.synchroniser() }
         // Le toucher de la notification arrive par le délégué des
         // notifications, qui ne connaît pas ce modèle.
         relanceDemandee = NotificationCenter.default.addObserver(
-            forName: .ontRelancerLAtelier, object: nil, queue: .main
+            forName: .ontRelaunchWorkshop, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.relancer() }
         }
         if let force = Self.annonceForcee() {
             annonce = force
-            Logger(subsystem: "com.labibleont.ONT", category: "atelier")
+            Logger(subsystem: "com.labibleont.ONT", category: "workshop")
                 .info("notification forcée par argument de lancement")
         }
     }
@@ -232,7 +232,7 @@ public final class AtelierModel {
                     reloadFromDisk()
                     lu = manifeste
                     annonce = nil
-                    Logger(subsystem: "com.labibleont.ONT", category: "atelier")
+                    Logger(subsystem: "com.labibleont.ONT", category: "workshop")
                         .info("atelier \(manifeste.genere, privacy: .public) lu dès cette ouverture")
                     return
                 }
@@ -254,7 +254,7 @@ public final class AtelierModel {
             // un iPhone hors ligne en recevrait une à chaque ouverture. Il reste
             // tracé pour nous.
             annonce = .contretemps(error.localizedDescription)
-            Logger(subsystem: "com.labibleont.ONT", category: "atelier")
+            Logger(subsystem: "com.labibleont.ONT", category: "workshop")
                 .warning("atelier non mis à jour : \(error.localizedDescription, privacy: .public)")
         }
     }
@@ -265,9 +265,9 @@ public final class AtelierModel {
         guard covered, relireSousLaMontagne, let reloadFromDisk else { return }
         relireSousLaMontagne = false
         reloadFromDisk()
-        lu = AtelierUpdater.manifestePose() ?? lu
+        lu = WorkshopUpdater.manifestePose() ?? lu
         annonce = nil
-        Logger(subsystem: "com.labibleont.ONT", category: "atelier")
+        Logger(subsystem: "com.labibleont.ONT", category: "workshop")
             .info("atelier relu sous la montagne rejouée")
     }
 
@@ -350,5 +350,5 @@ public final class AtelierModel {
 
 extension Foundation.Notification.Name {
     /// Le toucher d'une notification d'atelier neuf : rejouer l'ouverture.
-    static let ontRelancerLAtelier = Foundation.Notification.Name("ont.relancer-atelier")  // ne se traduit pas : identifiant
+    static let ontRelaunchWorkshop = Foundation.Notification.Name("ont.relancer-atelier")  // ne se traduit pas : identifiant
 }

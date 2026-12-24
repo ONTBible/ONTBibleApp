@@ -30,7 +30,7 @@ final class Composition {
     let you: YouModel
     let account: AccountModel
     /// Ce que l'app a à dire de l'atelier — le bandeau, et la génération lue.
-    let atelier: AtelierModel
+    let workshop: WorkshopModel
 
     /// Le vivier du verset du jour, pour la programmation des rappels.
     private let daily: any DailyVerseRepository
@@ -64,7 +64,7 @@ final class Composition {
     /// désormais avec le corpus. Sans ça, les fiches des noms propres et
     /// l'index de recherche restaient ceux de l'installation pendant que le
     /// texte se corrigeait en minutes.
-    let shemotSurDisque: DiskShemotRepository
+    let shemotSurDisque: ChainedShemotRepository
     /// L'index de recherche, doublé lui aussi.
     ///
     /// Gardé sur la composition pour la seule raison qui vaut : il faut
@@ -140,6 +140,7 @@ final class Composition {
         // Ici et pas plus tard : après la construction, le dépôt aurait déjà
         // ouvert des fichiers qu'on s'apprête à retirer.
         CorpusUpdater.purgerSiLeBundleEstPlusNeuf()
+        SourcesUpdater.purgerSiLeBundleEstPlusNeuf()
 
         // **En mode capture, le corpus est celui du bundle — et il le faut.**
         //
@@ -194,17 +195,20 @@ final class Composition {
         // voudrait revoir ce que le public voit n'aurait plus de public à voir.
         // Un oubli en attente — déconnexion voulue, droit retiré — s'applique
         // ici, avant le choix du dossier : ce lancement lit alors le public.
-        AtelierUpdater.appliquerLOubliEnAttente()
-        let atelierPose = AtelierUpdater.manifestePose()
+        // Le dossier d'avant le renommage (#929) d'abord : l'oubli en attente
+        // et le manifeste posé se lisent ensuite sous le nom neuf.
+        WorkshopUpdater.migrateLegacyFolder()
+        WorkshopUpdater.appliquerLOubliEnAttente()
+        let installedWorkshop = WorkshopUpdater.manifestePose()
         let dossierDuCorpus: URL =
             if ProcessInfo.processInfo.arguments.contains("-corpusDuBundle") {
                 URL(fileURLWithPath: NSTemporaryDirectory())
                     .appendingPathComponent("ont-vitrine-corpus-\(UUID().uuidString)",
                                             isDirectory: true)
-            } else if atelierPose != nil,
-                !ProcessInfo.processInfo.arguments.contains("-sansAtelier")
+            } else if installedWorkshop != nil,
+                !ProcessInfo.processInfo.arguments.contains("-withoutWorkshop")
             {
-                AtelierUpdater.dossierParDefaut()
+                WorkshopUpdater.dossierParDefaut()
                     .appendingPathComponent("actif", isDirectory: true)
             } else {
                 CorpusUpdater.dossierParDefaut()
@@ -213,7 +217,7 @@ final class Composition {
         // Un atelier neuf ne se relit sans relancement que si les lecteurs
         // tiennent déjà `actif` : la bascule remplace ce dossier-là, et aucun
         // autre. Voir `AtelierModel`.
-        let readsWorkshop = dossierDuCorpus == AtelierUpdater.dossierParDefaut()
+        let readsWorkshop = dossierDuCorpus == WorkshopUpdater.dossierParDefaut()
             .appendingPathComponent("actif", isDirectory: true)
 
         // Les ponts traduits des sections que seul l'atelier porte : ils
@@ -228,8 +232,9 @@ final class Composition {
         let glossary = DiskGlossaryRepository(dossier: dossierDuCorpus)
         self.corpusSurDisque = corpus
         self.lexiqueSurDisque = glossary
-        let shemot = DiskShemotRepository(
-            dossier: dossierDuCorpus, socle: BundleShemotRepository(bundle: source))
+        // Un étage par dossier de langue : `en-GB` puis `en` pour un lecteur
+        // britannique, un seul partout ailleurs.
+        let shemot = ChainedShemotRepository(dossier: dossierDuCorpus, bundle: source)
         self.shemotSurDisque = shemot
         let index = DiskSearchIndex(
             dossier: dossierDuCorpus, socle: BundleSearchIndex(bundle: source))
@@ -242,7 +247,8 @@ final class Composition {
         // langues sources — sinon la feuille répondrait encore sur une app
         // qu'on éprouve précisément sans corpus.
         let sources = DiskSourcesRepository(
-            dossier: dossierDuCorpus, socle: BundleSourcesRepository(bundle: source))
+            dossier: Self.sourcesFolder(corpusFolder: dossierDuCorpus, readsWorkshop: readsWorkshop),
+            socle: BundleSourcesRepository(bundle: source))
         self.sourcesSurDisque = sources
         // **En mode capture, le lecteur est neuf — et c'est le seul moyen.**
         //
@@ -341,6 +347,10 @@ final class Composition {
             }
             CorpusRefresh.schedule()
         #endif
+
+        Task { [sourcesSurDisque, reporter] in
+            await Self.refreshSources(sourcesSurDisque, reporter: reporter)
+        }
 
         Task { [corpusSurDisque, lexiqueSurDisque, shemotSurDisque, rechercheSurDisque, chuqqotSurDisque, sourcesSurDisque, reading, lexicon, chuqqot] in
             // La mise à jour du corpus, en arrière-plan, une fois l'app posée.
@@ -460,16 +470,16 @@ final class Composition {
             lexicon.glossaryChanged()
             chuqqot.corpusChanged()
         }
-        atelier = AtelierModel(
-            updater: AtelierUpdater(
+        workshop = WorkshopModel(
+            updater: WorkshopUpdater(
                 origine: baseURL,
                 jeton: { [api] in try? await api.jetonValide() }
             ),
-            lu: atelierPose,
+            lu: installedWorkshop,
             reloadFromDisk: readsWorkshop ? reloadWorkshop : nil
         )
         // Se déconnecter, c'est quitter l'atelier : il part au lancement suivant.
-        account.onVoluntarySignOut = { AtelierUpdater.oublierAuProchainLancement() }
+        account.onVoluntarySignOut = { WorkshopUpdater.oublierAuProchainLancement() }
 
         // Le corpus est embarqué : s'il ne se charge pas, c'est un défaut de
         // build, pas un incident réseau. Silencieux jusqu'ici — donc invisible.
@@ -497,6 +507,61 @@ final class Composition {
     /// le compte.
     ///
     /// `nil` ramène au corpus publié — c'est ce que fait « Cesser de suivre ».
+    /// **Où se lisent les langues sources.**
+    ///
+    /// Elles ne vivent pas dans le dossier du corpus : `SourcesUpdater` les
+    /// télécharge par générations entières dans `Application Support/sources`,
+    /// et la génération active est `actif/`. Jusqu'au 24/12/26, personne
+    /// n'appelait ce téléchargeur, et ce dépôt lisait le dossier du corpus, où
+    /// rien n'écrit `sources/` : les sources venaient donc toujours du bundle.
+    /// Dès que le corpus publié était plus neuf que le bundle, une graphie
+    /// renommée (`noach` → `noaḥ`) laissait les mots du verset source sans
+    /// fiche. Relevé par Android en portant la feuille (#957).
+    ///
+    /// L'atelier garde la main quand il emporte ses propres sources ; sinon on
+    /// lit les sources publiques, comme on lit le bundle sous le corpus. En
+    /// mode vitrine (`-corpusDuBundle`) et sans corpus (`-corpus-absent`), les
+    /// sources suivent le dossier du corpus, vide ou ignoré, pour que le
+    /// bundle réponde seul.
+    nonisolated static func sourcesFolder(corpusFolder: URL, readsWorkshop: Bool) -> URL {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-corpusDuBundle") || arguments.contains("-corpus-absent") {
+            return corpusFolder
+        }
+        let workshopManifest = corpusFolder.appendingPathComponent("sources/manifeste.json")
+        if readsWorkshop, FileManager.default.fileExists(atPath: workshopManifest.path) {
+            return corpusFolder
+        }
+        return SourcesUpdater.dossierParDefaut().appendingPathComponent("actif", isDirectory: true)
+    }
+
+    /// **Télécharge une génération de sources plus neuve, et la lit aussitôt.**
+    ///
+    /// Aussitôt, et non au lancement suivant : le corpus se recharge à chaud
+    /// (la tâche voisine), et des sources qui attendraient le prochain
+    /// lancement rouvriraient, entre les deux, l'écart qu'on referme ici.
+    ///
+    /// Un refus autre que le réseau (date indécidable, empreinte fausse,
+    /// génération incomplète…) remonte : ce sont des défauts du publieur ou
+    /// du build, jamais des aléas.
+    private static func refreshSources(
+        _ sources: DiskSourcesRepository, reporter: any Reporter
+    ) async {
+        do {
+            let resultat = try await SourcesUpdater().synchroniser()
+            switch resultat {
+            case .installee:
+                sources.oublier()
+            case .rienDeNeuf, .manifesteInjoignable:
+                break
+            case .dateIndecidable, .plancherIllisible, .generationIncomplete, .basculeRefusee:
+                reporter.report(SourcesRefreshRefused(resultat: resultat), context: "langues sources")
+            }
+        } catch {
+            reporter.report(error, context: "langues sources")
+        }
+    }
+
     func regarderLApercu(_ dossier: URL?) {
         let cible = dossier ?? CorpusUpdater.dossierParDefaut()
         corpusSurDisque.regarder(cible)
@@ -504,9 +569,16 @@ final class Composition {
         // Les langues sources suivent le corpus, sans quoi l'aperçu montrerait
         // l'hébreu du publié sous une traduction reconstruite — deux textes
         // justes, un accord faux, et rien à l'écran pour le dire.
-        sourcesSurDisque.regarder(cible)
+        sourcesSurDisque.regarder(
+            dossier ?? Self.sourcesFolder(corpusFolder: cible, readsWorkshop: false))
         reading.corpusChanged()
         lexicon.glossaryChanged()
     }
 
+}
+
+/// Un refus de `SourcesUpdater` porté comme une erreur, pour Sentry.
+struct SourcesRefreshRefused: LocalizedError {
+    let resultat: SourcesUpdater.Resultat
+    var errorDescription: String? { "sources refresh refused: \(resultat)" }  // ne se traduit pas : message pour Sentry
 }

@@ -405,6 +405,7 @@ public struct ChoixDuVerset: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.ontLigne)
+                .accessibilityIdentifier("whole-unit")
 
                 if let unite, unite.verseCount > 0 {
                     // **Le verset où l'on est se marque.**

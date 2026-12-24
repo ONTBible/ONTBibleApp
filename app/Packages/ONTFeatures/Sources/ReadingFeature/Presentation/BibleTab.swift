@@ -222,7 +222,7 @@ public struct BibleTab: View {
                                 ouvert: rayonsOuverts.contains(situe.id)
                             ) {
                                 ONTHaptique.cran()
-                                withAnimation(ONTMouvement.ressort) {
+                                ONTMouvement.avec(reduireLeMouvement, ONTMouvement.ressort) {
                                     if rayonsOuverts.contains(situe.id) {
                                         rayonsOuverts.remove(situe.id)
                                     } else {
@@ -333,6 +333,7 @@ public struct BibleTab: View {
                                 }
                             } label: {
                                 ModeLabel(mode: situe.mode)
+                                    .accessibilityIdentifier("mode-\(situe.id)")
                             }
                             .ontRow()
                             // Décalé de un : « Reprendre » tient le rang zéro
@@ -541,6 +542,7 @@ private struct BookRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .accessibilityIdentifier("book-\(book.id)")
         }
     }
 
@@ -618,6 +620,7 @@ struct BookView: View {
                         .ontCarteDeLigne()
                     }
                     .ontLigneDeCarte()
+                    .accessibilityIdentifier("chapter-\(intro.id)")
                 }
             }
 
@@ -671,6 +674,7 @@ struct BookView: View {
                         .ontCarteDeLigne()
                     }
                     .ontLigneDeCarte()
+                    .accessibilityIdentifier("chapter-\(chapter.id)")
                     .ontApparition(rang)
                 }
             }

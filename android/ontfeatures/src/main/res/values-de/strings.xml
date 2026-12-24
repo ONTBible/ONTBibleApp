@@ -51,7 +51,7 @@
     <string name="tab_lexicon">Lexikon</string>
     <string name="lexicon_prompt">Ein Begriff, ein französisches Wort, Hebräisch …</string>
     <string name="how_to_pronounce">Wie man es ausspricht</string>
-    <string name="five_sounds">Die fünf Laute, die das Französische nicht hat</string>
+    <string name="sounds_to_learn">Die Laute, die du üben musst</string>
     <string name="undocumented_term">Nicht dokumentierter Begriff</string>
     <string name="fixed_vocabulary">Festes Vokabular — im Grundtext übersetzt</string>
     <string name="tagged_without_entry">„%1$s“ ist im Text markiert, hat aber noch keinen Glossareintrag.</string>
@@ -283,4 +283,14 @@
     <string name="lexicon_pick_an_entry">Wählen Sie einen Eintrag, um ihn hier zu lesen.</string>
     <string name="shem_unreadable">Eintrag nicht gefunden</string>
     <string name="people">Personen</string>
+    <string name="source_verse">Ursprungsvers</string>
+    <string name="source_verse_number">Vers %1$d</string>
+    <string name="previous_verse">Vorheriger Vers</string>
+    <string name="next_verse">Nächster Vers</string>
+    <string name="no_source_text">Kein Quelltext für diese Einheit</string>
+    <string name="witness_not_covering">Der Textzeuge deckt diese Stelle noch nicht ab.</string>
+    <string name="entry_without_definition">Dieser Eintrag hat noch keine Definition.</string>
+    <string name="word_without_entry">Dieses Wort hat noch keinen ONT-Eintrag.</string>
+    <string name="strong_number">Strong %1$s</string>
+    <string name="expand_entry">Eintrag vergrößern</string>
 </resources>

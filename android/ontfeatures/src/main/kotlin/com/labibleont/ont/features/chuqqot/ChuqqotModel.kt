@@ -42,6 +42,18 @@ public class ChuqqotModel(private val depot: ChuqqotRepository) : ViewModel() {
     }
 
     /**
+     * À appeler quand le corpus sur disque a changé (iOS `corpusChanged()`).
+     *
+     * Jumelle de [com.labibleont.ont.features.lexicon.LexiconModel.glossaryChanged],
+     * et pour la même raison : le dépôt a oublié son cache, encore faut-il que
+     * quelqu'un le relise et que l'écran l'apprenne. Celle qui est ouverte
+     * reste ouverte.
+     */
+    public fun corpusChanged() {
+        charger()
+    }
+
+    /**
      * La ḥuqqah qu'un renvoi `((cible))` désigne, si elle est publiée. Relue
      * d'abord : le renvoi arrive de la lecture, souvent avant que l'écran des
      * ḥuqqot ait jamais été ouvert.

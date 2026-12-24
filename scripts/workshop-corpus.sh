@@ -13,6 +13,7 @@
 #   fetch_ratchet_reference <dossier> <canal> <fonction> <région>
 #                                                         ce à quoi le cliquet compare
 #   refuse_package_from_other_branch <dossier> <canal>    un paquet local d'une autre branche
+#   adopt_legacy_package_names <dossier>                  renomme un paquet d'avant #929
 #
 # La sourcer pose aussi l'identité AWS du projet, `AWS_PROFILE=ont`, quand
 # aucune n'est posée et hors CI — voir « L'identité AWS » plus bas.
@@ -23,7 +24,7 @@
 # n'existent que dans le dépôt privé du vault. Deux chemins les auraient
 # retirées sans un mot :
 #
-# - **un empaquetage depuis la référence par défaut.** `empaqueter-l-atelier.sh`
+# - **un empaquetage depuis la référence par défaut.** `package-workshop.sh`
 #   lisait `HEAD` du vault public : un vault sur `main` rendait un atelier
 #   amputé, et l'écrivait par-dessus le bon ;
 # - **un déploiement par la CI**, qui n'embarquait aucun corpus : le premier
@@ -69,6 +70,60 @@ if [ -z "${AWS_PROFILE:-}" ] && [ -z "${AWS_ACCESS_KEY_ID:-}" ] && [ -z "${GITHU
   export AWS_PROFILE=ont
 fi
 
+# ── Les noms du paquet, avant et après le renommage (#929) ──────────────────
+#
+# Le paquet s'écrit `workshop.json.gz` et `workshop-manifest.json` depuis que
+# le code dit « workshop ». Mais deux sources rendent encore l'ancienne paire,
+# `atelier.json.gz` et `atelier-manifeste.json` : le zip d'une Lambda déployée
+# avant le renommage, et un `dist-*` empaqueté avant lui. On **écrit** toujours
+# le nom neuf ; ce qu'on **reçoit** sous l'ancien est renommé dès l'arrivée,
+# pour que la suite n'ait qu'un nom à connaître.
+#
+# Les clés S3 `lambda-atelier/atelier.json.gz` ne changent pas : elles sont
+# liées aux droits IAM de Terraform, et ce n'est pas un nom de fichier local.
+WORKSHOP_PACKAGE=workshop.json.gz
+WORKSHOP_MANIFEST=workshop-manifest.json
+LEGACY_WORKSHOP_PACKAGE=atelier.json.gz
+LEGACY_WORKSHOP_MANIFEST=atelier-manifeste.json
+
+# Une paire d'avant #929 prend les noms neufs, si la paire neuve manque. Une
+# paire incomplète ne bouge pas : la renommer à moitié ferait un paquet sans
+# manifeste sous un nom qui promet le contraire.
+adopt_legacy_package_names() {
+  local dir="$1"
+  [ -f "$dir/$WORKSHOP_PACKAGE" ] && return 0
+  if [ -f "$dir/$LEGACY_WORKSHOP_PACKAGE" ] && [ -f "$dir/$LEGACY_WORKSHOP_MANIFEST" ]; then
+    mv -f "$dir/$LEGACY_WORKSHOP_PACKAGE" "$dir/$WORKSHOP_PACKAGE"
+    mv -f "$dir/$LEGACY_WORKSHOP_MANIFEST" "$dir/$WORKSHOP_MANIFEST"
+  fi
+}
+
+# Le paquet complet d'un dossier existe-t-il, sous l'un ou l'autre nom ? Le
+# renomme au passage.
+has_workshop_package() {
+  adopt_legacy_package_names "$1"
+  [ -f "$1/$WORKSHOP_PACKAGE" ] && [ -f "$1/$WORKSHOP_MANIFEST" ]
+}
+
+# Extrait d'un zip servi la paire placée sous `prefixe` (vide, ou `preview/`),
+# sous le nom neuf ou l'ancien, vers `dest/prefixe`, renommée au nom neuf.
+#   0 extraite · 3 absente · 1 extraction en échec
+extract_package_from_zip() {
+  local zip="$1" entries="$2" dest="$3" prefix="$4" package manifest
+  while read -r package manifest; do
+    if grep -qx "$prefix$manifest" "$entries" && grep -qx "$prefix$package" "$entries"; then
+      mkdir -p "$dest"
+      unzip -q -o "$zip" "$prefix$package" "$prefix$manifest" -d "$dest" 2>/dev/null || return 1
+      adopt_legacy_package_names "$dest/${prefix%/}"
+      return 0
+    fi
+  done <<PAIRES
+$WORKSHOP_PACKAGE $WORKSHOP_MANIFEST
+$LEGACY_WORKSHOP_PACKAGE $LEGACY_WORKSHOP_MANIFEST
+PAIRES
+  return 3
+}
+
 # Copie dans <dossier> le corpus d'atelier que la Lambda sert en ce moment.
 #
 #   0  copié
@@ -92,33 +147,26 @@ fetch_served_workshop() {
     # Deux canaux, décision de Gloire du 11 décembre 2026. Copié pour lui-même
     # et avant le publié : un déploiement qui l'ignorerait le retirerait sans
     # un mot, exactement le défaut que ce fichier existe pour empêcher.
-    if grep -qx 'preview/atelier-manifeste.json' "$work/entries" \
-       && grep -qx 'preview/atelier.json.gz' "$work/entries"; then
-      mkdir -p "$dest"
-      unzip -q -o "$work/served.zip" preview/atelier.json.gz preview/atelier-manifeste.json \
-        -d "$dest" 2>/dev/null || result=1
-    fi
+    extract_package_from_zip "$work/served.zip" "$work/entries" "$dest" preview/ || {
+      [ $? = 3 ] || result=1
+    }
     if [ "$result" = 0 ]; then
-      if ! grep -qx 'atelier-manifeste.json' "$work/entries" \
-         || ! grep -qx 'atelier.json.gz' "$work/entries"; then
-        result=3
-      else
-        mkdir -p "$dest"
-        unzip -q -o "$work/served.zip" atelier.json.gz atelier-manifeste.json \
-          -d "$dest" 2>/dev/null || result=1
-      fi
+      extract_package_from_zip "$work/served.zip" "$work/entries" "$dest" "" || result=$?
     fi
   fi
   rm -rf "$work"
   return "$result"
 }
 
-# Le bucket des deux canaux (#605) : `ONT_ATELIER_BUCKET`, sinon le nom que le
+# Le bucket des deux canaux (#605) : `ONT_WORKSHOP_BUCKET` (ou l'ancien
+# `ONT_ATELIER_BUCKET`), sinon le nom que le
 # Terraform lui donne, `ont-atelier-<compte>`. Rien n'est lu dans l'état
 # Terraform, qui vit sur un seul poste.
 workshop_bucket() {
-  if [ -n "${ONT_ATELIER_BUCKET:-}" ]; then
-    echo "$ONT_ATELIER_BUCKET"
+  # Le nom neuf, puis l'ancien (#929) : Terraform pose les deux à la Lambda.
+  local named="${ONT_WORKSHOP_BUCKET:-${ONT_ATELIER_BUCKET:-}}"
+  if [ -n "$named" ]; then
+    echo "$named"
     return 0
   fi
   local account
@@ -153,9 +201,9 @@ fetch_served_channel() {
   work="$(mktemp -d)"
   if bucket="$(workshop_bucket)"; then
     if aws s3api get-object --bucket "$bucket" --key "$key" --region "$region" \
-         --output json "$work/atelier.json.gz" >"$work/tete.json" 2>"$work/erreur"; then
+         --output json "$work/$WORKSHOP_PACKAGE" >"$work/tete.json" 2>"$work/erreur"; then
       mkdir -p "$dest"
-      if python3 - "$work/tete.json" "$dest/atelier-manifeste.json" <<'MANIFESTE'
+      if python3 - "$work/tete.json" "$dest/$WORKSHOP_MANIFEST" <<'MANIFESTE'
 import json, sys
 meta = json.load(open(sys.argv[1])).get("Metadata", {})
 if not str(meta.get("unites", "")).isdigit():
@@ -167,7 +215,7 @@ for champ in ("branche", "commit"):
 json.dump(manifeste, open(sys.argv[2], "w"))
 MANIFESTE
       then
-        mv "$work/atelier.json.gz" "$dest/atelier.json.gz"
+        mv "$work/$WORKSHOP_PACKAGE" "$dest/$WORKSHOP_PACKAGE"
         rm -rf "$work"
         return 0
       fi
@@ -176,7 +224,7 @@ MANIFESTE
     elif grep -q NoSuchBucket "$work/erreur"; then
       # Une erreur de configuration, pas un canal vide : comparer au zip
       # laisserait passer un paquet plus petit que ce que S3 servira.
-      echo "✗ le bucket $bucket n'existe pas — appliquer le Terraform, ou corriger ONT_ATELIER_BUCKET" >&2
+      echo "✗ le bucket $bucket n'existe pas — appliquer le Terraform, ou corriger ONT_WORKSHOP_BUCKET" >&2
       rm -rf "$work"
       return 1
     elif ! grep -q -E 'NoSuchKey|\(404\)|Not Found' "$work/erreur"; then
@@ -195,9 +243,9 @@ MANIFESTE
   if [ "$result" != 1 ]; then
     local source_dir="$work/zip"
     [ "$channel" = preview ] && source_dir="$work/zip/preview"
-    if [ -f "$source_dir/atelier.json.gz" ] && [ -f "$source_dir/atelier-manifeste.json" ]; then
+    if has_workshop_package "$source_dir"; then
       mkdir -p "$dest"
-      cp "$source_dir/atelier.json.gz" "$source_dir/atelier-manifeste.json" "$dest/"
+      cp "$source_dir/$WORKSHOP_PACKAGE" "$source_dir/$WORKSHOP_MANIFEST" "$dest/"
       result=0
     else
       result=3
@@ -223,23 +271,24 @@ fetch_ratchet_reference() {
 
 # Un paquet **local** dit-il la branche de son canal ?
 #
-# Le déploiement embarque `dist-atelier/` et `dist-atelier/preview/` dans le
+# Le déploiement embarque `dist-workshop/` et `dist-workshop/preview/` dans le
 # zip de la Lambda, qui reste le repli de S3. Un essai rangé par erreur dans
-# `dist-atelier/` y partirait sur le canal publié, et les testeurs le
+# `dist-workshop/` y partirait sur le canal publié, et les testeurs le
 # recevraient à chaque repli. Même garde que `publish-workshop.sh`.
 #
 #   0  il dit la branche du canal — ou il n'y a pas de paquet local
 #   1  il ne la dit pas, ou en dit une autre
 refuse_package_from_other_branch() {
   local dir="$1" channel="$2" expected found
-  [ -f "$dir/atelier-manifeste.json" ] || return 0
+  adopt_legacy_package_names "$dir"
+  [ -f "$dir/$WORKSHOP_MANIFEST" ] || return 0
   expected="$(workshop_channel_branch "$channel")" || return 1
-  found="$(workshop_field "$dir/atelier-manifeste.json" branche)" || {
+  found="$(workshop_field "$dir/$WORKSHOP_MANIFEST" branche)" || {
     echo "✗ manifeste illisible : $dir" >&2
     return 1
   }
   if [ -z "$found" ]; then
-    echo "✗ le paquet de $dir ne dit pas sa branche — réempaqueter avec empaqueter-l-atelier.sh, ou le retirer" >&2
+    echo "✗ le paquet de $dir ne dit pas sa branche — réempaqueter avec package-workshop.sh, ou le retirer" >&2
     return 1
   fi
   if [ "$found" != "$expected" ]; then
@@ -290,7 +339,7 @@ pick_workshop_package() {
   local local_dir="$1" served_dir="$2" served_status="$3"
   local allow="${ONT_ALLOW_WORKSHOP_REGRESSION:-}"
   local has_local=0
-  if [ -f "$local_dir/atelier.json.gz" ] && [ -f "$local_dir/atelier-manifeste.json" ]; then
+  if has_workshop_package "$local_dir"; then
     has_local=1
   fi
 
@@ -311,12 +360,12 @@ pick_workshop_package() {
   if [ "$has_local" = 0 ]; then echo "$served_dir"; return 0; fi
 
   local local_units served_units local_date served_date
-  local_units="$(workshop_units "$local_dir/atelier-manifeste.json")" \
+  local_units="$(workshop_units "$local_dir/$WORKSHOP_MANIFEST")" \
     || { echo "✗ manifeste d'atelier local illisible : $local_dir" >&2; return 1; }
-  served_units="$(workshop_units "$served_dir/atelier-manifeste.json")" \
+  served_units="$(workshop_units "$served_dir/$WORKSHOP_MANIFEST")" \
     || { echo "✗ manifeste d'atelier servi illisible" >&2; return 1; }
-  local_date="$(workshop_field "$local_dir/atelier-manifeste.json" genere)" || local_date=""
-  served_date="$(workshop_field "$served_dir/atelier-manifeste.json" genere)" || served_date=""
+  local_date="$(workshop_field "$local_dir/$WORKSHOP_MANIFEST" genere)" || local_date=""
+  served_date="$(workshop_field "$served_dir/$WORKSHOP_MANIFEST" genere)" || served_date=""
 
   # Des estampilles ISO 8601 en UTC se comparent comme des chaînes.
   if [[ "$local_date" < "$served_date" ]] && [ "$allow" != 1 ]; then
