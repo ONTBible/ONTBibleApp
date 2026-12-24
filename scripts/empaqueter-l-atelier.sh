@@ -18,6 +18,13 @@
 # Une Lambda synchrone plafonne sa réponse à 6 Mo : elle la met entière en
 # mémoire avant de l'envoyer. 2,7 Mo passe, 13 Mo ne passerait pas.
 #
+# **Et un corps binaire y voyage en base64**, soit 4/3 de sa taille : le
+# 23 décembre 2026, 5,87 Mo gzippés en faisaient ~7,5, et ce script annonçait
+# « marge 7 % » pour un paquet qui ne passait pas. Depuis #899, l'app demande un
+# pointeur — une URL S3 signée — et télécharge l'objet elle-même : le plafond ne
+# vaut plus que pour les apps d'avant le pointeur. La marge se compte donc en
+# base64, et la dépasser avertit au lieu de refuser.
+#
 # Et comprimer à chaque requête coûterait du processeur sur une fonction à
 # 256 Mo, pour un résultat identique à chaque fois. On comprime une fois, ici.
 #
@@ -274,13 +281,21 @@ rm -f "$PAQUET/atelier.json"
 python3 -c "
 a, b = $AVANT, $APRES
 print(f'→ {a/1048576:.1f} Mo → {b/1048576:.1f} Mo gzippés (ratio {a/b:.1f}:1)')
+# Ce que pèse le corps dans la réponse Lambda : du base64, 4 octets pour 3.
+fil = 4 * -(-b // 3)
 plafond = 6 * 1024 * 1024
-marge = (plafond - b) / plafond * 100
-print(f'→ marge sous le plafond Lambda de 6 Mo : {marge:.0f} %')
-if b >= plafond:
-    raise SystemExit('::error::le corpus compressé dépasse les 6 Mo d\'une réponse Lambda')
-if marge < 20:
-    print('::warning::moins de 20 % de marge — prévoir le passage au stockage signé')
+marge = (plafond - fil) / plafond * 100
+print(f'→ {fil/1048576:.1f} Mo en base64 — marge sous les 6 Mo d\'une réponse Lambda : {marge:.0f} %')
+if fil >= plafond:
+    print('::warning::trop gros pour une réponse Lambda : seules les apps qui demandent le pointeur '
+          '(#899) le recevront — les versions d\'avant le pointeur, iOS comme Android, ne le recevront pas. '
+          'Ne le publier qu\'une fois la version au pointeur installée chez tous les détenteurs du droit d\'atelier.')
+elif marge < 20:
+    print('::warning::moins de 20 % de marge pour les apps d\'avant le pointeur (#899)')
+# Le vrai plafond qui reste : le zip de la Lambda, qui embarque le paquet
+# servi comme repli, se téléverse à 50 Mo au plus (deployer-backend.sh).
+if b >= 50 * 1024 * 1024:
+    raise SystemExit('::error::le corpus compressé dépasse les 50 Mo du zip de la Lambda')
 "
 
 # shellcheck source=workshop-corpus.sh
