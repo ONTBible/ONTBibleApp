@@ -146,7 +146,46 @@ fn table_cells(line: &str) -> Vec<Vec<Inline>> {
         .captures(line)
         .and_then(|c| c.get(1).map(|m| m.as_str().to_string()))
         .unwrap_or_default();
-    inner.split('|').map(|c| parse_inline(c.trim())).collect()
+    split_cells(&inner)
+        .iter()
+        .map(|c| parse_inline(c.trim()))
+        .collect()
+}
+
+/// Coupe une ligne de tableau sur ses barres de cellule.
+///
+/// **La barre d'un lien n'est pas une fin de cellule.** `[[clé|nom]]` porte sa
+/// propre barre, et un découpage naïf ouvrait une cellule au milieu du lien :
+/// le tableau perdait sa forme dès qu'un nom y était lié (vault, 24/12/26).
+/// Obsidian demande d'écrire `[[clé\|nom]]` dans un tableau ; les deux formes
+/// sont lues, et `\|` redevient `|` pour que le lien se résolve.
+fn split_cells(inner: &str) -> Vec<String> {
+    let mut cells = Vec::new();
+    let mut current = String::new();
+    let mut in_link = false;
+    let mut chars = inner.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if chars.peek() == Some(&'|') => {
+                current.push('|');
+                chars.next();
+            }
+            '[' if chars.peek() == Some(&'[') => {
+                in_link = true;
+                current.push_str("[[");
+                chars.next();
+            }
+            ']' if in_link && chars.peek() == Some(&']') => {
+                in_link = false;
+                current.push_str("]]");
+                chars.next();
+            }
+            '|' if !in_link => cells.push(std::mem::take(&mut current)),
+            _ => current.push(c),
+        }
+    }
+    cells.push(current);
+    cells
 }
 
 fn is_item_start(line: &str) -> bool {
@@ -340,6 +379,27 @@ mod tests {
             nodes.iter().any(|n| matches!(n, Inline::Break)),
             "la coupure doit survivre"
         );
+    }
+
+    #[test]
+    fn la_barre_d_un_lien_ne_coupe_pas_la_cellule() {
+        for ligne in ["| [[Abel|Hevel]] | fils |", "| [[Abel\\|Hevel]] | fils |"] {
+            let cellules = split_cells(ligne.trim().trim_matches('|'));
+            assert_eq!(cellules.len(), 2, "{ligne} : {cellules:?}");
+            assert_eq!(cellules[0].trim(), "[[Abel|Hevel]]");
+        }
+    }
+
+    #[test]
+    fn un_tableau_garde_sa_forme_avec_un_lien() {
+        let blocs = parse_blocks(&lignes(
+            "| nom | rôle |\n|---|---|\n| [[Abel|Hevel]] | fils |",
+        ));
+        let Some(Block::Table { headers, rows }) = blocs.first() else {
+            panic!("pas de tableau : {blocs:?}");
+        };
+        assert_eq!(headers.len(), 2);
+        assert_eq!(rows[0].len(), 2, "{rows:?}");
     }
 
     #[test]
