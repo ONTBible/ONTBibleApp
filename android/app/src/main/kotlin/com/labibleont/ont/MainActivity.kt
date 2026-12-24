@@ -422,6 +422,7 @@ private fun VoletDeFiche(
                         entree = entree,
                         occurrences = remember(fiche.lemme) { shemot.occurrences(fiche.lemme) },
                         reglages = preferences,
+                        lireLeCorps = shemot::definition,
                     )
                 }
             }
@@ -2166,7 +2167,12 @@ private fun Racine(
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = ONTColors.surface(theme),
             ) {
-                ShemSheet(entree = entree, occurrences = remember(lemme) { shemot.occurrences(lemme) }, reglages = preferences)
+                ShemSheet(
+                    entree = entree,
+                    occurrences = remember(lemme) { shemot.occurrences(lemme) },
+                    reglages = preferences,
+                    lireLeCorps = shemot::definition,
+                )
             }
         }
     }

@@ -282,4 +282,6 @@
     </plurals>
     <string name="sync_consent_footer">Vos surlignages et vos notes disent ce que vous lisez et ce qui vous arrête. Tant que cet interrupteur est éteint, ils ne quittent pas cet appareil.</string>
     <string name="lexicon_pick_an_entry">Choisissez une entrée pour la lire ici.</string>
+    <string name="shem_unreadable">Fiche introuvable</string>
+    <string name="people">Personnes</string>
 </resources>

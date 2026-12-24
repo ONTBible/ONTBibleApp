@@ -255,10 +255,8 @@ mkdir -p app/Resources/data
 cp dist/*.json app/Resources/data/
 cp -R dist/books app/Resources/data/
 # **Les fiches de Shem partagées** — l'index sans corps et une part par
-# lettre, depuis le 24 décembre 2026. iOS et macOS les lisent à la place de
-# `shemot.json`, qui reste copié : Android le lit encore, et l'embarque depuis
-# ce même dossier. Android exclut `shemot/` de sa copie tant qu'il ne le lit
-# pas — voir `exclusDeLaCopie` dans `android/app/build.gradle.kts`.
+# lettre, depuis le 24 décembre 2026. iOS, macOS et Android les lisent à la
+# place de `shemot.json`, qui reste copié : il ne répond que si l'index manque.
 if [ -d dist/shemot ]; then
   cp -R dist/shemot app/Resources/data/
 fi

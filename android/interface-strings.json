@@ -1476,6 +1476,14 @@
         "he": "בחרו ערך כדי לקרוא אותו כאן.",
         "zh-Hans": "选择一个条目，在此阅读。"
       }
+    },
+    {
+      "name": "shem_unreadable",
+      "ios": "Fiche introuvable"
+    },
+    {
+      "name": "people",
+      "ios": "Personnes"
     }
   ]
 }

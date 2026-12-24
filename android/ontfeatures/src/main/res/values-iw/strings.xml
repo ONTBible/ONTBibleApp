@@ -287,4 +287,6 @@
     </plurals>
     <string name="sync_consent_footer">הסימונים וההערות מגלים מה נקרא ומה עוצר את הקריאה. כל עוד המתג כבוי, הם אינם יוצאים מהמכשיר הזה.</string>
     <string name="lexicon_pick_an_entry">בחרו ערך כדי לקרוא אותו כאן.</string>
+    <string name="shem_unreadable">הערך לא נמצא</string>
+    <string name="people">אישים</string>
 </resources>
