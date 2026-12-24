@@ -2133,6 +2133,7 @@ pub fn build() -> Result<BuildResult, String> {
             shemot_sans_fiche: &shemot_sans_fiche,
             niveau_trois: &restes_du_niveau_trois,
             chuqqot_en_attente: &chuqqot.en_attente,
+            chuqqot_ecarts: &chuqqot.ecarts,
             liens_morts: &liens_morts,
             densites: &densites,
             hors_de_portee,
@@ -2409,6 +2410,10 @@ struct Anomalies<'a> {
     /// pipeline ne lisait même pas leur dossier, et l'onglet de l'app
     /// annonçait « ils ne sont pas encore écrits » alors qu'ils l'étaient.
     chuqqot_en_attente: &'a [String],
+    /// Les désaccords entre la liste d'ordre de l'introduction et les textes
+    /// publiés. L'ordre à l'écran paraît juste tant qu'on ne compare pas ;
+    /// c'est la seule place où la comparaison se lit.
+    chuqqot_ecarts: &'a chuqqot::Ecarts,
     /// Les translittérations de niveau 3 qu'aucune fiche publiée ne couvre.
     ///
     /// **Classées par fréquence, et c'est tout l'intérêt de la section.** La
@@ -2451,6 +2456,7 @@ fn format_report(
         shemot_sans_fiche,
         niveau_trois: restes_du_niveau_trois,
         chuqqot_en_attente,
+        chuqqot_ecarts,
         liens_morts,
         densites,
         hors_de_portee,
@@ -2620,6 +2626,39 @@ fn format_report(
         ]);
         for titre in chuqqot_en_attente {
             l.push(format!("- {titre}"));
+        }
+    }
+
+    // L'ordre déclaré et ce qui a été lu ne s'accordent pas.
+    if !chuqqot_ecarts.hors_liste.is_empty() || !chuqqot_ecarts.orphelins.is_empty() {
+        l.extend([
+            String::new(),
+            "## Chuqqot et liste d'ordre en désaccord".into(),
+            String::new(),
+            "L'ordre de lecture est la première liste numérotée de l'introduction ;".into(),
+            "chaque item commence par le titre exact d'un texte, tel que sa ligne `# `".into(),
+            "l'écrit. Ce qui suit ne s'y accorde pas.".into(),
+        ]);
+        if !chuqqot_ecarts.hors_liste.is_empty() {
+            l.extend([
+                String::new(),
+                "Publiés sans place dans la liste — rangés à la fin, par ordre alphabétique :"
+                    .into(),
+                String::new(),
+            ]);
+            for titre in &chuqqot_ecarts.hors_liste {
+                l.push(format!("- {titre}"));
+            }
+        }
+        if !chuqqot_ecarts.orphelins.is_empty() {
+            l.extend([
+                String::new(),
+                "Items de la liste qui ne commencent par aucun titre publié :".into(),
+                String::new(),
+            ]);
+            for item in &chuqqot_ecarts.orphelins {
+                l.push(format!("- {item}"));
+            }
         }
     }
 
@@ -3436,6 +3475,7 @@ mod tests {
                 proses_dans_les_formes: &[],
                 formes_disputees: &[],
                 chuqqot_en_attente: &[],
+                chuqqot_ecarts: &chuqqot::Ecarts::default(),
                 niveau_trois: &niveau_trois::Restes::default(),
                 shemot_sans_fiche: &sans,
                 liens_morts: &[],
@@ -3473,6 +3513,7 @@ mod tests {
                 proses_dans_les_formes: &[],
                 formes_disputees: &[],
                 chuqqot_en_attente: &[],
+                chuqqot_ecarts: &chuqqot::Ecarts::default(),
                 niveau_trois: &niveau_trois::Restes::default(),
                 shemot_sans_fiche: &[],
                 liens_morts: &[],

@@ -1054,10 +1054,11 @@ pub struct Chuqqah {
     pub id: String,
     /// Le titre, lu de la ligne `# ` du fichier.
     pub title: String,
-    /// L'ordre de lecture, tiré du nom de fichier quand il le porte.
+    /// L'ordre de lecture.
     ///
-    /// `chuqqot-0-intro` ouvre la série. Les autres suivent, alphabétiquement,
-    /// faute d'un ordre déclaré ailleurs — et c'est dit plutôt que deviné.
+    /// `chuqqot-0-intro` ouvre la série, au rang 0. Les autres prennent le rang
+    /// que leur donne la liste numérotée de l'introduction ; celles qu'elle ne
+    /// nomme pas suivent, alphabétiquement, et le rapport les signale.
     pub rank: u32,
     pub blocks: Vec<Block>,
 }
