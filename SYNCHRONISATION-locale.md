@@ -834,3 +834,39 @@ Rien ne change dans `dist/`, dans le backend ni dans la marque. Le motif de
 #939, une couleur de contenu non posée qui retourne la barre d'état, est propre
 à Material 3. Le site n'a pas de barre d'état, et iOS règle la sienne
 autrement.
+
+## 24 décembre 2026 — Android : l'estampille ne se pose que sur un corpus entier, et le corpus se rafraîchit en fond (Android #980, #997) *(local)*
+
+Deux PR de parité avec iOS, fusionnées dans `device`.
+
+- **#980 : l'estampille du corpus ne se pose que si le manifeste est
+  entièrement posé.** C'est la règle d'iOS depuis l'audit externe du
+  8 septembre. Android posait l'estampille même après un téléchargement
+  partiel : le corpus se déclarait alors à jour avec des fichiers manquants,
+  et rien ne les redemandait. `CorpusUpdater.entierementPose()` compare chaque
+  empreinte du manifeste, dans la langue des fiches, à ce qui est posé.
+  `EstampilleSiEntierTest` (5 épreuves) rougit si `all` devient `any`, ou si
+  la langue est ignorée.
+- **#997 : le corpus et les sources se rafraîchissent en fond, toutes les
+  12 h.** C'est le pendant de `CorpusRefresh.swift`.
+  - Un `CorpusRefreshWorker` (WorkManager) tourne avec réseau exigé,
+    `KEEP`, et un premier passage à 12 h : sans ce délai, il partirait en même
+    temps que la synchronisation du lancement.
+  - Les 7 dépôts disque vivent dans un `ViewModel`, `CorpusReaders`, qu'un
+    registre de processus retrouve. `reload()` fait `oublier()` sur chacun,
+    puis la composition prévient les modèles sur le fil principal. C'est
+    l'ordre d'iOS.
+  - Le lancement recharge aussi à chaud quand il pose du neuf, comme
+    `Composition.swift`.
+  - Des verrous sérialisent les deux écrivains, le lancement et le Worker.
+  - Trois écarts avec iOS sont assumés :
+    - les sources posées au lancement font tout oublier ;
+    - la prononciation est oubliée elle aussi ;
+    - la notification de parution n'est pas portée, faute de textes
+      d'interface décidés.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Les deux PR
+changent la façon dont Android consomme ce que le serveur publie déjà ; le site
+ne télécharge pas de corpus, et le vault n'a rien à émettre de plus.
