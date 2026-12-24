@@ -130,7 +130,7 @@ public struct RecentsTab: View {
                 .alert("Nouveau groupe", isPresented: $isNamingGroup) {
                     TextField("Nom du groupe", text: $newGroupName)
                     Button("Créer") {
-                        withAnimation(ONTMouvement.ressort) {
+                        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) {
                             recents.addGroup(named: newGroupName, moving: movingToNewGroup)
                         }
                         if !movingToNewGroup.isEmpty { selection = nil }
@@ -325,7 +325,7 @@ public struct RecentsTab: View {
         // la page rejoint le groupe courant en ressort.
         .onChange(of: recents.current.id) {
             guard !isSwitching else { return }
-            withAnimation(ONTMouvement.pageDeGroupe) { pagePosition = currentIndex }
+            ONTMouvement.avec(reduceMotion, ONTMouvement.pageDeGroupe) { pagePosition = currentIndex }
         }
     }
 
@@ -475,7 +475,7 @@ public struct RecentsTab: View {
         guard !recents.current.isMain, selection == nil else { return }
         renamedGroupName = recents.current.name
         renameSelection = TextSelection(range: renamedGroupName.startIndex..<renamedGroupName.endIndex)
-        withAnimation(ONTMouvement.ressort) { isRenamingGroup = true }
+        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { isRenamingGroup = true }
         Task { @MainActor in isTitleFocused = true }
     }
 
@@ -486,7 +486,7 @@ public struct RecentsTab: View {
 
     private func endRenaming() {
         isTitleFocused = false
-        withAnimation(ONTMouvement.ressort) { isRenamingGroup = false }
+        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { isRenamingGroup = false }
     }
 
     /// Le `✓` de Safari : refermer la grille et retrouver sa lecture — l'onglet
@@ -702,7 +702,7 @@ public struct RecentsTab: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(250))
             guard landing?.tab == tab else { return }
-            withAnimation(.spring(duration: 0.2, bounce: 0)) { landing = nil }
+            ONTMouvement.avec(reduceMotion, .spring(duration: 0.2, bounce: 0)) { landing = nil }
         }
     }
 
@@ -809,7 +809,7 @@ public struct RecentsTab: View {
     }
 
     private func endSelecting() {
-        withAnimation(ONTMouvement.ressort) { selection = nil }
+        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { selection = nil }
     }
 
     /// **☰ à gauche ; la loupe et « … » dans un même verre, à droite**
@@ -934,7 +934,7 @@ public struct RecentsTab: View {
             Menu {
                 let arePinned = allTabs.filter { ids.contains($0.id) }.allSatisfy(\.isPinned)
                 Button(arePinned ? "Désépingler" : "Épingler", systemImage: arePinned ? "pin.slash" : "pin") {
-                    withAnimation(ONTMouvement.ressort) { ids.forEach { recents.setPinned($0, !arePinned) } }
+                    ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { ids.forEach { recents.setPinned($0, !arePinned) } }
                 }
                 Button("Copier les références", systemImage: "link") { copy(ids) }
             } label: {
@@ -963,7 +963,7 @@ public struct RecentsTab: View {
                     Toggle(Self.title(of: group), systemImage: "square.on.square", isOn: .constant(true))
                 } else {
                     Button(Self.title(of: group), systemImage: "square.on.square") {
-                        withAnimation(ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
+                        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
                         selection = nil
                     }
                 }
@@ -998,7 +998,7 @@ public struct RecentsTab: View {
             .disabled(all.isEmpty)
         Divider()
         Button(role: .destructive) {
-            withAnimation(ONTMouvement.ressort) { recents.closeAll() }
+            ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.closeAll() }
             router.biblePath = []
         } label: {
             Label {
@@ -1043,7 +1043,7 @@ public struct RecentsTab: View {
             Divider()
             Button("Nouveau groupe", systemImage: "plus.square.on.square") { isNamingGroup = true }
             Button(role: .destructive) {
-                withAnimation(ONTMouvement.ressort) { recents.closeAll() }
+                ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.closeAll() }
                 // La Bible revient au sommaire : une lecture restée affichée
                 // sans onglet n'en recréait pas.
                 router.biblePath = []
@@ -1086,15 +1086,15 @@ public struct RecentsTab: View {
         Button("Copier la référence", systemImage: "link") { copy([tab.id]) }
         if tab.isPinned {
             Button("Désépingler", systemImage: "pin.slash") {
-                withAnimation(ONTMouvement.ressort) { recents.setPinned(tab.id, false) }
+                ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.setPinned(tab.id, false) }
             }
         } else {
             Button("Épingler", systemImage: "pin") {
-                withAnimation(ONTMouvement.ressort) { recents.setPinned(tab.id, true) }
+                ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.setPinned(tab.id, true) }
             }
         }
         Button("Dupliquer", systemImage: "plus.square.on.square") {
-            withAnimation(ONTMouvement.ressort) { recents.duplicate(tab.id) }
+            ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.duplicate(tab.id) }
         }
         Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: tab.id) }
         moveMenu([tab.id])
@@ -1109,7 +1109,7 @@ public struct RecentsTab: View {
             }
         }
         Button(role: .destructive) {
-            withAnimation(ONTMouvement.ressort) { recents.closeOthers(than: tab.id) }
+            ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.closeOthers(than: tab.id) }
         } label: {
             Label {
                 Text("Fermer les autres onglets")
@@ -1138,7 +1138,7 @@ public struct RecentsTab: View {
             let ids: Set<UUID> = [tab.id]
             let groups = recents.tabs.groups.filter { $0.id != recents.current.id }.map { group in
                 UIAction(title: Self.title(of: group)) { _ in
-                    withAnimation(ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
+                    ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
                     selection = nil
                 }
             }
@@ -1153,10 +1153,10 @@ public struct RecentsTab: View {
             let pin =
                 tab.isPinned
                 ? action(String(localized: "Désépingler"), "pin.slash") {
-                    withAnimation(ONTMouvement.ressort) { recents.setPinned(tab.id, false) }
+                    ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.setPinned(tab.id, false) }
                 }
                 : action(String(localized: "Épingler"), "pin") {
-                    withAnimation(ONTMouvement.ressort) { recents.setPinned(tab.id, true) }
+                    ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.setPinned(tab.id, true) }
                 }
             let closing = UIMenu(
                 options: .displayInline,
@@ -1165,7 +1165,7 @@ public struct RecentsTab: View {
                     action(String(localized: "Fermer les autres onglets"), "xmark.square",
                         attributes: recents.current.tabs.count < 2 ? [.destructive, .disabled] : .destructive
                     ) {
-                        withAnimation(ONTMouvement.ressort) { recents.closeOthers(than: tab.id) }
+                        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.closeOthers(than: tab.id) }
                     },
                 ])
             let reading: [UIMenuElement] =
@@ -1175,7 +1175,7 @@ public struct RecentsTab: View {
                 action(String(localized: "Copier la référence"), "link") { copy([tab.id]) },
                 pin,
                 action(String(localized: "Dupliquer"), "plus.square.on.square") {
-                    withAnimation(ONTMouvement.ressort) { recents.duplicate(tab.id) }
+                    ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.duplicate(tab.id) }
                 },
                 action(String(localized: "Sélectionner des onglets"), "checkmark.circle") { startSelecting(with: tab.id) },
                 UIMenu(
@@ -1191,7 +1191,7 @@ public struct RecentsTab: View {
         Menu {
             ForEach(recents.tabs.groups.filter { !holdsAll(of: ids, $0) }) { group in
                 Button(Self.title(of: group)) {
-                    withAnimation(ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
+                    ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.move(ids, toGroup: group.id) }
                     selection = nil
                 }
             }
@@ -1254,13 +1254,13 @@ public struct RecentsTab: View {
     }
 
     private func startSelecting(with tabId: UUID?) {
-        withAnimation(ONTMouvement.ressort) { selection = tabId.map { [$0] } ?? [] }
+        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { selection = tabId.map { [$0] } ?? [] }
     }
 
     private func close(_ ids: Set<UUID>) {
         // Le ressort de Pinkha, qui donne aux cartes restantes leur rebond en
         // se resserrant.
-        withAnimation(.spring(duration: 0.55, bounce: 0.28)) {
+        ONTMouvement.avec(reduceMotion, .spring(duration: 0.55, bounce: 0.28)) {
             if ids.count == 1, let id = ids.first { recents.close(id) } else { recents.close(ids) }
         }
         if recents.current.tabs.isEmpty { router.biblePath = [] }
@@ -1269,7 +1269,7 @@ public struct RecentsTab: View {
     private func arrange(_ order: ReadingTabOrder) {
         let rank = Dictionary(
             reading.allBooks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-        withAnimation(.spring(duration: 0.55, bounce: 0.2)) { recents.arrange(by: order, bookRank: rank) }
+        ONTMouvement.avec(reduceMotion, .spring(duration: 0.55, bounce: 0.2)) { recents.arrange(by: order, bookRank: rank) }
     }
 
     /// **Copier, c'est copier une référence qui se relit ailleurs** : le nom du
@@ -1318,7 +1318,7 @@ public struct RecentsTab: View {
             // Un tour pour que la surface soit posée sur la carte avant de
             // grandir : sans lui, elle naîtrait déjà grande.
             try? await Task.sleep(for: .milliseconds(16))
-            withAnimation(ONTMouvement.arrivee) { opening = (card, true) }
+            ONTMouvement.avec(reduceMotion, ONTMouvement.arrivee) { opening = (card, true) }
             try? await Task.sleep(for: .milliseconds(380))
             land(card)
             // La surface appartient à Récents, désormais caché : on la retire
@@ -1653,7 +1653,7 @@ private struct TabCard: View {
                     onChange: { translation in
                         if !isLifted {
                             lift(true)
-                            withAnimation(.spring(duration: 0.25, bounce: 0.2)) { isLifted = true }
+                            ONTMouvement.avec(reduceMotion, .spring(duration: 0.25, bounce: 0.2)) { isLifted = true }
                         }
                         swipe = min(translation, 0)
                         isPastThreshold = -swipe > width * Self.closingFraction
@@ -1682,7 +1682,7 @@ private struct TabCard: View {
     /// **Le retour de Safari** : tranquille, presque sans rebond, pendant que
     /// la carte redescend.
     private func settle() {
-        withAnimation(.spring(duration: 0.5, bounce: 0.12)) {
+        ONTMouvement.avec(reduceMotion, .spring(duration: 0.5, bounce: 0.12)) {
             swipe = 0
             isLifted = false
         } completion: {
@@ -2136,6 +2136,7 @@ private struct GroupsList: View {
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
     @Environment(\.ontTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isNaming = false
     @State private var name = ""
     /// Le groupe neuf emporte-t-il les onglets ouverts ?
@@ -2205,7 +2206,7 @@ private struct GroupsList: View {
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         if !group.isMain {
                             Button(role: .destructive) {
-                                withAnimation(ONTMouvement.ressort) { recents.delete(group: group.id) }
+                                ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.delete(group: group.id) }
                             } label: {
                                 Label("Supprimer", systemImage: "trash")
                             }
@@ -2294,12 +2295,12 @@ private struct GroupsList: View {
                 ToolbarItem(placement: .cancellationAction) {
                     if isEditing {
                         if #available(iOS 26.0, macOS 26.0, *) {
-                            Button(role: .confirm) { withAnimation { isEditing = false } }
+                            Button(role: .confirm) { ONTMouvement.avec(reduceMotion, .default) { isEditing = false } }
                         } else {
-                            Button("OK") { withAnimation { isEditing = false } }
+                            Button("OK") { ONTMouvement.avec(reduceMotion, .default) { isEditing = false } }
                         }
                     } else {
-                        Button("Modifier") { withAnimation { isEditing = true } }
+                        Button("Modifier") { ONTMouvement.avec(reduceMotion, .default) { isEditing = true } }
                     }
                 }
                 if !isEditing {

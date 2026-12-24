@@ -65,7 +65,7 @@ Insuffisant pour affirmer que **les quatre tâches principales** passent sans
 l'écran. À tenir : étendre les étiquettes, puis **tester VoiceOver allumé**,
 et consigner le résultat ici.
 
-### ⚠️ Reduced Motion — hors Récents, câblé
+### ⚠️ Reduced Motion — câblé, épreuve à l’écran en cours
 
 `ONTMouvement.avec(reduit:_:_:)` : `withAnimation` qui s'efface quand le
 système le demande. Une seconde surcharge porte la clôture de fin
@@ -86,16 +86,16 @@ seuls qui ont activé le réglage.
 | `BibleTab`, `ChapterSwipe`, `ChapterView`, `FeuilleDuVersetSource`, `AvecOuverture`, `BarreLateraleONT` | 0 | câblés (PR #407 puis sa reprise) |
 | `FeuilleDuVersetSource` — agrandir, réduire | 2 | **déjà conformes** : un `guard !reduceMotion` les court-circuite |
 | `ONTRevealDrawer` | 1 | **déjà conforme** : la courbe devient un fondu de 0,2 s |
-| `RecentsTab` | 30 (sur 35) | **restent** — l'onglet Récents à la Safari, arrivé après le relevé |
-| `GroupSwitcher` | 6 (sur 15) | **restent**, même chantier |
+| `RecentsTab` | 0 | câblés (30 appels), et `GroupsList` lit désormais le réglage |
+| `GroupSwitcher` | 0 | 3 câblés ; les 3 autres passaient déjà par `spring`, nulle en mode réduit |
 
 `AvecOuverture` lisait le réglage pour **raccourcir l'attente** de l'écran
 d'ouverture, pas pour éteindre sa fermeture : `fermetureDeLOuverture`, le seul
 mouvement long de l'app (0,45 s), jouait à chaque lancement. ==Consulter le
 réglage n'est pas le respecter.==
 
-**La catégorie reste non déclarée** tant que Récents n'est pas câblé, et même
-après : la compilation ne dit rien des transitions implicites —
+**La catégorie reste non déclarée** : plus aucun `withAnimation` n’échappe au réglage, mais
+la compilation ne dit rien des transitions implicites —
 `.animation(_:value:)`, `.transition(_:)`. Il faudra allumer « Réduire les
 animations » et parcourir les tâches principales.
 
