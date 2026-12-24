@@ -289,4 +289,14 @@
     <string name="lexicon_pick_an_entry">בחרו ערך כדי לקרוא אותו כאן.</string>
     <string name="shem_unreadable">הערך לא נמצא</string>
     <string name="people">אישים</string>
+    <string name="source_verse">פסוק המקור</string>
+    <string name="source_verse_number">פסוק ⁨%1$d⁩</string>
+    <string name="previous_verse">הפסוק הקודם</string>
+    <string name="next_verse">הפסוק הבא</string>
+    <string name="no_source_text">אין טקסט מקור ליחידה זו</string>
+    <string name="witness_not_covering">עד הנוסח עדיין אינו מכסה קטע זה.</string>
+    <string name="entry_without_definition">לערך זה אין עדיין הגדרה.</string>
+    <string name="word_without_entry">למילה זו אין עדיין ערך ONT.</string>
+    <string name="strong_number">סטרונג ⁨%1$s⁩</string>
+    <string name="expand_entry">הרחבת הערך</string>
 </resources>

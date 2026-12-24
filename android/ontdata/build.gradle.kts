@@ -78,4 +78,10 @@ tasks.withType<Test>().configureEach {
         .dir("../../app/Resources/data")
         .withPropertyName("corpusDuPipeline")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // Les fixtures des sources sont celles d'iOS (`SourcesUpdaterTest`) : une
+    // fixture changée là-bas doit relancer l'épreuve ici.
+    inputs
+        .dir("../../app/Packages/ONTData/Tests/ONTDataTests/Fixtures/sources")
+        .withPropertyName("fixturesDesSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

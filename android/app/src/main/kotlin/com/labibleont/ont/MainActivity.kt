@@ -143,6 +143,8 @@ import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
 import com.labibleont.ont.data.remote.DiskShemotRepository
+import com.labibleont.ont.data.remote.DiskSourcesRepository
+import com.labibleont.ont.data.remote.SourcesUpdater
 import com.labibleont.ont.data.store.FileReaderStore
 import com.labibleont.ont.data.store.FileReadingTabsStore
 import com.labibleont.ont.designsystem.components.ONTModalSheet
@@ -175,6 +177,8 @@ import com.labibleont.ont.features.reading.ReadingModel
 import com.labibleont.ont.features.reading.ReadingSettingsSheet
 import com.labibleont.ont.features.reading.ReferencePicker
 import com.labibleont.ont.features.reading.SelectionBar
+import com.labibleont.ont.features.reading.SourceVerseSheet
+import com.labibleont.ont.features.reading.WordEntry
 import com.labibleont.ont.features.recents.RecentsActions
 import com.labibleont.ont.features.recents.RecentsBarTitle
 import com.labibleont.ont.features.recents.RecentsContexte
@@ -202,6 +206,9 @@ import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.ports.ShemotRepository
+import com.labibleont.ont.kit.ports.SourcesRepository
+import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
+import com.labibleont.ont.kit.sources.VersePosition
 import com.labibleont.ont.kit.reader.LienProfond
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
@@ -557,6 +564,9 @@ public class MainActivity : ComponentActivity() {
         // dépôts ci-dessous lisent dès qu'on les interroge, et une purge qui
         // arrive après eux ne répare que le lancement suivant.
         CorpusUpdater.purgerSiLeBundleEstPlusNeuf(applicationContext)
+        // Les langues sources, même règle et même moment : une génération
+        // téléchargée sous le plancher du paquet est écartée avant le choix.
+        SourcesUpdater.purgeIfBundleIsNewer(applicationContext)
 
         // **Le nom reçu, dans sa langue** (iOS, #587). La table est celle
         // d'iOS, lue une fois par processus ; la langue d'interface est relue
@@ -615,6 +625,14 @@ public class MainActivity : ComponentActivity() {
         // Les fiches dans la langue de l'interface, quand le vault les traduit (iOS #911).
         val langueDesFiches = ShemotLanguage.codeDuVault(Registre.interfaceLanguage)
         val shemot = DiskShemotRepository(applicationContext, dossierDuCorpus, langueDesFiches)
+        // Les langues sources : l'atelier s'il en porte, sinon la génération
+        // téléchargée par `SourcesUpdater`, sinon l'hébreu du paquet. Choisi
+        // ici, une fois, comme le corpus ; les générations que plus rien ne lit
+        // partent après le choix, jamais celle qu'on vient de choisir.
+        val sourcesRoot = SourcesUpdater.defaultDirectory(applicationContext)
+        val sourcesDir = SourcesUpdater.directoryToRead(workshopInUse, sourcesRoot, dossierDuCorpus)
+        SourcesUpdater.purge(sourcesRoot, inUse = sourcesDir)
+        val sources = DiskSourcesRepository(applicationContext, sourcesDir)
         val chuqqotDuCorpus = DiskChuqqotRepository(applicationContext, dossierDuCorpus)
         val index = DiskSearchIndex(applicationContext, dossierDuCorpus)
         val vivier = AssetDailyVerseRepository(applicationContext)
@@ -703,6 +721,32 @@ public class MainActivity : ComponentActivity() {
             .apply { isDaemon = true }
             .start()
 
+        // ## Les langues sources, en fond, à chaque lancement
+        //
+        // La génération entière ou rien, désignée d'un geste ; elle se lit au
+        // lancement suivant, comme l'atelier — et surtout comme le corpus, dont
+        // les dépôts disque ne se rechargent pas à chaud. Les sources doivent
+        // basculer au même moment que les fiches : à chaud seules, elles
+        // pointeraient jusqu'au relancement vers des fiches d'une autre
+        // génération (noach / noaḥ). iOS les applique à chaud parce que son
+        // corpus l'est aussi ; le jour où Android recharge son corpus à chaud,
+        // les sources suivent dans le même geste. « Rien de neuf » et une panne de
+        // réseau ne laissent qu'une miette ; les autres refus se remontent —
+        // une garde qui refuse sans le dire est un gel programmé (iOS).
+        Thread {
+            runCatching { SourcesUpdater(applicationContext).synchronize() }
+                .onSuccess { resultat ->
+                    if (resultat.isRefusal && resultat != SourcesUpdater.Result.ManifestUnreachable) {
+                        rapporteur.report(IllegalStateException("sources : $resultat"), "synchronisation des sources")
+                    } else {
+                        rapporteur.breadcrumb("synchronisation des sources : $resultat")
+                    }
+                }
+                .onFailure { rapporteur.report(it, "synchronisation des sources") }
+        }
+            .apply { isDaemon = true }
+            .start()
+
         // ## L'atelier, en fond, à chaque lancement
         //
         // Le manifeste, puis les octets s'ils ont changé, posés dans une
@@ -780,6 +824,7 @@ public class MainActivity : ComponentActivity() {
                     lexique = lexique,
                     chuqqot = chuqqot,
                     shemot = shemot,
+                    sources = sources,
                     recherche = recherche,
                     recents = recents,
                     qahal = qahal,
@@ -818,6 +863,7 @@ private fun Racine(
     lexique: LexiconModel,
     chuqqot: ChuqqotModel,
     shemot: ShemotRepository,
+    sources: SourcesRepository,
     recherche: SearchModel,
     recents: RecentsModel,
     qahal: QahalModel,
@@ -914,6 +960,9 @@ private fun Racine(
     // ouvre un nom depuis une fiche de concept doit retrouver la sienne en
     // fermant.
     var shem: String? by rememberSaveable { mutableStateOf(null) }
+    // Le verset dont on a demandé la source — sa **position**, jamais son
+    // numéro, et le titre de son unité pour l'en-tête de la feuille.
+    var sourceDemandee: SourceRequest? by rememberSaveable(stateSaver = SourceRequest.Saver) { mutableStateOf(null) }
     // Le verset qu'un renvoi vient rejoindre — il fait **défiler**. La
     // désignation, elle, passe par `lecture.basculer` : l'auteur a arbitré que
     // le verset visé soit sélectionné comme s'il l'avait touché du doigt.
@@ -2010,6 +2059,14 @@ private fun Racine(
                                     lexique.charger()
                                     terme = lemme
                                 },
+                                // L'appui long montre la source. Sa vibration est
+                                // celle de l'appui long du système : elle dit qu'un
+                                // geste a abouti, pas qu'un verset est désigné.
+                                onSource = { position ->
+                                    haptique.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    lexique.charger()
+                                    sourceDemandee = SourceRequest(position, chapitre.title)
+                                },
                             )
                             }
                         }
@@ -2161,6 +2218,46 @@ private fun Racine(
                 chapitre = lecture.chapitre,
                 preferences = preferences,
                 onChange = onPreferences,
+            )
+        }
+    }
+
+    // ## La feuille du verset d'origine
+    //
+    // Composée **avant** les feuilles de fiche : une fiche ouverte depuis un mot
+    // de l'hébreu se pose par-dessus, et la refermer rend le verset.
+    sourceDemandee?.let { demande ->
+        // Le lexique arrive en fond : la fonction change quand il est là, et les
+        // cartes relisent leur fiche.
+        val termes = lexique.entrees
+        val ficheDUnMot = remember(termes, shemot) {
+            { cible: CibleDuNiveauTrois ->
+                when (cible) {
+                    is CibleDuNiveauTrois.Term -> termes.firstOrNull { it.lemma == cible.lemma }
+                        ?.let { WordEntry(it.title, it.hebrew, it.definition.orEmpty()) }
+                    // Le corps se lit dans la part de sa lettre ; illisible, la
+                    // fiche garde son titre plutôt que de disparaître (iOS).
+                    is CibleDuNiveauTrois.Shem -> shemot.fiche(cible.lemma)
+                        ?.let { WordEntry(it.title, null, shemot.definition(cible.lemma).orEmpty()) }
+                }
+            }
+        }
+        ONTModalSheet(
+            onDismissRequest = { sourceDemandee = null },
+            containerColor = ONTColors.background(theme),
+        ) {
+            SourceVerseSheet(
+                unitTitle = demande.unitTitle,
+                position = demande.position,
+                sources = sources,
+                reglages = preferences,
+                entryOf = ficheDUnMot,
+                onOpenEntry = { cible ->
+                    when (cible) {
+                        is CibleDuNiveauTrois.Term -> terme = cible.lemma
+                        is CibleDuNiveauTrois.Shem -> shem = cible.lemma
+                    }
+                },
             )
         }
     }
@@ -2345,3 +2442,25 @@ private val PLANCHER_DES_LIBELLES = 10.dp
 
 /** L'air laissé de chaque côté d'un libellé, dans la largeur de son onglet. */
 private val MARGE_DES_LIBELLES = 4.dp
+
+/**
+ * La demande de la feuille du verset d'origine : **où** — la position, jamais le
+ * numéro — et le titre ONT de l'unité pour son en-tête. Sauvegardée comme les
+ * autres feuilles : une rotation recrée l'activité, et le lecteur doit retrouver
+ * la feuille qu'il lisait.
+ */
+private data class SourceRequest(val position: VersePosition, val unitTitle: String) {
+    companion object {
+        val Saver: androidx.compose.runtime.saveable.Saver<SourceRequest?, Any> =
+            androidx.compose.runtime.saveable.listSaver(
+                save = { r -> r?.let { listOf(it.position.book, it.position.unit, it.position.position, it.unitTitle) }.orEmpty() },
+                restore = { l ->
+                    if (l.size < 4) {
+                        null
+                    } else {
+                        SourceRequest(VersePosition(l[0] as String, l[1] as String, l[2] as Int), l[3] as String)
+                    }
+                },
+            )
+    }
+}
