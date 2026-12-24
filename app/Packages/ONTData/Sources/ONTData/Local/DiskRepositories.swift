@@ -582,9 +582,9 @@ public final class DiskChuqqotRepository: ChuqqotRepository, @unchecked Sendable
     ///
     /// Sans ça, une chuqqah fraîchement validée n'apparaîtrait qu'au prochain
     /// lancement : le cache tient la version d'avant, et rien ne lui dit
-    /// qu'elle a vieilli. C'est le trou exact que `DiskPrononciationRepository`
-    /// porte encore — construit en ligne dans `Composition`, personne ne peut
-    /// lui dire d'oublier. On ne le reproduit pas.
+    /// qu'elle a vieilli. La prononciation a porté ce trou jusqu'au
+    /// 24 décembre 2026 : construite en ligne dans `Composition`, personne ne
+    /// pouvait lui dire d'oublier. `DiskReaders` les tient désormais tous.
     public func oublier() {
         lock.lock()
         defer { lock.unlock() }
