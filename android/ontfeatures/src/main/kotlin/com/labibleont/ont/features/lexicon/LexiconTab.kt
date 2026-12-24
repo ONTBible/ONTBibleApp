@@ -182,34 +182,30 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit, choi
             .clickable { onOuvrir(entree.lemma) }
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        Row(
+        TitleBesideHebrew(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                UnbrokenTranscription.display(entree.title),
-                // L'or, comme dans le texte : un intraduisible se reconnaît à
-                // sa couleur, ici comme à la lecture ; et à sa fonte (#705).
-                style = hebreu(RoleDHebreu.Ligne),
-                color = ONTColors.accent(theme),
-                // TalkBack lit le titre tel qu'écrit, jamais les joints. Et
-                // le poids, comme la rangée d'un nom : sans lui, un titre long
-                // (une transcription japonaise) prenait toute la largeur et
-                // l'hébreu s'écrasait en colonne, une lettre par ligne.
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = entree.title },
-            )
-            entree.hebrew?.let {
+            title = {
                 Text(
-                    it,
-                    fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
-                    fontSize = tailleHebraique(LocalHebreuDInterface.current, 18f).sp,
-                    color = ONTColors.ink(theme).copy(alpha = 0.85f),
+                    UnbrokenTranscription.display(entree.title),
+                    // L'or, comme dans le texte : un intraduisible se reconnaît à
+                    // sa couleur, ici comme à la lecture ; et à sa fonte (#705).
+                    style = hebreu(RoleDHebreu.Ligne),
+                    color = ONTColors.accent(theme),
+                    // TalkBack lit le titre tel qu'écrit, jamais les joints.
+                    modifier = Modifier.semantics { contentDescription = entree.title },
                 )
-            }
-        }
+            },
+            hebrew = entree.hebrew?.let {
+                {
+                    Text(
+                        it,
+                        fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
+                        fontSize = tailleHebraique(LocalHebreuDInterface.current, 18f).sp,
+                        color = ONTColors.ink(theme).copy(alpha = 0.85f),
+                    )
+                }
+            },
+        )
         entree.rendering?.let {
             Text(it, fontSize = 14.sp, color = ONTColors.ink(theme))
         }
@@ -293,28 +289,27 @@ private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit, choisie: Bool
             .clickable { onOuvrir(nom.lemma) }
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        Row(
+        TitleBesideHebrew(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                UnbrokenTranscription.display(nom.title),
-                style = hebreu(RoleDHebreu.Ligne),
-                color = ONTColors.shem(theme),
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = nom.title },
-            )
-            nom.hebrew?.let {
+            title = {
                 Text(
-                    it,
-                    fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
-                    fontSize = tailleHebraique(LocalHebreuDInterface.current, 18f).sp,
-                    color = ONTColors.ink(theme).copy(alpha = 0.85f),
+                    UnbrokenTranscription.display(nom.title),
+                    style = hebreu(RoleDHebreu.Ligne),
+                    color = ONTColors.shem(theme),
+                    modifier = Modifier.semantics { contentDescription = nom.title },
                 )
-            }
-        }
+            },
+            hebrew = nom.hebrew?.let {
+                {
+                    Text(
+                        it,
+                        fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
+                        fontSize = tailleHebraique(LocalHebreuDInterface.current, 18f).sp,
+                        color = ONTColors.ink(theme).copy(alpha = 0.85f),
+                    )
+                }
+            },
+        )
         // `null` : un corpus publié avant la mesure, ce qui n'est pas zéro ;
         // zéro : un nom sans passage dans le corps. Ni l'un ni l'autre ne
         // s'affiche, comme sur iOS.
