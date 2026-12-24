@@ -383,32 +383,44 @@ struct LargeursTests {
     // MARK: - Les épreuves
 
     @Test("chaque sujet rend de l'encre — sans quoi les mesures ne mesurent rien")
-    func chaqueSujetRendDeLEncre() throws {
+    func chaqueSujetRendDeLEncre() async throws {
         // Cette épreuve passe **avant** les trois autres dans l'ordre de
         // lecture, et c'est délibéré : les trois suivantes n'ont de valeur que
         // si celle-ci est verte. Un sujet dont `ImageRenderer` ne sait rien
         // faire sortirait blanc à toutes, et l'épreuve se croirait tenue.
+        //
+        // **Un sujet n'est déclaré muet qu'après trois rendus blancs.** Le
+        // 23 décembre 2026, entre 22 h 57 et 23 h 03, elle a rougi sur trois
+        // runs de CI et nulle part ailleurs — ni sur device, ni en local, seule
+        // ou dans la suite entière : deux runners et des simulateurs tournaient
+        // en même temps, et `ImageRenderer` rendait parfois une image vide.
+        // Un défaut de rendu réel, lui, est blanc à chaque fois — le témoin
+        // sans encre le garde plus bas.
         var muets: [String] = []
         for sujet in Sujet.allCases {
-            guard let rendu = rendre(sujet.vue, largeur: 375, cran: .large, peau: .mystique) else {
-                muets.append("\(sujet.nom) — le rendu a échoué")
+            let (rendu, essais) = await rendreAvecReessai(
+                sujet.vue, largeur: 375, cran: .large, peau: .mystique)
+            guard let rendu else {
+                muets.append("\(sujet.nom) — le rendu a échoué \(essais) fois")
                 continue
             }
             if rendu.partDEncre < Self.encreMinimale {
                 muets.append(
-                    "\(sujet.nom) — \(pourcent(rendu.partDEncre)) d'encre, "
+                    "\(sujet.nom) — \(pourcent(rendu.partDEncre)) d'encre après \(essais) essais, "
                         + "rendu à \(entier(rendu.taille.width))×\(entier(rendu.taille.height)) pt"
                 )
+            } else if essais > 1 {
+                // Rattrapé : le dire, pour qu'on sache si la saturation revient.
+                print("LargeursTests · \(sujet.nom) n'a rendu son encre qu'au \(essais)e essai")
             }
         }
-        #expect(
-            muets.isEmpty,
-            """
-            \(muets.count) sujet(s) ne rendent rien hors écran. Leurs mesures de \
-            largeur seraient vertes sans rien mesurer :
-            \(muets.map { "  · \($0)" }.joined(separator: "\n"))
-            """
-        )
+        // **Un relevé par sujet, sur une ligne.** Le commentaire multiligne
+        // d'un seul `#expect` ne sortait pas par xcbeautify : la CI disait
+        // « muets.isEmpty » sans dire qui.
+        for muet in muets {
+            print("LargeursTests · sujet muet : \(muet)")
+            Issue.record("sujet muet hors écran : \(muet)")
+        }
     }
 
     @Test("la mesure de marge atteint encore sa cible")
@@ -640,17 +652,21 @@ struct LargeursTests {
     }
 
     @Test("le témoin sans encre est bien signalé — sinon la garde ne garde rien")
-    func leTemoinSansEncreRougit() throws {
+    func leTemoinSansEncreRougit() async throws {
         // La garde contre le vert vide doit elle-même pouvoir rougir. Sans ce
         // témoin, rien ne dirait qu'elle sait distinguer une vue rendue d'une
         // vue que `ImageRenderer` a laissée blanche.
-        let rendu = try #require(
-            rendre(TemoinSansEncre(), largeur: 320, cran: .large, peau: .mystique)
-        )
+        //
+        // Rendu **par le même chemin que les sujets**, réessai compris : un
+        // réessai qui ferait passer le blanc pour de l'encre se verrait ici.
+        let (rendu, essais) = await rendreAvecReessai(
+            TemoinSansEncre(), largeur: 320, cran: .large, peau: .mystique)
+        let blanc = try #require(rendu)
+        #expect(essais == Self.essaisDeRendu, "le témoin blanc n'a pas épuisé ses essais : \(essais)")
         #expect(
-            rendu.partDEncre < Self.encreMinimale,
+            blanc.partDEncre < Self.encreMinimale,
             """
-            Une vue entièrement transparente compte pour \(pourcent(rendu.partDEncre)) \
+            Une vue entièrement transparente compte pour \(pourcent(blanc.partDEncre)) \
             d'encre. La garde laisserait donc passer un sujet non rendu, et les \
             trois mesures seraient vertes sans rien mesurer.
             """
@@ -658,6 +674,36 @@ struct LargeursTests {
     }
 
     // MARK: - Le rendu hors écran
+
+    /// Combien de rendus avant de déclarer un sujet muet : un, puis deux de plus.
+    static let essaisDeRendu = 3
+
+    /// Rend jusqu'à ce qu'il y ait de l'encre, au plus `essaisDeRendu` fois, en
+    /// rendant la main à la boucle principale entre deux essais. Rend le
+    /// dernier rendu et le nombre d'essais faits.
+    ///
+    /// Le réessai ne change que le **moment** du rendu, jamais ce qui est rendu
+    /// ni ce qui compte pour de l'encre : une vue réellement blanche l'est aux
+    /// trois essais.
+    private func rendreAvecReessai(
+        _ vue: some View,
+        largeur: CGFloat,
+        cran: ContentSizeCategory,
+        peau: ReadingTheme
+    ) async -> (Rendu?, Int) {
+        var dernier: Rendu?
+        for essai in 1...Self.essaisDeRendu {
+            if essai > 1 {
+                await Task.yield()
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            dernier = rendre(vue, largeur: largeur, cran: cran, peau: peau)
+            if let dernier, dernier.partDEncre >= Self.encreMinimale {
+                return (dernier, essai)
+            }
+        }
+        return (dernier, Self.essaisDeRendu)
+    }
 
     /// Rend un sujet et le décompose en pixels, ou rend `nil` si le rendu échoue.
     ///
