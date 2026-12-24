@@ -1,5 +1,11 @@
 package com.labibleont.ont.features.lexicon
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.labibleont.ont.kit.corpus.Block
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.produceState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,8 +60,21 @@ public fun ShemSheet(
     entree: ShemEntry,
     occurrences: List<Occurrence>,
     reglages: ReadingPreferences,
+    /** `ShemotRepository.definition` : la part de la lettre, lue à l'ouverture. */
+    lireLeCorps: (String) -> List<Block>?,
     modifier: Modifier = Modifier,
 ) {
+    // ## Le corps, lu à l'ouverture et hors du fil principal (iOS #903)
+    //
+    // La liste des noms ne porte plus les corps : ils vivent dans une part par
+    // lettre, jusqu'à 2,4 Mo de JSON pour la plus grosse. La décoder pendant la
+    // composition figerait l'ouverture de la feuille. La clé `entree.lemma` :
+    // une feuille réemployée pour un autre nom relit.
+    val corps by produceState<CorpsDeLaFiche>(CorpsDeLaFiche.EnLecture, entree.lemma) {
+        value = CorpsDeLaFiche.EnLecture
+        value = withContext(Dispatchers.IO) { lireLeCorps(entree.lemma) }
+            ?.let { CorpsDeLaFiche.Lu(it) } ?: CorpsDeLaFiche.Illisible
+    }
     // Une fiche est hors corpus : gloses et hébreu toujours visibles (iOS #751).
     val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
@@ -87,8 +106,18 @@ public fun ShemSheet(
         LexiconSectionTitle(stringResource(R.string.what_the_name_carries))
         // Même garde que pour un intraduisible : un en-tête sans rien dessous
         // a l'air complet.
-        if (entree.definition.isEmpty()) {
-            Text(stringResource(R.string.shem_without_entry), fontSize = 15.sp, color = ONTColors.inkSoft(theme))
+        when (val c = corps) {
+            CorpsDeLaFiche.EnLecture -> CircularProgressIndicator(
+                color = ONTColors.inkSoft(theme),
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = espace.m),
+            )
+            // Pas « pas encore écrite » : la fiche l'est peut-être, c'est sa
+            // lecture qui a échoué. Le dire autrement mentirait sur l'état du vault.
+            CorpsDeLaFiche.Illisible ->
+                Text(stringResource(R.string.shem_unreadable), fontSize = 15.sp, color = ONTColors.inkSoft(theme))
+            is CorpsDeLaFiche.Lu -> if (c.blocs.isEmpty()) {
+                Text(stringResource(R.string.shem_without_entry), fontSize = 15.sp, color = ONTColors.inkSoft(theme))
+            }
         }
 
         // ## Le rendu des blocs est délégué — arbitrage iOS du 18 septembre 2026
@@ -109,7 +138,7 @@ public fun ShemSheet(
         // Deux régimes pour le même composant sur deux plateformes divergeraient
         // à la première correction — c'est l'argument qui avait déjà fait préférer
         // un drapeau à une seconde vue, un cran plus bas.
-        for (bloc in entree.definition) {
+        for (bloc in (corps as? CorpsDeLaFiche.Lu)?.blocs.orEmpty()) {
             BlocDeFiche(
                 bloc = bloc,
                 typo = typo,
@@ -134,4 +163,12 @@ public fun ShemSheet(
 
         Spacer(Modifier.height(espace(48)))
     }
+}
+
+private sealed interface CorpsDeLaFiche {
+    data object EnLecture : CorpsDeLaFiche
+    data class Lu(val blocs: List<Block>) : CorpsDeLaFiche
+
+    /** Le corps n'a pu être lu d'aucune source — une divergence entre l'index et ses parts, pas une fiche à écrire. */
+    data object Illisible : CorpsDeLaFiche
 }

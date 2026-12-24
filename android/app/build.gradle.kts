@@ -271,14 +271,6 @@ tasks.register<Sync>("copierLesDonnees") {
     // d'origine, ces deux lignes disparaissent et `sources` rejoint
     // `connusDuCorpus`.
     exclude("sources/**")
-
-    // **Les fiches de Shem partagées**, même raison : `corpus.sh` copie
-    // `shemot/` depuis le 24 décembre 2026 pour iOS, qui lit l'index et les
-    // parts à la place de `shemot.json`. Android lit encore le fichier entier ;
-    // embarquer les parts doublerait les fiches dans le paquet sans lecteur.
-    // Écart de parité : le jour où Android lira l'index, ces lignes partent et
-    // `shemot` quitte `exclusDeLaCopie`.
-    exclude("shemot/**")
 }
 
 /**
@@ -350,7 +342,10 @@ val connusDuCorpus = setOf(
     // Lu par l'écran Ḥuqqot depuis le 16 décembre 2026 (#273).
     "chuqqot.json",
     "sources",
-    // Connu pour être exclu, comme `sources` : voir `exclusDeLaCopie`.
+    // L'index et les parts des fiches de Shem, lus par `ShemotShelf` depuis le
+    // 24 décembre 2026 (iOS #903). Dans le paquet, l'index l'emporte sur
+    // `shemot.json`, qui ne répond plus que si l'index manquait — comme sur
+    // iOS, qui embarque aussi les deux.
     "shemot",
 )
 
@@ -366,7 +361,6 @@ val connusDuCorpus = setOf(
  */
 val exclusDeLaCopie = setOf(
     "sources", // les langues sources, même date et même raison
-    "shemot", // l'index et les parts des fiches de Shem, lus par iOS seul
 )
 
 tasks.register("verifierLeCorpus") {

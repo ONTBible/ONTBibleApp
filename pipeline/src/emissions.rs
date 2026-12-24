@@ -354,12 +354,7 @@ pub const ARTEFACTS: &[Artefact] = &[
         jetons: &["shemot/index"],
         lectures: &[
             (Liseuse::Ios, Lecture::Lit),
-            (
-                Liseuse::Android,
-                Lecture::Lacune(
-                    "Android lit encore `shemot.json` entier ; il suit iOS sur ce chantier",
-                ),
-            ),
+            (Liseuse::Android, Lecture::Lit),
             (
                 Liseuse::Site,
                 Lecture::Ignore(

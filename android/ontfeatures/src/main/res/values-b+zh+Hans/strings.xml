@@ -276,4 +276,5 @@
     </plurals>
     <string name="sync_consent_footer">您的标记和笔记反映了您在读什么、在哪里停下。只要此开关关闭，它们就不会离开此设备。</string>
     <string name="lexicon_pick_an_entry">选择一个条目，在此阅读。</string>
+    <string name="shem_unreadable">未找到词条</string>
 </resources>
