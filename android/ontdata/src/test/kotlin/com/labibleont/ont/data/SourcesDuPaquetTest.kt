@@ -14,6 +14,8 @@ import java.io.File
 import java.nio.file.Files
 import java.text.Normalizer
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -90,7 +92,17 @@ class SourcesDuPaquetTest {
 
     @Test
     fun `la cause accentuee du manifeste tombe sur le bon cas`() {
-        val sources = depot().sources("chazon-barukh") as BookSources.None
+        // Le livre se cherche dans le manifeste, il ne se nomme pas : l'épreuve
+        // figeait `chazon-barukh`, qui a reçu son témoin syriaque le
+        // 24 décembre 2026 (vault 613eae4b), et elle a rougi sur les deux
+        // plateformes sans que rien ne soit cassé. Ce qu'elle garde, c'est le
+        // décodage de « témoin », accent compris.
+        val manifeste = ontJson.parseToJsonElement(File(donnees, "sources/manifeste.json").readText()).jsonObject
+        val livre = manifeste.getValue("livres").jsonObject.entries
+            .firstOrNull { (_, v) -> v.jsonObject["cause"]?.jsonPrimitive?.content == "témoin" }
+            ?.key
+        checkNotNull(livre) { "plus aucun livre du manifeste ne porte la cause « témoin » : l'épreuve n'a plus rien à lire" }
+        val sources = depot().sources(livre) as BookSources.None
         assertEquals(AbsenceCause.TextLost, sources.transmission?.cause)
     }
 
