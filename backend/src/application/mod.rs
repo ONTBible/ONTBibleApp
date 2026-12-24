@@ -103,13 +103,34 @@ pub struct App {
     pub workshop_store: Option<Arc<dyn WorkshopStore>>,
 }
 
+/// Un paquet d'atelier, le canal qui le sert, et d'où il vient.
+pub struct ServedWorkshop {
+    pub package: Arc<Atelier>,
+    pub channel: WorkshopChannel,
+    /// Vrai quand il vient du stockage (S3), faux quand c'est le zip de repli.
+    pub from_store: bool,
+}
+
 impl App {
     /// Le paquet servi sur un canal : celui du stockage s'il en a un, sinon
     /// celui du zip.
     pub async fn workshop_package(&self, channel: WorkshopChannel) -> Option<Arc<Atelier>> {
+        self.served_workshop(channel)
+            .await
+            .map(|served| served.package)
+    }
+
+    /// Le paquet servi sur un canal, **avec sa provenance** : seul un paquet
+    /// venu du stockage peut se télécharger par une adresse signée — le zip de
+    /// la Lambda n'a pas d'objet à désigner.
+    pub async fn served_workshop(&self, channel: WorkshopChannel) -> Option<ServedWorkshop> {
         if let Some(store) = &self.workshop_store {
             if let Some(package) = store.package(channel).await {
-                return Some(package);
+                return Some(ServedWorkshop {
+                    package,
+                    channel,
+                    from_store: true,
+                });
             }
         }
         let zip = match channel {
@@ -126,7 +147,23 @@ impl App {
                 "atelier : servi depuis le zip de la Lambda"
             );
         }
-        zip
+        zip.map(|package| ServedWorkshop {
+            package,
+            channel,
+            from_store: false,
+        })
+    }
+
+    /// L'adresse signée du paquet d'un canal, si le stockage sait la donner.
+    pub async fn workshop_download_url(
+        &self,
+        channel: WorkshopChannel,
+        valid_for: std::time::Duration,
+    ) -> Option<String> {
+        self.workshop_store
+            .as_ref()?
+            .download_url(channel, valid_for)
+            .await
     }
 
     /// Les droits **effectifs** : le socle, réuni à ce qui a été accordé.

@@ -1,5 +1,9 @@
 package com.labibleont.ont.features.you
 
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -91,6 +95,8 @@ public enum class DestinationVous {
  */
 @Composable
 public fun YouTab(
+    /** Le grand titre dans le contenu : vrai en feuille, faux en onglet, où la barre le porte. */
+    avecTitre: Boolean = true,
     preferences: ReadingPreferences,
     slotsRediges: Int,
     slotsTotal: Int,
@@ -124,6 +130,9 @@ public fun YouTab(
     onConnecter: (String) -> Unit,
     onDeconnecter: () -> Unit,
     onPasEncore: () -> Unit,
+    /** « Synchroniser mes annotations » : n'a de sens qu'un compte ouvert. */
+    consentement: Boolean = false,
+    onConsentement: (Boolean) -> Unit = {},
     /**
      * Vrai en build de développement.
      *
@@ -145,7 +154,9 @@ public fun YouTab(
             // « Compte » et non plus « Vous » — Gloire, le 10 décembre 2026 :
             // « compte en FR, account en EN ». Le mot nomme l'écran ; il ne
             // s'adresse plus à la personne.
-            ONTLargeTitle(stringResource(R.string.compte))
+            // En onglet, le titre est dans la grande barre repliable ; en feuille,
+            // ouverte depuis le panneau, aucune barre ne le porte.
+            if (avecTitre) ONTLargeTitle(stringResource(R.string.compte))
 
             // ## L'administration, au-dessus du compte
             //
@@ -196,9 +207,36 @@ public fun YouTab(
                             color = ONTColors.ink(theme),
                             fontSize = 15.sp,
                         )
+                        // Le consentement est explicite et séparé : les
+                        // annotations d'un lecteur de Bible révèlent des
+                        // convictions religieuses (RGPD, article 9), et ne
+                        // partent pas sur la foi d'une case noyée ailleurs.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .toggleable(value = consentement, role = Role.Switch, onValueChange = onConsentement)
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.sync_my_annotations),
+                                color = ONTColors.ink(theme),
+                                fontSize = 16.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(checked = consentement, onCheckedChange = null)
+                        }
                         BoutonDeConnexion(stringResource(R.string.sign_out)) { onDeconnecter() }
                     }
                 }
+            }
+            if (fournisseurConnecte != null) {
+                Text(
+                    stringResource(R.string.sync_consent_footer),
+                    color = ONTColors.inkSoft(theme),
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(start = espace.l, end = espace.l, top = espace.s),
+                )
             }
             Text(
                 // Le dire avant qu'on se demande : rien n'oblige à créer un
@@ -327,6 +365,13 @@ public fun YouTab(
                 // Georgia n'y est pas : on ne la distribue pas.
                 ONTRow(titre = stringResource(R.string.body_fonts), fin = { Valeur(FONTES_DU_CORPS.joinToString() + " — OFL") })
                 ONTGroupDivider()
+                // La carte des personnes est sous CC BY 4.0 : qui est derrière
+                // chaque nom, et la séparation des homonymes, viennent de
+                // TIPNR. La licence exige l'attribution là où l'œuvre est
+                // distribuée (iOS #895, 24 décembre 2026). La valeur ne se
+                // traduit pas : ce sont des sources et une licence.
+                ONTRow(titre = stringResource(R.string.people), fin = { Valeur("TIPNR — STEPBible.org, Tyndale House Cambridge — CC BY 4.0") })
+                ONTGroupDivider()
                 ONTRow(
                     titre = stringResource(R.string.open_source_licenses),
                     onClick = { onAller(DestinationVous.LICENCES) },
@@ -364,9 +409,23 @@ private fun Chevron() {
 }
 
 @Composable
-private fun Valeur(texte: String) {
+private fun RowScope.Valeur(texte: String) {
     val theme = LocalReadingTheme.current
-    Text(texte, color = ONTColors.inkSoft(theme), fontSize = 15.sp)
+    // ## La valeur partage la ligne, elle ne la prend pas
+    //
+    // Sans poids, une `Row` mesure la valeur d'abord, et lui laisse toute la
+    // largeur qu'elle demande : le titre héritait du reste — la largeur d'une
+    // lettre — et « Hébreu » s'écrivait verticalement sous une liste de fontes
+    // qui le recouvrait. Pondérée, la valeur occupe sa part et s'y aligne à
+    // droite : la longue passe à la ligne, la courte reste au bord, et le
+    // titre ne se coupe plus qu'entre deux mots.
+    Text(
+        texte,
+        color = ONTColors.inkSoft(theme),
+        fontSize = 15.sp,
+        textAlign = TextAlign.End,
+        modifier = Modifier.weight(1.4f).padding(start = ontSpacing.m),
+    )
 }
 
 /**

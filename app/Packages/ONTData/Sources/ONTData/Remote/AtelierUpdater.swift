@@ -257,15 +257,35 @@ public actor AtelierUpdater {
         }
     }
 
+    /// Ce que l'app met dans `Accept` pour recevoir l'adresse de l'atelier
+    /// plutôt que ses octets. `application/json` suit : un serveur d'avant le
+    /// pointeur, ou un paquet servi depuis le zip de la Lambda, rend le corps.
+    static let typeDuPointeur = "application/vnd.ont.atelier-pointer+json"
+
+    /// La réponse pointeur : une URL S3 signée cinq minutes.
+    struct Pointeur: Decodable {
+        let url: URL
+        let etag: String
+    }
+
     /// Les octets du corpus, **décompressés par `URLSession`**.
     ///
     /// Le serveur sert du gzip avec `Content-Encoding: gzip`, et `URLSession`
     /// le défait de façon transparente — c'est pourquoi le paquet est une
     /// enveloppe JSON et non une archive : iOS ne sait ouvrir ni `tar` ni `zip`
     /// sans dépendance, et le `zlib` d'Apple n'est pas gzip.
+    ///
+    /// ## Au-delà de 6 Mo, le pointeur — 23 décembre 2026
+    ///
+    /// Une réponse Lambda plafonne à 6 Mo, base64 compris : le paquet de
+    /// 5,87 Mo gzippés en faisait ~7,5. On demande donc l'**adresse**, puis on
+    /// télécharge l'objet chez S3, qui force lui aussi
+    /// `Content-Encoding: gzip` : la décompression ne change pas.
     private func descendreLeCorpus(jeton: String, manifeste: Manifeste) async throws -> Enveloppe {
         var requete = URLRequest(url: origine.appendingPathComponent("atelier"))
         requete.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
+        requete.setValue(
+            "\(Self.typeDuPointeur), application/json;q=0.5", forHTTPHeaderField: "Accept")
         // L'`ETag` que nous avons déjà, s'il y en a un. Le serveur rend `304`
         // quand il est à jour — et ce cas est déjà écarté par la comparaison
         // d'empreintes plus haut, donc le recevoir ici dirait que le manifeste
@@ -274,7 +294,8 @@ public actor AtelierUpdater {
             requete.setValue("\"\(pose.empreinte)\"", forHTTPHeaderField: "If-None-Match")
         }
 
-        let (octets, reponse): (Data, URLResponse)
+        var octets: Data
+        let reponse: URLResponse
         do {
             (octets, reponse) = try await session.data(for: requete)
         } catch {
@@ -284,6 +305,11 @@ public actor AtelierUpdater {
         guard let http = reponse as? HTTPURLResponse, http.statusCode == 200 else {
             let statut = (reponse as? HTTPURLResponse)?.statusCode ?? 0
             throw Echec.reseau("statut \(statut) sur le corpus")  // ne se traduit pas : diagnostic interne
+        }
+
+        let typeRecu = http.value(forHTTPHeaderField: "Content-Type") ?? ""
+        if typeRecu.lowercased().hasPrefix(Self.typeDuPointeur) {
+            octets = try await suivreLePointeur(octets)
         }
 
         do {
@@ -306,6 +332,33 @@ public actor AtelierUpdater {
         } catch {
             throw Echec.corpusIllisible(error.localizedDescription)
         }
+    }
+
+    /// Télécharge l'objet désigné par le pointeur, **sans `Authorization`**.
+    ///
+    /// L'URL porte déjà sa signature dans ses paramètres ; S3 refuse une requête
+    /// qui présente deux mécanismes d'authentification à la fois — mesuré le
+    /// 24 décembre 2026 : `400 Bad Request` dès qu'un `Bearer` accompagne l'URL.
+    /// D'où une requête neuve, et non la précédente réadressée.
+    private func suivreLePointeur(_ corps: Data) async throws -> Data {
+        let pointeur: Pointeur
+        do {
+            pointeur = try JSONDecoder().decode(Pointeur.self, from: corps)
+        } catch {
+            throw Echec.corpusIllisible("pointeur : \(error.localizedDescription)")  // ne se traduit pas : diagnostic interne
+        }
+
+        let (octets, reponse): (Data, URLResponse)
+        do {
+            (octets, reponse) = try await session.data(for: URLRequest(url: pointeur.url))
+        } catch {
+            throw Echec.reseau(error.localizedDescription)
+        }
+        guard let http = reponse as? HTTPURLResponse, http.statusCode == 200 else {
+            let statut = (reponse as? HTTPURLResponse)?.statusCode ?? 0
+            throw Echec.reseau("statut \(statut) sur l'objet de l'atelier")  // ne se traduit pas : diagnostic interne
+        }
+        return octets
     }
 
     /// Écrit dans un candidat, puis bascule d'un seul geste.

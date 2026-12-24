@@ -55,7 +55,13 @@ pub fn corpus_root(vault: &Path) -> Result<PathBuf, String> {
         return Ok(vault.to_path_buf());
     }
     let mut leftovers = Vec::new();
-    for tree in TREES.iter().map(|(_, dossier)| *dossier).chain([SKELETON]) {
+    let anciens = ANCIENS_NOMS.iter().map(|(_, ancien)| *ancien);
+    for tree in TREES
+        .iter()
+        .map(|(_, dossier)| *dossier)
+        .chain([SKELETON])
+        .chain(anciens)
+    {
         collect_markdown(&vault.join(tree), &mut leftovers);
     }
     if leftovers.is_empty() {
@@ -255,10 +261,71 @@ pub fn out() -> PathBuf {
 /// La phrase a été répétée comme une garantie — « rien ne partira avant
 /// validation » — sur un sujet où c'est le texte de l'auteur qui est en jeu.
 /// Un commentaire faux ne se contente pas d'être inexact : il se cite.
-pub const TREES: [(Status, &str); 2] = [
-    (Status::Locked, "locked"),
-    (Status::Brouillon, "brouillons"),
-];
+///
+/// ## `drafts`, et non plus `brouillons`
+///
+/// Décision de l'auteur du 24 décembre 2026 : un nom de dossier qui n'est pas
+/// de l'hébreu s'écrit en anglais. Le dossier change de nom, **le statut émis
+/// ne change pas** : `brouillon` dans `dist/` est un contrat avec les apps.
+/// L'ancien nom se lit encore, voir [`ANCIENS_NOMS`].
+pub const TREES: [(Status, &str); 2] = [(Status::Locked, "locked"), (Status::Brouillon, "drafts")];
+
+/// Les noms qu'un arbre portait avant, et qui se lisent encore.
+///
+/// Le vault ne déménage qu'une fois ce pipeline passé sur toutes les voies qui
+/// le construisent — `webapp` pour le site, `app-store` pour le corpus publié.
+/// Pendant ce temps, un même pipeline doit lire le vault d'avant et celui
+/// d'après : `(nom, ancien nom)`.
+pub const ANCIENS_NOMS: [(&str, &str); 1] = [("drafts", "brouillons")];
+
+/// Le dossier où vit l'arbre `arbre` sous `base` : son nom actuel, ou l'ancien
+/// s'il est le seul à porter des unités.
+///
+/// Un dossier vide ou un `.DS_Store` ne compte pas, comme pour
+/// [`corpus_root`] : seul un `.md` fait d'un dossier un arbre habité. Le cas où
+/// les deux noms portent des unités est refusé en amont par
+/// [`verifier_les_noms_d_arbre`] ; cette fonction ne choisit donc jamais entre
+/// deux arbres habités.
+pub fn dossier_d_arbre(base: &Path, arbre: &str) -> PathBuf {
+    let actuel = base.join(arbre);
+    let Some((_, ancien)) = ANCIENS_NOMS.iter().find(|(nom, _)| *nom == arbre) else {
+        return actuel;
+    };
+    let ancien = base.join(ancien);
+    if !porte_des_unites(&actuel) && porte_des_unites(&ancien) {
+        ancien
+    } else {
+        actuel
+    }
+}
+
+/// **Un arbre ne porte qu'un nom à la fois.**
+///
+/// Si l'ancien et le nouveau nom portent tous deux des unités, le pipeline
+/// s'arrête et nomme les deux dossiers. Choisir l'un ferait disparaître les
+/// unités de l'autre sans un mot — le cas d'une pull request ouverte avant le
+/// renommage, puis fusionnée après.
+pub fn verifier_les_noms_d_arbre(base: &Path) -> Result<(), String> {
+    for (nom, ancien) in ANCIENS_NOMS {
+        let (actuel, vieux) = (base.join(nom), base.join(ancien));
+        if porte_des_unites(&actuel) && porte_des_unites(&vieux) {
+            return Err(format!(
+                "`{}` et `{}` portent tous deux des unités : c'est le même arbre \
+                 sous deux noms, et l'un serait ignoré. Déplacer le contenu de \
+                 `{ancien}/` dans `{nom}/`.",
+                vieux.display(),
+                actuel.display(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn porte_des_unites(dossier: &Path) -> bool {
+    let mut trouves = Vec::new();
+    collect_markdown(dossier, &mut trouves);
+    !trouves.is_empty()
+}
 
 /// Le troisième arbre — le travail en cours, qui ne sort pas.
 ///
@@ -388,6 +455,12 @@ pub const SOURCES: &str = "sources";
 /// ne porte que l'explication au lecteur, et remplace la définition quand elle
 /// existe.
 pub const LEXIQUE: &str = "lexique";
+
+/// Les fiches traduites — `traductions/<langue>/lexique/<clé>.md`, une clé
+/// par fiche, la même que dans `lexique/`.
+///
+/// Facultatif : un vault sans ce dossier construit comme avant, en français.
+pub const TRANSLATIONS: &str = "traductions";
 
 /// Les titres d'affichage des corpus et des modes.
 ///
@@ -1265,6 +1338,64 @@ mod tests_du_rangement {
         std::fs::create_dir_all(v.0.join("locked")).expect("le dossier");
         std::os::unix::fs::symlink(&v.0, v.0.join("locked/boucle")).expect("le lien");
         assert_eq!(corpus_root(&v.0), Ok(v.0.join(CORPUS)));
+    }
+
+    /// L'arbre se lit sous son nouveau nom.
+    #[test]
+    fn drafts_se_lit() {
+        let v = Scratch::new();
+        v.write("drafts/livre/unite-1.md");
+        assert_eq!(dossier_d_arbre(&v.0, "drafts"), v.0.join("drafts"));
+        assert_eq!(verifier_les_noms_d_arbre(&v.0), Ok(()));
+    }
+
+    /// **Pendant la transition, l'ancien nom se lit encore.**
+    #[test]
+    fn brouillons_se_lit_encore() {
+        let v = Scratch::new();
+        v.write("brouillons/livre/unite-1.md");
+        assert_eq!(dossier_d_arbre(&v.0, "drafts"), v.0.join("brouillons"));
+        assert_eq!(verifier_les_noms_d_arbre(&v.0), Ok(()));
+    }
+
+    /// Un nouveau dossier vide laissé à côté de l'ancien ne le masque pas.
+    #[test]
+    fn un_drafts_vide_ne_masque_pas_brouillons() {
+        let v = Scratch::new();
+        v.write("brouillons/livre/unite-1.md");
+        std::fs::create_dir_all(v.0.join("drafts/livre")).expect("le dossier");
+        std::fs::write(v.0.join("drafts/.DS_Store"), "").expect("le fichier");
+        assert_eq!(dossier_d_arbre(&v.0, "drafts"), v.0.join("brouillons"));
+        assert_eq!(verifier_les_noms_d_arbre(&v.0), Ok(()));
+    }
+
+    /// **Les deux noms habités arrêtent tout, et les deux sont nommés.**
+    #[test]
+    fn les_deux_noms_habites_rougissent() {
+        let v = Scratch::new();
+        v.write("drafts/livre/unite-1.md");
+        v.write("brouillons/livre/unite-2.md");
+        let erreur = verifier_les_noms_d_arbre(&v.0).expect_err("deux noms habités");
+        assert!(erreur.contains("brouillons"), "{erreur}");
+        assert!(erreur.contains("drafts"), "{erreur}");
+    }
+
+    /// Un arbre sans ancien nom se lit tel quel.
+    #[test]
+    fn un_arbre_sans_ancien_nom_ne_change_pas() {
+        let v = Scratch::new();
+        v.write("brouillons/livre/unite-1.md");
+        assert_eq!(dossier_d_arbre(&v.0, "locked"), v.0.join("locked"));
+    }
+
+    /// Un `drafts/` resté à côté de `corpus/` arrête tout, comme `brouillons/`.
+    #[test]
+    fn un_drafts_reste_a_cote_de_corpus_rougit() {
+        let v = Scratch::new();
+        v.write("corpus/locked/livre/unite-1.md");
+        v.write("drafts/livre/unite-2.md");
+        let erreur = corpus_root(&v.0).expect_err("deux rangements à la fois");
+        assert!(erreur.contains("drafts/livre/unite-2.md"), "{erreur}");
     }
 
     /// **Une unité restée à côté de `corpus/` arrête tout, et elle est nommée.**

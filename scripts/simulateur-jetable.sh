@@ -77,6 +77,15 @@
 # renommer le nôtre en `ONT SIM · <udid court>` : deux appareils du même nom
 # rendraient ambiguë la résolution par nom des autres scripts.
 #
+# ## Le runtime : le plus récent installé, jamais un numéro écrit ici
+#
+# Le script épinglait `iOS-27-2`. Le 23 décembre 2026, seul le 27.3 restait
+# installé, et `--prendre` échouait sur « Invalid runtime » : une mise à jour
+# d'Xcode suffisait à le casser, sans qu'aucune ligne du dépôt ait bougé.
+# `--prendre` demande donc à `simctl` les runtimes iOS **disponibles** et prend
+# le plus récent, comparé **par nombres** — 27.10 passe devant 27.3, ce
+# qu'un tri de chaînes inverserait. `ONT_SIM_RUNTIME` le remplace toujours.
+#
 # `scripts/test-disposable-simulator.sh` l'éprouve contre un faux `xcrun`, et
 # rougit contre la version d'avant.
 
@@ -86,7 +95,17 @@ readonly MARQUES="${TMPDIR:-/tmp}/ont-simulateur-jetable-$(id -u).d"
 
 readonly NOM="${ONT_SIM_NOM:-ONT SIM}"
 readonly MODELE="${ONT_SIM_MODELE:-com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro}"
-readonly RUNTIME="${ONT_SIM_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-27-2}"
+
+newest_ios_runtime() {
+  xcrun simctl list runtimes available -j | python3 -c "
+import json, sys
+ios = [r for r in json.load(sys.stdin)['runtimes']
+       if r.get('platform') == 'iOS' and r.get('isAvailable', True)]
+if ios:
+    newest = max(ios, key=lambda r: tuple(int(p) for p in r['version'].split('.')))
+    print(newest['identifier'])
+"
+}
 
 homonymes() {
   xcrun simctl list devices available -j | python3 -c "
@@ -97,8 +116,15 @@ print(sum(d['name'] == nom for v in json.load(sys.stdin)['devices'].values() for
 }
 
 prendre() {
-  local udid nom="$NOM"
-  udid="$(xcrun simctl create "$NOM" "$MODELE" "$RUNTIME")"
+  local udid nom="$NOM" runtime="${ONT_SIM_RUNTIME:-}"
+  if [ -z "$runtime" ]; then
+    runtime="$(newest_ios_runtime)"
+  fi
+  if [ -z "$runtime" ]; then
+    echo "aucun runtime iOS installé — Xcode ▸ Settings ▸ Components, ou ONT_SIM_RUNTIME" >&2
+    return 1
+  fi
+  udid="$(xcrun simctl create "$NOM" "$MODELE" "$runtime")"
 
   # La marque avant tout le reste : si la suite échoue, `--rendre` sait encore
   # que ce simulateur est le nôtre.

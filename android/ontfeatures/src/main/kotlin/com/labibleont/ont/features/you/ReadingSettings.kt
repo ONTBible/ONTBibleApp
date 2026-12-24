@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -25,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.components.ONTConnectedChoice
 import com.labibleont.ont.designsystem.typography.tailleHebraique
 import com.labibleont.ont.kit.reader.HebrewFont
 import com.labibleont.ont.designsystem.metrics.ontSpacing
@@ -254,17 +254,13 @@ public fun ReadingSettings(
 
             ONTSectionHeader(stringResource(R.string.theme))
             ONTGroup {
-                Column(modifier = Modifier.padding(espace.m)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(espace.s)) {
-                        for (t in ReadingTheme.entries) {
-                            FilterChip(
-                                selected = preferences.theme == t,
-                                onClick = { onChange(preferences.copy(theme = t)) },
-                                label = { Text(stringResource(t.labelRes()), fontSize = 13.sp) },
-                            )
-                        }
-                    }
-                }
+                ONTConnectedChoice(
+                    options = ReadingTheme.entries,
+                    selected = preferences.theme,
+                    onSelect = { onChange(preferences.copy(theme = it)) },
+                    label = { stringResource(it.labelRes()) },
+                    modifier = Modifier.padding(espace.m),
+                )
             }
 
             Spacer(Modifier.height(espace.xl))
@@ -373,30 +369,24 @@ private const val MOT_DE_DEMONSTRATION = "בְּרֵאשִׁית"
  */
 @Composable
 private fun NumerotationDesLivres(choisie: BookNumbering, onChoix: (BookNumbering) -> Unit) {
-    var ouvert by remember { mutableStateOf(false) }
-    val nomDe: (BookNumbering) -> String = {
-        when (it) {
-            BookNumbering.HEBREW -> "Alef, Bet"
-            BookNumbering.DIGITS -> "1, 2"
-        }
-    }
-    Box {
-        ONTRow(
-            titre = stringResource(R.string.book_numbering),
-            detail = nomDe(choisie),
-            onClick = { ouvert = true },
+    val theme = LocalReadingTheme.current
+    val espace = ontSpacing
+    Column(
+        Modifier.padding(horizontal = espace.l, vertical = espace.m),
+        verticalArrangement = Arrangement.spacedBy(espace.s),
+    ) {
+        Text(stringResource(R.string.book_numbering), color = ONTColors.ink(theme), fontSize = 16.sp)
+        ONTConnectedChoice(
+            options = BookNumbering.entries,
+            selected = choisie,
+            onSelect = onChoix,
+            label = {
+                when (it) {
+                    BookNumbering.HEBREW -> "Alef, Bet"
+                    BookNumbering.DIGITS -> "1, 2"
+                }
+            },
         )
-        DropdownMenu(expanded = ouvert, onDismissRequest = { ouvert = false }) {
-            BookNumbering.entries.forEach { valeur ->
-                DropdownMenuItem(
-                    text = { Text(nomDe(valeur)) },
-                    onClick = {
-                        ouvert = false
-                        onChoix(valeur)
-                    },
-                )
-            }
-        }
     }
 }
 

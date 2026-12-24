@@ -287,10 +287,12 @@ struct RootView: View {
             case .shem(let lemma):
                 guard let e = (try? shemot.entries())?.first(where: { $0.lemma == lemma })
                 else { return nil }
-                // `ShemEntry.definition` n'est pas facultative, à la différence
-                // de celle d'une entrée de glossaire juste au-dessus : le
-                // `?? []` recopié ne servait à rien.
-                return FicheAffichee(titre: e.title, hebreu: nil, definition: e.definition)
+                // Le corps ne voyage plus avec la liste : il se lit dans la
+                // part de sa lettre. Illisible, la fiche s'affiche sans corps
+                // plutôt que de disparaître — son titre reste juste.
+                return FicheAffichee(
+                    titre: e.title, hebreu: nil,
+                    definition: (try? shemot.definition(of: lemma)) ?? [])
             }
         })
         .environment(\.openURL, OpenURLAction { url in
@@ -338,6 +340,7 @@ struct RootView: View {
         // montrer qu'on a décidé.
         .ontFeuille(objet: $router.openedLemma, titre: String(localized: "Terme")) { selection in
             TermSheet(lemma: selection.id)
+                .ontEmpilerLesFiches(shemot: composition.shemotSurDisque)
                 .ontTheme(from: reading.preferences)
         }
         // **Deux feuilles et non une.** Un nom propre et un intraduisible ne
@@ -346,6 +349,7 @@ struct RootView: View {
         // tout nom dont un concept porte le lemme.
         .ontFeuille(objet: $router.openedShem, titre: String(localized: "Shem")) { selection in
             ShemSheet(lemma: selection.id, shemot: composition.shemotSurDisque)
+                .ontEmpilerLesFiches(shemot: composition.shemotSurDisque)
                 .ontTheme(from: reading.preferences)
         }
         // **Une référence qui ne mène nulle part répond quand même.**

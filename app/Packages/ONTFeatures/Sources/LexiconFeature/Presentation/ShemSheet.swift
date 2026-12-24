@@ -4,10 +4,11 @@ import SwiftUI
 
 /// La fiche d'un **Shem** — un porteur de nom.
 ///
-/// **Plus sobre que celle d'un intraduisible, et c'est voulu.** Une fiche de
-/// concept porte des repères qu'un nom propre n'a pas : la traduction arrêtée,
-/// les formes dérivées, la règle de balisage, le décompte des gloses. Les
-/// afficher vides ferait un écran qui promet ce qu'il n'a pas.
+/// **La forme de la fiche d'un intraduisible, sans ce qu'un nom n'a pas.**
+/// Elle a l'hébreu en tête, ses repères et ses passages depuis le 23 décembre
+/// 2026 (Gloire : « les fiches des shemot n'ont pas eu leur refonte »). Elle n'a
+/// ni traduction arrêtée ni règle de balisage : un nom propre ne se traduit pas.
+/// Un repère que le corpus publié ne mesure pas encore est omis, pas mis à zéro.
 ///
 /// Ce qu'elle porte, elle, est sa **structure** : quatre à six mouvements — la
 /// racine, le porteur, ce qu'il fait ailleurs dans le corpus, ce que son nom
@@ -23,6 +24,21 @@ public struct ShemSheet: View {
 
     let lemma: String
     private let shemot: any ShemotRepository
+    @State private var bodyOnly = true
+    /// Le corps de la fiche, lu **à l'ouverture** et hors du fil principal.
+    ///
+    /// La liste des noms ne porte plus les corps : ils vivent dans une part par
+    /// lettre, que le dépôt lit à la demande — jusqu'à 2,4 Mo de JSON pour la
+    /// plus grosse. La décoder dans `body` figerait l'ouverture de la feuille.
+    @State private var definition: DefinitionState = .loading
+
+    private enum DefinitionState: Equatable {
+        case loading
+        case loaded([Block])
+        /// Le corps n'a pu être lu d'aucune source — une divergence entre
+        /// l'index et ses parts, pas une fiche à écrire.
+        case unreadable
+    }
 
     public init(lemma: String, shemot: any ShemotRepository) {
         self.lemma = lemma
@@ -33,29 +49,53 @@ public struct ShemSheet: View {
         try? shemot.entries().first { $0.lemma == lemma }
     }
 
+    /// La lecture de la part, hors du fil principal.
+    private static func loadDefinition(
+        of lemma: String, from shemot: any ShemotRepository
+    ) async -> DefinitionState {
+        await Task.detached(priority: .userInitiated) {
+            guard let blocks = try? shemot.definition(of: lemma) else {
+                return DefinitionState.unreadable
+            }
+            return DefinitionState.loaded(blocks)
+        }.value
+    }
+
     public var body: some View {
         NavigationStack {
             List {
                 if let entree {
                     Section {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(entree.title)
-                                .font(ONTUI.hebreu(.ecran(26)))
-                                // La terre brûlée, la même qu'en lecture : le
-                                // lecteur doit reconnaître la couleur qu'il
-                                // vient de toucher.
-                                .foregroundStyle(ONTColors.shem(theme.mode))
+                        LexiconSheetHeader(
+                            hebrew: entree.hebrew,
+                            title: entree.title,
+                            // La terre brûlée, la même qu'en lecture : le
+                            // lecteur doit reconnaître la couleur qu'il vient
+                            // de toucher.
+                            titleColor: ONTColors.shem(theme.mode)
+                        ) {
                             Text("Nom propre")
                                 .font(ONTUI.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        .padding(.vertical, 4)
                         .accessibilityElement(children: .combine)
                     }
                     .ontRow()
 
                     Section(header: Text("Ce que son nom porte").font(ONTUI.enteteDeListe)) {
-                        if entree.sansDefinition {
+                        switch definition {
+                        case .loading:
+                            ProgressView()
+                                .frame(maxWidth: .infinity)
+                                .listRowSeparator(.hidden)
+                        case .unreadable:
+                            // Pas « pas encore écrite » : la fiche l'est
+                            // peut-être, c'est sa lecture qui a échoué. Le
+                            // dire autrement mentirait sur l'état du vault.
+                            Text("Fiche introuvable")
+                                .foregroundStyle(.secondary)
+                                .font(ONTUI.ligneDeListe)
+                        case .loaded(let blocks) where blocks.isEmpty:
                             // Même garde que pour un intraduisible : un écran
                             // qui montre un en-tête et rien dessous a l'air
                             // complet.
@@ -67,8 +107,8 @@ public struct ShemSheet: View {
                             )
                             .foregroundStyle(.secondary)
                                 .font(ONTUI.ligneDeListe)
-                        } else {
-                            ForEach(Array(entree.definition.enumerated()), id: \.offset) {
+                        case .loaded(let blocks):
+                            ForEach(Array(blocks.enumerated()), id: \.offset) {
                                 _, block in
                                 // Pas de trait entre deux paragraphes : voir
                                 // `TermSheet`.
@@ -78,6 +118,23 @@ public struct ShemSheet: View {
                         }
                     }
                     .ontRow()
+
+                    let passages = shemot.occurrences(of: lemma)
+
+                    LexiconLandmarksSection(
+                        // Le pipeline livre les passages dans l'ordre du
+                        // texte, introduction du livre en tête. Le premier
+                        // emploi est le premier **verset** où le nom paraît
+                        // dans le corps : une introduction le commente, elle
+                        // ne l'emploie pas.
+                        firstUse: passages.first { $0.level == .body && $0.verse != nil }
+                            .map(LexiconOccurrencesSection.reference),
+                        bodyCount: entree.bodyCount,
+                        glossCount: entree.glossCount,
+                        forms: entree.forms
+                    )
+
+                    LexiconOccurrencesSection(occurrences: passages, bodyOnly: $bodyOnly)
                 } else {
                     Section {
                         // Un lemme qu'aucune fiche ne porte : le corpus et
@@ -104,6 +161,13 @@ public struct ShemSheet: View {
             // d'un terme (Gloire, 16/12/26 : « la fiche est visuellement
             // cassée »). Les deux fiches s'ouvrent du même lexique ; elles
             // portent la même forme.
+            // Posé sur la `List`, qui est toujours rendue — jamais sur une
+            // vue qui peut ne rien rendre, où il ne partirait pas.
+            // `id: lemma` : une feuille réemployée pour un autre nom relit.
+            .task(id: lemma) {
+                definition = .loading
+                definition = await Self.loadDefinition(of: lemma, from: shemot)
+            }
             // Une fiche n'est pas le corpus : gloses et niveau 3 y restent
             // visibles. Voir `ONTTheme.horsCorpus`.
             .environment(\.ontTheme, theme.horsCorpus)

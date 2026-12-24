@@ -319,9 +319,9 @@ private fun Echec(motif: EchecDeDroits, onReessayer: () -> Unit) {
 /** Le nom d'un droit connu, dans la langue de l'interface. */
 @Composable
 private fun libelle(droit: String): String = when (droit) {
-    DroitDuCompte.ATELIER -> stringResource(R.string.droit_atelier)
+    DroitDuCompte.WORKSHOP -> stringResource(R.string.droit_workshop)
     DroitDuCompte.ADMINISTRATION -> stringResource(R.string.droit_administration)
-    DroitDuCompte.ATELIER_ESSAI -> stringResource(R.string.droit_essai)
+    DroitDuCompte.WORKSHOP_PREVIEW -> stringResource(R.string.droit_essai)
     // Une clé qu'un serveur plus récent connaît et pas nous : brute.
     else -> droit
 }

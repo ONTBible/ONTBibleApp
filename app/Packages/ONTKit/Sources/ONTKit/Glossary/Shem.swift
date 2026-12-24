@@ -20,24 +20,34 @@ public struct ShemEntry: Hashable, Sendable, Identifiable {
     public let lemma: String
     /// La forme d'affichage — `Qayin`, `Tuval-Qayin`, `Na'amah`.
     public let title: String
-    /// Le corps de la fiche, **titres de section compris**.
-    ///
-    /// Quatre à six mouvements, là où une fiche d'intraduisible est un bloc de
-    /// prose : la racine, le porteur, ce qu'il fait ailleurs dans le corpus, ce
-    /// que son nom porte après lui, et les renvois.
-    public let definition: [Block]
+    // Le corps de la fiche n'est pas ici : il se demande à
+    // `ShemotRepository.definition(of:)`, à l'ouverture. Voir ce port.
+    /// La forme hébraïque de la fiche, quand le vault la déclare — vocalisée,
+    /// ou en consonnes seules quand le témoin n'a pas de voyelles.
+    public let hebrew: String?
+    /// Les formes sous lesquelles le nom paraît dans le corpus.
+    public let forms: [String]
+    /// Les passages dans le corps du texte — `nil` quand le corpus publié
+    /// est antérieur à la mesure, ce qui n'est pas la même chose que zéro.
+    public let bodyCount: Int?
+    /// Les passages dans les gloses.
+    public let glossCount: Int?
 
     public var id: String { lemma }
 
-    public init(lemma: String, title: String, definition: [Block]) {
+    public init(
+        lemma: String,
+        title: String,
+        hebrew: String? = nil,
+        forms: [String] = [],
+        bodyCount: Int? = nil,
+        glossCount: Int? = nil
+    ) {
         self.lemma = lemma
         self.title = title
-        self.definition = definition
+        self.hebrew = hebrew
+        self.forms = forms
+        self.bodyCount = bodyCount
+        self.glossCount = glossCount
     }
-
-    /// Vrai quand la fiche n'a rien à dire du nom.
-    ///
-    /// Même garde que pour un intraduisible, et pour la même raison : un écran
-    /// qui montre un en-tête et rien dessous a l'air complet.
-    public var sansDefinition: Bool { definition.isEmpty }
 }

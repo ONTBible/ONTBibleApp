@@ -185,6 +185,13 @@ public final class ReadingModel {
     /// le relire tel quel figerait le registre du jour de la lecture. On le
     /// recompose donc ici. Une introduction, ou une unité que le corpus ne
     /// porte plus, garde le titre enregistré.
+    /// Le nom du livre s'affiche-t-il en nom ONT, donc en Literata italique ?
+    /// Sans livre connu, le titre enregistré est celui du corpus : un nom ONT.
+    public func bookNameIsHebrew(_ bookId: String) -> Bool {
+        guard let book = outline(bookId) else { return true }
+        return !Registre.frenchIsTitle(french: book.french, receivedFrench: preferences.french)
+    }
+
     public func unitTitle(book bookId: String, unit chapterId: String, recorded: String) -> String {
         guard let book = outline(bookId),
             let unit = book.chapters.first(where: { $0.id == chapterId }), unit.n > 0

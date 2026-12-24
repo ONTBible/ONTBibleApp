@@ -1,6 +1,7 @@
 package com.labibleont.ont.data.remote
 
 import android.content.Context
+import com.labibleont.ont.data.bundle.ShemotShelf
 import com.labibleont.ont.kit.ports.Reporter
 import com.labibleont.ont.kit.ports.SilentReporter
 import java.io.File
@@ -43,6 +44,8 @@ public class CorpusUpdater(
      * Muet par défaut, pour que les tests ne remontent rien.
      */
     private val rapporteur: Reporter = SilentReporter,
+    /** La langue des fiches traduites à télécharger ([ShemotLanguage]), `null` pour le français seul. */
+    private val langue: String? = null,
 ) {
 
     /**
@@ -58,9 +61,32 @@ public class CorpusUpdater(
         val genere: String = "",
         val fichiers: Map<String, Entree> = emptyMap(),
         val livres: Map<String, Entree> = emptyMap(),
+        /** Absente d'un manifeste publié avant le partage des fiches de Shem. */
+        val shemot: CarteDesShemot? = null,
     ) {
         @Serializable
         internal data class Entree(val chemin: String, val empreinte: String, val octets: Int)
+
+        /**
+         * Les fiches de Shem partagées — l'index sans corps, et une part de
+         * corps par lettre (24 décembre 2026, iOS #903).
+         *
+         * **Une carte à part, et pas des clés de plus dans `fichiers`.** Une
+         * version installée avant elle décode le manifeste sans la voir et
+         * continue de prendre `fichiers.shemot`, le fichier entier. Monter
+         * `schema` pour l'annoncer ferait refuser le manifeste **entier** à ces
+         * versions : plus aucune correction ne les atteindrait.
+         */
+        @Serializable
+        internal data class CarteDesShemot(
+            val index: Entree,
+            val parts: Map<String, Entree> = emptyMap(),
+            /** Les fiches traduites, par code de langue — absente tant que le site ne les publie pas (iOS #911). */
+            val languages: Map<String, CarteDeLangue>? = null,
+        )
+
+        @Serializable
+        internal data class CarteDeLangue(val index: Entree, val parts: Map<String, Entree> = emptyMap())
 
         /**
          * Tout ce qu'il désigne, sous la forme `nom local → entrée`.
@@ -72,6 +98,24 @@ public class CorpusUpdater(
          * ferait qu'occuper le disque.
          */
         val tout: kotlin.collections.List<Pair<String, Entree>>
+            get() = toutPour(langue = null)
+
+        /**
+         * [tout], plus les fiches traduites de **la seule** [langue] : un
+         * lecteur ne lit que la langue de son interface, et télécharger les
+         * six autres occuperait le disque pour rien.
+         */
+        fun toutPour(langue: String?): kotlin.collections.List<Pair<String, Entree>> = toutEnFrancais + fichiersTraduits(langue)
+
+        private fun fichiersTraduits(langue: String?): kotlin.collections.List<Pair<String, Entree>> {
+            val l = langue?.takeIf { ShemotShelf.langueSure(it) } ?: return emptyList()
+            val publiee = shemot?.languages?.get(l) ?: return emptyList()
+            return listOf(ShemotShelf.cheminDeLIndexTraduit(l) to publiee.index) +
+                publiee.parts.filterKeys { ShemotShelf.cleDePartSure(it) }
+                    .map { (cle, e) -> ShemotShelf.cheminDeLaPartTraduite(l, cle) to e }
+        }
+
+        private val toutEnFrancais: kotlin.collections.List<Pair<String, Entree>>
             get() {
                 val noms = mapOf(
                     "plan" to "corpus.json",
@@ -94,8 +138,38 @@ public class CorpusUpdater(
                     // Les ḥuqqot, depuis qu'Android a leur écran (#273).
                     "chuqqot" to "chuqqot.json",
                 )
-                return fichiers.mapNotNull { (cle, e) -> noms[cle]?.let { it to e } } +
-                    livres.map { (id, e) -> "books/$id.json" to e }
+                // **Le fichier entier ou les parts, jamais les deux.** Quand le
+                // manifeste porte les parts, `fichiers.shemot` reste publié
+                // pour les versions d'avant — le prendre aussi retéléchargerait
+                // 2,25 Mo compressés à chaque fiche corrigée, le défaut même
+                // que les parts réparent.
+                val ecartes = if (shemot == null) emptySet() else setOf("shemot")
+                return fichiers.mapNotNull { (cle, e) -> if (cle in ecartes) null else noms[cle]?.let { it to e } } +
+                    livres.map { (id, e) -> "books/$id.json" to e } +
+                    fichiersDesShemot
+            }
+
+        /**
+         * `shemot.json` est-il à retirer du disque ? Oui quand ce manifeste
+         * porte les parts, que l'index qu'il désigne est **réellement** posé, et
+         * que le fichier entier l'est encore.
+         */
+        internal fun entierDesShemotPerime(connus: Map<String, String>): Boolean {
+            val carte = shemot ?: return false
+            return connus[ShemotShelf.INDEX] == carte.index.empreinte && connus.containsKey(ShemotShelf.ENTIER)
+        }
+
+        /**
+         * L'index et les parts, sous leurs noms locaux — `shemot/index.json`,
+         * `shemot/a.json`. Une clé de part qui ne nommerait pas un simple
+         * fichier — `../x`, `a/b` — est écartée : elle écrirait hors du dossier.
+         */
+        private val fichiersDesShemot: kotlin.collections.List<Pair<String, Entree>>
+            get() {
+                val carte = shemot ?: return emptyList()
+                return listOf(ShemotShelf.INDEX to carte.index) +
+                    carte.parts.filterKeys { ShemotShelf.cleDePartSure(it) }
+                        .map { (cle, e) -> ShemotShelf.cheminDeLaPart(cle) to e }
             }
     }
 
@@ -279,7 +353,7 @@ public class CorpusUpdater(
         val connus = empreintesConnues().toMutableMap()
         var remplaces = 0
 
-        for ((local, entree) in manifeste.tout) {
+        for ((local, entree) in manifeste.toutPour(langue)) {
             if (connus[local] == entree.empreinte) continue
             val octets = telecharger(entree) ?: continue
             if (!ecrire(octets, local)) continue
@@ -292,7 +366,17 @@ public class CorpusUpdater(
             remplaces++
         }
 
-        if (remplaces > 0) {
+        // **Le fichier entier d'avant les parts n'a plus de lecteur** dès que
+        // l'index est posé : l'index l'emporte sur lui. Le garder laisserait
+        // 16,8 Mo sur l'appareil pour rien. Seulement une fois l'index
+        // **réellement** sur le disque : sans lui, ce fichier est encore ce
+        // qui répond à la place d'un bundle plus ancien.
+        val entierRetire = manifeste.entierDesShemotPerime(connus) &&
+            runCatching { File(dossier, ShemotShelf.ENTIER).delete() || !File(dossier, ShemotShelf.ENTIER).exists() }
+                .getOrDefault(false)
+        if (entierRetire) connus.remove(ShemotShelf.ENTIER)
+
+        if (remplaces > 0 || entierRetire) {
             // Après les fichiers, comme le registre et pour la même raison : une
             // estampille écrite d'avance promettrait un corpus qu'une coupure
             // aurait laissé à moitié posé.

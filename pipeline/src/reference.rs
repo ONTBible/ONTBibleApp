@@ -25,7 +25,7 @@
 //! reconnaît pas est ignorée, jamais fatale.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -713,6 +713,30 @@ pub struct Fiche {
     /// témoin faisait déjà la distinction, avec une donnée que le dépôt
     /// contenait depuis toujours.
     pub source: Option<SourceDeclaree>,
+    /// **La fiche nomme un porteur** — voir [`names_a_bearer`].
+    pub names_a_bearer: bool,
+}
+
+/// **Une fiche de Shem se reconnaît à la majuscule de son nom de fichier.**
+///
+/// Le dossier `lexique/` tient deux espèces de fiches, et rien dans leur
+/// texte ne les sépare à coup sûr : `## Le shém` ouvre la plupart des fiches
+/// de noms, mais le vault permet « un titre propre à la scène », et les fiches
+/// des porteurs anonymes (`La-femme-de-Noaḥ`) n'en ont pas. Mesuré sur la
+/// copie d'essai du 23 décembre 2026 : 125 fiches de Shem sans `## Le shém`.
+///
+/// Le nom de fichier, lui, suit la règle de l'écriture : **un mot s'écrit en
+/// minuscules, un nom porte sa majuscule** — `naḥash.md`, `ʾet-avec.md` d'un
+/// côté, `Avraham.md`, `ʾEliʿezer.md`, `La-femme-de-Noaḥ.md` de l'autre. Même
+/// derrière l'article : `ha-Qots.md` est un porteur. Sur les 3 928 fiches de
+/// l'essai, le critère ne contredit le contenu qu'une fois (`ʾEhyeh`, un nom
+/// divin écrit comme une fiche de mot), et il range alors du côté du nom.
+///
+/// Ce n'est pas la seule question posée à la fiche : un lemme du glossaire
+/// reste un terme même s'il porte une majuscule (`YHWH`, `ʾEl`). C'est
+/// `build` qui tranche, puisque c'est lui qui connaît le glossaire.
+pub fn names_a_bearer(stem: &str) -> bool {
+    stem.chars().any(char::is_uppercase)
 }
 
 /// Ce que la section `## Source` d'une fiche déclare.
@@ -723,7 +747,14 @@ pub struct SourceDeclaree {
     /// Sans le préfixe de segmentation du témoin : `c/853` appartient à
     /// l'occurrence, pas au lemme. La lettre, elle, reste — `1254 a` et
     /// `1254 b` sont deux mots.
-    pub strong: String,
+    ///
+    /// **Absent quand la fiche écrit `—`**, et c'est une déclaration, pas un
+    /// oubli (vault, 23 décembre 2026) : un nom hors du lexique de Strong n'a
+    /// pas de numéro, et deux porteurs qui partagent le même — les deux Lèmèkh —
+    /// n'en prennent aucun. L'hébreu se lit alors **pour l'affichage
+    /// seulement** : sans numéro, il ne joint jamais un mot du verset à une
+    /// fiche — sinon toucher un Nāḥōř ouvrirait la fiche de son homonyme.
+    pub strong: Option<String>,
     /// La forme absolue en hébreu — celle du dictionnaire.
     ///
     /// Les formes fléchies sont déjà dans `## Formes` ; celle-ci est le lemme.
@@ -765,6 +796,14 @@ fn source_declaree(texte: &str) -> Option<SourceDeclaree> {
         let (strong, hebreu) = t.split_once('·')?;
         let strong = strong.trim();
         let hebreu = hebreu.trim();
+        // `—` déclare « pas de numéro » : l'hébreu reste lisible, pourvu
+        // qu'il en soit. `— · *(aucun témoin hébreu)*` ne déclare rien.
+        if strong == "—" {
+            return crate::inline::has_hebrew(hebreu).then(|| SourceDeclaree {
+                strong: None,
+                hebreu: hebreu.to_string(),
+            });
+        }
         // Le numéro commence par un chiffre — sinon on lit autre chose que ce
         // qu'on croit, et mieux vaut se taire.
         if strong.is_empty()
@@ -774,7 +813,7 @@ fn source_declaree(texte: &str) -> Option<SourceDeclaree> {
             return None;
         }
         return Some(SourceDeclaree {
-            strong: strong.to_string(),
+            strong: Some(strong.to_string()),
             hebreu: hebreu.to_string(),
         });
     }
@@ -874,19 +913,24 @@ fn without_machine_sections(text: &str) -> String {
         .join("\n")
 }
 
-pub fn read_fiches(racine: &Path) -> HashMap<String, Fiche> {
+/// Les fiches de `lexique/`, par clé — ou l'erreur qui nomme deux fiches
+/// tombées sur la même.
+///
+/// ## Deux fiches, une clé : une erreur de build, et non un écrasement
+///
+/// La clé est `slugify(nom du fichier)` : casse abaissée, apostrophes et
+/// accents français ôtés (`ʾ` et `ʿ`, eux, restent — ce sont des consonnes).
+/// `Malkah.md` et `malkah.md` y tombent donc ensemble, et la seconde lue
+/// remplaçait la première sans un mot : un porteur et un mot, l'un des deux
+/// disparu du lexique.
+///
+/// APFS ne les distingue pas non plus : sur le Mac, les deux fichiers ne
+/// peuvent même pas coexister, et `git` en garde un seul selon l'ordre du
+/// checkout. Le défaut ne se voit donc qu'ailleurs — la CI, un clone Linux —,
+/// ce qui est la pire place pour le découvrir. On refuse, en nommant les deux.
+pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
     let mut fiches = HashMap::new();
-    let dossier = racine.join(crate::config::LEXIQUE);
-    let Ok(entrées) = std::fs::read_dir(&dossier) else {
-        return fiches;
-    };
-
-    let mut noms: Vec<_> = entrées
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "md"))
-        .collect();
-    noms.sort();
+    let noms = fiche_files(&racine.join(crate::config::LEXIQUE))?;
 
     for chemin in noms {
         let Ok(texte) = std::fs::read_to_string(&chemin) else {
@@ -911,11 +955,137 @@ pub fn read_fiches(racine: &Path) -> HashMap<String, Fiche> {
                     formes,
                     refus_de_formes,
                     source,
+                    names_a_bearer: names_a_bearer(&nom),
                 },
             );
         }
     }
-    fiches
+    Ok(fiches)
+}
+
+/// Les fichiers `.md` d'un dossier de fiches, triés — ou l'erreur qui nomme
+/// deux fiches tombées sur la même clé. Un dossier absent n'en porte aucune.
+fn fiche_files(dossier: &Path) -> Result<Vec<PathBuf>, String> {
+    let Ok(entrées) = std::fs::read_dir(dossier) else {
+        return Ok(Vec::new());
+    };
+
+    let mut noms: Vec<_> = entrées
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "md"))
+        .collect();
+    noms.sort();
+
+    let collisions = slug_collisions(noms.iter().filter_map(|p| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .zip(p.file_stem().map(|s| slugify(&s.to_string_lossy())))
+    }));
+    if !collisions.is_empty() {
+        return Err(format!(
+            "deux fiches de `{}` tombent sur la même clé — APFS ne les distingue \
+             pas, et l'une effacerait l'autre. Renommer l'une des deux :\n  {}",
+            dossier.display(),
+            collisions.join("\n  ")
+        ));
+    }
+    Ok(noms)
+}
+
+/// Une fiche traduite : **son titre et son corps, rien d'autre.**
+///
+/// Pas de `source`, pas de `formes` : la fiche traduite recopie `## Source`
+/// et `## Formes` du français, parfois avec une note traduite à côté du
+/// numéro, et ce sont des données de jointure. Elles restent lues dans la
+/// fiche française, qui en est la seule source. Le type ne leur laisse pas de
+/// place : aucun chemin ne peut les reprendre d'ici par mégarde.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TranslatedFiche {
+    /// Le `# …` de tête, dans la langue de la fiche ; `None` sans lui.
+    pub title: Option<String>,
+    pub blocks: Vec<Block>,
+}
+
+/// Une fiche traduite, lue de son texte — avec le même traitement que la
+/// fiche française : sections de jointure ôtées, puis `blocs_de_prose`.
+pub fn translated_fiche(text: &str) -> Option<TranslatedFiche> {
+    let blocks = blocs_de_prose(&without_machine_sections(text));
+    (!blocks.is_empty()).then(|| TranslatedFiche {
+        title: titre_de_fiche(text),
+        blocks,
+    })
+}
+
+/// Un code de langue tel que le vault nomme ses dossiers — `en`, `zh-Hans`.
+///
+/// Le nom du dossier devient un chemin de `dist/` et une clé de manifeste :
+/// rien d'autre que de l'ASCII alphanumérique et un tiret n'y entre. Le
+/// français n'est pas une traduction : `lexique/` le porte.
+fn is_language_code(name: &str) -> bool {
+    let mut parts = name.split('-');
+    let head_ok = parts
+        .next()
+        .is_some_and(|h| (2..=3).contains(&h.len()) && h.chars().all(|c| c.is_ascii_lowercase()));
+    head_ok
+        && parts.all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric()))
+        && name != "fr"
+}
+
+/// Les fiches traduites du vault, par langue puis par clé.
+///
+/// Lit `traductions/<langue>/lexique/*.md` pour chaque dossier de langue qui
+/// porte un `lexique/` ; les autres (`outils/`) sont ignorés. La clé est celle
+/// de la fiche française : `slugify` du nom de fichier.
+pub fn read_translated_fiches(
+    racine: &Path,
+) -> Result<BTreeMap<String, HashMap<String, TranslatedFiche>>, String> {
+    let mut by_language = BTreeMap::new();
+    let Ok(dossiers) = std::fs::read_dir(racine.join(crate::config::TRANSLATIONS)) else {
+        return Ok(by_language);
+    };
+    for dossier in dossiers.flatten() {
+        let language = dossier.file_name().to_string_lossy().into_owned();
+        let lexique = dossier.path().join(crate::config::LEXIQUE);
+        if !is_language_code(&language) || !lexique.is_dir() {
+            continue;
+        }
+        let mut fiches = HashMap::new();
+        for chemin in fiche_files(&lexique)? {
+            let Ok(texte) = std::fs::read_to_string(&chemin) else {
+                continue;
+            };
+            let Some(stem) = chemin.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
+                continue;
+            };
+            if let Some(fiche) = translated_fiche(&texte) {
+                fiches.insert(slugify(&stem), fiche);
+            }
+        }
+        by_language.insert(language, fiches);
+    }
+    Ok(by_language)
+}
+
+/// Les clés que plusieurs fichiers revendiquent, une ligne par clé, chaque
+/// fichier nommé : `malkah — Malkah.md, malkah.md`.
+///
+/// Séparée de la lecture du dossier pour que l'épreuve l'atteigne sans
+/// dépendre du système de fichiers — APFS refuserait justement d'écrire les
+/// deux fichiers qu'elle doit opposer.
+fn slug_collisions(files: impl IntoIterator<Item = (String, String)>) -> Vec<String> {
+    let mut by_slug: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (file, slug) in files {
+        by_slug.entry(slug).or_default().push(file);
+    }
+    by_slug
+        .into_iter()
+        .filter(|(_, files)| files.len() > 1)
+        .map(|(slug, mut files)| {
+            files.sort();
+            format!("{slug} — {}", files.join(", "))
+        })
+        .collect()
 }
 
 /// **Le titre affiché d'une fiche : son `# …`**, quand elle en porte un — et
@@ -1117,6 +1287,243 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
         glossary: entries.into_values().collect(),
         form_index,
         book_names,
+    }
+}
+
+#[cfg(test)]
+mod source_de_fiche {
+    use super::source_declaree;
+
+    fn fiche(source: &str) -> String {
+        format!("# Qayin\n\nLe premier fils.\n\n## Source\n\n{source}\n")
+    }
+
+    #[test]
+    fn un_numero_et_son_hebreu_se_lisent_ensemble() {
+        let s = source_declaree(&fiche("7014 b · קַיִן")).expect("source lue");
+        assert_eq!(s.strong.as_deref(), Some("7014 b"));
+        assert_eq!(s.hebreu, "קַיִן");
+    }
+
+    /// `—` : pas de numéro, et l'hébreu reste — pour l'affichage.
+    #[test]
+    fn un_tiret_declare_un_hebreu_sans_numero() {
+        let s = source_declaree(&fiche("— · לֶמֶךְ")).expect("source lue");
+        assert_eq!(s.strong, None);
+        assert_eq!(s.hebreu, "לֶמֶךְ");
+    }
+
+    /// Sans hébreu à droite, le tiret ne déclare rien : rien ne s'affiche.
+    #[test]
+    fn un_tiret_sans_hebreu_ne_declare_rien() {
+        assert_eq!(source_declaree(&fiche("— · *(aucun témoin hébreu)*")), None);
+    }
+
+    /// La garde d'origine tient : ce qui n'est ni un numéro ni `—` se tait.
+    #[test]
+    fn une_ligne_d_une_autre_forme_se_tait() {
+        assert_eq!(source_declaree(&fiche("voir · קַיִן")), None);
+    }
+
+    /// **Un porteur que le texte ne nomme pas**, et dont la fiche existe
+    /// quand même : pas de numéro, pas d'hébreu, et rien ne casse.
+    #[test]
+    fn un_porteur_sans_nom_ne_declare_rien() {
+        assert_eq!(
+            source_declaree(&fiche("— · *(le texte ne donne pas son nom)*")),
+            None
+        );
+    }
+}
+
+/// Les deux formes de `## Source` des fiches de personnes sans hébreu, lues
+/// par `read_fiches` sur un vrai dossier : la fiche entre, sans source, et
+/// sa prose reste — la section `## Source` ne sort pas en texte.
+/// Les fiches traduites : la même clé que la française, son titre et son
+/// corps — jamais ses sections de jointure.
+#[cfg(test)]
+mod fiches_traduites {
+    use super::{read_fiches, read_translated_fiches, translated_fiche};
+    use crate::schema::Block;
+
+    const FRENCH: &str = "# Le serviteur d'ʾAvřāhām\n\n## Au puits\n\nIl part avec dix chameaux (*Genèse* 24:10).\n\n## Source\n\n— · *(le texte ne donne pas son nom)*\n";
+    const ENGLISH: &str = "# The servant of ʾAvřāhām\n\n## At the well\n\nHe leaves with ten camels (*Genesis* 24:10).\n\n## Formes\n\nʿèvèd\n\n## Source\n\n5650 · עֶבֶד *(the text does not give the name)*\n";
+
+    fn text_of(blocks: &[Block]) -> String {
+        serde_json::to_string(blocks).expect("sérialisable")
+    }
+
+    /// **`## Source` ne vient jamais de la fiche traduite.** Elle recopie la
+    /// section du français, et elle peut y glisser une note traduite — ou,
+    /// comme ici, un numéro que le français n'a pas : rien n'en sort.
+    #[test]
+    fn la_source_et_les_formes_de_la_fiche_traduite_ne_sortent_pas() {
+        let fiche = translated_fiche(ENGLISH).expect("la fiche se lit");
+        let corps = text_of(&fiche.blocks);
+        assert!(corps.contains("ten camels"), "{corps}");
+        for absent in ["5650", "עֶבֶד", "does not give", "ʿèvèd", "Source", "Formes"] {
+            assert!(
+                !corps.contains(absent),
+                "« {absent} » sort de la fiche traduite : {corps}"
+            );
+        }
+        assert_eq!(fiche.title.as_deref(), Some("The servant of ʾAvřāhām"));
+    }
+
+    fn vault_with(files: &[(&str, &str)]) -> std::path::PathBuf {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let racine = std::env::temp_dir().join(format!("ont-traduites-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&racine);
+        for (path, text) in files {
+            let chemin = racine.join(path);
+            std::fs::create_dir_all(chemin.parent().expect("un dossier")).expect("dossier");
+            std::fs::write(chemin, text).expect("fiche d'épreuve");
+        }
+        racine
+    }
+
+    #[test]
+    fn les_fiches_traduites_se_rangent_par_langue_sous_la_cle_francaise() {
+        let racine = vault_with(&[
+            ("lexique/Le-serviteur-d-ʾAvraham.md", FRENCH),
+            ("traductions/en/lexique/Le-serviteur-d-ʾAvraham.md", ENGLISH),
+            ("traductions/outils/CONSIGNE.md", "# Consigne"),
+            ("traductions/fr/lexique/Le-serviteur-d-ʾAvraham.md", FRENCH),
+        ]);
+        let francaises = read_fiches(&racine).expect("lexique lisible");
+        let traduites = read_translated_fiches(&racine).expect("traductions lisibles");
+        let _ = std::fs::remove_dir_all(&racine);
+
+        assert_eq!(traduites.keys().collect::<Vec<_>>(), vec!["en"]);
+        let cle = francaises.keys().next().expect("une fiche française");
+        let anglaise = traduites["en"].get(cle).expect("la même clé");
+        assert!(text_of(&anglaise.blocks).contains("ten camels"));
+        // Et la fiche française garde sa source, lue chez elle.
+        assert!(francaises[cle].source.is_none());
+    }
+
+    #[test]
+    fn un_vault_sans_traductions_n_en_rend_aucune() {
+        let racine = vault_with(&[("lexique/Avraham.md", FRENCH)]);
+        let traduites = read_translated_fiches(&racine).expect("lisible");
+        let _ = std::fs::remove_dir_all(&racine);
+        assert!(traduites.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod fiches_sans_hebreu {
+    use super::read_fiches;
+
+    fn vault_with(files: &[(&str, &str)]) -> std::path::PathBuf {
+        let racine = {
+            // Un compteur, et non l'horloge seule : macOS rend la microseconde,
+            // et deux épreuves lancées en parallèle tombaient sur le même
+            // dossier — l'une effaçait celui de l'autre.
+            static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            std::env::temp_dir().join(format!("ont-fiches-{}-{n}", std::process::id()))
+        };
+        let _ = std::fs::remove_dir_all(&racine);
+        let lexique = racine.join(crate::config::LEXIQUE);
+        std::fs::create_dir_all(&lexique).expect("dossier d'épreuve");
+        for (name, text) in files {
+            std::fs::write(lexique.join(name), text).expect("fiche d'épreuve");
+        }
+        racine
+    }
+
+    fn read_one(name: &str, source_line: &str) -> super::Fiche {
+        let racine = vault_with(&[(
+            name,
+            &format!("# Porteur\n\n## Le shém\n\nUn porteur.\n\n## Source\n\n{source_line}\n"),
+        )]);
+        let mut fiches = read_fiches(&racine).expect("lexique lisible");
+        let _ = std::fs::remove_dir_all(&racine);
+        fiches
+            .remove(&crate::inline::slugify(name.trim_end_matches(".md")))
+            .expect("la fiche est lue")
+    }
+
+    #[test]
+    fn aucun_temoin_hebreu_est_accepte() {
+        let fiche = read_one("Agabos.md", "— · *(aucun témoin hébreu)*");
+        assert_eq!(fiche.source, None);
+        assert!(fiche.names_a_bearer);
+        assert!(
+            !format!("{:?}", fiche.blocs).contains("témoin"),
+            "la Source ne sort pas en prose"
+        );
+        assert!(
+            format!("{:?}", fiche.blocs).contains("Un porteur"),
+            "la prose reste"
+        );
+    }
+
+    #[test]
+    fn le_texte_ne_donne_pas_son_nom_est_accepte() {
+        let fiche = read_one(
+            "La-femme-de-Noach.md",
+            "— · *(le texte ne donne pas son nom)*",
+        );
+        assert_eq!(fiche.source, None);
+        assert!(fiche.names_a_bearer);
+        assert!(
+            !format!("{:?}", fiche.blocs).contains("son nom"),
+            "la Source ne sort pas en prose"
+        );
+        assert!(
+            format!("{:?}", fiche.blocs).contains("Un porteur"),
+            "la prose reste"
+        );
+    }
+
+    /// **Deux fiches, une clé : refusé, et les deux sont nommées.** Sur
+    /// APFS les deux fichiers ne peuvent pas coexister ; l'épreuve oppose donc
+    /// deux noms que seule l'apostrophe distingue, qui tombent sur la même clé
+    /// par le même chemin.
+    #[test]
+    fn deux_fiches_a_la_meme_cle_arretent_le_build() {
+        let racine = vault_with(&[
+            ("Kenaan.md", "# Kenaan\n\nUn pays.\n"),
+            ("Kena'an.md", "# Kena'an\n\nLe même pays.\n"),
+            ("Avraham.md", "# Avraham\n\nUn porteur.\n"),
+        ]);
+        let lu = read_fiches(&racine);
+        let _ = std::fs::remove_dir_all(&racine);
+        let erreur = lu.expect_err("deux fiches à la même clé");
+        assert!(
+            erreur.contains("kenaan — Kena'an.md, Kenaan.md"),
+            "les deux fiches sont nommées : {erreur}"
+        );
+        assert!(!erreur.contains("Avraham"), "{erreur}");
+    }
+}
+
+#[cfg(test)]
+mod especes_de_fiches {
+    use super::{names_a_bearer, slug_collisions};
+
+    /// La casse, que le système de fichiers du Mac confond, se refuse aussi.
+    #[test]
+    fn la_casse_seule_fait_une_collision() {
+        let collisions = slug_collisions([
+            ("Malkah.md".to_string(), "malkah".to_string()),
+            ("malkah.md".to_string(), "malkah".to_string()),
+            ("Avraham.md".to_string(), "avraham".to_string()),
+        ]);
+        assert_eq!(collisions, ["malkah — Malkah.md, malkah.md"]);
+    }
+
+    #[test]
+    fn un_nom_porte_sa_majuscule_un_mot_n_en_porte_pas() {
+        assert!(names_a_bearer("Avraham"));
+        assert!(names_a_bearer("ʾEliʿezer"));
+        assert!(names_a_bearer("La-femme-de-Noaḥ"));
+        assert!(names_a_bearer("ha-Qots"), "même derrière l'article");
+        assert!(!names_a_bearer("naḥash"));
+        assert!(!names_a_bearer("ʾet-avec"));
     }
 }
 

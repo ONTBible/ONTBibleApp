@@ -254,6 +254,30 @@ mkdir -p app/Resources/data
 # que ces deux lignes décident de faire traverser.
 cp dist/*.json app/Resources/data/
 cp -R dist/books app/Resources/data/
+# **Les fiches de Shem partagées** — l'index sans corps et une part par
+# lettre, depuis le 24 décembre 2026. iOS, macOS et Android les lisent à la
+# place de `shemot.json`, qui reste copié : il ne répond que si l'index manque.
+if [ -d dist/shemot ]; then
+  cp -R dist/shemot app/Resources/data/
+fi
+
+# **Les fiches traduites, une langue par dossier** — `shemot/en/index.json`
+# (les titres) et `shemot/en/<part>.json` (les corps), depuis le 24 décembre
+# 2026. Elles traversent avec la copie ci-dessus.
+#
+# Mais une langue entière pèse autant que le français : mesuré sur la copie
+# d'essai du vault, 2,11 Mo compressés pour l'anglais, 2,15 Mo pour
+# l'espagnol. Au-delà de 2 Mo compressés, le paquet ne garde que l'index de
+# la langue, et les corps se téléchargent — seulement ceux de sa langue, voir
+# `CorpusUpdater`. En attendant, chaque fiche reste **entièrement** française,
+# titre compris : la liseuse n'affiche un titre traduit que si la part de son
+# corps est là (`ShemotShelf`). Une part arrivée fait basculer ses fiches au
+# prochain chargement.
+#
+# La règle porte sur la mesure, pas sur une liste de langues : une langue qui
+# n'a encore que vingt fiches embarque tout, et passera d'elle-même à l'index
+# seul le jour où elle grossira.
+sh scripts/trim-shemot-languages.sh app/Resources/data
 
 # **Le vivier du widget, qui est une copie et non un partage.**
 #

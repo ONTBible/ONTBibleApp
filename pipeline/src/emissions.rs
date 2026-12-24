@@ -341,6 +341,30 @@ pub const ARTEFACTS: &[Artefact] = &[
         ],
     },
     Artefact {
+        cible: Cible::Sous("shemot/"),
+        emission: Emission::Toujours,
+        // Pas de plancher par fichier : une part ne porte que les fiches de sa
+        // lettre. `Toujours` exige au moins un fichier, et l'index est écrit à
+        // chaque build — le plancher qui compte reste celui de `shemot.json`,
+        // qui porte les mêmes fiches.
+        plancher: None,
+        // `shemot/index` et non `shemot/` : `shemot/` paraît dans les adresses
+        // de livres (`books/shemot/…`, `/fr/shemot/3`) et rendrait une trace
+        // chez qui ne lit pas ces fichiers.
+        jetons: &["shemot/index"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            (Liseuse::Android, Lecture::Lit),
+            (
+                Liseuse::Site,
+                Lecture::Ignore(
+                    "le site compile `shemot.json` entier dans son binaire et n'a rien à \
+                     télécharger ; il republie ces fichiers pour l'app par `corpus-publie.py`",
+                ),
+            ),
+        ],
+    },
+    Artefact {
         cible: Cible::Exact("occurrences.json"),
         emission: Emission::Toujours,
         plancher: Some(Plancher {

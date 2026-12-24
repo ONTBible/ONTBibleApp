@@ -1,5 +1,7 @@
 #if DEBUG
     import ONTDesignSystem
+    import ONTKit
+    import ReadingFeature
     import SwiftUI
     import YouFeature
 
@@ -53,6 +55,8 @@
                         .navigationBarTitleDisplayMode(.inline)
                     #endif
                 }
+            case "verset-source":
+                SourceVerseDemo()
             default:
                 EmptyView()
             }
@@ -64,6 +68,44 @@
         /// `arguments[i + 1]` sans vérifier l'index ferait tomber l'app au
         /// lancement, et un drapeau de vitrine qui fait tomber l'app est pire
         /// que pas de drapeau.
+        /// La fiche du verset d'origine sur Bereshit 1:1, sans appui long :
+        /// `simctl` ne touche pas l'écran, et c'est cette fiche qui porte le
+        /// plus de translittérations — titre, carte de mot, ligne sous chaque
+        /// mot (23/12/26).
+        private struct SourceVerseDemo: View {
+            @State private var witness = "wlc"
+
+            /// Le thème sombre, posé ici : cet écran remplace la racine, qui
+            /// porte d'ordinaire le thème du lecteur.
+            private var preferences: ReadingPreferences {
+                var p = ReadingPreferences.default
+                p.theme = .dark
+                return p
+            }
+
+            var body: some View {
+                let words: [(String, String)] = [
+                    ("בְּרֵאשִׁית", "bə-réshīth"), ("בָּרָא", "bārāʾ"), ("אֱלֹהִים", "ʾĕlōhīm"),
+                    ("אֵת", "ʾéth"), ("הַשָּׁמַיִם", "ha-shāmayim"), ("וְאֵת", "wə-ʾéth"),
+                    ("הָאָרֶץ", "hā-ʾārets"),
+                ]
+                FeuilleDuVersetSource(
+                    titreDeLUnite: "Bə-řéʾshīth 1",
+                    temoins: [TemoinAffiche(id: "wlc", nom: "Westminster Leningrad Codex", langue: "he")],
+                    versets: [
+                        VersetAffiche(
+                            id: 1, numero: 1, texte: words.map(\.0).joined(separator: " "),
+                            mots: words.enumerated().map {
+                                MotAffiche(id: $0.offset, forme: $0.element.0, translitteration: $0.element.1)
+                            })
+                    ],
+                    temoinChoisi: $witness,
+                    positionInitiale: 0
+                )
+                .ontTheme(from: preferences)
+            }
+        }
+
         static func nom(_ arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
             guard let i = arguments.firstIndex(of: argument),
                 arguments.indices.contains(i + 1)

@@ -22,7 +22,7 @@
     <string name="oui">はい</string>
     <string name="non">いいえ</string>
     <string name="non_verifie">未確認</string>
-    <string name="droit_atelier">工房</string>
+    <string name="droit_workshop">工房</string>
     <string name="droit_administration">管理</string>
     <string name="socle">基盤</string>
     <string name="socle_description">サーバーで設定されています。アプリからは外せません。</string>
@@ -233,11 +233,11 @@
     <string name="huqqot_permanent">恒久の言明を「保留中」のまま公開することはありません。それ自体と矛盾してしまうからです。</string>
     <string name="move_up">上へ移動</string>
     <string name="move_down">下へ移動</string>
-    <string name="atelier_mis_a_jour">工房を更新しました</string>
-    <plurals name="atelier_mis_a_jour_corps">
+    <string name="workshop_updated">工房を更新しました</string>
+    <plurals name="workshop_updated_body">
         <item quantity="other">%1$d単元 · %2$s — タップして今すぐ開く</item>
     </plurals>
-    <string name="atelier_canal">工房</string>
+    <string name="workshop_channel">工房</string>
     <string name="lexique_intraduisibles">翻訳不能語</string>
     <string name="lexique_vocabulaire_fixe">固定訳語</string>
     <string name="lexique_shemot">シェモート</string>
@@ -256,4 +256,26 @@
     <string name="hebrew_font_arimo_note">サンセリフ、率直</string>
     <string name="hebrew_font_alef_note">サンセリフ、丸みのある</string>
     <string name="open_source_licenses">オープンソースライセンス</string>
+    <string name="proper_noun">固有名詞</string>
+    <string name="landmarks">目印</string>
+    <string name="in_the_body">本文中</string>
+    <string name="forms_label">語形</string>
+    <string name="no_occurrence_yet">これまでに書かれた本文には出現しません。</string>
+    <plurals name="and_n_others">
+        <item quantity="other">…ほか %1$d 件</item>
+    </plurals>
+    <string name="what_the_name_carries">その名が担うもの</string>
+    <string name="shem_without_entry">この名前は本文でタグ付けされていますが、項目はまだ書かれていません。</string>
+    <string name="what_it_means">意味</string>
+    <string name="sync_my_annotations">注釈を同期</string>
+    <string name="restore_annotations_title">注釈を復元しますか？</string>
+    <string name="restore_annotations">復元</string>
+    <string name="not_now">今はしない</string>
+    <plurals name="restore_annotations_message">
+        <item quantity="other">アカウントにはサーバー上の注釈が %1$d 件あります。ここで復元すると「注釈を同期」がオンになります。</item>
+    </plurals>
+    <string name="sync_consent_footer">ハイライトとメモは、あなたが何を読み、どこで立ち止まるかを物語ります。このスイッチがオフの間、それらはこの端末から出ません。</string>
+    <string name="lexicon_pick_an_entry">項目を選ぶと、ここで読めます。</string>
+    <string name="shem_unreadable">項目が見つかりません</string>
+    <string name="people">人物</string>
 </resources>
