@@ -7,9 +7,7 @@ import XCTest
 /// aucun champ de recherche du système n'apparaît en sélection.
 final class TabSelectionRecordingTests: XCTestCase {
     func testEnterAndLeaveSelection() {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents"]
-        app.launch()
+        let app = XCUIApplication.ontRecentsWithTabs()
         let select = app.buttons["options-menu"]
         XCTAssertTrue(select.waitForExistence(timeout: 20), "le menu de Récents est introuvable")
         sleep(5)
@@ -39,9 +37,7 @@ final class TabSelectionRecordingTests: XCTestCase {
     /// français est imposé : les libellés lus ici ne doivent pas dépendre de
     /// la langue du simulateur.
     func testSelectionSurvivesSwitchingGroups() {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
-        app.launch()
+        let app = XCUIApplication.ontRecentsWithTwoGroups()
         let options = app.buttons["options-menu"]
         XCTAssertTrue(options.waitForExistence(timeout: 20), "le menu de Récents est introuvable")
         sleep(5)
@@ -79,8 +75,11 @@ final class TabSelectionRecordingTests: XCTestCase {
         centre.press(forDuration: 0.25, thenDragTo: right, withVelocity: 180, thenHoldForDuration: 0.4)
         sleep(2)
         XCTAssertEqual(count.label, "Sélection : 2", "la sélection s'est perdue au retour")
-        XCTAssertTrue(app.buttons.matching(identifier: "tab-card").element(boundBy: 0).isSelected,
-                      "la carte du premier groupe n'est plus choisie")
+        // The card on screen, not the first in the tree: each group is a page,
+        // and a group to the left keeps its cards off screen.
+        let shown = app.buttons.matching(identifier: "tab-card").allElementsBoundByIndex
+            .first { $0.frame.minX >= 0 }
+        XCTAssertTrue(shown?.isSelected == true, "la carte du premier groupe n'est plus choisie")
 
         app.buttons["done-selecting-button"].tap()
         sleep(2)
@@ -90,9 +89,7 @@ final class TabSelectionRecordingTests: XCTestCase {
     /// 16/12/26) : son menu propose de sélectionner des onglets, et le choix
     /// ouvre la sélection.
     func testLongPressingTheGroupBarOffersSafarisMenu() {
-        let app = XCUIApplication.ont()
-        app.launchArguments += ["-ongletInitial", "recents", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
-        app.launch()
+        let app = XCUIApplication.ontRecentsWithTabs(arguments: ["-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"])
         let bar = app.otherElements["group-switcher"]
         XCTAssertTrue(bar.waitForExistence(timeout: 20), "la barre des groupes est introuvable")
         sleep(4)
