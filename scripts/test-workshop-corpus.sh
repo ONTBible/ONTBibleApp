@@ -28,11 +28,19 @@ status_of() { if "$@" >/dev/null 2>&1; then echo 0; else echo $?; fi; }
 
 make_package() {  # dossier unités estampille
   mkdir -p "$1"
+  printf '{"genere": "%s", "unites": %s}\n' "$3" "$2" >"$1/workshop-manifest.json"
+  printf 'corpus %s\n' "$2" | gzip -c >"$1/workshop.json.gz"
+}
+
+# La paire d'avant le renommage (#929) : ce que sert une Lambda déployée avant
+# lui, et ce qu'un poste peut encore porter dans `dist-atelier/`.
+make_legacy_package() {  # dossier unités estampille
+  mkdir -p "$1"
   printf '{"genere": "%s", "unites": %s}\n' "$3" "$2" >"$1/atelier-manifeste.json"
   printf 'corpus %s\n' "$2" | gzip -c >"$1/atelier.json.gz"
 }
 
-make_served_zip() {  # archive avec-atelier [unités estampille]
+make_served_zip() {  # archive avec-paquet [unités estampille]
   local box
   box="$(mktemp -d "$WORK/box.XXXXXX")"
   printf 'binaire' >"$box/bootstrap"
@@ -59,8 +67,8 @@ SERVED_DATE=2026-12-09T15:37:59Z
 make_served_zip "$WORK/with.zip" 1 225 "$SERVED_DATE"
 export FAKE_ZIP="$WORK/with.zip"
 s="$(status_of fetch_served_workshop "$WORK/got" ont-api eu-west-3)"
-if [ "$s" = 0 ] && [ "$(workshop_units "$WORK/got/atelier-manifeste.json")" = 225 ] \
-   && [ -f "$WORK/got/atelier.json.gz" ]; then
+if [ "$s" = 0 ] && [ "$(workshop_units "$WORK/got/workshop-manifest.json")" = 225 ] \
+   && [ -f "$WORK/got/workshop.json.gz" ]; then
   pass "le corpus servi est copié, manifeste et corps"
 else fail "le corpus servi n'est pas copié (état $s)"; fi
 
@@ -81,6 +89,43 @@ if [ "$s" = 1 ]; then pass "un refus d'AWS est une panne (1), pas « rien n'est 
 else fail "un refus d'AWS rend $s, et non 1"; fi
 unset FAKE_AWS_FAILS
 
+# ── Les noms d'avant le renommage (#929) ─────────────────────────────────────
+#
+# Jusqu'au déploiement de #929, la Lambda en service porte `atelier.json.gz`.
+# Un déploiement qui ne le reconnaîtrait plus le prendrait pour « rien n'est
+# servi » (3) — et retirerait l'atelier de tous ceux qui l'ont.
+
+legacy_box="$(mktemp -d "$WORK/box.XXXXXX")"
+printf 'binaire' >"$legacy_box/bootstrap"
+make_legacy_package "$legacy_box" 224 "$SERVED_DATE"
+make_legacy_package "$legacy_box/preview" 229 "$SERVED_DATE"
+(cd "$legacy_box" && zip -q -r "$WORK/legacy.zip" .)
+export FAKE_ZIP="$WORK/legacy.zip"
+s="$(status_of fetch_served_workshop "$WORK/got-legacy" ont-api eu-west-3)"
+if [ "$s" = 0 ] && [ "$(workshop_units "$WORK/got-legacy/workshop-manifest.json")" = 224 ] \
+   && [ -f "$WORK/got-legacy/workshop.json.gz" ] \
+   && [ "$(workshop_units "$WORK/got-legacy/preview/workshop-manifest.json")" = 229 ]; then
+  pass "un zip servi sous les noms d'avant est lu, et rendu sous les noms neufs"
+else fail "un zip servi sous les noms d'avant n'est pas lu (état $s)"; fi
+
+make_legacy_package "$WORK/legacy-local" 226 2026-12-24T00:00:00Z
+if [ "$(pick_workshop_package "$WORK/legacy-local" "$WORK/got-legacy" 0)" = "$WORK/legacy-local" ] \
+   && [ -f "$WORK/legacy-local/workshop.json.gz" ] && [ ! -f "$WORK/legacy-local/atelier.json.gz" ]; then
+  pass "un paquet local d'avant le renommage est reconnu, et renommé"
+else fail "un paquet local d'avant le renommage est ignoré"; fi
+
+mkdir -p "$WORK/half-legacy"
+printf 'corps seul' >"$WORK/half-legacy/atelier.json.gz"
+adopt_legacy_package_names "$WORK/half-legacy"
+if [ -f "$WORK/half-legacy/atelier.json.gz" ] && [ ! -f "$WORK/half-legacy/workshop.json.gz" ]; then
+  pass "une paire d'avant incomplète n'est pas renommée"
+else fail "une paire d'avant incomplète a été renommée à moitié"; fi
+
+if [ "$(ONT_WORKSHOP_BUCKET=neuf ONT_ATELIER_BUCKET=ancien workshop_bucket)" = neuf ] \
+   && [ "$(ONT_WORKSHOP_BUCKET='' ONT_ATELIER_BUCKET=ancien workshop_bucket)" = ancien ]; then
+  pass "le bucket se lit sous ONT_WORKSHOP_BUCKET, puis sous l'ancien nom"
+else fail "le bucket ne se lit pas sous ses deux noms"; fi
+
 # ── Le canal d'essai servi ───────────────────────────────────────────────────
 #
 # Deux canaux, décision de Gloire du 11 décembre 2026 : `preview/` à côté du
@@ -99,9 +144,9 @@ make_served_zip_with_preview() {  # archive unités estampille unités-essai est
 make_served_zip_with_preview "$WORK/with-preview.zip" 225 "$SERVED_DATE" 230 2026-12-11T00:11:23Z
 export FAKE_ZIP="$WORK/with-preview.zip"
 s="$(status_of fetch_served_workshop "$WORK/got-preview" ont-api eu-west-3)"
-if [ "$s" = 0 ] && [ "$(workshop_units "$WORK/got-preview/preview/atelier-manifeste.json")" = 230 ] \
-   && [ -f "$WORK/got-preview/preview/atelier.json.gz" ] \
-   && [ "$(workshop_units "$WORK/got-preview/atelier-manifeste.json")" = 225 ]; then
+if [ "$s" = 0 ] && [ "$(workshop_units "$WORK/got-preview/preview/workshop-manifest.json")" = 230 ] \
+   && [ -f "$WORK/got-preview/preview/workshop.json.gz" ] \
+   && [ "$(workshop_units "$WORK/got-preview/workshop-manifest.json")" = 225 ]; then
   pass "le canal d'essai servi est copié dans preview/, et le publié à côté"
 else fail "le canal d'essai servi n'est pas copié (état $s)"; fi
 
@@ -155,16 +200,16 @@ unset ONT_ALLOW_WORKSHOP_REGRESSION
 
 # ── Le cliquet de l'empaquetage ──────────────────────────────────────────────
 
-s="$(status_of refuse_workshop_shrink "$WORK/amputated/atelier-manifeste.json" "$WORK/served/atelier-manifeste.json")"
+s="$(status_of refuse_workshop_shrink "$WORK/amputated/workshop-manifest.json" "$WORK/served/workshop-manifest.json")"
 if [ "$s" != 0 ]; then pass "l'empaquetage refuse un corpus plus petit que la référence"
 else fail "l'empaquetage a accepté 42 unités contre 225"; fi
 
-s="$(status_of refuse_workshop_shrink "$WORK/same/atelier-manifeste.json" "$WORK/served/atelier-manifeste.json")"
+s="$(status_of refuse_workshop_shrink "$WORK/same/workshop-manifest.json" "$WORK/served/workshop-manifest.json")"
 if [ "$s" = 0 ]; then pass "l'empaquetage accepte un corpus de même taille"
 else fail "l'empaquetage refuse un corpus de même taille (état $s)"; fi
 
 printf 'pas du json' >"$WORK/broken.json"
-s="$(status_of refuse_workshop_shrink "$WORK/broken.json" "$WORK/served/atelier-manifeste.json")"
+s="$(status_of refuse_workshop_shrink "$WORK/broken.json" "$WORK/served/workshop-manifest.json")"
 if [ "$s" != 0 ]; then pass "un manifeste illisible est refusé, pas compté pour zéro"
 else fail "un manifeste illisible est passé"; fi
 
@@ -172,9 +217,9 @@ else fail "un manifeste illisible est passé"; fi
 local_package() {  # local_package <dossier> <branche | ->
   mkdir -p "$1"
   if [ "$2" = - ]; then
-    printf '{"genere":"2026-12-11T05:00:00Z","unites":225}' > "$1/atelier-manifeste.json"
+    printf '{"genere":"2026-12-11T05:00:00Z","unites":225}' > "$1/workshop-manifest.json"
   else
-    printf '{"genere":"2026-12-11T05:00:00Z","unites":225,"branche":"%s"}' "$2" > "$1/atelier-manifeste.json"
+    printf '{"genere":"2026-12-11T05:00:00Z","unites":225,"branche":"%s"}' "$2" > "$1/workshop-manifest.json"
   fi
 }
 local_package "$WORK/local-publie" lambda-atelier
@@ -198,7 +243,7 @@ if [ "$(ONT_ALLOW_WORKSHOP_REGRESSION=1 status_of refuse_package_from_other_bran
   pass "ONT_ALLOW_WORKSHOP_REGRESSION ne lève pas la garde de branche"
 else fail "ONT_ALLOW_WORKSHOP_REGRESSION a laissé passer un essai sur le publié"; fi
 # La garde ne vaut que si le déploiement l'appelle, pour les deux canaux.
-if [ "$(grep -c -E '^refuse_package_from_other_branch "\$(ATELIER_LOCAL" published|ESSAI_LOCAL" preview)' "$ROOT/scripts/deployer-backend.sh")" = 2 ]; then
+if [ "$(grep -c -E '^refuse_package_from_other_branch "\$(WORKSHOP_LOCAL" published|ESSAI_LOCAL" preview)' "$ROOT/scripts/deployer-backend.sh")" = 2 ]; then
   pass "deployer-backend.sh vérifie la branche des deux paquets locaux"
 else fail "deployer-backend.sh n'appelle pas la garde de branche pour les deux canaux"; fi
 
@@ -229,7 +274,7 @@ else fail "un profil recouvre des identifiants explicites"; fi
 # Sans le code, le déploiement refusait en annonçant « il retirerait tout ou
 # partie de l'atelier ». Un message trompeur sur une garde, c'est une garde
 # qu'on finit par contourner.
-if erreur_s3="$(export ONT_ATELIER_BUCKET=bac-d-essai FAKE_AWS_FAILS=1
+if erreur_s3="$(export ONT_WORKSHOP_BUCKET=bac-d-essai FAKE_AWS_FAILS=1
      fetch_served_channel "$WORK/refuse" published ont-api eu-west-3 2>&1 >/dev/null)"; then
   fail "une lecture S3 refusée a été prise pour un succès"
 elif printf '%s' "$erreur_s3" | grep -q 'AccessDeniedException' \

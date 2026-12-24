@@ -14054,3 +14054,36 @@ langue courante. Une langue de plus de 2 Mo gzippés n'embarque que son index.
 | `ONTBibleWebapp` | `corpus-publie.py` publie `shemot/` et `shemot/<langue>/` avec empreintes, écrit les cartes `shemot` et `shemot.languages`, garde `fichiers.shemot`, et laisse `SCHEMA_DU_MANIFESTE` à 2. Le site compile toujours `shemot.json` entier |
 | `ONTBibleTranslation` | les fiches traduites gardent la clé française, et `## Source` et `## Formes` en français ; les renvois restent dans la langue de la fiche |
 | Pinkha | lit le manifeste de `/corpus/` : deux cartes facultatives de plus, rien de retiré |
+
+## 24 décembre 2026 — « atelier » devient « workshop » dans le pipeline et les scripts
+
+**Ce qui traverse** : la suite de l'entrée du même jour sur le backend. Le
+pipeline et les scripts disent « workshop », et tout ce qu'un poste ou un
+service en place connaît encore sous l'ancien nom reste lu.
+
+| ce qui change | le nom neuf | l'ancien, encore lu |
+|---|---|---|
+| drapeau du pipeline | `ONT_WORKSHOP=1` | `ONT_ATELIER=1` |
+| bucket des deux canaux | `ONT_WORKSHOP_BUCKET` | `ONT_ATELIER_BUCKET` |
+| référence du vault privé | `ONT_WORKSHOP_REF` | `ONT_ATELIER_REF` |
+| paquets locaux du déploiement | `ONT_WORKSHOP_PACKAGE`, `ONT_WORKSHOP_PREVIEW_PACKAGE` | `ONT_ATELIER_PAQUET`, `ONT_ATELIER_ESSAI_PAQUET` |
+| sortie par défaut | `dist-workshop/` | `dist-atelier/`, renommé à la lecture |
+| fichiers du paquet | `workshop.json.gz`, `workshop-manifest.json` | `atelier.json.gz`, `atelier-manifeste.json` |
+| scripts | `package-workshop.sh`, `workshop-envelope.py`, `workshop-bridges.sh` | — renommés |
+
+**Ce qui ne change pas, exprès** : les clés S3 `lambda-atelier/…`, le bucket
+`ont-atelier-…` et les branches `lambda-atelier*` du vault privé. Ils sont liés
+aux droits IAM de Terraform ou au vault, et renommer le bucket le détruirait.
+La variante `Status::Atelier` et sa valeur JSON `"atelier"` restent aussi :
+le site la nomme dans un `match`.
+
+**L'ordre compte** : le zip de la Lambda embarque désormais `workshop.json.gz`.
+Seul le backend de #929 sait le lire. Cette PR se fusionne donc **après** #932,
+jamais avant. Un déploiement fait depuis un commit qui a les scripts sans le
+backend servirait un atelier vide.
+
+| dépôt | ce qu'il a à faire |
+|---|---|
+| `ONTBibleApp` | relancer `engendrer-les-alias.sh` après la fusion : trois scripts ont changé de nom |
+| `ONTBibleWebapp` | rien : il ne lit ni le paquet ni ces scripts |
+| `ONTBibleTranslation` | rien : `workshop/ponts.json` est déjà le nom lu en premier (#928) |
