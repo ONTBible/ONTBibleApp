@@ -473,6 +473,27 @@ jobs:
           ONT_VAULT: ${{ github.workspace }}/ONTBibleTranslation
         run: ./scripts/corpus.sh
 
+      # `app/Resources/data` est committé : une graine de 39 fichiers, qui
+      # laisse un clone neuf compiler et lancer les tests des paquets sans le
+      # vault. `corpus.sh` vient de la réécrire, donc `git diff` dit de combien
+      # la copie committée s'écarte du corpus du jour.
+      #
+      # **Un avertissement, jamais un échec.** Le vault bouge tous les jours :
+      # un rouge à chaque correction de presse bloquerait toute la flotte. Ce
+      # que la graine périmée coûte, c'est une épreuve locale qui rougit sans
+      # cause dans le code (#953) ; l'avertissement dit qu'il est temps de la
+      # rafraîchir.
+      - name: La graine du corpus s'écarte-t-elle du vault
+        working-directory: ONTBibleApp
+        run: |
+          stale=$(git diff --name-only -- app/Resources/data | wc -l | tr -d ' ')
+          tracked=$(git ls-files app/Resources/data | wc -l | tr -d ' ')
+          if [ "$stale" -gt 0 ]; then
+            echo "::warning title=Graine du corpus à rafraîchir::$stale des $tracked fichiers committés de app/Resources/data diffèrent du corpus du jour. Lancer scripts/corpus.sh sur un vault à jour, puis committer les seuls fichiers suivis (git add -u -- app/Resources/data)."
+          else
+            echo "La graine est à jour : $tracked fichiers, identiques au corpus du jour."
+          fi
+
       - name: Le pipeline
         working-directory: ONTBibleApp/pipeline
         # Mêmes exigences que le backend, et pour la même raison : c'est lui
