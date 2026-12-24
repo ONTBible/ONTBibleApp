@@ -1,5 +1,6 @@
 package com.labibleont.ont.features.you
 
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import androidx.compose.ui.semantics.Role
@@ -408,9 +409,23 @@ private fun Chevron() {
 }
 
 @Composable
-private fun Valeur(texte: String) {
+private fun RowScope.Valeur(texte: String) {
     val theme = LocalReadingTheme.current
-    Text(texte, color = ONTColors.inkSoft(theme), fontSize = 15.sp)
+    // ## La valeur partage la ligne, elle ne la prend pas
+    //
+    // Sans poids, une `Row` mesure la valeur d'abord, et lui laisse toute la
+    // largeur qu'elle demande : le titre héritait du reste — la largeur d'une
+    // lettre — et « Hébreu » s'écrivait verticalement sous une liste de fontes
+    // qui le recouvrait. Pondérée, la valeur occupe sa part et s'y aligne à
+    // droite : la longue passe à la ligne, la courte reste au bord, et le
+    // titre ne se coupe plus qu'entre deux mots.
+    Text(
+        texte,
+        color = ONTColors.inkSoft(theme),
+        fontSize = 15.sp,
+        textAlign = TextAlign.End,
+        modifier = Modifier.weight(1.4f).padding(start = ontSpacing.m),
+    )
 }
 
 /**

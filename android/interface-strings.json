@@ -1465,6 +1465,19 @@
       }
     },
     {
+      "name": "lexicon_pick_an_entry",
+      "source": "propre à Android : le volet vide du Lexique sur tablette, liste et détail (refonte #788), 23 décembre 2026",
+      "values": {
+        "fr": "Choisissez une entrée pour la lire ici.",
+        "en": "Choose an entry to read it here.",
+        "ja": "項目を選ぶと、ここで読めます。",
+        "de": "Wählen Sie einen Eintrag, um ihn hier zu lesen.",
+        "es": "Elija una entrada para leerla aquí.",
+        "he": "בחרו ערך כדי לקרוא אותו כאן.",
+        "zh-Hans": "选择一个条目，在此阅读。"
+      }
+    },
+    {
       "name": "people",
       "ios": "Personnes"
     }

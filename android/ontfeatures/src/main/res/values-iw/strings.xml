@@ -286,5 +286,6 @@
         <item quantity="other">בחשבון שלך ⁨%1$d⁩ הערות בשרת. שחזורן כאן מפעיל את „סנכרון ההערות שלי”.</item>
     </plurals>
     <string name="sync_consent_footer">הסימונים וההערות מגלים מה נקרא ומה עוצר את הקריאה. כל עוד המתג כבוי, הם אינם יוצאים מהמכשיר הזה.</string>
+    <string name="lexicon_pick_an_entry">בחרו ערך כדי לקרוא אותו כאן.</string>
     <string name="people">אישים</string>
 </resources>

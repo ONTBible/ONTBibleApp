@@ -280,5 +280,6 @@
         <item quantity="other">Your account has %1$d annotations on the server. Restoring them here turns on “Sync my annotations”.</item>
     </plurals>
     <string name="sync_consent_footer">Your highlights and notes say what you read and what stops you. While this switch is off, they never leave this device.</string>
+    <string name="lexicon_pick_an_entry">Choose an entry to read it here.</string>
     <string name="people">People</string>
 </resources>

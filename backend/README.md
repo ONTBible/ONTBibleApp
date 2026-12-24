@@ -116,6 +116,13 @@ publication atteint donc les lecteurs **dans la minute, sans redéploiement**.
 Sur toute erreur de S3, elle garde le paquet déjà servi, et le zip déployé en
 porte un en repli. Le détail est dans `src/infrastructure/workshop_s3.rs`.
 
+**Au-delà de 6 Mo, un pointeur** (#899). Une réponse Lambda plafonne à 6 Mo,
+base64 compris. Un client qui envoie
+`Accept: application/vnd.ont.atelier-pointer+json` reçoit `{"url", "etag"}` :
+une URL S3 signée cinq minutes, qu'il télécharge **sans** `Authorization` (S3
+refuse deux authentifications à la fois). Sans cet en-tête, ou pour un paquet
+servi par le zip, le corps part comme avant.
+
 ## Les passkeys
 
 Depuis le 11 décembre 2026, **pour le site** : les liseuses ne les proposent
