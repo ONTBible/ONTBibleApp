@@ -23,26 +23,52 @@
 /// Le parcours se fait par `Character`, donc par graphème : un kana et sa
 /// marque combinante (レ゚, ㇳ゙) restent un seul caractère, et rien ne
 /// s'insère entre eux.
+///
+/// ## Deux bornes
+///
+/// - **Après un séparateur de mots** — ・ ＝ ゠ en japonais, · et - en
+///   chinois, relevés dans le vault —, la coupure reste permise :
+///   un nom composé se coupe entre ses mots, comme à une espace. Sans quoi
+///   « ヨーナーサ゚ーン・ベン′・ʿウッズィーエーㇽ゚ », à la taille d'un titre,
+///   dépasserait la ligne et serait coupé de force, n'importe où.
+/// - **Au-delà de `longestTranscription` caractères**, la parenthèse n'est
+///   pas une transcription mais de la prose, et elle reste coupable. La plus
+///   longue transcription du vault en compte 23 au 24 décembre 2026 ; le site
+///   porte des parenthèses de prose japonaise jusqu'à 166.
 public enum UnbrokenTranscription {
     static let wordJoiner: Character = "\u{2060}"
     static let opening: Character = "（"
     static let closing: Character = "）"
+    static let wordSeparators: Set<Character> = ["・", "＝", "゠", "·", "-"]
+    static let longestTranscription = 24
 
     public static func display(_ text: String) -> String {
         guard text.contains(opening) else { return text }
         var result = ""
         result.reserveCapacity(text.utf8.count * 2)
-        var insideTranscription = false
-        for character in text {
-            if insideTranscription {
+        var rest = Substring(text)
+        while let start = rest.firstIndex(of: opening),
+            let end = rest[start...].firstIndex(of: closing)
+        {
+            result += rest[..<start]
+            let parenthesis = rest[start...end]
+            result += parenthesis.count - 2 > longestTranscription
+                ? String(parenthesis) : joined(parenthesis)
+            rest = rest[rest.index(after: end)...]
+        }
+        result += rest
+        return result
+    }
+
+    private static func joined(_ parenthesis: Substring) -> String {
+        var result = ""
+        var previous: Character?
+        for character in parenthesis {
+            if let previous, !wordSeparators.contains(previous) {
                 result.append(wordJoiner)
             }
             result.append(character)
-            if character == opening {
-                insideTranscription = true
-            } else if character == closing {
-                insideTranscription = false
-            }
+            previous = character
         }
         return result
     }

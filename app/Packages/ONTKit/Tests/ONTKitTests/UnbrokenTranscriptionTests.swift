@@ -28,6 +28,31 @@ struct UnbrokenTranscriptionTests {
         #expect(UnbrokenTranscription.display("Řūaḥ (souffle)") == "Řūaḥ (souffle)")
     }
 
+    /// Un nom composé se coupe entre ses mots, jamais dans un mot.
+    @Test func aCompoundNameMayBreakAfterItsWordSeparator() {
+        let shown = UnbrokenTranscription.display("（ヨナ・ベン）")
+        #expect(shown == "（\(joiner)ヨ\(joiner)ナ\(joiner)・ベ\(joiner)ン\(joiner)）")
+    }
+
+    /// Le chinois sépare par « · » et « - », là où le japonais écrit ・ et ＝.
+    @Test func aChineseCompoundNameMayBreakAfterItsSeparators() {
+        let shown = UnbrokenTranscription.display("（恩·贝-伍）")
+        #expect(shown == "（\(joiner)恩\(joiner)·贝\(joiner)-伍\(joiner)）")
+    }
+
+    /// Au-delà de la plus longue transcription, c'est de la prose : rien
+    /// n'est soudé.
+    @Test func aLongParenthesisIsProseAndStaysBreakable() {
+        let prose = "説明（" + String(repeating: "あ", count: 25) + "）です"
+        #expect(UnbrokenTranscription.display(prose) == prose)
+        let longest = "（" + String(repeating: "あ", count: 24) + "）"
+        #expect(UnbrokenTranscription.display(longest).contains(joiner))
+    }
+
+    @Test func anUnclosedParenthesisIsLeftAsIs() {
+        #expect(UnbrokenTranscription.display("Alexandros（アレ") == "Alexandros（アレ")
+    }
+
     /// Le texte affiché, joints retirés, est le titre d'origine : rien d'autre
     /// n'a bougé.
     @Test func removingTheJoinersGivesBackTheTitle() {
