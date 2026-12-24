@@ -136,6 +136,9 @@ import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
 import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.BridgeCatalog
+import com.labibleont.ont.corpus.CorpusReaders
+import com.labibleont.ont.corpus.CorpusRefresh
+import com.labibleont.ont.data.remote.BackgroundSync
 import com.labibleont.ont.data.remote.WorkshopUpdater
 import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.data.remote.DiskChuqqotRepository
@@ -620,7 +623,6 @@ public class MainActivity : ComponentActivity() {
         // privé, jamais dans la table publique.
         Registre.workshopBridges = workshopInUse?.let(WorkshopUpdater::workshopBridges).orEmpty()
 
-        val corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus)
         // Les fiches dans la langue de l'interface, quand le vault les traduit
         // (iOS #911) — et sa variante régionale d'abord, `en-GB` puis `en`
         // pour un appareil britannique (iOS #950). La région est celle de
@@ -628,19 +630,44 @@ public class MainActivity : ComponentActivity() {
         // `ShemotLanguage.deviceRegion`. Les mots d'or suivent la même
         // chaîne (iOS #966).
         val chaineDesFiches = ShemotLanguage.chain(Registre.interfaceLanguage, ShemotLanguage.deviceRegion())
-        val glossaire = DiskGlossaryRepository(applicationContext, dossierDuCorpus, chaineDesFiches)
-        val prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus)
-        val shemot = ChainedShemotRepository(applicationContext, dossierDuCorpus, chaineDesFiches)
         // Les langues sources : l'atelier s'il en porte, sinon la génération
         // téléchargée par `SourcesUpdater`, sinon l'hébreu du paquet. Choisi
-        // ici, une fois, comme le corpus ; les générations que plus rien ne lit
-        // partent après le choix, jamais celle qu'on vient de choisir.
+        // ici comme le corpus ; les générations que plus rien ne lit partent
+        // après le choix, jamais celle qu'on vient de choisir. Après un oubli
+        // (`CorpusRefresh`), le dépôt repose la même question — la génération
+        // quittée reste alors sur le disque jusqu'à la purge du lancement
+        // suivant.
         val sourcesRoot = SourcesUpdater.defaultDirectory(applicationContext)
         val sourcesDir = SourcesUpdater.directoryToRead(workshopInUse, sourcesRoot, dossierDuCorpus)
         SourcesUpdater.purge(sourcesRoot, inUse = sourcesDir)
-        val sources = DiskSourcesRepository(applicationContext, sourcesDir)
-        val chuqqotDuCorpus = DiskChuqqotRepository(applicationContext, dossierDuCorpus)
-        val index = DiskSearchIndex(applicationContext, dossierDuCorpus)
+
+        // Les lecteurs de disque, dans le magasin des modèles : ils survivent à
+        // une rotation comme eux, et `CorpusRefresh` les trouve pour leur dire
+        // d'oublier (voir `CorpusReaders`). La fabrique ne tourne qu'à la
+        // première création ; une recréation reprend les mêmes.
+        val lecteursDuDisque = ViewModelProvider(
+            this,
+            fabrique {
+                CorpusReaders(
+                    corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus),
+                    glossary = DiskGlossaryRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
+                    prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus),
+                    shemot = ChainedShemotRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
+                    sources = DiskSourcesRepository(applicationContext, sourcesDir) {
+                        SourcesUpdater.directoryToRead(workshopInUse, sourcesRoot, dossierDuCorpus)
+                    },
+                    chuqqot = DiskChuqqotRepository(applicationContext, dossierDuCorpus),
+                    index = DiskSearchIndex(applicationContext, dossierDuCorpus),
+                )
+            },
+        )["lecteurs-du-disque", CorpusReaders::class.java]
+        val corpus = lecteursDuDisque.corpus
+        val glossaire = lecteursDuDisque.glossary
+        val prononciation = lecteursDuDisque.prononciation
+        val shemot = lecteursDuDisque.shemot
+        val sources = lecteursDuDisque.sources
+        val chuqqotDuCorpus = lecteursDuDisque.chuqqot
+        val index = lecteursDuDisque.index
         val vivier = AssetDailyVerseRepository(applicationContext)
         val rapporteur = SentryReporter()
         val lecteur = FileReaderStore(applicationContext, rapporteur)
@@ -668,17 +695,6 @@ public class MainActivity : ComponentActivity() {
             clientGitHub = getString(R.string.client_github),
         )
 
-        // **La mise à jour du corpus, en fond, à chaque lancement.**
-        //
-        // Une correction de traduction ne devrait pas attendre une revue de
-        // Play. Le vault bouge tous les jours ; l'app, bien plus rarement.
-        //
-        // Sans attendre, et sans rien bloquer : ce qui arrive sera lu au
-        // prochain lancement. Recharger l'écran en cours de lecture déplacerait
-        // le texte sous les yeux de quelqu'un — le prix est plus élevé que le
-        // délai qu'on économise.
-        //
-        // Une panne de réseau n'est pas une erreur : l'app lit ce qu'elle a.
         // ## Les marques du lecteur, s'il a un compte
         //
         // Au lancement, une fois, et sans rien bloquer. Le corpus et les
@@ -714,10 +730,31 @@ public class MainActivity : ComponentActivity() {
         }
         lancerLaSynchronisation(coffre.consentementJamaisDemande())
 
+        // **La mise à jour du corpus, en fond, à chaque lancement.**
+        //
+        // Une correction de traduction ne devrait pas attendre une revue de
+        // Play. Le vault bouge tous les jours ; l'app, bien plus rarement.
+        //
+        // Sans rien bloquer : l'app a déjà tout ce qu'il lui faut, dans son
+        // paquet ou sur son disque. Le corpus s'écrit **en place**, fichier
+        // par fichier, et l'oubli qui suit le rend visible tout de suite,
+        // comme sur iOS : l'arborescence, le lexique, les ḥuqqot et les
+        // sources se relisent (`CorpusReaders.reload`). Le livre et l'unité
+        // ouverts ne bougent pas — `corpusChanged()` ne relit que la table des
+        // matières ; le texte neuf paraît à la prochaine ouverture d'un livre,
+        // que `ReadingModel` relit chaque fois. Rien ne se déplace sous les
+        // yeux de quelqu'un qui lit.
+        //
+        // Une panne de réseau n'est pas une erreur : l'app lit ce qu'elle a.
+        // Entre deux ouvertures, la tâche de fond fait le même travail toutes
+        // les douze heures (`CorpusRefresh`).
         Thread {
             runCatching {
-                CorpusUpdater(applicationContext, rapporteur = rapporteur, languages = chaineDesFiches).synchroniser()
+                synchronized(CorpusRefresh.corpusLock) {
+                    CorpusUpdater(applicationContext, rapporteur = rapporteur, languages = chaineDesFiches).synchroniser()
+                }
             }
+                .onSuccess { remplaces -> if (BackgroundSync.shouldReload(remplaces, null)) lecteursDuDisque.reload() }
                 // La prise la plus large de l'app : elle enveloppait toute la
                 // synchronisation et jetait tout. Un corpus qui ne se met
                 // jamais à jour se voit — le texte ne bouge plus — mais rien
@@ -729,24 +766,21 @@ public class MainActivity : ComponentActivity() {
 
         // ## Les langues sources, en fond, à chaque lancement
         //
-        // La génération entière ou rien, désignée d'un geste ; elle se lit au
-        // lancement suivant, comme l'atelier — et surtout comme le corpus, dont
-        // les dépôts disque ne se rechargent pas à chaud. Les sources doivent
-        // basculer au même moment que les fiches : à chaud seules, elles
-        // pointeraient jusqu'au relancement vers des fiches d'une autre
-        // génération (noach / noaḥ). iOS les applique à chaud parce que son
-        // corpus l'est aussi ; le jour où Android recharge son corpus à chaud,
-        // les sources suivent dans le même geste. « Rien de neuf » et une panne de
-        // réseau ne laissent qu'une miette ; les autres refus se remontent —
-        // une garde qui refuse sans le dire est un gel programmé (iOS).
+        // La génération entière ou rien, désignée d'un geste. **Corpus et
+        // sources s'oublient ensemble, dans le même geste** — après la tâche de
+        // fond comme ici : une génération désignée fait tout relire, fiches
+        // comprises. Les sources doivent basculer au même moment que les
+        // fiches : à chaud seules, elles pointeraient vers des fiches d'une
+        // autre génération (noach / noaḥ). iOS les applique à chaud aussi
+        // (`refreshSources`), sans relire le reste ; relire davantage ne coûte
+        // qu'une lecture de disque. « Rien de neuf » et une panne de réseau ne
+        // laissent qu'une miette ; les autres refus se remontent — une garde
+        // qui refuse sans le dire est un gel programmé (iOS).
         Thread {
-            runCatching { SourcesUpdater(applicationContext).synchronize() }
+            runCatching { synchronized(CorpusRefresh.sourcesLock) { SourcesUpdater(applicationContext).synchronize() } }
                 .onSuccess { resultat ->
-                    if (resultat.isRefusal && resultat != SourcesUpdater.Result.ManifestUnreachable) {
-                        rapporteur.report(IllegalStateException("sources : $resultat"), "synchronisation des sources")
-                    } else {
-                        rapporteur.breadcrumb("synchronisation des sources : $resultat")
-                    }
+                    BackgroundSync.reportSources(resultat, rapporteur)
+                    if (BackgroundSync.shouldReload(0, resultat)) lecteursDuDisque.reload()
                 }
                 .onFailure { rapporteur.report(it, "synchronisation des sources") }
         }
@@ -797,6 +831,22 @@ public class MainActivity : ComponentActivity() {
                 key = "recents",
                 factory = fabrique { RecentsModel(FileReadingTabsStore(applicationContext, rapporteur)) },
             )
+
+            // **Le disque a changé sous nos pieds** : les dépôts ont oublié
+            // (`CorpusReaders.reload`), encore faut-il que les modèles relisent
+            // — un cache vidé ne change aucun état observé. Sur le fil
+            // principal, où vivent les modèles, comme le `@MainActor` d'iOS.
+            // La révision déjà dite est gardée par les lecteurs, qui survivent
+            // à la rotation : une composition neuve ne la redit pas.
+            val revisionDuDisque by lecteursDuDisque.revision.collectAsState()
+            LaunchedEffect(revisionDuDisque) {
+                if (revisionDuDisque != lecteursDuDisque.signalledRevision) {
+                    lecteursDuDisque.signalledRevision = revisionDuDisque
+                    lecture.corpusChanged()
+                    lexique.glossaryChanged()
+                    chuqqot.corpusChanged()
+                }
+            }
 
             // Une seule source de vérité pour les réglages : celle du modèle.
             // Une copie locale ici avait paru inoffensive tant que la feuille

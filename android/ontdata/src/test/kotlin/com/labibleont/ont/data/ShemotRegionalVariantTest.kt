@@ -82,6 +82,23 @@ class ShemotRegionalVariantTest {
         },
     )
 
+    // ── L'oubli, après un rafraîchissement (CorpusRefresh) ─────────────────
+
+    @Test
+    fun `l oubli de la chaine relit chaque etage sur le disque`() {
+        val disk = emptyFolder()
+        for ((path, content) in threeLayers()) File(disk, path).apply { parentFile.mkdirs() }.writeText(content)
+        val repository = repository(bundle = emptyMap(), languages = listOf("en-GB", "en"), disk = disk)
+        assertEquals("ʾAvram, the honoured father", repository.fiche("ʾavram")?.title)
+
+        // Une publication neuve change le titre britannique sur le disque.
+        File(disk, "shemot/en-GB/index.json").writeText("""{"schema":1,"titles":{"ʾavram":"ʾAvram, the honoured ancestor"}}""")
+        assertEquals("sans oubli, le cache tient", "ʾAvram, the honoured father", repository.fiche("ʾavram")?.title)
+
+        repository.oublier()
+        assertEquals("ʾAvram, the honoured ancestor", repository.fiche("ʾavram")?.title)
+    }
+
     // ── Quelle chaîne pour quel appareil ───────────────────────────────────
 
     @Test

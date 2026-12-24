@@ -86,6 +86,15 @@ public class DiskCorpusRepository(
         lire<DtoBook>("books/$id.json")?.versDomaine() ?: bundle.book(id)
 
     private inline fun <reified T> lire(nom: String): T? = lireDuDisque(dossier, nom)
+
+    /**
+     * Rien à oublier : l'arborescence et les livres se relisent **à chaque
+     * demande**, là où iOS les garde sous verrou. Posé pour que la composition
+     * oublie tous les dépôts d'un même geste (iOS `oublier()`), sans avoir à
+     * savoir lesquels mémorisent — le jour où celui-ci mémorisera, l'appel
+     * est déjà là.
+     */
+    public fun oublier() {}
 }
 
 /**
@@ -138,13 +147,21 @@ public class DiskGlossaryRepository internal constructor(
     // iOS lit du disque depuis toujours, paresseusement lui aussi. Après une
     // mise à jour du corpus, Android servait donc des occurrences périmées
     // pendant que le lexique, lui, était neuf.
-    private val duDisque: Map<String, kotlin.collections.List<Occurrence>>? by lazy {
+    private val duDisque = ForgettableLazy {
         lireDuDisque<OccurrencesFile>(dossier, "occurrences.json")
             ?.byLemma?.mapValues { (_, v) -> v.map { it.versDomaine() } }
     }
 
     override fun occurrences(lemma: String): kotlin.collections.List<Occurrence> =
-        duDisque?.get(lemma) ?: bundle.occurrences(lemma)
+        duDisque.value?.get(lemma) ?: bundle.occurrences(lemma)
+
+    /**
+     * Vide le cache des occurrences : la prochaine fiche relit le disque. Les
+     * entrées, elles, se relisent déjà à chaque demande (iOS `oublier()`).
+     */
+    public fun oublier() {
+        duDisque.forget()
+    }
 }
 
 /**
@@ -163,19 +180,27 @@ public class DiskGlossaryRepository internal constructor(
  * Chargement paresseux : `search.json` fait 640 Ko, et l'ouverture de l'app n'en
  * a pas besoin.
  */
-public class DiskSearchIndex(
-    private val context: Context,
-    private val dossier: File = CorpusUpdater.dossierParDefaut(context),
+public class DiskSearchIndex internal constructor(
+    private val dossier: File,
+    private val bundle: SearchIndex,
 ) : SearchIndex {
 
-    private val bundle = AssetSearchIndex(context)
+    public constructor(
+        context: Context,
+        dossier: File = CorpusUpdater.dossierParDefaut(context),
+    ) : this(dossier, AssetSearchIndex(context))
 
-    private val duDisque: kotlin.collections.List<SearchRecord>? by lazy {
+    private val duDisque = ForgettableLazy {
         lireDuDisque<SearchFile>(dossier, "search.json")?.records?.map { it.versDomaine() }
     }
 
     override fun records(): kotlin.collections.List<SearchRecord> =
-        duDisque ?: bundle.records()
+        duDisque.value ?: bundle.records()
+
+    /** La prochaine recherche relit `search.json` (iOS `oublier()`). */
+    public fun oublier() {
+        duDisque.forget()
+    }
 }
 
 /** Les fiches des noms propres, disque par-dessus bundle. */
@@ -184,7 +209,7 @@ public class DiskShemotRepository internal constructor(
     /** Le paquet, **de la même langue** : chaque étage de [ChainedShemotRepository] a le sien. */
     private val bundle: AssetShemotRepository,
     /** Le code de dossier du vault ([ShemotLanguage]), `null` pour le français. */
-    langue: String?,
+    private val langue: String?,
 ) : ShemotRepository {
 
     public constructor(
@@ -193,23 +218,28 @@ public class DiskShemotRepository internal constructor(
         langue: String? = null,
     ) : this(dossier, AssetShemotRepository(context, langue), langue)
 
-    private val etagere = ShemotShelf(
+    // L'étagère garde ses propres caches (index, parts) : l'oubli la
+    // remplace d'un bloc, comme iOS remplace son `shelf`.
+    @Volatile
+    private var etagere = nouvelleEtagere()
+
+    private fun nouvelleEtagere() = ShemotShelf(
         lire = { chemin -> runCatching { File(dossier, chemin).takeIf { it.exists() }?.readText() }.getOrNull() },
         existe = { chemin -> File(dossier, chemin).exists() },
         langue = langue,
     )
 
-    private val duDisque: Map<String, ShemEntry>? by lazy {
+    private val duDisque = ForgettableLazy {
         etagere.entreesFrancaises()?.let { ShemotShelf.superposer(it, titresTraduits()) }?.associateBy { it.lemma }
     }
 
     override fun fiche(lemma: String): ShemEntry? =
-        duDisque?.get(lemma) ?: bundle.fiche(lemma)
+        duDisque.value?.get(lemma) ?: bundle.fiche(lemma)
 
     // Le fichier entier, du disque s'il y est : mêler les deux sources
     // rendrait des noms que le corpus publié a retirés.
     override fun all(): kotlin.collections.List<ShemEntry> =
-        duDisque?.values?.toList() ?: bundle.all()
+        duDisque.value?.values?.toList() ?: bundle.all()
 
     // Le corps **de la même source que la liste** quand elle le porte. Le
     // bundle ne répond que pour ce que le disque ne donne pas : une part pas
@@ -249,13 +279,24 @@ public class DiskShemotRepository internal constructor(
     // fiches : un corpus publié avant `byShem` rend une table vide, et la
     // fiche dit alors « aucune occurrence » plutôt que de servir les passages
     // d'un bundle qui ne correspond plus aux fiches affichées.
-    private val passagesDuDisque: Map<String, kotlin.collections.List<Occurrence>>? by lazy {
+    private val passagesDuDisque = ForgettableLazy {
         lireDuDisque<OccurrencesFile>(dossier, "occurrences.json")
             ?.byShem?.mapValues { (_, v) -> v.map { it.versDomaine() } }
     }
 
     override fun occurrences(lemma: String): kotlin.collections.List<Occurrence> =
-        passagesDuDisque?.let { it[lemma].orEmpty() } ?: bundle.occurrences(lemma)
+        passagesDuDisque.value?.let { it[lemma].orEmpty() } ?: bundle.occurrences(lemma)
+
+    /**
+     * L'étagère, les fiches et leurs passages se relisent à la prochaine
+     * demande (iOS `oublier()`). L'étagère d'abord : les deux caches qui
+     * suivent se recalculent depuis elle.
+     */
+    public fun oublier() {
+        etagere = nouvelleEtagere()
+        duDisque.forget()
+        passagesDuDisque.forget()
+    }
 }
 
 /**
@@ -322,6 +363,11 @@ public class ChainedShemotRepository internal constructor(
     private fun overlay(entries: kotlin.collections.List<ShemEntry>): kotlin.collections.List<ShemEntry> =
         variants.reversed().fold(entries) { acc, variant -> ShemotShelf.superposer(acc, variant.titresTraduits()) }
 
+    /** Chaque étage oublie ce qu'il tient (iOS `ChainedShemotRepository.oublier()`). */
+    public fun oublier() {
+        layers.forEach { it.oublier() }
+    }
+
     internal companion object {
         /** Un étage par code, ou un seul étage français quand la chaîne est vide. */
         fun layersFor(
@@ -357,36 +403,45 @@ public class ChainedShemotRepository internal constructor(
  * attend, pas à ce lecteur de fabriquer un titre vide — ce qui ferait croire à
  * une panne.
  *
- * `by lazy` mémorise aussi l'absence, et c'est voulu : sans ça, chaque ouverture
+ * Le cache mémorise aussi l'absence, et c'est voulu : sans ça, chaque ouverture
  * de l'onglet retenterait deux lectures de fichier pour rien.
  *
- * ## Ce qui reste ouvert, et qui n'est pas d'ici
+ * ## L'oubli
  *
- * iOS porte un `oublier()` qui vide le cache après une mise à jour du corpus.
- * **Aucun dépôt disque d'Android n'en a** — `DiskGlossaryRepository`,
- * `DiskShemotRepository` et `DiskSearchIndex` mémorisent tous par `by lazy` sans
- * invalidation. Une feuille corrigée n'apparaît donc qu'au prochain lancement.
- * Ajouter l'invalidation ici seulement rendrait ce port incohérent avec ses
- * quatre voisins ; c'est un chantier à part, et il se décide en une fois.
+ * Comme sur iOS, [oublier] vide le cache après une mise à jour du corpus, et
+ * ses voisins font de même : la note qui disait « aucun dépôt disque d'Android
+ * n'en a » est close depuis le 24 décembre 2026 (`CorpusRefresh`, dans `app`).
  */
-public class DiskPrononciationRepository(
-    private val context: Context,
-    private val dossier: File = CorpusUpdater.dossierParDefaut(context),
+public class DiskPrononciationRepository internal constructor(
+    private val dossier: File,
+    private val duBundle: () -> PrononciationFile?,
 ) : PrononciationRepository {
 
+    public constructor(
+        context: Context,
+        dossier: File = CorpusUpdater.dossierParDefaut(context),
+    ) : this(
+        dossier,
+        {
+            runCatching {
+                AssetLoader.decode<PrononciationFile>(context, "data/prononciation.json")
+            }.getOrNull()
+        },
+    )
 
-    private val feuille: FeuilleDePrononciation? by lazy {
+    private val feuille = ForgettableLazy {
         val dto = duDisque() ?: duBundle()
         dto?.let { FeuilleDePrononciation(titre = it.title, blocs = it.blocks.map { b -> b.versDomaine() }) }
     }
 
     private fun duDisque(): PrononciationFile? = lireDuDisque(dossier, "prononciation.json")
 
-    private fun duBundle(): PrononciationFile? = runCatching {
-        AssetLoader.decode<PrononciationFile>(context, "data/prononciation.json")
-    }.getOrNull()
+    override fun feuille(): FeuilleDePrononciation? = feuille.value
 
-    override fun feuille(): FeuilleDePrononciation? = feuille
+    /** La prochaine ouverture de la feuille relit le disque (iOS `oublier()`). */
+    public fun oublier() {
+        feuille.forget()
+    }
 }
 
 /**
@@ -405,6 +460,9 @@ public class DiskChuqqotRepository(
 
     override fun chuqqot(): kotlin.collections.List<Chuqqah> =
         lireDuDisque<ChuqqotFile>(dossier, "chuqqot.json")?.versDomaine() ?: bundle.chuqqot()
+
+    /** Rien à oublier — relues à chaque demande ; voir [DiskCorpusRepository.oublier]. */
+    public fun oublier() {}
 }
 
 /**
@@ -423,33 +481,63 @@ public class DiskChuqqotRepository(
  * ## Quel disque
  *
  * `CorpusUpdater` ignore `sources/` : c'est [SourcesUpdater] qui les télécharge,
- * en génération entière, sous `files/sources/gen-…`. Le dossier passé ici est
+ * en génération entière, sous `files/sources/gen-…`. Le dossier lu d'abord est
  * choisi au lancement par [SourcesUpdater.directoryToRead] — l'atelier s'il
  * porte des sources, sinon la génération téléchargée, sinon le paquet répond.
  * La règle de ce dépôt n'a pas eu à changer.
  *
- * Comme ses voisins, aucune invalidation : ce qui arrive se lit au lancement
- * suivant (voir la note de [DiskPrononciationRepository]).
+ * ## L'oubli re-choisit le dossier
+ *
+ * Sur iOS, la génération active vit toujours au même chemin (`sources/actif`,
+ * remplacé d'un geste) : oublier le cache suffit à lire la neuve. Ici, la
+ * génération est **un dossier par génération**, désigné par un pointeur
+ * ([Generations]) : un dépôt qui garderait son dossier relirait l'ancienne
+ * après l'oubli. [oublier] repose donc la question à [resolveDirectory], puis
+ * lit de là. Rien n'est effacé : la génération quittée reste sur le disque
+ * jusqu'à la purge du lancement suivant.
  */
 public class DiskSourcesRepository internal constructor(
-    dossier: File,
+    initialDirectory: File,
+    /** Le dossier à lire **après** un oubli — re-demandé à chaque [oublier]. */
+    private val resolveDirectory: () -> File,
     private val bundle: SourcesRepository,
 ) : SourcesRepository {
+
+    internal constructor(dossier: File, bundle: SourcesRepository) : this(dossier, { dossier }, bundle)
 
     public constructor(
         context: Context,
         dossier: File = CorpusUpdater.dossierParDefaut(context),
-    ) : this(dossier, AssetSourcesRepository(context))
+    ) : this(dossier, { dossier }, AssetSourcesRepository(context))
 
-    private val disk = SourcesShelf { chemin ->
-        runCatching { File(dossier, chemin).takeIf { it.isFile }?.readText() }.getOrNull()
-    }
+    /** [dossier] est lu d'abord ; [resolveDirectory] dit où lire après chaque [oublier]. */
+    public constructor(
+        context: Context,
+        dossier: File,
+        resolveDirectory: () -> File,
+    ) : this(dossier, resolveDirectory, AssetSourcesRepository(context))
+
+    // `@Volatile` et remplacée d'un bloc : chaque appel la lit une fois, et un
+    // appel commencé avant l'oubli finit sur la génération où il a commencé.
+    @Volatile
+    private var disk: SourcesShelf = shelfIn(initialDirectory)
 
     override fun sources(book: String): BookSources =
         disk.sources(book) ?: bundle.sources(book)
 
-    override fun unit(book: String, witness: String, unit: String): SourceUnit? =
-        if (disk.hasManifest()) disk.unit(book, witness, unit) else bundle.unit(book, witness, unit)
+    override fun unit(book: String, witness: String, unit: String): SourceUnit? {
+        val shelf = disk
+        return if (shelf.hasManifest()) shelf.unit(book, witness, unit) else bundle.unit(book, witness, unit)
+    }
+
+    /** Re-choisit le dossier et vide le cache : la prochaine feuille lit la génération désignée. */
+    public fun oublier() {
+        disk = shelfIn(resolveDirectory())
+    }
+
+    private fun shelfIn(dossier: File) = SourcesShelf { chemin ->
+        runCatching { File(dossier, chemin).takeIf { it.isFile }?.readText() }.getOrNull()
+    }
 }
 
 /**
@@ -470,3 +558,32 @@ internal inline fun <reified T> lireDuDisque(dossier: File, nom: String): T? = r
     val f = File(dossier, nom)
     if (!f.exists()) null else ontJson.decodeFromString<T>(f.readText())
 }.getOrNull()
+
+/**
+ * **Un `lazy` qu'on peut oublier** — le pendant du cache sous verrou des dépôts
+ * d'iOS (`cachedEntries = nil` dans `oublier()`).
+ *
+ * `by lazy` ne s'oublie pas : une fois calculée, la valeur reste jusqu'à la fin
+ * du processus. Ici, [forget] pose un `lazy` neuf ; la lecture suivante relit
+ * donc le disque.
+ *
+ * ## Pourquoi un `lazy` remplacé, et pas un champ remis à `null`
+ *
+ * Un champ nullable ne distingue pas « pas encore lu » de « lu, et absent » —
+ * or l'absence se mémorise aussi (la feuille de prononciation que le vault ne
+ * porte pas). Et une lecture commencée avant l'oubli finit dans l'**ancien**
+ * `lazy`, qu'on ne regarde plus : elle ne peut pas réécrire une valeur périmée
+ * par-dessus l'oubli. Sans oubli, le comportement est exactement celui de
+ * `lazy(SYNCHRONIZED)`, le défaut de `by lazy`.
+ */
+internal class ForgettableLazy<T>(private val initializer: () -> T) {
+
+    @Volatile
+    private var current: Lazy<T> = lazy(LazyThreadSafetyMode.SYNCHRONIZED, initializer)
+
+    val value: T get() = current.value
+
+    fun forget() {
+        current = lazy(LazyThreadSafetyMode.SYNCHRONIZED, initializer)
+    }
+}
