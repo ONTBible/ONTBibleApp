@@ -28,8 +28,8 @@ use serde::Serialize;
 use crate::chapter::{parse_chapter, ChapterSource};
 use crate::chuqqot;
 use crate::config::{
-    arbres, corpus_labels, corpus_root, display_name, glose, groupe, out, section, vault,
-    DeclaredSection, REFERENCE, SKELETON,
+    arbres, corpus_labels, corpus_root, display_name, dossier_d_arbre, glose, groupe, out, section,
+    vault, verifier_les_noms_d_arbre, DeclaredSection, HUQQOT, REFERENCE, SKELETON,
 };
 use crate::controles;
 use crate::emissions;
@@ -274,7 +274,7 @@ fn read_chapters(racine: &Path) -> ReadChapters {
     // dossier. Avant, un `if etat == "locked" { … } else { Brouillon }` faisait
     // tomber tout arbre inconnu dans `Brouillon` — donc dans ce qui se publie.
     for (status, arbre) in arbres() {
-        for book in read_tree(&racine.join(arbre)) {
+        for book in read_tree(&dossier_d_arbre(racine, arbre)) {
             for file in &book.files {
                 let absolu = book.dir.join(file);
                 let Ok(text) = fs::read_to_string(&absolu) else {
@@ -956,6 +956,8 @@ pub fn build() -> Result<BuildResult, String> {
     // Les arbres du corpus — `corpus/` ou la racine, voir `corpus_root`. Tout
     // le reste du vault se lit depuis `racine`.
     let corpus = corpus_root(&racine)?;
+    verifier_les_noms_d_arbre(&corpus)?;
+    verifier_les_noms_d_arbre(&racine.join(HUQQOT))?;
 
     let skeleton = read_tree(&corpus.join(SKELETON));
     if skeleton.is_empty() {
@@ -2612,7 +2614,7 @@ fn format_report(
             "## Chuqqot écrites, en attente de validation".into(),
             String::new(),
             format!(
-                "{} chuqqot sont rédigées dans `huqqot/brouillons/` et **ne sont pas",
+                "{} chuqqot sont rédigées dans `huqqot/drafts/` et **ne sont pas",
                 chuqqot_en_attente.len()
             ),
             "distribuées**. C'est la règle, arbitrée le 9 septembre 2026 : une unité de".into(),
