@@ -1145,6 +1145,9 @@ jobs:
           # paquet Android de la CI partait sans `shemot/`, et
           # `verifierLeCorpus` le refusait (#905, 24 décembre 2026).
           cp -R dist/shemot app/Resources/data/
+          # Et la même règle des 2 Mo par langue que `corpus.sh` (iOS #911) :
+          # l'APK de la CI doit être celui qu'on construit sur la machine.
+          sh scripts/trim-shemot-languages.sh app/Resources/data
 
       # ## Résoudre les greffons à part, et réessayer ce seul raté
       #

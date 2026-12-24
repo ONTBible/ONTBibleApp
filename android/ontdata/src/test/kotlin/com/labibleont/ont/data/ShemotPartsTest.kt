@@ -1,5 +1,6 @@
 package com.labibleont.ont.data
 
+import com.labibleont.ont.data.bundle.ShemotLanguage
 import com.labibleont.ont.data.bundle.ShemotShelf
 import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.kit.corpus.Block
@@ -18,9 +19,14 @@ import org.junit.Test
 class ShemotPartsTest {
 
     /** Une source en mémoire, qui compte ce qu'on lui demande. */
-    private class Source(val fichiers: MutableMap<String, String>) {
+    private class Source(val fichiers: MutableMap<String, String>, langue: String? = null) {
         val demandes = mutableListOf<String>()
-        val etagere = ShemotShelf { chemin -> demandes += chemin; fichiers[chemin] }
+        val existences = mutableListOf<String>()
+        val etagere = ShemotShelf(
+            lire = { chemin -> demandes += chemin; fichiers[chemin] },
+            existe = { chemin -> existences += chemin; chemin in fichiers },
+            langue = langue,
+        )
     }
 
     private fun corps(texte: String) =
@@ -142,5 +148,91 @@ class ShemotPartsTest {
         )
         assertTrue(m.entierDesShemotPerime(ancien + (ShemotShelf.INDEX to "e-shemot/index.json")))
         assertFalse(m.entierDesShemotPerime(mapOf(ShemotShelf.INDEX to "e-shemot/index.json")))
+    }
+
+    // ── Les fiches traduites (iOS #911) ────────────────────────────────────
+
+    private val indexAnglais = """{"schema":1,"titles":{"alpha":"Alpha (en)","beta":"Beta (en)"}}"""
+    private val partAAnglaise = """{"schema":1,"definitions":{"alpha":${corps("in English")}}}"""
+
+    private fun sourceAnglaise(vararg enPlus: Pair<String, String>) = Source(
+        mutableMapOf(
+            ShemotShelf.INDEX to index, "shemot/a.json" to partA, "shemot/b.json" to partB,
+            "shemot/en/index.json" to indexAnglais,
+        ).apply { putAll(enPlus) },
+        langue = "en",
+    )
+
+    @Test
+    fun `une fiche passe a la langue quand sa part traduite est la`() {
+        val s = sourceAnglaise("shemot/en/a.json" to partAAnglaise)
+
+        val titres = s.etagere.entrees()!!.associate { it.lemma to it.title }
+        assertEquals("Alpha (en)", titres["alpha"])
+        assertTrue(texte(s.etagere.definition("alpha"))!!.contains("in English"))
+    }
+
+    @Test
+    fun `sans sa part traduite une fiche reste entierement francaise`() {
+        // L'index anglais traduit `beta`, mais le paquet n'a pas gardé `en/b.json`.
+        val s = sourceAnglaise("shemot/en/a.json" to partAAnglaise)
+
+        val titres = s.etagere.entrees()!!.associate { it.lemma to it.title }
+        assertEquals("titre traduit sur un corps français", "Beta", titres["beta"])
+        assertTrue(texte(s.etagere.definition("beta"))!!.contains("de la part b"))
+    }
+
+    @Test
+    fun `la presence d une part traduite se demande une fois`() {
+        val s = sourceAnglaise("shemot/en/a.json" to partAAnglaise)
+
+        s.etagere.entrees()
+        s.etagere.entrees()
+        s.etagere.definition("alpha")
+        assertEquals(listOf("shemot/en/a.json", "shemot/en/b.json"), s.existences.sorted())
+    }
+
+    @Test
+    fun `en francais aucune traduction n est lue`() {
+        val s = Source(
+            mutableMapOf(ShemotShelf.INDEX to index, "shemot/a.json" to partA, "shemot/en/index.json" to indexAnglais),
+        )
+
+        assertEquals("Alpha", s.etagere.entrees()!!.first { it.lemma == "alpha" }.title)
+        assertFalse(s.demandes.any { it.startsWith("shemot/en/") })
+    }
+
+    @Test
+    fun `une langue qui sortirait du dossier est ignoree`() {
+        assertNull(ShemotShelf(lire = { null }, langue = "../en").langue)
+        assertFalse(ShemotShelf.langueSure("en/x"))
+        assertTrue(ShemotShelf.langueSure("zh-Hans"))
+    }
+
+    @Test
+    fun `la langue des fiches est celle de l interface`() {
+        assertNull(ShemotLanguage.codeDuVault("fr"))
+        assertEquals("en", ShemotLanguage.codeDuVault("en"))
+        assertEquals("zh-Hans", ShemotLanguage.codeDuVault("zh-Hans"))
+        assertEquals("he", ShemotLanguage.codeDuVault("he"))
+    }
+
+    @Test
+    fun `seule la langue courante se telecharge`() {
+        val m = json.decodeFromString<CorpusUpdater.Manifeste>(
+            """{"schema":2,"genere":"2026-12-24T10:00:00Z",
+            "shemot":{"index":${entree("shemot/index.json")},"parts":{},
+              "languages":{
+                "en":{"index":${entree("en-index")},"parts":{"a":${entree("en-a")},"../x":${entree("x")}}},
+                "de":{"index":${entree("de-index")},"parts":{"a":${entree("de-a")}}}
+              }}}""",
+        )
+        val locaux = m.toutPour("en").map { it.first }
+
+        assertTrue("shemot/en/index.json" in locaux)
+        assertTrue("shemot/en/a.json" in locaux)
+        assertFalse("une autre langue se télécharge", locaux.any { it.startsWith("shemot/de/") })
+        assertFalse(locaux.any { ".." in it })
+        assertFalse("le français seul prend une traduction", m.tout.any { it.first.startsWith("shemot/en/") })
     }
 }

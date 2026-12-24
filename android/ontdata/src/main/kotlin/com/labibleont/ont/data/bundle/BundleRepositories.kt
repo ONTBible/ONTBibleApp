@@ -124,14 +124,22 @@ public class AssetGlossaryRepository(private val context: Context) : GlossaryRep
  * pas besoin — les Shemot s'affichent en terre brûlée sans que rien ne soit lu.
  * C'est le toucher qui appelle le fichier.
  */
-public class AssetShemotRepository(private val context: Context) : ShemotRepository {
+public class AssetShemotRepository(
+    private val context: Context,
+    /** Le code de dossier du vault ([ShemotLanguage]), `null` pour le français. */
+    langue: String? = null,
+) : ShemotRepository {
 
     // L'index et ses parts dans `assets/data/shemot/`. `shemot.json` n'est plus
     // embarqué depuis le 24 décembre 2026 : le repli de `ShemotShelf` ne sert
     // ici qu'à un paquet construit avant le découpage.
-    private val etagere = ShemotShelf { chemin ->
-        runCatching { context.assets.open("data/$chemin").bufferedReader().use { it.readText() } }.getOrNull()
-    }
+    private val etagere = ShemotShelf(
+        lire = { chemin ->
+            runCatching { context.assets.open("data/$chemin").bufferedReader().use { it.readText() } }.getOrNull()
+        },
+        existe = { chemin -> runCatching { context.assets.open("data/$chemin").close() }.isSuccess },
+        langue = langue,
+    )
 
     private val parLemme = Cache {
         (etagere.entrees() ?: throw AssetLoader.Introuvable("data/${ShemotShelf.INDEX}"))
@@ -143,6 +151,10 @@ public class AssetShemotRepository(private val context: Context) : ShemotReposit
     override fun all(): kotlin.collections.List<ShemEntry> = parLemme.get().values.toList()
 
     override fun definition(lemma: String): kotlin.collections.List<Block>? = etagere.definition(lemma)
+
+    internal fun titresTraduits(): Map<String, String>? = etagere.titresTraduits()
+
+    internal fun corpsTraduit(lemma: String): kotlin.collections.List<Block>? = etagere.corpsTraduit(lemma)
 
     private val passages = Cache {
         AssetLoader.decode<OccurrencesFile>(context, "data/occurrences.json")
