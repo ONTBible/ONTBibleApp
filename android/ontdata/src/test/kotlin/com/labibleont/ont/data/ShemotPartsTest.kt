@@ -227,7 +227,7 @@ class ShemotPartsTest {
                 "de":{"index":${entree("de-index")},"parts":{"a":${entree("de-a")}}}
               }}}""",
         )
-        val locaux = m.toutPour("en").map { it.first }
+        val locaux = m.toutPour(listOf("en")).map { it.first }
 
         assertTrue("shemot/en/index.json" in locaux)
         assertTrue("shemot/en/a.json" in locaux)

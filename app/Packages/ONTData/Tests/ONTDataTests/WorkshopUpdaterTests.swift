@@ -18,7 +18,7 @@ import Testing
 /// | une enveloppe tronquée | 40 unités sur le disque, 225 au bandeau |
 /// | un candidat interrompu adopté | corpus mi-ancien mi-neuf — le défaut A08 |
 /// | un `401`/`403` traité en erreur | une alerte à chaque lancement de chaque lecteur |
-struct AtelierUpdaterTests {
+struct WorkshopUpdaterTests {
     // ── Un dossier à soi, nettoyé en sortant ────────────────────────────────
 
     private static func dossierNeuf() -> URL {
@@ -115,7 +115,7 @@ struct AtelierUpdaterTests {
     func unDossierVideNeRendRien() {
         let d = Self.dossierNeuf()
         defer { try? FileManager.default.removeItem(at: d) }
-        #expect(AtelierUpdater.manifestePose(dans: d) == nil)
+        #expect(WorkshopUpdater.manifestePose(dans: d) == nil)
     }
 
     /// Un manifeste illisible ne rend rien, plutôt que de faire tomber le
@@ -129,7 +129,7 @@ struct AtelierUpdaterTests {
         try Data("{ ceci n'est pas du json".utf8)
             .write(to: actif.appendingPathComponent("atelier-manifeste.json"))
 
-        #expect(AtelierUpdater.manifestePose(dans: d) == nil)
+        #expect(WorkshopUpdater.manifestePose(dans: d) == nil)
     }
 
     @Test("un manifeste posé se relit")
@@ -141,12 +141,30 @@ struct AtelierUpdaterTests {
         try Data(
             #"{"genere":"2026-12-09T12:12:37Z","unites":225,"empreinte":"abc","octets":2700000}"#
                 .utf8
-        ).write(to: actif.appendingPathComponent("atelier-manifeste.json"))
+        ).write(to: actif.appendingPathComponent("workshop-manifest.json"))
 
-        let lu = AtelierUpdater.manifestePose(dans: d)
+        let lu = WorkshopUpdater.manifestePose(dans: d)
         #expect(lu?.unites == 225)
         #expect(lu?.genere == "2026-12-09T12:12:37Z")
         #expect(lu?.empreinte == "abc")
+    }
+
+    /// **Une génération posée avant le renommage se relit** (#929) : son
+    /// manifeste porte l'ancien nom. Sans cette lecture, l'atelier déjà sur
+    /// l'appareil passerait pour absent, et le lancement lirait le public.
+    @Test("le manifeste d'une génération d'avant le renommage se relit")
+    func leManifesteDAvantLeRenommageSeRelit() throws {
+        let d = Self.dossierNeuf()
+        defer { try? FileManager.default.removeItem(at: d) }
+        let actif = d.appendingPathComponent("actif", isDirectory: true)
+        try FileManager.default.createDirectory(at: actif, withIntermediateDirectories: true)
+        try Data(#"{"genere":"ancien","unites":7,"empreinte":"e","octets":1}"#.utf8)
+            .write(to: actif.appendingPathComponent("atelier-manifeste.json"))
+        #expect(WorkshopUpdater.manifestePose(dans: d)?.genere == "ancien")
+
+        try Data(#"{"genere":"neuf","unites":8,"empreinte":"f","octets":1}"#.utf8)
+            .write(to: actif.appendingPathComponent("workshop-manifest.json"))
+        #expect(WorkshopUpdater.manifestePose(dans: d)?.genere == "neuf", "le nom neuf ne l'emporte pas")
     }
 
     // ── Le dossier de l'atelier est séparé du corpus public ─────────────────
@@ -161,17 +179,68 @@ struct AtelierUpdaterTests {
     /// bascule.==
     @Test("l'atelier et le corpus public ont deux dossiers distincts")
     func deuxDossiersDistincts() {
-        let atelier = AtelierUpdater.dossierParDefaut()
+        let workshop = WorkshopUpdater.dossierParDefaut()
         let corpus = CorpusUpdater.dossierParDefaut()
 
-        #expect(atelier != corpus)
+        #expect(workshop != corpus)
         #expect(
-            !atelier.path.hasPrefix(corpus.path + "/"),
-            "l'atelier est dans le corpus public : \(atelier.path)")
+            !workshop.path.hasPrefix(corpus.path + "/"),
+            "l'atelier est dans le corpus public : \(workshop.path)")
         #expect(
-            !corpus.path.hasPrefix(atelier.path + "/"),
+            !corpus.path.hasPrefix(workshop.path + "/"),
             "le corpus public est dans l'atelier : \(corpus.path)")
-        #expect(atelier.lastPathComponent == "atelier")
+        #expect(workshop.lastPathComponent == "workshop")
+    }
+
+    // ── Le dossier d'avant le renommage (#929) ──────────────────────────────
+
+    /// **L'atelier posé par une version d'avant le renommage passe sous le
+    /// nom neuf**, sa marque d'oubli avec lui — et rien d'autre ne bouge.
+    @Test("le dossier et la marque d'avant le renommage passent sous le nom neuf")
+    func leDossierDAvantLeRenommageEstDeplace() throws {
+        let base = Self.dossierNeuf()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let fichiers = FileManager.default
+        let ancienActif = base.appendingPathComponent("atelier/actif", isDirectory: true)
+        try fichiers.createDirectory(at: ancienActif, withIntermediateDirectories: true)
+        try Data(#"{"genere":"g","unites":3,"empreinte":"e","octets":1}"#.utf8)
+            .write(to: ancienActif.appendingPathComponent("atelier-manifeste.json"))
+        fichiers.createFile(atPath: base.appendingPathComponent("atelier-a-oublier").path, contents: Data())
+        let voisin = base.appendingPathComponent("corpus", isDirectory: true)
+        try fichiers.createDirectory(at: voisin, withIntermediateDirectories: true)
+
+        WorkshopUpdater.migrateLegacyFolder(in: base)
+
+        let neuf = base.appendingPathComponent("workshop", isDirectory: true)
+        #expect(WorkshopUpdater.manifestePose(dans: neuf)?.genere == "g")
+        #expect(!fichiers.fileExists(atPath: base.appendingPathComponent("atelier").path))
+        #expect(fichiers.fileExists(atPath: base.appendingPathComponent("workshop-a-oublier").path))
+        #expect(!fichiers.fileExists(atPath: base.appendingPathComponent("atelier-a-oublier").path))
+        #expect(fichiers.fileExists(atPath: voisin.path), "le déplacement a touché un voisin")
+
+        // Rejouée, elle ne change rien.
+        WorkshopUpdater.migrateLegacyFolder(in: base)
+        #expect(WorkshopUpdater.manifestePose(dans: neuf)?.genere == "g")
+    }
+
+    /// **Quand les deux existent, le nom neuf fait foi** et l'ancien part :
+    /// il ne peut être que plus vieux, et le garder doublerait l'atelier.
+    @Test("le nom neuf l'emporte quand les deux dossiers existent")
+    func leNomNeufLEmporte() throws {
+        let base = Self.dossierNeuf()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let fichiers = FileManager.default
+        for (dossier, genere) in [("atelier", "vieux"), ("workshop", "neuf")] {
+            let actif = base.appendingPathComponent("\(dossier)/actif", isDirectory: true)
+            try fichiers.createDirectory(at: actif, withIntermediateDirectories: true)
+            try Data(#"{"genere":"\#(genere)","unites":1,"empreinte":"e","octets":1}"#.utf8)
+                .write(to: actif.appendingPathComponent("workshop-manifest.json"))
+        }
+
+        WorkshopUpdater.migrateLegacyFolder(in: base)
+
+        #expect(WorkshopUpdater.manifestePose(dans: base.appendingPathComponent("workshop"))?.genere == "neuf")
+        #expect(!fichiers.fileExists(atPath: base.appendingPathComponent("atelier").path))
     }
 
     /// `oublier` sur un dossier absent est un succès, pas une panne.
@@ -179,10 +248,10 @@ struct AtelierUpdaterTests {
     /// Le cas arrive à chaque déconnexion d'un compte qui n'a jamais eu
     /// l'atelier. Jeter ferait remonter une erreur sur un geste qui a réussi.
     @Test("oublier un atelier absent ne jette pas")
-    func oublierUnAtelierAbsent() async throws {
+    func forgettingAnAbsentWorkshop() async throws {
         let d = Self.dossierNeuf()
         try FileManager.default.removeItem(at: d)
-        let u = AtelierUpdater(
+        let u = WorkshopUpdater(
             origine: URL(string: "https://exemple.invalid/")!, dossier: d, jeton: { "j" })
         try await u.oublier()
     }
@@ -193,20 +262,20 @@ struct AtelierUpdaterTests {
     /// n'y a plus droit, et le corpus non relu de l'auteur survivrait à son
     /// autorisation.
     @Test("oublier emporte l'atelier posé")
-    func oublierEmporteLAtelier() async throws {
+    func forgettingRemovesTheWorkshop() async throws {
         let d = Self.dossierNeuf()
         defer { try? FileManager.default.removeItem(at: d) }
         let actif = d.appendingPathComponent("actif", isDirectory: true)
         try FileManager.default.createDirectory(at: actif, withIntermediateDirectories: true)
         try Data(#"{"genere":"x","unites":1,"empreinte":"e","octets":1}"#.utf8)
             .write(to: actif.appendingPathComponent("atelier-manifeste.json"))
-        #expect(AtelierUpdater.manifestePose(dans: d) != nil)
+        #expect(WorkshopUpdater.manifestePose(dans: d) != nil)
 
-        let u = AtelierUpdater(
+        let u = WorkshopUpdater(
             origine: URL(string: "https://exemple.invalid/")!, dossier: d, jeton: { "j" })
         try await u.oublier()
 
-        #expect(AtelierUpdater.manifestePose(dans: d) == nil)
+        #expect(WorkshopUpdater.manifestePose(dans: d) == nil)
         #expect(!FileManager.default.fileExists(atPath: actif.path))
     }
 
@@ -221,15 +290,15 @@ struct AtelierUpdaterTests {
         let actif = d.appendingPathComponent("actif", isDirectory: true)
         try FileManager.default.createDirectory(at: actif, withIntermediateDirectories: true)
 
-        #expect(!AtelierUpdater.appliquerLOubliEnAttente(dossier: d), "effacé sans marque")
+        #expect(!WorkshopUpdater.appliquerLOubliEnAttente(dossier: d), "effacé sans marque")
         #expect(FileManager.default.fileExists(atPath: actif.path))
 
-        AtelierUpdater.oublierAuProchainLancement(dossier: d)
+        WorkshopUpdater.oublierAuProchainLancement(dossier: d)
         #expect(FileManager.default.fileExists(atPath: actif.path), "effacé en pleine session")
 
-        #expect(AtelierUpdater.appliquerLOubliEnAttente(dossier: d))
+        #expect(WorkshopUpdater.appliquerLOubliEnAttente(dossier: d))
         #expect(!FileManager.default.fileExists(atPath: d.path))
-        #expect(!AtelierUpdater.appliquerLOubliEnAttente(dossier: d), "la marque survit à l'oubli")
+        #expect(!WorkshopUpdater.appliquerLOubliEnAttente(dossier: d), "la marque survit à l'oubli")
     }
 
     /// **403 : le droit est retiré** — l'atelier part au lancement suivant.
@@ -237,27 +306,27 @@ struct AtelierUpdaterTests {
     @Test("un 403 marque l'atelier pour l'oubli, un 401 non")
     func un403MarqueUn401Non() async throws {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [ReseauFigeDeLAtelier.self]
+        configuration.protocolClasses = [FrozenWorkshopNetwork.self]
         let session = URLSession(configuration: configuration)
 
         let d401 = Self.dossierNeuf()
         defer { try? FileManager.default.removeItem(at: d401) }
-        ReseauFigeDeLAtelier.statut = 401
-        let u401 = AtelierUpdater(
+        FrozenWorkshopNetwork.statut = 401
+        let u401 = WorkshopUpdater(
             origine: URL(string: "https://fige.test/")!, dossier: d401, session: session, jeton: { "j" })
         _ = try await u401.synchroniser()
-        #expect(!FileManager.default.fileExists(atPath: AtelierUpdater.marqueDOubli(pour: d401).path))
+        #expect(!FileManager.default.fileExists(atPath: WorkshopUpdater.marqueDOubli(pour: d401).path))
 
         let d403 = Self.dossierNeuf()
         defer {
             try? FileManager.default.removeItem(at: d403)
-            try? FileManager.default.removeItem(at: AtelierUpdater.marqueDOubli(pour: d403))
+            try? FileManager.default.removeItem(at: WorkshopUpdater.marqueDOubli(pour: d403))
         }
-        ReseauFigeDeLAtelier.statut = 403
-        let u403 = AtelierUpdater(
+        FrozenWorkshopNetwork.statut = 403
+        let u403 = WorkshopUpdater(
             origine: URL(string: "https://fige.test/")!, dossier: d403, session: session, jeton: { "j" })
         _ = try await u403.synchroniser()
-        #expect(FileManager.default.fileExists(atPath: AtelierUpdater.marqueDOubli(pour: d403).path))
+        #expect(FileManager.default.fileExists(atPath: WorkshopUpdater.marqueDOubli(pour: d403).path))
     }
 
     // ── Sans jeton, rien ne se passe ────────────────────────────────────────
@@ -270,7 +339,7 @@ struct AtelierUpdaterTests {
     func sansJetonRienNeSePasse() async throws {
         let d = Self.dossierNeuf()
         defer { try? FileManager.default.removeItem(at: d) }
-        let u = AtelierUpdater(
+        let u = WorkshopUpdater(
             origine: URL(string: "https://exemple.invalid/")!, dossier: d, jeton: { nil })
 
         #expect(try await u.synchroniser() == .pasConcerne)
@@ -281,7 +350,7 @@ struct AtelierUpdaterTests {
 /// un tableau global que les épreuves des sources remettent à zéro, et deux
 /// suites qui tournent en parallèle se le volaient — le manifeste répondait
 /// 404 une fois sur deux en CI (16/12/26). Une seule adresse, un seul statut.
-final class ReseauFigeDeLAtelier: URLProtocol {
+final class FrozenWorkshopNetwork: URLProtocol {
     nonisolated(unsafe) static var statut = 404
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -303,13 +372,13 @@ final class ReseauFigeDeLAtelier: URLProtocol {
 ///
 /// Sérialisées : les deux épreuves partagent le faux réseau ci-dessous.
 @Suite(.serialized)
-struct AtelierParPointeurTests {
-    private static func passage() async throws -> (AtelierUpdater.Resultat, URL) {
+struct WorkshopPointerTests {
+    private static func passage() async throws -> (WorkshopUpdater.Resultat, URL) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ReseauDuPointeur.self]
         let dossier = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("ont-atelier-\(UUID().uuidString)", isDirectory: true)
-        let updater = AtelierUpdater(
+        let updater = WorkshopUpdater(
             origine: URL(string: "https://api.test/")!, dossier: dossier,
             session: URLSession(configuration: configuration), jeton: { "jeton-du-compte" })
         return (try await updater.synchroniser(), dossier)
@@ -331,16 +400,41 @@ struct AtelierParPointeurTests {
         #expect(manifeste.unites == 1)
 
         let requetes = ReseauDuPointeur.requetes()
-        let atelier = requetes.first { $0.url?.path == "/atelier" }
+        let workshop = requetes.first { $0.url?.path == "/workshop" }
         #expect(
-            atelier?.value(forHTTPHeaderField: "Accept")?
-                .contains(AtelierUpdater.typeDuPointeur) == true,
+            workshop?.value(forHTTPHeaderField: "Accept")?
+                .contains(WorkshopUpdater.typeDuPointeur) == true,
             "le backend n'a pas été prié de rendre le pointeur")
         let objet = try #require(
             requetes.first { $0.url?.host == "bucket.test" }, "S3 n'a pas été appelé")
         #expect(
             objet.value(forHTTPHeaderField: "Authorization") == nil,
             "le jeton du compte est parti chez S3")
+    }
+
+    /// **L'app parle sous le nom neuf**, et seulement sous lui, depuis le
+    /// déploiement du backend du 24 décembre 2026 (#929). Les routes
+    /// `/atelier` restent servies aux apps d'avant : c'est le backend qui
+    /// garde la compatibilité, et un client neuf qui y retournerait la
+    /// prolongerait sans raison.
+    @Test("l'atelier se demande sous les routes et le type de workshop")
+    func lesRoutesSontCellesDeWorkshop() async throws {
+        ReseauDuPointeur.remettre(pointeur: true)
+        let (resultat, dossier) = try await Self.passage()
+        defer { try? FileManager.default.removeItem(at: dossier) }
+
+        guard case .posee = resultat else {
+            Issue.record("l'atelier n'a pas été posé : \(resultat)")
+            return
+        }
+        let chemins = ReseauDuPointeur.requetes()
+            .filter { $0.url?.host != "bucket.test" }
+            .compactMap { $0.url?.path }
+        #expect(chemins == ["/workshop/manifest", "/workshop"], "\(chemins)")
+        let accept = ReseauDuPointeur.requetes()
+            .first { $0.url?.path == "/workshop" }?
+            .value(forHTTPHeaderField: "Accept") ?? ""
+        #expect(!accept.contains("atelier-pointer"), "\(accept)")
     }
 
     /// Un serveur d'avant le pointeur — ou un paquet servi depuis le zip — rend
@@ -387,21 +481,23 @@ final class ReseauDuPointeur: URLProtocol {
     override func stopLoading() {}
 
     override func startLoading() {
-        let (pointe, _) = Self.verrou.withLock {
+        let pointe = Self.verrou.withLock {
             Self.recues.append(request)
-            return (Self.rendLePointeur, ())
+            return Self.rendLePointeur
         }
         let (corps, type): (Data, String) =
             switch (request.url?.host, request.url?.path) {
             case ("bucket.test", _): (Self.enveloppe, "application/json")
-            case (_, "/atelier/manifeste"): (Self.manifeste, "application/json")
-            case (_, "/atelier") where pointe: (Self.pointeur, AtelierUpdater.typeDuPointeur)
-            default: (Self.enveloppe, "application/json")
+            case (_, "/workshop/manifest"): (Self.manifeste, "application/json")
+            case (_, "/workshop") where pointe: (Self.pointeur, WorkshopUpdater.typeDuPointeur)
+            case (_, "/workshop"): (Self.enveloppe, "application/json")
+            // Une route que le backend ne sert pas : 404, comme lui.
+            default: (Data(), "")
             }
         client?.urlProtocol(
             self,
             didReceive: HTTPURLResponse(
-                url: request.url!, statusCode: 200, httpVersion: nil,
+                url: request.url!, statusCode: corps.isEmpty ? 404 : 200, httpVersion: nil,
                 headerFields: ["Content-Type": type])!,
             cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: corps)

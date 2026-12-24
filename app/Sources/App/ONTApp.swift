@@ -138,8 +138,8 @@ struct ONTApp: App {
             // compté les *ouvertures*, pas les *lancements*.
             AvecOuverture(
                 theme: composition.reading.preferences.theme,
-                relances: composition.atelier.relances,
-                onCoverChange: { composition.atelier.setCoveredByOpening($0) },
+                relances: composition.workshop.relances,
+                onCoverChange: { composition.workshop.setCoveredByOpening($0) },
                 afterOpening: { await SystemNotifications.askAtLaunch() }
             ) {
                 RootView()

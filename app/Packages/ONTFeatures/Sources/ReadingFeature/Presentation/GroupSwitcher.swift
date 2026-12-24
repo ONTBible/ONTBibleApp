@@ -471,7 +471,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                         // sans dépassement — mesuré chez Safari (1,20 → 1,52 s).
                         let tap = Animation.spring(duration: 0.32, bounce: 0)
                         rowAnimation = tap
-                        withAnimation(tap) {
+                        ONTMouvement.avec(reduceMotion, tap) {
                             heldOffset = nil
                             // En sélection, la capsule reste élargie, son
                             // groupe tenu au centre.
@@ -512,7 +512,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 }
                 // La page se pose sur le groupe choisi, sans dépassement.
                 let index = Double(recents.tabs.groups.firstIndex { $0.id == recents.current.id } ?? 0)
-                withAnimation(ONTMouvement.pageDeGroupe) { pagePosition = index }
+                ONTMouvement.avec(reduceMotion, ONTMouvement.pageDeGroupe) { pagePosition = index }
                 isSwitching = false
                 // **Trois temps, pas un** — mesurés à 60 i/s sur la vidéo de
                 // Gloire (18 h 23) : lâcher à 4,78 s ; la capsule se rétracte
@@ -587,7 +587,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
 
     private func select(nearestTo inRow: CGFloat) {
         guard let nearest = nearest(to: inRow), nearest != recents.current.id else { return }
-        withAnimation(.easeOut(duration: 0.2)) { recents.select(group: nearest) }
+        ONTMouvement.avec(reduceMotion, .easeOut(duration: 0.2)) { recents.select(group: nearest) }
     }
 
     private func step(_ delta: Int) {

@@ -18,17 +18,17 @@ import ONTKit
 /// | annoncer « prêt » sans nommer quoi | rien à vérifier |
 /// | confondre le posé et le lu | annoncer comme actif ce que personne ne lit |
 @MainActor
-struct AtelierModelTests {
+struct WorkshopModelTests {
     /// Un modèle monté sur un `updater` qui ne sera jamais appelé.
     ///
     /// Les épreuves portent sur **ce que le modèle dit** — le libellé, la date,
     /// le registre. Le réseau a ses propres épreuves dans `ONTDataTests`.
     private static func modele(
-        lu: AtelierUpdater.Manifeste? = nil,
-        notifier: @escaping @MainActor (AtelierModel.Notification) async -> Void = { _ in }
-    ) -> AtelierModel {
-        AtelierModel(
-            updater: AtelierUpdater(
+        lu: WorkshopUpdater.Manifeste? = nil,
+        notifier: @escaping @MainActor (WorkshopModel.Notification) async -> Void = { _ in }
+    ) -> WorkshopModel {
+        WorkshopModel(
+            updater: WorkshopUpdater(
                 origine: URL(string: "https://exemple.invalid/")!,
                 dossier: URL(fileURLWithPath: NSTemporaryDirectory())
                     .appendingPathComponent("ont-atelier-test-\(UUID().uuidString)"),
@@ -42,13 +42,13 @@ struct AtelierModelTests {
     /// Ce que le port a reçu — une doublure qui enregistre au lieu de poser.
     @MainActor
     private final class Posees {
-        var toutes: [AtelierModel.Notification] = []
+        var toutes: [WorkshopModel.Notification] = []
     }
 
     private static func manifeste(
         unites: Int = 225, genere: String = "2026-12-09T12:12:37Z"
-    ) -> AtelierUpdater.Manifeste {
-        AtelierUpdater.Manifeste(
+    ) -> WorkshopUpdater.Manifeste {
+        WorkshopUpdater.Manifeste(
             genere: genere, unites: unites, empreinte: "abc", octets: 2_700_000)
     }
 
@@ -85,7 +85,7 @@ struct AtelierModelTests {
     /// il doit pouvoir reconnaître sa génération. D'où le compte et la date.
     @Test("la notification dit le compte et la date")
     func laNotificationDitLeCompteEtLaDate() {
-        let n = AtelierModel.notification(for: .posee(unites: 215, genere: "2026-12-10T19:02:00Z"))
+        let n = WorkshopModel.notification(for: .posee(unites: 215, genere: "2026-12-10T19:02:00Z"))
         #expect(n?.title == "Atelier mis à jour")
         #expect(n?.body.contains("215 unités") == true, "le compte manque : « \(n?.body ?? "") »")
         #expect(n?.body.contains("actif à la prochaine ouverture") == true)
@@ -93,7 +93,7 @@ struct AtelierModelTests {
         // remplace au lieu de s'empiler dans le centre de notifications.
         #expect(n?.id == "atelier-2026-12-10T19:02:00Z")
 
-        let lisible = AtelierModel.lisible(
+        let lisible = WorkshopModel.lisible(
             "2026-12-09T12:12:37Z", locale: Locale(identifier: "fr_FR"))
 
         #expect(lisible.contains("9"), "pas de jour dans « \(lisible) »")
@@ -115,7 +115,7 @@ struct AtelierModelTests {
     /// d'autre.
     @Test("la date de la notification suit la langue du lecteur")
     func laDateSuitLaLangue() {
-        let anglais = AtelierModel.lisible(
+        let anglais = WorkshopModel.lisible(
             "2026-12-09T12:12:37Z", locale: Locale(identifier: "en_US"))
 
         #expect(anglais.contains("December"), "pas de mois anglais dans « \(anglais) »")
@@ -131,9 +131,9 @@ struct AtelierModelTests {
     /// unités · » et un lecteur qui se demande ce qui manque.
     @Test("une estampille illisible s'affiche sans disparaître")
     func uneEstampilleIllisibleSAffiche() {
-        #expect(AtelierModel.lisible("") == "")
-        #expect(AtelierModel.lisible("pas-une-date") == "pas-une-date")
-        #expect(AtelierModel.lisible("2026-13-45") == "2026-13-45")
+        #expect(WorkshopModel.lisible("") == "")
+        #expect(WorkshopModel.lisible("pas-une-date") == "pas-une-date")
+        #expect(WorkshopModel.lisible("2026-13-45") == "2026-13-45")
     }
 
     // ── Le posé et le lu sont deux choses ───────────────────────────────────
@@ -156,7 +156,7 @@ struct AtelierModelTests {
     /// Sans atelier posé, `lu` est `nil` — et le lancement lit le corpus
     /// public. Cette épreuve fixe l'état de tout lecteur ordinaire.
     @Test("sans atelier posé, aucune génération lue")
-    func sansAtelierPoseAucuneGenerationLue() {
+    func noInstalledWorkshopReadsNoGeneration() {
         #expect(Self.modele().lu == nil)
     }
 
@@ -169,8 +169,8 @@ struct AtelierModelTests {
     /// celles qui comptent comprises. L'échec reste tracé, pour nous.
     @Test("un contretemps ne notifie pas, et le silence non plus")
     func unContretempsNeNotifiePas() {
-        #expect(AtelierModel.notification(for: .contretemps("Le réseau n'a pas répondu.")) == nil)
-        #expect(AtelierModel.notification(for: nil) == nil)
+        #expect(WorkshopModel.notification(for: .contretemps("Le réseau n'a pas répondu.")) == nil)
+        #expect(WorkshopModel.notification(for: nil) == nil)
     }
 }
 
@@ -192,19 +192,19 @@ struct AtelierModelTests {
 struct DrapeauDuBandeauTests {
     @Test("sans argument, aucune annonce forcée")
     func sansArgumentRien() {
-        #expect(AtelierModel.annonceForcee(["ONT"]) == nil)
-        #expect(AtelierModel.annonceForcee([]) == nil)
+        #expect(WorkshopModel.annonceForcee(["ONT"]) == nil)
+        #expect(WorkshopModel.annonceForcee([]) == nil)
     }
 
     @Test("l'argument seul force une annonce")
     func largumentForceUneAnnonce() {
-        let vu = AtelierModel.annonceForcee(["ONT", "-workshopNotification"])
+        let vu = WorkshopModel.annonceForcee(["ONT", "-workshopNotification"])
         #expect(vu == .posee(unites: 225, genere: "2026-12-09T12:12:37Z"))
     }
 
     @Test("l'argument suivi de « contretemps » force l'autre registre")
     func largumentForceLeContretemps() {
-        let vu = AtelierModel.annonceForcee(["ONT", "-workshopNotification", "contretemps"])
+        let vu = WorkshopModel.annonceForcee(["ONT", "-workshopNotification", "contretemps"])
         if case .contretemps = vu {} else {
             Issue.record("attendu un contretemps, reçu \(String(describing: vu))")
         }
@@ -218,13 +218,13 @@ struct DrapeauDuBandeauTests {
     /// pas de drapeau.
     @Test("l'argument en dernière position ne fait pas tomber")
     func largumentEnDernierePosition() {
-        #expect(AtelierModel.annonceForcee(["ONT", "-workshopNotification"]) != nil)
+        #expect(WorkshopModel.annonceForcee(["ONT", "-workshopNotification"]) != nil)
     }
 
     /// Le nom exact du drapeau, qui est le contrat avec la ligne de commande.
     @Test("le nom du drapeau est celui qu'on tape")
     func leNomDuDrapeau() {
-        #expect(AtelierModel.forcedNotificationArgument == "-workshopNotification")
+        #expect(WorkshopModel.forcedNotificationArgument == "-workshopNotification")
     }
 }
 
@@ -274,25 +274,25 @@ struct WorkshopUnderOpeningTests {
     @MainActor
     private final class Recorder {
         var reloads = 0
-        var notifications: [AtelierModel.Notification] = []
+        var notifications: [WorkshopModel.Notification] = []
     }
 
-    private static let current = AtelierUpdater.Manifeste(
+    private static let current = WorkshopUpdater.Manifeste(
         genere: "2026-12-10T19:43:50Z", unites: 215, empreinte: "ancienne", octets: 2_700_000)
-    private static let arriving = AtelierUpdater.Manifeste(
+    private static let arriving = WorkshopUpdater.Manifeste(
         genere: "2026-12-10T21:43:43Z", unites: 215, empreinte: "neuve", octets: 2_700_000)
 
     private static func model(
         recorder: Recorder, canReload: Bool = true
-    ) -> AtelierModel {
+    ) -> WorkshopModel {
         // Typées à part : en ternaire avec `nil`, la fermeture faisait renoncer
         // le compilateur, comme dans `Composition`.
         let reload: @MainActor () -> Void = { recorder.reloads += 1 }
-        let fetch: @MainActor () async throws -> AtelierUpdater.Resultat = {
-            AtelierUpdater.Resultat.posee(arriving)
+        let fetch: @MainActor () async throws -> WorkshopUpdater.Resultat = {
+            WorkshopUpdater.Resultat.posee(arriving)
         }
-        return AtelierModel(
-            updater: AtelierUpdater(
+        return WorkshopModel(
+            updater: WorkshopUpdater(
                 origine: URL(string: "https://exemple.invalid/")!,
                 dossier: URL(fileURLWithPath: NSTemporaryDirectory())
                     .appendingPathComponent("ont-atelier-test-\(UUID().uuidString)"),

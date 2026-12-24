@@ -1017,7 +1017,9 @@ pub fn translated_fiche(text: &str) -> Option<TranslatedFiche> {
     })
 }
 
-/// Un code de langue tel que le vault nomme ses dossiers — `en`, `zh-Hans`.
+/// Un code de langue tel que le vault nomme ses dossiers — `en`, `zh-Hans`,
+/// ou une variante régionale, `en-GB`, qui ne porte que les fiches qui
+/// diffèrent de sa langue.
 ///
 /// Le nom du dossier devient un chemin de `dist/` et une clé de manifeste :
 /// rien d'autre que de l'ASCII alphanumérique et un tiret n'y entre. Le
@@ -1401,6 +1403,34 @@ mod fiches_traduites {
         assert!(text_of(&anglaise.blocks).contains("ten camels"));
         // Et la fiche française garde sa source, lue chez elle.
         assert!(francaises[cle].source.is_none());
+    }
+
+    /// La variante britannique vit à côté de l'anglais, sous son propre
+    /// code, et ne porte que les fiches qui en diffèrent : elle sort en
+    /// `shemot/en-GB/`, et la liseuse replie fiche par fiche sur `en`.
+    #[test]
+    fn a_regional_variant_is_read_under_its_own_code() {
+        const BRITISH: &str =
+            "# The servant of ʾAvraham\n\nHe honoured his master with ten camels.\n";
+        let racine = vault_with(&[
+            ("lexique/Le-serviteur-d-ʾAvraham.md", FRENCH),
+            ("lexique/Avraham.md", FRENCH),
+            ("traductions/en/lexique/Le-serviteur-d-ʾAvraham.md", ENGLISH),
+            ("traductions/en/lexique/Avraham.md", ENGLISH),
+            (
+                "traductions/en-GB/lexique/Le-serviteur-d-ʾAvraham.md",
+                BRITISH,
+            ),
+        ]);
+        let traduites = read_translated_fiches(&racine).expect("traductions lisibles");
+        let _ = std::fs::remove_dir_all(&racine);
+
+        assert_eq!(traduites.keys().collect::<Vec<_>>(), vec!["en", "en-GB"]);
+        assert_eq!(traduites["en"].len(), 2);
+        // Une seule fiche diffère : la variante n'en porte qu'une.
+        assert_eq!(traduites["en-GB"].len(), 1);
+        let britannique = traduites["en-GB"].values().next().expect("une fiche");
+        assert!(text_of(&britannique.blocks).contains("honoured"));
     }
 
     #[test]

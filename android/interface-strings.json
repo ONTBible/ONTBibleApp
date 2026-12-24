@@ -206,8 +206,8 @@
       "ios": "Comment ça se prononce"
     },
     {
-      "name": "five_sounds",
-      "ios": "Les cinq sons que le français n'a pas"
+      "name": "sounds_to_learn",
+      "ios": "Les sons que le français n'a pas"
     },
     {
       "name": "undocumented_term",
@@ -1484,6 +1484,46 @@
     {
       "name": "people",
       "ios": "Personnes"
+    },
+    {
+      "name": "source_verse",
+      "ios": "Verset d'origine"
+    },
+    {
+      "name": "source_verse_number",
+      "ios": "verset %lld"
+    },
+    {
+      "name": "previous_verse",
+      "ios": "Verset précédent"
+    },
+    {
+      "name": "next_verse",
+      "ios": "Verset suivant"
+    },
+    {
+      "name": "no_source_text",
+      "ios": "Pas de texte source pour cette unité"
+    },
+    {
+      "name": "witness_not_covering",
+      "ios": "Le témoin ne couvre pas encore ce passage."
+    },
+    {
+      "name": "entry_without_definition",
+      "ios": "Cette fiche n'a pas encore de définition."
+    },
+    {
+      "name": "word_without_entry",
+      "ios": "Ce mot n'a pas encore de fiche ONT."
+    },
+    {
+      "name": "strong_number",
+      "ios": "Strong %@"
+    },
+    {
+      "name": "expand_entry",
+      "ios": "Agrandir la fiche"
     }
   ]
 }

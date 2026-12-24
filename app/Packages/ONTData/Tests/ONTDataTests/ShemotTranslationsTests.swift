@@ -194,7 +194,9 @@ struct ShemotTranslationsDownloadTests {
     typealias Downloads = ShemotDownloadTests
 
     /// Un manifeste qui porte deux langues, et un dossier où elles descendent.
-    static func publishTwoLanguages(_ site: Downloads.Site) {
+    static func publishTwoLanguages(
+        _ site: Downloads.Site, extra: [(String, Data, [String: Data])] = []
+    ) {
         let index = Data(ShemotPartsTests.index.utf8)
         let partA = Data(ShemotPartsTests.partA.utf8)
         let english = Data(ShemotTranslationsTests.englishIndex.utf8)
@@ -208,7 +210,7 @@ struct ShemotTranslationsDownloadTests {
         var languages: [String: Any] = [:]
         for (language, languageIndex, parts) in [
             ("en", english, ["a": englishA]), ("es", spanish, [String: Data]()),
-        ] {
+        ] + extra {
             let indexPath = "shemot/\(language)/index.\(CorpusUpdater.empreinte(languageIndex)).json"
             published.files[indexPath] = languageIndex
             var partEntries: [String: Any] = [:]
@@ -227,12 +229,16 @@ struct ShemotTranslationsDownloadTests {
     }
 
     static func updater(_ site: Downloads.Site, _ folder: URL, language: String?) -> CorpusUpdater {
+        updater(site, folder, languages: language.map { [$0] } ?? [])
+    }
+
+    static func updater(_ site: Downloads.Site, _ folder: URL, languages: [String]) -> CorpusUpdater {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FakeCorpusSite.self]
         return CorpusUpdater(
             origine: site.origin, dossier: folder,
             session: URLSession(configuration: configuration),
-            estampilleEmbarquee: Downloads.embarquee, language: language)
+            estampilleEmbarquee: Downloads.embarquee, languages: languages)
     }
 
     @Test("seule la langue de l'interface descend")

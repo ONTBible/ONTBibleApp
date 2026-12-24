@@ -87,20 +87,31 @@ pub enum WorkshopChannel {
 
 /// Le corpus d'atelier chargé en mémoire, prêt à être recopié.
 #[derive(Debug, Clone)]
-pub struct Atelier {
+pub struct Workshop {
     /// Les octets gzippés, servis tels quels.
     pub octets: Vec<u8>,
     pub manifeste: Manifeste,
 }
 
-impl Atelier {
+/// Les deux fichiers d'un paquet dans un dossier — les octets servis et leur
+/// manifeste —, sous le nom neuf d'abord, puis sous celui d'avant le
+/// renommage (#929).
+///
+/// Une paire est prise **entière** : des octets d'un nom et le manifeste de
+/// l'autre décriraient deux paquets différents.
+const PACKAGE_FILES: [(&str, &str); 2] = [
+    ("workshop.json.gz", "workshop-manifest.json"),
+    ("atelier.json.gz", "atelier-manifeste.json"),
+];
+
+impl Workshop {
     /// Charge le corpus depuis un dossier, ou rend `None` s'il n'y est pas.
     ///
-    /// Attend deux fichiers :
+    /// Attend deux fichiers, sous l'un des noms de [`PACKAGE_FILES`] :
     ///
     /// ```text
-    /// atelier.json.gz        les octets servis
-    /// atelier-manifeste.json  genere, unites
+    /// workshop.json.gz         les octets servis
+    /// workshop-manifest.json   genere, unites
     /// ```
     ///
     /// ## L'empreinte est recalculée ici, et jamais lue du manifeste
@@ -114,7 +125,11 @@ impl Atelier {
     /// Elle est donc **mesurée sur ce qui part**. Le champ du fichier, s'il
     /// existe, n'est pas lu.
     pub fn charger(dossier: &Path) -> Option<Self> {
-        let chemin = dossier.join("atelier.json.gz");
+        let (paquet, manifeste) = PACKAGE_FILES
+            .into_iter()
+            .find(|(paquet, _)| dossier.join(paquet).exists())
+            .unwrap_or(PACKAGE_FILES[0]);
+        let chemin = dossier.join(paquet);
         let octets = std::fs::read(&chemin)
             .map_err(|error| {
                 tracing::info!(?error, chemin = %chemin.display(), "pas de corpus d'atelier");
@@ -126,7 +141,7 @@ impl Atelier {
             return None;
         }
 
-        let brut = std::fs::read_to_string(dossier.join("atelier-manifeste.json"))
+        let brut = std::fs::read_to_string(dossier.join(manifeste))
             .map_err(|error| {
                 tracing::error!(?error, "corpus d'atelier sans manifeste — ignoré");
             })
@@ -263,10 +278,36 @@ mod tests {
 
     const MANIFESTE: &str = r#"{"genere":"2026-12-09T11:55:00Z","unites":225}"#;
 
+    /// Le paquet se lit sous son nom neuf (#929), et le neuf l'emporte quand
+    /// un dossier porte les deux — sans mêler les octets de l'un au manifeste
+    /// de l'autre.
     #[test]
-    fn un_atelier_complet_se_charge() {
+    fn le_paquet_se_lit_sous_son_nom_neuf_d_abord() {
+        let neuf = Dossier::neuf();
+        std::fs::write(neuf.path().join("workshop.json.gz"), b"neuf").expect("les octets");
+        std::fs::write(neuf.path().join("workshop-manifest.json"), MANIFESTE)
+            .expect("le manifeste");
+        let lu = Workshop::charger(neuf.path()).expect("le paquet au nom neuf");
+        assert_eq!(lu.octets, b"neuf");
+
+        std::fs::write(neuf.path().join("atelier.json.gz"), b"ancien").expect("les octets");
+        std::fs::write(
+            neuf.path().join("atelier-manifeste.json"),
+            r#"{"genere":"x","unites":1}"#,
+        )
+        .expect("le manifeste");
+        let lu = Workshop::charger(neuf.path()).expect("le paquet");
+        assert_eq!(lu.octets, b"neuf");
+        assert_eq!(
+            lu.manifeste.unites, 225,
+            "le manifeste de l'autre paire a été lu"
+        );
+    }
+
+    #[test]
+    fn complete_workshop_loads() {
         let d = poser(b"des-octets-gzippes", MANIFESTE);
-        let a = Atelier::charger(d.path()).expect("l'atelier");
+        let a = Workshop::charger(d.path()).expect("l'atelier");
 
         assert_eq!(a.manifeste.unites, 225);
         assert_eq!(a.manifeste.genere, "2026-12-09T11:55:00Z");
@@ -282,7 +323,7 @@ mod tests {
     #[test]
     fn un_dossier_vide_ne_rend_rien_sans_se_plaindre() {
         let d = Dossier::neuf();
-        assert!(Atelier::charger(d.path()).is_none());
+        assert!(Workshop::charger(d.path()).is_none());
     }
 
     /// Des octets sans manifeste ne se chargent pas.
@@ -294,7 +335,7 @@ mod tests {
     fn des_octets_sans_manifeste_ne_se_chargent_pas() {
         let d = Dossier::neuf();
         std::fs::write(d.path().join("atelier.json.gz"), b"xyz").expect("les octets");
-        assert!(Atelier::charger(d.path()).is_none());
+        assert!(Workshop::charger(d.path()).is_none());
     }
 
     /// Un fichier vide est refusé plutôt que servi.
@@ -305,13 +346,13 @@ mod tests {
     #[test]
     fn un_fichier_vide_est_refuse() {
         let d = poser(b"", MANIFESTE);
-        assert!(Atelier::charger(d.path()).is_none());
+        assert!(Workshop::charger(d.path()).is_none());
     }
 
     #[test]
     fn un_manifeste_illisible_est_refuse() {
         let d = poser(b"xyz", "{ ceci n'est pas du json");
-        assert!(Atelier::charger(d.path()).is_none());
+        assert!(Workshop::charger(d.path()).is_none());
     }
 
     /// **L'empreinte est mesurée sur les octets, jamais lue du manifeste.**
@@ -326,7 +367,7 @@ mod tests {
         let menteur = r#"{"genere":"2026-12-09T11:55:00Z","unites":225,
                           "empreinte":"0000000000000000000000000000000000000000000000000000000000000000"}"#;
         let d = poser(b"des-octets", menteur);
-        let a = Atelier::charger(d.path()).expect("l'atelier");
+        let a = Workshop::charger(d.path()).expect("l'atelier");
 
         assert_ne!(
             a.manifeste.empreinte,
@@ -343,8 +384,8 @@ mod tests {
         let a = poser(b"corpus-un", MANIFESTE);
         let b = poser(b"corpus-deux", MANIFESTE);
         assert_ne!(
-            Atelier::charger(a.path()).expect("a").manifeste.empreinte,
-            Atelier::charger(b.path()).expect("b").manifeste.empreinte
+            Workshop::charger(a.path()).expect("a").manifeste.empreinte,
+            Workshop::charger(b.path()).expect("b").manifeste.empreinte
         );
     }
 
@@ -352,8 +393,8 @@ mod tests {
     #[test]
     fn la_meme_empreinte_pour_les_memes_octets() {
         let d = poser(b"corpus", MANIFESTE);
-        let un = Atelier::charger(d.path()).expect("un");
-        let deux = Atelier::charger(d.path()).expect("deux");
+        let un = Workshop::charger(d.path()).expect("un");
+        let deux = Workshop::charger(d.path()).expect("deux");
         assert_eq!(un.manifeste.empreinte, deux.manifeste.empreinte);
     }
 
@@ -366,7 +407,7 @@ mod tests {
     #[test]
     fn les_formes_d_if_none_match_sont_toutes_reconnues() {
         let d = poser(b"corpus", MANIFESTE);
-        let a = Atelier::charger(d.path()).expect("l'atelier");
+        let a = Workshop::charger(d.path()).expect("l'atelier");
         let e = &a.manifeste.empreinte;
 
         for forme in [
@@ -388,7 +429,7 @@ mod tests {
     #[test]
     fn un_etag_etranger_ne_vaut_pas_deja_vu() {
         let d = poser(b"corpus", MANIFESTE);
-        let a = Atelier::charger(d.path()).expect("l'atelier");
+        let a = Workshop::charger(d.path()).expect("l'atelier");
 
         assert!(!a.deja_vu(None), "l'absence d'en-tête vaut « déjà vu »");
         for forme in ["\"autre\"", "", "\"\"", &"0".repeat(64)] {
@@ -400,7 +441,7 @@ mod tests {
     #[test]
     fn l_etag_porte_ses_guillemets() {
         let d = poser(b"corpus", MANIFESTE);
-        let a = Atelier::charger(d.path()).expect("l'atelier");
+        let a = Workshop::charger(d.path()).expect("l'atelier");
 
         assert_eq!(a.etag(), format!("\"{}\"", a.manifeste.empreinte));
         assert!(
@@ -416,14 +457,14 @@ mod tests {
     #[test]
     fn from_parts_mesure_l_empreinte_comme_le_dossier() {
         let dossier = poser(b"octets", MANIFESTE);
-        let depuis_le_dossier = Atelier::charger(dossier.path()).expect("un atelier");
-        let assemble = Atelier::from_parts(b"octets".to_vec(), "2026-12-09T11:55:00Z".into(), 225)
+        let depuis_le_dossier = Workshop::charger(dossier.path()).expect("un atelier");
+        let assemble = Workshop::from_parts(b"octets".to_vec(), "2026-12-09T11:55:00Z".into(), 225)
             .expect("un atelier");
         assert_eq!(depuis_le_dossier.manifeste, assemble.manifeste);
     }
 
     #[test]
     fn from_parts_refuse_des_octets_vides() {
-        assert!(Atelier::from_parts(Vec::new(), String::new(), 225).is_none());
+        assert!(Workshop::from_parts(Vec::new(), String::new(), 225).is_none());
     }
 }
