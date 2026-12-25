@@ -992,3 +992,36 @@ zéro, et sans ce geste il gardait l'ancien vivier jusqu'à minuit.
 
 Rien ne change dans `dist/`, dans le backend ni dans la marque. Le site n'a
 ni barre de ḥuqqah à la façon d'Android, ni widget, ni notification.
+
+## 25 décembre 2026 — Android : l'aperçu du verset du jour se calcule hors du fil principal (Android #1053) *(local)*
+
+Fusionnée dans `device` au dégel, pendant d'iOS #1052. Le vivier de l'atelier
+grandit à environ 4 700 versets (1,4 Mo). L'aperçu du réglage
+« Verset du jour » décodait ce vivier dans un `remember`, donc sur le fil
+principal, à chaque composition du Compte. Il passe par `produceState` et
+`Dispatchers.IO`. `VersetDuJourWorker.apercu` prend désormais le vivier en
+argument : l'app lui passe celui qu'elle tient déjà, au lieu d'en relire un.
+
+### Ce qui diffère d'iOS, et pourquoi
+
+iOS calculait au lancement, sur le fil principal, les références qu'il
+partage avec son widget (session iOS, 25/12/26). Android n'a pas ce calcul : son widget tourne
+dans le processus de l'app et choisit le verset du jour à la demande
+(`DailySelection.verse`, fonction pure de la date et du vivier). Seul l'aperçu
+lisait sur le fil principal.
+
+### Éprouvé
+
+- `DailyPreviewOffMainThreadTest` refuse un retour au `remember` et exige le
+  passage par `Dispatchers.IO`.
+- Décodage de 4 700 versets sur la JVM : 75 ms à froid, environ 10 ms à chaud.
+- Émulateur, réseau coupé, 4 700 versets posés sur le disque : l'aperçu
+  montre Bəřéʾshīth 6:4, 0 FATAL. Le vrai fichier a été remis ensuite.
+- Aucune mesure d'à-coups : le rendu logiciel de l'émulateur marque toutes les
+  images comme lentes, donc la mesure ne vaut rien. Elle reste à faire sur le
+  Galaxy S20+.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. La taille du
+vivier vient du pipeline, et c'est la ligne d'iOS #1052 qui la porte.
