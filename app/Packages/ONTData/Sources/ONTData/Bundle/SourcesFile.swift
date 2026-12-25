@@ -94,9 +94,11 @@ public enum ONTSources {
         /// Absent quand le témoin n'étiquette pas : `skip_serializing_if` côté
         /// pipeline, donc un tableau vide par défaut ici.
         public let mots: [Mot]
+        /// Le bloc du témoin que `t` reproduit — absent d'un verset ordinaire.
+        public let bloc: String?
 
         enum CodingKeys: String, CodingKey {
-            case n, t, mots
+            case n, t, mots, bloc
         }
 
         public init(from decoder: any Decoder) throws {
@@ -104,6 +106,7 @@ public enum ONTSources {
             n = try c.decode(Int.self, forKey: .n)
             t = try c.decode(String.self, forKey: .t)
             mots = try c.decodeIfPresent([Mot].self, forKey: .mots) ?? []
+            bloc = try c.decodeIfPresent(String.self, forKey: .bloc)
         }
     }
 
@@ -173,7 +176,8 @@ extension VersetSource {
             rang: rang,
             numero: dto.n,
             texte: dto.t,
-            mots: dto.mots.enumerated().map(MotSource.init)
+            mots: dto.mots.enumerated().map(MotSource.init),
+            bloc: dto.bloc
         )
     }
 }
@@ -194,16 +198,18 @@ extension ONTSources.Manifeste {
             return .aucune(nil)
         }
         let cles = entree.temoins.keys.sorted()
-        guard !cles.isEmpty else {
-            return .aucune(
-                entree.transmission.map {
-                    Transmission(explication: $0, cause: entree.cause.map(CauseDeLAbsence.init))
-                }
-            )
+        let transmission = entree.transmission.map {
+            Transmission(explication: $0, cause: entree.cause.map(CauseDeLAbsence.init))
         }
-        return .temoins(cles.compactMap { cle in
-            temoins[cle].map { ONTKit.Temoin(cle: cle, $0) }
-        })
+        guard !cles.isEmpty else {
+            return .aucune(transmission)
+        }
+        return .temoins(
+            cles.compactMap { cle in
+                temoins[cle].map { ONTKit.Temoin(cle: cle, $0) }
+            },
+            transmission: transmission
+        )
     }
 }
 

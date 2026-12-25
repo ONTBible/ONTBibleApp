@@ -142,7 +142,12 @@ public struct Transmission: Hashable, Sendable {
 /// l'adaptateur, et `.aucune` force à regarder ce qu'on affiche à la place.
 public enum SourcesDuLivre: Hashable, Sendable {
     /// Au moins un témoin porte ce livre, dans l'ordre du manifeste.
-    case temoins([Temoin])
+    ///
+    /// **La phrase du vault peut voyager avec eux.** Un livre peut montrer un
+    /// témoin tardif — une recension grecque éditée au XIXᵉ siècle — tout en
+    /// ayant à dire que rien d'antique ne le porte. Taire la phrase dès qu'un
+    /// témoin paraît ferait passer ce témoin pour la source.
+    case temoins([Temoin], transmission: Transmission? = nil)
     /// Aucun — et le vault dit pourquoi, quand il le dit.
     ///
     /// `nil` reste possible : rien n'oblige le manifeste à porter une
@@ -152,8 +157,15 @@ public enum SourcesDuLivre: Hashable, Sendable {
 
     /// Les témoins, ou rien — pour les appelants qui n'ont qu'à itérer.
     public var temoinsDisponibles: [Temoin] {
-        if case .temoins(let liste) = self { return liste }
+        if case .temoins(let liste, _) = self { return liste }
         return []
+    }
+
+    /// Ce que le vault dit de la transmission du livre, avec ou sans témoin.
+    public var transmission: Transmission? {
+        switch self {
+        case .temoins(_, let transmission), .aucune(let transmission): transmission
+        }
     }
 }
 
@@ -222,6 +234,21 @@ public struct MotSource: Hashable, Sendable, Identifiable {
     public var id: Int { rang }
 }
 
+/// Ce qu'un verset ONT a en face de lui chez un témoin.
+///
+/// **Trois états, parce que deux mentiraient.** Un témoin découpé en chapitres
+/// seulement ne peut montrer qu'un chapitre entier en face d'un verset : le
+/// rendre comme un vis-à-vis ordinaire ferait croire au lecteur qu'il lit le
+/// grec exact de son verset.
+public enum SourceCounterpart: Hashable, Sendable {
+    /// Le verset du témoin, à la même place.
+    case verse
+    /// Un bloc plus large que le verset, nommé comme le témoin le nomme.
+    case block(String)
+    /// Le témoin n'a rien pour ce verset.
+    case none
+}
+
 /// Un verset dans sa langue source.
 public struct VersetSource: Hashable, Sendable, Identifiable {
     /// La **position** dans l'unité. C'est la clé.
@@ -241,15 +268,25 @@ public struct VersetSource: Hashable, Sendable, Identifiable {
     /// de Dillmann, par exemple. La liseuse rend alors le verset sans mots
     /// touchables, ce qui est exact : il n'y a rien à ouvrir.
     public let mots: [MotSource]
+    /// Le bloc du témoin que `texte` reproduit, quand le témoin n'a pas de
+    /// verset à mettre en face — un chapitre entier, « 12 ».
+    public let bloc: String?
 
-    public init(rang: Int, numero: Int, texte: String, mots: [MotSource] = []) {
+    public init(rang: Int, numero: Int, texte: String, mots: [MotSource] = [], bloc: String? = nil) {
         self.rang = rang
         self.numero = numero
         self.texte = texte
         self.mots = mots
+        self.bloc = bloc
     }
 
     public var id: Int { rang }
+
+    /// Ce que ce verset a en face de lui chez le témoin.
+    public var counterpart: SourceCounterpart {
+        if let bloc { return .block(bloc) }
+        return texte.isEmpty && mots.isEmpty ? .none : .verse
+    }
 
     /// Le mot à une position donnée, ou `nil` hors bornes.
     public func mot(rang: Int) -> MotSource? {

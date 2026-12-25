@@ -912,3 +912,44 @@ ne télécharge pas de corpus, et le vault n'a rien à émettre de plus.
 
 Rien ne change dans `dist/`, dans le backend ni dans la marque. Android et le
 site ont été prévenus du repli du rail, pour qu'ils vérifient leur propre tri.
+
+## 25 décembre 2026 — Android : le retour prédictif des ḥuqqot, la sélection revenue à un verset, et deux gardes (Android #1025, #1027, #1033, #1035) *(local)*
+
+Quatre PR, fusionnées dans `device` après le dégel de la promotion aux testeurs.
+
+- **#1033 : la page d'une ḥuqqah se quitte d'un geste suivi au doigt**
+  (refonte #788). Elle employait `BackHandler` : rien ne se voyait avant
+  d'aboutir, et l'index revenait en haut à chaque ouverture, parce que la liste
+  sortait de la composition. Désormais la page recule, l'index se dévoile
+  dessous, et son `LazyListState` vit dans `ChuqqotTab`. La forme du geste
+  (90 %, décalage, arrondi de 32 dp, voile à 0,32, sortie en 160 ms) est
+  passée dans `ontdesignsystem` (`leavingOnBack`, `revealedOnBack`) ;
+  `EcransEmpiles` l'emploie aussi, elle ne s'écrit plus qu'une fois.
+- **#1035 : une sélection revenue à un seul verset le pose au-dessus de la
+  carte**, pendant d'iOS #1032. La règle est `versetARemonter(avant, apres)` :
+  une première sélection remonte son premier verset ; plusieurs → un seul
+  remonte celui qui reste ; étendre ou réduire à plusieurs ne bouge pas la
+  page. iOS #1030 (la page qui sautait en haut à la sélection) ne touche pas
+  Android : la branche du titre porte sur l'écran, pas sur la sélection.
+- **#1027 : une épreuve garde le rang de ʿĀdāh sous A et de Bəʾer avant
+  Bina** (iOS #1022). Android rangeait déjà juste par `foldForSorting`, qui
+  retire ʾ et ʿ (lettres Lm pour Unicode) et rend ə par e ; rien ne le gardait.
+- **#1025 : AboutLibraries reste en 14.0.0.** La 15.3.0 écrit `maxLines = 1`
+  en dur sur le nom de chaque bibliothèque, dans ses deux rangées. Un nom long
+  au texte agrandi serait de nouveau tronqué. La raison est écrite à côté de la
+  version.
+
+### Un échec de CI qui n'en était pas un
+
+La nuit du 24 au 25, la machine a dépassé une charge de 250 pour 16 cœurs.
+Quatre jobs `tests` de suite sont morts au bout de 10 minutes tout rond, avec
+l'annotation « self-hosted runner lost communication with the server ». Ils
+n'avaient rien testé : leurs étapes n'avaient pas de conclusion. Le rouge
+d'une PR se lit dans ses annotations avant de se lire comme un défaut, et une
+PR rouge ne se fusionne pas pour autant : elle se relance à la décrue.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Les quatre PR
+touchent l'interface d'Android et ses épreuves ; le site n'a ni retour
+prédictif, ni carte des actions, ni écran de licences.

@@ -57,6 +57,8 @@
                 }
             case "verset-source":
                 SourceVerseDemo()
+            case "verset-source-bloc":
+                ChapterWitnessDemo()
             default:
                 EmptyView()
             }
@@ -101,6 +103,34 @@
                     ],
                     temoinChoisi: $witness,
                     positionInitiale: 0
+                )
+                .ontTheme(from: preferences)
+            }
+        }
+
+        /// Un témoin découpé en chapitres, sur des exemples inventés : la
+        /// phrase du vault, le chapitre annoncé, puis un verset sans vis-à-vis.
+        private struct ChapterWitnessDemo: View {
+            @State private var witness = "grc-example"
+
+            private var preferences: ReadingPreferences {
+                var p = ReadingPreferences.default
+                p.theme = .dark
+                return p
+            }
+
+            var body: some View {
+                let chapter = "λόγος παράδειγμα κείμενον ἐνταῦθα γέγραπται ἵνα φανῇ τὸ μῆκος"
+                FeuilleDuVersetSource(
+                    titreDeLUnite: "Example 1",
+                    temoins: [TemoinAffiche(id: "grc-example", nom: "Example Apocalypse", langue: "grc")],
+                    versets: [
+                        VersetAffiche(id: 0, numero: 1, texte: chapter, mots: [], bloc: "12"),
+                        VersetAffiche(id: 1, numero: 2, texte: "", mots: []),
+                    ],
+                    transmission: "Aucun manuscrit antique ne le porte : il ne nous vient que par des témoins médiévaux.",
+                    temoinChoisi: $witness,
+                    positionInitiale: ProcessInfo.processInfo.arguments.contains("-verset-vide") ? 1 : 0
                 )
                 .ontTheme(from: preferences)
             }

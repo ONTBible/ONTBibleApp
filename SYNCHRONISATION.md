@@ -14431,3 +14431,28 @@ Dans une rangée d'Android, le titre se sert d'abord, sans jamais prendre au mot
 | `ONTBibleTranslation` | ==un titre de fiche dont la transcription dépasserait 24 graphèmes ne serait plus soudé==. Aucun ne les dépasse aujourd'hui. Dans le corps des fiches, quelques phrases entières transcrites les dépassent, et c'est voulu : elles doivent pouvoir se couper |
 | `ONTBibleApp` | Android fait — #1020. iOS — #1018, ouverte. La remarque sur la ponctuation fermante ne concerne pas Android : il pose un joint, pas des blocs séparés |
 | `ONTBibleWebapp` | rien. Sa forme propre est dans l'entrée précédente (#431) |
+
+## 25 décembre 2026 — les apps savent montrer un témoin découpé en chapitres, avec sa phrase de transmission
+
+Le livre 36, *Tōlədōth*, doit montrer un grec qui n'a que des chapitres. Le pipeline et les apps Apple l'ont appris d'abord (app #1008), Android ensuite (app #1005, issue #1004). Les deux PR sont fusionnées dans `device`. ==Le texte grec n'est pas encore publié== : il attend sur la branche `grec-de-toledot`, qui porte sa propre entrée de journal.
+
+**Ce que le contrat de `dist/sources/` gagne :**
+
+- **dans le manifeste**, un livre peut porter à la fois ses témoins et sa phrase de `transmission`. Les apps affichent la phrase dans les deux cas ;
+- **dans les fichiers d'unité**, le champ facultatif `bloc` nomme le chapitre du témoin placé en face d'un verset ;
+- **un verset sans vis-à-vis garde son rang**, avec un texte vide. Le retirer décalerait tous les suivants.
+
+**Deux défauts trouvés en chemin, qui peuvent se reproduire ailleurs :**
+
+- **La direction de l'écriture était imposée.** La feuille du verset source écrivait tout témoin de droite à gauche, dans la police hébraïque. Rien ne se voyait tant que seul l'hébreu était publié ; le grec se serait affiché à l'envers. La direction et la police suivent maintenant la langue du témoin.
+- **Une cause se compare en NFC**, la forme composée d'Unicode. Swift tient « é » et « e » suivi d'un accent pour égaux ; Kotlin compare point de code par point de code, et lisait une cause décomposée comme une cause inconnue.
+
+L'épreuve du manifeste d'Android lit désormais un fichier écrit dans le test, et non le corpus, qui se complète livre par livre.
+
+Et une suite à l'entrée du 24 décembre sur les transcriptions : le pendant d'iOS (app #1018) est fusionné à son tour.
+
+| dépôt | ce que ça engage |
+|---|---|
+| `ONTBibleTranslation` | ==`grec-de-toledot` n'entre dans `lambda-corpus` qu'au signal d'iOS==, quand le pipeline de #1008 sera sur `webapp` et sur `app-store` |
+| `ONTBibleApp` | fait — #1008 et #1005, dans `device` |
+| `ONTBibleWebapp` | rien ne casse, `bloc` étant facultatif. Le site n'affiche pas les témoins ; le jour où il le fera, il lira `transmission` au manifeste et `bloc` dans les fichiers d'unité |

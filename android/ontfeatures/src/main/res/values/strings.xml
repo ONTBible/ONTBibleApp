@@ -289,6 +289,9 @@
     <string name="next_verse">Next verse</string>
     <string name="no_source_text">No source text for this unit</string>
     <string name="witness_not_covering">The witness does not yet cover this passage.</string>
+    <string name="source_block_chapter">Chapter %1$s</string>
+    <string name="source_block_chapter_of_witness">Chapter %1$s · %2$s</string>
+    <string name="source_verse_without_counterpart">No counterpart for this verse.</string>
     <string name="entry_without_definition">This entry has no definition yet.</string>
     <string name="word_without_entry">This word has no ONT entry yet.</string>
     <string name="strong_number">Strong’s %1$s</string>

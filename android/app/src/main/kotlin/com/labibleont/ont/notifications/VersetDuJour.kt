@@ -18,7 +18,7 @@ import androidx.work.WorkerParameters
 import com.labibleont.ont.MainActivity
 import com.labibleont.ont.ONTApplication
 import com.labibleont.ont.R
-import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
+import com.labibleont.ont.data.remote.DiskDailyVerseRepository
 import com.labibleont.ont.kit.reader.DailySelection
 import com.labibleont.ont.kit.reader.DailyVerseSchedule
 import java.time.Duration
@@ -51,7 +51,7 @@ public class VersetDuJourWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val vivier = AssetDailyVerseRepository(applicationContext).pool()
+        val vivier = DiskDailyVerseRepository.outsideTheApp(applicationContext).pool()
         val verset = DailySelection.verse(Instant.now(), vivier) ?: return Result.success()
 
         // Depuis Android 13, notifier demande une permission. Sans elle on ne
@@ -148,7 +148,7 @@ public class VersetDuJourWorker(
 
         /** Le verset qui tombera aujourd'hui — pour l'afficher avant l'heure. */
         public fun apercu(context: Context, jour: LocalDate = LocalDate.now()): String? {
-            val vivier = AssetDailyVerseRepository(context).pool()
+            val vivier = DiskDailyVerseRepository.outsideTheApp(context).pool()
             val zone = ZoneId.systemDefault()
             val instant = jour.atStartOfDay(zone).toInstant()
             return DailySelection.verse(instant, vivier)?.let { "${it.reference} — ${it.text}" }
