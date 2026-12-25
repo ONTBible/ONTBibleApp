@@ -125,29 +125,54 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, S
         [.banner, .list, .sound]
     }
 
+    /// **La forme à `completionHandler`, et jamais la forme `async`.**
+    ///
+    /// Swift achève la forme `async` depuis un fil de travail, et UIKit exige
+    /// d'être rappelé sur le fil principal : il lève une exception, et toucher
+    /// une notification fermait l'app. Quatre plantages relevés sur l'iPhone
+    /// de Gloire, du 20 au 24/12/26.
     func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    ) async {
-        // **Un atelier neuf : relancer.** Le modèle rejoue l'ouverture et relit
-        // l'atelier sous elle — voir `AtelierModel.relancer`.
-        if response.notification.request.content.userInfo["action"] as? String == WorkshopModel.actionDeRelance {
-            await MainActor.run {
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let target = NotificationTarget(userInfo: response.notification.request.content.userInfo)
+        Self.follow(target, completionHandler: completionHandler)
+    }
+
+    /// Suit la notification, puis rend la main à iOS, le tout sur le fil principal.
+    static func follow(_ target: NotificationTarget?, completionHandler: @escaping () -> Void) {
+        nonisolated(unsafe) let complete = completionHandler
+        Task { @MainActor in
+            switch target {
+            case .workshopRelaunch:
                 NotificationCenter.default.post(name: .ontRelaunchWorkshop, object: nil)
+            case .book(let url):
+                #if canImport(UIKit)
+                    UIApplication.shared.open(url)
+                #elseif canImport(AppKit)
+                    NSWorkspace.shared.open(url)
+                #endif
+            case nil: break
             }
-            return
+            complete()
         }
-        guard let book = response.notification.request.content.userInfo["livre"] as? String,
-            let url = URL(string: "ont://read/\(book)")
-        else { return }
-        await MainActor.run {
-            #if canImport(UIKit)
-                UIApplication.shared.open(url)
-            #elseif canImport(AppKit)
-                // `open` rend un `Bool` sur macOS, et rien sur iOS : le jeter ici
-                // garde la fermeture `Void` des deux côtés, donc `MainActor.run`
-                // ne rend rien qu'on oublierait de lire.
-                _ = NSWorkspace.shared.open(url)
-            #endif
+    }
+}
+
+/// Ce que désigne une notification qu'on touche.
+enum NotificationTarget: Equatable, Sendable {
+    /// Un atelier neuf : le modèle rejoue l'ouverture et relit l'atelier sous
+    /// elle.
+    case workshopRelaunch
+    case book(URL)
+
+    init?(userInfo: [AnyHashable: Any]) {
+        if userInfo["action"] as? String == WorkshopModel.actionDeRelance {
+            self = .workshopRelaunch
+        } else if let book = userInfo["livre"] as? String, let url = URL(string: "ont://read/\(book)") {
+            self = .book(url)
+        } else {
+            return nil
         }
     }
 }
