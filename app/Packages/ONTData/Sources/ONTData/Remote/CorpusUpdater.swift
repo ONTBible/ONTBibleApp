@@ -81,6 +81,13 @@ public actor CorpusUpdater {
         let shemot: Shemot?
         /// Absente tant que le site ne publie pas les mots d'or traduits.
         let glossary: Glossary?
+        /// **Les lexiques des langues sources** — `lexiques.grc`, l'index et
+        /// ses parts (#1063). Une carte à part et facultative, pour la raison
+        /// de `Shemot` : une version installée avant elle ne la voit pas.
+        ///
+        /// Tout descend, quelle que soit la langue de l'interface : un mot grec
+        /// est le même pour tous les lecteurs.
+        let lexiques: [String: Language]?
 
         /// Tout ce qu'il désigne pour un lecteur de cette langue, sous la
         /// forme `nom local → entrée`.
@@ -120,6 +127,20 @@ public actor CorpusUpdater {
             } + livres.map { (local: "books/\($0.key).json", entree: $0.value) }  // ne se traduit pas : chemin de fichier
                 + shemFiles + languages.flatMap(translationFiles)
                 + languages.flatMap(glossaryTranslationFiles)
+                + lexiconFiles
+        }
+
+        /// L'index et les parts de chaque lexique, sous leurs noms locaux —
+        /// `lexiques/grc/index.json`, `lexiques/grc/ka_ke.json`. Un code de
+        /// langue ou une clé de part qui sortiraient du dossier sont écartés.
+        private var lexiconFiles: [(local: String, entree: Entry)] {
+            (lexiques ?? [:]).sorted { $0.key < $1.key }.flatMap { language, published in
+                guard ShemotShelf.isSafeLanguage(language) else { return [(local: String, entree: Entry)]() }
+                return [(local: SourceLexiconShelf.indexPath(language), entree: published.index)]
+                    + published.parts
+                    .filter { ShemotShelf.isSafePartKey($0.key) }
+                    .map { (local: SourceLexiconShelf.partPath(language, $0.key), entree: $0.value) }
+            }
         }
 
         /// L'index et les parts des mots d'or d'une langue, sous leurs noms
