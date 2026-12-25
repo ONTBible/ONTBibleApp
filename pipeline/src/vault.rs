@@ -174,7 +174,10 @@ mod tests {
         let nfd: String = crate::inline::decomposer_public(nfc);
         assert_ne!(nfd, nfc);
         assert_eq!(parse_slot_name(&nfd), parse_slot_name(nfc));
-        assert_eq!(parse_slot_name(&nfd).map(|s| s.label), Some("Lévitique".into()));
+        assert_eq!(
+            parse_slot_name(&nfd).map(|s| s.label),
+            Some("Lévitique".into())
+        );
     }
 
     #[test]

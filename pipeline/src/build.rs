@@ -284,7 +284,10 @@ fn read_chapters(racine: &Path) -> ReadChapters {
                 // ne doit pas dépendre de la copie du vault (#1013). Le fichier
                 // se lit par `absolu`, tel que le disque l'a nommé.
                 let relatif = crate::inline::composer(
-                    &absolu.strip_prefix(racine).unwrap_or(&absolu).to_string_lossy(),
+                    &absolu
+                        .strip_prefix(racine)
+                        .unwrap_or(&absolu)
+                        .to_string_lossy(),
                 );
 
                 let parsed = parse_chapter(&ChapterSource {
