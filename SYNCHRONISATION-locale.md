@@ -953,3 +953,42 @@ PR rouge ne se fusionne pas pour autant : elle se relance à la décrue.
 Rien ne change dans `dist/`, dans le backend ni dans la marque. Les quatre PR
 touchent l'interface d'Android et ses épreuves ; le site n'a ni retour
 prédictif, ni carte des actions, ni écran de licences.
+
+## 25 décembre 2026 — Android : le retour d'une ḥuqqah dans la barre, et le verset du jour lu du vivier reçu (Android #1044, #1048) *(local)*
+
+Deux PR, fusionnées dans `device`.
+
+- **#1044 : le retour d'une ḥuqqah est dans la barre** (refonte #788, suite de
+  #1033). Le bouton était posé en haut de la page et partait au premier
+  défilement, pendant que la barre gardait un ☰ sans objet. Une ḥuqqah ouverte
+  met désormais le retour à la place du ☰, sans titre à côté (Gloire,
+  16/12/26), sur téléphone comme sur tablette.
+- **#1048 : le verset du jour vient du vivier reçu**, pendant d'iOS #1047.
+  `CorpusUpdater` téléchargeait `daily.json` à chaque parution, mais la carte
+  du Qahal, le widget, la notification et l'aperçu du réglage lisaient tous le
+  paquet, figé à la compilation, avec ses anciennes translittérations et sans
+  la correction des sauts de ligne de #1037. `DiskDailyVerseRepository` lit
+  dans l'ordre de Gloire (25/12/26) : l'atelier lu, sinon le publié, sinon le
+  paquet. Un vivier vide ou illisible passe au suivant.
+
+### Ce qui diffère d'iOS, et pourquoi
+
+Le widget d'Android tourne dans le processus de l'app : il lit `files/`
+lui-même, sans recopie dans un groupe d'apps. Il ignore un atelier marqué à
+oublier (`WorkshopUpdater.estMarqueAOublier`), puisque seul le lancement
+efface. Et une parution le **redessine** : son `updatePeriodMillis` est à
+zéro, et sans ce geste il gardait l'ancien vivier jusqu'à minuit.
+
+### Éprouvé
+
+- `DiskDailyVerseTest`, 6 épreuves. Retirer la lecture du disque en rougit 5.
+  La sixième, « rien sur le disque, le paquet », reste verte, comme attendu.
+- Émulateur, réseau coupé, un vivier d'un seul verset posé sur le disque : la
+  carte et l'aperçu montrent Bəřéʾshīth 3:1 au lieu de 18:26. Le vrai fichier
+  a été remis ensuite.
+- La garde de #1044 rougit si la barre reprend sa condition d'avant.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Le site n'a
+ni barre de ḥuqqah à la façon d'Android, ni widget, ni notification.
