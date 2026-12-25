@@ -45,11 +45,37 @@ public final class LexiconModel {
         load()
     }
 
+    @ObservationIgnored private var catalog: LexiconCatalog?
+    @ObservationIgnored private var preparation: Task<Void, Never>?
+
+    /// Les rangées que l'écran montre, par lettre.
+    public func sections(scope: Scope, search: String) -> [TrancheAlphabetique<LexiconRow>] {
+        // Lues même quand le catalogue est prêt : c'est ce qui fait redessiner
+        // l'écran quand le corpus change.
+        let (entries, noms) = (entries, noms)
+        let current = catalog ?? LexiconCatalog(entries: entries, names: noms)
+        catalog = current
+        return current.sections(scope: scope, search: search)
+    }
+
+    /// Hors du fil principal : l'onglet s'ouvre déjà prêt.
+    private func prepareCatalog() {
+        preparation?.cancel()
+        catalog = nil
+        let (entries, noms) = (entries, noms)
+        preparation = Task {
+            let prepared = await Task.detached { LexiconCatalog(entries: entries, names: noms) }.value
+            guard !Task.isCancelled, catalog == nil else { return }
+            catalog = prepared
+        }
+    }
+
     private func load() {
         entries = (try? glossary.entries()) ?? []
         noms = (try? shemot.entries()) ?? []
         prononciation = feuilles.feuille()
         byLemma = Dictionary(entries.map { ($0.lemma, $0) }, uniquingKeysWith: { first, _ in first })
+        prepareCatalog()
     }
 
     /// À appeler quand le lexique sur disque a changé.
@@ -97,49 +123,5 @@ public final class LexiconModel {
         // « ce n'est pas logique de le mettre après Tout ». Le 23/12/26, « Tout »
         // passe en tête, et devient le filtre d'ouverture : « c'est bizarre de
         // devoir aller chercher le tout ». Suivent les trois espèces.
-
-        /// Vrai quand ce cas montre des **noms propres** et non des termes.
-        ///
-        /// La distinction ne tient pas au filtre mais à ce qu'on affiche : deux
-        /// types différents, deux rangées différentes, deux feuilles
-        /// différentes. Un booléen ici évite de disperser le `switch` dans la
-        /// vue.
-        public var montreLesNoms: Bool { self == .shemot }
-    }
-
-    /// Les Shemot que la recherche laisse passer.
-    ///
-    /// Même repli d'accents et de casse que pour les termes : on cherche
-    /// « Michel » et on trouve `Mikhaʾel`.
-    public func nomsFiltres(search: String) -> [ShemEntry] {
-        guard !search.isEmpty else { return noms }
-        // Le repli de la recherche, demi-anneaux compris : « mikhael »
-        // trouve `Mikhaʾel`.
-        let needle = SearchEngine.foldQuery(search)
-        return noms.filter { nom in
-            [nom.title, nom.lemma].contains { champ in
-                SearchEngine.fold(champ).contains(needle)
-            }
-        }
-    }
-
-    public func filtered(scope: Scope, search: String) -> [GlossaryEntry] {
-        let pool = switch scope {
-        case .tagged: entries.filter(\.tagged)
-        case .fixed: entries.filter { !$0.tagged }
-        case .all: entries
-        // Les Shemot ne passent pas par ici : ce sont des `ShemEntry`, pas des
-        // entrées de glossaire. `nomsFiltres` répond pour eux.
-        case .shemot: [GlossaryEntry]()
-        }
-
-        guard !search.isEmpty else { return pool }
-        let needle = SearchEngine.foldQuery(search)
-
-        return pool.filter { entry in
-            let fields = [entry.title, entry.lemma, entry.rendering ?? "", entry.hebrew ?? "",
-                          entry.forms.joined(separator: " ")]
-            return SearchEngine.fold(fields.joined(separator: " ")).contains(needle)
-        }
     }
 }

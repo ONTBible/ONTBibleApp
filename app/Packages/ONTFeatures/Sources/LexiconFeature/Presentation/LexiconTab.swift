@@ -22,6 +22,9 @@ public struct LexiconTab: View {
     public init() {}
 
     public var body: some View {
+        let sections = model.sections(scope: scope, search: search)
+        let letters = sections.map(\.lettre)
+        let showsRail = showsRail(sections)
         NavigationStack {
             ScrollViewReader { defilement in
             List {
@@ -76,7 +79,7 @@ public struct LexiconTab: View {
 
                 // Sous les filtres, et non par-dessus la liste : voir
                 // `ONTEtatVideDeRecherche`.
-                if nombreDEntrees == 0 {
+                if sections.isEmpty {
                     Section { ONTEtatVideDeRecherche(texte: search) }
                 }
 
@@ -87,99 +90,13 @@ public struct LexiconTab: View {
                 // Ils rendent en prime l'index lisible à VoiceOver, qui
                 // parcourt les sections — ce que le rail, lui, ne peut pas
                 // offrir à un doigt glissé.
-                if scope.montreLesNoms {
-                    // **Les Shemot ne passent pas par le même rang.**
-                    //
-                    // Un Shem n'est pas une entrée de glossaire : pas de forme
-                    // rendue, pas d'hébreu de lemme, pas de familles de formes.
-                    // Fabriquer une `GlossaryEntry` à partir de lui pour
-                    // réutiliser la rangée mentirait sur le type, et le
-                    // mensonge se paierait à la première colonne qu'on ajoute.
-                    //
-                    // Mais les **sections par lettre** sont les mêmes : c'est
-                    // elles que le rail vise, et sans elles il disparaît.
-                    ForEach(Array(tranchesDeNoms.enumerated()), id: \.element.id) {
-                        rangDeTranche, tranche in
-                        Section {
-                            ForEach(Array(tranche.entrees.enumerated()), id: \.element.id) {
-                                rang, nom in
-                                Button {
-                                    nomChoisi = NomSelectionne(nom.lemma)
-                                } label: {
-                                    RangeeDeNom(nom: nom)
-                                        .contentShape(.rect)
-                                        .ontCarteDeLigne()
-                                }
-                                .buttonStyle(.ontLigne)
-                                .ontLigneDeCarte()
-                                .ontApparition(rang + 2)
-                            }
-                        } header: {
-                            Text(tranche.lettre)
-                                .font(ONTUI.footnote.weight(.semibold))
-                                .foregroundStyle(theme.accent)
-                                .accessibilityAddTraits(.isHeader)
-                                // **Une lettre de tranche est un en-tête, pas
-                                // une rangée** — et c'est pour ça qu'elle avait
-                                // été oubliée deux fois : on pose l'apparition
-                                // sur ce qu'on voit comme une ligne.
-                                //
-                                // Son rang est celui de sa tranche : avec deux
-                                // lettres à l'écran, ==les donner au même rang
-                                // les ferait partir ensemble== et l'ordre de
-                                // lecture disparaîtrait.
-                                .ontApparition(rangDeTranche + 2)
-                        }
-                        .id(tranche.lettre)
-                    }
-                } else if scope == .all {
-                    // **« Tout » est tout le lexique, noms propres compris.**
-                    // Il ne montrait que les termes : « Shaʾul » répondait
-                    // sous Shemot et « aucun résultat » sous Tout (vidéo de
-                    // Gloire, 17/12/26 : « ce n'est pas cohérent »). Chaque
-                    // rangée garde sa forme et ouvre sa propre fiche.
-                    ForEach(Array(tranchesMelees.enumerated()), id: \.element.id) {
-                        rangDeTranche, tranche in
-                        Section {
-                            ForEach(Array(tranche.entrees.enumerated()), id: \.element.id) {
-                                rang, entree in
-                                Button {
-                                    switch entree {
-                                    case .terme(let entry): selected = LemmaSelection(entry.lemma)
-                                    case .nom(let nom): nomChoisi = NomSelectionne(nom.lemma)
-                                    }
-                                } label: {
-                                    Group {
-                                        switch entree {
-                                        case .terme(let entry): EntryRow(entry: entry)
-                                        case .nom(let nom): RangeeDeNom(nom: nom)
-                                        }
-                                    }
-                                    .contentShape(.rect)
-                                    .ontCarteDeLigne()
-                                }
-                                .buttonStyle(.ontLigne)
-                                .ontLigneDeCarte()
-                                .ontApparition(rang + 2)
-                            }
-                        } header: {
-                            Text(tranche.lettre)
-                                .font(ONTUI.footnote.weight(.semibold))
-                                .foregroundStyle(theme.accent)
-                                .ontApparition(rangDeTranche + 2)
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                        .id(tranche.lettre)
-                    }
-                } else {
-                ForEach(Array(tranches.enumerated()), id: \.element.id) {
-                    rangDeTranche, tranche in
+                ForEach(Array(sections.enumerated()), id: \.element.id) { sectionRank, section in
                     Section {
-                        ForEach(Array(tranche.entrees.enumerated()), id: \.element.id) { rang, entry in
+                        ForEach(Array(section.entrees.enumerated()), id: \.element.id) { rank, row in
                             Button {
-                                selected = LemmaSelection(entry.lemma)
+                                open(row)
                             } label: {
-                                EntryRow(entry: entry)
+                                label(row)
                                     // Toute la rangée répond, pas seulement les
                                     // lettres : un `HStack` ne définit aucune
                                     // forme tactile, seul le dessin des glyphes
@@ -191,17 +108,18 @@ public struct LexiconTab: View {
                             }
                             .buttonStyle(.ontLigne)
                             .ontLigneDeCarte()
-                            .ontApparition(rang + 2)
+                            .ontApparition(rank + 2)
                         }
                     } header: {
-                        Text(tranche.lettre)
+                        Text(section.lettre)
                             .font(ONTUI.footnote.weight(.semibold))
                             .foregroundStyle(theme.accent)
-                            .ontApparition(rangDeTranche + 2)
                             .accessibilityAddTraits(.isHeader)
+                            // Au rang de sa section : deux lettres à l'écran
+                            // ne partent pas ensemble.
+                            .ontApparition(sectionRank + 2)
                     }
-                    .id(tranche.lettre)
-                }
+                    .id(section.lettre)
                 }
             }
             .ontListeDIndex()
@@ -211,7 +129,7 @@ public struct LexiconTab: View {
             // les lettres — relevé à l'écran : « 214 » à deux points du « D ».
             // Le rail se pose *par-dessus* la liste ; c'est donc à la liste de
             // lui céder la place, pas au rail de se serrer.
-            .safeAreaPadding(.trailing, railVisible ? 20 : 0)
+            .safeAreaPadding(.trailing, showsRail ? 20 : 0)
             // **Le rail ne paraît qu'à la liste entière.**
             //
             // Sur un résultat de recherche il mentirait : ses lettres
@@ -219,8 +137,8 @@ public struct LexiconTab: View {
             // Et sous vingt entrées il ne sert à rien — le pouce en fait
             // autant en défilant.
             .overlay(alignment: .trailing) {
-                if railVisible {
-                    ONTRailDeLettres(lettres: lettresDuRail) { lettre in
+                if showsRail {
+                    ONTRailDeLettres(lettres: letters) { lettre in
                         // Sans animation : un saut d'index doit être
                         // instantané. Animé, le pouce descend plus vite que la
                         // liste et l'on vise une lettre qu'on a déjà passée.
@@ -255,96 +173,28 @@ public struct LexiconTab: View {
         .ontColumn()
     }
 
-    private var filtered: [GlossaryEntry] {
-        model.filtered(scope: scope, search: search)
+    /// Un nom propre et un terme n'ont ni la même rangée ni la même feuille :
+    /// un nom n'a pas de forme rendue, et sa fiche a ses propres mouvements.
+    @ViewBuilder
+    private func label(_ row: LexiconRow) -> some View {
+        switch row {
+        case .term(let entry): EntryRow(entry: entry)
+        case .name(let name): RangeeDeNom(nom: name)
+        }
+    }
+
+    private func open(_ row: LexiconRow) {
+        switch row {
+        case .term(let entry): selected = LemmaSelection(entry.lemma)
+        case .name(let name): nomChoisi = NomSelectionne(name.lemma)
+        }
     }
 
     /// Le rail ne paraît qu'à la liste entière, et seulement si elle est assez
     /// longue pour qu'un pouce y gagne quelque chose.
-    ///
-    /// Sur un résultat de recherche il mentirait : ses lettres porteraient sur
-    /// le lexique complet, la liste sur autre chose.
-    private var railVisible: Bool {
-        return search.isEmpty && lettresDuRail.count > 1 && nombreDEntrees >= 20
-    }
-
-    /// Les entrées découpées par lettre, dans l'ordre où le modèle les rend.
-    /// Les noms propres que la recherche laisse passer — vides hors du bascule
-    /// des Shemot, pour que rien ne se calcule quand rien ne s'affiche.
-    private var nomsFiltres: [ShemEntry] {
-        scope.montreLesNoms || scope == .all ? model.nomsFiltres(search: search) : []
-    }
-
-    /// Ce que la liste montre, quel que soit le filtre.
-    private var nombreDEntrees: Int {
-        if scope.montreLesNoms { return nomsFiltres.count }
-        if scope == .all { return filtered.count + nomsFiltres.count }
-        return filtered.count
-    }
-
-    /// Termes et noms propres mêlés, pour « Tout ». L'index ne trie pas : il
-    /// découpe une liste déjà triée. On range donc par lettre — la même
-    /// fonction que le rail —, puis par titre replié, sans accents ni signes.
-    private var tranchesMelees: [TrancheAlphabetique<EntreeDuLexique>] {
-        let melees = filtered.map(EntreeDuLexique.terme) + nomsFiltres.map(EntreeDuLexique.nom)
-        let triees = melees.sorted { a, b in
-            let (la, lb) = (IndexAlphabetique.lettre(de: a.titre), IndexAlphabetique.lettre(de: b.titre))
-            if la != lb { return la == "#" ? false : (lb == "#" ? true : la < lb) }
-            return a.cleDeTri < b.cleDeTri
-        }
-        return IndexAlphabetique.trancher(triees) { $0.titre }
-    }
-
-    private var tranches: [TrancheAlphabetique<GlossaryEntry>] {
-        IndexAlphabetique.trancher(filtered) { $0.title }
-    }
-
-    /// Les noms propres découpés par lettre, **par le même découpeur**.
-    ///
-    /// Ils l'étaient d'abord en liste plate, et le rail disparaissait sous le
-    /// bascule des Shemot : il n'avait plus de cible à viser. Or c'est là qu'il
-    /// sert le plus — deux cent soixante-treize noms contre soixante et un
-    /// termes.
-    private var tranchesDeNoms: [TrancheAlphabetique<ShemEntry>] {
-        IndexAlphabetique.trancher(nomsFiltres) { $0.title }
-    }
-
-    /// Les lettres que le rail propose — celles de la liste **affichée**.
-    ///
-    /// Sans ça il porterait les lettres des termes pendant qu'on parcourt les
-    /// noms : des cibles qui n'existent pas, et un saut qui ne saute nulle
-    /// part.
-    private var lettresDuRail: [String] {
-        if scope.montreLesNoms { return tranchesDeNoms.map(\.lettre) }
-        if scope == .all { return tranchesMelees.map(\.lettre) }
-        return tranches.map(\.lettre)
-    }
-}
-
-/// Une rangée de « Tout » : un terme ou un nom propre.
-private enum EntreeDuLexique: Identifiable, Sendable {
-    case terme(GlossaryEntry)
-    case nom(ShemEntry)
-
-    var id: String {
-        switch self {
-        case .terme(let entry): "terme:" + entry.lemma
-        case .nom(let nom): "nom:" + nom.lemma
-        }
-    }
-
-    var titre: String {
-        switch self {
-        case .terme(let entry): entry.title
-        case .nom(let nom): nom.title
-        }
-    }
-
-    /// Le titre replié comme pour la recherche — sans casse, sans accents,
-    /// sans demi-anneaux, ə valant e —, puis sans signes.
-    var cleDeTri: String {
-        SearchEngine.fold(titre)
-            .filter { $0.isLetter || $0.isNumber || $0 == " " }
+    private func showsRail(_ sections: [TrancheAlphabetique<LexiconRow>]) -> Bool {
+        search.isEmpty && sections.count > 1
+            && sections.reduce(0) { $0 + $1.entrees.count } >= 20
     }
 }
 
