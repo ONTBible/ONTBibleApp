@@ -86,7 +86,10 @@ public struct TermSheet: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    if !entry.tagged {
+                    // Une fiche de mot courant (`bayit`, `yom`) n'est ni
+                    // balisée ni portée par une section : elle n'est pas
+                    // « vocabulaire fixé », et l'étiquette mentirait (#967).
+                    if !entry.tagged, entry.sourceSection != nil {
                         Label(
                             "Vocabulaire fixé — traduit dans le corps du texte",
                             systemImage: "text.quote"

@@ -24,18 +24,23 @@ struct LexiconSectionsTests {
         func feuille() -> FeuilleDePrononciation? { nil }
     }
 
-    private func term(_ title: String, tagged: Bool, rendering: String? = nil) -> GlossaryEntry {
+    /// `section` : celle du document de référence. Une fiche de mot courant
+    /// n'en a pas (#967).
+    private func term(
+        _ title: String, tagged: Bool, rendering: String? = nil, section: String? = "3.1"
+    ) -> GlossaryEntry {
         GlossaryEntry(
             lemma: title, title: title, tagged: tagged, forms: [], hebrew: nil,
             rendering: rendering, definition: nil, taggingNote: nil, firstUse: nil,
-            sourceSection: nil, count: 0, bodyCount: 0, glossCount: 0)
+            sourceSection: section, count: 0, bodyCount: 0, glossCount: 0)
     }
 
     private func model(names: [ShemEntry]) -> LexiconModel {
         LexiconModel(
             glossary: Glossary(stored: [
                 term("bara", tagged: false, rendering: "orchestrer"),
-                term("ʿĀdāh", tagged: true),
+                term("ʿĀdāh", tagged: true, section: "2.5"),
+                term("yom", tagged: false, section: nil),
             ]),
             shemot: Shemot(stored: names),
             feuilles: NoPronunciation())
@@ -56,10 +61,22 @@ struct LexiconSectionsTests {
     @Test("chaque filtre montre les siens, par lettre")
     func scopes() {
         let model = model(names: names)
-        #expect(layout(model, .all) == ["A terme:ʿĀdāh,nom:Avraham", "B terme:bara", "M nom:Mikhael"])
+        #expect(
+            layout(model, .all)
+                == ["A terme:ʿĀdāh,nom:Avraham", "B terme:bara", "M nom:Mikhael", "Y terme:yom"])
         #expect(layout(model, .tagged) == ["A terme:ʿĀdāh"])
         #expect(layout(model, .fixed) == ["B terme:bara"])
         #expect(layout(model, .shemot) == ["A nom:Avraham", "M nom:Mikhael"])
+    }
+
+    /// Une fiche de mot courant n'a ni balise ni section : elle est du
+    /// lexique, pas du vocabulaire fixé (#967).
+    @Test("un mot courant paraît dans « Tout » et pas dans « Vocabulaire fixé »")
+    func everydayWordIsNotFixedVocabulary() {
+        let model = model(names: [])
+        #expect(layout(model, .all).contains("Y terme:yom"))
+        #expect(!layout(model, .fixed).joined().contains("yom"))
+        #expect(!layout(model, .tagged).joined().contains("yom"))
     }
 
     @Test("la recherche traverse les accents, les demi-anneaux et le rendu français")
