@@ -728,6 +728,16 @@ jobs:
           xcrun simctl list devices | grep -F "$UDID" || true
 
 
+      # Le DerivedData du runner survit au job : `ONTUITests`, plus bas, y laisse
+      # une interface que `-scheme ONT` lit sans jamais la réécrire. Le détail
+      # est en tête du script.
+      - name: Retirer les interfaces Swift du run précédent
+        working-directory: ONTBibleApp
+        run: |
+          ./scripts/test-remove-stale-swift-modules.sh
+          ./scripts/remove-stale-swift-modules.sh \
+            "$RUNNER_WORKSPACE/DerivedData/Build/Products/Debug-iphonesimulator"
+
       - name: Les tests de l'app
         working-directory: ONTBibleApp/app
         run: |
@@ -1189,6 +1199,14 @@ jobs:
           touch app/Resources/data/glossary/.gitkeep
           if [ -d dist/glossary ]; then
             cp -R dist/glossary/. app/Resources/data/glossary/
+          fi
+          # La feuille de prononciation traduite, comme `corpus.sh` : le
+          # dossier existe toujours, vide quand le vault ne traduit rien.
+          # Android la lit depuis le 24 décembre 2026 (iOS #969).
+          mkdir -p app/Resources/data/prononciation
+          touch app/Resources/data/prononciation/.gitkeep
+          if [ -d dist/prononciation ]; then
+            cp -R dist/prononciation/. app/Resources/data/prononciation/
           fi
           # Et la même règle des 2 Mo par langue que `corpus.sh` (iOS #911) :
           # l'APK de la CI doit être celui qu'on construit sur la machine.

@@ -1,11 +1,14 @@
 package com.labibleont.ont
 
+import com.labibleont.ont.designsystem.motion.BACK_EXIT_MILLIS
+import com.labibleont.ont.designsystem.motion.BackGesture
+import com.labibleont.ont.designsystem.motion.leavingOnBack
+import com.labibleont.ont.designsystem.motion.revealedOnBack
 import com.labibleont.ont.designsystem.motion.rememberReducedMotion
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Surface
 import androidx.activity.compose.BackHandler
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.key
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animate
@@ -444,16 +447,11 @@ private fun VoletDeFiche(
     }
 }
 
-/** Un geste de retour en cours : où il mène, et jusqu'où le doigt est allé. */
+/** Un geste de retour en cours : où il mène, et le geste lui-même. */
 private data class RetourEnCours(
     val destination: Ecran,
-    val progression: Float,
-    val depuisLaDroite: Boolean,
-    /** De 0 à 1 une fois le geste lâché, le temps que l'écran courant s'efface. */
-    val sortie: Float = 0f,
+    val geste: BackGesture,
 )
-
-private const val SORTIE_DU_RETOUR_MS = 160
 
 /**
  * L'écran courant, et pendant un geste de retour celui où il mène, dessous.
@@ -481,30 +479,14 @@ private fun EcransEmpiles(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .then(
-                            if (geste == null) {
-                                Modifier
-                            } else {
-                                Modifier.graphicsLayer {
-                                    val p = geste.progression
-                                    val echelle = 1f - 0.1f * p
-                                    scaleX = echelle
-                                    scaleY = echelle
-                                    val decalage = (size.width / 20f - 8.dp.toPx()).coerceAtLeast(0f) * p
-                                    translationX = if (geste.depuisLaDroite) -decalage else decalage
-                                    shape = RoundedCornerShape((32f * p).dp)
-                                    clip = true
-                                    alpha = 1f - geste.sortie
-                                }
-                            },
-                        ),
+                        .leavingOnBack(geste?.geste),
                 ) {
                     contenu(affiche, auPremierPlan)
                     if (!auPremierPlan && retour != null) {
                         Box(
                             Modifier
                                 .matchParentSize()
-                                .background(Color.Black.copy(alpha = 0.32f * (1f - retour.progression))),
+                                .revealedOnBack(retour.geste),
                         )
                     }
                 }
@@ -651,7 +633,7 @@ public class MainActivity : ComponentActivity() {
                 CorpusReaders(
                     corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus),
                     glossary = DiskGlossaryRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
-                    prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus),
+                    prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
                     shemot = ChainedShemotRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
                     sources = DiskSourcesRepository(applicationContext, sourcesDir) {
                         SourcesUpdater.directoryToRead(workshopInUse, sourcesRoot, dossierDuCorpus)
@@ -1339,16 +1321,18 @@ private fun Racine(
                 if (destination != null) {
                     retourEnCours = RetourEnCours(
                         destination = destination,
-                        progression = evenement.progress,
-                        depuisLaDroite = evenement.swipeEdge == BackEventCompat.EDGE_RIGHT,
+                        geste = BackGesture(
+                            progress = evenement.progress,
+                            fromRightEdge = evenement.swipeEdge == BackEventCompat.EDGE_RIGHT,
+                        ),
                     )
                 }
             }
             // Au lâcher, l'écran courant finit de s'effacer avant de céder la
             // place : la destination, déjà composée dessous, reste telle quelle.
             retourEnCours?.let { enCours ->
-                animate(0f, 1f, animationSpec = tween(SORTIE_DU_RETOUR_MS)) { sortie, _ ->
-                    retourEnCours = enCours.copy(sortie = sortie)
+                animate(0f, 1f, animationSpec = tween(BACK_EXIT_MILLIS)) { sortie, _ ->
+                    retourEnCours = enCours.copy(geste = enCours.geste.copy(exit = sortie))
                 }
             }
             retourAccompli()
@@ -1600,12 +1584,14 @@ private fun Racine(
             affiche != Ecran.Onglets -> null
             onglet == Onglet.BIBLE -> stringResource(FeaturesR.string.app_name)
             onglet == Onglet.LEXIQUE -> stringResource(FeaturesR.string.tab_lexicon)
-            // Une ḥuqqah ouverte porte son propre en-tête, avec son retour.
+            // Une ḥuqqah ouverte porte son propre en-tête ; son retour est dans
+            // la petite barre (`huqqahOuverte`).
             onglet == Onglet.HUQQOT && chuqqot.ouverte == null -> stringResource(FeaturesR.string.tab_huqqot)
             onglet == Onglet.VOUS && !compact -> stringResource(FeaturesR.string.compte)
             else -> null
         }
         val recentsEnGrandeBarre = affiche == Ecran.Onglets && onglet == Onglet.RECENTS
+        val huqqahOuverte = affiche == Ecran.Onglets && onglet == Onglet.HUQQOT && chuqqot.ouverte != null
         val repliDeLaBarre = if (titreDeLOnglet != null || recentsEnGrandeBarre) {
             TopAppBarDefaults.exitUntilCollapsedScrollBehavior(etatsDesBarres.getValue(onglet))
         } else {
@@ -1795,15 +1781,26 @@ private fun Racine(
                         ),
                         scrollBehavior = repliDeLaBarre,
                     )
-                } else if (compact) {
+                } else if (compact || huqqahOuverte) {
                     TopAppBar(
                         title = {},
-                        // ☰ en tête, à la racine de chaque onglet : il découvre
-                        // le panneau Qahal. Son nom pour le lecteur d'écran est
-                        // celui du panneau, comme sur iOS.
                         navigationIcon = {
-                            IconButton(onClick = { panneauOuvert = true }) {
-                                Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
+                            if (huqqahOuverte) {
+                                // Une ḥuqqah ouverte : le retour prend la place du
+                                // ☰, dans la barre qui reste, et non plus en haut de
+                                // la page, où il partait au premier défilement. Sans
+                                // titre à côté (Gloire, 16/12/26). Sur tablette
+                                // aussi : la barre n'y paraît que pour lui.
+                                IconButton(onClick = { chuqqot.ouverte = null }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(FeaturesR.string.tab_huqqot))
+                                }
+                            } else {
+                                // ☰ en tête, à la racine de chaque onglet : il
+                                // découvre le panneau Qahal. Son nom pour le lecteur
+                                // d'écran est celui du panneau, comme sur iOS.
+                                IconButton(onClick = { panneauOuvert = true }) {
+                                    Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
+                                }
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(

@@ -456,6 +456,29 @@ private struct EnAttenteDeValidation: View {
     // Les quatre éléments se suivent comme des rangées le feraient — l'onglet
     // ne dit pas « il n'y a rien » d'une autre voix que les autres.
     var body: some View {
+        #if os(macOS)
+            // **Dans une ScrollView, sur le Mac seulement.** Posée nue sous
+            // `ONTPileAnimee`, avec `.frame(maxHeight: .infinity)`, la page vide
+            // remontait une hauteur idéale démesurée jusqu'à la
+            // `NavigationSplitView` : toute la fenêtre glissait hors champ,
+            // barre latérale comprise, et l'onglet paraissait blanc (#1012,
+            // mesuré le 24/12/26 dans une VM). Une ScrollView propose une
+            // hauteur finie et range le contenu en haut.
+            //
+            // Pas sur iPhone : le champ de recherche de l'onglet s'y range sous
+            // le titre tant qu'aucune vue ne défile, et une ScrollView le
+            // replierait — mesuré sur un simulateur, il disparaissait.
+            ScrollView { contenu }
+        #else
+            contenu
+                // L'état vide se range **en haut** de la page. Centré
+                // verticalement, il se lirait comme une alerte au milieu d'un
+                // écran, alors qu'il décrit une situation parfaitement normale.
+                .frame(maxHeight: .infinity, alignment: .top)
+        #endif
+    }
+
+    private var contenu: some View {
         VStack(alignment: .leading, spacing: spacing.s) {
             Image(systemName: "books.vertical.fill")
                 .font(.system(size: ONTUI.points(28), weight: .light))
@@ -487,10 +510,6 @@ private struct EnAttenteDeValidation: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, spacing.page)
         .padding(.top, spacing.xl)
-        // L'état vide se range **en haut** de la page. Centré verticalement, il
-        // se lirait comme une alerte au milieu d'un écran, alors qu'il décrit
-        // une situation parfaitement normale.
-        .frame(maxHeight: .infinity, alignment: .top)
         // Les trois textes se lisent d'un seul tenant à VoiceOver. Séparés, le
         // lecteur entend « Rien à lire pour l'instant » et balaie avant la
         // raison — c'est-à-dire avant la seule chose que cet écran a à dire.

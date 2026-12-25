@@ -354,10 +354,15 @@ struct ChapterView: View {
                 // Sans ça, un verset touché en bas d'écran restait sous la
                 // carte des actions (Gloire, 17/12/26 : « un scroll auto qui
                 // mette le verset au milieu, à peu près au même endroit que
-                // mon screenshot »). Seulement
-                // à la première sélection : étendre une sélection ne fait pas
-                // sauter la page.
-                guard avant.isEmpty, let premier = choisis.min() else { return }
+                // mon screenshot »). À la première sélection, et quand une
+                // sélection de plusieurs versets revient à un seul (Gloire,
+                // 25/12/26) : le verset qui reste se pose au même endroit.
+                // Étendre une sélection ne fait pas sauter la page.
+                // Une première sélection peut compter plusieurs versets : un
+                // lien partagé en désigne parfois trois.
+                let premiereSelection = avant.isEmpty
+                let revenueAUn = avant.count > 1 && choisis.count == 1
+                guard premiereSelection || revenueAUn, let premier = choisis.min() else { return }
                 // **Le bloc d'arrivée est oublié d'abord.** `.scrollPosition`
                 // le tient depuis l'ouverture, et `proxy.scrollTo` ne le met
                 // pas à jour : à la fermeture de la carte, la page se remettait
@@ -371,9 +376,13 @@ struct ChapterView: View {
                 // chapitre (Gloire, 17/12/26). On attend que la marge soit posée
                 // (l'animation de la barre dure 0,14 s), puis on défile vers une
                 // butée fixe.
+                // La carte déjà posée, il n'y a rien à attendre.
+                let attente: Duration = premiereSelection ? .milliseconds(180) : .zero
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(180))
-                    guard selection.contains(premier) else { return }
+                    try? await Task.sleep(for: attente)
+                    // Toujours ce verset-là, et seul s'il était seul : une
+                    // sélection qui a bougé entre-temps garde sa place.
+                    guard selection.contains(premier), premiereSelection || selection.count == 1 else { return }
                     // 0,7 s : Gloire a demandé un défilement deux fois plus lent
                     // au moins que les 0,3 s du premier essai (17/12/26).
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.7)) {
