@@ -42,4 +42,14 @@ class ChuqqahPredictiveBackTest {
         assertEquals(1, Regex("""rememberLazyListState\(\)""").findAll(tab).count())
         assertTrue(tab.contains("ListeDesChuqqot(model.chuqqot, etatDeLIndex)"))
     }
+
+    // Le bouton retour était en haut de la page et partait au premier
+    // défilement : il vit dans la barre de la racine, qui reste.
+    @Test
+    fun `le retour d'une huqqah est dans la barre, pas dans la page`() {
+        assertFalse(tab.contains("IconButton("))
+        val activite = File("../app/src/main/kotlin/com/labibleont/ont/MainActivity.kt").readText()
+        assertTrue(activite.contains("} else if (compact || huqqahOuverte) {"))
+        assertEquals(1, Regex("""IconButton\(onClick = \{ chuqqot\.ouverte = null \}\)""").findAll(activite).count())
+    }
 }
