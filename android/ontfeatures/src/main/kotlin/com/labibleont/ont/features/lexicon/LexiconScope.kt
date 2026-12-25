@@ -31,6 +31,13 @@ public enum class LexiconScope {
  * forme et sa fiche (iOS #779). Gloire cherchait « Shaul » : deux résultats
  * sous Shemot, « aucun résultat » sous Tout, qui ne montrait que le glossaire.
  */
+/**
+ * Le vocabulaire que CLAUDE.md fixe : non balisé, et porteur de sa section.
+ * Les mots courants (bayit, yom…) arrivent sans balise et sans section ; ils
+ * ne sont pas du vocabulaire fixé, et ne paraissent que sous « Tout » (#967).
+ */
+internal val GlossaryEntry.isFixedVocabulary: Boolean get() = !tagged && sourceSection != null
+
 public sealed interface EntreeDuLexique {
     public val titre: String
 
@@ -91,10 +98,7 @@ internal class LexiconIndex(glossary: List<GlossaryEntry>, shemot: List<ShemEntr
     fun terms(scope: LexiconScope, query: String): List<GlossaryEntry> {
         val pool = when (scope) {
             LexiconScope.TAGGED -> terms.filter { it.value.tagged }
-            // Le vocabulaire fixé est celui que CLAUDE.md fixe, donc qui porte sa
-            // section. Les mots courants (bayit, yom…) arrivent sans balise et
-            // sans section : ils vivent sous « Tout » seulement (#967).
-            LexiconScope.FIXED -> terms.filter { !it.value.tagged && it.value.sourceSection != null }
+            LexiconScope.FIXED -> terms.filter { it.value.isFixedVocabulary }
             LexiconScope.ALL -> terms
             LexiconScope.SHEMOT -> return emptyList()
         }

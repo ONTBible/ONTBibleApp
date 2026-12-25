@@ -46,6 +46,23 @@ class LexiconScopeTest {
     }
 
     @Test
+    fun `only an untagged entry with its section is fixed vocabulary`() {
+        assertTrue(terme("bara", false, section = "3.2").isFixedVocabulary)
+        assertFalse(terme("bayit", false).isFixedVocabulary)
+        assertFalse(terme("chesed", true, section = "2.5").isFixedVocabulary)
+    }
+
+    @Test
+    fun `the sheet and the row label fixed vocabulary by the same rule as the filter`() {
+        val dir = File("src/main/kotlin/com/labibleont/ont/features/lexicon")
+        for (name in listOf("TermSheet.kt", "LexiconTab.kt")) {
+            val source = File(dir, name).readText()
+            assertFalse(name, source.contains("!entree.tagged"))
+            assertTrue(name, source.contains("entree.isFixedVocabulary"))
+        }
+    }
+
+    @Test
     fun `la recherche se replie dans le segment choisi`() {
         assertEquals(listOf("elohim"), LexiconIndex(entrees, noms).terms(LexiconScope.ALL, "elohim").map { it.lemma })
         assertEquals(0, LexiconIndex(entrees, noms).terms(LexiconScope.FIXED, "elohim").size)
