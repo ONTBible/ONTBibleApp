@@ -123,6 +123,9 @@ public enum SearchEngine {
             // laisse. La translittération du 21/12/26 l'écrit (*bə-řéʾshīth*),
             // et taper « bereshith » doit la trouver. ə vaut e.
             .replacingOccurrences(of: "ə", with: "e")
+            // Le sigma final est un sigma : « λογος » doit trouver *λόγος*
+            // tapé avec ς ou σ. Même règle chez Android et sur le site (#1063).
+            .replacingOccurrences(of: "ς", with: "σ")
             .replacingOccurrences(of: "’", with: "'")
             .replacingOccurrences(of: "ʼ", with: "'")
             .replacingOccurrences(

@@ -72,9 +72,12 @@ public struct ShemSheet: View {
                             // La terre brûlée, la même qu'en lecture : le
                             // lecteur doit reconnaître la couleur qu'il vient
                             // de toucher.
-                            titleColor: ONTColors.shem(theme.mode)
+                            titleColor: ONTColors.shem(theme.mode),
+                            greekForms: entree.greek.map(\.form)
                         ) {
-                            Text("Nom propre")
+                            // La langue où le texte écrit le nom (#1063), à
+                            // la place de « Nom propre ».
+                            Text(FicheLanguageLabel.name(entree.languages))
                                 .font(ONTUI.caption)
                                 .foregroundStyle(.secondary)
                         }

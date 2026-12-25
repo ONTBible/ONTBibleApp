@@ -12,6 +12,11 @@ public final class LexiconModel {
     private let glossary: any GlossaryRepository
     private let shemot: any ShemotRepository
     private let feuilles: any PrononciationRepository
+    private let sourceLexicon: any SourceLexiconRepository
+
+    /// Le dépôt du lexique grec, pour la feuille : le corps d'un mot grec se
+    /// lit dans sa part, à l'ouverture.
+    public var sourceLexiconRepository: any SourceLexiconRepository { sourceLexicon }
 
     /// Le dépôt lui-même, pour la feuille — elle recharge la fiche entière,
     /// définition comprise, et n'a que faire de la liste allégée.
@@ -34,14 +39,20 @@ public final class LexiconModel {
     /// `recharger()` la reprend avec lui.
     public private(set) var prononciation: FeuilleDePrononciation?
 
+    /// Les mots du lexique grec (#1063) — environ 5 000, sans leurs corps.
+    public private(set) var sourceWords: [SourceLexiconEntry] = []
+    private var sourceWordByKey: [String: SourceLexiconEntry] = [:]
+
     public init(
         glossary: any GlossaryRepository,
         shemot: any ShemotRepository,
-        feuilles: any PrononciationRepository
+        feuilles: any PrononciationRepository,
+        sourceLexicon: any SourceLexiconRepository = NoSourceLexicon()
     ) {
         self.glossary = glossary
         self.shemot = shemot
         self.feuilles = feuilles
+        self.sourceLexicon = sourceLexicon
         load()
     }
 
@@ -49,22 +60,26 @@ public final class LexiconModel {
     @ObservationIgnored private var preparation: Task<Void, Never>?
 
     /// Les rangées que l'écran montre, par lettre.
-    public func sections(scope: Scope, search: String) -> [TrancheAlphabetique<LexiconRow>] {
+    public func sections(
+        scope: Scope, language: LanguageChoice = .all, search: String
+    ) -> [TrancheAlphabetique<LexiconRow>] {
         // Lues même quand le catalogue est prêt : c'est ce qui fait redessiner
         // l'écran quand le corpus change.
-        let (entries, noms) = (entries, noms)
-        let current = catalog ?? LexiconCatalog(entries: entries, names: noms)
+        let (entries, noms, sourceWords) = (entries, noms, sourceWords)
+        let current = catalog ?? LexiconCatalog(entries: entries, names: noms, sourceWords: sourceWords)
         catalog = current
-        return current.sections(scope: scope, search: search)
+        return current.sections(scope: scope, language: language, search: search)
     }
 
     /// Hors du fil principal : l'onglet s'ouvre déjà prêt.
     private func prepareCatalog() {
         preparation?.cancel()
         catalog = nil
-        let (entries, noms) = (entries, noms)
+        let (entries, noms, sourceWords) = (entries, noms, sourceWords)
         preparation = Task {
-            let prepared = await Task.detached { LexiconCatalog(entries: entries, names: noms) }.value
+            let prepared = await Task.detached {
+                LexiconCatalog(entries: entries, names: noms, sourceWords: sourceWords)
+            }.value
             guard !Task.isCancelled, catalog == nil else { return }
             catalog = prepared
         }
@@ -74,6 +89,9 @@ public final class LexiconModel {
         entries = (try? glossary.entries()) ?? []
         noms = (try? shemot.entries()) ?? []
         prononciation = feuilles.feuille()
+        sourceWords = (try? sourceLexicon.entries()) ?? []
+        sourceWordByKey = Dictionary(
+            sourceWords.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         byLemma = Dictionary(entries.map { ($0.lemma, $0) }, uniquingKeysWith: { first, _ in first })
         prepareCatalog()
     }
@@ -88,6 +106,9 @@ public final class LexiconModel {
     }
 
     public func entry(_ lemma: String) -> GlossaryEntry? { byLemma[lemma] }
+
+    /// Un mot du lexique grec, par sa clé — `grc-genos`.
+    public func sourceWord(_ key: String) -> SourceLexiconEntry? { sourceWordByKey[key] }
 
     /// Les passages où un intraduisible paraît.
     ///
@@ -105,6 +126,8 @@ public final class LexiconModel {
         case tagged = "Intraduisibles"  // ne se traduit pas : identifiant, le libellé est `label`
         case fixed = "Vocabulaire fixé"  // ne se traduit pas : identifiant, le libellé est `label`
         case shemot = "Shemot"  // ne se traduit pas : identifiant, le libellé est `label`
+        case verbs = "Verbes"  // ne se traduit pas : identifiant, le libellé est `label`
+        case words = "Mots"  // ne se traduit pas : identifiant, le libellé est `label`
 
         /// Le libellé affiché, dans la langue du lecteur.
         public var label: String {
@@ -113,6 +136,8 @@ public final class LexiconModel {
             case .fixed: String(localized: "Vocabulaire fixé")
             case .all: String(localized: "Tout")
             case .shemot: String(localized: "Shemot")
+            case .verbs: String(localized: "Verbes")
+            case .words: String(localized: "Mots")
             }
         }
 
@@ -122,6 +147,48 @@ public final class LexiconModel {
         // fichier. Le 16/12/26, Gloire a fait passer Shemot en troisième :
         // « ce n'est pas logique de le mettre après Tout ». Le 23/12/26, « Tout »
         // passe en tête, et devient le filtre d'ouverture : « c'est bizarre de
-        // devoir aller chercher le tout ». Suivent les trois espèces.
+        // devoir aller chercher le tout ». Suivent les trois espèces. Le
+        // 25/12/26, « Verbes » et « Mots » après « Shemot » (#1064).
+    }
+
+    /// **La langue où le texte écrit la fiche** (#1063, #1064), combinable
+    /// avec chaque filtre : « Verbes · Grec ».
+    ///
+    /// Un choix plutôt qu'un segment « Grec » : la langue n'est pas une espèce
+    /// de fiche, et « Verbes » doit pouvoir dire les verbes grecs seuls.
+    public enum LanguageChoice: CaseIterable, Sendable {
+        case all
+        case hebrew
+        case aramaic
+        case greek
+
+        public var label: String {
+            switch self {
+            case .all: String(localized: "Toutes")
+            case .hebrew: String(localized: "Hébreu")
+            case .aramaic: String(localized: "Araméen")
+            case .greek: String(localized: "Grec")
+            }
+        }
+
+        /// Une fiche entre si l'une de ses langues est celle choisie.
+        func admits(_ languages: Set<SourceLanguage>) -> Bool {
+            switch self {
+            case .all: true
+            case .hebrew: languages.contains(.hebrew)
+            case .aramaic: languages.contains(.aramaic)
+            case .greek: languages.contains(.greek)
+            }
+        }
+    }
+}
+
+/// Aucun lexique grec : un corpus d'avant #1063, ou une épreuve qui n'en a
+/// pas besoin.
+public struct NoSourceLexicon: SourceLexiconRepository {
+    public init() {}
+    public func entries() throws -> [SourceLexiconEntry] { [] }
+    public func definition(of key: String) throws -> [Block] {
+        throw SourceLexiconFailure.partMissing(key: key)
     }
 }

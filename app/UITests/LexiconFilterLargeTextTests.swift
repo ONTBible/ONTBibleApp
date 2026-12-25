@@ -13,7 +13,7 @@ import XCTest
 @MainActor
 final class LexiconFilterLargeTextTests: XCTestCase {
     /// Les libellés français de `LexiconModel.Scope`, dans leur ordre.
-    private let choices = ["Tout", "Intraduisibles", "Vocabulaire fixé", "Shemot"]
+    private let choices = ["Tout", "Intraduisibles", "Vocabulaire fixé", "Shemot", "Verbes", "Mots"]
 
     override func setUp() {
         continueAfterFailure = false

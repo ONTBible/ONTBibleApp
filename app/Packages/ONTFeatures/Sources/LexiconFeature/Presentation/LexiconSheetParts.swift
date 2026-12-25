@@ -17,13 +17,23 @@ struct LexiconSheetHeader<Details: View>: View {
     let hebrew: String?
     let title: String
     let titleColor: Color
+    /// L'écriture de `hebrew` — le grec d'une fiche du lexique grec s'y pose
+    /// aussi, dans sa fonte.
+    var script: SourceLanguage = .hebrew
+    /// Les noms grecs d'un Shem, sous sa forme hébraïque : « les deux formes
+    /// se montrent » (#1063).
+    var greekForms: [String] = []
     @ViewBuilder let details: Details
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let hebrew {
                 Text(hebrew)
-                    .font(theme.hebreuDInterface(ONTUI.points(40)))
+                    .font(OriginalScriptFont.font(script, size: 40, theme: theme))
+            }
+            if !greekForms.isEmpty {
+                Text(greekForms.joined(separator: " · "))
+                    .font(OriginalScriptFont.font(.greek, size: hebrew == nil ? 40 : 24, theme: theme))
             }
             Text(UnbrokenTranscription.display(title))
                 .font(ONTUI.hebreu(.ecran(26)))
