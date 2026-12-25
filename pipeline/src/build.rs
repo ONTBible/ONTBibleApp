@@ -2045,15 +2045,14 @@ pub fn build() -> Result<BuildResult, String> {
     // d'une trentaine de mégaoctets et doit se dessiner en quelques dizaines de
     // millisecondes. Y charger `books/bereshit.json` et ses 750 Ko d'arbre
     // d'inline le ferait tomber.
+    let workshop = crate::config::workshop_requested();
     let mut daily: Vec<DailyVerse> = Vec::new();
     for book in &written {
         for unit in unites(book) {
-            // Seules les unités **verrouillées** : un brouillon ne fait pas
-            // référence (§12) et n'a rien à faire sur un écran d'accueil. La
-            // règle vit ici, dans la fabrique du vivier, et pas dans chacun des
-            // trois endroits qui l'affichent — sinon elle finit appliquée à
+            // La règle vit ici, dans la fabrique du vivier, et pas dans chacun
+            // des trois endroits qui l'affichent — sinon elle finit appliquée à
             // deux endroits sur trois.
-            if unit.status != Status::Locked {
+            if !belongs_to_daily_pool(unit.status, workshop) {
                 continue;
             }
             for block in &unit.blocks {
@@ -3239,9 +3238,33 @@ fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
     entry.tagging_note = None;
 }
 
+/// Une unité peut-elle donner le verset du jour ?
+///
+/// Dans le corpus publié, seules les **verrouillées** : un brouillon ne fait
+/// pas référence (§12) et n'a rien à faire sur un écran d'accueil. Dans le
+/// paquet de l'atelier, toutes : qui y a accès veut un verset du jour qui
+/// couvre tout (Gloire, 25/12/26).
+fn belongs_to_daily_pool(status: Status, workshop: bool) -> bool {
+    workshop || status == Status::Locked
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_locked_units_reach_the_published_daily_pool() {
+        assert!(belongs_to_daily_pool(Status::Locked, false));
+        assert!(!belongs_to_daily_pool(Status::Brouillon, false));
+        assert!(!belongs_to_daily_pool(Status::Workshop, false));
+    }
+
+    #[test]
+    fn the_workshop_daily_pool_covers_everything() {
+        for status in [Status::Locked, Status::Brouillon, Status::Workshop] {
+            assert!(belongs_to_daily_pool(status, true), "{status:?}");
+        }
+    }
 
     #[test]
     fn the_pronunciation_sheet_resolves_its_references() {
