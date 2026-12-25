@@ -1424,6 +1424,7 @@ pub fn build() -> Result<BuildResult, String> {
                 strong: fiche.source.as_ref().and_then(|s| s.strong.clone()),
                 hebrew: fiche.source.as_ref().map(|s| s.hebreu.clone()),
                 greek: fiche.greek.clone(),
+                language: fiche.language.clone(),
                 // Remplis par `with_occurrence_stats`, une fois l'index bâti.
                 forms: Vec::new(),
                 body_count: None,
@@ -3272,6 +3273,7 @@ fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
     // Gloire, 23/12/26 : aucun lecteur ne voit nos règles internes.
     entry.tagging_note = None;
     entry.nature = fiche.nature.clone();
+    entry.language = fiche.language.clone();
 }
 
 /// Une unité peut-elle donner le verset du jour ?
@@ -3381,6 +3383,7 @@ mod tests {
             names_a_bearer: false,
             nature: None,
             greek: Vec::new(),
+            language: None,
         };
         wear_fiche(&mut entry, &fiche);
 
@@ -3419,6 +3422,7 @@ mod tests {
             forms: Vec::new(),
             body_count: None,
             gloss_count: None,
+            language: None,
         }
     }
 
@@ -3807,6 +3811,7 @@ mod tests {
                 names_a_bearer: crate::reference::names_a_bearer(stem),
                 nature: None,
                 greek: Vec::new(),
+                language: None,
             },
         )
     }
@@ -3829,6 +3834,7 @@ mod tests {
             count: 0,
             body_count: 0,
             gloss_count: 0,
+            language: None,
         }
     }
 

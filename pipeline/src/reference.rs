@@ -719,6 +719,8 @@ pub struct Fiche {
     pub nature: Option<String>,
     /// Les noms grecs de `## Source` — voir [`greek_source_lines`].
     pub greek: Vec<crate::schema::GreekForm>,
+    /// La langue — voir [`declared_language`] ; `None` : l'hébreu.
+    pub language: Option<String>,
 }
 
 /// La valeur d'une ligne `Clé : valeur` de la section `## Source` — `Nature`,
@@ -799,11 +801,48 @@ pub(crate) fn greek_source_lines(texte: &str) -> Vec<crate::schema::GreekForm> {
     lignes
 }
 
+/// La langue d'une fiche, ou l'erreur qui nomme la fiche et la valeur inconnue.
+///
+/// 1. La ligne `Langue :` l'emporte — `araméen` → `arc`.
+/// 2. Sans elle, une `## Source` qui ne porte que du grec, sans une lettre
+///    hébraïque, fait une fiche grecque : *Barnabas* n'est pas hébreu.
+/// 3. Sinon, l'hébreu, qui sort comme une absence.
+///
+/// L'écriture ne sépare pas l'hébreu de l'araméen : seule la ligne le fait.
+pub(crate) fn declared_language(texte: &str, fiche: &str) -> Result<Option<String>, String> {
+    if let Some(langue) = source_field(texte, "Langue") {
+        return crate::schema::LANGUAGES
+            .iter()
+            .find(|(nom, _)| nom.eq_ignore_ascii_case(&langue))
+            .map(|(_, code)| code.map(str::to_string))
+            .ok_or_else(|| {
+                format!("`{fiche}` déclare « Langue : {langue} », hors de la liste fermée hébreu, araméen, grec")
+            });
+    }
+    let hebraique =
+        source_lines(texte).any(|l| l.chars().any(|c| ('\u{0590}'..='\u{05FF}').contains(&c)));
+    let grecque = !greek_source_lines(texte).is_empty();
+    Ok((grecque && !hebraique).then(|| "grc".to_string()))
+}
+
+/// Les lignes de la section `## Source`, sans le titre.
+fn source_lines(texte: &str) -> impl Iterator<Item = &str> {
+    let mut dedans = false;
+    texte.lines().filter(move |ligne| {
+        let t = ligne.trim();
+        if let Some(titre) = t.strip_prefix("## ") {
+            dedans = titre.trim().eq_ignore_ascii_case("source");
+            return false;
+        }
+        dedans
+    })
+}
+
 /// La nature déclarée, ou l'erreur qui nomme la fiche et la valeur inconnue.
 ///
 /// `mot` est la nature par défaut : elle sort comme une absence, pour qu'une
 /// fiche grecque sans ligne et une fiche hébraïque qui écrit « mot » disent la
-/// même chose aux liseuses — `verbe`, ou rien.
+/// même chose aux liseuses — `verbe`, `mot et verbe`, ou rien.
 pub(crate) fn declared_nature(texte: &str, fiche: &str) -> Result<Option<String>, String> {
     match source_field(texte, "Nature") {
         Some(n) if n == "mot" => Ok(None),
@@ -1044,6 +1083,7 @@ pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
             let (formes, refus_de_formes) = formes_et_refus(&texte);
             let source = source_declaree(&texte);
             let nature = declared_nature(&texte, &nom)?;
+            let language = declared_language(&texte, &nom)?;
             fiches.insert(
                 lemme,
                 Fiche {
@@ -1057,6 +1097,7 @@ pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
                     names_a_bearer: names_a_bearer(&nom),
                     nature,
                     greek: greek_source_lines(&texte),
+                    language,
                 },
             );
         }
@@ -1314,6 +1355,7 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
                 count: 0,
                 body_count: 0,
                 gloss_count: 0,
+                language: None,
             },
         );
     }
@@ -1361,6 +1403,7 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
                 count: 0,
                 body_count: 0,
                 gloss_count: 0,
+                language: None,
             },
         );
     }
@@ -1601,6 +1644,54 @@ mod fiches_sans_hebreu {
                 (Some("G920"), "Βαριωνᾶ"),
             ],
             "l'araméen et la prose ne sont pas des noms grecs"
+        );
+    }
+
+    /// La ligne `Langue` l'emporte ; sans elle, l'écriture de la Source.
+    #[test]
+    fn la_langue_d_une_fiche() {
+        let cas = [
+            ("Avraham.md", "85 · אַבְרָהָם", None),
+            ("Barnabas.md", "G921 · Βαρναβᾶς\nG2501 · Ἰωσήφ", Some("grc")),
+            ("Lustra.md", "— · Λύστρα", Some("grc")),
+            ("Yaʿaqov.md", "3290 · יַעֲקֹב\nG2384 · Ἰακώβ", None),
+            ("Kefaʾ.md", "— · כֵּיפָא\nG4074 · Πέτρος", None),
+            (
+                "Kefaʾ.md",
+                "— · כֵּיפָא\nG4074 · Πέτρος\nLangue : araméen",
+                Some("arc"),
+            ),
+            ("Agabos.md", "— · *(aucun témoin hébreu)*", None),
+        ];
+        for (nom, source, attendue) in cas {
+            assert_eq!(
+                read_one(nom, source).language.as_deref(),
+                attendue,
+                "{nom} : {source}"
+            );
+        }
+    }
+
+    #[test]
+    fn une_langue_hors_liste_arrete_la_lecture() {
+        let racine = vault_with(&[(
+            "Porteur.md",
+            "# Porteur\n\n## Le shém\n\nUn porteur.\n\n## Source\n\n85 · אַבְרָהָם\nLangue : syriaque\n",
+        )]);
+        let lu = read_fiches(&racine);
+        let _ = std::fs::remove_dir_all(&racine);
+        let e = lu.expect_err("syriaque n'est pas dans la liste");
+        assert!(e.contains("syriaque"), "{e}");
+    }
+
+    /// *qāhāl* : le nom et le verbe, dans les deux filtres (#1064).
+    #[test]
+    fn mot_et_verbe_est_une_nature() {
+        let f = read_one("Porteur.md", "6951 + 6950 · קָהָל\nNature : mot et verbe");
+        assert_eq!(f.nature.as_deref(), Some("mot et verbe"));
+        assert_eq!(
+            read_one("Porteur.md", "6951 · קָהָל\nNature : mot").nature,
+            None
         );
     }
 
