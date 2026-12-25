@@ -91,7 +91,10 @@ internal class LexiconIndex(glossary: List<GlossaryEntry>, shemot: List<ShemEntr
     fun terms(scope: LexiconScope, query: String): List<GlossaryEntry> {
         val pool = when (scope) {
             LexiconScope.TAGGED -> terms.filter { it.value.tagged }
-            LexiconScope.FIXED -> terms.filter { !it.value.tagged }
+            // Le vocabulaire fixé est celui que CLAUDE.md fixe, donc qui porte sa
+            // section. Les mots courants (bayit, yom…) arrivent sans balise et
+            // sans section : ils vivent sous « Tout » seulement (#967).
+            LexiconScope.FIXED -> terms.filter { !it.value.tagged && it.value.sourceSection != null }
             LexiconScope.ALL -> terms
             LexiconScope.SHEMOT -> return emptyList()
         }

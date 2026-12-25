@@ -12,13 +12,13 @@ import org.junit.Test
 /** Les segments du lexique : leur ordre, et ce que chacun laisse passer. */
 class LexiconScopeTest {
 
-    private fun terme(lemme: String, balise: Boolean, titre: String = lemme) = GlossaryEntry(
+    private fun terme(lemme: String, balise: Boolean, titre: String = lemme, section: String? = null) = GlossaryEntry(
         lemma = lemme, title = titre, tagged = balise, forms = emptyList(), hebrew = null,
-        rendering = null, definition = null, taggingNote = null, firstUse = null, sourceSection = null, count = 0,
+        rendering = null, definition = null, taggingNote = null, firstUse = null, sourceSection = section, count = 0,
         bodyCount = 0, glossCount = 0,
     )
 
-    private val entrees = listOf(terme("chesed", true), terme("bara", false), terme("elohim", true, "Élohîm"))
+    private val entrees = listOf(terme("chesed", true), terme("bara", false, section = "3.2"), terme("elohim", true, "Élohîm"))
     private val noms = listOf(ShemEntry("mikhael", "Mikhaʾel"), ShemEntry("naamah", "Na'amah"))
 
     @Test
@@ -35,6 +35,14 @@ class LexiconScopeTest {
         assertEquals(listOf("bara"), LexiconIndex(entrees, noms).terms(LexiconScope.FIXED, "").map { it.lemma })
         assertEquals(3, LexiconIndex(entrees, noms).terms(LexiconScope.ALL, "").size)
         assertEquals(0, LexiconIndex(entrees, noms).terms(LexiconScope.SHEMOT, "").size)
+    }
+
+    @Test
+    fun `a common word without a section shows under All, never under Fixed vocabulary`() {
+        val lexique = LexiconIndex(entrees + terme("bayit", false), noms)
+        assertEquals(listOf("bara"), lexique.terms(LexiconScope.FIXED, "").map { it.lemma })
+        assertTrue(lexique.terms(LexiconScope.ALL, "").any { it.lemma == "bayit" })
+        assertTrue(lexique.all("bayit").any { it.titre == "bayit" })
     }
 
     @Test
