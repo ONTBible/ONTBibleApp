@@ -301,9 +301,8 @@ public fun ChapterScreen(
     }
     // ## Le verset choisi remonte au-dessus de la carte des actions (iOS #769)
     //
-    // À la **première** sélection seulement, le verset vient à 39 % de la
-    // hauteur — mesuré sur la capture de Gloire —, là où la carte du bas ne le
-    // couvre plus. Étendre la sélection ne fait pas sauter la page, et
+    // Le verset vient à 39 % de la hauteur — mesuré sur la capture de Gloire —,
+    // là où la carte du bas ne le couvre plus. [versetARemonter] dit quand ;
     // « Réduire les animations » pose le verset sans glissement.
     var selectionPrecedente by remember(chapitre.id) { mutableStateOf(emptySet<Int>()) }
     LaunchedEffect(selection) {
@@ -311,7 +310,7 @@ public fun ChapterScreen(
         selectionPrecedente = selection
         if (selection.isEmpty()) return@LaunchedEffect
         focus = null
-        if (avant.isEmpty()) amener(selection.min(), anime = !mouvementReduit, ancre = ANCRE_DE_LA_SELECTION)
+        versetARemonter(avant, selection)?.let { amener(it, anime = !mouvementReduit, ancre = ANCRE_DE_LA_SELECTION) }
     }
     LaunchedEffect(focus) { if (focus == null) allumage.animateTo(0f, tween(200)) }
 
@@ -999,6 +998,24 @@ private const val ANCRE_DU_FOCUS = 0.35f
 
 /** Le verset choisi, à 39 % de la hauteur : au-dessus de la carte (iOS #769). */
 private const val ANCRE_DE_LA_SELECTION = 0.39f
+
+/**
+ * Le verset à remonter au-dessus de la carte quand la sélection change, ou
+ * `null` si la page ne doit pas bouger.
+ *
+ * - **Première sélection** : son premier verset. Un lien partagé en désigne
+ *   parfois plusieurs d'un coup.
+ * - **Revenue à un seul verset** (on a retiré les autres) : celui qui reste, à
+ *   la place qu'il aurait eue choisi seul (Gloire, 25/12/26 ; iOS #1032).
+ * - **Étendue**, ou réduite à plusieurs : rien, la page ne saute pas sous le
+ *   doigt de qui choisit.
+ */
+internal fun versetARemonter(avant: Set<Int>, apres: Set<Int>): Int? = when {
+    apres.isEmpty() -> null
+    avant.isEmpty() -> apres.min()
+    avant.size > 1 && apres.size == 1 -> apres.single()
+    else -> null
+}
 
 /**
  * La ligne sous le titre du chapitre : « Bə-řéʾshīth בְּרֵאשִׁית 1:1 — 2:3 ».
