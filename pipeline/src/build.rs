@@ -1989,6 +1989,14 @@ pub fn build() -> Result<BuildResult, String> {
             // déclarait son numéro, et la table qui joint ne l'avait jamais vue.
             .chain(shemot.iter().map(shem_for_linking)),
     );
+    // Les mots courants cèdent leur mot à un construit voisin — voir
+    // `rendre_aux_construits`. Ce sont les entrées sans section (#967).
+    liaison.mots_courants(
+        glossary
+            .iter()
+            .filter(|e| e.source_section.is_none())
+            .map(|e| e.lemma.as_str()),
+    );
 
     // **La translittération des mots sources se récolte ici, sur le corpus
     // assemblé**, pour la même raison que la ligne d'au-dessus : c'est ici que
