@@ -1147,6 +1147,12 @@ pub struct ShemEntry {
     /// Les champs qui suivent sont **escamotables** : un corpus publié avant
     /// eux se décode encore, et la liseuse sait que l'absence veut dire « pas
     /// mesuré », pas « jamais employé ».
+    /// **Ses noms dans le grec du Nouveau Testament** (#1063) — Πέτρος,
+    /// Σίμων, Κηφᾶς… pour *Kefaʾ*. Lus dans les lignes `G… · forme` de la
+    /// `## Source` de sa fiche. Absent pour qui n'a pas de nom grec ;
+    /// facultatif, donc ignoré des versions installées.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub greek: Vec<GreekForm>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forms: Vec<String>,
     /// Les occurrences dans le corps du texte.
@@ -1204,6 +1210,13 @@ pub struct ShemIndexEntry {
     pub strong: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hebrew: Option<String>,
+    /// **Ses noms dans le grec du Nouveau Testament** (#1063) — Πέτρος,
+    /// Σίμων, Κηφᾶς… pour *Kefaʾ*. Lus dans les lignes `G… · forme` de la
+    /// `## Source` de sa fiche. Absent pour qui n'a pas de nom grec ;
+    /// facultatif, donc ignoré des versions installées. Dans l'index
+    /// pour que la recherche trouve « Πέτρος » sans ouvrir de part.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub greek: Vec<GreekForm>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forms: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1284,6 +1297,16 @@ pub struct GlossaryTranslationIndexEntry {
 pub struct ShemotPartFile {
     pub schema: u32,
     pub definitions: std::collections::BTreeMap<String, Vec<Block>>,
+}
+
+/// Un nom grec et son numéro — `{ "strong": "G4074", "form": "Πέτρος" }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GreekForm {
+    /// `G…`, ou absent quand la fiche écrit `—`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strong: Option<String>,
+    /// La forme accentuée, en NFC.
+    pub form: String,
 }
 
 /// Les natures qu'une fiche peut déclarer (`Nature : verbe`). Une autre valeur

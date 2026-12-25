@@ -717,6 +717,8 @@ pub struct Fiche {
     pub names_a_bearer: bool,
     /// La ligne `Nature :` de `## Source` — `verbe`, ou rien (#1064).
     pub nature: Option<String>,
+    /// Les noms grecs de `## Source` — voir [`greek_source_lines`].
+    pub greek: Vec<crate::schema::GreekForm>,
 }
 
 /// La valeur d'une ligne `Clé : valeur` de la section `## Source` — `Nature`,
@@ -743,6 +745,58 @@ pub(crate) fn source_field(texte: &str, cle: &str) -> Option<String> {
         }
     }
     None
+}
+
+fn is_greek(c: char) -> bool {
+    matches!(c, '\u{0370}'..='\u{03FF}' | '\u{1F00}'..='\u{1FFF}')
+}
+
+/// **Les lignes grecques de `## Source`** — `G4074 · Πέτρος`, `— · γένημα`.
+///
+/// Une fiche de Shem en porte autant que son porteur a de noms dans le grec du
+/// Nouveau Testament : *Kefaʾ* en a cinq (Πέτρος, Σίμων, Κηφᾶς, Συμεών,
+/// Βαριωνᾶ). Une fiche grecque en porte une. Les lignes hébraïques
+/// (`6951 · קָהָל`, `— · כֵּיפָא`) ne sont pas lues ici : c'est le travail de
+/// [`source_declaree`].
+///
+/// Un numéro qui n'est ni `G…` ni `—` écarte la ligne : un numéro mal lu vaut
+/// moins que pas de ligne.
+pub(crate) fn greek_source_lines(texte: &str) -> Vec<crate::schema::GreekForm> {
+    use unicode_normalization::UnicodeNormalization;
+    let mut dedans = false;
+    let mut lignes = Vec::new();
+    for ligne in texte.lines() {
+        let t = ligne.trim();
+        if let Some(titre) = t.strip_prefix("## ") {
+            dedans = titre.trim().eq_ignore_ascii_case("source");
+            continue;
+        }
+        if !dedans {
+            continue;
+        }
+        let Some((numero, forme)) = t.split_once('·') else {
+            continue;
+        };
+        let (numero, forme) = (numero.trim(), forme.trim());
+        if forme.is_empty() || !forme.chars().any(is_greek) {
+            continue;
+        }
+        let strong = match numero {
+            "—" => None,
+            n if n.len() > 1
+                && n.starts_with('G')
+                && n[1..].chars().all(|c| c.is_ascii_digit()) =>
+            {
+                Some(n.to_string())
+            }
+            _ => continue,
+        };
+        lignes.push(crate::schema::GreekForm {
+            strong,
+            form: forme.nfc().collect(),
+        });
+    }
+    lignes
 }
 
 /// La nature déclarée, ou l'erreur qui nomme la fiche et la valeur inconnue.
@@ -1002,6 +1056,7 @@ pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
                     source,
                     names_a_bearer: names_a_bearer(&nom),
                     nature,
+                    greek: greek_source_lines(&texte),
                 },
             );
         }
@@ -1522,6 +1577,42 @@ mod fiches_sans_hebreu {
         fiches
             .remove(&crate::inline::slugify(name.trim_end_matches(".md")))
             .expect("la fiche est lue")
+    }
+
+    /// *Kefaʾ* : une ligne araméenne, cinq noms grecs, et la prose qui suit.
+    #[test]
+    fn les_noms_grecs_d_un_porteur_sont_lus_dans_l_ordre() {
+        let fiche = read_one(
+            "Kefaʾ.md",
+            "— · כֵּיפָא\nG4074 · Πέτρος\nG4613 · Σίμων\nG2786 · Κηφᾶς\nG4826 · Συμεών\nG920 · Βαριωνᾶ\n\nLe nom vient du grec · Κηφᾶς.",
+        );
+        let lus: Vec<(Option<&str>, &str)> = fiche
+            .greek
+            .iter()
+            .map(|g| (g.strong.as_deref(), g.form.as_str()))
+            .collect();
+        assert_eq!(
+            lus,
+            [
+                (Some("G4074"), "Πέτρος"),
+                (Some("G4613"), "Σίμων"),
+                (Some("G2786"), "Κηφᾶς"),
+                (Some("G4826"), "Συμεών"),
+                (Some("G920"), "Βαριωνᾶ"),
+            ],
+            "l'araméen et la prose ne sont pas des noms grecs"
+        );
+    }
+
+    #[test]
+    fn un_porteur_sans_nom_grec_n_en_porte_aucun() {
+        assert!(read_one("Agabos.md", "— · *(aucun témoin hébreu)*")
+            .greek
+            .is_empty());
+        assert!(read_one("Avraham.md", "85 · אַבְרָהָם").greek.is_empty());
+        let lustra = read_one("Lustra.md", "— · Λύστρα");
+        assert_eq!(lustra.greek.len(), 1);
+        assert_eq!(lustra.greek[0].strong, None);
     }
 
     #[test]
