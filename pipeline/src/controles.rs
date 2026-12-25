@@ -805,6 +805,7 @@ mod tests {
             count: 0,
             body_count: 0,
             gloss_count: 0,
+            language: None,
         }
     }
 
@@ -823,6 +824,7 @@ mod tests {
             forms: Vec::new(),
             body_count: None,
             gloss_count: None,
+            language: None,
         }
     }
 

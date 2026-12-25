@@ -724,12 +724,18 @@ pub struct GlossaryEntry {
     pub source_section: Option<String>,
     /// **La nature du mot**, lue dans la ligne `Nature :` de sa fiche (#1064).
     ///
-    /// `verbe`, ou absente — le lecteur dit alors « Mot ». Une chaîne sur le
-    /// fil et non une énumération : la liste fermée ([`NATURES`]) arrête la
+    /// `verbe`, `mot et verbe`, ou absente — le lecteur dit alors « Mot ».
+    /// Une chaîne sur le fil et non une énumération : la liste fermée ([`NATURES`]) arrête la
     /// construction chez le pipeline, jamais la lecture chez une liseuse.
     /// Facultative, donc ignorée des versions installées (#1063).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nature: Option<String>,
+    /// **La langue de la fiche**, en code ISO 639 : `arc` pour l'araméen,
+    /// absente pour l'hébreu (#1063). Lue dans la ligne `Langue :` de sa
+    /// fiche. Le lecteur l'écrit sous le titre — « Mot hébreu », « Mot
+    /// araméen » — et la liste se filtre par elle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     pub count: u32,
     /// Occurrences dans le corps (niveau 1).
     pub body_count: u32,
@@ -1147,6 +1153,13 @@ pub struct ShemEntry {
     /// Les champs qui suivent sont **escamotables** : un corpus publié avant
     /// eux se décode encore, et la liseuse sait que l'absence veut dire « pas
     /// mesuré », pas « jamais employé ».
+    /// **La langue du nom**, en code ISO 639 (#1063) : `arc` pour un nom
+    /// araméen, `grc` pour un nom qui ne vient que du grec (*Barnabas*),
+    /// absente pour l'hébreu. Un nom hébreu **et** grec garde la langue de sa
+    /// forme sémitique et porte ses formes grecques dans `greek` : le lecteur
+    /// écrit alors « Nom hébreu et grec ».
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// **Ses noms dans le grec du Nouveau Testament** (#1063) — Πέτρος,
     /// Σίμων, Κηφᾶς… pour *Kefaʾ*. Lus dans les lignes `G… · forme` de la
     /// `## Source` de sa fiche. Absent pour qui n'a pas de nom grec ;
@@ -1210,6 +1223,13 @@ pub struct ShemIndexEntry {
     pub strong: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hebrew: Option<String>,
+    /// **La langue du nom**, en code ISO 639 (#1063) : `arc` pour un nom
+    /// araméen, `grc` pour un nom qui ne vient que du grec (*Barnabas*),
+    /// absente pour l'hébreu. Un nom hébreu **et** grec garde la langue de sa
+    /// forme sémitique et porte ses formes grecques dans `greek` : le lecteur
+    /// écrit alors « Nom hébreu et grec ».
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     /// **Ses noms dans le grec du Nouveau Testament** (#1063) — Πέτρος,
     /// Σίμων, Κηφᾶς… pour *Kefaʾ*. Lus dans les lignes `G… · forme` de la
     /// `## Source` de sa fiche. Absent pour qui n'a pas de nom grec ;
@@ -1312,7 +1332,19 @@ pub struct GreekForm {
 /// Les natures qu'une fiche peut déclarer (`Nature : verbe`). Une autre valeur
 /// arrête la construction : une faute de frappe ferait sinon un filtre de plus
 /// dans trois liseuses.
-pub const NATURES: &[&str] = &["verbe"];
+///
+/// « mot et verbe » (*qāhāl*, le nom et le verbe) paraît dans les deux filtres,
+/// « Verbes » et « Mots » (#1064).
+pub const NATURES: &[&str] = &["verbe", "mot et verbe"];
+
+/// **Les langues qu'une fiche peut déclarer** par sa ligne `Langue :`, et
+/// leur code ISO 639 sur le fil. L'hébreu est la langue par défaut : il sort
+/// comme une absence.
+pub const LANGUAGES: &[(&str, Option<&str>)] = &[
+    ("hébreu", None),
+    ("araméen", Some("arc")),
+    ("grec", Some("grc")),
+];
 
 /// Le dossier des lexiques par langue, relatif à `dist/` — `lexiques/grc/`.
 pub const LEXIQUES_DIR: &str = "lexiques";
@@ -1357,7 +1389,8 @@ pub struct LexiconIndexEntry {
     /// La langue, en code ISO 639 — `grc`. Redondant avec le dossier, et
     /// gardé : une entrée se suffit à elle-même une fois sortie de son fichier.
     pub language: String,
-    /// `verbe`, ou absente (« Mot »). Voir [`GlossaryEntry::nature`].
+    /// `verbe`, `mot et verbe`, ou absente (« Mot »). Voir
+    /// [`GlossaryEntry::nature`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nature: Option<String>,
     /// Le numéro de Strong — `G1085`. **Pas unique** (homonymes), et absent
