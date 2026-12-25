@@ -1584,12 +1584,14 @@ private fun Racine(
             affiche != Ecran.Onglets -> null
             onglet == Onglet.BIBLE -> stringResource(FeaturesR.string.app_name)
             onglet == Onglet.LEXIQUE -> stringResource(FeaturesR.string.tab_lexicon)
-            // Une ḥuqqah ouverte porte son propre en-tête, avec son retour.
+            // Une ḥuqqah ouverte porte son propre en-tête ; son retour est dans
+            // la petite barre (`huqqahOuverte`).
             onglet == Onglet.HUQQOT && chuqqot.ouverte == null -> stringResource(FeaturesR.string.tab_huqqot)
             onglet == Onglet.VOUS && !compact -> stringResource(FeaturesR.string.compte)
             else -> null
         }
         val recentsEnGrandeBarre = affiche == Ecran.Onglets && onglet == Onglet.RECENTS
+        val huqqahOuverte = affiche == Ecran.Onglets && onglet == Onglet.HUQQOT && chuqqot.ouverte != null
         val repliDeLaBarre = if (titreDeLOnglet != null || recentsEnGrandeBarre) {
             TopAppBarDefaults.exitUntilCollapsedScrollBehavior(etatsDesBarres.getValue(onglet))
         } else {
@@ -1779,15 +1781,26 @@ private fun Racine(
                         ),
                         scrollBehavior = repliDeLaBarre,
                     )
-                } else if (compact) {
+                } else if (compact || huqqahOuverte) {
                     TopAppBar(
                         title = {},
-                        // ☰ en tête, à la racine de chaque onglet : il découvre
-                        // le panneau Qahal. Son nom pour le lecteur d'écran est
-                        // celui du panneau, comme sur iOS.
                         navigationIcon = {
-                            IconButton(onClick = { panneauOuvert = true }) {
-                                Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
+                            if (huqqahOuverte) {
+                                // Une ḥuqqah ouverte : le retour prend la place du
+                                // ☰, dans la barre qui reste, et non plus en haut de
+                                // la page, où il partait au premier défilement. Sans
+                                // titre à côté (Gloire, 16/12/26). Sur tablette
+                                // aussi : la barre n'y paraît que pour lui.
+                                IconButton(onClick = { chuqqot.ouverte = null }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(FeaturesR.string.tab_huqqot))
+                                }
+                            } else {
+                                // ☰ en tête, à la racine de chaque onglet : il
+                                // découvre le panneau Qahal. Son nom pour le lecteur
+                                // d'écran est celui du panneau, comme sur iOS.
+                                IconButton(onClick = { panneauOuvert = true }) {
+                                    Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
+                                }
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(

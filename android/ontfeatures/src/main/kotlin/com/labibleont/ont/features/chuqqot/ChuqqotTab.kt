@@ -32,10 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -146,7 +144,6 @@ public fun ChuqqotTab(
             PageDeChuqqah(
                 ouverte,
                 preferences,
-                retour = { model.ouverte = null },
                 // Opaque, au fond des onglets : sans lui, l'index transparaîtrait
                 // sous la page pendant le geste.
                 modifier = Modifier.leavingOnBack(geste).ontScreen(),
@@ -415,14 +412,12 @@ internal fun titreBrut(titre: String): String = morceauxDuTitre(titre).joinToStr
  * les `##` seraient plus petits que le corps.
  */
 @Composable
-private fun PageDeChuqqah(chuqqah: Chuqqah, reglages: ReadingPreferences, retour: () -> Unit, modifier: Modifier) {
+private fun PageDeChuqqah(chuqqah: Chuqqah, reglages: ReadingPreferences, modifier: Modifier) {
     val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
     val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
+    // Le retour est dans la barre de la racine, qui reste quand la page défile.
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        IconButton(onClick = retour, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_huqqot), tint = ONTColors.brandInk(theme))
-        }
         ParchmentPage {
             Column(
                 Modifier
