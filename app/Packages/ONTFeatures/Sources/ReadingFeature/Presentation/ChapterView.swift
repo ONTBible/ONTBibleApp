@@ -129,6 +129,8 @@ struct ChapterView: View {
     /// sélection ne survit pas au chapitre qu'on quitte, et n'a rien à faire
     /// dans le modèle ni sur le disque.
     @State private var selection: Set<Int> = []
+    /// La hauteur de la carte des actions, dès sa première apparition.
+    @State private var cardReserve: CGFloat = 0
     /// Le verset en lumière à l'arrivée — voir `SpotlightDimming`.
     @State private var spotlight: Int?
     /// La largeur que demanderait la pastille entière — voir la pastille.
@@ -470,27 +472,38 @@ struct ChapterView: View {
         // était un aplat — et en aurait eu une dès le grain, qui vit là.
         .ontReadingScreen()
         .safeAreaInset(edge: .bottom) {
-            if !selection.isEmpty {
-                VerseActionBar(
-                    chapter: chapter,
-                    selection: $selection,
-                    noteTarget: $noteTarget,
-                    autoShare: $autoShare,
-                    sourceDemandee: $sourceDemandee
-                )
-                    // Bornée pour la même raison que la page : la liseuse prend
-                    // toute la largeur de l'iPad depuis le pli, et sans cette
-                    // ligne la carte des couleurs s'étirerait d'un bord à
-                    // l'autre. Elle garde la mesure qu'elle avait.
-                    .frame(maxWidth: ONTLayout.pageWidth)
-                    .frame(maxWidth: .infinity)
-                    // **Sur place, et non en glissant du bas.** Le glissement
-                    // traversait la barre d'onglets ; tant que la carte était
-                    // opaque, ça ne se voyait pas ; en verre, une carte
-                    // fantôme passait par-dessus les onglets (vidéo de Gloire,
-                    // 17/12/26). Un fondu et un léger grossissement, ancrés en
-                    // bas, disent d'où elle vient sans rien traverser.
-                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
+            // **La place de la carte reste après son départ.** La rendre
+            // raccourcissait la page d'un coup : au bas d'un chapitre, tout le
+            // texte sautait à la désélection (Gloire, 25/12/26, #1069).
+            ZStack(alignment: .bottom) {
+                Color.clear
+                    .frame(height: cardReserve)
+                    .allowsHitTesting(false)
+                if !selection.isEmpty {
+                    VerseActionBar(
+                        chapter: chapter,
+                        selection: $selection,
+                        noteTarget: $noteTarget,
+                        autoShare: $autoShare,
+                        sourceDemandee: $sourceDemandee
+                    )
+                        // Bornée pour la même raison que la page : la liseuse prend
+                        // toute la largeur de l'iPad depuis le pli, et sans cette
+                        // ligne la carte des couleurs s'étirerait d'un bord à
+                        // l'autre. Elle garde la mesure qu'elle avait.
+                        .frame(maxWidth: ONTLayout.pageWidth)
+                        .frame(maxWidth: .infinity)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                            cardReserve = $0
+                        }
+                        // **Sur place, et non en glissant du bas.** Le glissement
+                        // traversait la barre d'onglets ; tant que la carte était
+                        // opaque, ça ne se voyait pas ; en verre, une carte
+                        // fantôme passait par-dessus les onglets (vidéo de Gloire,
+                        // 17/12/26). Un fondu et un léger grossissement, ancrés en
+                        // bas, disent d'où elle vient sans rien traverser.
+                        .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
+                }
             }
         }
         // 0,14 s et non 0,22. Le travail derrière un appui est désormais un
