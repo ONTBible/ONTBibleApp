@@ -4,11 +4,13 @@ import android.content.Context
 import com.labibleont.ont.data.bundle.GlossaryTranslationShelf
 import com.labibleont.ont.data.bundle.ShemotLanguage
 import com.labibleont.ont.data.bundle.ShemotShelf
+import com.labibleont.ont.data.bundle.SourceLexiconShelf
 import com.labibleont.ont.kit.ports.Reporter
 import com.labibleont.ont.kit.ports.SilentReporter
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -59,6 +61,11 @@ public class CorpusUpdater internal constructor(
      * `Context`, comme `SourcesUpdater` reçoit son plancher.
      */
     private val manifesteEmbarque: () -> String?,
+    /**
+     * Les octets d'un fichier du bundle par son chemin local, ou `null`.
+     * Injectable comme [manifesteEmbarque], pour s'éprouver sans `Context`.
+     */
+    private val bundled: (String) -> ByteArray? = { null },
 ) {
 
     public constructor(
@@ -66,11 +73,18 @@ public class CorpusUpdater internal constructor(
         origine: String = "https://ontbible.com/corpus/",
         rapporteur: Reporter = SilentReporter,
         languages: kotlin.collections.List<String> = emptyList(),
-    ) : this(origine, dossierParDefaut(context), rapporteur, languages, {
-        runCatching {
-            context.assets.open("data/manifest.json").use { flux -> flux.readBytes().decodeToString() }
-        }.getOrNull()
-    })
+    ) : this(
+        origine,
+        dossierParDefaut(context),
+        rapporteur,
+        languages,
+        manifesteEmbarque = {
+            runCatching {
+                context.assets.open("data/manifest.json").use { flux -> flux.readBytes().decodeToString() }
+            }.getOrNull()
+        },
+        bundled = { local -> runCatching { context.assets.open("data/$local").use { it.readBytes() } }.getOrNull() },
+    )
 
     private val languages: kotlin.collections.List<String> = languages.filter { ShemotShelf.langueSure(it) }
 
@@ -91,6 +105,11 @@ public class CorpusUpdater internal constructor(
         val shemot: CarteDesShemot? = null,
         /** Absente tant que le site ne publie pas les mots d'or traduits (iOS #966). */
         val glossary: GlossaryMap? = null,
+        /**
+         * Les lexiques des langues sources, par code — `lexiques.grc` (#1063,
+         * site #489). Une carte à part, pour la raison de [CarteDesShemot].
+         */
+        val lexiques: Map<String, CarteDeLangue>? = null,
     ) {
         @Serializable
         internal data class Entree(val chemin: String, val empreinte: String, val octets: Int)
@@ -202,7 +221,21 @@ public class CorpusUpdater internal constructor(
                 val ecartes = if (shemot == null) emptySet() else setOf("shemot")
                 return fichiers.mapNotNull { (cle, e) -> if (cle in ecartes) null else noms[cle]?.let { it to e } } +
                     livres.map { (id, e) -> "books/$id.json" to e } +
-                    fichiersDesShemot
+                    fichiersDesShemot +
+                    sourceLexiconFiles
+            }
+
+        /**
+         * Les lexiques des langues sources, sous leurs noms locaux —
+         * `lexiques/grc/index.json`, `lexiques/grc/ab_ae.json`. Tous, quelle que
+         * soit la langue de l'interface : ce sont des langues du texte. Un code
+         * ou une clé de part qui sortirait du dossier est écarté.
+         */
+        private val sourceLexiconFiles: kotlin.collections.List<Pair<String, Entree>>
+            get() = lexiques.orEmpty().filterKeys { ShemotShelf.langueSure(it) }.flatMap { (language, map) ->
+                listOf(SourceLexiconShelf.indexPath(language) to map.index) +
+                    map.parts.filterKeys { ShemotShelf.cleDePartSure(it) }
+                        .map { (part, e) -> SourceLexiconShelf.partPath(language, part) to e }
             }
 
         /**
@@ -342,6 +375,16 @@ public class CorpusUpdater internal constructor(
                     .generatedAt
             }.getOrDefault("")
 
+        /**
+         * L'empreinte publiée d'un fichier : les douze premiers caractères
+         * hexadécimaux du SHA-256 de ses octets, comme `empreinte()` de
+         * `corpus-publie.py`, côté site.
+         */
+        internal fun empreinte(octets: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(octets)
+                .joinToString("") { "%02x".format(it) }
+                .take(12)
+
         internal fun doitPurger(surDisque: String, embarquee: String): Boolean {
             val e = embarquee.trim()
             // Un bundle indatable ne peut rien opposer : ne rien jeter vaut
@@ -428,7 +471,7 @@ public class CorpusUpdater internal constructor(
 
         for ((local, entree) in manifeste.toutPour(languages)) {
             if (connus[local] == entree.empreinte) continue
-            val octets = telecharger(entree) ?: continue
+            val octets = identicalInBundle(local, entree) ?: telecharger(entree) ?: continue
             if (!ecrire(octets, local)) continue
             // L'empreinte n'est notée que pour ce qui vient **réellement** d'être
             // écrit. Noter tout le manifeste dès qu'un fichier passe déclarerait
@@ -551,8 +594,37 @@ public class CorpusUpdater internal constructor(
         rapporteur.report(it, "lecture du manifeste publié")
     }.getOrNull()
 
-    private fun telecharger(entree: Manifeste.Entree): ByteArray? =
-        runCatching { lire(URL(origine + entree.chemin)) }.getOrNull()
+    /**
+     * Le fichier du bundle, s'il porte déjà l'empreinte publiée (#1077).
+     *
+     * Le registre part vide à l'installation : sans cette étape, la première
+     * synchronisation face à un publié plus récent retéléchargeait **tout** le
+     * manifeste, y compris ce que le bundle porte à l'octet près. Le fichier
+     * est recopié depuis le bundle plutôt que seulement noté : le registre dit
+     * ce que le disque porte, et une mise à jour de l'app qui changerait ce
+     * fichier du bundle ne doit pas le contredire.
+     */
+    private fun identicalInBundle(local: String, entree: Manifeste.Entree): ByteArray? =
+        bundled(local)?.takeIf { empreinte(it) == entree.empreinte }
+
+    /**
+     * Les octets publiés, **seulement s'ils portent l'empreinte annoncée**.
+     *
+     * Un corps 200 n'est pas une preuve : un portail captif, un CDN fautif ou
+     * une coupure rendent autre chose que le fichier. Posé et noté au
+     * registre, ce corps-là ne se décodait pas, la lecture retombait en
+     * silence sur le bundle, et le fichier n'était plus jamais retenté. iOS
+     * vérifie depuis toujours (CorpusUpdater.swift, `telecharger()`).
+     */
+    private fun telecharger(entree: Manifeste.Entree): ByteArray? {
+        val octets = runCatching { lire(URL(origine + entree.chemin)) }.getOrNull() ?: return null
+        if (empreinte(octets) == entree.empreinte) return octets
+        rapporteur.report(
+            IllegalStateException("empreinte attendue ${entree.empreinte}, reçue ${empreinte(octets)}"),
+            "corpus téléchargé refusé : ${entree.chemin} (${octets.size} octets, ${entree.octets} annoncés)",
+        )
+        return null
+    }
 
     private fun lire(url: URL): ByteArray? {
         val c = url.openConnection() as HttpURLConnection

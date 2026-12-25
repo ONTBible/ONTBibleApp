@@ -8,6 +8,7 @@ import com.labibleont.ont.kit.corpus.ShemEntry
 import com.labibleont.ont.kit.corpus.Corpus
 import com.labibleont.ont.kit.glossary.GlossaryEntry
 import com.labibleont.ont.kit.glossary.Occurrence
+import com.labibleont.ont.kit.glossary.SourceLexiconEntry
 import com.labibleont.ont.kit.reader.DailyVerse
 import com.labibleont.ont.kit.reader.Highlight
 import com.labibleont.ont.kit.reader.ReadingPosition
@@ -61,6 +62,20 @@ public interface GlossaryRepository {
 
     /** Les passages où un lemme paraît. */
     public fun occurrences(lemma: String): kotlin.collections.List<Occurrence>
+}
+
+/**
+ * L'accès au lexique d'une langue source — le grec (#1063).
+ *
+ * La liste sans les corps, le corps à l'ouverture d'une fiche : l'index pèse
+ * quelques centaines de Ko, les corps une vingtaine de Mo.
+ */
+public interface SourceLexiconRepository {
+    /** Toutes les fiches, sans leur corps, dans l'ordre de l'index. */
+    public fun all(): kotlin.collections.List<SourceLexiconEntry>
+
+    /** Le corps d'une fiche ; `null` s'il ne peut pas être lu. */
+    public fun definition(key: String): kotlin.collections.List<Block>?
 }
 
 /**
