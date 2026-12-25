@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -32,6 +33,7 @@ import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.glossary.Occurrence
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
 import com.labibleont.ont.kit.reader.ReferenceStyle
+import com.labibleont.ont.kit.text.UnbrokenTranscription
 
 // Les trois pièces que la fiche d'un intraduisible et celle d'un Shem
 // partagent (iOS `LexiconSheetParts.swift`, #870). Deux fiches qui s'ouvrent du
@@ -58,10 +60,13 @@ internal fun LexiconSheetHeader(
             )
         }
         Text(
-            title,
+            UnbrokenTranscription.display(title),
             style = hebreu(RoleDHebreu.Ecran(26f)),
             color = titleColor,
-            modifier = Modifier.semantics { heading() },
+            modifier = Modifier.semantics {
+                heading()
+                contentDescription = title
+            },
         )
         details()
     }

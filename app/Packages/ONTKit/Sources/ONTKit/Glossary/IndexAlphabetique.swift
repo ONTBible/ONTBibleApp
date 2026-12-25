@@ -30,7 +30,9 @@ where Element: Sendable {
 ///   entrées voisines à l'œil sous deux lettres différentes rendraient le rail
 ///   inutilisable ;
 /// * **l'apostrophe et les signes ne comptent pas** : `'Elohim` se range sous
-///   `E`. Une lettre `'` dans le rail ne dit rien à personne.
+///   `E`. Une lettre `'` dans le rail ne dit rien à personne. Les demi-anneaux
+///   ʾ et ʿ non plus : `ʿĀdāh` se range sous `A` ;
+/// * **le schwa vaut e** : `Məthūshāʾél` se range comme `Methushael`.
 ///
 /// Tout ce qui ne commence par aucune lettre — un chiffre, un signe — va sous
 /// **`#`**, placé en fin de rail comme dans Contacts.
@@ -39,7 +41,9 @@ public enum IndexAlphabetique {
     public static func lettre(de titre: String) -> String {
         // Le premier caractère **alphabétique**, pas le premier caractère : un
         // titre qui ouvre sur une apostrophe se rangerait sinon sous un signe.
-        let replie = titre.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        // Le repli de la recherche, pas un repli à part : ʾ et ʿ sont des
+        // lettres pour Unicode, et faisaient deux entrées du rail ; ə restait ə.
+        let replie = SearchEngine.fold(titre)
         guard let premiere = replie.first(where: { $0.isLetter }) else { return "#" }
         return String(premiere).uppercased()
     }

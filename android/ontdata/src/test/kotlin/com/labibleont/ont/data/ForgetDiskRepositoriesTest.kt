@@ -56,7 +56,7 @@ class ForgetDiskRepositoriesTest {
             .writeText(ontJson.encodeToString(PrononciationFile(schema = 1, title = title, blocks = emptyList())))
 
         write("ancienne")
-        val repository = DiskPrononciationRepository(dir) { null }
+        val repository = DiskPrononciationRepository(dir, duBundle = { null })
         assertEquals("ancienne", repository.feuille()?.titre)
 
         write("neuve")

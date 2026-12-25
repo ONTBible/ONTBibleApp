@@ -651,7 +651,7 @@ public class MainActivity : ComponentActivity() {
                 CorpusReaders(
                     corpus = DiskCorpusRepository(applicationContext, dossierDuCorpus),
                     glossary = DiskGlossaryRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
-                    prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus),
+                    prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
                     shemot = ChainedShemotRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
                     sources = DiskSourcesRepository(applicationContext, sourcesDir) {
                         SourcesUpdater.directoryToRead(workshopInUse, sourcesRoot, dossierDuCorpus)
