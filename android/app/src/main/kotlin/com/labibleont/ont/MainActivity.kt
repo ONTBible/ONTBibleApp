@@ -135,7 +135,6 @@ import com.labibleont.ont.data.account.ServiceDeCompte
 import com.labibleont.ont.data.account.ServiceDeSynchronisation
 import com.labibleont.ont.data.account.ServiceDesDroits
 import com.labibleont.ont.data.bundle.AssetCorpusRepository
-import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
 import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.BridgeCatalog
@@ -146,6 +145,8 @@ import com.labibleont.ont.data.remote.WorkshopUpdater
 import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.data.remote.DiskChuqqotRepository
 import com.labibleont.ont.data.remote.DiskCorpusRepository
+import com.labibleont.ont.data.remote.DiskDailyVerseRepository
+import com.labibleont.ont.widget.redrawDailyVerseWidgets
 import com.labibleont.ont.data.remote.ChainedShemotRepository
 import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
@@ -232,6 +233,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -640,6 +642,12 @@ public class MainActivity : ComponentActivity() {
                     },
                     chuqqot = DiskChuqqotRepository(applicationContext, dossierDuCorpus),
                     index = DiskSearchIndex(applicationContext, dossierDuCorpus),
+                    // Le vivier de l'atelier lu, à défaut celui du publié, puis
+                    // du paquet (iOS #1047).
+                    daily = DiskDailyVerseRepository(
+                        applicationContext,
+                        listOfNotNull(workshopInUse, CorpusUpdater.dossierParDefaut(applicationContext)),
+                    ),
                 )
             },
         )["lecteurs-du-disque", CorpusReaders::class.java]
@@ -650,7 +658,7 @@ public class MainActivity : ComponentActivity() {
         val sources = lecteursDuDisque.sources
         val chuqqotDuCorpus = lecteursDuDisque.chuqqot
         val index = lecteursDuDisque.index
-        val vivier = AssetDailyVerseRepository(applicationContext)
+        val vivier = lecteursDuDisque.daily
         val rapporteur = SentryReporter()
         val lecteur = FileReaderStore(applicationContext, rapporteur)
 
@@ -736,7 +744,12 @@ public class MainActivity : ComponentActivity() {
                     CorpusUpdater(applicationContext, rapporteur = rapporteur, languages = chaineDesFiches).synchroniser()
                 }
             }
-                .onSuccess { remplaces -> if (BackgroundSync.shouldReload(remplaces, null)) lecteursDuDisque.reload() }
+                .onSuccess { remplaces ->
+                    if (BackgroundSync.shouldReload(remplaces, null)) {
+                        lecteursDuDisque.reload()
+                        runBlocking { redrawDailyVerseWidgets(applicationContext) }
+                    }
+                }
                 // La prise la plus large de l'app : elle enveloppait toute la
                 // synchronisation et jetait tout. Un corpus qui ne se met
                 // jamais à jour se voit — le texte ne bouge plus — mais rien
