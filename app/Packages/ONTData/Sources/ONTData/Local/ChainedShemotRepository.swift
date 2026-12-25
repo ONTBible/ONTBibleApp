@@ -79,4 +79,9 @@ public final class ChainedShemotRepository: ShemotRepository, @unchecked Sendabl
     public func oublier() {
         layers.forEach { $0.oublier() }
     }
+
+    /// Chaque étage suit le corpus : voir `DiskShemotRepository.regarder(_:)`.
+    public func regarder(_ nouveau: URL) {
+        layers.forEach { $0.regarder(nouveau) }
+    }
 }
