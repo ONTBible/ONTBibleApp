@@ -90,6 +90,16 @@ final class Composition {
 
     var dailyPool: [DailyVerse] { daily.pool() }
 
+    #if os(iOS)
+        /// Recopie pour le widget le vivier que l'app lit — voir `SharedDailyPool`.
+        /// iOS seul : le Mac n'a ni widget ni groupe d'apps, et y demander le
+        /// conteneur du groupe ferait surgir l'alerte d'accès aux données des
+        /// autres apps.
+        func shareDailyPoolWithWidget() {
+            SharedDailyPool.share(lecteursDuDisque.daily.downloadedFile)
+        }
+    #endif
+
     init() {
         // En premier : une erreur pendant le chargement du corpus doit déjà
         // pouvoir être remontée.
@@ -227,7 +237,14 @@ final class Composition {
 
         let corpus = DiskCorpusRepository(
             dossier: dossierDuCorpus, socle: BundleCorpusRepository(bundle: source))
-        daily = BundleDailyVerseRepository()
+        // **Qui lit l'atelier reçoit son vivier**, qui couvre tout le corpus
+        // (Gloire, 25/12/26) ; à défaut, celui du publié, puis du paquet.
+        let dailyOnDisk = DiskDailyVerseRepository(
+            folder: dossierDuCorpus,
+            fallback: readsWorkshop
+                ? DiskDailyVerseRepository(folder: CorpusUpdater.dossierParDefaut())
+                : BundleDailyVerseRepository())
+        daily = dailyOnDisk
         let glossary = DiskGlossaryRepository(dossier: dossierDuCorpus)
         self.corpusSurDisque = corpus
         self.lexiqueSurDisque = glossary
@@ -252,7 +269,8 @@ final class Composition {
         let prononciation = DiskPrononciationRepository(dossier: dossierDuCorpus, bundle: source)
         self.lecteursDuDisque = DiskReaders(
             corpus: corpus, glossary: glossary, shemot: shemot, search: index,
-            chuqqot: chuqqotDuDisque, sources: sources, pronunciation: prononciation)
+            chuqqot: chuqqotDuDisque, sources: sources, pronunciation: prononciation,
+            daily: dailyOnDisk)
         // **En mode capture, le lecteur est neuf — et c'est le seul moyen.**
         //
         // Une vitrine ne doit dépendre d'aucun état de la machine : ni de
