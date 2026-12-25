@@ -115,7 +115,10 @@ pub fn contracter(plie: &str) -> String {
             }
             continue;
         }
-        gardees.push(c);
+        // **Le sigma final est un sigma** : « λογοσ » trouve *λόγος*. Ici et
+        // non dans `fold`, pour la même raison que les contractions ; et après
+        // `to_lowercase`, qui rend ς en fin de mot pour « ΛΟΓΟΣ » (#1063).
+        gardees.push(if c == 'ς' { 'σ' } else { c });
     }
     gardees.into_iter().collect()
 }
@@ -277,6 +280,16 @@ mod tests {
         );
         // L'index, lui, garde l'ancien repli.
         assert_eq!(fold("ruach"), "ruach");
+    }
+
+    /// Le sigma final vaut sigma, à la requête comme à l'index lu ; l'index
+    /// écrit garde ς (#1063).
+    #[test]
+    fn le_sigma_final_vaut_sigma() {
+        assert_eq!(fold_recherche("λόγος"), "λογοσ");
+        assert_eq!(fold_recherche("λογοσ"), fold_recherche("λόγος"));
+        assert_eq!(fold_recherche("ΛΟΓΟΣ"), fold_recherche("λόγος"));
+        assert_eq!(fold("λόγος"), "λογος");
     }
 
     /// La translittération réformée se replie sur ce qu'on tape : le schwa
