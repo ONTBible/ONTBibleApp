@@ -137,7 +137,14 @@ public enum SearchEngine {
     /// Le texte, après les deux contractions de `contractions`.
     public static func contracted(_ input: String) -> String {
         let characters = Array(input)
-        return String(contractions(characters).map { characters[$0.source] })
+        return String(contractions(characters).map { kept in
+            let character = characters[kept.source]
+            // Le sigma final est un sigma : « λογοσ » trouve *λόγος*. Ici et
+            // non dans `fold`, comme les contractions : le texte lu passe
+            // aussi par `contracted` (`SearchRecord.init`). Même règle que
+            // `contracter` en Rust et que son jumeau Kotlin (#1063).
+            return character == "ς" ? "σ" : character
+        })
     }
 
     /// **Les contractions de la graphie du 21/12/26** : le tiret entre deux

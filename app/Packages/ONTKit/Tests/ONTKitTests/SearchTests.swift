@@ -237,6 +237,21 @@ struct RepliDeLaRequeteTests {
         #expect(SearchEngine.contracted(entree.t) == entree.t)
     }
 
+    /// L'index du pipeline garde ς ; l'entrée le contracte, et la requête
+    /// aussi, tapée avec ς, σ ou en capitales (#1063).
+    @Test("le sigma final vaut sigma, à la requête comme à l'index lu")
+    func sigmaFinal() throws {
+        let entree = SearchRecord(
+            b: "yohanan", c: "yohanan-1", v: 1, k: .verse,
+            t: "εν αρχη ην ο λογος", g: "", h: "", l: [], x: "Ἐν ἀρχῇ ἦν ὁ λόγος"
+        )
+        for requete in ["λόγος", "λογοσ", "ΛΟΓΟΣ"] {
+            #expect(entree.t.contains(SearchEngine.foldQuery(requete)), "\(requete)")
+        }
+        let plage = try #require(SearchEngine.rangeOfMatch("λογοσ", in: entree.x))
+        #expect(entree.x[plage] == "λόγος")
+    }
+
     @Test("« ch » vaut « h » : ruach trouve ruaḥ")
     func chVautH() throws {
         #expect(SearchEngine.fold("ruaḥ") == SearchEngine.foldQuery("ruach"))
