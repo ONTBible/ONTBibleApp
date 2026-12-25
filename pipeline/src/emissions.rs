@@ -390,6 +390,32 @@ pub const ARTEFACTS: &[Artefact] = &[
         ],
     },
     Artefact {
+        cible: Cible::Sous("lexiques/"),
+        emission: Emission::Facultative(
+            "les lexiques des langues sources ne s'écrivent que si le vault porte `lexique/grec/` (#1063)",
+        ),
+        // Pas de plancher par fichier : une part ne porte que les fiches de
+        // son préfixe, et l'index n'existe qu'avec des fiches.
+        plancher: None,
+        jetons: &["lexiques/"],
+        lectures: &[
+            (
+                Liseuse::Ios,
+                Lecture::Lacune("le lexique grec n'a pas encore de lecteur — #1063, après le pipeline"),
+            ),
+            (
+                Liseuse::Android,
+                Lecture::Lacune("le lexique grec n'a pas encore de lecteur — #1063, après le pipeline"),
+            ),
+            (
+                Liseuse::Site,
+                Lecture::Lacune(
+                    "le site lira l'index dans son programme et les parts sur S3 (site #478) — #1063",
+                ),
+            ),
+        ],
+    },
+    Artefact {
         cible: Cible::Exact("occurrences.json"),
         emission: Emission::Toujours,
         plancher: Some(Plancher {

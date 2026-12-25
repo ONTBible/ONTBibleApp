@@ -722,6 +722,14 @@ pub struct GlossaryEntry {
     pub first_use: Option<String>,
     /// La section du CLAUDE.md dont vient la définition — `3.2`.
     pub source_section: Option<String>,
+    /// **La nature du mot**, lue dans la ligne `Nature :` de sa fiche (#1064).
+    ///
+    /// `verbe`, ou absente — le lecteur dit alors « Mot ». Une chaîne sur le
+    /// fil et non une énumération : la liste fermée ([`NATURES`]) arrête la
+    /// construction chez le pipeline, jamais la lecture chez une liseuse.
+    /// Facultative, donc ignorée des versions installées (#1063).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nature: Option<String>,
     pub count: u32,
     /// Occurrences dans le corps (niveau 1).
     pub body_count: u32,
@@ -1274,6 +1282,88 @@ pub struct GlossaryTranslationIndexEntry {
 /// les parts réellement changées se retéléchargent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ShemotPartFile {
+    pub schema: u32,
+    pub definitions: std::collections::BTreeMap<String, Vec<Block>>,
+}
+
+/// Les natures qu'une fiche peut déclarer (`Nature : verbe`). Une autre valeur
+/// arrête la construction : une faute de frappe ferait sinon un filtre de plus
+/// dans trois liseuses.
+pub const NATURES: &[&str] = &["verbe"];
+
+/// Le dossier des lexiques par langue, relatif à `dist/` — `lexiques/grc/`.
+pub const LEXIQUES_DIR: &str = "lexiques";
+
+/// `dist/lexiques/<langue>/index.json` — **le lexique d'une langue source,
+/// sans ses corps** (#1063).
+///
+/// Lu à l'ouverture du Lexique : il porte tout ce que la liste, la recherche
+/// et les filtres affichent. Les corps sont dans les parts
+/// ([`LexiconPartFile`]), lues à l'ouverture d'une fiche.
+///
+/// **À part de `glossary.json`, délibérément.** Les versions installées lisent
+/// le corpus publié ; elles doivent ignorer ce lexique, pas décoder 23 Mo de
+/// définitions à l'ouverture (mesuré : 670 ms au simulateur, contre 18 ms pour
+/// cet index).
+///
+/// **L'index et ses parts sont d'une même génération.** Une fiche ajoutée peut
+/// renommer une part : une liseuse garde l'ancien index tant qu'elle n'a pas
+/// le nouveau manifeste entier, et bascule d'un bloc.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LexiconIndexFile {
+    pub schema: u32,
+    pub entries: Vec<LexiconIndexEntry>,
+}
+
+/// Une fiche du lexique d'une langue source, sans son corps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LexiconIndexEntry {
+    /// **Une adresse publique** — `grc-genos`, et `/fr/lexicon/grc-genos` sur
+    /// le site. Seulement `[a-z0-9-]`, sous épreuve. Le nom du fichier replié,
+    /// jamais un numéro d'ordre : un homonyme ajouté ne déplace personne. Une
+    /// clé renommée passe par `renames.json`.
+    pub key: String,
+    /// Le `# titre` de la fiche, affiché nu. **Pas unique** : `pou`, `tis`,
+    /// `ara` en partagent un — la liste se clé sur `key` et montre `greek` à
+    /// côté.
+    pub title: String,
+    /// La forme grecque du lemme, accentuée — `γένος`. Lue dans `## Source`,
+    /// après `·`.
+    pub greek: String,
+    /// La langue, en code ISO 639 — `grc`. Redondant avec le dossier, et
+    /// gardé : une entrée se suffit à elle-même une fois sortie de son fichier.
+    pub language: String,
+    /// `verbe`, ou absente (« Mot »). Voir [`GlossaryEntry::nature`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nature: Option<String>,
+    /// Le numéro de Strong — `G1085`. **Pas unique** (homonymes), et absent
+    /// quand la fiche écrit `—`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strong: Option<String>,
+    /// Le thème, dans une liste fermée de dix-sept que le pipeline garde.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+    /// Les formes fléchies que la fiche déclare, translittérées — `genous`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<String>,
+    /// Les formes du texte, dans leur écriture, tirées des tables mot → fiche
+    /// des témoins — `γένους`. La recherche les compare **pliées** : NFD, sans
+    /// marque combinante, en minuscules, ς → σ — la même règle sur les trois
+    /// clients.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub greek_forms: Vec<String>,
+    /// **La part qui porte le corps.** Opaque : elle se lit ici, elle ne se
+    /// recalcule jamais — sa règle (préfixes sous 200 Ko) change avec le
+    /// lexique. `[a-z0-9_-]` seulement.
+    pub part: String,
+}
+
+/// `dist/lexiques/<langue>/<part>.json` — les corps d'une part.
+///
+/// La forme de [`ShemotPartFile`], pour qu'une liseuse réemploie son lecteur.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LexiconPartFile {
     pub schema: u32,
     pub definitions: std::collections::BTreeMap<String, Vec<Block>>,
 }

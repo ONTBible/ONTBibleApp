@@ -1043,6 +1043,16 @@ pub fn build() -> Result<BuildResult, String> {
     // remplacent que ce champ : l'hébreu, les formes, le rendu et la règle de
     // balisage restent au document de référence, qui en est la source.
     let fiches = read_fiches(&racine)?;
+    // **Le lexique grec (#1063)**, lu tôt : une fiche refusée ou une clé de
+    // table sans fiche arrête la construction avant qu'on ait bâti le reste.
+    // Les noms que les tables désignent (`Kefaʾ`) sont des fiches de
+    // `lexique/`, donc des clés de `fiches`.
+    let fiches_grecques = crate::greek_lexicon::read_fiches(&racine)?;
+    let tables_grecques = crate::greek_lexicon::read_tables(
+        &racine,
+        &fiches_grecques.iter().map(|f| f.key.clone()).collect(),
+        &fiches.keys().cloned().collect(),
+    )?;
     // Les mêmes fiches, traduites — `traductions/<langue>/lexique/`. Leur
     // titre et leur corps seulement : voir `TranslatedFiche`.
     let translated_fiches = crate::reference::read_translated_fiches(&racine)?;
@@ -1734,6 +1744,22 @@ pub fn build() -> Result<BuildResult, String> {
         }
     }
 
+    // Le lexique grec : un index lu à l'ouverture, des parts sous 200 Ko lues
+    // à l'ouverture d'une fiche. Rien n'est écrit sans fiches — le vault
+    // d'avant le grec rend le même `dist/` qu'avant. Voir `greek_lexicon`.
+    if !fiches_grecques.is_empty() {
+        let lexique = crate::greek_lexicon::split(&fiches_grecques, &tables_grecques);
+        let dossier = sortie
+            .join(crate::schema::LEXIQUES_DIR)
+            .join(crate::greek_lexicon::LANGUAGE);
+        bytes += write_json(&dossier.join(shem_parts::INDEX_FILE), &lexique.index)
+            .map_err(|e| e.to_string())?;
+        for (cle, part) in &lexique.parts {
+            bytes += write_json(&dossier.join(format!("{cle}.json")), part)
+                .map_err(|e| e.to_string())?;
+        }
+    }
+
     let mut translated_pronunciations: Vec<String> = Vec::new();
     // La feuille de prononciation, quand le vault la porte.
     //
@@ -2230,6 +2256,10 @@ pub fn build() -> Result<BuildResult, String> {
     );
     rapport.push('\n');
     rapport.push_str(&emissions::lignes_du_rapport(&ecarts_d_emission).join("\n"));
+    rapport.push('\n');
+    rapport.push_str(
+        &crate::greek_lexicon::report_lines(&racine, &fiches_grecques, &tables_grecques).join("\n"),
+    );
     rapport.push('\n');
     fs::write(sortie.join("report.md"), rapport).map_err(|e| e.to_string())?;
 
@@ -3240,6 +3270,7 @@ fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
     // leur numéro, et les applis l'affichaient sous la fiche. Décision de
     // Gloire, 23/12/26 : aucun lecteur ne voit nos règles internes.
     entry.tagging_note = None;
+    entry.nature = fiche.nature.clone();
 }
 
 /// Une unité peut-elle donner le verset du jour ?
@@ -3347,6 +3378,7 @@ mod tests {
             formes: vec![],
             source: None,
             names_a_bearer: false,
+            nature: None,
         };
         wear_fiche(&mut entry, &fiche);
 
@@ -3770,6 +3802,7 @@ mod tests {
                 formes: vec![],
                 source: None,
                 names_a_bearer: crate::reference::names_a_bearer(stem),
+                nature: None,
             },
         )
     }
@@ -3788,6 +3821,7 @@ mod tests {
             tagging_note: None,
             first_use: None,
             source_section: None,
+            nature: None,
             count: 0,
             body_count: 0,
             gloss_count: 0,
