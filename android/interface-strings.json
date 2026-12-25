@@ -1536,6 +1536,26 @@
     {
       "name": "expand_entry",
       "ios": "Agrandir la fiche"
+    },
+    {
+      "name": "session_lost_title",
+      "ios": "Votre session a expiré"
+    },
+    {
+      "name": "session_lost_message",
+      "ios": "Vos surlignages et vos notes restent sur cet appareil. Reconnectez-vous pour reprendre la synchronisation."
+    },
+    {
+      "name": "sign_in_again",
+      "ios": "Se reconnecter"
+    },
+    {
+      "name": "later",
+      "ios": "Plus tard"
+    },
+    {
+      "name": "session_expired_reconnect",
+      "ios": "Session expirée — reconnectez-vous."
     }
   ]
 }

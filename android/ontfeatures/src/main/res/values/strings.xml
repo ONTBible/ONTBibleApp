@@ -296,4 +296,9 @@
     <string name="word_without_entry">This word has no ONT entry yet.</string>
     <string name="strong_number">Strong’s %1$s</string>
     <string name="expand_entry">Expand entry</string>
+    <string name="session_lost_title">Your session has expired</string>
+    <string name="session_lost_message">Your highlights and notes remain on this device. Sign in again to resume syncing.</string>
+    <string name="sign_in_again">Sign In Again</string>
+    <string name="later">Later</string>
+    <string name="session_expired_reconnect">Session expired — please sign in again.</string>
 </resources>

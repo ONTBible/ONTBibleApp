@@ -117,6 +117,8 @@ public fun YouTab(
      * l'énumération des fournisseurs pour afficher un mot.
      */
     fournisseurConnecte: String?,
+    /** La session s'est perdue sans que le lecteur l'ait demandé (iOS #1068). */
+    sessionExpiree: Boolean = false,
     /**
      * Vrai si le compte connecté porte le droit `administration`.
      *
@@ -187,6 +189,13 @@ public fun YouTab(
                     verticalArrangement = Arrangement.spacedBy(espace.s),
                 ) {
                     if (fournisseurConnecte == null) {
+                        if (sessionExpiree) {
+                            Text(
+                                stringResource(R.string.session_expired_reconnect),
+                                color = ONTColors.ink(theme),
+                                fontSize = 15.sp,
+                            )
+                        }
                         BoutonDeConnexion(stringResource(R.string.continue_with, "Google")) { onConnecter("google") }
                         BoutonDeConnexion(stringResource(R.string.continue_with, "GitHub")) { onConnecter("github") }
                     } else {

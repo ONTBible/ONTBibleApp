@@ -141,6 +141,8 @@ import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.BridgeCatalog
 import com.labibleont.ont.corpus.CorpusReaders
 import com.labibleont.ont.corpus.CorpusRefresh
+import com.labibleont.ont.data.account.PreferencesExpectedSessionStore
+import com.labibleont.ont.data.account.SessionLossWatch
 import com.labibleont.ont.data.remote.BackgroundSync
 import com.labibleont.ont.data.remote.WorkshopUpdater
 import com.labibleont.ont.data.remote.CorpusUpdater
@@ -511,6 +513,9 @@ public class MainActivity : ComponentActivity() {
     /** Les annotations que le serveur garde, quand il faut proposer de les retrouver. */
     private val annotationsEnAttente = mutableStateOf<Int?>(null)
 
+    /** Une session perdue sans que le lecteur l'ait demandé, à lui annoncer (iOS #1068). */
+    private val sessionPerdue = mutableStateOf(false)
+
     /**
      * L'adresse qu'on nous demande d'ouvrir, s'il y en a une.
      *
@@ -681,6 +686,14 @@ public class MainActivity : ComponentActivity() {
             consentement = { coffre.consentement },
             rapporteur = rapporteur,
         )
+        // Hors du coffre : la marque doit survivre à la perte de ce qu'elle
+        // surveille (#1062).
+        val surveillance = SessionLossWatch(
+            PreferencesExpectedSessionStore(applicationContext),
+            vaultReadable = { coffre.readable },
+            session = coffre::lire,
+        )
+        if (surveillance.atLaunch()) sessionPerdue.value = true
         val flux = FluxDeConnexion(
             racineApi = getString(R.string.api_base),
             clientGoogle = getString(R.string.client_google),
@@ -708,7 +721,10 @@ public class MainActivity : ComponentActivity() {
             Thread {
                 runCatching {
                     val bilan = kotlinx.coroutines.runBlocking { synchronisation.synchroniser() }
-                        ?: return@runCatching
+                    // Un renouvellement refusé pendant l'échange vide le coffre :
+                    // on le dit tout de suite, sans attendre le lancement suivant.
+                    if (surveillance.afterSync()) sessionPerdue.value = true
+                    bilan ?: return@runCatching
                     if (proposer && !coffre.consentement) {
                         // La question est posée — ou n'avait pas lieu d'être :
                         // dans les deux cas, on ne la reposera pas au lancement.
@@ -888,6 +904,8 @@ public class MainActivity : ComponentActivity() {
                     onAdresseSuivie = { adresseRecue.value = null },
                     coffre = coffre,
                     annotationsEnAttente = annotationsEnAttente,
+                    sessionPerdue = sessionPerdue,
+                    surveillance = surveillance,
                     synchroniser = lancerLaSynchronisation,
                     compte = compte,
                     droitsDuCompte = droitsDuCompte,
@@ -930,6 +948,8 @@ private fun Racine(
     flux: FluxDeConnexion,
     forgetWorkshop: () -> Unit,
     annotationsEnAttente: MutableState<Int?>,
+    sessionPerdue: MutableState<Boolean>,
+    surveillance: SessionLossWatch,
     synchroniser: (proposer: Boolean) -> Unit,
 ) {
     val theme = LocalReadingTheme.current
@@ -1100,6 +1120,41 @@ private fun Racine(
     // registre en 403 à qui n'a pas le droit. Une panne ne peut donc que
     // masquer l'entrée « Administration », jamais en ouvrir une.
     var droits by remember { mutableStateOf(emptySet<String>()) }
+
+    // ## La session perdue se dit (iOS #1068, #1062)
+    //
+    // Le coffre est déjà vide : l'écran cesse de montrer un compte ouvert, et
+    // l'écran du compte garde « Session expirée » à côté des boutons jusqu'à
+    // la reconnexion.
+    var sessionExpiree by remember { mutableStateOf(false) }
+    LaunchedEffect(sessionPerdue.value) {
+        if (sessionPerdue.value) {
+            sessionExpiree = true
+            fournisseurConnecte = null
+            consentement = false
+            droits = emptySet()
+        }
+    }
+    if (sessionPerdue.value) {
+        val repondre = {
+            sessionPerdue.value = false
+            surveillance.acknowledged()
+        }
+        AlertDialog(
+            onDismissRequest = repondre,
+            title = { Text(stringResource(FeaturesR.string.session_lost_title)) },
+            text = { Text(stringResource(FeaturesR.string.session_lost_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    repondre()
+                    compteOuvert = true
+                }) { Text(stringResource(FeaturesR.string.sign_in_again)) }
+            },
+            dismissButton = {
+                TextButton(onClick = repondre) { Text(stringResource(FeaturesR.string.later)) }
+            },
+        )
+    }
     val portee = rememberCoroutineScope()
 
     LaunchedEffect(Unit) { lecture.chargerLArborescence() }
@@ -1145,6 +1200,8 @@ private fun Racine(
                         )
                     }.onSuccess {
                         coffre.noterLeFournisseur(retour.fournisseur.cle)
+                        surveillance.signedIn()
+                        sessionExpiree = false
                         fournisseurConnecte = retour.fournisseur.cle
                         consentement = coffre.consentement
                         // Comme iOS `completeSignIn` : un échange tout de suite,
@@ -1382,6 +1439,7 @@ private fun Racine(
             versets = lecture.versets,
             entreesDeLexique = lexique.entrees.size,
             fournisseurConnecte = fournisseurConnecte,
+            sessionExpiree = sessionExpiree,
             consentement = consentement,
             onConsentement = { allume ->
                 if (allume) {
@@ -1410,6 +1468,7 @@ private fun Racine(
             },
             onDeconnecter = {
                 compte.fermer()
+                surveillance.leftOnPurpose()
                 // Le coffre s'efface avec la session, consentement compris.
                 consentement = false
                 // La déconnexion voulue marque l'atelier à oublier : sans ça, le

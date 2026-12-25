@@ -291,4 +291,9 @@
     <string name="word_without_entry">此词尚无 ONT 词条。</string>
     <string name="strong_number">斯特朗编号 %1$s</string>
     <string name="expand_entry">展开词条</string>
+    <string name="session_lost_title">您的会话已过期</string>
+    <string name="session_lost_message">您的高亮和笔记仍保留在此设备上。请重新登录以恢复同步。</string>
+    <string name="sign_in_again">重新登录</string>
+    <string name="later">稍后</string>
+    <string name="session_expired_reconnect">会话已过期——请重新登录。</string>
 </resources>
