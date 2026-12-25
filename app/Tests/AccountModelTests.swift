@@ -54,7 +54,11 @@ struct AccountModelTests {
         var pushed: SyncPayload?
         var erased = false
 
-        func pull(since: Date?) async throws -> SyncPayload { remote }
+        var pullError: AccountError?
+        func pull(since: Date?) async throws -> SyncPayload {
+            if let pullError { throw pullError }
+            return remote
+        }
         func push(_ payload: SyncPayload) async throws { pushed = payload }
         func erase() async throws { erased = true }
     }
@@ -121,7 +125,8 @@ struct AccountModelTests {
     private func makeModel(
         signedIn: Bool = true,
         consent: Bool = true,
-        profils: FakeProfils
+        profils: FakeProfils,
+        expectsSession: Bool = false
     ) -> (AccountModel, FakeSync, FakeHighlights) {
         let sync = FakeSync()
         let highlights = FakeHighlights()
@@ -131,6 +136,7 @@ struct AccountModelTests {
                 : nil,
             consent: consent ? .grantedNow() : .none
         )
+        store.expectsSession = expectsSession
         let model = AccountModel(
             auth: FakeAuth(),
             sync: sync,
@@ -249,6 +255,74 @@ struct AccountModelTests {
 
         #expect(model.state == .signedOut)
         #expect(highlights.stored.count == 1, "les annotations appartiennent au lecteur")
+    }
+
+    // MARK: - Session perdue (#1062)
+
+    @Test("une session refusée s'annonce au lecteur")
+    func refusedSessionIsAnnounced() async {
+        let (model, sync, _) = makeModel()
+        sync.pullError = .unauthorized
+
+        await model.synchronise()
+
+        #expect(model.sessionLossToAnnounce)
+        #expect(model.state == .failed(AccountError.unauthorized.localizedDescription))
+    }
+
+    @Test("une session disparue entre deux lancements s'annonce")
+    func missingSessionIsAnnouncedAtLaunch() {
+        let (model, _, _) = makeModel(
+            signedIn: false, profils: FakeProfils(), expectsSession: true)
+
+        #expect(model.sessionLossToAnnounce)
+    }
+
+    @Test("une annonce lue ne revient pas")
+    func acknowledgedLossStaysQuiet() async {
+        let store = InMemorySessionStore()
+        store.expectsSession = true
+        let model = makeModel(store: store)
+
+        model.acknowledgeSessionLoss()
+
+        #expect(!model.sessionLossToAnnounce)
+        #expect(!makeModel(store: store).sessionLossToAnnounce)
+    }
+
+    /// Le témoin inverse : qui n'a pas de compte, ou qui est parti de lui-même,
+    /// n'a rien perdu.
+    @Test("ni un départ voulu ni une absence de compte ne s'annoncent")
+    func nothingToAnnounceWithoutALoss() {
+        let store = InMemorySessionStore(
+            session: Session(accessToken: "a", refreshToken: "r", expiresAt: .distantFuture))
+        makeModel(store: store).signOutVoluntarily()
+
+        #expect(!makeModel(store: store).sessionLossToAnnounce)
+        #expect(!makeModel(store: InMemorySessionStore()).sessionLossToAnnounce)
+    }
+
+    @Test("hors ligne, rien n'est annoncé")
+    func offlineIsNotALoss() async {
+        let (model, sync, _) = makeModel()
+        sync.pullError = .offline
+
+        await model.synchronise()
+
+        #expect(!model.sessionLossToAnnounce)
+        #expect(model.state == .signedIn)
+    }
+
+    private func makeModel(store: InMemorySessionStore) -> AccountModel {
+        AccountModel(
+            auth: FakeAuth(),
+            sync: FakeSync(),
+            store: store,
+            highlights: FakeHighlights(),
+            positions: FakePositions(),
+            profils: FakeProfils(),
+            flow: SignInFlow(baseURL: URL(string: "https://exemple.test")!)
+        )
     }
 
     @Test("supprimer le compte efface le serveur, pas l'appareil")

@@ -359,6 +359,7 @@ struct RootView: View {
         // la doit aussi, et une règle écrite dans une seule des deux racines
         // est une règle qu'un écran finit par ne pas appliquer.
         .alerteDuLivreIndisponible(router)
+        .sessionLossAlert(composition.account, router: router)
     }
 
     private func shareDailyVerseWithWidget() {

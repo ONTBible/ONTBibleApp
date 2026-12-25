@@ -128,6 +128,7 @@ struct RacineMac: View {
         // posait et rien ne s'affichait — le clic se lisait comme une panne.
         // Une définition, deux racines — voir `AlerteDuLivreIndisponible`.
         .alerteDuLivreIndisponible(router)
+        .sessionLossAlert(composition.account, router: router)
         .onAppear { rabattreCeQuiNExistePas() }
         .onChange(of: reading.corpora.count) { rabattreCeQuiNExistePas() }
         .apercuDeFiche(shemot: composition.shemotSurDisque)
