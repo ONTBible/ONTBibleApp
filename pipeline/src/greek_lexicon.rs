@@ -188,6 +188,87 @@ pub struct TableReading {
     pub forms: BTreeMap<String, BTreeSet<String>>,
     /// Les mots qu'aucune clé ne nomme, par témoin.
     pub without_key: BTreeMap<String, usize>,
+    /// Les tables dont le texte n'est pas un `.jsonl` de `sources/` —
+    /// `grc-tischendorf/ToledotAdam` : leur texte vit dans les unités. Les
+    /// formes n'y sont pas confrontées.
+    pub unchecked: Vec<String>,
+}
+
+/// Le dossier des témoins, relatif au vault.
+const SOURCES_DIR: &str = "sources";
+
+#[derive(serde::Deserialize)]
+struct SourceVerse {
+    #[serde(rename = "ref", default)]
+    reference: Option<String>,
+    c: u32,
+    v: u32,
+    w: Vec<SourceWord>,
+}
+
+#[derive(serde::Deserialize)]
+struct SourceWord {
+    t: String,
+}
+
+/// **La table et le texte du témoin disent-ils les mêmes mots, aux mêmes
+/// places ?**
+///
+/// Trois écarts, qui arrêtent tous la construction :
+/// - un mot du texte que la table ne porte pas ;
+/// - une forme de la table qui n'est pas celle du texte à cette place ;
+/// - une ligne de la table qui ne désigne aucun mot du texte.
+///
+/// Chacun veut dire que la table a été faite sur un autre texte que celui
+/// qu'on publie, et qu'un mot ouvrirait la fiche de son voisin. Demandé par
+/// iOS le 25/12/26 : ces contrôles gardent les données du Vault pendant
+/// qu'elles sont fraîches, et ne publient rien.
+fn compare_with_source(
+    temoin: &str,
+    livre: &str,
+    contenu: &str,
+    mut places: BTreeMap<(String, usize), String>,
+    ecarts: &mut Vec<String>,
+) {
+    let nfc = |s: &str| s.trim().nfc().collect::<String>();
+    for (n, ligne) in contenu.lines().enumerate() {
+        if ligne.trim().is_empty() {
+            continue;
+        }
+        let verset: SourceVerse = match serde_json::from_str(ligne) {
+            Ok(v) => v,
+            Err(e) => {
+                ecarts.push(format!(
+                    "{temoin}/{livre}.jsonl, ligne {} : illisible — {e}",
+                    n + 1
+                ));
+                continue;
+            }
+        };
+        let reference = verset
+            .reference
+            .unwrap_or_else(|| format!("{livre}.{}.{}", verset.c, verset.v));
+        for (position, mot) in verset.w.iter().enumerate() {
+            match places.remove(&(reference.clone(), position)) {
+                None => ecarts.push(format!(
+                    "{temoin} {reference} #{position} « {} » : absent de la table",
+                    mot.t
+                )),
+                Some(forme) if nfc(&forme) != nfc(&mot.t) => ecarts.push(format!(
+                    "{temoin} {reference} #{position} : la table écrit « {} », le texte « {} »",
+                    forme.trim(),
+                    mot.t
+                )),
+                Some(_) => {}
+            }
+        }
+    }
+    for ((reference, position), forme) in places {
+        ecarts.push(format!(
+            "{temoin} {reference} #{position} « {} » : la table désigne un mot que le texte n'a pas",
+            forme.trim()
+        ));
+    }
 }
 
 /// La ponctuation qui colle aux formes du texte : `καρπὸν,`.
@@ -221,6 +302,7 @@ pub fn read_tables(
     temoins.sort();
     let mut lecture = TableReading::default();
     let mut orphelines: BTreeSet<String> = BTreeSet::new();
+    let mut ecarts: Vec<String> = Vec::new();
     for temoin in temoins {
         let nom = temoin
             .file_name()
@@ -238,11 +320,25 @@ pub fn read_tables(
         for livre in livres {
             let texte = std::fs::read_to_string(&livre)
                 .map_err(|e| format!("{} : illisible — {e}", livre.display()))?;
+            let stem = livre
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let mut places: BTreeMap<(String, usize), String> = BTreeMap::new();
             for ligne in texte.lines() {
                 if ligne.starts_with('#') || ligne.trim().is_empty() {
                     continue;
                 }
                 let colonnes: Vec<&str> = ligne.split('\t').collect();
+                if let (Some(reference), Some(position), Some(forme)) = (
+                    colonnes.len().checked_sub(4).and_then(|i| colonnes.get(i)),
+                    colonnes.len().checked_sub(3).and_then(|i| colonnes.get(i)),
+                    colonnes.len().checked_sub(2).and_then(|i| colonnes.get(i)),
+                ) {
+                    if let Ok(position) = position.trim().parse::<usize>() {
+                        places.insert((reference.trim().to_string(), position), forme.to_string());
+                    }
+                }
                 let (Some(cle), Some(forme)) = (
                     colonnes.last(),
                     colonnes.len().checked_sub(2).and_then(|i| colonnes.get(i)),
@@ -269,7 +365,23 @@ pub fn read_tables(
                     orphelines.insert(cle.to_string());
                 }
             }
+            let source = racine
+                .join(SOURCES_DIR)
+                .join(&nom)
+                .join(format!("{stem}.jsonl"));
+            match std::fs::read_to_string(&source) {
+                Ok(contenu) => compare_with_source(&nom, &stem, &contenu, places, &mut ecarts),
+                Err(_) => lecture.unchecked.push(format!("{nom}/{stem}")),
+            }
         }
+    }
+    if !ecarts.is_empty() {
+        let n = ecarts.len();
+        let liste: Vec<String> = ecarts.into_iter().take(20).collect();
+        return Err(format!(
+            "tables mot → fiche : {n} écart(s) avec le texte du témoin — la table ne décrit plus le mot qu'elle désigne\n  {}",
+            liste.join("\n  ")
+        ));
     }
     if !orphelines.is_empty() {
         let n = orphelines.len();
@@ -476,6 +588,12 @@ pub fn report_lines(racine: &Path, fiches: &[GreekFiche], table: &TableReading) 
     for (temoin, n) in &table.without_key {
         l.push(format!("- {temoin} : {n} mot(s) sans clé"));
     }
+    if !table.unchecked.is_empty() {
+        l.push(format!(
+            "- tables sans `.jsonl` de témoin, formes non confrontées : {}",
+            table.unchecked.join(", ")
+        ));
+    }
     let seules = unreached(fiches, table);
     if !seules.is_empty() {
         l.extend([
@@ -630,6 +748,53 @@ mod tests {
         let a = split(&fiches, &TableReading::default());
         let b = split(&fiches, &TableReading::default());
         assert_eq!(a.index, b.index);
+    }
+
+    fn places(lignes: &[(&str, usize, &str)]) -> BTreeMap<(String, usize), String> {
+        lignes
+            .iter()
+            .map(|(r, p, f)| ((r.to_string(), *p), f.to_string()))
+            .collect()
+    }
+
+    const VERSET: &str = r#"{"ref":"1Co.1.1","c":1,"v":1,"w":[{"t":"Παῦλος"},{"t":"κλητὸς"}]}"#;
+
+    #[test]
+    fn une_table_conforme_au_texte_ne_dit_rien() {
+        let mut ecarts = Vec::new();
+        let table = places(&[("1Co.1.1", 0, "Παῦλος"), ("1Co.1.1", 1, "κλητὸς")]);
+        compare_with_source("grc-sblgnt", "1Co", VERSET, table, &mut ecarts);
+        assert!(ecarts.is_empty(), "{ecarts:?}");
+    }
+
+    /// Les trois écarts, chacun seul : chacun doit rougir.
+    #[test]
+    fn chaque_ecart_entre_table_et_texte_est_releve() {
+        let cas = [
+            (vec![("1Co.1.1", 0, "Παῦλος")], "absent de la table"),
+            (
+                vec![("1Co.1.1", 0, "Παῦλος"), ("1Co.1.1", 1, "κλητός")],
+                "la table écrit « κλητός »",
+            ),
+            (
+                vec![
+                    ("1Co.1.1", 0, "Παῦλος"),
+                    ("1Co.1.1", 1, "κλητὸς"),
+                    ("1Co.1.1", 2, "ἀπόστολος"),
+                ],
+                "un mot que le texte n'a pas",
+            ),
+        ];
+        for (lignes, attendu) in cas {
+            let mut ecarts = Vec::new();
+            compare_with_source("grc-sblgnt", "1Co", VERSET, places(&lignes), &mut ecarts);
+            assert_eq!(ecarts.len(), 1, "{ecarts:?}");
+            assert!(
+                ecarts[0].contains(attendu),
+                "{} — attendu : {attendu}",
+                ecarts[0]
+            );
+        }
     }
 
     #[test]
