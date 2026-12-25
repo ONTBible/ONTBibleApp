@@ -252,7 +252,7 @@ extension View {
             // rien, et elle garde les deux plateformes sur une seule
             // déclaration.
             navigationTitle(titre)
-                .modifier(HebrewScreenTitle(title: titre, isActive: isHebrewName && !titre.isEmpty))
+                .modifier(HebrewScreenTitle(title: titre, isHebrewName: isHebrewName))
                 .preference(key: ONTTitreDePile.self, value: titre)
         #endif
     }
@@ -261,18 +261,26 @@ extension View {
 #if os(iOS)
     private struct HebrewScreenTitle: ViewModifier {
         let title: String
-        let isActive: Bool
+        let isHebrewName: Bool
 
+        // La branche porte sur `isHebrewName`, fixé par l'écran, et jamais sur
+        // le titre, qui change pendant que l'écran vit : une branche qui
+        // bascule donne au contenu une autre identité, et SwiftUI le rebâtit.
+        // La lecture, dont le titre se remplit à la sélection d'un verset,
+        // repartait ainsi en haut du chapitre puis atterrissait au hasard
+        // (Gloire, 25/12/26).
         func body(content: Content) -> some View {
-            if isActive {
+            if isHebrewName {
                 content
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .principal) {
-                            Text(title)
-                                .font(ONTUI.hebrew(matching: .headline))
-                                .lineLimit(1)
-                                .accessibilityAddTraits(.isHeader)
+                            if !title.isEmpty {
+                                Text(title)
+                                    .font(ONTUI.hebrew(matching: .headline))
+                                    .lineLimit(1)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
                         }
                     }
             } else {
