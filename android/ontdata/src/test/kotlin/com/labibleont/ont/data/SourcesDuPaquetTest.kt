@@ -111,12 +111,12 @@ class SourcesDuPaquetTest {
         assertEquals("HVqp3ms", bara.morphology)
         assertEquals(CibleDuNiveauTrois.Term("baraʾ"), bara.target)
 
-        // `אֵ֥ת` est étiqueté mais n'ouvre rien : un mot sans fiche se lit comme
-        // un mot sans fiche, jamais comme celle d'un autre.
+        // `אֵ֥ת` ouvre sa fiche de mot courant depuis #967 — la sienne, jamais
+        // celle d'un voisin.
         val et = v.word(3)!!
         assertEquals("אֵ֥ת".nfc(), et.text.nfc())
         assertEquals("853", et.lemma)
-        assertNull(et.target)
+        assertEquals(CibleDuNiveauTrois.Term("ʾet-marque-de-l-objet"), et.target)
     }
 
     @Test
