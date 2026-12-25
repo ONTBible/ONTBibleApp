@@ -328,7 +328,8 @@ impl App {
             self.amorcer_le_profil(&user, &identity).await;
         }
 
-        self.open_session(user, created, identity.email, true).await
+        self.open_session(user, created, identity.email, true, None)
+            .await
     }
 
     /// Rattache une seconde identité à un compte déjà connecté.
@@ -728,7 +729,7 @@ impl App {
                 self.clock.now().unix_timestamp(),
             )
             .await?;
-        self.open_session(user, false, None, true).await
+        self.open_session(user, false, None, true, None).await
     }
 
     pub async fn passkeys(&self, user: &UserId) -> Result<Vec<StoredPasskey>, DomainError> {
@@ -741,13 +742,14 @@ impl App {
 
     /// Rafraîchissement : un jeton long contre une nouvelle paire.
     ///
-    /// Le jeton présenté est consommé — il ne resservira pas. Si quelqu'un
-    /// rejoue un jeton déjà utilisé, l'opération échoue, ce qui est le signe
-    /// d'une fuite.
+    /// Le jeton présenté reste valable tant que son remplaçant n'a pas servi :
+    /// une réponse perdue en route se redemande (#1062). Voir
+    /// `UserRepository::redeem_refresh`.
     pub async fn refresh(&self, token: &str) -> Result<Session, DomainError> {
         let digest = RefreshToken(token.to_string()).digest();
-        let user = self.users.consume_refresh(&digest).await?;
-        self.open_session(user, false, None, false).await
+        let user = self.users.redeem_refresh(&digest).await?;
+        self.open_session(user, false, None, false, Some(&digest))
+            .await
     }
 
     async fn open_session(
@@ -756,6 +758,7 @@ impl App {
         created: bool,
         email: Option<String>,
         signed_in: bool,
+        replaces: Option<&str>,
     ) -> Result<Session, DomainError> {
         let now = self.clock.now();
 
@@ -771,7 +774,7 @@ impl App {
         let refresh = RefreshToken::generate();
         let expires_at = (now + REFRESH_TTL).unix_timestamp();
         self.users
-            .store_refresh(&user, &refresh.digest(), expires_at)
+            .store_refresh(&user, &refresh.digest(), replaces, expires_at)
             .await?;
 
         Ok(Session {
