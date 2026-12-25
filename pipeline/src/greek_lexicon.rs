@@ -48,7 +48,8 @@ pub const LANGUAGE: &str = "grc";
 /// Ce qu'une table écrit devant une clé de mot : `grec/karpos`.
 const TABLE_WORD_PREFIX: &str = "grec/";
 
-/// **Le plafond d'une part, en octets de JSON.**
+/// **Le plafond d'une part : 200 Kio, soit 204 800 octets de JSON.** Des Kio
+/// et non 200 000 : la part la plus lourde (`sk_sm`, 204 168 octets) passe.
 ///
 /// Demandé par iOS : une part par lettre aurait pesé plusieurs Mo pour `a`,
 /// `e`, `k`, `p`, et l'ouverture d'une fiche aurait relu ce que l'index venait
