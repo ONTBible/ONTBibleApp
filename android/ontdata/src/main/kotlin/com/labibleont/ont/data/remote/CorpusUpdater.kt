@@ -9,6 +9,7 @@ import com.labibleont.ont.kit.ports.SilentReporter
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -59,6 +60,11 @@ public class CorpusUpdater internal constructor(
      * `Context`, comme `SourcesUpdater` reçoit son plancher.
      */
     private val manifesteEmbarque: () -> String?,
+    /**
+     * Les octets d'un fichier du bundle par son chemin local, ou `null`.
+     * Injectable comme [manifesteEmbarque], pour s'éprouver sans `Context`.
+     */
+    private val bundled: (String) -> ByteArray? = { null },
 ) {
 
     public constructor(
@@ -66,11 +72,18 @@ public class CorpusUpdater internal constructor(
         origine: String = "https://ontbible.com/corpus/",
         rapporteur: Reporter = SilentReporter,
         languages: kotlin.collections.List<String> = emptyList(),
-    ) : this(origine, dossierParDefaut(context), rapporteur, languages, {
-        runCatching {
-            context.assets.open("data/manifest.json").use { flux -> flux.readBytes().decodeToString() }
-        }.getOrNull()
-    })
+    ) : this(
+        origine,
+        dossierParDefaut(context),
+        rapporteur,
+        languages,
+        manifesteEmbarque = {
+            runCatching {
+                context.assets.open("data/manifest.json").use { flux -> flux.readBytes().decodeToString() }
+            }.getOrNull()
+        },
+        bundled = { local -> runCatching { context.assets.open("data/$local").use { it.readBytes() } }.getOrNull() },
+    )
 
     private val languages: kotlin.collections.List<String> = languages.filter { ShemotShelf.langueSure(it) }
 
@@ -342,6 +355,16 @@ public class CorpusUpdater internal constructor(
                     .generatedAt
             }.getOrDefault("")
 
+        /**
+         * L'empreinte publiée d'un fichier : les douze premiers caractères
+         * hexadécimaux du SHA-256 de ses octets, comme `empreinte()` de
+         * `corpus-publie.py`, côté site.
+         */
+        internal fun empreinte(octets: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(octets)
+                .joinToString("") { "%02x".format(it) }
+                .take(12)
+
         internal fun doitPurger(surDisque: String, embarquee: String): Boolean {
             val e = embarquee.trim()
             // Un bundle indatable ne peut rien opposer : ne rien jeter vaut
@@ -428,7 +451,7 @@ public class CorpusUpdater internal constructor(
 
         for ((local, entree) in manifeste.toutPour(languages)) {
             if (connus[local] == entree.empreinte) continue
-            val octets = telecharger(entree) ?: continue
+            val octets = identicalInBundle(local, entree) ?: telecharger(entree) ?: continue
             if (!ecrire(octets, local)) continue
             // L'empreinte n'est notée que pour ce qui vient **réellement** d'être
             // écrit. Noter tout le manifeste dès qu'un fichier passe déclarerait
@@ -550,6 +573,19 @@ public class CorpusUpdater internal constructor(
         // et qu'on n'a pas su lire — donc un vrai défaut, pas un tunnel.
         rapporteur.report(it, "lecture du manifeste publié")
     }.getOrNull()
+
+    /**
+     * Le fichier du bundle, s'il porte déjà l'empreinte publiée (#1077).
+     *
+     * Le registre part vide à l'installation : sans cette étape, la première
+     * synchronisation face à un publié plus récent retéléchargeait **tout** le
+     * manifeste, y compris ce que le bundle porte à l'octet près. Le fichier
+     * est recopié depuis le bundle plutôt que seulement noté : le registre dit
+     * ce que le disque porte, et une mise à jour de l'app qui changerait ce
+     * fichier du bundle ne doit pas le contredire.
+     */
+    private fun identicalInBundle(local: String, entree: Manifeste.Entree): ByteArray? =
+        bundled(local)?.takeIf { empreinte(it) == entree.empreinte }
 
     private fun telecharger(entree: Manifeste.Entree): ByteArray? =
         runCatching { lire(URL(origine + entree.chemin)) }.getOrNull()
