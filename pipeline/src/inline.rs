@@ -1080,7 +1080,11 @@ pub fn plain_text(nodes: &[Inline], options: PlainOptions) -> String {
                 out.push_str(&plain_text(children, options));
             }
             Inline::Link { children, .. } => out.push_str(&plain_text(children, options)),
-            Inline::Break => {}
+            // Un saut de ligne sépare deux mots : sans espace, la fin d'une
+            // ligne se collait au début de la suivante (« mises en place.Il
+            // dit »), dans le vivier du widget comme dans l'index et le
+            // partage. `tidy` resserre les espaces doublés.
+            Inline::Break => out.push(' '),
         }
     }
     out
@@ -1208,6 +1212,16 @@ pub fn collect_shemot(nodes: &[Inline], level: TermLevel, into: &mut Vec<FoundTe
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn un_saut_de_ligne_separe_deux_mots_dans_le_texte_a_plat() {
+        let nodes = vec![
+            Inline::Text { v: "mises en place.".into() },
+            Inline::Break,
+            Inline::Text { v: "Il dit".into() },
+        ];
+        assert_eq!(plain_text(&nodes, PlainOptions::default()), "mises en place. Il dit");
+    }
     use super::*;
 
     #[test]
