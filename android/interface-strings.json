@@ -1510,6 +1510,18 @@
       "ios": "Le témoin ne couvre pas encore ce passage."
     },
     {
+      "name": "source_block_chapter",
+      "ios": "Chapitre %@"
+    },
+    {
+      "name": "source_block_chapter_of_witness",
+      "ios": "Chapitre %@ · %@"
+    },
+    {
+      "name": "source_verse_without_counterpart",
+      "ios": "Pas de vis-à-vis pour ce verset."
+    },
+    {
       "name": "entry_without_definition",
       "ios": "Cette fiche n'a pas encore de définition."
     },

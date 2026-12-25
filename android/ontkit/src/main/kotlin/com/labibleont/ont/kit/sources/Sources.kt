@@ -93,14 +93,30 @@ public data class Transmission(
  * obligerait chaque appelant à se souvenir de tester `isEmpty`.
  */
 public sealed interface BookSources {
-    /** Au moins un témoin, dans l'ordre des clés du manifeste. */
-    public data class Witnesses(public val witnesses: List<Witness>) : BookSources
+    /**
+     * Au moins un témoin, dans l'ordre des clés du manifeste.
+     *
+     * [transmission] peut l'accompagner : un livre dont l'original est perdu
+     * peut montrer un témoin d'une autre langue, la phrase du vault gardée
+     * au-dessus (le livre 36 et son grec, décision du 24 décembre 2026).
+     */
+    public data class Witnesses(
+        public val witnesses: List<Witness>,
+        public val transmission: Transmission? = null,
+    ) : BookSources
 
     /** Aucun — et le vault dit pourquoi, quand il le dit. */
     public data class None(public val transmission: Transmission?) : BookSources
 
     public val availableWitnesses: List<Witness>
         get() = (this as? Witnesses)?.witnesses.orEmpty()
+
+    /** La phrase du vault, qu'il y ait des témoins ou non. */
+    public val transmissionNote: Transmission?
+        get() = when (this) {
+            is Witnesses -> transmission
+            is None -> transmission
+        }
 }
 
 /**
@@ -133,8 +149,22 @@ public data class SourceVerse(
     public val text: String,
     /** Vide quand le témoin n'étiquette pas. */
     public val words: List<SourceWord> = emptyList(),
+    /**
+     * Le chapitre du témoin mis en vis-à-vis de ce verset, quand le témoin ne
+     * suit pas la numérotation ONT (le grec du livre 36 : « chapitre 12 du
+     * grec »). C'est un chapitre entier, pas le grec exact du verset, et le
+     * lecteur doit le voir écrit.
+     */
+    public val block: String? = null,
 ) {
     public fun word(rank: Int): SourceWord? = words.getOrNull(rank)
+
+    /**
+     * Un verset gardé à son rang sans rien en face : ni bloc, ni texte, ni mots
+     * (iOS `isWithoutCounterpart`, #1008). Un bloc, même sans texte, est un
+     * vis-à-vis : il dit quel chapitre du témoin fait face.
+     */
+    public val hasNoCounterpart: Boolean get() = block == null && text.isEmpty() && words.isEmpty()
 }
 
 /** Le texte d'une unité chez un témoin (iOS `UniteSource`). */

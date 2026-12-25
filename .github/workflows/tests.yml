@@ -728,6 +728,16 @@ jobs:
           xcrun simctl list devices | grep -F "$UDID" || true
 
 
+      # Le DerivedData du runner survit au job : `ONTUITests`, plus bas, y laisse
+      # une interface que `-scheme ONT` lit sans jamais la réécrire. Le détail
+      # est en tête du script.
+      - name: Retirer les interfaces Swift du run précédent
+        working-directory: ONTBibleApp
+        run: |
+          ./scripts/test-remove-stale-swift-modules.sh
+          ./scripts/remove-stale-swift-modules.sh \
+            "$RUNNER_WORKSPACE/DerivedData/Build/Products/Debug-iphonesimulator"
+
       - name: Les tests de l'app
         working-directory: ONTBibleApp/app
         run: |

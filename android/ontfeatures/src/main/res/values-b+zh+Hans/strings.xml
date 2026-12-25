@@ -284,6 +284,9 @@
     <string name="next_verse">下一节</string>
     <string name="no_source_text">此单元没有原文</string>
     <string name="witness_not_covering">底本尚未涵盖此段落。</string>
+    <string name="source_block_chapter">第 %1$s 章</string>
+    <string name="source_block_chapter_of_witness">第 %1$s 章 · %2$s</string>
+    <string name="source_verse_without_counterpart">此节没有对应的原文。</string>
     <string name="entry_without_definition">此词条尚无释义。</string>
     <string name="word_without_entry">此词尚无 ONT 词条。</string>
     <string name="strong_number">斯特朗编号 %1$s</string>

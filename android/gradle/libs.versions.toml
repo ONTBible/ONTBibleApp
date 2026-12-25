@@ -13,10 +13,13 @@ sentry = "8.30.0"
 # stable en cours, et le BOM de Compose suit son propre calendrier daté.
 agp = "9.3.0"
 # Les licences des bibliothèques embarquées, engendrées depuis Gradle
-# (mikepenz/AboutLibraries, Apache-2.0). 14.0.0 et non la 15.x : la 15.3.0
-# tire Compose 1.12 (le BOM de device en est à 1.11.4), et toutes les 15.x
-# tirent androidx.core 1.19, qui exige compileSdk 37 (device en est à 36).
-# On montera avec la refonte, qui porte le BOM 2026.11 et le SDK 37.1.
+# (mikepenz/AboutLibraries, Apache-2.0). 14.0.0 et non la 15.x, relu le
+# 24/12/26 sur la 15.3.0 : les anciens empêchements sont levés (BOM 2026.11,
+# compileSdk 37.1), mais la 15 a refait ses rangées, et TraditionalRow comme
+# RefinedRow écrivent `maxLines = 1` en dur sur le nom, sans réglage. Le
+# `nameMaxLines = 3` d'OpenSourceLicenses n'aurait plus d'effet, et un nom long
+# au texte agrandi redeviendrait « … Mate… ». Monter le jour où le nom se replie
+# (ou en écrivant notre propre `libraryRow`).
 aboutlibraries = "14.0.0"
 kotlin = "2.4.10"
 composeBom = "2026.11.01"

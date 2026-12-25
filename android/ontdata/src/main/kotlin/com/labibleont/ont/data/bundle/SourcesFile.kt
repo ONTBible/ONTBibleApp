@@ -12,6 +12,7 @@ import com.labibleont.ont.kit.sources.SourceVerse
 import com.labibleont.ont.kit.sources.SourceWord
 import com.labibleont.ont.kit.sources.Transmission
 import com.labibleont.ont.kit.sources.Witness
+import java.text.Normalizer
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -100,6 +101,8 @@ internal data class SourceVerseFile(
     val t: String,
     /** Absent quand le témoin n'étiquette pas (`skip_serializing_if`). */
     @SerialName("mots") val words: List<SourceWordFile> = emptyList(),
+    /** Le chapitre du témoin en vis-à-vis, quand il ne suit pas la numérotation ONT. */
+    val bloc: String? = null,
 )
 
 @Serializable
@@ -120,7 +123,10 @@ internal data class SourceWordFile(
 // ── La forme du fichier devient le domaine ────────────────────────────────
 
 /** `témoin` / `fichier` — des valeurs du fichier, pas des textes : elles ne se traduisent pas. */
-internal fun absenceCause(raw: String): AbsenceCause = when (raw) {
+// NFC d'abord : Swift compare deux `String` à l'équivalence canonique près, et
+// iOS reconnaît donc « témoin » même décomposé. Kotlin compare les points de
+// code ; sans cette ligne, Android en faisait une cause inconnue.
+internal fun absenceCause(raw: String): AbsenceCause = when (Normalizer.normalize(raw, Normalizer.Form.NFC)) {
     "témoin" -> AbsenceCause.TextLost
     "fichier" -> AbsenceCause.NoReusableEdition
     else -> AbsenceCause.Unknown(raw)
@@ -145,6 +151,7 @@ internal fun SourceVerseFile.toDomain(rank: Int): SourceVerse = SourceVerse(
     number = n,
     text = t,
     words = words.mapIndexed { i, mot -> mot.toDomain(i) },
+    block = bloc?.takeIf { it.isNotBlank() },
 )
 
 /**
@@ -158,12 +165,11 @@ internal fun SourceVerseFile.toDomain(rank: Int): SourceVerse = SourceVerse(
 internal fun SourcesManifestFile.sources(book: String): BookSources {
     val entry = books[book] ?: return BookSources.None(null)
     val keys = entry.witnesses.keys.sorted()
-    if (keys.isEmpty()) {
-        return BookSources.None(
-            entry.transmission?.let { Transmission(it, entry.cause?.let(::absenceCause)) },
-        )
-    }
-    return BookSources.Witnesses(keys.mapNotNull { key -> witnesses[key]?.toDomain(key) })
+    val transmission = entry.transmission?.let { Transmission(it, entry.cause?.let(::absenceCause)) }
+    if (keys.isEmpty()) return BookSources.None(transmission)
+    // La phrase suit les témoins quand le vault écrit les deux : elle n'est
+    // pas réservée aux livres sans texte.
+    return BookSources.Witnesses(keys.mapNotNull { key -> witnesses[key]?.toDomain(key) }, transmission)
 }
 
 internal fun WitnessBookFile.unit(id: String, witness: Witness): SourceUnit? {

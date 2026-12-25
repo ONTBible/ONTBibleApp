@@ -14,6 +14,8 @@ import com.labibleont.ont.data.remote.BackgroundSync
 import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.data.remote.DiskChuqqotRepository
 import com.labibleont.ont.data.remote.DiskCorpusRepository
+import com.labibleont.ont.data.remote.DiskDailyVerseRepository
+import com.labibleont.ont.widget.redrawDailyVerseWidgets
 import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
@@ -163,7 +165,10 @@ public class CorpusRefreshWorker(
             reporter = reporter,
         )
         reporter.breadcrumb("corpus rafraîchi en arrière-plan : ${if (changed) "neuf" else "rien de neuf"}")
-        if (changed) CorpusRefresh.reloadOpenApp()
+        if (changed) {
+            CorpusRefresh.reloadOpenApp()
+            redrawDailyVerseWidgets(applicationContext)
+        }
         // Succès même quand rien n'a changé, comme iOS : la tâche a fait ce
         // qu'on lui demandait. `retry()` ferait relancer une passe qui n'a
         // rien à rattraper — les pannes sont déjà remontées, et la période
@@ -200,6 +205,7 @@ internal class CorpusReaders(
     val sources: DiskSourcesRepository,
     val chuqqot: DiskChuqqotRepository,
     val index: DiskSearchIndex,
+    val daily: DiskDailyVerseRepository,
 ) : ViewModel() {
 
     private val changes = MutableStateFlow(0)
@@ -232,6 +238,7 @@ internal class CorpusReaders(
         index.oublier()
         chuqqot.oublier()
         sources.oublier()
+        daily.oublier()
         changes.update { it + 1 }
     }
 

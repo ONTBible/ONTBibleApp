@@ -1,11 +1,14 @@
 package com.labibleont.ont
 
+import com.labibleont.ont.designsystem.motion.BACK_EXIT_MILLIS
+import com.labibleont.ont.designsystem.motion.BackGesture
+import com.labibleont.ont.designsystem.motion.leavingOnBack
+import com.labibleont.ont.designsystem.motion.revealedOnBack
 import com.labibleont.ont.designsystem.motion.rememberReducedMotion
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Surface
 import androidx.activity.compose.BackHandler
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.key
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animate
@@ -132,7 +135,6 @@ import com.labibleont.ont.data.account.ServiceDeCompte
 import com.labibleont.ont.data.account.ServiceDeSynchronisation
 import com.labibleont.ont.data.account.ServiceDesDroits
 import com.labibleont.ont.data.bundle.AssetCorpusRepository
-import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
 import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetShemotRepository
 import com.labibleont.ont.data.bundle.BridgeCatalog
@@ -143,6 +145,8 @@ import com.labibleont.ont.data.remote.WorkshopUpdater
 import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.data.remote.DiskChuqqotRepository
 import com.labibleont.ont.data.remote.DiskCorpusRepository
+import com.labibleont.ont.data.remote.DiskDailyVerseRepository
+import com.labibleont.ont.widget.redrawDailyVerseWidgets
 import com.labibleont.ont.data.remote.ChainedShemotRepository
 import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
@@ -229,6 +233,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -444,16 +449,11 @@ private fun VoletDeFiche(
     }
 }
 
-/** Un geste de retour en cours : où il mène, et jusqu'où le doigt est allé. */
+/** Un geste de retour en cours : où il mène, et le geste lui-même. */
 private data class RetourEnCours(
     val destination: Ecran,
-    val progression: Float,
-    val depuisLaDroite: Boolean,
-    /** De 0 à 1 une fois le geste lâché, le temps que l'écran courant s'efface. */
-    val sortie: Float = 0f,
+    val geste: BackGesture,
 )
-
-private const val SORTIE_DU_RETOUR_MS = 160
 
 /**
  * L'écran courant, et pendant un geste de retour celui où il mène, dessous.
@@ -481,30 +481,14 @@ private fun EcransEmpiles(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .then(
-                            if (geste == null) {
-                                Modifier
-                            } else {
-                                Modifier.graphicsLayer {
-                                    val p = geste.progression
-                                    val echelle = 1f - 0.1f * p
-                                    scaleX = echelle
-                                    scaleY = echelle
-                                    val decalage = (size.width / 20f - 8.dp.toPx()).coerceAtLeast(0f) * p
-                                    translationX = if (geste.depuisLaDroite) -decalage else decalage
-                                    shape = RoundedCornerShape((32f * p).dp)
-                                    clip = true
-                                    alpha = 1f - geste.sortie
-                                }
-                            },
-                        ),
+                        .leavingOnBack(geste?.geste),
                 ) {
                     contenu(affiche, auPremierPlan)
                     if (!auPremierPlan && retour != null) {
                         Box(
                             Modifier
                                 .matchParentSize()
-                                .background(Color.Black.copy(alpha = 0.32f * (1f - retour.progression))),
+                                .revealedOnBack(retour.geste),
                         )
                     }
                 }
@@ -658,6 +642,12 @@ public class MainActivity : ComponentActivity() {
                     },
                     chuqqot = DiskChuqqotRepository(applicationContext, dossierDuCorpus),
                     index = DiskSearchIndex(applicationContext, dossierDuCorpus),
+                    // Le vivier de l'atelier lu, à défaut celui du publié, puis
+                    // du paquet (iOS #1047).
+                    daily = DiskDailyVerseRepository(
+                        applicationContext,
+                        listOfNotNull(workshopInUse, CorpusUpdater.dossierParDefaut(applicationContext)),
+                    ),
                 )
             },
         )["lecteurs-du-disque", CorpusReaders::class.java]
@@ -668,7 +658,7 @@ public class MainActivity : ComponentActivity() {
         val sources = lecteursDuDisque.sources
         val chuqqotDuCorpus = lecteursDuDisque.chuqqot
         val index = lecteursDuDisque.index
-        val vivier = AssetDailyVerseRepository(applicationContext)
+        val vivier = lecteursDuDisque.daily
         val rapporteur = SentryReporter()
         val lecteur = FileReaderStore(applicationContext, rapporteur)
 
@@ -754,7 +744,12 @@ public class MainActivity : ComponentActivity() {
                     CorpusUpdater(applicationContext, rapporteur = rapporteur, languages = chaineDesFiches).synchroniser()
                 }
             }
-                .onSuccess { remplaces -> if (BackgroundSync.shouldReload(remplaces, null)) lecteursDuDisque.reload() }
+                .onSuccess { remplaces ->
+                    if (BackgroundSync.shouldReload(remplaces, null)) {
+                        lecteursDuDisque.reload()
+                        runBlocking { redrawDailyVerseWidgets(applicationContext) }
+                    }
+                }
                 // La prise la plus large de l'app : elle enveloppait toute la
                 // synchronisation et jetait tout. Un corpus qui ne se met
                 // jamais à jour se voit — le texte ne bouge plus — mais rien
@@ -1339,16 +1334,18 @@ private fun Racine(
                 if (destination != null) {
                     retourEnCours = RetourEnCours(
                         destination = destination,
-                        progression = evenement.progress,
-                        depuisLaDroite = evenement.swipeEdge == BackEventCompat.EDGE_RIGHT,
+                        geste = BackGesture(
+                            progress = evenement.progress,
+                            fromRightEdge = evenement.swipeEdge == BackEventCompat.EDGE_RIGHT,
+                        ),
                     )
                 }
             }
             // Au lâcher, l'écran courant finit de s'effacer avant de céder la
             // place : la destination, déjà composée dessous, reste telle quelle.
             retourEnCours?.let { enCours ->
-                animate(0f, 1f, animationSpec = tween(SORTIE_DU_RETOUR_MS)) { sortie, _ ->
-                    retourEnCours = enCours.copy(sortie = sortie)
+                animate(0f, 1f, animationSpec = tween(BACK_EXIT_MILLIS)) { sortie, _ ->
+                    retourEnCours = enCours.copy(geste = enCours.geste.copy(exit = sortie))
                 }
             }
             retourAccompli()
@@ -1600,12 +1597,14 @@ private fun Racine(
             affiche != Ecran.Onglets -> null
             onglet == Onglet.BIBLE -> stringResource(FeaturesR.string.app_name)
             onglet == Onglet.LEXIQUE -> stringResource(FeaturesR.string.tab_lexicon)
-            // Une ḥuqqah ouverte porte son propre en-tête, avec son retour.
+            // Une ḥuqqah ouverte porte son propre en-tête ; son retour est dans
+            // la petite barre (`huqqahOuverte`).
             onglet == Onglet.HUQQOT && chuqqot.ouverte == null -> stringResource(FeaturesR.string.tab_huqqot)
             onglet == Onglet.VOUS && !compact -> stringResource(FeaturesR.string.compte)
             else -> null
         }
         val recentsEnGrandeBarre = affiche == Ecran.Onglets && onglet == Onglet.RECENTS
+        val huqqahOuverte = affiche == Ecran.Onglets && onglet == Onglet.HUQQOT && chuqqot.ouverte != null
         val repliDeLaBarre = if (titreDeLOnglet != null || recentsEnGrandeBarre) {
             TopAppBarDefaults.exitUntilCollapsedScrollBehavior(etatsDesBarres.getValue(onglet))
         } else {
@@ -1795,15 +1794,26 @@ private fun Racine(
                         ),
                         scrollBehavior = repliDeLaBarre,
                     )
-                } else if (compact) {
+                } else if (compact || huqqahOuverte) {
                     TopAppBar(
                         title = {},
-                        // ☰ en tête, à la racine de chaque onglet : il découvre
-                        // le panneau Qahal. Son nom pour le lecteur d'écran est
-                        // celui du panneau, comme sur iOS.
                         navigationIcon = {
-                            IconButton(onClick = { panneauOuvert = true }) {
-                                Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
+                            if (huqqahOuverte) {
+                                // Une ḥuqqah ouverte : le retour prend la place du
+                                // ☰, dans la barre qui reste, et non plus en haut de
+                                // la page, où il partait au premier défilement. Sans
+                                // titre à côté (Gloire, 16/12/26). Sur tablette
+                                // aussi : la barre n'y paraît que pour lui.
+                                IconButton(onClick = { chuqqot.ouverte = null }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(FeaturesR.string.tab_huqqot))
+                                }
+                            } else {
+                                // ☰ en tête, à la racine de chaque onglet : il
+                                // découvre le panneau Qahal. Son nom pour le lecteur
+                                // d'écran est celui du panneau, comme sur iOS.
+                                IconButton(onClick = { panneauOuvert = true }) {
+                                    Icon(Icons.Filled.Menu, contentDescription = stringResource(FeaturesR.string.tab_qahal))
+                                }
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(

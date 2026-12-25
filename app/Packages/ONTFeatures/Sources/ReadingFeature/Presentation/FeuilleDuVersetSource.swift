@@ -67,12 +67,36 @@ public struct VersetAffiche: Identifiable, Hashable, Sendable {
     /// Le verset entier, joint — il garde la ponctuation que les mots perdent.
     public let texte: String
     public let mots: [MotAffiche]
+    /// Le bloc du témoin que `texte` reproduit — un chapitre entier, « 12 » —
+    /// quand le témoin n'a pas de verset à mettre en face.
+    public let bloc: String?
 
-    public init(id: Int, numero: Int, texte: String, mots: [MotAffiche]) {
+    public init(id: Int, numero: Int, texte: String, mots: [MotAffiche], bloc: String? = nil) {
         self.id = id
         self.numero = numero
         self.texte = texte
         self.mots = mots
+        self.bloc = bloc
+    }
+
+    /// Le témoin n'a rien en face de ce verset.
+    public var isWithoutCounterpart: Bool {
+        bloc == nil && texte.isEmpty && mots.isEmpty
+    }
+
+    /// **Ce qu'il faut dire au-dessus d'un texte plus large que le verset.**
+    ///
+    /// Un chapitre entier rendu sans cette ligne passerait pour le grec exact
+    /// du verset. Elle nomme donc le bloc **et l'œuvre**, par le nom que le
+    /// manifeste donne au témoin — jamais par un texte écrit ici.
+    ///
+    /// `nil` pour un verset ordinaire : il n'y a rien à annoncer.
+    public func blockAnnouncement(witness: TemoinAffiche?) -> String? {
+        guard let bloc else { return nil }
+        guard let name = witness?.nom, !name.isEmpty else {
+            return String(localized: "Chapitre \(bloc)")
+        }
+        return String(localized: "Chapitre \(bloc) · \(name)")
     }
 }
 
@@ -89,6 +113,54 @@ public struct TemoinAffiche: Identifiable, Hashable, Sendable {
         self.nom = nom
         self.langue = langue
     }
+}
+
+/// **Comment l'écriture d'un témoin se pose à l'écran.**
+///
+/// La feuille est née avec un seul témoin, l'hébreu, et imposait sa direction
+/// et sa police à tout ce qu'elle montrait. Un témoin grec, latin ou guèze
+/// s'y serait affiché à l'envers : mots inversés, alignement à droite.
+///
+/// La direction se **lit** dans `Langue.versLaGauche` — la liste des écritures
+/// qui courent vers la gauche vit dans le domaine, et n'est pas recopiée ici.
+public struct SourceScript: Hashable, Sendable {
+    public let direction: LayoutDirection
+    /// Vrai pour l'hébreu et l'araméen, que la police hébraïque du lecteur
+    /// porte. Les autres écritures prennent la police de lecture, et le
+    /// système supplée les signes qu'elle n'a pas.
+    public let usesHebrewFace: Bool
+
+    public init(languageCode: String) {
+        direction = Langue(code: languageCode).versLaGauche ? .rightToLeft : .leftToRight
+        usesHebrewFace = Self.hebrewFaceLanguages.contains(languageCode)
+    }
+
+    private static let hebrewFaceLanguages: Set<String> = ["he", "hbo", "arc"]
+
+    /// L'écriture de la feuille d'origine, quand aucun témoin n'est connu.
+    public static let hebrew = SourceScript(languageCode: "he")
+
+    func font(_ theme: ONTTheme) -> Font {
+        usesHebrewFace ? theme.type.hebrew.font : theme.type.corpus.font
+    }
+
+    /// Le bord où commence une ligne, dans un conteneur qui court vers la droite.
+    var leadingEdge: Alignment { direction == .rightToLeft ? .trailing : .leading }
+}
+
+private struct SourceScriptKey: EnvironmentKey {
+    static let defaultValue = SourceScript.hebrew
+}
+
+extension EnvironmentValues {
+    fileprivate var sourceScript: SourceScript {
+        get { self[SourceScriptKey.self] }
+        set { self[SourceScriptKey.self] = newValue }
+    }
+}
+
+extension TemoinAffiche {
+    public var script: SourceScript { SourceScript(languageCode: langue) }
 }
 
 // MARK: - La feuille
@@ -127,6 +199,8 @@ public struct FeuilleDuVersetSource: View {
     let titreDeLUnite: String
     let temoins: [TemoinAffiche]
     let versets: [VersetAffiche]
+    /// Ce que le vault dit de la transmission du livre, mot pour mot.
+    let transmission: String?
 
     @Environment(\.ontFicheDunMot) private var ficheDunMot
 
@@ -160,12 +234,14 @@ public struct FeuilleDuVersetSource: View {
         titreDeLUnite: String,
         temoins: [TemoinAffiche],
         versets: [VersetAffiche],
+        transmission: String? = nil,
         temoinChoisi: Binding<String>,
         positionInitiale: Int
     ) {
         self.titreDeLUnite = titreDeLUnite
         self.temoins = temoins
         self.versets = versets
+        self.transmission = transmission
         self._temoinChoisi = temoinChoisi
         self._position = State(initialValue: positionInitiale)
     }
@@ -173,6 +249,12 @@ public struct FeuilleDuVersetSource: View {
     private var verset: VersetAffiche? {
         versets.indices.contains(position) ? versets[position] : nil
     }
+
+    private var temoinAffiche: TemoinAffiche? {
+        temoins.first { $0.id == temoinChoisi } ?? temoins.first
+    }
+
+    private var script: SourceScript { temoinAffiche?.script ?? .hebrew }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -196,6 +278,7 @@ public struct FeuilleDuVersetSource: View {
             }
         }
         .background(theme.background)
+        .environment(\.sourceScript, script)
     }
 
     // MARK: - L'en-tête
@@ -235,9 +318,24 @@ public struct FeuilleDuVersetSource: View {
     /// désignation d'un verset.
     private func corpsDuVerset(_ v: VersetAffiche) -> some View {
         VStack(alignment: .leading, spacing: spacing.s) {
+            // **La phrase du vault reste au-dessus du texte qu'elle nuance.**
+            // Un témoin tardif montré seul passerait pour la source.
+            if let transmission {
+                Text(verbatim: transmission)
+                    .font(ONTUI.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, spacing.s)
+            }
             Text("verset \(v.numero)")
                 .font(ONTUI.caption)
                 .foregroundStyle(.secondary)
+            if let annonce = v.blockAnnouncement(witness: temoinAffiche) {
+                Text(verbatim: annonce)
+                    .font(ONTUI.footnote.weight(.semibold))
+                    .foregroundStyle(theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             // **Le verset prend la hauteur qu'il lui faut, et pas davantage.**
             //
@@ -261,7 +359,7 @@ public struct FeuilleDuVersetSource: View {
             // qu'aux versets longs — qui défilent alors, ce qui est le bon prix.
             ScrollView(.vertical) {
                 motsEnFlot(v)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .frame(maxWidth: .infinity, alignment: script.leadingEdge)
                     // **De l'air autour du verset, et pas une hauteur fixe.**
                     //
                     // La correction précédente avait supprimé les 260 points
@@ -295,16 +393,23 @@ public struct FeuilleDuVersetSource: View {
     /// lignes dans le bon sens. Le flot suit alors le texte réel — un verset
     /// long se replie comme il se replierait sur une page.
     @ViewBuilder private func motsEnFlot(_ v: VersetAffiche) -> some View {
-        if v.mots.isEmpty {
+        if v.isWithoutCounterpart {
+            // Le rang est tenu, le texte est vide : on le dit, plutôt que de
+            // laisser un blanc qui se lirait comme une panne.
+            Text("Pas de vis-à-vis pour ce verset.")
+                .font(ONTUI.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if v.mots.isEmpty {
             // **Un témoin qui n'étiquette pas ses mots montre quand même son
             // verset.** La feuille restait vide au-dessus de la pagination ;
             // Android montrait le texte entier, et c'est lui qui avait raison
             // (#957, 24/12/26).
             Text(v.texte)
-                .font(theme.type.hebrew.font)
+                .font(script.font(theme))
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .environment(\.layoutDirection, .rightToLeft)
+                .environment(\.layoutDirection, script.direction)
         } else {
             flotEtiquete(v)
         }
@@ -322,7 +427,7 @@ public struct FeuilleDuVersetSource: View {
             // mot qu'il touche et la carte qui répond.
             ONTMouvement.avec(reduceMotion, ONTMouvement.ressortVif) { mot = index }
         }
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, script.direction)
     }
 
     private var pagination: some View {
@@ -686,6 +791,7 @@ private final class CadresDesCartes {
 
 private struct CarteDuMot: View {
     @Environment(\.ontTheme) private var theme
+    @Environment(\.sourceScript) private var script
     @Environment(\.dynamicTypeSize) private var tailleDuTexte
     private let spacing = ONTSpacing()
 
@@ -736,13 +842,13 @@ private struct CarteDuMot: View {
         dispositionDeLEntete {
             VStack(alignment: .leading, spacing: 2) {
                 Text(isole(mot.forme))
-                    .font(theme.type.hebrew.font)
+                    .font(script.font(theme))
                     // Un mot hébreu ne se coupe pas : trop large pour la
                     // carte, il se réduit au lieu d'être rogné.
                     .lineLimit(1)
                     .minimumScaleFactor(0.25)
                     .foregroundStyle(theme.ink)
-                    .environment(\.layoutDirection, .rightToLeft)
+                    .environment(\.layoutDirection, script.direction)
                 if let titre = fiche?.titre ?? mot.translitteration {
                     // La Literata est plus large que le sans-serif, et la
                     // carte a une largeur fixe : au réglage AX3, « bə-réshīth »
@@ -856,6 +962,7 @@ private struct FlotDeMots: View {
     /// ligne à la suivante.
     @Namespace private var pastille
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.sourceScript) private var script
 
     /// Les couches du verset — voir `body`.
     private enum Couche {
@@ -927,7 +1034,7 @@ private struct FlotDeMots: View {
             ForEach(mots) { m in
                 VStack(spacing: 1) {
                     Text("\u{2068}\(m.forme)\u{2069}")
-                        .font(theme.type.hebrew.font)
+                        .font(script.font(theme))
                         .lineLimit(1)
                         .minimumScaleFactor(0.25)
                     // **La translittération sous le mot**, demandée par
@@ -1062,9 +1169,8 @@ extension FeuilleDuVersetSource {
     /// c'est ici qu'il faudra un `@State` — le rendre maintenant serait tenir
     /// un état que rien ne peut encore faire changer.
     init(titreDeLUnite: String, position: PositionDeVerset, sources: any SourcesRepository) {
-        let temoins = sources.sources(livre: position.livre)
-            .temoinsDisponibles
-            .map(TemoinAffiche.init)
+        let duLivre = sources.sources(livre: position.livre)
+        let temoins = duLivre.temoinsDisponibles.map(TemoinAffiche.init)
         let premier = temoins.first?.id ?? ""
         let versets =
             sources.unite(livre: position.livre, temoin: premier, unite: position.unite)?
@@ -1073,6 +1179,7 @@ extension FeuilleDuVersetSource {
             titreDeLUnite: titreDeLUnite,
             temoins: temoins,
             versets: versets,
+            transmission: duLivre.transmission?.explication,
             temoinChoisi: .constant(premier),
             positionInitiale: position.position
         )

@@ -12,6 +12,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.updateAll
 import androidx.glance.appwidget.provideContent
 import androidx.glance.action.actionStartActivity
 import androidx.glance.appwidget.action.actionStartActivity
@@ -27,7 +28,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.labibleont.ont.MainActivity
-import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
+import com.labibleont.ont.data.remote.DiskDailyVerseRepository
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.kit.reader.DailySelection
 import java.time.Instant
@@ -65,7 +66,7 @@ import com.labibleont.ont.kit.reader.LienProfond
 public class VersetDuJourWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val vivier = AssetDailyVerseRepository(context).pool()
+        val vivier = DiskDailyVerseRepository.outsideTheApp(context).pool()
         val verset = DailySelection.verse(Instant.now(), vivier)
 
         provideContent {
@@ -150,6 +151,23 @@ public class VersetDuJourWidget : GlanceAppWidget() {
                 maxLines = 6,
             )
         }
+    }
+}
+
+/**
+ * Redessine les widgets posés : une parution vient de poser un vivier neuf
+ * (iOS #1047). Sans ce geste, le widget garderait l'ancien jusqu'au passage
+ * de minuit, puisqu'aucun réveil périodique ne le relit (`updatePeriodMillis`
+ * à zéro). Appelé hors du fil principal ; un échec ne coûte qu'un widget en
+ * retard d'un jour, pas une synchronisation.
+ */
+internal suspend fun redrawDailyVerseWidgets(context: Context) {
+    try {
+        VersetDuJourWidget().updateAll(context)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Le widget se redessinera au passage de minuit.
     }
 }
 
