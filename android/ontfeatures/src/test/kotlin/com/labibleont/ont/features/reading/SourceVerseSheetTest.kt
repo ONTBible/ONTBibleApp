@@ -1,7 +1,12 @@
 package com.labibleont.ont.features.reading
 
+import androidx.compose.ui.unit.LayoutDirection
+import com.labibleont.ont.kit.sources.SourceLanguage
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Les deux décisions de présentation de la feuille du verset d'origine. */
@@ -42,5 +47,32 @@ class SourceVerseSheetTest {
     fun uneFicheQuiADesBlocsNAppelleAucunMessage() {
         val bloc = com.labibleont.ont.kit.corpus.Block.Paragraph(emptyList())
         assertNull(emptyCardMessage(EntryLookup.Found(WordEntry("bāřāʾ", null, listOf(bloc)))))
+    }
+
+    /** Décision d'iOS du 24/12/26, forme d'iOS #1008 : l'écriture suit la langue du témoin. */
+    @Test
+    fun lEcritureSuitLaLangueDuTemoin() {
+        for (code in listOf("he", "hbo", "arc")) {
+            assertEquals(code, SourceScript(LayoutDirection.Rtl, usesHebrewFace = true), SourceScript.of(SourceLanguage(code)))
+        }
+        // Le syriaque court vers la gauche, mais la police hébraïque ne le porte pas.
+        assertEquals(SourceScript(LayoutDirection.Rtl, usesHebrewFace = false), SourceScript.of(SourceLanguage("syr")))
+        for (code in listOf("grc", "lat", "gez", "xx")) {
+            assertEquals(code, SourceScript(LayoutDirection.Ltr, usesHebrewFace = false), SourceScript.of(SourceLanguage(code)))
+        }
+        assertEquals(SourceScript(LayoutDirection.Rtl, usesHebrewFace = true), SourceScript.of(null))
+    }
+
+    /**
+     * La feuille ne pose plus de droite-à-gauche en dur : les deux sites
+     * l'imposaient à tout témoin, grec et guèze compris.
+     */
+    @Test
+    fun laFeuilleNImposePlusLaDroiteAGauche() {
+        val source = File("src/main/kotlin/com/labibleont/ont/features/reading/SourceVerseSheet.kt")
+        assertTrue("témoin : le fichier doit exister depuis ${File(".").absolutePath}", source.isFile)
+        val texte = source.readText()
+        assertFalse(texte.contains("provides LayoutDirection.Rtl"))
+        assertEquals(2, Regex("""LocalLayoutDirection provides script\.direction""").findAll(texte).count())
     }
 }

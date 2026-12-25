@@ -284,6 +284,9 @@
     <string name="next_verse">次の節</string>
     <string name="no_source_text">この単元には原典がありません</string>
     <string name="witness_not_covering">底本はまだこの箇所を収録していません。</string>
+    <string name="source_block_chapter">第%1$s章</string>
+    <string name="source_block_chapter_of_witness">第%1$s章 · %2$s</string>
+    <string name="source_verse_without_counterpart">この節に対応する本文はありません。</string>
     <string name="entry_without_definition">この項目にはまだ定義がありません。</string>
     <string name="word_without_entry">この語にはまだ ONT の項目がありません。</string>
     <string name="strong_number">ストロング番号 %1$s</string>
