@@ -95,8 +95,9 @@ public fun TermSheet(
             }
             // Un terme non balisé n'est pas un terme oublié : c'est un mot que
             // la traduction a fixé et qui se lit dans le corps. Le dire évite
-            // qu'on cherche un intraduisible là où il n'y en a pas.
-            if (!entree.tagged) {
+            // qu'on cherche un intraduisible là où il n'y en a pas. Un mot
+            // courant n'a pas d'étiquette, et rien ne garde sa place (#967).
+            if (entree.isFixedVocabulary) {
                 Text(
                     stringResource(R.string.fixed_vocabulary),
                     fontSize = 13.sp,

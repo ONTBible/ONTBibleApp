@@ -215,7 +215,7 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit, choi
             fontSize = 12.sp,
             color = ONTColors.inkSoft(theme),
         )
-        if (!entree.tagged) {
+        if (entree.isFixedVocabulary) {
             Text(
                 // Le §3 : traduit dans le corps, donc invisible au toucher,
                 // mais consultable ici. Le dire évite qu'on le cherche en vain
