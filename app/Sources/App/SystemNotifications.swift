@@ -120,9 +120,10 @@ final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate, S
     static let shared = NotificationPresenter()
 
     func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .list, .sound])
     }
 
     /// **La forme à `completionHandler`, et jamais la forme `async`.**
