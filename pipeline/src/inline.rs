@@ -1216,11 +1216,16 @@ mod tests {
     #[test]
     fn un_saut_de_ligne_separe_deux_mots_dans_le_texte_a_plat() {
         let nodes = vec![
-            Inline::Text { v: "mises en place.".into() },
+            Inline::Text {
+                v: "mises en place.".into(),
+            },
             Inline::Break,
             Inline::Text { v: "Il dit".into() },
         ];
-        assert_eq!(plain_text(&nodes, PlainOptions::default()), "mises en place. Il dit");
+        assert_eq!(
+            plain_text(&nodes, PlainOptions::default()),
+            "mises en place. Il dit"
+        );
     }
     use super::*;
 
