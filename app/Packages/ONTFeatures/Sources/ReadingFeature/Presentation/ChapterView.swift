@@ -15,6 +15,9 @@ private struct VerseAnchor: Hashable {
     let n: Int
 }
 
+/// La fin du texte, avant la place tenue pour la carte.
+private struct PageEndAnchor: Hashable {}
+
 /// La lecture d'une unité ONT.
 extension EnvironmentValues {
     /// Le verset mis en lumière à l'arrivée sur un passage visé — `nil` hors
@@ -129,8 +132,9 @@ struct ChapterView: View {
     /// sélection ne survit pas au chapitre qu'on quitte, et n'a rien à faire
     /// dans le modèle ni sur le disque.
     @State private var selection: Set<Int> = []
-    /// La hauteur de la carte des actions, dès sa première apparition.
+    /// La place tenue en bas de page pour la carte des actions.
     @State private var cardReserve: CGFloat = 0
+    @State private var glideBack: Task<Void, Never>?
     /// Le verset en lumière à l'arrivée — voir `SpotlightDimming`.
     @State private var spotlight: Int?
     /// La largeur que demanderait la pastille entière — voir la pastille.
@@ -323,6 +327,10 @@ struct ChapterView: View {
                 // le grain des marges, que `ontScreen()` pose plus bas.
                 .frame(maxWidth: ONTLayout.pageWidth)
                 .frame(maxWidth: .infinity)
+                .overlay(alignment: .bottom) {
+                    Color.clear.frame(height: 1).id(PageEndAnchor()).accessibilityHidden(true)
+                }
+                .padding(.bottom, cardReserve)
             }
             // **`scrollPosition` et non `scrollTo`, à cause de la paresse.**
             //
@@ -340,6 +348,14 @@ struct ChapterView: View {
             // `.scrollPosition(id:)` vise par identité dans la pile de cibles,
             // et la pile paresseuse sait s'y rendre sans avoir tout monté.
             .scrollPosition(id: $blocVise, anchor: .top)
+            .onScrollGeometryChange(for: VisiblePage.self) { page in
+                // `containerSize` exclut déjà les barres ; `visibleRect`, non.
+                VisiblePage(
+                    height: page.containerSize.height,
+                    distanceToEnd: page.contentSize.height + page.contentInsets.bottom - page.visibleRect.maxY)
+            } action: { _, page in
+                suivi.page = page
+            }
             // `.task(id:)` et non `.onAppear` : la tâche est **annulée** quand
             // la vue disparaît, donc un défilement en cours ne poursuit pas
             // une page qu'on vient de quitter.
@@ -352,6 +368,8 @@ struct ChapterView: View {
             }
             .onChange(of: selection) { avant, choisis in
                 if !choisis.isEmpty, spotlight != nil { spotlight = nil }
+                glideBack?.cancel()
+                if choisis.isEmpty { releaseCardReserve(using: proxy) }
                 // **Le verset choisi vient se poser au-dessus de la carte.**
                 // Sans ça, un verset touché en bas d'écran restait sous la
                 // carte des actions (Gloire, 17/12/26 : « un scroll auto qui
@@ -388,7 +406,7 @@ struct ChapterView: View {
                     // 0,7 s : Gloire a demandé un défilement deux fois plus lent
                     // au moins que les 0,3 s du premier essai (17/12/26).
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.7)) {
-                        proxy.scrollTo(VerseAnchor(n: premier), anchor: UnitPoint(x: 0.5, y: Self.hauteurDuVersetChoisi))
+                        proxy.scrollTo(VerseAnchor(n: premier), anchor: anchorAboveCard(verse: premier))
                     }
                 }
             }
@@ -471,39 +489,36 @@ struct ChapterView: View {
         // ne le faisait pas, ce qui n'avait pas de conséquence tant que le fond
         // était un aplat — et en aurait eu une dès le grain, qui vit là.
         .ontReadingScreen()
-        .safeAreaInset(edge: .bottom) {
-            // **La place de la carte reste après son départ.** La rendre
-            // raccourcissait la page d'un coup : au bas d'un chapitre, tout le
-            // texte sautait à la désélection (Gloire, 25/12/26, #1069).
-            ZStack(alignment: .bottom) {
-                Color.clear
-                    .frame(height: cardReserve)
-                    .allowsHitTesting(false)
-                if !selection.isEmpty {
-                    VerseActionBar(
-                        chapter: chapter,
-                        selection: $selection,
-                        noteTarget: $noteTarget,
-                        autoShare: $autoShare,
-                        sourceDemandee: $sourceDemandee
-                    )
-                        // Bornée pour la même raison que la page : la liseuse prend
-                        // toute la largeur de l'iPad depuis le pli, et sans cette
-                        // ligne la carte des couleurs s'étirerait d'un bord à
-                        // l'autre. Elle garde la mesure qu'elle avait.
-                        .frame(maxWidth: ONTLayout.pageWidth)
-                        .frame(maxWidth: .infinity)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
-                            cardReserve = $0
-                        }
-                        // **Sur place, et non en glissant du bas.** Le glissement
-                        // traversait la barre d'onglets ; tant que la carte était
-                        // opaque, ça ne se voyait pas ; en verre, une carte
-                        // fantôme passait par-dessus les onglets (vidéo de Gloire,
-                        // 17/12/26). Un fondu et un léger grossissement, ancrés en
-                        // bas, disent d'où elle vient sans rien traverser.
-                        .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
-                }
+        // **Par-dessus la page, jamais en la rétrécissant.** Posée par
+        // `safeAreaInset`, la carte changeait la hauteur visible ; la page
+        // retient où le verset choisi s'est posé **en fraction de cette
+        // hauteur**, et le replaçait d'un coup au départ de la carte (Gloire,
+        // 25/12/26, #1069). Sa place est une marge au bout du texte.
+        .overlay(alignment: .bottom) {
+            if !selection.isEmpty {
+                VerseActionBar(
+                    chapter: chapter,
+                    selection: $selection,
+                    noteTarget: $noteTarget,
+                    autoShare: $autoShare,
+                    sourceDemandee: $sourceDemandee
+                )
+                    // Bornée pour la même raison que la page : la liseuse prend
+                    // toute la largeur de l'iPad depuis le pli, et sans cette
+                    // ligne la carte des couleurs s'étirerait d'un bord à
+                    // l'autre. Elle garde la mesure qu'elle avait.
+                    .frame(maxWidth: ONTLayout.pageWidth)
+                    .frame(maxWidth: .infinity)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                        cardReserve = $0
+                    }
+                    // **Sur place, et non en glissant du bas.** Le glissement
+                    // traversait la barre d'onglets ; tant que la carte était
+                    // opaque, ça ne se voyait pas ; en verre, une carte
+                    // fantôme passait par-dessus les onglets (vidéo de Gloire,
+                    // 17/12/26). Un fondu et un léger grossissement, ancrés en
+                    // bas, disent d'où elle vient sans rien traverser.
+                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
             }
         }
         // 0,14 s et non 0,22. Le travail derrière un appui est désormais un
@@ -860,6 +875,45 @@ struct ChapterView: View {
         await allumer(aAllumer, using: proxy)
     }
 
+    /// L'ancre qui pose un verset à `hauteurDuVersetChoisi` de ce que la carte
+    /// laisse voir.
+    ///
+    /// Une ancre aligne la même fraction du verset et de la page **entière**,
+    /// d'où la hauteur du verset dans le calcul. Plus haut que la place libre,
+    /// il montre son début.
+    private func anchorAboveCard(verse: Int) -> UnitPoint {
+        let height = suivi.verseHeights[verse] ?? 0
+        let free = suivi.page.height - cardReserve - height
+        let whole = suivi.page.height - height
+        guard free > 0, whole > 0 else { return .top }
+        return UnitPoint(x: 0.5, y: Self.hauteurDuVersetChoisi * free / whole)
+    }
+
+    /// Rend la place de la carte sans que la page saute.
+    ///
+    /// Au bas d'un chapitre, la sélection a fait monter la page au-delà de sa
+    /// fin. Elle redescend comme elle est montée — « un scroll inversé »
+    /// (Gloire, 25/12/26, #1069). Ailleurs, elle ne bouge pas.
+    ///
+    /// **Défiler d'abord, rendre la place ensuite.** Animer la marge ne suffit
+    /// pas : la page est recalée sur sa fin dès la première image.
+    private func releaseCardReserve(using proxy: ScrollViewProxy) {
+        let beyondEnd = max(0, cardReserve - max(0, suivi.page.distanceToEnd))
+        guard beyondEnd > 1, !reduceMotion else {
+            cardReserve = 0
+            return
+        }
+        cardReserve = beyondEnd
+        glideBack = Task { @MainActor in
+            withAnimation(.easeInOut(duration: 0.7)) {
+                proxy.scrollTo(PageEndAnchor(), anchor: .bottom)
+            }
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            cardReserve = 0
+        }
+    }
+
     /// Amène le verset au tiers haut de l'écran, puis l'allume — comme
     /// Pinkha, 150 ms après.
     ///
@@ -1187,6 +1241,7 @@ private struct VerseRow: View {
             .ontTheme(from: theme.preferences)
         }
         .id(VerseAnchor(n: verse.n))
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { suivi.verseHeights[verse.n] = $0 }
         // La **visibilité**, pas l'apparition. Depuis que la pile n'est plus
         // paresseuse, toutes les lignes apparaissent d'un coup au chargement :
         // `onAppear` enregistrait donc le chapitre entier en une fois, et la
@@ -2112,6 +2167,9 @@ private struct FlowingVerses: View {
                         Color.clear
                             .frame(height: cadre.size.height * part.part)
                             .id(VerseAnchor(n: part.verset))
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                                suivi.verseHeights[part.verset] = $0
+                            }
                             .onScrollVisibilityChange(threshold: 0.5) { visible in
                                 if visible { suivi.entre(part.verset) } else { suivi.sort(part.verset) }
                             }

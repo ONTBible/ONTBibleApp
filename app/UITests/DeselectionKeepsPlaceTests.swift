@@ -1,11 +1,11 @@
 import UIKit
 import XCTest
 
-/// **Désélectionner un verset ne déplace pas la page.**
+/// **À la désélection, la page ne saute pas.**
 ///
-/// Le texte sautait en une seule image au départ de la carte des actions,
-/// surtout en fin de chapitre (vidéo de Gloire, 25/12/26, #1069). On compare l'écran d'avant et
-/// d'après, ligne de pixels par ligne de pixels.
+/// Elle reste en place, sauf au bas d'un chapitre : la sélection l'a fait monter
+/// au-delà de sa fin, et elle y redescend en douceur. Avant le 25/12/26, elle y
+/// revenait en une seule image (vidéo de Gloire, #1069).
 @MainActor
 final class DeselectionKeepsPlaceTests: XCTestCase {
     private let app = XCUIApplication.ont()
@@ -15,58 +15,74 @@ final class DeselectionKeepsPlaceTests: XCTestCase {
         app.launch()
     }
 
-    /// Au milieu du chapitre, puis tout en bas, où la page bute sur sa fin.
-    func testDeselectingKeepsThePageStill() {
-        app.open(URL(string: "ont://read/bereshit/bereshit-17?v=12")!)
-        Thread.sleep(forTimeInterval: 6)
-        measure("à l'arrivée")
-        app.swipeUp(velocity: .slow)
-        Thread.sleep(forTimeInterval: 2)
-        measure("après un défilement")
-        for _ in 0..<10 { app.swipeUp(velocity: .fast) }
-        Thread.sleep(forTimeInterval: 2)
-        measure("en fin de chapitre")
-        XCTAssertGreaterThan(measures, 25, "trop peu d'appuis ont désigné un verset pour conclure")
-    }
-
-    private var measures = 0
-
-    private func measure(_ place: String) {
-        for height in [0.24, 0.32, 0.40, 0.48, 0.56, 0.64, 0.72] {
-            for closesWithTheCross in [true, false] {
-                assertPageStays(tappingAt: height, closesWithTheCross: closesWithTheCross, place)
+    func testTheMiddleOfAChapterStaysStill() throws {
+        open("bereshit/bereshit-17")
+        for swipes in [2, 4, 4] {
+            for _ in 0..<swipes { app.swipeUp(velocity: .fast) }
+            Thread.sleep(forTimeInterval: 2)
+            for height in [0.32, 0.44, 0.56] {
+                let path = try pathAfterDeselecting(tappingFrom: height)
+                XCTAssertLessThanOrEqual(path.map(abs).max() ?? 0, 2, "la page a bougé : \(path)")
             }
         }
     }
 
-    private func assertPageStays(tappingAt height: Double, closesWithTheCross: Bool, _ place: String) {
-        point(height).tap()
-        let share = app.buttons["Partager"]
-        guard share.waitForExistence(timeout: 2) else {
-            print("ONT-SAUT \(place) \(height) : aucun verset")
-            return
-        }
-        Thread.sleep(forTimeInterval: 1.5)
-
+    /// Le glissement lui-même se vérifie sur un film : l'outil attend la fin
+    /// des animations avant de photographier.
+    func testTheEndOfAChapterComesBack() throws {
+        // Il finit sur un verset court, sans note en dessous.
+        open("toledot-adam-ve-chavah/toledot-adam-ve-chavah-7")
+        for _ in 0..<12 { app.swipeUp(velocity: .fast) }
+        Thread.sleep(forTimeInterval: 2)
         let before = inkByRow()
-        if closesWithTheCross {
-            app.buttons["Désélectionner"].firstMatch.tap()
-        } else {
-            // Le verset choisi s'est posé juste au-dessus de la carte.
-            point(0.44).tap()
-        }
-        guard share.waitForNonExistence(timeout: 2) else {
-            print("ONT-SAUT \(place) \(height) : l'appui a étendu la sélection")
-            app.buttons["Désélectionner"].firstMatch.tap()
-            Thread.sleep(forTimeInterval: 1)
-            return
-        }
-        Thread.sleep(forTimeInterval: 1)
 
-        let shift = shift(from: before, to: inkByRow())
-        measures += 1
-        print("ONT-SAUT \(place) \(height) \(closesWithTheCross ? "croix" : "appui") : \(shift) px")
-        XCTAssertLessThanOrEqual(abs(shift), 2, "la page a bougé de \(shift) px, \(place), \(height)")
+        try selectAVerse(from: 0.68)
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertNotEqual(shift(from: before, to: inkByRow()), 0, "la page n'est pas montée : l'épreuve ne mesure rien")
+
+        deselect()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertLessThanOrEqual(abs(shift(from: before, to: inkByRow())), 2, "la page n'est pas revenue à sa fin")
+    }
+
+    /// Sans verset dans le lien : il arriverait déjà choisi.
+    private func open(_ chapter: String) {
+        app.open(URL(string: "ont://read/\(chapter)")!)
+        Thread.sleep(forTimeInterval: 8)
+    }
+
+    /// Les décalages successifs de la page pendant la seconde et demie qui suit.
+    private func pathAfterDeselecting(tappingFrom height: Double) throws -> [Int] {
+        try selectAVerse(from: height)
+        Thread.sleep(forTimeInterval: 1.5)
+        let before = inkByRow()
+
+        deselect()
+        var screens: [[Double]] = []
+        let start = Date()
+        while Date().timeIntervalSince(start) < 1.5 { screens.append(inkByRow()) }
+        let path = screens.map { shift(from: before, to: $0) }
+        print("ONT-SAUT \(name) : \(path)")
+        return path
+    }
+
+    private func deselect() {
+        let cross = app.buttons["Désélectionner"].firstMatch.frame
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: cross.midX, dy: cross.midY)).tap()
+    }
+
+    /// Un appui peut tomber sur un intraduisible, qui ouvre sa fiche : on la
+    /// referme et on essaie plus bas.
+    private func selectAVerse(from height: Double) throws {
+        for offset in [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12] {
+            point(height + offset).tap()
+            if app.buttons["Partager"].waitForExistence(timeout: 2) { return }
+            let close = app.buttons["Fermer"].firstMatch
+            if close.exists { close.tap() }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTFail("aucun appui n'a désigné un verset")
     }
 
     private func point(_ height: Double) -> XCUICoordinate {

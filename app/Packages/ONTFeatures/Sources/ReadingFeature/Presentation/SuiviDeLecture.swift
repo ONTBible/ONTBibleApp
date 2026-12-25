@@ -36,6 +36,9 @@ import SwiftUI
 final class SuiviDeLecture {
     /// Les versets présents à l'écran. Le plus petit est celui du haut.
     private var visibles: Set<Int> = []
+    var page = VisiblePage()
+    /// La hauteur de chaque verset déjà monté.
+    var verseHeights: [Int: CGFloat] = [:]
     /// Vrai dès que le doigt a touché la page.
     private var aDefile = false
 
@@ -74,4 +77,12 @@ extension EnvironmentValues {
         get { self[SuiviDeLectureKey.self] }
         set { self[SuiviDeLectureKey.self] = newValue }
     }
+}
+
+/// Ce que la page montre, relevé pendant qu'elle défile.
+struct VisiblePage: Equatable {
+    /// La hauteur visible, entre la barre du haut et celle des onglets.
+    var height: CGFloat = 0
+    /// Ce qu'il reste à défiler avant la fin.
+    var distanceToEnd: CGFloat = .infinity
 }
