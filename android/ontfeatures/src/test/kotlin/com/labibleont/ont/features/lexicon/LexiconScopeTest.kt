@@ -54,6 +54,28 @@ class LexiconScopeTest {
         )
     }
 
+    // ʾ et ʿ sont des lettres pour Unicode (Lm) et ə n'est pas un e accentué :
+    // un repli des seuls accents les rangerait tous trois après z. iOS l'a vu
+    // dans son rail (#1022) ; ʿĀdāh doit se ranger sous A, Bəʾer avant Bina.
+    @Test
+    fun `demi-anneaux et schwa se rangent a leur lettre, pas apres z`() {
+        val l = toutLeLexique(
+            emptyList(),
+            listOf(
+                ShemEntry("zevulun", "Zəvulun"),
+                ShemEntry("bina", "Bina"),
+                ShemEntry("adah", "ʿĀdāh"),
+                ShemEntry("beer", "Bəʾer"),
+                ShemEntry("elohim", "ʾĔlōhīm"),
+            ),
+            "",
+        )
+        assertEquals(
+            listOf("ʿĀdāh", "Bəʾer", "Bina", "ʾĔlōhīm", "Zəvulun"),
+            l.map { it.titre },
+        )
+    }
+
     @Test
     fun `chercher un nom sous Tout le trouve`() {
         val l = toutLeLexique(entrees, noms + ShemEntry("shaul", "Shaʾul"), "shaul")
