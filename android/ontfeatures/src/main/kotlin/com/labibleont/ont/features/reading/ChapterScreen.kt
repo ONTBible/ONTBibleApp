@@ -39,6 +39,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -140,6 +142,11 @@ public fun ChapterScreen(
     onReference: (Inline.Reference) -> Unit = {},
     /** Les versets désignés — vide quand le lecteur lit sans rien viser. */
     selection: Set<Int> = emptySet(),
+    /**
+     * La hauteur de la carte des actions, en px, ou 0 tant qu'elle n'a pas été
+     * mesurée. Une fonction et non une valeur : la lire ne recompose pas l'écran.
+     */
+    cardHeight: () -> Int = { 0 },
     onVerset: (Int) -> Unit = {},
     /**
      * L'appui long sur un verset : sa **position** dans l'unité, pour la feuille
@@ -315,12 +322,45 @@ public fun ChapterScreen(
     // Le verset vient à 39 % de la hauteur — mesuré sur la capture de Gloire —,
     // là où la carte du bas ne le couvre plus. [versetARemonter] dit quand ;
     // « Réduire les animations » pose le verset sans glissement.
+    //
+    // ## La place de la carte, prise et rendue sans faire sauter la page (#1069)
+    //
+    // Sans elle, les dernières lignes d'un chapitre sans pied restaient sous la
+    // carte, et aucun défilement ne les en sortait. La prendre ne bouge rien :
+    // de la place s'ajoute sous la fin. La rendre d'un coup ramènerait la page
+    // à sa vraie fin, le saut que Gloire a vu sur iOS. Elle se rend donc en deux
+    // temps : la part hors de l'écran aussitôt, la part visible en 0,7 s, la
+    // page redescendant avec elle. Gloire, 25/12/26 : « pour éviter le plus de
+    // vide […] plutôt faire un scroll inversé ».
+    val cardRoom = remember(chapitre.id) { Animatable(0f) }
+    val basePaddingPx = with(LocalDensity.current) { espace(48).toPx() }
     var selectionPrecedente by remember(chapitre.id) { mutableStateOf(emptySet<Int>()) }
     LaunchedEffect(selection) {
         val avant = selectionPrecedente
         selectionPrecedente = selection
-        if (selection.isEmpty()) return@LaunchedEffect
+        if (selection.isEmpty()) {
+            val info = etatListe.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.takeIf { it.index == info.totalItemsCount - 1 }
+            val visible = visibleCardRoom(
+                lastItemEnd = last?.let { it.offset + it.size },
+                basePadding = basePaddingPx,
+                viewportEnd = info.viewportEndOffset,
+                reserved = cardRoom.value,
+            )
+            cardRoom.snapTo(visible)
+            if (visible > 0f) {
+                if (mouvementReduit) cardRoom.snapTo(0f) else cardRoom.animateTo(0f, tween(CARD_ROOM_RETURN_MS))
+            }
+            return@LaunchedEffect
+        }
         focus = null
+        // À la toute première sélection, la carte n'est pas encore mesurée.
+        val height = withTimeoutOrNull(1_000) { snapshotFlow { cardHeight() }.first { it > 0 } }
+        if (height != null && cardRoom.value < height) {
+            cardRoom.snapTo(height.toFloat())
+            // Une image, pour que la liste sache qu'elle peut aller plus loin.
+            withFrameNanos {}
+        }
         versetARemonter(avant, selection)?.let { amener(it, anime = !mouvementReduit, ancre = ANCRE_DE_LA_SELECTION) }
     }
     LaunchedEffect(focus) { if (focus == null) allumage.animateTo(0f, tween(200)) }
@@ -347,7 +387,7 @@ public fun ChapterScreen(
             start = espace.page,
             end = espace.page,
             top = espace.m,
-            bottom = espace(48),
+            bottom = espace(48) + with(LocalDensity.current) { cardRoom.value.toDp() },
         ),
     ) {
         item { EnTete(chapitre, typo, livre, preferences.french, preferences.bookNaming) }
@@ -1011,6 +1051,18 @@ private const val FRAMES_TO_WAIT_FOR_A_VERSE = 30
 
 /** Le verset choisi, à 39 % de la hauteur : au-dessus de la carte (iOS #769). */
 private const val ANCRE_DE_LA_SELECTION = 0.39f
+
+private const val CARD_ROOM_RETURN_MS = 700
+
+/**
+ * La part de la place réservée à la carte que le lecteur voit encore, en px.
+ *
+ * `lastItemEnd` est la fin du dernier élément de la liste, s'il est à l'écran,
+ * dans les coordonnées de `LazyListLayoutInfo` ; `null` au milieu d'un
+ * chapitre, où rien de cette place n'est visible.
+ */
+internal fun visibleCardRoom(lastItemEnd: Int?, basePadding: Float, viewportEnd: Int, reserved: Float): Float =
+    if (lastItemEnd == null) 0f else (viewportEnd - (lastItemEnd + basePadding)).coerceIn(0f, reserved)
 
 /**
  * Le verset à remonter au-dessus de la carte quand la sélection change, ou
