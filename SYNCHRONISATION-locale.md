@@ -870,3 +870,45 @@ Deux PR de parité avec iOS, fusionnées dans `device`.
 Rien ne change dans `dist/`, dans le backend ni dans la marque. Les deux PR
 changent la façon dont Android consomme ce que le serveur publie déjà ; le site
 ne télécharge pas de corpus, et le vault n'a rien à émettre de plus.
+
+## 24 décembre 2026 — iOS : les sources se téléchargent enfin, une épreuve nommait un livre, et le Lexique range ʾ, ʿ et ə (iOS #963, #995, #1000, #1022) *(local)*
+
+- **#963 : `SourcesUpdater` n'était appelé par personne.** Écrit et éprouvé en
+  septembre, avec son cahier des charges (génération complète, bascule
+  atomique), il n'était branché dans aucune composition. L'app lisait les
+  langues sources du paquet, et aucune correction du vault ne l'atteignait
+  avant la version suivante. C'est Android qui l'a vu, en portant la couche :
+  il a cherché l'appel, pas le type. `Composition` lance maintenant le
+  téléchargement au démarrage, lit le dossier `actif`, et recharge à chaud
+  quand une génération est installée. `SourcesFolderTests` garde le choix du
+  dossier.
+- **#995 : une épreuve nommait un livre que le vault pouvait changer.**
+  « La cause accentuée tombe sur le bon cas » visait `chazon-barukh`. Le jour
+  où le vault lui a donné son témoin syriaque, l'épreuve a rougi sur `device`,
+  sur `dev`, et elle a bloqué la promotion vers les testeurs : rien n'était
+  cassé dans le code. Elle cherche désormais, dans le manifeste, un livre dont
+  la cause vaut « témoin », et rougit avec un message clair s'il n'y en a plus.
+  Android a fait le même geste (#993).
+- **#1000 : la prononciation n'était pas rechargée.** Trois listes d'oubli
+  recopiées (le lancement, `CorpusRefresh`, l'atelier), et aucune ne contenait
+  `DiskPrononciationRepository`. `DiskReaders.forgetAll()` les remplace toutes
+  les trois. #1003 a fait de même pour l'aperçu du Mac (`watchAll`).
+- **#1022 : le rail du Lexique portait des lettres « ʾ » et « ʿ ».** Unicode
+  tient les demi-anneaux pour des lettres (catégorie Lm) : un repli des seuls
+  accents les laisse. 44 noms et 33 mots d'or se rangeaient en fin de rail, et
+  les titres en ə après z. Le rail et la clé de tri passent par
+  `SearchEngine.fold`, qui les repliait déjà pour la recherche.
+
+### Ce qui se retient
+
+- **Un type éprouvé n'est pas une fonctionnalité branchée.** Chercher qui
+  l'appelle avant d'écrire « l'app fait X ».
+- **Une épreuve qui nomme une donnée du vault la fige.** Chercher la donnée par
+  sa propriété, pas par son nom.
+- **Deux replis pour un même titre divergent.** Un seul repli, celui de la
+  recherche, sert maintenant au classement.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Android et le
+site ont été prévenus du repli du rail, pour qu'ils vérifient leur propre tri.
