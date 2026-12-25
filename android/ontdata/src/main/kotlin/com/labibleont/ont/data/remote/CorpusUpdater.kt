@@ -4,6 +4,7 @@ import android.content.Context
 import com.labibleont.ont.data.bundle.GlossaryTranslationShelf
 import com.labibleont.ont.data.bundle.ShemotLanguage
 import com.labibleont.ont.data.bundle.ShemotShelf
+import com.labibleont.ont.data.bundle.SourceLexiconShelf
 import com.labibleont.ont.kit.ports.Reporter
 import com.labibleont.ont.kit.ports.SilentReporter
 import java.io.File
@@ -104,6 +105,11 @@ public class CorpusUpdater internal constructor(
         val shemot: CarteDesShemot? = null,
         /** Absente tant que le site ne publie pas les mots d'or traduits (iOS #966). */
         val glossary: GlossaryMap? = null,
+        /**
+         * Les lexiques des langues sources, par code — `lexiques.grc` (#1063,
+         * site #489). Une carte à part, pour la raison de [CarteDesShemot].
+         */
+        val lexiques: Map<String, CarteDeLangue>? = null,
     ) {
         @Serializable
         internal data class Entree(val chemin: String, val empreinte: String, val octets: Int)
@@ -215,7 +221,21 @@ public class CorpusUpdater internal constructor(
                 val ecartes = if (shemot == null) emptySet() else setOf("shemot")
                 return fichiers.mapNotNull { (cle, e) -> if (cle in ecartes) null else noms[cle]?.let { it to e } } +
                     livres.map { (id, e) -> "books/$id.json" to e } +
-                    fichiersDesShemot
+                    fichiersDesShemot +
+                    sourceLexiconFiles
+            }
+
+        /**
+         * Les lexiques des langues sources, sous leurs noms locaux —
+         * `lexiques/grc/index.json`, `lexiques/grc/ab_ae.json`. Tous, quelle que
+         * soit la langue de l'interface : ce sont des langues du texte. Un code
+         * ou une clé de part qui sortirait du dossier est écarté.
+         */
+        private val sourceLexiconFiles: kotlin.collections.List<Pair<String, Entree>>
+            get() = lexiques.orEmpty().filterKeys { ShemotShelf.langueSure(it) }.flatMap { (language, map) ->
+                listOf(SourceLexiconShelf.indexPath(language) to map.index) +
+                    map.parts.filterKeys { ShemotShelf.cleDePartSure(it) }
+                        .map { (part, e) -> SourceLexiconShelf.partPath(language, part) to e }
             }
 
         /**
