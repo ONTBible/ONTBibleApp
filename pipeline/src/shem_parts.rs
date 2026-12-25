@@ -254,6 +254,7 @@ fn index_entry(entry: &ShemEntry, part: String) -> ShemIndexEntry {
         strong,
         hebrew,
         greek,
+        language,
         forms,
         body_count,
         gloss_count,
@@ -265,6 +266,7 @@ fn index_entry(entry: &ShemEntry, part: String) -> ShemIndexEntry {
         strong: strong.clone(),
         hebrew: hebrew.clone(),
         greek: greek.clone(),
+        language: language.clone(),
         forms: forms.clone(),
         body_count: *body_count,
         gloss_count: *gloss_count,
@@ -289,6 +291,7 @@ mod tests {
             forms: vec!["ʾAvram".into()],
             body_count: Some(3),
             gloss_count: Some(1),
+            language: None,
         }
     }
 
@@ -444,6 +447,7 @@ mod tests {
             count: 0,
             body_count: 0,
             gloss_count: 0,
+            language: None,
         }
     }
 
