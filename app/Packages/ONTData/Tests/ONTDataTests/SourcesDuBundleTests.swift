@@ -202,6 +202,14 @@ struct SourcesDuBundleTests {
         #expect(et.texte == "אֵ֥ת")
         #expect(et.lemme == "853")
         #expect(et.cible == .term(lemma: "ʾet-marque-de-l-objet"))
+
+        // **Et le cas négatif garde son témoin.** `בְּרֵאשִׁ֖ית` (b/7225) n'a
+        // pas de fiche : un mot sans fiche se lit comme un mot sans fiche,
+        // jamais comme celle d'un autre. Si le vault lui en écrit une, choisir
+        // un autre mot sans fiche — ne pas retirer la ligne.
+        let bereshit = try #require(v.mot(rang: 0))
+        #expect(bereshit.lemme == "b/7225")
+        #expect(bereshit.cible == nil)
     }
 
     /// **La translittération se récolte, et le champ qui la porte se garde ici.**

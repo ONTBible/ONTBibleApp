@@ -117,6 +117,13 @@ class SourcesDuPaquetTest {
         assertEquals("אֵ֥ת".nfc(), et.text.nfc())
         assertEquals("853", et.lemma)
         assertEquals(CibleDuNiveauTrois.Term("ʾet-marque-de-l-objet"), et.target)
+
+        // Le cas négatif garde son témoin : `בְּרֵאשִׁ֖ית` (b/7225) n'a pas de
+        // fiche, et ne doit jamais ouvrir celle d'un autre. Si le vault lui en
+        // écrit une, choisir un autre mot sans fiche.
+        val bereshit = v.word(0)!!
+        assertEquals("b/7225", bereshit.lemma)
+        assertNull(bereshit.target)
     }
 
     @Test
