@@ -345,6 +345,13 @@ public class WorkshopUpdater(
             if (dossier.deleteRecursively()) marque.delete()
         }
 
+        /**
+         * L'atelier attend-il d'être effacé au prochain lancement ? Le widget et
+         * la notification, qui n'effacent rien, le lisent pour ne plus montrer
+         * un atelier qu'une déconnexion a retiré.
+         */
+        public fun estMarqueAOublier(dossier: File): Boolean = marque(dossier).exists()
+
         /** `files/workshop` — **à côté** de `files/corpus`, jamais dedans. */
         public fun dossierParDefaut(context: Context): File = File(context.filesDir, DOSSIER)
 
