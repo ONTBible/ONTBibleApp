@@ -521,6 +521,71 @@ public final class DiskPrononciationRepository: PrononciationRepository, @unchec
     }
 }
 
+/// Le vivier du verset du jour, du disque quand il y est, du paquet sinon.
+///
+/// `CorpusUpdater` télécharge `daily.json` à chaque parution, mais jusqu'au
+/// 25/12/26 personne ne le lisait : l'app et le widget tiraient leur verset
+/// du paquet, figé à la compilation, avec ses anciennes translittérations
+/// (relevé par Gloire sur le widget).
+public final class DiskDailyVerseRepository: DailyVerseRepository, @unchecked Sendable {
+    public static let fileName = "daily.json"  // ne se traduit pas : nom de fichier
+
+    private var folder: URL
+    private let fallback: any DailyVerseRepository
+    private let lock = NSLock()
+    private var cached: [DailyVerse]?
+
+    public init(folder: URL, fallback: any DailyVerseRepository = BundleDailyVerseRepository()) {
+        self.folder = folder
+        self.fallback = fallback
+    }
+
+    /// The downloaded file the pool comes from — the workshop's, else the
+    /// published one — and `nil` when it comes from the bundle.
+    public var downloadedFile: URL? {
+        lock.lock()
+        let file = folder.appendingPathComponent(Self.fileName)
+        lock.unlock()
+        if Self.decode(file) != nil { return file }
+        return (fallback as? DiskDailyVerseRepository)?.downloadedFile
+    }
+
+    public func pool() -> [DailyVerse] {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if let cached { return cached }
+        let loaded = Self.decode(folder.appendingPathComponent(Self.fileName)) ?? fallback.pool()
+        cached = loaded
+        return loaded
+    }
+
+    /// An empty pool counts as missing: a widget with no verse is worse than
+    /// one with yesterday's transliterations.
+    static func decode(_ file: URL) -> [DailyVerse]? {
+        guard let bytes = try? Data(contentsOf: file),
+            let verses = try? JSONDecoder().decode(ONTSchema.DailyFile.self, from: bytes).verses,
+            !verses.isEmpty
+        else { return nil }
+        return verses.map(DailyVerse.init)
+    }
+
+    public func forget() {
+        lock.lock()
+        cached = nil
+        lock.unlock()
+        (fallback as? DiskDailyVerseRepository)?.forget()
+    }
+
+    /// Voir `DiskCorpusRepository.regarder(_:)`.
+    public func watch(_ newFolder: URL) {
+        lock.lock()
+        defer { lock.unlock() }
+        folder = newFolder
+        cached = nil
+    }
+}
+
 /// Les **chuqqot**, du disque quand elles y sont, du bundle sinon.
 ///
 /// ## Le défaut que ça ferme
