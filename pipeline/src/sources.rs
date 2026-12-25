@@ -280,6 +280,15 @@ pub struct VersetPublie {
     /// est exact : il n'y a rien à ouvrir.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mots: Vec<MotPublie>,
+    /// **Le bloc du témoin que ce verset montre**, quand le témoin n'a pas de
+    /// versets à mettre en face — un chapitre grec entier, « 12 ».
+    ///
+    /// Absent partout ailleurs, et c'est ce qui garde la forme lisible par les
+    /// apps déjà installées : elles ignorent le champ et montrent `t`. Présent,
+    /// il dit à la liseuse que `t` est **plus large** que le verset ONT, et
+    /// qu'elle doit l'annoncer au lieu de le laisser passer pour un vis-à-vis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bloc: Option<String>,
 }
 
 /// Un mot du texte source, et la fiche qu'il ouvre quand il en ouvre une.
@@ -1729,6 +1738,139 @@ fn apply_persons(mots: &mut [MotPublie], persons: Vec<Option<String>>) {
     }
 }
 
+/// Le dossier des tables de vis-à-vis, sous `sources/`.
+const ALIGNMENTS: &str = "vis-a-vis";
+
+/// **La table de vis-à-vis d'un livre**, tenue par le vault :
+/// `sources/vis-a-vis/<témoin>/<livre ONT>.json`, de la forme
+/// `{"<unité>": ["12", null, "12", "13"]}` — une entrée par verset ONT, dans
+/// l'ordre de l'unité, qui nomme le chapitre du témoin à montrer en face, ou
+/// `null` quand le témoin n'a rien pour ce verset.
+///
+/// Elle sert les livres dont le témoin **n'a pas la numérotation de l'ONT** :
+/// un texte découpé en chapitres seulement ne peut pas se joindre par plage,
+/// et c'est le vault qui sait quel chapitre répond à quel verset.
+///
+/// Nommée par le livre **ONT** et non par le livre du témoin : ses clés sont
+/// des unités ONT, et c'est à elles qu'elle appartient.
+///
+/// Absente, elle rend une table vide. Illisible, elle arrête tout.
+fn read_alignment_table(
+    dossier: &Path,
+    temoin: &str,
+    livre: &str,
+) -> Result<BTreeMap<String, Vec<Option<String>>>, String> {
+    let chemin = dossier
+        .join(ALIGNMENTS)
+        .join(temoin)
+        .join(format!("{livre}.json"));
+    if !chemin.is_file() {
+        return Ok(BTreeMap::new());
+    }
+    let brut =
+        fs::read_to_string(&chemin).map_err(|e| format!("lecture de {}: {e}", chemin.display()))?;
+    serde_json::from_str(&brut).map_err(|e| format!("{} illisible : {e}", chemin.display()))
+}
+
+/// Un chapitre du témoin, joint d'un seul tenant.
+struct WitnessChapter {
+    text: String,
+    words: Vec<MotPublie>,
+}
+
+/// Réunit les versets d'un témoin en chapitres, dans l'ordre des versets.
+fn witness_chapters(
+    texts: &BTreeMap<(u32, u32), String>,
+    words: &BTreeMap<(u32, u32), Vec<MotPublie>>,
+) -> BTreeMap<u32, WitnessChapter> {
+    let mut chapters: BTreeMap<u32, WitnessChapter> = BTreeMap::new();
+    // `BTreeMap` rend les clés triées : (chapitre, verset) croissants.
+    for (reference, text) in texts {
+        let chapter = chapters.entry(reference.0).or_insert(WitnessChapter {
+            text: String::new(),
+            words: Vec::new(),
+        });
+        if !chapter.text.is_empty() {
+            chapter.text.push(' ');
+        }
+        chapter.text.push_str(text);
+        chapter
+            .words
+            .extend(words.get(reference).cloned().unwrap_or_default());
+    }
+    chapters
+}
+
+/// Pourquoi une ligne de la table ne se déplie pas.
+#[derive(Debug)]
+enum AlignmentRefusal {
+    /// Le compte ne tombe pas sur l'unité. C'est le sort d'un brouillon qui
+    /// vient de gagner un verset : il suit la garde de jointure, qui saute
+    /// l'unité et le dit, et n'arrête que sur une unité validée.
+    Count(String),
+    /// La table nomme un chapitre que le témoin ne porte pas. Aucun brouillon
+    /// n'explique ça : la table affirme une chose fausse du témoin, et la
+    /// construction s'arrête.
+    UnknownChapter(String),
+}
+
+/// **Déplie une ligne de la table de vis-à-vis en versets publiés.**
+///
+/// Une entrée par verset ONT, **à son rang** : la jointure reste
+/// positionnelle, comme partout dans ce module. Un `null` garde sa place avec
+/// un texte vide — le retirer décalerait tous les versets qui le suivent, et
+/// un décalage produit un fichier bien formé que rien ne distingue d'un juste.
+///
+/// Le chapitre est **répété** sur chaque verset qui le nomme. C'est le prix
+/// d'une forme que les apps installées lisent déjà : elles prennent le verset
+/// à son rang et montrent `t`.
+///
+/// Refuse plutôt que deviner, et de deux façons qui ne se valent pas — voir
+/// [`AlignmentRefusal`].
+fn unfold_alignment(
+    numbers: &[u32],
+    row: &[Option<String>],
+    chapters: &BTreeMap<u32, WitnessChapter>,
+) -> Result<Vec<VersetPublie>, AlignmentRefusal> {
+    if row.len() != numbers.len() {
+        return Err(AlignmentRefusal::Count(format!(
+            "la table de vis-à-vis porte {} entrées, l'unité {} versets",
+            row.len(),
+            numbers.len()
+        )));
+    }
+    numbers
+        .iter()
+        .zip(row)
+        .map(|(&n, entry)| {
+            let Some(name) = entry else {
+                return Ok(VersetPublie {
+                    n,
+                    t: String::new(),
+                    mots: Vec::new(),
+                    bloc: None,
+                });
+            };
+            let chapter = name
+                .trim()
+                .parse::<u32>()
+                .ok()
+                .and_then(|c| chapters.get(&c))
+                .ok_or_else(|| {
+                    AlignmentRefusal::UnknownChapter(format!(
+                        "le verset {n} réclame le chapitre « {name} », que le témoin ne porte pas"
+                    ))
+                })?;
+            Ok(VersetPublie {
+                n,
+                t: chapter.text.clone(),
+                mots: chapter.words.clone(),
+                bloc: Some(name.trim().to_string()),
+            })
+        })
+        .collect()
+}
+
 /// **Ce que `preparer` pose sur chaque mot émis**, et qu'il reçoit de
 /// `build` parce que c'est là que les fiches existent : la fiche qu'il ouvre,
 /// sa translittération, la personne qu'il nomme.
@@ -1949,7 +2091,10 @@ pub fn preparer(
             // chapitre, elle, est un fait du témoin, pas de l'unité. La
             // mesurer avant est ce qui permet au contrôle d'aval d'attraper
             // précisément les brouillons que la garde laisse passer.
-            for (&c, &dernier) in &par_chapitre {
+            // Un témoin découpé en chapitres seulement écrit `v: 0` — « bloc
+            // sans verset ». Ce n'est pas une longueur de zéro, c'est
+            // l'absence de versets : ces chapitres ne se mesurent pas.
+            for (&c, &dernier) in par_chapitre.iter().filter(|(_, &dernier)| dernier > 0) {
                 longueurs
                     .entry((meta.slug.clone(), c))
                     .and_modify(|acquis| {
@@ -1964,10 +2109,55 @@ pub fn preparer(
             // La plage biblique de chaque unité, gardée pour l'apparat : il
             // s'accroche aux mêmes positions que les versets.
             let mut plages: BTreeMap<String, Vec<Vec<(u32, u32)>>> = BTreeMap::new();
+            // La table de vis-à-vis, pour les unités sans plage biblique.
+            let alignment = read_alignment_table(&dossier, cle, &meta.slug)?;
+            let chapters = witness_chapters(&par_ref, &mots_par_ref);
+            if let Some(unknown) = alignment.keys().find(|id| {
+                !unites
+                    .iter()
+                    .any(|u| u.book_id == meta.slug && &u.id == *id)
+            }) {
+                return Err(format!(
+                    "{cle} : la table de vis-à-vis de {} nomme l'unité « {unknown} », \
+                     que le livre ne porte pas.",
+                    meta.slug
+                ));
+            }
             for u in unites.iter().filter(|u| u.book_id == meta.slug) {
                 let Some(reference) = u.subtitle.as_ref().and_then(|s| s.reference.as_deref())
                 else {
-                    continue; // une introduction ne recouvre aucun verset
+                    // Sans plage, seule la table du vault peut dire ce qui
+                    // répond à l'unité. Sans table non plus, c'est une
+                    // introduction : elle ne recouvre aucun verset.
+                    let Some(row) = alignment.get(&u.id) else {
+                        continue;
+                    };
+                    let numbers: Vec<u32> = u
+                        .blocks
+                        .iter()
+                        .flat_map(|b| match b {
+                            Block::Verses { verses } => verses.iter().map(|v| v.n).collect(),
+                            _ => Vec::new(),
+                        })
+                        .collect();
+                    match unfold_alignment(&numbers, row, &chapters) {
+                        Ok(verses) => {
+                            unites_publiees.insert(u.id.clone(), verses);
+                        }
+                        Err(AlignmentRefusal::UnknownChapter(reason)) => {
+                            return Err(format!("{} : {} — {reason}", cle, u.id));
+                        }
+                        Err(AlignmentRefusal::Count(reason)) => {
+                            let said = format!("{} : {} — {reason}", cle, u.id);
+                            // Même partage que la garde de jointure : une unité
+                            // validée engage, un brouillon se saute et se dit.
+                            if u.footer.as_ref().is_some_and(|f| f.locked) {
+                                return Err(said);
+                            }
+                            sautees.push(said);
+                        }
+                    }
+                    continue;
                 };
                 let Some(plage) = deplier(reference, &par_chapitre) else {
                     return Err(format!(
@@ -2155,6 +2345,7 @@ pub fn preparer(
                         n: numeros.get(i).copied().unwrap_or((i + 1) as u32),
                         t: texte,
                         mots,
+                        bloc: None,
                     });
                 }
                 plages.insert(u.id.clone(), plage);
@@ -3476,7 +3667,124 @@ mod tests {
             n,
             t: String::new(),
             mots: Vec::new(),
+            bloc: None,
         }
+    }
+
+    /// Un témoin inventé, découpé en chapitres : le 12 tient en deux versets,
+    /// le 13 en un.
+    fn chapters_12_and_13() -> BTreeMap<u32, WitnessChapter> {
+        let texts = BTreeMap::from([
+            ((12, 1), "alpha beta".to_string()),
+            ((12, 2), "gamma".to_string()),
+            ((13, 1), "delta".to_string()),
+        ]);
+        witness_chapters(&texts, &BTreeMap::new())
+    }
+
+    #[test]
+    fn an_alignment_row_unfolds_one_entry_per_verse_at_its_rank() {
+        let row = vec![
+            Some("12".to_string()),
+            None,
+            Some("12".to_string()),
+            Some("13".to_string()),
+        ];
+        let verses =
+            unfold_alignment(&[1, 2, 3, 4], &row, &chapters_12_and_13()).expect("row fits");
+
+        assert_eq!(verses.iter().map(|v| v.n).collect::<Vec<_>>(), [1, 2, 3, 4]);
+        assert_eq!(verses[0].t, "alpha beta gamma");
+        assert_eq!(verses[0].bloc.as_deref(), Some("12"));
+        assert_eq!(verses[2].t, verses[0].t);
+        assert_eq!(verses[3].t, "delta");
+        assert_eq!(verses[3].bloc.as_deref(), Some("13"));
+    }
+
+    #[test]
+    fn a_verse_without_counterpart_keeps_its_rank_and_stays_empty() {
+        let row = vec![None, Some("13".to_string())];
+        let verses = unfold_alignment(&[7, 8], &row, &chapters_12_and_13()).expect("row fits");
+
+        assert_eq!(verses.len(), 2);
+        assert_eq!((verses[0].n, verses[0].t.as_str()), (7, ""));
+        assert!(verses[0].bloc.is_none());
+        assert_eq!(verses[1].t, "delta");
+    }
+
+    #[test]
+    fn an_alignment_row_of_the_wrong_length_is_refused() {
+        let row = vec![Some("12".to_string())];
+        let refusal =
+            unfold_alignment(&[1, 2], &row, &chapters_12_and_13()).expect_err("too short");
+        let AlignmentRefusal::Count(said) = refusal else {
+            panic!("a wrong count must not be taken for an unknown chapter: {refusal:?}");
+        };
+        assert!(
+            said.contains("1 entrées") && said.contains("2 versets"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_chapter_the_witness_lacks_stops_the_build() {
+        for name in ["14", "douze"] {
+            let row = vec![Some(name.to_string())];
+            let refusal = unfold_alignment(&[1], &row, &chapters_12_and_13()).expect_err(name);
+            let AlignmentRefusal::UnknownChapter(said) = refusal else {
+                panic!("an unknown chapter must stop the build: {refusal:?}");
+            };
+            assert!(said.contains(name), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_witness_without_verses_gives_its_chapters_whole_prologue_included() {
+        // La forme du vault : une ligne par chapitre, `v: 0`, prologue en `c: 0`.
+        let texts = BTreeMap::from([
+            ((0, 0), "prologue".to_string()),
+            ((1, 0), "one".to_string()),
+        ]);
+        let chapters = witness_chapters(&texts, &BTreeMap::new());
+        let row = vec![Some("0".to_string()), Some("1".to_string())];
+        let verses = unfold_alignment(&[1, 2], &row, &chapters).expect("row fits");
+
+        assert_eq!(verses[0].t, "prologue");
+        assert_eq!(verses[0].bloc.as_deref(), Some("0"));
+        assert_eq!(verses[1].t, "one");
+    }
+
+    #[test]
+    fn the_block_field_is_absent_from_an_ordinary_verse() {
+        let ordinary = serde_json::to_string(&verset(1)).expect("serialises");
+        assert!(!ordinary.contains("bloc"), "{ordinary}");
+
+        let row = vec![Some("12".to_string())];
+        let unfolded = unfold_alignment(&[1], &row, &chapters_12_and_13()).expect("row fits");
+        let json = serde_json::to_string(&unfolded[0]).expect("serialises");
+        assert!(json.contains(r#""bloc":"12""#), "{json}");
+    }
+
+    #[test]
+    fn an_alignment_table_is_read_by_witness_and_ont_book() {
+        let root = std::env::temp_dir().join(format!("ont-alignment-{}", std::process::id()));
+        let folder = root.join(ALIGNMENTS).join("grc-example");
+        fs::create_dir_all(&folder).expect("folder");
+        fs::write(
+            folder.join("example-book.json"),
+            r#"{"example-book-1": ["12", null]}"#,
+        )
+        .expect("table");
+
+        let table = read_alignment_table(&root, "grc-example", "example-book").expect("readable");
+        assert_eq!(table["example-book-1"], vec![Some("12".to_string()), None]);
+        assert!(read_alignment_table(&root, "grc-example", "another-book")
+            .expect("absent")
+            .is_empty());
+
+        fs::write(folder.join("example-book.json"), "{").expect("broken table");
+        assert!(read_alignment_table(&root, "grc-example", "example-book").is_err());
+        fs::remove_dir_all(&root).ok();
     }
 
     #[test]
