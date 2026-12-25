@@ -48,7 +48,8 @@ pub const LANGUAGE: &str = "grc";
 /// Ce qu'une table écrit devant une clé de mot : `grec/karpos`.
 const TABLE_WORD_PREFIX: &str = "grec/";
 
-/// **Le plafond d'une part, en octets de JSON.**
+/// **Le plafond d'une part : 200 Kio, soit 204 800 octets de JSON.** Des Kio
+/// et non 200 000 : la part la plus lourde (`sk_sm`, 204 168 octets) passe.
 ///
 /// Demandé par iOS : une part par lettre aurait pesé plusieurs Mo pour `a`,
 /// `e`, `k`, `p`, et l'ouverture d'une fiche aurait relu ce que l'index venait
@@ -103,40 +104,16 @@ pub fn is_public_key(key: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
-fn is_greek(c: char) -> bool {
-    matches!(c, '\u{0370}'..='\u{03FF}' | '\u{1F00}'..='\u{1FFF}')
-}
-
-/// `G1085 · γένος` → `(Some("G1085"), "γένος")` ; `— · γένημα` → `(None, …)`.
+/// La première ligne grecque de `## Source` — `G1085 · γένος` →
+/// `(Some("G1085"), "γένος")` ; `— · γένημa` → `(None, …)`.
 ///
-/// `None` quand la ligne n'a pas cette forme : un numéro mal lu vaut moins
-/// que pas de numéro, et une forme absente arrête la construction plus haut.
+/// `None` sans ligne de cette forme : une forme absente arrête la
+/// construction plus haut.
 fn greek_source(texte: &str) -> Option<(Option<String>, String)> {
-    let mut dedans = false;
-    for ligne in texte.lines() {
-        let t = ligne.trim();
-        if let Some(titre) = t.strip_prefix("## ") {
-            dedans = titre.trim().eq_ignore_ascii_case("source");
-            continue;
-        }
-        if !dedans || t.is_empty() {
-            continue;
-        }
-        let (numero, forme) = t.split_once('·')?;
-        let (numero, forme) = (numero.trim(), forme.trim());
-        if !forme.chars().any(is_greek) {
-            return None;
-        }
-        let strong = match numero {
-            "—" => None,
-            n if n.starts_with('G') && n[1..].starts_with(|c: char| c.is_ascii_digit()) => {
-                Some(n.to_string())
-            }
-            _ => return None,
-        };
-        return Some((strong, forme.nfc().collect()));
-    }
-    None
+    crate::reference::greek_source_lines(texte)
+        .into_iter()
+        .next()
+        .map(|g| (g.strong, g.form))
 }
 
 /// Une fiche, de son texte. `Err` nomme la fiche et ce qui manque.

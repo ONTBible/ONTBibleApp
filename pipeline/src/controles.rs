@@ -819,6 +819,7 @@ mod tests {
             definition,
             strong: None,
             hebrew: None,
+            greek: Vec::new(),
             forms: Vec::new(),
             body_count: None,
             gloss_count: None,

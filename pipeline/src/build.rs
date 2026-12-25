@@ -1423,6 +1423,7 @@ pub fn build() -> Result<BuildResult, String> {
                 // n'existait pas pour la porter.
                 strong: fiche.source.as_ref().and_then(|s| s.strong.clone()),
                 hebrew: fiche.source.as_ref().map(|s| s.hebreu.clone()),
+                greek: fiche.greek.clone(),
                 // Remplis par `with_occurrence_stats`, une fois l'index bâti.
                 forms: Vec::new(),
                 body_count: None,
@@ -3379,6 +3380,7 @@ mod tests {
             source: None,
             names_a_bearer: false,
             nature: None,
+            greek: Vec::new(),
         };
         wear_fiche(&mut entry, &fiche);
 
@@ -3413,6 +3415,7 @@ mod tests {
             definition: vec![],
             strong: None,
             hebrew: None,
+            greek: Vec::new(),
             forms: Vec::new(),
             body_count: None,
             gloss_count: None,
@@ -3803,6 +3806,7 @@ mod tests {
                 source: None,
                 names_a_bearer: crate::reference::names_a_bearer(stem),
                 nature: None,
+                greek: Vec::new(),
             },
         )
     }
