@@ -196,6 +196,12 @@ public actor CorpusUpdater {
     /// Injectable : sans ça, l'épreuve de la garde dépendrait du bundle de
     /// l'hôte des tests, qui ne porte pas le corpus.
     let estampilleEmbarquee: Estampille?
+    /// L'empreinte d'un fichier que le bundle embarque, par nom local —
+    /// `books/bereshit.json` —, ou `nil` s'il ne le porte pas.
+    ///
+    /// Injectable pour la même raison que `estampilleEmbarquee` : le bundle de
+    /// l'hôte des tests ne porte pas le corpus. Voir `synchroniser`, #1077.
+    let empreinteDuSocle: @Sendable (String) -> String?
 
     public init(
         origine: URL = URL(string: "https://ontbible.com/corpus/")!,
@@ -204,7 +210,8 @@ public actor CorpusUpdater {
         languages: [String] = ShemotLanguage.chain
     ) {
         self.init(origine: origine, dossier: dossier, session: session,
-                  estampilleEmbarquee: Self.estampilleEmbarquee(), languages: languages)
+                  estampilleEmbarquee: Self.estampilleEmbarquee(), languages: languages,
+                  empreinteDuSocle: { Self.empreinteEmbarquee($0) })
     }
 
     init(
@@ -212,13 +219,28 @@ public actor CorpusUpdater {
         dossier: URL?,
         session: URLSession,
         estampilleEmbarquee: Estampille?,
-        languages: [String] = []
+        languages: [String] = [],
+        empreinteDuSocle: @escaping @Sendable (String) -> String? = { _ in nil }
     ) {
         self.origine = origine
         self.dossier = dossier ?? Self.dossierParDefaut()
         self.session = session
         self.estampilleEmbarquee = estampilleEmbarquee
         self.languages = languages.filter(ShemotShelf.isSafeLanguage)
+        self.empreinteDuSocle = empreinteDuSocle
+    }
+
+    /// L'empreinte d'un fichier du corpus embarqué, cherché comme
+    /// `BundleLoader` le cherche : `data/<dossier>/<nom>.json`.
+    static func empreinteEmbarquee(_ local: String, bundle: Foundation.Bundle = .main) -> String? {
+        let chemin = local as NSString
+        let dossier = ["data", chemin.deletingLastPathComponent]
+            .filter { !$0.isEmpty }.joined(separator: "/")
+        let nom = (chemin.lastPathComponent as NSString).deletingPathExtension
+        guard let url = bundle.url(forResource: nom, withExtension: "json", subdirectory: dossier),
+              let octets = try? Data(contentsOf: url)
+        else { return nil }
+        return empreinte(octets)
     }
 
     /// `Application Support/corpus`.
@@ -341,8 +363,31 @@ public actor CorpusUpdater {
         try preparerLeDossier()
         var connus = empreintesConnues()
         var remplaces = 0
+        let fichiers = manifeste.tout(languages: languages)
 
-        for (local, entree) in manifeste.tout(languages: languages) where connus[local] != entree.empreinte {
+        // **Ce que l'app lit déjà sans rien télécharger** (#1077).
+        //
+        // Le registre ne nomme que ce qui a été écrit sur le disque. Il part
+        // donc vide, et le premier corpus publié plus neuf que le bundle
+        // faisait tout retélécharger — y compris les fichiers identiques à
+        // ceux que l'app embarque, et que le lecteur de disque lui rend déjà
+        // (il recouvre le bundle fichier par fichier).
+        //
+        // On compte donc aussi le socle, mais **seulement là où le disque ne
+        // le recouvre pas** : un fichier présent sur le disque sans entrée au
+        // registre (une coupure entre l'écriture et le registre) est ce que
+        // le lecteur montre, et ce n'est pas le bundle.
+        //
+        // Jamais écrit au registre : il dit « ce que j'ai écrit », et le
+        // bundle change à chaque mise à jour de l'app. Recalculé à chaque
+        // passe, pour les seuls fichiers qui en ont besoin.
+        let socle = Dictionary(uniqueKeysWithValues: fichiers.compactMap { fichier in
+            connus[fichier.local] == nil && !surLeDisque(fichier.local)
+                ? empreinteDuSocle(fichier.local).map { (fichier.local, $0) }
+                : nil
+        })
+
+        for (local, entree) in fichiers where (connus[local] ?? socle[local]) != entree.empreinte {
             // Un fichier qui échoue n'emporte pas les autres : le corpus est
             // fait de morceaux indépendants, et sept livres sur huit valent
             // mieux que rien.
@@ -377,7 +422,8 @@ public actor CorpusUpdater {
             // passe ne retélécharge que ce qui manque.
             //
             // Relevé par un audit externe, le 8 septembre 2026.
-            let entier = manifeste.tout(languages: languages).allSatisfy { connus[$0.local] == $0.entree.empreinte }
+            let tenus = connus.merging(socle) { disque, _ in disque }
+            let entier = fichiers.allSatisfy { tenus[$0.local] == $0.entree.empreinte }
             if entier {
                 try? publiee.texte.write(
                     to: estampilleDuDisque, atomically: true, encoding: .utf8)
@@ -479,6 +525,10 @@ public actor CorpusUpdater {
     /// milieu d'une écriture — l'utilisateur qui balaie, iOS qui récupère de la
     /// mémoire — laisserait un demi-livre sur le disque. Le défaut ne se verrait
     /// qu'à la lecture, des semaines plus tard, sur un chapitre au hasard.
+    private func surLeDisque(_ local: String) -> Bool {
+        FileManager.default.fileExists(atPath: dossier.appendingPathComponent(local).path)
+    }
+
     private func ecrire(_ octets: Data, vers local: String) throws {
         try octets.write(to: dossier.appendingPathComponent(local), options: .atomic)
     }

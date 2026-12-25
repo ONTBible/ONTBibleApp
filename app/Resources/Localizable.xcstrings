@@ -1875,6 +1875,48 @@
         }
       }
     },
+    "Araméen": {
+      "comment": "Choix de langue dans la feuille du filtre du Lexique (#1063, #1064).",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aramäisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aramaic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arameo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ארמית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アラム語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "亚兰文"
+          }
+        }
+      }
+    },
     "Atelier": {
       "localizations": {
         "de": {
@@ -3551,6 +3593,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "此词条尚无释义。"
+          }
+        }
+      }
+    },
+    "Cette fiche n'est pas encore sur l'appareil. Elle arrivera à la prochaine synchronisation.": {
+      "comment": "Fiche du lexique grec dont la part n'est pas encore téléchargée (#1063). Jamais une fiche vide à la place.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Eintrag ist noch nicht auf dem Gerät. Er kommt mit der nächsten Synchronisierung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This entry isn't on this device yet. It will arrive with the next sync."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta ficha aún no está en el dispositivo. Llegará con la próxima sincronización."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הערך הזה עדיין לא נמצא במכשיר. הוא יגיע בסנכרון הבא."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この項目はまだ端末にありません。次の同期で届きます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此词条尚未在本设备上，将在下次同步时送达。"
           }
         }
       }
@@ -5995,6 +6079,48 @@
         }
       }
     },
+    "Grec": {
+      "comment": "Choix de langue dans la feuille du filtre du Lexique (#1063, #1064).",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Griechisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Greek"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Griego"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יוונית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギリシア語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "希腊文"
+          }
+        }
+      }
+    },
     "Groupes d'onglets": {
       "localizations": {
         "de": {
@@ -7311,6 +7437,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除会清除服务器上的副本。您的批注会保留在此设备上。"
+          }
+        }
+      }
+    },
+    "Langue": {
+      "comment": "Choix de langue dans la feuille du filtre du Lexique (#1063, #1064). Titre de la section.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprache"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idioma"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שפה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "言語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语言"
           }
         }
       }
@@ -9275,6 +9443,300 @@
         }
       }
     },
+    "Mot araméen": {
+      "comment": "Étiquette sous le titre d'une fiche de mot (#1063, #1064) : la langue et la nature du mot. Phrase entière, jamais assemblée : l'accord et l'ordre changent selon la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aramäisches Wort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aramaic word"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabra aramea"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מילה ארמית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アラム語の単語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "亚兰文词语"
+          }
+        }
+      }
+    },
+    "Mot et verbe araméen": {
+      "comment": "Étiquette sous le titre d'une fiche de mot (#1063, #1064) : la langue et la nature du mot. Phrase entière, jamais assemblée : l'accord et l'ordre changent selon la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aramäisches Wort und Verb"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aramaic word and verb"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabra y verbo arameos"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מילה ופועל בארמית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アラム語の単語・動詞"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "亚兰文词语兼动词"
+          }
+        }
+      }
+    },
+    "Mot et verbe grec": {
+      "comment": "Étiquette sous le titre d'une fiche de mot (#1063, #1064) : la langue et la nature du mot. Phrase entière, jamais assemblée : l'accord et l'ordre changent selon la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Griechisches Wort und Verb"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Greek word and verb"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabra y verbo griegos"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מילה ופועל ביוונית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギリシア語の単語・動詞"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "希腊文词语兼动词"
+          }
+        }
+      }
+    },
+    "Mot et verbe hébreu": {
+      "comment": "Étiquette sous le titre d'une fiche de mot (#1063, #1064) : la langue et la nature du mot. Phrase entière, jamais assemblée : l'accord et l'ordre changent selon la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hebräisches Wort und Verb"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hebrew word and verb"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabra y verbo hebreos"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מילה ופועל בעברית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘブライ語の単語・動詞"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "希伯来文词语兼动词"
+          }
+        }
+      }
+    },
+    "Mot grec": {
+      "comment": "Étiquette sous le titre d'une fiche de mot (#1063, #1064) : la langue et la nature du mot. Phrase entière, jamais assemblée : l'accord et l'ordre changent selon la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Griechisches Wort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Greek word"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabra griega"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מילה יוונית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギリシア語の単語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "希腊文词语"
+          }
+        }
+      }
+    },
+    "Mot hébreu": {
+      "comment": "Étiquette sous le titre d'une fiche de mot (#1063, #1064) : la langue et la nature du mot. Phrase entière, jamais assemblée : l'accord et l'ordre changent selon la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hebräisches Wort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hebrew word"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabra hebrea"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מילה עברית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘブライ語の単語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "希伯来文词语"
+          }
+        }
+      }
+    },
+    "Mots": {
+      "comment": "Filtre du Lexique (#1064). Les fiches de mots qui ne sont pas des verbes ; pas les noms propres, qui ont « Shemot ».",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wörter"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Words"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabras"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מילים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "単語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词语"
+          }
+        }
+      }
+    },
     "Mystique": {
       "localizations": {
         "de": {
@@ -9871,6 +10333,216 @@
           "stringUnit": {
             "state": "translated",
             "value": "名称已被占用"
+          }
+        }
+      }
+    },
+    "Nom en araméen": {
+      "comment": "Étiquette sous le titre d'une fiche de nom (#1063). Elle dit la langue dans laquelle le texte écrit le nom, jamais l'origine du nom : Parʿoh ou Gilgamesh sont des « Noms en hébreu » / « en araméen ». Traduire ce sens (« nom tel que le texte l'écrit en … »), pas la préposition.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name auf Aramäisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name in Aramaic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre en arameo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם בארמית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アラム語表記の名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以亚兰文书写的名字"
+          }
+        }
+      }
+    },
+    "Nom en araméen et en grec": {
+      "comment": "Étiquette sous le titre d'une fiche de nom (#1063). Elle dit la langue dans laquelle le texte écrit le nom, jamais l'origine du nom : Parʿoh ou Gilgamesh sont des « Noms en hébreu » / « en araméen ». Traduire ce sens (« nom tel que le texte l'écrit en … »), pas la préposition.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name auf Aramäisch und Griechisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name in Aramaic and Greek"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre en arameo y en griego"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם בארמית וביוונית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アラム語・ギリシア語表記の名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以亚兰文和希腊文书写的名字"
+          }
+        }
+      }
+    },
+    "Nom en grec": {
+      "comment": "Étiquette sous le titre d'une fiche de nom (#1063). Elle dit la langue dans laquelle le texte écrit le nom, jamais l'origine du nom : Parʿoh ou Gilgamesh sont des « Noms en hébreu » / « en araméen ». Traduire ce sens (« nom tel que le texte l'écrit en … »), pas la préposition.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name auf Griechisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name in Greek"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre en griego"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם ביוונית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギリシア語表記の名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以希腊文书写的名字"
+          }
+        }
+      }
+    },
+    "Nom en hébreu": {
+      "comment": "Étiquette sous le titre d'une fiche de nom (#1063). Elle dit la langue dans laquelle le texte écrit le nom, jamais l'origine du nom : Parʿoh ou Gilgamesh sont des « Noms en hébreu » / « en araméen ». Traduire ce sens (« nom tel que le texte l'écrit en … »), pas la préposition.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name auf Hebräisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name in Hebrew"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre en hebreo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם בעברית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘブライ語表記の名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以希伯来文书写的名字"
+          }
+        }
+      }
+    },
+    "Nom en hébreu et en grec": {
+      "comment": "Étiquette sous le titre d'une fiche de nom (#1063). Elle dit la langue dans laquelle le texte écrit le nom, jamais l'origine du nom : Parʿoh ou Gilgamesh sont des « Noms en hébreu » / « en araméen ». Traduire ce sens (« nom tel que le texte l'écrit en … »), pas la préposition.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name auf Hebräisch und Griechisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name in Hebrew and Greek"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre en hebreo y en griego"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם בעברית וביוונית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘブライ語・ギリシア語表記の名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以希伯来文和希腊文书写的名字"
           }
         }
       }
@@ -15115,6 +15787,48 @@
         }
       }
     },
+    "Toutes": {
+      "comment": "Choix de langue dans la feuille du filtre du Lexique (#1063, #1064). Toutes les langues : aucun filtre de langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הכול"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部"
+          }
+        }
+      }
+    },
     "Traduction": {
       "localizations": {
         "de": {
@@ -15871,6 +16585,174 @@
           "stringUnit": {
             "state": "translated",
             "value": "书籍字体，朴素"
+          }
+        }
+      }
+    },
+    "Verbe araméen": {
+      "comment": "Étiquette sous le titre d'une fiche de mot (#1063, #1064) : la langue et la nature du mot. Phrase entière, jamais assemblée : l'accord et l'ordre changent selon la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aramäisches Verb"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aramaic verb"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbo arameo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פועל ארמי"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アラム語の動詞"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "亚兰文动词"
+          }
+        }
+      }
+    },
+    "Verbe grec": {
+      "comment": "Étiquette sous le titre d'une fiche de mot (#1063, #1064) : la langue et la nature du mot. Phrase entière, jamais assemblée : l'accord et l'ordre changent selon la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Griechisches Verb"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Greek verb"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbo griego"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פועל יווני"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギリシア語の動詞"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "希腊文动词"
+          }
+        }
+      }
+    },
+    "Verbe hébreu": {
+      "comment": "Étiquette sous le titre d'une fiche de mot (#1063, #1064) : la langue et la nature du mot. Phrase entière, jamais assemblée : l'accord et l'ordre changent selon la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hebräisches Verb"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hebrew verb"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbo hebreo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פועל עברי"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘブライ語の動詞"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "希伯来文动词"
+          }
+        }
+      }
+    },
+    "Verbes": {
+      "comment": "Filtre du Lexique (#1064).",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbos"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פעלים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "動詞"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动词"
           }
         }
       }

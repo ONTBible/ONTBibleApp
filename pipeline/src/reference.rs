@@ -715,6 +715,104 @@ pub struct Fiche {
     pub source: Option<SourceDeclaree>,
     /// **La fiche nomme un porteur** — voir [`names_a_bearer`].
     pub names_a_bearer: bool,
+    /// La ligne `Nature :` de `## Source` — `verbe`, ou rien (#1064).
+    pub nature: Option<String>,
+    /// Les noms grecs de `## Source` — voir [`greek_source_lines`].
+    pub greek: Vec<crate::schema::GreekForm>,
+}
+
+/// La valeur d'une ligne `Clé : valeur` de la section `## Source` — `Nature`,
+/// `Thème`. `None` sans la ligne.
+///
+/// Ces lignes suivent le numéro et la forme ; elles sont des données, et
+/// sortent de la prose avec le reste de la section.
+pub(crate) fn source_field(texte: &str, cle: &str) -> Option<String> {
+    let mut dedans = false;
+    for ligne in texte.lines() {
+        let t = ligne.trim();
+        if let Some(titre) = t.strip_prefix("## ") {
+            dedans = titre.trim().eq_ignore_ascii_case("source");
+            continue;
+        }
+        if !dedans {
+            continue;
+        }
+        if let Some((k, v)) = t.split_once(':') {
+            if k.trim().eq_ignore_ascii_case(cle) {
+                let v = v.trim();
+                return (!v.is_empty()).then(|| v.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn is_greek(c: char) -> bool {
+    matches!(c, '\u{0370}'..='\u{03FF}' | '\u{1F00}'..='\u{1FFF}')
+}
+
+/// **Les lignes grecques de `## Source`** — `G4074 · Πέτρος`, `— · γένημα`.
+///
+/// Une fiche de Shem en porte autant que son porteur a de noms dans le grec du
+/// Nouveau Testament : *Kefaʾ* en a cinq (Πέτρος, Σίμων, Κηφᾶς, Συμεών,
+/// Βαριωνᾶ). Une fiche grecque en porte une. Les lignes hébraïques
+/// (`6951 · קָהָל`, `— · כֵּיפָא`) ne sont pas lues ici : c'est le travail de
+/// [`source_declaree`].
+///
+/// Un numéro qui n'est ni `G…` ni `—` écarte la ligne : un numéro mal lu vaut
+/// moins que pas de ligne.
+pub(crate) fn greek_source_lines(texte: &str) -> Vec<crate::schema::GreekForm> {
+    use unicode_normalization::UnicodeNormalization;
+    let mut dedans = false;
+    let mut lignes = Vec::new();
+    for ligne in texte.lines() {
+        let t = ligne.trim();
+        if let Some(titre) = t.strip_prefix("## ") {
+            dedans = titre.trim().eq_ignore_ascii_case("source");
+            continue;
+        }
+        if !dedans {
+            continue;
+        }
+        let Some((numero, forme)) = t.split_once('·') else {
+            continue;
+        };
+        let (numero, forme) = (numero.trim(), forme.trim());
+        if forme.is_empty() || !forme.chars().any(is_greek) {
+            continue;
+        }
+        let strong = match numero {
+            "—" => None,
+            n if n.len() > 1
+                && n.starts_with('G')
+                && n[1..].chars().all(|c| c.is_ascii_digit()) =>
+            {
+                Some(n.to_string())
+            }
+            _ => continue,
+        };
+        lignes.push(crate::schema::GreekForm {
+            strong,
+            form: forme.nfc().collect(),
+        });
+    }
+    lignes
+}
+
+/// La nature déclarée, ou l'erreur qui nomme la fiche et la valeur inconnue.
+///
+/// `mot` est la nature par défaut : elle sort comme une absence, pour qu'une
+/// fiche grecque sans ligne et une fiche hébraïque qui écrit « mot » disent la
+/// même chose aux liseuses — `verbe`, ou rien.
+pub(crate) fn declared_nature(texte: &str, fiche: &str) -> Result<Option<String>, String> {
+    match source_field(texte, "Nature") {
+        Some(n) if n == "mot" => Ok(None),
+        Some(n) if !crate::schema::NATURES.contains(&n.as_str()) => Err(format!(
+            "`{fiche}` déclare « Nature : {n} », hors de la liste fermée « mot », {:?}",
+            crate::schema::NATURES
+        )),
+        other => Ok(other),
+    }
 }
 
 /// **Une fiche de Shem se reconnaît à la majuscule de son nom de fichier.**
@@ -870,7 +968,7 @@ fn ne_peut_pas_etre_une_forme(candidat: &str) -> bool {
 /// Rendre les refus plutôt que de les taire : une ligne écartée en silence
 /// serait la même faute d'un cran plus bas. Le rapport les nomme, l'auteur de
 /// la fiche voit ce que sa section porte de trop.
-fn formes_et_refus(texte: &str) -> (Vec<String>, Vec<String>) {
+pub(crate) fn formes_et_refus(texte: &str) -> (Vec<String>, Vec<String>) {
     let (mut formes, mut refus) = (Vec::new(), Vec::new());
     let mut dedans = false;
     for ligne in texte.lines() {
@@ -898,7 +996,7 @@ fn formes_et_refus(texte: &str) -> (Vec<String>, Vec<String>) {
 /// Elles sortaient aussi en prose : le lecteur voyait « 7307 · רוּחַ », et des
 /// notes de travail (« Dérivé du témoin, non tapé ») dans 351 fiches
 /// (relevé le 23/12/26).
-fn without_machine_sections(text: &str) -> String {
+pub(crate) fn without_machine_sections(text: &str) -> String {
     let mut in_machine_section = false;
     text.lines()
         .filter(|line| {
@@ -945,6 +1043,7 @@ pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
         if !blocs.is_empty() {
             let (formes, refus_de_formes) = formes_et_refus(&texte);
             let source = source_declaree(&texte);
+            let nature = declared_nature(&texte, &nom)?;
             fiches.insert(
                 lemme,
                 Fiche {
@@ -956,6 +1055,8 @@ pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
                     refus_de_formes,
                     source,
                     names_a_bearer: names_a_bearer(&nom),
+                    nature,
+                    greek: greek_source_lines(&texte),
                 },
             );
         }
@@ -965,7 +1066,7 @@ pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
 
 /// Les fichiers `.md` d'un dossier de fiches, triés — ou l'erreur qui nomme
 /// deux fiches tombées sur la même clé. Un dossier absent n'en porte aucune.
-fn fiche_files(dossier: &Path) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn fiche_files(dossier: &Path) -> Result<Vec<PathBuf>, String> {
     let Ok(entrées) = std::fs::read_dir(dossier) else {
         return Ok(Vec::new());
     };
@@ -1096,7 +1197,7 @@ fn slug_collisions(files: impl IntoIterator<Item = (String, String)>) -> Vec<Str
 /// affichait tels quels ; Gloire : « Lamekh, fils de… ». Le fichier garde son
 /// nom, qui fait la clé ; le titre se lit dans la fiche, où le vault l'écrit
 /// pour le lecteur. Sans `# …`, le nom du fichier reste le titre.
-fn titre_de_fiche(texte: &str) -> Option<String> {
+pub(crate) fn titre_de_fiche(texte: &str) -> Option<String> {
     let ligne = texte.lines().map(str::trim).find(|l| !l.is_empty())?;
     let titre = ligne.strip_prefix("# ")?.trim().trim_matches('*').trim();
     (!titre.is_empty()).then(|| titre.to_string())
@@ -1209,6 +1310,7 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
                 tagging_note: as_blocks(&term.note),
                 first_use: term.first_use.clone(),
                 source_section: Some("2.5".into()),
+                nature: None,
                 count: 0,
                 body_count: 0,
                 gloss_count: 0,
@@ -1255,6 +1357,7 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
                 tagging_note: None,
                 first_use: None,
                 source_section: Some(term.section.clone()),
+                nature: None,
                 count: 0,
                 body_count: 0,
                 gloss_count: 0,
@@ -1474,6 +1577,42 @@ mod fiches_sans_hebreu {
         fiches
             .remove(&crate::inline::slugify(name.trim_end_matches(".md")))
             .expect("la fiche est lue")
+    }
+
+    /// *Kefaʾ* : une ligne araméenne, cinq noms grecs, et la prose qui suit.
+    #[test]
+    fn les_noms_grecs_d_un_porteur_sont_lus_dans_l_ordre() {
+        let fiche = read_one(
+            "Kefaʾ.md",
+            "— · כֵּיפָא\nG4074 · Πέτρος\nG4613 · Σίμων\nG2786 · Κηφᾶς\nG4826 · Συμεών\nG920 · Βαριωνᾶ\n\nLe nom vient du grec · Κηφᾶς.",
+        );
+        let lus: Vec<(Option<&str>, &str)> = fiche
+            .greek
+            .iter()
+            .map(|g| (g.strong.as_deref(), g.form.as_str()))
+            .collect();
+        assert_eq!(
+            lus,
+            [
+                (Some("G4074"), "Πέτρος"),
+                (Some("G4613"), "Σίμων"),
+                (Some("G2786"), "Κηφᾶς"),
+                (Some("G4826"), "Συμεών"),
+                (Some("G920"), "Βαριωνᾶ"),
+            ],
+            "l'araméen et la prose ne sont pas des noms grecs"
+        );
+    }
+
+    #[test]
+    fn un_porteur_sans_nom_grec_n_en_porte_aucun() {
+        assert!(read_one("Agabos.md", "— · *(aucun témoin hébreu)*")
+            .greek
+            .is_empty());
+        assert!(read_one("Avraham.md", "85 · אַבְרָהָם").greek.is_empty());
+        let lustra = read_one("Lustra.md", "— · Λύστρα");
+        assert_eq!(lustra.greek.len(), 1);
+        assert_eq!(lustra.greek[0].strong, None);
     }
 
     #[test]
