@@ -91,6 +91,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -213,6 +214,7 @@ import com.labibleont.ont.kit.corpus.LibelleDUnite
 import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.corpus.plainText
+import com.labibleont.ont.kit.ports.DailyVerseRepository
 import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.kit.ports.SourcesRepository
 import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
@@ -879,6 +881,7 @@ public class MainActivity : ComponentActivity() {
                     recherche = recherche,
                     recents = recents,
                     qahal = qahal,
+                    vivier = vivier,
                     preferences = preferences,
                     onPreferences = { lecture.changerLesPreferences(it) },
                     adresse = adresse,
@@ -918,6 +921,7 @@ private fun Racine(
     recherche: SearchModel,
     recents: RecentsModel,
     qahal: QahalModel,
+    vivier: DailyVerseRepository,
     preferences: ReadingPreferences,
     onPreferences: (ReadingPreferences) -> Unit,
     coffre: CoffreDeJetons,
@@ -1906,7 +1910,13 @@ private fun Racine(
                         DestinationVous.LECTURE -> ReadingSettings(preferences, onPreferences)
                         DestinationVous.VERSET_DU_JOUR -> DailyVerseSettings(
                             preferences = preferences,
-                            apercu = remember { VersetDuJourWorker.apercu(contexte) },
+                            // Hors du fil principal, sur le vivier que l'app a
+                            // déjà chargé : celui de l'atelier pèse 1,4 Mo
+                            // (iOS #1052), et le décoder pendant la composition
+                            // gelait l'écran à son ouverture.
+                            apercu = produceState<String?>(null) {
+                                value = withContext(Dispatchers.IO) { VersetDuJourWorker.apercu(vivier.pool()) }
+                            }.value,
                             onChange = { rappel ->
                                 onPreferences(preferences.copy(daily = rappel))
                                 if (rappel.enabled &&
