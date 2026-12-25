@@ -34,7 +34,7 @@
 //!
 //! Les jetons de rafraîchissement portent un TTL DynamoDB, qui les efface
 //! d'eux-mêmes. **Ce n'est pas une garantie d'expiration** : AWS écrit qu'un
-//! élément expiré peut rester lisible plusieurs jours. `consume_refresh`
+//! élément expiré peut rester lisible plusieurs jours. `redeem_refresh`
 //! vérifie donc l'échéance lui-même.
 
 use std::collections::{BTreeSet, HashMap};
@@ -62,6 +62,21 @@ pub struct Dynamo {
 }
 
 impl Dynamo {
+    /// Un échec laisse un jeton de trop, que son TTL effacera : il ne vaut pas
+    /// de refuser une session à un lecteur qui en a présenté une bonne.
+    async fn retire_refresh(&self, partition: &str, digest: &str) {
+        if let Err(error) = self
+            .client
+            .delete_item()
+            .table_name(&self.table)
+            .set_key(Some(Self::key(partition, &refresh_sort_key(digest))))
+            .send()
+            .await
+        {
+            tracing::warn!(?error, "jeton de rafraîchissement non retiré");
+        }
+    }
+
     pub fn new(client: Client, table: String) -> Self {
         Self { client, table }
     }
@@ -721,6 +736,24 @@ impl PasskeyRepository for Dynamo {
     }
 }
 
+fn refresh_sort_key(digest: &str) -> String {
+    format!("RT#{digest}")
+}
+
+/// Chaque refus déconnecte un lecteur : sans trace, on ne sait ni combien ni
+/// pourquoi (#1062).
+fn refused_refresh(reason: &str) -> DomainError {
+    tracing::warn!(reason, "renouvellement de session refusé");
+    DomainError::SessionInvalid
+}
+
+/// Une panne de stockage n'est pas un refus : `SessionInvalid` ferait jeter à
+/// l'app une session encore bonne.
+fn refresh_storage_failure(error: impl std::fmt::Debug) -> DomainError {
+    tracing::error!(?error, "jeton de rafraîchissement illisible");
+    DomainError::Storage
+}
+
 fn string(item: &HashMap<String, AttributeValue>, name: &str) -> Option<String> {
     item.get(name)?.as_s().ok().cloned()
 }
@@ -1199,9 +1232,13 @@ impl UserRepository for Dynamo {
         &self,
         user: &UserId,
         digest: &str,
+        replaces: Option<&str>,
         expires_at: i64,
     ) -> Result<(), DomainError> {
-        let mut item = Self::key(&Self::user_key(user), &format!("RT#{digest}"));
+        let mut item = Self::key(&Self::user_key(user), &refresh_sort_key(digest));
+        if let Some(replaces) = replaces {
+            item.insert("replaces".into(), AttributeValue::S(replaces.to_string()));
+        }
         item.insert("user".into(), AttributeValue::S(user.0.clone()));
         item.insert("digest".into(), AttributeValue::S(digest.to_string()));
         // Attribut de TTL : DynamoDB efface la ligne tout seul à échéance.
@@ -1217,10 +1254,8 @@ impl UserRepository for Dynamo {
         Ok(())
     }
 
-    async fn consume_refresh(&self, digest: &str) -> Result<UserId, DomainError> {
-        // On cherche la ligne par son index secondaire sur l'empreinte, puis
-        // on la supprime : un jeton de rafraîchissement ne sert qu'une fois.
-        let found = self
+    async fn redeem_refresh(&self, digest: &str) -> Result<UserId, DomainError> {
+        let indexed = self
             .client
             .query()
             .table_name(&self.table)
@@ -1230,58 +1265,41 @@ impl UserRepository for Dynamo {
             .limit(1)
             .send()
             .await
-            .map_err(|_| DomainError::Storage)?;
-
-        let item = found
+            .map_err(refresh_storage_failure)?;
+        let user = indexed
             .items()
             .first()
-            .cloned()
-            .ok_or(DomainError::SessionInvalid)?;
+            .and_then(|item| string(item, "user"))
+            .ok_or_else(|| refused_refresh("inconnu"))?;
+        let partition = format!("USER#{user}");
 
-        let user = string(&item, "user").ok_or(DomainError::SessionInvalid)?;
-        let sort = string(&item, "sk").ok_or(DomainError::SessionInvalid)?;
-
-        // L'expiration est vérifiée **ici**, et pas seulement par le TTL.
-        //
-        // AWS écrit noir sur blanc qu'un élément expiré peut rester lisible
-        // plusieurs jours avant d'être effacé : le TTL est un ménage, pas une
-        // garantie. Sans ce contrôle, un jeton de soixante jours restait
-        // utilisable au-delà — et c'est précisément la durée qui décide de
-        // combien de temps une session volée survit.
-        if let Some(echeance) = number(&item, "ttl") {
-            if echeance <= maintenant() {
-                // On retire quand même la ligne au passage : elle n'a plus
-                // aucune valeur, et la laisser ferait réessayer indéfiniment.
-                let _ = self
-                    .client
-                    .delete_item()
-                    .table_name(&self.table)
-                    .set_key(Some(Self::key(&format!("USER#{user}"), &sort)))
-                    .send()
-                    .await;
-                return Err(DomainError::SessionInvalid);
-            }
-        }
-
-        // La suppression est **conditionnelle**, et c'est ce qui rend la
-        // consommation atomique.
-        //
-        // Sans condition, deux requêtes concurrentes lisaient la même ligne,
-        // la supprimaient toutes les deux sans erreur, et repartaient chacune
-        // avec une session neuve : un jeton à usage unique en délivrait deux.
-        // Ici, une seule des deux voit la ligne exister au moment d'écrire ;
-        // l'autre reçoit un échec de condition, qui vaut « déjà consommé ».
-        self.client
-            .delete_item()
+        // L'index secondaire suit la table avec un léger retard : il peut
+        // encore montrer un jeton retiré, ou celui d'un compte effacé. La
+        // table, relue de façon cohérente, fait foi.
+        let item = self
+            .client
+            .get_item()
             .table_name(&self.table)
-            .set_key(Some(Self::key(&format!("USER#{user}"), &sort)))
-            .condition_expression("attribute_exists(pk)")
+            .set_key(Some(Self::key(&partition, &refresh_sort_key(digest))))
+            .consistent_read(true)
             .send()
             .await
-            .map_err(|error| {
-                tracing::warn!(?error, "jeton déjà consommé, ou stockage indisponible");
-                DomainError::SessionInvalid
-            })?;
+            .map_err(refresh_storage_failure)?
+            .item
+            .ok_or_else(|| refused_refresh("retiré"))?;
+
+        // L'expiration est vérifiée **ici**, et pas seulement par le TTL : AWS
+        // écrit qu'un élément expiré peut rester lisible plusieurs jours.
+        // C'est un ménage, pas une garantie, et cette durée décide de combien
+        // de temps une session volée survit.
+        if number(&item, "ttl").is_some_and(|expires_at| expires_at <= maintenant()) {
+            self.retire_refresh(&partition, digest).await;
+            return Err(refused_refresh("expiré"));
+        }
+
+        if let Some(replaced) = string(&item, "replaces") {
+            self.retire_refresh(&partition, &replaced).await;
+        }
 
         Ok(UserId(user))
     }

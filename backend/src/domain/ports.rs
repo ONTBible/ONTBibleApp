@@ -151,20 +151,27 @@ pub trait UserRepository: Send + Sync {
     /// avait déjà corrigé pour un lien unique.
     async fn identities(&self, user: &UserId) -> Result<Vec<String>, DomainError>;
 
-    /// Enregistre l'empreinte d'un jeton de rafraîchissement.
+    /// Enregistre l'empreinte d'un jeton de rafraîchissement, et celle du
+    /// jeton qu'il remplace — aucune après une connexion.
     async fn store_refresh(
         &self,
         user: &UserId,
         digest: &str,
+        replaces: Option<&str>,
         expires_at: i64,
     ) -> Result<(), DomainError>;
 
-    /// Consomme une empreinte : rend le compte, et l'invalide au passage.
+    /// Rend le compte d'une empreinte, et retire celle qu'elle remplaçait.
     ///
-    /// La rotation est délibérée — un jeton de rafraîchissement ne sert
-    /// qu'une fois. Si le même est présenté deux fois, c'est qu'il a fuité,
-    /// et la seconde présentation échoue.
-    async fn consume_refresh(&self, digest: &str) -> Result<UserId, DomainError>;
+    /// **L'empreinte présentée reste valable** jusqu'à ce que son successeur
+    /// serve à son tour. La retirer ici déconnectait le lecteur dès que la
+    /// réponse se perdait — app fermée, réseau coupé : il gardait un jeton
+    /// que le serveur ne connaissait plus (#1062). L'usage du successeur est
+    /// la seule preuve qu'il est arrivé.
+    ///
+    /// Le prix : un jeton volé reste utilisable jusqu'au renouvellement
+    /// suivant du lecteur, au lieu d'une seule fois.
+    async fn redeem_refresh(&self, digest: &str) -> Result<UserId, DomainError>;
 
     /// Efface tout d'un lecteur — comptes, sessions, annotations.
     async fn erase(&self, user: &UserId) -> Result<(), DomainError>;
