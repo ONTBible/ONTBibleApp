@@ -220,7 +220,8 @@ class GlossaryTranslationsTest {
 
     // ── Le téléchargement ──────────────────────────────────────────────────
 
-    private fun entry(path: String) = """{"chemin":"$path","empreinte":"e-$path","octets":1}"""
+    private fun entry(path: String, content: String) =
+        """{"chemin":"$path","empreinte":"${CorpusUpdater.empreinte(content.toByteArray())}","octets":${content.toByteArray().size}}"""
 
     private val frenchShemIndex = """{"schema":1,"entries":[{"lemma":"ʾavram","title":"ʾAvram","part":"a"}]}"""
     private val frenchShemPartA = """{"schema":1,"definitions":{"ʾavram":${body("Père élevé.")}}}"""
@@ -236,7 +237,7 @@ class GlossaryTranslationsTest {
     private fun publish(site: ServeurDEpreuve, withGlossary: Boolean = true): String {
         fun serve(path: String, content: String): String {
             site.route("/$path") { 200 to content }
-            return entry(path)
+            return entry(path, content)
         }
         val shemot = """"shemot":{"index":${serve("shemot/index.1.json", frenchShemIndex)},
             "parts":{"a":${serve("shemot/a.1.json", frenchShemPartA)}}}"""

@@ -5,6 +5,7 @@ import com.labibleont.ont.kit.ports.SilentReporter
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -81,6 +82,34 @@ class CorpusBundleSeedTest {
             assertEquals(0, site.recu("/plan.1.json").appels.get())
             assertEquals(0, site.recu("/books/bereshit.1.json").appels.get())
             assertTrue(File(folder, "estampille.txt").isFile)
+        }
+    }
+
+    @Test
+    fun `a body that is not the announced file is neither written nor recorded`() {
+        ServeurDEpreuve().use { site ->
+            val folder = emptyFolder()
+            val published = """{"schema":2,"genere":"2026-12-24T10:00:00Z",
+                "fichiers":{"plan":${entry("plan.1.json", "{}")}},"livres":{}}"""
+            site.route("/manifeste.json") { 200 to published }
+            var body = "[]" // même longueur, autre contenu — comme l'épreuve d'iOS
+            site.route("/plan.1.json") { 200 to body }
+            val updater = CorpusUpdater(
+                origine = site.racine + "/",
+                dossier = folder,
+                rapporteur = SilentReporter,
+                languages = emptyList(),
+                manifesteEmbarque = { """{"generatedAt":"2026-12-01T00:00:00Z"}""" },
+            )
+
+            assertEquals(0, updater.synchroniser())
+            assertFalse(File(folder, "corpus.json").exists())
+            assertFalse(File(folder, "estampille.txt").exists())
+
+            // Le registre ne l'a pas noté : la passe suivante le reprend.
+            body = "{}"
+            assertEquals(1, updater.synchroniser())
+            assertEquals("{}", File(folder, "corpus.json").readText())
         }
     }
 

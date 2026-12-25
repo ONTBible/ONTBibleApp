@@ -587,8 +587,24 @@ public class CorpusUpdater internal constructor(
     private fun identicalInBundle(local: String, entree: Manifeste.Entree): ByteArray? =
         bundled(local)?.takeIf { empreinte(it) == entree.empreinte }
 
-    private fun telecharger(entree: Manifeste.Entree): ByteArray? =
-        runCatching { lire(URL(origine + entree.chemin)) }.getOrNull()
+    /**
+     * Les octets publiés, **seulement s'ils portent l'empreinte annoncée**.
+     *
+     * Un corps 200 n'est pas une preuve : un portail captif, un CDN fautif ou
+     * une coupure rendent autre chose que le fichier. Posé et noté au
+     * registre, ce corps-là ne se décodait pas, la lecture retombait en
+     * silence sur le bundle, et le fichier n'était plus jamais retenté. iOS
+     * vérifie depuis toujours (CorpusUpdater.swift, `telecharger()`).
+     */
+    private fun telecharger(entree: Manifeste.Entree): ByteArray? {
+        val octets = runCatching { lire(URL(origine + entree.chemin)) }.getOrNull() ?: return null
+        if (empreinte(octets) == entree.empreinte) return octets
+        rapporteur.report(
+            IllegalStateException("empreinte attendue ${entree.empreinte}, reçue ${empreinte(octets)}"),
+            "corpus téléchargé refusé : ${entree.chemin} (${octets.size} octets, ${entree.octets} annoncés)",
+        )
+        return null
+    }
 
     private fun lire(url: URL): ByteArray? {
         val c = url.openConnection() as HttpURLConnection
