@@ -143,7 +143,15 @@ public object SearchEngine {
 
     /** Le texte, après les contractions de [contractions]. */
     public fun contracted(input: String): String =
-        contractions(input).joinToString("") { input[it.source].toString() }
+        contractions(input).joinToString("") { kept(input[it.source]).toString() }
+
+    /**
+     * **Le sigma final est un sigma** : « λογοσ » trouve *λόγος* (#1063).
+     * Ici et non dans le repli, comme les contractions : l'index écrit garde
+     * ς, et les apps installées le lisent avec leur ancien repli. Même règle
+     * que `contracter` en Rust et `SearchEngine.contracted` en Swift (#1088).
+     */
+    private fun kept(c: Char): Char = if (c == 'ς') 'σ' else c
 
     /**
      * **Les contractions de la graphie du 21/12/26** (iOS #805, #821) : le
@@ -253,7 +261,7 @@ public object SearchEngine {
         // dépendent des voisins —, et chaque caractère gardé couvre de la
         // première à la dernière position d'origine qu'il remplace.
         val gardes = contractions(folded)
-        val contracte = gardes.joinToString("") { folded[it.source].toString() }
+        val contracte = gardes.joinToString("") { kept(folded[it.source]).toString() }
         val debutsGardes = gardes.map { debuts[it.first] }
         val finsGardes = gardes.map { fins[it.last] }
         val debut = contracte.indexOf(needle)
