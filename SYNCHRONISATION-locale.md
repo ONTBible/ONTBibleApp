@@ -991,4 +991,4 @@ zéro, et sans ce geste il gardait l'ancien vivier jusqu'à minuit.
 ### Pourquoi cette entrée est locale
 
 Rien ne change dans `dist/`, dans le backend ni dans la marque. Le site n'a
-ni widget, ni notification, et lit déjà `daily.json` à sa compilation.
+ni barre de ḥuqqah à la façon d'Android, ni widget, ni notification.
