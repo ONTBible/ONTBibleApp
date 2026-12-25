@@ -340,9 +340,10 @@ private enum EntreeDuLexique: Identifiable, Sendable {
         }
     }
 
-    /// Le titre replié : sans casse, sans accents, sans signes.
+    /// Le titre replié comme pour la recherche — sans casse, sans accents,
+    /// sans demi-anneaux, ə valant e —, puis sans signes.
     var cleDeTri: String {
-        titre.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+        SearchEngine.fold(titre)
             .filter { $0.isLetter || $0.isNumber || $0 == " " }
     }
 }
