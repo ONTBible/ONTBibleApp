@@ -792,6 +792,7 @@ fn everyday_word_entries(
             body_count: 0,
             gloss_count: 0,
             nature: fiche.nature.clone(),
+            language: fiche.language.clone(),
         })
         .collect();
     entries.sort_by(|a, b| a.lemma.cmp(&b.lemma));
