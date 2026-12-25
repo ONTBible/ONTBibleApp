@@ -290,6 +290,9 @@
     <string name="next_verse">Versículo siguiente</string>
     <string name="no_source_text">No hay texto fuente para esta unidad</string>
     <string name="witness_not_covering">El testimonio aún no cubre este pasaje.</string>
+    <string name="source_block_chapter">Capítulo %1$s</string>
+    <string name="source_block_chapter_of_witness">Capítulo %1$s · %2$s</string>
+    <string name="source_verse_without_counterpart">No hay texto paralelo para este versículo.</string>
     <string name="entry_without_definition">Esta ficha aún no tiene definición.</string>
     <string name="word_without_entry">Esta palabra aún no tiene ficha ONT.</string>
     <string name="strong_number">Strong %1$s</string>

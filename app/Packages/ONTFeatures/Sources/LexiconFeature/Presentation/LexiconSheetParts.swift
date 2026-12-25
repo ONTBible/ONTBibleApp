@@ -25,7 +25,7 @@ struct LexiconSheetHeader<Details: View>: View {
                 Text(hebrew)
                     .font(theme.hebreuDInterface(ONTUI.points(40)))
             }
-            Text(title)
+            Text(UnbrokenTranscription.display(title))
                 .font(ONTUI.hebreu(.ecran(26)))
                 .foregroundStyle(titleColor)
             details

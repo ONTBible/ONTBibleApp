@@ -295,6 +295,9 @@
     <string name="next_verse">הפסוק הבא</string>
     <string name="no_source_text">אין טקסט מקור ליחידה זו</string>
     <string name="witness_not_covering">עד הנוסח עדיין אינו מכסה קטע זה.</string>
+    <string name="source_block_chapter">פרק ⁨%1$s⁩</string>
+    <string name="source_block_chapter_of_witness">פרק ⁨%1$s⁩ · ⁨%2$s⁩</string>
+    <string name="source_verse_without_counterpart">אין טקסט מקביל לפסוק זה.</string>
     <string name="entry_without_definition">לערך זה אין עדיין הגדרה.</string>
     <string name="word_without_entry">למילה זו אין עדיין ערך ONT.</string>
     <string name="strong_number">סטרונג ⁨%1$s⁩</string>

@@ -241,10 +241,10 @@ struct RootView: View {
         // bascule du pont, l'app compose les références du vivier et les
         // dépose dans le groupe d'apps, puis demande au widget de se
         // redessiner (voir `SharedDailyReferences`).
-        .onChange(of: reading.preferences.french, initial: true) {
-            SharedDailyReferences.write(reading.displayReferences(composition.dailyPool))
-            WidgetCenter.shared.reloadAllTimelines()
-        }
+        // **Et le vivier suit le corpus** : à chaque parution reçue, l'app
+        // recopie le sien pour le widget (`corpusRevision`).
+        .onChange(of: reading.preferences.french, initial: true) { shareDailyVerseWithWidget() }
+        .onChange(of: reading.corpusRevision) { shareDailyVerseWithWidget() }
         .onChange(of: reading.position, initial: true) { _, position in
             // Après un changement de groupe, seule la page attendue s'écrit
             // dans un onglet — voir `Router.admits(positionIn:)`.
@@ -359,6 +359,12 @@ struct RootView: View {
         // la doit aussi, et une règle écrite dans une seule des deux racines
         // est une règle qu'un écran finit par ne pas appliquer.
         .alerteDuLivreIndisponible(router)
+    }
+
+    private func shareDailyVerseWithWidget() {
+        composition.shareDailyPoolWithWidget()
+        SharedDailyReferences.write(reading.displayReferences(composition.dailyPool))
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Le seul endroit qui connaît `UserNotifications`.

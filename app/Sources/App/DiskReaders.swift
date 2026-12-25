@@ -26,6 +26,7 @@ struct DiskReaders: Sendable {
     let chuqqot: DiskChuqqotRepository
     let sources: DiskSourcesRepository
     let pronunciation: DiskPrononciationRepository
+    let daily: DiskDailyVerseRepository
 
     func forgetAll() {
         corpus.oublier()
@@ -35,6 +36,7 @@ struct DiskReaders: Sendable {
         chuqqot.oublier()
         sources.oublier()
         pronunciation.oublier()
+        daily.forget()
     }
 
     /// Fait lire un autre dossier à chacun : l'aperçu du mode développeur du
@@ -53,6 +55,7 @@ struct DiskReaders: Sendable {
         search.regarder(corpusFolder)
         chuqqot.regarder(corpusFolder)
         pronunciation.regarder(corpusFolder)
+        daily.watch(corpusFolder)
         sources.regarder(sourcesFolder)
     }
 }

@@ -1,7 +1,15 @@
 package com.labibleont.ont.features.chuqqot
 
+import com.labibleont.ont.designsystem.motion.BACK_EXIT_MILLIS
+import com.labibleont.ont.designsystem.motion.BackGesture
+import com.labibleont.ont.designsystem.motion.leavingOnBack
 import com.labibleont.ont.designsystem.motion.rememberReducedMotion
-import androidx.activity.compose.BackHandler
+import com.labibleont.ont.designsystem.motion.revealedOnBack
+import com.labibleont.ont.designsystem.surfaces.ontScreen
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,13 +32,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,7 +92,12 @@ import kotlin.math.min
  * L'index, ou la page d'une ḥuqqah poussée par-dessus, plein écran : une
  * ḥuqqah est un texte long qui se lit d'un bout à l'autre, pas une fiche qu'on
  * consulte et qu'on referme d'un glissement — d'où une page, et non une
- * feuille. Le retour du système ramène à l'index.
+ * feuille.
+ *
+ * **Le retour se suit au doigt** (refonte #788), comme celui de la lecture : la
+ * page rétrécit et s'arrondit, et l'index se dessine dessous, à la hauteur où
+ * on l'avait laissé. Son défilement vit donc ici, pas dans la liste : ouvrir
+ * une ḥuqqah retire la liste de la composition, et la position partait avec.
  */
 @Composable
 public fun ChuqqotTab(
@@ -92,18 +106,48 @@ public fun ChuqqotTab(
     modifier: Modifier = Modifier,
 ) {
     val ouverte = model.ouverte
-    if (ouverte != null) {
-        BackHandler { model.ouverte = null }
-        PageDeChuqqah(ouverte, preferences, retour = { model.ouverte = null }, modifier = modifier)
-        return
+    val etatDeLIndex = rememberLazyListState()
+    var geste by remember { mutableStateOf<BackGesture?>(null) }
+    PredictiveBackHandler(enabled = ouverte != null) { progression ->
+        try {
+            progression.collect { evenement ->
+                geste = BackGesture(
+                    progress = evenement.progress,
+                    fromRightEdge = evenement.swipeEdge == BackEventCompat.EDGE_RIGHT,
+                )
+            }
+            // Le bouton retour et la navigation à trois boutons rendent un flux
+            // vide : rien à effacer, la page cède aussitôt.
+            geste?.let { enCours ->
+                animate(0f, 1f, animationSpec = tween(BACK_EXIT_MILLIS)) { sortie, _ ->
+                    geste = enCours.copy(exit = sortie)
+                }
+            }
+            model.ouverte = null
+        } finally {
+            geste = null
+        }
     }
-    val theme = LocalReadingTheme.current
-    Column(modifier.fillMaxSize()) {
-        // Le titre est dans la grande barre repliable de la racine (refonte #788).
-        if (model.chuqqot.isEmpty()) {
-            EnAttenteDeValidation()
-        } else {
-            ListeDesChuqqot(model.chuqqot) { model.ouverte = it }
+    Box(modifier.fillMaxSize()) {
+        if (ouverte == null || geste != null) {
+            Column(Modifier.fillMaxSize()) {
+                // Le titre est dans la grande barre repliable de la racine (refonte #788).
+                if (model.chuqqot.isEmpty()) {
+                    EnAttenteDeValidation()
+                } else {
+                    ListeDesChuqqot(model.chuqqot, etatDeLIndex) { model.ouverte = it }
+                }
+            }
+            geste?.let { Box(Modifier.matchParentSize().revealedOnBack(it)) }
+        }
+        if (ouverte != null) {
+            PageDeChuqqah(
+                ouverte,
+                preferences,
+                // Opaque, au fond des onglets : sans lui, l'index transparaîtrait
+                // sous la page pendant le geste.
+                modifier = Modifier.leavingOnBack(geste).ontScreen(),
+            )
         }
     }
 }
@@ -125,7 +169,7 @@ public fun ChuqqotTab(
  * carte plus haute que celle qui la couvre dépasserait par-dessous.
  */
 @Composable
-private fun ListeDesChuqqot(chuqqot: List<Chuqqah>, ouvrir: (Chuqqah) -> Unit) {
+private fun ListeDesChuqqot(chuqqot: List<Chuqqah>, etat: LazyListState, ouvrir: (Chuqqah) -> Unit) {
     val theme = LocalReadingTheme.current
     val densite = LocalDensity.current
     // « Réduire les animations » coupe l'effet : les cartes défilent à plat.
@@ -133,7 +177,6 @@ private fun ListeDesChuqqot(chuqqot: List<Chuqqah>, ouvrir: (Chuqqah) -> Unit) {
     // Mise à l'échelle avec la taille du texte, comme le `@ScaledMetric` d'iOS.
     val hauteur = with(densite) { Pile.HAUTEUR.sp.toDp() }
     val collage = with(densite) { Pile.collage.toPx() }
-    val etat = rememberLazyListState()
 
     LazyColumn(
         state = etat,
@@ -369,14 +412,12 @@ internal fun titreBrut(titre: String): String = morceauxDuTitre(titre).joinToStr
  * les `##` seraient plus petits que le corps.
  */
 @Composable
-private fun PageDeChuqqah(chuqqah: Chuqqah, reglages: ReadingPreferences, retour: () -> Unit, modifier: Modifier) {
+private fun PageDeChuqqah(chuqqah: Chuqqah, reglages: ReadingPreferences, modifier: Modifier) {
     val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
     val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
+    // Le retour est dans la barre de la racine, qui reste quand la page défile.
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        IconButton(onClick = retour, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.tab_huqqot), tint = ONTColors.brandInk(theme))
-        }
         ParchmentPage {
             Column(
                 Modifier

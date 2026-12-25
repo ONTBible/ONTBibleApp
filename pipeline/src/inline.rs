@@ -103,7 +103,14 @@ pub fn slugify(input: &str) -> String {
     //
     // Voir `LETTRES_SAVANTES` : elles sont mises à l'abri avant le NFD, parce
     // qu'une fois décomposées elles sont indiscernables d'un accent français.
-    let protege = proteger_les_savantes(input);
+    //
+    // **Composer d'abord.** Les lettres savantes ne se reconnaissent que
+    // composées : un nom de fichier arrivé en NFD (H + U+0323 au lieu de Ḥ,
+    // par bsdtar ou une copie macOS) passait l'abri sans y entrer, et `Ḥaran`
+    // tombait sur `Haran`. La clé ne doit pas dépendre de la façon dont le
+    // vault est arrivé sur le disque (#1013, 24 décembre 2026).
+    let compose = composer(input);
+    let protege = proteger_les_savantes(&compose);
     let decompose = decomposer(&protege);
     let sans_marques = COMBINING_MARK.replace_all(&decompose, "");
     let minuscules = rendre_les_savantes(&sans_marques).to_lowercase();
@@ -422,6 +429,15 @@ fn rendre_les_savantes(input: &str) -> String {
         }
     }
     out
+}
+
+/// La forme composée (NFC) d'un texte. Pour ce qui vient d'un **nom de
+/// fichier ou de dossier** du vault, dont la forme dépend de la copie qui l'a
+/// posé sur le disque — jamais pour le texte des unités : NFC réordonne les
+/// points de l'hébreu biblique.
+pub(crate) fn composer(input: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    input.nfc().collect()
 }
 
 fn decomposer(input: &str) -> String {
@@ -1080,7 +1096,11 @@ pub fn plain_text(nodes: &[Inline], options: PlainOptions) -> String {
                 out.push_str(&plain_text(children, options));
             }
             Inline::Link { children, .. } => out.push_str(&plain_text(children, options)),
-            Inline::Break => {}
+            // Un saut de ligne sépare deux mots : sans espace, la fin d'une
+            // ligne se collait au début de la suivante (« mises en place.Il
+            // dit »), dans le vivier du widget comme dans l'index et le
+            // partage. `tidy` resserre les espaces doublés.
+            Inline::Break => out.push(' '),
         }
     }
     out
@@ -1208,6 +1228,21 @@ pub fn collect_shemot(nodes: &[Inline], level: TermLevel, into: &mut Vec<FoundTe
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn un_saut_de_ligne_separe_deux_mots_dans_le_texte_a_plat() {
+        let nodes = vec![
+            Inline::Text {
+                v: "mises en place.".into(),
+            },
+            Inline::Break,
+            Inline::Text { v: "Il dit".into() },
+        ];
+        assert_eq!(
+            plain_text(&nodes, PlainOptions::default()),
+            "mises en place. Il dit"
+        );
+    }
     use super::*;
 
     #[test]
@@ -1236,6 +1271,19 @@ mod tests {
             }
             autre => panic!("attendu un Shem, obtenu {autre:?}"),
         }
+    }
+
+    /// Un nom de fichier arrivé en NFD (bsdtar, certaines copies macOS) donne
+    /// la même clé que sa forme NFC, et `Ḥaran` ne tombe pas sur `Haran`.
+    /// Relevé le 24 décembre 2026, #1013.
+    #[test]
+    fn une_cle_ne_depend_pas_de_la_normalisation_du_nom() {
+        for nfc in ["Ḥaran", "Ḥam", "ṭov", "Ṣiyyon", "Šim", "Ḳayin", "Řūaḥ"] {
+            let nfd: String = decomposer(nfc);
+            assert_ne!(nfd, nfc, "l'épreuve doit porter une vraie forme NFD");
+            assert_eq!(slugify(&nfd), slugify(nfc), "{nfc}");
+        }
+        assert_ne!(slugify(&decomposer("Ḥaran")), slugify("Haran"));
     }
 
     /// La graphie du 21 décembre 2026 retrouve les clés d'avant.

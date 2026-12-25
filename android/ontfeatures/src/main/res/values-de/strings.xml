@@ -289,6 +289,9 @@
     <string name="next_verse">Nächster Vers</string>
     <string name="no_source_text">Kein Quelltext für diese Einheit</string>
     <string name="witness_not_covering">Der Textzeuge deckt diese Stelle noch nicht ab.</string>
+    <string name="source_block_chapter">Kapitel %1$s</string>
+    <string name="source_block_chapter_of_witness">Kapitel %1$s · %2$s</string>
+    <string name="source_verse_without_counterpart">Kein Gegenstück für diesen Vers.</string>
     <string name="entry_without_definition">Dieser Eintrag hat noch keine Definition.</string>
     <string name="word_without_entry">Dieses Wort hat noch keinen ONT-Eintrag.</string>
     <string name="strong_number">Strong %1$s</string>

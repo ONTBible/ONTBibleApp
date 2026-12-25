@@ -3,6 +3,7 @@ package com.labibleont.ont.data.remote
 import android.content.Context
 import com.labibleont.ont.data.bundle.AssetChuqqotRepository
 import com.labibleont.ont.data.bundle.AssetCorpusRepository
+import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
 import com.labibleont.ont.data.bundle.AssetGlossaryRepository
 import com.labibleont.ont.data.bundle.AssetLoader
 import com.labibleont.ont.data.bundle.AssetSearchIndex
@@ -16,6 +17,7 @@ import com.labibleont.ont.data.bundle.versDomaine
 import com.labibleont.ont.data.schema.Book as DtoBook
 import com.labibleont.ont.data.schema.ChuqqotFile
 import com.labibleont.ont.data.schema.CorpusFile
+import com.labibleont.ont.data.schema.DailyFile
 import com.labibleont.ont.data.schema.GlossaryFile
 import com.labibleont.ont.data.schema.OccurrencesFile
 import com.labibleont.ont.data.schema.PrononciationFile
@@ -30,12 +32,14 @@ import com.labibleont.ont.kit.glossary.GlossaryEntry
 import com.labibleont.ont.kit.glossary.Occurrence
 import com.labibleont.ont.kit.ports.ChuqqotRepository
 import com.labibleont.ont.kit.ports.CorpusRepository
+import com.labibleont.ont.kit.ports.DailyVerseRepository
 import com.labibleont.ont.kit.ports.FeuilleDePrononciation
 import com.labibleont.ont.kit.ports.GlossaryRepository
 import com.labibleont.ont.kit.ports.PrononciationRepository
 import com.labibleont.ont.kit.ports.SearchIndex
 import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.kit.ports.SourcesRepository
+import com.labibleont.ont.kit.reader.DailyVerse
 import com.labibleont.ont.kit.search.SearchRecord
 import com.labibleont.ont.kit.sources.BookSources
 import com.labibleont.ont.kit.sources.SourceUnit
@@ -490,6 +494,70 @@ public class DiskChuqqotRepository(
 
     /** Rien à oublier — relues à chaque demande ; voir [DiskCorpusRepository.oublier]. */
     public fun oublier() {}
+}
+
+/**
+ * Le vivier du verset du jour : l'atelier, puis le publié, puis le paquet
+ * (iOS #1047).
+ *
+ * `CorpusUpdater` télécharge `daily.json` à chaque parution, mais jusqu'au
+ * 25/12/26 personne ne le lisait : l'app, le widget et la notification
+ * tiraient leur verset du paquet, figé à la compilation, avec ses anciennes
+ * translittérations.
+ *
+ * L'ordre est celui de Gloire, le 25/12/26 : **qui lit l'atelier reçoit son
+ * vivier**, qui couvre tout le corpus ; à défaut le publié, puis le paquet.
+ * Un dossier sans vivier lisible, ou au vivier vide, passe la main au suivant :
+ * un widget sans verset est pire qu'un widget aux translittérations d'hier.
+ *
+ * Le widget et la notification tournent dans le processus de l'app et lisent
+ * `files/` eux-mêmes ([directoriesToRead]) : rien à recopier pour eux, là où
+ * iOS passe par le groupe d'apps.
+ */
+public class DiskDailyVerseRepository internal constructor(
+    private val directories: kotlin.collections.List<File>,
+    private val bundle: DailyVerseRepository,
+) : DailyVerseRepository {
+
+    public constructor(context: Context, directories: kotlin.collections.List<File>) :
+        this(directories, AssetDailyVerseRepository(context))
+
+    private val vivier = ForgettableLazy {
+        directories.firstNotNullOfOrNull(::readPool) ?: bundle.pool()
+    }
+
+    override fun pool(): kotlin.collections.List<DailyVerse> = vivier.value
+
+    /** Relire au prochain [pool] : une parution vient de poser un vivier neuf. */
+    public fun oublier() {
+        vivier.forget()
+    }
+
+    public companion object {
+        internal const val FILE_NAME: String = "daily.json"
+
+        internal fun readPool(directory: File): kotlin.collections.List<DailyVerse>? =
+            lireDuDisque<DailyFile>(directory, FILE_NAME)?.verses
+                ?.takeIf { it.isNotEmpty() }
+                ?.map { it.versDomaine() }
+
+        /**
+         * Les dossiers à lire hors de l'activité — widget, notification —, sans
+         * réseau : l'atelier s'il a une génération complète **et** n'est pas
+         * marqué à oublier, puis le publié. L'activité, elle, passe le dossier
+         * qu'elle a choisi au lancement, pour lire la même chose que le reste.
+         */
+        public fun directoriesToRead(context: Context): kotlin.collections.List<File> {
+            val workshop = WorkshopUpdater.dossierParDefaut(context)
+                .takeUnless(WorkshopUpdater::estMarqueAOublier)
+                ?.let(WorkshopUpdater::generationActive)
+            return listOfNotNull(workshop, CorpusUpdater.dossierParDefaut(context))
+        }
+
+        /** Le vivier tel que le lisent le widget et la notification. */
+        public fun outsideTheApp(context: Context): DiskDailyVerseRepository =
+            DiskDailyVerseRepository(context, directoriesToRead(context))
+    }
 }
 
 /**

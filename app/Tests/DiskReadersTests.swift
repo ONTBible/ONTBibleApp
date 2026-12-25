@@ -20,7 +20,8 @@ struct DiskReadersTests {
             search: DiskSearchIndex(dossier: folder),
             chuqqot: DiskChuqqotRepository(dossier: folder),
             sources: DiskSourcesRepository(dossier: folder),
-            pronunciation: DiskPrononciationRepository(dossier: folder, languages: []))
+            pronunciation: DiskPrononciationRepository(dossier: folder, languages: []),
+            daily: DiskDailyVerseRepository(folder: folder))
     }
 
     private static func searchIndex(records: Int) -> Data {
@@ -75,5 +76,54 @@ struct DiskReadersTests {
         readers.forgetAll()
 
         #expect(readers.pronunciation.feuille()?.titre == "after the update")
+    }
+
+    private static func dailyFile(_ text: String) -> Data {
+        Data(#"{"schema":1,"verses":[{"b":"bereshit","c":"bereshit-3","n":1,"r":"Bə-řéʾshīth 3:1","t":"\#(text)"}]}"#.utf8)
+    }
+
+    /// Le vivier téléchargé à chaque parution n'était lu par personne : l'app
+    /// et le widget gardaient celui du paquet (25/12/26).
+    @Test func forgetAllRereadsTheDownloadedDailyPool() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("disk-readers-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let dailyFile = folder.appendingPathComponent(DiskDailyVerseRepository.fileName)
+        try Self.dailyFile("ʾElohim").write(to: dailyFile)
+
+        let readers = Self.readers(on: folder)
+        #expect(readers.daily.pool().map(\.t) == ["ʾElohim"])
+        #expect(readers.daily.downloadedFile == dailyFile)
+
+        try Self.dailyFile("ʾĔlohīm").write(to: dailyFile)
+        readers.forgetAll()
+
+        #expect(readers.daily.pool().map(\.t) == ["ʾĔlohīm"])
+    }
+
+    /// Qui lit l'atelier reçoit son vivier ; sans lui, celui du publié — et
+    /// le widget reçoit le même (Gloire, 25/12/26).
+    @Test func theWorkshopPoolComesFirstThenThePublishedOne() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("daily-\(UUID().uuidString)", isDirectory: true)
+        let workshop = root.appendingPathComponent("workshop", isDirectory: true)
+        let published = root.appendingPathComponent("published", isDirectory: true)
+        try FileManager.default.createDirectory(at: workshop, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: published, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let publishedFile = published.appendingPathComponent(DiskDailyVerseRepository.fileName)
+        try Self.dailyFile("published").write(to: publishedFile)
+
+        let daily = DiskDailyVerseRepository(
+            folder: workshop, fallback: DiskDailyVerseRepository(folder: published))
+        #expect(daily.pool().map(\.t) == ["published"])
+        #expect(daily.downloadedFile == publishedFile)
+
+        let workshopFile = workshop.appendingPathComponent(DiskDailyVerseRepository.fileName)
+        try Self.dailyFile("workshop").write(to: workshopFile)
+        daily.forget()
+        #expect(daily.pool().map(\.t) == ["workshop"])
+        #expect(daily.downloadedFile == workshopFile)
     }
 }
