@@ -122,6 +122,22 @@ public enum DailySelection {
         guard !pool.isEmpty else { return nil }
         return pool[index(for: date, count: pool.count, calendar: calendar)]
     }
+
+    /// Les versets des prochains jours, celui de `date` d'abord.
+    ///
+    /// La liste de l'atelier en compte plusieurs milliers : ce qui se prépare
+    /// pour l'affichage se limite à ceux qu'on verra.
+    public static func upcoming(
+        from date: Date = Date(),
+        days: Int,
+        in pool: [DailyVerse],
+        calendar: Calendar = .current
+    ) -> [DailyVerse] {
+        (0..<days).compactMap { offset in
+            calendar.date(byAdding: .day, value: offset, to: date)
+                .flatMap { verse(for: $0, in: pool, calendar: calendar) }
+        }
+    }
 }
 
 /// Quand le lecteur veut recevoir le verset du jour.

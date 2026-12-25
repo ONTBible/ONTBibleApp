@@ -533,29 +533,33 @@ public final class DiskDailyVerseRepository: DailyVerseRepository, @unchecked Se
     private var folder: URL
     private let fallback: any DailyVerseRepository
     private let lock = NSLock()
-    private var cached: [DailyVerse]?
+    private var cached: (verses: [DailyVerse], file: URL?)?
 
     public init(folder: URL, fallback: any DailyVerseRepository = BundleDailyVerseRepository()) {
         self.folder = folder
         self.fallback = fallback
     }
 
+    public func pool() -> [DailyVerse] { load().verses }
+
     /// The downloaded file the pool comes from — the workshop's, else the
     /// published one — and `nil` when it comes from the bundle.
-    public var downloadedFile: URL? {
-        lock.lock()
-        let file = folder.appendingPathComponent(Self.fileName)
-        lock.unlock()
-        if Self.decode(file) != nil { return file }
-        return (fallback as? DiskDailyVerseRepository)?.downloadedFile
-    }
+    public var downloadedFile: URL? { load().file }
 
-    public func pool() -> [DailyVerse] {
+    private func load() -> (verses: [DailyVerse], file: URL?) {
         lock.lock()
         defer { lock.unlock() }
 
         if let cached { return cached }
-        let loaded = Self.decode(folder.appendingPathComponent(Self.fileName)) ?? fallback.pool()
+        let file = folder.appendingPathComponent(Self.fileName)
+        let loaded: (verses: [DailyVerse], file: URL?) =
+            if let verses = Self.decode(file) {
+                (verses, file)
+            } else if let downloaded = fallback as? DiskDailyVerseRepository {
+                downloaded.load()
+            } else {
+                (fallback.pool(), nil)
+            }
         cached = loaded
         return loaded
     }
