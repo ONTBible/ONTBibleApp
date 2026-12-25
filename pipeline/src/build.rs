@@ -199,6 +199,39 @@ struct ReadChapters {
 /// Les formes en litige, avec les fiches qui les déclarent — triées.
 type DisputedForms = Vec<(String, Vec<String>)>;
 
+/// Une forme disputée entre une fiche de mot courant et la fiche d'une entrée
+/// du document de référence va à cette dernière (#967).
+///
+/// Avant que les mots courants partent, leurs fiches n'étaient pas publiées et
+/// leurs `## Formes` ne comptaient pas : `kol-basar` allait à `basar`. Les
+/// publier ne doit pas rendre inerte ce qui s'ouvrait déjà — douze formes le
+/// 25 décembre 2026. La préséance suit le statut, comme celle du §2.5 sur les
+/// fiches, et non l'alphabet : une entrée du document de référence est une
+/// décision de traduction, un mot courant ne l'est pas.
+///
+/// Deux mots courants (`ben-bayit`), ou deux entrées du document, restent en
+/// litige : rien ne les départage.
+fn yield_to_reference_entries(
+    disputed: DisputedForms,
+    glossary: &[GlossaryEntry],
+) -> (Vec<(String, String)>, DisputedForms) {
+    let reference: HashSet<&str> = glossary
+        .iter()
+        .filter(|e| e.source_section.is_some())
+        .map(|e| e.lemma.as_str())
+        .collect();
+    let mut yielded = Vec::new();
+    let mut still = Vec::new();
+    for (form, lemmas) in disputed {
+        let mut held = lemmas.iter().filter(|l| reference.contains(l.as_str()));
+        match (held.next(), held.next()) {
+            (Some(only), None) => yielded.push((form, only.clone())),
+            _ => still.push((form, lemmas)),
+        }
+    }
+    (yielded, still)
+}
+
 /// Les formes que les fiches de `lexique/` déclarent, rattachées à leur lemme.
 ///
 /// Une forme est écartée si elle est vide, si elle **est** la fiche, si elle
@@ -710,27 +743,76 @@ fn delivered_shemot(
     delivered
 }
 
-/// **Les fiches de mots que rien ne livre** — ni le glossaire, ni un `[[…]]`.
+/// **Les entrées des fiches de mots courants** — celles que ni le §2.5 ni le
+/// §3 ne portent (#967).
 ///
-/// Une fiche de porteur n'y figure jamais : `delivered_shemot` les livre
+/// Une fiche de porteur n'en donne jamais : `delivered_shemot` les livre
 /// toutes. La feuille de prononciation non plus : elle vit dans `lexique/`
-/// sans être une fiche, et la signaler à chaque construction ferait un
-/// avertissement permanent qu'on apprend à ne plus lire.
-fn orphan_fiches(
+/// sans être une fiche.
+///
+/// Non balisées, puisque le texte ne les marque pas, et **sans section** :
+/// c'est ce qui les tient hors de « Vocabulaire fixé ». Le titre, la
+/// définition, le numéro et l'hébreu viennent de la fiche, posés ensuite par
+/// le même chemin que pour les termes (`wear_fiche`).
+fn everyday_word_entries(
     fiches: &HashMap<String, Fiche>,
     glossary: &[GlossaryEntry],
-    delivered: &[String],
-) -> Vec<String> {
+) -> Vec<GlossaryEntry> {
     let lemmes: HashSet<&str> = glossary.iter().map(|e| e.lemma.as_str()).collect();
-    let delivered: HashSet<&str> = delivered.iter().map(String::as_str).collect();
-    let mut orphans: Vec<String> = fiches
-        .keys()
-        .filter(|l| l.as_str() != PRONONCIATION)
-        .filter(|l| !lemmes.contains(l.as_str()) && !delivered.contains(l.as_str()))
-        .cloned()
+    let mut entries: Vec<GlossaryEntry> = fiches
+        .iter()
+        .filter(|(lemme, fiche)| {
+            !fiche.names_a_bearer
+                && lemme.as_str() != PRONONCIATION
+                && !lemmes.contains(lemme.as_str())
+        })
+        .map(|(lemme, fiche)| GlossaryEntry {
+            lemma: lemme.clone(),
+            title: fiche.titre.clone(),
+            tagged: false,
+            forms: Vec::new(),
+            // L'hébreu que les liseuses affichent en tête de fiche. Pour un
+            // terme il vient du §3 ; un mot courant n'y est pas, il vient donc
+            // de sa fiche — **seulement numéroté** : un hébreu sans numéro
+            // joindrait par la forme, et deux homographes (`min`,
+            // `min-preposition`) se confondraient.
+            hebrew: fiche
+                .source
+                .as_ref()
+                .filter(|s| s.strong.is_some())
+                .map(|s| s.hebreu.clone()),
+            strong: None,
+            hebreu_de_la_fiche: None,
+            rendering: None,
+            definition: None,
+            tagging_note: None,
+            first_use: None,
+            source_section: None,
+            count: 0,
+            body_count: 0,
+            gloss_count: 0,
+            nature: fiche.nature.clone(),
+            language: fiche.language.clone(),
+        })
         .collect();
-    orphans.sort();
-    orphans
+    entries.sort_by(|a, b| a.lemma.cmp(&b.lemma));
+    entries
+}
+
+/// **Les mots courants qu'aucun verset n'ouvre** : livrés, mais sans numéro.
+///
+/// Un mot courant ne se touche pas dans la traduction — le texte ne le marque
+/// pas. Il s'ouvre depuis le verset hébreu, par son numéro (`## Source`).
+/// Sans numéro, il n'est plus qu'une ligne du Lexique que seul un parcours
+/// alphabétique trouve. C'est l'héritière de la garde des fiches orphelines :
+/// le même défaut — une fiche écrite que le verset ne mène pas — un cran plus
+/// loin.
+fn unnumbered_everyday_words(glossary: &[GlossaryEntry]) -> Vec<String> {
+    glossary
+        .iter()
+        .filter(|e| e.source_section.is_none() && e.strong.is_none())
+        .map(|e| e.lemma.clone())
+        .collect()
 }
 
 /// **L'ordre du texte**, pour les listes de passages.
@@ -1057,6 +1139,24 @@ pub fn build() -> Result<BuildResult, String> {
     // titre et leur corps seulement : voir `TranslatedFiche`.
     let translated_fiches = crate::reference::read_translated_fiches(&racine)?;
 
+    // **Les fiches de mots courants partent aussi** (#967).
+    //
+    // Une fiche de mot n'était livrée que si son lemme avait une entrée au
+    // §2.5 ou au §3. Quarante-sept fiches (`bayit`, `yom`, `ben`…) n'en ont
+    // pas, et n'ont pas à en avoir : le §2.5 ter du vault réserve le §3 aux
+    // arbitrages de traduction. Elles ont été écrites pour s'ouvrir depuis le
+    // verset hébreu, par leur numéro, et n'atteignaient personne.
+    //
+    // Elles entrent ici, avant que les fiches recouvrent le glossaire : leur
+    // numéro et leur hébreu passent alors par le même chemin que ceux des
+    // termes, et la jointure des mots du verset les trouve.
+    //
+    // **Sans section**, et c'est ce qui les distingue : « Vocabulaire fixé »
+    // ne montre que les entrées non balisées **portées par une section** du
+    // document de référence. Décision d'iOS, 25 décembre 2026.
+    glossary.extend(everyday_word_entries(&fiches, &glossary));
+    glossary.sort_by(|a, b| a.lemma.cmp(&b.lemma));
+
     // **Les formes que les fiches déclarent elles-mêmes**, §2.5 ter du vault.
     //
     // Le §2.5 du document de référence réserve `**…**` aux intraduisibles : y
@@ -1095,7 +1195,8 @@ pub fn build() -> Result<BuildResult, String> {
     // Une forme que le §2.5 tient déjà n'est pas en litige : elle garde son
     // lemme, quoi que disent les fiches.
     formes_disputees.retain(|(forme, _)| !form_index.contains_key(forme));
-    for (forme, lemme) in formes_des_fiches {
+    let (cedees, formes_disputees) = yield_to_reference_entries(formes_disputees, &glossary);
+    for (forme, lemme) in formes_des_fiches.into_iter().chain(cedees) {
         form_index.entry(forme).or_insert(lemme);
     }
     // Les graphies en `th` du §2.9, une fois toutes les formes réunies.
@@ -1103,9 +1204,6 @@ pub fn build() -> Result<BuildResult, String> {
     known.extend(lemmes_du_glossaire.iter().map(|l| (l.clone(), l.clone())));
     form_index.extend(crate::inline::tav_index(&known));
     let form_index = form_index;
-    // `fiches_orphelines` se calcule plus bas, une fois les Shemot connus : le
-    // dossier `lexique/` porte deux espèces de fiches depuis la troisième
-    // couche, et il fallait les deux pour savoir laquelle est orpheline.
     for entry in glossary.iter_mut() {
         if let Some(fiche) = fiches.get(&entry.lemma) {
             wear_fiche(entry, fiche);
@@ -1387,29 +1485,19 @@ pub fn build() -> Result<BuildResult, String> {
     named_in_corpus.sort();
     named_in_corpus.dedup();
     let shemot_employes = delivered_shemot(&fiches, &glossary, named_in_corpus);
+    // Une fiche de mot qu'un `[[…]]` désigne part déjà comme Shem — `[[Gan]]`
+    // vers `gan`. La livrer aussi comme mot courant la mettrait deux fois au
+    // Lexique, sous deux espèces.
+    {
+        let comme_shem: HashSet<&str> = shemot_employes.iter().map(String::as_str).collect();
+        glossary.retain(|e| e.source_section.is_some() || !comme_shem.contains(e.lemma.as_str()));
+    }
 
-    // **Une fiche orpheline n'existe plus que chez les mots.**
-    //
-    // Le contrôle demandait d'abord « ce nom de fichier est-il un lemme du
-    // glossaire ? », puis, depuis la troisième couche, « ou un Shem que le
-    // corpus nomme ? ». Depuis le 23 décembre 2026 toute fiche de Shem est
-    // livrée : la seconde moitié de la question a toujours la même réponse,
-    // et la poser encore ferait une garde morte.
-    //
-    // Mais la garde ne devient pas morte pour autant, et ce n'est pas une
-    // hypothèse : la copie d'essai du vault du 23 décembre tient **plus de
-    // quatre cents fiches de mots** (`naḥash`, `shamar`, `kapporet`…) qui ne
-    // sont pas des lemmes du glossaire. Elles n'atteignent aucun lecteur, et
-    // c'est exactement le défaut que le contrôle a été écrit pour dire. Les
-    // livrer comme Shem — la règle « tout ce qui n'est pas un lemme est un
-    // Shem », prise à la lettre — aurait mis `shamar` dans la liste des
-    // personnes.
-    //
-    // Donc : est orpheline une fiche **de mot** (nom de fichier sans
-    // majuscule) qui n'est ni un lemme du glossaire ni atteinte par un `[[…]]`.
-    // Une fiche de Shem mal nommée — `avraham.md` pour `Avraham.md` — tombe
-    // ici aussi, et c'est voulu : le rapport dit comment la réparer.
-    let fiches_orphelines = orphan_fiches(&fiches, &glossary, &shemot_employes);
+    // Une fiche de mot ne peut plus être orpheline : toute fiche qui n'est ni
+    // de porteur ni la feuille de prononciation part, comme terme ou comme
+    // Shem. La garde porte désormais sur ce qui les ouvre (voir
+    // `unnumbered_everyday_words`).
+    let mots_sans_numero = unnumbered_everyday_words(&glossary);
 
     let mut shemot: Vec<ShemEntry> = shemot_employes
         .iter()
@@ -1931,6 +2019,14 @@ pub fn build() -> Result<BuildResult, String> {
             // déclarait son numéro, et la table qui joint ne l'avait jamais vue.
             .chain(shemot.iter().map(shem_for_linking)),
     );
+    // Les mots courants cèdent leur mot à un construit voisin — voir
+    // `rendre_aux_construits`. Ce sont les entrées sans section (#967).
+    liaison.mots_courants(
+        glossary
+            .iter()
+            .filter(|e| e.source_section.is_none())
+            .map(|e| e.lemma.as_str()),
+    );
 
     // **La translittération des mots sources se récolte ici, sur le corpus
     // assemblé**, pour la même raison que la ligne d'au-dessus : c'est ici que
@@ -2240,7 +2336,7 @@ pub fn build() -> Result<BuildResult, String> {
             issues: &lu.issues,
             unknown: &indexed.unknown,
             superseded: &lu.superseded,
-            fiches_orphelines: &fiches_orphelines,
+            mots_sans_numero: &mots_sans_numero,
             ors_morts: &ors_morts,
             proses_dans_les_formes: &proses_dans_les_formes,
             formes_disputees: &formes_disputees,
@@ -2487,7 +2583,7 @@ struct Anomalies<'a> {
     issues: &'a [Issue],
     unknown: &'a BTreeMap<String, Unknown>,
     superseded: &'a [String],
-    fiches_orphelines: &'a [String],
+    mots_sans_numero: &'a [String],
     ors_morts: &'a [String],
     /// Les lignes de `## Formes` écartées parce qu'elles sont de la prose.
     ///
@@ -2572,7 +2668,7 @@ fn format_report(
         issues,
         unknown,
         superseded,
-        fiches_orphelines,
+        mots_sans_numero,
         ors_morts,
         proses_dans_les_formes,
         formes_disputees,
@@ -2672,22 +2768,21 @@ fn format_report(
         ));
     }
 
-    // Une fiche de mot écrite pour un lemme qui n'existe pas est du travail
-    // perdu : elle est committée, et personne ne la lit jamais. Le nom de
-    // fichier fait la jointure — `lexique/chesed.md` ↔ le lemme `chesed`.
-    // Une fiche de Shem n'y paraît jamais : elles sont toutes livrées.
-    if !fiches_orphelines.is_empty() {
+    // Un mot courant ne s'ouvre que depuis le verset hébreu, par son numéro.
+    // Sans `## Source` numérotée, sa fiche est livrée mais aucun verset n'y
+    // mène : seul un parcours alphabétique du Lexique la trouve.
+    if !mots_sans_numero.is_empty() {
         l.extend([
             String::new(),
-            "## Fiches sans entrée de glossaire".into(),
+            "## Mots courants sans numéro".into(),
             String::new(),
-            "Ces fiches de mots ne retombent sur aucun lemme du glossaire, et".into(),
-            "aucun `[[…]]` ne les atteint : leur texte n'atteint aucun lecteur.".into(),
-            "Le nom du fichier doit être le lemme. Une fiche de personne porte".into(),
-            "la majuscule de son nom (`Avraham.md`) : elle est alors livrée.".into(),
+            "Ces fiches de mots sont livrées au Lexique, mais aucun verset ne les".into(),
+            "ouvre : le texte ne les marque pas, et leur `## Source` ne déclare".into(),
+            "aucun numéro. Une fiche de personne porte la majuscule de son nom".into(),
+            "(`Avraham.md`) : elle part alors comme Shem.".into(),
             String::new(),
         ]);
-        for f in fiches_orphelines {
+        for f in mots_sans_numero {
             l.push(format!("- `lexique/{f}.md`"));
         }
     }
@@ -3661,7 +3756,7 @@ mod tests {
                 issues: &[],
                 unknown: &BTreeMap::new(),
                 superseded: &[],
-                fiches_orphelines: &[],
+                mots_sans_numero: &[],
                 ors_morts: &[],
                 proses_dans_les_formes: &[],
                 formes_disputees: &[],
@@ -3699,7 +3794,7 @@ mod tests {
                 issues: &[],
                 unknown: &BTreeMap::new(),
                 superseded: &[],
-                fiches_orphelines: &[],
+                mots_sans_numero: &[],
                 ors_morts: &[],
                 proses_dans_les_formes: &[],
                 formes_disputees: &[],
@@ -3871,14 +3966,72 @@ mod tests {
         assert_eq!(livrees, ["avraham", "gan", "mitsrayim"]);
     }
 
-    /// **L'orpheline n'existe plus que chez les mots.** Contre la règle
-    /// d'avant, les deux porteurs non liés étaient signalés orphelins ; la
-    /// fiche de mot sans lemme, elle, doit l'être encore.
+    /// **Une fiche de mot courant part, sans section** (#967). Contre la règle
+    /// d'avant, `naḥash`, qu'aucun lemme du glossaire ne porte, restait dans
+    /// le vault et le rapport la disait orpheline.
+    ///
+    /// Les porteurs n'en donnent pas (ils partent comme Shem), un lemme du
+    /// glossaire non plus (il a déjà son entrée), ni la feuille de
+    /// prononciation, qui n'est pas une fiche.
+    /// `kol-basar` s'ouvrait sur `basar` avant que `kol` soit publiée : il
+    /// doit continuer. `ben-bayit`, entre deux mots courants, reste en litige.
     #[test]
-    fn une_fiche_de_porteur_n_est_jamais_orpheline() {
+    fn un_mot_courant_cede_la_forme_a_une_entree_du_document() {
+        let mut basar = glossary_entry("basar");
+        basar.source_section = Some("3.1".into());
+        let mut kol = glossary_entry("kol");
+        kol.source_section = None;
+        let mut ben = glossary_entry("ben");
+        ben.source_section = None;
+        let mut bayit = glossary_entry("bayit");
+        bayit.source_section = None;
+        let disputees = vec![
+            (
+                "kol-basar".to_string(),
+                vec!["basar".to_string(), "kol".to_string()],
+            ),
+            (
+                "ben-bayit".to_string(),
+                vec!["bayit".to_string(), "ben".to_string()],
+            ),
+        ];
+        let (cedees, restantes) = yield_to_reference_entries(disputees, &[basar, kol, ben, bayit]);
+        assert_eq!(cedees, [("kol-basar".to_string(), "basar".to_string())]);
+        assert_eq!(restantes.len(), 1);
+        assert_eq!(restantes[0].0, "ben-bayit");
+    }
+
+    #[test]
+    fn une_fiche_de_mot_courant_part_sans_section() {
         let (fiches, glossary) = lexique_d_epreuve();
-        let livrees = delivered_shemot(&fiches, &glossary, Vec::new());
-        assert_eq!(orphan_fiches(&fiches, &glossary, &livrees), ["naḥash"]);
+        let entrees = everyday_word_entries(&fiches, &glossary);
+        let lemmes: Vec<&str> = entrees.iter().map(|e| e.lemma.as_str()).collect();
+        assert_eq!(lemmes, ["naḥash"]);
+        assert!(!entrees[0].tagged, "le texte ne marque pas un mot courant");
+        assert_eq!(
+            entrees[0].source_section, None,
+            "aucune section ne le porte"
+        );
+        assert_eq!(entrees[0].title, "naḥash");
+    }
+
+    /// La garde qui succède à celle des orphelines : un mot courant que le
+    /// verset ne peut pas ouvrir, faute de numéro. Une entrée du document de
+    /// référence n'y paraît jamais — elle se touche dans le texte ou porte un
+    /// rendu.
+    #[test]
+    fn un_mot_courant_sans_numero_est_signale() {
+        let mut numerote = glossary_entry("bayit");
+        numerote.source_section = None;
+        numerote.strong = Some("1004".into());
+        let mut muet = glossary_entry("naḥash");
+        muet.source_section = None;
+        let mut fixe = glossary_entry("bara");
+        fixe.source_section = Some("3.1".into());
+        assert_eq!(
+            unnumbered_everyday_words(&[numerote, muet, fixe]),
+            ["naḥash"]
+        );
     }
 
     /// Une fiche non publiée ne revendique rien : elle ne crée pas de litige.

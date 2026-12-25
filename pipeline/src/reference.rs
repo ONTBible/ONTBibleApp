@@ -1960,6 +1960,32 @@ mod tests {
         assert_eq!(e.source_section.as_deref(), Some("2.5 + 3.1"));
     }
 
+    /// **Toute entrée du document de référence porte sa section** (#967).
+    ///
+    /// Le filtre « Vocabulaire fixé » des trois liseuses s'y fie : non balisé
+    /// **et** porté par une section. Les fiches de mots courants partent sans
+    /// section, et c'est ce qui les en tient dehors. Une entrée du §2.5 ou du
+    /// §3 qui la perdrait quitterait le filtre sans un bruit.
+    #[test]
+    fn toute_entree_du_document_de_reference_porte_sa_section() {
+        let r = reference(
+            "## 2.5 Les intraduisibles\n\n- `**chesed**` — la loyauté\n- `**ruach**` — le souffle\n\n\
+             ## 3.1 Terminologie\n\n| T | Tr | ONT | Champ |\n|---|---|---|---|\n\
+             | חֶסֶד | *chesed* | fidélité | la loyauté d'alliance |\n\
+             | בָּרָא | *bara* | orchestrer | mettre en ordre |\n\n\
+             ## 3.3 Autres\n\n| T | Tr | ONT | Champ |\n|---|---|---|---|\n\
+             | אָמַר | *amar* | formuler | dire |\n",
+        );
+        assert_eq!(r.glossary.len(), 4);
+        for e in &r.glossary {
+            assert!(
+                e.source_section.is_some(),
+                "`{}` a perdu sa section",
+                e.lemma
+            );
+        }
+    }
+
     #[test]
     fn une_ligne_a_plusieurs_termes_se_dedouble() {
         let r = reference(

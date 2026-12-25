@@ -194,14 +194,22 @@ struct SourcesDuBundleTests {
         // ouvre une fiche, et laquelle.
         #expect(bara.cible == .term(lemma: "baraʾ"))
 
-        // `אֵ֥ת` — la particule de l'accusatif. Elle est étiquetée (Strong 853)
-        // mais **n'ouvre rien** : aucune fiche ONT ne lui correspond, et un mot
-        // sans fiche se lit comme un mot sans fiche. Un mot qui ouvrirait la
-        // fiche d'un autre se lirait, lui, comme la vérité.
+        // `אֵ֥ת` — la particule de l'accusatif (Strong 853). Elle n'ouvrait
+        // rien tant que les fiches de mots courants restaient au vault ; depuis
+        // #967 elles partent, et la sienne avec. Elle ouvre **sa** fiche, et
+        // non celle d'un voisin : c'est ce que la ligne garde.
         let et = try #require(v.mot(rang: 3))
         #expect(et.texte == "אֵ֥ת")
         #expect(et.lemme == "853")
-        #expect(et.cible == nil)
+        #expect(et.cible == .term(lemma: "ʾet-marque-de-l-objet"))
+
+        // **Et le cas négatif garde son témoin.** `בְּרֵאשִׁ֖ית` (b/7225) n'a
+        // pas de fiche : un mot sans fiche se lit comme un mot sans fiche,
+        // jamais comme celle d'un autre. Si le vault lui en écrit une, choisir
+        // un autre mot sans fiche — ne pas retirer la ligne.
+        let bereshit = try #require(v.mot(rang: 0))
+        #expect(bereshit.lemme == "b/7225")
+        #expect(bereshit.cible == nil)
     }
 
     /// **La translittération se récolte, et le champ qui la porte se garde ici.**
