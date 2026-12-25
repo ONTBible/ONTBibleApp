@@ -32,6 +32,17 @@ struct LexiconCatalog: Sendable {
         var isTagged: Bool {
             if case .term(let entry) = row { entry.tagged } else { false }
         }
+
+        /// Un terme du vocabulaire fixé : non balisé, **et porté par une
+        /// section du document de référence** (§3).
+        ///
+        /// Non balisé ne suffit plus. Les fiches de mots courants (`bayit`,
+        /// `yom`…) partent aussi en entrées non balisées, sans section : elles
+        /// n'ont pas de rendu fixé, et « Vocabulaire fixé » mentirait à les
+        /// montrer (#967). Elles restent dans « Tout ».
+        var isFixed: Bool {
+            if case .term(let entry) = row { !entry.tagged && entry.sourceSection != nil } else { false }
+        }
     }
 
     private let terms: [Item]
@@ -66,7 +77,7 @@ struct LexiconCatalog: Sendable {
         switch scope {
         case .all: mixed
         case .tagged: terms.filter(\.isTagged)
-        case .fixed: terms.filter { !$0.isTagged }
+        case .fixed: terms.filter(\.isFixed)
         case .shemot: names
         }
     }
