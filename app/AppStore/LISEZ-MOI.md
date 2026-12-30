@@ -78,3 +78,18 @@ l'envoyer ; `pommier submit` envoie ensuite les deux ensemble. Pour voir ce
 qui partirait, sans rien écrire :
 
     pommier event push -f app/AppStore/evenement.json --version 1.1.0 --dry-run
+
+## `updates.json` — l'historique des mises à jour
+
+Le site l'affiche (`ontbible.com/<langue>/updates`, lu sur la branche
+`webapp`), et la livraison en tire les notes des testeurs. Du plus récent au
+plus ancien.
+
+| quand | quoi faire |
+|---|---|
+| **avant** une promotion vers `beta-test` | ajouter une entrée `beta` datée ; sans elle, les testeurs relisent les notes du dernier envoi de la même version |
+| à une version nouvelle | ajouter son entrée `app-store` **sans** `date` : elle n'est pas en vente |
+| en écrivant cette entrée | dater l'entrée `app-store` précédente, qu'Apple ne datera plus |
+
+Texte nu, en français, pour un lecteur. Ce fichier est public : rien qui ne le
+soit déjà. `scripts/beta-notes.py --check` en tient la forme, et la CI le lance.

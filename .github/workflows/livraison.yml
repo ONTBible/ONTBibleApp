@@ -1029,13 +1029,14 @@ jobs:
           POMMIER_APP: com.labibleont.ONT
           BUILD: ${{ steps.livraison.outputs.build }}
           GROUPE_BETA: ${{ steps.livraison.outputs.groupe }}
-          NOTES_BETA: ${{ github.event.head_commit.message }}
-        # `pommier beta` ne garde que le sujet du message (ce qu'un testeur
-        # lit), attend le build traité, refuse deux groupes homonymes.
+        # Les notes viennent de la dernière entrée `beta` de
+        # `app/AppStore/updates.json`. `pommier beta` attend le build traité et
+        # refuse deux groupes homonymes.
         run: |
           set -euo pipefail
+          notes=$(python3 scripts/beta-notes.py) || notes=""
           pommier beta "$BUILD" --group "$GROUPE_BETA" --platform macos \
-            --notes "${NOTES_BETA:-Nouvelle version de développement.}"
+            --notes "${notes:-Nouvelle version de développement.}"
 
       - name: Reprendre la clé
         if: always()
@@ -1064,15 +1065,14 @@ jobs:
           BUILD: ${{ needs.livrer.outputs.build }}
           POMMIER_APP: com.labibleont.ONT
           GROUPE_BETA: ${{ needs.livrer.outputs.groupe }}
-          # Ce que les testeurs lisent avant d'installer. Le message entier
-          # dépasse ce qu'Apple accepte, et dirait de toute façon à un testeur
-          # des choses qui ne s'adressent qu'aux relecteurs du code — le script
-          # n'en garde que le sujet.
-          NOTES_BETA: ${{ github.event.head_commit.message }}
+        # Ce que les testeurs lisent avant d'installer : la dernière entrée
+        # `beta` de `app/AppStore/updates.json`, et non le message du commit de
+        # fusion, qui ne s'adresse qu'aux relecteurs du code.
         run: |
           set -euo pipefail
+          notes=$(python3 scripts/beta-notes.py) || notes=""
           pommier beta "$BUILD" --group "$GROUPE_BETA" --platform ios \
-            --notes "${NOTES_BETA:-Nouvelle version de développement.}"
+            --notes "${notes:-Nouvelle version de développement.}"
 
   # ── La revue de l'App Store ───────────────────────────────────────────────
   # **Les deux plateformes, et non la seule qui allait de soi.**

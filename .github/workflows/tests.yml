@@ -242,6 +242,10 @@ jobs:
       - name: Le simulateur jetable ne rend que le sien
         working-directory: ONTBibleApp
         run: ./scripts/test-disposable-simulator.sh
+      # Le site lit ce fichier, et la livraison en tire les notes des testeurs.
+      - name: L'historique des mises à jour tient sa forme
+        working-directory: ONTBibleApp
+        run: python3 scripts/beta-notes.py --check
       # ## L'atelier ne recule pas sans qu'on le demande
       #
       # `workshop-corpus.sh` décide ce qu'un déploiement embarque, et refuse ce
