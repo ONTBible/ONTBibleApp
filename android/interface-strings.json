@@ -1682,6 +1682,18 @@
       "ios": "Réinitialiser"
     },
     {
+      "name": "filter_since_a_month",
+      "ios": "Depuis un mois"
+    },
+    {
+      "name": "filter_new_entries",
+      "ios": "Nouvelles fiches"
+    },
+    {
+      "name": "chuqqah_new",
+      "ios": "Nouvelle"
+    },
+    {
       "name": "show_entries",
       "ios": "Voir %lld fiches"
     },

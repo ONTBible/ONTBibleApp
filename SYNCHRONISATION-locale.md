@@ -1285,3 +1285,28 @@ défiler, la limite est celle du système, et une app ne peut pas la changer.
 
 Ce sont deux écrans de l'app Android qui rattrapent iOS ; rien ne change dans
 `dist/`, dans le backend ni dans la marque.
+
+## 30 décembre 2026, nuit — Android : « Nouvelles fiches » et pastille « Nouvelle » (#1190) *(local)*
+
+- Lexique : un filtre « Nouvelles fiches » ; Ḥuqqot : une pastille « Nouvelle ».
+  Mêmes règles qu'iOS (#1191), un mois à partir de l'arrivée sur l'appareil.
+
+### Un piège, et ce qui l'évite
+
+**Recopier iOS tel quel aurait daté la visite, pas l'arrivée.** Sur iOS les deux
+onglets se chargent au lancement ; sur Android ils attendaient qu'on les ouvre.
+Un lecteur qui n'ouvrait le Lexique qu'au bout de deux mois n'y aurait rien vu de
+nouveau. Les deux sont désormais relevés au lancement.
+
+### Éprouvé
+
+- Les épreuves d'iOS sur la règle, reprises ; le relevé relu depuis le disque.
+- Sur l'émulateur, en sombre : au premier lancement rien n'est nouveau ; avec
+  deux fiches et une ḥuqqah arrivées ensuite, la pastille, le compte et la liste
+  concordent ; à 2,0, rien n'est coupé.
+- **Pas vu** : les fiches grecques, absentes du corpus de l'émulateur.
+
+### Pourquoi cette entrée est locale
+
+Le relevé vit sur l'appareil ; rien ne change dans `dist/`, dans le backend ni
+dans la marque.
