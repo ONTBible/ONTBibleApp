@@ -588,7 +588,13 @@ public actor CorpusUpdater {
     }
 
     private func ecrire(_ octets: Data, vers local: String) throws {
-        try octets.write(to: dossier.appendingPathComponent(local), options: .atomic)
+        // Le dossier se crée d'après le chemin, pas d'après une liste tenue à
+        // côté : `lexiques/grc` y manquait, et chaque écriture échouait en
+        // silence (30 décembre 2026).
+        let destination = dossier.appendingPathComponent(local)
+        try FileManager.default.createDirectory(
+            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try octets.write(to: destination, options: .atomic)
     }
 
     private var registre: URL { dossier.appendingPathComponent("empreintes.json") }
