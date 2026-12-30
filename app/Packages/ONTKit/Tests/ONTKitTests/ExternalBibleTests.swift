@@ -50,6 +50,13 @@ struct ExternalBibleTests {
         #expect(ExternalBible.bibleStrong.installationProbe.absoluteString == "com.smontlouis.biblestrong://")
     }
 
+    @Test("absente, YouVersion a son site ; Bible Strong n'a pas de page de verset (#1145)")
+    func onlyYouVersionShowsVersesWithoutItsApp() {
+        #expect(ExternalBible.youVersion.canShowVerses(installed: false))
+        #expect(!ExternalBible.bibleStrong.canShowVerses(installed: false))
+        #expect(ExternalBible.allCases.allSatisfy { $0.canShowVerses(installed: true) })
+    }
+
     @Test("les réglages d'avant se relisent : aucune Bible externe, interrupteur éteint")
     func oldPreferencesDecode() throws {
         let old = try JSONDecoder().decode(ReadingPreferences.self, from: Data(#"{"french":true}"#.utf8))

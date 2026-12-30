@@ -35,30 +35,31 @@ extension View {
 private struct UnavailablePassageAlert: ViewModifier {
     let router: Router
     @Environment(ReadingModel.self) private var reading
-    @Environment(\.openURL) private var openURL
 
-    /// L'adresse où ouvrir ce passage ailleurs — `nil` si le lecteur ne l'a
-    /// pas voulu, ou si le renvoi n'a pas de code (un livre que l'ONT
-    /// fusionne, un livre hors du canon).
-    private func externalURL(_ passage: UnavailablePassage) -> URL? {
+    /// La Bible où ouvrir ce passage ailleurs, et l'adresse — `nil` si le
+    /// lecteur ne l'a pas voulu, si le renvoi n'a pas de code (un livre que
+    /// l'ONT fusionne, un livre hors du canon), ou si rien ne peut y montrer
+    /// le verset : Bible Strong sans son app (#1145).
+    private func externalPlace(_ passage: UnavailablePassage) -> (bible: ExternalBible, url: URL)? {
         let preferences = reading.preferences
-        guard preferences.opensMissingVersesExternally, let bible = preferences.externalBible else { return nil }
-        return passage.url(in: bible)
+        guard preferences.opensMissingVersesExternally, let bible = preferences.externalBible,
+              bible.canShowVerses(installed: ExternalBibleApps.isInstalled(bible)),
+              let url = passage.url(in: bible)
+        else { return nil }
+        return (bible, url)
     }
 
     func body(content: Content) -> some View {
         content
-            // Un lien universel : l'app installée l'ouvre sur le verset ;
-            // absente, son site le montre.
             .onChange(of: router.unavailablePassage) { _, passage in
-                guard let passage, let url = externalURL(passage) else { return }
+                guard let passage, let place = externalPlace(passage) else { return }
                 router.unavailablePassage = nil
-                openURL(url)
+                ExternalBibleApps.open(place.url, in: place.bible)
             }
             .alert(
                 "Pas encore traduit",
                 isPresented: Binding(
-                    get: { router.unavailablePassage.map { externalURL($0) == nil } ?? false },
+                    get: { router.unavailablePassage.map { externalPlace($0) == nil } ?? false },
                     set: { if !$0 { router.unavailablePassage = nil } }
                 ),
                 presenting: router.unavailablePassage
