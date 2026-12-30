@@ -1,3 +1,4 @@
+import ChuqqotFeature
 import ONTDesignSystem
 import ONTKit
 import SwiftUI
@@ -23,6 +24,7 @@ public struct RecentsTab: View {
     @Environment(RecentsModel.self) private var recents
     @Environment(Router.self) private var router
     @Environment(ReadingModel.self) private var reading
+    @Environment(ChuqqotModel.self) private var chuqqot
     @Environment(\.ontTabFilter) private var tabFilter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ontTheme) private var theme
@@ -47,9 +49,13 @@ public struct RecentsTab: View {
     @State private var isShowingGroups = false
     /// Le cadre, à l'écran, de chaque carte — d'où part l'agrandissement.
     @State private var cardFrames: [CardID: CGRect] = [:]
-    /// L'ouverture en cours : la surface née sur la carte, et si elle couvre
-    /// déjà l'écran.
-    @State private var opening: (card: CardID, isCovering: Bool)?
+    #if os(iOS)
+        @State private var openingStage = CardOpeningStage()
+    #else
+        /// L'ouverture en cours : la surface née sur la carte, et si elle
+        /// couvre déjà l'écran.
+        @State private var opening: (card: CardID, isCovering: Bool)?
+    #endif
     /// La sélection multiple : `nil` hors du mode, un ensemble (vide compris)
     /// dedans.
     @State private var selection: Set<UUID>?
@@ -150,7 +156,13 @@ public struct RecentsTab: View {
                             recents.select(group: group.id)
                             isShowingGroups = false
                             selection = nil
-                            enter(.tab(tab.id))
+                            Task { @MainActor in
+                                // La feuille descend d'abord : l'ouverture
+                                // part d'une image de l'écran, et l'y
+                                // garderait.
+                                try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 420))
+                                enter(.tab(tab.id))
+                            }
                         })
                 }
                 .onAppear(perform: adoptTheOpenReading)
@@ -166,6 +178,7 @@ public struct RecentsTab: View {
     private func visibleTabs(_ group: ReadingTabGroup) -> [ReadingTab] {
         let query = isSearchingTabs ? tabQuery : tabFilter
         return group.tabs.filter { tab in
+            if let title = tab.chuqqahId.flatMap(chuqqot.title) { return ONTTabFilter.matches(query, title) }
             guard let book = reading.outline(tab.bookId) else { return true }
             return ONTTabFilter.matches(query, in: book.searchableNames)
         }
@@ -290,6 +303,13 @@ public struct RecentsTab: View {
                         manageGroups: { isShowingGroups = true },
                         isSelecting: selection != nil
                     ) { capsuleMenu }
+                    // **Une taille fixe, marges comprises** : ses noms et sa
+                    // hauteur ne suivent pas la taille du texte, mais ses
+                    // marges et ses symboles la suivaient. Au plus grand
+                    // réglage, elles mangeaient toute la largeur et la
+                    // pastille restait vide. Le nom du groupe se lit en
+                    // grand dans le titre.
+                    .dynamicTypeSize(.large)
                     // Safari : la barre part d'un coup quand la recherche
                     // s'ouvre, et remonte de ~52 pt quand elle se ferme.
                     .transition(.asymmetric(insertion: .offset(y: 52).combined(with: .opacity), removal: .identity))
@@ -300,8 +320,11 @@ public struct RecentsTab: View {
             // descend, au lieu de descendre avec lui.
             .ignoresSafeArea(.keyboard, edges: isSearchingTabs ? [] : .bottom)
         #endif
-        .overlay { openingSurface }
+        #if os(macOS)
+            .overlay { openingSurface }
+        #endif
         #if os(iOS)
+            .background { CardOpeningAnchor(stage: openingStage).ignoresSafeArea() }
             // **Le récepteur du dépôt, par-dessus tout, le temps d'un
             // glisser** — voir `DropCatcher`.
             .overlay {
@@ -322,8 +345,10 @@ public struct RecentsTab: View {
         #endif
         .onAppear { pagePosition = currentIndex }
         // Hors du doigt — menu de titre, « Gérer les groupes », groupe neuf —,
-        // la page rejoint le groupe courant en ressort.
-        .onChange(of: recents.current.id) {
+        // la page rejoint le groupe courant en ressort. Sur l'indice, et non
+        // sur le groupe : supprimer un groupe placé avant lui le décale sans
+        // en changer.
+        .onChange(of: currentIndex) {
             guard !isSwitching else { return }
             ONTMouvement.avec(reduceMotion, ONTMouvement.pageDeGroupe) { pagePosition = currentIndex }
         }
@@ -360,6 +385,10 @@ public struct RecentsTab: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .transition(.opacity)
+            // **Il arrive avec sa carte** : les cartes entrent en cascade, et
+            // sans lui, un cadre vide traversait seul l'écran au retour de la
+            // lecture (film du 30/12/26, #1097).
+            .ontApparition(gridTabs(group).firstIndex { $0.id == active.id } ?? 0)
         }
     }
 
@@ -564,13 +593,13 @@ public struct RecentsTab: View {
     /// emporte et ce que le menu soulève — sans la croix, comme la carte
     /// soulevée de Safari. La vue elle-même garderait la sienne. iOS seul :
     /// le glisser UIKit qui l'emploie n'existe pas sur le Mac.
-    private func liftImage(of tab: ReadingTab) -> UIImage? {
+    private func liftImage(of tab: ReadingTab, magnification: CGFloat = 1) -> UIImage? {
         let renderer = ImageRenderer(
             content:
                 TabCard(tab: tab, isSelected: nil, open: {}, close: {}, lift: { _ in }, isLiftImage: true)
                 .frame(width: cardFrames[.tab(tab.id)]?.width ?? TabCard.minimumWidth)
                 .environment(\.self, environment))
-        renderer.scale = displayScale
+        renderer.scale = displayScale * magnification
         return renderer.uiImage
     }
     #endif
@@ -857,6 +886,9 @@ public struct RecentsTab: View {
         .offset(y: -barButton.growthBeyondBase / 2)
         .font(.body.weight(.medium))
         .imageScale(.large)
+        // Le système aussi arrête là ses symboles : au-delà, ils débordaient
+        // de leur rond.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         // **L'encre des boutons de la barre du système**, mesurée
         // (`ONTColors.barButtonInk`) : l'or d'`accent`, posé ici avant, les
         // rendait plus ternes qu'ailleurs sur la nuit, et dorés au lieu de
@@ -1080,7 +1112,7 @@ public struct RecentsTab: View {
     /// Le menu de l'appui long sur une carte — celui de Safari, dans son ordre.
     @ViewBuilder
     private func cardMenu(_ tab: ReadingTab) -> some View {
-        if tab.id != recents.current.activeTabId {
+        if tab.id != recents.current.activeTabId, tab.chuqqahId == nil {
             Button("Mettre en lecture", systemImage: "book.fill") { makeActive(tab) }
         }
         Button("Copier la référence", systemImage: "link") { copy([tab.id]) }
@@ -1169,7 +1201,7 @@ public struct RecentsTab: View {
                     },
                 ])
             let reading: [UIMenuElement] =
-                tab.id == recents.current.activeTabId
+                tab.id == recents.current.activeTabId || tab.chuqqahId != nil
                 ? [] : [action(String(localized: "Mettre en lecture"), "book.fill") { makeActive(tab) }]
             return UIMenu(children: reading + [
                 action(String(localized: "Copier la référence"), "link") { copy([tab.id]) },
@@ -1285,6 +1317,7 @@ public struct RecentsTab: View {
     /// Le nom du livre et l'adresse, sans lien — l'intitulé d'un onglet dans
     /// un menu.
     private func shortReference(_ tab: ReadingTab) -> String {
+        if let id = tab.chuqqahId { return chuqqot.title(id) ?? id }
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
         let locator = tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
         let name = reading.outline(tab.bookId).map {
@@ -1294,6 +1327,7 @@ public struct RecentsTab: View {
     }
 
     private func reference(_ tab: ReadingTab) -> String {
+        if tab.chuqqahId != nil { return shortReference(tab) }
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
         let locator = tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
         let name = reading.outline(tab.bookId).map {
@@ -1303,30 +1337,51 @@ public struct RecentsTab: View {
         return Partage.avecLien("\(name) \(locator)", link)
     }
 
-    /// **Entrer dans une carte.** La surface naît sur la carte, s'agrandit en
-    /// ressort jusqu'à couvrir l'écran, puis la Bible prend la main dessous —
-    /// de la même couleur, on a l'impression d'entrer dans la carte. Gloire,
-    /// le 11 décembre 2026 : « de jolies anim, que ce soit quand j'ouvre une
-    /// carte déjà là ou une nouvelle ». Sous Reduce Motion, on y va tout droit.
+    /// **Entrer dans une carte** : sa vignette grandit jusqu'à l'écran, et la
+    /// lecture se compose dessous — voir `CardOpeningStage`. Le Mac garde la
+    /// surface unie d'avant. Sous Reduce Motion, on y va tout droit.
     private func enter(_ card: CardID) {
-        guard !reduceMotion, cardFrames[card] != nil else {
-            land(card)
-            return
-        }
-        opening = (card, false)
-        Task { @MainActor in
-            // Un tour pour que la surface soit posée sur la carte avant de
-            // grandir : sans lui, elle naîtrait déjà grande.
-            try? await Task.sleep(for: .milliseconds(16))
-            ONTMouvement.avec(reduceMotion, ONTMouvement.arrivee) { opening = (card, true) }
-            try? await Task.sleep(for: .milliseconds(380))
-            land(card)
-            // La surface appartient à Récents, désormais caché : on la retire
-            // sans animation, pour la prochaine visite.
-            try? await Task.sleep(for: .milliseconds(250))
-            opening = nil
-        }
+        guard !reduceMotion else { return land(card) }
+        #if os(iOS)
+            openingStage.open(
+                face: openingFace(of: card), from: openingOrigin(of: card), background: theme.background,
+                accent: ONTColors.accent(theme.mode)
+            ) { land(card) }
+        #else
+            guard cardFrames[card] != nil else { return land(card) }
+            opening = (card, false)
+            Task { @MainActor in
+                // Un tour pour que la surface soit posée sur la carte avant de
+                // grandir : sans lui, elle naîtrait déjà grande.
+                try? await Task.sleep(for: .milliseconds(16))
+                ONTMouvement.avec(reduceMotion, ONTMouvement.arrivee) { opening = (card, true) }
+                try? await Task.sleep(for: .milliseconds(380))
+                land(card)
+                // La surface appartient à Récents, désormais caché : on la
+                // retire sans animation, pour la prochaine visite.
+                try? await Task.sleep(for: .milliseconds(250))
+                opening = nil
+            }
+        #endif
     }
+
+    #if os(iOS)
+        private func openingFace(of card: CardID) -> UIImage? {
+            guard case .tab(let id) = card, let tab = recents.current.tabs.first(where: { $0.id == id }) else {
+                return nil
+            }
+            // Peinte pour la taille de l'écran : à celle de la carte, le texte
+            // grandirait flou.
+            return liftImage(of: tab, magnification: 2)
+        }
+
+        /// La vignette seule : le cadre d'une carte compte aussi son titre.
+        private func openingOrigin(of card: CardID) -> CGRect? {
+            cardFrames[card].map {
+                CGRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.width / TabCard.pageRatio)
+            }
+        }
+    #endif
 
     /// Un symbole déjà peint au **rouge système** — celui dont UIKit peint le
     /// texte d'un bouton destructif dans un menu, `#FF453A` en sombre.
@@ -1383,11 +1438,12 @@ public struct RecentsTab: View {
         }
     }
 
-    /// Ce que fait l'ouverture, une fois l'écran couvert.
+    /// Ce que fait l'ouverture : la carte devient la lecture en cours.
     private func land(_ card: CardID) {
         switch card {
         case .tab(let id):
             guard let tab = recents.current.tabs.first(where: { $0.id == id }) else { return }
+            if let chuqqah = tab.chuqqahId { return router.openChuqqah(chuqqah, block: tab.verse) }
             recents.activate(id)
             // Une carte porte son verset : il s'allume à l'arrivée, comme une
             // recherche (Gloire, 11 décembre 2026).
@@ -1401,6 +1457,7 @@ public struct RecentsTab: View {
         }
     }
 
+    #if os(macOS)
     @ViewBuilder
     private var openingSurface: some View {
         if let opening, let from = cardFrames[opening.card] {
@@ -1416,6 +1473,7 @@ public struct RecentsTab: View {
             .allowsHitTesting(false)
         }
     }
+    #endif
 
     /// Le groupe principal porte un nom traduit ; les autres, celui qu'on leur
     /// a donné.
@@ -1456,6 +1514,7 @@ private struct TabCard: View {
     var isReferenceHidden = false
 
     @Environment(ReadingModel.self) private var model
+    @Environment(ChuqqotModel.self) private var chuqqot
     @Environment(\.ontTheme) private var theme
     private var spacing = ONTSpacing()
 
@@ -1542,11 +1601,16 @@ private struct TabCard: View {
     /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais.
     private var reference: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: isMarkedActive ? "book.fill" : "book")
+            Image(systemName: tab.chuqqahId != nil ? "books.vertical" : isMarkedActive ? "book.fill" : "book")
                 .font(ONTUI.caption)
                 .foregroundStyle(ONTColors.accent(theme.mode))
                 .accessibilityHidden(true)
-            if let book = model.outline(tab.bookId) {
+            if let id = tab.chuqqahId {
+                Text(chuqqot.title(id) ?? id)
+                    .font(ONTUI.etiquetteTranslitteree)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else if let book = model.outline(tab.bookId) {
                 Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: receivedFrench))
                     // **En Jost, l'exception voulue** à l'hébreu en Literata
                     // italique : Gloire, 16 décembre 2026, « remets en Jost
@@ -1559,11 +1623,13 @@ private struct TabCard: View {
             } else {
                 Text(tab.bookId).lineLimit(1)
             }
-            Text(locator)
-                .monospacedDigit()
-                .foregroundStyle(ONTColors.accent(theme.mode))
-                .fixedSize()
-                .layoutPriority(1)
+            if tab.chuqqahId == nil {
+                Text(locator)
+                    .monospacedDigit()
+                    .foregroundStyle(ONTColors.accent(theme.mode))
+                    .fixedSize()
+                    .layoutPriority(1)
+            }
         }
         // Un cran sous le corps : « moins gros le texte sous la carte »,
         // Gloire, 11 décembre 2026.
@@ -1594,6 +1660,12 @@ private struct TabCard: View {
                                 .lineLimit(1)
                                 // En sélection, la coche flotte dans le coin :
                                 // la ligne du haut lui laisse sa place.
+                                .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
+                        }
+                        if tab.chuqqahId != nil {
+                            Text(verbatim: "Ḥuqqah")
+                                .font(ONTUI.nom(.legende, hebreu: true))
+                                .foregroundStyle(.tertiary)
                                 .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
                         }
                         page
@@ -1637,6 +1709,7 @@ private struct TabCard: View {
     /// Les versets de la page, à partir du verset de l'onglet — assez pour
     /// remplir la vignette, qui coupe le reste.
     private var page: Text {
+        if let id = tab.chuqqahId { return Text(verbatim: chuqqot.excerpt(id, from: tab.verse ?? 0)) }
         guard let chapter = model.chapter(book: tab.bookId, id: tab.chapterId) else { return Text(verbatim: "") }
         let start = chapter.verses.firstIndex { $0.n == tab.verse } ?? 0
         return chapter.verses[start...].prefix(8).reduce(Text(verbatim: "")) { page, verse in
@@ -1732,6 +1805,7 @@ private struct PinnedPill: View {
     let open: () -> Void
 
     @Environment(ReadingModel.self) private var model
+    @Environment(ChuqqotModel.self) private var chuqqot
     @Environment(\.ontTheme) private var theme
     private var spacing = ONTSpacing()
     @ScaledMetric(relativeTo: .caption) private var pinDiameter: CGFloat = 26
@@ -1749,13 +1823,15 @@ private struct PinnedPill: View {
             // demi-gras, l'épingle dans un rond à droite. L'encre devient le
             // fond et le fond l'encre : sombre sur parchemin, claire la nuit.
             HStack(spacing: spacing.s) {
-                Image(systemName: "book.closed.fill")
+                Image(systemName: tab.chuqqahId == nil ? "book.closed.fill" : "books.vertical.fill")
                     .font(ONTUI.caption)
                     .foregroundStyle(ONTColors.accent(theme.mode))
                 Text(name).lineLimit(1)
-                Text(locator)
-                    .monospacedDigit()
-                    .foregroundStyle(ONTColors.accent(theme.mode))
+                if tab.chuqqahId == nil {
+                    Text(locator)
+                        .monospacedDigit()
+                        .foregroundStyle(ONTColors.accent(theme.mode))
+                }
                 Image(systemName: isSelected == true ? "checkmark" : "pin.fill")
                     .font(ONTUI.caption2.weight(.bold))
                     .frame(width: pinDiameter, height: pinDiameter)
@@ -1775,6 +1851,7 @@ private struct PinnedPill: View {
     }
 
     private var name: String {
+        if let id = tab.chuqqahId { return chuqqot.title(id) ?? id }
         guard let book = model.outline(tab.bookId) else { return tab.bookId }
         return book.ontName(model.preferences.bookNaming)
     }

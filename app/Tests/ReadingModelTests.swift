@@ -100,6 +100,54 @@ struct ReadingModelTests {
         #expect(model.highlight(chapterId: "bereshit-18", verse: 19)?.color == .gold)
     }
 
+    // MARK: - Défaire (#1102)
+
+    @Test("annuler un surlignage neuf le retire")
+    func undoesNewHighlight() throws {
+        let (model, highlights, _) = makeModel()
+        let change = try #require(model.apply(.gold, to: [18, 19], in: chapter))
+        #expect(!change.isRemoval)
+        model.undo(change)
+        #expect(highlights.vivants.isEmpty)
+    }
+
+    @Test("annuler la gomme rend la couleur et la note, avec une date plus récente que le retrait")
+    func undoesClearing() throws {
+        let (model, highlights, _) = makeModel()
+        model.setNote("tsedaqah umishpat", verse: 19, in: chapter)
+        let change = try #require(model.clearHighlights([19], in: chapter))
+        #expect(change.isRemoval)
+        let removedAt = try #require(highlights.stored.values.first?.updatedAt)
+        model.undo(change)
+        let restored = try #require(model.highlight(chapterId: "bereshit-18", verse: 19))
+        #expect(restored.note == "tsedaqah umishpat")
+        #expect(restored.updatedAt >= removedAt, "sinon la synchronisation garderait le retrait")
+    }
+
+    @Test("annuler un changement de couleur rend l'ancienne")
+    func undoesRecoloring() throws {
+        let (model, _, _) = makeModel()
+        model.apply(.gold, to: [19], in: chapter)
+        let change = try #require(model.apply(.sky, to: [19], in: chapter))
+        model.undo(change)
+        #expect(model.highlight(chapterId: "bereshit-18", verse: 19)?.color == .gold)
+    }
+
+    @Test("annuler n'écrase pas une note écrite entre-temps")
+    func undoKeepsLaterEdits() throws {
+        let (model, _, _) = makeModel()
+        let change = try #require(model.apply(.gold, to: [19], in: chapter))
+        model.setNote("écrite après", verse: 19, in: chapter)
+        model.undo(change)
+        #expect(model.highlight(chapterId: "bereshit-18", verse: 19)?.note == "écrite après")
+    }
+
+    @Test("un geste sans effet ne se confirme pas")
+    func nothingChangedSaysNothing() {
+        let (model, _, _) = makeModel()
+        #expect(model.clearHighlights([19], in: chapter) == nil)
+    }
+
     @Test("reposer la même couleur retire le surlignage")
     func togglesOff() {
         let (model, highlights, _) = makeModel()

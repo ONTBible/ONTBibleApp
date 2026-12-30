@@ -33,6 +33,10 @@ public final class RecentsModel {
         change { $0.follow(bookId: bookId, chapterId: chapterId, verse: verse) }
     }
 
+    public func follow(chuqqah id: String, block: Int?) {
+        change { $0.follow(chuqqah: id, block: block) }
+    }
+
     public func activate(_ tabId: UUID) { change { $0.activate(tabId) } }
     public func close(_ tabId: UUID) { change { $0.close(tabId) } }
     public func closeAll() { change { $0.closeAll() } }

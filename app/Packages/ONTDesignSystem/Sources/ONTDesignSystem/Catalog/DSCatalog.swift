@@ -189,6 +189,9 @@ struct CatalogSurfaces: View {
                             .font(ONTUI.piedDeListe)
                     }
                 }
+                BriefMessageCapsule(
+                    message: BriefMessage("Surligné", systemImage: "highlighter") {},
+                    messages: BriefMessages())
                 QuietBlock {
                     Text("Un bloc secondaire, en retrait.")
                         .font(ONTUI.piedDeListe)

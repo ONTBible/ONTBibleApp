@@ -335,6 +335,10 @@ targets:
         # Les Bibles externes (`ExternalBible`) : sans ces schémas déclarés,
         # `canOpenURL` répond toujours non, et l'écran proposerait de
         # télécharger une app déjà installée.
+        # Sans elle, Réglages cache la rangée « Langue » à qui n'a qu'une
+        # langue sur son iPhone — et la rangée du Compte y mènerait pour rien
+        # (#1099).
+        UIPrefersShowingLanguageSettings: true
         LSApplicationQueriesSchemes:
           - youversion
           - com.smontlouis.biblestrong

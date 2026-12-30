@@ -111,6 +111,10 @@ public struct YouTab: View {
             .ontLigneDeCarte()
             .ontApparition(1)
 
+            InterfaceSection()
+                .ontLigneDeCarte()
+                .ontApparition(2)
+
             Section(header: Text("Lecture").font(ONTUI.enteteDeListe)) {
                 ONTLienDePile(RouteDeVous.reglagesDeLecture) {
                     Label("Réglages de lecture", systemImage: "textformat.size")
@@ -455,7 +459,7 @@ public struct YouTab: View {
         switch route {
         case .versetDuJour: DailyVerseSettings(onChange: onDailyChange)
         case .parutions: ParutionsSettings(onParutions: onParutions)
-        case .reglagesDeLecture: ReadingSettingsSheet()
+        case .reglagesDeLecture: ReadingSettingsSheet(showsTheme: false)
         case .optionsDePartage: OptionsDePartage()
         case .surlignages: MesSurlignages()
         case .comptesLies: EcranDesComptesLies()

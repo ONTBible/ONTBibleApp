@@ -35,6 +35,8 @@ let package = Package(
         .target(name: "ReadingFeature", dependencies: [
             .product(name: "ONTKit", package: "ONTKit"),
             .product(name: "ONTDesignSystem", package: "ONTDesignSystem"),
+            // Récents montre aussi les ḥuqqot lues : leur titre et leur texte.
+            "ChuqqotFeature",
         ]),
         .target(name: "LexiconFeature", dependencies: [
             .product(name: "ONTKit", package: "ONTKit"),
