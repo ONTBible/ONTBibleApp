@@ -31,19 +31,72 @@ public enum WordNature: Hashable, Sendable {
     case verb
     /// *qāhāl* : le nom et le verbe.
     case wordAndVerb
+    /// *YHWH*, *ʾĔlohīm*… : un nom de YHWH. Il est rangé parmi les Shemot
+    /// et non parmi les intraduisibles, dont il garde l'or (#1109).
+    case divineName
 
-    /// Le texte du fil — `verbe`, `mot et verbe`, ou rien. Une valeur
+    /// Le texte du fil — `verbe`, `mot et verbe`, `nom divin`, ou rien. Une valeur
     /// inconnue est un mot : c'est la nature par défaut.
     public init(code: String?) {
         switch code {
         case "verbe": self = .verb  // ne se traduit pas : valeur du fil
         case "mot et verbe": self = .wordAndVerb  // ne se traduit pas : valeur du fil
+        case "nom divin": self = .divineName  // ne se traduit pas : valeur du fil
         default: self = .word
         }
     }
 
-    public var isVerb: Bool { self != .word }
-    public var isWord: Bool { self != .verb }
+    public var isVerb: Bool { self == .verb || self == .wordAndVerb }
+    public var isWord: Bool { self == .word || self == .wordAndVerb }
+}
+
+/// **Ce qu'un Shem désigne** (#1109). *Kənaʿan* est un homme, un peuple et un
+/// pays : une fiche en porte autant qu'il en faut, dans l'ordre du vault.
+public enum ShemNature: Hashable, Sendable {
+    case person
+    case place
+    case people
+    /// *Mīkhāʾél*, *Gavřīʾél* : un envoyé.
+    case messenger
+    /// Un dieu des nations : *Baʿal*, *Dāgōn*.
+    case foreignGod
+    case divineName
+
+    /// `nil` pour une valeur que cette version ne connaît pas : la fiche reste
+    /// dans « Shemot », sans filtre plus fin.
+    public init?(code: String) {
+        switch code {
+        case "personne": self = .person  // ne se traduit pas : valeur du fil
+        case "lieu": self = .place  // ne se traduit pas : valeur du fil
+        case "peuple": self = .people  // ne se traduit pas : valeur du fil
+        case "messager": self = .messenger  // ne se traduit pas : valeur du fil
+        case "dieu": self = .foreignGod  // ne se traduit pas : valeur du fil
+        case "nom divin": self = .divineName  // ne se traduit pas : valeur du fil
+        default: return nil
+        }
+    }
+}
+
+/// **Le thème d'un mot** (#1064, #1109) — dix-sept, la liste fermée du vault,
+/// commune à l'hébreu et au grec. La valeur est le texte du fil.
+public enum WordTheme: String, CaseIterable, Hashable, Sendable {
+    case animalsAndPlants = "bêtes et plantes"  // ne se traduit pas : valeur du fil
+    case body = "corps"  // ne se traduit pas : valeur du fil
+    case family = "famille"  // ne se traduit pas : valeur du fil
+    case justiceAndFault = "justice et faute"  // ne se traduit pas : valeur du fil
+    case houseAndObjects = "maison et objets"  // ne se traduit pas : valeur du fil
+    case craftsAndTrade = "métiers et commerce"  // ne se traduit pas : valeur du fil
+    case movementAndGesture = "mouvement et geste"  // ne se traduit pas : valeur du fil
+    case food = "nourriture"  // ne se traduit pas : valeur du fil
+    case speech = "parole"  // ne se traduit pas : valeur du fil
+    case thoughtAndDesire = "pensée et désir"  // ne se traduit pas : valeur du fil
+    case smallWords = "petits mots"  // ne se traduit pas : valeur du fil
+    case kingshipAndWar = "royauté et guerre"  // ne se traduit pas : valeur du fil
+    case sizeAndQuality = "taille et qualité"  // ne se traduit pas : valeur du fil
+    case timeAndNumbers = "temps et nombres"  // ne se traduit pas : valeur du fil
+    case templeAndOffering = "Temple et offrande"  // ne se traduit pas : valeur du fil
+    case earthAndSky = "terre et ciel"  // ne se traduit pas : valeur du fil
+    case lifeAndDeath = "vie et mort"  // ne se traduit pas : valeur du fil
 }
 
 /// Un nom grec d'un porteur et son numéro — `G4074 · Πέτρος`.
@@ -73,6 +126,7 @@ public struct SourceLexiconEntry: Hashable, Sendable, Identifiable {
     public let form: String
     public let language: SourceLanguage
     public let nature: WordNature
+    public let theme: WordTheme?
     /// Le numéro de Strong — `G1085` —, absent quand la fiche n'en a pas.
     public let strong: String?
     /// Les formes fléchies, translittérées, puis dans leur écriture.
@@ -83,13 +137,15 @@ public struct SourceLexiconEntry: Hashable, Sendable, Identifiable {
 
     public init(
         key: String, title: String, form: String, language: SourceLanguage,
-        nature: WordNature, strong: String?, forms: [String], sourceForms: [String]
+        nature: WordNature, strong: String?, forms: [String], sourceForms: [String],
+        theme: WordTheme? = nil
     ) {
         self.key = key
         self.title = title
         self.form = form
         self.language = language
         self.nature = nature
+        self.theme = theme
         self.strong = strong
         self.forms = forms
         self.sourceForms = sourceForms

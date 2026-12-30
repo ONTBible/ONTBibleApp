@@ -1360,13 +1360,13 @@ pub struct GreekForm {
 /// parmi les intraduisibles, dont elle garde l'or (#1109).
 pub const NATURES: &[&str] = &["verbe", "mot et verbe", DIVINE_NAME];
 
-/// Un nom de l'Éternel — la seule nature commune aux mots et aux Shemot.
+/// Un nom de YHWH — la seule nature commune aux mots et aux Shemot.
 pub const DIVINE_NAME: &str = "nom divin";
 
 /// Ce qu'une fiche de **Shem** peut déclarer, une ou plusieurs valeurs séparées
 /// par « · » (#1109). Une autre arrête la construction, comme [`NATURES`].
 ///
-/// `dieu` : un dieu des nations — *Baʿal*, *Dāgōn*. Jamais un nom de l'Éternel.
+/// `dieu` : un dieu des nations — *Baʿal*, *Dāgōn*. Jamais un nom de YHWH.
 pub const SHEM_NATURES: &[&str] = &[
     "personne",
     "lieu",

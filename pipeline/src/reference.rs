@@ -1771,7 +1771,7 @@ mod fiches_sans_hebreu {
     }
 
     /// `YHWH.md` porte une majuscule, `ʾelohim.md` non : les deux sont des noms
-    /// de l'Éternel, et partent au glossaire (#1109).
+    /// de YHWH, et partent au glossaire (#1109).
     #[test]
     fn un_nom_divin_l_est_quelle_que_soit_sa_casse() {
         for nom in ["YHWH.md", "ʾelohim.md"] {

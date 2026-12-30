@@ -1120,3 +1120,47 @@ version déjà remplacée. `cancel-superseded-tests.yml` les annule (#1121).
 **La charge du Mac se lit mal.** 420 de charge et la moitié du processeur libre
 au même instant : les simulateurs font des centaines de petits processus. C'est
 la file qui ralentissait, pas le processeur.
+
+## 30 décembre 2026 — Android : le corpus vérifié à la réception, la session perdue, la recherche grecque et la lecture sans gloses (Android #1085, #1087, #1090, #1094, #1107, #1115) *(local)*
+
+Six fusions dans `device`, du 25 au 30 décembre. Cinq portent une règle déjà
+décidée sur iOS ; #1094 est de la refonte Android (#788).
+
+- **Le Lexique** (#1085, #967) plie chaque titre une fois par lecture, et non à
+  chaque comparaison. « Vocabulaire fixé » exige une section du document de
+  référence : un mot courant n'en a pas.
+- **Le corpus** (#1087, #1077) recopie du paquet les fichiers dont l'empreinte
+  est celle du publié, au lieu de les retélécharger. Un fichier reçu dont
+  l'empreinte ne correspond pas est refusé et signalé.
+- **Le lexique grec** (#1087, #1063) a sa couche de lecture. Le disque n'est lu
+  que s'il porte l'index et toutes les parts ; sinon le paquet répond entier.
+- **Une session perdue** se dit au lecteur (#1090, pendant de #1068).
+- **Le choix du témoin** (#1094, #788) passe en colonne quand les libellés ne
+  tiennent plus côte à côte.
+- **Le sigma final** vaut sigma dans la recherche (#1107, pendant de #1088).
+- **Sans les gloses**, un retour du vault ne coupe plus une phrase (#1115,
+  #1101, pendant de #1103). La règle est de Gloire.
+
+### Ce qui diffère d'iOS, et pourquoi
+
+iOS saute les fichiers identiques au paquet, par lots entiers pour les dossiers
+à index. Android les **recopie** sur le disque : l'index et ses parts y sont
+donc toujours ensemble, et une part corrigée seule paraît.
+
+### Éprouvé
+
+- Chaque règle a une épreuve, et la CI des six est verte.
+- 31 des 34 fichiers français publiés étaient identiques au paquet le
+  25 décembre : 7,4 Mo qui ne se retéléchargent plus.
+- #1094 vue sur l'émulateur, texte à 2,0, **avant** son rebase.
+- `device` @ a1e76598 lancé sur l'émulateur le 30 décembre, sans plantage : le
+  corpus reçu est complet sur le disque, et 1:27 se lit d'une traite sans les
+  gloses. La passe a trouvé un défaut plus ancien, #1120 : un lien vers un
+  verset laissait la page en haut du chapitre.
+- **Pas vu à l'écran** : la session perdue, le choix du témoin depuis son
+  rebase, et la recherche « λογοσ ». À faire avant que `dev` les reçoive.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Le contrat du
+lexique grec vient du pipeline, et ses propres lignes le portent.
