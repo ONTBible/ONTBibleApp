@@ -1025,3 +1025,72 @@ lisait sur le fil principal.
 
 Rien ne change dans `dist/`, dans le backend ni dans la marque. La taille du
 vivier vient du pipeline, et c'est la ligne d'iOS #1052 qui la porte.
+
+## 25–30 décembre 2026 — iOS : la page de lecture, la session, le verset du jour, le Lexique *(local)*
+
+Tout est dans `device`. Ce qui touche les trois dépôts est au tronc.
+
+### La page de lecture tenait mal sa place
+
+Trois défauts distincts, le même symptôme : la page saute.
+
+- **Une branche de modificateur rebâtit la vue** (#1030). Le titre hébreu
+  branchait sur `isHebrewName && !titre.isEmpty`, et le titre change dès qu'un
+  verset est choisi. Le contenu changeait d'identité, SwiftUI refaisait la page
+  et la restauration repartait du haut. Une branche ne porte que sur ce qui ne
+  bouge pas pendant la vie de l'écran.
+- **Revenir à un seul verset le repose** au-dessus de la carte (#1032).
+- **Une ancre de défilement est retenue** (#1072). SwiftUI garde la dernière
+  ancre de `scrollTo` en fraction de la hauteur visible. La carte des actions
+  prenait sa place par `safeAreaInset` : à son départ, la page était replacée
+  d'un coup, de 63 px à l'avant-dernier verset. La carte est maintenant posée
+  par-dessus, et sa place est une marge au bout du texte. Au bas d'un chapitre,
+  la page redescend en 0,7 s avant de rendre la marge : « un scroll inversé »
+  (Gloire).
+- **Deux pièges de mesure.** `ScrollGeometry.containerSize` exclut déjà les
+  barres, `visibleRect` les compte. Et le soulignement pointillé qui s'efface se
+  lisait comme un déplacement de 5 px : l'épreuve ne compte plus que le texte.
+
+### Une session perdue se dit
+
+Le serveur retirait l'ancien jeton avant que le nouveau soit arrivé (#1065). Il
+reste désormais valable jusqu'à ce que son remplaçant serve. L'app annonce une
+session perdue une fois, et l'écran du compte la garde (#1068). En service
+depuis le 25 décembre : 6 renouvellements au nouveau format relevés le 30, aucune
+erreur.
+
+### Le verset du jour et les notifications
+
+- L'app et le widget lisent la liste **reçue**, plus celle de la compilation
+  (#1047). Un saut de ligne y rend un espace (#1037).
+- Deux mois préparés au lieu de tous les versets, hors du fil principal (#1059).
+- Toucher une notification fermait l'app (#1046) : la forme `async` de
+  `didReceive` rappelle UIKit hors du fil principal. Employer celle à
+  `completionHandler`.
+
+### Le Lexique et le corpus embarqué
+
+- Lettres, clés de tri et filtres se préparent une fois, hors du fil principal
+  (#1071).
+- **#1078 ne sautait rien** (#1091, corrigé par #1092). Elle cherchait les
+  fichiers embarqués dans `data/`, un dossier que le paquet n'a pas : `books/`
+  y est aplati, `shemot/` et `glossary/` sont à leur nom. L'épreuve injectait
+  ses empreintes, donc passait. Elle interroge maintenant le vrai paquet.
+- Un dossier à index se tient en entier : une part descendue sans son index ne
+  serait jamais lue. Android recopie le paquet sur le disque et n'a pas ce cas.
+
+### La CI
+
+Une interface Swift périmée, laissée dans le DerivedData du runner par un autre
+schéma, faisait échouer l'app. Elle est retirée avant chaque compilation (#1042).
+
+### Ce qui n'est pas vérifié
+
+- Choisir un autre verset pendant la redescente de la page.
+- L'alerte de session perdue, vue à l'écran.
+- Le temps gagné au lancement par #1059, et la fluidité du Lexique : non mesurés.
+
+### Pourquoi cette entrée est locale
+
+Rien n'y change la forme de `dist/`, ni la marque. Côté serveur, la forme des
+réponses de session est la même pour l'app et pour le site.
