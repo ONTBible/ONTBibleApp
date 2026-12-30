@@ -98,6 +98,20 @@ fn split_key_and_label(marked: &str) -> (&str, &str) {
     }
 }
 
+/// Le dossier qui désigne une fiche grecque dans une clé : `**grec/psukhē|psukhē**`.
+const GREEK_KEY_PREFIX: &str = "grec/";
+
+/// Le lemme d'un mot d'or, d'après sa clé.
+///
+/// Le lexique grec a ses propres clés (`grc-psukhe`) : sans le dossier devant,
+/// un mot grec ouvrirait la fiche hébraïque du même nom, ou aucune.
+fn gold_lemma(key: &str) -> String {
+    match key.strip_prefix(GREEK_KEY_PREFIX) {
+        Some(stem) => crate::greek_lexicon::key_of(stem),
+        None => slugify(key),
+    }
+}
+
 fn looks_like_term(value: &str) -> bool {
     !value.is_empty()
         // En **caractères** et non en octets : la borne de quarante-huit vaut
@@ -648,7 +662,7 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                         flush!();
                         out.push(Inline::Term {
                             v: label.to_string(),
-                            lemma: slugify(key),
+                            lemma: gold_lemma(key),
                         });
                         i = end + 2;
                         continue;
@@ -1647,6 +1661,15 @@ mod tests {
             .collect();
         assert_eq!(seen, [("bənōth", "bat"), ("bənōth", "banah")]);
         assert!(!plain_text(&nodes, PlainOptions::default()).contains("ba"));
+    }
+
+    #[test]
+    fn a_greek_gold_word_joins_the_greek_lexicon() {
+        let nodes = parse_inline("Le grec écrit **grec/psukhē|psukhē**.");
+        let mut found = Vec::new();
+        collect_terms(&nodes, TermLevel::Body, &mut found);
+        assert_eq!(found[0].v, "psukhē");
+        assert_eq!(found[0].lemma, "grc-psukhe");
     }
 
     /// Une barre sans clé ou sans mot n'est pas un mot d'or.
