@@ -7,6 +7,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.labibleont.ont.kit.corpus.Chuqqah
 import com.labibleont.ont.kit.ports.ChuqqotRepository
+import com.labibleont.ont.kit.reader.ArrivalsRepository
+import com.labibleont.ont.kit.reader.NoArrivals
+import com.labibleont.ont.kit.reader.newAfterRecording
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -17,7 +20,11 @@ import kotlinx.coroutines.withContext
  * Un seul port : l'écran n'a aucune raison de lire le corpus, le lexique ou le
  * compte, et ne le peut donc pas.
  */
-public class ChuqqotModel(private val depot: ChuqqotRepository) : ViewModel() {
+public class ChuqqotModel(
+    private val depot: ChuqqotRepository,
+    private val arrivals: ArrivalsRepository = NoArrivals,
+    private val now: () -> Long = System::currentTimeMillis,
+) : ViewModel() {
 
     /**
      * Les ḥuqqot publiées, dans l'ordre de lecture. Vide est la réponse normale
@@ -25,6 +32,11 @@ public class ChuqqotModel(private val depot: ChuqqotRepository) : ViewModel() {
      */
     public var chuqqot: List<Chuqqah> by mutableStateOf(emptyList())
         private set
+
+    /** Arrivées chez ce lecteur depuis moins d'un mois (#1190). */
+    private var newIds: Set<String> by mutableStateOf(emptySet())
+
+    public fun isNew(id: String): Boolean = id in newIds
 
     /** Celle dont la page est ouverte. */
     public var ouverte: Chuqqah? by mutableStateOf(null)
@@ -36,9 +48,7 @@ public class ChuqqotModel(private val depot: ChuqqotRepository) : ViewModel() {
      * lexique d'iOS, deux fois.
      */
     public fun charger() {
-        viewModelScope.launch {
-            chuqqot = withContext(Dispatchers.IO) { depot.chuqqot() }
-        }
+        viewModelScope.launch { read() }
     }
 
     /**
@@ -59,7 +69,16 @@ public class ChuqqotModel(private val depot: ChuqqotRepository) : ViewModel() {
      * ḥuqqot ait jamais été ouvert.
      */
     public suspend fun trouver(id: String): Chuqqah? {
-        chuqqot = withContext(Dispatchers.IO) { depot.chuqqot() }
+        read()
         return chuqqot.firstOrNull { it.id == id }
+    }
+
+    private suspend fun read() {
+        val (published, fresh) = withContext(Dispatchers.IO) {
+            val published = depot.chuqqot()
+            published to arrivals.newAfterRecording(mapOf("chuqqot" to published.map { it.id }), now())
+        }
+        chuqqot = published
+        newIds = fresh
     }
 }

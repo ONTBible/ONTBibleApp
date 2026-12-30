@@ -332,6 +332,9 @@
     <string name="filter_names">Names</string>
     <string name="filter_word_theme">Word theme</string>
     <string name="filter_reset">Reset</string>
+    <string name="filter_since_a_month">In the past month</string>
+    <string name="filter_new_entries">New entries</string>
+    <string name="chuqqah_new">New</string>
     <plurals name="show_entries">
         <item quantity="one">Show %1$d Entry</item>
         <item quantity="other">Show %1$d Entries</item>

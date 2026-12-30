@@ -45,6 +45,7 @@ public enum class LexiconScope(internal val family: ScopeFamily) {
 /** Le nombre de fiches derrière chaque choix, et celui que la liste montre. */
 internal class LexiconFilterCounts(
     val shown: Int,
+    val new: Int,
     private val scopes: Map<LexiconScope, Int>,
     private val languages: Map<LanguageChoice, Int>,
     private val themes: Map<WordTheme, Int>,
@@ -114,6 +115,8 @@ internal class LexiconIndex(
     glossary: List<GlossaryEntry>,
     shemot: List<ShemEntry>,
     sourceWords: List<SourceLexiconEntry> = emptyList(),
+    /** Les rangées arrivées depuis un mois, par leur [LexiconRow.id]. */
+    private val newRows: Set<String> = emptySet(),
 ) {
 
     private class Item(
@@ -200,12 +203,14 @@ internal class LexiconIndex(
         query: String,
         choice: LanguageChoice = LanguageChoice.ALL,
         theme: WordTheme? = null,
+        onlyNew: Boolean = false,
     ): List<LexiconRow> {
         val found = search(query)
         return items.filter { item ->
             item.belongsTo(scope) &&
                 item.isIn(choice) &&
                 (theme == null || item.theme == theme) &&
+                (!onlyNew || item.row.id in newRows) &&
                 found(item)
         }.map { it.row }
     }
@@ -216,9 +221,11 @@ internal class LexiconIndex(
         query: String,
         choice: LanguageChoice = LanguageChoice.ALL,
         theme: WordTheme? = null,
+        onlyNew: Boolean = false,
     ): LexiconFilterCounts {
         val found = search(query)
         var shown = 0
+        var new = 0
         val scopeCounts = mutableMapOf<LexiconScope, Int>()
         val languageCounts = mutableMapOf<LanguageChoice, Int>()
         val themeCounts = mutableMapOf<WordTheme, Int>()
@@ -227,6 +234,10 @@ internal class LexiconIndex(
             val inScope = item.belongsTo(scope)
             val inLanguage = item.isIn(choice)
             val inTheme = theme == null || item.theme == theme
+            val isNew = item.row.id in newRows
+            if (isNew && inScope && inLanguage && inTheme) new++
+            // « Nouvelles fiches » choisi, les autres nombres ne comptent qu'elles.
+            if (onlyNew && !isNew) continue
             if (inScope && inLanguage && inTheme) shown++
             if (inLanguage) {
                 for (other in LexiconScope.entries) {
@@ -239,7 +250,7 @@ internal class LexiconIndex(
             }
             if (inScope && inLanguage) item.theme?.let { themeCounts.merge(it, 1, Int::plus) }
         }
-        return LexiconFilterCounts(shown, scopeCounts, languageCounts, themeCounts)
+        return LexiconFilterCounts(shown, new, scopeCounts, languageCounts, themeCounts)
     }
 
     private fun Item.isIn(choice: LanguageChoice): Boolean =

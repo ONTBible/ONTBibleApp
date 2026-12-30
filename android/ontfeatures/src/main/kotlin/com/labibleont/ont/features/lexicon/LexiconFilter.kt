@@ -66,7 +66,9 @@ internal fun LexiconFilter(
     var choosing by rememberSaveable { mutableStateOf(false) }
     val title = stringResource(R.string.filter)
     val chosen = listOfNotNull(
-        stringResource(model.portee.label()),
+        if (model.onlyNew) stringResource(R.string.filter_new_entries) else null,
+        // « Tout » ne dit plus rien à côté de « Nouvelles fiches ».
+        model.portee.takeIf { !model.onlyNew || it != LexiconScope.ALL }?.let { stringResource(it.label()) },
         model.languageChoice.takeIf { it != LanguageChoice.ALL }?.let { stringResource(it.label()) },
         model.wordTheme?.let { stringResource(it.label()) },
     ).joinToString(" · ")
@@ -123,6 +125,9 @@ private fun FilterSheet(model: LexiconModel, title: String, onClose: () -> Unit)
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp).padding(bottom = 16.dp),
         ) {
+            ChipGroup(R.string.filter_since_a_month) {
+                CountedChip(R.string.filter_new_entries, counts.new, model.onlyNew, model::toggleNew)
+            }
             ChipGroup(R.string.filter_language) {
                 for (language in LanguageChoice.entries.filter { it != LanguageChoice.ALL }) {
                     CountedChip(language.label(), counts[language], model.languageChoice == language) { model.toggle(language) }

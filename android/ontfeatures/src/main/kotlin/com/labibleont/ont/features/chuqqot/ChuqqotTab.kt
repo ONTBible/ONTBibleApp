@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +76,7 @@ import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.ONTTypography
 import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
+import com.labibleont.ont.designsystem.surfaces.StatusPill
 import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.corpus.Chuqqah
@@ -135,7 +137,7 @@ public fun ChuqqotTab(
                 if (model.chuqqot.isEmpty()) {
                     EnAttenteDeValidation()
                 } else {
-                    ListeDesChuqqot(model.chuqqot, etatDeLIndex) { model.ouverte = it }
+                    ListeDesChuqqot(model.chuqqot, model::isNew, etatDeLIndex) { model.ouverte = it }
                 }
             }
             geste?.let { Box(Modifier.matchParentSize().revealedOnBack(it)) }
@@ -169,7 +171,12 @@ public fun ChuqqotTab(
  * carte plus haute que celle qui la couvre dépasserait par-dessous.
  */
 @Composable
-private fun ListeDesChuqqot(chuqqot: List<Chuqqah>, etat: LazyListState, ouvrir: (Chuqqah) -> Unit) {
+private fun ListeDesChuqqot(
+    chuqqot: List<Chuqqah>,
+    isNew: (String) -> Boolean,
+    etat: LazyListState,
+    ouvrir: (Chuqqah) -> Unit,
+) {
     val theme = LocalReadingTheme.current
     val densite = LocalDensity.current
     // « Réduire les animations » coupe l'effet : les cartes défilent à plat.
@@ -198,6 +205,7 @@ private fun ListeDesChuqqot(chuqqot: List<Chuqqah>, etat: LazyListState, ouvrir:
             CarteDeChuqqah(
                 chuqqah = chuqqah,
                 numero = numero,
+                isNew = isNew(chuqqah.id),
                 hauteur = hauteur,
                 ouvrir = { ouvrir(chuqqah) },
                 modifier = if (mouvementReduit) Modifier else Modifier.pile(etat, chuqqah.id, collage),
@@ -275,6 +283,7 @@ private fun Modifier.pile(etat: LazyListState, cle: Any, collage: Float): Modifi
 private fun CarteDeChuqqah(
     chuqqah: Chuqqah,
     numero: Int,
+    isNew: Boolean,
     hauteur: Dp,
     ouvrir: () -> Unit,
     modifier: Modifier = Modifier,
@@ -306,11 +315,16 @@ private fun CarteDeChuqqah(
             )
         }
         Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                "Ḥuqqah",
-                style = hebreu(RoleDHebreu.Etiquette).copy(fontFeatureSettings = "smcp"),
-                color = ONTColors.accent(theme),
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Ḥuqqah",
+                    style = hebreu(RoleDHebreu.Etiquette).copy(fontFeatureSettings = "smcp"),
+                    color = ONTColors.accent(theme),
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isNew) StatusPill(stringResource(R.string.chuqqah_new))
+            }
             Text(
                 titreCompose(chuqqah.title, 24f),
                 color = ONTColors.ink(theme),
