@@ -21770,6 +21770,684 @@
           }
         }
       }
+    },
+    "Nouveautés": {
+      "comment": "Entrée de Compte, avec le numéro de la version (#1195).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What's New"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuigkeiten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novedades"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מה חדש"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新機能"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新功能"
+          }
+        }
+      }
+    },
+    "Continuer": {
+      "comment": "Bouton qui ferme l'écran des nouveautés.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortfahren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המשך"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "続ける"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续"
+          }
+        }
+      }
+    },
+    "Les nouveautés de La Bible ONT": {
+      "comment": "Titre de l'écran montré après une mise à jour. Le nom de l'app suit la langue. Le saut de ligne garde le nom d'un seul tenant.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What's New in\nONT Bible"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu in der ONT-Bibel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novedades de\nLa Biblia ONT"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מה חדש בהתנ״ך ONT"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ONT聖書の新機能"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ONT圣经新功能"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les nouveautés de\nLa Bible ONT"
+          }
+        }
+      }
+    },
+    "Le Lexique parle grec": {
+      "comment": "Nouveautés 1.1.0.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Lexicon Speaks Greek"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Lexikon spricht Griechisch"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El Léxico habla griego"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המילון מדבר יוונית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辞典がギリシア語に対応"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词典新增希腊语"
+          }
+        }
+      }
+    },
+    "Près de cinq mille mots du Nouveau Testament ont leur fiche.": {
+      "comment": "Nouveautés 1.1.0.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nearly five thousand New Testament words now have their own entry."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast fünftausend Wörter des Neuen Testaments haben jetzt einen eigenen Eintrag."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Casi cinco mil palabras del Nuevo Testamento tienen ya su ficha."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לכמעט חמשת אלפים מילים מהברית החדשה יש עכשיו ערך משלהן."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新約聖書の約5,000語に、それぞれの項目ができました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新约中近五千个词语有了各自的词条。"
+          }
+        }
+      }
+    },
+    "Des filtres pour le Lexique": {
+      "comment": "Nouveautés 1.1.0.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filters for the Lexicon"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter für das Lexikon"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtros para el Léxico"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מסננים למילון"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辞典のフィルタ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词典筛选"
+          }
+        }
+      }
+    },
+    "Une lecture en paragraphes": {
+      "comment": "Nouveautés 1.1.0.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading in Paragraphs"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lesen in Absätzen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lectura en párrafos"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קריאה בפסקאות"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "段落で読む"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按段落阅读"
+          }
+        }
+      }
+    },
+    "Sans les gloses, les lignes ne se coupent plus au milieu d'une phrase.": {
+      "comment": "Nouveautés 1.1.0.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With the glosses off, lines no longer break in the middle of a sentence."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne die Glossen brechen die Zeilen nicht mehr mitten im Satz um."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin las glosas, las líneas ya no se cortan en mitad de una frase."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ללא הביאורים, השורות כבר אינן נקטעות באמצע משפט."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "注解を隠しても、文の途中で行が切れなくなりました。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏注释后，句子中间不再断行。"
+          }
+        }
+      }
+    },
+    "Sept langues d'interface": {
+      "comment": "Nouveautés 1.1.0.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seven Interface Languages"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sieben Sprachen für die Oberfläche"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siete idiomas de interfaz"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שבע שפות ממשק"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7つの表示言語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "七种界面语言"
+          }
+        }
+      }
+    },
+    "L'app parle votre langue. Le texte de l'ONT, lui, reste en français.": {
+      "comment": "Nouveautés 1.1.0.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app speaks your language. The ONT text itself remains in French."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App spricht Ihre Sprache. Der Text der ONT selbst bleibt auf Französisch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La app habla su idioma. El texto de la ONT sigue en francés."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "היישום מדבר בשפתכם. הטקסט של ה-ONT עצמו נשאר בצרפתית."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリはあなたの言語で表示されます。ONTの本文はフランス語のままです。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用以您的语言显示，ONT 正文仍为法语。"
+          }
+        }
+      }
+    },
+    "Des groupes dans Récents": {
+      "comment": "Nouveautés 1.1.0, iPhone et iPad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups in Recents"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppen in „Zuletzt“"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grupos en Recientes"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קבוצות ב״אחרונים״"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「最近」にグループ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“最近”中的分组"
+          }
+        }
+      }
+    },
+    "Rangez vos onglets en groupes, et rouvrez à sa place celui que vous avez fermé par erreur.": {
+      "comment": "Nouveautés 1.1.0, iPhone et iPad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort your tabs into groups, and reopen one closed by mistake right where it was."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordnen Sie Ihre Tabs in Gruppen und öffnen Sie einen versehentlich geschlossenen Tab wieder an seinem Platz."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordene sus pestañas en grupos y vuelva a abrir en su sitio la que cerró por error."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סדרו את הכרטיסיות בקבוצות, ופתחו מחדש במקומה כרטיסייה שנסגרה בטעות."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タブをグループにまとめ、誤って閉じたタブを元の位置に開き直せます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将标签页分组整理，并可在原位重新打开误关的标签页。"
+          }
+        }
+      }
+    },
+    "La fiche entière en une capture": {
+      "comment": "Nouveautés 1.1.0, iPhone et iPad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Whole Entry in One Screenshot"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der ganze Eintrag in einem Screenshot"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La ficha entera en una captura"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הערך כולו בצילום מסך אחד"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "項目全体を1枚に"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一次截取整个词条"
+          }
+        }
+      }
+    },
+    "Une capture d'écran peut prendre toute la fiche, même ce qui dépasse de l'écran.": {
+      "comment": "Nouveautés 1.1.0, iPhone et iPad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A screenshot can capture the whole entry, even what extends beyond the screen."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Screenshot kann den ganzen Eintrag erfassen, auch was über den Bildschirm hinausgeht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una captura de pantalla puede abarcar toda la ficha, incluso lo que no cabe en la pantalla."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "צילום מסך יכול לכלול את הערך כולו, גם את מה שחורג מהמסך."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スクリーンショットに、画面に収まらない部分も含めて項目全体を収められます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "截屏可以包含整个词条，包括超出屏幕的部分。"
+          }
+        }
+      }
+    },
+    "Triez par langue, par sorte de mot ou par thème, et retrouvez les fiches du dernier mois.": {
+      "comment": "Nouveautés 1.1.0.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter by language, kind of word or theme, and find the entries that arrived in the past month."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtern Sie nach Sprache, Wortart oder Thema und finden Sie die Einträge des letzten Monats."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtre por lengua, tipo de palabra o tema, y encuentre las fichas llegadas en el último mes."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סננו לפי שפה, סוג מילה או נושא, ומצאו את הערכים שהגיעו בחודש האחרון."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "言語、語の種類、テーマで絞り込み、この1か月に届いた項目も見つけられます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按语言、词语类型或主题筛选，并查看最近一个月新到的词条。"
+          }
+        }
+      }
+    },
+    "Toutes les mises à jour": {
+      "comment": "Lien vers la page du site qui garde les nouveautés de toutes les versions.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All Updates"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Updates"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas las actualizaciones"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כל העדכונים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのアップデート"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所有更新"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

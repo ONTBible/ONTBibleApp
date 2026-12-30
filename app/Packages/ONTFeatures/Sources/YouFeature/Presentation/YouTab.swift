@@ -295,6 +295,17 @@ public struct YouTab: View {
             .ontApparition(5)
             #endif
 
+            if let notes = ReleaseNotes.running {
+                Section {
+                    ONTLienDePile(RouteDeVous.whatsNew) {
+                        LabeledContent("Nouveautés", value: notes.version)
+                            .ontCarteDeLigne()
+                    }
+                }
+                .ontLigneDeCarte()
+                .ontApparition(6)
+            }
+
             Section(header: Text("Crédits").font(ONTUI.enteteDeListe)) {
                 // Le nom public, et jamais le nom fonctionnel.
                 //
@@ -465,6 +476,10 @@ public struct YouTab: View {
         case .comptesLies: EcranDesComptesLies()
         case .profil: EditeurDuProfil()
         case .registreDesDroits: RightsRegistryScreen()
+        case .whatsNew:
+            if let notes = ReleaseNotes.running {
+                WhatsNewScreen(notes: notes).navigationTitle(route.titre)
+            }
         case .licences: LicencesOpenSource()
         case .catalogue:
             // Le cas existe toujours ; seule la vue dépend de la

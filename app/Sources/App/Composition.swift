@@ -31,6 +31,11 @@ final class Composition {
     let account: AccountModel
     /// Ce que l'app a à dire de l'atelier — le bandeau, et la génération lue.
     let workshop: WorkshopModel
+    /// Lu avant que le corpus soit relevé, qui efface la trace d'une
+    /// installation neuve.
+    let whatsNew = WhatsNewModel(
+        hasReadBefore: NouveautesNotifications.hasRunBefore(),
+        mayInterrupt: SystemNotifications.shouldAskAtLaunch())
 
     /// Le vivier du verset du jour, pour la programmation des rappels.
     private let daily: any DailyVerseRepository
@@ -116,6 +121,12 @@ final class Composition {
             }.value
         }
     #endif
+
+    /// Les nouveautés d'abord, s'il y en a ; la demande d'autorisation vient
+    /// quand on les ferme, et non par-dessus.
+    func afterOpening() async {
+        if !whatsNew.showIfPending() { await SystemNotifications.askAtLaunch() }
+    }
 
     init() {
         // En premier : une erreur pendant le chargement du corpus doit déjà

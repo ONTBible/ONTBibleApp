@@ -100,6 +100,9 @@ struct RacineMac: View {
 
             if vault.vault != nil { BandeauDuVault(mode: vault) }
         }
+        .ontWhatsNew(composition.whatsNew, preferences: reading.preferences) {
+            Task { await SystemNotifications.askAtLaunch() }
+        }
         // **Les modales se dessinent ici, et pas là où on les demande.**
         //
         // Une surimpression posée à l'endroit de l'appel ne couvrirait que la
