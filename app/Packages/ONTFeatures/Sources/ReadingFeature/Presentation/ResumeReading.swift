@@ -18,7 +18,7 @@ import SwiftUI
 ///
 /// Une installation neuve n'a pas de position. On le dit plutôt que de montrer
 /// une page vide — un écran vide sans phrase laisse croire à une panne.
-public struct RepriseDeLecture: View {
+public struct ResumeReading: View {
     @Environment(ReadingModel.self) private var model
 
     public init() {}
@@ -49,6 +49,7 @@ public struct RepriseDeLecture: View {
                 Text("Ouvrez une unité : elle vous attendra ici la prochaine fois.")
                 .font(ONTUI.body)
             }
+            .ontScreen()
         }
     }
 }
