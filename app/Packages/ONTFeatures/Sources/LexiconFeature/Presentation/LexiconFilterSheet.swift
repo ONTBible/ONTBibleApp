@@ -37,6 +37,11 @@ struct LexiconFilterSheet: View {
         let counts = model.counts(draft, search: search)
         let content = ScrollView {
             VStack(alignment: .leading, spacing: spacing.l) {
+                group(String(localized: "Depuis un mois")) {
+                    chip(String(localized: "Nouvelles fiches"), count: counts.new, chosen: draft.onlyNew) {
+                        $0.toggleNew()
+                    }
+                }
                 group(String(localized: "Langue")) {
                     ForEach(LexiconModel.LanguageChoice.allCases.filter { $0 != .all }, id: \.self) { language in
                         chip(language.label, count: counts[language], chosen: draft.language == language) {

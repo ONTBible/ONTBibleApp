@@ -174,6 +174,7 @@ public struct ChuqqotTab: View {
 /// carte plus haute que celle qui la couvre dépasserait par-dessous.
 private struct ListeDesChuqqot: View {
     @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
+    @Environment(ChuqqotModel.self) private var model
     private var spacing = ONTSpacing()
 
     let chuqqot: [Chuqqah]
@@ -194,7 +195,9 @@ private struct ListeDesChuqqot: View {
 
                 ForEach(chuqqot) { chuqqah in
                     ONTLienDePile(chuqqah) {
-                        CarteDeChuqqah(chuqqah: chuqqah, numero: numeros[chuqqah.id] ?? 0)
+                        CarteDeChuqqah(
+                            chuqqah: chuqqah, numero: numeros[chuqqah.id] ?? 0,
+                            isNew: model.isNew(chuqqah.id))
                     }
                     .buttonStyle(.ontPresse)
                     .modifier(Pile(collageA: spacing.s, actif: !reduireLeMouvement))
@@ -248,10 +251,12 @@ private struct CarteDeChuqqah: View {
     let chuqqah: Chuqqah
     /// La place dans la série ; 0 pour l'introduction, qui n'en porte pas.
     let numero: Int
+    let isNew: Bool
 
-    init(chuqqah: Chuqqah, numero: Int) {
+    init(chuqqah: Chuqqah, numero: Int, isNew: Bool) {
         self.chuqqah = chuqqah
         self.numero = numero
+        self.isNew = isNew
     }
 
     /// Le premier paragraphe **sous un intertitre**, pour donner le ton de la
@@ -279,9 +284,18 @@ private struct CarteDeChuqqah: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing.s) {
-            Text(verbatim: "Ḥuqqah")
-                .font(ONTUI.nom(.etiquette, hebreu: true).lowercaseSmallCaps())
-                .foregroundStyle(theme.accent)
+            HStack(spacing: spacing.s) {
+                Text(verbatim: "Ḥuqqah")
+                    .font(ONTUI.nom(.etiquette, hebreu: true).lowercaseSmallCaps())
+                    .foregroundStyle(theme.accent)
+                Spacer(minLength: 0)
+                if isNew {
+                    StatusPill(String(localized: "Nouvelle"))
+                        .foregroundStyle(theme.ink)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             Text(TitreDeChuqqah.compose(chuqqah.titre, taille: 24))
                 .foregroundStyle(theme.ink)
                 .lineLimit(3)

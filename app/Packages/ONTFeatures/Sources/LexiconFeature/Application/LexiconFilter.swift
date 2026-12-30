@@ -1,15 +1,19 @@
 import ONTKit
 
-/// Ce que le lecteur garde du Lexique : une sorte, une langue et un thème, qui
-/// se combinent.
+/// Ce que le lecteur garde du Lexique : les nouvelles fiches, une sorte, une
+/// langue et un thème, qui se combinent.
 public struct LexiconFilter: Equatable, Sendable {
     public private(set) var scope: LexiconModel.Scope = .all
     public private(set) var language: LexiconModel.LanguageChoice = .all
     public private(set) var theme: WordTheme?
+    /// Seulement les fiches arrivées depuis un mois. Voir `Arrivals`.
+    public private(set) var onlyNew = false
 
     public init() {}
 
     public var isActive: Bool { self != LexiconFilter() }
+
+    public mutating func toggleNew() { onlyNew.toggle() }
 
     /// Toucher un choix le prend ; le toucher encore le rend.
     public mutating func toggle(_ scope: LexiconModel.Scope) {
@@ -31,6 +35,7 @@ public struct LexiconFilter: Equatable, Sendable {
 /// Ce que donnerait chaque choix, les autres restant tels quels.
 public struct LexiconFilterCounts: Equatable, Sendable {
     public internal(set) var shown = 0
+    public internal(set) var new = 0
     var scopes: [LexiconModel.Scope: Int] = [:]
     var languages: [LexiconModel.LanguageChoice: Int] = [:]
     var themes: [WordTheme: Int] = [:]

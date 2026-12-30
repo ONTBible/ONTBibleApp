@@ -77,7 +77,13 @@ struct LexiconCatalog: Sendable {
         }
     }
 
-    init(entries: [GlossaryEntry], names shemot: [ShemEntry], sourceWords: [SourceLexiconEntry] = []) {
+    private let newRows: Set<LexiconRow.ID>
+
+    init(
+        entries: [GlossaryEntry], names shemot: [ShemEntry], sourceWords: [SourceLexiconEntry] = [],
+        newRows: Set<LexiconRow.ID> = []
+    ) {
+        self.newRows = newRows
         let mixed = (entries.map(Self.item) + shemot.map(Self.item) + sourceWords.map(Self.item))
             .sorted(by: Self.precedes)
         self.mixed = mixed
@@ -95,18 +101,19 @@ struct LexiconCatalog: Sendable {
     /// autres filtrent une liste déjà triée, en un passage.
     func sections(
         scope: LexiconModel.Scope, language: LexiconModel.LanguageChoice = .all,
-        theme: WordTheme? = nil, search: String
+        theme: WordTheme? = nil, onlyNew: Bool = false, search: String
     ) -> [Section] {
         // Un nom n'a pas de thème : gardé d'un filtre précédent, il viderait
         // « Lieux » sans que rien le dise.
         let theme = scope.showsOnlyNames ? nil : theme
-        if search.isEmpty, language == .all, theme == nil {
+        if search.isEmpty, language == .all, theme == nil, !onlyNew {
             return sectionsWithoutSearch[scope] ?? []
         }
         let needle = search.isEmpty ? nil : SearchEngine.foldQuery(search)
         return Self.sections(mixed.filter { item in
             Self.belongs(item, to: scope) && language.admits(item.languages)
                 && (theme == nil || item.theme == theme)
+                && (!onlyNew || newRows.contains(item.row.id))
                 && (needle.map { item.searchable.contains($0) } ?? true)
         })
     }
@@ -119,6 +126,9 @@ struct LexiconCatalog: Sendable {
             let inScope = Self.belongs(item, to: filter.scope)
             let inLanguage = filter.language.admits(item.languages)
             let inTheme = filter.theme == nil || item.theme == filter.theme
+            let isNew = newRows.contains(item.row.id)
+            if isNew, inScope, inLanguage, inTheme { counts.new += 1 }
+            if filter.onlyNew, !isNew { continue }
             if inScope, inLanguage, inTheme { counts.shown += 1 }
             if inLanguage {
                 for scope in LexiconModel.Scope.allCases where Self.belongs(item, to: scope) {

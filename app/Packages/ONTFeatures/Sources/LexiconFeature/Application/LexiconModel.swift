@@ -13,6 +13,8 @@ public final class LexiconModel {
     private let shemot: any ShemotRepository
     private let feuilles: any PrononciationRepository
     private let sourceLexicon: any SourceLexiconRepository
+    private let arrivals: any ArrivalsRepository
+    private let now: @Sendable () -> Date
 
     /// Le dépôt du lexique grec, pour la feuille : le corps d'un mot grec se
     /// lit dans sa part, à l'ouverture.
@@ -51,12 +53,16 @@ public final class LexiconModel {
         glossary: any GlossaryRepository,
         shemot: any ShemotRepository,
         feuilles: any PrononciationRepository,
-        sourceLexicon: any SourceLexiconRepository = NoSourceLexicon()
+        sourceLexicon: any SourceLexiconRepository = NoSourceLexicon(),
+        arrivals: any ArrivalsRepository = NoArrivals(),
+        now: @escaping @Sendable () -> Date = { .now }
     ) {
         self.glossary = glossary
         self.shemot = shemot
         self.feuilles = feuilles
         self.sourceLexicon = sourceLexicon
+        self.arrivals = arrivals
+        self.now = now
         load()
     }
 
@@ -65,13 +71,17 @@ public final class LexiconModel {
 
     /// Les rangées que l'écran montre, par lettre.
     public func sections(
-        scope: Scope, language: LanguageChoice = .all, theme: WordTheme? = nil, search: String
+        scope: Scope, language: LanguageChoice = .all, theme: WordTheme? = nil, onlyNew: Bool = false,
+        search: String
     ) -> [TrancheAlphabetique<LexiconRow>] {
-        currentCatalog().sections(scope: scope, language: language, theme: theme, search: search)
+        currentCatalog().sections(
+            scope: scope, language: language, theme: theme, onlyNew: onlyNew, search: search)
     }
 
     public func sections(_ filter: LexiconFilter, search: String) -> [TrancheAlphabetique<LexiconRow>] {
-        sections(scope: filter.scope, language: filter.language, theme: filter.theme, search: search)
+        sections(
+            scope: filter.scope, language: filter.language, theme: filter.theme, onlyNew: filter.onlyNew,
+            search: search)
     }
 
     public func counts(_ filter: LexiconFilter, search: String) -> LexiconFilterCounts {
@@ -100,14 +110,23 @@ public final class LexiconModel {
         preparation?.cancel()
         catalog = nil
         let (entries, noms, sourceLexicon) = (entries, noms, sourceLexicon)
+        let (arrivals, now) = (arrivals, now())
         preparation = Task {
             let (words, byKey, prepared) = await Task.detached {
                 let words = (try? sourceLexicon.entries()) ?? []
                 let byKey = Dictionary(
                     words.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+                // Un rayon vide n'a pas été lu : le relever ferait de tout le
+                // lexique une nouveauté à la lecture suivante.
+                let shelves = [
+                    "words": entries.map { LexiconRow.term($0).id },
+                    "names": noms.map { LexiconRow.name($0).id },
+                    "greek": words.map { LexiconRow.sourceWord($0).id },
+                ].filter { !$0.value.isEmpty }
+                let newRows = arrivals.newAfterRecording(shelves, at: now)
                 return (
                     words, byKey,
-                    LexiconCatalog(entries: entries, names: noms, sourceWords: words)
+                    LexiconCatalog(entries: entries, names: noms, sourceWords: words, newRows: newRows)
                 )
             }.value
             guard !Task.isCancelled else { return }

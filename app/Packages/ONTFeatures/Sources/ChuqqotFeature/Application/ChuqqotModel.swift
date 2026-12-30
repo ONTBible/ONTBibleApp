@@ -31,6 +31,8 @@ import Observation
 @Observable
 public final class ChuqqotModel {
     private let depot: any ChuqqotRepository
+    private let arrivals: any ArrivalsRepository
+    private let now: @Sendable () -> Date
 
     /// Les chuqqot publiées, **dans l'ordre de lecture**.
     ///
@@ -40,8 +42,17 @@ public final class ChuqqotModel {
     /// en toutes lettres au lieu de laisser croire à une panne.
     public private(set) var chuqqot: [Chuqqah] = []
 
-    public init(depot: any ChuqqotRepository) {
+    /// Arrivées chez ce lecteur depuis moins d'un mois. Voir `Arrivals`.
+    private var newIds: Set<String> = []
+    func isNew(_ id: String) -> Bool { newIds.contains(id) }
+
+    public init(
+        depot: any ChuqqotRepository, arrivals: any ArrivalsRepository = NoArrivals(),
+        now: @escaping @Sendable () -> Date = { .now }
+    ) {
         self.depot = depot
+        self.arrivals = arrivals
+        self.now = now
         charger()
     }
 
@@ -71,6 +82,7 @@ public final class ChuqqotModel {
 
     private func charger() {
         chuqqot = depot.chuqqot()
+        newIds = arrivals.newAfterRecording(["chuqqot": chuqqot.map(\.id)], at: now())
     }
 
     /// À appeler quand le corpus sur disque a changé.
