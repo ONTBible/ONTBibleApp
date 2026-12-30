@@ -723,7 +723,7 @@ private struct OngletsFixes: TabContent {
                 "Reprendre", systemImage: "bookmark.fill",
                 value: Router.TabID.reprendre
             ) {
-                RepriseDeLecture()
+                ResumeReading()
             }
             // La barre du haut d'un iPad debout n'a la place que pour cinq
             // onglets : Reprendre y poussait le Lexique derrière la flèche.

@@ -38,7 +38,7 @@ import YouFeature
 /// ## Ce que ça ne change pas
 ///
 /// Le contenu. `QahalTab`, `BibleTab`, `LexiconTab`, `BookTab` et
-/// `RepriseDeLecture` sont exactement les vues qu'iOS affiche, montées avec les
+/// `ResumeReading` sont exactement les vues qu'iOS affiche, montées avec les
 /// mêmes dépôts. Ce qui diverge ici est la **chrome** — et elle diverge parce
 /// qu'un bureau et un téléphone ne naviguent pas pareil, pas par accident.
 struct RacineMac: View {
@@ -196,7 +196,7 @@ struct RacineMac: View {
 
         var body: some View {
             switch router.tab {
-            case .reprendre: RepriseDeLecture()
+            case .reprendre: ResumeReading()
             case .qahal: QahalTab()
             case .bible: BibleTab { SearchView() }
             // Le compte, désigné par la ligne du bas ou par ⌘,.
