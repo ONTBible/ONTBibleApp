@@ -29,6 +29,14 @@ public struct TermSheet: View {
     private var entry: GlossaryEntry? { model.entry(lemma) }
 
     public var body: some View {
+        if model.isSourceWord(lemma) {
+            SourceWordSheet(key: lemma)
+        } else {
+            glossarySheet
+        }
+    }
+
+    private var glossarySheet: some View {
         NavigationStack {
             Group {
                 if let entry {
