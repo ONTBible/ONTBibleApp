@@ -115,4 +115,38 @@ struct SourceLexiconTests {
         let locaux = decoded.tout(languages: []).map(\.local)
         #expect(locaux == ["lexiques/grc/index.json", "lexiques/grc/ge.json"])
     }
+
+    /// Les épreuves de lecture posent elles-mêmes leurs dossiers : aucune ne
+    /// voyait que le téléchargeur ne créait pas celui-ci.
+    @Test("le lexique téléchargé s'écrit sur un disque neuf, et se lit")
+    func downloadedLexiconIsWrittenOnAFreshDisk() async throws {
+        let site = ShemotDownloadTests.Site()
+        defer { site.forget() }
+        let files = [
+            "index": Data(Self.index.utf8), "ge": Data(Self.partGe.utf8), "la": Data(Self.partLa.utf8),
+        ]
+        var published: [String: Data] = [:]
+        var entries: [String: [String: Any]] = [:]
+        for (key, data) in files {
+            let path = "lexiques/grc/\(key).\(CorpusUpdater.empreinte(data)).json"
+            published[path] = data
+            entries[key] = ShemotDownloadTests.entry(path, data)
+        }
+        let index = entries.removeValue(forKey: "index")
+        published["manifeste.json"] = try JSONSerialization.data(withJSONObject: [
+            "schema": CorpusUpdater.schema, "genere": "2026-12-30T00:00:00Z",
+            "fichiers": [String: Any](), "livres": [String: Any](),
+            "lexiques": ["grc": ["index": index as Any, "parts": entries]],
+        ])
+        site.publish(published)
+        let folder = ShemotPartsTests.folder([:])
+
+        #expect(try await ShemotDownloadTests.updater(site, folder).synchroniser() == 3)
+
+        for (key, data) in files {
+            let written = folder.appendingPathComponent("lexiques/grc/\(key).json")
+            #expect(try Data(contentsOf: written) == data)
+        }
+        #expect(try await ShemotDownloadTests.updater(site, folder).synchroniser() == 0)
+    }
 }
