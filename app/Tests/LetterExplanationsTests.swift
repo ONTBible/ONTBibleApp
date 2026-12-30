@@ -34,18 +34,19 @@ struct LetterExplanationsTests {
         arguments: [DynamicTypeSize.large, .accessibility1, .accessibility5])
     func everyExplanationKeepsItsEnd(size: DynamicTypeSize) async throws {
         let read = try await textOnScreen(at: size)
+        #expect(read.contains("allemand"), "un mot coupé — lu : \(read)")
         #expect(read.contains("palais"), "lu : \(read)")
         #expect(read.contains("passe"), "lu : \(read)")
         #expect(!read.contains("…") && !read.contains("..."), "lu : \(read)")
     }
 
     private func textOnScreen(at size: DynamicTypeSize) async throws -> String {
-        let theme = ONTTheme(preferences: .default)
         let host = UIHostingController(
             rootView: List {
                 BlocDeFiche(block: letters).listRowSeparator(.hidden)
             }
-            .environment(\.ontTheme, theme)
+            // `from:` et non un thème tout fait : c'est lui qui suit la taille.
+            .ontTheme(from: .default)
             .dynamicTypeSize(size))
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
