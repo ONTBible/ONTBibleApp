@@ -17,13 +17,14 @@ import XCTest
 /// éprouver ici. L'hébreu l'est si la reconnaissance du système le lit.
 @MainActor
 final class HeroWholeWordsTests: XCTestCase {
-    /// Le titre du pavé de prononciation, tel que le catalogue le traduit.
+    /// Le titre du pavé de prononciation au plus grand texte — sa forme
+    /// courte (#1119) —, tel que le catalogue le traduit.
     private let titles: [(language: String, title: String)] = [
-        ("fr", "Comment ça se prononce"),
-        ("en", "How It's Pronounced"),
-        ("de", "Wie man es ausspricht"),
-        ("es", "Cómo se pronuncia"),
-        ("he", "איך מבטאים"),
+        ("fr", "Prononciation"),
+        ("en", "Pronunciation"),
+        ("de", "Aussprache"),
+        ("es", "Pronunciación"),
+        ("he", "הגייה"),
     ]
 
     override func setUp() {
@@ -51,7 +52,7 @@ final class HeroWholeWordsTests: XCTestCase {
             XCTAssertTrue(label.waitForExistence(timeout: 40), "\(language) : le titre « \(title) » n'apparaît pas")
             guard label.exists else { continue }
 
-            let shot = label.screenshot()
+            let shot = try screenshotOnceReadable(label, language: language)
             let attachment = XCTAttachment(screenshot: shot)
             attachment.name = "titre-\(language)"
             attachment.lifetime = .keepAlways
@@ -79,6 +80,42 @@ final class HeroWholeWordsTests: XCTestCase {
                 "\(language) : un mot de « \(title) » est coupé sans trait d'union (lu, ligne par ligne : \(lines))")
             app.terminate()
         }
+    }
+
+    /// Le filtre et un mot du lexique tiennent au-dessus de la barre d'onglets,
+    /// sans défiler (#1119).
+    func testAWordIsVisibleWithoutScrollingAtLargestSize() throws {
+        for (language, _) in titles {
+            let app = XCUIApplication.ont()
+            app.launchArguments += [
+                "-ongletInitial", "lexicon", "-corpusDuBundle",
+                "-AppleLanguages", "(\(language))", "-AppleLocale", language,
+                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+            ]
+            app.launch()
+            let row = app.buttons["lexicon-row"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 60), "\(language) : aucune rangée")
+            _ = try screenshotOnceReadable(row, language: language)
+            let tabBar = app.tabBars.firstMatch
+            XCTAssertLessThan(row.frame.maxY, tabBar.frame.minY, "\(language) : le premier mot passe sous la barre d'onglets")
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "lexique-\(language)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            app.terminate()
+        }
+    }
+
+    /// L'écran de lancement couvre l'app un moment, alors que ses éléments
+    /// existent déjà et se disent touchables : photographier jusqu'à ce que du
+    /// texte se lise, sans quoi l'épreuve regarde la montagne.
+    private func screenshotOnceReadable(_ element: XCUIElement, language: String) throws -> XCUIScreenshot {
+        var shot = element.screenshot()
+        for _ in 0..<20 where try recognizedLines(in: shot.image, language: language).isEmpty {
+            sleep(1)
+            shot = element.screenshot()
+        }
+        return shot
     }
 
     /// Les lignes lues, de haut en bas.
