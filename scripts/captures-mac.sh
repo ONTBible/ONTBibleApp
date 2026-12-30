@@ -339,7 +339,7 @@ fi
 # français. La langue de l'hôte n'y aurait rien changé non plus ; la vitrine
 # ne doit dépendre d'aucune des deux.
 # L'app, relancée sur un lecteur vidé, puis garni si un dossier est donné.
-lancer_l_app() {  # $1 = dossier de fichiers à poser dans le lecteur jetable, ou rien
+launch_app() {  # $1 = dossier de fichiers à poser dans le lecteur jetable, ou rien
   local f
   fermer_l_app
   sleep 2
@@ -369,20 +369,20 @@ lancer_l_app() {  # $1 = dossier de fichiers à poser dans le lecteur jetable, o
 
 # La scène qui part d'un lecteur garni, `scripts/captures-lecteur/` : des onglets
 # ouverts, en thème sombre.
-SCENE_GARNIE=4
+SEEDED_SCENE=4
 # Le Temple : mystique, niveau 1 seul, au grand corps — `scripts/captures-temple/`.
-SCENE_TEMPLE=6
-lancer_l_app
+TEMPLE_SCENE=6
+launch_app
 
 i=0
 for cible in "${ECRANS[@]}"; do
   i=$((i + 1))
-  if [ "$i" = "$SCENE_GARNIE" ]; then
-    lancer_l_app scripts/captures-lecteur
-  elif [ "$i" = $((SCENE_GARNIE + 1)) ]; then
-    lancer_l_app
-  elif [ "$i" = "$SCENE_TEMPLE" ]; then
-    lancer_l_app scripts/captures-temple
+  if [ "$i" = "$SEEDED_SCENE" ]; then
+    launch_app scripts/captures-lecteur
+  elif [ "$i" = $((SEEDED_SCENE + 1)) ]; then
+    launch_app
+  elif [ "$i" = "$TEMPLE_SCENE" ]; then
+    launch_app scripts/captures-temple
   fi
   # Une scène sans lien est l'écran d'ouverture : le relancement suffit.
   if [ -n "$cible" ]; then

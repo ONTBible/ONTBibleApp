@@ -64,7 +64,7 @@ OR = (0xCD, 0xBE, 0x83)
 ENCRE_VIVE = (0xED, 0xE3, 0xD6)
 ENCRE_DOUCE = (0xB3, 0xA5, 0x9B)
 
-def graphies(*lemmas):
+def spellings(*lemmas):
     """La graphie de chaque terme, lue dans le glossaire du corpus construit.
 
     Une graphie recopiée ici vieillit en silence : le vault les change, et
@@ -86,7 +86,7 @@ AFFICHES = [
     ),
     (
         ["Les intraduisibles", "restent debout."],
-        f"{graphies('ʾelohim', 'neshamah', 'kavod', 'ruaḥ')}. Les rendre coûterait "
+        f"{spellings('ʾelohim', 'neshamah', 'kavod', 'ruaḥ')}. Les rendre coûterait "
         "ce qu’ils portent : chacun a sa fiche.",
     ),
     (
@@ -113,7 +113,7 @@ AFFICHES = [
 # le verset doit se lire en vignette. Il reste entier en largeur — aucun mot
 # coupé au bord. Sur iPad, la fiche (2) s'ouvre si bas qu'à la largeur commune
 # l'affiche n'en montrait que le haut : tablette réduite pour elle seule.
-LARGEURS_PARTICULIERES = {
+WIDTH_OVERRIDES = {
     ("iphone-6.9", 6): 0.95,
     ("iphone-duo", 6): 0.59,
     ("ipad-13", 6): 0.95,
@@ -573,22 +573,22 @@ def main():
         # recomposer ce qu'elle a repris, sinon l'ancienne affiche reste en
         # place à côté d'un écran brut neuf et passe pour à jour.
         cible = CAPTURES / dossier
-        manquantes = []
+        missing = []
         for i, (titre, phrase) in enumerate(AFFICHES, start=1):
             nom = f"{i:02d}.png"
             if not (source / nom).is_file():
-                manquantes.append(nom)
+                missing.append(nom)
                 continue
             cible.mkdir(parents=True, exist_ok=True)
             particulier = dict(cadre)
-            if (dossier, i) in LARGEURS_PARTICULIERES:
-                particulier["largeur"] = LARGEURS_PARTICULIERES[dossier, i]
+            if (dossier, i) in WIDTH_OVERRIDES:
+                particulier["largeur"] = WIDTH_OVERRIDES[dossier, i]
             image = affiche(source / nom, titre, phrase, particulier)
             image.save(cible / nom)
             faits += 1
             print(f"  {cible.relative_to(RACINE)}/{nom}  {image.width}×{image.height}")
-        if manquantes:
-            print(f"  {dossier} : série incomplète, sans écran brut : {', '.join(manquantes)}")
+        if missing:
+            print(f"  {dossier} : série incomplète, sans écran brut : {', '.join(missing)}")
 
     if faits == 0:
         sys.exit(

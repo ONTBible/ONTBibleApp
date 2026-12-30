@@ -69,11 +69,11 @@ ECRANS=(
   "-ouvrir ont://read/bereshit/bereshit-1"  # l'affiche du Temple, défilée
 )
 # La scène qui part d'un lecteur garni, `scripts/captures-lecteur/`.
-SCENE_GARNIE=4
+SEEDED_SCENE=4
 # L'affiche du Temple : mystique, niveau 1 seul, au plus grand corps du curseur
 # (28), pour que le verset 1 se lise encore en vignette. La page est défilée
 # pour que ce verset commence sous la barre du haut.
-SCENE_TEMPLE=6
+TEMPLE_SCENE=6
 # La distance de défilement, en points. 440 est mesurée sur l'iPhone 6,9 ; les
 # autres sont à vérifier à l'œil après chaque passe.
 TEMPLE_SCROLL_IPHONE=440
@@ -82,7 +82,7 @@ TEMPLE_SCROLL_DUO=360
 
 # Ce que chaque lancement pose : le corpus du paquet et lui seul, les deux noms,
 # aucune demande système (`-les-deux-registres` la fait taire), et le français.
-COMMUNS=(-corpusDuBundle -les-deux-registres
+COMMON_ARGS=(-corpusDuBundle -les-deux-registres
   -AppleLanguages "(fr)" -AppleLocale fr_FR)
 
 etape() { printf '\n\033[1m── %s\033[0m\n' "$1"; }
@@ -141,35 +141,35 @@ simulateur() {
 
 # `simctl` ne sait pas faire défiler : cette scène-là passe par une épreuve
 # d'interface, `StoreShotTests`, qui glisse puis écrit l'image.
-photographier_defile() {
-  local sim="$1" sortie="$2" lecteur distance
+shoot_scrolled_page() {
+  local sim="$1" output="$2" reader_dir distance
   case "$3" in
     ipad-13) distance=$TEMPLE_SCROLL_IPAD ;;
     iphone-duo) distance=$TEMPLE_SCROLL_DUO ;;
     *) distance=$TEMPLE_SCROLL_IPHONE ;;
   esac
-  lecteur=$(mktemp -d "$JETABLES/lecteur.XXXXXX")
-  local reglages=scripts/captures-temple
-  [ -d "$reglages-$3" ] && reglages="$reglages-$3"
-  cp "$reglages"/*.json "$lecteur/"
-  rm -f "$sortie"
-  TEST_RUNNER_ONT_SHOT_PATH="$sortie" \
-  TEST_RUNNER_ONT_SHOT_READER="$lecteur" \
+  reader_dir=$(mktemp -d "$SCRATCH_DIRS/lecteur.XXXXXX")
+  local reader_settings=scripts/captures-temple
+  [ -d "$reader_settings-$3" ] && reader_settings="$reader_settings-$3"
+  cp "$reader_settings"/*.json "$reader_dir/"
+  rm -f "$output"
+  TEST_RUNNER_ONT_SHOT_PATH="$output" \
+  TEST_RUNNER_ONT_SHOT_READER="$reader_dir" \
   TEST_RUNNER_ONT_SHOT_SCROLL="$distance" \
     xcodebuild test -project app/ONT.xcodeproj -scheme ONTUITests \
       -destination "id=$sim" -derivedDataPath /tmp/ont-captures-dd \
-      -only-testing:ONTUITests/StoreShotTests >"$JETABLES/defile.log" 2>&1 \
-    || { tail -20 "$JETABLES/defile.log"; return 1; }
+      -only-testing:ONTUITests/StoreShotTests >"$SCRATCH_DIRS/defile.log" 2>&1 \
+    || { tail -20 "$SCRATCH_DIRS/defile.log"; return 1; }
   # Une épreuve sautée réussit sans rien écrire : c'est le fichier qui fait foi.
-  [ -f "$sortie" ] || { echo "  ✗ la page défilée n'a pas été écrite"; return 1; }
-  echo "  $sortie"
-  ./scripts/check-capture-text.swift "$sortie"
+  [ -f "$output" ] || { echo "  ✗ la page défilée n'a pas été écrite"; return 1; }
+  echo "  $output"
+  ./scripts/check-capture-text.swift "$output"
 }
 
 # Sur une machine partagée : `CAPTURE_MAX_LOAD=100` retient chaque appareil
 # tant que la charge à une minute dépasse ce seuil. Sans la variable, rien
 # n'attend.
-attendre_la_charge() {
+wait_for_load() {
   [ -n "${CAPTURE_MAX_LOAD:-}" ] || return 0
   while [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -ge "$CAPTURE_MAX_LOAD" ]; do
     sleep 30
@@ -178,7 +178,7 @@ attendre_la_charge() {
 
 # Ne refaire qu'une partie : CAPTURES_SERIES="ipad-13 iphone-duo". Demandé
 # **avant** `simulateur`, qui allume l'appareil qu'on lui nomme.
-serie_demandee() {
+wants_series() {
   case " ${CAPTURES_SERIES:-iphone-6.9 ipad-13 iphone-duo} " in
     *" $1 "*) return 0 ;;
     *) return 1 ;;
@@ -208,7 +208,7 @@ serie() {
   local ecran=""
   mkdir -p "$SORTIE/$dossier"
 
-  attendre_la_charge
+  wait_for_load
   xcrun simctl bootstatus "$sim" -b >/dev/null 2>&1
 
   # Le simulateur en français. Il naît en anglais et n'hérite pas de la langue
@@ -281,8 +281,8 @@ serie() {
   local i=1
   local cible lecteur
   for cible in "${ECRANS[@]}"; do
-    if [ "$i" = "$SCENE_TEMPLE" ]; then
-      photographier_defile "$sim" "$PWD/$SORTIE/$dossier/06.png" "$dossier"
+    if [ "$i" = "$TEMPLE_SCENE" ]; then
+      shoot_scrolled_page "$sim" "$PWD/$SORTIE/$dossier/06.png" "$dossier"
       i=$((i + 1))
       continue
     fi
@@ -290,12 +290,12 @@ serie() {
     sleep 2
     # Un lecteur jetable à chaque scène : ni compte, ni marques, ni rien qui
     # vienne de la machine.
-    lecteur=$(mktemp -d "$JETABLES/lecteur.XXXXXX")
-    if [ "$i" = "$SCENE_GARNIE" ]; then
+    lecteur=$(mktemp -d "$SCRATCH_DIRS/lecteur.XXXXXX")
+    if [ "$i" = "$SEEDED_SCENE" ]; then
       cp scripts/captures-lecteur/*.json "$lecteur/"
     fi
     # shellcheck disable=SC2086 # la scène est une liste d'arguments
-    xcrun simctl launch "$sim" "$BUNDLE" "${COMMUNS[@]}" \
+    xcrun simctl launch "$sim" "$BUNDLE" "${COMMON_ARGS[@]}" \
       -lecteurJetable "$lecteur" $cible >/dev/null
 
     # Quatorze secondes. L'app analyse le corpus au premier lancement, et une
@@ -368,8 +368,8 @@ PY
   ./scripts/vitrine.py
 }
 
-JETABLES=$(mktemp -d)
-trap 'rm -rf "$JETABLES"' EXIT
+SCRATCH_DIRS=$(mktemp -d)
+trap 'rm -rf "$SCRATCH_DIRS"' EXIT
 
 etape "Le corpus et le projet"
 ./scripts/corpus.sh >/dev/null
@@ -386,12 +386,12 @@ xcodebuild -project app/ONT.xcodeproj -scheme ONT \
 APP=$(find /tmp/ont-captures-dd/Build/Products -name "ONT.app" -maxdepth 3 -print -quit)
 
 etape "iPhone 6,9″"
-if serie_demandee iphone-6.9; then
+if wants_series iphone-6.9; then
   serie "$(simulateur "${CAPTURES_IPHONE:-ONT Pro Max}" 1320 2868)" "iphone-6.9"
 fi
 
 etape "iPad 13″"
-if serie_demandee ipad-13; then
+if wants_series ipad-13; then
   serie "$(simulateur "${CAPTURES_IPAD:-ONT iPadOS}" 2064 2752)" "ipad-13"
 fi
 
@@ -415,7 +415,7 @@ etape "iPhone Duo"
 # Apple accepte les deux tailles. On ne prend que l'externe pour l'instant :
 # faire s'ouvrir le simulateur n'a pas ete eprouve, et un jeu juste vaut mieux
 # qu'un jeu devine.
-if serie_demandee iphone-duo; then
+if wants_series iphone-duo; then
   serie "$(simulateur "${CAPTURES_DUO:-ONT Duo}" 1398 2034)" "iphone-duo" 1398 2034
 fi
 
