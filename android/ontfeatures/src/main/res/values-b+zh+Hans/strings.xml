@@ -361,4 +361,6 @@
         <item quantity="other">已关闭 %1$d 个标签页</item>
     </plurals>
     <string name="group_deleted">已删除分组</string>
+    <string name="interface_section">界面</string>
+    <string name="interface_language">语言</string>
 </resources>

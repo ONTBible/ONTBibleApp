@@ -361,4 +361,6 @@
         <item quantity="other">%1$d個のタブを閉じました</item>
     </plurals>
     <string name="group_deleted">グループを削除しました</string>
+    <string name="interface_section">インターフェース</string>
+    <string name="interface_language">言語</string>
 </resources>

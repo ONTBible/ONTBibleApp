@@ -374,4 +374,6 @@
         <item quantity="other">⁨%1$d⁩ כרטיסיות נסגרו</item>
     </plurals>
     <string name="group_deleted">הקבוצה נמחקה</string>
+    <string name="interface_section">ממשק</string>
+    <string name="interface_language">שפה</string>
 </resources>

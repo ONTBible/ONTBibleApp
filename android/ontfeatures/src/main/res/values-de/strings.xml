@@ -367,4 +367,6 @@
         <item quantity="other">%1$d Tabs geschlossen</item>
     </plurals>
     <string name="group_deleted">Gruppe gelöscht</string>
+    <string name="interface_section">Oberfläche</string>
+    <string name="interface_language">Sprache</string>
 </resources>
