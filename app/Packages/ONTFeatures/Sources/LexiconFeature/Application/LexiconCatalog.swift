@@ -36,9 +36,19 @@ struct LexiconCatalog: Sendable {
         let languages: Set<SourceLanguage>
         /// `nil` pour un nom propre : ni verbe ni mot, il a « Shemot ».
         let nature: WordNature?
+        let theme: WordTheme?
+        /// Ce que désigne un nom — vide pour un mot (#1109).
+        let designates: Set<ShemNature>
 
+        /// Un nom de l'Éternel n'en est plus : il est rangé parmi les Shemot,
+        /// à la demande de Gloire (30/12/26). Il garde l'or, que la rangée tient
+        /// de `tagged`.
         var isTagged: Bool {
-            if case .term(let entry) = row { entry.tagged } else { false }
+            if case .term(let entry) = row { entry.tagged && nature != .divineName } else { false }
+        }
+
+        var isShem: Bool {
+            if case .name = row { true } else { designates.contains(.divineName) }
         }
 
         /// Un terme du vocabulaire fixé : non balisé, **et porté par une
@@ -56,28 +66,47 @@ struct LexiconCatalog: Sendable {
     /// Toutes les fiches, triées une fois.
     private let mixed: [Item]
     private let sectionsWithoutSearch: [LexiconModel.Scope: [Section]]
+    /// Les thèmes que porte au moins une fiche, dans l'ordre de `WordTheme`.
+    let themes: [WordTheme]
+
+    /// Les filtres qui montrent quelque chose. Un corpus d'avant #1109 ne dit
+    /// pas ce que désigne un nom : « Lieux » y ouvrirait une liste vide.
+    var scopes: [LexiconModel.Scope] {
+        LexiconModel.Scope.allCases.filter {
+            !$0.appearsOnlyWhenFilled || sectionsWithoutSearch[$0]?.isEmpty == false
+        }
+    }
 
     init(entries: [GlossaryEntry], names shemot: [ShemEntry], sourceWords: [SourceLexiconEntry] = []) {
         let mixed = (entries.map(Self.item) + shemot.map(Self.item) + sourceWords.map(Self.item))
             .sorted(by: Self.precedes)
         self.mixed = mixed
+        let present = Set(mixed.compactMap(\.theme))
+        themes = WordTheme.allCases.filter(present.contains)
         sectionsWithoutSearch = Dictionary(
             uniqueKeysWithValues: LexiconModel.Scope.allCases.map { scope in
                 (scope, Self.sections(mixed.filter { Self.belongs($0, to: scope) }))
             })
     }
 
-    /// Les rangées d'un filtre et d'une langue, par lettre.
+    /// Les rangées d'un filtre, d'une langue et d'un thème, par lettre.
     ///
     /// Seule la liste sans recherche ni langue est gardée toute prête : les
     /// autres filtrent une liste déjà triée, en un passage.
     func sections(
-        scope: LexiconModel.Scope, language: LexiconModel.LanguageChoice = .all, search: String
+        scope: LexiconModel.Scope, language: LexiconModel.LanguageChoice = .all,
+        theme: WordTheme? = nil, search: String
     ) -> [Section] {
-        if search.isEmpty, language == .all { return sectionsWithoutSearch[scope] ?? [] }
+        // Un nom n'a pas de thème : gardé d'un filtre précédent, il viderait
+        // « Lieux » sans que rien le dise.
+        let theme = scope.showsOnlyNames ? nil : theme
+        if search.isEmpty, language == .all, theme == nil {
+            return sectionsWithoutSearch[scope] ?? []
+        }
         let needle = search.isEmpty ? nil : SearchEngine.foldQuery(search)
         return Self.sections(mixed.filter { item in
             Self.belongs(item, to: scope) && language.admits(item.languages)
+                && (theme == nil || item.theme == theme)
                 && (needle.map { item.searchable.contains($0) } ?? true)
         })
     }
@@ -90,7 +119,12 @@ struct LexiconCatalog: Sendable {
         case .all: true
         case .tagged: item.isTagged
         case .fixed: item.isFixed
-        case .shemot: if case .name = item.row { true } else { false }
+        case .shemot: item.isShem
+        case .divineNames: item.designates.contains(.divineName)
+        case .persons: item.designates.contains(.person)
+        case .places: item.designates.contains(.place)
+        case .peoples: item.designates.contains(.people)
+        case .messengers: item.designates.contains(.messenger)
         case .verbs: item.nature?.isVerb ?? false
         case .words: item.nature?.isWord ?? false
         }
@@ -104,7 +138,8 @@ struct LexiconCatalog: Sendable {
         return item(
             .term(entry), title: entry.title,
             searchable: SearchEngine.fold(fields.joined(separator: " ")),
-            languages: [entry.language], nature: entry.nature)
+            languages: [entry.language], nature: entry.nature, theme: entry.theme,
+            designates: entry.nature == .divineName ? [.divineName] : [])
     }
 
     /// Un mot grec se cherche par son titre, sa clé, sa forme grecque et ses
@@ -115,7 +150,7 @@ struct LexiconCatalog: Sendable {
         return item(
             .sourceWord(entry), title: entry.title,
             searchable: SearchEngine.fold(fields.joined(separator: "\n")),
-            languages: [entry.language], nature: entry.nature)
+            languages: [entry.language], nature: entry.nature, theme: entry.theme)
     }
 
     private static func item(_ name: ShemEntry) -> Item {
@@ -126,12 +161,13 @@ struct LexiconCatalog: Sendable {
             .name(name), title: name.title,
             searchable: ([name.title, name.lemma] + name.greek.map(\.form))
                 .map(SearchEngine.fold).joined(separator: "\n"),
-            languages: Set(name.languages), nature: nil)
+            languages: Set(name.languages), nature: nil, designates: Set(name.natures))
     }
 
     private static func item(
         _ row: LexiconRow, title: String, searchable: String,
-        languages: Set<SourceLanguage>, nature: WordNature?
+        languages: Set<SourceLanguage>, nature: WordNature?, theme: WordTheme? = nil,
+        designates: Set<ShemNature> = []
     ) -> Item {
         Item(
             row: row,
@@ -140,7 +176,9 @@ struct LexiconCatalog: Sendable {
                 .filter { $0.isLetter || $0.isNumber || $0 == " " },
             searchable: searchable,
             languages: languages,
-            nature: nature)
+            nature: nature,
+            theme: theme,
+            designates: designates)
     }
 
     /// Par lettre d'abord, celle du rail ; `#` ferme la marche.

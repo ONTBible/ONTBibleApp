@@ -65,14 +65,22 @@ public final class LexiconModel {
 
     /// Les rangées que l'écran montre, par lettre.
     public func sections(
-        scope: Scope, language: LanguageChoice = .all, search: String
+        scope: Scope, language: LanguageChoice = .all, theme: WordTheme? = nil, search: String
     ) -> [TrancheAlphabetique<LexiconRow>] {
+        currentCatalog().sections(scope: scope, language: language, theme: theme, search: search)
+    }
+
+    /// Les filtres et les thèmes que ce corpus peut remplir (#1109).
+    public var availableScopes: [Scope] { currentCatalog().scopes }
+    public var availableThemes: [WordTheme] { currentCatalog().themes }
+
+    private func currentCatalog() -> LexiconCatalog {
         // Lues même quand le catalogue est prêt : c'est ce qui fait redessiner
         // l'écran quand le corpus change.
         let (entries, noms, sourceWords) = (entries, noms, sourceWords)
         let current = catalog ?? LexiconCatalog(entries: entries, names: noms, sourceWords: sourceWords)
         catalog = current
-        return current.sections(scope: scope, language: language, search: search)
+        return current
     }
 
     /// Hors du fil principal : l'onglet s'ouvre déjà prêt.
@@ -145,9 +153,14 @@ public final class LexiconModel {
         case all = "Tout"  // ne se traduit pas : identifiant, le libellé est `label`
         case tagged = "Intraduisibles"  // ne se traduit pas : identifiant, le libellé est `label`
         case fixed = "Vocabulaire fixé"  // ne se traduit pas : identifiant, le libellé est `label`
-        case shemot = "Shemot"  // ne se traduit pas : identifiant, le libellé est `label`
         case verbs = "Verbes"  // ne se traduit pas : identifiant, le libellé est `label`
         case words = "Mots"  // ne se traduit pas : identifiant, le libellé est `label`
+        case shemot = "Shemot"  // ne se traduit pas : identifiant, le libellé est `label`
+        case divineNames = "Noms de l'Éternel"  // ne se traduit pas : identifiant
+        case persons = "Personnes"  // ne se traduit pas : identifiant, le libellé est `label`
+        case places = "Lieux"  // ne se traduit pas : identifiant, le libellé est `label`
+        case peoples = "Peuples"  // ne se traduit pas : identifiant, le libellé est `label`
+        case messengers = "Messagers"  // ne se traduit pas : identifiant, le libellé est `label`
 
         /// Le libellé affiché, dans la langue du lecteur.
         public var label: String {
@@ -158,8 +171,40 @@ public final class LexiconModel {
             case .shemot: String(localized: "Shemot")
             case .verbs: String(localized: "Verbes")
             case .words: String(localized: "Mots")
+            case .divineNames: String(localized: "Noms de l'Éternel")
+            case .persons: String(localized: "Personnes")
+            case .places: String(localized: "Lieux")
+            case .peoples: String(localized: "Peuples")
+            case .messengers: String(localized: "Messagers")
             }
         }
+
+        /// Les filtres d'une même famille, sous un même titre dans la feuille.
+        public enum Family: CaseIterable, Sendable {
+            case everything, words, names
+
+            public var label: String? {
+                switch self {
+                case .everything: nil
+                case .words: String(localized: "Vocabulaire")
+                case .names: String(localized: "Noms")
+                }
+            }
+        }
+
+        public var family: Family {
+            switch self {
+            case .all: .everything
+            case .tagged, .fixed, .verbs, .words: .words
+            case .shemot, .divineNames, .persons, .places, .peoples, .messengers: .names
+            }
+        }
+
+        /// Un nom n'a pas de thème.
+        public var showsOnlyNames: Bool { family == .names }
+
+        /// Ceux qui dépendent de ce que le vault écrit dans les fiches (#1109).
+        var appearsOnlyWhenFilled: Bool { showsOnlyNames && self != .shemot }
 
         // **L'ordre des segments est celui de `allCases`.** « Tout » avait été
         // retiré, puis rendu à la demande de Gloire : il montre tout le
@@ -168,7 +213,9 @@ public final class LexiconModel {
         // « ce n'est pas logique de le mettre après Tout ». Le 23/12/26, « Tout »
         // passe en tête, et devient le filtre d'ouverture : « c'est bizarre de
         // devoir aller chercher le tout ». Suivent les trois espèces. Le
-        // 25/12/26, « Verbes » et « Mots » après « Shemot » (#1064).
+        // 25/12/26, « Verbes » et « Mots » après « Shemot » (#1064). Le
+        // 30/12/26, les noms se partagent en cinq sortes (#1109) : la feuille
+        // les réunit sous leur titre, et les mots sous le leur.
     }
 
     /// **La langue où le texte écrit la fiche** (#1063, #1064), combinable

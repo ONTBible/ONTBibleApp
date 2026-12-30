@@ -18,6 +18,8 @@ public struct LexiconTab: View {
     /// La langue, combinable avec le filtre (#1063, #1064) — un rang de
     /// `LanguageChoice.allCases`, 0 pour « Toutes ».
     @State private var languageIndex = 0
+    /// Le thème des mots, combinable lui aussi (#1109) ; `nil` pour tous.
+    @State private var wordTheme: WordTheme?
     @State private var sourceWordChosen: SourceWordSelection?
     @State private var selected: LemmaSelection?
     @State private var nomChoisi: NomSelectionne?
@@ -27,7 +29,8 @@ public struct LexiconTab: View {
 
     public var body: some View {
         let language = LexiconModel.LanguageChoice.allCases[languageIndex]
-        let sections = model.sections(scope: scope, language: language, search: search)
+        let sections = model.sections(
+            scope: scope, language: language, theme: wordTheme, search: search)
         let letters = sections.map(\.lettre)
         let showsRail = showsRail(sections)
         NavigationStack {
@@ -64,11 +67,8 @@ public struct LexiconTab: View {
                     // de navigation reste visible — ce que l'insert écrasait.
                     ONTSegments(
                         selection: $scope,
-                        segments: LexiconModel.Scope.allCases.map { ($0, $0.label) },
-                        secondary: ONTSegmentGroup(
-                            title: String(localized: "Langue"),
-                            labels: LexiconModel.LanguageChoice.allCases.map(\.label),
-                            selection: $languageIndex)
+                        sections: scopeSections,
+                        secondary: secondaryChoices
                     )
                     .ontSegmentsDeListe()
                     // **Le sélecteur arrive après le hero, avant les
@@ -184,6 +184,37 @@ public struct LexiconTab: View {
             }
         }
         .ontColumn()
+    }
+
+    private var scopeSections: [ONTSegmentSection<LexiconModel.Scope>] {
+        let available = model.availableScopes
+        return LexiconModel.Scope.Family.allCases.map { family in
+            ONTSegmentSection(
+                title: family.label,
+                segments: available.filter { $0.family == family }.map { ($0, $0.label) })
+        }
+    }
+
+    /// La langue, puis le thème — celui-ci pour les mots seulement, et quand le
+    /// corpus en porte.
+    private var secondaryChoices: [ONTSegmentGroup] {
+        let language = ONTSegmentGroup(
+            title: String(localized: "Langue"),
+            labels: LexiconModel.LanguageChoice.allCases.map(\.label),
+            selection: $languageIndex)
+        let themes = model.availableThemes
+        guard !themes.isEmpty, !scope.showsOnlyNames else { return [language] }
+        return [
+            language,
+            ONTSegmentGroup(
+                title: String(localized: "Thème des mots"),
+                labels: [String(localized: "Tous")] + themes.map(FicheLanguageLabel.theme),
+                // Le rang se lit dans la liste du moment : un corpus reçu
+                // pendant la lecture peut ajouter un thème.
+                selection: Binding(
+                    get: { wordTheme.flatMap(themes.firstIndex(of:)).map { $0 + 1 } ?? 0 },
+                    set: { wordTheme = $0 > 0 ? themes[$0 - 1] : nil })),
+        ]
     }
 
     /// Un nom propre et un terme n'ont ni la même rangée ni la même feuille :
@@ -345,7 +376,7 @@ private struct RangeeDeNom: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(UnbrokenTranscription.display(nom.title))
                 .font(ONTUI.hebreu(.ligne))
-                .foregroundStyle(ONTColors.shem(theme.mode))
+                .foregroundStyle(ONTColors.name(nom.natures, theme.mode))
                 .layoutPriority(1)  // même raison que dans EntryRow
             Spacer(minLength: 8)
             if let hebrew = nom.hebrew {
