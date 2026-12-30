@@ -1,5 +1,7 @@
 package com.labibleont.ont
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import com.labibleont.ont.designsystem.motion.BACK_EXIT_MILLIS
 import com.labibleont.ont.designsystem.motion.BackGesture
 import com.labibleont.ont.designsystem.motion.leavingOnBack
@@ -1697,6 +1699,7 @@ private fun Racine(
     // les messages éphémères — ne s'attache qu'à l'instance du premier plan.
     @Composable
     fun CorpsDeLEcran(affiche: Ecran, auPremierPlan: Boolean) {
+        var selectionCardHeight by remember { mutableIntStateOf(0) }
         val titreDeLEcran = when (val e = affiche) {
             Ecran.Lecture -> lecture.livre?.let(lecture::bookTitle).orEmpty()
             is Ecran.Selecteur -> stringResource(FeaturesR.string.go_to)
@@ -1738,7 +1741,18 @@ private fun Racine(
                 // limite de repli n'est pas mesurée, et le comportement avalerait
                 // le défilement de l'écran.
                 .then(repliDeLaBarre?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier),
-            snackbarHost = { if (auPremierPlan) OntSnackbarHost(messages) },
+            // Au-dessus de ce qui flotte en bas : la barre des groupes de Récents,
+            // la carte d'un verset choisi. Leur hauteur suit la taille du texte.
+            snackbarHost = {
+                if (auPremierPlan) {
+                    val floatingHeight = when {
+                        affiche == Ecran.Lecture -> if (lecture.selection.isEmpty()) 0 else selectionCardHeight
+                        affiche == Ecran.Onglets && onglet == Onglet.RECENTS -> recentsUi.floatingBarHeight
+                        else -> 0
+                    }
+                    OntSnackbarHost(messages, Modifier.padding(bottom = with(LocalDensity.current) { floatingHeight.toDp() }))
+                }
+            },
             topBar = {
                 if (titreDeLEcran != null) {
                     TopAppBar(
@@ -1958,7 +1972,10 @@ private fun Racine(
                     visible = carteVisible,
                     enter = slideInVertically(ressort) { it } + fadeIn(fondu),
                     exit = slideOutVertically(ressort) { it } + fadeOut(fondu),
-                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .zIndex(1f)
+                        .onSizeChanged { selectionCardHeight = it.height },
                 ) {
                     SelectionBar(
                         renvoi = dernierRenvoi,
@@ -2065,7 +2082,6 @@ private fun Racine(
                                 modifier = Modifier.align(Alignment.Center),
                             )
                         } else {
-                            @Suppress("UNUSED_EXPRESSION") lecture.revisionDesMarques
                             GlissementDUnite(
                                 peutAllerAvant = lecture.precedente() != null,
                                 peutAllerApres = lecture.suivante() != null,

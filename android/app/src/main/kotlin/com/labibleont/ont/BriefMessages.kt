@@ -1,5 +1,6 @@
 package com.labibleont.ont
 
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -43,9 +44,9 @@ internal class BriefMessages(private val scope: CoroutineScope, private val host
  * et son bouton en or sur crème, qu'on ne lit pas.
  */
 @Composable
-internal fun OntSnackbarHost(host: SnackbarHostState) {
+internal fun OntSnackbarHost(host: SnackbarHostState, modifier: Modifier = Modifier) {
     val theme = LocalReadingTheme.current
-    SnackbarHost(host) { data ->
+    SnackbarHost(host, modifier) { data ->
         Snackbar(
             data,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,

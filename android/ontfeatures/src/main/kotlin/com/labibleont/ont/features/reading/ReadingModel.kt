@@ -220,10 +220,15 @@ public class ReadingModel(
      * jeton que l'écran lit : il change à chaque écriture, la recomposition
      * suit, et le port reste une interface de trois méthodes.
      */
-    public var revisionDesMarques: Int by mutableStateOf(0)
-        private set
+    private var revisionDesMarques: Int by mutableStateOf(0)
 
+    /**
+     * Lit le jeton elle-même : l'écran parent le lisait à sa place, mais la page,
+     * dont les paramètres n'avaient pas changé, n'était pas recomposée, et
+     * « Annuler » laissait la couleur à l'écran.
+     */
     public fun surlignage(verset: Int): Highlight? {
+        revisionDesMarques
         val id = chapitre?.id ?: return null
         return highlightRepository.highlight(id, verset)
     }

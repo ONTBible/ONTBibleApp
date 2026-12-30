@@ -1,5 +1,6 @@
 package com.labibleont.ont.features.recents
 
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
@@ -236,6 +237,10 @@ public class RecentsUi {
     /** « Rechercher dans les onglets » (R4) : la barre des groupes cède au champ. */
     public var searchingTabs: Boolean by mutableStateOf(false)
     public var tabQuery: String by mutableStateOf("")
+
+    /** La hauteur, en pixels, de la barre flottante des groupes : un message se pose au-dessus. */
+    public var floatingBarHeight: Int by mutableIntStateOf(0)
+        internal set
 
     public fun closeTabSearch() {
         searchingTabs = false
@@ -1049,6 +1054,7 @@ public fun RecentsTab(
             if (ui.searchingTabs) {
                 BarreDeRecherche(ui)
             } else BarreExpressiveDesGroupes(
+                modifier = Modifier.onSizeChanged { ui.floatingBarHeight = it.height },
                 model = model,
                 nouvelOnglet = { entrer("+", onNouvelOnglet) },
                 termine = { retourALaLecture() },

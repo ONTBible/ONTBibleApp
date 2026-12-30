@@ -1,5 +1,6 @@
 package com.labibleont.ont.features.reading
 
+import androidx.compose.runtime.snapshots.Snapshot
 import com.labibleont.ont.kit.corpus.Book
 import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.ChapterKind
@@ -58,6 +59,20 @@ class HighlightUndoTest {
     private fun erase(verse: Int): HighlightChange? {
         model.basculer(verse)
         return model.effacerLesMarques()
+    }
+
+    /**
+     * L'écran ne se redessine que pour un état lu en composant sa page : un
+     * surlignage lu sans rien observer gardait sa couleur après « Annuler ».
+     */
+    @Test
+    fun `a page that reads a highlight sees the undo`() {
+        val change = apply(HighlightColor.GOLD, 18)!!
+        val read = mutableSetOf<Any>()
+        Snapshot.observe(readObserver = { read += it }) { model.surlignage(18) }
+        val written = mutableSetOf<Any>()
+        Snapshot.observe(writeObserver = { written += it }) { model.undo(change) }
+        assertTrue("rien de ce que la page a lu n'a changé", read.any { it in written })
     }
 
     @Test
