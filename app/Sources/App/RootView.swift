@@ -672,6 +672,20 @@ private struct AtterrissageDeLOnglet<Contenu: View>: View {
     }
 }
 
+/// **Une ḥuqqah lue alimente Récents**, comme un chapitre — voir
+/// `ReadingTabs.follow(chuqqah:block:)`.
+private struct ChuqqotFeedRecents: ViewModifier {
+    @Environment(ChuqqotModel.self) private var chuqqot
+    @Environment(RecentsModel.self) private var recents
+
+    func body(content: Content) -> some View {
+        content.onChange(of: chuqqot.position) { _, position in
+            guard let position else { return }
+            recents.follow(chuqqah: position.id, block: position.block)
+        }
+    }
+}
+
 /// **Chaque onglet dit à son contenu s'il est celui qu'on regarde.**
 ///
 /// Voir `ontOngletActif` : c'est ce qui fait qu'une arrivée ne réveille que
@@ -743,7 +757,7 @@ private struct OngletsFixes: TabContent {
         // dernier arrivé. C'est donc le dernier qui puisse s'ajouter sans
         // qu'on repense la barre entière.
         Tab("Ḥuqqot", systemImage: "books.vertical.fill", value: Router.TabID.chuqqot) {
-            AtterrissageDeLOnglet(id: .chuqqot) { ChuqqotTab() }
+            AtterrissageDeLOnglet(id: .chuqqot) { ChuqqotTab().modifier(ChuqqotFeedRecents()) }
         }
         // **La recherche, l'onglet du système.** Sur iOS 26, un onglet de rôle
         // `.search` se détache à droite de la barre, en rond, et se change en
