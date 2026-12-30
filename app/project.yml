@@ -124,6 +124,8 @@ targets:
           - "data/glossary/**"
           - "data/prononciation"
           - "data/prononciation/**"
+          - "data/lexiques"
+          - "data/lexiques/**"
           # `shemot.json` entier (16,8 Mo pour le corpus complet) ne sert plus
           # au paquet : l'index et les parts le remplacent. `corpus.sh` le
           # copie encore, pour le site et pour Android qui lisent `dist/`.
@@ -144,6 +146,11 @@ targets:
       # et ses parts. Le dossier est committé vide (`.gitkeep`) : un vault sans
       # traductions n'en émet aucun, et `xcodegen` refuserait un chemin absent.
       - path: Resources/data/glossary
+        type: folder
+      # **Le lexique grec** (#1063), `lexiques/grc/index.json` et ses parts :
+      # aplati, son `index.json` entrerait en collision avec celui des Shemot.
+      # Committé vide (`.gitkeep`) tant que le corpus n'en porte pas.
+      - path: Resources/data/lexiques
         type: folder
       # **La feuille de prononciation traduite**, `prononciation/en.json` :
       # aplatie, elle deviendrait `en.json` à la racine du paquet. Committé vide
@@ -460,6 +467,8 @@ targets:
           - "data/glossary/**"
           - "data/prononciation"
           - "data/prononciation/**"
+          - "data/lexiques"
+          - "data/lexiques/**"
           # `shemot.json` entier (16,8 Mo pour le corpus complet) ne sert plus
           # au paquet : l'index et les parts le remplacent. `corpus.sh` le
           # copie encore, pour le site et pour Android qui lisent `dist/`.
@@ -474,6 +483,11 @@ targets:
       # et ses parts. Le dossier est committé vide (`.gitkeep`) : un vault sans
       # traductions n'en émet aucun, et `xcodegen` refuserait un chemin absent.
       - path: Resources/data/glossary
+        type: folder
+      # **Le lexique grec** (#1063), `lexiques/grc/index.json` et ses parts :
+      # aplati, son `index.json` entrerait en collision avec celui des Shemot.
+      # Committé vide (`.gitkeep`) tant que le corpus n'en porte pas.
+      - path: Resources/data/lexiques
         type: folder
       # **La feuille de prononciation traduite**, `prononciation/en.json` :
       # aplatie, elle deviendrait `en.json` à la racine du paquet. Committé vide

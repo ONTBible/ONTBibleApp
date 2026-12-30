@@ -1,5 +1,25 @@
 import SwiftUI
 
+/// Un second choix, combinable avec celui d'`ONTSegments` — la langue du
+/// Lexique. Le premier rang est l'absence de choix (« Toutes ») : la pastille
+/// ne le dit pas.
+public struct ONTSegmentGroup {
+    public let title: String
+    public let labels: [String]
+    public let selection: Binding<Int>
+
+    public init(title: String, labels: [String], selection: Binding<Int>) {
+        self.title = title
+        self.labels = labels
+        self.selection = selection
+    }
+
+    var chosenLabel: String? {
+        let index = selection.wrappedValue
+        return index > 0 && labels.indices.contains(index) ? labels[index] : nil
+    }
+}
+
 /// Un choix entre quelques portées, dans les couleurs du thème.
 ///
 /// ## Pourquoi pas `.pickerStyle(.segmented)`
@@ -30,17 +50,24 @@ public struct ONTSegments<Valeur: Hashable>: View {
     private let segments: [(valeur: Valeur, libelle: String)]
     @Binding private var selection: Valeur
     private let title: String
+    private let secondary: ONTSegmentGroup?
     @State private var choosing = false
 
     /// `title` nomme le filtre replié : VoiceOver lit « Filtre, Tout », et la
     /// feuille des choix le porte en titre.
+    ///
+    /// `secondary` ajoute un second choix, combinable avec le premier — la
+    /// langue du Lexique (#1063, #1064). Il vit dans la feuille, sous le
+    /// premier, et la pastille dit les deux : « Verbes · Grec ».
     public init(
         selection: Binding<Valeur>, segments: [(Valeur, String)],
-        title: String = String(localized: "Filtre")
+        title: String = String(localized: "Filtre"),
+        secondary: ONTSegmentGroup? = nil
     ) {
         self._selection = selection
         self.segments = segments.map { (valeur: $0.0, libelle: $0.1) }
         self.title = title
+        self.secondary = secondary
     }
 
     public var body: some View {
@@ -72,16 +99,27 @@ public struct ONTSegments<Valeur: Hashable>: View {
         // points ; resserrée, elle tient. Les quatre filtres du Lexique en
         // demandent 400 pour 350 : ils se replient dès la taille par défaut,
         // là où l'ancienne coupait « She… ».
-        ViewThatFits(in: .horizontal) {
-            fitted(padding: spacing.m)
-            fitted(padding: spacing.s)
-            collapsed
+        //
+        // **Avec un second choix, toujours replié** : une rangée ne montrerait
+        // que le premier, et le second n'aurait nulle part où vivre.
+        Group {
+            if secondary == nil {
+                ViewThatFits(in: .horizontal) {
+                    fitted(padding: spacing.m)
+                    fitted(padding: spacing.s)
+                    collapsed
+                }
+            } else {
+                collapsed
+            }
         }
         .ontFeuille(presentee: $choosing, titre: title) { choices }
     }
 
     private var selectedLabel: String {
-        segments.first { $0.valeur == selection }?.libelle ?? ""
+        let primary = segments.first { $0.valeur == selection }?.libelle ?? ""
+        guard let secondary, let chosen = secondary.chosenLabel else { return primary }
+        return primary + " · " + chosen  // ne se traduit pas : séparateur
     }
 
     private func choose(_ valeur: Valeur) {
@@ -125,29 +163,25 @@ public struct ONTSegments<Valeur: Hashable>: View {
     /// La feuille des choix : une rangée par choix, la coche sur le retenu.
     private var choices: some View {
         let list = List {
-            ForEach(segments, id: \.valeur) { segment in
-                let chosen = segment.valeur == selection
-                Button {
-                    choose(segment.valeur)
-                    choosing = false
-                } label: {
-                    HStack {
-                        Text(segment.libelle)
-                            .font(ONTUI.body.weight(chosen ? .semibold : .regular))
-                            .foregroundStyle(ONTColors.ink(theme.mode))
-                        Spacer(minLength: spacing.s)
-                        if chosen {
-                            Image(systemName: "checkmark")
-                                .font(ONTUI.body.weight(.semibold))
-                                .foregroundStyle(ONTColors.brandInk(theme.mode))
-                                .accessibilityHidden(true)
+            Section {
+                ForEach(segments, id: \.valeur) { segment in
+                    choiceRow(segment.libelle, chosen: segment.valeur == selection) {
+                        choose(segment.valeur)
+                        // Avec un second choix, la feuille reste ouverte : on
+                        // compose « Verbes » puis « Grec » sans la rouvrir.
+                        if secondary == nil { choosing = false }
+                    }
+                }
+            }
+            if let secondary {
+                Section(header: Text(secondary.title).font(ONTUI.enteteDeListe)) {
+                    ForEach(Array(secondary.labels.enumerated()), id: \.offset) { index, label in
+                        choiceRow(label, chosen: index == secondary.selection.wrappedValue) {
+                            ONTHaptique.cran()
+                            secondary.selection.wrappedValue = index
                         }
                     }
-                    .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
-                .listRowBackground(ONTColors.surface(theme.mode))
             }
         }
         .scrollContentBackground(.hidden)
@@ -160,10 +194,41 @@ public struct ONTSegments<Valeur: Hashable>: View {
                 list
                     .navigationTitle(title)
                     .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        // Avec un second choix, la feuille ne se ferme plus au
+                        // toucher : un bouton nommé la referme, plutôt qu'un
+                        // glissement que rien ne signale.
+                        if secondary != nil {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(String(localized: "Fermer")) { choosing = false }
+                            }
+                        }
+                    }
             }
         #else
             return list
         #endif
+    }
+
+    private func choiceRow(_ label: String, chosen: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(label)
+                    .font(ONTUI.body.weight(chosen ? .semibold : .regular))
+                    .foregroundStyle(ONTColors.ink(theme.mode))
+                Spacer(minLength: spacing.s)
+                if chosen {
+                    Image(systemName: "checkmark")
+                        .font(ONTUI.body.weight(.semibold))
+                        .foregroundStyle(ONTColors.brandInk(theme.mode))
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+        .listRowBackground(ONTColors.surface(theme.mode))
     }
 
     /// La rangée, posée sur la sonde qui décide si elle tient.

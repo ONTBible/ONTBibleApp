@@ -15,6 +15,10 @@ public struct LexiconTab: View {
 
     @State private var search = ""
     @State private var scope: LexiconModel.Scope = .all
+    /// La langue, combinable avec le filtre (#1063, #1064) — un rang de
+    /// `LanguageChoice.allCases`, 0 pour « Toutes ».
+    @State private var languageIndex = 0
+    @State private var sourceWordChosen: SourceWordSelection?
     @State private var selected: LemmaSelection?
     @State private var nomChoisi: NomSelectionne?
     @State private var feuilleOuverte = false
@@ -22,7 +26,8 @@ public struct LexiconTab: View {
     public init() {}
 
     public var body: some View {
-        let sections = model.sections(scope: scope, search: search)
+        let language = LexiconModel.LanguageChoice.allCases[languageIndex]
+        let sections = model.sections(scope: scope, language: language, search: search)
         let letters = sections.map(\.lettre)
         let showsRail = showsRail(sections)
         NavigationStack {
@@ -59,7 +64,11 @@ public struct LexiconTab: View {
                     // de navigation reste visible — ce que l'insert écrasait.
                     ONTSegments(
                         selection: $scope,
-                        segments: LexiconModel.Scope.allCases.map { ($0, $0.label) }
+                        segments: LexiconModel.Scope.allCases.map { ($0, $0.label) },
+                        secondary: ONTSegmentGroup(
+                            title: String(localized: "Langue"),
+                            labels: LexiconModel.LanguageChoice.allCases.map(\.label),
+                            selection: $languageIndex)
                     )
                     .ontSegmentsDeListe()
                     // **Le sélecteur arrive après le hero, avant les
@@ -165,6 +174,10 @@ public struct LexiconTab: View {
                 ShemSheet(lemma: choix.id, shemot: model.depotDesNoms)
                     .ontEmpilerLesFiches(shemot: model.depotDesNoms)
             }
+            .ontFeuille(objet: $sourceWordChosen) { choice in
+                SourceWordSheet(key: choice.id)
+                    .ontEmpilerLesFiches(shemot: model.depotDesNoms)
+            }
             .ontFeuille(presentee: $feuilleOuverte, titre: String(localized: "Prononciation"), paliers: .pleine) {
                 FeuilleDePrononciationView(feuille: model.prononciation)
             }
@@ -180,6 +193,7 @@ public struct LexiconTab: View {
         switch row {
         case .term(let entry): EntryRow(entry: entry)
         case .name(let name): RangeeDeNom(nom: name)
+        case .sourceWord(let entry): SourceWordRow(entry: entry)
         }
     }
 
@@ -187,6 +201,7 @@ public struct LexiconTab: View {
         switch row {
         case .term(let entry): selected = LemmaSelection(entry.lemma)
         case .name(let name): nomChoisi = NomSelectionne(name.lemma)
+        case .sourceWord(let entry): sourceWordChosen = SourceWordSelection(id: entry.key)
         }
     }
 
@@ -234,6 +249,51 @@ private struct EntryRow: View {
                     .font(ONTUI.caption2.monospacedDigit())
                     .foregroundStyle(.tertiary)
                     .frame(minWidth: 28, alignment: .trailing)
+            }
+        }
+        .padding(.vertical, 3)
+        .contentShape(.rect)
+    }
+}
+
+/// La clé d'un mot grec choisi — `grc-genos`.
+struct SourceWordSelection: Identifiable {
+    let id: String
+}
+
+/// Une rangée du lexique grec : la translittération, puis le grec accentué
+/// là où une rangée hébraïque pose son hébreu. Aucun mot de langue sur la
+/// rangée : le grec se reconnaît à son écriture, et la fiche le dit.
+///
+/// **Aux tailles d'accessibilité, le grec passe sous le titre.** Un mot grec
+/// est long (*ὑπολαμβάνω*) et ne se coupe pas : côte à côte, il laissait au
+/// titre trois lettres par ligne — « hup / ola / mba / nō », vu à la plus
+/// grande taille le 25/12/26.
+private struct SourceWordRow: View {
+    @Environment(\.ontTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let entry: SourceLexiconEntry
+
+    var body: some View {
+        let title = Text(UnbrokenTranscription.display(entry.title))
+            .font(ONTUI.hebreu(.ligne))
+            .foregroundStyle(theme.ink)
+        let greek = Text(entry.form)
+            .font(OriginalScriptFont.font(entry.language, size: 19, theme: theme, relativeTo: .body))
+            .foregroundStyle(.secondary)
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    title
+                    greek
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    title.layoutPriority(1)  // même raison que dans EntryRow
+                    Spacer(minLength: 8)
+                    greek
+                }
             }
         }
         .padding(.vertical, 3)
@@ -290,6 +350,13 @@ private struct RangeeDeNom: View {
             Spacer(minLength: 8)
             if let hebrew = nom.hebrew {
                 WordWrappingHebrew(text: hebrew, font: theme.hebreuDInterface(ONTUI.points(21)))
+                    .foregroundStyle(.secondary)
+            } else if let greek = nom.greek.first?.form {
+                // Un nom que seul le grec écrit (*Klopas*) : son grec à la
+                // même place (#1063).
+                WordWrappingHebrew(
+                    text: greek,
+                    font: OriginalScriptFont.font(.greek, size: 19, theme: theme, relativeTo: .body))
                     .foregroundStyle(.secondary)
             }
             // Le compte des passages, dans la même colonne que celui d'un

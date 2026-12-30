@@ -29,8 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.labibleont.ont.designsystem.components.ONTConnectedChoice
 import com.labibleont.ont.designsystem.metrics.ONTRadius
 import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.text.BlocDeFiche
@@ -249,21 +248,17 @@ private fun Header(unitTitle: String, witnesses: List<Witness>, chosen: Witness?
         )
         // **Le sélecteur ne paraît qu'à partir de deux témoins.** Un choix unique
         // occupe la hauteur d'une décision pour n'en présenter aucune.
+        // Des boutons connectés, et non une rangée de pastilles : une rangée ne
+        // passe pas à la ligne. Vu sur l'émulateur à 2,0 : dès deux témoins, le
+        // second sortait de l'écran et la feuille restait vide sous le premier.
+        // Le groupe passe en colonne quand ils ne tiennent plus.
         if (witnesses.size > 1) {
-            Row(horizontalArrangement = Arrangement.spacedBy(espace.s)) {
-                for (w in witnesses) {
-                    FilterChip(
-                        selected = w == chosen,
-                        onClick = { onChoose(w) },
-                        label = { Text(shortWitnessName(w.name)) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            labelColor = ONTColors.ink(theme),
-                            selectedContainerColor = ONTColors.accent(theme),
-                            selectedLabelColor = ONTColors.background(theme),
-                        ),
-                    )
-                }
-            }
+            ONTConnectedChoice(
+                options = witnesses,
+                selected = chosen ?: witnesses.first(),
+                onSelect = onChoose,
+                label = { shortWitnessName(it.name) },
+            )
         } else if (chosen != null) {
             Text(shortWitnessName(chosen.name), fontSize = 13.sp, color = ONTColors.inkSoft(theme))
         }

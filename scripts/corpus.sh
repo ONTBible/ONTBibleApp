@@ -301,6 +301,16 @@ if [ -d dist/prononciation ]; then
   cp -R dist/prononciation/. app/Resources/data/prononciation/
 fi
 
+# **Le lexique grec** (#1063), `lexiques/grc/index.json` et ses parts. Même
+# montage que `glossary` : le dossier est refait à chaque passe et son
+# `.gitkeep` est committé, `xcodegen` refusant un chemin absent.
+rm -rf app/Resources/data/lexiques
+mkdir -p app/Resources/data/lexiques
+touch app/Resources/data/lexiques/.gitkeep
+if [ -d dist/lexiques ]; then
+  cp -R dist/lexiques/. app/Resources/data/lexiques/
+fi
+
 # **Le vivier du widget, qui est une copie et non un partage.**
 #
 # Une extension ne lit pas le bundle de l'app qui la contient : `project.yml`
