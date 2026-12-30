@@ -86,10 +86,11 @@ public fun TermSheet(
         }
 
         LexiconSheetHeader(
-            hebrew = entree.hebrew,
+            original = entree.hebrew,
             title = entree.title,
             titleColor = ONTColors.accent(theme),
         ) {
+            LanguageLine(wordLanguageLabel(entree.nature, entree.language))
             entree.rendering?.takeIf { it != entree.title }?.let {
                 Text(it, fontSize = 16.sp, color = ONTColors.ink(theme))
             }

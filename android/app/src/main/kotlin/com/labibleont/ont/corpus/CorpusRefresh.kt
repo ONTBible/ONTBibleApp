@@ -20,6 +20,7 @@ import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
 import com.labibleont.ont.data.remote.ChainedShemotRepository
+import com.labibleont.ont.data.remote.DiskSourceLexiconRepository
 import com.labibleont.ont.data.remote.DiskSourcesRepository
 import com.labibleont.ont.data.remote.SourcesUpdater
 import com.labibleont.ont.kit.corpus.Registre
@@ -202,6 +203,7 @@ internal class CorpusReaders(
     val glossary: DiskGlossaryRepository,
     val prononciation: DiskPrononciationRepository,
     val shemot: ChainedShemotRepository,
+    val greekLexicon: DiskSourceLexiconRepository,
     val sources: DiskSourcesRepository,
     val chuqqot: DiskChuqqotRepository,
     val index: DiskSearchIndex,
@@ -235,6 +237,7 @@ internal class CorpusReaders(
         glossary.oublier()
         prononciation.oublier()
         shemot.oublier()
+        greekLexicon.oublier()
         index.oublier()
         chuqqot.oublier()
         sources.oublier()

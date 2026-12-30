@@ -5,7 +5,10 @@ import com.labibleont.ont.data.schema.LexiconIndexFile
 import com.labibleont.ont.data.schema.LexiconPartFile
 import com.labibleont.ont.data.schema.ontJson
 import com.labibleont.ont.kit.corpus.Block
+import com.labibleont.ont.kit.glossary.SourceLanguage
 import com.labibleont.ont.kit.glossary.SourceLexiconEntry
+import com.labibleont.ont.kit.glossary.WordNature
+import com.labibleont.ont.kit.glossary.WordTheme
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -66,11 +69,9 @@ internal class SourceLexiconShelf(
         lire(path)?.let { text -> runCatching { ontJson.decodeFromString<T>(text) }.getOrNull() }
 
     companion object {
-        const val DIRECTORY: String = "lexiques"
+        fun indexPath(language: String): String = "lexiques/$language/index.json"
 
-        fun indexPath(language: String): String = "$DIRECTORY/$language/index.json"
-
-        fun partPath(language: String, part: String): String = "$DIRECTORY/$language/$part.json"
+        fun partPath(language: String, part: String): String = "lexiques/$language/$part.json"
     }
 }
 
@@ -78,10 +79,10 @@ internal fun LexiconIndexEntry.toDomain(): SourceLexiconEntry = SourceLexiconEnt
     key = key,
     title = title,
     greek = greek,
-    language = language,
-    nature = nature,
+    language = SourceLanguage.of(language),
+    nature = WordNature.of(nature),
     strong = strong,
-    theme = theme,
+    theme = WordTheme.of(theme),
     forms = forms,
     greekForms = greekForms,
 )
