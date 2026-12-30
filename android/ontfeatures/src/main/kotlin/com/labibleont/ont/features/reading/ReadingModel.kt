@@ -24,6 +24,7 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.reader.VerseRange
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -129,10 +130,13 @@ public class ReadingModel(
         }
     }
 
-    public fun ouvrir(bookId: String, chapterId: String? = null) {
-        chargement = true
+    /** Le travail rendu finit quand le livre est lu, ou qu'il ne peut pas l'être. */
+    public fun ouvrir(bookId: String, chapterId: String? = null): Job {
+        // Dans le livre déjà ouvert, la page reste : le rond de chargement la
+        // démontait, et un verset visé perdait sa place à l'écran.
+        chargement = livre?.id != bookId
         echec = null
-        viewModelScope.launch {
+        return viewModelScope.launch {
             runCatching { withContext(Dispatchers.IO) { corpusRepository.book(bookId) } }
                 .onSuccess { ouvert ->
                     livre = ouvert

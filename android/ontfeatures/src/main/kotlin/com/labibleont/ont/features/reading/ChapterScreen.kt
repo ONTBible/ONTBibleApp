@@ -258,6 +258,17 @@ public fun ChapterScreen(
     val allumage = remember { Animatable(0f) }
 
     suspend fun amener(n: Int, anime: Boolean, ancre: Float = ANCRE_DU_FOCUS) {
+        // Un lien, le widget ou la notification visent souvent plus bas que
+        // l'écran : la liste n'a pas encore composé ce bloc, et le verset n'a
+        // pas de bornes.
+        val item = blocs.indexOfFirst { it is Block.Verses && it.verses.any { verse -> verse.n == n } } + 1
+        if (item > 0 && etatListe.layoutInfo.visibleItemsInfo.none { it.index == item }) {
+            etatListe.scrollToItem(item)
+        }
+        // Un bloc posé ne dit les bornes de ses versets qu'une image ou deux
+        // plus tard. Au-delà, le verset n'existe pas dans l'unité.
+        var frames = 0
+        while (suivi.borne(n) == null && frames++ < FRAMES_TO_WAIT_FOR_A_VERSE) withFrameNanos {}
         val borne = suivi.borne(n) ?: return
         val (haut, bas) = fenetre
         val ecart = borne.start - (haut + ancre * (bas - haut))
@@ -995,6 +1006,8 @@ private fun Modifier.estompeDuFocus(n: Int?): Modifier {
 
 /** Le focus d'arrivée pose le verset au tiers haut de l'écran (iOS #608). */
 private const val ANCRE_DU_FOCUS = 0.35f
+
+private const val FRAMES_TO_WAIT_FOR_A_VERSE = 30
 
 /** Le verset choisi, à 39 % de la hauteur : au-dessus de la carte (iOS #769). */
 private const val ANCRE_DE_LA_SELECTION = 0.39f
