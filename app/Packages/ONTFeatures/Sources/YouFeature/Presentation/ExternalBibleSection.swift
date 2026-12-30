@@ -3,10 +3,6 @@ import ONTKit
 import ReadingFeature
 import SwiftUI
 
-#if os(iOS)
-    import UIKit
-#endif
-
 /// **La Bible externe** — demande de Gloire, 10 décembre 2026 : choisir
 /// YouVersion ou Bible Strong, l'installer si elle manque, et ouvrir dans
 /// cette app un verset que l'ONT ne porte pas encore. Éteint, rien ne change :
@@ -52,8 +48,9 @@ struct ExternalBibleSection: View {
             Text(
                 """
                     Un renvoi vers un livre que l'ONT n'a pas encore traduit \
-                    s'ouvre dans cette application, en Louis Segond. Sans elle, \
-                    le verset s'ouvre sur son site.
+                    s'ouvre dans cette application, en Louis Segond. Sans \
+                    l'application, YouVersion s'ouvre sur son site ; Bible \
+                    Strong doit être installée.
                     """
             )
                 .font(ONTUI.piedDeListe)
@@ -64,11 +61,11 @@ struct ExternalBibleSection: View {
         }
     }
 
-    /// Ce que l'appareil a installé. Sur le Mac, on ne sait pas le demander :
-    /// on ne propose rien à télécharger.
+    /// Ce que l'appareil a installé. Sur le Mac, on ne propose rien à
+    /// télécharger : ce sont des apps d'iPad, qu'un Mac Intel ne peut pas avoir.
     private func refreshInstalled() {
         #if os(iOS)
-            installed = Set(ExternalBible.allCases.filter { UIApplication.shared.canOpenURL($0.installationProbe) })
+            installed = Set(ExternalBible.allCases.filter { ExternalBibleApps.isInstalled($0) })
         #endif
     }
 }
