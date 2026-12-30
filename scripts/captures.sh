@@ -55,14 +55,35 @@ cd "$(dirname "$0")/.."
 SORTIE="app/Captures/brut"
 BUNDLE="com.labibleont.ONT"
 
-# L'unité montrée est **verrouillée**. Bereshit 1 porte « Brouillon — en attente
-# de validation » : honnête dans l'app, mal choisi pour une vitrine.
+# Les cinq scènes, dans l'ordre des affiches de `vitrine.py`. Toutes se posent
+# par arguments de lancement : rien à toucher, donc rien qui dépende d'un doigt.
+#
+# L'unité montrée est **verrouillée** : un brouillon porte sa mention dans l'app,
+# honnête là et mal choisie pour une vitrine.
 ECRANS=(
-  ""                                # le corpus, les 70 livres
-  "ont://read/bereshit/bereshit-3"  # la lecture, les trois niveaux
-  "ont://term/elohim"               # une fiche d'intraduisible
-  "ont://read/bereshit"             # la table d'un livre
+  "-ouvrir ont://read/bereshit/bereshit-3"  # la lecture, les trois niveaux
+  "-ouvrir ont://term/%CA%BEelohim"         # une fiche d'intraduisible
+  "-ongletInitial lexicon"                  # le lexique, hébreu et grec
+  "-ongletInitial recents"                  # les onglets de Récents, en sombre
+  "-ouvrir ont://read/bereshit"             # le chantier ouvert
+  "-ouvrir ont://read/bereshit/bereshit-1"  # l'affiche du Temple, défilée
 )
+# La scène qui part d'un lecteur garni, `scripts/captures-lecteur/`.
+SCENE_GARNIE=4
+# L'affiche du Temple : mystique, niveau 1 seul, au plus grand corps du curseur
+# (28), pour que le verset 1 se lise encore en vignette. La page est défilée
+# pour que ce verset commence sous la barre du haut.
+SCENE_TEMPLE=6
+# La distance de défilement, en points. 440 est mesurée sur l'iPhone 6,9 ; les
+# autres sont à vérifier à l'œil après chaque passe.
+TEMPLE_SCROLL_IPHONE=440
+TEMPLE_SCROLL_IPAD=440
+TEMPLE_SCROLL_DUO=440
+
+# Ce que chaque lancement pose : le corpus du paquet et lui seul, les deux noms,
+# aucune demande système (`-les-deux-registres` la fait taire), et le français.
+COMMUNS=(-corpusDuBundle -les-deux-registres
+  -AppleLanguages "(fr)" -AppleLocale fr_FR)
 
 etape() { printf '\n\033[1m── %s\033[0m\n' "$1"; }
 
@@ -116,6 +137,31 @@ for bloc in sys.stdin.read().split('Port:'):
 
 simulateur() {
   python3 "$(dirname "$0")/simulateur.py" "$1" "$2" "$3"
+}
+
+# `simctl` ne sait pas faire défiler : cette scène-là passe par une épreuve
+# d'interface, `StoreShotTests`, qui glisse puis écrit l'image.
+photographier_defile() {
+  local sim="$1" sortie="$2" lecteur distance
+  case "$3" in
+    ipad-13) distance=$TEMPLE_SCROLL_IPAD ;;
+    iphone-duo) distance=$TEMPLE_SCROLL_DUO ;;
+    *) distance=$TEMPLE_SCROLL_IPHONE ;;
+  esac
+  lecteur=$(mktemp -d "$JETABLES/lecteur.XXXXXX")
+  cp scripts/captures-temple/*.json "$lecteur/"
+  rm -f "$sortie"
+  TEST_RUNNER_ONT_SHOT_PATH="$sortie" \
+  TEST_RUNNER_ONT_SHOT_READER="$lecteur" \
+  TEST_RUNNER_ONT_SHOT_SCROLL="$distance" \
+    xcodebuild test -project app/ONT.xcodeproj -scheme ONTUITests \
+      -destination "id=$sim" -derivedDataPath /tmp/ont-captures-dd \
+      -only-testing:ONTUITests/StoreShotTests >"$JETABLES/defile.log" 2>&1 \
+    || { tail -20 "$JETABLES/defile.log"; return 1; }
+  # Une épreuve sautée réussit sans rien écrire : c'est le fichier qui fait foi.
+  [ -f "$sortie" ] || { echo "  ✗ la page défilée n'a pas été écrite"; return 1; }
+  echo "  $sortie"
+  ./scripts/check-capture-text.swift "$sortie"
 }
 
 serie() {
@@ -211,24 +257,42 @@ serie() {
     --batteryState discharging --batteryLevel 100 >/dev/null 2>&1 || true
 
   local i=1
+  local cible lecteur
   for cible in "${ECRANS[@]}"; do
+    if [ "$i" = "$SCENE_TEMPLE" ]; then
+      photographier_defile "$sim" "$PWD/$SORTIE/$dossier/06.png" "$dossier"
+      i=$((i + 1))
+      continue
+    fi
     xcrun simctl terminate "$sim" "$BUNDLE" >/dev/null 2>&1 || true
     sleep 2
-    if [ -n "$cible" ]; then
-      xcrun simctl launch "$sim" "$BUNDLE" -ouvrir "$cible" >/dev/null
-    else
-      xcrun simctl launch "$sim" "$BUNDLE" >/dev/null
+    # Un lecteur jetable à chaque scène : ni compte, ni marques, ni rien qui
+    # vienne de la machine.
+    lecteur=$(mktemp -d "$JETABLES/lecteur.XXXXXX")
+    if [ "$i" = "$SCENE_GARNIE" ]; then
+      cp scripts/captures-lecteur/*.json "$lecteur/"
     fi
+    # shellcheck disable=SC2086 # la scène est une liste d'arguments
+    xcrun simctl launch "$sim" "$BUNDLE" "${COMMUNS[@]}" \
+      -lecteurJetable "$lecteur" $cible >/dev/null
 
     # Quatorze secondes. L'app analyse le corpus au premier lancement, et une
     # capture prise trop tôt rend un écran noir qui passe pour un défaut de
-    # mise en page.
-    sleep 14
+    # mise en page. Une machine chargée demande davantage : `CAPTURE_WAIT`.
+    sleep "${CAPTURE_WAIT:-14}"
 
     # L'UUID se resout ICI, apres tous les redemarrages de `serie`.
     if [ -n "$ecran_l" ] && [ -z "$ecran" ]; then
       ecran=$(ecran_par_taille "$sim" "$ecran_l" "$ecran_h")
       [ -n "$ecran" ] || { echo "  aucun ecran ${ecran_l}x${ecran_h} sur ce simulateur"; return 1; }
+    fi
+
+    # **L'app doit encore tourner.** Un écran d'accueil porte du texte et du
+    # contraste : les deux gardes d'image le laissent passer. Le 30 décembre
+    # 2026, la CI de la même machine a fermé l'app en pleine scène.
+    if ! xcrun simctl spawn "$sim" launchctl list | grep "UIKitApplication:$BUNDLE" >/dev/null; then
+      echo "  ✗ scène $i : l'app n'est plus lancée sur ce simulateur"
+      return 1
     fi
 
     local f="$SORTIE/$dossier/$(printf '%02d' $i).png"
@@ -272,9 +336,13 @@ print(f"  {sys.argv[1]}  {im.size[0]}×{im.size[1]}  {etat}"
 if not assez:
     raise SystemExit(1)
 PY
+    ./scripts/check-capture-text.swift "$f"
     i=$((i + 1))
   done
 }
+
+JETABLES=$(mktemp -d)
+trap 'rm -rf "$JETABLES"' EXIT
 
 etape "Le corpus et le projet"
 ./scripts/corpus.sh >/dev/null
@@ -291,10 +359,12 @@ xcodebuild -project app/ONT.xcodeproj -scheme ONT \
 APP=$(find /tmp/ont-captures-dd/Build/Products -name "ONT.app" -maxdepth 3 -print -quit)
 
 etape "iPhone 6,9″"
-serie "$(simulateur 'ONT Pro Max' 1320 2868)" "iphone-6.9"
+serie "$(simulateur "${CAPTURES_IPHONE:-ONT Pro Max}" 1320 2868)" "iphone-6.9"
+# L'iPhone est composé sans attendre les autres : c'est lui qu'on relit d'abord.
+./scripts/vitrine.py
 
 etape "iPad 13″"
-serie "$(simulateur 'ONT iPadOS' 2064 2752)" "ipad-13"
+serie "$(simulateur "${CAPTURES_IPAD:-ONT iPadOS}" 2064 2752)" "ipad-13"
 
 # **L'iPhone Duo — Apple l'exigera en avril 2027.** La regle vise les apps
 # baties au SDK iOS 27.1 ou plus recent, et c'est le notre : `xcrun --sdk
@@ -316,7 +386,7 @@ etape "iPhone Duo"
 # Apple accepte les deux tailles. On ne prend que l'externe pour l'instant :
 # faire s'ouvrir le simulateur n'a pas ete eprouve, et un jeu juste vaut mieux
 # qu'un jeu devine.
-serie "$(simulateur 'ONT Duo' 1398 2034)" "iphone-duo" 1398 2034
+serie "$(simulateur "${CAPTURES_DUO:-ONT Duo}" 1398 2034)" "iphone-duo" 1398 2034
 
 # Ce qu'on téléverse n'est pas ce qu'on vient de prendre. Les captures brutes
 # restent dans `brut/` ; `vitrine.py` en fait les affiches. Enchaîné ici, et

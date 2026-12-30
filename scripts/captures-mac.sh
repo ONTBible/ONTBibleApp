@@ -106,15 +106,17 @@ ATTENDU_H=1800
 # navigue ailleurs : dans le premier jet, elle était en troisième position et la
 # quatrième capture la montrait encore, par-dessus la table du livre. Deux
 # captures pour une scène, et la taille était juste dans les deux.
+# Les mêmes cinq scènes que `captures.sh`, **dans le même ordre** : les affiches
+# s'apparient par numéro, et un ordre différent mettait l'accroche d'un écran
+# sur un autre (mac/03 et mac/04 étaient inversés).
 ECRANS=(
-  ""                                # le corpus, les 70 livres
   "ont://read/bereshit/bereshit-3"  # la lecture, les trois niveaux
-  "ont://read/bereshit"             # la table d'un livre
-  # Le demi-anneau est signifiant depuis le 16 septembre 2026 : la clé du
-  # glossaire est « ʾelohim », plus « elohim » — l'ancienne URL ouvrait la
-  # feuille « Terme non documenté », et la vitrine l'a montrée sans rougir.
-  # U+02BE s'écrit %CA%BE dans une URL.
-  "ont://term/%CA%BEelohim"         # une fiche d'intraduisible — en dernier
+  # La clé du glossaire porte son demi-anneau, U+02BE — %CA%BE dans une URL.
+  "ont://term/%CA%BEelohim"         # une fiche d'intraduisible
+  "ont://onglet/lexicon"            # le lexique, hébreu et grec
+  "ont://onglet/recents"            # les onglets de Récents
+  "ont://read/bereshit"             # le chantier ouvert
+  "ont://read/bereshit/bereshit-1"  # l'affiche du Temple
 )
 
 TRAVAIL=$(mktemp -d)
@@ -336,25 +338,55 @@ fi
 # 24 décembre, la série a rendu « Resume / Lexicon / You » à côté du texte
 # français. La langue de l'hôte n'y aurait rien changé non plus ; la vitrine
 # ne doit dépendre d'aucune des deux.
-ouvrir --args -tailleDeCapture "$TAILLE" -tab bible \
-  -lecteurJetable "$LECTEUR_JETABLE" -les-deux-registres -corpusDuBundle \
-  -AppleLanguages '(fr)' -AppleLocale fr_FR
-LIGNE=$(attendre_la_fenetre) || echec "la fenêtre n'atteint pas $TAILLE — Stage Manager l'a peut-être garée"
+# L'app, relancée sur un lecteur vidé, puis garni si un dossier est donné.
+lancer_l_app() {  # $1 = dossier de fichiers à poser dans le lecteur jetable, ou rien
+  local f
+  fermer_l_app
+  sleep 2
+  if [ "$MODE" = vm ]; then
+    dans_la_vm rm -rf "$LECTEUR_JETABLE"
+    dans_la_vm mkdir -p "$LECTEUR_JETABLE"
+  else
+    rm -rf "$LECTEUR_JETABLE" && mkdir -p "$LECTEUR_JETABLE"
+  fi
+  for f in ${1:+"$1"/*.json}; do
+    if [ "$MODE" = vm ]; then
+      tart exec -i "$VM" sh -c "cat > '$LECTEUR_JETABLE/$(basename "$f")'" < "$f"
+    else
+      cp "$f" "$LECTEUR_JETABLE/"
+    fi
+  done
+  ouvrir --args -tailleDeCapture "$TAILLE" -tab bible \
+    -lecteurJetable "$LECTEUR_JETABLE" -les-deux-registres -corpusDuBundle \
+    -AppleLanguages '(fr)' -AppleLocale fr_FR
+  LIGNE=$(attendre_la_fenetre) || echec "la fenêtre n'atteint pas $TAILLE — Stage Manager l'a peut-être garée"
+  # **L'écran de lancement doit avoir fini.** La fenêtre atteint sa taille avant
+  # que la montagne du démarrage ne s'efface : le premier jet a capturé le
+  # splash en croyant capturer le corpus.
+  echo "${gris}  l'écran de lancement s'efface…${fin}"
+  sleep 6
+}
 
-# **L'écran de lancement doit avoir fini.** La fenêtre atteint sa taille avant
-# que la montagne du démarrage ne s'efface : le premier jet a capturé le splash
-# en croyant capturer le corpus. La fenêtre était de la bonne taille, et l'image
-# ne montrait pas l'app.
-echo "${gris}  l'écran de lancement s'efface…${fin}"
-sleep 6
+# La scène qui part d'un lecteur garni, `scripts/captures-lecteur/` : des onglets
+# ouverts, en thème sombre.
+SCENE_GARNIE=4
+# Le Temple : mystique, niveau 1 seul, au grand corps — `scripts/captures-temple/`.
+SCENE_TEMPLE=6
+lancer_l_app
 
 i=0
 for cible in "${ECRANS[@]}"; do
   i=$((i + 1))
+  if [ "$i" = "$SCENE_GARNIE" ]; then
+    lancer_l_app scripts/captures-lecteur
+  elif [ "$i" = $((SCENE_GARNIE + 1)) ]; then
+    lancer_l_app
+  elif [ "$i" = "$SCENE_TEMPLE" ]; then
+    lancer_l_app scripts/captures-temple
+  fi
+  # Une scène sans lien est l'écran d'ouverture : le relancement suffit.
   if [ -n "$cible" ]; then
     ouvrir "$cible"
-  else
-    ouvrir
   fi
   LIGNE=$(attendre_la_fenetre) || echec "fenêtre perdue avant la capture $i"
   ID=$(printf '%s' "$LIGNE" | cut -f1)
@@ -372,6 +404,7 @@ for cible in "${ECRANS[@]}"; do
     echec "capture $i rendue en ${L}×${H}, attendu ${ATTENDU_L}×${ATTENDU_H} — rien n'est gardé"
   fi
   printf '  %s  %s×%s  %s\n' "$(basename "$F")" "$L" "$H" "${cible:-le corpus}"
+  ./scripts/check-capture-text.swift "$F" || echec "capture $i à refuser"
 done
 
 fermer_l_app

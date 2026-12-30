@@ -12,6 +12,27 @@ en page iPad, et sont restées en vitrine.
 | `iphone-6.9/` | les affiches, 1320 × 2868 | **oui**, c'est ce qu'on téléverse |
 | `ipad-13/` | les affiches, 2064 × 2752 | **oui** |
 
+## Les scènes, et leur numéro
+
+**Le numéro est un contrat** : le site lit des fichiers de `brut/` par leur nom.
+Changer l'ordre se dit à la session Webapp.
+
+| n° | écran | dans la série ? |
+|---|---|---|
+| 01 | lecture, les trois niveaux (Bə-řéʾshīth 3) | oui |
+| 02 | la fiche ʾĔlohīm | oui |
+| 03 | le lexique, hébreu et grec | oui |
+| 04 | les onglets de Récents, en sombre | oui |
+| 05 | la table de Bə-řéʾshīth, le chantier | oui |
+| 06 | Bə-řéʾshīth 1 défilée, l'affiche du Temple | oui, en dernier |
+
+Avant le 30 décembre 2026 : 01 le corpus, 02 la lecture, 03 la fiche, 04 la
+table. La lecture est donc passée de `02` à `01`.
+
+**Ne pas mettre « iPhone » dans le nom d'un simulateur à soi** tant que des
+branches partent d'un `tests.yml` d'avant le correctif de #1170 : la CI de la
+même machine le prend, puis le supprime.
+
 Les deux tailles d'iOS sont **obligatoires**, l'app visant iPhone et iPad ;
 Apple redimensionne pour les écrans plus petits.
 

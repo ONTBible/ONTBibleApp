@@ -38,6 +38,7 @@ Les polices du dépôt, `app/Resources/Fonts` — pas celles de la machine. Une
 affiche qui se compose ici et pas dans la CI n'est pas reproductible.
 """
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -63,15 +64,21 @@ OR = (0xCD, 0xBE, 0x83)
 ENCRE_VIVE = (0xED, 0xE3, 0xD6)
 ENCRE_DOUCE = (0xB3, 0xA5, 0x9B)
 
-# Les quatre écrans, dans l'ordre de `captures.sh`. Les coupures de ligne du
+def graphies(*lemmas):
+    """La graphie de chaque terme, lue dans le glossaire du corpus construit.
+
+    Une graphie recopiée ici vieillit en silence : le vault les change, et
+    l'affiche continuait de dire « Elohim ».
+    """
+    entries = json.loads((RACINE / "app/Resources/data/glossary.json").read_text())["entries"]
+    titles = {entry["lemma"]: entry["title"] for entry in entries}
+    return ", ".join(titles[lemma] for lemma in lemmas)
+
+
+# Les cinq écrans, dans l'ordre de `captures.sh`. Les coupures de ligne du
 # titre sont écrites à la main : une coupure automatique place le verbe seul
 # sur la dernière ligne une fois sur deux.
 AFFICHES = [
-    (
-        ["Le cosmos hébreu", "n’est pas une usine.", "C’est un Temple."],
-        "Une restitution française du corpus hébreu et araméen "
-        "antique, fondée sur l’ontologie hébraïque fonctionnelle.",
-    ),
     (
         ["Trois niveaux,", "jamais confondus."],
         "Ce que l’hébreu dit, ce qu’il portait pour son lecteur, "
@@ -79,15 +86,39 @@ AFFICHES = [
     ),
     (
         ["Les intraduisibles", "restent debout."],
-        "Elohim, neshamah, kavod, ruach. Les rendre coûterait ce "
-        "qu’ils portent : chacun a sa fiche.",
+        f"{graphies('ʾelohim', 'neshamah', 'kavod', 'ruaḥ')}. Les rendre coûterait "
+        "ce qu’ils portent : chacun a sa fiche.",
+    ),
+    (
+        ["L’hébreu et le grec,", "mot par mot."],
+        "Le lexique garde chaque mot dans sa langue, avec sa translittération.",
+    ),
+    (
+        ["Vos passages", "restent ouverts."],
+        "Des onglets pour garder plusieurs chapitres sous la main.",
     ),
     (
         ["Un chantier", "ouvert."],
         f"{phrase()}. Le compte est public, et "
         "il est tenu par le corpus lui-même.",
     ),
+    (
+        ["Le cosmos hébreu", "n’est pas une usine.", "C’est un Temple."],
+        "Une restitution française du corpus hébreu, araméen et grec "
+        "antique, fondée sur l’ontologie hébraïque fonctionnelle.",
+    ),
 ]
+
+# L'appareil de la sixième affiche, le Temple, est agrandi et coupé par le bas :
+# le verset doit se lire en vignette. Il reste entier en largeur — aucun mot
+# coupé au bord. Sur iPad, la fiche (2) s'ouvre si bas qu'à la largeur commune
+# l'affiche n'en montrait que le haut : tablette réduite pour elle seule.
+LARGEURS_PARTICULIERES = {
+    ("iphone-6.9", 6): 0.95,
+    ("iphone-duo", 6): 0.95,
+    ("ipad-13", 6): 0.95,
+    ("ipad-13", 2): 0.60,
+}
 
 
 def police(nom, taille):
@@ -524,7 +555,10 @@ def main():
         cible.mkdir(parents=True, exist_ok=True)
         for i, (titre, phrase) in enumerate(AFFICHES, start=1):
             nom = f"{i:02d}.png"
-            image = affiche(source / nom, titre, phrase, cadre)
+            particulier = dict(cadre)
+            if (dossier, i) in LARGEURS_PARTICULIERES:
+                particulier["largeur"] = LARGEURS_PARTICULIERES[dossier, i]
+            image = affiche(source / nom, titre, phrase, particulier)
             image.save(cible / nom)
             print(f"  {cible.relative_to(RACINE)}/{nom}  {image.width}×{image.height}")
 
