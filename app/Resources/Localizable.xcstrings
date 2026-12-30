@@ -18081,42 +18081,42 @@
         }
       }
     },
-    "Un renvoi vers un livre que l'ONT n'a pas encore traduit s'ouvre dans cette application, en Louis Segond. Sans elle, le verset s'ouvre sur son site.": {
+    "Un renvoi vers un livre que l'ONT n'a pas encore traduit s'ouvre dans cette application, en Louis Segond. Sans l'application, YouVersion s'ouvre sur son site ; Bible Strong doit être installée.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Verweis auf ein Buch, das die ONT noch nicht übersetzt hat, öffnet sich in dieser App, in der Louis-Segond-Übersetzung. Ohne die App öffnet sich der Vers auf ihrer Website."
+            "value": "Ein Verweis auf ein Buch, das die ONT noch nicht übersetzt hat, öffnet sich in dieser App, in der Louis-Segond-Übersetzung. Ohne die App öffnet sich YouVersion auf ihrer Website; Bible Strong muss installiert sein."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A reference to a book the ONT has not translated yet opens in this app, in the Louis Segond. Without the app, the verse opens on its website."
+            "value": "A reference to a book the ONT has not translated yet opens in this app, in the Louis Segond. Without the app, YouVersion opens on its website; Bible Strong must be installed."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una referencia a un libro que la ONT aún no ha traducido se abre en esta aplicación, en la Louis Segond. Sin la aplicación, el versículo se abre en su sitio web."
+            "value": "Una referencia a un libro que la ONT aún no ha traducido se abre en esta aplicación, en la Louis Segond. Sin la aplicación, YouVersion se abre en su sitio web; Bible Strong debe estar instalada."
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "הפניה לספר שה־ONT טרם תרגם נפתחת באפליקציה הזו, בתרגום לואי סגון. בלי האפליקציה, הפסוק נפתח באתר שלה."
+            "value": "הפניה לספר שה־ONT טרם תרגם נפתחת באפליקציה הזו, בתרגום לואי סגון. בלי האפליקציה, YouVersion נפתחת באתר שלה; את Bible Strong צריך להתקין."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ONTがまだ翻訳していない書への参照は、このアプリのルイ・スゴン訳で開きます。アプリがない場合は、そのウェブサイトで開きます。"
+            "value": "ONTがまだ翻訳していない書への参照は、このアプリのルイ・スゴン訳で開きます。アプリがない場合、YouVersionはウェブサイトで開きます。Bible Strongはインストールが必要です。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "指向 ONT 尚未翻译之书卷的引用，会在此应用中以路易·瑟贡译本打开。没有该应用时，经文会在其网站上打开。"
+            "value": "指向 ONT 尚未翻译之书卷的引用，会在此应用中以路易·瑟贡译本打开。没有该应用时，YouVersion 会在其网站上打开；Bible Strong 必须先安装。"
           }
         }
       }
