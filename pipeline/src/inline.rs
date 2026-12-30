@@ -84,6 +84,20 @@ const TERM_MAX_LENGTH: usize = 48;
 
 static TERM_FORBIDDEN: Lazy<Regex> = Lazy::new(|| Regex::new(r"[.;!?]\s|\n").unwrap());
 
+/// Sépare `clé|libellé` : la clé joint, le libellé s'affiche. Sans barre, le
+/// texte est les deux à la fois.
+///
+/// La même règle pour les trois marques qui s'ouvrent : `**clé|mot**`,
+/// `[[clé|nom]]` et `((clé|renvoi))`. Un mot d'or en a besoin quand plusieurs
+/// fiches déclarent sa forme : *bənōth* est « les filles » ou « bâtir », et la
+/// forme seule reste inerte. La phrase, elle, dit laquelle.
+fn split_key_and_label(marked: &str) -> (&str, &str) {
+    match marked.split_once('|') {
+        Some((key, label)) => (key.trim(), label.trim()),
+        None => (marked, marked),
+    }
+}
+
 fn looks_like_term(value: &str) -> bool {
     !value.is_empty()
         // En **caractères** et non en octets : la borne de quarante-huit vaut
@@ -629,12 +643,12 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
             if let Some(rel) = src[i + 2..].find("**") {
                 let end = i + 2 + rel;
                 if end > i + 2 {
-                    let value = &src[i + 2..end];
-                    if looks_like_term(value) {
+                    let (key, label) = split_key_and_label(&src[i + 2..end]);
+                    if looks_like_term(label) && !slugify(key).is_empty() {
                         flush!();
                         out.push(Inline::Term {
-                            v: value.to_string(),
-                            lemma: slugify(value),
+                            v: label.to_string(),
+                            lemma: slugify(key),
                         });
                         i = end + 2;
                         continue;
@@ -715,10 +729,7 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                 let end = i + 2 + rel;
                 if end > i + 2 {
                     let brut = &src[i + 2..end];
-                    let (cible, libelle) = match brut.split_once('|') {
-                        Some((c, l)) => (c.trim(), l.trim()),
-                        None => (brut.trim(), brut.trim()),
-                    };
+                    let (cible, libelle) = split_key_and_label(brut.trim());
                     if !cible.is_empty() {
                         flush!();
                         out.push(Inline::Renvoi {
@@ -738,10 +749,7 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                 if end > i + 2 {
                     let target = &src[i + 2..end];
                     // `[[cible|libellé]]` — la cible joint, le libellé s'affiche.
-                    let (cible, libelle) = match target.split_once('|') {
-                        Some((c, l)) => (c.trim(), l.trim()),
-                        None => (target.trim(), target.trim()),
-                    };
+                    let (cible, libelle) = split_key_and_label(target.trim());
                     // Une cible sans lettre (`[[…]]`, une ellipse entre doubles
                     // crochets) n'est pas un nom : sa clé serait vide et son
                     // lien n'ouvrirait rien. Relevé le 17/12/26 dans les
@@ -1625,6 +1633,31 @@ mod tests {
             .collect();
         assert_eq!(hebreux.len(), 1, "une seule séquence, pas un nœud par mot");
         assert_eq!(hebreux[0], "כָּל-הָאָרֶץ שֹׁפֵט");
+    }
+
+    /// Le lecteur lit le mot ; la clé, elle, ne sort nulle part.
+    #[test]
+    fn a_gold_word_can_name_its_own_card() {
+        let nodes = parse_inline("Il dit **bat|bənōth**, puis *[le **banah|bənōth**]*.");
+        let mut found = Vec::new();
+        collect_terms(&nodes, TermLevel::Body, &mut found);
+        let seen: Vec<(&str, &str)> = found
+            .iter()
+            .map(|t| (t.v.as_str(), t.lemma.as_str()))
+            .collect();
+        assert_eq!(seen, [("bənōth", "bat"), ("bənōth", "banah")]);
+        assert!(!plain_text(&nodes, PlainOptions::default()).contains("ba"));
+    }
+
+    /// Une barre sans clé ou sans mot n'est pas un mot d'or.
+    #[test]
+    fn a_gold_word_needs_both_its_key_and_its_label() {
+        for source in ["**|ayin**", "**ayin|**"] {
+            let nodes = parse_inline(source);
+            let mut found = Vec::new();
+            collect_terms(&nodes, TermLevel::Body, &mut found);
+            assert!(found.is_empty(), "{source} : {nodes:?}");
+        }
     }
 
     #[test]
