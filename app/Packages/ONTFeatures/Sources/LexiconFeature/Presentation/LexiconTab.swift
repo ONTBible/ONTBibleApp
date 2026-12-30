@@ -89,7 +89,13 @@ public struct LexiconTab: View {
                 // Sous les filtres, et non par-dessus la liste : voir
                 // `ONTEtatVideDeRecherche`.
                 if sections.isEmpty {
-                    Section { ONTEtatVideDeRecherche(texte: search) }
+                    Section {
+                        if search.isEmpty {
+                            NothingMatchesFilters(showAll: resetFilters)
+                        } else {
+                            ONTEtatVideDeRecherche(texte: search)
+                        }
+                    }
                 }
 
                 // **Une section par lettre**, et non une seule liste plate.
@@ -138,7 +144,11 @@ public struct LexiconTab: View {
             // les lettres — relevé à l'écran : « 214 » à deux points du « D ».
             // Le rail se pose *par-dessus* la liste ; c'est donc à la liste de
             // lui céder la place, pas au rail de se serrer.
-            .safeAreaPadding(.trailing, showsRail ? 20 : 0)
+            //
+            // Toujours, même sans rail : une rangée déjà à l'écran ne se
+            // remesure pas quand cette marge change, et gardait sa largeur
+            // sous le rail revenu.
+            .safeAreaPadding(.trailing, 20)
             // **Le rail ne paraît qu'à la liste entière.**
             //
             // Sur un résultat de recherche il mentirait : ses lettres
@@ -243,9 +253,36 @@ public struct LexiconTab: View {
 
     /// Le rail ne paraît qu'à la liste entière, et seulement si elle est assez
     /// longue pour qu'un pouce y gagne quelque chose.
+    private func resetFilters() {
+        scope = .all
+        languageIndex = 0
+        wordTheme = nil
+    }
+
     private func showsRail(_ sections: [TrancheAlphabetique<LexiconRow>]) -> Bool {
         search.isEmpty && sections.count > 1
             && sections.reduce(0) { $0 + $1.entrees.count } >= 20
+    }
+}
+
+/// Des filtres qui ne laissent rien : « Intraduisibles » et « Grec », par
+/// exemple. Personne n'a rien cherché, donc pas d'orthographe à vérifier.
+private struct NothingMatchesFilters: View {
+    let showAll: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Aucun mot avec ces filtres", systemImage: "line.3.horizontal.decrease")
+        } actions: {
+            Button("Tout afficher", action: showAll)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("show-all-words")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets())
     }
 }
 
