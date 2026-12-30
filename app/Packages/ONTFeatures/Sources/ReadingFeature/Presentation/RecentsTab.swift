@@ -322,8 +322,10 @@ public struct RecentsTab: View {
         #endif
         .onAppear { pagePosition = currentIndex }
         // Hors du doigt — menu de titre, « Gérer les groupes », groupe neuf —,
-        // la page rejoint le groupe courant en ressort.
-        .onChange(of: recents.current.id) {
+        // la page rejoint le groupe courant en ressort. Sur l'indice, et non
+        // sur le groupe : supprimer un groupe placé avant lui le décale sans
+        // en changer.
+        .onChange(of: currentIndex) {
             guard !isSwitching else { return }
             ONTMouvement.avec(reduceMotion, ONTMouvement.pageDeGroupe) { pagePosition = currentIndex }
         }

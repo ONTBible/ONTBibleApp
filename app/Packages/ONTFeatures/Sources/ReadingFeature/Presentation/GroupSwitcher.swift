@@ -80,6 +80,9 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// le doigt. Un simple toucher choisit le groupe touché ; l'appui long
     /// ouvre le menu.
     @State private var scrollDX: CGFloat?
+    /// Vrai tant que le doigt est posé ; revient à faux même quand le système
+    /// annule le geste.
+    @GestureState private var isTouching = false
     /// **Deux temps, dans l'ordre de Safari** (60 i/s) : la pastille gonfle
     /// d'abord en lentille, puis la capsule s'élargit ; au lâcher, la lentille
     /// se dégonfle, puis la capsule se rétracte.
@@ -197,6 +200,32 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
 
     // MARK: - La capsule
 
+    /// Le fondu des bords, en part de la largeur. Au repos il est court : un
+    /// fondu de 12 % noyait tout ce qu'on voit d'un voisin (#1096).
+    private func edgeFade(in width: CGFloat) -> CGFloat {
+        guard !isScrubbing, width > 0 else { return 0.12 }
+        return min(0.12, GroupRowLayout.restingFade / width)
+    }
+
+    /// Rend la barre à son repos, quel que soit le geste resté en suspens.
+    ///
+    /// Sans cela, une position tenue sous le doigt survivait à la liste qui
+    /// l'avait vue naître : après un groupe créé ou supprimé, la pastille se
+    /// dessinait sur le `+` ou sur le `✓` (#1095).
+    private func settle() {
+        gestureNumber += 1
+        isSwitching = false
+        withAnimation(spring) {
+            scrollDX = nil
+            anchor = nil
+            heldOffset = nil
+            isLensShown = false
+            glassLift = 1
+            isExpanded = isSelecting
+            holdsCenter = isSelecting
+        }
+    }
+
     private var capsule: some View {
         GeometryReader { box in
             let width = box.size.width
@@ -207,7 +236,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             // se recentre en ressort sur le groupe courant.
             let offset = scrollDX.map { base + $0 }
                 ?? (holdsCenter ? centeredOffset(on: recents.current.id, in: width) : nil)
-                ?? heldOffset ?? restingOffset(in: width)
+                ?? heldOffset ?? layout.restingOffset(in: width)
             // **La lentille prend la largeur du nom qui est dessous**, et en
             // change quand il change — d'un ressort qui rebondit, pas en
             // continu avec le doigt (vidéo de 18 h 58).
@@ -230,8 +259,8 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.12),
-                        .init(color: .black, location: 0.88),
+                        .init(color: .black, location: edgeFade(in: width)),
+                        .init(color: .black, location: 1 - edgeFade(in: width)),
                         .init(color: .clear, location: 1),
                     ], startPoint: .leading, endPoint: .trailing)
             )
@@ -252,6 +281,13 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             // l'autre, comme chez Safari (Gloire, 15/12/26).
             .gesture(
                 gestures(width: width, base: base, offset: offset, capsuleMinX: box.frame(in: .global).minX))
+            // L'appui long passe la main au menu : le geste est alors annulé,
+            // et `onEnded` ne vient jamais.
+            .onChange(of: isTouching) { _, touching in
+                guard !touching else { return }
+                Task { @MainActor in if isLensShown { settle() } }
+            }
+            .onChange(of: recents.tabs.groups.map(\.id)) { settle() }
             // L'appui long de Safari — composé par Récents.
             .contextMenu { capsuleMenu() }
             .onAppear { trackWidth = box.size.width }
@@ -270,13 +306,6 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         }
     }
 
-    /// La rangée des noms. Seule la rangée de fond mesure ses largeurs ; la
-    /// copie grossie de la lentille ne fait que la redessiner.
-    /// **32 pt entre deux noms** — ~100 px au repos de part et d'autre de
-    /// « Bokutachi » chez Safari, approche des lettres comprise ; à 24, la
-    /// rangée était trop serrée et n'occupait pas l'espace comme la sienne.
-    private var labelGap: CGFloat { spacing.xxl }
-
     /// **Ce qui passe sous la lentille devient blanc**, même un nom à moitié
     /// dessous : seule sa part sous le verre s'éclaire, pendant tout le
     /// défilement, le doigt encore posé (vidéo de 18 h 58). Hors de la
@@ -288,8 +317,10 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         return isCurrent ? AnyShapeStyle(.primary.opacity(0.8)) : AnyShapeStyle(.secondary)
     }
 
+    /// La rangée des noms. Seule la rangée de fond mesure ses largeurs ; la
+    /// copie grossie de la lentille ne fait que la redessiner.
     private func labels(measured: Bool) -> some View {
-        HStack(spacing: labelGap) {
+        HStack(spacing: layout.gap) {
             ForEach(recents.tabs.groups) { group in
                 let isCurrent = group.id == recents.current.id
                 Text(RecentsTab.title(of: group))
@@ -344,58 +375,25 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         .frame(width: width, height: height)
     }
 
-    /// Le centre de chaque libellé dans la rangée : la marge, puis les
-    /// largeurs et les intervalles de ceux qui le précèdent.
+    /// La rangée au repos, d'après les largeurs mesurées des noms.
+    private var layout: GroupRowLayout {
+        let groups = recents.tabs.groups
+        return GroupRowLayout(
+            nameWidths: groups.map { widths[$0.id] ?? 0 },
+            selected: groups.firstIndex { $0.id == recents.current.id } ?? 0,
+            margin: spacing.l, idealGap: spacing.xxl, pillOverhang: spacing.xl / 2,
+            // Entre les deux boutons.
+            maxWidth: max(0, barWidth - 2 * (buttonDiameter + spacing.s)),
+            minWidth: height * 2)
+    }
+
     private var centers: [UUID: CGFloat] {
-        var x = spacing.l
-        var result: [UUID: CGFloat] = [:]
-        for group in recents.tabs.groups {
-            let width = widths[group.id] ?? 0
-            result[group.id] = x + width / 2
-            x += width + labelGap
-        }
-        return result
-    }
-
-    /// La largeur de la rangée : ses marges, ses noms et leurs intervalles.
-    private var rowWidth: CGFloat {
-        let groups = recents.tabs.groups
-        let names = groups.reduce(CGFloat(0)) { $0 + (widths[$1.id] ?? 0) }
-        return spacing.l * 2 + names + labelGap * CGFloat(max(groups.count - 1, 0))
-    }
-
-    /// La place maximale de la capsule au repos : entre les deux boutons.
-    private var maxCapsuleWidth: CGFloat { max(0, barWidth - 2 * (buttonDiameter + spacing.s)) }
-
-    /// **Ce que la capsule doit montrer au repos** : la rangée depuis son
-    /// début, au moins jusqu'au deuxième groupe, et jusqu'au groupe choisi
-    /// s'il est plus loin — avec sa marge de fin. Mesuré chez Safari : avec
-    /// « Private » comme avec « 3 Tabs » choisi, la capsule montre les deux et
-    /// fait 305 → 878 px ; elle finit 16 pt après le dernier nom. Un groupe
-    /// seul n'apparaît seul que s'il n'y en a pas d'autre (Gloire, 11/12/26).
-    private var neededWidth: CGFloat {
-        let groups = recents.tabs.groups
-        guard let selected = groups.firstIndex(where: { $0.id == recents.current.id }) else { return 0 }
-        let last = groups[max(selected, min(1, groups.count - 1))].id
-        let center = centers[last] ?? 0
-        let half = (widths[last] ?? 0) / 2
-        return center + half + spacing.l
+        Dictionary(
+            zip(recents.tabs.groups.map(\.id), layout.centers), uniquingKeysWith: { first, _ in first })
     }
 
     private var capsuleWidth: CGFloat {
-        if isScrubbing { return max(0, barWidth - 2 * spacing.xs) }
-        return min(maxCapsuleWidth, max(neededWidth, height * 2))
-    }
-
-    /// **Au repos, la rangée se cale** : sur les premiers groupes elle part du
-    /// bord gauche et la capsule s'arrête après la pastille ; plus loin, le
-    /// groupe est au centre, sans jamais laisser de vide au bout de la rangée
-    /// (vidéo de Gloire, 18 h 07, à 60 i/s).
-    private func restingOffset(in width: CGFloat) -> CGFloat {
-        if neededWidth <= maxCapsuleWidth { return 0 }
-        let centered = centeredOffset(on: recents.current.id, in: width)
-        let lowest = min(0, width - rowWidth)
-        return min(max(centered, lowest), 0)
+        isScrubbing ? max(0, barWidth - 2 * spacing.xs) : layout.capsuleWidth
     }
 
     /// **Le ressort du verre quand le nom dessous change** : chez Safari,
@@ -417,6 +415,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         // semblait avancer de toute cette marge, et la sélection partait à
         // l'opposé — relevé sur le film d'ONT TEST.
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($isTouching) { _, touching, _ in touching = true }
             .onChanged { value in
                 // **Le doigt se pose : la lentille gonfle** — chez Safari, à
                 // 3,43 s, avant tout défilement. Un simple toucher la fait
@@ -465,6 +464,10 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                     // l'écran qui gère les groupes, comme Safari.
                     let touched = nearest(to: value.location.x - capsuleMinX - offset)
                     if touched == recents.current.id {
+                        ONTMouvement.avec(reduceMotion, ONTMouvement.pageDeGroupe) {
+                            heldOffset = nil
+                            holdsCenter = isSelecting
+                        }
                         manageGroups()
                     } else {
                         // **La rangée défile vers le groupe touché**, en 0,32 s
@@ -637,6 +640,69 @@ struct GlassShape<S: Shape>: ViewModifier {
         } else {
             content.background(.regularMaterial, in: shape)
         }
+    }
+}
+
+/// **La rangée des groupes au repos** : où tombe chaque nom, et la largeur de
+/// la capsule qui les montre. Que des nombres, pour s'éprouver sans écran.
+struct GroupRowLayout {
+    /// Ce qu'on voit d'un groupe voisin : deux ou trois lettres, comme Safari
+    /// (« can · animes · eng », capture de Gloire du 30/12/26).
+    static let peek: CGFloat = 26
+    static let restingFade: CGFloat = 14
+    /// Entre la pastille et le nom voisin, au plus serré.
+    private static let tightestClearance: CGFloat = 6
+
+    let nameWidths: [CGFloat]
+    let selected: Int
+    let margin: CGFloat
+    /// 32 pt chez Safari entre deux noms.
+    let idealGap: CGFloat
+    /// Ce dont la pastille dépasse le nom choisi, de chaque côté.
+    let pillOverhang: CGFloat
+    let maxWidth: CGFloat
+    let minWidth: CGFloat
+
+    /// L'intervalle entre deux noms, resserré quand le plus long ne laisserait
+    /// rien voir de ses voisins. Le même pour toute la rangée : il ne change
+    /// pas avec le groupe choisi, donc rien ne bouge sous le doigt.
+    var gap: CGFloat {
+        guard maxWidth > 0, let longest = nameWidths.max() else { return idealGap }
+        let room = (maxWidth - longest) / 2 - Self.peek
+        return min(idealGap, max(room, pillOverhang + Self.tightestClearance))
+    }
+
+    var centers: [CGFloat] {
+        var x = margin
+        return nameWidths.map { width in
+            defer { x += width + gap }
+            return x + width / 2
+        }
+    }
+
+    var rowWidth: CGFloat {
+        margin * 2 + nameWidths.reduce(0, +) + gap * CGFloat(max(nameWidths.count - 1, 0))
+    }
+
+    /// **Ce que la capsule doit montrer** : la rangée depuis son début, au
+    /// moins jusqu'au deuxième groupe, et jusqu'au groupe choisi s'il est plus
+    /// loin — puis le début du suivant, s'il y en a un. Un groupe seul
+    /// n'apparaît seul que s'il n'y en a pas d'autre (Gloire, 11/12/26).
+    private var neededWidth: CGFloat {
+        guard nameWidths.indices.contains(selected) else { return 0 }
+        let last = max(selected, min(1, nameWidths.count - 1))
+        let end = centers[last] + nameWidths[last] / 2
+        return last == nameWidths.count - 1 ? end + margin : end + gap + Self.peek
+    }
+
+    var capsuleWidth: CGFloat { min(maxWidth, max(neededWidth, minWidth)) }
+
+    /// **Au repos, la rangée se cale** : sur les premiers groupes elle part du
+    /// bord gauche ; plus loin, le groupe est au centre, sans jamais laisser de
+    /// vide au bout de la rangée (vidéo de Gloire, 18 h 07, à 60 i/s).
+    func restingOffset(in width: CGFloat) -> CGFloat {
+        guard neededWidth > maxWidth, nameWidths.indices.contains(selected) else { return 0 }
+        return min(max(width / 2 - centers[selected], min(0, width - rowWidth)), 0)
     }
 }
 
