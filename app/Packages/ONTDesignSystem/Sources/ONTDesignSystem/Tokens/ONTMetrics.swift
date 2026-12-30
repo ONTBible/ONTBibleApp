@@ -111,13 +111,13 @@ public enum ONTRadius {
     public static let highlight: CGFloat = 6
     /// Blocs secondaires.
     public static let block: CGFloat = 18
-    /// Cartes de premier plan.
-    /// 16 pt — un hero, le pavé d'appel en tête d'onglet.
+    /// Un hero, le pavé d'appel en tête d'onglet.
     ///
-    /// Entre `block` et `card` : plus doux qu'une rangée de liste, plus ferme
-    /// qu'une carte de contenu. Il était écrit `16` en dur dans
-    /// `HeroDePrononciation`, quatre fois dans le même corps.
-    public static let hero: CGFloat = 16
+    /// 26 parce que c'est l'arrondi qu'iOS donne aux sections d'une liste
+    /// groupée : dans l'onglet Bible, il recoupait le pavé, qui paraissait plus
+    /// rond que celui du Lexique (mesuré sur l'iPhone le 30/12/26).
+    public static let hero: CGFloat = 26
+    /// Cartes de premier plan.
     public static let card: CGFloat = 22
     /// Une feuille modale — la carte du Mac, à hauteur de ce que l'iPad donne.
     ///
