@@ -567,6 +567,21 @@ public final class Router {
     /// consommé par qui tient les onglets.
     public var opensInNewTab = false
 
+    /// La ḥuqqah à ouvrir, et le bloc où reprendre. Posée par une carte de
+    /// Récents, consommée par la page qui s'ouvre.
+    public struct ChuqqahDestination: Equatable, Sendable {
+        public let id: String
+        public let block: Int?
+    }
+    public private(set) var chuqqahDestination: ChuqqahDestination?
+
+    public func openChuqqah(_ id: String, block: Int?) {
+        chuqqahDestination = ChuqqahDestination(id: id, block: block)
+        tab = .chuqqot
+    }
+
+    public func chuqqahOpened() { chuqqahDestination = nil }
+
     /// L'arrivée suivante met le verset visé en lumière.
     public var spotlightRequested = false
 

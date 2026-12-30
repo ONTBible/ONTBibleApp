@@ -715,8 +715,13 @@ pub struct Fiche {
     pub source: Option<SourceDeclaree>,
     /// **La fiche nomme un porteur** — voir [`names_a_bearer`].
     pub names_a_bearer: bool,
-    /// La ligne `Nature :` de `## Source` — `verbe`, ou rien (#1064).
+    /// La ligne `Nature :` d'une fiche de mot — `verbe`, `nom divin`, ou rien
+    /// (#1064). Voir [`declared_natures`].
     pub nature: Option<String>,
+    /// La même ligne, dans une fiche de Shem (#1109). Vide pour un mot.
+    pub shem_natures: Vec<String>,
+    /// La ligne `Thème :` — voir [`crate::greek_lexicon::THEMES`].
+    pub theme: Option<String>,
     /// Les noms grecs de `## Source` — voir [`greek_source_lines`].
     pub greek: Vec<crate::schema::GreekForm>,
     /// La langue — voir [`declared_language`] ; `None` : l'hébreu.
@@ -852,6 +857,52 @@ pub(crate) fn declared_nature(texte: &str, fiche: &str) -> Result<Option<String>
         )),
         other => Ok(other),
     }
+}
+
+/// La nature d'une fiche, comme mot et comme Shem.
+///
+/// **La majuscule du fichier ne suffit pas à choisir.** `YHWH.md`, `Sheʾol.md`
+/// et `Moreh.md` la portent et partent au glossaire : une nature de mot y est
+/// donc admise, et « nom divin » atteint les deux entrées.
+fn declared_natures(texte: &str, fiche: &str) -> Result<(Option<String>, Vec<String>), String> {
+    let is_a_word = source_field(texte, "Nature")
+        .is_some_and(|n| n == "mot" || crate::schema::NATURES.contains(&n.as_str()));
+    if !names_a_bearer(fiche) {
+        return Ok((declared_nature(texte, fiche)?, Vec::new()));
+    }
+    if !is_a_word {
+        return Ok((None, declared_shem_natures(texte, fiche)?));
+    }
+    let nature = declared_nature(texte, fiche)?;
+    let shem_natures = nature
+        .iter()
+        .filter(|n| *n == crate::schema::DIVINE_NAME)
+        .cloned()
+        .collect();
+    Ok((nature, shem_natures))
+}
+
+/// Ce que désigne un Shem, ou l'erreur qui nomme la fiche et la valeur inconnue.
+///
+/// `Nature : personne · peuple · lieu` — l'ordre de la fiche est gardé : c'est
+/// celui que le lecteur lira.
+pub(crate) fn declared_shem_natures(texte: &str, fiche: &str) -> Result<Vec<String>, String> {
+    let Some(ligne) = source_field(texte, "Nature") else {
+        return Ok(Vec::new());
+    };
+    let mut natures: Vec<String> = Vec::new();
+    for nature in ligne.split('·').map(str::trim) {
+        if !crate::schema::SHEM_NATURES.contains(&nature) {
+            return Err(format!(
+                "`{fiche}` déclare « Nature : {ligne} » : « {nature} » est hors de la liste fermée {:?}",
+                crate::schema::SHEM_NATURES
+            ));
+        }
+        if !natures.iter().any(|n| n == nature) {
+            natures.push(nature.to_string());
+        }
+    }
+    Ok(natures)
 }
 
 /// **Une fiche de Shem se reconnaît à la majuscule de son nom de fichier.**
@@ -1082,7 +1133,7 @@ pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
         if !blocs.is_empty() {
             let (formes, refus_de_formes) = formes_et_refus(&texte);
             let source = source_declaree(&texte);
-            let nature = declared_nature(&texte, &nom)?;
+            let (nature, shem_natures) = declared_natures(&texte, &nom)?;
             let language = declared_language(&texte, &nom)?;
             fiches.insert(
                 lemme,
@@ -1096,6 +1147,8 @@ pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
                     source,
                     names_a_bearer: names_a_bearer(&nom),
                     nature,
+                    shem_natures,
+                    theme: crate::greek_lexicon::declared_theme(&texte, &nom)?,
                     greek: greek_source_lines(&texte),
                     language,
                 },
@@ -1352,6 +1405,7 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
                 first_use: term.first_use.clone(),
                 source_section: Some("2.5".into()),
                 nature: None,
+                theme: None,
                 count: 0,
                 body_count: 0,
                 gloss_count: 0,
@@ -1400,6 +1454,7 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
                 first_use: None,
                 source_section: Some(term.section.clone()),
                 nature: None,
+                theme: None,
                 count: 0,
                 body_count: 0,
                 gloss_count: 0,
@@ -1687,12 +1742,59 @@ mod fiches_sans_hebreu {
     /// *qāhāl* : le nom et le verbe, dans les deux filtres (#1064).
     #[test]
     fn mot_et_verbe_est_une_nature() {
-        let f = read_one("Porteur.md", "6951 + 6950 · קָהָל\nNature : mot et verbe");
+        let f = read_one("porteur.md", "6951 + 6950 · קָהָל\nNature : mot et verbe");
         assert_eq!(f.nature.as_deref(), Some("mot et verbe"));
         assert_eq!(
-            read_one("Porteur.md", "6951 · קָהָל\nNature : mot").nature,
+            read_one("porteur.md", "6951 · קָהָל\nNature : mot").nature,
             None
         );
+    }
+
+    /// *Kənaʿan* est un homme, un peuple et un pays (#1109).
+    #[test]
+    fn un_shem_dit_tout_ce_qu_il_designe() {
+        let f = read_one(
+            "Kenaʿan.md",
+            "3667 a · כְּנָעַן\nNature : personne · peuple · lieu",
+        );
+        assert_eq!(f.shem_natures, ["personne", "peuple", "lieu"]);
+        assert_eq!(f.nature, None, "un Shem n'est ni un verbe ni un mot");
+        assert!(read_one("Kenaʿan.md", "3667 a · כְּנָעַן")
+            .shem_natures
+            .is_empty());
+    }
+
+    #[test]
+    fn un_mot_hebreu_porte_son_theme() {
+        let f = read_one("ʾozen.md", "241 · אֹזֶן\nNature : mot\nThème : corps");
+        assert_eq!(f.theme.as_deref(), Some("corps"));
+    }
+
+    /// `YHWH.md` porte une majuscule, `ʾelohim.md` non : les deux sont des noms
+    /// de l'Éternel, et partent au glossaire (#1109).
+    #[test]
+    fn un_nom_divin_l_est_quelle_que_soit_sa_casse() {
+        for nom in ["YHWH.md", "ʾelohim.md"] {
+            let f = read_one(nom, "3068 · יהוה\nNature : nom divin");
+            assert_eq!(f.nature.as_deref(), Some("nom divin"), "{nom}");
+        }
+        let shem = read_one("ʾEhyeh.md", "1961 · אֶהְיֶה\nNature : nom divin");
+        assert_eq!(shem.shem_natures, ["nom divin"]);
+        // `Sheʾol.md` : une majuscule, et un mot.
+        let word = read_one("Sheʾol.md", "7585 · שְׁאוֹל\nNature : mot");
+        assert_eq!((word.nature, word.shem_natures.len()), (None, 0));
+    }
+
+    #[test]
+    fn une_nature_de_shem_hors_liste_arrete_la_lecture() {
+        let racine = vault_with(&[(
+            "Porteur.md",
+            "# Porteur\n\n## Le shém\n\nUn porteur.\n\n## Source\n\n85 · אַבְרָהָם\nNature : personne · ville\n",
+        )]);
+        let lu = read_fiches(&racine);
+        let _ = std::fs::remove_dir_all(&racine);
+        let e = lu.expect_err("ville n'est pas dans la liste");
+        assert!(e.contains("Porteur") && e.contains("ville"), "{e}");
     }
 
     #[test]
