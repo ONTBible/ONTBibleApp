@@ -378,6 +378,10 @@ public struct RecentsTab: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .transition(.opacity)
+            // **Il arrive avec sa carte** : les cartes entrent en cascade, et
+            // sans lui, un cadre vide traversait seul l'écran au retour de la
+            // lecture (film du 30/12/26, #1097).
+            .ontApparition(gridTabs(group).firstIndex { $0.id == active.id } ?? 0)
         }
     }
 
@@ -1330,7 +1334,8 @@ public struct RecentsTab: View {
         guard !reduceMotion else { return land(card) }
         #if os(iOS)
             openingStage.open(
-                face: openingFace(of: card), from: openingOrigin(of: card), background: theme.background
+                face: openingFace(of: card), from: openingOrigin(of: card), background: theme.background,
+                accent: ONTColors.accent(theme.mode)
             ) { land(card) }
         #else
             guard cardFrames[card] != nil else { return land(card) }
