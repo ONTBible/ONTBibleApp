@@ -51,7 +51,9 @@ public fun SourceWordSheet(
             .padding(20.dp),
     ) {
         if (entry == null) {
-            Text(stringResource(R.string.undocumented_term), fontSize = 22.sp, color = ONTColors.inkStrong(theme))
+            if (model.hasRead) {
+                Text(stringResource(R.string.undocumented_term), fontSize = 22.sp, color = ONTColors.inkStrong(theme))
+            }
             return@Column
         }
         LexiconSheetHeader(
