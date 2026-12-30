@@ -130,7 +130,7 @@ public fun YouTab(
      */
     peutAdministrer: Boolean = false,
     onAller: (DestinationVous) -> Unit,
-    onTheme: (ReadingTheme) -> Unit,
+    onPreferences: (ReadingPreferences) -> Unit,
     onConnecter: (String) -> Unit,
     onDeconnecter: () -> Unit,
     onPasEncore: () -> Unit,
@@ -299,7 +299,7 @@ public fun YouTab(
 
             Spacer(Modifier.height(espace.xl))
 
-            InterfaceSection(preferences.theme, onTheme)
+            InterfaceSection(preferences.theme) { onPreferences(preferences.copy(theme = it)) }
 
             Spacer(Modifier.height(espace.xl))
 
@@ -313,6 +313,11 @@ public fun YouTab(
                     fin = { Chevron() },
                 )
             }
+
+            Spacer(Modifier.height(espace.xl))
+
+            // Juste avant le corpus, dont elle comble les livres manquants.
+            ExternalBibleSection(preferences, onPreferences)
 
             Spacer(Modifier.height(espace.xl))
 

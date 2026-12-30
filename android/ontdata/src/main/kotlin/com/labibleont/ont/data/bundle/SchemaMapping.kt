@@ -113,6 +113,7 @@ internal fun DtoInline.versDomaine(): Inline = when (this) {
         chapitre = chapitre,
         portee = portee.versDomaine(),
         cible = cible?.versDomaine(),
+        usfm = usfm,
     )
     is DtoInline.Translit -> Inline.Translit(translit, hebrew, cible?.versDomaine(), trailing.orEmpty().versDomaine())
     is DtoInline.Heb -> Inline.Hebrew(v)

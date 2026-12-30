@@ -320,12 +320,18 @@ public data class ReadingPreferences(
     public val fullBookNames: Boolean = false,
     /** « Numérotation des livres » : Alef, Bet ou 1, 2 (iOS #674). */
     public val bookNumbering: BookNumbering = BookNumbering.HEBREW,
+    /** L'app où ouvrir un verset que l'ONT ne porte pas ; `null` : aucune. */
+    public val externalBible: ExternalBible? = null,
+    /** Un renvoi vers un livre pas encore traduit s'ouvre dans [externalBible]. */
+    public val opensMissingVersesExternally: Boolean = false,
 ) {
     /** Les deux réglages du nom des livres, réunis pour la règle du domaine. */
     public val bookNaming: BookNaming get() = BookNaming(fullBookNames, bookNumbering)
 
     /**
      * Les réglages d'affichage remis au départ — le rappel quotidien intact.
+     *
+     * La Bible externe traverse aussi : ce n'est pas un réglage d'affichage.
      *
      * [daily] traverse, et c'est tout l'intérêt de ne pas écrire
      * `preferences = ReadingPreferences()` dans l'écran. Le rappel n'est pas un
@@ -337,7 +343,11 @@ public data class ReadingPreferences(
      * d'affichage ajouté demain revient au départ sans qu'on y pense, alors
      * qu'une liste à recopier s'oublie exactement une fois.
      */
-    public fun resettingDisplay(): ReadingPreferences = ReadingPreferences(daily = daily)
+    public fun resettingDisplay(): ReadingPreferences = ReadingPreferences(
+        daily = daily,
+        externalBible = externalBible,
+        opensMissingVersesExternally = opensMissingVersesExternally,
+    )
 
     /**
      * Vrai quand aucun réglage d'affichage ne s'écarte du départ.
