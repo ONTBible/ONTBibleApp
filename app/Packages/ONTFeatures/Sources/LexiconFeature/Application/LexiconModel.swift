@@ -146,6 +146,14 @@ public final class LexiconModel {
     /// Un mot du lexique grec, par sa clé — `grc-genos`.
     public func sourceWord(_ key: String) -> SourceLexiconEntry? { sourceWordByKey[key] }
 
+    /// Un mot d'or du texte peut porter la clé d'un mot grec (#1176).
+    ///
+    /// D'après la clé et non l'index : il se lit encore quand la fiche s'ouvre
+    /// tôt, et le mot passerait pour non documenté.
+    public func isSourceWord(_ lemma: String) -> Bool {
+        entry(lemma) == nil && lemma.hasPrefix("grc-")
+    }
+
     /// Les passages où un intraduisible paraît.
     ///
     /// `bodyOnly` répond à « où ce mot est dans le texte », par opposition à
