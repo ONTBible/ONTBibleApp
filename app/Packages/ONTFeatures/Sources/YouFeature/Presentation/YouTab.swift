@@ -534,14 +534,18 @@ private struct AccountSection: View {
                             // `onBrandAccent` et non `gold` : sur les thèmes
                             // sombres la capsule **est** l'or, et demander l'or
                             // dessus donnerait un bouton vide.
-                            Label {
+                            // Une pile et non un `Label` : dans une liste, au
+                            // plus grand texte, celui-ci repasse la seconde
+                            // ligne sous l'icône, hors de la capsule (#1154).
+                            HStack(spacing: spacing.m) {
+                                marqueDe(provider).accessibilityHidden(true)
                                 Text("Continuer avec \(provider.label)")
-                            } icon: {
-                                marqueDe(provider)
+                                    .multilineTextAlignment(.leading)
                             }
                                 .foregroundStyle(ONTColors.onBrandAccent(theme.mode))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, spacing.m)
+                                .padding(.horizontal, 16)
                                 .background(
                                     Capsule().fill(ONTColors.brandInk(theme.mode))
                                 )

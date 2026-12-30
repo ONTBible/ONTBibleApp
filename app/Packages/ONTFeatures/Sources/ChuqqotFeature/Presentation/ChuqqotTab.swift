@@ -502,6 +502,7 @@ private struct PageDeChuqqah: View {
 /// brouillons par un autre chemin.
 private struct EnAttenteDeValidation: View {
     @Environment(\.ontTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var spacing = ONTSpacing()
 
     // **Un écran vide arrive, lui aussi.**
@@ -533,11 +534,18 @@ private struct EnAttenteDeValidation: View {
             // replierait — mesuré sur un simulateur, il disparaissait.
             ScrollView { contenu }
         #else
-            contenu
-                // L'état vide se range **en haut** de la page. Centré
-                // verticalement, il se lirait comme une alerte au milieu d'un
-                // écran, alors qu'il décrit une situation parfaitement normale.
-                .frame(maxHeight: .infinity, alignment: .top)
+            if dynamicTypeSize.isAccessibilitySize {
+                // Plus haut que l'écran, le texte remontait sous le titre et
+                // le champ, illisible (#1154). Il défile donc, quitte à
+                // replier le champ de recherche.
+                ScrollView { contenu }
+            } else {
+                contenu
+                    // L'état vide se range **en haut** de la page. Centré
+                    // verticalement, il se lirait comme une alerte au milieu d'un
+                    // écran, alors qu'il décrit une situation parfaitement normale.
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
         #endif
     }
 
