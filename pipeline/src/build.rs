@@ -1512,6 +1512,7 @@ pub fn build() -> Result<BuildResult, String> {
                 strong: fiche.source.as_ref().and_then(|s| s.strong.clone()),
                 hebrew: fiche.source.as_ref().map(|s| s.hebreu.clone()),
                 greek: fiche.greek.clone(),
+                natures: fiche.shem_natures.clone(),
                 language: fiche.language.clone(),
                 // Remplis par `with_occurrence_stats`, une fois l'index bâti.
                 forms: Vec::new(),
@@ -3477,6 +3478,7 @@ mod tests {
             source: None,
             names_a_bearer: false,
             nature: None,
+            shem_natures: Vec::new(),
             greek: Vec::new(),
             language: None,
         };
@@ -3514,6 +3516,7 @@ mod tests {
             strong: None,
             hebrew: None,
             greek: Vec::new(),
+            natures: Vec::new(),
             forms: Vec::new(),
             body_count: None,
             gloss_count: None,
@@ -3905,6 +3908,7 @@ mod tests {
                 source: None,
                 names_a_bearer: crate::reference::names_a_bearer(stem),
                 nature: None,
+                shem_natures: Vec::new(),
                 greek: Vec::new(),
                 language: None,
             },
