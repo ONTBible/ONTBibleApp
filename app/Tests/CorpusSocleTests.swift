@@ -32,10 +32,11 @@ struct CorpusSocleTests {
         var demandes: [String] { ReseauQuiNote.demandes(hote) }
     }
 
-    private func montage(socle: [String: String]) throws -> Montage {
+    private func montage(manifest: String = manifeste, socle: [String: String]) throws -> Montage {
         let hote = "socle-\(UUID().uuidString.lowercased()).invalide"
         ReseauQuiNote.servir(hote, [
-            "manifeste.json": Data(Self.manifeste.utf8),
+            "manifeste.json": Data(manifest.utf8),
+            "i.44136fa355b3.json": Data("{}".utf8),
             "a.44136fa355b3.json": Data("{}".utf8),
             "b.4f53cda18c2b.json": Data("[]".utf8),
         ])
@@ -88,11 +89,50 @@ struct CorpusSocleTests {
         #expect(!m.demandes.contains("b.4f53cda18c2b.json"))
     }
 
-    @Test("l'empreinte embarquée se lit dans data/, comme BundleLoader")
-    func empreinteEmbarqueeAbsente() {
-        // Le bundle de l'hôte des tests ne porte pas le corpus : rien, et pas
-        // d'erreur.
-        #expect(CorpusUpdater.empreinteEmbarquee("books/inexistant.json", bundle: .main) == nil)
+    /// Contre le **vrai** paquet de l'app, l'hôte de ces épreuves : la première
+    /// version cherchait dans un dossier `data/` qu'il n'a pas, et rien ici ne
+    /// le voyait (#1091).
+    @Test("le paquet de l'app rend l'empreinte de ce qu'il embarque", arguments: [
+        "corpus.json", "glossary.json", "books/bereshit.json", "shemot/index.json", "shemot/a.json",
+    ])
+    func lePaquetReelRepond(local: String) {
+        #expect(CorpusUpdater.empreinteEmbarquee(local, bundle: .main) != nil)
+    }
+
+    @Test("un fichier absent du paquet n'a pas d'empreinte, ni un index cherché à plat", arguments: [
+        "books/inexistant.json", "lexiques/xxx/corpus.json",
+    ])
+    func absentDuPaquet(local: String) {
+        #expect(CorpusUpdater.empreinteEmbarquee(local, bundle: .main) == nil)
+    }
+
+    private static let shemotManifest = #"""
+        {"schema":2,"genere":"2026-12-25T12:00:00Z","fichiers":{},"livres":{},
+         "shemot":{
+           "index":{"chemin":"i.44136fa355b3.json","empreinte":"44136fa355b3","octets":2},
+           "parts":{
+             "a":{"chemin":"a.44136fa355b3.json","empreinte":"44136fa355b3","octets":2},
+             "b":{"chemin":"b.4f53cda18c2b.json","empreinte":"4f53cda18c2b","octets":2}}}}
+        """#
+
+    /// Sans l'index, la part corrigée serait sur le disque et jamais lue.
+    @Test("une part de Shemot qui change fait descendre tout le dossier, index compris")
+    func unDossierAIndexDescendEntier() async throws {
+        let m = try montage(manifest: Self.shemotManifest, socle: [
+            "shemot/index.json": Self.accolades, "shemot/a.json": Self.accolades,
+            "shemot/b.json": Self.accolades,
+        ])
+        #expect(try await m.updater.synchroniser() == 3)
+        #expect(m.demandes.contains("i.44136fa355b3.json"))
+    }
+
+    @Test("un dossier à index identique au paquet ne descend pas")
+    func unDossierAIndexIdentiqueNeDescendPas() async throws {
+        let m = try montage(manifest: Self.shemotManifest, socle: [
+            "shemot/index.json": Self.accolades, "shemot/a.json": Self.accolades,
+            "shemot/b.json": Self.crochets,
+        ])
+        #expect(try await m.updater.synchroniser() == 0)
     }
 }
 
