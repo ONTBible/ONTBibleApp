@@ -2532,8 +2532,14 @@ public struct ReadingSettingsSheet: View {
     /// courant, et l'aperçu retombe alors sur la dernière lecture.
     private let chapter: Chapter?
 
-    public init(chapter: Chapter? = nil) {
+    /// Le thème se choisit ici quand on lit (« AA »). Depuis le Compte, il a sa
+    /// propre section, « Interface » : le montrer aussi un écran plus loin
+    /// donnerait deux portes au même réglage (#1099).
+    private let showsTheme: Bool
+
+    public init(chapter: Chapter? = nil, showsTheme: Bool = true) {
         self.chapter = chapter
+        self.showsTheme = showsTheme
     }
 
     @State private var confirmeReset = false
@@ -2695,16 +2701,18 @@ public struct ReadingSettingsSheet: View {
                 }
                 .ontRow()
 
-                Section {
-                    ThemeRow(selection: $model.preferences.theme)
-                } header: {
-                    Text("Thème")
-                        .font(ONTUI.enteteDeListe)
-                } footer: {
-                    Text("Mystique est la peau du site ontbible.com — nuit aubergine et or.")
-                        .font(ONTUI.piedDeListe)
+                if showsTheme {
+                    Section {
+                        ThemeRow(selection: $model.preferences.theme)
+                    } header: {
+                        Text("Thème")
+                            .font(ONTUI.enteteDeListe)
+                    } footer: {
+                        Text("Mystique est la peau du site ontbible.com — nuit aubergine et or.")
+                            .font(ONTUI.piedDeListe)
+                    }
+                    .ontRow()
                 }
-                .ontRow()
 
                 SectionsHaptiques(haptiques: $model.preferences.haptiques)
 
@@ -2954,11 +2962,20 @@ private struct SettingsPreview: View {
 /// Le menu, et lui seul. À quatre thèmes, un segmenté tronque « Parchemin » et
 /// « Mystique » — d'autant plus vite que le lecteur a monté sa taille de texte,
 /// c'est-à-dire exactement quand il a besoin de lire les libellés.
-private struct ThemeRow: View {
+public struct ThemeRow: View {
     @Environment(\.ontTheme) private var theme
-    @Binding var selection: ReadingTheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding private var selection: ReadingTheme
+    private let systemImage: String?
 
-    var body: some View {
+    /// `systemImage` accompagne le libellé là où les rangées voisines en
+    /// portent une — la section « Interface » du Compte.
+    public init(selection: Binding<ReadingTheme>, systemImage: String? = nil) {
+        _selection = selection
+        self.systemImage = systemImage
+    }
+
+    public var body: some View {
         Menu {
             // Des boutons, et non un `Picker` niché dans le menu.
             //
@@ -2981,20 +2998,35 @@ private struct ThemeRow: View {
                 }
             }
         } label: {
-            HStack(spacing: 8) {
-                Text("Thème")
-                    .foregroundStyle(theme.ink)
-                    .font(ONTUI.ligneDeListe)
-                Spacer(minLength: 8)
-                Text(selection.label).font(ONTUI.body)
-                    .foregroundStyle(ONTColors.brandInk(theme.mode))
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(ONTUI.footnote.weight(.semibold))
-                    .foregroundStyle(ONTColors.brandInk(theme.mode))
+            // En gros texte, la valeur passe dessous : côte à côte, « Thème »
+            // se coupait après sa première lettre.
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                title
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 8) {
+                    Text(selection.label).font(ONTUI.body)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(ONTUI.footnote.weight(.semibold))
+                }
+                .foregroundStyle(ONTColors.brandInk(theme.mode))
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var title: some View {
+        if let systemImage {
+            Label("Thème", systemImage: systemImage)
+        } else {
+            Text("Thème")
+                .foregroundStyle(theme.ink)
+                .font(ONTUI.ligneDeListe)
+        }
     }
 }
 

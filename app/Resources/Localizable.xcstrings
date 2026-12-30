@@ -6601,6 +6601,48 @@
         }
       }
     },
+    "Interface": {
+      "comment": "Titre de section du Compte : le thème et la langue de l'app (#1099).",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oberfläche"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interface"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interfaz"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ממשק"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インターフェース"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "界面"
+          }
+        }
+      }
+    },
     "Interligne": {
       "localizations": {
         "de": {
@@ -7442,7 +7484,7 @@
       }
     },
     "Langue": {
-      "comment": "Choix de langue dans la feuille du filtre du Lexique (#1063, #1064). Titre de la section.",
+      "comment": "Choix de langue dans la feuille du filtre du Lexique (#1063, #1064). Titre de la section. Aussi la rangée du Compte qui ouvre la langue de l'app dans Réglages (#1099).",
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -11663,6 +11705,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "在圣经中打开此段落"
+          }
+        }
+      }
+    },
+    "Ouvre les réglages de l'app dans Réglages": {
+      "comment": "Indication VoiceOver de la rangée « Langue » du Compte (#1099). « Réglages » est l'app d'iOS.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet die Einstellungen der App in „Einstellungen“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens the app’s settings in Settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre los ajustes de la app en Ajustes"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "פותח את הגדרות האפליקציה ב״הגדרות״"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「設定」でアプリの設定を開きます"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在“设置”中打开本 App 的设置"
           }
         }
       }
