@@ -5,6 +5,8 @@ import com.labibleont.ont.data.remote.CorpusUpdater
 import com.labibleont.ont.data.remote.DiskSourceLexiconRepository
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.corpus.Inline
+import com.labibleont.ont.kit.glossary.SourceLanguage
+import com.labibleont.ont.kit.glossary.WordNature
 import com.labibleont.ont.kit.ports.SilentReporter
 import java.io.File
 import java.nio.file.Files
@@ -44,7 +46,8 @@ class SourceLexiconTest {
         val genos = s.entries()?.single()
         assertEquals("grc-genos", genos?.key)
         assertEquals("γένος", genos?.greek)
-        assertEquals("verbe", genos?.nature)
+        assertEquals(WordNature.VERB, genos?.nature)
+        assertEquals(SourceLanguage.GREEK, genos?.language)
         assertEquals(listOf("γένους"), genos?.greekForms)
         assertEquals("Du bundle.", text(s.definition("grc-genos")))
         assertTrue(s.isComplete())

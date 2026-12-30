@@ -5,49 +5,33 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import com.labibleont.ont.kit.corpus.ShemEntry
 import com.labibleont.ont.kit.text.UnbrokenTranscription
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
-import com.labibleont.ont.designsystem.typography.ONTFonts
-import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
-import com.labibleont.ont.designsystem.typography.tailleHebraique
 import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.glossary.GlossaryEntry
+import com.labibleont.ont.kit.glossary.SourceLanguage
+import com.labibleont.ont.kit.glossary.SourceLexiconEntry
 
 /**
  * L'onglet Lexique — les intraduisibles, toutes formes confondues.
@@ -64,11 +48,12 @@ public fun LexiconTab(
     model: LexiconModel,
     onOuvrir: (String) -> Unit,
     onOuvrirUnNom: (String) -> Unit,
+    onOpenSourceWord: (String) -> Unit,
     onOuvrirLaPrononciation: () -> Unit,
     modifier: Modifier = Modifier,
     /**
      * L'entrée que le volet de détail montre, sur tablette — `"terme:<lemme>"`
-     * ou `"shem:<lemme>"` (voir [cleDeTerme], [cleDeNom]). Sa rangée est
+     * `"shem:<lemme>"` ou `"source:<clé>"` (voir [LexiconRow.id]). Sa rangée est
      * marquée, pour que la liste dise ce qu'on lit à côté. Nul ailleurs.
      */
     selection: String? = null,
@@ -100,50 +85,29 @@ public fun LexiconTab(
             )
         }
 
-        RangeeDeSegments(
-            choisi = model.portee,
-            onChoix = { model.portee = it },
+        LexiconFilter(
+            scope = model.portee,
+            onScope = { model.portee = it },
+            language = model.languageChoice,
+            onLanguage = { model.languageChoice = it },
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
 
-        val visibles = model.visibles
-        val noms = model.nomsVisibles
-        val mele = model.toutMele
-        val vide = when {
-            model.portee.showsNames -> noms.isEmpty()
-            model.portee.mixesNames -> mele.isEmpty()
-            else -> visibles.isEmpty()
-        }
-        // Un autre segment ou une autre recherche repart du haut : la liste
+        val rows = model.rows
+        // Un autre filtre ou une autre recherche repart du haut : la liste
         // gardait sa position, et s'ouvrait au milieu des résultats.
         val etatDeLaListe = rememberLazyListState()
-        LaunchedEffect(model.portee, model.requete) { etatDeLaListe.scrollToItem(0) }
+        LaunchedEffect(model.portee, model.languageChoice, model.requete) { etatDeLaListe.scrollToItem(0) }
         LazyColumn(state = etatDeLaListe, modifier = Modifier.fillMaxWidth()) {
-            if (model.portee.showsNames) {
-                // Un Shem n'est pas une entrée de glossaire : pas de forme
-                // rendue ni de compte. Sa rangée ne porte que son nom.
-                items(noms, key = { cleDeNom(it.lemma) }) { nom ->
-                    LigneDeNom(nom = nom, onOuvrir = onOuvrirUnNom, choisie = selection == cleDeNom(nom.lemma))
-                }
-            } else if (model.portee.mixesNames) {
-                // Chaque rangée garde sa forme et ouvre sa propre fiche.
-                items(mele, key = { e ->
-                    when (e) {
-                        is EntreeDuLexique.Terme -> cleDeTerme(e.entree.lemma)
-                        is EntreeDuLexique.Nom -> cleDeNom(e.nom.lemma)
-                    }
-                }) { e ->
-                    when (e) {
-                        is EntreeDuLexique.Terme -> LigneDeTerme(entree = e.entree, onOuvrir = onOuvrir, choisie = selection == cleDeTerme(e.entree.lemma))
-                        is EntreeDuLexique.Nom -> LigneDeNom(nom = e.nom, onOuvrir = onOuvrirUnNom, choisie = selection == cleDeNom(e.nom.lemma))
-                    }
-                }
-            } else {
-                items(visibles, key = { it.lemma }) { entree ->
-                    LigneDeTerme(entree = entree, onOuvrir = onOuvrir, choisie = selection == cleDeTerme(entree.lemma))
+            items(rows, key = { it.id }, contentType = { it::class }) { row ->
+                val chosen = selection == row.id
+                when (row) {
+                    is LexiconRow.Term -> LigneDeTerme(entree = row.entry, onOuvrir = onOuvrir, choisie = chosen)
+                    is LexiconRow.Name -> LigneDeNom(nom = row.entry, onOuvrir = onOuvrirUnNom, choisie = chosen)
+                    is LexiconRow.SourceWord -> SourceWordRow(entry = row.entry, onOpen = onOpenSourceWord, chosen = chosen)
                 }
             }
-            if (vide) {
+            if (rows.isEmpty()) {
                 item {
                     Text(
                         stringResource(R.string.no_term_matches),
@@ -161,6 +125,9 @@ public fun cleDeTerme(lemme: String): String = "terme:$lemme"
 
 /** La clé d'un Shem dans la liste, et dans [LexiconTab]'s `selection`. */
 public fun cleDeNom(lemme: String): String = "shem:$lemme"
+
+/** La clé d'un mot grec dans la liste, et dans [LexiconTab]'s `selection`. */
+public fun sourceWordRowId(key: String): String = "source:$key"
 
 /** Le fond et la sémantique d'une rangée choisie : la liste dit ce que montre le volet. */
 @Composable
@@ -195,16 +162,7 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit, choi
                     modifier = Modifier.semantics { contentDescription = entree.title },
                 )
             },
-            hebrew = entree.hebrew?.let {
-                {
-                    Text(
-                        it,
-                        fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
-                        fontSize = tailleHebraique(LocalHebreuDInterface.current, 18f).sp,
-                        color = ONTColors.ink(theme).copy(alpha = 0.85f),
-                    )
-                }
-            },
+            hebrew = entree.hebrew?.let { { RowScript(it, entree.language) } },
         )
         entree.rendering?.let {
             Text(it, fontSize = 14.sp, color = ONTColors.ink(theme))
@@ -230,47 +188,41 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit, choi
     HorizontalDivider(color = ONTColors.separator(theme))
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Une rangée du lexique grec : la translittération, puis le grec accentué là où
+ * une rangée hébraïque pose son hébreu. Aucun mot de langue ici : le grec se
+ * reconnaît à son écriture, et la fiche le dit.
+ */
 @Composable
-private fun RangeeDeSegments(
-    choisi: LexiconScope,
-    onChoix: (LexiconScope) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun SourceWordRow(entry: SourceLexiconEntry, onOpen: (String) -> Unit, chosen: Boolean) {
     val theme = LocalReadingTheme.current
-    // Va à la ligne plutôt que de défiler : un segment caché hors de l'écran
-    // ne se découvre pas, et la taille de texte agrandie en cacherait plus.
-    FlowRow(
-        modifier = modifier
+    Column(
+        modifier = Modifier
             .fillMaxWidth()
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .rangeeChoisie(chosen)
+            .clickable { onOpen(entry.key) }
+            .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        LexiconScope.entries.forEach { portee ->
-            val actif = portee == choisi
-            Text(
-                stringResource(portee.libelle()),
-                fontFamily = ONTFonts.display,
-                fontSize = 15.sp,
-                maxLines = 1,
-                color = if (actif) ONTColors.screenBackground(theme) else ONTColors.ink(theme),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (actif) ONTColors.accent(theme) else ONTColors.surface(theme))
-                    .selectable(selected = actif, role = Role.Tab, onClick = { onChoix(portee) })
-                    .heightIn(min = 40.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            )
-        }
+        TitleBesideHebrew(
+            modifier = Modifier.fillMaxWidth(),
+            stackWhenCrowded = true,
+            title = {
+                Text(
+                    UnbrokenTranscription.display(entry.title),
+                    style = hebreu(RoleDHebreu.Ligne),
+                    color = ONTColors.ink(theme),
+                    modifier = Modifier.semantics { contentDescription = entry.title },
+                )
+            },
+            hebrew = { RowScript(entry.greek, entry.language) },
+        )
     }
+    HorizontalDivider(color = ONTColors.separator(theme))
 }
 
-private fun LexiconScope.libelle(): Int = when (this) {
-    LexiconScope.TAGGED -> R.string.lexique_intraduisibles
-    LexiconScope.FIXED -> R.string.lexique_vocabulaire_fixe
-    LexiconScope.SHEMOT -> R.string.lexique_shemot
-    LexiconScope.ALL -> R.string.lexique_tout
+@Composable
+private fun RowScript(text: String, language: SourceLanguage) {
+    OriginalScriptText(text, language, size = 18f, color = ONTColors.ink(LocalReadingTheme.current).copy(alpha = 0.85f))
 }
 
 @Composable
@@ -299,16 +251,9 @@ private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit, choisie: Bool
                     modifier = Modifier.semantics { contentDescription = nom.title },
                 )
             },
-            hebrew = nom.hebrew?.let {
-                {
-                    Text(
-                        it,
-                        fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
-                        fontSize = tailleHebraique(LocalHebreuDInterface.current, 18f).sp,
-                        color = ONTColors.ink(theme).copy(alpha = 0.85f),
-                    )
-                }
-            },
+            // Un nom que seul le grec écrit (*Klopas*) : son grec à la même place (#1063).
+            hebrew = nom.hebrew?.let { { RowScript(it, SourceLanguage.HEBREW) } }
+                ?: nom.greek.firstOrNull()?.let { { RowScript(it.form, SourceLanguage.GREEK) } },
         )
         // `null` : un corpus publié avant la mesure, ce qui n'est pas zéro ;
         // zéro : un nom sans passage dans le corps. Ni l'un ni l'autre ne

@@ -256,7 +256,6 @@
     <string name="hebrew_font_arimo_note">サンセリフ、率直</string>
     <string name="hebrew_font_alef_note">サンセリフ、丸みのある</string>
     <string name="open_source_licenses">オープンソースライセンス</string>
-    <string name="proper_noun">固有名詞</string>
     <string name="landmarks">目印</string>
     <string name="in_the_body">本文中</string>
     <string name="forms_label">語形</string>
@@ -296,4 +295,26 @@
     <string name="sign_in_again">もう一度サインイン</string>
     <string name="later">あとで</string>
     <string name="session_expired_reconnect">セッションの有効期限が切れました。もう一度サインインしてください。</string>
+    <string name="filter">絞り込み</string>
+    <string name="filter_language">言語</string>
+    <string name="lexicon_verbs">動詞</string>
+    <string name="lexicon_words">単語</string>
+    <string name="language_all">すべて</string>
+    <string name="language_aramaic">アラム語</string>
+    <string name="language_greek">ギリシア語</string>
+    <string name="word_hebrew">ヘブライ語の単語</string>
+    <string name="verb_hebrew">ヘブライ語の動詞</string>
+    <string name="word_and_verb_hebrew">ヘブライ語の単語・動詞</string>
+    <string name="word_aramaic">アラム語の単語</string>
+    <string name="verb_aramaic">アラム語の動詞</string>
+    <string name="word_and_verb_aramaic">アラム語の単語・動詞</string>
+    <string name="word_greek">ギリシア語の単語</string>
+    <string name="verb_greek">ギリシア語の動詞</string>
+    <string name="word_and_verb_greek">ギリシア語の単語・動詞</string>
+    <string name="name_hebrew">ヘブライ語表記の名</string>
+    <string name="name_aramaic">アラム語表記の名</string>
+    <string name="name_greek">ギリシア語表記の名</string>
+    <string name="name_hebrew_and_greek">ヘブライ語・ギリシア語表記の名</string>
+    <string name="name_aramaic_and_greek">アラム語・ギリシア語表記の名</string>
+    <string name="entry_not_on_device">この項目はまだ端末にありません。次の同期で届きます。</string>
 </resources>

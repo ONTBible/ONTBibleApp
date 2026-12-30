@@ -256,7 +256,6 @@
     <string name="hebrew_font_arimo_note">无衬线，直率</string>
     <string name="hebrew_font_alef_note">无衬线，圆润</string>
     <string name="open_source_licenses">开源许可</string>
-    <string name="proper_noun">专有名词</string>
     <string name="landmarks">要点</string>
     <string name="in_the_body">正文中</string>
     <string name="forms_label">词形</string>
@@ -296,4 +295,26 @@
     <string name="sign_in_again">重新登录</string>
     <string name="later">稍后</string>
     <string name="session_expired_reconnect">会话已过期——请重新登录。</string>
+    <string name="filter">筛选</string>
+    <string name="filter_language">语言</string>
+    <string name="lexicon_verbs">动词</string>
+    <string name="lexicon_words">词语</string>
+    <string name="language_all">全部</string>
+    <string name="language_aramaic">亚兰文</string>
+    <string name="language_greek">希腊文</string>
+    <string name="word_hebrew">希伯来文词语</string>
+    <string name="verb_hebrew">希伯来文动词</string>
+    <string name="word_and_verb_hebrew">希伯来文词语兼动词</string>
+    <string name="word_aramaic">亚兰文词语</string>
+    <string name="verb_aramaic">亚兰文动词</string>
+    <string name="word_and_verb_aramaic">亚兰文词语兼动词</string>
+    <string name="word_greek">希腊文词语</string>
+    <string name="verb_greek">希腊文动词</string>
+    <string name="word_and_verb_greek">希腊文词语兼动词</string>
+    <string name="name_hebrew">以希伯来文书写的名字</string>
+    <string name="name_aramaic">以亚兰文书写的名字</string>
+    <string name="name_greek">以希腊文书写的名字</string>
+    <string name="name_hebrew_and_greek">以希伯来文和希腊文书写的名字</string>
+    <string name="name_aramaic_and_greek">以亚兰文和希腊文书写的名字</string>
+    <string name="entry_not_on_device">此词条尚未在本设备上，将在下次同步时送达。</string>
 </resources>

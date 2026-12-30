@@ -259,7 +259,6 @@
     <string name="hebrew_font_arimo_note">Serifenlos, geradlinig</string>
     <string name="hebrew_font_alef_note">Serifenlos, rund</string>
     <string name="open_source_licenses">Open-Source-Lizenzen</string>
-    <string name="proper_noun">Eigenname</string>
     <string name="landmarks">Anhaltspunkte</string>
     <string name="in_the_body">Im Grundtext</string>
     <string name="forms_label">Formen</string>
@@ -301,4 +300,26 @@
     <string name="sign_in_again">Erneut anmelden</string>
     <string name="later">Später</string>
     <string name="session_expired_reconnect">Sitzung abgelaufen — bitte melden Sie sich erneut an.</string>
+    <string name="filter">Filter</string>
+    <string name="filter_language">Sprache</string>
+    <string name="lexicon_verbs">Verben</string>
+    <string name="lexicon_words">Wörter</string>
+    <string name="language_all">Alle</string>
+    <string name="language_aramaic">Aramäisch</string>
+    <string name="language_greek">Griechisch</string>
+    <string name="word_hebrew">Hebräisches Wort</string>
+    <string name="verb_hebrew">Hebräisches Verb</string>
+    <string name="word_and_verb_hebrew">Hebräisches Wort und Verb</string>
+    <string name="word_aramaic">Aramäisches Wort</string>
+    <string name="verb_aramaic">Aramäisches Verb</string>
+    <string name="word_and_verb_aramaic">Aramäisches Wort und Verb</string>
+    <string name="word_greek">Griechisches Wort</string>
+    <string name="verb_greek">Griechisches Verb</string>
+    <string name="word_and_verb_greek">Griechisches Wort und Verb</string>
+    <string name="name_hebrew">Name auf Hebräisch</string>
+    <string name="name_aramaic">Name auf Aramäisch</string>
+    <string name="name_greek">Name auf Griechisch</string>
+    <string name="name_hebrew_and_greek">Name auf Hebräisch und Griechisch</string>
+    <string name="name_aramaic_and_greek">Name auf Aramäisch und Griechisch</string>
+    <string name="entry_not_on_device">Dieser Eintrag ist noch nicht auf dem Gerät. Er kommt mit der nächsten Synchronisierung.</string>
 </resources>

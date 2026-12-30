@@ -1396,10 +1396,6 @@
       "ios": "Licences open source"
     },
     {
-      "name": "proper_noun",
-      "ios": "Nom propre"
-    },
-    {
       "name": "landmarks",
       "ios": "Repères"
     },
@@ -1556,6 +1552,94 @@
     {
       "name": "session_expired_reconnect",
       "ios": "Session expirée — reconnectez-vous."
+    },
+    {
+      "name": "filter",
+      "ios": "Filtre"
+    },
+    {
+      "name": "filter_language",
+      "ios": "Langue"
+    },
+    {
+      "name": "lexicon_verbs",
+      "ios": "Verbes"
+    },
+    {
+      "name": "lexicon_words",
+      "ios": "Mots"
+    },
+    {
+      "name": "language_all",
+      "ios": "Toutes"
+    },
+    {
+      "name": "language_aramaic",
+      "ios": "Araméen"
+    },
+    {
+      "name": "language_greek",
+      "ios": "Grec"
+    },
+    {
+      "name": "word_hebrew",
+      "ios": "Mot hébreu"
+    },
+    {
+      "name": "verb_hebrew",
+      "ios": "Verbe hébreu"
+    },
+    {
+      "name": "word_and_verb_hebrew",
+      "ios": "Mot et verbe hébreu"
+    },
+    {
+      "name": "word_aramaic",
+      "ios": "Mot araméen"
+    },
+    {
+      "name": "verb_aramaic",
+      "ios": "Verbe araméen"
+    },
+    {
+      "name": "word_and_verb_aramaic",
+      "ios": "Mot et verbe araméen"
+    },
+    {
+      "name": "word_greek",
+      "ios": "Mot grec"
+    },
+    {
+      "name": "verb_greek",
+      "ios": "Verbe grec"
+    },
+    {
+      "name": "word_and_verb_greek",
+      "ios": "Mot et verbe grec"
+    },
+    {
+      "name": "name_hebrew",
+      "ios": "Nom en hébreu"
+    },
+    {
+      "name": "name_aramaic",
+      "ios": "Nom en araméen"
+    },
+    {
+      "name": "name_greek",
+      "ios": "Nom en grec"
+    },
+    {
+      "name": "name_hebrew_and_greek",
+      "ios": "Nom en hébreu et en grec"
+    },
+    {
+      "name": "name_aramaic_and_greek",
+      "ios": "Nom en araméen et en grec"
+    },
+    {
+      "name": "entry_not_on_device",
+      "ios": "Cette fiche n'est pas encore sur l'appareil. Elle arrivera à la prochaine synchronisation."
     }
   ]
 }

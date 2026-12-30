@@ -18,31 +18,42 @@ class LexiconScopeTest {
         bodyCount = 0, glossCount = 0,
     )
 
+    private fun List<LexiconRow>.lemmas() = map {
+        when (it) {
+            is LexiconRow.Term -> it.entry.lemma
+            is LexiconRow.Name -> it.entry.lemma
+            is LexiconRow.SourceWord -> it.entry.key
+        }
+    }
+
     private val entrees = listOf(terme("chesed", true), terme("bara", false, section = "3.2"), terme("elohim", true, "Élohîm"))
     private val noms = listOf(ShemEntry("mikhael", "Mikhaʾel"), ShemEntry("naamah", "Na'amah"))
 
     @Test
     fun `l'ordre est celui de Gloire, Tout d'abord`() {
         assertEquals(
-            listOf(LexiconScope.ALL, LexiconScope.TAGGED, LexiconScope.FIXED, LexiconScope.SHEMOT),
+            listOf(
+                LexiconScope.ALL, LexiconScope.TAGGED, LexiconScope.FIXED,
+                LexiconScope.SHEMOT, LexiconScope.VERBS, LexiconScope.WORDS,
+            ),
             LexiconScope.entries.toList(),
         )
     }
 
     @Test
     fun `chaque segment de termes garde sa part du glossaire`() {
-        assertEquals(listOf("chesed", "elohim"), LexiconIndex(entrees, noms).terms(LexiconScope.TAGGED, "").map { it.lemma })
-        assertEquals(listOf("bara"), LexiconIndex(entrees, noms).terms(LexiconScope.FIXED, "").map { it.lemma })
-        assertEquals(3, LexiconIndex(entrees, noms).terms(LexiconScope.ALL, "").size)
-        assertEquals(0, LexiconIndex(entrees, noms).terms(LexiconScope.SHEMOT, "").size)
+        assertEquals(listOf("chesed", "elohim"), LexiconIndex(entrees, noms).rows(LexiconScope.TAGGED, "").lemmas())
+        assertEquals(listOf("bara"), LexiconIndex(entrees, noms).rows(LexiconScope.FIXED, "").lemmas())
+        assertEquals(5, LexiconIndex(entrees, noms).rows(LexiconScope.ALL, "").size)
+        assertTrue(LexiconIndex(entrees, noms).rows(LexiconScope.SHEMOT, "").all { it is LexiconRow.Name })
     }
 
     @Test
     fun `a common word without a section shows under All, never under Fixed vocabulary`() {
         val lexique = LexiconIndex(entrees + terme("bayit", false), noms)
-        assertEquals(listOf("bara"), lexique.terms(LexiconScope.FIXED, "").map { it.lemma })
-        assertTrue(lexique.terms(LexiconScope.ALL, "").any { it.lemma == "bayit" })
-        assertTrue(lexique.all("bayit").any { it.titre == "bayit" })
+        assertEquals(listOf("bara"), lexique.rows(LexiconScope.FIXED, "").lemmas())
+        assertTrue(lexique.rows(LexiconScope.ALL, "").lemmas().contains("bayit"))
+        assertTrue(lexique.rows(LexiconScope.ALL, "bayit").any { it.title == "bayit" })
     }
 
     @Test
@@ -64,22 +75,22 @@ class LexiconScopeTest {
 
     @Test
     fun `la recherche se replie dans le segment choisi`() {
-        assertEquals(listOf("elohim"), LexiconIndex(entrees, noms).terms(LexiconScope.ALL, "elohim").map { it.lemma })
-        assertEquals(0, LexiconIndex(entrees, noms).terms(LexiconScope.FIXED, "elohim").size)
+        assertEquals(listOf("elohim"), LexiconIndex(entrees, noms).rows(LexiconScope.ALL, "elohim").lemmas())
+        assertEquals(0, LexiconIndex(entrees, noms).rows(LexiconScope.FIXED, "elohim").size)
     }
 
     @Test
     fun `les noms se cherchent sans demi-anneau ni casse`() {
-        assertEquals(listOf("mikhael"), LexiconIndex(entrees, noms).names("mikhael").map { it.lemma })
-        assertEquals(2, LexiconIndex(entrees, noms).names("m").size)
+        assertEquals(listOf("mikhael"), LexiconIndex(entrees, noms).rows(LexiconScope.SHEMOT, "mikhael").lemmas())
+        assertEquals(2, LexiconIndex(entrees, noms).rows(LexiconScope.SHEMOT, "m").size)
     }
 
     @Test
     fun `Tout mele termes et noms, ranges par titre replie`() {
-        val l = LexiconIndex(entrees, noms + ShemEntry("shaul", "Shaʾul")).all("")
+        val l = LexiconIndex(entrees, noms + ShemEntry("shaul", "Shaʾul")).rows(LexiconScope.ALL, "")
         assertEquals(
             listOf("bara", "chesed", "Élohîm", "Mikhaʾel", "Na'amah", "Shaʾul"),
-            l.map { it.titre },
+            l.map { it.title },
         )
     }
 
@@ -97,17 +108,17 @@ class LexiconScopeTest {
                 ShemEntry("beer", "Bəʾer"),
                 ShemEntry("elohim", "ʾĔlōhīm"),
             ),
-        ).all("")
+        ).rows(LexiconScope.ALL, "")
         assertEquals(
             listOf("ʿĀdāh", "Bəʾer", "Bina", "ʾĔlōhīm", "Zəvulun"),
-            l.map { it.titre },
+            l.map { it.title },
         )
     }
 
     @Test
     fun `chercher un nom sous Tout le trouve`() {
-        val l = LexiconIndex(entrees, noms + ShemEntry("shaul", "Shaʾul")).all("shaul")
-        assertEquals(listOf("shaul"), l.map { (it as EntreeDuLexique.Nom).nom.lemma })
+        val l = LexiconIndex(entrees, noms + ShemEntry("shaul", "Shaʾul")).rows(LexiconScope.ALL, "shaul")
+        assertEquals(listOf("shaul"), l.lemmas())
     }
 
     // L'algorithme d'avant l'index, recopié tel quel : il repliait à chaque
@@ -123,7 +134,7 @@ class LexiconScopeTest {
         val heads = listOf("ʿĀ", "ʾĔ", "Bə", "Ch", "É", "a", "Z", "3", "'", "Ḥ", "Sh", "ō")
         val terms = (0 until 1200).map { i -> terme("t$i", i % 3 == 0, heads[i % heads.size] + "dam" + (i * 7919 % 1000)) }
         val names = (0 until 800).map { i -> ShemEntry("n$i", heads[(i * 5) % heads.size] + "el" + (i * 104729 % 1000)) }
-        assertEquals(previousAll(terms, names), LexiconIndex(terms, names).all("").map { it.titre })
+        assertEquals(previousAll(terms, names), LexiconIndex(terms, names).rows(LexiconScope.ALL, "").map { it.title })
     }
 
     @Test
@@ -149,6 +160,6 @@ class LexiconScopeTest {
             assertFalse(Regex("""compareBy<\w+> \{ cleDeTri""").containsMatchIn(text))
         }
         assertFalse(Regex("""get\(\) = (filtrer|toutLe|index\.)""").containsMatchIn(model))
-        assertEquals(3, Regex("""by derivedStateOf \{""").findAll(model).count())
+        assertEquals(1, Regex("""by derivedStateOf \{""").findAll(model).count())
     }
 }

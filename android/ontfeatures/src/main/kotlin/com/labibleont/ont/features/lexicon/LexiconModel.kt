@@ -13,6 +13,9 @@ import com.labibleont.ont.kit.ports.GlossaryRepository
 import com.labibleont.ont.kit.ports.FeuilleDePrononciation
 import com.labibleont.ont.kit.ports.PrononciationRepository
 import com.labibleont.ont.kit.ports.ShemotRepository
+import com.labibleont.ont.kit.ports.SourceLexiconRepository
+import com.labibleont.ont.kit.corpus.Block
+import com.labibleont.ont.kit.glossary.SourceLexiconEntry
 import com.labibleont.ont.kit.corpus.ShemEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,6 +32,7 @@ public class LexiconModel(
     private val glossaire: GlossaryRepository,
     private val feuilles: PrononciationRepository,
     private val depotDesNoms: ShemotRepository,
+    private val sourceLexicon: SourceLexiconRepository,
 ) : ViewModel() {
 
     public var entrees: kotlin.collections.List<GlossaryEntry> by mutableStateOf(emptyList())
@@ -38,7 +42,12 @@ public class LexiconModel(
     public var noms: kotlin.collections.List<ShemEntry> by mutableStateOf(emptyList())
         private set
 
+    /** Les mots du lexique grec (#1063), sans leurs corps. */
+    private var sourceWords: Map<String, SourceLexiconEntry> by mutableStateOf(emptyMap())
+
     public var portee: LexiconScope by mutableStateOf(LexiconScope.ALL)
+
+    public var languageChoice: LanguageChoice by mutableStateOf(LanguageChoice.ALL)
 
     /**
      * La feuille de prononciation, ou `null` tant que le vault ne la porte pas.
@@ -60,20 +69,12 @@ public class LexiconModel(
      * « elohim » doit trouver *Élohîm*. Un `contains` nu ne le ferait pas, et
      * l'absence de résultat ressemblerait à « ce terme n'existe pas ».
      */
-    public val visibles: kotlin.collections.List<GlossaryEntry> by derivedStateOf { index.terms(portee, requete) }
-
-    /** Le segment « Tout » : termes et noms mêlés, chacun sa forme. */
-    public val toutMele: kotlin.collections.List<EntreeDuLexique> by derivedStateOf {
-        if (portee.mixesNames) index.all(requete) else emptyList()
+    public val rows: kotlin.collections.List<LexiconRow> by derivedStateOf {
+        index.rows(portee, requete, languageChoice)
     }
 
-    /** Les noms que la recherche laisse passer : « mikhael » trouve `Mikhaʾel`. */
-    public val nomsVisibles: kotlin.collections.List<ShemEntry> by derivedStateOf {
-        if (portee.showsNames) index.names(requete) else emptyList()
-    }
-
-    // Plié hors du fil principal à chaque lecture du lexique. Les trois listes
-    // ci-dessus ne se recalculent que si l'index, la portée ou la requête
+    // Plié hors du fil principal à chaque lecture du lexique. La liste
+    // ci-dessus ne se recalcule que si l'index, un filtre ou la requête
     // changent, et non à chaque recomposition de l'onglet.
     private var index: LexiconIndex by mutableStateOf(LexiconIndex.EMPTY)
 
@@ -99,20 +100,35 @@ public class LexiconModel(
         viewModelScope.launch {
             // Triées sur la forme pliée : sans ça, « Élohîm » se rangerait
             // après « Zohar » dans l'ordre des codes de caractères.
-            val (termes, propres, plie) = withContext(Dispatchers.IO) {
-                val termes = glossaire.entries().sortedByFoldedTitle { it.title }
-                val propres = depotDesNoms.all().sortedByFoldedTitle { it.title }
-                Triple(termes, propres, LexiconIndex(termes, propres))
+            val read = withContext(Dispatchers.IO) {
+                val terms = glossaire.entries().sortedByFoldedTitle { it.title }
+                val names = depotDesNoms.all().sortedByFoldedTitle { it.title }
+                val words = sourceLexicon.all()
+                Reading(terms, names, words.associateBy { it.key }, LexiconIndex(terms, names, words))
             }
-            entrees = termes
-            noms = propres
-            index = plie
+            entrees = read.terms
+            noms = read.names
+            sourceWords = read.sourceWords
+            index = read.index
             // Dans le même `launch` et le même `Dispatchers.IO` : la feuille est
             // un fichier de treize kilo-octets, lu une fois. Lui donner son
             // propre passage doublerait le va-et-vient pour rien.
             prononciation = withContext(Dispatchers.IO) { feuilles.feuille() }
         }
     }
+
+    private class Reading(
+        val terms: kotlin.collections.List<GlossaryEntry>,
+        val names: kotlin.collections.List<ShemEntry>,
+        val sourceWords: Map<String, SourceLexiconEntry>,
+        val index: LexiconIndex,
+    )
+
+    /** Un mot du lexique grec, par sa clé : `grc-genos`. */
+    public fun sourceWord(key: String): SourceLexiconEntry? = sourceWords[key]
+
+    /** Le corps d'un mot grec, lu dans sa part ; `null` quand la part n'est pas sur l'appareil. */
+    public fun sourceWordDefinition(key: String): kotlin.collections.List<Block>? = sourceLexicon.definition(key)
 
     public fun entree(lemme: String): GlossaryEntry? = entrees.firstOrNull { it.lemma == lemme }
 

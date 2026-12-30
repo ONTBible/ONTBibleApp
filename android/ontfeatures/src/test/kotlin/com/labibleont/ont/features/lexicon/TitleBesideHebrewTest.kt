@@ -24,8 +24,8 @@ class TitleBesideHebrewTest {
     }
 
     @Test
-    fun `les deux rangees du lexique passent par cette mise en page`() {
+    fun `les trois rangees du lexique passent par cette mise en page`() {
         val tab = File("src/main/kotlin/com/labibleont/ont/features/lexicon/LexiconTab.kt").readText()
-        assertEquals(2, Regex("""\bTitleBesideHebrew\(""").findAll(tab).count())
+        assertEquals(3, Regex("""\bTitleBesideHebrew\(""").findAll(tab).count())
     }
 }

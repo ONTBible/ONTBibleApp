@@ -260,7 +260,6 @@
     <string name="hebrew_font_arimo_note">Sin serifa, franca</string>
     <string name="hebrew_font_alef_note">Sin serifa, redondeada</string>
     <string name="open_source_licenses">Licencias de código abierto</string>
-    <string name="proper_noun">Nombre propio</string>
     <string name="landmarks">Referencias</string>
     <string name="in_the_body">En el cuerpo</string>
     <string name="forms_label">Formas</string>
@@ -302,4 +301,26 @@
     <string name="sign_in_again">Volver a iniciar sesión</string>
     <string name="later">Más tarde</string>
     <string name="session_expired_reconnect">La sesión ha caducado: vuelva a iniciar sesión.</string>
+    <string name="filter">Filtro</string>
+    <string name="filter_language">Idioma</string>
+    <string name="lexicon_verbs">Verbos</string>
+    <string name="lexicon_words">Palabras</string>
+    <string name="language_all">Todas</string>
+    <string name="language_aramaic">Arameo</string>
+    <string name="language_greek">Griego</string>
+    <string name="word_hebrew">Palabra hebrea</string>
+    <string name="verb_hebrew">Verbo hebreo</string>
+    <string name="word_and_verb_hebrew">Palabra y verbo hebreos</string>
+    <string name="word_aramaic">Palabra aramea</string>
+    <string name="verb_aramaic">Verbo arameo</string>
+    <string name="word_and_verb_aramaic">Palabra y verbo arameos</string>
+    <string name="word_greek">Palabra griega</string>
+    <string name="verb_greek">Verbo griego</string>
+    <string name="word_and_verb_greek">Palabra y verbo griegos</string>
+    <string name="name_hebrew">Nombre en hebreo</string>
+    <string name="name_aramaic">Nombre en arameo</string>
+    <string name="name_greek">Nombre en griego</string>
+    <string name="name_hebrew_and_greek">Nombre en hebreo y en griego</string>
+    <string name="name_aramaic_and_greek">Nombre en arameo y en griego</string>
+    <string name="entry_not_on_device">Esta ficha aún no está en el dispositivo. Llegará con la próxima sincronización.</string>
 </resources>

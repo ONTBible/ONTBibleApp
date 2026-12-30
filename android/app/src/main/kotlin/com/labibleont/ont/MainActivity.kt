@@ -155,6 +155,7 @@ import com.labibleont.ont.data.remote.ChainedShemotRepository
 import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
+import com.labibleont.ont.data.remote.DiskSourceLexiconRepository
 import com.labibleont.ont.data.remote.DiskSourcesRepository
 import com.labibleont.ont.data.remote.SourcesUpdater
 import com.labibleont.ont.data.store.FileReaderStore
@@ -175,6 +176,8 @@ import com.labibleont.ont.features.chuqqot.ChuqqotModel
 import com.labibleont.ont.features.chuqqot.ChuqqotTab
 import com.labibleont.ont.features.lexicon.cleDeNom
 import com.labibleont.ont.features.lexicon.cleDeTerme
+import com.labibleont.ont.features.lexicon.sourceWordRowId
+import com.labibleont.ont.features.lexicon.SourceWordSheet
 import com.labibleont.ont.features.lexicon.LexiconModel
 import com.labibleont.ont.features.lexicon.LexiconTab
 import com.labibleont.ont.features.lexicon.PrononciationSheet
@@ -392,15 +395,24 @@ private val EcranSaver: Saver<Ecran, Any> = listSaver(
     },
 )
 
-/** La fiche que le volet de détail montre : un terme, ou un Shem. */
-private data class FicheDuVolet(val lemme: String, val nom: Boolean)
+private enum class EntryKind { TERM, NAME, SOURCE_WORD }
+
+/** La fiche que le volet de détail montre ; [lemme] est la clé `grc-…` d'un mot grec. */
+private data class FicheDuVolet(val lemme: String, val kind: EntryKind) {
+    val rowId: String
+        get() = when (kind) {
+            EntryKind.TERM -> cleDeTerme(lemme)
+            EntryKind.NAME -> cleDeNom(lemme)
+            EntryKind.SOURCE_WORD -> sourceWordRowId(lemme)
+        }
+}
 
 private val FicheDuVoletSaver: Saver<FicheDuVolet?, Any> = listSaver(
-    save = { fiche -> if (fiche == null) emptyList() else listOf(fiche.lemme, fiche.nom) },
+    save = { fiche -> if (fiche == null) emptyList() else listOf(fiche.lemme, fiche.kind.name) },
     restore = { enregistre ->
         val lemme = enregistre.getOrNull(0) as? String
-        val nom = enregistre.getOrNull(1) as? Boolean
-        if (lemme != null && nom != null) FicheDuVolet(lemme, nom) else null
+        val kind = EntryKind.entries.firstOrNull { it.name == enregistre.getOrNull(1) }
+        if (lemme != null && kind != null) FicheDuVolet(lemme, kind) else null
     },
 )
 
@@ -437,7 +449,7 @@ private fun VoletDeFiche(
                     textAlign = TextAlign.Center,
                 )
             }
-            fiche.nom -> key(fiche.lemme) {
+            fiche.kind == EntryKind.NAME -> key(fiche.lemme) {
                 shemot.fiche(fiche.lemme)?.let { entree ->
                     ShemSheet(
                         entree = entree,
@@ -446,6 +458,9 @@ private fun VoletDeFiche(
                         lireLeCorps = shemot::definition,
                     )
                 }
+            }
+            fiche.kind == EntryKind.SOURCE_WORD -> key(fiche.lemme) {
+                SourceWordSheet(key = fiche.lemme, model = lexique, settings = preferences)
             }
             else -> key(fiche.lemme) {
                 TermSheet(lemme = fiche.lemme, model = lexique, reglages = preferences)
@@ -645,6 +660,7 @@ public class MainActivity : ComponentActivity() {
                     glossary = DiskGlossaryRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
                     prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
                     shemot = ChainedShemotRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
+                    greekLexicon = DiskSourceLexiconRepository(applicationContext, "grc", dossierDuCorpus),
                     sources = DiskSourcesRepository(applicationContext, sourcesDir) {
                         SourcesUpdater.directoryToRead(workshopInUse, sourcesRoot, dossierDuCorpus)
                     },
@@ -827,7 +843,7 @@ public class MainActivity : ComponentActivity() {
             )
             val lexique: LexiconModel = viewModel(
                 key = "lexique",
-                factory = fabrique { LexiconModel(glossaire, prononciation, shemot) },
+                factory = fabrique { LexiconModel(glossaire, prononciation, shemot, lecteursDuDisque.greekLexicon) },
             )
             val chuqqot: ChuqqotModel = viewModel(
                 key = "chuqqot",
@@ -1036,6 +1052,7 @@ private fun Racine(
     // ouvre un nom depuis une fiche de concept doit retrouver la sienne en
     // fermant.
     var shem: String? by rememberSaveable { mutableStateOf(null) }
+    var sourceWord: String? by rememberSaveable { mutableStateOf(null) }
     // Le verset dont on a demandé la source — sa **position**, jamais son
     // numéro, et le titre de son unité pour l'en-tête de la feuille.
     var sourceDemandee: SourceRequest? by rememberSaveable(stateSaver = SourceRequest.Saver) { mutableStateOf(null) }
@@ -2298,11 +2315,12 @@ private fun Racine(
                     onglet == Onglet.LEXIQUE && listeEtDetail -> Row(Modifier.fillMaxSize()) {
                         LexiconTab(
                             model = lexique,
-                            onOuvrir = { ficheDuVolet = FicheDuVolet(it, nom = false) },
-                            onOuvrirUnNom = { ficheDuVolet = FicheDuVolet(it, nom = true) },
+                            onOuvrir = { ficheDuVolet = FicheDuVolet(it, EntryKind.TERM) },
+                            onOuvrirUnNom = { ficheDuVolet = FicheDuVolet(it, EntryKind.NAME) },
+                            onOpenSourceWord = { ficheDuVolet = FicheDuVolet(it, EntryKind.SOURCE_WORD) },
                             onOuvrirLaPrononciation = { prononciationOuverte = true },
                             modifier = Modifier.weight(0.42f),
-                            selection = ficheDuVolet?.let { if (it.nom) cleDeNom(it.lemme) else cleDeTerme(it.lemme) },
+                            selection = ficheDuVolet?.rowId,
                         )
                         VoletDeFiche(
                             fiche = ficheDuVolet,
@@ -2317,6 +2335,7 @@ private fun Racine(
                         model = lexique,
                         onOuvrir = { terme = it },
                         onOuvrirUnNom = { shem = it },
+                        onOpenSourceWord = { sourceWord = it },
                         onOuvrirLaPrononciation = { prononciationOuverte = true },
                     )
 
@@ -2412,7 +2431,16 @@ private fun Racine(
         }
     }
 
-    // La feuille de prononciation, présentée comme ses deux voisines.
+    sourceWord?.let { key ->
+        ONTModalSheet(
+            onDismissRequest = { sourceWord = null },
+            containerColor = ONTColors.surface(theme),
+        ) {
+            SourceWordSheet(key = key, model = lexique, settings = preferences)
+        }
+    }
+
+    // La feuille de prononciation, présentée comme ses voisines.
     //
     // Elle ne s'ouvre que si le modèle porte le document : le pavé qui la
     // déclenche disparaît quand il est absent, mais l'état pourrait survivre à
