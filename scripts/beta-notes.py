@@ -3,6 +3,8 @@
 
     scripts/beta-notes.py            les notes de la dernière entrée « beta »
     scripts/beta-notes.py --check    le fichier tient-il sa forme ?
+    scripts/beta-notes.py --require-new-since ANCIEN
+                                     un envoi aux testeurs a-t-il ses notes ?
 
 Le fichier est lu par le site (ontbible.com/…/updates) et par la livraison.
 Avant le 31 décembre 2026, les testeurs recevaient « Merge pull request #… » :
@@ -67,6 +69,14 @@ def problems(entries):
                     found.append(f"{where} : {key} doit être du texte nu, sur une ligne")
         if len(notes(entry)) > NOTES_LIMIT:
             found.append(f"{where} : notes de plus de {NOTES_LIMIT} caractères")
+    keys = [
+        (e.get("version"), e.get("date")) for e in entries if e.get("channel") == "beta"
+    ]
+    for version, date in sorted({k for k in keys if keys.count(k) > 1}, key=str):
+        found.append(f"deux entrées beta {version} du {date} : les réunir")
+    dates = [e["date"] for e in entries if isinstance(e.get("date"), str)]
+    if dates != sorted(dates, reverse=True):
+        found.append("les entrées datées vont de la plus récente à la plus ancienne")
     return found
 
 
@@ -95,6 +105,12 @@ def app_version():
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--check", action="store_true", help="vérifie la forme du fichier")
+    parser.add_argument(
+        "--require-new-since",
+        type=pathlib.Path,
+        metavar="ANCIEN",
+        help="échoue si la dernière entrée beta figurait déjà dans ce fichier",
+    )
     parser.add_argument("--file", type=pathlib.Path, default=UPDATES)
     parser.add_argument("--version", help="par défaut, celle de app/project.yml")
     args = parser.parse_args()
@@ -109,7 +125,17 @@ def main():
         print(f"{args.file.name} : {len(entries)} entrées, forme tenue")
         return
 
-    entry = latest_beta(entries, args.version or app_version())
+    version = args.version or app_version()
+    entry = latest_beta(entries, version)
+    if args.require_new_since:
+        previous = json.loads(args.require_new_since.read_text(encoding="utf-8"))
+        if entry is None or entry in previous:
+            sys.exit(
+                f"Aucune entrée beta nouvelle pour la {version} dans {args.file.name} : "
+                "l'ajouter avant d'envoyer aux testeurs."
+            )
+        print(f"Entrée beta du {entry['date']} : nouvelle")
+        return
     if entry:
         print(notes(entry))
 

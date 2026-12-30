@@ -53,18 +53,7 @@
       {
         "title": "Japonais et chinois",
         "text": "Une transcription n’est plus coupée en fin de ligne."
-      }
-    ]
-  },
-  {
-    "channel": "beta",
-    "version": "1.1.0",
-    "date": "2026-12-25",
-    "platforms": [
-      "ios",
-      "macos"
-    ],
-    "highlights": [
+      },
       {
         "title": "Choisir un verset",
         "text": "La page ne se recompose plus au moment où l’on sélectionne un verset."
@@ -116,25 +105,6 @@
     ],
     "highlights": [
       {
-        "title": "La prononciation, repensée",
-        "text": "Chaque son a sa tuile, sur une vraie page de lecture."
-      },
-      {
-        "title": "Le verset d’origine",
-        "text": "Les cartes de mots s’agrandissent et se suivent d’un seul mouvement."
-      }
-    ]
-  },
-  {
-    "channel": "beta",
-    "version": "1.1.0",
-    "date": "2026-12-23",
-    "platforms": [
-      "ios",
-      "macos"
-    ],
-    "highlights": [
-      {
         "title": "Sept langues d’interface",
         "text": "L’app parle votre langue. Le texte de l’ONT, lui, reste en français."
       },
@@ -157,6 +127,14 @@
       {
         "title": "Une autre Bible",
         "text": "Un verset que l’ONT ne porte pas encore peut s’ouvrir dans la Bible de votre choix."
+      },
+      {
+        "title": "La prononciation, repensée",
+        "text": "Chaque son a sa tuile, sur une vraie page de lecture."
+      },
+      {
+        "title": "Le verset d’origine",
+        "text": "Les cartes de mots s’agrandissent et se suivent d’un seul mouvement."
       }
     ]
   },
@@ -186,7 +164,7 @@
   {
     "channel": "app-store",
     "version": "1.0.10",
-    "date": "2026-12-09",
+    "date": "2026-12-10",
     "platforms": [
       "ios",
       "macos"
@@ -226,28 +204,9 @@
     ]
   },
   {
-    "channel": "beta",
-    "version": "1.0.9",
-    "date": "2026-12-04",
-    "platforms": [
-      "ios",
-      "macos"
-    ],
-    "highlights": [
-      {
-        "title": "Surlignages",
-        "text": "Ils se distinguent aussi sans la couleur."
-      },
-      {
-        "title": "Réduire les animations",
-        "text": "L’app respecte ce réglage du système."
-      }
-    ]
-  },
-  {
     "channel": "app-store",
     "version": "1.0.9",
-    "date": "2026-12-03",
+    "date": "2026-12-05",
     "platforms": [
       "ios",
       "macos"
@@ -266,43 +225,19 @@
   {
     "channel": "beta",
     "version": "1.0.9",
-    "date": "2026-12-03",
+    "date": "2026-12-04",
     "platforms": [
       "ios",
       "macos"
     ],
     "highlights": [
       {
-        "title": "Envoi technique",
-        "text": "Aucun changement visible dans l’app."
-      }
-    ]
-  },
-  {
-    "channel": "beta",
-    "version": "1.0.8",
-    "date": "2026-12-03",
-    "platforms": [
-      "macos"
-    ],
-    "highlights": [
+        "title": "Surlignages",
+        "text": "Ils se distinguent aussi sans la couleur."
+      },
       {
-        "title": "Envoi technique",
-        "text": "Aucun changement visible dans l’app."
-      }
-    ]
-  },
-  {
-    "channel": "beta",
-    "version": "1.0.8",
-    "date": "2026-12-03",
-    "platforms": [
-      "macos"
-    ],
-    "highlights": [
-      {
-        "title": "Envoi technique",
-        "text": "Aucun changement visible dans l’app."
+        "title": "Réduire les animations",
+        "text": "L’app respecte ce réglage du système."
       }
     ]
   },
@@ -360,7 +295,7 @@
   {
     "channel": "app-store",
     "version": "1.0.6",
-    "date": "2026-09-11",
+    "date": "2026-09-12",
     "platforms": [
       "ios"
     ],
@@ -378,7 +313,7 @@
   {
     "channel": "app-store",
     "version": "1.0.5",
-    "date": "2026-09-07",
+    "date": "2026-09-08",
     "platforms": [
       "ios"
     ],
@@ -396,7 +331,7 @@
   {
     "channel": "app-store",
     "version": "1.0.4",
-    "date": "2026-08-29",
+    "date": "2026-08-30",
     "platforms": [
       "ios"
     ],
@@ -426,7 +361,7 @@
   {
     "channel": "app-store",
     "version": "1.0.3",
-    "date": "2026-08-21",
+    "date": "2026-08-22",
     "platforms": [
       "ios"
     ],
@@ -462,40 +397,36 @@
   {
     "channel": "app-store",
     "version": "1.0.1",
-    "date": "2026-08-18",
+    "date": "2026-08-19",
     "platforms": [
       "ios"
     ],
     "highlights": [
       {
-        "title": "Tourner la page",
-        "text": "D’un geste."
-      },
-      {
-        "title": "VoiceOver",
-        "text": "La page se lit section par section, et non plus hachée en fragments."
-      },
-      {
-        "title": "Grands caractères",
-        "text": "Le texte suit la taille choisie dans les réglages du système."
-      },
-      {
-        "title": "Bereshit au complet",
-        "text": "La moitié qui ne s’affichait pas est là."
+        "title": "Sur iPad",
+        "text": "La barre se range sur le côté, avec les livres déjà écrits."
       }
     ]
   },
   {
     "channel": "app-store",
     "version": "1.0",
-    "date": "2026-08-13",
+    "date": "2026-08-18",
     "platforms": [
       "ios"
     ],
     "highlights": [
       {
         "title": "La première version",
-        "text": "La Bible ONT arrive sur l’App Store, avec un corpus qui se met à jour tout seul."
+        "text": "La Bible ONT arrive sur l’App Store : le texte à trois niveaux, le Lexique et vos surlignages."
+      },
+      {
+        "title": "Lisible par tous",
+        "text": "VoiceOver lit la page section par section, et le texte suit la taille choisie dans les réglages du système."
+      },
+      {
+        "title": "Toujours à jour",
+        "text": "Le corpus se met à jour tout seul."
       }
     ]
   }
