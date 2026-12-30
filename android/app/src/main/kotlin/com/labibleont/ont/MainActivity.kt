@@ -1700,6 +1700,9 @@ private fun Racine(
     // les messages éphémères — ne s'attache qu'à l'instance du premier plan.
     @Composable
     fun CorpsDeLEcran(affiche: Ecran, auPremierPlan: Boolean) {
+        // La page réserve cette hauteur en bas tant qu'un verset est choisi
+        // (#1069), et un message bref se pose au-dessus. La dernière mesure
+        // reste : la carte repart.
         var selectionCardHeight by remember { mutableIntStateOf(0) }
         val titreDeLEcran = when (val e = affiche) {
             Ecran.Lecture -> lecture.livre?.let(lecture::bookTitle).orEmpty()
@@ -1976,7 +1979,7 @@ private fun Racine(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .zIndex(1f)
-                        .onSizeChanged { selectionCardHeight = it.height },
+                        .onSizeChanged { if (it.height > 0) selectionCardHeight = it.height },
                 ) {
                     SelectionBar(
                         renvoi = dernierRenvoi,
@@ -2102,6 +2105,7 @@ private fun Racine(
                                 focusVise = focusVise,
                                 etatListe = etatDeLecture,
                                 selection = lecture.selection,
+                                cardHeight = { selectionCardHeight },
                                 onVerset = { n ->
                                     // Désigner un verset ouvre le mode sélection,
                                     // l'étend, ou le referme. **Trois** sensations

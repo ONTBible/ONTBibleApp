@@ -1164,3 +1164,39 @@ donc toujours ensemble, et une part corrigée seule paraît.
 
 Rien ne change dans `dist/`, dans le backend ni dans la marque. Le contrat du
 lexique grec vient du pipeline, et ses propres lignes le portent.
+
+## 30 décembre 2026 — Android : le lexique grec, « Annuler », la fin d'un chapitre et la section Interface (Android #1118, #1126, #1128, #1132, #1136) *(local)*
+
+- **Un lien vers un verset** amène la page à ce verset (#1126, #1120).
+- **Le lexique grec** a son écran (#1118, #1063, #1064) : une seule liste avec
+  l'hébreu, et des filtres par nature, langue et thème.
+- **Un message bref avec « Annuler »** suit un surlignage, un surlignage retiré,
+  des onglets fermés ou un groupe supprimé (#1128, #1102, #1123).
+- **La suite d'une parenthèse de niveau 3** se lit après l'hébreu, à la voix de
+  l'apparat (#1132, #1129, pendant de #1130).
+- **Le Compte porte « Interface »** : le thème et la langue (#1136, #1099,
+  pendant de #1110). Avant Android 13, la rangée « Langue » n'est pas montrée.
+- **La fin d'un chapitre** fait place à la carte des couleurs, et rend la place
+  sans saut quand la carte repart (#1069).
+
+### Deux pièges, et ce qui les évite
+
+- **Un parent qui lit un jeton de rafraîchissement ne réveille pas la page.**
+  « Annuler » enregistrait le retrait et laissait la couleur à l'écran : Compose
+  sautait la page, dont les paramètres n'avaient pas changé. Chaque lecture du
+  surlignage lit maintenant le jeton elle-même.
+- **Un message posé en bas cache la barre flottante.** Il se place au-dessus de
+  la hauteur mesurée de la barre ou de la carte, jamais d'une valeur fixe.
+
+### Éprouvé
+
+- La CI de #1118, #1126, #1128, #1132 et #1136 est verte.
+- Vu sur l'émulateur, en sombre, sans plantage : le lexique et ses filtres,
+  « Annuler » (le fichier du lecteur redevient identique), « Interface » avec le
+  texte à 2,0, et le dernier verset d'un chapitre au-dessus de la carte.
+- L'app a téléchargé seule le grec publié : 169 fichiers.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Le champ
+`trailing` vient du pipeline (#1130), et ses propres lignes le portent.
