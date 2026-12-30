@@ -302,6 +302,7 @@ internal fun DtoGlossaryEntry.versDomaine(): GlossaryEntry = GlossaryEntry(
     language = SourceLanguage.of(language),
     nature = WordNature.of(nature),
     theme = WordTheme.of(theme),
+    greek = greek.map { GreekForm(it.strong, it.form) },
 )
 
 internal fun DtoOccurrence.versDomaine(): Occurrence = Occurrence(

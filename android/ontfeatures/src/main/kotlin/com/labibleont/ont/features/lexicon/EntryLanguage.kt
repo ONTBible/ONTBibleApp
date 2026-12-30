@@ -24,10 +24,11 @@ import com.labibleont.ont.kit.reader.ReadingTheme
 // l'accord et l'ordre changent selon la langue de l'interface (*palabra
 // hebrea*, *ヘブライ語の単語*).
 
+/** `null` : la fiche ne montre ni ne déclare aucune langue, donc aucune ligne (#1147). */
 @StringRes
-internal fun wordLanguageLabel(nature: WordNature, language: SourceLanguage): Int {
+internal fun wordLanguageLabel(nature: WordNature, languages: List<SourceLanguage>): Int? {
     if (nature == WordNature.DIVINE_NAME) return R.string.divine_name
-    return LANGUAGE_PHRASES.getValue(language to nature)
+    return languages.firstOrNull()?.let { LANGUAGE_PHRASES.getValue(it to nature) }
 }
 
 private val LANGUAGE_PHRASES: Map<Pair<SourceLanguage, WordNature>, Int> = mapOf(
@@ -42,20 +43,22 @@ private val LANGUAGE_PHRASES: Map<Pair<SourceLanguage, WordNature>, Int> = mapOf
     (SourceLanguage.GREEK to WordNature.WORD_AND_VERB) to R.string.word_and_verb_greek,
 )
 
-/** La langue où le texte écrit le nom, pas son origine : *Parʿoh* est un « Nom en hébreu ». */
+/** La langue où le texte écrit le nom, pas son origine : *Parʿoh* est un « Nom en hébreu ». `null` : rien à dire. */
 @StringRes
-internal fun nameLanguageLabel(languages: List<SourceLanguage>): Int {
+internal fun nameLanguageLabel(languages: List<SourceLanguage>): Int? {
     val greek = SourceLanguage.GREEK in languages
     return when {
         SourceLanguage.ARAMAIC in languages -> if (greek) R.string.name_aramaic_and_greek else R.string.name_aramaic
         SourceLanguage.HEBREW in languages -> if (greek) R.string.name_hebrew_and_greek else R.string.name_hebrew
-        else -> R.string.name_greek
+        greek -> R.string.name_greek
+        else -> null
     }
 }
 
 /** À l'encre pleine : petite et grise, c'était la ligne la moins lisible de la fiche en sombre (iOS #1089). */
 @Composable
-internal fun LanguageLine(@StringRes label: Int) {
+internal fun LanguageLine(@StringRes label: Int?) {
+    if (label == null) return
     Text(stringResource(label), fontSize = 16.sp, color = ONTColors.ink(LocalReadingTheme.current))
 }
 

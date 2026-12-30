@@ -50,7 +50,7 @@ class NameFiltersTest {
 
     @Test
     fun `its sheet says Name of YHWH, and it keeps the gold in every theme`() {
-        assertEquals(R.string.divine_name, wordLanguageLabel(WordNature.DIVINE_NAME, SourceLanguage.HEBREW))
+        assertEquals(R.string.divine_name, wordLanguageLabel(WordNature.DIVINE_NAME, emptyList()))
         for (theme in ReadingTheme.entries) {
             assertEquals(ONTColors.accent(theme), nameColor(listOf(ShemNature.DIVINE_NAME), theme))
             assertEquals(ONTColors.shem(theme), nameColor(listOf(ShemNature.PERSON), theme))
