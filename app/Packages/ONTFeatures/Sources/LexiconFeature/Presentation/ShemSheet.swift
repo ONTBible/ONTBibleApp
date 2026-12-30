@@ -63,7 +63,7 @@ public struct ShemSheet: View {
 
     public var body: some View {
         NavigationStack {
-            List {
+            ONTPrintableList {
                 if let entree {
                     Section {
                         LexiconSheetHeader(

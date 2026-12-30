@@ -73,7 +73,7 @@ public struct TermSheet: View {
 
     @ViewBuilder
     private func content(_ entry: GlossaryEntry) -> some View {
-        List {
+        ONTPrintableList {
             Section {
                 LexiconSheetHeader(
                     hebrew: entry.hebrew,
@@ -218,7 +218,7 @@ public struct SourceWordSheet: View {
 
     @ViewBuilder
     private func content(_ entry: SourceLexiconEntry) -> some View {
-        List {
+        ONTPrintableList {
             Section {
                 LexiconSheetHeader(
                     hebrew: entry.form,

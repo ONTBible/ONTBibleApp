@@ -1,6 +1,7 @@
 package com.labibleont.ont.designsystem.text
 
 import com.labibleont.ont.kit.corpus.Inline
+import com.labibleont.ont.kit.corpus.plainText
 
 /**
  * Retire les niveaux éteints, puis resserre les blancs qu'ils laissent.
@@ -35,9 +36,68 @@ public fun kotlin.collections.List<Inline>.prepared(
         }
     }
 
-    val recolle = kept.mergingText()
+    // Seulement dans un texte annoté : celui qui ne l'est pas a ses retours
+    // pour lui-même, et les garde.
+    val annotated = any { it is Inline.Gloss || it is Inline.Translit }
+    val lines = if (!showGloss && annotated) kept.joiningInterruptedSentences() else kept
+
+    val recolle = lines.mergingText()
     return (if (showLevel3) recolle else recolle.droppingEmptyParentheses()).tighteningWhitespace()
 }
+
+/**
+ * **Sans les gloses, on ne va à la ligne qu'entre deux phrases** (Gloire,
+ * 30/12/26, #1101).
+ *
+ * Une ligne du vault est une ligne à l'écran : avec les gloses, le retour aère
+ * un texte dense ; sans elles, il coupait 1:27 en trois. Une phrase finie garde
+ * ses retours, une parole s'ouvre à la ligne, l'hébreu tient la sienne ; partout
+ * ailleurs la phrase continue, et le retour devient une espace.
+ */
+internal fun kotlin.collections.List<Inline>.joiningInterruptedSentences(): kotlin.collections.List<Inline> {
+    val output = mutableListOf<Inline>()
+    var index = 0
+    while (index < size) {
+        val gap = subList(index, size).takeWhile { it is Inline.LineBreak || it.isBlank }
+        if (Inline.LineBreak !in gap) {
+            output.add(this[index])
+            index += 1
+            continue
+        }
+        index += gap.size
+        output += standing(gap, before = output.lastOrNull()?.edgeText, after = getOrNull(index)?.edgeText)
+    }
+    return output
+}
+
+private const val CLOSING_MARKS = "»”’)]\""
+private const val SENTENCE_ENDS = ".!?…"
+private const val OPENING_QUOTES = "«“"
+
+/** Ce qui reste de ces retours entre deux textes. */
+private fun standing(
+    gap: kotlin.collections.List<Inline>,
+    before: String?,
+    after: String?,
+): kotlin.collections.List<Inline> {
+    val last = before?.lastOrNull { !it.isWhitespace() && it !in CLOSING_MARKS }
+    val first = after?.firstOrNull { !it.isWhitespace() }
+    return when {
+        last == null || first == null || last in SENTENCE_ENDS -> gap
+        first in OPENING_QUOTES -> listOf(Inline.LineBreak)
+        else -> listOf(Inline.Text(" "))
+    }
+}
+
+private val Inline.isBlank: Boolean get() = this is Inline.Text && value.isBlank()
+
+/** Le texte que ce nœud montre au bord d'un retour ; `null` pour l'hébreu, qui tient sa ligne. */
+private val Inline.edgeText: String?
+    get() = when (this) {
+        is Inline.LineBreak, is Inline.Hebrew, is Inline.Gloss -> null
+        is Inline.Translit -> translit
+        else -> listOf(this).plainText()
+    }
 
 private val PARENTHESE_VIDE = Regex("""\s*\(\s*\)""")
 
