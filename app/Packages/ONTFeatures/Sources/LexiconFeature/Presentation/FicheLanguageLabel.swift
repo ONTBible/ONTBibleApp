@@ -69,6 +69,17 @@ enum FicheLanguageLabel {
         }
     }
 
+    /// « Verbes · Grec · Parole », ou « Tout » sans filtre.
+    static func filter(_ filter: LexiconFilter) -> String {
+        guard filter.isActive else { return LexiconModel.Scope.all.label }
+        return [
+            filter.scope == .all ? nil : filter.scope.label,
+            filter.language == .all ? nil : filter.language.label,
+            filter.theme.map(theme),
+        ]
+        .compactMap { $0 }.joined(separator: " · ")  // ne se traduit pas : séparateur
+    }
+
     static func name(_ languages: [SourceLanguage]) -> String? {
         switch languages {
         case []: nil

@@ -176,6 +176,8 @@ public enum ONTRadius {
 
     /// Le filtre replié, et les choix de sa feuille.
     public static let filterPill: CGFloat = 22
+    /// Le bouton pleine largeur au bas d'une feuille.
+    public static let sheetButton: CGFloat = 25
     /// Une rangée de liste sur le Mac, dessinée en carte.
     public static let macRow: CGFloat = 12
     /// Un message bref, posé en bas de l'écran.

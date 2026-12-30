@@ -1030,7 +1030,7 @@ private struct FlotDeMots: View {
     }
 
     private func flot(_ couche: Couche) -> some View {
-        FlotLayout(espace: spacing.xs, interligne: spacing.s) {
+        ONTFlowLayout(spacing: spacing.xs, lineSpacing: spacing.s) {
             ForEach(mots) { m in
                 VStack(spacing: 1) {
                     Text("\u{2068}\(m.forme)\u{2069}")
@@ -1075,77 +1075,6 @@ private struct FlotDeMots: View {
         case .inverse: theme.background
         case .base: m.fiche == nil ? theme.ink : theme.accent
         }
-    }
-}
-
-/// Un flot : on pose côte à côte tant qu'il y a la place, puis on descend.
-private struct FlotLayout: Layout {
-    let espace: CGFloat
-    let interligne: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let largeur = proposal.width ?? .infinity
-        let lignes = decouper(subviews, largeur: largeur)
-        let hauteur = lignes.reduce(CGFloat.zero) { total, ligne in
-            total + ligne.hauteur + (total > 0 ? interligne : 0)
-        }
-        return CGSize(width: largeur == .infinity ? lignes.map(\.largeur).max() ?? 0 : largeur,
-                      height: hauteur)
-    }
-
-    func placeSubviews(
-        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-    ) {
-        let lignes = decouper(subviews, largeur: bounds.width)
-        var y = bounds.minY
-        for ligne in lignes {
-            var x = bounds.minX
-            for i in ligne.indices {
-                let taille = mesure(subviews[i], largeur: bounds.width)
-                subviews[i].place(
-                    at: CGPoint(x: x, y: y + (ligne.hauteur - taille.height) / 2),
-                    proposal: ProposedViewSize(taille)
-                )
-                x += taille.width + espace
-            }
-            y += ligne.hauteur + interligne
-        }
-    }
-
-    /// **Un mot n'est jamais plus large que la ligne.** À sa taille idéale
-    /// tant qu'il tient ; au-delà, on lui propose la ligne entière et il se
-    /// réduit (`minimumScaleFactor`). En AX3, un seul mot dépassait l'écran
-    /// et la pastille sortait du cadre.
-    private func mesure(_ vue: LayoutSubview, largeur: CGFloat) -> CGSize {
-        let ideale = vue.sizeThatFits(.unspecified)
-        guard ideale.width > largeur, largeur.isFinite else { return ideale }
-        return vue.sizeThatFits(ProposedViewSize(width: largeur, height: nil))
-    }
-
-    private struct Ligne {
-        var indices: [Int] = []
-        var largeur: CGFloat = 0
-        var hauteur: CGFloat = 0
-    }
-
-    private func decouper(_ subviews: Subviews, largeur: CGFloat) -> [Ligne] {
-        var lignes: [Ligne] = []
-        var courante = Ligne()
-        for i in subviews.indices {
-            let taille = mesure(subviews[i], largeur: largeur)
-            let ajout = courante.indices.isEmpty ? taille.width : taille.width + espace
-            // **Une ligne au moins un mot**, même trop large : sinon un mot plus
-            // long que la colonne ferait boucler sans jamais être posé.
-            if !courante.indices.isEmpty, courante.largeur + ajout > largeur {
-                lignes.append(courante)
-                courante = Ligne()
-            }
-            courante.indices.append(i)
-            courante.largeur += courante.indices.count == 1 ? taille.width : ajout
-            courante.hauteur = max(courante.hauteur, taille.height)
-        }
-        if !courante.indices.isEmpty { lignes.append(courante) }
-        return lignes
     }
 }
 
