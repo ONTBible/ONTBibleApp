@@ -1,0 +1,52 @@
+# **Les tests d'une version dépassée rendent leur place.**
+#
+# Les tests tournent sur deux machines. Le 30 décembre 2026, 19 passages sur 51
+# éprouvaient une version déjà remplacée ; les autres attendaient jusqu'à
+# 42 minutes pour 9 minutes de tests (#1121).
+#
+# `tests.yml` garde `cancel-in-progress: false` : deux passages du **même**
+# commit se suivent, car un contrôle exigé annulé bloquerait la proposition.
+# Ici, seuls les commits **précédents** sont visés : plus personne n'attend
+# leur verdict.
+#
+# Sur une machine de GitHub, et non sur la nôtre : il attendrait derrière ce
+# qu'il doit annuler.
+
+name: Tests dépassés
+
+on:
+  pull_request:
+    types: [synchronize]
+
+permissions:
+  actions: write
+  pull-requests: read
+
+jobs:
+  annuler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PULL_REQUEST: ${{ github.event.pull_request.number }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Annuler les tests des versions précédentes
+        run: |
+          # Deux envois rapprochés : le premier, en retard, annulerait les
+          # tests du second.
+          current=$(gh api "repos/$GH_REPO/pulls/$PULL_REQUEST" --jq .head.sha)
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "Une version plus récente est arrivée : elle s'en charge."
+            exit 0
+          fi
+          gh run list --workflow tests.yml --event pull_request --branch "$BRANCH" --limit 50 \
+            --json databaseId,headSha,status \
+            --jq '.[] | select(.status != "completed" and .headSha != env.HEAD_SHA) | .databaseId' |
+          while read -r run; do
+            echo "Annulé : $run"
+            # Il a pu finir entre-temps : ce n'est pas un échec.
+            gh run cancel "$run" || true
+          done
