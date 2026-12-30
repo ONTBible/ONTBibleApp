@@ -47,9 +47,13 @@ public struct RecentsTab: View {
     @State private var isShowingGroups = false
     /// Le cadre, à l'écran, de chaque carte — d'où part l'agrandissement.
     @State private var cardFrames: [CardID: CGRect] = [:]
-    /// L'ouverture en cours : la surface née sur la carte, et si elle couvre
-    /// déjà l'écran.
-    @State private var opening: (card: CardID, isCovering: Bool)?
+    #if os(iOS)
+        @State private var openingStage = CardOpeningStage()
+    #else
+        /// L'ouverture en cours : la surface née sur la carte, et si elle
+        /// couvre déjà l'écran.
+        @State private var opening: (card: CardID, isCovering: Bool)?
+    #endif
     /// La sélection multiple : `nil` hors du mode, un ensemble (vide compris)
     /// dedans.
     @State private var selection: Set<UUID>?
@@ -150,7 +154,13 @@ public struct RecentsTab: View {
                             recents.select(group: group.id)
                             isShowingGroups = false
                             selection = nil
-                            enter(.tab(tab.id))
+                            Task { @MainActor in
+                                // La feuille descend d'abord : l'ouverture
+                                // part d'une image de l'écran, et l'y
+                                // garderait.
+                                try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 420))
+                                enter(.tab(tab.id))
+                            }
                         })
                 }
                 .onAppear(perform: adoptTheOpenReading)
@@ -300,8 +310,11 @@ public struct RecentsTab: View {
             // descend, au lieu de descendre avec lui.
             .ignoresSafeArea(.keyboard, edges: isSearchingTabs ? [] : .bottom)
         #endif
-        .overlay { openingSurface }
+        #if os(macOS)
+            .overlay { openingSurface }
+        #endif
         #if os(iOS)
+            .background { CardOpeningAnchor(stage: openingStage).ignoresSafeArea() }
             // **Le récepteur du dépôt, par-dessus tout, le temps d'un
             // glisser** — voir `DropCatcher`.
             .overlay {
@@ -564,13 +577,13 @@ public struct RecentsTab: View {
     /// emporte et ce que le menu soulève — sans la croix, comme la carte
     /// soulevée de Safari. La vue elle-même garderait la sienne. iOS seul :
     /// le glisser UIKit qui l'emploie n'existe pas sur le Mac.
-    private func liftImage(of tab: ReadingTab) -> UIImage? {
+    private func liftImage(of tab: ReadingTab, magnification: CGFloat = 1) -> UIImage? {
         let renderer = ImageRenderer(
             content:
                 TabCard(tab: tab, isSelected: nil, open: {}, close: {}, lift: { _ in }, isLiftImage: true)
                 .frame(width: cardFrames[.tab(tab.id)]?.width ?? TabCard.minimumWidth)
                 .environment(\.self, environment))
-        renderer.scale = displayScale
+        renderer.scale = displayScale * magnification
         return renderer.uiImage
     }
     #endif
@@ -1303,30 +1316,50 @@ public struct RecentsTab: View {
         return Partage.avecLien("\(name) \(locator)", link)
     }
 
-    /// **Entrer dans une carte.** La surface naît sur la carte, s'agrandit en
-    /// ressort jusqu'à couvrir l'écran, puis la Bible prend la main dessous —
-    /// de la même couleur, on a l'impression d'entrer dans la carte. Gloire,
-    /// le 11 décembre 2026 : « de jolies anim, que ce soit quand j'ouvre une
-    /// carte déjà là ou une nouvelle ». Sous Reduce Motion, on y va tout droit.
+    /// **Entrer dans une carte** : sa vignette grandit jusqu'à l'écran, et la
+    /// lecture se compose dessous — voir `CardOpeningStage`. Le Mac garde la
+    /// surface unie d'avant. Sous Reduce Motion, on y va tout droit.
     private func enter(_ card: CardID) {
-        guard !reduceMotion, cardFrames[card] != nil else {
-            land(card)
-            return
-        }
-        opening = (card, false)
-        Task { @MainActor in
-            // Un tour pour que la surface soit posée sur la carte avant de
-            // grandir : sans lui, elle naîtrait déjà grande.
-            try? await Task.sleep(for: .milliseconds(16))
-            ONTMouvement.avec(reduceMotion, ONTMouvement.arrivee) { opening = (card, true) }
-            try? await Task.sleep(for: .milliseconds(380))
-            land(card)
-            // La surface appartient à Récents, désormais caché : on la retire
-            // sans animation, pour la prochaine visite.
-            try? await Task.sleep(for: .milliseconds(250))
-            opening = nil
-        }
+        guard !reduceMotion else { return land(card) }
+        #if os(iOS)
+            openingStage.open(
+                face: openingFace(of: card), from: openingOrigin(of: card), background: theme.background
+            ) { land(card) }
+        #else
+            guard cardFrames[card] != nil else { return land(card) }
+            opening = (card, false)
+            Task { @MainActor in
+                // Un tour pour que la surface soit posée sur la carte avant de
+                // grandir : sans lui, elle naîtrait déjà grande.
+                try? await Task.sleep(for: .milliseconds(16))
+                ONTMouvement.avec(reduceMotion, ONTMouvement.arrivee) { opening = (card, true) }
+                try? await Task.sleep(for: .milliseconds(380))
+                land(card)
+                // La surface appartient à Récents, désormais caché : on la
+                // retire sans animation, pour la prochaine visite.
+                try? await Task.sleep(for: .milliseconds(250))
+                opening = nil
+            }
+        #endif
     }
+
+    #if os(iOS)
+        private func openingFace(of card: CardID) -> UIImage? {
+            guard case .tab(let id) = card, let tab = recents.current.tabs.first(where: { $0.id == id }) else {
+                return nil
+            }
+            // Peinte pour la taille de l'écran : à celle de la carte, le texte
+            // grandirait flou.
+            return liftImage(of: tab, magnification: 2)
+        }
+
+        /// La vignette seule : le cadre d'une carte compte aussi son titre.
+        private func openingOrigin(of card: CardID) -> CGRect? {
+            cardFrames[card].map {
+                CGRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.width / TabCard.pageRatio)
+            }
+        }
+    #endif
 
     /// Un symbole déjà peint au **rouge système** — celui dont UIKit peint le
     /// texte d'un bouton destructif dans un menu, `#FF453A` en sombre.
@@ -1383,7 +1416,7 @@ public struct RecentsTab: View {
         }
     }
 
-    /// Ce que fait l'ouverture, une fois l'écran couvert.
+    /// Ce que fait l'ouverture : la carte devient la lecture en cours.
     private func land(_ card: CardID) {
         switch card {
         case .tab(let id):
@@ -1401,6 +1434,7 @@ public struct RecentsTab: View {
         }
     }
 
+    #if os(macOS)
     @ViewBuilder
     private var openingSurface: some View {
         if let opening, let from = cardFrames[opening.card] {
@@ -1416,6 +1450,7 @@ public struct RecentsTab: View {
             .allowsHitTesting(false)
         }
     }
+    #endif
 
     /// Le groupe principal porte un nom traduit ; les autres, celui qu'on leur
     /// a donné.
