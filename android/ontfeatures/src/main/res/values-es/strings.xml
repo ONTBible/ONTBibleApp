@@ -368,4 +368,6 @@
         <item quantity="other">%1$d pestañas cerradas</item>
     </plurals>
     <string name="group_deleted">Grupo eliminado</string>
+    <string name="interface_section">Interfaz</string>
+    <string name="interface_language">Idioma</string>
 </resources>

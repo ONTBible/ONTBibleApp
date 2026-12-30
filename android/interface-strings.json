@@ -1808,6 +1808,14 @@
     {
       "name": "group_deleted",
       "ios": "Groupe supprimé"
+    },
+    {
+      "name": "interface_section",
+      "ios": "Interface"
+    },
+    {
+      "name": "interface_language",
+      "ios": "Langue"
     }
   ]
 }

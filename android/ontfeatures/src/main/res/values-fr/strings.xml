@@ -368,4 +368,6 @@
         <item quantity="other">%1$d onglets fermés</item>
     </plurals>
     <string name="group_deleted">Groupe supprimé</string>
+    <string name="interface_section">Interface</string>
+    <string name="interface_language">Langue</string>
 </resources>

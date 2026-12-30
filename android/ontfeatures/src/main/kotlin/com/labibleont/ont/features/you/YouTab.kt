@@ -50,6 +50,7 @@ import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.rememberUnitWords
 import com.labibleont.ont.kit.corpus.LibelleDUnite
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.ReadingTheme
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -129,6 +130,7 @@ public fun YouTab(
      */
     peutAdministrer: Boolean = false,
     onAller: (DestinationVous) -> Unit,
+    onTheme: (ReadingTheme) -> Unit,
     onConnecter: (String) -> Unit,
     onDeconnecter: () -> Unit,
     onPasEncore: () -> Unit,
@@ -294,6 +296,10 @@ public fun YouTab(
                     fin = { Chevron() },
                 )
             }
+
+            Spacer(Modifier.height(espace.xl))
+
+            InterfaceSection(preferences.theme, onTheme)
 
             Spacer(Modifier.height(espace.xl))
 

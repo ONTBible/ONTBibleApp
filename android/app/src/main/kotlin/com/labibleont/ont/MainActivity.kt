@@ -1496,6 +1496,7 @@ private fun Racine(
             entreesDeLexique = lexique.entrees.size,
             fournisseurConnecte = fournisseurConnecte,
             sessionExpiree = sessionExpiree,
+            onTheme = { onPreferences(preferences.copy(theme = it)) },
             consentement = consentement,
             onConsentement = { allume ->
                 if (allume) {
@@ -2037,7 +2038,7 @@ private fun Racine(
                     )
 
                     affiche is Ecran.Reglage -> when (affiche.ou) {
-                        DestinationVous.LECTURE -> ReadingSettings(preferences, onPreferences)
+                        DestinationVous.LECTURE -> ReadingSettings(preferences, onPreferences, showsTheme = false)
                         DestinationVous.VERSET_DU_JOUR -> DailyVerseSettings(
                             preferences = preferences,
                             // Hors du fil principal, sur le vivier que l'app a
