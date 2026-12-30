@@ -1206,8 +1206,12 @@ pub fn build() -> Result<BuildResult, String> {
     known.extend(lemmes_du_glossaire.iter().map(|l| (l.clone(), l.clone())));
     form_index.extend(crate::inline::tav_index(&known));
     let form_index = form_index;
+    let mut display_only_hebrew: HashSet<String> = HashSet::new();
     for entry in glossary.iter_mut() {
         if let Some(fiche) = fiches.get(&entry.lemma) {
+            if hebrew_is_for_display_only(entry, fiche) {
+                display_only_hebrew.insert(entry.lemma.clone());
+            }
             wear_fiche(entry, fiche);
             // **La source déclarée traverse jusqu'à l'entrée émise.**
             //
@@ -2006,7 +2010,11 @@ pub fn build() -> Result<BuildResult, String> {
                     //
                     // Le §3 d'abord quand il existe : il est le lieu du terme, la
                     // fiche est le lieu du mot.
-                    hebreu: e.hebrew.as_deref().or(e.hebreu_de_la_fiche.as_deref()),
+                    hebreu: e
+                        .hebrew
+                        .as_deref()
+                        .or(e.hebreu_de_la_fiche.as_deref())
+                        .filter(|_| !display_only_hebrew.contains(&e.lemma)),
                     strong: e.strong.as_deref(),
                     shem: false,
                 }
@@ -3372,6 +3380,14 @@ fn unites_mut(livre: &mut Book) -> impl Iterator<Item = &mut Chapter> {
     livre.intro.iter_mut().chain(livre.chapters.iter_mut())
 }
 
+/// L'hébreu de cette entrée viendra-t-il de sa seule fiche, sans numéro ?
+///
+/// Il s'affiche, mais ne joint aucun mot du verset : par la forme seule, deux
+/// homographes (`min`, `min-preposition`) se confondraient.
+fn hebrew_is_for_display_only(entry: &GlossaryEntry, fiche: &crate::reference::Fiche) -> bool {
+    entry.hebrew.is_none() && fiche.source.as_ref().is_some_and(|s| s.strong.is_none())
+}
+
 /// Donne à une entrée de glossaire ce que sa fiche dit au lecteur.
 fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
     entry.definition = Some(fiche.blocs.clone());
@@ -3388,13 +3404,9 @@ fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
     entry.greek = fiche.greek.clone();
     // Vingt-trois mots, dont YHWH, n'ont pas d'hébreu au document de référence :
     // aucune liseuse n'affiche `hebreu_de_la_fiche`, et leur fiche s'ouvrait
-    // sans lui (#1147). Numéroté seulement, comme pour un mot courant.
+    // sans lui (#1147).
     if entry.hebrew.is_none() {
-        entry.hebrew = fiche
-            .source
-            .as_ref()
-            .filter(|s| s.strong.is_some())
-            .map(|s| s.hebreu.clone());
+        entry.hebrew = fiche.source.as_ref().map(|s| s.hebreu.clone());
     }
 }
 
@@ -3625,11 +3637,17 @@ mod tests {
         wear_fiche(&mut settled, &hebrew_card(Some("3068")));
         assert_eq!(settled.hebrew.as_deref(), Some("קָהָל"));
 
-        // Sans numéro, il joindrait par la forme : deux homographes se
-        // confondraient.
+        // Sans numéro, il s'affiche et ne joint rien ; celui du document de
+        // référence, lui, continue de joindre.
         let mut unnumbered = glossary_entry("mot");
+        assert!(hebrew_is_for_display_only(&unnumbered, &hebrew_card(None)));
+        assert!(!hebrew_is_for_display_only(
+            &unnumbered,
+            &hebrew_card(Some("3068"))
+        ));
+        assert!(!hebrew_is_for_display_only(&settled, &hebrew_card(None)));
         wear_fiche(&mut unnumbered, &hebrew_card(None));
-        assert_eq!(unnumbered.hebrew, None);
+        assert_eq!(unnumbered.hebrew.as_deref(), Some("יְהוָה"));
 
         let (_, mut greek_card) = fiche("mot", vec![]);
         greek_card.greek = vec![crate::schema::GreekForm {
