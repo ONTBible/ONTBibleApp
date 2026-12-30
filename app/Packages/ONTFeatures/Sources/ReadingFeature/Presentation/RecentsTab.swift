@@ -886,6 +886,9 @@ public struct RecentsTab: View {
         .offset(y: -barButton.growthBeyondBase / 2)
         .font(.body.weight(.medium))
         .imageScale(.large)
+        // Le système aussi arrête là ses symboles : au-delà, ils débordaient
+        // de leur rond.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         // **L'encre des boutons de la barre du système**, mesurée
         // (`ONTColors.barButtonInk`) : l'or d'`accent`, posé ici avant, les
         // rendait plus ternes qu'ailleurs sur la nuit, et dorés au lieu de
