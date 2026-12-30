@@ -1200,3 +1200,40 @@ lexique grec vient du pipeline, et ses propres lignes le portent.
 
 Rien ne change dans `dist/`, dans le backend ni dans la marque. Le champ
 `trailing` vient du pipeline (#1130), et ses propres lignes le portent.
+
+## 30 décembre 2026, soir — Android : la « Bible externe », la langue des fiches et le titre vide (Android #1144, #1151, #1161) *(local)*
+
+- **« Ce qu'il signifie »** ne se montre plus quand le corps d'une fiche commence
+  par son propre titre (#1144). iOS a la même règle.
+- **La Bible externe** (#1151, #1145) : YouVersion ou Bible Strong, pour les
+  renvois vers un livre pas encore traduit. Elle manquait sur Android alors que
+  la 1.1.0 l'annonce.
+- **La ligne de langue d'une fiche** dit ce que la fiche montre ou déclare, et
+  un mot que le grec seul écrit montre son grec (#1161, #1147, pendant de #1149).
+
+### Ce qui diffère d'iOS, et pourquoi
+
+Bible Strong absente, Android garde « pas encore traduit » : leur site répond 404
+sur une adresse de verset. iOS applique la même règle depuis #1146.
+
+### Deux pièges, et ce qui les évite
+
+- **Android 11 et plus dit absente une app qu'on n'a pas déclarée.** Les deux
+  paquets sont sous `<queries>` dans le manifeste, et une épreuve compare la
+  liste à l'énumération.
+- **Une nouveauté annoncée n'est pas une nouveauté portée.** Les notes de la
+  1.1.0 ont été relues contre le code d'Android ; la « Bible externe » y
+  manquait depuis le 16 décembre.
+
+### Éprouvé
+
+- La CI des trois PR est verte.
+- Vu sur l'émulateur, en sombre, sans plantage : la section à la taille normale
+  et à 2,0 ; « Ésaïe 45:18 » avec chacune des deux apps absentes ; malkhūth,
+  Naqdimon et « L'aveugle de Béth-Tsaydāʾ » avec un corpus du nouveau pipeline.
+- **Pas vu** : l'ouverture dans les apps YouVersion et Bible Strong installées.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Le code USFM des
+renvois et le champ `greek` viennent du pipeline, et leurs lignes sont les siennes.
