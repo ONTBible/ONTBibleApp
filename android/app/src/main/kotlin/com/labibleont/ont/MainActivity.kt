@@ -162,6 +162,7 @@ import com.labibleont.ont.data.remote.DiskSourceLexiconRepository
 import com.labibleont.ont.data.remote.DiskSourcesRepository
 import com.labibleont.ont.data.remote.SourcesUpdater
 import com.labibleont.ont.data.store.FileReaderStore
+import com.labibleont.ont.data.store.FileArrivalsStore
 import com.labibleont.ont.data.store.FileReadingTabsStore
 import com.labibleont.ont.designsystem.components.ONTModalSheet
 import com.labibleont.ont.designsystem.typography.ONTFonts
@@ -249,6 +250,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 
 /** Les onglets, dans l'ordre de la liseuse iOS. */
 private enum class Onglet {
@@ -847,11 +849,21 @@ public class MainActivity : ComponentActivity() {
             )
             val lexique: LexiconModel = viewModel(
                 key = "lexique",
-                factory = fabrique { LexiconModel(glossaire, prononciation, shemot, lecteursDuDisque.greekLexicon) },
+                factory = fabrique {
+                    LexiconModel(
+                        glossaire, prononciation, shemot, lecteursDuDisque.greekLexicon,
+                        arrivals = FileArrivalsStore(File(applicationContext.filesDir, "lexicon-arrivals.json"), rapporteur),
+                    )
+                },
             )
             val chuqqot: ChuqqotModel = viewModel(
                 key = "chuqqot",
-                factory = fabrique { ChuqqotModel(chuqqotDuCorpus) },
+                factory = fabrique {
+                    ChuqqotModel(
+                        chuqqotDuCorpus,
+                        arrivals = FileArrivalsStore(File(applicationContext.filesDir, "chuqqot-arrivals.json"), rapporteur),
+                    )
+                },
             )
             val qahal: QahalModel = viewModel(
                 key = "qahal",
@@ -1189,6 +1201,12 @@ private fun Racine(
     }
 
     LaunchedEffect(Unit) { lecture.chargerLArborescence() }
+    // Lus dès le lancement, et non à l'ouverture de leur onglet : le mois d'une
+    // nouveauté part du jour où elle arrive sur l'appareil (#1190).
+    LaunchedEffect(Unit) {
+        lexique.charger()
+        chuqqot.charger()
+    }
 
     // ## Suivre une adresse reçue
     //

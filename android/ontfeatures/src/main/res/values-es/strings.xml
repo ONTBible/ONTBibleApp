@@ -333,6 +333,9 @@
     <string name="filter_names">Nombres</string>
     <string name="filter_word_theme">Tema de las palabras</string>
     <string name="filter_reset">Restablecer</string>
+    <string name="filter_since_a_month">En el último mes</string>
+    <string name="filter_new_entries">Fichas nuevas</string>
+    <string name="chuqqah_new">Nueva</string>
     <plurals name="show_entries">
         <item quantity="one">Ver %1$d ficha</item>
         <item quantity="other">Ver %1$d fichas</item>

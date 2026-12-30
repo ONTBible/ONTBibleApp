@@ -6,6 +6,8 @@ import com.labibleont.ont.kit.glossary.ShemNature
 import com.labibleont.ont.kit.glossary.WordNature
 import com.labibleont.ont.kit.glossary.WordTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -22,13 +24,14 @@ class LexiconFilterCountsTest {
         )
 
     private val index = LexiconIndex(
-        listOf(
+        newRows = setOf("chesed", "noach").flatMap { listOf(LexiconRow.Term(term(it, WordNature.WORD)).id, LexiconRow.Name(ShemEntry(it, it)).id) }.toSet(),
+        glossary = listOf(
             term("YHWH", WordNature.DIVINE_NAME, hebrew = "יהוה"),
             term("chesed", WordNature.WORD, WordTheme.JUSTICE_AND_FAULT, hebrew = "חֶסֶד"),
             term("dibber", WordNature.VERB, WordTheme.SPEECH, hebrew = "דִּבֵּר"),
             term("yom", WordNature.WORD, WordTheme.TIME_AND_NUMBERS, hebrew = "יוֹם", tagged = false),
         ),
-        listOf(
+        shemot = listOf(
             ShemEntry("kenaan", "Kənaʿan", natures = listOf(ShemNature.PERSON, ShemNature.PLACE)),
             ShemEntry("noach", "Noaḥ", natures = listOf(ShemNature.PERSON)),
         ),
@@ -38,24 +41,32 @@ class LexiconFilterCountsTest {
 
     @Test
     fun `each count is the length of the list that choice would show`() {
-        for (query in listOf("", "ch", "zzz"))
-            for (scope in LexiconScope.entries)
-                for (language in LanguageChoice.entries)
-                    for (theme in themes) {
-                        val counts = index.counts(scope, query, language, theme)
-                        val case = "$scope $language $theme « $query »"
-                        assertEquals(case, index.rows(scope, query, language, theme).size, counts.shown)
-                        for (other in LexiconScope.entries) {
-                            val kept = theme.takeUnless { other.showsOnlyNames }
-                            assertEquals("$case → $other", index.rows(other, query, language, kept).size, counts[other])
-                        }
-                        for (other in LanguageChoice.entries) {
-                            assertEquals("$case → $other", index.rows(scope, query, other, theme).size, counts[other])
-                        }
-                        for (other in WordTheme.entries) {
-                            assertEquals("$case → $other", index.rows(scope, query, language, other).size, counts[other])
-                        }
-                    }
+        for (onlyNew in listOf(false, true))
+            for (query in listOf("", "ch", "zzz"))
+                for (scope in LexiconScope.entries)
+                    for (language in LanguageChoice.entries)
+                        for (theme in themes) check(scope, query, language, theme, onlyNew)
+    }
+
+    private fun check(scope: LexiconScope, query: String, language: LanguageChoice, theme: WordTheme?, onlyNew: Boolean) {
+        fun size(s: LexiconScope = scope, l: LanguageChoice = language, t: WordTheme? = theme, n: Boolean = onlyNew) =
+            index.rows(s, query, l, t, n).size
+        val counts = index.counts(scope, query, language, theme, onlyNew)
+        val case = "$scope $language $theme « $query » $onlyNew"
+        assertEquals(case, size(), counts.shown)
+        assertEquals("$case → nouvelles", size(n = true), counts.new)
+        for (other in LexiconScope.entries) {
+            val kept = theme.takeUnless { other.showsOnlyNames }
+            assertEquals("$case → $other", size(s = other, t = kept), counts[other])
+        }
+        for (other in LanguageChoice.entries) assertEquals("$case → $other", size(l = other), counts[other])
+        for (other in WordTheme.entries) assertEquals("$case → $other", size(t = other), counts[other])
+    }
+
+    @Test
+    fun `new entries are the ones that arrived, under every other filter`() {
+        assertEquals(listOf("chesed", "Noaḥ"), index.rows(LexiconScope.ALL, "", onlyNew = true).map { it.title })
+        assertEquals(listOf("Noaḥ"), index.rows(LexiconScope.PERSONS, "", onlyNew = true).map { it.title })
     }
 
     private inline fun <reified T> neverRead(): T =
@@ -76,5 +87,9 @@ class LexiconFilterCountsTest {
         model.toggle(WordTheme.SPEECH)
         model.toggle(WordTheme.SPEECH)
         assertNull(model.wordTheme)
+        model.toggleNew()
+        assertTrue(model.isFiltered)
+        model.showAll()
+        assertFalse(model.onlyNew)
     }
 }

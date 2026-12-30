@@ -327,6 +327,9 @@
     <string name="filter_names">名前</string>
     <string name="filter_word_theme">単語のテーマ</string>
     <string name="filter_reset">リセット</string>
+    <string name="filter_since_a_month">この1か月</string>
+    <string name="filter_new_entries">新しい項目</string>
+    <string name="chuqqah_new">新着</string>
     <plurals name="show_entries">
         <item quantity="other">%1$d件の項目を表示</item>
     </plurals>

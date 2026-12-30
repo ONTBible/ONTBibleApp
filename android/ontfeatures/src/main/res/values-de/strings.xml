@@ -332,6 +332,9 @@
     <string name="filter_names">Namen</string>
     <string name="filter_word_theme">Thema der Wörter</string>
     <string name="filter_reset">Zurücksetzen</string>
+    <string name="filter_since_a_month">Im letzten Monat</string>
+    <string name="filter_new_entries">Neue Einträge</string>
+    <string name="chuqqah_new">Neu</string>
     <plurals name="show_entries">
         <item quantity="one">%1$d Eintrag anzeigen</item>
         <item quantity="other">%1$d Einträge anzeigen</item>

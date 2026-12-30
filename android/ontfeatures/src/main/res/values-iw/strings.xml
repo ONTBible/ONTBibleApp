@@ -338,6 +338,9 @@
     <string name="filter_names">שמות</string>
     <string name="filter_word_theme">נושא המילים</string>
     <string name="filter_reset">איפוס</string>
+    <string name="filter_since_a_month">בחודש האחרון</string>
+    <string name="filter_new_entries">ערכים חדשים</string>
+    <string name="chuqqah_new">חדשה</string>
     <plurals name="show_entries">
         <item quantity="one">הצגת ערך אחד</item>
         <item quantity="two">הצגת ⁨%1$d⁩ ערכים</item>
