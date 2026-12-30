@@ -16,6 +16,7 @@ import com.labibleont.ont.designsystem.typography.ONTTypography
 import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
 import com.labibleont.ont.kit.corpus.Inline
 import com.labibleont.ont.kit.corpus.Verse
+import com.labibleont.ont.kit.corpus.plainText
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -521,6 +522,7 @@ public object ONTTextRenderer {
                     }
                     withStyle(typo.apparatus) { append(" / ") }
                     hebreu(node.hebrew, typo.hebrewSmall)
+                    trailingPart(node.trailing, typo, onTerme, onShem, onRenvoi, onReference, accentuation)
                     withStyle(typo.apparatus) { append(")") }
                 }
 
@@ -564,6 +566,32 @@ public object ONTTextRenderer {
                     ajouter(node.children, typo, inGloss, onTerme, onShem, onRenvoi, onReference, accentuation)
 
                 Inline.LineBreak -> append("\n")
+            }
+        }
+    }
+
+    /**
+     * Ce qui suit l'hébreu dans une parenthèse de niveau 3, à la voix de
+     * l'apparat : ni l'encre ni la taille du corps, qu'elle interrompt (#1129).
+     */
+    private fun AnnotatedString.Builder.trailingPart(
+        nodes: kotlin.collections.List<Inline>,
+        typo: ONTTypography,
+        onTerme: ((String) -> Unit)?,
+        onShem: ((String) -> Unit)?,
+        onRenvoi: ((String) -> Unit)?,
+        onReference: ((Inline.Reference) -> Unit)?,
+        accentuation: Color?,
+    ) {
+        for (node in nodes) {
+            when (node) {
+                is Inline.Text -> withStyle(typo.apparatus) { append(node.value) }
+                is Inline.Emphasis ->
+                    withStyle(typo.translit) { append(node.children.plainText(gloss = true, level3 = true)) }
+                else -> ajouter(
+                    listOf(node), typo, inGloss = true,
+                    onTerme, onShem, onRenvoi, onReference, accentuation,
+                )
             }
         }
     }
