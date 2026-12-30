@@ -20,6 +20,18 @@ public struct ONTSegmentGroup {
     }
 }
 
+/// Des choix réunis sous un titre dans la feuille — « Noms » au-dessus de
+/// Shemot, Personnes, Lieux (#1109).
+public struct ONTSegmentSection<Value: Hashable> {
+    let title: String?
+    let segments: [(valeur: Value, libelle: String)]
+
+    public init(title: String?, segments: [(Value, String)]) {
+        self.title = title
+        self.segments = segments.map { (valeur: $0.0, libelle: $0.1) }
+    }
+}
+
 /// Un choix entre quelques portées, dans les couleurs du thème.
 ///
 /// ## Pourquoi pas `.pickerStyle(.segmented)`
@@ -47,25 +59,36 @@ public struct ONTSegments<Valeur: Hashable>: View {
     @Namespace private var glissiere
     private var spacing = ONTSpacing()
 
-    private let segments: [(valeur: Valeur, libelle: String)]
+    private let sections: [ONTSegmentSection<Valeur>]
+    private var segments: [(valeur: Valeur, libelle: String)] { sections.flatMap(\.segments) }
     @Binding private var selection: Valeur
     private let title: String
-    private let secondary: ONTSegmentGroup?
+    private let secondary: [ONTSegmentGroup]
     @State private var choosing = false
 
     /// `title` nomme le filtre replié : VoiceOver lit « Filtre, Tout », et la
     /// feuille des choix le porte en titre.
     ///
-    /// `secondary` ajoute un second choix, combinable avec le premier — la
-    /// langue du Lexique (#1063, #1064). Il vit dans la feuille, sous le
-    /// premier, et la pastille dit les deux : « Verbes · Grec ».
+    /// `secondary` ajoute d'autres choix, combinables avec le premier — la
+    /// langue et le thème du Lexique (#1063, #1064, #1109). Ils vivent dans la
+    /// feuille, sous le premier, et la pastille les dit tous :
+    /// « Verbes · Grec · Parole ».
     public init(
         selection: Binding<Valeur>, segments: [(Valeur, String)],
+        title: String = String(localized: "Filtre")
+    ) {
+        self.init(
+            selection: selection, sections: [ONTSegmentSection(title: nil, segments: segments)],
+            title: title)
+    }
+
+    public init(
+        selection: Binding<Valeur>, sections: [ONTSegmentSection<Valeur>],
         title: String = String(localized: "Filtre"),
-        secondary: ONTSegmentGroup? = nil
+        secondary: [ONTSegmentGroup] = []
     ) {
         self._selection = selection
-        self.segments = segments.map { (valeur: $0.0, libelle: $0.1) }
+        self.sections = sections
         self.title = title
         self.secondary = secondary
     }
@@ -103,7 +126,7 @@ public struct ONTSegments<Valeur: Hashable>: View {
         // **Avec un second choix, toujours replié** : une rangée ne montrerait
         // que le premier, et le second n'aurait nulle part où vivre.
         Group {
-            if secondary == nil {
+            if secondary.isEmpty {
                 ViewThatFits(in: .horizontal) {
                     fitted(padding: spacing.m)
                     fitted(padding: spacing.s)
@@ -118,8 +141,8 @@ public struct ONTSegments<Valeur: Hashable>: View {
 
     private var selectedLabel: String {
         let primary = segments.first { $0.valeur == selection }?.libelle ?? ""
-        guard let secondary, let chosen = secondary.chosenLabel else { return primary }
-        return primary + " · " + chosen  // ne se traduit pas : séparateur
+        return ([primary] + secondary.compactMap(\.chosenLabel))
+            .joined(separator: " · ")  // ne se traduit pas : séparateur
     }
 
     private func choose(_ valeur: Valeur) {
@@ -163,22 +186,26 @@ public struct ONTSegments<Valeur: Hashable>: View {
     /// La feuille des choix : une rangée par choix, la coche sur le retenu.
     private var choices: some View {
         let list = List {
-            Section {
-                ForEach(segments, id: \.valeur) { segment in
-                    choiceRow(segment.libelle, chosen: segment.valeur == selection) {
-                        choose(segment.valeur)
-                        // Avec un second choix, la feuille reste ouverte : on
-                        // compose « Verbes » puis « Grec » sans la rouvrir.
-                        if secondary == nil { choosing = false }
+            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                Section {
+                    ForEach(section.segments, id: \.valeur) { segment in
+                        choiceRow(segment.libelle, chosen: segment.valeur == selection) {
+                            choose(segment.valeur)
+                            // Avec un second choix, la feuille reste ouverte : on
+                            // compose « Verbes » puis « Grec » sans la rouvrir.
+                            if secondary.isEmpty { choosing = false }
+                        }
                     }
+                } header: {
+                    if let title = section.title { Text(title).font(ONTUI.enteteDeListe) }
                 }
             }
-            if let secondary {
-                Section(header: Text(secondary.title).font(ONTUI.enteteDeListe)) {
-                    ForEach(Array(secondary.labels.enumerated()), id: \.offset) { index, label in
-                        choiceRow(label, chosen: index == secondary.selection.wrappedValue) {
+            ForEach(secondary, id: \.title) { group in
+                Section(header: Text(group.title).font(ONTUI.enteteDeListe)) {
+                    ForEach(Array(group.labels.enumerated()), id: \.offset) { index, label in
+                        choiceRow(label, chosen: index == group.selection.wrappedValue) {
                             ONTHaptique.cran()
-                            secondary.selection.wrappedValue = index
+                            group.selection.wrappedValue = index
                         }
                     }
                 }
@@ -198,7 +225,7 @@ public struct ONTSegments<Valeur: Hashable>: View {
                         // Avec un second choix, la feuille ne se ferme plus au
                         // toucher : un bouton nommé la referme, plutôt qu'un
                         // glissement que rien ne signale.
-                        if secondary != nil {
+                        if !secondary.isEmpty {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button(String(localized: "Fermer")) { choosing = false }
                             }

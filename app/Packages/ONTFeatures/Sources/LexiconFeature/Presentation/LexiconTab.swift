@@ -18,6 +18,8 @@ public struct LexiconTab: View {
     /// La langue, combinable avec le filtre (#1063, #1064) — un rang de
     /// `LanguageChoice.allCases`, 0 pour « Toutes ».
     @State private var languageIndex = 0
+    /// Le thème des mots, combinable lui aussi (#1109) ; `nil` pour tous.
+    @State private var wordTheme: WordTheme?
     @State private var sourceWordChosen: SourceWordSelection?
     @State private var selected: LemmaSelection?
     @State private var nomChoisi: NomSelectionne?
@@ -27,7 +29,8 @@ public struct LexiconTab: View {
 
     public var body: some View {
         let language = LexiconModel.LanguageChoice.allCases[languageIndex]
-        let sections = model.sections(scope: scope, language: language, search: search)
+        let sections = model.sections(
+            scope: scope, language: language, theme: wordTheme, search: search)
         let letters = sections.map(\.lettre)
         let showsRail = showsRail(sections)
         NavigationStack {
@@ -64,11 +67,8 @@ public struct LexiconTab: View {
                     // de navigation reste visible — ce que l'insert écrasait.
                     ONTSegments(
                         selection: $scope,
-                        segments: LexiconModel.Scope.allCases.map { ($0, $0.label) },
-                        secondary: ONTSegmentGroup(
-                            title: String(localized: "Langue"),
-                            labels: LexiconModel.LanguageChoice.allCases.map(\.label),
-                            selection: $languageIndex)
+                        sections: scopeSections,
+                        secondary: secondaryChoices
                     )
                     .ontSegmentsDeListe()
                     // **Le sélecteur arrive après le hero, avant les
@@ -89,7 +89,13 @@ public struct LexiconTab: View {
                 // Sous les filtres, et non par-dessus la liste : voir
                 // `ONTEtatVideDeRecherche`.
                 if sections.isEmpty {
-                    Section { ONTEtatVideDeRecherche(texte: search) }
+                    Section {
+                        if search.isEmpty {
+                            NothingMatchesFilters(showAll: resetFilters)
+                        } else {
+                            ONTEtatVideDeRecherche(texte: search)
+                        }
+                    }
                 }
 
                 // **Une section par lettre**, et non une seule liste plate.
@@ -138,7 +144,11 @@ public struct LexiconTab: View {
             // les lettres — relevé à l'écran : « 214 » à deux points du « D ».
             // Le rail se pose *par-dessus* la liste ; c'est donc à la liste de
             // lui céder la place, pas au rail de se serrer.
-            .safeAreaPadding(.trailing, showsRail ? 20 : 0)
+            //
+            // Toujours, même sans rail : une rangée déjà à l'écran ne se
+            // remesure pas quand cette marge change, et gardait sa largeur
+            // sous le rail revenu.
+            .safeAreaPadding(.trailing, 20)
             // **Le rail ne paraît qu'à la liste entière.**
             //
             // Sur un résultat de recherche il mentirait : ses lettres
@@ -159,6 +169,11 @@ public struct LexiconTab: View {
             .ontScreen()
             .navigationTitle("Lexique")
             .ontDrawerButton()
+            // Un nom n'a pas de thème : gardé en silence, celui des mots
+            // revenait plus tard filtrer une liste, sans qu'on l'ait remis.
+            .onChange(of: scope) { _, scope in
+                if scope.showsOnlyNames { wordTheme = nil }
+            }
             .searchable(
                 text: $search,
                 prompt: "Un terme, un mot français, de l'hébreu…"
@@ -186,6 +201,37 @@ public struct LexiconTab: View {
         .ontColumn()
     }
 
+    private var scopeSections: [ONTSegmentSection<LexiconModel.Scope>] {
+        let available = model.availableScopes
+        return LexiconModel.Scope.Family.allCases.map { family in
+            ONTSegmentSection(
+                title: family.label,
+                segments: available.filter { $0.family == family }.map { ($0, $0.label) })
+        }
+    }
+
+    /// La langue, puis le thème — celui-ci pour les mots seulement, et quand le
+    /// corpus en porte.
+    private var secondaryChoices: [ONTSegmentGroup] {
+        let language = ONTSegmentGroup(
+            title: String(localized: "Langue"),
+            labels: LexiconModel.LanguageChoice.allCases.map(\.label),
+            selection: $languageIndex)
+        let themes = model.availableThemes
+        guard !themes.isEmpty, !scope.showsOnlyNames else { return [language] }
+        return [
+            language,
+            ONTSegmentGroup(
+                title: String(localized: "Thème des mots"),
+                labels: [String(localized: "Tous")] + themes.map(FicheLanguageLabel.theme),
+                // Le rang se lit dans la liste du moment : un corpus reçu
+                // pendant la lecture peut ajouter un thème.
+                selection: Binding(
+                    get: { wordTheme.flatMap(themes.firstIndex(of:)).map { $0 + 1 } ?? 0 },
+                    set: { wordTheme = $0 > 0 ? themes[$0 - 1] : nil })),
+        ]
+    }
+
     /// Un nom propre et un terme n'ont ni la même rangée ni la même feuille :
     /// un nom n'a pas de forme rendue, et sa fiche a ses propres mouvements.
     @ViewBuilder
@@ -207,9 +253,36 @@ public struct LexiconTab: View {
 
     /// Le rail ne paraît qu'à la liste entière, et seulement si elle est assez
     /// longue pour qu'un pouce y gagne quelque chose.
+    private func resetFilters() {
+        scope = .all
+        languageIndex = 0
+        wordTheme = nil
+    }
+
     private func showsRail(_ sections: [TrancheAlphabetique<LexiconRow>]) -> Bool {
         search.isEmpty && sections.count > 1
             && sections.reduce(0) { $0 + $1.entrees.count } >= 20
+    }
+}
+
+/// Des filtres qui ne laissent rien : « Intraduisibles » et « Grec », par
+/// exemple. Personne n'a rien cherché, donc pas d'orthographe à vérifier.
+private struct NothingMatchesFilters: View {
+    let showAll: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Aucun mot avec ces filtres", systemImage: "line.3.horizontal.decrease")
+        } actions: {
+            Button("Tout afficher", action: showAll)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("show-all-words")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets())
     }
 }
 
@@ -345,7 +418,7 @@ private struct RangeeDeNom: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(UnbrokenTranscription.display(nom.title))
                 .font(ONTUI.hebreu(.ligne))
-                .foregroundStyle(ONTColors.shem(theme.mode))
+                .foregroundStyle(ONTColors.name(nom.natures, theme.mode))
                 .layoutPriority(1)  // même raison que dans EntryRow
             Spacer(minLength: 8)
             if let hebrew = nom.hebrew {
