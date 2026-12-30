@@ -1,5 +1,6 @@
 package com.labibleont.ont.features.lexicon
 
+import androidx.compose.foundation.BorderStroke
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -117,6 +118,7 @@ internal fun LexiconFilter(
  */
 @Composable
 internal fun NothingMatchesFilters(onShowAll: () -> Unit) {
+    val theme = LocalReadingTheme.current
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -126,9 +128,13 @@ internal fun NothingMatchesFilters(onShowAll: () -> Unit) {
             stringResource(R.string.no_word_with_filters),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
-            color = ONTColors.ink(LocalReadingTheme.current),
+            color = ONTColors.ink(theme),
         )
-        OutlinedButton(onClick = onShowAll) { Text(stringResource(R.string.show_all_words)) }
+        OutlinedButton(
+            onClick = onShowAll,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = ONTColors.accent(theme)),
+            border = BorderStroke(1.dp, ONTColors.accent(theme)),
+        ) { Text(stringResource(R.string.show_all_words)) }
     }
 }
 
