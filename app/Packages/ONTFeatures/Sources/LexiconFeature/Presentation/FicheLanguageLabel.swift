@@ -73,6 +73,7 @@ enum FicheLanguageLabel {
     static func filter(_ filter: LexiconFilter) -> String {
         guard filter.isActive else { return LexiconModel.Scope.all.label }
         return [
+            filter.onlyNew ? String(localized: "Nouvelles fiches") : nil,
             filter.scope == .all ? nil : filter.scope.label,
             filter.language == .all ? nil : filter.language.label,
             filter.theme.map(theme),
