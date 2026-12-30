@@ -1,3 +1,4 @@
+import ChuqqotFeature
 import ONTDesignSystem
 import ONTKit
 import SwiftUI
@@ -23,6 +24,7 @@ public struct RecentsTab: View {
     @Environment(RecentsModel.self) private var recents
     @Environment(Router.self) private var router
     @Environment(ReadingModel.self) private var reading
+    @Environment(ChuqqotModel.self) private var chuqqot
     @Environment(\.ontTabFilter) private var tabFilter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ontTheme) private var theme
@@ -176,6 +178,7 @@ public struct RecentsTab: View {
     private func visibleTabs(_ group: ReadingTabGroup) -> [ReadingTab] {
         let query = isSearchingTabs ? tabQuery : tabFilter
         return group.tabs.filter { tab in
+            if let title = tab.chuqqahId.flatMap(chuqqot.title) { return ONTTabFilter.matches(query, title) }
             guard let book = reading.outline(tab.bookId) else { return true }
             return ONTTabFilter.matches(query, in: book.searchableNames)
         }
@@ -1093,7 +1096,7 @@ public struct RecentsTab: View {
     /// Le menu de l'appui long sur une carte — celui de Safari, dans son ordre.
     @ViewBuilder
     private func cardMenu(_ tab: ReadingTab) -> some View {
-        if tab.id != recents.current.activeTabId {
+        if tab.id != recents.current.activeTabId, tab.chuqqahId == nil {
             Button("Mettre en lecture", systemImage: "book.fill") { makeActive(tab) }
         }
         Button("Copier la référence", systemImage: "link") { copy([tab.id]) }
@@ -1182,7 +1185,7 @@ public struct RecentsTab: View {
                     },
                 ])
             let reading: [UIMenuElement] =
-                tab.id == recents.current.activeTabId
+                tab.id == recents.current.activeTabId || tab.chuqqahId != nil
                 ? [] : [action(String(localized: "Mettre en lecture"), "book.fill") { makeActive(tab) }]
             return UIMenu(children: reading + [
                 action(String(localized: "Copier la référence"), "link") { copy([tab.id]) },
@@ -1298,6 +1301,7 @@ public struct RecentsTab: View {
     /// Le nom du livre et l'adresse, sans lien — l'intitulé d'un onglet dans
     /// un menu.
     private func shortReference(_ tab: ReadingTab) -> String {
+        if let id = tab.chuqqahId { return chuqqot.title(id) ?? id }
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
         let locator = tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
         let name = reading.outline(tab.bookId).map {
@@ -1307,6 +1311,7 @@ public struct RecentsTab: View {
     }
 
     private func reference(_ tab: ReadingTab) -> String {
+        if tab.chuqqahId != nil { return shortReference(tab) }
         let unit = tab.chapterId.replacingOccurrences(of: "\(tab.bookId)-", with: "")
         let locator = tab.verse.map { ReferenceStyle.chapterVerse(unit, "\($0)") } ?? unit
         let name = reading.outline(tab.bookId).map {
@@ -1421,6 +1426,7 @@ public struct RecentsTab: View {
         switch card {
         case .tab(let id):
             guard let tab = recents.current.tabs.first(where: { $0.id == id }) else { return }
+            if let chuqqah = tab.chuqqahId { return router.openChuqqah(chuqqah, block: tab.verse) }
             recents.activate(id)
             // Une carte porte son verset : il s'allume à l'arrivée, comme une
             // recherche (Gloire, 11 décembre 2026).
@@ -1491,6 +1497,7 @@ private struct TabCard: View {
     var isReferenceHidden = false
 
     @Environment(ReadingModel.self) private var model
+    @Environment(ChuqqotModel.self) private var chuqqot
     @Environment(\.ontTheme) private var theme
     private var spacing = ONTSpacing()
 
@@ -1577,11 +1584,16 @@ private struct TabCard: View {
     /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais.
     private var reference: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: isMarkedActive ? "book.fill" : "book")
+            Image(systemName: tab.chuqqahId != nil ? "books.vertical" : isMarkedActive ? "book.fill" : "book")
                 .font(ONTUI.caption)
                 .foregroundStyle(ONTColors.accent(theme.mode))
                 .accessibilityHidden(true)
-            if let book = model.outline(tab.bookId) {
+            if let id = tab.chuqqahId {
+                Text(chuqqot.title(id) ?? id)
+                    .font(ONTUI.etiquetteTranslitteree)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            } else if let book = model.outline(tab.bookId) {
                 Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: receivedFrench))
                     // **En Jost, l'exception voulue** à l'hébreu en Literata
                     // italique : Gloire, 16 décembre 2026, « remets en Jost
@@ -1594,11 +1606,13 @@ private struct TabCard: View {
             } else {
                 Text(tab.bookId).lineLimit(1)
             }
-            Text(locator)
-                .monospacedDigit()
-                .foregroundStyle(ONTColors.accent(theme.mode))
-                .fixedSize()
-                .layoutPriority(1)
+            if tab.chuqqahId == nil {
+                Text(locator)
+                    .monospacedDigit()
+                    .foregroundStyle(ONTColors.accent(theme.mode))
+                    .fixedSize()
+                    .layoutPriority(1)
+            }
         }
         // Un cran sous le corps : « moins gros le texte sous la carte »,
         // Gloire, 11 décembre 2026.
@@ -1629,6 +1643,12 @@ private struct TabCard: View {
                                 .lineLimit(1)
                                 // En sélection, la coche flotte dans le coin :
                                 // la ligne du haut lui laisse sa place.
+                                .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
+                        }
+                        if tab.chuqqahId != nil {
+                            Text(verbatim: "Ḥuqqah")
+                                .font(ONTUI.nom(.legende, hebreu: true))
+                                .foregroundStyle(.tertiary)
                                 .padding(.trailing, isSelected == nil ? 0 : spacing.xl)
                         }
                         page
@@ -1672,6 +1692,7 @@ private struct TabCard: View {
     /// Les versets de la page, à partir du verset de l'onglet — assez pour
     /// remplir la vignette, qui coupe le reste.
     private var page: Text {
+        if let id = tab.chuqqahId { return Text(verbatim: chuqqot.excerpt(id, from: tab.verse ?? 0)) }
         guard let chapter = model.chapter(book: tab.bookId, id: tab.chapterId) else { return Text(verbatim: "") }
         let start = chapter.verses.firstIndex { $0.n == tab.verse } ?? 0
         return chapter.verses[start...].prefix(8).reduce(Text(verbatim: "")) { page, verse in
@@ -1767,6 +1788,7 @@ private struct PinnedPill: View {
     let open: () -> Void
 
     @Environment(ReadingModel.self) private var model
+    @Environment(ChuqqotModel.self) private var chuqqot
     @Environment(\.ontTheme) private var theme
     private var spacing = ONTSpacing()
     @ScaledMetric(relativeTo: .caption) private var pinDiameter: CGFloat = 26
@@ -1784,13 +1806,15 @@ private struct PinnedPill: View {
             // demi-gras, l'épingle dans un rond à droite. L'encre devient le
             // fond et le fond l'encre : sombre sur parchemin, claire la nuit.
             HStack(spacing: spacing.s) {
-                Image(systemName: "book.closed.fill")
+                Image(systemName: tab.chuqqahId == nil ? "book.closed.fill" : "books.vertical.fill")
                     .font(ONTUI.caption)
                     .foregroundStyle(ONTColors.accent(theme.mode))
                 Text(name).lineLimit(1)
-                Text(locator)
-                    .monospacedDigit()
-                    .foregroundStyle(ONTColors.accent(theme.mode))
+                if tab.chuqqahId == nil {
+                    Text(locator)
+                        .monospacedDigit()
+                        .foregroundStyle(ONTColors.accent(theme.mode))
+                }
                 Image(systemName: isSelected == true ? "checkmark" : "pin.fill")
                     .font(ONTUI.caption2.weight(.bold))
                     .frame(width: pinDiameter, height: pinDiameter)
@@ -1810,6 +1834,7 @@ private struct PinnedPill: View {
     }
 
     private var name: String {
+        if let id = tab.chuqqahId { return chuqqot.title(id) ?? id }
         guard let book = model.outline(tab.bookId) else { return tab.bookId }
         return book.ontName(model.preferences.bookNaming)
     }
