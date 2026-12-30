@@ -77,9 +77,7 @@ public struct ShemSheet: View {
                         ) {
                             // La langue où le texte écrit le nom (#1063), à
                             // la place de « Nom propre ».
-                            Text(FicheLanguageLabel.name(entree.languages))
-                                .font(ONTUI.caption)
-                                .foregroundStyle(.secondary)
+                            FicheLanguageLine(text: FicheLanguageLabel.name(entree.languages))
                         }
                         .accessibilityElement(children: .combine)
                     }

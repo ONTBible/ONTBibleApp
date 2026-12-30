@@ -37,6 +37,20 @@ enum FicheLanguageLabel {
     }
 }
 
+/// La même ligne sur les trois fiches, à l'encre pleine : en `caption` gris,
+/// c'était le texte le moins lisible de la carte sur les thèmes sombres.
+struct FicheLanguageLine: View {
+    @Environment(\.ontTheme) private var theme
+
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(ONTUI.callout)
+            .foregroundStyle(theme.ink)
+    }
+}
+
 /// L'écriture d'origine d'une fiche, dans la fonte qui la dessine.
 ///
 /// L'hébreu carré prend la fonte hébraïque de l'interface (Ezra SIL par

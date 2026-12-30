@@ -82,9 +82,7 @@ public struct TermSheet: View {
                 ) {
                     // Sur toutes les fiches, la langue et la nature (#1063) :
                     // un mot courant comme *yom* dit « Mot hébreu ».
-                    Text(FicheLanguageLabel.word(entry.nature, entry.language))
-                        .font(ONTUI.caption)
-                        .foregroundStyle(.secondary)
+                    FicheLanguageLine(text: FicheLanguageLabel.word(entry.nature, entry.language))
 
                     if let rendering = entry.rendering, rendering != entry.title {
                         Text(rendering)
@@ -228,9 +226,7 @@ public struct SourceWordSheet: View {
                     titleColor: ONTColors.brandInk(theme.mode),
                     script: entry.language
                 ) {
-                    Text(FicheLanguageLabel.word(entry.nature, entry.language))
-                        .font(ONTUI.caption)
-                        .foregroundStyle(.secondary)
+                    FicheLanguageLine(text: FicheLanguageLabel.word(entry.nature, entry.language))
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -252,7 +248,7 @@ public struct SourceWordSheet: View {
                     Text(
                         "Cette fiche n'est pas encore sur l'appareil. Elle arrivera à la prochaine synchronisation."
                     )
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(theme.ink)
                     .font(ONTUI.ligneDeListe)
                 case nil:
                     ProgressView()
