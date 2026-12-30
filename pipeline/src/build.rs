@@ -1615,7 +1615,7 @@ pub fn build() -> Result<BuildResult, String> {
     //
     // Le détail de la décision — et de ce qu'on refuse de deviner — vit dans
     // `niveau_trois.rs`.
-    let restes_du_niveau_trois = {
+    let (restes_du_niveau_trois, translit_index) = {
         // Une fiche de Shem déclare ses formes comme les autres : *Kūsh* ouvre
         // `Koush`, que sa clé seule ne laisse pas retrouver.
         let published: HashSet<String> = shemot.iter().map(|e| e.lemma.clone()).collect();
@@ -1667,7 +1667,7 @@ pub fn build() -> Result<BuildResult, String> {
                 niveau_trois::resoudre(n, &index, &mut restes);
             }
         }
-        restes
+        (restes, index)
     };
     // **Les renvois des fiches, résolus comme ceux des livres.**
     //
@@ -1720,6 +1720,22 @@ pub fn build() -> Result<BuildResult, String> {
         let index = renvois::Index::nouveau(&corpora);
         for c in &mut chuqqot.publiees {
             renvois::resoudre_les_references(&mut c.blocks, &index);
+        }
+    }
+    // Leurs mots aussi, comme ceux des unités et des fiches : sans ces deux
+    // passes, une forme fléchie y gardait un lemme qu'aucune fiche livrée ne
+    // porte, et le mot doré n'ouvrait rien (#1172).
+    {
+        let formes: BTreeMap<String, String> = form_index
+            .iter()
+            .map(|(f, l)| (f.clone(), l.clone()))
+            .collect();
+        // Le rapport suit le corpus publié ; les ḥuqqot n'y ajoutent pas leurs
+        // translittérations non résolues.
+        let mut unreported = niveau_trois::Restes::default();
+        for c in &mut chuqqot.publiees {
+            controles::canoniser(&mut c.blocks, &formes);
+            niveau_trois::resoudre(&mut c.blocks, &translit_index, &mut unreported);
         }
     }
     let chuqqot = chuqqot;
@@ -2295,7 +2311,8 @@ pub fn build() -> Result<BuildResult, String> {
     // toute leur raison d'être — le rapport rendait `0` en normalisant
     // autrement que le fichier livré.
     let unites_publiees: Vec<&Chapter> = written.iter().flat_map(|b| unites(b)).collect();
-    let liens_morts = controles::liens_morts(&unites_publiees, &glossary, &shemot);
+    let liens_morts =
+        controles::liens_morts(&unites_publiees, &glossary, &shemot, &chuqqot.publiees);
     let hors_de_portee = controles::hors_de_portee(&unites_publiees);
     let formes_partagees = controles::formes_a_deux_proprietaires(&glossary);
     let deux_couches = controles::lemmes_des_deux_couches(&glossary, &shemot);
