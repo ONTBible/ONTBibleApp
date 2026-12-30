@@ -2964,6 +2964,7 @@ private struct SettingsPreview: View {
 /// c'est-à-dire exactement quand il a besoin de lire les libellés.
 public struct ThemeRow: View {
     @Environment(\.ontTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding private var selection: ReadingTheme
     private let systemImage: String?
 
@@ -2997,14 +2998,20 @@ public struct ThemeRow: View {
                 }
             }
         } label: {
-            HStack(spacing: 8) {
+            // En gros texte, la valeur passe dessous : côte à côte, « Thème »
+            // se coupait après sa première lettre.
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
                 title
-                Spacer(minLength: 8)
-                Text(selection.label).font(ONTUI.body)
-                    .foregroundStyle(ONTColors.brandInk(theme.mode))
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(ONTUI.footnote.weight(.semibold))
-                    .foregroundStyle(ONTColors.brandInk(theme.mode))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 8) {
+                    Text(selection.label).font(ONTUI.body)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(ONTUI.footnote.weight(.semibold))
+                }
+                .foregroundStyle(ONTColors.brandInk(theme.mode))
             }
             .contentShape(.rect)
         }
