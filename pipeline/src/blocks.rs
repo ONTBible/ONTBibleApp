@@ -402,6 +402,22 @@ mod tests {
         assert_eq!(rows[0].len(), 2, "{rows:?}");
     }
 
+    /// Dans un tableau, la barre d'un mot d'or s'écrit `\|`, comme celle d'un lien.
+    #[test]
+    fn a_keyed_gold_word_stays_in_its_cell() {
+        let blocs = parse_blocks(&lignes(
+            "| mot | sens |\n|---|---|\n| **banah\\|bənōth** | bâtir |",
+        ));
+        let Some(Block::Table { rows, .. }) = blocs.first() else {
+            panic!("pas de tableau : {blocs:?}");
+        };
+        assert_eq!(rows[0].len(), 2, "{rows:?}");
+        assert!(
+            matches!(&rows[0][0][..], [Inline::Term { v, lemma }] if v == "bənōth" && lemma == "banah"),
+            "{rows:?}"
+        );
+    }
+
     #[test]
     fn un_tableau_demande_sa_ligne_de_separation() {
         let avec = parse_blocks(&lignes("| a | b |\n|---|---|\n| 1 | 2 |"));
