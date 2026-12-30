@@ -111,13 +111,18 @@ public enum ONTRadius {
     public static let highlight: CGFloat = 6
     /// Blocs secondaires.
     public static let block: CGFloat = 18
-    /// Cartes de premier plan.
-    /// 16 pt — un hero, le pavé d'appel en tête d'onglet.
+    /// L'arrondi qu'iOS donne aux sections d'une liste groupée.
     ///
-    /// Entre `block` et `card` : plus doux qu'une rangée de liste, plus ferme
-    /// qu'une carte de contenu. Il était écrit `16` en dur dans
-    /// `HeroDePrononciation`, quatre fois dans le même corps.
-    public static let hero: CGFloat = 16
+    /// Il ne se choisit pas : la liste recoupe tout ce qu'elle porte. Mesuré
+    /// sur l'iPhone le 30/12/26 ; `HeroCornerTests` rougit si iOS en change.
+    public static let groupedList: CGFloat = 26
+    /// Un hero, le pavé d'appel en tête d'onglet.
+    ///
+    /// Celui des listes groupées, et pas un nombre à lui : dans l'onglet Bible,
+    /// un hero moins arrondi était recoupé, et paraissait plus rond que celui
+    /// du Lexique (#1163).
+    public static let hero: CGFloat = groupedList
+    /// Cartes de premier plan.
     public static let card: CGFloat = 22
     /// Une feuille modale — la carte du Mac, à hauteur de ce que l'iPad donne.
     ///
@@ -163,6 +168,22 @@ public enum ONTRadius {
     ///
     /// Le plus ferme de la gamme : il épouse une ligne de texte, pas un bloc.
     public static let refus: CGFloat = 8
+
+    // MARK: - Nommés le 30 décembre 2026, à valeur égale (#1163)
+    //
+    // `scripts/check-corner-radii.py` refuse désormais un arrondi écrit en
+    // chiffres ailleurs que dans ce fichier.
+
+    /// Le filtre replié, et les choix de sa feuille.
+    public static let filterPill: CGFloat = 22
+    /// Une rangée de liste sur le Mac, dessinée en carte.
+    public static let macRow: CGFloat = 12
+    /// Un message bref, posé en bas de l'écran.
+    public static let briefMessage: CGFloat = 26
+    /// Un son, dans la feuille de prononciation.
+    public static let soundCard: CGFloat = 20
+    /// Le voile sous un terme survolé.
+    public static let hoveredTerm: CGFloat = 4
 }
 
 /// La largeur de lecture.

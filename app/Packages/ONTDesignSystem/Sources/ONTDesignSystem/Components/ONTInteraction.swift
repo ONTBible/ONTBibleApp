@@ -79,7 +79,7 @@ extension View {
     /// `souleve` ajoute une levée d'un centième — pour les cartes et les
     /// cases, pas pour les longues lignes, qu'une levée ferait trembler.
     public func ontSurvol(
-        dans forme: some Shape = RoundedRectangle(cornerRadius: 12), souleve: Bool = false
+        dans forme: some Shape = RoundedRectangle(cornerRadius: ONTRadius.macRow), souleve: Bool = false
     ) -> some View {
         modifier(ONTSurvol(forme: AnyShape(forme), souleve: souleve))
     }
@@ -216,11 +216,11 @@ public struct ONTCarteDeLigne: ViewModifier {
                 .padding(.horizontal, espace.m)
                 .padding(.vertical, espace.s + 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.surface, in: .rect(cornerRadius: 12))
-                .ontSurvol(dans: RoundedRectangle(cornerRadius: 12))
+                .background(theme.surface, in: .rect(cornerRadius: ONTRadius.macRow))
+                .ontSurvol(dans: RoundedRectangle(cornerRadius: ONTRadius.macRow))
                 // De bord à bord — le vide entre le libellé et le compte
                 // répond comme le reste. C'est la leçon du sommaire.
-                .contentShape(.rect(cornerRadius: 12))
+                .contentShape(.rect(cornerRadius: ONTRadius.macRow))
         #else
             content
         #endif

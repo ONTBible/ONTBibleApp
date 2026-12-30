@@ -170,7 +170,7 @@ struct BriefMessageCapsule: View {
     @Environment(\.ontTheme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 26, style: .continuous) }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: ONTRadius.briefMessage, style: .continuous) }
 
     var body: some View {
         // En gros texte, « Annuler » passe dessous : à côté, il coupait le mot
