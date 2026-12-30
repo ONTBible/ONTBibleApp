@@ -159,6 +159,11 @@ public struct LexiconTab: View {
             .ontScreen()
             .navigationTitle("Lexique")
             .ontDrawerButton()
+            // Un nom n'a pas de thème : gardé en silence, celui des mots
+            // revenait plus tard filtrer une liste, sans qu'on l'ait remis.
+            .onChange(of: scope) { _, scope in
+                if scope.showsOnlyNames { wordTheme = nil }
+            }
             .searchable(
                 text: $search,
                 prompt: "Un terme, un mot français, de l'hébreu…"
