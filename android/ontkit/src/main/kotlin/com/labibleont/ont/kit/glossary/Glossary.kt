@@ -43,7 +43,13 @@ public data class GlossaryEntry(
     public val language: SourceLanguage = SourceLanguage.HEBREW,
     public val nature: WordNature = WordNature.WORD,
     public val theme: WordTheme? = null,
-)
+    /** Son grec, pour un mot que le grec seul écrit (`ἀγορά`) (#1147). */
+    public val greek: kotlin.collections.List<GreekForm> = emptyList(),
+) {
+    /** Voir [attestedLanguages]. */
+    public val languages: kotlin.collections.List<SourceLanguage>
+        get() = attestedLanguages(language, hebrew, greek)
+}
 
 /**
  * Le niveau où une forme paraît (§2.1).
