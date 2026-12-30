@@ -12,7 +12,6 @@ struct LexiconFilterSheet: View {
     @Environment(\.ontTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.locale) private var locale
     private let spacing = ONTSpacing()
 
     @Binding private var filter: LexiconFilter
@@ -121,14 +120,14 @@ struct LexiconFilterSheet: View {
         _ label: String, count: Int, chosen: Bool, choose: @escaping (inout LexiconFilter) -> Void
     ) -> some View {
         let ink = chosen ? ONTColors.onBrand(theme.mode) : ONTColors.ink(theme.mode)
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: ONTRadius.filterPill, style: .continuous)
         return Button { change(choose) } label: {
             // La coche, et pas la seule couleur : le choix se voit aussi quand
             // les teintes se distinguent mal.
             let tick = Image(systemName: "checkmark").fontWeight(.semibold)
             let name = Text(label).fontWeight(chosen ? .semibold : .regular)
                 .shrinksRatherThanBreakingWords(in: label)
-            let number = Text(count, format: .number.locale(locale))
+            let number = Text(count, format: .number)
                 .monospacedDigit()
                 .foregroundStyle(chosen ? ink : ONTColors.inkSoft(theme.mode))
                 .lineLimit(1)
@@ -174,13 +173,7 @@ struct LexiconFilterSheet: View {
     private func showResults(_ count: Int) -> some View {
         Button(action: close) {
             Group {
-                if count > 0 {
-                    // La même locale que les pastilles : « 1.871 » s'écrivait
-                    // sous « 1 871 ».
-                    Text(String(localized: "Voir \(count) fiches", locale: locale))
-                } else {
-                    Text("Aucun mot avec ces filtres")
-                }
+                if count > 0 { Text("Voir \(count) fiches") } else { Text("Aucun mot avec ces filtres") }
             }
             .font(ONTUI.body.weight(.semibold))
             .multilineTextAlignment(.center)
@@ -188,7 +181,7 @@ struct LexiconFilterSheet: View {
             .frame(maxWidth: .infinity, minHeight: 50)
             .padding(.horizontal, spacing.m)
             .background(
-                RoundedRectangle(cornerRadius: 25, style: .continuous)
+                RoundedRectangle(cornerRadius: ONTRadius.sheetButton, style: .continuous)
                     .fill(ONTColors.brandInk(theme.mode)))
             .contentShape(.rect)
         }

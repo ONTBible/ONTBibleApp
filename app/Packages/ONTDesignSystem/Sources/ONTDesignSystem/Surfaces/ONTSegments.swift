@@ -38,10 +38,10 @@ public struct ONTFilterPill: View {
             .padding(.horizontal, spacing.m)
             .padding(.vertical, spacing.s)
             .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                RoundedRectangle(cornerRadius: ONTRadius.filterPill, style: .continuous)
                     .fill(ONTColors.brandInk(theme.mode))
             )
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: ONTRadius.filterPill, style: .continuous))
         }
         .buttonStyle(.ontPresse)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -376,4 +376,10 @@
     <string name="group_deleted">הקבוצה נמחקה</string>
     <string name="interface_section">ממשק</string>
     <string name="interface_language">שפה</string>
+    <string name="external_bible">תנ״ך חיצוני</string>
+    <string name="external_bible_app">אפליקציה</string>
+    <string name="external_bible_none">ללא</string>
+    <string name="download_app">הורדת ⁨%1$s⁩</string>
+    <string name="open_missing_verses">פתיחת פסוקים חסרים</string>
+    <string name="external_bible_note">הפניה לספר שה־ONT טרם תרגם נפתחת באפליקציה הזו, בתרגום לואי סגון. בלי האפליקציה, YouVersion נפתחת באתר שלה; את Bible Strong צריך להתקין.</string>
 </resources>
