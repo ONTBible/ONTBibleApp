@@ -61,6 +61,7 @@ import SwiftUI
 public struct ChuqqotTab: View {
     @Environment(\.ontTabFilter) private var tabFilter
     @Environment(ChuqqotModel.self) private var model
+    @Environment(Router.self) private var router
 
     public init() {}
 
@@ -99,6 +100,11 @@ public struct ChuqqotTab: View {
         // en grand ; seule la page d'une ḥuqqah, plus bas, reste compacte.
         .ontTitreDEcran(String(localized: "Ḥuqqot"))
         .ontDrawerButton()
+        .onChange(of: router.chuqqahDestination, initial: true) { _, destination in
+            guard let destination else { return }
+            guard let chuqqah = model.chuqqah(destination.id) else { return router.chuqqahOpened() }
+            if chemin.last != chuqqah { chemin = [chuqqah] }
+        }
 
         #if os(macOS)
             return ONTPileAnimee(
@@ -106,7 +112,7 @@ public struct ChuqqotTab: View {
             ) {
                 racine
             } destination: { chuqqah in
-                PageDeChuqqah(chuqqah: chuqqah)
+                PageDeChuqqah(chuqqah: chuqqah, resumingAt: resumedBlock(of: chuqqah))
             }
             .environment(
                 \.ontPousser,
@@ -125,10 +131,14 @@ public struct ChuqqotTab: View {
             return NavigationStack(path: $chemin) {
                 racine
                     .navigationDestination(for: Chuqqah.self) { chuqqah in
-                        PageDeChuqqah(chuqqah: chuqqah)
+                        PageDeChuqqah(chuqqah: chuqqah, resumingAt: resumedBlock(of: chuqqah))
                     }
             }
         #endif
+    }
+
+    private func resumedBlock(of chuqqah: Chuqqah) -> Int? {
+        router.chuqqahDestination.flatMap { $0.id == chuqqah.id ? $0.block : nil }
     }
 }
 
@@ -367,7 +377,16 @@ private struct PageDeChuqqah: View {
 
     let chuqqah: Chuqqah
 
-    init(chuqqah: Chuqqah) { self.chuqqah = chuqqah }
+    @Environment(ChuqqotModel.self) private var model
+    @Environment(Router.self) private var router
+    /// Le bloc en haut de la page. Donné dès la création : la page s'ouvre à
+    /// sa place, sans défiler sous les yeux du lecteur.
+    @State private var topBlock: Int?
+
+    init(chuqqah: Chuqqah, resumingAt block: Int?) {
+        self.chuqqah = chuqqah
+        _topBlock = State(initialValue: block)
+    }
 
     var body: some View {
         ScrollView {
@@ -391,9 +410,21 @@ private struct PageDeChuqqah: View {
                         BlocDeFiche(block: bloc, titresPleins: true)
                     }
                 }
+                .scrollTargetLayout()
             }
             .frame(maxWidth: ONTLayout.pageWidth)
             .frame(maxWidth: .infinity)
+        }
+        .scrollPosition(id: $topBlock, anchor: .top)
+        .onAppear { model.reading(chuqqah.id, block: nil) }
+        .onDisappear { model.stoppedReading(chuqqah.id) }
+        .onChange(of: topBlock) { _, block in
+            if let block { model.reading(chuqqah.id, block: block) }
+        }
+        .onChange(of: router.chuqqahDestination, initial: true) { _, destination in
+            guard let destination, destination.id == chuqqah.id else { return }
+            if let block = destination.block { topBlock = block }
+            router.chuqqahOpened()
         }
         // Une ḥuqqah n'est pas le corpus : gloses et niveau 3 y restent
         // visibles. Voir `ONTTheme.horsCorpus`.
