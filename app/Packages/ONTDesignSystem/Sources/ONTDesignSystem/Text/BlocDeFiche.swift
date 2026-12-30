@@ -133,6 +133,9 @@ public struct BlocDeFiche: View {
                     }
                 }
             }
+            // Une rangée de liste propose à la grille une hauteur trop courte,
+            // et la grille coupait chaque explication à une ligne (#1131).
+            .fixedSize(horizontal: false, vertical: true)
 
         case .list(_, let items):
             // Le « Voir aussi » est une liste, et c'est le bloc qui devenait le
