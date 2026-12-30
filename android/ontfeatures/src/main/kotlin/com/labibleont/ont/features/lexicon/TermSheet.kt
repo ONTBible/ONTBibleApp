@@ -108,7 +108,7 @@ public fun TermSheet(
         }
 
         entree.definition?.let { blocs ->
-            LexiconSectionTitle(stringResource(R.string.what_it_means))
+            if (needsMeaningTitle(blocs)) LexiconSectionTitle(stringResource(R.string.what_it_means))
             for (bloc in blocs) {
                 BlocDeFiche(
                     bloc = bloc,

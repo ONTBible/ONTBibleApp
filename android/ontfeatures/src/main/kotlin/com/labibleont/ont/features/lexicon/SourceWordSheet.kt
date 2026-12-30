@@ -63,7 +63,6 @@ public fun SourceWordSheet(
             LanguageLine(wordLanguageLabel(entry.nature, entry.language))
         }
 
-        LexiconSectionTitle(stringResource(R.string.what_it_means))
         // La clé porte l'entrée, pas seulement son adresse : après une
         // synchronisation, le modèle rend une entrée neuve et la part se relit.
         val body by produceState<CorpsDeLaFiche>(CorpsDeLaFiche.EnLecture, model, entry) {
@@ -71,6 +70,14 @@ public fun SourceWordSheet(
             value = withContext(Dispatchers.IO) { model.sourceWordDefinition(key) }
                 ?.let { CorpsDeLaFiche.Lu(it) } ?: CorpsDeLaFiche.Illisible
         }
+        // Rien pendant la lecture : la plupart des corps portent leur titre, et
+        // celui-ci paraîtrait pour s'effacer aussitôt.
+        val showsTitle = when (val read = body) {
+            CorpsDeLaFiche.EnLecture -> false
+            CorpsDeLaFiche.Illisible -> true
+            is CorpsDeLaFiche.Lu -> needsMeaningTitle(read.blocs)
+        }
+        if (showsTitle) LexiconSectionTitle(stringResource(R.string.what_it_means))
         when (val read = body) {
             CorpsDeLaFiche.EnLecture -> CircularProgressIndicator(
                 color = ONTColors.inkSoft(theme),
