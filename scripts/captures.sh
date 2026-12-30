@@ -77,7 +77,7 @@ TEMPLE_SCENE=6
 # La distance de défilement, en points. 440 est mesurée sur l'iPhone 6,9 ; les
 # autres sont à vérifier à l'œil après chaque passe.
 TEMPLE_SCROLL_IPHONE=440
-TEMPLE_SCROLL_IPAD=456
+TEMPLE_SCROLL_IPAD=444
 TEMPLE_SCROLL_DUO=360
 
 # Ce que chaque lancement pose : le corpus du paquet et lui seul, les deux noms,
