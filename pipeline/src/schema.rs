@@ -722,6 +722,10 @@ pub struct GlossaryEntry {
     /// laisse dehors.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hebreu_de_la_fiche: Option<String>,
+    /// Le grec de la fiche, quand sa `## Source` en déclare (#1147) — même forme
+    /// que [`ShemEntry::greek`]. Facultatif : un lecteur d'avant l'ignore.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub greek: Vec<GreekForm>,
     /// La traduction ONT fixée, quand le terme en a une (§3).
     pub rendering: Option<String>,
     /// Le champ sémantique complet (§3).

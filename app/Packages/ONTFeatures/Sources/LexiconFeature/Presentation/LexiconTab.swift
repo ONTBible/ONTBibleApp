@@ -309,6 +309,11 @@ private struct EntryRow: View {
             if let hebrew = entry.hebrew {
                 WordWrappingHebrew(text: hebrew, font: theme.hebreuDInterface(ONTUI.points(21)))
                     .foregroundStyle(.secondary)
+            } else if let greek = entry.greek.first?.form {
+                WordWrappingHebrew(
+                    text: greek,
+                    font: OriginalScriptFont.font(.greek, size: 19, theme: theme, relativeTo: .body))
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 3)

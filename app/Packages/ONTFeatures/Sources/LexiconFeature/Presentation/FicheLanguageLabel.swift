@@ -12,8 +12,12 @@ import SwiftUI
 /// Un nom dit la langue **où le texte l'écrit**, pas son origine : *Parʿoh*
 /// est un « Nom en hébreu ». Les mots gardent les termes de Gloire.
 enum FicheLanguageLabel {
-    static func word(_ nature: WordNature, _ language: SourceLanguage) -> String {
+    /// `nil` quand la fiche ne montre aucune forme d'origine : mieux vaut ne
+    /// rien dire que « Mot hébreu » sous un mot latin (#1147).
+    static func word(_ nature: WordNature, _ language: SourceLanguage?) -> String? {
         switch (nature, language) {
+        case (.divineName, _): String(localized: "Nom de YHWH")
+        case (_, nil): nil
         case (.word, .hebrew): String(localized: "Mot hébreu")
         case (.verb, .hebrew): String(localized: "Verbe hébreu")
         case (.wordAndVerb, .hebrew): String(localized: "Mot et verbe hébreu")
@@ -23,7 +27,6 @@ enum FicheLanguageLabel {
         case (.word, .greek): String(localized: "Mot grec")
         case (.verb, .greek): String(localized: "Verbe grec")
         case (.wordAndVerb, .greek): String(localized: "Mot et verbe grec")
-        case (.divineName, _): String(localized: "Nom de YHWH")
         }
     }
 
@@ -66,8 +69,9 @@ enum FicheLanguageLabel {
         }
     }
 
-    static func name(_ languages: [SourceLanguage]) -> String {
+    static func name(_ languages: [SourceLanguage]) -> String? {
         switch languages {
+        case []: nil
         case [.hebrew, .greek]: String(localized: "Nom en hébreu et en grec")
         case [.aramaic, .greek]: String(localized: "Nom en araméen et en grec")
         case [.aramaic]: String(localized: "Nom en araméen")
@@ -82,12 +86,14 @@ enum FicheLanguageLabel {
 struct FicheLanguageLine: View {
     @Environment(\.ontTheme) private var theme
 
-    let text: String
+    let text: String?
 
     var body: some View {
-        Text(text)
-            .font(ONTUI.callout)
-            .foregroundStyle(theme.ink)
+        if let text {
+            Text(text)
+                .font(ONTUI.callout)
+                .foregroundStyle(theme.ink)
+        }
     }
 }
 

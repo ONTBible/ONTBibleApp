@@ -131,15 +131,24 @@ struct LexiconCatalog: Sendable {
         }
     }
 
+    /// Un mot qui montre aussi son grec sort sous les deux langues, comme un nom.
+    private static func languages(of entry: GlossaryEntry) -> Set<SourceLanguage> {
+        var shown = Set([entry.displayedLanguage].compactMap { $0 })
+        if !entry.greek.isEmpty { shown.insert(.greek) }
+        return shown
+    }
+
     private static func item(_ entry: GlossaryEntry) -> Item {
         let fields = [
             entry.title, entry.lemma, entry.rendering ?? "", entry.hebrew ?? "",
             entry.forms.joined(separator: " "),
+            entry.greek.map(\.form).joined(separator: " "),
         ]
         return item(
             .term(entry), title: entry.title,
             searchable: SearchEngine.fold(fields.joined(separator: " ")),
-            languages: [entry.language], nature: entry.nature, theme: entry.theme,
+            languages: languages(of: entry), nature: entry.nature,
+            theme: entry.theme,
             designates: entry.nature == .divineName ? [.divineName] : [])
     }
 

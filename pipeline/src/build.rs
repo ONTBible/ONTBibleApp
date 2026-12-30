@@ -783,6 +783,7 @@ fn everyday_word_entries(
                 .map(|s| s.hebreu.clone()),
             strong: None,
             hebreu_de_la_fiche: None,
+            greek: Vec::new(),
             rendering: None,
             definition: None,
             tagging_note: None,
@@ -3384,6 +3385,17 @@ fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
     entry.nature = fiche.nature.clone();
     entry.theme = fiche.theme.clone();
     entry.language = fiche.language.clone();
+    entry.greek = fiche.greek.clone();
+    // Vingt-trois mots, dont YHWH, n'ont pas d'hébreu au document de référence :
+    // aucune liseuse n'affiche `hebreu_de_la_fiche`, et leur fiche s'ouvrait
+    // sans lui (#1147). Numéroté seulement, comme pour un mot courant.
+    if entry.hebrew.is_none() {
+        entry.hebrew = fiche
+            .source
+            .as_ref()
+            .filter(|s| s.strong.is_some())
+            .map(|s| s.hebreu.clone());
+    }
 }
 
 /// Une unité peut-elle donner le verset du jour ?
@@ -3590,6 +3602,43 @@ mod tests {
                 ("shemot-2", Some(1), TermLevel::Body),
             ]
         );
+    }
+
+    /// YHWH n'a pas d'hébreu au document de référence : sa fiche le donne. Un
+    /// hébreu déjà arrêté ne cède pas à celui de la fiche (#1147).
+    #[test]
+    fn a_word_shows_the_original_form_its_card_declares() {
+        let hebrew_card = |strong: Option<&str>| {
+            let (_, mut card) = fiche("mot", vec![]);
+            card.source = Some(crate::reference::SourceDeclaree {
+                strong: strong.map(Into::into),
+                hebreu: "יְהוָה".into(),
+            });
+            card
+        };
+        let mut without = glossary_entry("mot");
+        wear_fiche(&mut without, &hebrew_card(Some("3068")));
+        assert_eq!(without.hebrew.as_deref(), Some("יְהוָה"));
+
+        let mut settled = glossary_entry("mot");
+        settled.hebrew = Some("קָהָל".into());
+        wear_fiche(&mut settled, &hebrew_card(Some("3068")));
+        assert_eq!(settled.hebrew.as_deref(), Some("קָהָל"));
+
+        // Sans numéro, il joindrait par la forme : deux homographes se
+        // confondraient.
+        let mut unnumbered = glossary_entry("mot");
+        wear_fiche(&mut unnumbered, &hebrew_card(None));
+        assert_eq!(unnumbered.hebrew, None);
+
+        let (_, mut greek_card) = fiche("mot", vec![]);
+        greek_card.greek = vec![crate::schema::GreekForm {
+            strong: Some("G58".into()),
+            form: "ἀγορά".into(),
+        }];
+        let mut greek = glossary_entry("mot");
+        wear_fiche(&mut greek, &greek_card);
+        assert_eq!((greek.hebrew, greek.greek), (None, greek_card.greek));
     }
 
     /// L'hébreu d'une fiche sans numéro s'affiche, mais n'entre pas dans la
@@ -3940,6 +3989,7 @@ mod tests {
             hebrew: None,
             strong: None,
             hebreu_de_la_fiche: None,
+            greek: Vec::new(),
             rendering: None,
             definition: None,
             tagging_note: None,

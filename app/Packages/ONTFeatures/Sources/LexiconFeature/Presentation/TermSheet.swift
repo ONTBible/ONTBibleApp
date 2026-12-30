@@ -78,11 +78,13 @@ public struct TermSheet: View {
                 LexiconSheetHeader(
                     hebrew: entry.hebrew,
                     title: entry.title,
-                    titleColor: ONTColors.brandInk(theme.mode)
+                    titleColor: ONTColors.brandInk(theme.mode),
+                    greekForms: entry.greek.map(\.form)
                 ) {
                     // Sur toutes les fiches, la langue et la nature (#1063) :
                     // un mot courant comme *yom* dit « Mot hébreu ».
-                    FicheLanguageLine(text: FicheLanguageLabel.word(entry.nature, entry.language))
+                    FicheLanguageLine(
+                        text: FicheLanguageLabel.word(entry.nature, entry.displayedLanguage))
 
                     if let rendering = entry.rendering, rendering != entry.title {
                         Text(rendering)
