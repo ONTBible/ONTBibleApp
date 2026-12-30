@@ -80,11 +80,6 @@ struct ONTMacApp: App {
                     afterOpening: { await etat.composition.afterOpening() }
                 ) {
                     RacineMac()
-                        .ontWhatsNew(
-                            etat.composition.whatsNew, preferences: etat.composition.reading.preferences
-                        ) {
-                            Task { await SystemNotifications.askAtLaunch() }
-                        }
                         // **Sur `RacineMac`, et non sur l'enveloppe.**
                         //
                         // Posé sur `AvecOuverture`, le `.task` ne partait pas :

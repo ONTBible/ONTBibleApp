@@ -69,10 +69,11 @@ public struct ReleaseNotes: Sendable {
 public final class WhatsNewModel {
     static let lastSeenKey = "last-release-seen"
 
-    /// Ce qui reste à montrer.
+    /// Ce que la version apporte, si le lecteur ne l'a pas encore lu.
     public private(set) var pending: ReleaseNotes?
     public internal(set) var isShown = false
 
+    @ObservationIgnored private var wasClosed = false
     @ObservationIgnored private let version: String
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -99,7 +100,7 @@ public final class WhatsNewModel {
     /// À appeler une fois l'ouverture jouée. Rend `true` s'il y a quelque chose
     /// à lire.
     public func showIfPending() -> Bool {
-        isShown = pending != nil
+        isShown = pending != nil && !wasClosed
         return isShown
     }
 
@@ -107,7 +108,7 @@ public final class WhatsNewModel {
     /// peut-être rien montré.
     func close() {
         isShown = false
-        pending = nil
+        wasClosed = true
         markSeen()
     }
 

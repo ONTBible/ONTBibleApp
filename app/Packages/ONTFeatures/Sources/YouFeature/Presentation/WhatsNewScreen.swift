@@ -117,15 +117,20 @@ private struct WhatsNewPresentation: ViewModifier {
     let onClose: () -> Void
 
     func body(content: Content) -> some View {
-        // Sur le Mac, Échap ferme sans passer par « Continuer ».
-        let closed = { model.close(); onClose() }
         #if os(iOS)
-            content.fullScreenCover(isPresented: $model.isShown, onDismiss: closed) { screen }
+            content.fullScreenCover(isPresented: $model.isShown, onDismiss: close) { screen }
         #else
-            content.sheet(isPresented: $model.isShown, onDismiss: closed) {
-                screen.frame(width: 560, height: 640)
-            }
+            // La carte se ferme aussi par Échap, la croix et le clic à côté,
+            // sans passer par « Continuer ».
+            content
+                .ontFeuille(presentee: $model.isShown) { screen }
+                .onChange(of: model.isShown) { _, isShown in if !isShown { close() } }
         #endif
+    }
+
+    private func close() {
+        model.close()
+        onClose()
     }
 
     @ViewBuilder private var screen: some View {
