@@ -143,7 +143,14 @@ fn hebrew_of(nodes: &[Inline], into: &mut Vec<String>) {
     for node in nodes {
         match node {
             Inline::Heb { v } => into.push(v.clone()),
-            Inline::Translit { hebrew, .. } => into.push(hebrew.clone()),
+            Inline::Translit {
+                hebrew, trailing, ..
+            } => {
+                into.push(hebrew.clone());
+                if let Some(trailing) = trailing {
+                    hebrew_of(trailing, into);
+                }
+            }
             Inline::Gloss { children }
             | Inline::Em { children }
             | Inline::Accentuation { children }

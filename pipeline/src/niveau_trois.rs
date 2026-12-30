@@ -301,6 +301,7 @@ mod tests {
             translit: t.into(),
             hebrew: "חֶסֶד".into(),
             cible: None,
+            trailing: None,
         }
     }
 
@@ -398,6 +399,7 @@ mod tests {
                         translit: "Chanokh".into(),
                         hebrew: "חֲנוֹךְ".into(),
                         cible: None,
+                        trailing: None,
                     },
                 ],
             }],
@@ -446,6 +448,7 @@ mod tests {
                         translit: "Chanokh".into(),
                         hebrew: "חֲנוֹךְ".into(),
                         cible: None,
+                        trailing: None,
                     },
                 ],
             }],
@@ -478,6 +481,7 @@ mod tests {
                     translit: "chesed".into(),
                     hebrew: "חֶסֶד".into(),
                     cible: None,
+                    trailing: None,
                 },
             ],
         }];

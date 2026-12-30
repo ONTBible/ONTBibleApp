@@ -58,4 +58,28 @@ struct FicheEtNiveauTroisTests {
         let horsCorpus = String(ONTTextRenderer.compose(avecGlose, theme: eteinte.horsCorpus).characters)
         #expect(horsCorpus.contains("ce qu'il veut dire"), "la glose a disparu hors du corpus : « \(horsCorpus) »")
     }
+
+    /// L'hébreu emportait le grec et ses astérisques (#1129) : ils se lisaient
+    /// tels quels, dans la fonte hébraïque.
+    @Test("la suite de la parenthèse prend la voix de l'apparat")
+    func trailingPartReadsAsApparatus() {
+        let nodes: [Inline] = [
+            .translit(
+                "matstsāh", hebrew: "מַצָּה", cible: nil,
+                trailing: [.text(" | "), .emphasis([.text("azumos")]), .text(" / ἄζυμος")])
+        ]
+        let level3 = theme(niveau3: true)
+        let rendered = ONTTextRenderer.compose(nodes, theme: level3)
+        #expect(
+            String(rendered.characters)
+                == "(matstsāh / \u{2068}מַצָּה\u{2069} | azumos / ἄζυμος)")
+        let fontOf = { (word: String) in
+            rendered.runs.first { String(rendered[$0.range].characters).contains(word) }?.font
+        }
+        #expect(fontOf("azumos") == level3.type.translit.font)
+        #expect(fontOf("ἄζυμος") == level3.type.apparatus.font)
+
+        let hidden = ONTTextRenderer.compose(nodes, theme: theme(niveau3: false))
+        #expect(hidden.characters.isEmpty)
+    }
 }

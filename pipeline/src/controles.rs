@@ -88,6 +88,11 @@ fn descendre(nodes: &[Inline], f: &mut impl FnMut(&Inline)) {
             | Inline::Accentuation { children }
             | Inline::Gloss { children }
             | Inline::Link { children, .. } => descendre(children, f),
+            Inline::Translit { trailing, .. } => {
+                if let Some(trailing) = trailing {
+                    descendre(trailing, f);
+                }
+            }
             Inline::Text { .. }
             | Inline::Term { .. }
             | Inline::Shem { .. }
@@ -95,7 +100,6 @@ fn descendre(nodes: &[Inline], f: &mut impl FnMut(&Inline)) {
             | Inline::Renvoi { .. }
             // Une référence aussi : elle porte le syntagme affiché.
             | Inline::Reference { .. }
-            | Inline::Translit { .. }
             | Inline::Heb { .. }
             | Inline::Break => {}
         }
@@ -183,6 +187,11 @@ fn descendre_mut(nodes: &mut [Inline], f: &mut impl FnMut(&mut Inline)) {
             | Inline::Accentuation { children }
             | Inline::Gloss { children }
             | Inline::Link { children, .. } => descendre_mut(children, f),
+            Inline::Translit { trailing, .. } => {
+                if let Some(trailing) = trailing {
+                    descendre_mut(trailing, f);
+                }
+            }
             Inline::Text { .. }
             | Inline::Term { .. }
             | Inline::Shem { .. }
@@ -190,7 +199,6 @@ fn descendre_mut(nodes: &mut [Inline], f: &mut impl FnMut(&mut Inline)) {
             | Inline::Renvoi { .. }
             // Une référence aussi : elle porte le syntagme affiché.
             | Inline::Reference { .. }
-            | Inline::Translit { .. }
             | Inline::Heb { .. }
             | Inline::Break => {}
         }
@@ -1168,6 +1176,7 @@ mod tests {
                     translit: "chesed".into(),
                     hebrew: "חֶסֶד".into(),
                     cible: None,
+                    trailing: None,
                 },
             ],
         }]);
@@ -1185,6 +1194,7 @@ mod epreuves_du_niveau_trois {
             translit: "chesed".into(),
             hebrew: "חֶסֶד".into(),
             cible,
+            trailing: None,
         }
     }
 

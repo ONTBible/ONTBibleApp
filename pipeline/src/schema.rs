@@ -330,6 +330,16 @@ pub enum Inline {
         hebrew: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cible: Option<CibleDuNiveauTrois>,
+        /// Ce que la parenthèse porte **après** l'hébreu, séparateur compris :
+        /// `, *Esther* 1:2`, ` | *azumos* / ἄζυμος`. Absent quand elle s'arrête
+        /// à l'hébreu, le cas ordinaire.
+        ///
+        /// `hebrew` l'emportait, et le lecteur voyait les astérisques (#1129).
+        /// Un champ, et non des nœuds voisins : la suite s'éteint avec le
+        /// niveau 3, et une app installée qui ne connaît pas le champ l'ignore,
+        /// là où un type de nœud inconnu lui ferait refuser le fichier.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trailing: Option<Vec<Inline>>,
     },
 
     /// Un fragment en écriture hébraïque rencontré hors d'un nœud `translit`.
