@@ -113,7 +113,7 @@ public struct TermSheet: View {
             // toujours.
             .ontRow()
 
-            Section(header: Text("Ce qu'il signifie").font(ONTUI.enteteDeListe)) {
+            Section {
                 if entry.sansDefinition {
                     // **Le silence était pire que l'aveu.** Sans cette section,
                     // l'écran passait de l'en-tête aux repères sans rien entre
@@ -141,6 +141,8 @@ public struct TermSheet: View {
                             .listRowSeparator(.hidden)
                     }
                 }
+            } header: {
+                MeaningHeader(definition: entry.definition)
             }
             .ontRow()
 
@@ -155,6 +157,23 @@ public struct TermSheet: View {
                 occurrences: model.occurrences(entry.lemma, bodyOnly: false),
                 bodyOnly: $bodyOnly
             )
+        }
+    }
+}
+
+/// « Ce qu'il signifie », sauf quand le corps ouvre par son propre titre :
+/// les deux se suivaient, et le premier paraissait vide.
+struct MeaningHeader: View {
+    let definition: [Block]?
+
+    static func isNeeded(for definition: [Block]?) -> Bool {
+        if case .heading = definition?.first { return false }
+        return true
+    }
+
+    var body: some View {
+        if Self.isNeeded(for: definition) {
+            Text("Ce qu'il signifie").font(ONTUI.enteteDeListe)
         }
     }
 }
@@ -232,7 +251,7 @@ public struct SourceWordSheet: View {
             }
             .ontRow()
 
-            Section(header: Text("Ce qu'il signifie").font(ONTUI.enteteDeListe)) {
+            Section {
                 switch definition {
                 case .success(let blocks) where !blocks.isEmpty:
                     ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
@@ -253,6 +272,8 @@ public struct SourceWordSheet: View {
                 case nil:
                     ProgressView()
                 }
+            } header: {
+                MeaningHeader(definition: try? definition?.get())
             }
             .ontRow()
 
