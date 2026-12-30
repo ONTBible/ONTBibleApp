@@ -75,4 +75,18 @@ class SourceVerseSheetTest {
         assertFalse(texte.contains("provides LayoutDirection.Rtl"))
         assertEquals(2, Regex("""LocalLayoutDirection provides script\.direction""").findAll(texte).count())
     }
+
+    /**
+     * Le choix du témoin est un groupe de boutons connectés (refonte #788) :
+     * une rangée de `FilterChip` ne passe pas à la ligne, et trois témoins en
+     * texte agrandi pouvaient sortir de l'écran.
+     */
+    @Test
+    fun witnessChoiceWrapsWhenTooWide() {
+        val source = File("src/main/kotlin/com/labibleont/ont/features/reading/SourceVerseSheet.kt")
+        assertTrue("témoin : le fichier doit exister depuis ${File(".").absolutePath}", source.isFile)
+        val texte = source.readText()
+        assertFalse(texte.contains("FilterChip("))
+        assertEquals(1, Regex("""ONTConnectedChoice\(\s*options = witnesses""").findAll(texte).count())
+    }
 }

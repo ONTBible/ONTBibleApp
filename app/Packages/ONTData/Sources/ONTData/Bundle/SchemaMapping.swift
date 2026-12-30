@@ -308,7 +308,9 @@ extension GlossaryEntry {
             sourceSection: dto.sourceSection,
             count: dto.count,
             bodyCount: dto.bodyCount,
-            glossCount: dto.glossCount
+            glossCount: dto.glossCount,
+            nature: WordNature(code: dto.nature),
+            language: SourceLanguage(code: dto.language)
         )
     }
 }
@@ -350,7 +352,9 @@ extension ShemEntry {
             hebrew: dto.hebrew,
             forms: dto.forms,
             bodyCount: dto.bodyCount,
-            glossCount: dto.glossCount
+            glossCount: dto.glossCount,
+            language: SourceLanguage(code: dto.language),
+            greek: dto.greek.map { GreekForm(strong: $0.strong, form: $0.form) }
         )
     }
 
@@ -362,8 +366,19 @@ extension ShemEntry {
             hebrew: dto.hebrew,
             forms: dto.forms,
             bodyCount: dto.bodyCount,
-            glossCount: dto.glossCount
+            glossCount: dto.glossCount,
+            language: SourceLanguage(code: dto.language),
+            greek: dto.greek.map { GreekForm(strong: $0.strong, form: $0.form) }
         )
+    }
+}
+
+extension SourceLexiconEntry {
+    init(_ dto: ONTSchema.LexiconIndexEntry) {
+        self.init(
+            key: dto.key, title: dto.title, form: dto.greek,
+            language: SourceLanguage(code: dto.language), nature: WordNature(code: dto.nature),
+            strong: dto.strong, forms: dto.forms, sourceForms: dto.greekForms)
     }
 }
 

@@ -49,13 +49,21 @@ public struct GlossaryEntry: Hashable, Sendable, Identifiable {
     public let bodyCount: Int
     /// Occurrences dans les gloses (niveau 2).
     public let glossCount: Int
+    /// « Verbes », « Mots », ou les deux (#1064).
+    public let nature: WordNature
+    /// La langue où le texte écrit le mot (#1063) — l'hébreu, sauf ligne
+    /// `Langue :` dans la fiche.
+    public let language: SourceLanguage
 
     public init(
         lemma: String, title: String, tagged: Bool, forms: [String],
         hebrew: String?, rendering: String?, definition: [Block]?,
         taggingNote: [Block]?, firstUse: String?, sourceSection: String?,
-        count: Int, bodyCount: Int, glossCount: Int
+        count: Int, bodyCount: Int, glossCount: Int,
+        nature: WordNature = .word, language: SourceLanguage = .hebrew
     ) {
+        self.nature = nature
+        self.language = language
         self.lemma = lemma
         self.title = title
         self.tagged = tagged

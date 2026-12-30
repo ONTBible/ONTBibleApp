@@ -178,7 +178,8 @@ class ShemotRegionalVariantTest {
     /** Une langue publiée : son index et ses parts, sous des noms à empreinte. */
     private class Published(val code: String, val index: String, val parts: Map<String, String>)
 
-    private fun entry(path: String) = """{"chemin":"$path","empreinte":"e-$path","octets":1}"""
+    private fun entry(path: String, content: String) =
+        """{"chemin":"$path","empreinte":"${CorpusUpdater.empreinte(content.toByteArray())}","octets":${content.toByteArray().size}}"""
 
     /**
      * Le manifeste, et ses fichiers servis par [site] quand il y en a un ; le
@@ -194,12 +195,12 @@ class ShemotRegionalVariantTest {
             val parts = language.parts.entries.joinToString(",") { (key, content) ->
                 val partPath = "shemot/${language.code}/$key.1.json"
                 serve(partPath, content)
-                """"$key":${entry(partPath)}"""
+                """"$key":${entry(partPath, content)}"""
             }
-            """"${language.code}":{"index":${entry(indexPath)},"parts":{$parts}}"""
+            """"${language.code}":{"index":${entry(indexPath, language.index)},"parts":{$parts}}"""
         }
         return """{"schema":2,"genere":"2026-12-24T10:00:00Z","fichiers":{},
-            "shemot":{"index":${entry("shemot/index.1.json")},"parts":{"a":${entry("shemot/a.1.json")}},
+            "shemot":{"index":${entry("shemot/index.1.json", frenchIndex)},"parts":{"a":${entry("shemot/a.1.json", frenchPartA)}},
               "languages":{$carte}}}"""
     }
 

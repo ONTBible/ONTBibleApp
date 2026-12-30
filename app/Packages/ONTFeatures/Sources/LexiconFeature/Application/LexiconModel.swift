@@ -12,6 +12,11 @@ public final class LexiconModel {
     private let glossary: any GlossaryRepository
     private let shemot: any ShemotRepository
     private let feuilles: any PrononciationRepository
+    private let sourceLexicon: any SourceLexiconRepository
+
+    /// Le dépôt du lexique grec, pour la feuille : le corps d'un mot grec se
+    /// lit dans sa part, à l'ouverture.
+    public var sourceLexiconRepository: any SourceLexiconRepository { sourceLexicon }
 
     /// Le dépôt lui-même, pour la feuille — elle recharge la fiche entière,
     /// définition comprise, et n'a que faire de la liste allégée.
@@ -34,22 +39,81 @@ public final class LexiconModel {
     /// `recharger()` la reprend avec lui.
     public private(set) var prononciation: FeuilleDePrononciation?
 
+    /// Les mots du lexique grec (#1063) — environ 5 000, sans leurs corps.
+    public private(set) var sourceWords: [SourceLexiconEntry] = []
+    private var sourceWordByKey: [String: SourceLexiconEntry] = [:]
+
+    /// L'index grec a été lu au moins une fois. Avant, un mot introuvable est
+    /// un mot **pas encore lu**, et la fiche ne doit pas dire autre chose.
+    public private(set) var sourceWordsLoaded = false
+
     public init(
         glossary: any GlossaryRepository,
         shemot: any ShemotRepository,
-        feuilles: any PrononciationRepository
+        feuilles: any PrononciationRepository,
+        sourceLexicon: any SourceLexiconRepository = NoSourceLexicon()
     ) {
         self.glossary = glossary
         self.shemot = shemot
         self.feuilles = feuilles
+        self.sourceLexicon = sourceLexicon
         load()
     }
+
+    @ObservationIgnored private var catalog: LexiconCatalog?
+    @ObservationIgnored private var preparation: Task<Void, Never>?
+
+    /// Les rangées que l'écran montre, par lettre.
+    public func sections(
+        scope: Scope, language: LanguageChoice = .all, search: String
+    ) -> [TrancheAlphabetique<LexiconRow>] {
+        // Lues même quand le catalogue est prêt : c'est ce qui fait redessiner
+        // l'écran quand le corpus change.
+        let (entries, noms, sourceWords) = (entries, noms, sourceWords)
+        let current = catalog ?? LexiconCatalog(entries: entries, names: noms, sourceWords: sourceWords)
+        catalog = current
+        return current.sections(scope: scope, language: language, search: search)
+    }
+
+    /// Hors du fil principal : l'onglet s'ouvre déjà prêt.
+    ///
+    /// **L'index grec se lit ici aussi**, et non dans `load()` : 1,5 Mo à
+    /// décoder et ~168 parts à vérifier retenaient le lancement de l'app.
+    /// En attendant, les mots grecs d'avant restent en place.
+    private func prepareCatalog() {
+        preparation?.cancel()
+        catalog = nil
+        let (entries, noms, sourceLexicon) = (entries, noms, sourceLexicon)
+        preparation = Task {
+            let (words, byKey, prepared) = await Task.detached {
+                let words = (try? sourceLexicon.entries()) ?? []
+                let byKey = Dictionary(
+                    words.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+                return (
+                    words, byKey,
+                    LexiconCatalog(entries: entries, names: noms, sourceWords: words)
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+            // Même si l'écran a déjà bâti le sien : celui-là n'avait pas les
+            // mots grecs. Posé avant `sourceWords`, dont le changement fait
+            // redessiner l'écran.
+            catalog = prepared
+            sourceWordByKey = byKey
+            sourceWords = words
+            sourceWordsLoaded = true
+        }
+    }
+
+    /// Attend la fin de la préparation en cours.
+    public func prepared() async { await preparation?.value }
 
     private func load() {
         entries = (try? glossary.entries()) ?? []
         noms = (try? shemot.entries()) ?? []
         prononciation = feuilles.feuille()
         byLemma = Dictionary(entries.map { ($0.lemma, $0) }, uniquingKeysWith: { first, _ in first })
+        prepareCatalog()
     }
 
     /// À appeler quand le lexique sur disque a changé.
@@ -62,6 +126,9 @@ public final class LexiconModel {
     }
 
     public func entry(_ lemma: String) -> GlossaryEntry? { byLemma[lemma] }
+
+    /// Un mot du lexique grec, par sa clé — `grc-genos`.
+    public func sourceWord(_ key: String) -> SourceLexiconEntry? { sourceWordByKey[key] }
 
     /// Les passages où un intraduisible paraît.
     ///
@@ -79,6 +146,8 @@ public final class LexiconModel {
         case tagged = "Intraduisibles"  // ne se traduit pas : identifiant, le libellé est `label`
         case fixed = "Vocabulaire fixé"  // ne se traduit pas : identifiant, le libellé est `label`
         case shemot = "Shemot"  // ne se traduit pas : identifiant, le libellé est `label`
+        case verbs = "Verbes"  // ne se traduit pas : identifiant, le libellé est `label`
+        case words = "Mots"  // ne se traduit pas : identifiant, le libellé est `label`
 
         /// Le libellé affiché, dans la langue du lecteur.
         public var label: String {
@@ -87,6 +156,8 @@ public final class LexiconModel {
             case .fixed: String(localized: "Vocabulaire fixé")
             case .all: String(localized: "Tout")
             case .shemot: String(localized: "Shemot")
+            case .verbs: String(localized: "Verbes")
+            case .words: String(localized: "Mots")
             }
         }
 
@@ -96,50 +167,48 @@ public final class LexiconModel {
         // fichier. Le 16/12/26, Gloire a fait passer Shemot en troisième :
         // « ce n'est pas logique de le mettre après Tout ». Le 23/12/26, « Tout »
         // passe en tête, et devient le filtre d'ouverture : « c'est bizarre de
-        // devoir aller chercher le tout ». Suivent les trois espèces.
-
-        /// Vrai quand ce cas montre des **noms propres** et non des termes.
-        ///
-        /// La distinction ne tient pas au filtre mais à ce qu'on affiche : deux
-        /// types différents, deux rangées différentes, deux feuilles
-        /// différentes. Un booléen ici évite de disperser le `switch` dans la
-        /// vue.
-        public var montreLesNoms: Bool { self == .shemot }
+        // devoir aller chercher le tout ». Suivent les trois espèces. Le
+        // 25/12/26, « Verbes » et « Mots » après « Shemot » (#1064).
     }
 
-    /// Les Shemot que la recherche laisse passer.
+    /// **La langue où le texte écrit la fiche** (#1063, #1064), combinable
+    /// avec chaque filtre : « Verbes · Grec ».
     ///
-    /// Même repli d'accents et de casse que pour les termes : on cherche
-    /// « Michel » et on trouve `Mikhaʾel`.
-    public func nomsFiltres(search: String) -> [ShemEntry] {
-        guard !search.isEmpty else { return noms }
-        // Le repli de la recherche, demi-anneaux compris : « mikhael »
-        // trouve `Mikhaʾel`.
-        let needle = SearchEngine.foldQuery(search)
-        return noms.filter { nom in
-            [nom.title, nom.lemma].contains { champ in
-                SearchEngine.fold(champ).contains(needle)
+    /// Un choix plutôt qu'un segment « Grec » : la langue n'est pas une espèce
+    /// de fiche, et « Verbes » doit pouvoir dire les verbes grecs seuls.
+    public enum LanguageChoice: CaseIterable, Sendable {
+        case all
+        case hebrew
+        case aramaic
+        case greek
+
+        public var label: String {
+            switch self {
+            case .all: String(localized: "Toutes")
+            case .hebrew: String(localized: "Hébreu")
+            case .aramaic: String(localized: "Araméen")
+            case .greek: String(localized: "Grec")
+            }
+        }
+
+        /// Une fiche entre si l'une de ses langues est celle choisie.
+        func admits(_ languages: Set<SourceLanguage>) -> Bool {
+            switch self {
+            case .all: true
+            case .hebrew: languages.contains(.hebrew)
+            case .aramaic: languages.contains(.aramaic)
+            case .greek: languages.contains(.greek)
             }
         }
     }
+}
 
-    public func filtered(scope: Scope, search: String) -> [GlossaryEntry] {
-        let pool = switch scope {
-        case .tagged: entries.filter(\.tagged)
-        case .fixed: entries.filter { !$0.tagged }
-        case .all: entries
-        // Les Shemot ne passent pas par ici : ce sont des `ShemEntry`, pas des
-        // entrées de glossaire. `nomsFiltres` répond pour eux.
-        case .shemot: [GlossaryEntry]()
-        }
-
-        guard !search.isEmpty else { return pool }
-        let needle = SearchEngine.foldQuery(search)
-
-        return pool.filter { entry in
-            let fields = [entry.title, entry.lemma, entry.rendering ?? "", entry.hebrew ?? "",
-                          entry.forms.joined(separator: " ")]
-            return SearchEngine.fold(fields.joined(separator: " ")).contains(needle)
-        }
+/// Aucun lexique grec : un corpus d'avant #1063, ou une épreuve qui n'en a
+/// pas besoin.
+public struct NoSourceLexicon: SourceLexiconRepository {
+    public init() {}
+    public func entries() throws -> [SourceLexiconEntry] { [] }
+    public func definition(of key: String) throws -> [Block] {
+        throw SourceLexiconFailure.partMissing(key: key)
     }
 }

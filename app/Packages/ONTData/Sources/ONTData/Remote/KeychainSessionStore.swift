@@ -55,6 +55,18 @@ public final class KeychainSessionStore: SessionStore, @unchecked Sendable {
         }
     }
 
+    public var expectsSession: Bool {
+        get { UserDefaults.standard.bool(forKey: "expectsSession") }
+        set { UserDefaults.standard.set(newValue, forKey: "expectsSession") }
+    }
+
+    public var sessionIsLost: Bool {
+        guard expectsSession else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        return SecItemCopyMatching(baseQuery as CFDictionary, nil) == errSecItemNotFound
+    }
+
     public var consent: SyncConsent {
         get {
             guard
@@ -93,6 +105,8 @@ public final class KeychainSessionStore: SessionStore, @unchecked Sendable {
 public final class InMemorySessionStore: SessionStore, @unchecked Sendable {
     public var session: Session?
     public var consent: SyncConsent = .none
+    public var expectsSession = false
+    public var sessionIsLost: Bool { expectsSession && session == nil }
     public var proprietaire: String?
 
     public init(

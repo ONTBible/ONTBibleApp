@@ -48,8 +48,8 @@ public struct ONTHero: View {
     @Environment(\.ontTheme) private var theme
     private let spacing = ONTSpacing()
 
-    private let titre: LocalizedStringKey
-    private let sousTitre: LocalizedStringKey
+    private let titre: LocalizedStringResource
+    private let sousTitre: LocalizedStringResource
     private let icone: String
     /// Le sous-titre est un nom ONT — « Bə-řéʾshīth 6:1 » — et se compose en
     /// Literata italique ; un nom français reste droit.
@@ -62,8 +62,8 @@ public struct ONTHero: View {
     ///   - icone: un symbole SF, tracé **léger** — il accompagne, il n'annonce
     ///     pas. L'annonce est le titre.
     public init(
-        _ titre: LocalizedStringKey,
-        sousTitre: LocalizedStringKey,
+        _ titre: LocalizedStringResource,
+        sousTitre: LocalizedStringResource,
         subtitleIsHebrewName: Bool = false,
         icone: String,
         action: @escaping () -> Void
@@ -77,24 +77,23 @@ public struct ONTHero: View {
 
     public var body: some View {
         Button(action: action) {
-            HStack(alignment: .center, spacing: spacing.m) {
-                VStack(alignment: .leading, spacing: spacing.xs) {
-                    Text(titre).font(ONTUI.headline)
-                    Text(sousTitre)
-                        .font(subtitleIsHebrewName ? ONTUI.hebrew(matching: .footnote) : ONTUI.footnote)
-                        // **0,85 et non `.secondary`.** Sur un aplat doré, la
-                        // hiérarchie sémantique du système part du fond de
-                        // l'écran, pas de celui du pavé : elle rend un gris qui
-                        // n'a rien à voir avec l'or. Une opacité de la même
-                        // encre garde le rapport voulu sur les quatre thèmes.
-                        .opacity(0.85)
-                }
-                .foregroundStyle(ONTColors.onBrandAccent(theme.mode))
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Image(systemName: icone)
-                    .font(.system(size: ONTUI.points(22), weight: .light))
-                    .foregroundStyle(ONTColors.onBrandAccent(theme.mode))
+            // ## Un mot ne se coupe jamais
+            //
+            // À la plus grande taille, la colonne du titre devenait plus étroite
+            // que son mot le plus long, et le texte se cassait au caractère :
+            // « Comme / nt ça se », « Pro- / nounced » (#1067).
+            //
+            // Chaque forme ci-dessous ne se dit « tenue » que si le mot le plus
+            // long de chaque ligne y tient entier (voir `WholeWords`). Dans
+            // l'ordre : l'icône à côté ; l'icône dessous, pour rendre au titre
+            // toute la largeur ; puis le titre à des tailles plafonnées, en
+            // dernier recours seulement — le gros texte reste la règle.
+            ViewThatFits(in: .horizontal) {
+                beside(cappedAt: nil)
+                stacked(cappedAt: nil)
+                stacked(cappedAt: .accessibility3)
+                stacked(cappedAt: .accessibility1)
+                stacked(cappedAt: .xxxLarge)
             }
             .padding(.horizontal, spacing.l)
             // **Une marge verticale, et non la hauteur minimale qui en tenait
@@ -116,5 +115,118 @@ public struct ONTHero: View {
             .contentShape(.rect(cornerRadius: ONTRadius.hero))
         }
         .buttonStyle(.ontPresse)
+    }
+
+    private func beside(cappedAt cap: DynamicTypeSize?) -> some View {
+        HStack(alignment: .center, spacing: spacing.m) {
+            texts(cappedAt: cap)
+            icon
+        }
+    }
+
+    private func stacked(cappedAt cap: DynamicTypeSize?) -> some View {
+        VStack(alignment: .leading, spacing: spacing.s) {
+            texts(cappedAt: cap)
+            icon
+        }
+    }
+
+    private func texts(cappedAt cap: DynamicTypeSize?) -> some View {
+        VStack(alignment: .leading, spacing: spacing.xs) {
+            WholeWords(String(localized: titre), font: ONTUI.headline)
+            WholeWords(
+                String(localized: sousTitre),
+                font: subtitleIsHebrewName ? ONTUI.hebrew(matching: .footnote) : ONTUI.footnote
+            )
+            // **0,85 et non `.secondary`.** Sur un aplat doré, la
+            // hiérarchie sémantique du système part du fond de
+            // l'écran, pas de celui du pavé : elle rend un gris qui
+            // n'a rien à voir avec l'or. Une opacité de la même
+            // encre garde le rapport voulu sur les quatre thèmes.
+            .opacity(0.85)
+        }
+        .foregroundStyle(ONTColors.onBrandAccent(theme.mode))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .dynamicTypeSize(cap.map { ...$0 } ?? ...DynamicTypeSize.accessibility5)
+    }
+
+    private var icon: some View {
+        Image(systemName: icone)
+            .font(.system(size: ONTUI.points(22), weight: .light))
+            .foregroundStyle(ONTColors.onBrandAccent(theme.mode))
+    }
+}
+
+/// Un texte qui passe à la ligne entre ses mots, jamais dans un mot.
+///
+/// Sa largeur idéale est celle de son **mot le plus long**, et non celle de la
+/// phrase sur une ligne : c'est ce que `ViewThatFits` doit comparer à la place
+/// offerte. Proposé plus étroit — dernier recours, plus rien ne tient —, il se
+/// casse comme un `Text` ordinaire plutôt que de déborder du pavé.
+struct WholeWords: View {
+    let text: String
+    let font: Font
+
+    init(_ text: String, font: Font) {
+        self.text = text
+        self.font = font
+    }
+
+    /// Les morceaux qu'une ligne ne doit pas couper.
+    ///
+    /// Entre deux espaces, sauf là où l'écriture n'en met pas : le japonais et
+    /// le chinois passent à la ligne entre deux mots sans espace, et un titre
+    /// comme « 発音のしかた » serait sinon pris pour un seul mot, trop long
+    /// pour tout — mesuré, il retombait à la plus petite taille.
+    static func unbreakable(in text: String) -> [String] {
+        text.split(whereSeparator: \.isWhitespace).flatMap { token -> [String] in
+            let spaceless = token.unicodeScalars.contains { scalar in
+                switch scalar.value {
+                case 0x3040...0x30FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF: true
+                default: false
+                }
+            }
+            guard spaceless else { return [String(token)] }
+            var words: [String] = []
+            let string = String(token)
+            string.enumerateSubstrings(in: string.startIndex..., options: .byWords) { word, _, _, _ in
+                if let word { words.append(word) }
+            }
+            return words.isEmpty ? [string] : words
+        }
+    }
+
+    var body: some View {
+        WholeWordsLayout {
+            ZStack {
+                ForEach(Array(Self.unbreakable(in: text).enumerated()), id: \.offset) { _, word in
+                    Text(word).font(font).fixedSize()
+                }
+            }
+            .hidden()
+            .accessibilityHidden(true)
+            Text(text).font(font)
+        }
+    }
+}
+
+/// Deux enfants : la sonde des mots, cachée, puis le texte.
+private struct WholeWordsLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        let widestWord = subviews[0].sizeThatFits(.unspecified).width
+        let width = proposal.width ?? widestWord
+        let text = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return CGSize(width: proposal.width == nil ? widestWord : text.width, height: text.height)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        guard subviews.count == 2 else { return }
+        subviews[0].place(at: bounds.origin, proposal: .zero)
+        subviews[1].place(
+            at: bounds.origin, anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }

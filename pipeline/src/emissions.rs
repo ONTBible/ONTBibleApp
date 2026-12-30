@@ -390,6 +390,26 @@ pub const ARTEFACTS: &[Artefact] = &[
         ],
     },
     Artefact {
+        cible: Cible::Sous("lexiques/"),
+        emission: Emission::Facultative(
+            "les lexiques des langues sources ne s'écrivent que si le vault porte `lexique/grec/` (#1063)",
+        ),
+        // Pas de plancher par fichier : une part ne porte que les fiches de
+        // son préfixe, et l'index n'existe qu'avec des fiches.
+        plancher: None,
+        jetons: &["lexiques/"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            // Les deux lecteurs sont écrits, et « lacune » arrêtait la
+            // construction dès que le vault portait `lexique/grec/` — vu le
+            // 30/12/26 sur un corpus d'essai, avant que le site n'y tombe.
+            (Liseuse::Android, Lecture::Lit),
+            // Lu par son programme et par S3 depuis ONTBibleWebapp#502, qui
+            // doit donc être fusionnée avant l'entrée du lexique au corpus.
+            (Liseuse::Site, Lecture::Lit),
+        ],
+    },
+    Artefact {
         cible: Cible::Exact("occurrences.json"),
         emission: Emission::Toujours,
         plancher: Some(Plancher {

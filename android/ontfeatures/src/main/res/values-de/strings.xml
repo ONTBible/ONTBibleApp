@@ -296,4 +296,9 @@
     <string name="word_without_entry">Dieses Wort hat noch keinen ONT-Eintrag.</string>
     <string name="strong_number">Strong %1$s</string>
     <string name="expand_entry">Eintrag vergrößern</string>
+    <string name="session_lost_title">Ihre Sitzung ist abgelaufen</string>
+    <string name="session_lost_message">Ihre Markierungen und Notizen bleiben auf diesem Gerät. Melden Sie sich erneut an, um die Synchronisierung fortzusetzen.</string>
+    <string name="sign_in_again">Erneut anmelden</string>
+    <string name="later">Später</string>
+    <string name="session_expired_reconnect">Sitzung abgelaufen — bitte melden Sie sich erneut an.</string>
 </resources>

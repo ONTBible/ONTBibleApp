@@ -90,13 +90,30 @@ final class Composition {
 
     var dailyPool: [DailyVerse] { daily.pool() }
 
+    /// Lit le vivier hors du fil principal ; `dailyPool` le rend ensuite sans
+    /// attendre. Celui de l'atelier dépasse le mégaoctet.
+    func loadDailyPool() async {
+        let pool = lecteursDuDisque.daily
+        await Task.detached(priority: .userInitiated) { _ = pool.pool() }.value
+    }
+
+    /// Les références des versets des deux prochains mois, selon le registre
+    /// du lecteur. Au-delà, le widget retombe sur le nom ONT : personne ne
+    /// reste deux mois sans ouvrir l'app en gardant le widget sous les yeux.
+    var upcomingDailyReferences: [String: String] {
+        reading.displayReferences(DailySelection.upcoming(days: 60, in: dailyPool))
+    }
+
     #if os(iOS)
         /// Recopie pour le widget le vivier que l'app lit — voir `SharedDailyPool`.
         /// iOS seul : le Mac n'a ni widget ni groupe d'apps, et y demander le
         /// conteneur du groupe ferait surgir l'alerte d'accès aux données des
         /// autres apps.
-        func shareDailyPoolWithWidget() {
-            SharedDailyPool.share(lecteursDuDisque.daily.downloadedFile)
+        func shareDailyPoolWithWidget() async {
+            let pool = lecteursDuDisque.daily
+            await Task.detached(priority: .userInitiated) {
+                SharedDailyPool.share(pool.downloadedFile)
+            }.value
         }
     #endif
 
@@ -270,7 +287,9 @@ final class Composition {
         self.lecteursDuDisque = DiskReaders(
             corpus: corpus, glossary: glossary, shemot: shemot, search: index,
             chuqqot: chuqqotDuDisque, sources: sources, pronunciation: prononciation,
-            daily: dailyOnDisk)
+            daily: dailyOnDisk,
+            sourceLexicon: DiskSourceLexiconRepository(
+                dossier: dossierDuCorpus, socle: BundleSourceLexiconRepository(bundle: source)))
         // **En mode capture, le lecteur est neuf — et c'est le seul moyen.**
         //
         // Une vitrine ne doit dépendre d'aucun état de la machine : ni de
@@ -325,7 +344,8 @@ final class Composition {
         )
         lexicon = LexiconModel(
             glossary: glossary, shemot: shemotSurDisque,
-            feuilles: prononciation)
+            feuilles: prononciation,
+            sourceLexicon: lecteursDuDisque.sourceLexicon)
         search = SearchModel(index: index, glossary: glossary, corpus: corpus)
         chuqqot = ChuqqotModel(depot: chuqqotDuDisque)
         qahal = QahalModel(corpus: corpus, daily: daily)

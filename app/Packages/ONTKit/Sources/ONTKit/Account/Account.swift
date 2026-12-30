@@ -262,6 +262,12 @@ public protocol SyncService: Sendable {
 public protocol SessionStore: AnyObject, Sendable {
     var session: Session? { get set }
     var consent: SyncConsent { get set }
+    /// Le lecteur s'est connecté, et n'a pas demandé à partir depuis.
+    var expectsSession: Bool { get set }
+    /// Une session était attendue, et elle n'existe plus — quelle qu'en soit
+    /// la cause. Faux quand on n'a pas pu lire : appareil verrouillé depuis son
+    /// démarrage, par exemple.
+    var sessionIsLost: Bool { get }
     /// **À qui appartient le travail posé sur cet appareil** — le `sub` du
     /// compte, ou `nil` tant qu'aucun compte ne l'a réclamé.
     ///

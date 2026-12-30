@@ -1,5 +1,6 @@
 package com.labibleont.ont.features.lexicon
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -59,16 +60,22 @@ public class LexiconModel(
      * « elohim » doit trouver *Élohîm*. Un `contains` nu ne le ferait pas, et
      * l'absence de résultat ressemblerait à « ce terme n'existe pas ».
      */
-    public val visibles: kotlin.collections.List<GlossaryEntry>
-        get() = filtrerLesTermes(entrees, portee, requete)
+    public val visibles: kotlin.collections.List<GlossaryEntry> by derivedStateOf { index.terms(portee, requete) }
 
     /** Le segment « Tout » : termes et noms mêlés, chacun sa forme. */
-    public val toutMele: kotlin.collections.List<EntreeDuLexique>
-        get() = if (portee.mixesNames) toutLeLexique(entrees, noms, requete) else emptyList()
+    public val toutMele: kotlin.collections.List<EntreeDuLexique> by derivedStateOf {
+        if (portee.mixesNames) index.all(requete) else emptyList()
+    }
 
     /** Les noms que la recherche laisse passer : « mikhael » trouve `Mikhaʾel`. */
-    public val nomsVisibles: kotlin.collections.List<ShemEntry>
-        get() = if (portee.showsNames) filtrerLesNoms(noms, requete) else emptyList()
+    public val nomsVisibles: kotlin.collections.List<ShemEntry> by derivedStateOf {
+        if (portee.showsNames) index.names(requete) else emptyList()
+    }
+
+    // Plié hors du fil principal à chaque lecture du lexique. Les trois listes
+    // ci-dessus ne se recalculent que si l'index, la portée ou la requête
+    // changent, et non à chaque recomposition de l'onglet.
+    private var index: LexiconIndex by mutableStateOf(LexiconIndex.EMPTY)
 
     public fun charger() {
         if (entrees.isNotEmpty()) return
@@ -90,14 +97,16 @@ public class LexiconModel(
 
     private fun lire() {
         viewModelScope.launch {
-            entrees = withContext(Dispatchers.IO) {
-                // Triées sur la forme pliée : sans ça, « Élohîm » se rangerait
-                // après « Zohar » dans l'ordre des codes de caractères.
-                glossaire.entries().sortedBy { cleDeTri(it.title) }
+            // Triées sur la forme pliée : sans ça, « Élohîm » se rangerait
+            // après « Zohar » dans l'ordre des codes de caractères.
+            val (termes, propres, plie) = withContext(Dispatchers.IO) {
+                val termes = glossaire.entries().sortedByFoldedTitle { it.title }
+                val propres = depotDesNoms.all().sortedByFoldedTitle { it.title }
+                Triple(termes, propres, LexiconIndex(termes, propres))
             }
-            noms = withContext(Dispatchers.IO) {
-                depotDesNoms.all().sortedBy { cleDeTri(it.title) }
-            }
+            entrees = termes
+            noms = propres
+            index = plie
             // Dans le même `launch` et le même `Dispatchers.IO` : la feuille est
             // un fichier de treize kilo-octets, lu une fois. Lui donner son
             // propre passage doublerait le va-et-vient pour rien.

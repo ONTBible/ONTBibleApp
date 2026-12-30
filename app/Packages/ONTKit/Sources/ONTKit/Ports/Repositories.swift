@@ -105,6 +105,27 @@ extension ShemotRepository {
     public func translatedDefinition(of lemma: String) -> [Block]? { nil }
 }
 
+// MARK: - Le lexique des langues sources
+
+/// Les fiches du **lexique grec** (#1063) — un port à part, comme les Shemot :
+/// elles vivent dans leurs fichiers (`lexiques/grc/`), sous leurs propres clés
+/// (`grc-genos`), et une jointure par lemme hébreu n'y trouverait rien.
+public protocol SourceLexiconRepository: Sendable {
+    /// Toutes les fiches, sans corps ; `[]` quand le corpus n'en porte pas.
+    func entries() throws -> [SourceLexiconEntry]
+    /// Le corps d'une fiche, lu dans sa part.
+    ///
+    /// Lève `SourceLexiconFailure.partMissing` quand la part n'est pas là :
+    /// la fiche le dit au lecteur, jamais une fiche vide à la place.
+    func definition(of key: String) throws -> [Block]
+}
+
+/// Pourquoi le corps d'une fiche du lexique n'a pas pu être lu.
+public enum SourceLexiconFailure: Error, Equatable {
+    /// La part qui porte ce corps n'est pas sur l'appareil.
+    case partMissing(key: String)
+}
+
 // MARK: - Les langues sources
 
 /// L'accès au texte dans sa langue d'origine.

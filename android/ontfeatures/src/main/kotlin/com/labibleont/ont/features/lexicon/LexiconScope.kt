@@ -27,43 +27,17 @@ public enum class LexiconScope {
 }
 
 /**
- * La recherche plie la requête **et** ce qu'elle compare, avec le même `fold`
- * que le pipeline : « elohim » trouve *Élohîm*. Sous deux caractères, rien ne
- * filtre.
- */
-internal fun filtrerLesTermes(
-    entrees: List<GlossaryEntry>,
-    portee: LexiconScope,
-    requete: String,
-): List<GlossaryEntry> {
-    val vivier = when (portee) {
-        LexiconScope.TAGGED -> entrees.filter { it.tagged }
-        LexiconScope.FIXED -> entrees.filter { !it.tagged }
-        LexiconScope.ALL -> entrees
-        LexiconScope.SHEMOT -> return emptyList()
-    }
-    val brute = requete.trim()
-    val q = SearchEngine.foldQuery(brute)
-    if (q.length < 2) return vivier
-    return vivier.filter { entree ->
-        SearchEngine.fold(entree.title).contains(q) ||
-            SearchEngine.fold(entree.lemma).contains(q) ||
-            entree.forms.any { SearchEngine.fold(it).contains(q) } ||
-            entree.hebrew?.let { SearchEngine.stripHebrew(it).contains(brute) } == true
-    }
-}
-
-internal fun filtrerLesNoms(noms: List<ShemEntry>, requete: String): List<ShemEntry> {
-    val q = SearchEngine.foldQuery(requete.trim())
-    if (q.length < 2) return noms
-    return noms.filter { SearchEngine.fold(it.title).contains(q) || SearchEngine.fold(it.lemma).contains(q) }
-}
-
-/**
  * Une rangée du segment « Tout » : un terme ou un nom propre, chacun avec sa
  * forme et sa fiche (iOS #779). Gloire cherchait « Shaul » : deux résultats
  * sous Shemot, « aucun résultat » sous Tout, qui ne montrait que le glossaire.
  */
+/**
+ * Le vocabulaire que CLAUDE.md fixe : non balisé, et porteur de sa section.
+ * Les mots courants (bayit, yom…) arrivent sans balise et sans section ; ils
+ * ne sont pas du vocabulaire fixé, et ne paraissent que sous « Tout » (#967).
+ */
+internal val GlossaryEntry.isFixedVocabulary: Boolean get() = !tagged && sourceSection != null
+
 public sealed interface EntreeDuLexique {
     public val titre: String
 
@@ -77,22 +51,79 @@ public sealed interface EntreeDuLexique {
 }
 
 /**
- * Termes et noms, rangés par leur première lettre puis par titre replié —
- * sans casse, sans accents, sans demi-anneaux. Ce qui ne commence pas par une
- * lettre va à la fin, comme le « # » du rail d'iOS.
+ * **Le lexique plié une fois**, quand il change, et non à chaque comparaison ni
+ * à chaque recomposition (iOS, 25/12/26). Trier « Tout » repliait les deux
+ * titres à chaque comparaison, soit environ 2·n·log₂ n pliages pour 3 900
+ * fiches, et le lexique grec (#1063) en double le nombre.
+ *
+ * Termes et noms gardent l'ordre reçu. « Tout » mêle les deux, rangés par leur
+ * première lettre puis par titre replié — sans casse, sans accents, sans
+ * demi-anneaux ; ce qui ne commence pas par une lettre va à la fin, comme le
+ * « # » du rail d'iOS. Le tri est stable : filtrer la liste triée rend le même
+ * ordre que trier la liste filtrée.
+ *
+ * La recherche plie la requête **et** ce qu'elle compare, avec le même `fold`
+ * que le pipeline : « elohim » trouve *Élohîm*. Sous deux caractères, rien ne
+ * filtre.
  */
-internal fun toutLeLexique(
-    entrees: List<GlossaryEntry>,
-    noms: List<ShemEntry>,
-    requete: String,
-): List<EntreeDuLexique> {
-    val termes = filtrerLesTermes(entrees, LexiconScope.ALL, requete).map { EntreeDuLexique.Terme(it) }
-    val propres = filtrerLesNoms(noms, requete).map { EntreeDuLexique.Nom(it) }
-    return (termes + propres).sortedWith(
-        compareBy<EntreeDuLexique> { cleDeTri(it.titre).let { c -> if (c.firstOrNull()?.isLetter() == true) 0 else 1 } }
-            .thenBy { cleDeTri(it.titre) },
-    )
+internal class LexiconIndex(glossary: List<GlossaryEntry>, shemot: List<ShemEntry>) {
+
+    private class Folded<T>(val value: T, val texts: List<String>, val hebrew: String? = null) {
+        fun matches(foldedQuery: String, rawQuery: String): Boolean =
+            texts.any { it.contains(foldedQuery) } || hebrew?.contains(rawQuery) == true
+    }
+
+    private val terms: List<Folded<GlossaryEntry>> = glossary.map { entry ->
+        Folded(
+            entry,
+            (listOf(entry.title, entry.lemma) + entry.forms).map(SearchEngine::fold),
+            entry.hebrew?.let(SearchEngine::stripHebrew),
+        )
+    }
+
+    private val names: List<Folded<ShemEntry>> = shemot.map { name ->
+        Folded(name, listOf(SearchEngine.fold(name.title), SearchEngine.fold(name.lemma)))
+    }
+
+    private val mixed: List<Folded<EntreeDuLexique>> = run {
+        val rows: List<Folded<EntreeDuLexique>> =
+            terms.map { Folded<EntreeDuLexique>(EntreeDuLexique.Terme(it.value), it.texts, it.hebrew) } +
+                names.map { Folded<EntreeDuLexique>(EntreeDuLexique.Nom(it.value), it.texts) }
+        val keys = rows.map { cleDeTri(it.value.titre) }
+        rows.indices
+            .sortedWith(compareBy({ if (keys[it].firstOrNull()?.isLetter() == true) 0 else 1 }, { keys[it] }))
+            .map { rows[it] }
+    }
+
+    fun terms(scope: LexiconScope, query: String): List<GlossaryEntry> {
+        val pool = when (scope) {
+            LexiconScope.TAGGED -> terms.filter { it.value.tagged }
+            LexiconScope.FIXED -> terms.filter { it.value.isFixedVocabulary }
+            LexiconScope.ALL -> terms
+            LexiconScope.SHEMOT -> return emptyList()
+        }
+        return pool.matching(query).map { it.value }
+    }
+
+    fun names(query: String): List<ShemEntry> = names.matching(query).map { it.value }
+
+    fun all(query: String): List<EntreeDuLexique> = mixed.matching(query).map { it.value }
+
+    private fun <T> List<Folded<T>>.matching(query: String): List<Folded<T>> {
+        val raw = query.trim()
+        val folded = SearchEngine.foldQuery(raw)
+        if (folded.length < 2) return this
+        return filter { it.matches(folded, raw) }
+    }
+
+    companion object {
+        val EMPTY: LexiconIndex = LexiconIndex(emptyList(), emptyList())
+    }
 }
+
+/** Trié par [cleDeTri], calculée une fois par élément et non à chaque comparaison. */
+internal fun <T> List<T>.sortedByFoldedTitle(title: (T) -> String): List<T> =
+    map { cleDeTri(title(it)) to it }.sortedBy { it.first }.map { it.second }
 
 /**
  * Le titre replié, débarrassé de ce qui précède sa première lettre (« 'Adam » →

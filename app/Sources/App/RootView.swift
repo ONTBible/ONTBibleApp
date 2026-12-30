@@ -359,12 +359,15 @@ struct RootView: View {
         // la doit aussi, et une règle écrite dans une seule des deux racines
         // est une règle qu'un écran finit par ne pas appliquer.
         .alerteDuLivreIndisponible(router)
+        .sessionLossAlert(composition.account, router: router)
     }
 
     private func shareDailyVerseWithWidget() {
-        composition.shareDailyPoolWithWidget()
-        SharedDailyReferences.write(reading.displayReferences(composition.dailyPool))
-        WidgetCenter.shared.reloadAllTimelines()
+        Task {
+            await composition.shareDailyPoolWithWidget()
+            SharedDailyReferences.write(composition.upcomingDailyReferences)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 
     /// Le seul endroit qui connaît `UserNotifications`.
@@ -373,12 +376,12 @@ struct RootView: View {
     private func appliquer(_ schedule: DailyVerseSchedule) async -> Bool {
         guard schedule.enabled else {
             await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool,
-                references: composition.reading.displayReferences(composition.dailyPool))
+                references: composition.upcomingDailyReferences)
             return true
         }
         guard await DailyVerseNotifications.requestAuthorization() else { return false }
         await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool,
-                references: composition.reading.displayReferences(composition.dailyPool))
+                references: composition.upcomingDailyReferences)
         return true
     }
 

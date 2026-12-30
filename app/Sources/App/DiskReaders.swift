@@ -27,6 +27,8 @@ struct DiskReaders: Sendable {
     let sources: DiskSourcesRepository
     let pronunciation: DiskPrononciationRepository
     let daily: DiskDailyVerseRepository
+    /// Le lexique grec (#1063) : index et parts sous `lexiques/`.
+    let sourceLexicon: DiskSourceLexiconRepository
 
     func forgetAll() {
         corpus.oublier()
@@ -37,6 +39,7 @@ struct DiskReaders: Sendable {
         sources.oublier()
         pronunciation.oublier()
         daily.forget()
+        sourceLexicon.oublier()
     }
 
     /// Fait lire un autre dossier à chacun : l'aperçu du mode développeur du
@@ -56,6 +59,7 @@ struct DiskReaders: Sendable {
         chuqqot.regarder(corpusFolder)
         pronunciation.regarder(corpusFolder)
         daily.watch(corpusFolder)
+        sourceLexicon.regarder(corpusFolder)
         sources.regarder(sourcesFolder)
     }
 }

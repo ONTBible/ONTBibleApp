@@ -801,9 +801,12 @@ mod tests {
             tagging_note: None,
             first_use: None,
             source_section: None,
+            nature: None,
+            theme: None,
             count: 0,
             body_count: 0,
             gloss_count: 0,
+            language: None,
         }
     }
 
@@ -818,9 +821,12 @@ mod tests {
             definition,
             strong: None,
             hebrew: None,
+            greek: Vec::new(),
+            natures: Vec::new(),
             forms: Vec::new(),
             body_count: None,
             gloss_count: None,
+            language: None,
         }
     }
 

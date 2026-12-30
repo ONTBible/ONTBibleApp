@@ -297,4 +297,9 @@
     <string name="word_without_entry">Ce mot n\'a pas encore de fiche ONT.</string>
     <string name="strong_number">Strong %1$s</string>
     <string name="expand_entry">Agrandir la fiche</string>
+    <string name="session_lost_title">Votre session a expiré</string>
+    <string name="session_lost_message">Vos surlignages et vos notes restent sur cet appareil. Reconnectez-vous pour reprendre la synchronisation.</string>
+    <string name="sign_in_again">Se reconnecter</string>
+    <string name="later">Plus tard</string>
+    <string name="session_expired_reconnect">Session expirée — reconnectez-vous.</string>
 </resources>

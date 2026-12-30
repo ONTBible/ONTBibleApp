@@ -302,4 +302,9 @@
     <string name="word_without_entry">למילה זו אין עדיין ערך ONT.</string>
     <string name="strong_number">סטרונג ⁨%1$s⁩</string>
     <string name="expand_entry">הרחבת הערך</string>
+    <string name="session_lost_title">ההתחברות שלך פגה</string>
+    <string name="session_lost_message">ההדגשות וההערות שלך נשארות במכשיר הזה. יש להתחבר מחדש כדי לחדש את הסנכרון.</string>
+    <string name="sign_in_again">התחברות מחדש</string>
+    <string name="later">מאוחר יותר</string>
+    <string name="session_expired_reconnect">ההתחברות פגה — יש להתחבר מחדש.</string>
 </resources>

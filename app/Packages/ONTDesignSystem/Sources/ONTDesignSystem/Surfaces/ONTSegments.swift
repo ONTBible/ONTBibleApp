@@ -1,5 +1,25 @@
 import SwiftUI
 
+/// Un second choix, combinable avec celui d'`ONTSegments` — la langue du
+/// Lexique. Le premier rang est l'absence de choix (« Toutes ») : la pastille
+/// ne le dit pas.
+public struct ONTSegmentGroup {
+    public let title: String
+    public let labels: [String]
+    public let selection: Binding<Int>
+
+    public init(title: String, labels: [String], selection: Binding<Int>) {
+        self.title = title
+        self.labels = labels
+        self.selection = selection
+    }
+
+    var chosenLabel: String? {
+        let index = selection.wrappedValue
+        return index > 0 && labels.indices.contains(index) ? labels[index] : nil
+    }
+}
+
 /// Un choix entre quelques portées, dans les couleurs du thème.
 ///
 /// ## Pourquoi pas `.pickerStyle(.segmented)`
@@ -29,81 +49,234 @@ public struct ONTSegments<Valeur: Hashable>: View {
 
     private let segments: [(valeur: Valeur, libelle: String)]
     @Binding private var selection: Valeur
+    private let title: String
+    private let secondary: ONTSegmentGroup?
+    @State private var choosing = false
 
-    public init(selection: Binding<Valeur>, segments: [(Valeur, String)]) {
+    /// `title` nomme le filtre replié : VoiceOver lit « Filtre, Tout », et la
+    /// feuille des choix le porte en titre.
+    ///
+    /// `secondary` ajoute un second choix, combinable avec le premier — la
+    /// langue du Lexique (#1063, #1064). Il vit dans la feuille, sous le
+    /// premier, et la pastille dit les deux : « Verbes · Grec ».
+    public init(
+        selection: Binding<Valeur>, segments: [(Valeur, String)],
+        title: String = String(localized: "Filtre"),
+        secondary: ONTSegmentGroup? = nil
+    ) {
         self._selection = selection
         self.segments = segments.map { (valeur: $0.0, libelle: $0.1) }
+        self.title = title
+        self.secondary = secondary
     }
 
     public var body: some View {
-        // ## Ce qui ne tient pas défile, plutôt que de se tronquer
+        // ## Ce qui ne tient pas se replie en une pastille
         //
-        // Le réglage précédent servait le segment **choisi** en entier et
-        // tronquait les autres. Il tenait tant que la troncature laissait de
-        // quoi reconnaître un mot. Au premier cran d'accessibilité — celui où
-        // Gloire lit — « Intraduisibles » prenait toute la largeur et les trois
-        // autres tombaient à « V », « T », « S ». Trois portes devenues
-        // illisibles : ce n'est plus une troncature, c'est une disparition.
+        // La rangée tronquait d'abord ses libellés (« V », « T », « S » au
+        // premier cran d'accessibilité), puis elle a défilé. Le défilement
+        // coupait encore au bord, sans rien qui dise qu'il y avait une suite.
+        // Dès XXL, « Vocabulaire fix » et un Shemot invisible ; à la plus
+        // grande taille, un segment et demi (#1066, toutes les langues).
+        // Et les choix vont passer à six ou plus (#1064, #1063).
         //
-        // `ViewThatFits` essaie la rangée entière d'abord et bascule sur la
-        // même, qui défile, quand elle ne tient plus. Aucune mesure, aucun
-        // seuil deviné — c'est le principe que ce fichier suivait déjà, appliqué
-        // au cas qu'il ne couvrait pas.
+        // Replié, le filtre montre le choix entier et ouvre une feuille où
+        // chaque choix tient sur sa rangée, aussi long soit-il.
         //
-        // **Et rien ne change aux tailles ordinaires** : la première branche
-        // l'emporte, avec ses espaces qui se partagent le reste.
-        ViewThatFits(in: .horizontal) {
-            rangee(defilante: false)
-            ScrollView(.horizontal) {
-                rangee(defilante: true)
+        // **Pourquoi pas le `Menu` du système**, essayé d'abord : à la plus
+        // grande taille, sa liste mesure 874 points dans un cadre de 520 et ne
+        // défile pas. Shemot y était présent et hors d'atteinte, sans rien qui
+        // le signale. Une feuille est une liste ordinaire : elle défile.
+        //
+        // `ViewThatFits` essaie la rangée d'abord, puis la même aux marges
+        // resserrées, et ne replie qu'en dernier.
+        //
+        // **Il ne mesure pas la rangée elle-même**, mais une sonde : les mêmes
+        // libellés, tous en gras, aux mêmes marges, sans boutons ni ressorts.
+        // Mesuré sur un iPhone de 402 points le 25 décembre 2026 : à la taille
+        // par défaut, la portée de la Recherche demande 335 points pour 326 —
+        // l'ancienne rangée défilait déjà, « Partout » rogné de quelques
+        // points ; resserrée, elle tient. Les quatre filtres du Lexique en
+        // demandent 400 pour 350 : ils se replient dès la taille par défaut,
+        // là où l'ancienne coupait « She… ».
+        //
+        // **Avec un second choix, toujours replié** : une rangée ne montrerait
+        // que le premier, et le second n'aurait nulle part où vivre.
+        Group {
+            if secondary == nil {
+                ViewThatFits(in: .horizontal) {
+                    fitted(padding: spacing.m)
+                    fitted(padding: spacing.s)
+                    collapsed
+                }
+            } else {
+                collapsed
             }
-            .scrollIndicators(.hidden)
-            // **Le rail commence à son début.** Sans ancrage, le défilement
-            // s'ouvrait ailleurs et le segment choisi sortait par la gauche :
-            // « Intraduisibles » réduit à un « s » et à un fragment de capsule.
-            // Relevé sur l'iPhone de Gloire, sur la première version de ce
-            // défilement.
-            .defaultScrollAnchor(.leading)
         }
-        .padding(3)
-        // **La capsule doit couper, pas seulement se poser derrière.**
-        //
-        // Elle n'était qu'un `background` : le défilement horizontal passait
-        // donc par-dessus ses bords arrondis, et la pastille du segment choisi
-        // ==sortait du champ== quand elle atteignait l'extrémité — un morceau
-        // de bordeaux débordant du coin droit.
-        //
-        // Relevé par l'auteur le 22 septembre 2026, capture à l'appui.
-        //
-        // L'ordre compte : on **coupe le contenu** d'abord, on pose le fond
-        // dessous, puis le filet par-dessus. Clipper l'ensemble d'un bloc
-        // rognerait le filet de moitié, puisqu'un trait se dessine à cheval
-        // sur le bord qu'il suit.
-        .clipShape(.capsule)
-        .background(Capsule().fill(ONTColors.surface(theme.mode)))
-        .overlay(Capsule().strokeBorder(ONTColors.separator(theme.mode)))
+        .ontFeuille(presentee: $choosing, titre: title) { choices }
     }
 
-    /// La rangée des segments.
+    private var selectedLabel: String {
+        let primary = segments.first { $0.valeur == selection }?.libelle ?? ""
+        guard let secondary, let chosen = secondary.chosenLabel else { return primary }
+        return primary + " · " + chosen  // ne se traduit pas : séparateur
+    }
+
+    private func choose(_ valeur: Valeur) {
+        ONTHaptique.cran()
+        ONTMouvement.avec(reduireLeMouvement, ONTMouvement.ressort) { selection = valeur }
+    }
+
+    /// Le filtre replié : une seule pastille, le choix et le signe d'une liste.
     ///
-    /// `defilante` dit ce qui change entre les deux branches, et rien d'autre :
-    /// dans un défilement, les `Spacer` s'effondrent à zéro et les segments se
-    /// tasseraient à gauche — on les retire donc, et chacun garde sa marge.
+    /// Le chevron est **dans** la pastille, aux couleurs du segment choisi,
+    /// dont le contraste est déjà éprouvé dans les quatre thèmes. Posé à côté
+    /// en encre pâle, il ne se verrait pas sur la nuit ou le mystique.
+    private var collapsed: some View {
+        Button { choosing = true } label: {
+            HStack(spacing: spacing.s) {
+                // Plusieurs lignes au besoin : le choix se lit toujours en
+                // entier, même à la plus grande taille.
+                Text(selectedLabel)
+                    .font(ONTUI.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(ONTUI.subheadline.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(ONTColors.onBrand(theme.mode))
+            .padding(.horizontal, spacing.m)
+            .padding(.vertical, spacing.s)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(ONTColors.brandInk(theme.mode))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(.ontPresse)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityLabel(title)
+        .accessibilityValue(selectedLabel)
+    }
+
+    /// La feuille des choix : une rangée par choix, la coche sur le retenu.
+    private var choices: some View {
+        let list = List {
+            Section {
+                ForEach(segments, id: \.valeur) { segment in
+                    choiceRow(segment.libelle, chosen: segment.valeur == selection) {
+                        choose(segment.valeur)
+                        // Avec un second choix, la feuille reste ouverte : on
+                        // compose « Verbes » puis « Grec » sans la rouvrir.
+                        if secondary == nil { choosing = false }
+                    }
+                }
+            }
+            if let secondary {
+                Section(header: Text(secondary.title).font(ONTUI.enteteDeListe)) {
+                    ForEach(Array(secondary.labels.enumerated()), id: \.offset) { index, label in
+                        choiceRow(label, chosen: index == secondary.selection.wrappedValue) {
+                            ONTHaptique.cran()
+                            secondary.selection.wrappedValue = index
+                        }
+                    }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(ONTColors.background(theme.mode))
+        // La présentation capture le thème plus haut : le reposer au plus
+        // près, comme les autres feuilles (voir `ChapterView`).
+        .ontTheme(theme)
+        #if os(iOS)
+            return NavigationStack {
+                list
+                    .navigationTitle(title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        // Avec un second choix, la feuille ne se ferme plus au
+                        // toucher : un bouton nommé la referme, plutôt qu'un
+                        // glissement que rien ne signale.
+                        if secondary != nil {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(String(localized: "Fermer")) { choosing = false }
+                            }
+                        }
+                    }
+            }
+        #else
+            return list
+        #endif
+    }
+
+    private func choiceRow(_ label: String, chosen: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(label)
+                    .font(ONTUI.body.weight(chosen ? .semibold : .regular))
+                    .foregroundStyle(ONTColors.ink(theme.mode))
+                Spacer(minLength: spacing.s)
+                if chosen {
+                    Image(systemName: "checkmark")
+                        .font(ONTUI.body.weight(.semibold))
+                        .foregroundStyle(ONTColors.brandInk(theme.mode))
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+        .listRowBackground(ONTColors.surface(theme.mode))
+    }
+
+    /// La rangée, posée sur la sonde qui décide si elle tient.
+    ///
+    /// La sonde prend la largeur proposée (`maxWidth: .infinity`) une fois
+    /// choisie : la rangée s'étale alors sur toute la ligne.
+    private func fitted(padding horizontal: CGFloat) -> some View {
+        widthProbe(padding: horizontal)
+            .frame(maxWidth: .infinity)
+            .hidden()
+            .accessibilityHidden(true)
+            .overlay { framed(rangee(padding: horizontal)) }
+    }
+
+    /// Ce que la rangée occupe au plus : chaque libellé en gras, puisque
+    /// n'importe lequel peut être le choisi. Sans quoi changer de choix
+    /// pourrait faire basculer la rangée en pastille sous le doigt.
+    private func widthProbe(padding horizontal: CGFloat) -> some View {
+        framed(
+            HStack(spacing: 0) {
+                ForEach(segments, id: \.valeur) { segment in
+                    Text(segment.libelle)
+                        .font(ONTUI.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, horizontal)
+                        .padding(.vertical, spacing.s)
+                        .fixedSize()
+                }
+            })
+    }
+
+    private func framed(_ row: some View) -> some View {
+        row
+            .padding(3)
+            .background(Capsule().fill(ONTColors.surface(theme.mode)))
+            .overlay(Capsule().strokeBorder(ONTColors.separator(theme.mode)))
+    }
+
+    /// La rangée des segments, quand elle tient en entier.
     @ViewBuilder
-    private func rangee(defilante: Bool) -> some View {
-        // ## Le choisi entier, les autres jamais tronqués
+    private func rangee(padding horizontal: CGFloat) -> some View {
+        // ## Une ligne, chaque mot à sa largeur
         //
-        // Une ligne, toujours — on a essayé d'empiler quand ça ne rentrait
-        // plus, et c'était pire : le contrôle changeait de forme sous les
-        // doigts, et prenait trois fois la hauteur pour dire la même chose.
-        //
-        // Ce qui doit se lire en entier, c'est le segment **retenu** : lui seul
-        // dit où l'on est. Les autres sont des portes qu'on reconnaît à leur
-        // début — « Vocabulai… » suffit à savoir qu'on n'est pas dessus.
-        //
-        // `layoutPriority` le dit à la mise en page : le choisi est servi le
-        // premier, à sa largeur naturelle ; le reste se partage ce qui demeure
-        // et se tronque au besoin. Aucune mesure à faire, aucun seuil à deviner.
+        // Une ligne, toujours — on a essayé d'empiler un segment par ligne
+        // (#35), et le contrôle prenait trois fois la hauteur pour dire la
+        // même chose. Quand la ligne ne tient pas, c'est la pastille qui prend
+        // le relais : la rangée ne se montre donc que lorsque tous ses
+        // libellés tiennent en entier.
         HStack(spacing: 0) {
             ForEach(Array(segments.enumerated()), id: \.element.valeur) { rang, segment in
                 let choisi = segment.valeur == selection
@@ -120,31 +293,19 @@ public struct ONTSegments<Valeur: Hashable>: View {
                         .foregroundStyle(
                             choisi ? ONTColors.onBrand(theme.mode) : ONTColors.inkSoft(theme.mode)
                         )
-                        // **Une ligne, et plus de troncature.** Ce qui ne
-                        // tient pas s'atteint en faisant glisser ; un libellé
-                        // réduit à sa première lettre ne s'atteignait pas.
                         .lineLimit(1)
                         // Une marge de part et d'autre : sans elle, deux
                         // libellés voisins se touchent et se lisent comme un
                         // seul mot.
-                        .padding(.horizontal, spacing.m)
+                        .padding(.horizontal, horizontal)
                         .padding(.vertical, spacing.s)
-                        // Le choisi prend la largeur de son mot ; les autres se
-                        // partagent ce qui reste. Lui donner l'infini **et** la
-                        // priorité lui faisait tout prendre, et les deux autres
-                        // disparaissaient — vu à l'écran avant d'être corrigé.
                         // ## Personne ne réclame l'infini
                         //
                         // Donner `maxWidth: .infinity` aux segments les force à
                         // se partager la place en parts fixes : le libellé le
-                        // plus long se tronque alors même quand la ligne
-                        // entière tiendrait. On laisse donc chacun prendre la
-                        // largeur de son mot, et c'est l'**espace restant** qui
-                        // se répartit entre eux.
-                        //
-                        // Quand la place manque, ces espaces se referment
-                        // d'abord, puis les libellés se tronquent — sauf le
-                        // choisi, que sa priorité sert le premier.
+                        // plus long se tronquerait alors même quand la ligne
+                        // entière tiendrait. Chacun prend la largeur de son mot,
+                        // et c'est l'**espace restant** qui se répartit.
                         .fixedSize(horizontal: true, vertical: false)
                         .background {
                             if choisi {
@@ -156,13 +317,10 @@ public struct ONTSegments<Valeur: Hashable>: View {
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
-                // Le choisi passe devant : il obtient sa largeur naturelle, et
-                // les autres se serrent autour de lui.
-                .layoutPriority(choisi ? 1 : 0)
                 .accessibilityAddTraits(choisi ? [.isButton, .isSelected] : .isButton)
                 .buttonStyle(.ontPresse)
 
-                if rang < segments.count - 1, !defilante {
+                if rang < segments.count - 1 {
                     Spacer(minLength: 0)
                 }
             }
@@ -211,3 +369,4 @@ public struct ONTEtatVideDeRecherche: View {
             .listRowInsets(EdgeInsets())
     }
 }
+

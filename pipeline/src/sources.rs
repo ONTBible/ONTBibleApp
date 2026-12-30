@@ -46,7 +46,7 @@
 use crate::schema::{Block, Chapter, CibleDuNiveauTrois, Inline, Reunion};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -454,6 +454,12 @@ pub struct LiaisonDesMots {
     /// indiscernables et les laisse tous deux inertes — alors que le témoin
     /// vocalise, et que la réponse est écrite des deux côtés.
     hebreu_de: HashMap<String, (String, String)>,
+    /// **Les fiches de mots courants** (#967), par clé interne.
+    ///
+    /// Elles cèdent leur mot à un construit voisin : voir
+    /// `rendre_aux_construits`. Vide tant que `build` ne la remplit pas — les
+    /// épreuves de la jointure construisent comme avant.
+    courants: HashSet<String>,
 }
 
 /// Par quelle table une clé disputée est arrivée.
@@ -570,6 +576,63 @@ impl LiaisonDesMots {
             consonantiques,
             disputes,
             hebreu_de,
+            courants: HashSet::new(),
+        }
+    }
+
+    /// Désigne les fiches de mots courants, qui cèdent leur mot à un
+    /// construit voisin.
+    pub fn mots_courants<'a>(&mut self, lemmes: impl IntoIterator<Item = &'a str>) {
+        self.courants = lemmes.into_iter().map(|l| cle_de(false, l)).collect();
+    }
+
+    /// **Un mot courant rend sa place au construit dont il est la moitié.**
+    ///
+    /// `tov meʾod` déclare `2896 a + 3966`, et `Reḥovot-ʿIr` `7344 + 5892 b`.
+    /// Tant que `meʾod` et `ʿir` n'avaient pas de fiche, leur numéro n'avait
+    /// qu'un prétendant — le construit — et Gn 1:31, Gn 10:11 l'ouvraient. Les
+    /// publier comme mots courants (#967) leur donnait le numéro **seul**, et la
+    /// règle d'arité les faisait gagner partout, y compris dans le construit.
+    ///
+    /// Ici, deux mots **voisins** dont les numéros sont, dans l'ordre, ceux
+    /// d'un construit, l'ouvrent ensemble — mais seulement à la place d'une
+    /// fiche de mot courant ou d'aucune. Une entrée du document de référence
+    /// garde son mot (`tov` en Gn 1:31, `ʾelohim` dans *YHWH ʾElohim*) : c'est
+    /// la préséance de `yield_to_reference_entries`, au niveau du mot.
+    /// Validé par le Vault le 25 décembre 2026.
+    fn rendre_aux_construits(&self, mots: &mut [MotPublie]) {
+        if self.courants.is_empty() {
+            return;
+        }
+        let mut par_paire: HashMap<(&str, &str), Option<&str>> = HashMap::new();
+        for (cle, numeros) in &self.strong_de {
+            if let [a, b] = numeros.as_slice() {
+                par_paire
+                    .entry((a.as_str(), b.as_str()))
+                    .and_modify(|seul| *seul = None)
+                    .or_insert(Some(cle.as_str()));
+            }
+        }
+        let numeros: Vec<Option<String>> = mots
+            .iter()
+            .map(|m| m.lem.as_deref().map(numero_nu))
+            .collect();
+        for i in 1..mots.len() {
+            let (Some(a), Some(b)) = (&numeros[i - 1], &numeros[i]) else {
+                continue;
+            };
+            let Some(Some(construit)) = par_paire.get(&(a.as_str(), b.as_str())) else {
+                continue;
+            };
+            for mot in &mut mots[i - 1..=i] {
+                let cede = match &mot.cible {
+                    None => true,
+                    Some(c) => self.courants.contains(&cle_de_la_cible(c)),
+                };
+                if cede {
+                    mot.cible = Some(cible_de(construit));
+                }
+            }
         }
     }
 
@@ -2027,6 +2090,7 @@ pub fn preparer(
                             }
                         })
                         .collect();
+                liaison.rendre_aux_construits(&mut mots);
                 // **La table est lue par la place du mot dans `w`**, avant le
                 // filtre des mots étiquetés : c'est sur `w` entier qu'elle est
                 // alignée. Une longueur qui ne concorde pas ne s'aligne pas au
@@ -4056,5 +4120,62 @@ mod persons {
             })
         );
         assert_eq!(mots[0].person, None);
+    }
+
+    /// Gn 1:31 et Gn 10:11, demandés par le Vault (#967) : un mot courant
+    /// rend sa place au construit voisin, une entrée du document la garde, et
+    /// le même mot courant, seul, ouvre sa propre fiche.
+    #[test]
+    fn un_mot_courant_rend_sa_place_au_construit_voisin() {
+        let fiche = |lemme, strong| FichePourLaJointure {
+            lemme,
+            hebreu: None,
+            strong: Some(strong),
+            shem: false,
+        };
+        let mut liaison = LiaisonDesMots::nouvelle([
+            fiche("tov", "2896 a"),
+            fiche("meʾod", "3966"),
+            fiche("tov-meʾod", "2896 a + 3966"),
+            fiche("ʿir", "5892 b"),
+            fiche("reḥovot-ʿir", "7344 + 5892 b"),
+        ]);
+        liaison.mots_courants(["meʾod", "ʿir"]);
+        let joindre = |liaison: &LiaisonDesMots, mots: &[(&str, &str)]| {
+            let mut publies: Vec<MotPublie> = mots
+                .iter()
+                .map(|(t, lem)| MotPublie {
+                    t: t.to_string(),
+                    lem: Some(lem.to_string()),
+                    morph: None,
+                    translit: None,
+                    person: None,
+                    cible: liaison.cible(t, Some(lem)),
+                })
+                .collect();
+            liaison.rendre_aux_construits(&mut publies);
+            publies
+                .into_iter()
+                .map(|m| match m.cible {
+                    Some(CibleDuNiveauTrois::Term { lemma }) => lemma,
+                    other => format!("{other:?}"),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            joindre(&liaison, &[("טוֹב", "2896 a"), ("מְאֹד", "3966")]),
+            ["tov", "tov-meʾod"],
+            "Gn 1:31 : tov garde son mot, meʾod le rend au construit"
+        );
+        assert_eq!(
+            joindre(&liaison, &[("רְחֹבֹת", "7344"), ("עִיר", "5892 b")]),
+            ["reḥovot-ʿir", "reḥovot-ʿir"],
+            "Gn 10:11 : les deux mots restent au nom de lieu"
+        );
+        assert_eq!(
+            joindre(&liaison, &[("מְאֹד", "3966"), ("הָעִיר", "d/5892 b")]),
+            ["meʾod", "ʿir"],
+            "seuls, ils ouvrent leur propre fiche"
+        );
     }
 }
