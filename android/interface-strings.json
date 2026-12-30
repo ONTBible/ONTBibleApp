@@ -1796,6 +1796,18 @@
     {
       "name": "copied",
       "ios": "Copié"
+    },
+    {
+      "name": "tab_closed",
+      "ios": "Onglet fermé"
+    },
+    {
+      "name": "tabs_closed",
+      "ios": "%lld onglets fermés"
+    },
+    {
+      "name": "group_deleted",
+      "ios": "Groupe supprimé"
     }
   ]
 }

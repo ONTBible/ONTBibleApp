@@ -356,4 +356,9 @@
     <string name="highlight_removed">ハイライトを削除しました</string>
     <string name="undo_action">取り消す</string>
     <string name="copied">コピーしました</string>
+    <string name="tab_closed">タブを閉じました</string>
+    <plurals name="tabs_closed">
+        <item quantity="other">%1$d個のタブを閉じました</item>
+    </plurals>
+    <string name="group_deleted">グループを削除しました</string>
 </resources>

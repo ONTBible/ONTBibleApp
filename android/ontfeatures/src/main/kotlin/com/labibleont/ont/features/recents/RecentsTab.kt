@@ -322,6 +322,8 @@ public class RecentsContexte(
     public val rangDesLivres: () -> Map<String, Int>,
     /** Le nom des livres choisi par le lecteur (iOS #674). */
     public val nommage: BookNaming = BookNaming.STANDARD,
+    /** Les messages brefs, dans une feuille qui recouvre ceux de l'écran (#1123). */
+    public val messagesInSheet: @Composable () -> Unit = {},
 )
 
 /** « Genèse 1 : 14 » et son lien — la forme copiée et partagée d'iOS. */
@@ -1779,6 +1781,7 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
             LigneDeFeuille(Icons.Filled.Person, stringResource(R.string.compte)) { fermerFeuille(); onCompte() }
             Spacer(Modifier.height(24.dp))
         }
+        ctx.messagesInSheet()
     }
 
     renommer?.let { g ->

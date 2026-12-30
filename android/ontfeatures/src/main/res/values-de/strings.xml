@@ -361,4 +361,10 @@
     <string name="highlight_removed">Markierung entfernt</string>
     <string name="undo_action">Widerrufen</string>
     <string name="copied">Kopiert</string>
+    <string name="tab_closed">Tab geschlossen</string>
+    <plurals name="tabs_closed">
+        <item quantity="one">%1$d Tab geschlossen</item>
+        <item quantity="other">%1$d Tabs geschlossen</item>
+    </plurals>
+    <string name="group_deleted">Gruppe gelöscht</string>
 </resources>

@@ -356,4 +356,9 @@
     <string name="highlight_removed">已移除标记</string>
     <string name="undo_action">撤销</string>
     <string name="copied">已拷贝</string>
+    <string name="tab_closed">已关闭标签页</string>
+    <plurals name="tabs_closed">
+        <item quantity="other">已关闭 %1$d 个标签页</item>
+    </plurals>
+    <string name="group_deleted">已删除分组</string>
 </resources>

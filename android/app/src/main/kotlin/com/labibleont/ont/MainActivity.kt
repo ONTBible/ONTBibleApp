@@ -225,6 +225,7 @@ import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.kit.ports.SourcesRepository
 import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
 import com.labibleont.ont.kit.sources.VersePosition
+import com.labibleont.ont.kit.reader.ReadingTab
 import com.labibleont.ont.kit.reader.LienProfond
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
@@ -1454,7 +1455,31 @@ private fun Racine(
         francaisRecu = preferences.french,
         nommage = preferences.bookNaming,
         rangDesLivres = { lecture.tousLesLivres().withIndex().associate { (i, l) -> l.id to i } },
+        messagesInSheet = { OntSnackbarHost(messages) },
     )
+    // « Préparer la Bible » ouvre le chapitre en fond, sans quitter Récents :
+    // c'est la page que l'onglet Bible rendra (#699).
+    val prepareBible: (ReadingTab) -> Unit = { tab ->
+        lecture.ouvrir(tab.bookId, tab.chapterId)
+        versetVise = tab.verse
+        bibleGardeSaPage = true
+    }
+    LaunchedEffect(recents) {
+        recents.removals.collect { removal ->
+            val text = when {
+                removal.deletesAGroup -> ressources.getString(FeaturesR.string.group_deleted)
+                removal.closedTabCount == 1 -> ressources.getString(FeaturesR.string.tab_closed)
+                else -> ressources.getQuantityString(FeaturesR.plurals.tabs_closed, removal.closedTabCount, removal.closedTabCount)
+            }
+            briefMessages.show(text, undoLabel = ressources.getString(FeaturesR.string.undo_action)) {
+                recents.reopen(removal)
+                // Fermer le dernier onglet avait vidé la Bible : elle reprend
+                // celui qui revient.
+                val active = recents.current.activeTab
+                if (!bibleGardeSaPage && ecran == Ecran.Onglets && active != null) prepareBible(active)
+            }
+        }
+    }
     val remiseAuSommaire = {
         bibleGardeSaPage = false
         if (ecran == Ecran.Lecture) ecran = Ecran.Onglets
@@ -2279,14 +2304,7 @@ private fun Racine(
                             onglet = Onglet.BIBLE
                             ecran = Ecran.Lecture
                         },
-                        onPreparer = { tab ->
-                            // « Préparer la Bible » ouvre le chapitre en fond, sans
-                            // quitter Récents : c'est la page que l'onglet Bible
-                            // rendra (#699).
-                            lecture.ouvrir(tab.bookId, tab.chapterId)
-                            versetVise = tab.verse
-                            bibleGardeSaPage = true
-                        },
+                        onPreparer = prepareBible,
                         onBible = {
                             onglet = Onglet.BIBLE
                             bibleGardeSaPage = false
