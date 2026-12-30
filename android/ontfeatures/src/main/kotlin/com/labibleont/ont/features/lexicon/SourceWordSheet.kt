@@ -60,7 +60,7 @@ public fun SourceWordSheet(
             titleColor = ONTColors.accent(theme),
             script = entry.language,
         ) {
-            LanguageLine(wordLanguageLabel(entry.nature, entry.language))
+            LanguageLine(wordLanguageLabel(entry.nature, listOf(entry.language)))
         }
 
         // La clé porte l'entrée, pas seulement son adresse : après une

@@ -89,8 +89,9 @@ public fun TermSheet(
             original = entree.hebrew,
             title = entree.title,
             titleColor = ONTColors.accent(theme),
+            greekForms = if (entree.hebrew == null) entree.greek.map { it.form } else emptyList(),
         ) {
-            LanguageLine(wordLanguageLabel(entree.nature, entree.language))
+            LanguageLine(wordLanguageLabel(entree.nature, entree.languages))
             entree.rendering?.takeIf { it != entree.title }?.let {
                 Text(it, fontSize = 16.sp, color = ONTColors.ink(theme))
             }

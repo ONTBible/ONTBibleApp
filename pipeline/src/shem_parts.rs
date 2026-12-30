@@ -441,6 +441,7 @@ mod tests {
             hebrew: None,
             strong: None,
             hebreu_de_la_fiche: None,
+            greek: Vec::new(),
             rendering: None,
             definition: None,
             tagging_note: None,

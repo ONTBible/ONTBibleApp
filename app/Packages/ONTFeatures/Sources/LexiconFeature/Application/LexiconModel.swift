@@ -70,6 +70,14 @@ public final class LexiconModel {
         currentCatalog().sections(scope: scope, language: language, theme: theme, search: search)
     }
 
+    public func sections(_ filter: LexiconFilter, search: String) -> [TrancheAlphabetique<LexiconRow>] {
+        sections(scope: filter.scope, language: filter.language, theme: filter.theme, search: search)
+    }
+
+    public func counts(_ filter: LexiconFilter, search: String) -> LexiconFilterCounts {
+        currentCatalog().counts(filter, search: search)
+    }
+
     /// Les filtres et les thèmes que ce corpus peut remplir (#1109).
     public var availableScopes: [Scope] { currentCatalog().scopes }
     public var availableThemes: [WordTheme] { currentCatalog().themes }
@@ -183,20 +191,20 @@ public final class LexiconModel {
 
         /// Les filtres d'une même famille, sous un même titre dans la feuille.
         public enum Family: CaseIterable, Sendable {
-            case everything, words, names
+            case words, names
 
-            public var label: String? {
+            public var label: String {
                 switch self {
-                case .everything: nil
                 case .words: String(localized: "Vocabulaire")
                 case .names: String(localized: "Noms")
                 }
             }
         }
 
-        public var family: Family {
+        /// `nil` pour « Tout », qui est l'absence de filtre.
+        public var family: Family? {
             switch self {
-            case .all: .everything
+            case .all: nil
             case .tagged, .fixed, .verbs, .words: .words
             case .shemot, .divineNames, .persons, .places, .peoples, .messengers, .foreignGods:
                 .names

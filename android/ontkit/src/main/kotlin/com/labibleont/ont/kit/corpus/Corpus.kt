@@ -3,6 +3,7 @@ package com.labibleont.ont.kit.corpus
 import com.labibleont.ont.kit.glossary.GreekForm
 import com.labibleont.ont.kit.glossary.ShemNature
 import com.labibleont.ont.kit.glossary.SourceLanguage
+import com.labibleont.ont.kit.glossary.attestedLanguages
 
 /**
  * L'état d'une unité dans le flux de validation (CLAUDE.md §12).
@@ -268,9 +269,9 @@ public data class ShemEntry(
     /** Ce qu'il désigne (#1109) ; vide quand sa fiche ne le dit pas. */
     public val natures: kotlin.collections.List<ShemNature> = emptyList(),
 ) {
-    /** Les langues où le texte écrit ce nom ; deux pour un nom sémitique qui a aussi des formes grecques. */
+    /** Deux pour un nom sémitique qui a aussi des formes grecques ; voir [attestedLanguages]. */
     public val languages: kotlin.collections.List<SourceLanguage>
-        get() = if (greek.isEmpty()) listOf(language) else listOf(language, SourceLanguage.GREEK).distinct()
+        get() = attestedLanguages(language, hebrew, greek)
 }
 
 /** La forme allégée d'une unité dans l'arborescence de navigation. */

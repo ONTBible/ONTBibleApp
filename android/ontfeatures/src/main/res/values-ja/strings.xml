@@ -363,4 +363,10 @@
     <string name="group_deleted">グループを削除しました</string>
     <string name="interface_section">インターフェース</string>
     <string name="interface_language">言語</string>
+    <string name="external_bible">外部の聖書</string>
+    <string name="external_bible_app">アプリ</string>
+    <string name="external_bible_none">なし</string>
+    <string name="download_app">%1$sをダウンロード</string>
+    <string name="open_missing_verses">未収録の節を開く</string>
+    <string name="external_bible_note">ONTがまだ翻訳していない書への参照は、このアプリのルイ・スゴン訳で開きます。アプリがない場合、YouVersionはウェブサイトで開きます。Bible Strongはインストールが必要です。</string>
 </resources>

@@ -9,11 +9,11 @@ import XCTest
 ///
 /// L'épreuve demande, pour chaque choix, un élément qui porte son libellé, que
 /// l'on peut toucher, et dont le cadre tient dans la fenêtre : soit un segment
-/// visible, soit une rangée de la feuille qu'ouvre la pastille repliée.
+/// visible, soit une pastille de la feuille qu'ouvre le filtre replié.
 @MainActor
 final class LexiconFilterLargeTextTests: XCTestCase {
-    /// Les libellés français de `LexiconModel.Scope`, dans leur ordre.
-    private let choices = ["Tout", "Intraduisibles", "Vocabulaire fixé", "Shemot", "Verbes", "Mots"]
+    /// Dans l'ordre de la feuille : l'épreuve ne défile que vers le bas.
+    private let choices = ["Hébreu", "Grec", "Intraduisibles", "Vocabulaire fixé", "Verbes", "Mots", "Shemot"]
 
     override func setUp() {
         continueAfterFailure = false
@@ -45,8 +45,7 @@ final class LexiconFilterLargeTextTests: XCTestCase {
         // la liste l'amène à l'écran.
         let window = visibleArea(of: app)
         for _ in 0..<4
-        where !(isWholeOnScreen(app.buttons["Tout"], in: window)
-            || isWholeOnScreen(app.buttons["Filtre"], in: window))
+        where !isWholeOnScreen(app.buttons["Filtre"], in: window)
         {
             app.swipeUp()
         }
@@ -63,21 +62,30 @@ final class LexiconFilterLargeTextTests: XCTestCase {
             "\(hidden) ne sont pas entiers à l'écran en \(size), et rien ne les propose")
         collapsed.tap()
         // La liste de la feuille, pas celle du Lexique derrière elle. Son cadre
-        // est celui qui compte : une rangée qu'il rogne n'est pas lisible.
-        let sheet = app.collectionViews
+        // est celui qui compte : une pastille qu'il rogne n'est pas lisible.
+        let sheet = app.scrollViews
             .containing(NSPredicate(format: "label == %@", choices[choices.count - 1]))
             .firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 5), "la feuille des choix ne s'ouvre pas")
         for choice in hidden {
             let entry = sheet.buttons[choice].firstMatch
+            // Le bouton du bas couvre la fin de la feuille.
+            var visible = sheet.frame.intersection(app.windows.firstMatch.frame)
+            visible.size.height = app.buttons["show-filtered-entries"].frame.minY - visible.minY
             XCTAssertTrue(entry.waitForExistence(timeout: 5), "la feuille ne propose pas « \(choice) »")
-            for _ in 0..<4 where !isWholeOnScreen(entry, in: sheet.frame.intersection(app.windows.firstMatch.frame)) {
-                sheet.swipeUp()
+            // Un glissé court et sans élan : `swipeUp` sautait par-dessus une
+            // pastille, et l'épreuve ne remonte jamais.
+            for _ in 0..<20 where !isWholeOnScreen(entry, in: visible) {
+                sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                    .press(
+                        forDuration: 0.05,
+                        thenDragTo: sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)),
+                        withVelocity: .slow, thenHoldForDuration: 0.1)
             }
             attachScreenshot("feuille-\(size)-\(choice)")
             XCTAssertTrue(
-                isWholeOnScreen(entry, in: sheet.frame.intersection(app.windows.firstMatch.frame)),
-                "« \(choice) » n'est pas entier dans la feuille en \(size) : \(entry.frame) hors de \(sheet.frame)")
+                isWholeOnScreen(entry, in: visible),
+                "« \(choice) » n'est pas entier dans la feuille en \(size) : \(entry.frame) hors de \(visible)")
         }
     }
 

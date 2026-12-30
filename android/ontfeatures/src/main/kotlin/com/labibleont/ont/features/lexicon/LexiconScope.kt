@@ -144,9 +144,9 @@ internal class LexiconIndex(
         val all = glossary.map { entry ->
             Item(
                 LexiconRow.Term(entry),
-                fields = listOf(entry.title, entry.lemma) + entry.forms,
+                fields = listOf(entry.title, entry.lemma) + entry.forms + entry.greek.map { it.form },
                 hebrew = entry.hebrew?.let(SearchEngine::stripHebrew),
-                languages = listOf(entry.language),
+                languages = entry.languages,
                 nature = entry.nature,
                 theme = entry.theme,
                 designates = if (entry.nature == WordNature.DIVINE_NAME) listOf(ShemNature.DIVINE_NAME) else emptyList(),

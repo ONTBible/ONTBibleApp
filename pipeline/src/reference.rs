@@ -1399,6 +1399,7 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
                 // ils viennent de la fiche, pas du document de référence.
                 strong: None,
                 hebreu_de_la_fiche: None,
+                greek: Vec::new(),
                 rendering: None,
                 definition: None,
                 tagging_note: as_blocks(&term.note),
@@ -1448,6 +1449,7 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
                 hebrew: term.hebrew.clone(),
                 strong: None,
                 hebreu_de_la_fiche: None,
+                greek: Vec::new(),
                 rendering: term.rendering.clone(),
                 definition: as_blocks(&term.definition),
                 tagging_note: None,

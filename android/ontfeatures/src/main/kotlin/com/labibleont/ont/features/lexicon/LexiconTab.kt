@@ -163,7 +163,8 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit, choi
                     modifier = Modifier.semantics { contentDescription = entree.title },
                 )
             },
-            hebrew = entree.hebrew?.let { { RowScript(it, entree.language) } },
+            hebrew = entree.hebrew?.let { { RowScript(it, entree.language) } }
+                ?: entree.greek.firstOrNull()?.let { { RowScript(it.form, SourceLanguage.GREEK) } },
         )
         entree.rendering?.let {
             Text(it, fontSize = 14.sp, color = ONTColors.ink(theme))

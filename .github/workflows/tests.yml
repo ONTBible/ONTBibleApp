@@ -431,6 +431,13 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/check-theme-font-scaling.py
 
+      # Un arrondi écrit en chiffres dans un écran s'écarte sans qu'on le voie
+      # (#1163) : il se prend dans `ONTRadius`. Le contrôle éprouve d'abord son
+      # propre motif, pour ne pas rester vert en ne lisant rien.
+      - name: Tout arrondi vient du design system
+        working-directory: ONTBibleApp
+        run: ./scripts/check-corner-radii.py
+
       # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
       # celui de tous les jours, et c'est celui qu'on veut.
 

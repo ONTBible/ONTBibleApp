@@ -1,34 +1,52 @@
 import SwiftUI
 
-/// Un second choix, combinable avec celui d'`ONTSegments` — la langue du
-/// Lexique. Le premier rang est l'absence de choix (« Toutes ») : la pastille
-/// ne le dit pas.
-public struct ONTSegmentGroup {
-    public let title: String
-    public let labels: [String]
-    public let selection: Binding<Int>
+/// Un filtre replié : une pastille qui dit le choix en entier, et ouvre sa
+/// feuille.
+///
+/// Le chevron est **dans** la pastille, aux couleurs du segment choisi, dont le
+/// contraste est déjà éprouvé dans les quatre thèmes. Posé à côté en encre
+/// pâle, il ne se verrait pas sur la nuit ou le mystique.
+public struct ONTFilterPill: View {
+    @Environment(\.ontTheme) private var theme
+    private var spacing = ONTSpacing()
 
-    public init(title: String, labels: [String], selection: Binding<Int>) {
+    private let title: String
+    private let value: String
+    private let open: () -> Void
+
+    /// `title` nomme le filtre : VoiceOver lit « Filtre, Tout ».
+    public init(title: String = String(localized: "Filtre"), value: String, open: @escaping () -> Void) {
         self.title = title
-        self.labels = labels
-        self.selection = selection
+        self.value = value
+        self.open = open
     }
 
-    var chosenLabel: String? {
-        let index = selection.wrappedValue
-        return index > 0 && labels.indices.contains(index) ? labels[index] : nil
-    }
-}
-
-/// Des choix réunis sous un titre dans la feuille — « Noms » au-dessus de
-/// Shemot, Personnes, Lieux (#1109).
-public struct ONTSegmentSection<Value: Hashable> {
-    let title: String?
-    let segments: [(valeur: Value, libelle: String)]
-
-    public init(title: String?, segments: [(Value, String)]) {
-        self.title = title
-        self.segments = segments.map { (valeur: $0.0, libelle: $0.1) }
+    public var body: some View {
+        Button(action: open) {
+            HStack(spacing: spacing.s) {
+                // Plusieurs lignes au besoin : le choix se lit toujours en
+                // entier, même à la plus grande taille.
+                Text(value)
+                    .font(ONTUI.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(ONTUI.subheadline.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(ONTColors.onBrand(theme.mode))
+            .padding(.horizontal, spacing.m)
+            .padding(.vertical, spacing.s)
+            .background(
+                RoundedRectangle(cornerRadius: ONTRadius.filterPill, style: .continuous)
+                    .fill(ONTColors.brandInk(theme.mode))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: ONTRadius.filterPill, style: .continuous))
+        }
+        .buttonStyle(.ontPresse)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
     }
 }
 
@@ -59,38 +77,20 @@ public struct ONTSegments<Valeur: Hashable>: View {
     @Namespace private var glissiere
     private var spacing = ONTSpacing()
 
-    private let sections: [ONTSegmentSection<Valeur>]
-    private var segments: [(valeur: Valeur, libelle: String)] { sections.flatMap(\.segments) }
+    private let segments: [(valeur: Valeur, libelle: String)]
     @Binding private var selection: Valeur
     private let title: String
-    private let secondary: [ONTSegmentGroup]
     @State private var choosing = false
 
     /// `title` nomme le filtre replié : VoiceOver lit « Filtre, Tout », et la
     /// feuille des choix le porte en titre.
-    ///
-    /// `secondary` ajoute d'autres choix, combinables avec le premier — la
-    /// langue et le thème du Lexique (#1063, #1064, #1109). Ils vivent dans la
-    /// feuille, sous le premier, et la pastille les dit tous :
-    /// « Verbes · Grec · Parole ».
     public init(
         selection: Binding<Valeur>, segments: [(Valeur, String)],
         title: String = String(localized: "Filtre")
     ) {
-        self.init(
-            selection: selection, sections: [ONTSegmentSection(title: nil, segments: segments)],
-            title: title)
-    }
-
-    public init(
-        selection: Binding<Valeur>, sections: [ONTSegmentSection<Valeur>],
-        title: String = String(localized: "Filtre"),
-        secondary: [ONTSegmentGroup] = []
-    ) {
         self._selection = selection
-        self.sections = sections
+        self.segments = segments.map { (valeur: $0.0, libelle: $0.1) }
         self.title = title
-        self.secondary = secondary
     }
 
     public var body: some View {
@@ -122,27 +122,16 @@ public struct ONTSegments<Valeur: Hashable>: View {
         // points ; resserrée, elle tient. Les quatre filtres du Lexique en
         // demandent 400 pour 350 : ils se replient dès la taille par défaut,
         // là où l'ancienne coupait « She… ».
-        //
-        // **Avec un second choix, toujours replié** : une rangée ne montrerait
-        // que le premier, et le second n'aurait nulle part où vivre.
-        Group {
-            if secondary.isEmpty {
-                ViewThatFits(in: .horizontal) {
-                    fitted(padding: spacing.m)
-                    fitted(padding: spacing.s)
-                    collapsed
-                }
-            } else {
-                collapsed
-            }
+        ViewThatFits(in: .horizontal) {
+            fitted(padding: spacing.m)
+            fitted(padding: spacing.s)
+            ONTFilterPill(title: title, value: selectedLabel) { choosing = true }
         }
         .ontFeuille(presentee: $choosing, titre: title) { choices }
     }
 
     private var selectedLabel: String {
-        let primary = segments.first { $0.valeur == selection }?.libelle ?? ""
-        return ([primary] + secondary.compactMap(\.chosenLabel))
-            .joined(separator: " · ")  // ne se traduit pas : séparateur
+        segments.first { $0.valeur == selection }?.libelle ?? ""
     }
 
     private func choose(_ valeur: Valeur) {
@@ -150,64 +139,13 @@ public struct ONTSegments<Valeur: Hashable>: View {
         ONTMouvement.avec(reduireLeMouvement, ONTMouvement.ressort) { selection = valeur }
     }
 
-    /// Le filtre replié : une seule pastille, le choix et le signe d'une liste.
-    ///
-    /// Le chevron est **dans** la pastille, aux couleurs du segment choisi,
-    /// dont le contraste est déjà éprouvé dans les quatre thèmes. Posé à côté
-    /// en encre pâle, il ne se verrait pas sur la nuit ou le mystique.
-    private var collapsed: some View {
-        Button { choosing = true } label: {
-            HStack(spacing: spacing.s) {
-                // Plusieurs lignes au besoin : le choix se lit toujours en
-                // entier, même à la plus grande taille.
-                Text(selectedLabel)
-                    .font(ONTUI.subheadline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(ONTUI.subheadline.weight(.semibold))
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(ONTColors.onBrand(theme.mode))
-            .padding(.horizontal, spacing.m)
-            .padding(.vertical, spacing.s)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(ONTColors.brandInk(theme.mode))
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(.ontPresse)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityLabel(title)
-        .accessibilityValue(selectedLabel)
-    }
-
     /// La feuille des choix : une rangée par choix, la coche sur le retenu.
     private var choices: some View {
         let list = List {
-            ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
-                Section {
-                    ForEach(section.segments, id: \.valeur) { segment in
-                        choiceRow(segment.libelle, chosen: segment.valeur == selection) {
-                            choose(segment.valeur)
-                            // Avec un second choix, la feuille reste ouverte : on
-                            // compose « Verbes » puis « Grec » sans la rouvrir.
-                            if secondary.isEmpty { choosing = false }
-                        }
-                    }
-                } header: {
-                    if let title = section.title { Text(title).font(ONTUI.enteteDeListe) }
-                }
-            }
-            ForEach(secondary, id: \.title) { group in
-                Section(header: Text(group.title).font(ONTUI.enteteDeListe)) {
-                    ForEach(Array(group.labels.enumerated()), id: \.offset) { index, label in
-                        choiceRow(label, chosen: index == group.selection.wrappedValue) {
-                            ONTHaptique.cran()
-                            group.selection.wrappedValue = index
-                        }
-                    }
+            ForEach(segments, id: \.valeur) { segment in
+                choiceRow(segment.libelle, chosen: segment.valeur == selection) {
+                    choose(segment.valeur)
+                    choosing = false
                 }
             }
         }
@@ -221,16 +159,6 @@ public struct ONTSegments<Valeur: Hashable>: View {
                 list
                     .navigationTitle(title)
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        // Avec un second choix, la feuille ne se ferme plus au
-                        // toucher : un bouton nommé la referme, plutôt qu'un
-                        // glissement que rien ne signale.
-                        if !secondary.isEmpty {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button(String(localized: "Fermer")) { choosing = false }
-                            }
-                        }
-                    }
             }
         #else
             return list

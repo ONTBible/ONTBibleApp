@@ -46,8 +46,12 @@ public struct ShemEntry: Hashable, Sendable, Identifiable {
 
     /// Les langues où le texte écrit ce nom, dans l'ordre de l'étiquette :
     /// « Nom en hébreu et en grec ».
+    ///
+    /// Vide quand la fiche ne porte aucune forme : « L'aveugle de naissance »
+    /// n'est pas un « Nom en hébreu » (#1147).
     public var languages: [SourceLanguage] {
-        language != .greek && !greek.isEmpty ? [language, .greek] : [language]
+        let own: [SourceLanguage] = language == .hebrew && hebrew == nil ? [] : [language]
+        return greek.isEmpty || own == [.greek] ? own : own + [.greek]
     }
 
     public init(

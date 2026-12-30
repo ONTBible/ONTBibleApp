@@ -104,6 +104,20 @@ public enum class WordTheme(private val code: String) {
     }
 }
 
+/**
+ * Les langues qu'une fiche **montre ou déclare** (#1147). L'hébreu est une
+ * absence sur le fil : sans forme hébraïque pour l'attester, il ne se dit pas.
+ * Vide quand la fiche ne dit rien (« L'aveugle de naissance »).
+ */
+internal fun attestedLanguages(
+    declared: SourceLanguage,
+    hebrew: String?,
+    greek: List<GreekForm>,
+): List<SourceLanguage> = buildList {
+    if (hebrew != null || declared != SourceLanguage.HEBREW) add(declared)
+    if (greek.isNotEmpty() && SourceLanguage.GREEK !in this) add(SourceLanguage.GREEK)
+}
+
 /** Un nom grec d'un porteur et son numéro : `G4074`, `Πέτρος`. */
 public data class GreekForm(
     /** `null` quand la fiche n'en donne pas. */

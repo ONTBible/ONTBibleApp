@@ -369,4 +369,10 @@
     <string name="group_deleted">Gruppe gelöscht</string>
     <string name="interface_section">Oberfläche</string>
     <string name="interface_language">Sprache</string>
+    <string name="external_bible">Externe Bibel</string>
+    <string name="external_bible_app">App</string>
+    <string name="external_bible_none">Keine</string>
+    <string name="download_app">%1$s herunterladen</string>
+    <string name="open_missing_verses">Fehlende Verse öffnen</string>
+    <string name="external_bible_note">Ein Verweis auf ein Buch, das die ONT noch nicht übersetzt hat, öffnet sich in dieser App, in der Louis-Segond-Übersetzung. Ohne die App öffnet sich YouVersion auf ihrer Website; Bible Strong muss installiert sein.</string>
 </resources>

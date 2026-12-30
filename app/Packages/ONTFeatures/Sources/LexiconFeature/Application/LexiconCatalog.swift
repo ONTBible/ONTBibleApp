@@ -111,6 +111,31 @@ struct LexiconCatalog: Sendable {
         })
     }
 
+    /// En un seul passage : la feuille recompte à chaque choix.
+    func counts(_ filter: LexiconFilter, search: String) -> LexiconFilterCounts {
+        let needle = search.isEmpty ? nil : SearchEngine.foldQuery(search)
+        var counts = LexiconFilterCounts()
+        for item in mixed where needle.map({ item.searchable.contains($0) }) ?? true {
+            let inScope = Self.belongs(item, to: filter.scope)
+            let inLanguage = filter.language.admits(item.languages)
+            let inTheme = filter.theme == nil || item.theme == filter.theme
+            if inScope, inLanguage, inTheme { counts.shown += 1 }
+            if inLanguage {
+                for scope in LexiconModel.Scope.allCases where Self.belongs(item, to: scope) {
+                    // Choisir une sorte de nom rend le thème.
+                    if inTheme || scope.showsOnlyNames { counts.scopes[scope, default: 0] += 1 }
+                }
+            }
+            if inScope, inTheme {
+                for language in LexiconModel.LanguageChoice.allCases where language.admits(item.languages) {
+                    counts.languages[language, default: 0] += 1
+                }
+            }
+            if inScope, inLanguage, let theme = item.theme { counts.themes[theme, default: 0] += 1 }
+        }
+        return counts
+    }
+
     /// Le filtre d'une fiche (#1064). « Verbes » et « Mots » prennent les
     /// fiches de mots, hébreux comme grecs ; *qāhāl*, mot et verbe, est dans
     /// les deux. Jamais un nom propre : il a « Shemot ».
@@ -131,15 +156,24 @@ struct LexiconCatalog: Sendable {
         }
     }
 
+    /// Un mot qui montre aussi son grec sort sous les deux langues, comme un nom.
+    private static func languages(of entry: GlossaryEntry) -> Set<SourceLanguage> {
+        var shown = Set([entry.displayedLanguage].compactMap { $0 })
+        if !entry.greek.isEmpty { shown.insert(.greek) }
+        return shown
+    }
+
     private static func item(_ entry: GlossaryEntry) -> Item {
         let fields = [
             entry.title, entry.lemma, entry.rendering ?? "", entry.hebrew ?? "",
             entry.forms.joined(separator: " "),
+            entry.greek.map(\.form).joined(separator: " "),
         ]
         return item(
             .term(entry), title: entry.title,
             searchable: SearchEngine.fold(fields.joined(separator: " ")),
-            languages: [entry.language], nature: entry.nature, theme: entry.theme,
+            languages: languages(of: entry), nature: entry.nature,
+            theme: entry.theme,
             designates: entry.nature == .divineName ? [.divineName] : [])
     }
 
