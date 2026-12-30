@@ -417,29 +417,32 @@ private struct PageDeChuqqah: View {
         arrival = nil
     }
 
+    @ViewBuilder
+    private var text: some View {
+        VStack(spacing: spacing.s) {
+            Text(verbatim: "Ḥuqqah")
+                .font(theme.type.unitBookHebrew.font.lowercaseSmallCaps())
+                .foregroundStyle(theme.type.unitBook.color)
+            Text(TitreDeChuqqah.compose(chuqqah.titre, taille: 30))
+                .foregroundStyle(theme.type.display.color)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.top, spacing.l)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(TitreDeChuqqah.brut(chuqqah.titre)))
+        .accessibilityAddTraits(.isHeader)
+
+        ForEach(Array(chuqqah.blocs.enumerated()), id: \.offset) { _, bloc in
+            BlocDeFiche(block: bloc, titresPleins: true)
+        }
+    }
+
     var body: some View {
         ScrollView {
             ParchmentPage {
-                LazyVStack(alignment: .leading, spacing: spacing.xl) {
-                    VStack(spacing: spacing.s) {
-                        Text(verbatim: "Ḥuqqah")
-                            .font(theme.type.unitBookHebrew.font.lowercaseSmallCaps())
-                            .foregroundStyle(theme.type.unitBook.color)
-                        Text(TitreDeChuqqah.compose(chuqqah.titre, taille: 30))
-                            .foregroundStyle(theme.type.display.color)
-                    }
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, spacing.l)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(Text(TitreDeChuqqah.brut(chuqqah.titre)))
-                    .accessibilityAddTraits(.isHeader)
-
-                    ForEach(Array(chuqqah.blocs.enumerated()), id: \.offset) { _, bloc in
-                        BlocDeFiche(block: bloc, titresPleins: true)
-                    }
-                }
-                .scrollTargetLayout()
+                LazyVStack(alignment: .leading, spacing: spacing.xl) { text }
+                    .scrollTargetLayout()
             }
             .frame(maxWidth: ONTLayout.pageWidth)
             .frame(maxWidth: .infinity)
@@ -457,6 +460,13 @@ private struct PageDeChuqqah: View {
             guard let destination, destination.id == chuqqah.id else { return }
             if let block = destination.block { arrival = block }
             router.chuqqahOpened()
+        }
+        .ontFullPageScreenshot {
+            ParchmentPage {
+                VStack(alignment: .leading, spacing: spacing.xl) { text }
+            }
+            .foregroundStyle(theme.ink)
+            .background(theme.background.overlay(theme.screenVeil))
         }
         // Une ḥuqqah n'est pas le corpus : gloses et niveau 3 y restent
         // visibles. Voir `ONTTheme.horsCorpus`.
