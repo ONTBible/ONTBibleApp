@@ -177,6 +177,17 @@ public class LexiconModel(
     public fun entree(lemme: String): GlossaryEntry? = entrees.firstOrNull { it.lemma == lemme }
 
     /**
+     * Un mot d'or du texte peut porter la clé d'un mot grec (#1176).
+     *
+     * D'après la clé et non l'index : il peut encore se charger quand la fiche
+     * s'ouvre, et le mot passerait pour non documenté.
+     */
+    public fun isSourceWord(lemma: String): Boolean = entree(lemma) == null && lemma.startsWith("grc-")
+
+    /** Le lexique a été lu : une clé sans fiche l'est pour de bon. */
+    internal val hasRead: Boolean get() = index !== LexiconIndex.EMPTY
+
+    /**
      * Les passages où un lemme paraît.
      *
      * [corpsSeulement] sépare « où le texte dit ce mot » de « où on l'explique ».
