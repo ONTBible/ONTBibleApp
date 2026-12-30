@@ -25,6 +25,7 @@ public struct RecentsTab: View {
     @Environment(Router.self) private var router
     @Environment(ReadingModel.self) private var reading
     @Environment(ChuqqotModel.self) private var chuqqot
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
     @Environment(\.ontTabFilter) private var tabFilter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ontTheme) private var theme
@@ -1030,8 +1031,7 @@ public struct RecentsTab: View {
             .disabled(all.isEmpty)
         Divider()
         Button(role: .destructive) {
-            ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.closeAll() }
-            router.biblePath = []
+            closeAll()
         } label: {
             Label {
                 Text("Fermer tous les onglets")
@@ -1075,10 +1075,7 @@ public struct RecentsTab: View {
             Divider()
             Button("Nouveau groupe", systemImage: "plus.square.on.square") { isNamingGroup = true }
             Button(role: .destructive) {
-                ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.closeAll() }
-                // La Bible revient au sommaire : une lecture restée affichée
-                // sans onglet n'en recréait pas.
-                router.biblePath = []
+                closeAll()
             } label: {
                 // **L'icône en rouge, comme le texte.** Le menu est dessiné
                 // par UIKit, qui repeint chaque icône à la teinte de l'app et
@@ -1141,7 +1138,7 @@ public struct RecentsTab: View {
             }
         }
         Button(role: .destructive) {
-            ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.closeOthers(than: tab.id) }
+            closeOthers(than: tab)
         } label: {
             Label {
                 Text("Fermer les autres onglets")
@@ -1197,7 +1194,7 @@ public struct RecentsTab: View {
                     action(String(localized: "Fermer les autres onglets"), "xmark.square",
                         attributes: recents.current.tabs.count < 2 ? [.destructive, .disabled] : .destructive
                     ) {
-                        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.closeOthers(than: tab.id) }
+                        closeOthers(than: tab)
                     },
                 ])
             let reading: [UIMenuElement] =
@@ -1293,9 +1290,32 @@ public struct RecentsTab: View {
         // Le ressort de Pinkha, qui donne aux cartes restantes leur rebond en
         // se resserrant.
         ONTMouvement.avec(reduceMotion, .spring(duration: 0.55, bounce: 0.28)) {
-            if ids.count == 1, let id = ids.first { recents.close(id) } else { recents.close(ids) }
+            confirm(ids.count == 1 ? ids.first.flatMap { recents.close($0) } : recents.close(ids))
         }
         if recents.current.tabs.isEmpty { router.biblePath = [] }
+    }
+
+    private func closeOthers(than tab: ReadingTab) {
+        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { confirm(recents.closeOthers(than: tab.id)) }
+    }
+
+    /// La Bible revient au sommaire : une lecture restée affichée sans onglet
+    /// n'en recréait pas.
+    private func closeAll() {
+        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { confirm(recents.closeAll()) }
+        router.biblePath = []
+    }
+
+    private func confirm(_ removal: ReadingTabsRemoval?) {
+        guard let removal else { return }
+        messages?.show(
+            .closed(removal) { [recents, router, reduceMotion] in
+                ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.reopen(removal) }
+                // Fermer le dernier onglet avait vidé la Bible : elle reprend
+                // celui qui revient.
+                guard router.biblePath.isEmpty, let active = recents.current.activeTab else { return }
+                router.prepareReading(book: active.bookId, chapter: active.chapterId, verse: active.verse)
+            })
     }
 
     private func arrange(_ order: ReadingTabOrder) {
@@ -2211,6 +2231,7 @@ private struct GroupsList: View {
 
     @Environment(RecentsModel.self) private var recents
     @Environment(Router.self) private var router
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.ontTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2283,7 +2304,7 @@ private struct GroupsList: View {
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         if !group.isMain {
                             Button(role: .destructive) {
-                                ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.delete(group: group.id) }
+                                delete(group)
                             } label: {
                                 Label("Supprimer", systemImage: "trash")
                             }
@@ -2392,10 +2413,21 @@ private struct GroupsList: View {
                 }
             }
         }
+        .ontBriefMessagesInSheet(messages)
     }
 }
 
 extension GroupsList {
+    private func delete(_ group: ReadingTabGroup) {
+        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) {
+            guard let removal = recents.delete(group: group.id) else { return }
+            messages?.show(
+                .closed(removal) { [recents, reduceMotion] in
+                    ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.reopen(removal) }
+                })
+        }
+    }
+
     /// **Le menu de l'appui long sur un groupe**, celui de Safari : partager,
     /// copier les références ; renommer, supprimer ; puis les onglets du
     /// groupe, à ouvrir d'un toucher. Le groupe principal ne se renomme ni ne
@@ -2416,7 +2448,7 @@ extension GroupsList {
                 renaming = group
             }
             Button(role: .destructive) {
-                recents.delete(group: group.id)
+                delete(group)
             } label: {
                 Label {
                     Text("Supprimer")

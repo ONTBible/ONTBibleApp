@@ -37,4 +37,26 @@ import Testing
         #expect(undoable.duration(isLargeText: false, isVoiceOverRunning: true) >= .seconds(15))
         #expect(message().duration(isLargeText: false, isVoiceOverRunning: false) >= .seconds(3))
     }
+
+    @Test("Une feuille prend le message, et le rend à la racine en partant")
+    func theFrontHostShowsTheMessage() {
+        let messages = BriefMessages()
+        let root = UUID(), sheet = UUID()
+        messages.attach(root)
+        #expect(messages.isInFront(root))
+        messages.attach(sheet)
+        #expect(messages.isInFront(sheet))
+        #expect(!messages.isInFront(root))
+        messages.detach(sheet)
+        #expect(messages.isInFront(root))
+    }
+
+    @Test("Changer de surface ne fait pas redire le message")
+    func aMessageIsAnnouncedOnce() {
+        let messages = BriefMessages()
+        let first = message(), second = message()
+        #expect(messages.claimAnnouncement(of: first.id))
+        #expect(!messages.claimAnnouncement(of: first.id))
+        #expect(messages.claimAnnouncement(of: second.id))
+    }
 }

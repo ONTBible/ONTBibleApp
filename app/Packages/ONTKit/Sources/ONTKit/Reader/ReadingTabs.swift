@@ -356,6 +356,44 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
     }
 }
 
+extension ReadingTabs {
+    var tabIds: Set<UUID> { Set(groups.flatMap(\.tabs).map(\.id)) }
+
+    /// **Rouvrir ce qu'un geste a fermé** (#1123) : les groupes à leur rang,
+    /// les onglets à leur place, l'onglet en lecture et le groupe courant
+    /// d'avant.
+    ///
+    /// Les deux derniers ne reviennent que s'ils sont encore ceux que le geste
+    /// avait désignés : le lecteur qui a changé de groupe ou ouvert un onglet
+    /// depuis garde son choix.
+    public mutating func reopen(_ removal: ReadingTabsRemoval) {
+        for (rank, group) in removal.before.groups.enumerated()
+        where removal.deletedGroupIds.contains(group.id) && !groups.contains(where: { $0.id == group.id }) {
+            groups.insert(group, at: min(rank, groups.count))
+        }
+        for group in removal.before.groups where !removal.deletedGroupIds.contains(group.id) {
+            guard let g = groups.firstIndex(where: { $0.id == group.id }) else { continue }
+            for (place, tab) in group.tabs.enumerated() where removal.closedTabIds.contains(tab.id) {
+                guard !holds(tab, inGroupAt: g) else { continue }
+                groups[g].tabs.insert(tab, at: min(place, groups[g].tabs.count))
+            }
+            let designated = removal.after.groups.first { $0.id == group.id }?.activeTabId
+            if groups[g].activeTabId == designated,
+                groups[g].tabs.contains(where: { $0.id == group.activeTabId })
+            {
+                groups[g].activeTabId = group.activeTabId
+            }
+        }
+        if currentGroupId == removal.after.currentGroupId { select(group: removal.before.currentGroupId) }
+    }
+
+    /// Une ḥuqqah n'a qu'une carte par groupe : relue entre-temps, la sienne
+    /// est déjà là, sous un autre identifiant.
+    private func holds(_ tab: ReadingTab, inGroupAt g: Int) -> Bool {
+        groups[g].tabs.contains { $0.id == tab.id || ($0.chuqqahId != nil && $0.chuqqahId == tab.chuqqahId) }
+    }
+}
+
 /// Où les onglets survivent au redémarrage.
 public protocol ReadingTabsRepository: AnyObject {
     var tabs: ReadingTabs { get }

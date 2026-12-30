@@ -51,7 +51,25 @@ public struct BriefMessage: Identifiable {
 public final class BriefMessages {
     public private(set) var current: BriefMessage?
 
+    /// Les surfaces capables de montrer le message, la dernière posée devant.
+    /// Une feuille recouvre la racine : le message s'y montre tant qu'elle est
+    /// là, puis revient à la racine.
+    private var hosts: [UUID] = []
+    @ObservationIgnored private var announcedId: BriefMessage.ID?
+
     public init() {}
+
+    func attach(_ host: UUID) { hosts.append(host) }
+    func detach(_ host: UUID) { hosts.removeAll { $0 == host } }
+    func isInFront(_ host: UUID) -> Bool { hosts.last == host }
+
+    /// Vrai une seule fois par message : passer d'une surface à l'autre ne le
+    /// fait pas redire à VoiceOver.
+    func claimAnnouncement(of id: BriefMessage.ID) -> Bool {
+        guard announcedId != id else { return false }
+        announcedId = id
+        return true
+    }
 
     public func show(_ message: BriefMessage) { current = message }
 
@@ -69,41 +87,64 @@ public final class BriefMessages {
 }
 
 extension View {
-    /// Pose les messages brefs en haut de cette racine, et les offre à tout ce
-    /// qu'elle contient. **Avant** `.ontTheme(…)` : une surimpression posée
+    /// Pose les messages brefs au bord de cette racine, et les offre à tout ce
+    /// qu'elle contient. Une feuille qui agit pose les siens, par le bas : le
+    /// haut porte ses boutons.
+    ///
+    /// **Avant** `.ontTheme(…)` : une surimpression posée
     /// au-dessus du thème sortirait en clair sur une app sombre.
-    public func ontBriefMessages(_ messages: BriefMessages) -> some View {
-        modifier(BriefMessagesHost(messages: messages))
+    public func ontBriefMessages(_ messages: BriefMessages, edge: VerticalEdge = .top) -> some View {
+        modifier(BriefMessagesHost(messages: messages, edge: edge))
+    }
+
+    /// La même, pour une feuille d'iPhone ou d'iPad : elle recouvre le message
+    /// de la racine. Sur le Mac, celui de la racine passe devant la carte, et
+    /// il n'y a rien à poser.
+    @ViewBuilder
+    public func ontBriefMessagesInSheet(_ messages: BriefMessages?) -> some View {
+        #if os(iOS)
+            if let messages { ontBriefMessages(messages, edge: .bottom) } else { self }
+        #else
+            self
+        #endif
     }
 }
 
 private struct BriefMessagesHost: ViewModifier {
     let messages: BriefMessages
+    let edge: VerticalEdge
+
+    @State private var id = UUID()
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverRunning
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private var alignment: Alignment { edge == .top ? .top : .bottom }
+    private var shown: BriefMessage? { messages.isInFront(id) ? messages.current : nil }
+
     func body(content: Content) -> some View {
         content
             .environment(messages)
-            .overlay(alignment: .top) {
-                ZStack(alignment: .top) {
-                    if let message = messages.current {
-                        BriefMessageCapsule(message: message, messages: messages)
+            .onAppear { messages.attach(id) }
+            .onDisappear { messages.detach(id) }
+            .overlay(alignment: alignment) {
+                ZStack(alignment: alignment) {
+                    if let message = shown {
+                        BriefMessageCapsule(message: message, messages: messages, edge: edge)
                             .id(message.id)
-                            .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                            .transition(reduceMotion ? .opacity : .move(edge: edge == .top ? .top : .bottom).combined(with: .opacity))
                     }
                 }
                 .animation(
                     reduceMotion ? .easeOut(duration: 0.2) : ONTMouvement.arrivee,
-                    value: messages.current?.id)
+                    value: shown?.id)
             }
             // Sur le contenu, qui existe toujours : posé sur la capsule, le
             // délai partirait avec elle.
-            .task(id: messages.current?.id) {
-                guard let message = messages.current else { return }
-                announce(message)
+            .task(id: shown?.id) {
+                guard let message = shown else { return }
+                if messages.claimAnnouncement(of: message.id) { announce(message) }
                 let duration = message.duration(
                     isLargeText: typeSize.isAccessibilitySize, isVoiceOverRunning: isVoiceOverRunning)
                 try? await Task.sleep(for: duration)
@@ -124,6 +165,7 @@ private struct BriefMessagesHost: ViewModifier {
 struct BriefMessageCapsule: View {
     let message: BriefMessage
     let messages: BriefMessages
+    var edge: VerticalEdge = .top
 
     @Environment(\.ontTheme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -169,11 +211,12 @@ struct BriefMessageCapsule: View {
         .contentShape(shape)
         .gesture(
             DragGesture(minimumDistance: 10).onEnded { drag in
-                if drag.translation.height < 0 { messages.dismiss(message.id) }
+                let isTowardsTheEdge = edge == .top ? drag.translation.height < 0 : drag.translation.height > 0
+                if isTowardsTheEdge { messages.dismiss(message.id) }
             }
         )
         .padding(.horizontal, 16)
-        .padding(.top, 6)
+        .padding(edge == .top ? .top : .bottom, 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("brief-message")
     }
