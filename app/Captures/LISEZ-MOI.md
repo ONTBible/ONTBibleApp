@@ -36,6 +36,11 @@ même machine le prend, puis le supprime.
 Les deux tailles d'iOS sont **obligatoires**, l'app visant iPhone et iPad ;
 Apple redimensionne pour les écrans plus petits.
 
+**Le Mac a cinq affiches, et non six** : sans « Vos passages restent
+ouverts. ». « Récents » n'y a ni onglet ni menu, et l'on ne montre pas sur la
+fiche un écran que la personne ne peut pas ouvrir. Ses numéros 04 et 05 sont le
+chantier ouvert et le Temple.
+
 ## Reprendre une partie seulement
 
 | commande | effet |

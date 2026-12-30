@@ -533,6 +533,26 @@ CADRES = {
 }
 
 
+# Les scènes de chaque dossier, par numéro d'affiche. Le Mac n'a pas la
+# quatrième : « Récents » n'a chez lui ni onglet ni menu, et l'on ne montre pas
+# un écran qu'on ne peut pas ouvrir.
+SCENES = {"mac": (1, 2, 3, 5, 6)}
+
+
+def scenes_of(folder):
+    return SCENES.get(folder, range(1, len(AFFICHES) + 1))
+
+
+def extra_posters(folder):
+    """Les affiches en trop : `pommier` envoie tous les PNG du dossier."""
+    count = len(scenes_of(folder))
+    return [
+        poster
+        for poster in sorted((CAPTURES / folder).glob("[0-9][0-9].png"))
+        if int(poster.stem) > count
+    ]
+
+
 def stale_posters():
     """Les affiches plus vieilles que l'écran brut dont elles sont tirées."""
     return [
@@ -547,9 +567,12 @@ def check():
     stale = stale_posters()
     for poster in stale:
         print(f"  périmée : {poster.relative_to(RACINE)}")
-    if stale:
-        sys.exit(f"{len(stale)} affiche(s) plus vieille(s) que leur écran brut")
-    print("  aucune affiche périmée")
+    extra = [poster for folder in CADRES for poster in extra_posters(folder)]
+    for poster in extra:
+        print(f"  en trop : {poster.relative_to(RACINE)}")
+    if stale or extra:
+        sys.exit(f"{len(stale)} affiche(s) périmée(s), {len(extra)} en trop")
+    print("  aucune affiche périmée ni en trop")
 
 
 def main():
@@ -574,19 +597,23 @@ def main():
         # place à côté d'un écran brut neuf et passe pour à jour.
         cible = CAPTURES / dossier
         missing = []
-        for i, (titre, phrase) in enumerate(AFFICHES, start=1):
+        for i, scene in enumerate(scenes_of(dossier), start=1):
+            titre, phrase = AFFICHES[scene - 1]
             nom = f"{i:02d}.png"
             if not (source / nom).is_file():
                 missing.append(nom)
                 continue
             cible.mkdir(parents=True, exist_ok=True)
             particulier = dict(cadre)
-            if (dossier, i) in WIDTH_OVERRIDES:
-                particulier["largeur"] = WIDTH_OVERRIDES[dossier, i]
+            if (dossier, scene) in WIDTH_OVERRIDES:
+                particulier["largeur"] = WIDTH_OVERRIDES[dossier, scene]
             image = affiche(source / nom, titre, phrase, particulier)
             image.save(cible / nom)
             faits += 1
             print(f"  {cible.relative_to(RACINE)}/{nom}  {image.width}×{image.height}")
+        for poster in extra_posters(dossier):
+            poster.unlink()
+            print(f"  {poster.relative_to(RACINE)} retirée : en trop")
         if missing:
             print(f"  {dossier} : série incomplète, sans écran brut : {', '.join(missing)}")
 
