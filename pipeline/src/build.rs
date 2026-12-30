@@ -2527,6 +2527,10 @@ fn collect_shem_lemmes(nodes: &[Inline], out: &mut Vec<String>) {
             | Inline::Accentuation { children }
             | Inline::Gloss { children }
             | Inline::Link { children, .. } => collect_shem_lemmes(children, out),
+            Inline::Translit {
+                trailing: Some(trailing),
+                ..
+            } => collect_shem_lemmes(trailing, out),
             _ => {}
         }
     }
@@ -2549,6 +2553,10 @@ fn collect_shemot_sans_fiche(nodes: &[Inline], fiches: &HashSet<String>, out: &m
             | Inline::Accentuation { children }
             | Inline::Gloss { children }
             | Inline::Link { children, .. } => collect_shemot_sans_fiche(children, fiches, out),
+            Inline::Translit {
+                trailing: Some(trailing),
+                ..
+            } => collect_shemot_sans_fiche(trailing, fiches, out),
             _ => {}
         }
     }
@@ -2571,6 +2579,10 @@ fn collect_or_morts(
             | Inline::Accentuation { children }
             | Inline::Gloss { children }
             | Inline::Link { children, .. } => collect_or_morts(children, connus, source, out),
+            Inline::Translit {
+                trailing: Some(trailing),
+                ..
+            } => collect_or_morts(trailing, connus, source, out),
             _ => {}
         }
     }

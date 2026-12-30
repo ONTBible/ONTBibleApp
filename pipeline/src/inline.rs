@@ -65,6 +65,12 @@ static COMBINING_MARK: Lazy<Regex> = Lazy::new(|| Regex::new(r"\p{M}").unwrap())
 static TRANSLIT: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^\(\*([^*\n]+?)\*\s*/\s*([^)\n]+?)\)").unwrap());
 
+/// L'hébreu en tête de la seconde moitié du niveau 3, avec la ponctuation qui
+/// appartient à la citation : `אִם... אֶקַּח`, `בַּר־תַּלְמַי`. Tout autre signe —
+/// virgule, barre, point-virgule, lettre latine — ouvre la suite.
+static LEADING_HEBREW: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^\p{Hebrew}+(?:[\s.…–-]*\p{Hebrew}+)*(?:\s*(?:\.{3}|…))?").unwrap());
+
 /// `[texte](cible)` — lien markdown.
 static MD_LINK: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\[([^\]\n]*)\]\(([^)\n]*)\)").unwrap());
 
@@ -578,20 +584,22 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
         // 2. Le niveau 3 — `(*translittération* / hébreu)`
         if c == b'(' {
             if let Some(m) = TRANSLIT.captures(&src[i..]) {
-                let hebrew = m.get(2).unwrap().as_str();
-                // L'hébreu doit être réellement en écriture hébraïque : c'est
+                let second_half = m.get(2).unwrap().as_str();
+                // La seconde moitié doit s'ouvrir en écriture hébraïque : c'est
                 // ce qui écarte les parenthèses ordinaires porteuses d'une
                 // barre oblique.
-                if has_hebrew(hebrew) {
+                if let Some(hebrew) = LEADING_HEBREW.find(second_half) {
                     flush!();
+                    let trailing = second_half[hebrew.end()..].trim_end();
                     out.push(Inline::Translit {
                         translit: m.get(1).unwrap().as_str().trim().to_string(),
-                        hebrew: hebrew.trim().to_string(),
+                        hebrew: hebrew.as_str().to_string(),
                         // **Le parseur ne résout pas.** Il ne sait pas quelles
                         // fiches existent, ni lesquelles sont publiées ; la
                         // construction le sait. Trancher ici obligerait à le
                         // faire sans l'information.
                         cible: None,
+                        trailing: (!trailing.is_empty()).then(|| parse_inline(trailing)),
                     });
                     i += m.get(0).unwrap().len();
                     continue;
@@ -1075,13 +1083,19 @@ pub fn plain_text(nodes: &[Inline], options: PlainOptions) -> String {
                 }
             }
             Inline::Translit {
-                translit, hebrew, ..
+                translit,
+                hebrew,
+                trailing,
+                ..
             } => {
                 if options.level3 {
                     out.push('(');
                     out.push_str(translit);
                     out.push_str(" / ");
                     out.push_str(hebrew);
+                    if let Some(trailing) = trailing {
+                        out.push_str(&plain_text(trailing, options));
+                    }
                     out.push(')');
                 }
             }
@@ -1436,6 +1450,101 @@ mod tests {
         };
         assert_eq!(translit, "vayera elav YHWH");
         assert_eq!(hebrew, "וַיֵּרָא אֵלָיו יְהוָה");
+    }
+
+    /// La translittération, l'hébreu, puis la suite aplatie — `None` quand il
+    /// n'y en a pas.
+    fn level3_parts(src: &str) -> (String, String, Option<Vec<Inline>>) {
+        let nodes = parse_inline(src);
+        assert_eq!(types(&nodes), ["translit"], "{src}");
+        let Some(Inline::Translit {
+            translit,
+            hebrew,
+            trailing,
+            ..
+        }) = nodes.into_iter().next()
+        else {
+            panic!("un niveau 3")
+        };
+        (translit, hebrew, trailing)
+    }
+
+    /// Le champ hébreu emportait tout ce qui suit la barre (#1129).
+    #[test]
+    fn level_three_keeps_a_cross_reference_out_of_the_hebrew() {
+        let (_, hebrew, trailing) = level3_parts("(*kisséʾ malkhūthō* / כִּסֵּא מַלְכוּתוֹ, *Esther* 1:2)");
+        assert_eq!(hebrew, "כִּסֵּא מַלְכוּתוֹ");
+        // Aplati, et non nœud par nœud : selon le registre des livres, qu'une
+        // autre épreuve pose, le renvoi sort en italique ou en référence.
+        let trailing = trailing.expect("le renvoi");
+        assert_eq!(
+            plain_text(&trailing, PlainOptions::default()),
+            ", Esther 1:2"
+        );
+
+        let (_, hebrew, trailing) = level3_parts("(*kèthèř malkhūth* / כֶּתֶר מַלְכוּת, 1:11)");
+        assert_eq!(hebrew, "כֶּתֶר מַלְכוּת");
+        assert_eq!(trailing, Some(vec![Inline::Text { v: ", 1:11".into() }]));
+    }
+
+    #[test]
+    fn level_three_keeps_the_greek_half_out_of_the_hebrew() {
+        let (_, hebrew, trailing) = level3_parts("(*matstsāh* / מַצָּה | *azumos* / ἄζυμος)");
+        assert_eq!(hebrew, "מַצָּה");
+        assert_eq!(
+            trailing,
+            Some(vec![
+                Inline::Text { v: " | ".into() },
+                Inline::Em {
+                    children: vec![Inline::Text { v: "azumos".into() }]
+                },
+                Inline::Text {
+                    v: " / ἄζυμος".into()
+                },
+            ])
+        );
+    }
+
+    #[test]
+    fn level_three_keeps_a_second_hebrew_form_searchable() {
+        let (_, hebrew, trailing) = level3_parts("(*Māřéshāh* / מָרֵשָׁה ; en *Josué*, מָרֵאשָׁה)");
+        assert_eq!(hebrew, "מָרֵשָׁה");
+        assert_eq!(
+            types(&trailing.expect("la seconde forme")),
+            ["text", "em", "text", "heb"]
+        );
+    }
+
+    #[test]
+    fn level_three_keeps_the_punctuation_of_the_quotation() {
+        for quotation in ["אִם... אֶקַּח", "אִם… אֶקַּח", "בַּר־תַּלְמַי", "וַיֵּרָא אֵלָיו…"]
+        {
+            let (_, hebrew, trailing) = level3_parts(&format!("(*x* / {quotation})"));
+            assert_eq!(hebrew, quotation);
+            assert_eq!(trailing, None);
+        }
+    }
+
+    #[test]
+    fn level_three_flattens_with_its_trailing_part() {
+        let nodes = parse_inline("(*matstsāh* / מַצָּה | *azumos* / ἄζυμος)");
+        let all = PlainOptions {
+            level3: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            plain_text(&nodes, all),
+            "(matstsāh / מַצָּה | azumos / ἄζυμος)"
+        );
+        assert_eq!(plain_text(&nodes, PlainOptions::default()), "");
+    }
+
+    /// Une app installée ignore un champ inconnu, et une parenthèse ordinaire
+    /// ne l'écrit pas : son JSON ne bouge pas d'un octet.
+    #[test]
+    fn an_ordinary_level_three_does_not_write_the_field() {
+        let json = serde_json::to_string(&parse_inline("(*chesed* / חֶסֶד)")).expect("du JSON");
+        assert!(!json.contains("trailing"), "{json}");
     }
 
     #[test]

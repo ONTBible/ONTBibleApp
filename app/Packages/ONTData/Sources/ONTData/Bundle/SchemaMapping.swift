@@ -78,8 +78,12 @@ extension Inline {
                 },
                 usfm: usfm
             )
-        case .translit(let translit, let hebrew, let cible):
-            self = .translit(translit, hebrew: hebrew, cible: cible.map(CibleDuNiveauTrois.init))
+        case .translit(let translit, let hebrew, let cible, let trailing):
+            self = .translit(
+                translit,
+                hebrew: hebrew,
+                cible: cible.map(CibleDuNiveauTrois.init),
+                trailing: (trailing ?? []).map(Inline.init))
         case .heb(let v):
             self = .hebrew(v)
         case .gloss(let children):
