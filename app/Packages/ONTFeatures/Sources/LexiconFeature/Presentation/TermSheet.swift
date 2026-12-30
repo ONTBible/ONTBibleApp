@@ -184,6 +184,9 @@ public struct SourceWordSheet: View {
             Group {
                 if let entry = model.sourceWord(key) {
                     content(entry)
+                } else if !model.sourceWordsLoaded {
+                    // L'index se lit encore : ne pas dire que le mot manque.
+                    ProgressView()
                 } else {
                     ContentUnavailableView(
                         "Terme non documenté", systemImage: "character.book.closed")
@@ -199,7 +202,9 @@ public struct SourceWordSheet: View {
                     }
                 }
             }
-            .task(id: key) { load() }
+            .task(id: model.sourceWordsLoaded ? key : nil) {
+                if model.sourceWordsLoaded { load() }
+            }
         }
     }
 

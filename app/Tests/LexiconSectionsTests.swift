@@ -103,7 +103,7 @@ struct LexiconSectionsTests {
             strong: nil, forms: [title], sourceForms: [form])
     }
 
-    private func sourcesModel(greek: [SourceLexiconEntry] = []) -> LexiconModel {
+    private func sourcesModel(greek: [SourceLexiconEntry] = []) async -> LexiconModel {
         let qahal = GlossaryEntry(
             lemma: "qahal", title: "qahal", tagged: false, forms: [], hebrew: nil, rendering: nil,
             definition: nil, taggingNote: nil, firstUse: nil, sourceSection: "3.1", count: 0,
@@ -112,7 +112,7 @@ struct LexiconSectionsTests {
             lemma: "bara", title: "bara", tagged: false, forms: [], hebrew: nil, rendering: nil,
             definition: nil, taggingNote: nil, firstUse: nil, sourceSection: "3.1", count: 0,
             bodyCount: 0, glossCount: 0, nature: .verb)
-        return LexiconModel(
+        let model = LexiconModel(
             glossary: Glossary(stored: [bara, qahal, term("yom", tagged: false, section: nil)]),
             shemot: Shemot(stored: [
                 ShemEntry(lemma: "Avraham", title: "ʾAvrāhām"),
@@ -125,6 +125,8 @@ struct LexiconSectionsTests {
             sourceLexicon: GreekWords(stored: greek.isEmpty
                 ? [greekWord("logos", "λόγος"), greekWord("lambanō", "λαμβάνω", nature: .verb)]
                 : greek))
+        await model.prepared()
+        return model
     }
 
     private func ids(
@@ -136,8 +138,8 @@ struct LexiconSectionsTests {
 
     /// *qāhāl*, mot et verbe, est dans les deux ; un nom n'est dans aucun.
     @Test("« Verbes » et « Mots » prennent les fiches de mots, des deux langues")
-    func verbsAndWords() {
-        let model = sourcesModel()
+    func verbsAndWords() async {
+        let model = await sourcesModel()
         #expect(ids(model, .verbs) == ["terme:bara", "terme:qahal", "source:grc-lambanō"])
         #expect(ids(model, .words) == ["terme:qahal", "terme:yom", "source:grc-logos"])
     }
@@ -145,8 +147,8 @@ struct LexiconSectionsTests {
     /// Le grec est dans « Tout », jamais dans « Intraduisibles » ni dans
     /// « Vocabulaire fixé ».
     @Test("le grec est dans « Tout » et hors des deux populations du projet")
-    func greekScopes() {
-        let model = sourcesModel()
+    func greekScopes() async {
+        let model = await sourcesModel()
         #expect(ids(model, .all).isSuperset(of: ["source:grc-logos", "source:grc-lambanō"]))
         #expect(!ids(model, .tagged).contains { $0.hasPrefix("source:") })
         #expect(!ids(model, .fixed).contains { $0.hasPrefix("source:") })
@@ -154,8 +156,8 @@ struct LexiconSectionsTests {
 
     /// Un nom écrit en araméen et en grec paraît sous les deux choix.
     @Test("la langue se combine au filtre, et un nom à deux langues est sous les deux")
-    func languageChoice() {
-        let model = sourcesModel()
+    func languageChoice() async {
+        let model = await sourcesModel()
         #expect(ids(model, .verbs, .greek) == ["source:grc-lambanō"])
         #expect(ids(model, .verbs, .hebrew) == ["terme:bara", "terme:qahal"])
         #expect(ids(model, .shemot, .greek) == ["nom:Kefa", "nom:Klopas"])
@@ -164,20 +166,38 @@ struct LexiconSectionsTests {
     }
 
     @Test("le grec se cherche sans accents, avec ς ou σ, et un nom par son grec")
-    func greekSearch() {
-        let model = sourcesModel()
+    func greekSearch() async {
+        let model = await sourcesModel()
         #expect(ids(model, .all, .all, "λογος") == ["source:grc-logos"])
         #expect(ids(model, .all, .all, "λογοσ") == ["source:grc-logos"])
         #expect(ids(model, .all, .all, "lambano") == ["source:grc-lambanō"])
         #expect(ids(model, .all, .all, "πετρος") == ["nom:Kefa"])
     }
 
+    /// L'index grec se lit hors du fil principal : le lancement ne l'attend
+    /// pas. Lire la liste avant lui ne doit pas la figer sans le grec.
+    @Test("le grec arrive après coup, même si la liste a déjà été lue")
+    func greekArrivesAfterTheFirstRead() async {
+        let model = LexiconModel(
+            glossary: Glossary(stored: [term("bara", tagged: false)]), shemot: Shemot(stored: []),
+            feuilles: NoPronunciation(),
+            sourceLexicon: GreekWords(stored: [greekWord("logos", "λόγος")]))
+        #expect(!model.sourceWordsLoaded)
+        #expect(ids(model, .all) == ["terme:bara"])
+
+        await model.prepared()
+
+        #expect(model.sourceWordsLoaded)
+        #expect(model.sourceWord("grc-logos") != nil)
+        #expect(ids(model, .all) == ["terme:bara", "source:grc-logos"])
+    }
+
     /// ~5 000 mots grecs s'ajoutent aux ~3 800 fiches : la langue et la
     /// recherche filtrent une liste déjà triée, en un passage.
     @Test("5 000 mots grecs : changer de langue ou chercher reste immédiat")
-    func greekAtScale() {
+    func greekAtScale() async {
         let syllables = ["a", "be", "ka", "lo", "mi", "pe", "ta", "zo"]
-        let model = sourcesModel(greek: (0..<5_000).map { rank in
+        let model = await sourcesModel(greek: (0..<5_000).map { rank in
             let title = syllables[rank % 8] + syllables[rank / 8 % 8] + "\(rank)"
             return greekWord(title, "λόγος\(rank)", nature: rank.isMultiple(of: 3) ? .verb : .word)
         })

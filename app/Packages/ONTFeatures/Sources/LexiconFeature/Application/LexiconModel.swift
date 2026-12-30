@@ -43,6 +43,10 @@ public final class LexiconModel {
     public private(set) var sourceWords: [SourceLexiconEntry] = []
     private var sourceWordByKey: [String: SourceLexiconEntry] = [:]
 
+    /// L'index grec a été lu au moins une fois. Avant, un mot introuvable est
+    /// un mot **pas encore lu**, et la fiche ne doit pas dire autre chose.
+    public private(set) var sourceWordsLoaded = false
+
     public init(
         glossary: any GlossaryRepository,
         shemot: any ShemotRepository,
@@ -72,26 +76,42 @@ public final class LexiconModel {
     }
 
     /// Hors du fil principal : l'onglet s'ouvre déjà prêt.
+    ///
+    /// **L'index grec se lit ici aussi**, et non dans `load()` : 1,5 Mo à
+    /// décoder et ~168 parts à vérifier retenaient le lancement de l'app.
+    /// En attendant, les mots grecs d'avant restent en place.
     private func prepareCatalog() {
         preparation?.cancel()
         catalog = nil
-        let (entries, noms, sourceWords) = (entries, noms, sourceWords)
+        let (entries, noms, sourceLexicon) = (entries, noms, sourceLexicon)
         preparation = Task {
-            let prepared = await Task.detached {
-                LexiconCatalog(entries: entries, names: noms, sourceWords: sourceWords)
+            let (words, byKey, prepared) = await Task.detached {
+                let words = (try? sourceLexicon.entries()) ?? []
+                let byKey = Dictionary(
+                    words.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+                return (
+                    words, byKey,
+                    LexiconCatalog(entries: entries, names: noms, sourceWords: words)
+                )
             }.value
-            guard !Task.isCancelled, catalog == nil else { return }
+            guard !Task.isCancelled else { return }
+            // Même si l'écran a déjà bâti le sien : celui-là n'avait pas les
+            // mots grecs. Posé avant `sourceWords`, dont le changement fait
+            // redessiner l'écran.
             catalog = prepared
+            sourceWordByKey = byKey
+            sourceWords = words
+            sourceWordsLoaded = true
         }
     }
+
+    /// Attend la fin de la préparation en cours.
+    public func prepared() async { await preparation?.value }
 
     private func load() {
         entries = (try? glossary.entries()) ?? []
         noms = (try? shemot.entries()) ?? []
         prononciation = feuilles.feuille()
-        sourceWords = (try? sourceLexicon.entries()) ?? []
-        sourceWordByKey = Dictionary(
-            sourceWords.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         byLemma = Dictionary(entries.map { ($0.lemma, $0) }, uniquingKeysWith: { first, _ in first })
         prepareCatalog()
     }
