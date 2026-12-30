@@ -358,4 +358,14 @@
     <string name="theme_life_and_death">Vie et mort</string>
     <string name="no_word_with_filters">Aucun mot avec ces filtres</string>
     <string name="show_all_words">Tout afficher</string>
+    <string name="highlighted">Surligné</string>
+    <string name="highlight_removed">Surlignage retiré</string>
+    <string name="undo_action">Annuler</string>
+    <string name="copied">Copié</string>
+    <string name="tab_closed">Onglet fermé</string>
+    <plurals name="tabs_closed">
+        <item quantity="one">%1$d onglet fermé</item>
+        <item quantity="other">%1$d onglets fermés</item>
+    </plurals>
+    <string name="group_deleted">Groupe supprimé</string>
 </resources>

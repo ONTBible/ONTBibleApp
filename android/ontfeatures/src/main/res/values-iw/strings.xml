@@ -363,4 +363,15 @@
     <string name="theme_life_and_death">חיים ומוות</string>
     <string name="no_word_with_filters">אין מילים התואמות לסינון</string>
     <string name="show_all_words">הצגת הכול</string>
+    <string name="highlighted">סומן</string>
+    <string name="highlight_removed">הסימון הוסר</string>
+    <string name="undo_action">ביטול הפעולה</string>
+    <string name="copied">הועתק</string>
+    <string name="tab_closed">הכרטיסייה נסגרה</string>
+    <plurals name="tabs_closed">
+        <item quantity="one">כרטיסייה אחת נסגרה</item>
+        <item quantity="two">⁨%1$d⁩ כרטיסיות נסגרו</item>
+        <item quantity="other">⁨%1$d⁩ כרטיסיות נסגרו</item>
+    </plurals>
+    <string name="group_deleted">הקבוצה נמחקה</string>
 </resources>

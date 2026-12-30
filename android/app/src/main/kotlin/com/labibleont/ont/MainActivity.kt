@@ -1,5 +1,7 @@
 package com.labibleont.ont
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import com.labibleont.ont.designsystem.motion.BACK_EXIT_MILLIS
 import com.labibleont.ont.designsystem.motion.BackGesture
 import com.labibleont.ont.designsystem.motion.leavingOnBack
@@ -75,7 +77,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -185,6 +186,7 @@ import com.labibleont.ont.features.lexicon.ShemSheet
 import com.labibleont.ont.features.lexicon.TermSheet
 import com.labibleont.ont.features.qahal.QahalModel
 import com.labibleont.ont.features.qahal.QahalTab
+import com.labibleont.ont.features.reading.HighlightChange
 import com.labibleont.ont.features.reading.BibleTab
 import com.labibleont.ont.features.reading.ChapterScreen
 import com.labibleont.ont.features.reading.GlissementDUnite
@@ -225,6 +227,7 @@ import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.kit.ports.SourcesRepository
 import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
 import com.labibleont.ont.kit.sources.VersePosition
+import com.labibleont.ont.kit.reader.ReadingTab
 import com.labibleont.ont.kit.reader.LienProfond
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
@@ -1099,7 +1102,6 @@ private fun Racine(
     val etatDeLecture = rememberLazyListState()
     var reglagesOuverts by rememberSaveable { mutableStateOf(false) }
     val messages = remember { SnackbarHostState() }
-
     // Lu une fois au coffre, tenu en mémoire ensuite : le coffre déchiffre à
     // chaque lecture, et cet état est consulté à chaque recomposition de
     // l'onglet « Vous ».
@@ -1174,6 +1176,16 @@ private fun Racine(
         )
     }
     val portee = rememberCoroutineScope()
+    val briefMessages = remember(portee) { BriefMessages(portee, messages) }
+    // La gomme emporte aussi les notes, sans rien demander : on offre de défaire.
+    val confirmHighlight: (HighlightChange?) -> Unit = { change ->
+        if (change != null) {
+            briefMessages.show(
+                ressources.getString(if (change.isRemoval) FeaturesR.string.highlight_removed else FeaturesR.string.highlighted),
+                undoLabel = ressources.getString(FeaturesR.string.undo_action),
+            ) { lecture.undo(change) }
+        }
+    }
 
     LaunchedEffect(Unit) { lecture.chargerLArborescence() }
 
@@ -1445,7 +1457,31 @@ private fun Racine(
         francaisRecu = preferences.french,
         nommage = preferences.bookNaming,
         rangDesLivres = { lecture.tousLesLivres().withIndex().associate { (i, l) -> l.id to i } },
+        messagesInSheet = { OntSnackbarHost(messages) },
     )
+    // « Préparer la Bible » ouvre le chapitre en fond, sans quitter Récents :
+    // c'est la page que l'onglet Bible rendra (#699).
+    val prepareBible: (ReadingTab) -> Unit = { tab ->
+        lecture.ouvrir(tab.bookId, tab.chapterId)
+        versetVise = tab.verse
+        bibleGardeSaPage = true
+    }
+    LaunchedEffect(recents) {
+        recents.removals.collect { removal ->
+            val text = when {
+                removal.deletesAGroup -> ressources.getString(FeaturesR.string.group_deleted)
+                removal.closedTabCount == 1 -> ressources.getString(FeaturesR.string.tab_closed)
+                else -> ressources.getQuantityString(FeaturesR.plurals.tabs_closed, removal.closedTabCount, removal.closedTabCount)
+            }
+            briefMessages.show(text, undoLabel = ressources.getString(FeaturesR.string.undo_action)) {
+                recents.reopen(removal)
+                // Fermer le dernier onglet avait vidé la Bible : elle reprend
+                // celui qui revient.
+                val active = recents.current.activeTab
+                if (!bibleGardeSaPage && ecran == Ecran.Onglets && active != null) prepareBible(active)
+            }
+        }
+    }
     val remiseAuSommaire = {
         bibleGardeSaPage = false
         if (ecran == Ecran.Lecture) ecran = Ecran.Onglets
@@ -1663,6 +1699,7 @@ private fun Racine(
     // les messages éphémères — ne s'attache qu'à l'instance du premier plan.
     @Composable
     fun CorpsDeLEcran(affiche: Ecran, auPremierPlan: Boolean) {
+        var selectionCardHeight by remember { mutableIntStateOf(0) }
         val titreDeLEcran = when (val e = affiche) {
             Ecran.Lecture -> lecture.livre?.let(lecture::bookTitle).orEmpty()
             is Ecran.Selecteur -> stringResource(FeaturesR.string.go_to)
@@ -1704,7 +1741,18 @@ private fun Racine(
                 // limite de repli n'est pas mesurée, et le comportement avalerait
                 // le défilement de l'écran.
                 .then(repliDeLaBarre?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier),
-            snackbarHost = { if (auPremierPlan) SnackbarHost(messages) },
+            // Au-dessus de ce qui flotte en bas : la barre des groupes de Récents,
+            // la carte d'un verset choisi. Leur hauteur suit la taille du texte.
+            snackbarHost = {
+                if (auPremierPlan) {
+                    val floatingHeight = when {
+                        affiche == Ecran.Lecture -> if (lecture.selection.isEmpty()) 0 else selectionCardHeight
+                        affiche == Ecran.Onglets && onglet == Onglet.RECENTS -> recentsUi.floatingBarHeight
+                        else -> 0
+                    }
+                    OntSnackbarHost(messages, Modifier.padding(bottom = with(LocalDensity.current) { floatingHeight.toDp() }))
+                }
+            },
             topBar = {
                 if (titreDeLEcran != null) {
                     TopAppBar(
@@ -1924,13 +1972,16 @@ private fun Racine(
                     visible = carteVisible,
                     enter = slideInVertically(ressort) { it } + fadeIn(fondu),
                     exit = slideOutVertically(ressort) { it } + fadeOut(fondu),
-                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .zIndex(1f)
+                        .onSizeChanged { selectionCardHeight = it.height },
                 ) {
                     SelectionBar(
                         renvoi = dernierRenvoi,
                         dejaMarquee = lecture.selectionEstMarquee(),
-                        onCouleur = lecture::surligner,
-                        onEffacer = lecture::effacerLesMarques,
+                        onCouleur = { confirmHighlight(lecture.surligner(it)) },
+                        onEffacer = { confirmHighlight(lecture.effacerLesMarques()) },
                         onPartager = {
                             val passage = lecture.chapitre?.verses
                                 ?.filter { it.n in lecture.selection }
@@ -2031,7 +2082,6 @@ private fun Racine(
                                 modifier = Modifier.align(Alignment.Center),
                             )
                         } else {
-                            @Suppress("UNUSED_EXPRESSION") lecture.revisionDesMarques
                             GlissementDUnite(
                                 peutAllerAvant = lecture.precedente() != null,
                                 peutAllerApres = lecture.suivante() != null,
@@ -2270,14 +2320,7 @@ private fun Racine(
                             onglet = Onglet.BIBLE
                             ecran = Ecran.Lecture
                         },
-                        onPreparer = { tab ->
-                            // « Préparer la Bible » ouvre le chapitre en fond, sans
-                            // quitter Récents : c'est la page que l'onglet Bible
-                            // rendra (#699).
-                            lecture.ouvrir(tab.bookId, tab.chapterId)
-                            versetVise = tab.verse
-                            bibleGardeSaPage = true
-                        },
+                        onPreparer = prepareBible,
                         onBible = {
                             onglet = Onglet.BIBLE
                             bibleGardeSaPage = false

@@ -1780,6 +1780,34 @@
     {
       "name": "show_all_words",
       "ios": "Tout afficher"
+    },
+    {
+      "name": "highlighted",
+      "ios": "Surligné"
+    },
+    {
+      "name": "highlight_removed",
+      "ios": "Surlignage retiré"
+    },
+    {
+      "name": "undo_action",
+      "ios": "Annuler l'action"
+    },
+    {
+      "name": "copied",
+      "ios": "Copié"
+    },
+    {
+      "name": "tab_closed",
+      "ios": "Onglet fermé"
+    },
+    {
+      "name": "tabs_closed",
+      "ios": "%lld onglets fermés"
+    },
+    {
+      "name": "group_deleted",
+      "ios": "Groupe supprimé"
     }
   ]
 }

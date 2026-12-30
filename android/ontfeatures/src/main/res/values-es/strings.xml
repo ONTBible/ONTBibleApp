@@ -358,4 +358,14 @@
     <string name="theme_life_and_death">Vida y muerte</string>
     <string name="no_word_with_filters">Ninguna palabra con estos filtros</string>
     <string name="show_all_words">Mostrar todo</string>
+    <string name="highlighted">Resaltado</string>
+    <string name="highlight_removed">Resaltado quitado</string>
+    <string name="undo_action">Deshacer</string>
+    <string name="copied">Copiado</string>
+    <string name="tab_closed">Pestaña cerrada</string>
+    <plurals name="tabs_closed">
+        <item quantity="one">%1$d pestaña cerrada</item>
+        <item quantity="other">%1$d pestañas cerradas</item>
+    </plurals>
+    <string name="group_deleted">Grupo eliminado</string>
 </resources>
