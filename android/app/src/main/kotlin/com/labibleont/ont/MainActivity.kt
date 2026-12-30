@@ -254,14 +254,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 private enum class Onglet {
     QAHAL,
     BIBLE,
-    // Récents, juste après la Bible (iOS #608) : les onglets de lecture, en
-    // cartes. Rangé par son nom (`OngletSaver`), il n'en déplace aucun autre.
+    // **Ḥuqqot**, Récents, Lexique (iOS #1181, l'ordre demandé par Gloire le
+    // 30/12/26). L'onglet est rangé par son nom (`OngletSaver`) : changer
+    // l'ordre ne déplace pas celui du lecteur.
+    HUQQOT,
+    // Les onglets de lecture, en cartes (iOS #608).
     RECENTS,
     LEXIQUE,
-    // **Ḥuqqot**, entre le Lexique et la recherche, comme le cinquième onglet de
-    // l'iPhone : ce qui se lit à gauche, et le lexique explique les mots dont
-    // les ḥuqqot tirent ce qui demeure (#273).
-    HUQQOT,
     // La recherche est un onglet depuis le 11 décembre 2026 (iOS, #608), et
     // non plus un écran poussé par une loupe : l'onglet de rôle « recherche »
     // d'iOS 26. Son champ prend le focus à l'arrivée (`SearchScreen`).
@@ -340,7 +339,7 @@ private data class RetourDeLecture(
 )
 
 /** Sur téléphone, la barre ne garde que ceux-ci : Qahal et le compte ont leur panneau. */
-private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.RECENTS, Onglet.LEXIQUE, Onglet.HUQQOT, Onglet.RECHERCHE)
+private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.HUQQOT, Onglet.RECENTS, Onglet.LEXIQUE, Onglet.RECHERCHE)
 
 private sealed interface Ecran {
     data object Onglets : Ecran

@@ -1261,3 +1261,27 @@ Sur l'émulateur, en sombre, à la taille normale et à 2,0 : « Grec » puis
 
 L'écran est celui de l'app Android ; rien ne change dans `dist/`, dans le backend
 ni dans la marque.
+
+## 30 décembre 2026, soir — Android : mot grec touchable, nouvel ordre des onglets (Android #1178, #1181) *(local)*
+
+- Un mot d'or dont la clé commence par `grc-` ouvre la fiche grecque (#1176).
+- Les onglets se suivent Bible, Ḥuqqot, Récents, Lexique, comme sur iOS (#1181).
+
+### Un fait à connaître, sur la capture défilante
+
+**Android propose « Capturer plus » sur une ḥuqqah, mais s'arrête avant la fin
+d'une longue page.** Mesuré sur une ḥuqqah d'essai : arrêt vers 6 600 pixels, soit
+un peu plus de deux écrans. Avec le plafond système `screenshot.scroll_max_pages`
+relevé, la même page est capturée jusqu'à la dernière ligne : l'app se laisse
+défiler, la limite est celle du système, et une app ne peut pas la changer.
+
+### Éprouvé
+
+- Sur l'émulateur, en sombre : un mot d'or remis sur une clé grecque ouvre
+  « ἄμαχος » ; les cinq onglets sont dans le nouvel ordre ; aucun plantage.
+- **Pas vu** : la capture défilante du Galaxy S20+, qui est celle de Samsung.
+
+### Pourquoi cette entrée est locale
+
+Ce sont deux écrans de l'app Android qui rattrapent iOS ; rien ne change dans
+`dist/`, dans le backend ni dans la marque.
