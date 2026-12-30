@@ -70,24 +70,35 @@
                 page.layoutIfNeeded()
                 grid.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
                 shade.alpha = 0.4
-            } completion: { _ in
-                // Couverte, la grille part d'abord : la page se fond dans la
-                // lecture, pas dans son ancienne image.
-                grid.removeFromSuperview()
-                stage.backgroundColor = .clear
-                UIView.animate(withDuration: Self.faceFade, delay: 0, options: .curveEaseIn) {
-                    page.face.alpha = 0
-                }
-                UIView.animate(withDuration: Self.dissolve, delay: Self.faceFade * 0.75, options: .curveEaseOut) {
-                    page.alpha = 0
-                } completion: { _ in
-                    stage.removeFromSuperview()
-                    self.isRunning = false
-                }
             }
             // Le mouvement part avant que la lecture n'occupe le fil principal.
             CATransaction.flush()
-            Task { @MainActor in land() }
+            let covered = ContinuousClock.now + .seconds(Self.growth)
+            Task { @MainActor in
+                land()
+                // **À l'heure dite, et non à la fin du ressort** : UIKit ne le
+                // déclare fini qu'une fois tout à fait immobile, et la
+                // miniature restait 0,4 s figée en plein écran (film du
+                // 30/12/26). Si la lecture se compose encore, on l'attend.
+                try? await Task.sleep(until: covered)
+                dissolve(page, over: grid, in: stage)
+            }
+        }
+
+        private func dissolve(_ page: OpeningPage, over grid: UIView, in stage: UIView) {
+            // Couverte, la grille part d'abord : la page se fond dans la
+            // lecture, pas dans son ancienne image.
+            grid.removeFromSuperview()
+            stage.backgroundColor = .clear
+            UIView.animate(withDuration: Self.faceFade, delay: 0, options: .curveEaseIn) {
+                page.face.alpha = 0
+            }
+            UIView.animate(withDuration: Self.dissolve, delay: Self.faceFade * 0.75, options: .curveEaseOut) {
+                page.alpha = 0
+            } completion: { _ in
+                stage.removeFromSuperview()
+                self.isRunning = false
+            }
         }
 
         /// Le coin de l'écran d'un iPhone sans bouton d'accueil ; droit
