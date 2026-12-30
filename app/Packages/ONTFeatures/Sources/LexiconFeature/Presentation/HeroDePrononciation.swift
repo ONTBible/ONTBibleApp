@@ -259,7 +259,7 @@ private struct TuileDeSon: View {
         }
         .padding(spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.surface, in: .rect(cornerRadius: 20))
+        .background(theme.surface, in: .rect(cornerRadius: ONTRadius.soundCard))
     }
 
     private var lettre: some View {

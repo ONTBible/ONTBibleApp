@@ -72,7 +72,7 @@ extension ONTTextRenderer {
                     {
                         let boite = run.typographicBounds.rect.insetBy(dx: -3, dy: -1)
                         contexte.fill(
-                            Path(roundedRect: boite, cornerRadius: 4),
+                            Path(roundedRect: boite, cornerRadius: ONTRadius.hoveredTerm),
                             with: .color(teinte))
                     }
                     contexte.draw(run)
