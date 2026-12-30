@@ -400,16 +400,13 @@ pub const ARTEFACTS: &[Artefact] = &[
         jetons: &["lexiques/"],
         lectures: &[
             (Liseuse::Ios, Lecture::Lit),
-            (
-                Liseuse::Android,
-                Lecture::Lacune("le lexique grec n'a pas encore de lecteur — #1063, après le pipeline"),
-            ),
-            (
-                Liseuse::Site,
-                Lecture::Lacune(
-                    "le site lira l'index dans son programme et les parts sur S3 (site #478) — #1063",
-                ),
-            ),
+            // Les deux lecteurs sont écrits, et « lacune » arrêtait la
+            // construction dès que le vault portait `lexique/grec/` — vu le
+            // 30/12/26 sur un corpus d'essai, avant que le site n'y tombe.
+            (Liseuse::Android, Lecture::Lit),
+            // Lu par son programme et par S3 depuis ONTBibleWebapp#502, qui
+            // doit donc être fusionnée avant l'entrée du lexique au corpus.
+            (Liseuse::Site, Lecture::Lit),
         ],
     },
     Artefact {

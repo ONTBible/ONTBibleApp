@@ -792,6 +792,7 @@ fn everyday_word_entries(
             body_count: 0,
             gloss_count: 0,
             nature: fiche.nature.clone(),
+            theme: fiche.theme.clone(),
             language: fiche.language.clone(),
         })
         .collect();
@@ -1512,6 +1513,7 @@ pub fn build() -> Result<BuildResult, String> {
                 strong: fiche.source.as_ref().and_then(|s| s.strong.clone()),
                 hebrew: fiche.source.as_ref().map(|s| s.hebreu.clone()),
                 greek: fiche.greek.clone(),
+                natures: fiche.shem_natures.clone(),
                 language: fiche.language.clone(),
                 // Remplis par `with_occurrence_stats`, une fois l'index bâti.
                 forms: Vec::new(),
@@ -3368,6 +3370,7 @@ fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
     // Gloire, 23/12/26 : aucun lecteur ne voit nos règles internes.
     entry.tagging_note = None;
     entry.nature = fiche.nature.clone();
+    entry.theme = fiche.theme.clone();
     entry.language = fiche.language.clone();
 }
 
@@ -3477,6 +3480,8 @@ mod tests {
             source: None,
             names_a_bearer: false,
             nature: None,
+            shem_natures: Vec::new(),
+            theme: None,
             greek: Vec::new(),
             language: None,
         };
@@ -3514,6 +3519,7 @@ mod tests {
             strong: None,
             hebrew: None,
             greek: Vec::new(),
+            natures: Vec::new(),
             forms: Vec::new(),
             body_count: None,
             gloss_count: None,
@@ -3905,6 +3911,8 @@ mod tests {
                 source: None,
                 names_a_bearer: crate::reference::names_a_bearer(stem),
                 nature: None,
+                shem_natures: Vec::new(),
+                theme: None,
                 greek: Vec::new(),
                 language: None,
             },
@@ -3926,6 +3934,7 @@ mod tests {
             first_use: None,
             source_section: None,
             nature: None,
+            theme: None,
             count: 0,
             body_count: 0,
             gloss_count: 0,

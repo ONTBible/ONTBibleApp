@@ -730,6 +730,12 @@ pub struct GlossaryEntry {
     /// Facultative, donc ignorée des versions installées (#1063).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nature: Option<String>,
+    /// **Le thème du mot** — `corps`, `parole`, `Temple et offrande`… — lu dans
+    /// la ligne `Thème :` de sa fiche (#1064, #1109). La liste fermée de
+    /// dix-sept est celle du lexique grec : les deux langues se filtrent
+    /// ensemble.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
     /// **La langue de la fiche**, en code ISO 639 : `arc` pour l'araméen,
     /// absente pour l'hébreu (#1063). Lue dans la ligne `Langue :` de sa
     /// fiche. Le lecteur l'écrit sous le titre — « Mot hébreu », « Mot
@@ -1166,6 +1172,13 @@ pub struct ShemEntry {
     /// facultatif, donc ignoré des versions installées.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub greek: Vec<GreekForm>,
+    /// **Ce que le nom désigne** (#1109) — `personne`, `lieu`, `peuple`,
+    /// `messager`, `dieu`, `nom divin`, dans l'ordre de la fiche : *Kənaʿan* est un
+    /// homme, un peuple et un pays. Lu dans la ligne `Nature :` de sa fiche ;
+    /// vide quand elle n'en porte pas. Une liseuse ignore une valeur qu'elle
+    /// ne connaît pas.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub natures: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forms: Vec<String>,
     /// Les occurrences dans le corps du texte.
@@ -1237,6 +1250,13 @@ pub struct ShemIndexEntry {
     /// pour que la recherche trouve « Πέτρος » sans ouvrir de part.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub greek: Vec<GreekForm>,
+    /// **Ce que le nom désigne** (#1109) — `personne`, `lieu`, `peuple`,
+    /// `messager`, `dieu`, `nom divin`, dans l'ordre de la fiche : *Kənaʿan* est un
+    /// homme, un peuple et un pays. Lu dans la ligne `Nature :` de sa fiche ;
+    /// vide quand elle n'en porte pas. Une liseuse ignore une valeur qu'elle
+    /// ne connaît pas.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub natures: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forms: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1335,7 +1355,26 @@ pub struct GreekForm {
 ///
 /// « mot et verbe » (*qāhāl*, le nom et le verbe) paraît dans les deux filtres,
 /// « Verbes » et « Mots » (#1064).
-pub const NATURES: &[&str] = &["verbe", "mot et verbe"];
+///
+/// « nom divin » (*YHWH*, *ʾĔlohīm*…) range la fiche parmi les Shemot et non
+/// parmi les intraduisibles, dont elle garde l'or (#1109).
+pub const NATURES: &[&str] = &["verbe", "mot et verbe", DIVINE_NAME];
+
+/// Un nom de l'Éternel — la seule nature commune aux mots et aux Shemot.
+pub const DIVINE_NAME: &str = "nom divin";
+
+/// Ce qu'une fiche de **Shem** peut déclarer, une ou plusieurs valeurs séparées
+/// par « · » (#1109). Une autre arrête la construction, comme [`NATURES`].
+///
+/// `dieu` : un dieu des nations — *Baʿal*, *Dāgōn*. Jamais un nom de l'Éternel.
+pub const SHEM_NATURES: &[&str] = &[
+    "personne",
+    "lieu",
+    "peuple",
+    "messager",
+    "dieu",
+    DIVINE_NAME,
+];
 
 /// **Les langues qu'une fiche peut déclarer** par sa ligne `Langue :`, et
 /// leur code ISO 639 sur le fil. L'hébreu est la langue par défaut : il sort
