@@ -28,6 +28,7 @@ import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
+import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.glossary.Occurrence
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
 import com.labibleont.ont.kit.glossary.SourceLanguage
@@ -91,6 +92,13 @@ internal fun LexiconSectionTitle(text: String) {
             .semantics { heading() },
     )
 }
+
+/**
+ * « Ce qu'il signifie » se montre-t-il ? Pas quand le corps commence par son
+ * propre titre : le premier restait seul, sans rien dessous (décision d'iOS,
+ * 30 décembre 2026).
+ */
+internal fun needsMeaningTitle(body: List<Block>): Boolean = body.firstOrNull() !is Block.Heading
 
 /**
  * « Repères » : premier emploi, comptes, formes.

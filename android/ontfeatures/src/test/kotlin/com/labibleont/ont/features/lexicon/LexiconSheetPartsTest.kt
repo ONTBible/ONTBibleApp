@@ -1,5 +1,7 @@
 package com.labibleont.ont.features.lexicon
 
+import com.labibleont.ont.kit.corpus.Block
+import com.labibleont.ont.kit.corpus.Inline
 import com.labibleont.ont.kit.glossary.Occurrence
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
 import com.labibleont.ont.kit.reader.ReferenceStyle
@@ -13,6 +15,15 @@ class LexiconSheetPartsTest {
         Occurrence("bereshit", chapter, verse, "ʿĀdāh", level, "…")
 
     private val sep = ReferenceStyle.CHAPTER_VERSE_SEPARATOR
+
+    @Test
+    fun `the meaning title gives way to a body that opens with its own`() {
+        val heading = Block.Heading(2, listOf(Inline.Text("Prononciation")))
+        val paragraph = Block.Paragraph(listOf(Inline.Text("Le règne.")))
+        assertEquals(false, needsMeaningTitle(listOf(heading, paragraph)))
+        assertEquals(true, needsMeaningTitle(listOf(paragraph, heading)))
+        assertEquals(true, needsMeaningTitle(emptyList()))
+    }
 
     @Test
     fun `une reference d'unite et de verset`() {
