@@ -230,17 +230,58 @@ public actor CorpusUpdater {
         self.empreinteDuSocle = empreinteDuSocle
     }
 
-    /// L'empreinte d'un fichier du corpus embarqué, cherché comme
-    /// `BundleLoader` le cherche : `data/<dossier>/<nom>.json`.
+    /// L'empreinte d'un fichier du corpus embarqué ; `nil` s'il n'y est pas.
     static func empreinteEmbarquee(_ local: String, bundle: Foundation.Bundle = .main) -> String? {
-        let chemin = local as NSString
-        let dossier = ["data", chemin.deletingLastPathComponent]
-            .filter { !$0.isEmpty }.joined(separator: "/")
-        let nom = (chemin.lastPathComponent as NSString).deletingPathExtension
-        guard let url = bundle.url(forResource: nom, withExtension: "json", subdirectory: dossier),
-              let octets = try? Data(contentsOf: url)
+        guard let url = bundledURL(local, in: bundle), let octets = try? Data(contentsOf: url)
         else { return nil }
         return empreinte(octets)
+    }
+
+    /// Où un fichier du corpus vit dans le paquet.
+    ///
+    /// `project.yml` aplatit le corpus — `books/bereshit.json` devient
+    /// `bereshit.json` à la racine — sauf les références de dossier, qui
+    /// gardent leur chemin : `shemot/a.json`. Un dossier à index ne se replie
+    /// donc jamais à plat.
+    private static func bundledURL(_ local: String, in bundle: Foundation.Bundle) -> URL? {
+        let path = local as NSString
+        let folder = path.deletingLastPathComponent
+        let name = (path.lastPathComponent as NSString).deletingPathExtension
+        if indexedFolder(of: local) != nil {
+            return bundle.url(forResource: name, withExtension: "json", subdirectory: folder)
+        }
+        return bundle.url(forResource: name, withExtension: "json")
+    }
+
+    /// Le dossier à index d'un fichier — `shemot` pour `shemot/en/a.json` —,
+    /// `nil` pour un fichier qui se lit seul, livres compris.
+    private static func indexedFolder(of local: String) -> String? {
+        let components = local.split(separator: "/")
+        guard components.count > 1, let first = components.first, first != "books" else { return nil }
+        return String(first)
+    }
+
+    /// Les empreintes du paquet qui dispensent d'un téléchargement.
+    ///
+    /// **Un dossier à index se tient en entier, ou pas du tout** (#1091). Le
+    /// lecteur du disque trouve une part par l'index *du disque* : une part
+    /// corrigée descendue sans son index, inchangé donc sauté, ne serait
+    /// jamais lue. Dès qu'un fichier du dossier diffère, tout le dossier
+    /// descend.
+    private func bundledFingerprints(
+        sparing files: [(local: String, entree: Manifest.Entry)], known: [String: String]
+    ) -> [String: String] {
+        let bundled = Dictionary(uniqueKeysWithValues: files.compactMap { file in
+            known[file.local] == nil && !surLeDisque(file.local)
+                ? empreinteDuSocle(file.local).map { (file.local, $0) }
+                : nil
+        })
+        let changedFolders = Set(files.compactMap { file in
+            bundled[file.local] == file.entree.empreinte ? nil : Self.indexedFolder(of: file.local)
+        })
+        return bundled.filter { local, _ in
+            Self.indexedFolder(of: local).map { !changedFolders.contains($0) } ?? true
+        }
     }
 
     /// `Application Support/corpus`.
@@ -381,11 +422,7 @@ public actor CorpusUpdater {
         // Jamais écrit au registre : il dit « ce que j'ai écrit », et le
         // bundle change à chaque mise à jour de l'app. Recalculé à chaque
         // passe, pour les seuls fichiers qui en ont besoin.
-        let socle = Dictionary(uniqueKeysWithValues: fichiers.compactMap { fichier in
-            connus[fichier.local] == nil && !surLeDisque(fichier.local)
-                ? empreinteDuSocle(fichier.local).map { (fichier.local, $0) }
-                : nil
-        })
+        let socle = bundledFingerprints(sparing: fichiers, known: connus)
 
         for (local, entree) in fichiers where (connus[local] ?? socle[local]) != entree.empreinte {
             // Un fichier qui échoue n'emporte pas les autres : le corpus est
