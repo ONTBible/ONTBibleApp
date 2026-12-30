@@ -363,4 +363,10 @@
     <string name="group_deleted">已删除分组</string>
     <string name="interface_section">界面</string>
     <string name="interface_language">语言</string>
+    <string name="external_bible">外部圣经</string>
+    <string name="external_bible_app">应用</string>
+    <string name="external_bible_none">无</string>
+    <string name="download_app">下载 %1$s</string>
+    <string name="open_missing_verses">打开缺少的经文</string>
+    <string name="external_bible_note">指向 ONT 尚未翻译之书卷的引用，会在此应用中以路易·瑟贡译本打开。没有该应用时，YouVersion 会在其网站上打开；Bible Strong 必须先安装。</string>
 </resources>

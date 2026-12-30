@@ -114,6 +114,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.AnimatedVisibility
+import com.labibleont.ont.features.you.openIn
+import com.labibleont.ont.kit.reader.urlIn
 import dev.chrisbanes.haze.rememberHazeState
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.draw.clip
@@ -1496,7 +1498,7 @@ private fun Racine(
             entreesDeLexique = lexique.entrees.size,
             fournisseurConnecte = fournisseurConnecte,
             sessionExpiree = sessionExpiree,
-            onTheme = { onPreferences(preferences.copy(theme = it)) },
+            onPreferences = onPreferences,
             consentement = consentement,
             onConsentement = { allume ->
                 if (allume) {
@@ -2178,7 +2180,14 @@ private fun Racine(
                                 // comme un état de la traduction.
                                 onReference = { reference ->
                                     val cible = reference.cible
-                                    if (cible == null) {
+                                    val external = lecture.preferences.externalBible
+                                        ?.takeIf { lecture.preferences.opensMissingVersesExternally }
+                                    val externalUrl = external?.let(reference::urlIn)
+                                    if (cible == null && external != null && externalUrl != null &&
+                                        contexte.openIn(external, externalUrl)
+                                    ) {
+                                        // Le verset s'est ouvert ailleurs : rien à dire.
+                                    } else if (cible == null) {
                                         // Le **nom du livre**, jamais un « ce
                                         // passage » générique : « Ésaïe n'est pas
                                         // encore traduit » dit ce qui manque et où
