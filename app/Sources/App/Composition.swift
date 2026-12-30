@@ -330,10 +330,10 @@ final class Composition {
         // Les onglets de lecture, dans le même dossier que le lecteur — le
         // dossier jetable des captures compris, pour qu'une capture parte
         // d'onglets connus.
-        recents = RecentsModel(
-            store: FileReadingTabsStore(
-                directory: UserDefaults.standard.string(forKey: "lecteurJetable")
-                    .map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory))
+        let readerDirectory =
+            UserDefaults.standard.string(forKey: "lecteurJetable")
+            .map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory
+        recents = RecentsModel(store: FileReadingTabsStore(directory: readerDirectory))
 
         reading = ReadingModel(
             corpus: corpus,
@@ -345,9 +345,12 @@ final class Composition {
         lexicon = LexiconModel(
             glossary: glossary, shemot: shemotSurDisque,
             feuilles: prononciation,
-            sourceLexicon: lecteursDuDisque.sourceLexicon)
+            sourceLexicon: lecteursDuDisque.sourceLexicon,
+            arrivals: FileArrivalsStore(directory: readerDirectory, name: "lexicon-arrivals.json"))
         search = SearchModel(index: index, glossary: glossary, corpus: corpus)
-        chuqqot = ChuqqotModel(depot: chuqqotDuDisque)
+        chuqqot = ChuqqotModel(
+            depot: chuqqotDuDisque,
+            arrivals: FileArrivalsStore(directory: readerDirectory, name: "chuqqot-arrivals.json"))
         qahal = QahalModel(corpus: corpus, daily: daily)
         you = YouModel(corpus: corpus, glossary: glossary)
 
