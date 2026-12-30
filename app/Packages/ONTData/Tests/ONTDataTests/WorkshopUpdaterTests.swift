@@ -46,15 +46,12 @@ struct WorkshopUpdaterTests {
     /// **avant** tout réencodage : aucune précaution à l'écriture ne la
     /// réparerait.
     ///
-    /// D'où `case entier(Int64)`, essayé **avant** `Double` — l'ordre est toute
-    /// la garde, puisque `Double` accepte aussi les entiers et les prendrait en
-    /// silence.
+    /// D'où `JSONSerialization`, qui garde les entiers entiers.
     @Test("un entier au-delà de 2⁵³ traverse le transport intact")
     func unGrandEntierTraverseIntact() throws {
         // 2⁵³ + 1 : le premier entier qu'un Double ne sait pas représenter.
         let entrant = Data(#"{"verse":4,"n":17,"grand":9007199254740993}"#.utf8)
-        let valeur = try JSONDecoder().decode(JSONValeur.self, from: entrant)
-        let texte = String(decoding: try JSONEncoder().encode(valeur), as: UTF8.self)
+        let texte = String(decoding: try Self.transported(entrant), as: UTF8.self)
 
         #expect(
             texte.contains("9007199254740993"),
@@ -63,12 +60,27 @@ struct WorkshopUpdaterTests {
         #expect(!texte.contains(".0"), "\(texte)")
     }
 
+    /// Ce qu'un fichier devient une fois passé par l'enveloppe.
+    private static func transported(_ file: Data) throws -> Data {
+        var envelope = Data(#"{"genere":"2026-12-30T00:00:00Z","unites":1,"fichiers":{"f.json":"#.utf8)
+        envelope.append(file)
+        envelope.append(Data("}}".utf8))
+        return try #require(try WorkshopUpdater.Enveloppe(envelope).fichiers["f.json"])
+    }
+
+    @Test("une enveloppe sans ses champs est refusée")
+    func anIncompleteEnvelopeIsRefused() {
+        for body in ["[]", "{}", #"{"genere":"x","unites":1}"#, "pas du json"] {
+            #expect(throws: (any Error).self) { try WorkshopUpdater.Enveloppe(Data(body.utf8)) }
+        }
+    }
+
     /// Et les petits entiers aussi, qui sont tout le corpus.
     @Test("les numéros de verset restent entiers")
     func lesPetitsEntiersRestentEntiers() throws {
-        let valeur = try JSONDecoder().decode(
-            JSONValeur.self, from: Data(#"{"verse":4,"n":17,"zero":0,"negatif":-3}"#.utf8))
-        let texte = String(decoding: try JSONEncoder().encode(valeur), as: UTF8.self)
+        let texte = String(
+            decoding: try Self.transported(Data(#"{"verse":4,"n":17,"zero":0,"negatif":-3}"#.utf8)),
+            as: UTF8.self)
 
         for attendu in ["\"verse\":4", "\"n\":17", "\"zero\":0", "\"negatif\":-3"] {
             #expect(texte.contains(attendu), "manque \(attendu) dans \(texte)")
@@ -78,8 +90,8 @@ struct WorkshopUpdaterTests {
     /// Un vrai décimal reste décimal — sinon l'arrondi serait l'autre défaut.
     @Test("un décimal reste décimal")
     func unDecimalResteDecimal() throws {
-        let valeur = try JSONDecoder().decode(JSONValeur.self, from: Data(#"{"x":1.5}"#.utf8))
-        let texte = String(decoding: try JSONEncoder().encode(valeur), as: UTF8.self)
+        let texte = String(
+            decoding: try Self.transported(Data(#"{"x":1.5}"#.utf8)), as: UTF8.self)
         #expect(texte.contains("1.5"), "\(texte)")
     }
 
@@ -91,8 +103,7 @@ struct WorkshopUpdaterTests {
          "blocs":[{"t":"para"},{"t":"verses"}],
          "hebreu":"בְּרֵאשִׁית","savante":"ḥesed ṣedeq š ś ḇ"}
         """#
-        let valeur = try JSONDecoder().decode(JSONValeur.self, from: Data(entrant.utf8))
-        let sortant = try JSONEncoder().encode(valeur)
+        let sortant = try Self.transported(Data(entrant.utf8))
         let relu = try JSONSerialization.jsonObject(with: sortant) as? [String: Any]
 
         #expect(relu?["status"] as? String == "atelier")
@@ -373,10 +384,12 @@ final class FrozenWorkshopNetwork: URLProtocol {
 /// Sérialisées : les deux épreuves partagent le faux réseau ci-dessous.
 @Suite(.serialized)
 struct WorkshopPointerTests {
-    private static func passage() async throws -> (WorkshopUpdater.Resultat, URL) {
+    private static func passage(
+        in folder: URL? = nil
+    ) async throws -> (WorkshopUpdater.Resultat, URL) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ReseauDuPointeur.self]
-        let dossier = URL(fileURLWithPath: NSTemporaryDirectory())
+        let dossier = folder ?? URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("ont-atelier-\(UUID().uuidString)", isDirectory: true)
         let updater = WorkshopUpdater(
             origine: URL(string: "https://api.test/")!, dossier: dossier,
@@ -435,6 +448,22 @@ struct WorkshopPointerTests {
             .first { $0.url?.path == "/workshop" }?
             .value(forHTTPHeaderField: "Accept") ?? ""
         #expect(!accept.contains("atelier-pointer"), "\(accept)")
+    }
+
+    /// L'app suspendue puis tuée au milieu d'une écriture laisse son candidat :
+    /// une cinquantaine de Mo, qu'aucun passage suivant ne reprendrait.
+    @Test("le candidat d'un passage interrompu est jeté")
+    func anInterruptedCandidateIsRemoved() async throws {
+        ReseauDuPointeur.remettre(pointeur: true)
+        let dossier = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("ont-atelier-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dossier) }
+        try FileManager.default.createDirectory(
+            at: dossier.appendingPathComponent("candidat-interrompu"), withIntermediateDirectories: true)
+
+        _ = try await Self.passage(in: dossier)
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dossier.path) == ["actif"])
     }
 
     /// Un serveur d'avant le pointeur — ou un paquet servi depuis le zip — rend

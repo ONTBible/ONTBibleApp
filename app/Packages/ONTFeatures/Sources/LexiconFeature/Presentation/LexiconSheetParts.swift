@@ -30,10 +30,13 @@ struct LexiconSheetHeader<Details: View>: View {
             if let hebrew {
                 Text(hebrew)
                     .font(OriginalScriptFont.font(script, size: 40, theme: theme))
+                    .shrinksRatherThanBreakingWords(in: hebrew)
             }
             if !greekForms.isEmpty {
-                Text(greekForms.joined(separator: " · "))
+                let greek = greekForms.joined(separator: " · ")
+                Text(greek)
                     .font(OriginalScriptFont.font(.greek, size: hebrew == nil ? 40 : 24, theme: theme))
+                    .shrinksRatherThanBreakingWords(in: greek)
             }
             Text(UnbrokenTranscription.display(title))
                 .font(ONTUI.hebreu(.ecran(26)))
@@ -41,6 +44,15 @@ struct LexiconSheetHeader<Details: View>: View {
             details
         }
         .padding(.vertical, 6)
+    }
+}
+
+extension View {
+    /// Une ligne par mot au plus : couper un mot en demanderait une de plus, et
+    /// le texte rétrécit donc à la place.
+    fileprivate func shrinksRatherThanBreakingWords(in text: String) -> some View {
+        lineLimit(max(1, text.split(separator: " ").count))
+            .minimumScaleFactor(0.4)
     }
 }
 

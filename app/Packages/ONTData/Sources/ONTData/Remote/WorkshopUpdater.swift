@@ -369,7 +369,7 @@ public actor WorkshopUpdater {
         }
 
         do {
-            let enveloppe = try JSONDecoder().decode(Enveloppe.self, from: octets)
+            let enveloppe = try Enveloppe(octets)
             // **Le compte reçu doit être celui annoncé.**
             //
             // Sans ce témoin, une enveloppe tronquée — un corpus amputé qui se
@@ -439,8 +439,9 @@ public actor WorkshopUpdater {
     /// `manifestePose` croirait un dossier à moitié rempli.
     private func poser(_ enveloppe: Enveloppe, manifeste: Manifeste) throws {
         let fs = FileManager.default
+        removeInterruptedCandidates()
         let candidat = dossier.appendingPathComponent(
-            "candidat-\(UUID().uuidString)", isDirectory: true)
+            Self.candidatePrefix + UUID().uuidString, isDirectory: true)
 
         do {
             try fs.createDirectory(at: candidat, withIntermediateDirectories: true)
@@ -452,7 +453,6 @@ public actor WorkshopUpdater {
         // disque de l'auteur est tombé à zéro deux fois cette année.
         defer { try? fs.removeItem(at: candidat) }
 
-        let encodeur = JSONEncoder()
         for (chemin, contenu) in enveloppe.fichiers {
             // Un chemin ne doit pas pouvoir sortir du candidat.
             //
@@ -467,7 +467,7 @@ public actor WorkshopUpdater {
             do {
                 try fs.createDirectory(
                     at: cible.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try encodeur.encode(contenu).write(to: cible, options: .atomic)
+                try contenu.write(to: cible, options: .atomic)
             } catch {
                 throw Echec.ecriture("\(chemin) : \(error.localizedDescription)")
             }
@@ -500,6 +500,18 @@ public actor WorkshopUpdater {
         }
     }
 
+    private static let candidatePrefix = "candidat-"  // ne se traduit pas : nom de dossier
+
+    /// L'app tuée en pleine écriture n'atteint jamais le `defer` qui jette le
+    /// candidat : il resterait sur l'appareil.
+    private func removeInterruptedCandidates() {
+        let fs = FileManager.default
+        let names = (try? fs.contentsOfDirectory(atPath: dossier.path)) ?? []
+        for name in names where name.hasPrefix(Self.candidatePrefix) {
+            try? fs.removeItem(at: dossier.appendingPathComponent(name))
+        }
+    }
+
     /// Jette l'atelier posé.
     ///
     /// Appelé quand le droit disparaît — compte déconnecté, droit retiré. Sans
@@ -516,81 +528,30 @@ public actor WorkshopUpdater {
     }
 
     /// L'enveloppe telle que le backend la sert.
-    struct Enveloppe: Decodable {
+    struct Enveloppe {
         let genere: String
         let unites: Int
-        /// Chaque fichier du corpus, sous son chemin relatif, comme **valeur
-        /// JSON** et non comme chaîne échappée.
-        let fichiers: [String: JSONValeur]
-    }
-}
+        /// Chaque fichier du corpus, sous son chemin relatif, prêt à écrire.
+        let fichiers: [String: Data]
 
-/// Un JSON quelconque, pour transporter un fichier sans le comprendre.
-///
-/// L'enveloppe porte `corpus.json`, `books/*.json`, `search.json`… — des formes
-/// différentes, que ce module n'a aucune raison de connaître. Il les recopie.
-///
-/// Les décoder dans leurs vrais types obligerait ce fichier à suivre le schéma
-/// entier, et à être retouché chaque fois qu'un champ bouge. ==Un transporteur
-/// qui lit ce qu'il transporte devient solidaire de son contenu.==
-enum JSONValeur: Codable, Sendable {
-    case nul
-    case booleen(Bool)
-    /// Un entier, gardé **entier**.
-    ///
-    /// ## Pourquoi un cas à part, et non un `Double` pour tous les nombres
-    ///
-    /// Un `Double` ne représente exactement que les entiers jusqu'à 2⁵³. Au
-    /// delà, `9007199254740993` devient `9007199254740992` — et la perte a lieu
-    /// **au décodage**, avant tout réencodage. Aucune précaution à l'écriture ne
-    /// pourrait la réparer : la valeur est déjà partie.
-    ///
-    /// Mesuré sur `JSONEncoder` de Foundation : un `Double` valant `4.0` se
-    /// réécrit bien `4`, sans décimale. Le premier jet de ce fichier portait
-    /// donc une branche d'encodage qui ne servait à rien — et son épreuve ne
-    /// rougissait pas quand on la retirait. ==Un garde-fou qu'on croit
-    /// protecteur est pire que son absence : on cesse de vérifier.==
-    ///
-    /// La vraie garde est ici, à la lecture.
-    case entier(Int64)
-    case nombre(Double)
-    case texte(String)
-    case liste([JSONValeur])
-    case objet([String: JSONValeur])
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        if c.decodeNil() {
-            self = .nul
-        } else if let v = try? c.decode(Bool.self) {
-            self = .booleen(v)
-        // **`Int64` avant `Double`**, et l'ordre est toute la garde : `Double`
-        // accepte aussi les entiers, et les aurait pris en silence.
-        } else if let v = try? c.decode(Int64.self) {
-            self = .entier(v)
-        } else if let v = try? c.decode(Double.self) {
-            self = .nombre(v)
-        } else if let v = try? c.decode(String.self) {
-            self = .texte(v)
-        } else if let v = try? c.decode([JSONValeur].self) {
-            self = .liste(v)
-        } else if let v = try? c.decode([String: JSONValeur].self) {
-            self = .objet(v)
-        } else {
-            throw DecodingError.dataCorruptedError(in: c, debugDescription: "JSON inattendu")
-        }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var c = encoder.singleValueContainer()
-        switch self {
-        case .nul: try c.encodeNil()
-        case .booleen(let v): try c.encode(v)
-        case .entier(let v): try c.encode(v)
-        case .nombre(let v): try c.encode(v)
-        case .texte(let v): try c.encode(v)
-        case .liste(let v): try c.encode(v)
-        case .objet(let v): try c.encode(v)
+        /// Recopie les fichiers **sans les comprendre** : les décoder dans
+        /// leurs vrais types rendrait ce module solidaire du schéma entier.
+        ///
+        /// Par `JSONSerialization`, et non un `Codable` qui essaie chaque type
+        /// tour à tour : avec le lexique grec, celui-là prenait plus d'une
+        /// minute sur l'iPhone, et l'app était suspendue avant la fin
+        /// (30 décembre 2026). Il garde aussi les entiers au-delà de 2⁵³.
+        init(_ octets: Data) throws {
+            guard let racine = try JSONSerialization.jsonObject(with: octets) as? [String: Any],
+                let genere = racine["genere"] as? String,
+                let unites = racine["unites"] as? Int,
+                let fichiers = racine["fichiers"] as? [String: Any]
+            else { throw CocoaError(.coderReadCorrupt) }
+            self.genere = genere
+            self.unites = unites
+            self.fichiers = try fichiers.mapValues {
+                try JSONSerialization.data(withJSONObject: $0, options: .fragmentsAllowed)
+            }
         }
     }
 }
