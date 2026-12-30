@@ -40,6 +40,9 @@ struct RootView: View {
     /// il la jouait quand il était un onglet.
     @State private var drawerOpenings = 0
 
+    /// Les mots brefs après une action — « Copié », « Surligné · Annuler ».
+    @State private var messages = BriefMessages()
+
     var body: some View {
         @Bindable var router = router
 
@@ -256,6 +259,7 @@ struct RootView: View {
                 recents.follow(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
             }
         }
+        .ontBriefMessages(messages)
         // Le thème découle des réglages du lecteur, et suit Dynamic Type.
         .ontTheme(from: reading.preferences)
         // Le registre du lecteur, pour chaque nom de livre — voir `ONTBookName`.

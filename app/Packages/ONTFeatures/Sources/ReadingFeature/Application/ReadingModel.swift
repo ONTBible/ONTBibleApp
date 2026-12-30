@@ -251,12 +251,17 @@ public final class ReadingModel {
     /// sinon on l'applique à tous. Sans ça, choisir « or » sur trois versets
     /// dont un seul est déjà en or en retirerait un et en peindrait deux — un
     /// résultat que personne n'a demandé.
+    ///
+    /// Rend ce qui a changé, pour le dire et pour le défaire — `nil` si rien
+    /// n'a bougé.
+    @discardableResult
     public func apply(
         _ color: HighlightColor,
         to verses: Set<Int>,
         in chapter: Chapter
-    ) {
-        guard !verses.isEmpty else { return }
+    ) -> HighlightChange? {
+        guard !verses.isEmpty else { return nil }
+        let before = highlightsByVerse(verses, in: chapter)
 
         let uniform = verses.allSatisfy {
             highlights.highlight(chapterId: chapter.id, verse: $0)?.color == color
@@ -287,16 +292,48 @@ public final class ReadingModel {
             }
         }
         revision += 1
+        return HighlightChange(
+            chapter: chapter, before: before, after: highlightsByVerse(verses, in: chapter))
     }
 
     /// Retire le surlignage — et la note avec — d'une sélection.
-    public func clearHighlights(_ verses: Set<Int>, in chapter: Chapter) {
+    @discardableResult
+    public func clearHighlights(_ verses: Set<Int>, in chapter: Chapter) -> HighlightChange? {
+        let before = highlightsByVerse(verses, in: chapter)
         for verse in verses {
             if let existing = highlights.highlight(chapterId: chapter.id, verse: verse) {
                 highlights.remove(existing)
             }
         }
         revision += 1
+        return HighlightChange(
+            chapter: chapter, before: before, after: highlightsByVerse(verses, in: chapter))
+    }
+
+    /// Remet les versets comme ils étaient avant `change`, notes comprises.
+    ///
+    /// Un verset retouché depuis — une note écrite, une autre couleur — garde
+    /// ce que le lecteur vient d'y mettre.
+    public func undo(_ change: HighlightChange) {
+        for verse in change.verses {
+            let current = highlights.highlight(chapterId: change.chapterId, verse: verse)
+            guard current == change.after[verse] else { continue }
+            if var previous = change.before[verse] {
+                // Horodaté maintenant : la synchronisation garde le plus
+                // récent, et l'ancienne date perdrait contre le retrait.
+                previous.updatedAt = Date()
+                highlights.save(previous)
+            } else if let current {
+                highlights.remove(current)
+            }
+        }
+        revision += 1
+    }
+
+    private func highlightsByVerse(_ verses: Set<Int>, in chapter: Chapter) -> [Int: Highlight] {
+        verses.reduce(into: [:]) { found, verse in
+            found[verse] = highlights.highlight(chapterId: chapter.id, verse: verse)
+        }
     }
 
     /// Vrai si au moins un verset de la sélection porte un surlignage.

@@ -1265,6 +1265,7 @@ private struct VerseRow: View {
 /// le geste de YouVersion et de Bible Strong — on désigne, puis on agit.
 private struct VerseActionBar: View {
     @Environment(ReadingModel.self) private var model
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
     @Environment(\.ontTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
     var spacing = ONTSpacing()
@@ -1418,7 +1419,7 @@ private struct VerseActionBar: View {
         HStack(spacing: 0) {
             ForEach(HighlightColor.allCases, id: \.self) { color in
                 Button {
-                    model.apply(color, to: selection, in: chapter)
+                    confirm(model.apply(color, to: selection, in: chapter))
                 } label: {
                     RoundedRectangle(cornerRadius: ONTRadius.pastilleDeCouleur, style: .continuous)
                         .fill(ONTColors.highlight(color, theme.mode))
@@ -1448,7 +1449,7 @@ private struct VerseActionBar: View {
             }
 
             Button {
-                model.clearHighlights(selection, in: chapter)
+                confirm(model.clearHighlights(selection, in: chapter))
             } label: {
                 Image(systemName: "eraser")
                     .font(.system(size: echelle(15), weight: .medium))
@@ -1468,6 +1469,17 @@ private struct VerseActionBar: View {
             .opacity(model.hasHighlight(selection, in: chapter) ? 1 : 0)
             .disabled(!model.hasHighlight(selection, in: chapter))
         }
+    }
+
+    /// Dit ce qui vient de changer, et offre de le défaire — la gomme emporte
+    /// aussi les notes, sans rien demander.
+    private func confirm(_ change: HighlightChange?) {
+        guard let change else { return }
+        messages?.show(
+            BriefMessage(
+                change.isRemoval ? String(localized: "Surlignage retiré") : String(localized: "Surligné"),
+                systemImage: change.isRemoval ? "eraser" : "highlighter"
+            ) { [model] in model.undo(change) })
     }
 
     /// Les actions : tuile au-dessus, mot en dessous.
@@ -1520,6 +1532,7 @@ private struct VerseActionBar: View {
                 // que le destinataire peut citer le texte sans traîner
                 // l'adresse.
                 ONTPressePapier.poser(texteACopier)
+                messages?.show(BriefMessage(String(localized: "Copié"), systemImage: "doc.on.doc"))
                 selection.removeAll()
             }
             .frame(maxWidth: .infinity)
