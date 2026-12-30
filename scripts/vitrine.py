@@ -115,7 +115,7 @@ AFFICHES = [
 # l'affiche n'en montrait que le haut : tablette réduite pour elle seule.
 LARGEURS_PARTICULIERES = {
     ("iphone-6.9", 6): 0.95,
-    ("iphone-duo", 6): 0.95,
+    ("iphone-duo", 6): 0.59,
     ("ipad-13", 6): 0.95,
     ("ipad-13", 2): 0.60,
 }
@@ -533,6 +533,25 @@ CADRES = {
 }
 
 
+def stale_posters():
+    """Les affiches plus vieilles que l'écran brut dont elles sont tirées."""
+    return [
+        poster
+        for raw in sorted((CAPTURES / "brut").glob("*/*.png"))
+        if (poster := CAPTURES / raw.parent.name / raw.name).is_file()
+        and poster.stat().st_mtime < raw.stat().st_mtime
+    ]
+
+
+def check():
+    stale = stale_posters()
+    for poster in stale:
+        print(f"  périmée : {poster.relative_to(RACINE)}")
+    if stale:
+        sys.exit(f"{len(stale)} affiche(s) plus vieille(s) que leur écran brut")
+    print("  aucune affiche périmée")
+
+
 def main():
     # **Un dossier brut absent est sauté, pas fatal — et il est nommé.**
     #
@@ -550,17 +569,26 @@ def main():
         if not source.is_dir():
             print(f"  {dossier} : aucune capture brute, sauté")
             continue
-        faits += 1
+        # Par image, et non par série : une série interrompue doit quand même
+        # recomposer ce qu'elle a repris, sinon l'ancienne affiche reste en
+        # place à côté d'un écran brut neuf et passe pour à jour.
         cible = CAPTURES / dossier
-        cible.mkdir(parents=True, exist_ok=True)
+        manquantes = []
         for i, (titre, phrase) in enumerate(AFFICHES, start=1):
             nom = f"{i:02d}.png"
+            if not (source / nom).is_file():
+                manquantes.append(nom)
+                continue
+            cible.mkdir(parents=True, exist_ok=True)
             particulier = dict(cadre)
             if (dossier, i) in LARGEURS_PARTICULIERES:
                 particulier["largeur"] = LARGEURS_PARTICULIERES[dossier, i]
             image = affiche(source / nom, titre, phrase, particulier)
             image.save(cible / nom)
+            faits += 1
             print(f"  {cible.relative_to(RACINE)}/{nom}  {image.width}×{image.height}")
+        if manquantes:
+            print(f"  {dossier} : série incomplète, sans écran brut : {', '.join(manquantes)}")
 
     if faits == 0:
         sys.exit(
@@ -570,4 +598,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--check"]:
+        check()
+    else:
+        main()

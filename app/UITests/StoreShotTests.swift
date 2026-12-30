@@ -23,8 +23,14 @@ final class StoreShotTests: XCTestCase {
             "-ouvrir", "ont://read/bereshit/bereshit-1",
         ]
         app.launch()
-        // Le premier lancement analyse le corpus avant d'afficher la page.
-        Thread.sleep(forTimeInterval: 30)
+        // Le premier lancement analyse le corpus avant d'afficher la page : on
+        // attend le titre de la première péricope, pas une durée. Une durée
+        // fixe a déjà rendu la table des livres à la place du chapitre.
+        let heading = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "sans ordre"))
+            .firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 120), "le chapitre ne s'est pas ouvert")
+        Thread.sleep(forTimeInterval: 8)
 
         // Parti du bas, en proportion : la même épreuve sert des écrans de
         // hauteurs très différentes. La distance, elle, est en points.

@@ -77,8 +77,8 @@ SCENE_TEMPLE=6
 # La distance de défilement, en points. 440 est mesurée sur l'iPhone 6,9 ; les
 # autres sont à vérifier à l'œil après chaque passe.
 TEMPLE_SCROLL_IPHONE=440
-TEMPLE_SCROLL_IPAD=440
-TEMPLE_SCROLL_DUO=440
+TEMPLE_SCROLL_IPAD=456
+TEMPLE_SCROLL_DUO=360
 
 # Ce que chaque lancement pose : le corpus du paquet et lui seul, les deux noms,
 # aucune demande système (`-les-deux-registres` la fait taire), et le français.
@@ -149,7 +149,9 @@ photographier_defile() {
     *) distance=$TEMPLE_SCROLL_IPHONE ;;
   esac
   lecteur=$(mktemp -d "$JETABLES/lecteur.XXXXXX")
-  cp scripts/captures-temple/*.json "$lecteur/"
+  local reglages=scripts/captures-temple
+  [ -d "$reglages-$3" ] && reglages="$reglages-$3"
+  cp "$reglages"/*.json "$lecteur/"
   rm -f "$sortie"
   TEST_RUNNER_ONT_SHOT_PATH="$sortie" \
   TEST_RUNNER_ONT_SHOT_READER="$lecteur" \
@@ -162,6 +164,25 @@ photographier_defile() {
   [ -f "$sortie" ] || { echo "  ✗ la page défilée n'a pas été écrite"; return 1; }
   echo "  $sortie"
   ./scripts/check-capture-text.swift "$sortie"
+}
+
+# Sur une machine partagée : `CAPTURE_MAX_LOAD=100` retient chaque appareil
+# tant que la charge à une minute dépasse ce seuil. Sans la variable, rien
+# n'attend.
+attendre_la_charge() {
+  [ -n "${CAPTURE_MAX_LOAD:-}" ] || return 0
+  while [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -ge "$CAPTURE_MAX_LOAD" ]; do
+    sleep 30
+  done
+}
+
+# Ne refaire qu'une partie : CAPTURES_SERIES="ipad-13 iphone-duo". Demandé
+# **avant** `simulateur`, qui allume l'appareil qu'on lui nomme.
+serie_demandee() {
+  case " ${CAPTURES_SERIES:-iphone-6.9 ipad-13 iphone-duo} " in
+    *" $1 "*) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 serie() {
@@ -187,6 +208,7 @@ serie() {
   local ecran=""
   mkdir -p "$SORTIE/$dossier"
 
+  attendre_la_charge
   xcrun simctl bootstatus "$sim" -b >/dev/null 2>&1
 
   # Le simulateur en français. Il naît en anglais et n'hérite pas de la langue
@@ -339,6 +361,11 @@ PY
     ./scripts/check-capture-text.swift "$f"
     i=$((i + 1))
   done
+  # Un seul simulateur allumé à la fois.
+  xcrun simctl shutdown "$sim" >/dev/null 2>&1 || true
+  # Composé aussitôt, et non à la fin : un appareil suivant qui échoue arrête
+  # le script, et les anciennes affiches restaient à côté d'écrans neufs.
+  ./scripts/vitrine.py
 }
 
 JETABLES=$(mktemp -d)
@@ -359,12 +386,14 @@ xcodebuild -project app/ONT.xcodeproj -scheme ONT \
 APP=$(find /tmp/ont-captures-dd/Build/Products -name "ONT.app" -maxdepth 3 -print -quit)
 
 etape "iPhone 6,9″"
-serie "$(simulateur "${CAPTURES_IPHONE:-ONT Pro Max}" 1320 2868)" "iphone-6.9"
-# L'iPhone est composé sans attendre les autres : c'est lui qu'on relit d'abord.
-./scripts/vitrine.py
+if serie_demandee iphone-6.9; then
+  serie "$(simulateur "${CAPTURES_IPHONE:-ONT Pro Max}" 1320 2868)" "iphone-6.9"
+fi
 
 etape "iPad 13″"
-serie "$(simulateur "${CAPTURES_IPAD:-ONT iPadOS}" 2064 2752)" "ipad-13"
+if serie_demandee ipad-13; then
+  serie "$(simulateur "${CAPTURES_IPAD:-ONT iPadOS}" 2064 2752)" "ipad-13"
+fi
 
 # **L'iPhone Duo — Apple l'exigera en avril 2027.** La regle vise les apps
 # baties au SDK iOS 27.1 ou plus recent, et c'est le notre : `xcrun --sdk
@@ -386,7 +415,9 @@ etape "iPhone Duo"
 # Apple accepte les deux tailles. On ne prend que l'externe pour l'instant :
 # faire s'ouvrir le simulateur n'a pas ete eprouve, et un jeu juste vaut mieux
 # qu'un jeu devine.
-serie "$(simulateur "${CAPTURES_DUO:-ONT Duo}" 1398 2034)" "iphone-duo" 1398 2034
+if serie_demandee iphone-duo; then
+  serie "$(simulateur "${CAPTURES_DUO:-ONT Duo}" 1398 2034)" "iphone-duo" 1398 2034
+fi
 
 # Ce qu'on téléverse n'est pas ce qu'on vient de prendre. Les captures brutes
 # restent dans `brut/` ; `vitrine.py` en fait les affiches. Enchaîné ici, et

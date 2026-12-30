@@ -36,6 +36,22 @@ même machine le prend, puis le supprime.
 Les deux tailles d'iOS sont **obligatoires**, l'app visant iPhone et iPad ;
 Apple redimensionne pour les écrans plus petits.
 
+## Reprendre une partie seulement
+
+| commande | effet |
+|---|---|
+| `CAPTURES_SERIES="ipad-13" ./scripts/captures.sh` | ne refait que cet appareil |
+| `./scripts/vitrine.py` | recompose toute affiche dont l'écran brut existe |
+| `./scripts/vitrine.py --check` | échoue si une affiche est plus vieille que son écran brut |
+
+Les affiches sont composées après chaque appareil. Avant le 30 décembre 2026,
+une série qui échouait plus loin laissait les anciennes affiches à côté
+d'écrans bruts neufs, et elles passaient pour à jour.
+
+La page du Temple a son propre réglage de lecture, `scripts/captures-temple/`.
+Un appareil peut avoir le sien, `scripts/captures-temple-<dossier>/` : le Duo,
+dont l'écran est court, lit en 22 au lieu de 28.
+
 ## La règle, et ce qui la tient
 
 > **La vitrine montre l'app qui existe.** Un jeu de captures pris avant le

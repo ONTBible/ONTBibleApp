@@ -116,7 +116,12 @@ def main() -> None:
 
     vus = mesurer(udid)
     if not vus:
-        sys.exit(f"« {nom} » n'a rendu aucune capture — a-t-il démarré ?")
+        # Sur un appareil à deux dalles, `simctl` refuse désormais une capture
+        # sans `--display` (« Cannot choose between 2 displays ») : il n'y a
+        # alors rien à mesurer, mais les dalles se lisent quand même.
+        if [largeur, hauteur] not in dalles(udid):
+            sys.exit(f"« {nom} » n'a rendu aucune capture — a-t-il démarré ?")
+        vus = [largeur, hauteur]
 
     # Le paysage, rattrapé tout seul.
     #
