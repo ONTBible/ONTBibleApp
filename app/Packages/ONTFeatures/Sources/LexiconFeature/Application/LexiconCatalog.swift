@@ -40,7 +40,7 @@ struct LexiconCatalog: Sendable {
         /// Ce que désigne un nom — vide pour un mot (#1109).
         let designates: Set<ShemNature>
 
-        /// Un nom de l'Éternel n'en est plus : il est rangé parmi les Shemot,
+        /// Un nom de YHWH n'en est plus : il est rangé parmi les Shemot,
         /// à la demande de Gloire (30/12/26). Il garde l'or, que la rangée tient
         /// de `tagged`.
         var isTagged: Bool {

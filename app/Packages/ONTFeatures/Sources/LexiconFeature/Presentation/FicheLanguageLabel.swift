@@ -23,7 +23,7 @@ enum FicheLanguageLabel {
         case (.word, .greek): String(localized: "Mot grec")
         case (.verb, .greek): String(localized: "Verbe grec")
         case (.wordAndVerb, .greek): String(localized: "Mot et verbe grec")
-        case (.divineName, _): String(localized: "Nom de l'Éternel")
+        case (.divineName, _): String(localized: "Nom de YHWH")
         }
     }
 
@@ -38,7 +38,7 @@ enum FicheLanguageLabel {
             case .people: String(localized: "Peuple")
             case .messenger: String(localized: "Messager")
             case .foreignGod: String(localized: "Dieu des nations")
-            case .divineName: String(localized: "Nom de l'Éternel")
+            case .divineName: String(localized: "Nom de YHWH")
             }
         }.joined(separator: " · ")
     }
@@ -93,7 +93,7 @@ struct FicheLanguageLine: View {
 
 extension ONTColors {
     /// La couleur d'un nom : la terre brûlée des Shemot, et l'or pour un nom de
-    /// l'Éternel — « les seuls Shemot qui soient de la couleur intra » (Gloire,
+    /// YHWH — « les seuls Shemot qui soient de la couleur intra » (Gloire,
     /// 30/12/26).
     static func name(_ natures: [ShemNature], _ mode: ReadingTheme) -> Color {
         natures.contains(.divineName) ? brandInk(mode) : shem(mode)

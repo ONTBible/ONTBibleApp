@@ -156,7 +156,7 @@ public final class LexiconModel {
         case verbs = "Verbes"  // ne se traduit pas : identifiant, le libellé est `label`
         case words = "Mots"  // ne se traduit pas : identifiant, le libellé est `label`
         case shemot = "Shemot"  // ne se traduit pas : identifiant, le libellé est `label`
-        case divineNames = "Noms de l'Éternel"  // ne se traduit pas : identifiant
+        case divineNames = "Noms de YHWH"  // ne se traduit pas : identifiant
         case persons = "Personnes"  // ne se traduit pas : identifiant, le libellé est `label`
         case places = "Lieux"  // ne se traduit pas : identifiant, le libellé est `label`
         case peoples = "Peuples"  // ne se traduit pas : identifiant, le libellé est `label`
@@ -172,7 +172,7 @@ public final class LexiconModel {
             case .shemot: String(localized: "Shemot")
             case .verbs: String(localized: "Verbes")
             case .words: String(localized: "Mots")
-            case .divineNames: String(localized: "Noms de l'Éternel")
+            case .divineNames: String(localized: "Noms de YHWH")
             case .persons: String(localized: "Personnes")
             case .places: String(localized: "Lieux")
             case .peoples: String(localized: "Peuples")

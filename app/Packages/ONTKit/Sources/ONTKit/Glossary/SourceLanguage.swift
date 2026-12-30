@@ -31,7 +31,7 @@ public enum WordNature: Hashable, Sendable {
     case verb
     /// *qāhāl* : le nom et le verbe.
     case wordAndVerb
-    /// *YHWH*, *ʾĔlohīm*… : un nom de l'Éternel. Il est rangé parmi les Shemot
+    /// *YHWH*, *ʾĔlohīm*… : un nom de YHWH. Il est rangé parmi les Shemot
     /// et non parmi les intraduisibles, dont il garde l'or (#1109).
     case divineName
 

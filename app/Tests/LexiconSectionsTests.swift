@@ -119,7 +119,7 @@ struct LexiconSectionsTests {
 
     /// « Je veux que les noms de Elohim soient en Shemot, finalement. Pas en
     /// intra » (Gloire, 30/12/26).
-    @Test("un nom de l'Éternel est un Shem, plus un intraduisible ni un mot")
+    @Test("un nom de YHWH est un Shem, plus un intraduisible ni un mot")
     func divineNamesAreShemot() {
         let model = natureModel(sortedNames)
         #expect(ids(model, .divineNames) == ["terme:YHWH"])

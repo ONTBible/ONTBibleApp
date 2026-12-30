@@ -10721,44 +10721,44 @@
         }
       }
     },
-    "Nom de l'Éternel": {
+    "Nom de YHWH": {
       "comment": "Étiquette sous le titre d'une fiche de nom (#1109) : ce que le nom désigne.",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Name des Ewigen"
+            "value": "Name von YHWH"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Name of the Eternal"
+            "value": "Name of YHWH"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nombre del Eterno"
+            "value": "Nombre de YHWH"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "משמות ה׳"
+            "value": "משמות יהוה"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "永遠者の名"
+            "value": "YHWHの名"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "永恒者之名"
+            "value": "YHWH 之名"
           }
         }
       }
@@ -11255,44 +11255,44 @@
         }
       }
     },
-    "Noms de l'Éternel": {
+    "Noms de YHWH": {
       "comment": "Filtre du Lexique (#1109) : une sorte de noms, ou son titre.",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Namen des Ewigen"
+            "value": "Namen von YHWH"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Names of the Eternal"
+            "value": "Names of YHWH"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nombres del Eterno"
+            "value": "Nombres de YHWH"
           }
         },
         "he": {
           "stringUnit": {
             "state": "translated",
-            "value": "שמות ה׳"
+            "value": "שמות יהוה"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "永遠者の名"
+            "value": "YHWHの名"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "永恒者之名"
+            "value": "YHWH 之名"
           }
         }
       }
