@@ -101,6 +101,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
@@ -1240,7 +1241,7 @@ private fun Racine(
             }
             is LienProfond.Unite -> {
                 onglet = Onglet.BIBLE
-                lecture.ouvrir(lien.livreId, lien.uniteId)
+                val opening = lecture.ouvrir(lien.livreId, lien.uniteId)
                 ecran = Ecran.Lecture
 
                 // ## Les versets demandés sont bornés à ceux qui existent
@@ -1257,20 +1258,22 @@ private fun Racine(
                 // dans le cas nominal — c'est exactement ce qu'un portage
                 // recopie sans le remarquer.
                 if (lien.versets.isNotEmpty()) {
-                    // `ouvrir` charge dans une coroutine : lire `chapitre` tout
-                    // de suite rendrait celui d'avant, ou `null`. On attend que
-                    // l'unité demandée soit là — avec une borne de temps, faute
-                    // de quoi un identifiant inconnu suspendrait l'effet pour
-                    // toujours et la sélection ne viendrait jamais.
-                    val arrivee = withTimeoutOrNull(5_000) {
-                        snapshotFlow { lecture.chapitre }
-                            .filterNotNull()
-                            .first { it.id == lien.uniteId }
-                    }
+                    // `ouvrir` charge dans une coroutine : on attend sa fin, et non
+                    // un délai. Au premier lancement, la lecture du corpus dépasse
+                    // cinq secondes, et le verset du lien se perdait (#1120).
+                    opening.join()
+                    val arrivee = lecture.chapitre?.takeIf { it.id == lien.uniteId }
                     val reels = arrivee?.verses?.map { it.n }?.toSet().orEmpty()
                     val retenus = lien.versets.filter { it in reels }
                     if (retenus.isNotEmpty()) {
+                        // Celui d'une arrivée précédente ferait défiler ailleurs.
+                        versetVise = null
                         lecture.deselectionner()
+                        // Le même lien suivi deux fois : sans ces images, la
+                        // sélection paraîtrait inchangée et la page resterait
+                        // où le lecteur l'a menée.
+                        withFrameNanos {}
+                        withFrameNanos {}
                         retenus.forEach { lecture.basculer(it) }
                     }
                 }
