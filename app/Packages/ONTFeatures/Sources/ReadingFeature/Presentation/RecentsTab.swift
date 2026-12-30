@@ -303,6 +303,13 @@ public struct RecentsTab: View {
                         manageGroups: { isShowingGroups = true },
                         isSelecting: selection != nil
                     ) { capsuleMenu }
+                    // **Une taille fixe, marges comprises** : ses noms et sa
+                    // hauteur ne suivent pas la taille du texte, mais ses
+                    // marges et ses symboles la suivaient. Au plus grand
+                    // réglage, elles mangeaient toute la largeur et la
+                    // pastille restait vide. Le nom du groupe se lit en
+                    // grand dans le titre.
+                    .dynamicTypeSize(.large)
                     // Safari : la barre part d'un coup quand la recherche
                     // s'ouvre, et remonte de ~52 pt quand elle se ferme.
                     .transition(.asymmetric(insertion: .offset(y: 52).combined(with: .opacity), removal: .identity))
