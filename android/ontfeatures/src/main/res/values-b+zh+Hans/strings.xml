@@ -352,4 +352,8 @@
     <string name="theme_life_and_death">生与死</string>
     <string name="no_word_with_filters">没有符合筛选条件的词</string>
     <string name="show_all_words">显示全部</string>
+    <string name="highlighted">已标记</string>
+    <string name="highlight_removed">已移除标记</string>
+    <string name="undo_action">撤销</string>
+    <string name="copied">已拷贝</string>
 </resources>

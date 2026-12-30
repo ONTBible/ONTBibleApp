@@ -75,7 +75,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -185,6 +184,7 @@ import com.labibleont.ont.features.lexicon.ShemSheet
 import com.labibleont.ont.features.lexicon.TermSheet
 import com.labibleont.ont.features.qahal.QahalModel
 import com.labibleont.ont.features.qahal.QahalTab
+import com.labibleont.ont.features.reading.HighlightChange
 import com.labibleont.ont.features.reading.BibleTab
 import com.labibleont.ont.features.reading.ChapterScreen
 import com.labibleont.ont.features.reading.GlissementDUnite
@@ -1099,7 +1099,6 @@ private fun Racine(
     val etatDeLecture = rememberLazyListState()
     var reglagesOuverts by rememberSaveable { mutableStateOf(false) }
     val messages = remember { SnackbarHostState() }
-
     // Lu une fois au coffre, tenu en mémoire ensuite : le coffre déchiffre à
     // chaque lecture, et cet état est consulté à chaque recomposition de
     // l'onglet « Vous ».
@@ -1174,6 +1173,16 @@ private fun Racine(
         )
     }
     val portee = rememberCoroutineScope()
+    val briefMessages = remember(portee) { BriefMessages(portee, messages) }
+    // La gomme emporte aussi les notes, sans rien demander : on offre de défaire.
+    val confirmHighlight: (HighlightChange?) -> Unit = { change ->
+        if (change != null) {
+            briefMessages.show(
+                ressources.getString(if (change.isRemoval) FeaturesR.string.highlight_removed else FeaturesR.string.highlighted),
+                undoLabel = ressources.getString(FeaturesR.string.undo_action),
+            ) { lecture.undo(change) }
+        }
+    }
 
     LaunchedEffect(Unit) { lecture.chargerLArborescence() }
 
@@ -1704,7 +1713,7 @@ private fun Racine(
                 // limite de repli n'est pas mesurée, et le comportement avalerait
                 // le défilement de l'écran.
                 .then(repliDeLaBarre?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier),
-            snackbarHost = { if (auPremierPlan) SnackbarHost(messages) },
+            snackbarHost = { if (auPremierPlan) OntSnackbarHost(messages) },
             topBar = {
                 if (titreDeLEcran != null) {
                     TopAppBar(
@@ -1929,8 +1938,8 @@ private fun Racine(
                     SelectionBar(
                         renvoi = dernierRenvoi,
                         dejaMarquee = lecture.selectionEstMarquee(),
-                        onCouleur = lecture::surligner,
-                        onEffacer = lecture::effacerLesMarques,
+                        onCouleur = { confirmHighlight(lecture.surligner(it)) },
+                        onEffacer = { confirmHighlight(lecture.effacerLesMarques()) },
                         onPartager = {
                             val passage = lecture.chapitre?.verses
                                 ?.filter { it.n in lecture.selection }

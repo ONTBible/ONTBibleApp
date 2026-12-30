@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 
 /**
  * L'état de la lecture.
@@ -227,8 +228,8 @@ public class ReadingModel(
         return highlightRepository.highlight(id, verset)
     }
 
-    public fun surligner(couleur: HighlightColor) {
-        val unite = chapitre ?: return
+    /** Rend ce qui a changé, pour le dire et pour le défaire ; `null` si rien n'a bougé. */
+    public fun surligner(couleur: HighlightColor): HighlightChange? = changingHighlights { unite ->
         for (verset in selection) {
             val existant = highlightRepository.highlight(unite.id, verset)
             highlightRepository.save(
@@ -245,17 +246,48 @@ public class ReadingModel(
                 ),
             )
         }
-        revisionDesMarques += 1
-        selection = emptySet()
     }
 
-    public fun effacerLesMarques() {
-        val unite = chapitre ?: return
+    public fun effacerLesMarques(): HighlightChange? = changingHighlights { unite ->
         for (verset in selection) {
             highlightRepository.highlight(unite.id, verset)?.let(highlightRepository::remove)
         }
+    }
+
+    private fun changingHighlights(change: (Chapter) -> Unit): HighlightChange? {
+        val unite = chapitre ?: return null
+        val verses = selection
+        val before = highlightsOf(unite.id, verses)
+        change(unite)
         revisionDesMarques += 1
         selection = emptySet()
+        return HighlightChange.between(unite.id, before, highlightsOf(unite.id, verses))
+    }
+
+    private fun highlightsOf(chapterId: String, verses: Set<Int>): Map<Int, Highlight> = buildMap {
+        for (verse in verses) highlightRepository.highlight(chapterId, verse)?.let { put(verse, it) }
+    }
+
+    /**
+     * Remet les versets comme ils étaient avant [change], notes comprises.
+     *
+     * Un verset retouché depuis — une note écrite, une autre couleur — garde
+     * ce que le lecteur vient d'y mettre.
+     */
+    public fun undo(change: HighlightChange) {
+        for (verse in change.verses) {
+            val current = highlightRepository.highlight(change.chapterId, verse)
+            if (current != change.after[verse]) continue
+            val previous = change.before[verse]
+            if (previous != null) {
+                // Horodaté maintenant : la synchronisation garde le plus récent,
+                // et l'ancienne date perdrait contre le retrait.
+                highlightRepository.save(previous.copy(updatedAt = Instant.now()))
+            } else if (current != null) {
+                highlightRepository.remove(current)
+            }
+        }
+        revisionDesMarques += 1
     }
 
     /** Vrai si au moins un verset désigné porte déjà une marque. */

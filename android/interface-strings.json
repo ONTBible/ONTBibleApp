@@ -1780,6 +1780,22 @@
     {
       "name": "show_all_words",
       "ios": "Tout afficher"
+    },
+    {
+      "name": "highlighted",
+      "ios": "Surligné"
+    },
+    {
+      "name": "highlight_removed",
+      "ios": "Surlignage retiré"
+    },
+    {
+      "name": "undo_action",
+      "ios": "Annuler l'action"
+    },
+    {
+      "name": "copied",
+      "ios": "Copié"
     }
   ]
 }

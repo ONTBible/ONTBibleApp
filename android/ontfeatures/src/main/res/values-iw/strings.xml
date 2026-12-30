@@ -363,4 +363,8 @@
     <string name="theme_life_and_death">חיים ומוות</string>
     <string name="no_word_with_filters">אין מילים התואמות לסינון</string>
     <string name="show_all_words">הצגת הכול</string>
+    <string name="highlighted">סומן</string>
+    <string name="highlight_removed">הסימון הוסר</string>
+    <string name="undo_action">ביטול הפעולה</string>
+    <string name="copied">הועתק</string>
 </resources>

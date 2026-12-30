@@ -357,4 +357,8 @@
     <string name="theme_life_and_death">Leben und Tod</string>
     <string name="no_word_with_filters">Kein Wort mit diesen Filtern</string>
     <string name="show_all_words">Alle anzeigen</string>
+    <string name="highlighted">Markiert</string>
+    <string name="highlight_removed">Markierung entfernt</string>
+    <string name="undo_action">Widerrufen</string>
+    <string name="copied">Kopiert</string>
 </resources>

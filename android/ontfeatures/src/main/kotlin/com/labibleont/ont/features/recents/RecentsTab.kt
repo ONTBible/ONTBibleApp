@@ -12,6 +12,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
@@ -334,6 +336,10 @@ private fun reference(tab: ReadingTab, ctx: RecentsContexte): String {
 private fun copier(context: Context, texte: String) {
     val presse = context.getSystemService(ClipboardManager::class.java) ?: return
     presse.setPrimaryClip(ClipData.newPlainText("ONT", texte))
+    // Depuis Android 13, le système confirme lui-même la copie (#1102).
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
+    }
 }
 
 private fun partager(context: Context, texte: String) {
