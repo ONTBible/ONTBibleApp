@@ -1,5 +1,7 @@
 package com.labibleont.ont
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import com.labibleont.ont.designsystem.motion.BACK_EXIT_MILLIS
 import com.labibleont.ont.designsystem.motion.BackGesture
 import com.labibleont.ont.designsystem.motion.leavingOnBack
@@ -75,7 +77,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -101,6 +102,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
@@ -154,6 +156,7 @@ import com.labibleont.ont.data.remote.ChainedShemotRepository
 import com.labibleont.ont.data.remote.DiskGlossaryRepository
 import com.labibleont.ont.data.remote.DiskPrononciationRepository
 import com.labibleont.ont.data.remote.DiskSearchIndex
+import com.labibleont.ont.data.remote.DiskSourceLexiconRepository
 import com.labibleont.ont.data.remote.DiskSourcesRepository
 import com.labibleont.ont.data.remote.SourcesUpdater
 import com.labibleont.ont.data.store.FileReaderStore
@@ -174,6 +177,8 @@ import com.labibleont.ont.features.chuqqot.ChuqqotModel
 import com.labibleont.ont.features.chuqqot.ChuqqotTab
 import com.labibleont.ont.features.lexicon.cleDeNom
 import com.labibleont.ont.features.lexicon.cleDeTerme
+import com.labibleont.ont.features.lexicon.sourceWordRowId
+import com.labibleont.ont.features.lexicon.SourceWordSheet
 import com.labibleont.ont.features.lexicon.LexiconModel
 import com.labibleont.ont.features.lexicon.LexiconTab
 import com.labibleont.ont.features.lexicon.PrononciationSheet
@@ -181,6 +186,7 @@ import com.labibleont.ont.features.lexicon.ShemSheet
 import com.labibleont.ont.features.lexicon.TermSheet
 import com.labibleont.ont.features.qahal.QahalModel
 import com.labibleont.ont.features.qahal.QahalTab
+import com.labibleont.ont.features.reading.HighlightChange
 import com.labibleont.ont.features.reading.BibleTab
 import com.labibleont.ont.features.reading.ChapterScreen
 import com.labibleont.ont.features.reading.GlissementDUnite
@@ -221,6 +227,7 @@ import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.kit.ports.SourcesRepository
 import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
 import com.labibleont.ont.kit.sources.VersePosition
+import com.labibleont.ont.kit.reader.ReadingTab
 import com.labibleont.ont.kit.reader.LienProfond
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
@@ -391,15 +398,24 @@ private val EcranSaver: Saver<Ecran, Any> = listSaver(
     },
 )
 
-/** La fiche que le volet de détail montre : un terme, ou un Shem. */
-private data class FicheDuVolet(val lemme: String, val nom: Boolean)
+private enum class EntryKind { TERM, NAME, SOURCE_WORD }
+
+/** La fiche que le volet de détail montre ; [lemme] est la clé `grc-…` d'un mot grec. */
+private data class FicheDuVolet(val lemme: String, val kind: EntryKind) {
+    val rowId: String
+        get() = when (kind) {
+            EntryKind.TERM -> cleDeTerme(lemme)
+            EntryKind.NAME -> cleDeNom(lemme)
+            EntryKind.SOURCE_WORD -> sourceWordRowId(lemme)
+        }
+}
 
 private val FicheDuVoletSaver: Saver<FicheDuVolet?, Any> = listSaver(
-    save = { fiche -> if (fiche == null) emptyList() else listOf(fiche.lemme, fiche.nom) },
+    save = { fiche -> if (fiche == null) emptyList() else listOf(fiche.lemme, fiche.kind.name) },
     restore = { enregistre ->
         val lemme = enregistre.getOrNull(0) as? String
-        val nom = enregistre.getOrNull(1) as? Boolean
-        if (lemme != null && nom != null) FicheDuVolet(lemme, nom) else null
+        val kind = EntryKind.entries.firstOrNull { it.name == enregistre.getOrNull(1) }
+        if (lemme != null && kind != null) FicheDuVolet(lemme, kind) else null
     },
 )
 
@@ -436,7 +452,7 @@ private fun VoletDeFiche(
                     textAlign = TextAlign.Center,
                 )
             }
-            fiche.nom -> key(fiche.lemme) {
+            fiche.kind == EntryKind.NAME -> key(fiche.lemme) {
                 shemot.fiche(fiche.lemme)?.let { entree ->
                     ShemSheet(
                         entree = entree,
@@ -445,6 +461,9 @@ private fun VoletDeFiche(
                         lireLeCorps = shemot::definition,
                     )
                 }
+            }
+            fiche.kind == EntryKind.SOURCE_WORD -> key(fiche.lemme) {
+                SourceWordSheet(key = fiche.lemme, model = lexique, settings = preferences)
             }
             else -> key(fiche.lemme) {
                 TermSheet(lemme = fiche.lemme, model = lexique, reglages = preferences)
@@ -644,6 +663,7 @@ public class MainActivity : ComponentActivity() {
                     glossary = DiskGlossaryRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
                     prononciation = DiskPrononciationRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
                     shemot = ChainedShemotRepository(applicationContext, dossierDuCorpus, chaineDesFiches),
+                    greekLexicon = DiskSourceLexiconRepository(applicationContext, "grc", dossierDuCorpus),
                     sources = DiskSourcesRepository(applicationContext, sourcesDir) {
                         SourcesUpdater.directoryToRead(workshopInUse, sourcesRoot, dossierDuCorpus)
                     },
@@ -826,7 +846,7 @@ public class MainActivity : ComponentActivity() {
             )
             val lexique: LexiconModel = viewModel(
                 key = "lexique",
-                factory = fabrique { LexiconModel(glossaire, prononciation, shemot) },
+                factory = fabrique { LexiconModel(glossaire, prononciation, shemot, lecteursDuDisque.greekLexicon) },
             )
             val chuqqot: ChuqqotModel = viewModel(
                 key = "chuqqot",
@@ -1035,6 +1055,7 @@ private fun Racine(
     // ouvre un nom depuis une fiche de concept doit retrouver la sienne en
     // fermant.
     var shem: String? by rememberSaveable { mutableStateOf(null) }
+    var sourceWord: String? by rememberSaveable { mutableStateOf(null) }
     // Le verset dont on a demandé la source — sa **position**, jamais son
     // numéro, et le titre de son unité pour l'en-tête de la feuille.
     var sourceDemandee: SourceRequest? by rememberSaveable(stateSaver = SourceRequest.Saver) { mutableStateOf(null) }
@@ -1081,7 +1102,6 @@ private fun Racine(
     val etatDeLecture = rememberLazyListState()
     var reglagesOuverts by rememberSaveable { mutableStateOf(false) }
     val messages = remember { SnackbarHostState() }
-
     // Lu une fois au coffre, tenu en mémoire ensuite : le coffre déchiffre à
     // chaque lecture, et cet état est consulté à chaque recomposition de
     // l'onglet « Vous ».
@@ -1156,6 +1176,16 @@ private fun Racine(
         )
     }
     val portee = rememberCoroutineScope()
+    val briefMessages = remember(portee) { BriefMessages(portee, messages) }
+    // La gomme emporte aussi les notes, sans rien demander : on offre de défaire.
+    val confirmHighlight: (HighlightChange?) -> Unit = { change ->
+        if (change != null) {
+            briefMessages.show(
+                ressources.getString(if (change.isRemoval) FeaturesR.string.highlight_removed else FeaturesR.string.highlighted),
+                undoLabel = ressources.getString(FeaturesR.string.undo_action),
+            ) { lecture.undo(change) }
+        }
+    }
 
     LaunchedEffect(Unit) { lecture.chargerLArborescence() }
 
@@ -1240,7 +1270,7 @@ private fun Racine(
             }
             is LienProfond.Unite -> {
                 onglet = Onglet.BIBLE
-                lecture.ouvrir(lien.livreId, lien.uniteId)
+                val opening = lecture.ouvrir(lien.livreId, lien.uniteId)
                 ecran = Ecran.Lecture
 
                 // ## Les versets demandés sont bornés à ceux qui existent
@@ -1257,20 +1287,22 @@ private fun Racine(
                 // dans le cas nominal — c'est exactement ce qu'un portage
                 // recopie sans le remarquer.
                 if (lien.versets.isNotEmpty()) {
-                    // `ouvrir` charge dans une coroutine : lire `chapitre` tout
-                    // de suite rendrait celui d'avant, ou `null`. On attend que
-                    // l'unité demandée soit là — avec une borne de temps, faute
-                    // de quoi un identifiant inconnu suspendrait l'effet pour
-                    // toujours et la sélection ne viendrait jamais.
-                    val arrivee = withTimeoutOrNull(5_000) {
-                        snapshotFlow { lecture.chapitre }
-                            .filterNotNull()
-                            .first { it.id == lien.uniteId }
-                    }
+                    // `ouvrir` charge dans une coroutine : on attend sa fin, et non
+                    // un délai. Au premier lancement, la lecture du corpus dépasse
+                    // cinq secondes, et le verset du lien se perdait (#1120).
+                    opening.join()
+                    val arrivee = lecture.chapitre?.takeIf { it.id == lien.uniteId }
                     val reels = arrivee?.verses?.map { it.n }?.toSet().orEmpty()
                     val retenus = lien.versets.filter { it in reels }
                     if (retenus.isNotEmpty()) {
+                        // Celui d'une arrivée précédente ferait défiler ailleurs.
+                        versetVise = null
                         lecture.deselectionner()
+                        // Le même lien suivi deux fois : sans ces images, la
+                        // sélection paraîtrait inchangée et la page resterait
+                        // où le lecteur l'a menée.
+                        withFrameNanos {}
+                        withFrameNanos {}
                         retenus.forEach { lecture.basculer(it) }
                     }
                 }
@@ -1425,7 +1457,31 @@ private fun Racine(
         francaisRecu = preferences.french,
         nommage = preferences.bookNaming,
         rangDesLivres = { lecture.tousLesLivres().withIndex().associate { (i, l) -> l.id to i } },
+        messagesInSheet = { OntSnackbarHost(messages) },
     )
+    // « Préparer la Bible » ouvre le chapitre en fond, sans quitter Récents :
+    // c'est la page que l'onglet Bible rendra (#699).
+    val prepareBible: (ReadingTab) -> Unit = { tab ->
+        lecture.ouvrir(tab.bookId, tab.chapterId)
+        versetVise = tab.verse
+        bibleGardeSaPage = true
+    }
+    LaunchedEffect(recents) {
+        recents.removals.collect { removal ->
+            val text = when {
+                removal.deletesAGroup -> ressources.getString(FeaturesR.string.group_deleted)
+                removal.closedTabCount == 1 -> ressources.getString(FeaturesR.string.tab_closed)
+                else -> ressources.getQuantityString(FeaturesR.plurals.tabs_closed, removal.closedTabCount, removal.closedTabCount)
+            }
+            briefMessages.show(text, undoLabel = ressources.getString(FeaturesR.string.undo_action)) {
+                recents.reopen(removal)
+                // Fermer le dernier onglet avait vidé la Bible : elle reprend
+                // celui qui revient.
+                val active = recents.current.activeTab
+                if (!bibleGardeSaPage && ecran == Ecran.Onglets && active != null) prepareBible(active)
+            }
+        }
+    }
     val remiseAuSommaire = {
         bibleGardeSaPage = false
         if (ecran == Ecran.Lecture) ecran = Ecran.Onglets
@@ -1440,6 +1496,7 @@ private fun Racine(
             entreesDeLexique = lexique.entrees.size,
             fournisseurConnecte = fournisseurConnecte,
             sessionExpiree = sessionExpiree,
+            onTheme = { onPreferences(preferences.copy(theme = it)) },
             consentement = consentement,
             onConsentement = { allume ->
                 if (allume) {
@@ -1643,6 +1700,10 @@ private fun Racine(
     // les messages éphémères — ne s'attache qu'à l'instance du premier plan.
     @Composable
     fun CorpsDeLEcran(affiche: Ecran, auPremierPlan: Boolean) {
+        // La page réserve cette hauteur en bas tant qu'un verset est choisi
+        // (#1069), et un message bref se pose au-dessus. La dernière mesure
+        // reste : la carte repart.
+        var selectionCardHeight by remember { mutableIntStateOf(0) }
         val titreDeLEcran = when (val e = affiche) {
             Ecran.Lecture -> lecture.livre?.let(lecture::bookTitle).orEmpty()
             is Ecran.Selecteur -> stringResource(FeaturesR.string.go_to)
@@ -1684,7 +1745,18 @@ private fun Racine(
                 // limite de repli n'est pas mesurée, et le comportement avalerait
                 // le défilement de l'écran.
                 .then(repliDeLaBarre?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier),
-            snackbarHost = { if (auPremierPlan) SnackbarHost(messages) },
+            // Au-dessus de ce qui flotte en bas : la barre des groupes de Récents,
+            // la carte d'un verset choisi. Leur hauteur suit la taille du texte.
+            snackbarHost = {
+                if (auPremierPlan) {
+                    val floatingHeight = when {
+                        affiche == Ecran.Lecture -> if (lecture.selection.isEmpty()) 0 else selectionCardHeight
+                        affiche == Ecran.Onglets && onglet == Onglet.RECENTS -> recentsUi.floatingBarHeight
+                        else -> 0
+                    }
+                    OntSnackbarHost(messages, Modifier.padding(bottom = with(LocalDensity.current) { floatingHeight.toDp() }))
+                }
+            },
             topBar = {
                 if (titreDeLEcran != null) {
                     TopAppBar(
@@ -1904,13 +1976,16 @@ private fun Racine(
                     visible = carteVisible,
                     enter = slideInVertically(ressort) { it } + fadeIn(fondu),
                     exit = slideOutVertically(ressort) { it } + fadeOut(fondu),
-                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .zIndex(1f)
+                        .onSizeChanged { if (it.height > 0) selectionCardHeight = it.height },
                 ) {
                     SelectionBar(
                         renvoi = dernierRenvoi,
                         dejaMarquee = lecture.selectionEstMarquee(),
-                        onCouleur = lecture::surligner,
-                        onEffacer = lecture::effacerLesMarques,
+                        onCouleur = { confirmHighlight(lecture.surligner(it)) },
+                        onEffacer = { confirmHighlight(lecture.effacerLesMarques()) },
                         onPartager = {
                             val passage = lecture.chapitre?.verses
                                 ?.filter { it.n in lecture.selection }
@@ -1966,7 +2041,7 @@ private fun Racine(
                     )
 
                     affiche is Ecran.Reglage -> when (affiche.ou) {
-                        DestinationVous.LECTURE -> ReadingSettings(preferences, onPreferences)
+                        DestinationVous.LECTURE -> ReadingSettings(preferences, onPreferences, showsTheme = false)
                         DestinationVous.VERSET_DU_JOUR -> DailyVerseSettings(
                             preferences = preferences,
                             // Hors du fil principal, sur le vivier que l'app a
@@ -2011,7 +2086,6 @@ private fun Racine(
                                 modifier = Modifier.align(Alignment.Center),
                             )
                         } else {
-                            @Suppress("UNUSED_EXPRESSION") lecture.revisionDesMarques
                             GlissementDUnite(
                                 peutAllerAvant = lecture.precedente() != null,
                                 peutAllerApres = lecture.suivante() != null,
@@ -2031,6 +2105,7 @@ private fun Racine(
                                 focusVise = focusVise,
                                 etatListe = etatDeLecture,
                                 selection = lecture.selection,
+                                cardHeight = { selectionCardHeight },
                                 onVerset = { n ->
                                     // Désigner un verset ouvre le mode sélection,
                                     // l'étend, ou le referme. **Trois** sensations
@@ -2250,14 +2325,7 @@ private fun Racine(
                             onglet = Onglet.BIBLE
                             ecran = Ecran.Lecture
                         },
-                        onPreparer = { tab ->
-                            // « Préparer la Bible » ouvre le chapitre en fond, sans
-                            // quitter Récents : c'est la page que l'onglet Bible
-                            // rendra (#699).
-                            lecture.ouvrir(tab.bookId, tab.chapterId)
-                            versetVise = tab.verse
-                            bibleGardeSaPage = true
-                        },
+                        onPreparer = prepareBible,
                         onBible = {
                             onglet = Onglet.BIBLE
                             bibleGardeSaPage = false
@@ -2295,11 +2363,12 @@ private fun Racine(
                     onglet == Onglet.LEXIQUE && listeEtDetail -> Row(Modifier.fillMaxSize()) {
                         LexiconTab(
                             model = lexique,
-                            onOuvrir = { ficheDuVolet = FicheDuVolet(it, nom = false) },
-                            onOuvrirUnNom = { ficheDuVolet = FicheDuVolet(it, nom = true) },
+                            onOuvrir = { ficheDuVolet = FicheDuVolet(it, EntryKind.TERM) },
+                            onOuvrirUnNom = { ficheDuVolet = FicheDuVolet(it, EntryKind.NAME) },
+                            onOpenSourceWord = { ficheDuVolet = FicheDuVolet(it, EntryKind.SOURCE_WORD) },
                             onOuvrirLaPrononciation = { prononciationOuverte = true },
                             modifier = Modifier.weight(0.42f),
-                            selection = ficheDuVolet?.let { if (it.nom) cleDeNom(it.lemme) else cleDeTerme(it.lemme) },
+                            selection = ficheDuVolet?.rowId,
                         )
                         VoletDeFiche(
                             fiche = ficheDuVolet,
@@ -2314,6 +2383,7 @@ private fun Racine(
                         model = lexique,
                         onOuvrir = { terme = it },
                         onOuvrirUnNom = { shem = it },
+                        onOpenSourceWord = { sourceWord = it },
                         onOuvrirLaPrononciation = { prononciationOuverte = true },
                     )
 
@@ -2409,7 +2479,16 @@ private fun Racine(
         }
     }
 
-    // La feuille de prononciation, présentée comme ses deux voisines.
+    sourceWord?.let { key ->
+        ONTModalSheet(
+            onDismissRequest = { sourceWord = null },
+            containerColor = ONTColors.surface(theme),
+        ) {
+            SourceWordSheet(key = key, model = lexique, settings = preferences)
+        }
+    }
+
+    // La feuille de prononciation, présentée comme ses voisines.
     //
     // Elle ne s'ouvre que si le modèle porte le document : le pavé qui la
     // déclenche disparaît quand il est absent, mais l'état pourrait survivre à

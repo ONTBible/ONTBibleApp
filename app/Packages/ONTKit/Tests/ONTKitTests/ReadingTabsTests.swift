@@ -278,6 +278,51 @@ struct ReadingTabsTests {
         #expect(tab.verse == nil)
     }
 
+    // MARK: - Les ḥuqqot (#1098)
+
+    @Test("une ḥuqqah lue a une seule carte, qui retient le bloc où l'on en est")
+    func aChuqqahKeepsOneCardAndItsPlace() {
+        var tabs = ReadingTabs.initial(now: t0)
+        let chapter = tabs.open(bookId: "bereshit", chapterId: "bereshit-1", verse: 1, now: t0)
+        tabs.follow(chuqqah: "exemple", block: nil, now: t0)
+        tabs.follow(chuqqah: "exemple", block: 7, now: t0)
+        // Rouverte depuis sa liste, elle n'a encore rien défilé.
+        tabs.follow(chuqqah: "exemple", block: nil, now: t0)
+        #expect(tabs.current.tabs.map(\.chuqqahId) == [nil, "exemple"])
+        #expect(tabs.current.tabs.last?.verse == 7)
+        #expect(tabs.current.activeTabId == chapter)
+    }
+
+    @Test("la Bible ne reprend jamais une ḥuqqah, même quand sa carte se ferme")
+    func aChuqqahIsNeverActive() throws {
+        var tabs = ReadingTabs.initial(now: t0)
+        let first = tabs.open(bookId: "bereshit", chapterId: "bereshit-1", verse: 1, now: t0)
+        tabs.follow(chuqqah: "exemple", block: 3, now: t0)
+        let second = tabs.open(bookId: "bereshit", chapterId: "bereshit-2", verse: 1, now: t0)
+        let chuqqah = try #require(tabs.current.tabs.first { $0.chuqqahId != nil }?.id)
+
+        tabs.activate(chuqqah)
+        #expect(tabs.current.activeTabId == second)
+        tabs.close(second)
+        #expect(tabs.current.activeTabId == first)
+        tabs.close(first)
+        #expect(tabs.current.activeTabId == nil)
+
+        // Et relu du disque, le groupe reste sans onglet actif.
+        let reread = try JSONDecoder().decode(ReadingTabs.self, from: JSONEncoder().encode(tabs))
+        #expect(reread.current.activeTabId == nil)
+        #expect(reread.current.tabs.first?.verse == 3)
+    }
+
+    @Test("lire un chapitre après une ḥuqqah ne remplace pas sa carte")
+    func aChapterDoesNotOverwriteAChuqqah() {
+        var tabs = ReadingTabs.initial(now: t0)
+        tabs.follow(chuqqah: "exemple", block: 3, now: t0)
+        tabs.follow(bookId: "bereshit", chapterId: "bereshit-1", verse: 2, now: t0)
+        #expect(tabs.current.tabs.map(\.chapterId) == ["exemple", "bereshit-1"])
+        #expect(tabs.current.activeTab?.chapterId == "bereshit-1")
+    }
+
     @Test("réordonner les groupes garde le principal en tête")
     func moveGroupsKeepsTheMainFirst() throws {
         var tabs = ReadingTabs.initial(now: t0)

@@ -30,6 +30,18 @@ struct InlineTests {
         #expect(nodes.plainText(level3: true).contains("פֶּתַח"))
     }
 
+    @Test("la suite d'une parenthèse de niveau 3 se lit et s'éteint avec elle")
+    func trailingPartFollowsLevelThree() {
+        let nodes: [Inline] = [
+            .text("sans levain "),
+            .translit(
+                "matstsāh", hebrew: "מַצָּה", cible: nil,
+                trailing: [.text(" | "), .emphasis([.text("azumos")]), .text(" / ἄζυμος")]),
+        ]
+        #expect(nodes.plainText(level3: true) == "sans levain (matstsāh / מַצָּה | azumos / ἄζυμος)")
+        #expect(!nodes.plainText().contains("azumos"))
+    }
+
     @Test("les lemmes remontent des gloses aussi")
     func lemmasIncludeGlosses() {
         let nodes: [Inline] = [

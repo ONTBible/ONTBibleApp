@@ -67,6 +67,8 @@ public fun ReadingSettings(
      * réglages en boucle.
      */
     defilant: Boolean = true,
+    /** Faux depuis le Compte, où le thème a sa section « Interface » (#1099). */
+    showsTheme: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val theme = LocalReadingTheme.current
@@ -252,18 +254,20 @@ public fun ReadingSettings(
 
             Spacer(Modifier.height(espace.xl))
 
-            ONTSectionHeader(stringResource(R.string.theme))
-            ONTGroup {
-                ONTConnectedChoice(
-                    options = ReadingTheme.entries,
-                    selected = preferences.theme,
-                    onSelect = { onChange(preferences.copy(theme = it)) },
-                    label = { stringResource(it.labelRes()) },
-                    modifier = Modifier.padding(espace.m),
-                )
-            }
+            if (showsTheme) {
+                ONTSectionHeader(stringResource(R.string.theme))
+                ONTGroup {
+                    ONTConnectedChoice(
+                        options = ReadingTheme.entries,
+                        selected = preferences.theme,
+                        onSelect = { onChange(preferences.copy(theme = it)) },
+                        label = { stringResource(it.labelRes()) },
+                        modifier = Modifier.padding(espace.m),
+                    )
+                }
 
-            Spacer(Modifier.height(espace.xl))
+                Spacer(Modifier.height(espace.xl))
+            }
 
             ONTSectionHeader(stringResource(R.string.font))
             ONTGroup {

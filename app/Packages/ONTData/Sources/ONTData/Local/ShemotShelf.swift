@@ -130,7 +130,7 @@ final class ShemotShelf {
             return ShemEntry(
                 lemma: entry.lemma, title: title, hebrew: entry.hebrew, forms: entry.forms,
                 bodyCount: entry.bodyCount, glossCount: entry.glossCount,
-                language: entry.language, greek: entry.greek)
+                language: entry.language, greek: entry.greek, natures: entry.natures)
         }
     }
 

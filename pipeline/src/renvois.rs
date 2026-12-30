@@ -440,11 +440,15 @@ fn resoudre_inline(noeuds: &mut [Inline], index: &Index) {
             | Inline::Em { children }
             | Inline::Accentuation { children }
             | Inline::Link { children, .. } => resoudre_inline(children, index),
+            Inline::Translit { trailing, .. } => {
+                if let Some(trailing) = trailing {
+                    resoudre_inline(trailing, index);
+                }
+            }
             Inline::Text { .. }
             | Inline::Term { .. }
             | Inline::Shem { .. }
             | Inline::Renvoi { .. }
-            | Inline::Translit { .. }
             | Inline::Heb { .. }
             | Inline::Break => {}
         }

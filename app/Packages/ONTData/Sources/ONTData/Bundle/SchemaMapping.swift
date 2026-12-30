@@ -78,8 +78,12 @@ extension Inline {
                 },
                 usfm: usfm
             )
-        case .translit(let translit, let hebrew, let cible):
-            self = .translit(translit, hebrew: hebrew, cible: cible.map(CibleDuNiveauTrois.init))
+        case .translit(let translit, let hebrew, let cible, let trailing):
+            self = .translit(
+                translit,
+                hebrew: hebrew,
+                cible: cible.map(CibleDuNiveauTrois.init),
+                trailing: (trailing ?? []).map(Inline.init))
         case .heb(let v):
             self = .hebrew(v)
         case .gloss(let children):
@@ -310,7 +314,8 @@ extension GlossaryEntry {
             bodyCount: dto.bodyCount,
             glossCount: dto.glossCount,
             nature: WordNature(code: dto.nature),
-            language: SourceLanguage(code: dto.language)
+            language: SourceLanguage(code: dto.language),
+            theme: dto.theme.flatMap(WordTheme.init(rawValue:))
         )
     }
 }
@@ -354,7 +359,8 @@ extension ShemEntry {
             bodyCount: dto.bodyCount,
             glossCount: dto.glossCount,
             language: SourceLanguage(code: dto.language),
-            greek: dto.greek.map { GreekForm(strong: $0.strong, form: $0.form) }
+            greek: dto.greek.map { GreekForm(strong: $0.strong, form: $0.form) },
+            natures: dto.natures.compactMap(ShemNature.init(code:))
         )
     }
 
@@ -368,7 +374,8 @@ extension ShemEntry {
             bodyCount: dto.bodyCount,
             glossCount: dto.glossCount,
             language: SourceLanguage(code: dto.language),
-            greek: dto.greek.map { GreekForm(strong: $0.strong, form: $0.form) }
+            greek: dto.greek.map { GreekForm(strong: $0.strong, form: $0.form) },
+            natures: dto.natures.compactMap(ShemNature.init(code:))
         )
     }
 }
@@ -378,7 +385,8 @@ extension SourceLexiconEntry {
         self.init(
             key: dto.key, title: dto.title, form: dto.greek,
             language: SourceLanguage(code: dto.language), nature: WordNature(code: dto.nature),
-            strong: dto.strong, forms: dto.forms, sourceForms: dto.greekForms)
+            strong: dto.strong, forms: dto.forms, sourceForms: dto.greekForms,
+            theme: dto.theme.flatMap(WordTheme.init(rawValue:)))
     }
 }
 

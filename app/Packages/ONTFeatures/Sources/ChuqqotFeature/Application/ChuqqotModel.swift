@@ -45,6 +45,30 @@ public final class ChuqqotModel {
         charger()
     }
 
+    /// La ḥuqqah à l'écran, et le bloc en haut de la page — `nil` tant qu'on
+    /// n'a pas défilé. C'est ce que Récents retient.
+    public struct Position: Equatable, Sendable {
+        public let id: String
+        public let block: Int?
+    }
+    public private(set) var position: Position?
+
+    func reading(_ id: String, block: Int?) { position = Position(id: id, block: block) }
+    func stoppedReading(_ id: String) { if position?.id == id { position = nil } }
+
+    public func chuqqah(_ id: String) -> Chuqqah? { chuqqot.first { $0.id == id } }
+
+    /// Le titre sans ses marques Markdown.
+    public func title(_ id: String) -> String? { chuqqah(id).map { TitreDeChuqqah.brut($0.titre) } }
+
+    /// Le texte à partir d'un bloc, assez pour remplir une vignette.
+    public func excerpt(_ id: String, from block: Int) -> String {
+        (chuqqah(id)?.blocs ?? []).dropFirst(block).prefix(6)
+            .map { $0.proseText }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+    }
+
     private func charger() {
         chuqqot = depot.chuqqot()
     }
@@ -56,5 +80,22 @@ public final class ChuqqotModel {
     /// que la vue l'apprenne.
     public func corpusChanged() {
         charger()
+    }
+}
+
+extension Block {
+    /// Le texte de ce bloc, gloses et hébreu compris : une ḥuqqah n'est pas le
+    /// corpus — voir `ONTTheme.horsCorpus`.
+    fileprivate var proseText: String {
+        switch self {
+        case .heading(_, let nodes), .paragraph(let nodes), .quote(let nodes): Self.prose(nodes)
+        case .list(_, let items): items.map(Self.prose).joined(separator: "\n")
+        case .verses(let verses): verses.map { Self.prose($0.nodes) }.joined(separator: " ")
+        case .table, .rule: ""
+        }
+    }
+
+    private static func prose(_ nodes: [Inline]) -> String {
+        nodes.plainText(gloss: true, level3: true).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

@@ -87,6 +87,78 @@ struct LexiconSectionsTests {
         #expect(layout(model, .shemot, "orchestrer").isEmpty)
     }
 
+    // MARK: - Les noms par sorte et les thèmes (#1109)
+
+    private func natureModel(_ names: [ShemEntry]) -> LexiconModel {
+        func word(_ title: String, tagged: Bool, nature: WordNature = .word, theme: WordTheme? = nil)
+            -> GlossaryEntry {
+            GlossaryEntry(
+                lemma: title, title: title, tagged: tagged, forms: [], hebrew: nil, rendering: nil,
+                definition: nil, taggingNote: nil, firstUse: nil, sourceSection: "2.5", count: 0,
+                bodyCount: 0, glossCount: 0, nature: nature, theme: theme)
+        }
+        return LexiconModel(
+            glossary: Glossary(stored: [
+                word("YHWH", tagged: true, nature: .divineName),
+                word("shalom", tagged: true),
+                word("ozen", tagged: false, theme: .body),
+                word("davar", tagged: false, theme: .speech),
+            ]),
+            shemot: Shemot(stored: names),
+            feuilles: NoPronunciation())
+    }
+
+    private let sortedNames = [
+        ShemEntry(lemma: "Avraham", title: "ʾAvrāhām", natures: [.person]),
+        ShemEntry(lemma: "Kenaan", title: "Kənaʿan", natures: [.person, .people, .place]),
+        ShemEntry(lemma: "Bavel", title: "Bāvèl", natures: [.place]),
+        ShemEntry(lemma: "Mikhael", title: "Mīkhāʾél", natures: [.messenger]),
+        ShemEntry(lemma: "Dagon", title: "Dāgōn", natures: [.foreignGod]),
+        ShemEntry(lemma: "Gur", title: "Gūř"),
+    ]
+
+    /// « Je veux que les noms de Elohim soient en Shemot, finalement. Pas en
+    /// intra » (Gloire, 30/12/26).
+    @Test("un nom de YHWH est un Shem, plus un intraduisible ni un mot")
+    func divineNamesAreShemot() {
+        let model = natureModel(sortedNames)
+        #expect(ids(model, .divineNames) == ["terme:YHWH"])
+        #expect(ids(model, .shemot).contains("terme:YHWH"))
+        #expect(ids(model, .tagged) == ["terme:shalom"])
+        #expect(!ids(model, .words).contains("terme:YHWH"))
+        #expect(!ids(model, .verbs).contains("terme:YHWH"))
+    }
+
+    @Test("un nom paraît sous chacune des sortes que sa fiche déclare")
+    func namesByNature() {
+        let model = natureModel(sortedNames)
+        #expect(ids(model, .places) == ["nom:Kenaan", "nom:Bavel"])
+        #expect(ids(model, .persons) == ["nom:Avraham", "nom:Kenaan"])
+        #expect(ids(model, .peoples) == ["nom:Kenaan"])
+        #expect(ids(model, .messengers) == ["nom:Mikhael"])
+        #expect(ids(model, .foreignGods) == ["nom:Dagon"])
+        #expect(ids(model, .shemot).contains("nom:Gur"), "sans sorte, il reste un Shem")
+    }
+
+    @Test("un filtre que le corpus ne remplit pas ne se propose pas")
+    func emptyScopesAreNotOffered() {
+        let before = model(names: names)
+        #expect(before.availableScopes == [.all, .tagged, .fixed, .verbs, .words, .shemot])
+        #expect(before.availableThemes.isEmpty)
+        #expect(natureModel(sortedNames).availableScopes == LexiconModel.Scope.allCases)
+    }
+
+    @Test("un thème se combine avec les mots, et ne vide pas les noms")
+    func themes() {
+        let model = natureModel(sortedNames)
+        #expect(model.availableThemes == [.body, .speech])
+        func ids(_ scope: LexiconModel.Scope) -> [String] {
+            model.sections(scope: scope, theme: .body, search: "").flatMap { $0.entrees.map(\.id) }
+        }
+        #expect(ids(.words) == ["terme:ozen"])
+        #expect(ids(.places).count == 2)
+    }
+
     // MARK: - Le lexique grec, les natures et les langues (#1063, #1064)
 
     private struct GreekWords: SourceLexiconRepository {

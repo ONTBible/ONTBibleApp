@@ -77,12 +77,31 @@ struct SchemaMappingTests {
         #expect(valeur == "YHWH")
         #expect(lemme == "yhwh")
 
-        guard case .translit(let translit, let hebreu, _) = nodes[2] else {
+        guard case .translit(let translit, let hebreu, _, _) = nodes[2] else {
             Issue.record("le troisième nœud devrait être un niveau 3")
             return
         }
         #expect(translit == "vayera")
         #expect(hebreu == "וַיֵּרָא")
+    }
+
+    @Test("la suite d'un niveau 3 se décode, et manque sans gêner")
+    func trailingPartOfLevelThree() throws {
+        let nodes = try noeuds(
+            """
+            [
+              {"t":"translit","translit":"kisséʾ malkhūthō","hebrew":"כִּסֵּא מַלְכוּתוֹ",
+               "trailing":[{"t":"text","v":", "},{"t":"em","children":[{"t":"text","v":"Esther"}]},{"t":"text","v":" 1:2"}]},
+              {"t":"translit","translit":"chesed","hebrew":"חֶסֶד"}
+            ]
+            """
+        )
+        #expect(
+            nodes[0]
+                == .translit(
+                    "kisséʾ malkhūthō", hebrew: "כִּסֵּא מַלְכוּתוֹ", cible: nil,
+                    trailing: [.text(", "), .emphasis([.text("Esther")]), .text(" 1:2")]))
+        #expect(nodes[1] == .translit("chesed", hebrew: "חֶסֶד", cible: nil))
     }
 
     /// Les étiquettes du pipeline et les noms du domaine **ne coïncident pas**,

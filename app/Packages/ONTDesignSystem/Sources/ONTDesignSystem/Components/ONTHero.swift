@@ -49,7 +49,7 @@ public struct ONTHero: View {
     private let spacing = ONTSpacing()
 
     private let titre: LocalizedStringResource
-    private let sousTitre: LocalizedStringResource
+    private let sousTitre: LocalizedStringResource?
     private let icone: String
     /// Le sous-titre est un nom ONT — « Bə-řéʾshīth 6:1 » — et se compose en
     /// Literata italique ; un nom français reste droit.
@@ -75,6 +75,19 @@ public struct ONTHero: View {
         self.action = action
     }
 
+    /// **Sans sous-titre, la forme courte : un mot, une ligne.** Pour l'onglet dont la liste doit
+    /// rester visible au plus grand texte, où le hero entier prend la moitié de
+    /// l'écran (#1119). Le corps est celui du filtre replié, son voisin.
+    public init(_ titre: LocalizedStringResource, icone: String, action: @escaping () -> Void) {
+        self.titre = titre
+        self.sousTitre = nil
+        self.subtitleIsHebrewName = false
+        self.icone = icone
+        self.action = action
+    }
+
+    private var isShort: Bool { sousTitre == nil }
+
     public var body: some View {
         Button(action: action) {
             // ## Un mot ne se coupe jamais
@@ -88,22 +101,35 @@ public struct ONTHero: View {
             // l'ordre : l'icône à côté ; l'icône dessous, pour rendre au titre
             // toute la largeur ; puis le titre à des tailles plafonnées, en
             // dernier recours seulement — le gros texte reste la règle.
-            ViewThatFits(in: .horizontal) {
-                beside(cappedAt: nil)
-                stacked(cappedAt: nil)
-                stacked(cappedAt: .accessibility3)
-                stacked(cappedAt: .accessibility1)
-                stacked(cappedAt: .xxxLarge)
+            Group {
+                if isShort {
+                    // Le mot sans son icône plutôt qu'un mot plus petit.
+                    ViewThatFits(in: .horizontal) {
+                        beside(cappedAt: nil)
+                        texts(cappedAt: nil)
+                        texts(cappedAt: .accessibility4)
+                        texts(cappedAt: .accessibility3)
+                        texts(cappedAt: .accessibility1)
+                    }
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        beside(cappedAt: nil)
+                        stacked(cappedAt: nil)
+                        stacked(cappedAt: .accessibility3)
+                        stacked(cappedAt: .accessibility1)
+                        stacked(cappedAt: .xxxLarge)
+                    }
+                }
             }
-            .padding(.horizontal, spacing.l)
+            .padding(.horizontal, isShort ? spacing.m : spacing.l)
             // **Une marge verticale, et non la hauteur minimale qui en tenait
             // lieu.** `minHeight` seul laisse le contenu coller aux bords dès
             // qu'il dépasse le plancher — ce qui arrive au deuxième cran
             // d'accessibilité. La marge tient dans tous les cas ; le plancher
             // ne sert plus qu'à donner sa présence au pavé quand le texte est
             // court.
-            .padding(.vertical, spacing.m)
-            .frame(minHeight: ONTUI.points(76))
+            .padding(.vertical, isShort ? spacing.s : spacing.m)
+            .frame(minHeight: isShort ? 44 : ONTUI.points(76))
             .background(
                 RoundedRectangle(cornerRadius: ONTRadius.hero, style: .continuous)
                     .fill(ONTColors.brandInk(theme.mode))
@@ -133,17 +159,21 @@ public struct ONTHero: View {
 
     private func texts(cappedAt cap: DynamicTypeSize?) -> some View {
         VStack(alignment: .leading, spacing: spacing.xs) {
-            WholeWords(String(localized: titre), font: ONTUI.headline)
             WholeWords(
-                String(localized: sousTitre),
-                font: subtitleIsHebrewName ? ONTUI.hebrew(matching: .footnote) : ONTUI.footnote
-            )
-            // **0,85 et non `.secondary`.** Sur un aplat doré, la
-            // hiérarchie sémantique du système part du fond de
-            // l'écran, pas de celui du pavé : elle rend un gris qui
-            // n'a rien à voir avec l'or. Une opacité de la même
-            // encre garde le rapport voulu sur les quatre thèmes.
-            .opacity(0.85)
+                String(localized: titre),
+                font: isShort ? ONTUI.subheadline.weight(.semibold) : ONTUI.headline)
+            if let sousTitre {
+                WholeWords(
+                    String(localized: sousTitre),
+                    font: subtitleIsHebrewName ? ONTUI.hebrew(matching: .footnote) : ONTUI.footnote
+                )
+                // **0,85 et non `.secondary`.** Sur un aplat doré, la
+                // hiérarchie sémantique du système part du fond de
+                // l'écran, pas de celui du pavé : elle rend un gris qui
+                // n'a rien à voir avec l'or. Une opacité de la même
+                // encre garde le rapport voulu sur les quatre thèmes.
+                .opacity(0.85)
+            }
         }
         .foregroundStyle(ONTColors.onBrandAccent(theme.mode))
         .frame(maxWidth: .infinity, alignment: .leading)

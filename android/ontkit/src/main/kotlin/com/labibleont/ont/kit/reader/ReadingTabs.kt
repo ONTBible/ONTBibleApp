@@ -206,6 +206,37 @@ public class ReadingTabs private constructor(
         return ReadingTabs(reste, currentGroupId)
     }
 
+    /**
+     * **Rouvrir ce qu'un geste a fermé** (#1123) : les groupes à leur rang, les
+     * onglets à leur place, l'onglet en lecture et le groupe courant d'avant.
+     *
+     * Les deux derniers ne reviennent que s'ils sont encore ceux que le geste
+     * avait désignés : le lecteur qui a changé de groupe ou ouvert un onglet
+     * depuis garde son choix.
+     */
+    public fun reopen(removal: ReadingTabsRemoval): ReadingTabs {
+        val reopened = groups.toMutableList()
+        removal.before.groups.forEachIndexed { rank, group ->
+            if (group.id in removal.deletedGroupIds && reopened.none { it.id == group.id }) {
+                reopened.add(minOf(rank, reopened.size), group)
+            }
+        }
+        for (group in removal.before.groups) {
+            if (group.id in removal.deletedGroupIds) continue
+            val g = reopened.indexOfFirst { it.id == group.id }
+            if (g < 0) continue
+            val tabs = reopened[g].tabs.toMutableList()
+            group.tabs.forEachIndexed { place, tab ->
+                if (tab.id in removal.closedTabIds && tabs.none { it.id == tab.id }) tabs.add(minOf(place, tabs.size), tab)
+            }
+            val designated = removal.after.groups.firstOrNull { it.id == group.id }?.activeTabId
+            val untouched = reopened[g].activeTabId == designated && tabs.any { it.id == group.activeTabId }
+            reopened[g] = reopened[g].copy(tabs = tabs, activeTabId = if (untouched) group.activeTabId else reopened[g].activeTabId)
+        }
+        val next = ReadingTabs(reopened, currentGroupId)
+        return if (currentGroupId == removal.after.currentGroupId) next.select(removal.before.currentGroupId) else next
+    }
+
     override fun equals(other: Any?): Boolean =
         other is ReadingTabs && other.groups == groups && other.currentGroupId == currentGroupId
 

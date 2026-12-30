@@ -493,7 +493,7 @@ public enum ONTTextRenderer {
             case .hebrew(let value):
                 output += hebrewRun(value, style: inGloss ? type.hebrewSmall : type.hebrew)
 
-            case .translit(let translit, let hebrew, let cible):
+            case .translit(let translit, let hebrew, let cible, let trailing):
                 output += run("(", type.apparatus)
                 var latine = run(translit, type.translit)
                 // **Seule la part latine se touche, et seulement si elle
@@ -531,6 +531,7 @@ public enum ONTTextRenderer {
                 output += latine
                 output += run(" / ", type.apparatus)
                 output += hebrewRun(hebrew, style: type.hebrewSmall)
+                output += trailingPart(trailing, type: type)
                 output += run(")", type.apparatus)
 
             case .gloss(let children):
@@ -592,6 +593,23 @@ public enum ONTTextRenderer {
                 output += AttributedString("\n")
             }
         }
+    }
+
+    /// Ce qui suit l'hébreu dans une parenthèse de niveau 3, à la voix de
+    /// l'apparat : ni l'encre ni la taille du corps, qu'elle interrompt.
+    private static func trailingPart(_ nodes: [Inline], type: ONTTypography) -> AttributedString {
+        var output = AttributedString()
+        for node in nodes {
+            switch node {
+            case .text(let value):
+                output += run(value, type.apparatus)
+            case .emphasis(let children):
+                output += run(children.plainText(gloss: true, level3: true), type.translit)
+            default:
+                append([node], to: &output, type: type, inGloss: true)
+            }
+        }
+        return output
     }
 
     /// Une séquence hébraïque, isolée du texte latin qui l'entoure.
@@ -777,7 +795,7 @@ extension Inline {
     fileprivate var edgeText: String? {
         switch self {
         case .lineBreak, .hebrew, .gloss: nil
-        case .translit(let value, _, _): value
+        case .translit(let value, _, _, _): value
         default: [self].plainText()
         }
     }

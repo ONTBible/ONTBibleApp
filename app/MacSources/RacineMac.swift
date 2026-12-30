@@ -47,6 +47,9 @@ struct RacineMac: View {
     @Environment(Composition.self) private var composition
     @Environment(ModeVault.self) private var vault
 
+    /// Les mots brefs après une action — « Copié », « Surligné · Annuler ».
+    @State private var messages = BriefMessages()
+
     var body: some View {
         @Bindable var router = router
 
@@ -110,6 +113,7 @@ struct RacineMac: View {
         // aubergine, et son voile — dont l'opacité dépend du mode — ne se
         // voyait plus. Vu à l'écran, invisible à la lecture.
         .ontPorteLesFeuilles(feuilles)
+        .ontBriefMessages(messages)
         .ontTheme(from: reading.preferences)
         // Le registre du lecteur, pour chaque nom de livre — voir `ONTBookName`.
         .environment(\.ontReceivedFrench, reading.preferences.french)

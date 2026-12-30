@@ -40,6 +40,9 @@ public data class GlossaryEntry(
     public val bodyCount: Int,
     /** Occurrences dans les gloses (niveau 2). */
     public val glossCount: Int,
+    public val language: SourceLanguage = SourceLanguage.HEBREW,
+    public val nature: WordNature = WordNature.WORD,
+    public val theme: WordTheme? = null,
 )
 
 /**

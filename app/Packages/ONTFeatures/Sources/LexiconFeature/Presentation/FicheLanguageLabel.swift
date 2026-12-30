@@ -23,6 +23,46 @@ enum FicheLanguageLabel {
         case (.word, .greek): String(localized: "Mot grec")
         case (.verb, .greek): String(localized: "Verbe grec")
         case (.wordAndVerb, .greek): String(localized: "Mot et verbe grec")
+        case (.divineName, _): String(localized: "Nom de YHWH")
+        }
+    }
+
+    /// « Personne · Peuple · Lieu » : ce qu'un Shem désigne (#1109), ou `nil`
+    /// quand sa fiche ne le dit pas.
+    static func natures(_ natures: [ShemNature]) -> String? {
+        guard !natures.isEmpty else { return nil }
+        return natures.map { nature in
+            switch nature {
+            case .person: String(localized: "Personne")
+            case .place: String(localized: "Lieu")
+            case .people: String(localized: "Peuple")
+            case .messenger: String(localized: "Messager")
+            case .foreignGod: String(localized: "Dieu des nations")
+            case .divineName: String(localized: "Nom de YHWH")
+            }
+        }.joined(separator: " · ")
+    }
+
+    static func theme(_ theme: WordTheme) -> String {
+        switch theme {
+        case .animalsAndPlants: String(localized: "Bêtes et plantes")
+        // « Corps » seul est déjà pris : c'est le corps du texte.
+        case .body: String(localized: "Parties du corps")
+        case .family: String(localized: "Famille")
+        case .justiceAndFault: String(localized: "Justice et faute")
+        case .houseAndObjects: String(localized: "Maison et objets")
+        case .craftsAndTrade: String(localized: "Métiers et commerce")
+        case .movementAndGesture: String(localized: "Mouvement et geste")
+        case .food: String(localized: "Nourriture")
+        case .speech: String(localized: "Parole")
+        case .thoughtAndDesire: String(localized: "Pensée et désir")
+        case .smallWords: String(localized: "Petits mots")
+        case .kingshipAndWar: String(localized: "Royauté et guerre")
+        case .sizeAndQuality: String(localized: "Taille et qualité")
+        case .timeAndNumbers: String(localized: "Temps et nombres")
+        case .templeAndOffering: String(localized: "Temple et offrande")
+        case .earthAndSky: String(localized: "Terre et ciel")
+        case .lifeAndDeath: String(localized: "Vie et mort")
         }
     }
 
@@ -48,6 +88,15 @@ struct FicheLanguageLine: View {
         Text(text)
             .font(ONTUI.callout)
             .foregroundStyle(theme.ink)
+    }
+}
+
+extension ONTColors {
+    /// La couleur d'un nom : la terre brûlée des Shemot, et l'or pour un nom de
+    /// YHWH — « les seuls Shemot qui soient de la couleur intra » (Gloire,
+    /// 30/12/26).
+    static func name(_ natures: [ShemNature], _ mode: ReadingTheme) -> Color {
+        natures.contains(.divineName) ? brandInk(mode) : shem(mode)
     }
 }
 

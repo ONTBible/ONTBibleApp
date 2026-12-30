@@ -47,8 +47,13 @@ import com.labibleont.ont.kit.corpus.Status
 import com.labibleont.ont.kit.corpus.Subtitle
 import com.labibleont.ont.kit.corpus.Verse
 import com.labibleont.ont.kit.glossary.GlossaryEntry
+import com.labibleont.ont.kit.glossary.GreekForm
 import com.labibleont.ont.kit.glossary.Occurrence
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
+import com.labibleont.ont.kit.glossary.SourceLanguage
+import com.labibleont.ont.kit.glossary.ShemNature
+import com.labibleont.ont.kit.glossary.WordNature
+import com.labibleont.ont.kit.glossary.WordTheme
 import com.labibleont.ont.kit.reader.DailyVerse
 import com.labibleont.ont.kit.search.SearchEngine
 import com.labibleont.ont.kit.search.SearchKind
@@ -109,7 +114,7 @@ internal fun DtoInline.versDomaine(): Inline = when (this) {
         portee = portee.versDomaine(),
         cible = cible?.versDomaine(),
     )
-    is DtoInline.Translit -> Inline.Translit(translit, hebrew, cible?.versDomaine())
+    is DtoInline.Translit -> Inline.Translit(translit, hebrew, cible?.versDomaine(), trailing.orEmpty().versDomaine())
     is DtoInline.Heb -> Inline.Hebrew(v)
     is DtoInline.Gloss -> Inline.Gloss(children.versDomaine())
     is DtoInline.Accentuation -> Inline.Accentuation(children.versDomaine())
@@ -130,6 +135,9 @@ internal fun DtoShemEntry.versDomaine(): ShemEntry =
         forms = forms,
         bodyCount = bodyCount,
         glossCount = glossCount,
+        language = SourceLanguage.of(language),
+        greek = greek.map { GreekForm(it.strong, it.form) },
+        natures = natures.mapNotNull(ShemNature::of),
     )
 
 internal fun ShemIndexEntry.versDomaine(): ShemEntry =
@@ -140,6 +148,9 @@ internal fun ShemIndexEntry.versDomaine(): ShemEntry =
         forms = forms,
         bodyCount = bodyCount,
         glossCount = glossCount,
+        language = SourceLanguage.of(language),
+        greek = greek.map { GreekForm(it.strong, it.form) },
+        natures = natures.mapNotNull(ShemNature::of),
     )
 
 internal fun DtoVerse.versDomaine(): Verse = Verse(n = n, nodes = nodes.versDomaine())
@@ -287,6 +298,9 @@ internal fun DtoGlossaryEntry.versDomaine(): GlossaryEntry = GlossaryEntry(
     count = count,
     bodyCount = bodyCount,
     glossCount = glossCount,
+    language = SourceLanguage.of(language),
+    nature = WordNature.of(nature),
+    theme = WordTheme.of(theme),
 )
 
 internal fun DtoOccurrence.versDomaine(): Occurrence = Occurrence(

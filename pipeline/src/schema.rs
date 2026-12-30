@@ -330,6 +330,16 @@ pub enum Inline {
         hebrew: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cible: Option<CibleDuNiveauTrois>,
+        /// Ce que la parenthèse porte **après** l'hébreu, séparateur compris :
+        /// `, *Esther* 1:2`, ` | *azumos* / ἄζυμος`. Absent quand elle s'arrête
+        /// à l'hébreu, le cas ordinaire.
+        ///
+        /// `hebrew` l'emportait, et le lecteur voyait les astérisques (#1129).
+        /// Un champ, et non des nœuds voisins : la suite s'éteint avec le
+        /// niveau 3, et une app installée qui ne connaît pas le champ l'ignore,
+        /// là où un type de nœud inconnu lui ferait refuser le fichier.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trailing: Option<Vec<Inline>>,
     },
 
     /// Un fragment en écriture hébraïque rencontré hors d'un nœud `translit`.
@@ -1360,13 +1370,13 @@ pub struct GreekForm {
 /// parmi les intraduisibles, dont elle garde l'or (#1109).
 pub const NATURES: &[&str] = &["verbe", "mot et verbe", DIVINE_NAME];
 
-/// Un nom de l'Éternel — la seule nature commune aux mots et aux Shemot.
+/// Un nom de YHWH — la seule nature commune aux mots et aux Shemot.
 pub const DIVINE_NAME: &str = "nom divin";
 
 /// Ce qu'une fiche de **Shem** peut déclarer, une ou plusieurs valeurs séparées
 /// par « · » (#1109). Une autre arrête la construction, comme [`NATURES`].
 ///
-/// `dieu` : un dieu des nations — *Baʿal*, *Dāgōn*. Jamais un nom de l'Éternel.
+/// `dieu` : un dieu des nations — *Baʿal*, *Dāgōn*. Jamais un nom de YHWH.
 pub const SHEM_NATURES: &[&str] = &[
     "personne",
     "lieu",

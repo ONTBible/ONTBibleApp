@@ -18,6 +18,8 @@ public struct LexiconTab: View {
     /// La langue, combinable avec le filtre (#1063, #1064) — un rang de
     /// `LanguageChoice.allCases`, 0 pour « Toutes ».
     @State private var languageIndex = 0
+    /// Le thème des mots, combinable lui aussi (#1109) ; `nil` pour tous.
+    @State private var wordTheme: WordTheme?
     @State private var sourceWordChosen: SourceWordSelection?
     @State private var selected: LemmaSelection?
     @State private var nomChoisi: NomSelectionne?
@@ -27,7 +29,8 @@ public struct LexiconTab: View {
 
     public var body: some View {
         let language = LexiconModel.LanguageChoice.allCases[languageIndex]
-        let sections = model.sections(scope: scope, language: language, search: search)
+        let sections = model.sections(
+            scope: scope, language: language, theme: wordTheme, search: search)
         let letters = sections.map(\.lettre)
         let showsRail = showsRail(sections)
         NavigationStack {
@@ -64,11 +67,8 @@ public struct LexiconTab: View {
                     // de navigation reste visible — ce que l'insert écrasait.
                     ONTSegments(
                         selection: $scope,
-                        segments: LexiconModel.Scope.allCases.map { ($0, $0.label) },
-                        secondary: ONTSegmentGroup(
-                            title: String(localized: "Langue"),
-                            labels: LexiconModel.LanguageChoice.allCases.map(\.label),
-                            selection: $languageIndex)
+                        sections: scopeSections,
+                        secondary: secondaryChoices
                     )
                     .ontSegmentsDeListe()
                     // **Le sélecteur arrive après le hero, avant les
@@ -89,7 +89,13 @@ public struct LexiconTab: View {
                 // Sous les filtres, et non par-dessus la liste : voir
                 // `ONTEtatVideDeRecherche`.
                 if sections.isEmpty {
-                    Section { ONTEtatVideDeRecherche(texte: search) }
+                    Section {
+                        if search.isEmpty {
+                            NothingMatchesFilters(showAll: resetFilters)
+                        } else {
+                            ONTEtatVideDeRecherche(texte: search)
+                        }
+                    }
                 }
 
                 // **Une section par lettre**, et non une seule liste plate.
@@ -116,6 +122,7 @@ public struct LexiconTab: View {
                                     .ontCarteDeLigne()
                             }
                             .buttonStyle(.ontLigne)
+                            .accessibilityIdentifier("lexicon-row")
                             .ontLigneDeCarte()
                             .ontApparition(rank + 2)
                         }
@@ -138,7 +145,11 @@ public struct LexiconTab: View {
             // les lettres — relevé à l'écran : « 214 » à deux points du « D ».
             // Le rail se pose *par-dessus* la liste ; c'est donc à la liste de
             // lui céder la place, pas au rail de se serrer.
-            .safeAreaPadding(.trailing, showsRail ? 20 : 0)
+            //
+            // Toujours, même sans rail : une rangée déjà à l'écran ne se
+            // remesure pas quand cette marge change, et gardait sa largeur
+            // sous le rail revenu.
+            .safeAreaPadding(.trailing, 20)
             // **Le rail ne paraît qu'à la liste entière.**
             //
             // Sur un résultat de recherche il mentirait : ses lettres
@@ -159,6 +170,11 @@ public struct LexiconTab: View {
             .ontScreen()
             .navigationTitle("Lexique")
             .ontDrawerButton()
+            // Un nom n'a pas de thème : gardé en silence, celui des mots
+            // revenait plus tard filtrer une liste, sans qu'on l'ait remis.
+            .onChange(of: scope) { _, scope in
+                if scope.showsOnlyNames { wordTheme = nil }
+            }
             .searchable(
                 text: $search,
                 prompt: "Un terme, un mot français, de l'hébreu…"
@@ -186,6 +202,37 @@ public struct LexiconTab: View {
         .ontColumn()
     }
 
+    private var scopeSections: [ONTSegmentSection<LexiconModel.Scope>] {
+        let available = model.availableScopes
+        return LexiconModel.Scope.Family.allCases.map { family in
+            ONTSegmentSection(
+                title: family.label,
+                segments: available.filter { $0.family == family }.map { ($0, $0.label) })
+        }
+    }
+
+    /// La langue, puis le thème — celui-ci pour les mots seulement, et quand le
+    /// corpus en porte.
+    private var secondaryChoices: [ONTSegmentGroup] {
+        let language = ONTSegmentGroup(
+            title: String(localized: "Langue"),
+            labels: LexiconModel.LanguageChoice.allCases.map(\.label),
+            selection: $languageIndex)
+        let themes = model.availableThemes
+        guard !themes.isEmpty, !scope.showsOnlyNames else { return [language] }
+        return [
+            language,
+            ONTSegmentGroup(
+                title: String(localized: "Thème des mots"),
+                labels: [String(localized: "Tous")] + themes.map(FicheLanguageLabel.theme),
+                // Le rang se lit dans la liste du moment : un corpus reçu
+                // pendant la lecture peut ajouter un thème.
+                selection: Binding(
+                    get: { wordTheme.flatMap(themes.firstIndex(of:)).map { $0 + 1 } ?? 0 },
+                    set: { wordTheme = $0 > 0 ? themes[$0 - 1] : nil })),
+        ]
+    }
+
     /// Un nom propre et un terme n'ont ni la même rangée ni la même feuille :
     /// un nom n'a pas de forme rendue, et sa fiche a ses propres mouvements.
     @ViewBuilder
@@ -207,9 +254,36 @@ public struct LexiconTab: View {
 
     /// Le rail ne paraît qu'à la liste entière, et seulement si elle est assez
     /// longue pour qu'un pouce y gagne quelque chose.
+    private func resetFilters() {
+        scope = .all
+        languageIndex = 0
+        wordTheme = nil
+    }
+
     private func showsRail(_ sections: [TrancheAlphabetique<LexiconRow>]) -> Bool {
         search.isEmpty && sections.count > 1
             && sections.reduce(0) { $0 + $1.entrees.count } >= 20
+    }
+}
+
+/// Des filtres qui ne laissent rien : « Intraduisibles » et « Grec », par
+/// exemple. Personne n'a rien cherché, donc pas d'orthographe à vérifier.
+private struct NothingMatchesFilters: View {
+    let showAll: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Aucun mot avec ces filtres", systemImage: "line.3.horizontal.decrease")
+        } actions: {
+            Button("Tout afficher", action: showAll)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("show-all-words")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets())
     }
 }
 
@@ -218,8 +292,8 @@ private struct EntryRow: View {
 
     let entry: GlossaryEntry
 
-    public var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+    var body: some View {
+        WordAndScriptRow(count: entry.count) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(UnbrokenTranscription.display(entry.title))
                     .font(ONTUI.hebreu(.ligne))
@@ -231,28 +305,74 @@ private struct EntryRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            // Le titre passe avant l'hébreu, qui se replie entre ses mots
-            // (WordWrappingHebrew) : sans quoi une transcription insécable
-            // plus large que sa colonne se fait couper de force avant « ） »
-            // (tirʿatim en japonais, 24/12/26).
-            .layoutPriority(1)
-
-            Spacer(minLength: 8)
-
+        } script: {
             if let hebrew = entry.hebrew {
                 WordWrappingHebrew(text: hebrew, font: theme.hebreuDInterface(ONTUI.points(21)))
                     .foregroundStyle(.secondary)
             }
-
-            if entry.count > 0 {
-                Text("\(entry.count)")
-                    .font(ONTUI.caption2.monospacedDigit())
-                    .foregroundStyle(.tertiary)
-                    .frame(minWidth: 28, alignment: .trailing)
-            }
         }
         .padding(.vertical, 3)
         .contentShape(.rect)
+    }
+}
+
+/// Une rangée du lexique : le mot, son écriture d'origine, le compte de ses
+/// passages.
+///
+/// **Aux tailles d'accessibilité, l'écriture passe sous le mot quand la ligne
+/// est trop étroite pour les deux.** Côte à côte, le mot se coupait
+/// (« ʾădā / māh ») et le compte s'écrivait un chiffre par ligne (#1119).
+/// Quand tout tient, la rangée reste sur une ligne : le lecteur voit plus de
+/// mots.
+private struct WordAndScriptRow<Word: View, Script: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let count: Int
+    @ViewBuilder let word: Word
+    @ViewBuilder let script: Script
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            ViewThatFits(in: .horizontal) {
+                beside
+                VStack(alignment: .leading, spacing: 4) {
+                    word
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        script
+                        Spacer(minLength: 8)
+                        passages
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            beside
+        }
+    }
+
+    private var beside: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            // Le mot passe avant l'hébreu, qui se replie entre ses mots
+            // (WordWrappingHebrew) : sans quoi une transcription insécable
+            // plus large que sa colonne se fait couper de force avant « ） »
+            // (tirʿatim en japonais, 24/12/26).
+            word.layoutPriority(1)
+            Spacer(minLength: 8)
+            script
+            passages
+        }
+    }
+
+    /// Dans la même colonne pour un nom et pour un terme : sans elle, leurs
+    /// hébreux ne s'aligneraient pas.
+    @ViewBuilder
+    private var passages: some View {
+        if count > 0 {
+            Text("\(count)")
+                .font(ONTUI.caption2.monospacedDigit())
+                .foregroundStyle(.tertiary)
+                .fixedSize()
+                .frame(minWidth: 28, alignment: .trailing)
+        }
     }
 }
 
@@ -264,37 +384,19 @@ struct SourceWordSelection: Identifiable {
 /// Une rangée du lexique grec : la translittération, puis le grec accentué
 /// là où une rangée hébraïque pose son hébreu. Aucun mot de langue sur la
 /// rangée : le grec se reconnaît à son écriture, et la fiche le dit.
-///
-/// **Aux tailles d'accessibilité, le grec passe sous le titre.** Un mot grec
-/// est long (*ὑπολαμβάνω*) et ne se coupe pas : côte à côte, il laissait au
-/// titre trois lettres par ligne — « hup / ola / mba / nō », vu à la plus
-/// grande taille le 25/12/26.
 private struct SourceWordRow: View {
     @Environment(\.ontTheme) private var theme
-    @Environment(\.dynamicTypeSize) private var typeSize
     let entry: SourceLexiconEntry
 
     var body: some View {
-        let title = Text(UnbrokenTranscription.display(entry.title))
-            .font(ONTUI.hebreu(.ligne))
-            .foregroundStyle(theme.ink)
-        let greek = Text(entry.form)
-            .font(OriginalScriptFont.font(entry.language, size: 19, theme: theme, relativeTo: .body))
-            .foregroundStyle(.secondary)
-        Group {
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 4) {
-                    title
-                    greek
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    title.layoutPriority(1)  // même raison que dans EntryRow
-                    Spacer(minLength: 8)
-                    greek
-                }
-            }
+        WordAndScriptRow(count: 0) {
+            Text(UnbrokenTranscription.display(entry.title))
+                .font(ONTUI.hebreu(.ligne))
+                .foregroundStyle(theme.ink)
+        } script: {
+            Text(entry.form)
+                .font(OriginalScriptFont.font(entry.language, size: 19, theme: theme, relativeTo: .body))
+                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 3)
         .contentShape(.rect)
@@ -328,12 +430,51 @@ private struct WordWrappingHebrew: View {
     let font: Font
 
     var body: some View {
-        ZStack(alignment: .trailing) {
-            ForEach(Array(text.split(separator: " ").enumerated()), id: \.offset) { _, word in
-                Text(word).font(font).fixedSize().hidden().accessibilityHidden(true)
+        WidestWordLayout {
+            ZStack {
+                ForEach(Array(text.split(separator: " ").enumerated()), id: \.offset) { _, word in
+                    Text(word).font(font).fixedSize()
+                }
             }
+            .hidden()
+            .accessibilityHidden(true)
             Text(text).font(font)
         }
+    }
+}
+
+/// Deux enfants : la sonde des mots, cachée, puis le texte.
+///
+/// Une rangée offre d'abord à l'hébreu une part égale de la place, parfois
+/// plus étroite que son mot. Le texte se mesure alors à la largeur du mot, et
+/// non à cette part : il s'y repliait lettre par lettre, et la rangée gardait
+/// la hauteur de ces lignes fantômes sous un mot écrit sur une seule (#1119).
+private struct WidestWordLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        let widestWord = subviews[0].sizeThatFits(.unspecified).width
+        let width = proposal.width.map { max($0, widestWord) }
+        let text = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return CGSize(width: max(text.width, widestWord), height: text.height)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        guard subviews.count == 2 else { return }
+        subviews[0].place(at: bounds.origin, proposal: .zero)
+        subviews[1].place(
+            at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing,
+            proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+
+    /// La ligne du texte, sur laquelle la rangée aligne le titre et le compte.
+    func explicitAlignment(
+        of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
+        subviews: Subviews, cache: inout ()
+    ) -> CGFloat? {
+        guard subviews.count == 2 else { return nil }
+        return subviews[1].dimensions(in: ProposedViewSize(width: bounds.width, height: nil))[guide]
     }
 }
 
@@ -342,12 +483,11 @@ private struct RangeeDeNom: View {
     let nom: ShemEntry
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        WordAndScriptRow(count: nom.bodyCount ?? 0) {
             Text(UnbrokenTranscription.display(nom.title))
                 .font(ONTUI.hebreu(.ligne))
-                .foregroundStyle(ONTColors.shem(theme.mode))
-                .layoutPriority(1)  // même raison que dans EntryRow
-            Spacer(minLength: 8)
+                .foregroundStyle(ONTColors.name(nom.natures, theme.mode))
+        } script: {
             if let hebrew = nom.hebrew {
                 WordWrappingHebrew(text: hebrew, font: theme.hebreuDInterface(ONTUI.points(21)))
                     .foregroundStyle(.secondary)
@@ -358,15 +498,6 @@ private struct RangeeDeNom: View {
                     text: greek,
                     font: OriginalScriptFont.font(.greek, size: 19, theme: theme, relativeTo: .body))
                     .foregroundStyle(.secondary)
-            }
-            // Le compte des passages, dans la même colonne que celui d'un
-            // terme : sans lui, l'hébreu d'un nom ne s'alignerait pas sur
-            // celui des termes.
-            if let passages = nom.bodyCount, passages > 0 {
-                Text("\(passages)")
-                    .font(ONTUI.caption2.monospacedDigit())
-                    .foregroundStyle(.tertiary)
-                    .frame(minWidth: 28, alignment: .trailing)
             }
         }
     }

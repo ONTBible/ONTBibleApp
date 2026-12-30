@@ -3045,6 +3045,7 @@ mod tests {
                 translit: t.into(),
                 hebrew: h.into(),
                 cible: None,
+                trailing: None,
             }
         }
         fn v(n: u32, noeud: Inline) -> crate::schema::Verse {
@@ -3113,6 +3114,7 @@ mod tests {
                 translit: t.into(),
                 hebrew: h.into(),
                 cible: None,
+                trailing: None,
             }
         }
 

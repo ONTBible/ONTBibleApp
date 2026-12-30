@@ -54,14 +54,18 @@ public struct GlossaryEntry: Hashable, Sendable, Identifiable {
     /// La langue où le texte écrit le mot (#1063) — l'hébreu, sauf ligne
     /// `Langue :` dans la fiche.
     public let language: SourceLanguage
+    /// Son thème (#1109), quand la fiche en déclare un.
+    public let theme: WordTheme?
 
     public init(
         lemma: String, title: String, tagged: Bool, forms: [String],
         hebrew: String?, rendering: String?, definition: [Block]?,
         taggingNote: [Block]?, firstUse: String?, sourceSection: String?,
         count: Int, bodyCount: Int, glossCount: Int,
-        nature: WordNature = .word, language: SourceLanguage = .hebrew
+        nature: WordNature = .word, language: SourceLanguage = .hebrew,
+        theme: WordTheme? = nil
     ) {
+        self.theme = theme
         self.nature = nature
         self.language = language
         self.lemma = lemma

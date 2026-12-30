@@ -29,6 +29,8 @@ import SwiftUI
 /// s'affirme en aplat, et c'est voulu : les deux disent « ceci n'est pas du
 /// corpus, c'est l'app qui te parle ».
 struct HeroDePrononciation: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     let action: () -> Void
 
     init(action: @escaping () -> Void) {
@@ -42,12 +44,20 @@ struct HeroDePrononciation: View {
     // recopié de travers dans l'onglet Bible, avec onze propriétés
     // différentes dont aucune n'était une décision.
     var body: some View {
-        ONTHero(
-            "Comment ça se prononce",
-            sousTitre: "Les sons que le français n'a pas",
-            icone: "waveform",
-            action: action
-        )
+        Group {
+            // En très gros texte, le hero entier prenait la moitié de l'écran
+            // et ne laissait voir aucun mot du lexique (#1119).
+            if typeSize.isAccessibilitySize {
+                ONTHero("Prononciation", icone: "waveform", action: action)
+            } else {
+                ONTHero(
+                    "Comment ça se prononce",
+                    sousTitre: "Les sons que le français n'a pas",
+                    icone: "waveform",
+                    action: action
+                )
+            }
+        }
         .accessibilityLabel("Comment se prononce ce qui est écrit")
         .accessibilityHint("Ouvre la feuille de prononciation")
     }
