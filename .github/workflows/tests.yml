@@ -707,7 +707,10 @@ jobs:
                           capture_output=True, text=True, check=True).stdout.strip())
                       raise SystemExit
 
-          if candidats:
+          # **Jamais sur un runner.** Le job supprime en sortant l'appareil dont
+          # il s'est servi : emprunté à une autre session, il disparaissait sous
+          # elle (#1170, 30/12/26).
+          if candidats and not runner:
               print(max(candidats)[1])
               raise SystemExit
 

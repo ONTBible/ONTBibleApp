@@ -83,11 +83,15 @@ extension XCUIApplication {
         return app
     }
 
+    /// Third in the bar: Bible, Ḥuqqot, Récents, Lexique. By position, since
+    /// its name follows the language.
+    private var recentsTab: XCUIElement { tabBars.buttons.element(boundBy: 2) }
+
     /// Opens one card per chapter in the group shown, then comes back to
     /// Récents.
     func openCards(_ chapters: [(book: String, chapter: String)]) {
         for (book, chapter) in chapters {
-            tabBars.buttons.element(boundBy: 1).tap()
+            recentsTab.tap()
             // Each group is a page, and the pages beside the one shown keep
             // their own « + » card off screen: take the one on screen.
             let newTab = buttons.matching(identifier: "new-tab-card").allElementsBoundByIndex
@@ -109,7 +113,7 @@ extension XCUIApplication {
             else { return }
             sleep(2)
         }
-        tabBars.buttons.element(boundBy: 1).tap()
+        recentsTab.tap()
         sleep(2)
         // Récents comes back scrolled to the last card opened; a grid of ten
         // hides its own title, which the scrolling test starts by looking at.

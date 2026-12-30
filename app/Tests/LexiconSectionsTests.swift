@@ -159,6 +159,16 @@ struct LexiconSectionsTests {
         #expect(ids(.places).count == 2)
     }
 
+    /// Un mot grec cité dans le texte arrive ici comme n'importe quel mot d'or.
+    @Test("un mot d'or qui porte une clé grecque ouvre la fiche grecque")
+    func goldWordsCanBeGreek() async {
+        let model = await sourcesModel()
+        #expect(model.isSourceWord("grc-logos"))
+        #expect(model.sourceWord("grc-logos") != nil)
+        #expect(!model.isSourceWord("qahal"))
+        #expect(!model.isSourceWord("mot-inconnu"))
+    }
+
     // MARK: - La feuille de filtre
 
     /// Le nombre écrit sur une pastille est une promesse : la toucher doit

@@ -563,6 +563,7 @@ fn index_occurrences(
     glossary: &mut [GlossaryEntry],
     form_index: &HashMap<String, String>,
     shem_lemmas: &HashSet<String>,
+    greek_keys: &HashSet<String>,
 ) -> Indexed {
     let known: HashSet<String> = glossary.iter().map(|e| e.lemma.clone()).collect();
     let mut occurrences: BTreeMap<String, Vec<Occurrence>> = BTreeMap::new();
@@ -597,6 +598,10 @@ fn index_occurrences(
             let gloses_chars: Vec<char> = avec_gloses.chars().collect();
 
             let mut cursors: HashMap<String, usize> = HashMap::new();
+
+            // Un mot grec ouvre l'autre lexique, qui liste déjà ses versets : il
+            // n'a pas d'entrée ici, et n'est pas inconnu pour autant.
+            terms.retain(|t| !greek_keys.contains(&t.lemma));
 
             for term in terms {
                 // La règle de déduction du §2.5 : une forme dérivée ouvre la
@@ -1132,11 +1137,9 @@ pub fn build() -> Result<BuildResult, String> {
     // Les noms que les tables désignent (`Kefaʾ`) sont des fiches de
     // `lexique/`, donc des clés de `fiches`.
     let fiches_grecques = crate::greek_lexicon::read_fiches(&racine)?;
-    let tables_grecques = crate::greek_lexicon::read_tables(
-        &racine,
-        &fiches_grecques.iter().map(|f| f.key.clone()).collect(),
-        &fiches.keys().cloned().collect(),
-    )?;
+    let greek_keys: HashSet<String> = fiches_grecques.iter().map(|f| f.key.clone()).collect();
+    let tables_grecques =
+        crate::greek_lexicon::read_tables(&racine, &greek_keys, &fiches.keys().cloned().collect())?;
     // Les mêmes fiches, traduites — `traductions/<langue>/lexique/`. Leur
     // titre et leur corps seulement : voir `TranslatedFiche`.
     let translated_fiches = crate::reference::read_translated_fiches(&racine)?;
@@ -1259,6 +1262,7 @@ pub fn build() -> Result<BuildResult, String> {
         // Les formes que les fiches déclarent et leurs graphies en `th`
         // ouvrent une fiche elles aussi.
         .chain(form_index.keys().cloned())
+        .chain(greek_keys.iter().cloned())
         .collect();
     let mut ors_morts: Vec<String> = Vec::new();
     for entry in &glossary {
@@ -1615,7 +1619,7 @@ pub fn build() -> Result<BuildResult, String> {
     //
     // Le détail de la décision — et de ce qu'on refuse de deviner — vit dans
     // `niveau_trois.rs`.
-    let restes_du_niveau_trois = {
+    let (restes_du_niveau_trois, translit_index) = {
         // Une fiche de Shem déclare ses formes comme les autres : *Kūsh* ouvre
         // `Koush`, que sa clé seule ne laisse pas retrouver.
         let published: HashSet<String> = shemot.iter().map(|e| e.lemma.clone()).collect();
@@ -1667,7 +1671,7 @@ pub fn build() -> Result<BuildResult, String> {
                 niveau_trois::resoudre(n, &index, &mut restes);
             }
         }
-        restes
+        (restes, index)
     };
     // **Les renvois des fiches, résolus comme ceux des livres.**
     //
@@ -1722,10 +1726,32 @@ pub fn build() -> Result<BuildResult, String> {
             renvois::resoudre_les_references(&mut c.blocks, &index);
         }
     }
+    // Leurs mots aussi, comme ceux des unités et des fiches : sans ces deux
+    // passes, une forme fléchie y gardait un lemme qu'aucune fiche livrée ne
+    // porte, et le mot doré n'ouvrait rien (#1172).
+    {
+        let formes: BTreeMap<String, String> = form_index
+            .iter()
+            .map(|(f, l)| (f.clone(), l.clone()))
+            .collect();
+        // Le rapport suit le corpus publié ; les ḥuqqot n'y ajoutent pas leurs
+        // translittérations non résolues.
+        let mut unreported = niveau_trois::Restes::default();
+        for c in &mut chuqqot.publiees {
+            controles::canoniser(&mut c.blocks, &formes);
+            niveau_trois::resoudre(&mut c.blocks, &translit_index, &mut unreported);
+        }
+    }
     let chuqqot = chuqqot;
 
     let shem_lemmas: HashSet<String> = shemot.iter().map(|s| s.lemma.clone()).collect();
-    let mut indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index, &shem_lemmas);
+    let mut indexed = index_occurrences(
+        &lu.chapters,
+        &mut glossary,
+        &form_index,
+        &shem_lemmas,
+        &greek_keys,
+    );
     let order = ReadingOrder::new(
         corpora
             .iter()
@@ -2295,7 +2321,13 @@ pub fn build() -> Result<BuildResult, String> {
     // toute leur raison d'être — le rapport rendait `0` en normalisant
     // autrement que le fichier livré.
     let unites_publiees: Vec<&Chapter> = written.iter().flat_map(|b| unites(b)).collect();
-    let liens_morts = controles::liens_morts(&unites_publiees, &glossary, &shemot);
+    let liens_morts = controles::liens_morts(
+        &unites_publiees,
+        &glossary,
+        &shemot,
+        &chuqqot.publiees,
+        &greek_keys,
+    );
     let hors_de_portee = controles::hors_de_portee(&unites_publiees);
     let formes_partagees = controles::formes_a_deux_proprietaires(&glossary);
     let deux_couches = controles::lemmes_des_deux_couches(&glossary, &shemot);
@@ -3699,7 +3731,13 @@ mod tests {
         let mut glossary = vec![];
         let shem_lemmas: HashSet<String> =
             ["qayin", "moreh"].iter().map(|s| s.to_string()).collect();
-        let indexed = index_occurrences(&[chapitre], &mut glossary, &HashMap::new(), &shem_lemmas);
+        let indexed = index_occurrences(
+            &[chapitre],
+            &mut glossary,
+            &HashMap::new(),
+            &shem_lemmas,
+            &HashSet::new(),
+        );
 
         let qayin = &indexed.shem_occurrences["qayin"];
         let lieux: Vec<(Option<u32>, TermLevel)> =
