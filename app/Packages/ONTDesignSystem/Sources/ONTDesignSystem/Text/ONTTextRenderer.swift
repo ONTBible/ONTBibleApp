@@ -648,8 +648,36 @@ extension [Inline] {
             }
         }
 
+        // Seulement dans un texte annoté : celui qui ne l'est pas a ses
+        // retours pour lui-même, et les garde.
+        if !showGloss, contains(where: \.isAnnotation) { kept = kept.joiningInterruptedSentences() }
+
         let recolle = kept.mergingText()
         return (showLevel3 ? recolle : recolle.droppingEmptyParentheses()).tighteningWhitespace()
+    }
+
+    /// **Sans les gloses, on ne va à la ligne qu'entre deux phrases** (Gloire,
+    /// 30/12/26, #1101).
+    ///
+    /// Une ligne du vault est une ligne à l'écran : avec les gloses, le retour
+    /// aère un texte dense ; sans elles, il coupait 1:27 en trois. Une phrase
+    /// finie garde ses retours, une parole s'ouvre à la ligne, l'hébreu tient
+    /// la sienne ; partout ailleurs la phrase continue, et le retour devient
+    /// une espace.
+    func joiningInterruptedSentences() -> [Inline] {
+        var output: [Inline] = []
+        var index = startIndex
+        while index < endIndex {
+            let gap = self[index...].prefix { $0.isLineBreak || $0.isBlank }
+            guard gap.contains(where: \.isLineBreak) else {
+                output.append(self[index])
+                index += 1
+                continue
+            }
+            output += gap.standing(between: output.last?.edgeText, and: self[gap.endIndex...].first?.edgeText)
+            index = gap.endIndex
+        }
+        return output
     }
 
     /// **Une parenthèse que le retrait a vidée part avec lui.**
@@ -716,5 +744,41 @@ extension [Inline] {
             if trimmed.isEmpty { output.removeFirst() } else { output[0] = .text(trimmed) }
         }
         return output
+    }
+}
+
+extension ArraySlice<Inline> {
+    /// Ce qui reste de ces retours entre deux textes.
+    fileprivate func standing(between before: String?, and after: String?) -> [Inline] {
+        let closing: Set<Character> = ["»", "”", "’", ")", "]", "\""]
+        guard let last = before?.last(where: { !$0.isWhitespace && !closing.contains($0) }),
+              let first = after?.first(where: { !$0.isWhitespace }), !".!?…".contains(last)
+        else { return Array(self) }
+        return "«“".contains(first) ? [.lineBreak] : [.text(" ")]
+    }
+}
+
+extension Inline {
+    fileprivate var isAnnotation: Bool {
+        switch self {
+        case .gloss, .translit: true
+        default: false
+        }
+    }
+
+    fileprivate var isLineBreak: Bool { if case .lineBreak = self { true } else { false } }
+
+    fileprivate var isBlank: Bool {
+        if case .text(let value) = self { value.allSatisfy(\.isWhitespace) } else { false }
+    }
+
+    /// Le texte que ce nœud montre au bord d'un retour ; `nil` pour l'hébreu,
+    /// qui tient sa ligne.
+    fileprivate var edgeText: String? {
+        switch self {
+        case .lineBreak, .hebrew, .gloss: nil
+        case .translit(let value, _, _): value
+        default: [self].plainText()
+        }
     }
 }
