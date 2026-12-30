@@ -164,7 +164,8 @@ public struct LexiconTab: View {
                 text: $search,
                 prompt: "Un terme, un mot français, de l'hébreu…"
             )
-            .ontFeuille(presentee: $filtering, titre: String(localized: "Filtre")) {
+            // À mi-hauteur, le bouton du bas cachait les noms et les thèmes.
+            .ontFeuille(presentee: $filtering, titre: String(localized: "Filtre"), paliers: .pleine) {
                 LexiconFilterSheet(filter: $filter, search: search, model: model) { filtering = false }
                     // La présentation capture le thème plus haut : le reposer
                     // au plus près, comme les autres feuilles.

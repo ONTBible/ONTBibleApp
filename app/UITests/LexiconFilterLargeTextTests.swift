@@ -73,8 +73,14 @@ final class LexiconFilterLargeTextTests: XCTestCase {
             var visible = sheet.frame.intersection(app.windows.firstMatch.frame)
             visible.size.height = app.buttons["show-filtered-entries"].frame.minY - visible.minY
             XCTAssertTrue(entry.waitForExistence(timeout: 5), "la feuille ne propose pas « \(choice) »")
-            for _ in 0..<4 where !isWholeOnScreen(entry, in: visible) {
-                sheet.swipeUp()
+            // Un glissé court et sans élan : `swipeUp` sautait par-dessus une
+            // pastille, et l'épreuve ne remonte jamais.
+            for _ in 0..<20 where !isWholeOnScreen(entry, in: visible) {
+                sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                    .press(
+                        forDuration: 0.05,
+                        thenDragTo: sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)),
+                        withVelocity: .slow, thenHoldForDuration: 0.1)
             }
             attachScreenshot("feuille-\(size)-\(choice)")
             XCTAssertTrue(

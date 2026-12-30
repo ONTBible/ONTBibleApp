@@ -11,6 +11,8 @@ import SwiftUI
 struct LexiconFilterSheet: View {
     @Environment(\.ontTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.locale) private var locale
     private let spacing = ONTSpacing()
 
     @Binding private var filter: LexiconFilter
@@ -100,7 +102,11 @@ struct LexiconFilterSheet: View {
                 .font(ONTUI.enteteDeListe)
                 .foregroundStyle(ONTColors.inkSoft(theme.mode))
                 .accessibilityAddTraits(.isHeader)
-            ONTFlowLayout(spacing: spacing.s, lineSpacing: spacing.s) { chips() }
+            let layout =
+                textSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: spacing.s))
+                : AnyLayout(ONTFlowLayout(spacing: spacing.s, lineSpacing: spacing.s))
+            layout { chips() }
         }
     }
 
@@ -117,16 +123,35 @@ struct LexiconFilterSheet: View {
         let ink = chosen ? ONTColors.onBrand(theme.mode) : ONTColors.ink(theme.mode)
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return Button { change(choose) } label: {
-            HStack(spacing: spacing.s) {
-                // La coche, et pas la seule couleur : le choix se voit aussi
-                // quand les teintes se distinguent mal.
-                if chosen {
-                    Image(systemName: "checkmark").fontWeight(.semibold)
+            // La coche, et pas la seule couleur : le choix se voit aussi quand
+            // les teintes se distinguent mal.
+            let tick = Image(systemName: "checkmark").fontWeight(.semibold)
+            let name = Text(label).fontWeight(chosen ? .semibold : .regular)
+                .shrinksRatherThanBreakingWords(in: label)
+            let number = Text(count, format: .number.locale(locale))
+                .monospacedDigit()
+                .foregroundStyle(chosen ? ink : ONTColors.inkSoft(theme.mode))
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
+            Group {
+                // En très gros texte, un nom et son nombre côte à côte se
+                // coupaient l'un l'autre : « Verbe / s », « 187 / 1 ».
+                if textSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 0) {
+                        name
+                        HStack(spacing: spacing.s) {
+                            if chosen { tick }
+                            number
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    HStack(spacing: spacing.s) {
+                        if chosen { tick }
+                        name
+                        number
+                    }
                 }
-                Text(label).fontWeight(chosen ? .semibold : .regular)
-                Text(count, format: .number)
-                    .monospacedDigit()
-                    .foregroundStyle(chosen ? ink : ONTColors.inkSoft(theme.mode))
             }
             .font(ONTUI.body)
             .foregroundStyle(ink)
@@ -140,7 +165,7 @@ struct LexiconFilterSheet: View {
         .buttonStyle(.ontPresse)
         // Un choix pris se rend toujours, même s'il ne donne rien.
         .disabled(count == 0 && !chosen)
-        .opacity(count == 0 && !chosen ? 0.4 : 1)
+        .opacity(count == 0 && !chosen ? 0.6 : 1)
         .accessibilityLabel(label)
         .accessibilityValue(Text("\(count) fiches"))
         .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -149,7 +174,13 @@ struct LexiconFilterSheet: View {
     private func showResults(_ count: Int) -> some View {
         Button(action: close) {
             Group {
-                if count > 0 { Text("Voir \(count) fiches") } else { Text("Aucun mot avec ces filtres") }
+                if count > 0 {
+                    // La même locale que les pastilles : « 1.871 » s'écrivait
+                    // sous « 1 871 ».
+                    Text(String(localized: "Voir \(count) fiches", locale: locale))
+                } else {
+                    Text("Aucun mot avec ces filtres")
+                }
             }
             .font(ONTUI.body.weight(.semibold))
             .multilineTextAlignment(.center)

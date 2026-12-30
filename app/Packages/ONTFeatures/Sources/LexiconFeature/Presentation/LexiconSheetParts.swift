@@ -50,7 +50,7 @@ struct LexiconSheetHeader<Details: View>: View {
 extension View {
     /// Une ligne par mot au plus : couper un mot en demanderait une de plus, et
     /// le texte rétrécit donc à la place.
-    fileprivate func shrinksRatherThanBreakingWords(in text: String) -> some View {
+    func shrinksRatherThanBreakingWords(in text: String) -> some View {
         lineLimit(max(1, text.split(separator: " ").count))
             .minimumScaleFactor(0.4)
     }
