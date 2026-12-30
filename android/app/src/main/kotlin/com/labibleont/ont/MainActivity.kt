@@ -212,6 +212,10 @@ import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.rememberUnitWords
 import com.labibleont.ont.features.you.DailyVerseSettings
 import com.labibleont.ont.features.you.DestinationVous
+import com.labibleont.ont.features.you.WhatsNewModel
+import com.labibleont.ont.features.you.WhatsNewDialog
+import com.labibleont.ont.features.you.WhatsNewContent
+import com.labibleont.ont.features.you.ReleaseNotes
 import com.labibleont.ont.features.you.OpenSourceLicenses
 import com.labibleont.ont.features.you.ParutionsSettings
 import com.labibleont.ont.features.you.ReadingSettings
@@ -865,6 +869,19 @@ public class MainActivity : ComponentActivity() {
                     )
                 },
             )
+            // Les dates du paquet et non un fichier laissé par la version
+            // d'avant : une installation neuve n'a jamais été mise à jour.
+            val whatsNew: WhatsNewModel = viewModel(
+                key = "whats-new",
+                factory = fabrique {
+                    WhatsNewModel(
+                        version = BuildConfig.VERSION_NAME,
+                        hasReadBefore = wasUpdated(applicationContext),
+                        mayInterrupt = !LaunchNotificationPrompt.isAutomated(intent),
+                        lastSeen = StoredLastSeenRelease(applicationContext),
+                    )
+                },
+            )
             val qahal: QahalModel = viewModel(
                 key = "qahal",
                 factory = fabrique { QahalModel(vivier, corpus) },
@@ -912,13 +929,17 @@ public class MainActivity : ComponentActivity() {
             ONTTheme(theme = preferences.theme) {
             CompositionLocalProvider(LocalHebreuDInterface provides preferences.interfaceHebrewFont) {
               CompositionLocalProvider(LocalBookNaming provides preferences.bookNaming) {
+                val askForNotifications = {
+                    if (LaunchNotificationPrompt.shouldAsk(this, intent)) {
+                        LaunchNotificationPrompt.markAsked(this)
+                        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+                // Les nouveautés d'abord, s'il y en a ; la demande
+                // d'autorisation vient quand on les ferme, et non par-dessus.
+                WhatsNewDialog(whatsNew, onClose = askForNotifications)
                 AvecOuverture(
-                    afterOpening = {
-                        if (LaunchNotificationPrompt.shouldAsk(this, intent)) {
-                            LaunchNotificationPrompt.markAsked(this)
-                            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    },
+                    afterOpening = { if (!whatsNew.showIfPending()) askForNotifications() },
                 ) {
                 ClavierQuiSeRange {
                 Racine(
@@ -1526,6 +1547,7 @@ private fun Racine(
                 }
             },
             peutAdministrer = DroitsAffiches.peutAdministrer(droits),
+            releaseVersion = ReleaseNotes.of(BuildConfig.VERSION_NAME)?.version,
             onAller = {
             // Depuis la feuille du compte : on la referme, et le réglage
             // s'ouvre en plein écran comme depuis l'onglet.
@@ -1733,6 +1755,7 @@ private fun Racine(
                 DestinationVous.CATALOGUE -> "Design system"
                 DestinationVous.REGISTRE_DES_DROITS -> stringResource(FeaturesR.string.registre_titre)
                 DestinationVous.LICENCES -> stringResource(FeaturesR.string.open_source_licenses)
+                DestinationVous.NOUVEAUTES -> stringResource(FeaturesR.string.whats_new)
             }
             Ecran.Onglets -> null
         }
@@ -2084,6 +2107,8 @@ private fun Racine(
                         DestinationVous.PARUTIONS -> ParutionsSettings()
                         DestinationVous.CATALOGUE -> DSCatalog()
                         DestinationVous.LICENCES -> OpenSourceLicenses()
+                        DestinationVous.NOUVEAUTES ->
+                            ReleaseNotes.of(BuildConfig.VERSION_NAME)?.let { WhatsNewContent(it) }
                         // Le registre se lit hors du fil principal : le service est
                         // bloquant. Le serveur revérifie le droit à chaque lecture —
                         // un 403 s'affiche, il ne se contourne pas.

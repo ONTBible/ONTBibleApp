@@ -330,6 +330,20 @@
     <string name="filter_since_a_month">この1か月</string>
     <string name="filter_new_entries">新しい項目</string>
     <string name="chuqqah_new">新着</string>
+    <string name="whats_new">新機能</string>
+    <string name="whats_new_title">ONT聖書の新機能</string>
+    <string name="whats_new_continue">続ける</string>
+    <string name="whats_new_greek_title">辞典がギリシア語に対応</string>
+    <string name="whats_new_greek_text">新約聖書の約5,000語に、それぞれの項目ができました。</string>
+    <string name="whats_new_filters_title">辞典のフィルタ</string>
+    <string name="whats_new_filters_text">言語、語の種類、テーマで絞り込み、この1か月に届いた項目も見つけられます。</string>
+    <string name="whats_new_paragraphs_title">段落で読む</string>
+    <string name="whats_new_paragraphs_text">注解を隠しても、文の途中で行が切れなくなりました。</string>
+    <string name="whats_new_languages_title">7つの表示言語</string>
+    <string name="whats_new_languages_text">アプリはあなたの言語で表示されます。ONTの本文はフランス語のままです。</string>
+    <string name="whats_new_groups_title">「最近」にグループ</string>
+    <string name="whats_new_groups_text">タブをグループにまとめ、誤って閉じたタブを元の位置に開き直せます。</string>
+    <string name="whats_new_all_updates">すべてのアップデート</string>
     <plurals name="show_entries">
         <item quantity="other">%1$d件の項目を表示</item>
     </plurals>

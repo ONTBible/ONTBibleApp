@@ -330,6 +330,20 @@
     <string name="filter_since_a_month">最近一个月</string>
     <string name="filter_new_entries">新词条</string>
     <string name="chuqqah_new">新</string>
+    <string name="whats_new">新功能</string>
+    <string name="whats_new_title">ONT圣经新功能</string>
+    <string name="whats_new_continue">继续</string>
+    <string name="whats_new_greek_title">词典新增希腊语</string>
+    <string name="whats_new_greek_text">新约中近五千个词语有了各自的词条。</string>
+    <string name="whats_new_filters_title">词典筛选</string>
+    <string name="whats_new_filters_text">按语言、词语类型或主题筛选，并查看最近一个月新到的词条。</string>
+    <string name="whats_new_paragraphs_title">按段落阅读</string>
+    <string name="whats_new_paragraphs_text">隐藏注释后，句子中间不再断行。</string>
+    <string name="whats_new_languages_title">七种界面语言</string>
+    <string name="whats_new_languages_text">应用以您的语言显示，ONT 正文仍为法语。</string>
+    <string name="whats_new_groups_title">“最近”中的分组</string>
+    <string name="whats_new_groups_text">将标签页分组整理，并可在原位重新打开误关的标签页。</string>
+    <string name="whats_new_all_updates">所有更新</string>
     <plurals name="show_entries">
         <item quantity="other">显示%1$d个词条</item>
     </plurals>
