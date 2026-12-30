@@ -315,6 +315,7 @@ extension GlossaryEntry {
             glossCount: dto.glossCount,
             nature: WordNature(code: dto.nature),
             language: SourceLanguage(code: dto.language),
+            greek: dto.greek.map { GreekForm(strong: $0.strong, form: $0.form) },
             theme: dto.theme.flatMap(WordTheme.init(rawValue:))
         )
     }

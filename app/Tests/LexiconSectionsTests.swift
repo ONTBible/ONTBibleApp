@@ -177,17 +177,17 @@ struct LexiconSectionsTests {
 
     private func sourcesModel(greek: [SourceLexiconEntry] = []) async -> LexiconModel {
         let qahal = GlossaryEntry(
-            lemma: "qahal", title: "qahal", tagged: false, forms: [], hebrew: nil, rendering: nil,
+            lemma: "qahal", title: "qahal", tagged: false, forms: [], hebrew: "קָהָל", rendering: nil,
             definition: nil, taggingNote: nil, firstUse: nil, sourceSection: "3.1", count: 0,
             bodyCount: 0, glossCount: 0, nature: .wordAndVerb)
         let bara = GlossaryEntry(
-            lemma: "bara", title: "bara", tagged: false, forms: [], hebrew: nil, rendering: nil,
+            lemma: "bara", title: "bara", tagged: false, forms: [], hebrew: "בָּרָא", rendering: nil,
             definition: nil, taggingNote: nil, firstUse: nil, sourceSection: "3.1", count: 0,
             bodyCount: 0, glossCount: 0, nature: .verb)
         let model = LexiconModel(
             glossary: Glossary(stored: [bara, qahal, term("yom", tagged: false, section: nil)]),
             shemot: Shemot(stored: [
-                ShemEntry(lemma: "Avraham", title: "ʾAvrāhām"),
+                ShemEntry(lemma: "Avraham", title: "ʾAvrāhām", hebrew: "אַבְרָהָם"),
                 ShemEntry(lemma: "Kefa", title: "Kefaʾ", language: .aramaic,
                           greek: [GreekForm(strong: "G4074", form: "Πέτρος")]),
                 ShemEntry(lemma: "Klopas", title: "Klōpas", language: .greek,
