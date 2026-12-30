@@ -36,6 +36,49 @@
   {
     "channel": "beta",
     "version": "1.1.0",
+    "date": "2026-12-31",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Le Lexique grec et ses filtres",
+        "text": "Près de cinq mille mots du Nouveau Testament ont leur fiche ; on trie par langue, par sorte de mot et par thème."
+      },
+      {
+        "title": "Les mots s’ouvrent",
+        "text": "Un mot doré d’une ḥuqqah ou un mot grec cité dans le texte mène à sa fiche."
+      },
+      {
+        "title": "Lire",
+        "text": "Sans les gloses, on ne va à la ligne qu’entre deux phrases."
+      },
+      {
+        "title": "Les onglets",
+        "text": "Ils se suivent : Bible, Ḥuqqot, Récents, Lexique. Un onglet de lecture fermé par erreur se rattrape avec « Annuler », sur iPhone et iPad."
+      },
+      {
+        "title": "La page entière",
+        "text": "Sur iPhone et iPad, une capture d’écran peut prendre toute une fiche ou toute une ḥuqqah."
+      },
+      {
+        "title": "Ce qui est nouveau",
+        "text": "Fiches et ḥuqqot récentes sont marquées un mois, et un écran « Nouveautés » suit la mise à jour, avec un lien vers l’historique."
+      },
+      {
+        "title": "Grands caractères",
+        "text": "Au plus grand texte, les écrans ne se chevauchent plus et les mots ne se coupent plus."
+      },
+      {
+        "title": "Votre compte",
+        "text": "Une réponse perdue ne vous déconnecte plus ; si la session est vraiment finie, l’app le dit."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.1.0",
     "date": "2026-12-25",
     "platforms": [
       "ios",
