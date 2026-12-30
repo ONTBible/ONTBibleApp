@@ -1173,7 +1173,7 @@ pub struct ShemEntry {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub greek: Vec<GreekForm>,
     /// **Ce que le nom désigne** (#1109) — `personne`, `lieu`, `peuple`,
-    /// `messager`, `nom divin`, dans l'ordre de la fiche : *Kənaʿan* est un
+    /// `messager`, `dieu`, `nom divin`, dans l'ordre de la fiche : *Kənaʿan* est un
     /// homme, un peuple et un pays. Lu dans la ligne `Nature :` de sa fiche ;
     /// vide quand elle n'en porte pas. Une liseuse ignore une valeur qu'elle
     /// ne connaît pas.
@@ -1251,7 +1251,7 @@ pub struct ShemIndexEntry {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub greek: Vec<GreekForm>,
     /// **Ce que le nom désigne** (#1109) — `personne`, `lieu`, `peuple`,
-    /// `messager`, `nom divin`, dans l'ordre de la fiche : *Kənaʿan* est un
+    /// `messager`, `dieu`, `nom divin`, dans l'ordre de la fiche : *Kənaʿan* est un
     /// homme, un peuple et un pays. Lu dans la ligne `Nature :` de sa fiche ;
     /// vide quand elle n'en porte pas. Une liseuse ignore une valeur qu'elle
     /// ne connaît pas.
@@ -1365,7 +1365,16 @@ pub const DIVINE_NAME: &str = "nom divin";
 
 /// Ce qu'une fiche de **Shem** peut déclarer, une ou plusieurs valeurs séparées
 /// par « · » (#1109). Une autre arrête la construction, comme [`NATURES`].
-pub const SHEM_NATURES: &[&str] = &["personne", "lieu", "peuple", "messager", DIVINE_NAME];
+///
+/// `dieu` : un dieu des nations — *Baʿal*, *Dāgōn*. Jamais un nom de l'Éternel.
+pub const SHEM_NATURES: &[&str] = &[
+    "personne",
+    "lieu",
+    "peuple",
+    "messager",
+    "dieu",
+    DIVINE_NAME,
+];
 
 /// **Les langues qu'une fiche peut déclarer** par sa ligne `Langue :`, et
 /// leur code ISO 639 sur le fil. L'hébreu est la langue par défaut : il sort
