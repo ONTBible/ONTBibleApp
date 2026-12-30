@@ -730,6 +730,12 @@ pub struct GlossaryEntry {
     /// Facultative, donc ignorée des versions installées (#1063).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nature: Option<String>,
+    /// **Le thème du mot** — `corps`, `parole`, `Temple et offrande`… — lu dans
+    /// la ligne `Thème :` de sa fiche (#1064, #1109). La liste fermée de
+    /// dix-sept est celle du lexique grec : les deux langues se filtrent
+    /// ensemble.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
     /// **La langue de la fiche**, en code ISO 639 : `arc` pour l'araméen,
     /// absente pour l'hébreu (#1063). Lue dans la ligne `Langue :` de sa
     /// fiche. Le lecteur l'écrit sous le titre — « Mot hébreu », « Mot

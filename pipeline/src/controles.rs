@@ -802,6 +802,7 @@ mod tests {
             first_use: None,
             source_section: None,
             nature: None,
+            theme: None,
             count: 0,
             body_count: 0,
             gloss_count: 0,

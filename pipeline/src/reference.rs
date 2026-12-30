@@ -720,6 +720,8 @@ pub struct Fiche {
     pub nature: Option<String>,
     /// La même ligne, dans une fiche de Shem (#1109). Vide pour un mot.
     pub shem_natures: Vec<String>,
+    /// La ligne `Thème :` — voir [`crate::greek_lexicon::THEMES`].
+    pub theme: Option<String>,
     /// Les noms grecs de `## Source` — voir [`greek_source_lines`].
     pub greek: Vec<crate::schema::GreekForm>,
     /// La langue — voir [`declared_language`] ; `None` : l'hébreu.
@@ -1146,6 +1148,7 @@ pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
                     names_a_bearer: names_a_bearer(&nom),
                     nature,
                     shem_natures,
+                    theme: crate::greek_lexicon::declared_theme(&texte, &nom)?,
                     greek: greek_source_lines(&texte),
                     language,
                 },
@@ -1402,6 +1405,7 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
                 first_use: term.first_use.clone(),
                 source_section: Some("2.5".into()),
                 nature: None,
+                theme: None,
                 count: 0,
                 body_count: 0,
                 gloss_count: 0,
@@ -1450,6 +1454,7 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
                 first_use: None,
                 source_section: Some(term.section.clone()),
                 nature: None,
+                theme: None,
                 count: 0,
                 body_count: 0,
                 gloss_count: 0,
@@ -1757,6 +1762,12 @@ mod fiches_sans_hebreu {
         assert!(read_one("Kenaʿan.md", "3667 a · כְּנָעַן")
             .shem_natures
             .is_empty());
+    }
+
+    #[test]
+    fn un_mot_hebreu_porte_son_theme() {
+        let f = read_one("ʾozen.md", "241 · אֹזֶן\nNature : mot\nThème : corps");
+        assert_eq!(f.theme.as_deref(), Some("corps"));
     }
 
     /// `YHWH.md` porte une majuscule, `ʾelohim.md` non : les deux sont des noms

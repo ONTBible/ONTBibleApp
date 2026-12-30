@@ -116,6 +116,16 @@ fn greek_source(texte: &str) -> Option<(Option<String>, String)> {
         .map(|g| (g.strong, g.form))
 }
 
+/// Le thème déclaré, ou l'erreur qui nomme la fiche et la valeur inconnue.
+pub fn declared_theme(texte: &str, fiche: &str) -> Result<Option<String>, String> {
+    match crate::reference::source_field(texte, "Thème") {
+        Some(t) if !THEMES.contains(&t.as_str()) => Err(format!(
+            "`{fiche}` déclare « Thème : {t} », hors de la liste fermée des dix-sept"
+        )),
+        other => Ok(other),
+    }
+}
+
 /// Une fiche, de son texte. `Err` nomme la fiche et ce qui manque.
 pub fn read_fiche(stem: &str, texte: &str) -> Result<GreekFiche, String> {
     let key = key_of(stem);
@@ -128,14 +138,7 @@ pub fn read_fiche(stem: &str, texte: &str) -> Result<GreekFiche, String> {
         format!("`{VAULT_DIR}/{stem}.md` : `## Source` ne porte pas « G… · forme grecque » ni « — · forme grecque »")
     })?;
     let nature = crate::reference::declared_nature(texte, stem)?;
-    let theme = crate::reference::source_field(texte, "Thème");
-    if let Some(t) = &theme {
-        if !THEMES.contains(&t.as_str()) {
-            return Err(format!(
-                "`{VAULT_DIR}/{stem}.md` déclare « Thème : {t} », hors de la liste fermée des dix-sept"
-            ));
-        }
-    }
+    let theme = declared_theme(texte, stem)?;
     let (forms, _refus) = crate::reference::formes_et_refus(texte);
     let blocks =
         crate::reference::blocs_de_prose(&crate::reference::without_machine_sections(texte));
