@@ -1678,8 +1678,16 @@
       "ios": "Thème des mots"
     },
     {
-      "name": "theme_all",
-      "ios": "Tous"
+      "name": "filter_reset",
+      "ios": "Réinitialiser"
+    },
+    {
+      "name": "show_entries",
+      "ios": "Voir %lld fiches"
+    },
+    {
+      "name": "entry_count",
+      "ios": "%lld fiches"
     },
     {
       "name": "divine_name",

@@ -332,7 +332,15 @@
     <string name="filter_vocabulary">Vocabulario</string>
     <string name="filter_names">Nombres</string>
     <string name="filter_word_theme">Tema de las palabras</string>
-    <string name="theme_all">Todos</string>
+    <string name="filter_reset">Restablecer</string>
+    <plurals name="show_entries">
+        <item quantity="one">Ver %1$d ficha</item>
+        <item quantity="other">Ver %1$d fichas</item>
+    </plurals>
+    <plurals name="entry_count">
+        <item quantity="one">%1$d ficha</item>
+        <item quantity="other">%1$d fichas</item>
+    </plurals>
     <string name="divine_name">Nombre de YHWH</string>
     <string name="nature_person">Persona</string>
     <string name="nature_place">Lugar</string>

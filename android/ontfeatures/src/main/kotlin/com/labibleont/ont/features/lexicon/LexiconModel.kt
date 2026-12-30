@@ -61,6 +61,23 @@ public class LexiconModel(
         if (scope.showsOnlyNames) wordTheme = null
     }
 
+    /** Toucher un choix le prend ; le toucher encore le rend. */
+    public fun toggle(scope: LexiconScope) {
+        choose(if (portee == scope) LexiconScope.ALL else scope)
+    }
+
+    public fun toggle(language: LanguageChoice) {
+        languageChoice = if (languageChoice == language) LanguageChoice.ALL else language
+    }
+
+    public fun toggle(theme: WordTheme) {
+        wordTheme = if (wordTheme == theme) null else theme
+    }
+
+    internal val filterCounts: LexiconFilterCounts by derivedStateOf {
+        index.counts(portee, requete, languageChoice, wordTheme)
+    }
+
     public val isFiltered: Boolean
         get() = portee != LexiconScope.ALL || languageChoice != LanguageChoice.ALL || wordTheme != null
 

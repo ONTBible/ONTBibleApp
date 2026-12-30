@@ -42,6 +42,18 @@ public enum class LexiconScope(internal val family: ScopeFamily) {
     internal val appearsOnlyWhenFilled: Boolean get() = showsOnlyNames && this != SHEMOT
 }
 
+/** Le nombre de fiches derrière chaque choix, et celui que la liste montre. */
+internal class LexiconFilterCounts(
+    val shown: Int,
+    private val scopes: Map<LexiconScope, Int>,
+    private val languages: Map<LanguageChoice, Int>,
+    private val themes: Map<WordTheme, Int>,
+) {
+    operator fun get(scope: LexiconScope): Int = scopes[scope] ?: 0
+    operator fun get(language: LanguageChoice): Int = languages[language] ?: 0
+    operator fun get(theme: WordTheme): Int = themes[theme] ?: 0
+}
+
 /** Les filtres d'une même famille, sous un même titre dans la feuille. */
 internal enum class ScopeFamily { EVERYTHING, VOCABULARY, NAMES }
 
@@ -189,15 +201,55 @@ internal class LexiconIndex(
         choice: LanguageChoice = LanguageChoice.ALL,
         theme: WordTheme? = null,
     ): List<LexiconRow> {
+        val found = search(query)
+        return items.filter { item ->
+            item.belongsTo(scope) &&
+                item.isIn(choice) &&
+                (theme == null || item.theme == theme) &&
+                found(item)
+        }.map { it.row }
+    }
+
+    /** Ce que donnerait chaque choix, les autres restant tels quels, en un seul passage. */
+    fun counts(
+        scope: LexiconScope,
+        query: String,
+        choice: LanguageChoice = LanguageChoice.ALL,
+        theme: WordTheme? = null,
+    ): LexiconFilterCounts {
+        val found = search(query)
+        var shown = 0
+        val scopeCounts = mutableMapOf<LexiconScope, Int>()
+        val languageCounts = mutableMapOf<LanguageChoice, Int>()
+        val themeCounts = mutableMapOf<WordTheme, Int>()
+        for (item in items) {
+            if (!found(item)) continue
+            val inScope = item.belongsTo(scope)
+            val inLanguage = item.isIn(choice)
+            val inTheme = theme == null || item.theme == theme
+            if (inScope && inLanguage && inTheme) shown++
+            if (inLanguage) {
+                for (other in LexiconScope.entries) {
+                    // Choisir une sorte de noms rend le thème.
+                    if (item.belongsTo(other) && (inTheme || other.showsOnlyNames)) scopeCounts.merge(other, 1, Int::plus)
+                }
+            }
+            if (inScope && inTheme) {
+                for (other in LanguageChoice.entries) if (item.isIn(other)) languageCounts.merge(other, 1, Int::plus)
+            }
+            if (inScope && inLanguage) item.theme?.let { themeCounts.merge(it, 1, Int::plus) }
+        }
+        return LexiconFilterCounts(shown, scopeCounts, languageCounts, themeCounts)
+    }
+
+    private fun Item.isIn(choice: LanguageChoice): Boolean =
+        choice.language == null || choice.language in languages
+
+    private fun search(query: String): (Item) -> Boolean {
         val raw = query.trim()
         val folded = SearchEngine.foldQuery(raw)
         val searching = folded.length >= 2
-        return items.filter { item ->
-            item.belongsTo(scope) &&
-                (choice.language == null || choice.language in item.languages) &&
-                (theme == null || item.theme == theme) &&
-                (!searching || item.matches(folded, raw))
-        }.map { it.row }
+        return { item -> !searching || item.matches(folded, raw) }
     }
 
     companion object {

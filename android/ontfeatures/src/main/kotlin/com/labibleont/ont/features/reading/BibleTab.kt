@@ -204,7 +204,7 @@ private fun CarteReprendre(position: ReadingPosition, unitTitle: String, unitTit
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(ONTRadius.block))
+            .clip(RoundedCornerShape(ONTRadius.hero))
             .background(ONTColors.surface(theme))
             .clickable { onReprendre(position) }
             .padding(espace.l),
