@@ -163,7 +163,8 @@ private fun ChipGroup(@StringRes title: Int, chips: @Composable () -> Unit) {
 @Composable
 private fun CountedChip(@StringRes label: Int, count: Int, chosen: Boolean, onToggle: () -> Unit) {
     val theme = LocalReadingTheme.current
-    val oneByLine = LocalDensity.current.fontScale >= ONE_CHIP_PER_LINE_FONT_SCALE
+    val fontScale = LocalDensity.current.fontScale
+    val oneByLine = fontScale >= ONE_CHIP_PER_LINE_FONT_SCALE
     // Un choix pris se rend toujours, même s'il ne donne rien.
     val enabled = count > 0 || chosen
     val countLabel = pluralStringResource(R.plurals.entry_count, count, count)
@@ -177,7 +178,7 @@ private fun CountedChip(@StringRes label: Int, count: Int, chosen: Boolean, onTo
             color = when {
                 chosen -> ONTColors.onBrand(theme)
                 enabled -> ONTColors.inkSoft(theme)
-                else -> ONTColors.inkSoft(theme).copy(alpha = 0.6f)
+                else -> ONTColors.ink(theme).copy(alpha = 0.6f)
             },
             modifier = Modifier.semantics { contentDescription = countLabel },
         )
@@ -203,7 +204,8 @@ private fun CountedChip(@StringRes label: Int, count: Int, chosen: Boolean, onTo
         // La coche, et pas la seule couleur : le choix se voit aussi quand les
         // teintes se distinguent mal.
         leadingIcon = if (chosen) {
-            { Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
+            // La coche grandit avec le texte qu'elle accompagne.
+            { Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize * fontScale.coerceAtLeast(1f))) }
         } else {
             null
         },
