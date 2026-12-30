@@ -297,4 +297,9 @@
     <string name="word_without_entry">Esta palabra aún no tiene ficha ONT.</string>
     <string name="strong_number">Strong %1$s</string>
     <string name="expand_entry">Ampliar la ficha</string>
+    <string name="session_lost_title">Su sesión ha caducado</string>
+    <string name="session_lost_message">Sus subrayados y notas permanecen en este dispositivo. Vuelva a iniciar sesión para reanudar la sincronización.</string>
+    <string name="sign_in_again">Volver a iniciar sesión</string>
+    <string name="later">Más tarde</string>
+    <string name="session_expired_reconnect">La sesión ha caducado: vuelva a iniciar sesión.</string>
 </resources>

@@ -291,4 +291,9 @@
     <string name="word_without_entry">この語にはまだ ONT の項目がありません。</string>
     <string name="strong_number">ストロング番号 %1$s</string>
     <string name="expand_entry">項目を拡大</string>
+    <string name="session_lost_title">セッションの有効期限が切れました</string>
+    <string name="session_lost_message">ハイライトとメモはこのデバイスに残っています。同期を再開するには、もう一度サインインしてください。</string>
+    <string name="sign_in_again">もう一度サインイン</string>
+    <string name="later">あとで</string>
+    <string name="session_expired_reconnect">セッションの有効期限が切れました。もう一度サインインしてください。</string>
 </resources>
