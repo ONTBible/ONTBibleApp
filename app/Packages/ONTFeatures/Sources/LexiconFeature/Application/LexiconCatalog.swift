@@ -125,6 +125,7 @@ struct LexiconCatalog: Sendable {
         case .places: item.designates.contains(.place)
         case .peoples: item.designates.contains(.people)
         case .messengers: item.designates.contains(.messenger)
+        case .foreignGods: item.designates.contains(.foreignGod)
         case .verbs: item.nature?.isVerb ?? false
         case .words: item.nature?.isWord ?? false
         }

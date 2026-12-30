@@ -37,6 +37,7 @@ enum FicheLanguageLabel {
             case .place: String(localized: "Lieu")
             case .people: String(localized: "Peuple")
             case .messenger: String(localized: "Messager")
+            case .foreignGod: String(localized: "Dieu des nations")
             case .divineName: String(localized: "Nom de l'Éternel")
             }
         }.joined(separator: " · ")

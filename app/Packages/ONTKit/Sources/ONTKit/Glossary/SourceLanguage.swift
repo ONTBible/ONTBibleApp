@@ -58,6 +58,8 @@ public enum ShemNature: Hashable, Sendable {
     case people
     /// *Mīkhāʾél*, *Gavřīʾél* : un envoyé.
     case messenger
+    /// Un dieu des nations : *Baʿal*, *Dāgōn*.
+    case foreignGod
     case divineName
 
     /// `nil` pour une valeur que cette version ne connaît pas : la fiche reste
@@ -68,6 +70,7 @@ public enum ShemNature: Hashable, Sendable {
         case "lieu": self = .place  // ne se traduit pas : valeur du fil
         case "peuple": self = .people  // ne se traduit pas : valeur du fil
         case "messager": self = .messenger  // ne se traduit pas : valeur du fil
+        case "dieu": self = .foreignGod  // ne se traduit pas : valeur du fil
         case "nom divin": self = .divineName  // ne se traduit pas : valeur du fil
         default: return nil
         }

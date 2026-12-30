@@ -113,6 +113,7 @@ struct LexiconSectionsTests {
         ShemEntry(lemma: "Kenaan", title: "Kənaʿan", natures: [.person, .people, .place]),
         ShemEntry(lemma: "Bavel", title: "Bāvèl", natures: [.place]),
         ShemEntry(lemma: "Mikhael", title: "Mīkhāʾél", natures: [.messenger]),
+        ShemEntry(lemma: "Dagon", title: "Dāgōn", natures: [.foreignGod]),
         ShemEntry(lemma: "Gur", title: "Gūř"),
     ]
 
@@ -135,6 +136,7 @@ struct LexiconSectionsTests {
         #expect(ids(model, .persons) == ["nom:Avraham", "nom:Kenaan"])
         #expect(ids(model, .peoples) == ["nom:Kenaan"])
         #expect(ids(model, .messengers) == ["nom:Mikhael"])
+        #expect(ids(model, .foreignGods) == ["nom:Dagon"])
         #expect(ids(model, .shemot).contains("nom:Gur"), "sans sorte, il reste un Shem")
     }
 
