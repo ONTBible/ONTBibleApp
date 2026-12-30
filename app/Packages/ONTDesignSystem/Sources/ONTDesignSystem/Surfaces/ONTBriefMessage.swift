@@ -159,6 +159,7 @@ struct BriefMessageCapsule: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .padding(.bottom, typeSize.isAccessibilitySize ? 12 : 0)
                 .accessibilityIdentifier("brief-message-undo")
             }
         }
