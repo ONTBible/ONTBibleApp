@@ -114,28 +114,7 @@ public struct BlocDeFiche: View {
             // « Prononciation » des fiches aussi : le signe en or à gauche,
             // l'explication alignée à droite. Une ligne sans signe occupe les
             // deux colonnes.
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 8) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    GridRow {
-                        if let ligne = LigneEtiquetee(item) {
-                            Text(ONTTextRenderer.compose(ligne.etiquette, theme: theme, fond: ONTTextStyle(
-                                font: theme.type.corpus.font.weight(.semibold), color: theme.accent,
-                                termFont: theme.type.term.font
-                            )))
-                            Text(ONTTextRenderer.compose(ligne.explication, theme: theme))
-                                .lineSpacing(4)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } else {
-                            Text(ONTTextRenderer.compose(item, theme: theme))
-                                .lineSpacing(4)
-                                .gridCellColumns(2)
-                        }
-                    }
-                }
-            }
-            // Une rangée de liste propose à la grille une hauteur trop courte,
-            // et la grille coupait chaque explication à une ligne (#1131).
-            .fixedSize(horizontal: false, vertical: true)
+            LabelledExplanations(items: items)
 
         case .list(_, let items):
             // Le « Voir aussi » est une liste, et c'est le bloc qui devenait le
@@ -201,6 +180,68 @@ extension BlocDeFiche {
         sortie += texte
         sortie += AttributedString("\u{00A0}»")
         return sortie
+    }
+}
+
+/// Une liste de « *signe* : explication », le signe en or.
+///
+/// **Aux tailles d'accessibilité, le signe passe au-dessus** : à côté de lui, il
+/// restait si peu de largeur que « l'allemand » se coupait en son milieu.
+private struct LabelledExplanations: View {
+    @Environment(\.ontTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    let items: [[Inline]]
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize { stacked } else { sideBySide }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                if let line = LigneEtiquetee(item) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        label(line)
+                        explanation(line.explication)
+                    }
+                } else {
+                    explanation(item)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var sideBySide: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 8) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                GridRow {
+                    if let line = LigneEtiquetee(item) {
+                        label(line)
+                        explanation(line.explication)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        explanation(item).gridCellColumns(2)
+                    }
+                }
+            }
+        }
+        // Une rangée de liste propose à la grille une hauteur trop courte, et la
+        // grille coupait chaque explication à une ligne (#1131).
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func label(_ line: LigneEtiquetee) -> some View {
+        Text(ONTTextRenderer.compose(line.etiquette, theme: theme, fond: ONTTextStyle(
+            font: theme.type.corpus.font.weight(.semibold), color: theme.accent,
+            termFont: theme.type.term.font
+        )))
+    }
+
+    private func explanation(_ nodes: [Inline]) -> some View {
+        Text(ONTTextRenderer.compose(nodes, theme: theme)).lineSpacing(4)
     }
 }
 
