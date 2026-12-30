@@ -69,6 +69,19 @@ class CorpusTest {
     }
 
     @Test
+    fun `la suite d'une parenthese de niveau 3 se lit et s'eteint avec elle`() {
+        val nodes = listOf(
+            Inline.Text("sans levain "),
+            Inline.Translit(
+                "matstsāh", "מַצָּה",
+                trailing = listOf(Inline.Text(" | "), Inline.Emphasis(listOf(Inline.Text("azumos"))), Inline.Text(" / ἄζυμος")),
+            ),
+        )
+        assertEquals("sans levain (matstsāh / מַצָּה | azumos / ἄζυμος)", nodes.plainText(level3 = true))
+        assertEquals("sans levain", nodes.plainText().trim())
+    }
+
+    @Test
     fun `un point ne prend pas d'espace devant, meme laisse par une omission`() {
         val nodes = listOf(
             Inline.Text("il était assis "),

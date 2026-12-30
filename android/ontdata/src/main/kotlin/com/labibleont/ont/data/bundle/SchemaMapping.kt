@@ -114,7 +114,7 @@ internal fun DtoInline.versDomaine(): Inline = when (this) {
         portee = portee.versDomaine(),
         cible = cible?.versDomaine(),
     )
-    is DtoInline.Translit -> Inline.Translit(translit, hebrew, cible?.versDomaine())
+    is DtoInline.Translit -> Inline.Translit(translit, hebrew, cible?.versDomaine(), trailing.orEmpty().versDomaine())
     is DtoInline.Heb -> Inline.Hebrew(v)
     is DtoInline.Gloss -> Inline.Gloss(children.versDomaine())
     is DtoInline.Accentuation -> Inline.Accentuation(children.versDomaine())
