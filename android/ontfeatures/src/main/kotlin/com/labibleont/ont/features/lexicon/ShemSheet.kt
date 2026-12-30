@@ -98,10 +98,11 @@ public fun ShemSheet(
         LexiconSheetHeader(
             original = entree.hebrew,
             title = entree.title,
-            titleColor = ONTColors.shem(theme),
+            titleColor = nameColor(entree.natures, theme),
             greekForms = entree.greek.map { it.form },
         ) {
             LanguageLine(nameLanguageLabel(entree.languages))
+            NaturesLine(entree.natures)
         }
 
         LexiconSectionTitle(stringResource(R.string.what_the_name_carries))

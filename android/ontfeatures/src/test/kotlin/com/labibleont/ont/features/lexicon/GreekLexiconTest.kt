@@ -103,7 +103,7 @@ class GreekLexiconTest {
 
     @Test
     fun `each nature and language has its own phrase`() {
-        val labels = SourceLanguage.entries.flatMap { l -> WordNature.entries.map { wordLanguageLabel(it, l) } }
+        val labels = SourceLanguage.entries.flatMap { l -> (WordNature.entries - WordNature.DIVINE_NAME).map { wordLanguageLabel(it, l) } }
         assertEquals(9, labels.toSet().size)
     }
 

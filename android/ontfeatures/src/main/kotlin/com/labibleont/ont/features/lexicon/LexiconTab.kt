@@ -86,10 +86,7 @@ public fun LexiconTab(
         }
 
         LexiconFilter(
-            scope = model.portee,
-            onScope = { model.portee = it },
-            language = model.languageChoice,
-            onLanguage = { model.languageChoice = it },
+            model = model,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
 
@@ -97,7 +94,7 @@ public fun LexiconTab(
         // Un autre filtre ou une autre recherche repart du haut : la liste
         // gardait sa position, et s'ouvrait au milieu des résultats.
         val etatDeLaListe = rememberLazyListState()
-        LaunchedEffect(model.portee, model.languageChoice, model.requete) { etatDeLaListe.scrollToItem(0) }
+        LaunchedEffect(model.portee, model.languageChoice, model.wordTheme, model.requete) { etatDeLaListe.scrollToItem(0) }
         LazyColumn(state = etatDeLaListe, modifier = Modifier.fillMaxWidth()) {
             items(rows, key = { it.id }, contentType = { it::class }) { row ->
                 val chosen = selection == row.id
@@ -109,11 +106,15 @@ public fun LexiconTab(
             }
             if (rows.isEmpty()) {
                 item {
-                    Text(
-                        stringResource(R.string.no_term_matches),
-                        color = ONTColors.inkSoft(theme),
-                        modifier = Modifier.padding(20.dp),
-                    )
+                    if (model.requete.isBlank() && model.isFiltered) {
+                        NothingMatchesFilters(onShowAll = model::showAll)
+                    } else {
+                        Text(
+                            stringResource(R.string.no_term_matches),
+                            color = ONTColors.inkSoft(theme),
+                            modifier = Modifier.padding(20.dp),
+                        )
+                    }
                 }
             }
         }
@@ -247,7 +248,7 @@ private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit, choisie: Bool
                 Text(
                     UnbrokenTranscription.display(nom.title),
                     style = hebreu(RoleDHebreu.Ligne),
-                    color = ONTColors.shem(theme),
+                    color = nameColor(nom.natures, theme),
                     modifier = Modifier.semantics { contentDescription = nom.title },
                 )
             },

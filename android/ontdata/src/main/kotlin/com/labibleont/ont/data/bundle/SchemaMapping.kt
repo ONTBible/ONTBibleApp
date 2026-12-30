@@ -51,7 +51,9 @@ import com.labibleont.ont.kit.glossary.GreekForm
 import com.labibleont.ont.kit.glossary.Occurrence
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
 import com.labibleont.ont.kit.glossary.SourceLanguage
+import com.labibleont.ont.kit.glossary.ShemNature
 import com.labibleont.ont.kit.glossary.WordNature
+import com.labibleont.ont.kit.glossary.WordTheme
 import com.labibleont.ont.kit.reader.DailyVerse
 import com.labibleont.ont.kit.search.SearchEngine
 import com.labibleont.ont.kit.search.SearchKind
@@ -135,6 +137,7 @@ internal fun DtoShemEntry.versDomaine(): ShemEntry =
         glossCount = glossCount,
         language = SourceLanguage.of(language),
         greek = greek.map { GreekForm(it.strong, it.form) },
+        natures = natures.mapNotNull(ShemNature::of),
     )
 
 internal fun ShemIndexEntry.versDomaine(): ShemEntry =
@@ -147,6 +150,7 @@ internal fun ShemIndexEntry.versDomaine(): ShemEntry =
         glossCount = glossCount,
         language = SourceLanguage.of(language),
         greek = greek.map { GreekForm(it.strong, it.form) },
+        natures = natures.mapNotNull(ShemNature::of),
     )
 
 internal fun DtoVerse.versDomaine(): Verse = Verse(n = n, nodes = nodes.versDomaine())
@@ -296,6 +300,7 @@ internal fun DtoGlossaryEntry.versDomaine(): GlossaryEntry = GlossaryEntry(
     glossCount = glossCount,
     language = SourceLanguage.of(language),
     nature = WordNature.of(nature),
+    theme = WordTheme.of(theme),
 )
 
 internal fun DtoOccurrence.versDomaine(): Occurrence = Occurrence(

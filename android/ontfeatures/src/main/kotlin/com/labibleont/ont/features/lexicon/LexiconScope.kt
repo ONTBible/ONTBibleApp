@@ -2,25 +2,48 @@ package com.labibleont.ont.features.lexicon
 
 import com.labibleont.ont.kit.corpus.ShemEntry
 import com.labibleont.ont.kit.glossary.GlossaryEntry
+import com.labibleont.ont.kit.glossary.ShemNature
 import com.labibleont.ont.kit.glossary.SourceLanguage
 import com.labibleont.ont.kit.glossary.SourceLexiconEntry
 import com.labibleont.ont.kit.glossary.WordNature
+import com.labibleont.ont.kit.glossary.WordTheme
 import com.labibleont.ont.kit.search.SearchEngine
 
 /**
  * Les filtres du lexique, dans l'ordre où ils s'affichent.
  *
  * Le 23/12/26, Gloire a fait de Tout le premier filtre, et celui de
- * l'ouverture (iOS #798) ; « Verbes » et « Mots » suivent les espèces (#1064).
+ * l'ouverture (iOS #798). Le 30/12/26, les noms se partagent en six sortes
+ * (#1109) : la feuille les réunit sous leur titre, et les mots sous le leur.
  */
-public enum class LexiconScope {
-    ALL,
-    TAGGED,
-    FIXED,
-    SHEMOT,
-    VERBS,
-    WORDS,
+public enum class LexiconScope(internal val family: ScopeFamily) {
+    ALL(ScopeFamily.EVERYTHING),
+    TAGGED(ScopeFamily.VOCABULARY),
+    FIXED(ScopeFamily.VOCABULARY),
+    VERBS(ScopeFamily.VOCABULARY),
+    WORDS(ScopeFamily.VOCABULARY),
+    SHEMOT(ScopeFamily.NAMES),
+    DIVINE_NAMES(ScopeFamily.NAMES),
+    PERSONS(ScopeFamily.NAMES),
+    PLACES(ScopeFamily.NAMES),
+    PEOPLES(ScopeFamily.NAMES),
+    MESSENGERS(ScopeFamily.NAMES),
+    FOREIGN_GODS(ScopeFamily.NAMES),
+    ;
+
+    /** Un nom n'a pas de thème. */
+    internal val showsOnlyNames: Boolean get() = family == ScopeFamily.NAMES
+
+    /**
+     * Ceux qui dépendent de ce que le vault écrit dans les fiches : un corpus
+     * d'avant #1109 ne dit pas ce que désigne un nom, et « Lieux » y ouvrirait
+     * une liste vide.
+     */
+    internal val appearsOnlyWhenFilled: Boolean get() = showsOnlyNames && this != SHEMOT
 }
+
+/** Les filtres d'une même famille, sous un même titre dans la feuille. */
+internal enum class ScopeFamily { EVERYTHING, VOCABULARY, NAMES }
 
 /**
  * La langue où le texte écrit la fiche, combinable avec chaque filtre :
@@ -88,6 +111,9 @@ internal class LexiconIndex(
         val languages: List<SourceLanguage>,
         /** `null` pour un nom propre : ni verbe ni mot, il a « Shemot ». */
         val nature: WordNature?,
+        val theme: WordTheme? = null,
+        /** Ce que désigne un nom ; vide pour un mot. */
+        val designates: List<ShemNature> = emptyList(),
     ) {
         // Un saut de ligne entre les champs : aucune requête repliée n'en
         // contient, donc aucune ne s'étend d'un champ à l'autre.
@@ -95,9 +121,17 @@ internal class LexiconIndex(
 
         fun belongsTo(scope: LexiconScope): Boolean = when (scope) {
             LexiconScope.ALL -> true
-            LexiconScope.TAGGED -> row is LexiconRow.Term && row.entry.tagged
+            // Un nom de YHWH n'en est plus : Gloire l'a rangé parmi les Shemot
+            // (30/12/26). Il garde l'or.
+            LexiconScope.TAGGED -> row is LexiconRow.Term && row.entry.tagged && nature != WordNature.DIVINE_NAME
             LexiconScope.FIXED -> row is LexiconRow.Term && row.entry.isFixedVocabulary
-            LexiconScope.SHEMOT -> row is LexiconRow.Name
+            LexiconScope.SHEMOT -> row is LexiconRow.Name || ShemNature.DIVINE_NAME in designates
+            LexiconScope.DIVINE_NAMES -> ShemNature.DIVINE_NAME in designates
+            LexiconScope.PERSONS -> ShemNature.PERSON in designates
+            LexiconScope.PLACES -> ShemNature.PLACE in designates
+            LexiconScope.PEOPLES -> ShemNature.PEOPLE in designates
+            LexiconScope.MESSENGERS -> ShemNature.MESSENGER in designates
+            LexiconScope.FOREIGN_GODS -> ShemNature.FOREIGN_GOD in designates
             LexiconScope.VERBS -> nature?.isVerb == true
             LexiconScope.WORDS -> nature?.isWord == true
         }
@@ -114,6 +148,8 @@ internal class LexiconIndex(
                 hebrew = entry.hebrew?.let(SearchEngine::stripHebrew),
                 languages = listOf(entry.language),
                 nature = entry.nature,
+                theme = entry.theme,
+                designates = if (entry.nature == WordNature.DIVINE_NAME) listOf(ShemNature.DIVINE_NAME) else emptyList(),
             )
         } + shemot.map { entry ->
             Item(
@@ -123,6 +159,7 @@ internal class LexiconIndex(
                 hebrew = null,
                 languages = entry.languages,
                 nature = null,
+                designates = entry.natures,
             )
         } + sourceWords.map { entry ->
             Item(
@@ -131,6 +168,7 @@ internal class LexiconIndex(
                 hebrew = null,
                 languages = listOf(entry.language),
                 nature = entry.nature,
+                theme = entry.theme,
             )
         }
         val keys = all.map { cleDeTri(it.row.title) }
@@ -139,10 +177,17 @@ internal class LexiconIndex(
             .map { all[it] }
     }
 
+    /** Les filtres qui montrent quelque chose, et les thèmes que porte au moins une fiche. */
+    val scopes: List<LexiconScope> = LexiconScope.entries.filter { scope ->
+        !scope.appearsOnlyWhenFilled || items.any { it.belongsTo(scope) }
+    }
+    val themes: List<WordTheme> = WordTheme.entries.filter { theme -> items.any { it.theme == theme } }
+
     fun rows(
         scope: LexiconScope,
         query: String,
         choice: LanguageChoice = LanguageChoice.ALL,
+        theme: WordTheme? = null,
     ): List<LexiconRow> {
         val raw = query.trim()
         val folded = SearchEngine.foldQuery(raw)
@@ -150,6 +195,7 @@ internal class LexiconIndex(
         return items.filter { item ->
             item.belongsTo(scope) &&
                 (choice.language == null || choice.language in item.languages) &&
+                (theme == null || item.theme == theme) &&
                 (!searching || item.matches(folded, raw))
         }.map { it.row }
     }

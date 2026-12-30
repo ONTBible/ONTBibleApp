@@ -13,8 +13,10 @@ import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.tailleHebraique
 import com.labibleont.ont.features.R
+import com.labibleont.ont.kit.glossary.ShemNature
 import com.labibleont.ont.kit.glossary.SourceLanguage
 import com.labibleont.ont.kit.glossary.WordNature
+import com.labibleont.ont.kit.reader.ReadingTheme
 
 // La ligne qui dit la langue d'une fiche, sous son titre (#1063).
 //
@@ -23,23 +25,22 @@ import com.labibleont.ont.kit.glossary.WordNature
 // hebrea*, *ヘブライ語の単語*).
 
 @StringRes
-internal fun wordLanguageLabel(nature: WordNature, language: SourceLanguage): Int = when (language) {
-    SourceLanguage.HEBREW -> when (nature) {
-        WordNature.WORD -> R.string.word_hebrew
-        WordNature.VERB -> R.string.verb_hebrew
-        WordNature.WORD_AND_VERB -> R.string.word_and_verb_hebrew
-    }
-    SourceLanguage.ARAMAIC -> when (nature) {
-        WordNature.WORD -> R.string.word_aramaic
-        WordNature.VERB -> R.string.verb_aramaic
-        WordNature.WORD_AND_VERB -> R.string.word_and_verb_aramaic
-    }
-    SourceLanguage.GREEK -> when (nature) {
-        WordNature.WORD -> R.string.word_greek
-        WordNature.VERB -> R.string.verb_greek
-        WordNature.WORD_AND_VERB -> R.string.word_and_verb_greek
-    }
+internal fun wordLanguageLabel(nature: WordNature, language: SourceLanguage): Int {
+    if (nature == WordNature.DIVINE_NAME) return R.string.divine_name
+    return LANGUAGE_PHRASES.getValue(language to nature)
 }
+
+private val LANGUAGE_PHRASES: Map<Pair<SourceLanguage, WordNature>, Int> = mapOf(
+    (SourceLanguage.HEBREW to WordNature.WORD) to R.string.word_hebrew,
+    (SourceLanguage.HEBREW to WordNature.VERB) to R.string.verb_hebrew,
+    (SourceLanguage.HEBREW to WordNature.WORD_AND_VERB) to R.string.word_and_verb_hebrew,
+    (SourceLanguage.ARAMAIC to WordNature.WORD) to R.string.word_aramaic,
+    (SourceLanguage.ARAMAIC to WordNature.VERB) to R.string.verb_aramaic,
+    (SourceLanguage.ARAMAIC to WordNature.WORD_AND_VERB) to R.string.word_and_verb_aramaic,
+    (SourceLanguage.GREEK to WordNature.WORD) to R.string.word_greek,
+    (SourceLanguage.GREEK to WordNature.VERB) to R.string.verb_greek,
+    (SourceLanguage.GREEK to WordNature.WORD_AND_VERB) to R.string.word_and_verb_greek,
+)
 
 /** La langue où le texte écrit le nom, pas son origine : *Parʿoh* est un « Nom en hébreu ». */
 @StringRes
@@ -57,6 +58,34 @@ internal fun nameLanguageLabel(languages: List<SourceLanguage>): Int {
 internal fun LanguageLine(@StringRes label: Int) {
     Text(stringResource(label), fontSize = 16.sp, color = ONTColors.ink(LocalReadingTheme.current))
 }
+
+/** « Personne · Peuple · Lieu » : ce qu'un Shem désigne (#1109). Rien quand sa fiche ne le dit pas. */
+@Composable
+internal fun NaturesLine(natures: List<ShemNature>) {
+    if (natures.isEmpty()) return
+    Text(
+        natures.map { stringResource(it.label()) }.joinToString(" · "),
+        fontSize = 16.sp,
+        color = ONTColors.ink(LocalReadingTheme.current),
+    )
+}
+
+@StringRes
+private fun ShemNature.label(): Int = when (this) {
+    ShemNature.PERSON -> R.string.nature_person
+    ShemNature.PLACE -> R.string.nature_place
+    ShemNature.PEOPLE -> R.string.nature_people
+    ShemNature.MESSENGER -> R.string.nature_messenger
+    ShemNature.FOREIGN_GOD -> R.string.nature_foreign_god
+    ShemNature.DIVINE_NAME -> R.string.divine_name
+}
+
+/**
+ * La terre brûlée des Shemot, et l'or pour un nom de YHWH : « les seuls Shemot
+ * qui soient de la couleur intra » (Gloire, 30/12/26).
+ */
+internal fun nameColor(natures: List<ShemNature>, theme: ReadingTheme): Color =
+    if (ShemNature.DIVINE_NAME in natures) ONTColors.accent(theme) else ONTColors.shem(theme)
 
 /**
  * Un mot dans son écriture, dans la fonte qui la dessine : l'hébreu carré prend

@@ -22,7 +22,7 @@ public data class SourceLexiconEntry(
     val language: SourceLanguage,
     val nature: WordNature = WordNature.WORD,
     val strong: String? = null,
-    val theme: String? = null,
+    val theme: WordTheme? = null,
     val forms: List<String> = emptyList(),
     val greekForms: List<String> = emptyList(),
 )

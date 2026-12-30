@@ -1,6 +1,7 @@
 package com.labibleont.ont.kit.corpus
 
 import com.labibleont.ont.kit.glossary.GreekForm
+import com.labibleont.ont.kit.glossary.ShemNature
 import com.labibleont.ont.kit.glossary.SourceLanguage
 
 /**
@@ -264,6 +265,8 @@ public data class ShemEntry(
     public val language: SourceLanguage = SourceLanguage.HEBREW,
     /** Ses noms dans le grec du Nouveau Testament : Πέτρος, Σίμων… pour *Kefaʾ*. */
     public val greek: kotlin.collections.List<GreekForm> = emptyList(),
+    /** Ce qu'il désigne (#1109) ; vide quand sa fiche ne le dit pas. */
+    public val natures: kotlin.collections.List<ShemNature> = emptyList(),
 ) {
     /** Les langues où le texte écrit ce nom ; deux pour un nom sémitique qui a aussi des formes grecques. */
     public val languages: kotlin.collections.List<SourceLanguage>

@@ -8,6 +8,7 @@ import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.glossary.SourceLanguage
 import com.labibleont.ont.kit.glossary.SourceLexiconEntry
 import com.labibleont.ont.kit.glossary.WordNature
+import com.labibleont.ont.kit.glossary.WordTheme
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -81,7 +82,7 @@ internal fun LexiconIndexEntry.toDomain(): SourceLexiconEntry = SourceLexiconEnt
     language = SourceLanguage.of(language),
     nature = WordNature.of(nature),
     strong = strong,
-    theme = theme,
+    theme = WordTheme.of(theme),
     forms = forms,
     greekForms = greekForms,
 )

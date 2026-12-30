@@ -16,6 +16,7 @@ import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.kit.ports.SourceLexiconRepository
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.glossary.SourceLexiconEntry
+import com.labibleont.ont.kit.glossary.WordTheme
 import com.labibleont.ont.kit.corpus.ShemEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -46,6 +47,32 @@ public class LexiconModel(
     private var sourceWords: Map<String, SourceLexiconEntry> by mutableStateOf(emptyMap())
 
     public var portee: LexiconScope by mutableStateOf(LexiconScope.ALL)
+        private set
+
+    /** Le thème des mots, combinable avec le filtre et la langue (#1109) ; `null` pour tous. */
+    public var wordTheme: WordTheme? by mutableStateOf(null)
+
+    /**
+     * Passer aux noms oublie le thème : un nom n'en a pas, et gardé en silence,
+     * il reviendrait plus tard filtrer une liste sans qu'on l'ait remis.
+     */
+    public fun choose(scope: LexiconScope) {
+        portee = scope
+        if (scope.showsOnlyNames) wordTheme = null
+    }
+
+    public val isFiltered: Boolean
+        get() = portee != LexiconScope.ALL || languageChoice != LanguageChoice.ALL || wordTheme != null
+
+    public fun showAll() {
+        portee = LexiconScope.ALL
+        languageChoice = LanguageChoice.ALL
+        wordTheme = null
+    }
+
+    /** Les filtres et les thèmes que ce corpus peut remplir. */
+    public val availableScopes: kotlin.collections.List<LexiconScope> get() = index.scopes
+    public val availableThemes: kotlin.collections.List<WordTheme> get() = index.themes
 
     public var languageChoice: LanguageChoice by mutableStateOf(LanguageChoice.ALL)
 
@@ -70,7 +97,7 @@ public class LexiconModel(
      * l'absence de résultat ressemblerait à « ce terme n'existe pas ».
      */
     public val rows: kotlin.collections.List<LexiconRow> by derivedStateOf {
-        index.rows(portee, requete, languageChoice)
+        index.rows(portee, requete, languageChoice, wordTheme)
     }
 
     // Plié hors du fil principal à chaque lecture du lexique. La liste

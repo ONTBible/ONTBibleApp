@@ -1640,6 +1640,146 @@
     {
       "name": "entry_not_on_device",
       "ios": "Cette fiche n'est pas encore sur l'appareil. Elle arrivera à la prochaine synchronisation."
+    },
+    {
+      "name": "lexicon_divine_names",
+      "ios": "Noms de YHWH"
+    },
+    {
+      "name": "lexicon_persons",
+      "ios": "Personnes"
+    },
+    {
+      "name": "lexicon_places",
+      "ios": "Lieux"
+    },
+    {
+      "name": "lexicon_peoples",
+      "ios": "Peuples"
+    },
+    {
+      "name": "lexicon_messengers",
+      "ios": "Messagers"
+    },
+    {
+      "name": "lexicon_foreign_gods",
+      "ios": "Dieux des nations"
+    },
+    {
+      "name": "filter_vocabulary",
+      "ios": "Vocabulaire"
+    },
+    {
+      "name": "filter_names",
+      "ios": "Noms"
+    },
+    {
+      "name": "filter_word_theme",
+      "ios": "Thème des mots"
+    },
+    {
+      "name": "theme_all",
+      "ios": "Tous"
+    },
+    {
+      "name": "divine_name",
+      "ios": "Nom de YHWH"
+    },
+    {
+      "name": "nature_person",
+      "ios": "Personne"
+    },
+    {
+      "name": "nature_place",
+      "ios": "Lieu"
+    },
+    {
+      "name": "nature_people",
+      "ios": "Peuple"
+    },
+    {
+      "name": "nature_messenger",
+      "ios": "Messager"
+    },
+    {
+      "name": "nature_foreign_god",
+      "ios": "Dieu des nations"
+    },
+    {
+      "name": "theme_animals_and_plants",
+      "ios": "Bêtes et plantes"
+    },
+    {
+      "name": "theme_body",
+      "ios": "Parties du corps"
+    },
+    {
+      "name": "theme_family",
+      "ios": "Famille"
+    },
+    {
+      "name": "theme_justice_and_fault",
+      "ios": "Justice et faute"
+    },
+    {
+      "name": "theme_house_and_objects",
+      "ios": "Maison et objets"
+    },
+    {
+      "name": "theme_crafts_and_trade",
+      "ios": "Métiers et commerce"
+    },
+    {
+      "name": "theme_movement_and_gesture",
+      "ios": "Mouvement et geste"
+    },
+    {
+      "name": "theme_food",
+      "ios": "Nourriture"
+    },
+    {
+      "name": "theme_speech",
+      "ios": "Parole"
+    },
+    {
+      "name": "theme_thought_and_desire",
+      "ios": "Pensée et désir"
+    },
+    {
+      "name": "theme_small_words",
+      "ios": "Petits mots"
+    },
+    {
+      "name": "theme_kingship_and_war",
+      "ios": "Royauté et guerre"
+    },
+    {
+      "name": "theme_size_and_quality",
+      "ios": "Taille et qualité"
+    },
+    {
+      "name": "theme_time_and_numbers",
+      "ios": "Temps et nombres"
+    },
+    {
+      "name": "theme_temple_and_offering",
+      "ios": "Temple et offrande"
+    },
+    {
+      "name": "theme_earth_and_sky",
+      "ios": "Terre et ciel"
+    },
+    {
+      "name": "theme_life_and_death",
+      "ios": "Vie et mort"
+    },
+    {
+      "name": "no_word_with_filters",
+      "ios": "Aucun mot avec ces filtres"
+    },
+    {
+      "name": "show_all_words",
+      "ios": "Tout afficher"
     }
   ]
 }
