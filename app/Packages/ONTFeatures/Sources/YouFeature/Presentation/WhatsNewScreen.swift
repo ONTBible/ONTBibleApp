@@ -23,12 +23,22 @@ public struct WhatsNewScreen: View {
     /// Le texte s'éteint avant le bouton, au lieu de passer dessous.
     private static let fadeHeight: CGFloat = 28
 
+    /// La carte du Mac n'a pas, comme l'iPhone, de zone sûre sous le bouton.
+    private static var bottomMargin: CGFloat {
+        #if os(macOS)
+            ONTSpacing().xl
+        #else
+            ONTSpacing().s
+        #endif
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: spacing.xl) {
                     if onContinue != nil { title }
                     ForEach(notes.highlights) { row($0) }
+                    if onContinue == nil { archiveLink }
                 }
                 .padding(.horizontal, spacing.xl)
                 .padding(.top, spacing.l)
@@ -44,7 +54,16 @@ public struct WhatsNewScreen: View {
                 }
                 .ignoresSafeArea()
             }
-            continueButton
+            if let onContinue {
+                VStack(spacing: spacing.s) {
+                    archiveLink
+                    continueButton(onContinue)
+                }
+                .padding(.horizontal, spacing.xl)
+                .padding(.top, spacing.s)
+                .padding(.bottom, Self.bottomMargin)
+                .frame(maxWidth: Self.readableWidth)
+            }
         }
         .ontScreen()
     }
@@ -76,33 +95,45 @@ public struct WhatsNewScreen: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private var continueButton: some View {
-        if let onContinue {
-            Button(action: onContinue) {
-                Text("Continuer")
-                    .font(ONTUI.body.weight(.semibold))
-                    .foregroundStyle(ONTColors.onBrand(theme.mode))
-                    .padding(.vertical, spacing.s)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(
-                        RoundedRectangle(cornerRadius: ONTRadius.sheetButton, style: .continuous)
-                            .fill(ONTColors.brandInk(theme.mode)))
-                    .contentShape(.rect)
+    @ViewBuilder private var archiveLink: some View {
+        if let archive = ReleaseNotes.archive() {
+            Link(destination: archive) {
+                HStack(spacing: spacing.xs) {
+                    Text("Toutes les mises à jour")
+                    Image(systemName: "arrow.up.forward").accessibilityHidden(true)
+                }
+                .font(ONTUI.body)
+                .foregroundStyle(theme.accent)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
             }
             .buttonStyle(.ontPresse)
-            .keyboardShortcut(.defaultAction)
-            .accessibilityIdentifier("whats-new-continue")
-            .padding(.horizontal, spacing.xl)
-            .padding(.vertical, spacing.s)
-            .frame(maxWidth: Self.readableWidth)
+            .accessibilityIdentifier("whats-new-archive")
         }
+    }
+
+    private func continueButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text("Continuer")
+                .font(ONTUI.body.weight(.semibold))
+                .foregroundStyle(ONTColors.onBrand(theme.mode))
+                .padding(.vertical, spacing.s)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(
+                    RoundedRectangle(cornerRadius: ONTRadius.sheetButton, style: .continuous)
+                        .fill(ONTColors.brandInk(theme.mode)))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.ontPresse)
+        .keyboardShortcut(.defaultAction)
+        .accessibilityIdentifier("whats-new-continue")
     }
 }
 
 extension View {
     /// Présente les nouveautés quand le modèle les montre.
     ///
-    /// **Une présentation du système et non un calque** : sous un calque,
+    /// **Sur iOS, une présentation du système et non un calque** : sous un calque,
     /// VoiceOver lisait encore l'app, et ne voyait des nouveautés qu'une image.
     public func ontWhatsNew(
         _ model: WhatsNewModel, preferences: ReadingPreferences, onClose: @escaping () -> Void

@@ -63,4 +63,10 @@ struct WhatsNewTests {
         #expect(launch(mayInterrupt: false).pending == nil)
         #expect(launch().pending != nil)
     }
+
+    @Test("Le lien mène à la page du site dans la langue de l'app")
+    func archiveFollowsTheLanguage() {
+        #expect(ReleaseNotes.archive(localizations: ["fr"])?.absoluteString == "https://ontbible.com/fr/updates")
+        #expect(ReleaseNotes.archive(localizations: ["zh-Hans"])?.absoluteString == "https://ontbible.com/zh/updates")
+    }
 }

@@ -24,6 +24,14 @@ public struct ReleaseNotes: Sendable {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
+    /// La page du site qui garde les mises à jour de toutes les versions, dans
+    /// la langue de l'app.
+    static func archive(localizations: [String] = Bundle.main.preferredLocalizations) -> URL? {
+        // Le site écrit `/zh`, le système `zh-Hans`.
+        let language = localizations.first?.split(separator: "-").first ?? "fr"
+        return URL(string: "https://ontbible.com/\(language)/updates")
+    }
+
     static var all: [ReleaseNotes] { [ReleaseNotes(version: "1.1.0", highlights: v1_1_0)] }
 
     private static var v1_1_0: [Highlight] {
