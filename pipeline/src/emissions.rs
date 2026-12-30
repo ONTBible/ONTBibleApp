@@ -399,10 +399,7 @@ pub const ARTEFACTS: &[Artefact] = &[
         plancher: None,
         jetons: &["lexiques/"],
         lectures: &[
-            (
-                Liseuse::Ios,
-                Lecture::Lacune("le lexique grec n'a pas encore de lecteur — #1063, après le pipeline"),
-            ),
+            (Liseuse::Ios, Lecture::Lit),
             (
                 Liseuse::Android,
                 Lecture::Lacune("le lexique grec n'a pas encore de lecteur — #1063, après le pipeline"),

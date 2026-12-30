@@ -287,7 +287,9 @@ final class Composition {
         self.lecteursDuDisque = DiskReaders(
             corpus: corpus, glossary: glossary, shemot: shemot, search: index,
             chuqqot: chuqqotDuDisque, sources: sources, pronunciation: prononciation,
-            daily: dailyOnDisk)
+            daily: dailyOnDisk,
+            sourceLexicon: DiskSourceLexiconRepository(
+                dossier: dossierDuCorpus, socle: BundleSourceLexiconRepository(bundle: source)))
         // **En mode capture, le lecteur est neuf — et c'est le seul moyen.**
         //
         // Une vitrine ne doit dépendre d'aucun état de la machine : ni de
@@ -342,7 +344,8 @@ final class Composition {
         )
         lexicon = LexiconModel(
             glossary: glossary, shemot: shemotSurDisque,
-            feuilles: prononciation)
+            feuilles: prononciation,
+            sourceLexicon: lecteursDuDisque.sourceLexicon)
         search = SearchModel(index: index, glossary: glossary, corpus: corpus)
         chuqqot = ChuqqotModel(depot: chuqqotDuDisque)
         qahal = QahalModel(corpus: corpus, daily: daily)

@@ -1208,6 +1208,13 @@ jobs:
           if [ -d dist/prononciation ]; then
             cp -R dist/prononciation/. app/Resources/data/prononciation/
           fi
+          # Le lexique grec, comme `corpus.sh` (#1063). Le dossier existe même
+          # vide : `verifierLeCorpus` refuse un nom connu qui n'est pas là.
+          mkdir -p app/Resources/data/lexiques
+          touch app/Resources/data/lexiques/.gitkeep
+          if [ -d dist/lexiques ]; then
+            cp -R dist/lexiques/. app/Resources/data/lexiques/
+          fi
           # Et la même règle des 2 Mo par langue que `corpus.sh` (iOS #911) :
           # l'APK de la CI doit être celui qu'on construit sur la machine.
           sh scripts/trim-shemot-languages.sh app/Resources/data

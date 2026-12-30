@@ -8,6 +8,7 @@ import Testing
 /// chaque lecteur, y compris à la feuille de prononciation, qu'aucun oubli
 /// n'atteignait jusqu'au 24/12/26.
 struct DiskReadersTests {
+    private final class Marker {}
     private static func pronunciationFile(_ title: String) -> Data {
         Data(#"{"schema":1,"title":"\#(title)","blocks":[]}"#.utf8)
     }
@@ -21,7 +22,9 @@ struct DiskReadersTests {
             chuqqot: DiskChuqqotRepository(dossier: folder),
             sources: DiskSourcesRepository(dossier: folder),
             pronunciation: DiskPrononciationRepository(dossier: folder, languages: []),
-            daily: DiskDailyVerseRepository(folder: folder))
+            daily: DiskDailyVerseRepository(folder: folder),
+            sourceLexicon: DiskSourceLexiconRepository(
+                dossier: folder, socle: BundleSourceLexiconRepository(bundle: Bundle(for: Marker.self))))
     }
 
     private static func searchIndex(records: Int) -> Data {

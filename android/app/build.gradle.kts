@@ -374,6 +374,8 @@ val connusDuCorpus = setOf(
     // 24 décembre 2026 (iOS #903). `shemot.json`, plus haut, n'est plus copié
     // dans le paquet (voir `copierLesDonnees`) ; il reste lu sur le disque.
     "shemot",
+    // lu par DiskSourceLexiconRepository (SourceLexiconShelf) depuis le 25 décembre 2026, #1063
+    "lexiques",
 )
 
 /**
