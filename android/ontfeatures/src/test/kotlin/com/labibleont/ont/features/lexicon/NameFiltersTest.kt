@@ -94,6 +94,15 @@ class NameFiltersTest {
         assertEquals(LexiconScope.ALL, model.portee)
     }
 
+    /** Un mot grec cité dans le texte arrive comme n'importe quel mot d'or (#1176). */
+    @Test
+    fun `a gold word with a Greek key opens the Greek sheet, even before the index is read`() {
+        val model = LexiconModel(neverRead(), neverRead(), neverRead(), neverRead())
+        assertTrue(model.isSourceWord("grc-psukhe"))
+        assertFalse(model.isSourceWord("qahal"))
+        assertFalse(model.isSourceWord("mot-inconnu"))
+    }
+
     @Test
     fun `an unknown kind or theme is ignored, never an error`() {
         assertNull(ShemNature.of("licorne"))

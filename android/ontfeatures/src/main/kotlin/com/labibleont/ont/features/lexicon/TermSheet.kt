@@ -54,6 +54,10 @@ public fun TermSheet(
     reglages: ReadingPreferences,
     modifier: Modifier = Modifier,
 ) {
+    if (model.isSourceWord(lemme)) {
+        SourceWordSheet(key = lemme, model = model, settings = reglages, modifier = modifier)
+        return
+    }
     // Une fiche est hors corpus : gloses et hébreu toujours visibles (iOS #751).
     val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
