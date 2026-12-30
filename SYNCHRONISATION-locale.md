@@ -1094,3 +1094,29 @@ schéma, faisait échouer l'app. Elle est retirée avant chaque compilation (#10
 
 Rien n'y change la forme de `dist/`, ni la marque. Côté serveur, la forme des
 réponses de session est la même pour l'app et pour le site.
+
+## 30 décembre 2026 — iOS : Récents, la reprise d'une ḥuqqah, et la file des tests *(local)*
+
+Quatre défauts de Récents, tous trouvés sur un film ou une capture après que
+les épreuves étaient vertes :
+
+- **un nom de groupe long couvrait le `+` et le `✓`**. Les épreuves
+  s'arrêtaient à 110 points ; elles vont maintenant à 400. Et une barre dont les
+  noms ont une taille fixe doit avoir des marges fixes, sans quoi le plus grand
+  réglage de texte ne laisse plus de place au nom ;
+- **la fin déclarée d'un ressort UIKit arrive bien après son arrivée visible**.
+  Lancer un fondu dans son `completion` laissait la carte figée 0,4 s. On compte
+  depuis le toucher ;
+- **deux textes de tailles différentes ne se fondent pas l'un dans l'autre** :
+  l'ancien s'efface, puis le nouveau paraît ;
+- **une position posée pendant la poussée d'une pile est défaite à la fin**.
+  `ChapterView` le savait déjà et s'y reprend en deux passes ; la page d'une
+  ḥuqqah l'a appris à son tour, après un relancement seulement.
+
+**La file des tests.** Un passage dure neuf minutes et en attendait jusqu'à
+quarante-deux : dix-neuf des cinquante et un de la journée éprouvaient une
+version déjà remplacée. `cancel-superseded-tests.yml` les annule (#1121).
+
+**La charge du Mac se lit mal.** 420 de charge et la moitié du processeur libre
+au même instant : les simulateurs font des centaines de petits processus. C'est
+la file qui ralentissait, pas le processeur.
