@@ -59,11 +59,18 @@ public struct ONTSpacing: DynamicProperty {
     /// 16 pt — la marge par défaut d'une vue.
     @MainActor public var l: CGFloat { ONTUI.points(lBrut) }
     /// 22 pt — les marges latérales d'une page de lecture.
-    @MainActor public var page: CGFloat { ONTUI.points(pageBrut) }
+    ///
+    /// **Elles cessent de grandir aux tailles d'accessibilité.** À la plus
+    /// grande, elles prenaient à elles deux un tiers de l'écran d'un iPhone :
+    /// la colonne n'avait plus la place d'un mot, et le coupait (#1154).
+    @MainActor public var page: CGFloat { ONTUI.points(min(pageBrut, Self.widestPageMargin)) }
     /// 24 pt — séparation entre sections.
     @MainActor public var xl: CGFloat { ONTUI.points(xlBrut) }
     /// 32 pt — respiration en tête d'écran.
     @MainActor public var xxl: CGFloat { ONTUI.points(xxlBrut) }
+
+    /// La marge à la dernière taille ordinaire, avant celles d'accessibilité.
+    private static let widestPageMargin: CGFloat = 30
 
     public init() {}
 }

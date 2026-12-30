@@ -70,6 +70,23 @@ struct DynamicTypeTests {
             "ONTScaled ne suit pas Dynamic Type — \(petit) pt au cran par défaut, \(grand) pt au plus grand"
         )
     }
+
+    @Test("les marges de page laissent la place aux mots, au plus grand texte (#1154)")
+    @MainActor
+    func pageMarginsStopGrowing() {
+        let usual = hauteur(PageMargin(), .large)
+        let largest = hauteur(PageMargin(), .accessibilityExtraExtraExtraLarge)
+        #expect(usual == 22)
+        #expect(largest == 30, "deux marges de \(largest) pt sur un écran de 402")
+    }
+}
+
+private struct PageMargin: View {
+    private var spacing = ONTSpacing()
+
+    var body: some View {
+        Color.clear.frame(width: 10, height: spacing.page)
+    }
 }
 
 // MARK: - Les trois témoins

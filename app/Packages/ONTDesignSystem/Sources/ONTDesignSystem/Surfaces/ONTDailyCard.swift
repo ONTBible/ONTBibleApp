@@ -81,6 +81,7 @@ public struct ONTDailyCard<Footer: View>: View {
     /// Les écarts, eux, ne suivent pas : les faire grandir aussi pousserait un
     /// verset long hors du widget, qui ne peut pas défiler.
     @ScaledMetric(relativeTo: .body) private var echelle: CGFloat = 1
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private let text: AttributedString
     private let reference: String
@@ -99,9 +100,20 @@ public struct ONTDailyCard<Footer: View>: View {
         self.footer = footer()
     }
 
+    /// En très gros texte, la montagne passe au-dessus : à côté d'elle,
+    /// l'intitulé se tronquait en « VERSE… » (#1154). La grande carte seule, les
+    /// petits widgets n'ont pas la hauteur.
+    private var stacksCaption: Bool { size == .large && typeSize.isAccessibilitySize }
+
+    private var captionLayout: AnyLayout {
+        stacksCaption
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 7))
+            : AnyLayout(HStackLayout(spacing: 7))
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: size.gap) {
-            HStack(spacing: 7) {
+            captionLayout {
                 // La montagne suit l'intitulé qu'elle accompagne : figée, elle
                 // écraserait des capitales devenues plus hautes qu'elle.
                 ONTMountain(height: size.mark * echelle)
@@ -114,8 +126,8 @@ public struct ONTDailyCard<Footer: View>: View {
                     .font(.system(size: size.caption * echelle, weight: .semibold))
                     .textCase(.uppercase)
                     .kerning(0.8)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .lineLimit(stacksCaption ? 2 : 1)
+                    .minimumScaleFactor(stacksCaption ? 0.6 : 0.8)
             }
             .foregroundStyle(ONTColors.gold)
 
