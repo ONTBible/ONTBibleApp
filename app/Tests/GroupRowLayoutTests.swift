@@ -23,6 +23,9 @@ struct GroupRowLayoutTests {
 
     @Test("la pastille reste dans la capsule, quel que soit le groupe choisi", arguments: [
         [72.0], [72, 110], [72, 110, 12], [12, 12, 12, 12], [72, 110, 90, 60, 12],
+        // « Lectures du matin et du soir » et les deux autres noms longs qui
+        // recouvraient le `+` et le `✓` au simulateur, le 30/12/26.
+        [262], [72, 262], [262, 72], [72, 262, 271, 255], [400, 400, 400],
     ])
     func pillStaysInside(widths: [CGFloat]) {
         for selected in widths.indices {
@@ -38,6 +41,20 @@ struct GroupRowLayoutTests {
         let row = layout([72, 110, 60], selected: 1)
         #expect(span(row, 0).upperBound > GroupRowLayout.restingFade)
         #expect(span(row, 2).lowerBound < row.capsuleWidth - GroupRowLayout.restingFade)
+    }
+
+    @Test("un nom plus large que la capsule se coupe, et ses voisins se voient")
+    func anOverlongNameIsCut() {
+        let row = layout([72, 262, 60], selected: 1)
+        #expect(row.nameWidths[1] == row.longestName)
+        #expect(row.nameWidths[1] < 262)
+        #expect(span(row, 0).upperBound > GroupRowLayout.restingFade)
+        #expect(span(row, 2).lowerBound < row.capsuleWidth - GroupRowLayout.restingFade)
+    }
+
+    @Test("rien ne se coupe avant que la barre ait mesuré sa largeur")
+    func nothingIsCutBeforeTheBarIsMeasured() {
+        #expect(layout([262], selected: 0, maxWidth: 0).nameWidths == [262])
     }
 
     @Test("le premier groupe laisse voir le deuxième, et le début du troisième")

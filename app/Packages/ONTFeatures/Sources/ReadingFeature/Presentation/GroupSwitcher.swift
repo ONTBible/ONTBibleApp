@@ -240,7 +240,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             // **La lentille prend la largeur du nom qui est dessous**, et en
             // change quand il change — d'un ressort qui rebondit, pas en
             // continu avec le doigt (vidéo de 18 h 58).
-            let lensLabelWidth = widths[recents.current.id] ?? 80
+            let lensLabelWidth = min(widths[recents.current.id] ?? 80, layout.longestName)
             // La pastille sur le groupe courant, là où la rangée calée le met.
             let pillX = (centers[recents.current.id] ?? width / 2) + offset
             ZStack(alignment: .leading) {
@@ -323,14 +323,25 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         HStack(spacing: layout.gap) {
             ForEach(recents.tabs.groups) { group in
                 let isCurrent = group.id == recents.current.id
-                Text(RecentsTab.title(of: group))
+                let isTooLong = (widths[group.id] ?? 0) > layout.longestName
+                let name = Text(RecentsTab.title(of: group))
                     .font(ONTUI.barreDeGroupes)
-                    .foregroundStyle(labelStyle(isCurrent: isCurrent, isInLens: !measured))
                     .lineLimit(1)
-                    .fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                        guard measured, widths[group.id] != width else { return }
-                        widths[group.id] = width
+                name
+                    .foregroundStyle(labelStyle(isCurrent: isCurrent, isInLens: !measured))
+                    .fixedSize(horizontal: !isTooLong, vertical: true)
+                    .frame(width: isTooLong ? layout.longestName : nil)
+                    // **La largeur entière du nom, jamais celle du nom coupé** :
+                    // mesurée sur ce qui s'affiche, elle passerait sous le
+                    // plafond, rendrait le nom entier, et ainsi de suite.
+                    .background {
+                        if measured {
+                            name.fixedSize().hidden()
+                                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                                    guard widths[group.id] != width else { return }
+                                    widths[group.id] = width
+                                }
+                        }
                     }
             }
         }
@@ -653,6 +664,7 @@ struct GroupRowLayout {
     /// Entre la pastille et le nom voisin, au plus serré.
     private static let tightestClearance: CGFloat = 6
 
+    /// Les largeurs **montrées** : un nom trop long y est déjà coupé.
     let nameWidths: [CGFloat]
     let selected: Int
     let margin: CGFloat
@@ -662,6 +674,29 @@ struct GroupRowLayout {
     let pillOverhang: CGFloat
     let maxWidth: CGFloat
     let minWidth: CGFloat
+    /// **Au-delà, un nom se coupe par « … »** : sa pastille doit tenir dans la
+    /// capsule, avec le bord de ses voisins de part et d'autre. Sans ce
+    /// plafond, « Lectures du matin et du soir » recouvrait le `+` et le `✓`
+    /// (#1095). Le nom entier est le titre de l'écran, juste au-dessus.
+    let longestName: CGFloat
+
+    init(
+        nameWidths: [CGFloat], selected: Int, margin: CGFloat, idealGap: CGFloat,
+        pillOverhang: CGFloat, maxWidth: CGFloat, minWidth: CGFloat
+    ) {
+        let beside = nameWidths.count > 1
+            ? Self.peek + pillOverhang + Self.tightestClearance : max(margin, pillOverhang)
+        // Avant la première mesure de la barre, rien ne se coupe.
+        let longest = maxWidth > 0 ? max(0, maxWidth - 2 * beside) : .infinity
+        self.longestName = longest
+        self.nameWidths = nameWidths.map { min($0, longest) }
+        self.selected = selected
+        self.margin = margin
+        self.idealGap = idealGap
+        self.pillOverhang = pillOverhang
+        self.maxWidth = maxWidth
+        self.minWidth = minWidth
+    }
 
     /// L'intervalle entre deux noms, resserré quand le plus long ne laisserait
     /// rien voir de ses voisins. Le même pour toute la rangée : il ne change
