@@ -32,6 +32,20 @@ public struct ONTSegmentSection<Value: Hashable> {
     }
 }
 
+/// **Redessine une feuille après un choix.** Sur le Mac, `ontFeuille` garde le
+/// contenu capturé à l'ouverture : la sélection change, mais la coche restait
+/// sur l'ancienne ligne tant que la feuille était ouverte (#1148).
+private struct RedrawingOnPick<Content: View>: View {
+    @ViewBuilder let content: (_ redraw: @escaping () -> Void) -> Content
+    @State private var picks = 0
+
+    var body: some View {
+        // Lu pour que ce corps dépende du compteur.
+        _ = picks
+        return content { picks += 1 }
+    }
+}
+
 /// Un choix entre quelques portées, dans les couleurs du thème.
 ///
 /// ## Pourquoi pas `.pickerStyle(.segmented)`
@@ -136,7 +150,9 @@ public struct ONTSegments<Valeur: Hashable>: View {
                 collapsed
             }
         }
-        .ontFeuille(presentee: $choosing, titre: title) { choices }
+        .ontFeuille(presentee: $choosing, titre: title) {
+            RedrawingOnPick { redraw in choices(didPick: redraw) }
+        }
     }
 
     private var selectedLabel: String {
@@ -184,13 +200,14 @@ public struct ONTSegments<Valeur: Hashable>: View {
     }
 
     /// La feuille des choix : une rangée par choix, la coche sur le retenu.
-    private var choices: some View {
+    private func choices(didPick: @escaping () -> Void) -> some View {
         let list = List {
             ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
                 Section {
                     ForEach(section.segments, id: \.valeur) { segment in
                         choiceRow(segment.libelle, chosen: segment.valeur == selection) {
                             choose(segment.valeur)
+                            didPick()
                             // Avec un second choix, la feuille reste ouverte : on
                             // compose « Verbes » puis « Grec » sans la rouvrir.
                             if secondary.isEmpty { choosing = false }
@@ -206,6 +223,7 @@ public struct ONTSegments<Valeur: Hashable>: View {
                         choiceRow(label, chosen: index == group.selection.wrappedValue) {
                             ONTHaptique.cran()
                             group.selection.wrappedValue = index
+                            didPick()
                         }
                     }
                 }
