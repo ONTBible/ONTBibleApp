@@ -728,7 +728,7 @@ private struct OngletsFixes: TabContent {
             // La barre du haut d'un iPad debout n'a la place que pour cinq
             // onglets : Reprendre y poussait le Lexique derrière la flèche.
             // Choix de Gloire, 30 décembre 2026.
-            .defaultVisibility(.hidden, for: .tabBar)
+            .tabPlacement(.sidebarOnly)
         }
         // **Qahal n'est un onglet qu'en barre latérale.** Sur l'iPhone, il vit
         // sous la vue principale — voir `RootView.revealHost`.
