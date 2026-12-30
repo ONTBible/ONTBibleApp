@@ -331,7 +331,15 @@
     <string name="filter_vocabulary">Wortschatz</string>
     <string name="filter_names">Namen</string>
     <string name="filter_word_theme">Thema der Wörter</string>
-    <string name="theme_all">Alle</string>
+    <string name="filter_reset">Zurücksetzen</string>
+    <plurals name="show_entries">
+        <item quantity="one">%1$d Eintrag anzeigen</item>
+        <item quantity="other">%1$d Einträge anzeigen</item>
+    </plurals>
+    <plurals name="entry_count">
+        <item quantity="one">%1$d Eintrag</item>
+        <item quantity="other">%1$d Einträge</item>
+    </plurals>
     <string name="divine_name">Name von YHWH</string>
     <string name="nature_person">Person</string>
     <string name="nature_place">Ort</string>

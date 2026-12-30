@@ -331,7 +331,15 @@
     <string name="filter_vocabulary">Vocabulary</string>
     <string name="filter_names">Names</string>
     <string name="filter_word_theme">Word theme</string>
-    <string name="theme_all">All</string>
+    <string name="filter_reset">Reset</string>
+    <plurals name="show_entries">
+        <item quantity="one">Show %1$d Entry</item>
+        <item quantity="other">Show %1$d Entries</item>
+    </plurals>
+    <plurals name="entry_count">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
     <string name="divine_name">Name of YHWH</string>
     <string name="nature_person">Person</string>
     <string name="nature_place">Place</string>

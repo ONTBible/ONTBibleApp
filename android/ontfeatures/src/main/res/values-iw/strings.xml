@@ -337,7 +337,17 @@
     <string name="filter_vocabulary">אוצר מילים</string>
     <string name="filter_names">שמות</string>
     <string name="filter_word_theme">נושא המילים</string>
-    <string name="theme_all">הכול</string>
+    <string name="filter_reset">איפוס</string>
+    <plurals name="show_entries">
+        <item quantity="one">הצגת ערך אחד</item>
+        <item quantity="two">הצגת ⁨%1$d⁩ ערכים</item>
+        <item quantity="other">הצגת ⁨%1$d⁩ ערכים</item>
+    </plurals>
+    <plurals name="entry_count">
+        <item quantity="one">ערך אחד</item>
+        <item quantity="two">⁨%1$d⁩ ערכים</item>
+        <item quantity="other">⁨%1$d⁩ ערכים</item>
+    </plurals>
     <string name="divine_name">משמות יהוה</string>
     <string name="nature_person">אישיות</string>
     <string name="nature_place">מקום</string>

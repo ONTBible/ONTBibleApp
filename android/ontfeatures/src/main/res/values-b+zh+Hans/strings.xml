@@ -326,7 +326,13 @@
     <string name="filter_vocabulary">词汇</string>
     <string name="filter_names">名字</string>
     <string name="filter_word_theme">词语主题</string>
-    <string name="theme_all">全部</string>
+    <string name="filter_reset">还原</string>
+    <plurals name="show_entries">
+        <item quantity="other">显示%1$d个词条</item>
+    </plurals>
+    <plurals name="entry_count">
+        <item quantity="other">%1$d个词条</item>
+    </plurals>
     <string name="divine_name">YHWH 之名</string>
     <string name="nature_person">人物</string>
     <string name="nature_place">地名</string>

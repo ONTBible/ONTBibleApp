@@ -1237,3 +1237,27 @@ sur une adresse de verset. iOS applique la même règle depuis #1146.
 
 Rien ne change dans `dist/`, dans le backend ni dans la marque. Le code USFM des
 renvois et le champ `greek` viennent du pipeline, et leurs lignes sont les siennes.
+
+## 30 décembre 2026, soir — Android : la feuille de filtre du Lexique en pastilles (Android #1166) *(local)*
+
+- Des pastilles par groupe, chacune avec son nombre de fiches compte tenu des
+  autres choix ; « Voir N fiches » hors du défilement ; « Réinitialiser ».
+- À partir de 1,5 fois la taille du texte, une pastille par ligne, le nombre
+  sous le nom, et la coche grandit avec le texte.
+- Les heros Lexique et Bible partagent `ONTRadius.hero`, 26, comme iOS (#1163).
+
+### Un piège, et ce qui l'évite
+
+**Un nombre écrit sur un choix peut mentir sans que rien ne tombe.** Une épreuve
+compare, pour chaque combinaison de filtres et de recherche, le nombre de chaque
+pastille à la longueur de la liste qu'elle montrerait.
+
+### Éprouvé
+
+Sur l'émulateur, en sombre, à la taille normale et à 2,0 : « Grec » puis
+« Verbes », « Hébreu » puis « Réinitialiser ». Aucun mot coupé, aucun plantage.
+
+### Pourquoi cette entrée est locale
+
+L'écran est celui de l'app Android ; rien ne change dans `dist/`, dans le backend
+ni dans la marque.
