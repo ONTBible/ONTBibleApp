@@ -66,7 +66,9 @@ public struct SearchView: View {
 
                 // Sous les filtres, et non par-dessus la liste : voir
                 // `ONTEtatVideDeRecherche`.
-                if model.query.count >= 2, model.hits.isEmpty {
+                if model.query.count < 2 {
+                    Section { Hints() }
+                } else if model.hits.isEmpty {
                     Section { ONTEtatVideDeRecherche(texte: model.query) }
                 }
 
@@ -104,11 +106,6 @@ public struct SearchView: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Fermer") { dismiss() }
                     }
-                }
-            }
-            .overlay {
-                if model.query.count < 2 {
-                    Hints()
                 }
             }
         }
@@ -248,7 +245,9 @@ private struct Hints: View {
             hint("alliance", String(localized: "un mot français du corps de la traduction"))
             hint("temple cosmique", String(localized: "une expression, plutôt dans les gloses"))  // ne se traduit pas : exemple de recherche dans le corpus français
         }
-        .padding(spacing.xxl)
+        .padding(.vertical, spacing.l)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     private func hint(_ example: String, _ explanation: String) -> some View {

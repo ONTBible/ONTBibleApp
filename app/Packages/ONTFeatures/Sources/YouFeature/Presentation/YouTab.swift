@@ -111,6 +111,10 @@ public struct YouTab: View {
             .ontLigneDeCarte()
             .ontApparition(1)
 
+            InterfaceSection()
+                .ontLigneDeCarte()
+                .ontApparition(2)
+
             Section(header: Text("Lecture").font(ONTUI.enteteDeListe)) {
                 ONTLienDePile(RouteDeVous.reglagesDeLecture) {
                     Label("Réglages de lecture", systemImage: "textformat.size")
@@ -291,6 +295,17 @@ public struct YouTab: View {
             .ontApparition(5)
             #endif
 
+            if let notes = ReleaseNotes.running {
+                Section {
+                    ONTLienDePile(RouteDeVous.whatsNew) {
+                        LabeledContent("Nouveautés", value: notes.version)
+                            .ontCarteDeLigne()
+                    }
+                }
+                .ontLigneDeCarte()
+                .ontApparition(6)
+            }
+
             Section(header: Text("Crédits").font(ONTUI.enteteDeListe)) {
                 // Le nom public, et jamais le nom fonctionnel.
                 //
@@ -455,12 +470,16 @@ public struct YouTab: View {
         switch route {
         case .versetDuJour: DailyVerseSettings(onChange: onDailyChange)
         case .parutions: ParutionsSettings(onParutions: onParutions)
-        case .reglagesDeLecture: ReadingSettingsSheet()
+        case .reglagesDeLecture: ReadingSettingsSheet(showsTheme: false)
         case .optionsDePartage: OptionsDePartage()
         case .surlignages: MesSurlignages()
         case .comptesLies: EcranDesComptesLies()
         case .profil: EditeurDuProfil()
         case .registreDesDroits: RightsRegistryScreen()
+        case .whatsNew:
+            if let notes = ReleaseNotes.running {
+                WhatsNewScreen(notes: notes).navigationTitle(route.titre)
+            }
         case .licences: LicencesOpenSource()
         case .catalogue:
             // Le cas existe toujours ; seule la vue dépend de la
@@ -485,6 +504,7 @@ public struct YouTab: View {
 private struct AccountSection: View {
     @Environment(AccountModel.self) private var account
     @Environment(\.ontTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
     var spacing = ONTSpacing()
 
     @State private var confirmingErasure = false
@@ -492,6 +512,18 @@ private struct AccountSection: View {
     ///
     /// Un retour est nécessaire : copier ne produit aucun effet visible, et
     /// sans lui on appuie trois fois en doutant que ça ait marché.
+
+    private var signInLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: spacing.s))
+            : AnyLayout(HStackLayout(spacing: spacing.m))
+    }
+
+    private var signInShape: AnyShape {
+        typeSize.isAccessibilitySize
+            ? AnyShape(RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous))
+            : AnyShape(Capsule())
+    }
 
     var body: some View {
         @Bindable var account = account
@@ -530,19 +562,27 @@ private struct AccountSection: View {
                             // `onBrandAccent` et non `gold` : sur les thèmes
                             // sombres la capsule **est** l'or, et demander l'or
                             // dessus donnerait un bouton vide.
-                            Label {
+                            // Une pile et non un `Label` : dans une liste, au
+                            // plus grand texte, celui-ci repasse la seconde
+                            // ligne sous l'icône, hors de la capsule (#1154).
+                            // Et à ces tailles l'icône passe au-dessus : à
+                            // côté, elle coupait « Conti-nuer », et la capsule
+                            // devenait un ovale de quatre lignes.
+                            signInLayout {
+                                marqueDe(provider).accessibilityHidden(true)
                                 Text("Continuer avec \(provider.label)")
-                            } icon: {
-                                marqueDe(provider)
+                                    .multilineTextAlignment(typeSize.isAccessibilitySize ? .center : .leading)
+                                    // Sans quoi la ligne de liste rabote la
+                                    // hauteur, et l'on lit « Continuer a… ».
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                                 .foregroundStyle(ONTColors.onBrandAccent(theme.mode))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, spacing.m)
-                                .background(
-                                    Capsule().fill(ONTColors.brandInk(theme.mode))
-                                )
-                                .ontSurvol(dans: Capsule(), souleve: true)
-                                .contentShape(.capsule)
+                                .padding(.horizontal, 16)
+                                .background(signInShape.fill(ONTColors.brandInk(theme.mode)))
+                                .ontSurvol(dans: signInShape, souleve: true)
+                                .contentShape(signInShape)
                         }
                         .buttonStyle(.ontPresse)
                     }

@@ -33,7 +33,26 @@ public struct ShemEntry: Hashable, Sendable, Identifiable {
     /// Les passages dans les gloses.
     public let glossCount: Int?
 
+    /// La langue de sa forme principale (#1063) : l'hébreu, l'araméen, ou le
+    /// grec pour un nom qui ne vient que du Nouveau Testament.
+    public let language: SourceLanguage
+    /// Ses noms dans le grec du Nouveau Testament — Πέτρος, Σίμων… pour
+    /// *Kefaʾ*.
+    public let greek: [GreekForm]
+    /// Ce qu'il désigne (#1109) — vide quand sa fiche ne le dit pas.
+    public let natures: [ShemNature]
+
     public var id: String { lemma }
+
+    /// Les langues où le texte écrit ce nom, dans l'ordre de l'étiquette :
+    /// « Nom en hébreu et en grec ».
+    ///
+    /// Vide quand la fiche ne porte aucune forme : « L'aveugle de naissance »
+    /// n'est pas un « Nom en hébreu » (#1147).
+    public var languages: [SourceLanguage] {
+        let own: [SourceLanguage] = language == .hebrew && hebrew == nil ? [] : [language]
+        return greek.isEmpty || own == [.greek] ? own : own + [.greek]
+    }
 
     public init(
         lemma: String,
@@ -41,8 +60,14 @@ public struct ShemEntry: Hashable, Sendable, Identifiable {
         hebrew: String? = nil,
         forms: [String] = [],
         bodyCount: Int? = nil,
-        glossCount: Int? = nil
+        glossCount: Int? = nil,
+        language: SourceLanguage = .hebrew,
+        greek: [GreekForm] = [],
+        natures: [ShemNature] = []
     ) {
+        self.natures = natures
+        self.language = language
+        self.greek = greek
         self.lemma = lemma
         self.title = title
         self.hebrew = hebrew

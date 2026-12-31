@@ -253,6 +253,9 @@ fn index_entry(entry: &ShemEntry, part: String) -> ShemIndexEntry {
         definition: _,
         strong,
         hebrew,
+        greek,
+        natures,
+        language,
         forms,
         body_count,
         gloss_count,
@@ -263,6 +266,9 @@ fn index_entry(entry: &ShemEntry, part: String) -> ShemIndexEntry {
         part,
         strong: strong.clone(),
         hebrew: hebrew.clone(),
+        greek: greek.clone(),
+        natures: natures.clone(),
+        language: language.clone(),
         forms: forms.clone(),
         body_count: *body_count,
         gloss_count: *gloss_count,
@@ -283,9 +289,12 @@ mod tests {
             }],
             strong: Some("H85".into()),
             hebrew: Some("אַבְרָם".into()),
+            greek: Vec::new(),
+            natures: vec!["personne".into()],
             forms: vec!["ʾAvram".into()],
             body_count: Some(3),
             gloss_count: Some(1),
+            language: None,
         }
     }
 
@@ -432,14 +441,18 @@ mod tests {
             hebrew: None,
             strong: None,
             hebreu_de_la_fiche: None,
+            greek: Vec::new(),
             rendering: None,
             definition: None,
             tagging_note: None,
             first_use: None,
             source_section: None,
+            nature: None,
+            theme: None,
             count: 0,
             body_count: 0,
             gloss_count: 0,
+            language: None,
         }
     }
 

@@ -232,32 +232,30 @@ pub fn parse_subtitle(block: &Block) -> Option<Subtitle> {
 
 static VERSION: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)version\s+([\d.]+)").unwrap());
 static VERROUILLE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)verrouill").unwrap());
-static PIED: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)version|verrouill|à valider").unwrap());
+static STATE_LINE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)version\s+\d|verrouill|à valider").unwrap());
 
-/// Lit le pied de page — version, verrouillage, décisions terminologiques.
+/// Lit le pied de page : la ligne d'état, puis ses notes éventuelles.
+///
+/// **L'état ne se lit que dans le premier paragraphe.** Chercher dans tout ce
+/// qui suit le filet prenait une introduction entière pour un pied, parce
+/// qu'elle parlait « des autres versions » d'un texte ; et un « verrouillé »
+/// dans une phrase aurait marqué l'unité comme verrouillée.
 fn parse_footer(blocks: &[Block]) -> Option<Footer> {
-    if blocks.is_empty() {
+    let Some(Block::Para { nodes }) = blocks.first() else {
         return None;
-    }
+    };
+    let state_line = tidy(&plain_text(nodes, PlainOptions::default()));
 
-    let texte = blocks
-        .iter()
-        .map(|b| match b {
-            Block::Para { nodes } => tidy(&plain_text(nodes, PlainOptions::default())),
-            _ => String::new(),
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
-
-    if !PIED.is_match(&texte) {
+    if !STATE_LINE.is_match(&state_line) {
         return None;
     }
 
     Some(Footer {
         version: VERSION
-            .captures(&texte)
+            .captures(&state_line)
             .and_then(|c| c.get(1).map(|m| m.as_str().to_string())),
-        locked: VERROUILLE.is_match(&texte),
+        locked: VERROUILLE.is_match(&state_line),
         notes: blocks[1..].to_vec(),
     })
 }
@@ -1020,6 +1018,46 @@ mod tests {
         let pied = c.footer.expect("un pied de page");
         assert!(pied.locked);
         assert_eq!(pied.version.as_deref(), Some("1.0"));
+    }
+
+    fn footer_after_last_rule(text: &str) -> Option<Footer> {
+        parse_chapter(&ChapterSource {
+            path: "locked/livre-0-intro.md".into(),
+            text: format!("# Un livre\n\n*Feuille d'introduction.*\n\n---\n\n{text}\n"),
+            book_id: "livre".into(),
+            status: Status::Locked,
+        })
+        .chapter
+        .footer
+    }
+
+    #[test]
+    fn an_introduction_mentioning_versions_stays_in_the_body() {
+        assert_eq!(
+            footer_after_last_rule("## Contexte\n\nConnu par le grec et les autres versions."),
+            None
+        );
+        assert_eq!(
+            footer_after_last_rule("Connu par le grec et les autres versions."),
+            None
+        );
+        assert_eq!(
+            footer_after_last_rule("Un paragraphe.\n\nLe texte verrouillé fait référence."),
+            None
+        );
+    }
+
+    #[test]
+    fn a_state_line_is_read_alone() {
+        let footer = footer_after_last_rule(
+            "*Livre 3 — Version 1.2 — en cours*\n\nCette note parle d'un texte verrouillé.",
+        )
+        .expect("une ligne d'état");
+
+        assert_eq!(footer.version.as_deref(), Some("1.2"));
+        assert!(!footer.locked);
+        assert_eq!(footer.notes.len(), 1);
+        assert!(footer_after_last_rule("*Livre 3 — à valider.*").is_some());
     }
 }
 

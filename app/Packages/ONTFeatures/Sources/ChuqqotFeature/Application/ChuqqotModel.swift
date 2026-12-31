@@ -31,6 +31,8 @@ import Observation
 @Observable
 public final class ChuqqotModel {
     private let depot: any ChuqqotRepository
+    private let arrivals: any ArrivalsRepository
+    private let now: @Sendable () -> Date
 
     /// Les chuqqot publiées, **dans l'ordre de lecture**.
     ///
@@ -40,13 +42,47 @@ public final class ChuqqotModel {
     /// en toutes lettres au lieu de laisser croire à une panne.
     public private(set) var chuqqot: [Chuqqah] = []
 
-    public init(depot: any ChuqqotRepository) {
+    /// Arrivées chez ce lecteur depuis moins d'un mois. Voir `Arrivals`.
+    private var newIds: Set<String> = []
+    func isNew(_ id: String) -> Bool { newIds.contains(id) }
+
+    public init(
+        depot: any ChuqqotRepository, arrivals: any ArrivalsRepository = NoArrivals(),
+        now: @escaping @Sendable () -> Date = { .now }
+    ) {
         self.depot = depot
+        self.arrivals = arrivals
+        self.now = now
         charger()
+    }
+
+    /// La ḥuqqah à l'écran, et le bloc en haut de la page — `nil` tant qu'on
+    /// n'a pas défilé. C'est ce que Récents retient.
+    public struct Position: Equatable, Sendable {
+        public let id: String
+        public let block: Int?
+    }
+    public private(set) var position: Position?
+
+    func reading(_ id: String, block: Int?) { position = Position(id: id, block: block) }
+    func stoppedReading(_ id: String) { if position?.id == id { position = nil } }
+
+    public func chuqqah(_ id: String) -> Chuqqah? { chuqqot.first { $0.id == id } }
+
+    /// Le titre sans ses marques Markdown.
+    public func title(_ id: String) -> String? { chuqqah(id).map { TitreDeChuqqah.brut($0.titre) } }
+
+    /// Le texte à partir d'un bloc, assez pour remplir une vignette.
+    public func excerpt(_ id: String, from block: Int) -> String {
+        (chuqqah(id)?.blocs ?? []).dropFirst(block).prefix(6)
+            .map { $0.proseText }
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
     }
 
     private func charger() {
         chuqqot = depot.chuqqot()
+        newIds = arrivals.newAfterRecording(["chuqqot": chuqqot.map(\.id)], at: now())
     }
 
     /// À appeler quand le corpus sur disque a changé.
@@ -56,5 +92,22 @@ public final class ChuqqotModel {
     /// que la vue l'apprenne.
     public func corpusChanged() {
         charger()
+    }
+}
+
+extension Block {
+    /// Le texte de ce bloc, gloses et hébreu compris : une ḥuqqah n'est pas le
+    /// corpus — voir `ONTTheme.horsCorpus`.
+    fileprivate var proseText: String {
+        switch self {
+        case .heading(_, let nodes), .paragraph(let nodes), .quote(let nodes): Self.prose(nodes)
+        case .list(_, let items): items.map(Self.prose).joined(separator: "\n")
+        case .verses(let verses): verses.map { Self.prose($0.nodes) }.joined(separator: " ")
+        case .table, .rule: ""
+        }
+    }
+
+    private static func prose(_ nodes: [Inline]) -> String {
+        nodes.plainText(gloss: true, level3: true).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

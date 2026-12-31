@@ -13,7 +13,8 @@ import Foundation
 ///
 /// L'adresse est une page `https://` que l'app revendique. Installée, iOS
 /// l'ouvre dans l'app, sur le verset ; absente, la même adresse ouvre le
-/// verset sur leur site. Le schéma privé (`youversion://`) n'a pas ce repli,
+/// verset sur le site de YouVersion — pas sur celui de Bible Strong, voir
+/// `showsVersesOnItsWebsite`. Le schéma privé (`youversion://`) n'a pas ce repli,
 /// et celui de YouVersion n'est documenté nulle part. Il ne sert ici qu'à
 /// savoir si l'app est installée.
 public enum ExternalBible: String, Codable, CaseIterable, Identifiable, Sendable {
@@ -49,6 +50,23 @@ public enum ExternalBible: String, Codable, CaseIterable, Identifiable, Sendable
             let path = [usfm.lowercased(), "\(chapter)", passage].compactMap { $0 }.joined(separator: "/")
             return URL(string: "https://bible-strong.app/bible/lsg/\(path)")
         }
+    }
+
+    /// Le site de l'app a-t-il une page par verset ?
+    ///
+    /// Celui de Bible Strong, non : `/bible/lsg/psa/16/7` y répond 404, mesuré
+    /// le 30 décembre 2026 (#1145). L'adresse ne sert qu'à l'app installée.
+    public var showsVersesOnItsWebsite: Bool {
+        switch self {
+        case .youVersion: true
+        case .bibleStrong: false
+        }
+    }
+
+    /// Un verset peut-il s'y lire, l'app étant installée ou non ? Sinon,
+    /// l'ONT garde son message plutôt que de mener à une page d'erreur.
+    public func canShowVerses(installed: Bool) -> Bool {
+        installed || showsVersesOnItsWebsite
     }
 
     /// Sa fiche App Store, pour l'installer.

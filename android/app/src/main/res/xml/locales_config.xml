@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Les langues de l'interface, pour que le système propose « Langue de l'appli »
+  (Android 13). Sans ce fichier, la rangée « Langue » du Compte mènerait à un
+  écran où l'app n'est pas (#1099). `LocalesConfigTest` la compare aux
+  dossiers `values-*`.
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="fr" />
+    <locale android:name="de" />
+    <locale android:name="es" />
+    <locale android:name="he" />
+    <locale android:name="ja" />
+    <locale android:name="zh-Hans" />
+</locale-config>

@@ -74,7 +74,8 @@ pub(crate) struct FakeUsers {
     identities: Mutex<HashMap<String, UserId>>,
     /// Les noms d'usage réservés, par leur clé en minuscules.
     noms: Mutex<HashMap<String, UserId>>,
-    refresh: Mutex<HashMap<String, UserId>>,
+    /// Empreinte → le compte, et l'empreinte qu'elle remplace.
+    refresh: Mutex<HashMap<String, (UserId, Option<String>)>>,
     erased: Mutex<Vec<UserId>>,
     /// Les miroirs d'identité, par (compte, clé d'identité).
     ///
@@ -258,21 +259,26 @@ impl UserRepository for FakeUsers {
         &self,
         user: &UserId,
         digest: &str,
+        replaces: Option<&str>,
         _expires_at: i64,
     ) -> Result<(), DomainError> {
-        self.refresh
-            .lock()
-            .unwrap()
-            .insert(digest.to_string(), user.clone());
+        self.refresh.lock().unwrap().insert(
+            digest.to_string(),
+            (user.clone(), replaces.map(str::to_string)),
+        );
         Ok(())
     }
 
-    async fn consume_refresh(&self, digest: &str) -> Result<UserId, DomainError> {
-        self.refresh
-            .lock()
-            .unwrap()
-            .remove(digest)
-            .ok_or(DomainError::SessionInvalid)
+    async fn redeem_refresh(&self, digest: &str) -> Result<UserId, DomainError> {
+        let mut tokens = self.refresh.lock().unwrap();
+        let (user, replaces) = tokens
+            .get(digest)
+            .cloned()
+            .ok_or(DomainError::SessionInvalid)?;
+        if let Some(replaced) = replaces {
+            tokens.remove(&replaced);
+        }
+        Ok(user)
     }
 
     /// **Et l'effacement emporte les liens d'identité**, comme chez DynamoDB.
@@ -601,17 +607,34 @@ async fn un_jeton_de_rafraichissement_rend_une_nouvelle_paire() {
     assert_ne!(renewed.refresh_token, session.refresh_token);
 }
 
+/// L'app fermée ou le réseau coupé pendant l'échange : elle n'a jamais reçu
+/// la nouvelle paire, et ne peut représenter que l'ancienne (#1062).
 #[tokio::test]
-async fn un_jeton_de_rafraichissement_ne_sert_qu_une_fois() {
+async fn a_lost_renewal_answer_does_not_sign_the_reader_out() {
     let (app, _, _) = app(true);
     let session = app
         .sign_in(Provider::Apple, Origine::App, "code", "uri", None)
         .await
         .unwrap();
 
-    app.refresh(&session.refresh_token).await.unwrap();
+    let _lost = app.refresh(&session.refresh_token).await.unwrap();
 
-    // Rejouer le même jeton est le signe d'une fuite : ça doit échouer.
+    let retried = app.refresh(&session.refresh_token).await.unwrap();
+    assert!(app.refresh(&retried.refresh_token).await.is_ok());
+}
+
+/// Le témoin inverse : l'ancien jeton meurt dès que le nouveau a servi.
+#[tokio::test]
+async fn a_replaced_refresh_token_dies_once_its_successor_is_used() {
+    let (app, _, _) = app(true);
+    let session = app
+        .sign_in(Provider::Apple, Origine::App, "code", "uri", None)
+        .await
+        .unwrap();
+
+    let renewed = app.refresh(&session.refresh_token).await.unwrap();
+    app.refresh(&renewed.refresh_token).await.unwrap();
+
     assert!(app.refresh(&session.refresh_token).await.is_err());
 }
 

@@ -85,6 +85,11 @@ public final class AccountModel {
     public private(set) var lastSync: Date?
     public private(set) var syncing = false
 
+    /// Le lecteur a perdu sa session sans l'avoir demandé, et ne le sait pas
+    /// encore. Sans ce signal, la synchronisation s'arrêtait en silence — un
+    /// jour entier, le 25 décembre 2026 (#1062).
+    public private(set) var sessionLossToAnnounce = false
+
     /// Les annotations que le compte porte déjà sur le serveur, proposées
     /// **une fois, juste après la connexion**, tant que la synchronisation des
     /// annotations est éteinte sur cet appareil.
@@ -218,7 +223,24 @@ public final class AccountModel {
         self.reporter = reporter
         verificateurDeNom = demanderLaDisponibilite.map(VerificateurDeNom.init(demander:))
         profil = profils.profil
-        state = store.session == nil ? .signedOut : .signedIn
+        if store.session != nil {
+            store.expectsSession = true
+            state = .signedIn
+        } else if store.sessionIsLost {
+            announceLostSession()
+        }
+    }
+
+    private func announceLostSession() {
+        state = .failed(AccountError.unauthorized.localizedDescription)
+        sessionLossToAnnounce = true
+        reporter.report(AccountError.unauthorized, context: "session perdue")
+    }
+
+    /// Le lecteur a lu l'annonce : elle ne revient pas au lancement suivant.
+    public func acknowledgeSessionLoss() {
+        sessionLossToAnnounce = false
+        store.expectsSession = false
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -389,6 +411,8 @@ public final class AccountModel {
     /// épreuve ne peut faire répondre.
     func completeSignIn(_ session: Session, grant: AuthorizationGrant) async {
         store.session = session
+        store.expectsSession = true
+        sessionLossToAnnounce = false
         reconnaitreLeProprietaire(de: session)
         amorcerLeProfil(depuis: grant)
         state = .signedIn
@@ -532,6 +556,8 @@ public final class AccountModel {
     /// et se déconnecter n'est pas renoncer à ce qu'on a écrit.
     public func signOut() {
         store.session = nil
+        store.expectsSession = false
+        sessionLossToAnnounce = false
         state = .signedOut
         lastSync = nil
         pendingAnnotationOffer = nil
@@ -603,6 +629,7 @@ public final class AccountModel {
         do {
             try await sync.erase()
             store.session = nil
+            store.expectsSession = false
             store.consent = .none
             // **Le profil part avec le compte.** Il n'a de sens qu'attaché à
             // lui — c'est ce qui deviendra visible au Qahal —, et le garder
@@ -791,6 +818,8 @@ public final class AccountModel {
             lastSync = Date()
         } catch AccountError.unauthorized {
             signOut()
+            store.expectsSession = true
+            announceLostSession()
         } catch AccountError.offline {
             // Hors ligne n'est pas une panne : c'est le mode normal de l'app.
             state = .signedIn

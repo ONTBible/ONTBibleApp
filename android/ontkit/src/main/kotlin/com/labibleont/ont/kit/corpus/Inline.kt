@@ -175,6 +175,12 @@ public sealed interface Inline {
         public val chapitre: Int,
         public val portee: PorteeDeLaReference,
         public val cible: CibleDeLaReference? = null,
+        /**
+         * Le code USFM du livre (`PSA`, `1CO`), pour ouvrir le passage dans une
+         * autre Bible. Absent d'un livre hors du canon à 66 livres, ou que
+         * l'ONT réunit à un autre.
+         */
+        public val usfm: String? = null,
     ) : Inline
 
     /**
@@ -200,6 +206,12 @@ public sealed interface Inline {
          * rend touchable **vers la mauvaise fiche**.
          */
         public val cible: CibleDuNiveauTrois? = null,
+        /**
+         * Ce que la parenthèse porte après l'hébreu, séparateur compris — un
+         * renvoi, la moitié grecque, une seconde forme (#1129). S'éteint avec
+         * elle.
+         */
+        public val trailing: kotlin.collections.List<Inline> = emptyList(),
     ) : Inline
 
     /** Une séquence en écriture hébraïque rencontrée hors d'un [Translit]. */
@@ -317,7 +329,7 @@ private fun kotlin.collections.List<Inline>.brut(
             is Inline.Reference -> append(node.value)
             is Inline.Hebrew -> if (level3) append(node.value)
             is Inline.Translit ->
-                if (level3) append("(${node.translit} / ${node.hebrew})")
+                if (level3) append("(${node.translit} / ${node.hebrew}${node.trailing.brut(gloss, level3 = true)})")
             is Inline.Gloss ->
                 if (gloss) append(node.children.brut(gloss, level3))
             is Inline.Emphasis -> append(node.children.brut(gloss, level3))

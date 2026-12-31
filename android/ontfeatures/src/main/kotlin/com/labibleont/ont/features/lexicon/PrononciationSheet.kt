@@ -1,5 +1,7 @@
 package com.labibleont.ont.features.lexicon
 
+import com.labibleont.ont.designsystem.metrics.ONTRadius
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -82,7 +84,7 @@ public fun HeroDePrononciation(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(RoundedCornerShape(ONTRadius.hero))
             .background(ONTColors.brandInk(theme))
             .clickable(onClick = onOuvrir)
             .defaultMinSize(minHeight = 76.dp)

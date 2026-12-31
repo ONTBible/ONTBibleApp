@@ -13,6 +13,10 @@ import Foundation
 // garde.
 
 /// Un passage ouvert : un livre, une unité, et le verset où l'on en est.
+///
+/// **Une ḥuqqah aussi** (#1098, Gloire, 30/12/26). Elle prend l'adresse
+/// qu'elle a sur le site, `chuqqot/{id}`, et son « verset » est la place du
+/// bloc où l'on s'est arrêté : le fichier des onglets ne change pas de forme.
 public struct ReadingTab: Codable, Hashable, Sendable, Identifiable {
     public let id: UUID
     public var bookId: String
@@ -21,6 +25,15 @@ public struct ReadingTab: Codable, Hashable, Sendable, Identifiable {
     public var openedAt: Date
     /// Épinglé : rangé en tête, à part, et épargné par « Fermer les autres ».
     public var isPinned: Bool
+
+    static let chuqqotShelf = "chuqqot"
+
+    /// La ḥuqqah que cet onglet tient, ou `nil` pour un passage de la Bible.
+    public var chuqqahId: String? { bookId == Self.chuqqotShelf ? chapterId : nil }
+
+    /// La Bible ne reprend qu'un chapitre : une ḥuqqah n'est jamais l'onglet
+    /// actif d'un groupe.
+    var canBeActive: Bool { chuqqahId == nil }
 
     public init(
         id: UUID = UUID(), bookId: String, chapterId: String, verse: Int?, openedAt: Date,
@@ -81,6 +94,8 @@ public struct ReadingTabGroup: Codable, Hashable, Sendable, Identifiable {
     public var activeTab: ReadingTab? {
         tabs.first { $0.id == activeTabId }
     }
+
+    var firstTabForTheBible: UUID? { tabs.first(where: \.canBeActive)?.id }
 }
 
 /// Tous les groupes, et celui qu'on regarde.
@@ -113,7 +128,7 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         var groups = try c.decodeIfPresent([ReadingTabGroup].self, forKey: .groups) ?? []
         if groups.isEmpty { groups = [ReadingTabGroup(name: "", createdAt: .now)] }
         for g in groups.indices where groups[g].activeTab == nil {
-            groups[g].activeTabId = groups[g].tabs.first?.id
+            groups[g].activeTabId = groups[g].firstTabForTheBible
         }
         let wanted = try c.decodeIfPresent(UUID.self, forKey: .currentGroupId)
         self.groups = groups
@@ -155,8 +170,22 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         groups[i].tabs[t].verse = verse
     }
 
+    /// **Une ḥuqqah lue a sa carte**, une seule par groupe : la relire la
+    /// retrouve. `block` est `nil` à l'ouverture, avant tout défilement — la
+    /// place d'avant est alors gardée. L'onglet actif ne bouge pas : c'est
+    /// celui de la Bible.
+    public mutating func follow(chuqqah id: String, block: Int?, now: Date = .now) {
+        let i = currentIndex
+        guard let t = groups[i].tabs.firstIndex(where: { $0.chuqqahId == id }) else {
+            groups[i].tabs.append(
+                ReadingTab(bookId: ReadingTab.chuqqotShelf, chapterId: id, verse: block, openedAt: now))
+            return
+        }
+        if let block { groups[i].tabs[t].verse = block }
+    }
+
     public mutating func activate(_ tabId: UUID) {
-        guard current.tabs.contains(where: { $0.id == tabId }) else { return }
+        guard current.tabs.contains(where: { $0.id == tabId && $0.canBeActive }) else { return }
         groups[currentIndex].activeTabId = tabId
     }
 
@@ -168,7 +197,8 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         groups[i].tabs.remove(at: t)
         guard groups[i].activeTabId == tabId else { return }
         let tabs = groups[i].tabs
-        groups[i].activeTabId = tabs.isEmpty ? nil : tabs[min(t, tabs.count - 1)].id
+        let neighbor = tabs[t...].first(where: \.canBeActive) ?? tabs[..<t].last(where: \.canBeActive)
+        groups[i].activeTabId = neighbor?.id
     }
 
     public mutating func closeAll() {
@@ -190,7 +220,7 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         guard !removed.isEmpty else { return [] }
         let wasActive = groups[g].activeTabId.map(tabIds.contains) ?? false
         groups[g].tabs.removeAll { tabIds.contains($0.id) }
-        if wasActive { groups[g].activeTabId = groups[g].tabs.first?.id }
+        if wasActive { groups[g].activeTabId = groups[g].firstTabForTheBible }
         return removed
     }
 
@@ -198,10 +228,10 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
     /// justement dire « celui-là reste ».
     public mutating func closeOthers(than tabId: UUID) {
         let i = currentIndex
-        guard groups[i].tabs.contains(where: { $0.id == tabId }) else { return }
+        guard let kept = groups[i].tabs.first(where: { $0.id == tabId }) else { return }
         groups[i].tabs.removeAll { $0.id != tabId && !$0.isPinned }
         if let active = groups[i].activeTabId, !groups[i].tabs.contains(where: { $0.id == active }) {
-            groups[i].activeTabId = tabId
+            groups[i].activeTabId = kept.canBeActive ? tabId : groups[i].firstTabForTheBible
         }
     }
 
@@ -247,7 +277,9 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
             .flatMap { remove(tabIds, fromGroupAt: $0) }
         guard !moving.isEmpty else { return }
         groups[destination].tabs.append(contentsOf: moving)
-        if groups[destination].activeTabId == nil { groups[destination].activeTabId = moving.first?.id }
+        if groups[destination].activeTabId == nil {
+            groups[destination].activeTabId = moving.first(where: \.canBeActive)?.id
+        }
     }
 
     /// Trier le groupe courant. `bookRank` donne la place de chaque livre dans
@@ -321,6 +353,44 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         if currentGroupId == groupId {
             currentGroupId = groups.first(where: \.isMain)?.id ?? groups[0].id
         }
+    }
+}
+
+extension ReadingTabs {
+    var tabIds: Set<UUID> { Set(groups.flatMap(\.tabs).map(\.id)) }
+
+    /// **Rouvrir ce qu'un geste a fermé** (#1123) : les groupes à leur rang,
+    /// les onglets à leur place, l'onglet en lecture et le groupe courant
+    /// d'avant.
+    ///
+    /// Les deux derniers ne reviennent que s'ils sont encore ceux que le geste
+    /// avait désignés : le lecteur qui a changé de groupe ou ouvert un onglet
+    /// depuis garde son choix.
+    public mutating func reopen(_ removal: ReadingTabsRemoval) {
+        for (rank, group) in removal.before.groups.enumerated()
+        where removal.deletedGroupIds.contains(group.id) && !groups.contains(where: { $0.id == group.id }) {
+            groups.insert(group, at: min(rank, groups.count))
+        }
+        for group in removal.before.groups where !removal.deletedGroupIds.contains(group.id) {
+            guard let g = groups.firstIndex(where: { $0.id == group.id }) else { continue }
+            for (place, tab) in group.tabs.enumerated() where removal.closedTabIds.contains(tab.id) {
+                guard !holds(tab, inGroupAt: g) else { continue }
+                groups[g].tabs.insert(tab, at: min(place, groups[g].tabs.count))
+            }
+            let designated = removal.after.groups.first { $0.id == group.id }?.activeTabId
+            if groups[g].activeTabId == designated,
+                groups[g].tabs.contains(where: { $0.id == group.activeTabId })
+            {
+                groups[g].activeTabId = group.activeTabId
+            }
+        }
+        if currentGroupId == removal.after.currentGroupId { select(group: removal.before.currentGroupId) }
+    }
+
+    /// Une ḥuqqah n'a qu'une carte par groupe : relue entre-temps, la sienne
+    /// est déjà là, sous un autre identifiant.
+    private func holds(_ tab: ReadingTab, inGroupAt g: Int) -> Bool {
+        groups[g].tabs.contains { $0.id == tab.id || ($0.chuqqahId != nil && $0.chuqqahId == tab.chuqqahId) }
     }
 }
 

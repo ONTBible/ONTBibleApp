@@ -163,7 +163,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          sparse-checkout: scripts
+          # En mode « cone », `app/project.yml` vient avec `app/AppStore`.
+          sparse-checkout: |
+            scripts
+            app/AppStore
       - name: Ce qui a changé depuis la dernière livraison réussie
         id: mesure
         env:
@@ -189,12 +192,31 @@ jobs:
             echo "la mesure a échoué — on livre, comme avant ce contrôle" > raison.txt
           fi
           echo "livrer=$livrer" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "::notice::$(cat raison.txt)"
           {
             if [ "$livrer" = true ]; then echo "### On livre"; else echo "### Rien à livrer à Apple"; fi
             echo
             echo "Depuis \`${base:-aucune livraison}\` : $(cat raison.txt)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Ici, parce que `livrer` et `mac` en dépendent : le refus tombe avant
+      # tout téléversement, donc sans consommer de place chez Apple.
+      - name: Un envoi aux testeurs a ses notes
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/beta-test'
+          && steps.mesure.outputs.livrer == 'true'
+        env:
+          BASE: ${{ steps.mesure.outputs.base }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE" ] || ! git fetch --quiet --depth=1 origin "$BASE"; then
+            echo "::warning::Dernière livraison illisible — les notes ne sont pas vérifiées."
+            exit 0
+          fi
+          git show "$BASE:app/AppStore/updates.json" > "$RUNNER_TEMP/previous.json" 2>/dev/null \
+            || echo '[]' > "$RUNNER_TEMP/previous.json"
+          python3 scripts/beta-notes.py --require-new-since "$RUNNER_TEMP/previous.json"
 
   livrer:
     # **La machine de l'auteur, et non une image GitHub.** Deux raisons, et la
@@ -1029,13 +1051,14 @@ jobs:
           POMMIER_APP: com.labibleont.ONT
           BUILD: ${{ steps.livraison.outputs.build }}
           GROUPE_BETA: ${{ steps.livraison.outputs.groupe }}
-          NOTES_BETA: ${{ github.event.head_commit.message }}
-        # `pommier beta` ne garde que le sujet du message (ce qu'un testeur
-        # lit), attend le build traité, refuse deux groupes homonymes.
+        # Les notes viennent de la dernière entrée `beta` de
+        # `app/AppStore/updates.json`. `pommier beta` attend le build traité et
+        # refuse deux groupes homonymes.
         run: |
           set -euo pipefail
+          notes=$(python3 scripts/beta-notes.py) || notes=""
           pommier beta "$BUILD" --group "$GROUPE_BETA" --platform macos \
-            --notes "${NOTES_BETA:-Nouvelle version de développement.}"
+            --notes "${notes:-Nouvelle version de développement.}"
 
       - name: Reprendre la clé
         if: always()
@@ -1064,15 +1087,14 @@ jobs:
           BUILD: ${{ needs.livrer.outputs.build }}
           POMMIER_APP: com.labibleont.ONT
           GROUPE_BETA: ${{ needs.livrer.outputs.groupe }}
-          # Ce que les testeurs lisent avant d'installer. Le message entier
-          # dépasse ce qu'Apple accepte, et dirait de toute façon à un testeur
-          # des choses qui ne s'adressent qu'aux relecteurs du code — le script
-          # n'en garde que le sujet.
-          NOTES_BETA: ${{ github.event.head_commit.message }}
+        # Ce que les testeurs lisent avant d'installer : la dernière entrée
+        # `beta` de `app/AppStore/updates.json`, et non le message du commit de
+        # fusion, qui ne s'adresse qu'aux relecteurs du code.
         run: |
           set -euo pipefail
+          notes=$(python3 scripts/beta-notes.py) || notes=""
           pommier beta "$BUILD" --group "$GROUPE_BETA" --platform ios \
-            --notes "${NOTES_BETA:-Nouvelle version de développement.}"
+            --notes "${notes:-Nouvelle version de développement.}"
 
   # ── La revue de l'App Store ───────────────────────────────────────────────
   # **Les deux plateformes, et non la seule qui allait de soi.**

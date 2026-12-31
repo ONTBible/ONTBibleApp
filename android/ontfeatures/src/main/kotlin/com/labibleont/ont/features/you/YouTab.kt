@@ -50,6 +50,7 @@ import com.labibleont.ont.features.R
 import com.labibleont.ont.features.text.rememberUnitWords
 import com.labibleont.ont.kit.corpus.LibelleDUnite
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.ReadingTheme
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -71,6 +72,9 @@ public enum class DestinationVous {
 
     /** Les licences des bibliothèques embarquées, engendrées depuis Gradle. */
     LICENCES,
+
+    /** Les nouveautés de la version, à relire (#1195). */
+    NOUVEAUTES,
 }
 
 /**
@@ -117,6 +121,8 @@ public fun YouTab(
      * l'énumération des fournisseurs pour afficher un mot.
      */
     fournisseurConnecte: String?,
+    /** La session s'est perdue sans que le lecteur l'ait demandé (iOS #1068). */
+    sessionExpiree: Boolean = false,
     /**
      * Vrai si le compte connecté porte le droit `administration`.
      *
@@ -127,6 +133,9 @@ public fun YouTab(
      */
     peutAdministrer: Boolean = false,
     onAller: (DestinationVous) -> Unit,
+    /** La version dont les nouveautés se relisent ici ; `null` quand elle n'en a pas. */
+    releaseVersion: String? = null,
+    onPreferences: (ReadingPreferences) -> Unit,
     onConnecter: (String) -> Unit,
     onDeconnecter: () -> Unit,
     onPasEncore: () -> Unit,
@@ -187,6 +196,13 @@ public fun YouTab(
                     verticalArrangement = Arrangement.spacedBy(espace.s),
                 ) {
                     if (fournisseurConnecte == null) {
+                        if (sessionExpiree) {
+                            Text(
+                                stringResource(R.string.session_expired_reconnect),
+                                color = ONTColors.ink(theme),
+                                fontSize = 15.sp,
+                            )
+                        }
                         BoutonDeConnexion(stringResource(R.string.continue_with, "Google")) { onConnecter("google") }
                         BoutonDeConnexion(stringResource(R.string.continue_with, "GitHub")) { onConnecter("github") }
                     } else {
@@ -288,6 +304,10 @@ public fun YouTab(
 
             Spacer(Modifier.height(espace.xl))
 
+            InterfaceSection(preferences.theme) { onPreferences(preferences.copy(theme = it)) }
+
+            Spacer(Modifier.height(espace.xl))
+
             ONTSectionHeader(stringResource(R.string.reading))
             ONTGroup {
                 ONTRow(
@@ -298,6 +318,11 @@ public fun YouTab(
                     fin = { Chevron() },
                 )
             }
+
+            Spacer(Modifier.height(espace.xl))
+
+            // Juste avant le corpus, dont elle comble les livres manquants.
+            ExternalBibleSection(preferences, onPreferences)
 
             Spacer(Modifier.height(espace.xl))
 
@@ -348,6 +373,20 @@ public fun YouTab(
             // mention accompagne la distribution. Une app qui les embarque sans
             // les créditer est en défaut, et le défaut voyage avec chaque
             // installation.
+            if (releaseVersion != null) {
+                Spacer(Modifier.height(espace.xl))
+                ONTGroup {
+                    ONTRow(
+                        titre = stringResource(R.string.whats_new),
+                        onClick = { onAller(DestinationVous.NOUVEAUTES) },
+                        fin = {
+                            Valeur(releaseVersion)
+                            Chevron()
+                        },
+                    )
+                }
+            }
+
             Spacer(Modifier.height(espace.xl))
             ONTSectionHeader(stringResource(R.string.credits))
             ONTGroup {

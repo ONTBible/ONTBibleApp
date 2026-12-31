@@ -37,6 +37,21 @@ class NiveauTroisTouchableTest {
         assertNull((n as Inline.Translit).cible)
     }
 
+    /** Un ancien corpus n'a pas la clé : elle manque sans gêner. */
+    @Test
+    fun `la suite de la parenthese se decode, et manque sans gener`() {
+        val n = noeud(
+            """{"t":"translit","translit":"kisséʾ malkhūthō","hebrew":"כִּסֵּא מַלְכוּתוֹ",""" +
+                """"trailing":[{"t":"text","v":", "},{"t":"em","children":[{"t":"text","v":"Esther"}]},{"t":"text","v":" 1:2"}]}""",
+        )
+        assertEquals(
+            listOf(Inline.Text(", "), Inline.Emphasis(listOf(Inline.Text("Esther"))), Inline.Text(" 1:2")),
+            (n as Inline.Translit).trailing,
+        )
+        val sansSuite = noeud("""{"t":"translit","translit":"chesed","hebrew":"חֶסֶד"}""")
+        assertEquals(emptyList<Inline>(), (sansSuite as Inline.Translit).trailing)
+    }
+
     @Test
     fun `une cible de terme traverse jusqu'au domaine`() {
         val n = noeud(

@@ -81,6 +81,13 @@ public actor CorpusUpdater {
         let shemot: Shemot?
         /// Absente tant que le site ne publie pas les mots d'or traduits.
         let glossary: Glossary?
+        /// **Les lexiques des langues sources** — `lexiques.grc`, l'index et
+        /// ses parts (#1063). Une carte à part et facultative, pour la raison
+        /// de `Shemot` : une version installée avant elle ne la voit pas.
+        ///
+        /// Tout descend, quelle que soit la langue de l'interface : un mot grec
+        /// est le même pour tous les lecteurs.
+        let lexiques: [String: Language]?
 
         /// Tout ce qu'il désigne pour un lecteur de cette langue, sous la
         /// forme `nom local → entrée`.
@@ -120,6 +127,20 @@ public actor CorpusUpdater {
             } + livres.map { (local: "books/\($0.key).json", entree: $0.value) }  // ne se traduit pas : chemin de fichier
                 + shemFiles + languages.flatMap(translationFiles)
                 + languages.flatMap(glossaryTranslationFiles)
+                + lexiconFiles
+        }
+
+        /// L'index et les parts de chaque lexique, sous leurs noms locaux —
+        /// `lexiques/grc/index.json`, `lexiques/grc/ka_ke.json`. Un code de
+        /// langue ou une clé de part qui sortiraient du dossier sont écartés.
+        private var lexiconFiles: [(local: String, entree: Entry)] {
+            (lexiques ?? [:]).sorted { $0.key < $1.key }.flatMap { language, published in
+                guard ShemotShelf.isSafeLanguage(language) else { return [(local: String, entree: Entry)]() }
+                return [(local: SourceLexiconShelf.indexPath(language), entree: published.index)]
+                    + published.parts
+                    .filter { ShemotShelf.isSafePartKey($0.key) }
+                    .map { (local: SourceLexiconShelf.partPath(language, $0.key), entree: $0.value) }
+            }
         }
 
         /// L'index et les parts des mots d'or d'une langue, sous leurs noms
@@ -196,6 +217,12 @@ public actor CorpusUpdater {
     /// Injectable : sans ça, l'épreuve de la garde dépendrait du bundle de
     /// l'hôte des tests, qui ne porte pas le corpus.
     let estampilleEmbarquee: Estampille?
+    /// L'empreinte d'un fichier que le bundle embarque, par nom local —
+    /// `books/bereshit.json` —, ou `nil` s'il ne le porte pas.
+    ///
+    /// Injectable pour la même raison que `estampilleEmbarquee` : le bundle de
+    /// l'hôte des tests ne porte pas le corpus. Voir `synchroniser`, #1077.
+    let empreinteDuSocle: @Sendable (String) -> String?
 
     public init(
         origine: URL = URL(string: "https://ontbible.com/corpus/")!,
@@ -204,7 +231,8 @@ public actor CorpusUpdater {
         languages: [String] = ShemotLanguage.chain
     ) {
         self.init(origine: origine, dossier: dossier, session: session,
-                  estampilleEmbarquee: Self.estampilleEmbarquee(), languages: languages)
+                  estampilleEmbarquee: Self.estampilleEmbarquee(), languages: languages,
+                  empreinteDuSocle: { Self.empreinteEmbarquee($0) })
     }
 
     init(
@@ -212,13 +240,69 @@ public actor CorpusUpdater {
         dossier: URL?,
         session: URLSession,
         estampilleEmbarquee: Estampille?,
-        languages: [String] = []
+        languages: [String] = [],
+        empreinteDuSocle: @escaping @Sendable (String) -> String? = { _ in nil }
     ) {
         self.origine = origine
         self.dossier = dossier ?? Self.dossierParDefaut()
         self.session = session
         self.estampilleEmbarquee = estampilleEmbarquee
         self.languages = languages.filter(ShemotShelf.isSafeLanguage)
+        self.empreinteDuSocle = empreinteDuSocle
+    }
+
+    /// L'empreinte d'un fichier du corpus embarqué ; `nil` s'il n'y est pas.
+    static func empreinteEmbarquee(_ local: String, bundle: Foundation.Bundle = .main) -> String? {
+        guard let url = bundledURL(local, in: bundle), let octets = try? Data(contentsOf: url)
+        else { return nil }
+        return empreinte(octets)
+    }
+
+    /// Où un fichier du corpus vit dans le paquet.
+    ///
+    /// `project.yml` aplatit le corpus — `books/bereshit.json` devient
+    /// `bereshit.json` à la racine — sauf les références de dossier, qui
+    /// gardent leur chemin : `shemot/a.json`. Un dossier à index ne se replie
+    /// donc jamais à plat.
+    private static func bundledURL(_ local: String, in bundle: Foundation.Bundle) -> URL? {
+        let path = local as NSString
+        let folder = path.deletingLastPathComponent
+        let name = (path.lastPathComponent as NSString).deletingPathExtension
+        if indexedFolder(of: local) != nil {
+            return bundle.url(forResource: name, withExtension: "json", subdirectory: folder)
+        }
+        return bundle.url(forResource: name, withExtension: "json")
+    }
+
+    /// Le dossier à index d'un fichier — `shemot` pour `shemot/en/a.json` —,
+    /// `nil` pour un fichier qui se lit seul, livres compris.
+    private static func indexedFolder(of local: String) -> String? {
+        let components = local.split(separator: "/")
+        guard components.count > 1, let first = components.first, first != "books" else { return nil }
+        return String(first)
+    }
+
+    /// Les empreintes du paquet qui dispensent d'un téléchargement.
+    ///
+    /// **Un dossier à index se tient en entier, ou pas du tout** (#1091). Le
+    /// lecteur du disque trouve une part par l'index *du disque* : une part
+    /// corrigée descendue sans son index, inchangé donc sauté, ne serait
+    /// jamais lue. Dès qu'un fichier du dossier diffère, tout le dossier
+    /// descend.
+    private func bundledFingerprints(
+        sparing files: [(local: String, entree: Manifest.Entry)], known: [String: String]
+    ) -> [String: String] {
+        let bundled = Dictionary(uniqueKeysWithValues: files.compactMap { file in
+            known[file.local] == nil && !surLeDisque(file.local)
+                ? empreinteDuSocle(file.local).map { (file.local, $0) }
+                : nil
+        })
+        let changedFolders = Set(files.compactMap { file in
+            bundled[file.local] == file.entree.empreinte ? nil : Self.indexedFolder(of: file.local)
+        })
+        return bundled.filter { local, _ in
+            Self.indexedFolder(of: local).map { !changedFolders.contains($0) } ?? true
+        }
     }
 
     /// `Application Support/corpus`.
@@ -341,8 +425,27 @@ public actor CorpusUpdater {
         try preparerLeDossier()
         var connus = empreintesConnues()
         var remplaces = 0
+        let fichiers = manifeste.tout(languages: languages)
 
-        for (local, entree) in manifeste.tout(languages: languages) where connus[local] != entree.empreinte {
+        // **Ce que l'app lit déjà sans rien télécharger** (#1077).
+        //
+        // Le registre ne nomme que ce qui a été écrit sur le disque. Il part
+        // donc vide, et le premier corpus publié plus neuf que le bundle
+        // faisait tout retélécharger — y compris les fichiers identiques à
+        // ceux que l'app embarque, et que le lecteur de disque lui rend déjà
+        // (il recouvre le bundle fichier par fichier).
+        //
+        // On compte donc aussi le socle, mais **seulement là où le disque ne
+        // le recouvre pas** : un fichier présent sur le disque sans entrée au
+        // registre (une coupure entre l'écriture et le registre) est ce que
+        // le lecteur montre, et ce n'est pas le bundle.
+        //
+        // Jamais écrit au registre : il dit « ce que j'ai écrit », et le
+        // bundle change à chaque mise à jour de l'app. Recalculé à chaque
+        // passe, pour les seuls fichiers qui en ont besoin.
+        let socle = bundledFingerprints(sparing: fichiers, known: connus)
+
+        for (local, entree) in fichiers where (connus[local] ?? socle[local]) != entree.empreinte {
             // Un fichier qui échoue n'emporte pas les autres : le corpus est
             // fait de morceaux indépendants, et sept livres sur huit valent
             // mieux que rien.
@@ -377,7 +480,8 @@ public actor CorpusUpdater {
             // passe ne retélécharge que ce qui manque.
             //
             // Relevé par un audit externe, le 8 septembre 2026.
-            let entier = manifeste.tout(languages: languages).allSatisfy { connus[$0.local] == $0.entree.empreinte }
+            let tenus = connus.merging(socle) { disque, _ in disque }
+            let entier = fichiers.allSatisfy { tenus[$0.local] == $0.entree.empreinte }
             if entier {
                 try? publiee.texte.write(
                     to: estampilleDuDisque, atomically: true, encoding: .utf8)
@@ -479,8 +583,18 @@ public actor CorpusUpdater {
     /// milieu d'une écriture — l'utilisateur qui balaie, iOS qui récupère de la
     /// mémoire — laisserait un demi-livre sur le disque. Le défaut ne se verrait
     /// qu'à la lecture, des semaines plus tard, sur un chapitre au hasard.
+    private func surLeDisque(_ local: String) -> Bool {
+        FileManager.default.fileExists(atPath: dossier.appendingPathComponent(local).path)
+    }
+
     private func ecrire(_ octets: Data, vers local: String) throws {
-        try octets.write(to: dossier.appendingPathComponent(local), options: .atomic)
+        // Le dossier se crée d'après le chemin, pas d'après une liste tenue à
+        // côté : `lexiques/grc` y manquait, et chaque écriture échouait en
+        // silence (30 décembre 2026).
+        let destination = dossier.appendingPathComponent(local)
+        try FileManager.default.createDirectory(
+            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try octets.write(to: destination, options: .atomic)
     }
 
     private var registre: URL { dossier.appendingPathComponent("empreintes.json") }

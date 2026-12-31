@@ -39,12 +39,12 @@ struct BarreLateraleONT: View {
                     latin: "Qahal")  // ne se traduit pas : la forme latine, au survol
                 LigneDeBarre(cible: .bible, titre: String(localized: "Bible"), symbole: "book.closed.fill")
                 LigneDeBarre(
-                    cible: .lexicon, titre: String(localized: "Lexique"),
-                    symbole: "character.book.closed.fill")
-                LigneDeBarre(
                     cible: .chuqqot, titre: String(localized: "Ḥuqqot"),
                     symbole: "books.vertical.fill",
                     latin: "Ḥuqqot")  // ne se traduit pas : la forme latine, au survol
+                LigneDeBarre(
+                    cible: .lexicon, titre: String(localized: "Lexique"),
+                    symbole: "character.book.closed.fill")
             }
             // Seulement les corpus qui ont un livre à proposer : un en-tête
             // « Berit Hadashah » suivi de rien annoncerait un rayon vide.

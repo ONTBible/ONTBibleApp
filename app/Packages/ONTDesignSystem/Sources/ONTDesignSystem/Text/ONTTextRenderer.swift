@@ -493,7 +493,7 @@ public enum ONTTextRenderer {
             case .hebrew(let value):
                 output += hebrewRun(value, style: inGloss ? type.hebrewSmall : type.hebrew)
 
-            case .translit(let translit, let hebrew, let cible):
+            case .translit(let translit, let hebrew, let cible, let trailing):
                 output += run("(", type.apparatus)
                 var latine = run(translit, type.translit)
                 // **Seule la part latine se touche, et seulement si elle
@@ -531,6 +531,7 @@ public enum ONTTextRenderer {
                 output += latine
                 output += run(" / ", type.apparatus)
                 output += hebrewRun(hebrew, style: type.hebrewSmall)
+                output += trailingPart(trailing, type: type)
                 output += run(")", type.apparatus)
 
             case .gloss(let children):
@@ -594,6 +595,23 @@ public enum ONTTextRenderer {
         }
     }
 
+    /// Ce qui suit l'hébreu dans une parenthèse de niveau 3, à la voix de
+    /// l'apparat : ni l'encre ni la taille du corps, qu'elle interrompt.
+    private static func trailingPart(_ nodes: [Inline], type: ONTTypography) -> AttributedString {
+        var output = AttributedString()
+        for node in nodes {
+            switch node {
+            case .text(let value):
+                output += run(value, type.apparatus)
+            case .emphasis(let children):
+                output += run(children.plainText(gloss: true, level3: true), type.translit)
+            default:
+                append([node], to: &output, type: type, inGloss: true)
+            }
+        }
+        return output
+    }
+
     /// Une séquence hébraïque, isolée du texte latin qui l'entoure.
     ///
     /// Les marques d'isolation Unicode (FSI … PDI) empêchent l'algorithme bidi
@@ -648,8 +666,36 @@ extension [Inline] {
             }
         }
 
+        // Seulement dans un texte annoté : celui qui ne l'est pas a ses
+        // retours pour lui-même, et les garde.
+        if !showGloss, contains(where: \.isAnnotation) { kept = kept.joiningInterruptedSentences() }
+
         let recolle = kept.mergingText()
         return (showLevel3 ? recolle : recolle.droppingEmptyParentheses()).tighteningWhitespace()
+    }
+
+    /// **Sans les gloses, on ne va à la ligne qu'entre deux phrases** (Gloire,
+    /// 30/12/26, #1101).
+    ///
+    /// Une ligne du vault est une ligne à l'écran : avec les gloses, le retour
+    /// aère un texte dense ; sans elles, il coupait 1:27 en trois. Une phrase
+    /// finie garde ses retours, une parole s'ouvre à la ligne, l'hébreu tient
+    /// la sienne ; partout ailleurs la phrase continue, et le retour devient
+    /// une espace.
+    func joiningInterruptedSentences() -> [Inline] {
+        var output: [Inline] = []
+        var index = startIndex
+        while index < endIndex {
+            let gap = self[index...].prefix { $0.isLineBreak || $0.isBlank }
+            guard gap.contains(where: \.isLineBreak) else {
+                output.append(self[index])
+                index += 1
+                continue
+            }
+            output += gap.standing(between: output.last?.edgeText, and: self[gap.endIndex...].first?.edgeText)
+            index = gap.endIndex
+        }
+        return output
     }
 
     /// **Une parenthèse que le retrait a vidée part avec lui.**
@@ -716,5 +762,41 @@ extension [Inline] {
             if trimmed.isEmpty { output.removeFirst() } else { output[0] = .text(trimmed) }
         }
         return output
+    }
+}
+
+extension ArraySlice<Inline> {
+    /// Ce qui reste de ces retours entre deux textes.
+    fileprivate func standing(between before: String?, and after: String?) -> [Inline] {
+        let closing: Set<Character> = ["»", "”", "’", ")", "]", "\""]
+        guard let last = before?.last(where: { !$0.isWhitespace && !closing.contains($0) }),
+              let first = after?.first(where: { !$0.isWhitespace }), !".!?…".contains(last)
+        else { return Array(self) }
+        return "«“".contains(first) ? [.lineBreak] : [.text(" ")]
+    }
+}
+
+extension Inline {
+    fileprivate var isAnnotation: Bool {
+        switch self {
+        case .gloss, .translit: true
+        default: false
+        }
+    }
+
+    fileprivate var isLineBreak: Bool { if case .lineBreak = self { true } else { false } }
+
+    fileprivate var isBlank: Bool {
+        if case .text(let value) = self { value.allSatisfy(\.isWhitespace) } else { false }
+    }
+
+    /// Le texte que ce nœud montre au bord d'un retour ; `nil` pour l'hébreu,
+    /// qui tient sa ligne.
+    fileprivate var edgeText: String? {
+        switch self {
+        case .lineBreak, .hebrew, .gloss: nil
+        case .translit(let value, _, _, _): value
+        default: [self].plainText()
+        }
     }
 }
