@@ -73,7 +73,8 @@ public struct ShemSheet: View {
                             // lecteur doit reconnaître la couleur qu'il vient
                             // de toucher.
                             titleColor: ONTColors.name(entree.natures, theme.mode),
-                            greekForms: entree.greek.map(\.form)
+                            greekForms: entree.greek.map(\.form),
+                            slavonicForms: entree.slavonic
                         ) {
                             // La langue où le texte écrit le nom (#1063), à
                             // la place de « Nom propre ».

@@ -45,6 +45,7 @@ class SourcesDuPaquetTest {
 
     /** Un paquet muet, pour que le disque réponde seul. */
     private object PaquetMuet : SourcesRepository {
+        override fun witnessesInUse() = emptyList<com.labibleont.ont.kit.sources.Witness>()
         override fun sources(book: String): BookSources = BookSources.None(null)
         override fun unit(book: String, witness: String, unit: String): SourceUnit? = null
     }

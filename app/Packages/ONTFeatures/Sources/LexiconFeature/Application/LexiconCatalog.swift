@@ -68,6 +68,9 @@ struct LexiconCatalog: Sendable {
     private let sectionsWithoutSearch: [LexiconModel.Scope: [Section]]
     /// Les thèmes que porte au moins une fiche, dans l'ordre de `WordTheme`.
     let themes: [WordTheme]
+    /// Les langues que porte au moins une fiche : « Slavon » ne paraît pas
+    /// devant un corpus qui n'en a pas.
+    let languages: [LexiconModel.LanguageChoice]
 
     /// Les filtres qui montrent quelque chose. Un corpus d'avant #1109 ne dit
     /// pas ce que désigne un nom : « Lieux » y ouvrirait une liste vide.
@@ -89,6 +92,8 @@ struct LexiconCatalog: Sendable {
         self.mixed = mixed
         let present = Set(mixed.compactMap(\.theme))
         themes = WordTheme.allCases.filter(present.contains)
+        let written = mixed.reduce(into: Set<SourceLanguage>()) { $0.formUnion($1.languages) }
+        languages = LexiconModel.LanguageChoice.allCases.filter { $0 != .all && $0.admits(written) }
         sectionsWithoutSearch = Dictionary(
             uniqueKeysWithValues: LexiconModel.Scope.allCases.map { scope in
                 (scope, Self.sections(mixed.filter { Self.belongs($0, to: scope) }))
@@ -204,7 +209,7 @@ struct LexiconCatalog: Sendable {
         // Ses noms grecs aussi : « Πέτρος » trouve *Kefaʾ*.
         item(
             .name(name), title: name.title,
-            searchable: ([name.title, name.lemma] + name.greek.map(\.form))
+            searchable: ([name.title, name.lemma] + name.greek.map(\.form) + name.slavonic)
                 .map(SearchEngine.fold).joined(separator: "\n"),
             languages: Set(name.languages), nature: nil, designates: Set(name.natures))
     }

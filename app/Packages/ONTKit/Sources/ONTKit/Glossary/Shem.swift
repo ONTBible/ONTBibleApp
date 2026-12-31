@@ -39,6 +39,8 @@ public struct ShemEntry: Hashable, Sendable, Identifiable {
     /// Ses noms dans le grec du Nouveau Testament — Πέτρος, Σίμων… pour
     /// *Kefaʾ*.
     public let greek: [GreekForm]
+    /// Ses formes slavonnes — `ꙁухе` pour *Zucheus* (#1215).
+    public let slavonic: [String]
     /// Ce qu'il désigne (#1109) — vide quand sa fiche ne le dit pas.
     public let natures: [ShemNature]
 
@@ -63,11 +65,13 @@ public struct ShemEntry: Hashable, Sendable, Identifiable {
         glossCount: Int? = nil,
         language: SourceLanguage = .hebrew,
         greek: [GreekForm] = [],
+        slavonic: [String] = [],
         natures: [ShemNature] = []
     ) {
         self.natures = natures
         self.language = language
         self.greek = greek
+        self.slavonic = slavonic
         self.lemma = lemma
         self.title = title
         self.hebrew = hebrew

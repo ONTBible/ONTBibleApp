@@ -262,6 +262,14 @@
     <string name="hebrew_font_noto_note">ללא תגים, חדה וקלה</string>
     <string name="hebrew_font_arimo_note">ללא תגים, ישירה</string>
     <string name="hebrew_font_alef_note">ללא תגים, מעוגלת</string>
+    <string name="printed_bible">המהדורה המודפסת</string>
+    <string name="printed_bible_footnote">הספר הזה עדיין לא קיים. כך הוא מדומיין.</string>
+    <string name="printed_bible_front">כריכה קדמית</string>
+    <string name="printed_bible_spine">שדרה</string>
+    <string name="printed_bible_fore_edge">חיתוך</string>
+    <string name="printed_bible_description">תנ״ך כרוך בעור בורדו, שולי דפים מוזהבים</string>
+    <string name="printed_bible_failed">לא ניתן היה לצייר את הספר</string>
+    <string name="source_texts">טקסטי המקור</string>
     <string name="open_source_licenses">רישיונות קוד פתוח</string>
     <string name="landmarks">ציוני דרך</string>
     <string name="in_the_body">בגוף הטקסט</string>
@@ -366,6 +374,13 @@
         <item quantity="other">⁨%1$d⁩ ערכים</item>
     </plurals>
     <string name="divine_name">משמות יהוה</string>
+    <string name="divine_name_hebrew">משמות יהוה, בעברית</string>
+    <string name="divine_name_aramaic">משמות יהוה, בארמית</string>
+    <string name="divine_name_greek">משמות יהוה, ביוונית</string>
+    <string name="divine_name_slavonic">משמות יהוה, בסלאבית כנסייתית</string>
+    <string name="word_slavonic">מילה בסלאבית כנסייתית</string>
+    <string name="name_slavonic">שם בסלאבית כנסייתית</string>
+    <string name="language_slavonic">סלאבית כנסייתית</string>
     <string name="nature_person">אישיות</string>
     <string name="nature_place">מקום</string>
     <string name="nature_people">עם</string>

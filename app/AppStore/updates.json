@@ -30,6 +30,10 @@
       {
         "title": "La fiche entière en une capture",
         "text": "Sur iPhone et iPad, une capture d’écran peut prendre toute la fiche, même ce qui dépasse de l’écran."
+      },
+      {
+        "title": "La Bible imprimée, en trois dimensions",
+        "text": "Une maquette du livre à venir, que l’on tourne du doigt."
       }
     ]
   },
@@ -42,6 +46,22 @@
       "macos"
     ],
     "highlights": [
+      {
+        "title": "La Bible imprimée, en trois dimensions",
+        "text": "Une maquette du livre à venir : on la tourne du doigt, on l’approche en écartant deux doigts."
+      },
+      {
+        "title": "Les noms de YHWH",
+        "text": "Chaque fiche dit dans quelle langue le nom est écrit."
+      },
+      {
+        "title": "Les textes d’origine",
+        "text": "Un écran crédite les éditions hébraïques et grecques que l’app affiche."
+      },
+      {
+        "title": "Les menus sur Mac",
+        "text": "Ils restent lisibles quand on change de thème."
+      },
       {
         "title": "Le Lexique grec et ses filtres",
         "text": "Près de cinq mille mots du Nouveau Testament ont leur fiche ; on trie par langue, par sorte de mot et par thème."

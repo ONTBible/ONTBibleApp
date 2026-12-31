@@ -271,13 +271,19 @@ public struct VersetSource: Hashable, Sendable, Identifiable {
     /// Le bloc du témoin que `texte` reproduit, quand le témoin n'a pas de
     /// verset à mettre en face — un chapitre entier, « 12 ».
     public let bloc: String?
+    /// Le nom du bloc, quand ce n'est pas un chapitre — un fragment de Qumrân.
+    public let blockLabel: String?
 
-    public init(rang: Int, numero: Int, texte: String, mots: [MotSource] = [], bloc: String? = nil) {
+    public init(
+        rang: Int, numero: Int, texte: String, mots: [MotSource] = [], bloc: String? = nil,
+        blockLabel: String? = nil
+    ) {
         self.rang = rang
         self.numero = numero
         self.texte = texte
         self.mots = mots
         self.bloc = bloc
+        self.blockLabel = blockLabel
     }
 
     public var id: Int { rang }

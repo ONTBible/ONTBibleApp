@@ -1,5 +1,6 @@
 import ONTDesignSystem
 import ONTKit
+import PrintedBibleFeature
 import ReadingFeature
 import SwiftUI
 
@@ -51,9 +52,14 @@ public struct YouTab: View {
     /// modification, à condition de la créditer sous son propre nom.
     public static let fontesDerivees = ["Jost ONT"]  // ne se traduit pas : nom de fonte
 
+    /// La fonte du slavon, lue là où elle est décidée.
+    public static var slavonicFont: String {
+        ONTFonts.slavonic.split(separator: "-").first.map(String.init) ?? ONTFonts.slavonic
+    }
+
     /// Tout ce que l'écran crédite — hébreu compris.
     public static var creditsDesFontes: [String] {
-        ([fonteDesTitres] + fontesDerivees + fontesHebraiques + fontesDuCorps)
+        ([fonteDesTitres] + fontesDerivees + fontesHebraiques + [slavonicFont] + fontesDuCorps)
             .reduce(into: []) { liste, nom in
                 if !liste.contains(nom) { liste.append(nom) }
             }
@@ -180,6 +186,7 @@ public struct YouTab: View {
                         Label("Langue du pont", systemImage: "globe")
                     }
                     .ontCarteDeLigne()
+                    .ontMenuSuitLeSchema("bridge-language")
                 }
                 // Le nom court par défaut — « Titos » plutôt que « El Titos » —,
                 // le nom complet du vault pour qui l'allume. Gloire, 16 décembre
@@ -198,6 +205,7 @@ public struct YouTab: View {
                     Label("Numérotation des livres", systemImage: "number")
                 }
                 .ontCarteDeLigne()
+                .ontMenuSuitLeSchema("book-numbering")
             } header: {
                 Text("Le Corpus")
                     .font(ONTUI.enteteDeListe)
@@ -295,6 +303,15 @@ public struct YouTab: View {
             .ontApparition(5)
             #endif
 
+            Section {
+                ONTLienDePile(RouteDeVous.printedBible) {
+                    Label("La Bible imprimée", systemImage: "books.vertical")
+                        .ontCarteDeLigne()
+                }
+            }
+            .ontLigneDeCarte()
+            .ontApparition(5)
+
             if let notes = ReleaseNotes.running {
                 Section {
                     ONTLienDePile(RouteDeVous.whatsNew) {
@@ -319,6 +336,8 @@ public struct YouTab: View {
                     value: Self.fontesHebraiques.joined(separator: ", ") + " — OFL"  // ne se traduit pas : licence
                 )
                 .ontCarteDeLigne()
+                LabeledContent("Slavon", value: Self.slavonicFont + " — OFL")  // ne se traduit pas : fonte et licence
+                    .ontCarteDeLigne()
                 // **Les crédits de fonte disent ce que l'app embarque,
                 // pas ce qu'elle embarquait.**
                 //
@@ -356,6 +375,10 @@ public struct YouTab: View {
                     value: "TIPNR — STEPBible.org, Tyndale House Cambridge — CC BY 4.0"  // ne se traduit pas : sources et licence
                 )
                 .ontCarteDeLigne()
+                ONTLienDePile(RouteDeVous.sourceTexts) {
+                    Text("Textes d'origine")
+                        .ontCarteDeLigne()
+                }
                 ONTLienDePile(RouteDeVous.licences) {
                     Text("Licences open source")
                         .ontCarteDeLigne()
@@ -481,6 +504,11 @@ public struct YouTab: View {
                 WhatsNewScreen(notes: notes).navigationTitle(route.titre)
             }
         case .licences: LicencesOpenSource()
+        case .sourceTexts: SourceTextCredits(witnesses: reading.sources.witnessesInUse())
+        case .printedBible:
+            PrintedBibleView()
+                .ontScreen()
+                .navigationTitle(route.titre)
         case .catalogue:
             // Le cas existe toujours ; seule la vue dépend de la
             // configuration. Sans la branche `#else`, le `switch` ne rendrait

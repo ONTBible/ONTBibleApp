@@ -16,6 +16,7 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.search.SearchRecord
 import com.labibleont.ont.kit.sources.BookSources
 import com.labibleont.ont.kit.sources.SourceUnit
+import com.labibleont.ont.kit.sources.Witness
 import com.labibleont.ont.kit.sources.VerseAtWitness
 
 /*
@@ -138,6 +139,13 @@ public interface SourcesRepository {
      * dans le paquet, ou quand l'unité n'y figure pas.
      */
     public fun unit(book: String, witness: String, unit: String): SourceUnit?
+
+    /**
+     * Les témoins qu'au moins un livre emploie, pour les créditer : plusieurs
+     * éditions sont sous CC BY, qui demande l'attribution là où le texte est
+     * distribué (#1222).
+     */
+    public fun witnessesInUse(): kotlin.collections.List<Witness>
 
     /**
      * Le texte d'une unité chez **tous** ses témoins, dans l'ordre du manifeste.

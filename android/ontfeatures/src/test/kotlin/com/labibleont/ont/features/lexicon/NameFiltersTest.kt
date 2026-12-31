@@ -58,6 +58,13 @@ class NameFiltersTest {
     }
 
     @Test
+    fun `a name of YHWH also says its language`() {
+        val labels = SourceLanguage.entries.map { wordLanguageLabel(WordNature.DIVINE_NAME, listOf(it)) }
+        assertFalse(null in labels || R.string.divine_name in labels)
+        assertEquals(SourceLanguage.entries.size, labels.toSet().size)
+    }
+
+    @Test
     fun `a name of several kinds is under each`() {
         assertEquals(listOf("Kənaʿan", "Noaḥ"), titles(LexiconScope.PERSONS))
         assertEquals(listOf("Kənaʿan"), titles(LexiconScope.PLACES))

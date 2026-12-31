@@ -2733,6 +2733,46 @@
         }
       }
     },
+    "Bible reliée en cuir bordeaux, tranches dorées": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibel in weinrotem Leder mit Goldschnitt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bible bound in burgundy leather, gilded edges"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biblia encuadernada en piel burdeos, cantos dorados"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "תנ״ך כרוך בעור בורדו, שולי דפים מוזהבים"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワインレッドの革装、三方金の聖書"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "酒红色皮面精装、书口烫金的圣经"
+          }
+        }
+      }
+    },
     "Bio": {
       "localizations": {
         "de": {
@@ -3171,6 +3211,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "此书尚未撰写。"
+          }
+        }
+      }
+    },
+    "Ce livre n’existe pas encore. Voici comment il est imaginé.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Buch gibt es noch nicht. So ist es gedacht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This book doesn’t exist yet. Here is how it’s imagined."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este libro todavía no existe. Así es como se imagina."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הספר הזה עדיין לא קיים. כך הוא מדומיין."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この本はまだ存在しません。これは構想の姿です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这本书尚未问世。这是它的构想。"
           }
         }
       }
@@ -5423,6 +5503,46 @@
         }
       }
     },
+    "Dos": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rücken"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spine"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lomo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שדרה"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "背表紙"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书脊"
+          }
+        }
+      }
+    },
     "Droits": {
       "localizations": {
         "de": {
@@ -5979,6 +6099,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "预览"
+          }
+        }
+      }
+    },
+    "Face": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorderseite"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Front"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portada"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כריכה קדמית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表紙"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "封面"
           }
         }
       }
@@ -6543,6 +6703,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "希腊文"
+          }
+        }
+      }
+    },
+    "Slavon": {
+      "comment": "Choix de langue dans la feuille du filtre du Lexique, et ligne des crédits de polices : le slavon d'église.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kirchenslawisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Church Slavonic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eslavo eclesiástico"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סלאבית כנסייתית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教会スラヴ語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教会斯拉夫文"
           }
         }
       }
@@ -7429,6 +7631,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "ONT圣经是一项正在进行的复原工作。随着%@的锁定，语料不断扩展。"
+          }
+        }
+      }
+    },
+    "La Bible imprimée": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die gedruckte Bibel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The printed Bible"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La Biblia impresa"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המהדורה המודפסת"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "印刷版の聖書"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "纸质版圣经"
           }
         }
       }
@@ -8511,6 +8753,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "链接会单独发送：您的信息应用会将其显示为预览，而不是埋在文字中的网址。"
+          }
+        }
+      }
+    },
+    "Le livre n’a pas pu être dessiné": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Buch konnte nicht dargestellt werden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The book couldn’t be drawn"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo dibujar el libro"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן היה לצייר את הספר"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本を描画できませんでした"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法绘制这本书"
           }
         }
       }
@@ -10457,6 +10739,48 @@
         }
       }
     },
+    "Mot slavon": {
+      "comment": "Étiquette sous le titre d'une fiche de mot, comme « Mot hébreu ».",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kirchenslawisches Wort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Church Slavonic word"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabra eslava eclesiástica"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מילה בסלאבית כנסייתית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教会スラヴ語の単語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教会斯拉夫文词语"
+          }
+        }
+      }
+    },
     "Mots": {
       "comment": "Filtre du Lexique (#1064). Les fiches de mots qui ne sont pas des verbes ; pas les noms propres, qui ont « Shemot ».",
       "extractionState": "manual",
@@ -11105,6 +11429,174 @@
         }
       }
     },
+    "Nom de YHWH en araméen": {
+      "comment": "Étiquette sous le titre d'une fiche de nom de YHWH : la langue dans laquelle le texte écrit ce nom, jamais son origine. Comme « Nom de YHWH » et « Nom en hébreu » réunis.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name von YHWH auf Aramäisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name of YHWH in Aramaic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de YHWH en arameo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "משמות יהוה, בארמית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アラム語表記のYHWHの名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以亚兰文书写的 YHWH 之名"
+          }
+        }
+      }
+    },
+    "Nom de YHWH en grec": {
+      "comment": "Étiquette sous le titre d'une fiche de nom de YHWH : la langue dans laquelle le texte écrit ce nom, jamais son origine. Comme « Nom de YHWH » et « Nom en hébreu » réunis.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name von YHWH auf Griechisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name of YHWH in Greek"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de YHWH en griego"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "משמות יהוה, ביוונית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギリシア語表記のYHWHの名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以希腊文书写的 YHWH 之名"
+          }
+        }
+      }
+    },
+    "Nom de YHWH en hébreu": {
+      "comment": "Étiquette sous le titre d'une fiche de nom de YHWH : la langue dans laquelle le texte écrit ce nom, jamais son origine. Comme « Nom de YHWH » et « Nom en hébreu » réunis.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name von YHWH auf Hebräisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name of YHWH in Hebrew"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de YHWH en hebreo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "משמות יהוה, בעברית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘブライ語表記のYHWHの名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以希伯来文书写的 YHWH 之名"
+          }
+        }
+      }
+    },
+    "Nom de YHWH en slavon": {
+      "comment": "Comme « Nom de YHWH en hébreu », pour un nom que seul le slavon d'église écrit.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name von YHWH auf Kirchenslawisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name of YHWH in Church Slavonic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de YHWH en eslavo eclesiástico"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "משמות יהוה, בסלאבית כנסייתית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教会スラヴ語表記のYHWHの名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以教会斯拉夫文书写的 YHWH 之名"
+          }
+        }
+      }
+    },
     "Nom disponible": {
       "localizations": {
         "de": {
@@ -11389,6 +11881,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "以希伯来文书写的名字"
+          }
+        }
+      }
+    },
+    "Nom en slavon": {
+      "comment": "Étiquette sous le titre d'une fiche de nom : la langue où le texte écrit le nom — ici le slavon d'église.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name auf Kirchenslawisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name in Church Slavonic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre en eslavo eclesiástico"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם בסלאבית כנסייתית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教会スラヴ語表記の名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以教会斯拉夫文书写的名字"
           }
         }
       }
@@ -17681,6 +18215,46 @@
         }
       }
     },
+    "Tranche": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnitt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edge"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Canto"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "חיתוך"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "小口"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书口"
+          }
+        }
+      }
+    },
     "Translittération et hébreu": {
       "localizations": {
         "de": {
@@ -22445,6 +23019,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "所有更新"
+          }
+        }
+      }
+    },
+    "Textes d'origine": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ursprungstexte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source Texts"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Textos originales"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "טקסטי המקור"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原典"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原文"
           }
         }
       }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Palette
@@ -69,6 +70,12 @@ public enum class DestinationVous {
      * qui porte le droit `administration` ; le serveur le refuse aux autres.
      */
     REGISTRE_DES_DROITS,
+
+    /** La maquette de la Bible imprimée, à tourner au doigt (#1227). */
+    PRINTED_BIBLE,
+
+    /** Les éditions des textes d'origine, avec leur attribution (#1222). */
+    SOURCE_TEXTS,
 
     /** Les licences des bibliothèques embarquées, engendrées depuis Gradle. */
     LICENCES,
@@ -373,6 +380,16 @@ public fun YouTab(
             // mention accompagne la distribution. Une app qui les embarque sans
             // les créditer est en défaut, et le défaut voyage avec chaque
             // installation.
+            Spacer(Modifier.height(espace.xl))
+            ONTGroup {
+                ONTRow(
+                    titre = stringResource(R.string.printed_bible),
+                    icone = Icons.Filled.CollectionsBookmark,
+                    onClick = { onAller(DestinationVous.PRINTED_BIBLE) },
+                    fin = { Chevron() },
+                )
+            }
+
             if (releaseVersion != null) {
                 Spacer(Modifier.height(espace.xl))
                 ONTGroup {
@@ -395,6 +412,8 @@ public fun YouTab(
                 // Chaque fonte hébraïque embarquée est créditée : l'OFL l'exige (iOS #796).
                 ONTRow(titre = stringResource(R.string.hebrew), fin = { Valeur(HebrewFont.entries.joinToString { it.label } + " — OFL") })
                 ONTGroupDivider()
+                ONTRow(titre = stringResource(R.string.language_slavonic), fin = { Valeur(SLAVONIC_FONT + " — OFL") })
+                ONTGroupDivider()
                 // Les crédits disent ce que l'app embarque, pas ce qu'elle
                 // embarquait : « Titres — Frank Ruhl Libre » survivait ici
                 // alors que les titres sont en Jost depuis août — iOS l'avait
@@ -412,6 +431,12 @@ public fun YouTab(
                 // distribuée (iOS #895, 24 décembre 2026). La valeur ne se
                 // traduit pas : ce sont des sources et une licence.
                 ONTRow(titre = stringResource(R.string.people), fin = { Valeur("TIPNR — STEPBible.org, Tyndale House Cambridge — CC BY 4.0") })
+                ONTGroupDivider()
+                ONTRow(
+                    titre = stringResource(R.string.source_texts),
+                    onClick = { onAller(DestinationVous.SOURCE_TEXTS) },
+                    fin = { Chevron() },
+                )
                 ONTGroupDivider()
                 ONTRow(
                     titre = stringResource(R.string.open_source_licenses),
@@ -448,6 +473,8 @@ private fun Chevron() {
         tint = ONTColors.inkSoft(theme),
     )
 }
+
+private const val SLAVONIC_FONT = "Monomakh"
 
 @Composable
 private fun RowScope.Valeur(texte: String) {

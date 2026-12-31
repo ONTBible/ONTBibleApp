@@ -129,7 +129,7 @@ private fun FilterSheet(model: LexiconModel, title: String, onClose: () -> Unit)
                 CountedChip(R.string.filter_new_entries, counts.new, model.onlyNew, model::toggleNew)
             }
             ChipGroup(R.string.filter_language) {
-                for (language in LanguageChoice.entries.filter { it != LanguageChoice.ALL }) {
+                for (language in model.availableLanguages) {
                     CountedChip(language.label(), counts[language], model.languageChoice == language) { model.toggle(language) }
                 }
             }
@@ -336,4 +336,5 @@ private fun LanguageChoice.label(): Int = when (this) {
     LanguageChoice.HEBREW -> R.string.hebrew
     LanguageChoice.ARAMAIC -> R.string.language_aramaic
     LanguageChoice.GREEK -> R.string.language_greek
+    LanguageChoice.SLAVONIC -> R.string.language_slavonic
 }

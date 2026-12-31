@@ -1186,6 +1186,11 @@ pub struct ShemEntry {
     /// facultatif, donc ignoré des versions installées.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub greek: Vec<GreekForm>,
+    /// **Ses formes dans les autres langues sources** (#1215) — `ꙁухе` pour
+    /// *Zucheus*, que seul le slavon a gardé. Ni l'hébreu ni le grec, qui ont
+    /// leur champ ; facultatif, donc ignoré des versions installées.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_forms: Vec<SourceForm>,
     /// **Ce que le nom désigne** (#1109) — `personne`, `lieu`, `peuple`,
     /// `messager`, `dieu`, `nom divin`, dans l'ordre de la fiche : *Kənaʿan* est un
     /// homme, un peuple et un pays. Lu dans la ligne `Nature :` de sa fiche ;
@@ -1264,6 +1269,11 @@ pub struct ShemIndexEntry {
     /// pour que la recherche trouve « Πέτρος » sans ouvrir de part.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub greek: Vec<GreekForm>,
+    /// **Ses formes dans les autres langues sources** (#1215) — `ꙁухе` pour
+    /// *Zucheus*, que seul le slavon a gardé. Ni l'hébreu ni le grec, qui ont
+    /// leur champ ; facultatif, donc ignoré des versions installées.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_forms: Vec<SourceForm>,
     /// **Ce que le nom désigne** (#1109) — `personne`, `lieu`, `peuple`,
     /// `messager`, `dieu`, `nom divin`, dans l'ordre de la fiche : *Kənaʿan* est un
     /// homme, un peuple et un pays. Lu dans la ligne `Nature :` de sa fiche ;
@@ -1363,6 +1373,14 @@ pub struct GreekForm {
     pub form: String,
 }
 
+/// Une forme d'origine et la langue qui l'écrit, en code ISO 639.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceForm {
+    pub language: String,
+    pub form: String,
+}
+
 /// Les natures qu'une fiche peut déclarer (`Nature : verbe`). Une autre valeur
 /// arrête la construction : une faute de frappe ferait sinon un filtre de plus
 /// dans trois liseuses.
@@ -1397,6 +1415,7 @@ pub const LANGUAGES: &[(&str, Option<&str>)] = &[
     ("hébreu", None),
     ("araméen", Some("arc")),
     ("grec", Some("grc")),
+    ("slavon", Some("cu")),
 ];
 
 /// Le dossier des lexiques par langue, relatif à `dist/` — `lexiques/grc/`.

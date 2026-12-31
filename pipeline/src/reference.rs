@@ -724,6 +724,8 @@ pub struct Fiche {
     pub theme: Option<String>,
     /// Les noms grecs de `## Source` — voir [`greek_source_lines`].
     pub greek: Vec<crate::schema::GreekForm>,
+    /// Les formes slavonnes de `## Source` — voir [`slavonic_source_lines`].
+    pub source_forms: Vec<crate::schema::SourceForm>,
     /// La langue — voir [`declared_language`] ; `None` : l'hébreu.
     pub language: Option<String>,
 }
@@ -806,12 +808,36 @@ pub(crate) fn greek_source_lines(texte: &str) -> Vec<crate::schema::GreekForm> {
     lignes
 }
 
+const SLAVONIC: &str = "cu";
+
+/// Le cyrillique et ses lettres anciennes : `ꙁ`, `ѧ`, le titlo, les suscrites.
+fn is_slavonic(c: char) -> bool {
+    matches!(c, '\u{0400}'..='\u{052F}' | '\u{1C80}'..='\u{1C8F}'
+        | '\u{2DE0}'..='\u{2DFF}' | '\u{A640}'..='\u{A69F}')
+}
+
+/// **Les lignes slavonnes de `## Source`** — `— · ꙁухе` (#1215).
+///
+/// Le slavon n'a pas de numéro de Strong : une ligne numérotée n'en est pas une.
+pub(crate) fn slavonic_source_lines(texte: &str) -> Vec<crate::schema::SourceForm> {
+    use unicode_normalization::UnicodeNormalization;
+    source_lines(texte)
+        .filter_map(|ligne| ligne.trim().split_once('·'))
+        .filter(|(numero, forme)| numero.trim() == "—" && forme.chars().any(is_slavonic))
+        .map(|(_, forme)| crate::schema::SourceForm {
+            language: SLAVONIC.to_string(),
+            form: forme.trim().nfc().collect(),
+        })
+        .collect()
+}
+
 /// La langue d'une fiche, ou l'erreur qui nomme la fiche et la valeur inconnue.
 ///
 /// 1. La ligne `Langue :` l'emporte — `araméen` → `arc`.
 /// 2. Sans elle, une `## Source` qui ne porte que du grec, sans une lettre
 ///    hébraïque, fait une fiche grecque : *Barnabas* n'est pas hébreu.
-/// 3. Sinon, l'hébreu, qui sort comme une absence.
+/// 3. De même pour le slavon : *Zucheus* n'a pas d'autre témoin (#1215).
+/// 4. Sinon, l'hébreu, qui sort comme une absence.
 ///
 /// L'écriture ne sépare pas l'hébreu de l'araméen : seule la ligne le fait.
 pub(crate) fn declared_language(texte: &str, fiche: &str) -> Result<Option<String>, String> {
@@ -821,13 +847,18 @@ pub(crate) fn declared_language(texte: &str, fiche: &str) -> Result<Option<Strin
             .find(|(nom, _)| nom.eq_ignore_ascii_case(&langue))
             .map(|(_, code)| code.map(str::to_string))
             .ok_or_else(|| {
-                format!("`{fiche}` déclare « Langue : {langue} », hors de la liste fermée hébreu, araméen, grec")
+                format!("`{fiche}` déclare « Langue : {langue} », hors de la liste fermée hébreu, araméen, grec, slavon")
             });
     }
     let hebraique =
         source_lines(texte).any(|l| l.chars().any(|c| ('\u{0590}'..='\u{05FF}').contains(&c)));
-    let grecque = !greek_source_lines(texte).is_empty();
-    Ok((grecque && !hebraique).then(|| "grc".to_string()))
+    if hebraique {
+        return Ok(None);
+    }
+    if !greek_source_lines(texte).is_empty() {
+        return Ok(Some("grc".to_string()));
+    }
+    Ok((!slavonic_source_lines(texte).is_empty()).then(|| SLAVONIC.to_string()))
 }
 
 /// Les lignes de la section `## Source`, sans le titre.
@@ -1150,6 +1181,7 @@ pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
                     shem_natures,
                     theme: crate::greek_lexicon::declared_theme(&texte, &nom)?,
                     greek: greek_source_lines(&texte),
+                    source_forms: slavonic_source_lines(&texte),
                     language,
                 },
             );
@@ -1719,6 +1751,12 @@ mod fiches_sans_hebreu {
                 Some("arc"),
             ),
             ("Agabos.md", "— · *(aucun témoin hébreu)*", None),
+            ("Zucheus.md", "— · ꙁухе", Some("cu")),
+            (
+                "Yahoʾel.md",
+                "— · і҃аоилъ\nUne restitution : יַהוֹאֵל.\nLangue : slavon",
+                Some("cu"),
+            ),
         ];
         for (nom, source, attendue) in cas {
             assert_eq!(
@@ -1727,6 +1765,20 @@ mod fiches_sans_hebreu {
                 "{nom} : {source}"
             );
         }
+    }
+
+    #[test]
+    fn a_slavonic_form_is_kept_apart_from_hebrew_and_greek() {
+        let zucheus = read_one("Zucheus.md", "— · ꙁухе\nLa copie de Volokolamsk · ꙁухеи");
+        let forms: Vec<_> = zucheus
+            .source_forms
+            .iter()
+            .map(|f| f.form.as_str())
+            .collect();
+        assert_eq!(forms, ["ꙁухе"], "la prose n'est pas une forme");
+        assert_eq!(zucheus.source_forms[0].language, "cu");
+        assert!(zucheus.source.is_none() && zucheus.greek.is_empty());
+        assert!(read_one("Lustra.md", "— · Λύστρα").source_forms.is_empty());
     }
 
     #[test]

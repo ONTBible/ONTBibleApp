@@ -158,7 +158,7 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit, choi
                     // L'or, comme dans le texte : un intraduisible se reconnaît à
                     // sa couleur, ici comme à la lecture ; et à sa fonte (#705).
                     style = hebreu(RoleDHebreu.Ligne),
-                    color = ONTColors.accent(theme),
+                    color = if (entree.isGold) ONTColors.accent(theme) else ONTColors.ink(theme),
                     // TalkBack lit le titre tel qu'écrit, jamais les joints.
                     modifier = Modifier.semantics { contentDescription = entree.title },
                 )
@@ -255,7 +255,8 @@ private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit, choisie: Bool
             },
             // Un nom que seul le grec écrit (*Klopas*) : son grec à la même place (#1063).
             hebrew = nom.hebrew?.let { { RowScript(it, SourceLanguage.HEBREW) } }
-                ?: nom.greek.firstOrNull()?.let { { RowScript(it.form, SourceLanguage.GREEK) } },
+                ?: nom.greek.firstOrNull()?.let { { RowScript(it.form, SourceLanguage.GREEK) } }
+                ?: nom.slavonic.firstOrNull()?.let { { RowScript(it, SourceLanguage.SLAVONIC) } },
         )
         // `null` : un corpus publié avant la mesure, ce qui n'est pas zéro ;
         // zéro : un nom sans passage dans le corps. Ni l'un ni l'autre ne

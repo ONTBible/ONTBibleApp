@@ -79,6 +79,7 @@ struct SourcesDuBundleTests {
     private struct SocleMuet: SourcesRepository {
         func sources(livre: String) -> SourcesDuLivre { .aucune(nil) }
         func unite(livre: String, temoin: String, unite: String) -> UniteSource? { nil }
+        func witnessesInUse() -> [Temoin] { [] }
     }
 
     private func depot() -> DiskSourcesRepository {
