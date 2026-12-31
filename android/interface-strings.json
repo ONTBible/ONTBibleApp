@@ -1694,6 +1694,62 @@
       "ios": "Nouvelle"
     },
     {
+      "name": "whats_new",
+      "ios": "Nouveautés"
+    },
+    {
+      "name": "whats_new_title",
+      "ios": "Les nouveautés de La Bible ONT"
+    },
+    {
+      "name": "whats_new_continue",
+      "ios": "Continuer"
+    },
+    {
+      "name": "whats_new_greek_title",
+      "ios": "Le Lexique parle grec"
+    },
+    {
+      "name": "whats_new_greek_text",
+      "ios": "Près de cinq mille mots du Nouveau Testament ont leur fiche."
+    },
+    {
+      "name": "whats_new_filters_title",
+      "ios": "Des filtres pour le Lexique"
+    },
+    {
+      "name": "whats_new_filters_text",
+      "ios": "Triez par langue, par sorte de mot ou par thème, et retrouvez les fiches du dernier mois."
+    },
+    {
+      "name": "whats_new_paragraphs_title",
+      "ios": "Une lecture en paragraphes"
+    },
+    {
+      "name": "whats_new_paragraphs_text",
+      "ios": "Sans les gloses, les lignes ne se coupent plus au milieu d'une phrase."
+    },
+    {
+      "name": "whats_new_languages_title",
+      "ios": "Sept langues d'interface"
+    },
+    {
+      "name": "whats_new_languages_text",
+      "ios": "L'app parle votre langue. Le texte de l'ONT, lui, reste en français."
+    },
+    {
+      "name": "whats_new_groups_title",
+      "ios": "Des groupes dans Récents"
+    },
+    {
+      "name": "whats_new_groups_text",
+      "ios": "Rangez vos onglets en groupes, et rouvrez à sa place celui que vous avez fermé par erreur."
+    },
+    {
+      "name": "whats_new_all_updates",
+      "ios": "Toutes les mises à jour"
+    },
+    {
       "name": "show_entries",
       "ios": "Voir %lld fiches"
     },

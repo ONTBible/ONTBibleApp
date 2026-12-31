@@ -65,7 +65,8 @@ internal object LaunchNotificationPrompt {
             .edit().putBoolean(ASKED_KEY, true).apply()
     }
 
-    private fun isAutomated(intent: Intent?): Boolean =
+    /** Sous une épreuve ou pour une capture, rien ne doit couvrir l'écran. */
+    fun isAutomated(intent: Intent?): Boolean =
         intent?.getBooleanExtra(NO_PROMPT_EXTRA, false) == true ||
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ActivityManager.isRunningInUserTestHarness()) ||
             ActivityManager.isUserAMonkey() ||

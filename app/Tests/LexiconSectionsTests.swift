@@ -117,6 +117,18 @@ struct LexiconSectionsTests {
         ShemEntry(lemma: "Gur", title: "Gūř"),
     ]
 
+    /// *Yāh* sortait en blanc parmi les noms dorés (#1212).
+    @Test("un nom de YHWH est doré, balisé dans le texte ou non", arguments: [
+        (true, WordNature.divineName, true), (false, .divineName, true), (true, .word, true), (false, .word, false),
+    ])
+    func divineNamesAreGold(tagged: Bool, nature: WordNature, gold: Bool) {
+        let entry = GlossaryEntry(
+            lemma: "x", title: "x", tagged: tagged, forms: [], hebrew: nil, rendering: nil,
+            definition: nil, taggingNote: nil, firstUse: nil, sourceSection: nil, count: 0,
+            bodyCount: 0, glossCount: 0, nature: nature)
+        #expect(entry.isGold == gold)
+    }
+
     /// « Je veux que les noms de Elohim soient en Shemot, finalement. Pas en
     /// intra » (Gloire, 30/12/26).
     @Test("un nom de YHWH est un Shem, plus un intraduisible ni un mot")

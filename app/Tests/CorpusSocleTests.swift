@@ -94,6 +94,7 @@ struct CorpusSocleTests {
     /// le voyait (#1091).
     @Test("le paquet de l'app rend l'empreinte de ce qu'il embarque", arguments: [
         "corpus.json", "glossary.json", "books/bereshit.json", "shemot/index.json", "shemot/a.json",
+        "lexiques/grc/index.json",
     ])
     func lePaquetReelRepond(local: String) {
         #expect(CorpusUpdater.empreinteEmbarquee(local, bundle: .main) != nil)

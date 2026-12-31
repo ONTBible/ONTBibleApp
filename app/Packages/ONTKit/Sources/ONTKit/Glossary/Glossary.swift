@@ -62,6 +62,9 @@ public struct GlossaryEntry: Hashable, Sendable, Identifiable {
     public var displayedLanguage: SourceLanguage? {
         language == .hebrew && hebrew == nil ? nil : language
     }
+    /// L'or des intraduisibles. Un nom de YHWH le porte même quand le texte ne
+    /// le balise pas encore : ce sont les seuls Shemot de cette couleur (#1212).
+    public var isGold: Bool { tagged || nature == .divineName }
     /// Son thème (#1109), quand la fiche en déclare un.
     public let theme: WordTheme?
 
