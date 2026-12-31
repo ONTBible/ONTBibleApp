@@ -2188,8 +2188,12 @@ pub fn preparer(
                 ));
             }
             for u in unites.iter().filter(|u| u.book_id == meta.slug) {
-                let Some(reference) = u.subtitle.as_ref().and_then(|s| s.reference.as_deref())
-                else {
+                let reference = u
+                    .subtitle
+                    .as_ref()
+                    .and_then(|s| s.reference.as_deref())
+                    .filter(|_| !alignment.contains_key(&u.id));
+                let Some(reference) = reference else {
                     // Sans plage, seule la table du vault peut dire ce qui
                     // répond à l'unité. Sans table non plus, c'est une
                     // introduction : elle ne recouvre aucun verset.
@@ -4075,6 +4079,39 @@ mod persons {
             1,
             "escamoté là où il n'y a personne : {json}"
         );
+    }
+
+    /// Une unité qui porte une plage **et** une ligne de table suit la table :
+    /// le témoin n'a pas la numérotation que la plage annonce (#1215).
+    #[test]
+    fn an_alignment_row_wins_over_the_subtitle_reference() {
+        let racine = vault_with_map("{}");
+        let sources = racine.join(SOURCES);
+        fs::write(
+            sources.join("he-wlc/Gen.jsonl"),
+            r#"{"c":7,"v":0,"w":[{"t":"ꙁухе"}]}"#,
+        )
+        .expect("témoin d'épreuve");
+        let table = sources.join(ALIGNMENTS).join("he-wlc");
+        fs::create_dir_all(&table).expect("dossier d'épreuve");
+        fs::write(table.join("bereshit.json"), r#"{"bereshit-1":["7"]}"#).expect("table");
+        let mut liaison = LiaisonDesMots::nouvelle([]);
+        let prepared = preparer(
+            &racine,
+            &[unit()],
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            WordAnnotations {
+                liaison: &mut liaison,
+                translitterations: &Translitterations::default(),
+                resolve_person: &|_| None,
+            },
+            "2026-12-31T00:00:00Z",
+        );
+        let _ = fs::remove_dir_all(&racine);
+        let preparation = prepared.expect("le build passe").expect("des sources");
+        let json = corps_json(&preparation.fichiers[0].1).expect("sérialisable");
+        assert!(json.contains("ꙁухе"), "{json}");
     }
 
     /// **Une clé sans fiche livrée arrête la construction**, et l'erreur dit
