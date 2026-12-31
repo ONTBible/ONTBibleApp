@@ -172,6 +172,13 @@ internal fun SourcesManifestFile.sources(book: String): BookSources {
     return BookSources.Witnesses(keys.mapNotNull { key -> witnesses[key]?.toDomain(key) }, transmission)
 }
 
+/**
+ * Un témoin que le manifeste nomme sans qu'aucun livre ne le porte n'est pas
+ * distribué : il n'a pas à être crédité.
+ */
+internal fun SourcesManifestFile.witnessesInUse(): List<Witness> =
+    books.values.flatMap { it.witnesses.keys }.toSortedSet().mapNotNull { key -> witnesses[key]?.toDomain(key) }
+
 internal fun WitnessBookFile.unit(id: String, witness: Witness): SourceUnit? {
     val verses = units[id] ?: return null
     return SourceUnit(witness = witness, unit = id, verses = verses.mapIndexed { i, v -> v.toDomain(i) })
@@ -218,6 +225,8 @@ internal class SourcesShelf(private val read: (String) -> String?) {
     /** `null` quand la source n'a pas de manifeste — à l'appelant de choisir le repli. */
     fun sources(book: String): BookSources? = manifest?.sources(book)
 
+    fun witnessesInUse(): List<Witness> = manifest?.witnessesInUse().orEmpty()
+
     fun unit(book: String, witness: String, unit: String): SourceUnit? {
         val m = manifest ?: return null
         val path = m.books[book]?.witnesses?.get(witness)?.path ?: return null
@@ -253,6 +262,8 @@ public class AssetSourcesRepository(private val context: Context) : SourcesRepos
     }
 
     override fun sources(book: String): BookSources = shelf.sources(book) ?: BookSources.None(null)
+
+    override fun witnessesInUse(): List<Witness> = shelf.witnessesInUse()
 
     override fun unit(book: String, witness: String, unit: String): SourceUnit? =
         shelf.unit(book, witness, unit)

@@ -70,6 +70,9 @@ public enum class DestinationVous {
      */
     REGISTRE_DES_DROITS,
 
+    /** Les éditions des textes d'origine, avec leur attribution (#1222). */
+    SOURCE_TEXTS,
+
     /** Les licences des bibliothèques embarquées, engendrées depuis Gradle. */
     LICENCES,
 
@@ -412,6 +415,12 @@ public fun YouTab(
                 // distribuée (iOS #895, 24 décembre 2026). La valeur ne se
                 // traduit pas : ce sont des sources et une licence.
                 ONTRow(titre = stringResource(R.string.people), fin = { Valeur("TIPNR — STEPBible.org, Tyndale House Cambridge — CC BY 4.0") })
+                ONTGroupDivider()
+                ONTRow(
+                    titre = stringResource(R.string.source_texts),
+                    onClick = { onAller(DestinationVous.SOURCE_TEXTS) },
+                    fin = { Chevron() },
+                )
                 ONTGroupDivider()
                 ONTRow(
                     titre = stringResource(R.string.open_source_licenses),

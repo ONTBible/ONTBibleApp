@@ -217,6 +217,7 @@ import com.labibleont.ont.features.you.WhatsNewDialog
 import com.labibleont.ont.features.you.WhatsNewContent
 import com.labibleont.ont.features.you.ReleaseNotes
 import com.labibleont.ont.features.you.OpenSourceLicenses
+import com.labibleont.ont.features.you.SourceTextCredits
 import com.labibleont.ont.features.you.ParutionsSettings
 import com.labibleont.ont.features.you.ReadingSettings
 import com.labibleont.ont.features.you.RegistreDesDroits
@@ -1754,6 +1755,7 @@ private fun Racine(
                 DestinationVous.PARUTIONS -> stringResource(FeaturesR.string.new_releases)
                 DestinationVous.CATALOGUE -> "Design system"
                 DestinationVous.REGISTRE_DES_DROITS -> stringResource(FeaturesR.string.registre_titre)
+                DestinationVous.SOURCE_TEXTS -> stringResource(FeaturesR.string.source_texts)
                 DestinationVous.LICENCES -> stringResource(FeaturesR.string.open_source_licenses)
                 DestinationVous.NOUVEAUTES -> stringResource(FeaturesR.string.whats_new)
             }
@@ -2106,6 +2108,7 @@ private fun Racine(
                         )
                         DestinationVous.PARUTIONS -> ParutionsSettings()
                         DestinationVous.CATALOGUE -> DSCatalog()
+                        DestinationVous.SOURCE_TEXTS -> SourceTextCredits(sources)
                         DestinationVous.LICENCES -> OpenSourceLicenses()
                         DestinationVous.NOUVEAUTES ->
                             ReleaseNotes.of(BuildConfig.VERSION_NAME)?.let { WhatsNewContent(it) }

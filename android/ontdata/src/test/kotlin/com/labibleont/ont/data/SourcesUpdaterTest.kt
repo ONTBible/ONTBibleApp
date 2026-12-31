@@ -470,6 +470,7 @@ class SourcesUpdaterTest {
 
     /** Un paquet qui se reconnaît à son nom de témoin. */
     private object PaquetTemoin : SourcesRepository {
+        override fun witnessesInUse() = emptyList<com.labibleont.ont.kit.sources.Witness>()
         override fun sources(book: String): BookSources = BookSources.Witnesses(
             listOf(
                 com.labibleont.ont.kit.sources.Witness(

@@ -1385,3 +1385,13 @@ Un bouton de l'app Android ; iOS a déjà l'encre, et rien ne change dans `dist/
 ### Pourquoi cette entrée est locale
 
 La parité d'un libellé d'iOS ; rien ne change dans `dist/`.
+
+## 31 décembre 2026 — Android : les textes d'origine sont crédités (#1222) *(local)*
+
+- Compte, « Textes d'origine », au-dessus des licences : une carte par témoin
+  qu'un livre emploie, avec son attribution mot pour mot.
+- Les éditions sous CC BY l'exigent, et l'app ne la montrait nulle part.
+
+### Pourquoi cette entrée est locale
+
+La parité d'un écran d'iOS ; l'attribution vient du manifeste, déjà publié.
