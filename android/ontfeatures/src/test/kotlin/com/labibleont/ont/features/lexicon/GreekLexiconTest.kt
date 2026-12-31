@@ -99,12 +99,14 @@ class GreekLexiconTest {
         assertEquals(R.string.name_hebrew_and_greek, nameLanguageLabel(yaaqov.languages))
         assertEquals(R.string.name_hebrew, nameLanguageLabel(noach.languages))
         assertEquals(R.string.name_aramaic, nameLanguageLabel(listOf(SourceLanguage.ARAMAIC)))
+        assertEquals(R.string.name_slavonic, nameLanguageLabel(listOf(SourceLanguage.SLAVONIC)))
     }
 
     @Test
     fun `each nature and language has its own phrase`() {
         val labels = SourceLanguage.entries.flatMap { l -> (WordNature.entries - WordNature.DIVINE_NAME).map { wordLanguageLabel(it, listOf(l)) } }
-        assertEquals(9, labels.toSet().size)
+        // Neuf, et un seul pour le slavon : aucun verbe ne nous vient par lui.
+        assertEquals(10, labels.toSet().size)
     }
 
     @Test

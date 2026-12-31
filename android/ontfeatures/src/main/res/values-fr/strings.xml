@@ -363,6 +363,10 @@
     <string name="divine_name_hebrew">Nom de YHWH en hébreu</string>
     <string name="divine_name_aramaic">Nom de YHWH en araméen</string>
     <string name="divine_name_greek">Nom de YHWH en grec</string>
+    <string name="divine_name_slavonic">Nom de YHWH en slavon</string>
+    <string name="word_slavonic">Mot slavon</string>
+    <string name="name_slavonic">Nom en slavon</string>
+    <string name="language_slavonic">Slavon</string>
     <string name="nature_person">Personne</string>
     <string name="nature_place">Lieu</string>
     <string name="nature_people">Peuple</string>

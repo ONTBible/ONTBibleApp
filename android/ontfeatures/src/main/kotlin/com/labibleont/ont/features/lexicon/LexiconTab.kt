@@ -255,7 +255,8 @@ private fun LigneDeNom(nom: ShemEntry, onOuvrir: (String) -> Unit, choisie: Bool
             },
             // Un nom que seul le grec écrit (*Klopas*) : son grec à la même place (#1063).
             hebrew = nom.hebrew?.let { { RowScript(it, SourceLanguage.HEBREW) } }
-                ?: nom.greek.firstOrNull()?.let { { RowScript(it.form, SourceLanguage.GREEK) } },
+                ?: nom.greek.firstOrNull()?.let { { RowScript(it.form, SourceLanguage.GREEK) } }
+                ?: nom.slavonic.firstOrNull()?.let { { RowScript(it, SourceLanguage.SLAVONIC) } },
         )
         // `null` : un corpus publié avant la mesure, ce qui n'est pas zéro ;
         // zéro : un nom sans passage dans le corps. Ni l'un ni l'autre ne

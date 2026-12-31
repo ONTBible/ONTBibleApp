@@ -1395,3 +1395,15 @@ La parité d'un libellé d'iOS ; rien ne change dans `dist/`.
 ### Pourquoi cette entrée est locale
 
 La parité d'un écran d'iOS ; l'attribution vient du manifeste, déjà publié.
+
+## 31 décembre 2026 — Android : le slavon et les manuscrits d'origine (#1215) *(local)*
+
+- Un nom montre sa forme slavonne (Monomakh), « Nom en slavon » ; filtre
+  « Slavon » quand le corpus en porte ; crédit de la fonte dans Compte.
+- Verset d'origine : un bloc nommé par le vault remplace « Chapitre N » ; la
+  feuille s'ouvre sur le témoin qui répond au verset et tait ceux qui ignorent
+  l'unité.
+
+### Pourquoi cette entrée est locale
+
+La parité d'iOS ; le format de `dist/` vient du pipeline, déjà changé (#1219).
