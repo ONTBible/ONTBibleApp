@@ -113,6 +113,7 @@ internal fun DtoInline.versDomaine(): Inline = when (this) {
         chapitre = chapitre,
         portee = portee.versDomaine(),
         cible = cible?.versDomaine(),
+        usfm = usfm,
     )
     is DtoInline.Translit -> Inline.Translit(translit, hebrew, cible?.versDomaine(), trailing.orEmpty().versDomaine())
     is DtoInline.Heb -> Inline.Hebrew(v)
@@ -301,6 +302,7 @@ internal fun DtoGlossaryEntry.versDomaine(): GlossaryEntry = GlossaryEntry(
     language = SourceLanguage.of(language),
     nature = WordNature.of(nature),
     theme = WordTheme.of(theme),
+    greek = greek.map { GreekForm(it.strong, it.form) },
 )
 
 internal fun DtoOccurrence.versDomaine(): Occurrence = Occurrence(

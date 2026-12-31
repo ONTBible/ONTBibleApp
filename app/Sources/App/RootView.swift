@@ -723,8 +723,12 @@ private struct OngletsFixes: TabContent {
                 "Reprendre", systemImage: "bookmark.fill",
                 value: Router.TabID.reprendre
             ) {
-                RepriseDeLecture()
+                ResumeReading()
             }
+            // La barre du haut d'un iPad debout n'a la place que pour cinq
+            // onglets : Reprendre y poussait le Lexique derrière la flèche.
+            // Choix de Gloire, 30 décembre 2026.
+            .tabPlacement(.sidebarOnly)
         }
         // **Qahal n'est un onglet qu'en barre latérale.** Sur l'iPhone, il vit
         // sous la vue principale — voir `RootView.revealHost`.
@@ -736,28 +740,22 @@ private struct OngletsFixes: TabContent {
         Tab("Bible", systemImage: "book.closed.fill", value: Router.TabID.bible) {
             AtterrissageDeLOnglet(id: .bible) { BibleTab { SearchView() } }
         }
-        // **Récents** — les passages ouverts et leurs groupes, juste après la
-        // Bible qu'ils alimentent. Voir `RecentsTab`.
+        // Bible, Ḥuqqot, Récents, Lexique : l'ordre voulu par Gloire le
+        // 30 décembre 2026 (#1181). Quatre onglets et la recherche : la barre de
+        // l'iPhone n'en accepte pas un de plus, iOS replierait le reste
+        // derrière « Plus ».
+        //
+        // **Ḥuqqot** — חֻקּוֹת, ce qui est *gravé* et qui demeure. Le féminin est
+        // délibéré : voir `ChuqqotTab`.
+        Tab("Ḥuqqot", systemImage: "books.vertical.fill", value: Router.TabID.chuqqot) {
+            AtterrissageDeLOnglet(id: .chuqqot) { ChuqqotTab().modifier(ChuqqotFeedRecents()) }
+        }
+        // Les passages ouverts et leurs groupes. Voir `RecentsTab`.
         Tab("Récents", systemImage: "book.pages.fill", value: Router.TabID.recents) {
             AtterrissageDeLOnglet(id: .recents) { RecentsTab() }
         }
         Tab("Lexique", systemImage: "character.book.closed.fill", value: Router.TabID.lexicon) {
             AtterrissageDeLOnglet(id: .lexicon) { LexiconTab() }
-        }
-        // **Chuqqot** — חֻקּוֹת, ce qui est *gravé* et qui demeure.
-        // Le féminin est délibéré : voir `ChuqqotTab`.
-        //
-        // Entre le Lexique et Vous, délibérément : ce qui se lit reste à
-        // gauche, ce qui vous appartient reste à droite. Le lexique explique
-        // les mots du corpus, les chuqqot en tirent ce qui oblige — les deux
-        // sont de la lecture, et ils se suivent.
-        //
-        // Cinquième onglet sur l'iPhone. La barre en accepte cinq ; au-delà
-        // iOS replierait le surplus derrière « Plus », ce qui enterrerait le
-        // dernier arrivé. C'est donc le dernier qui puisse s'ajouter sans
-        // qu'on repense la barre entière.
-        Tab("Ḥuqqot", systemImage: "books.vertical.fill", value: Router.TabID.chuqqot) {
-            AtterrissageDeLOnglet(id: .chuqqot) { ChuqqotTab().modifier(ChuqqotFeedRecents()) }
         }
         // **La recherche, l'onglet du système.** Sur iOS 26, un onglet de rôle
         // `.search` se détache à droite de la barre, en rond, et se change en

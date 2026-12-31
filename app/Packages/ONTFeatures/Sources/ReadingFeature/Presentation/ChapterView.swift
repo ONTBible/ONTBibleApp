@@ -64,6 +64,7 @@ private struct SpotlightDimming: ViewModifier {
 }
 
 struct ChapterView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(ReadingModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(\.ontTheme) private var theme
@@ -1073,7 +1074,12 @@ struct ChapterView: View {
             .accessibilityAddTraits(.isHeader)
 
             if let subtitle = chapter.subtitle {
-                HStack(spacing: spacing.s) {
+                // L'un sous l'autre aux tailles d'accessibilité : côte à côte,
+                // les trois se coupaient en morceaux de deux lettres (#1154).
+                let row = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: spacing.s))
+                    : AnyLayout(HStackLayout(spacing: spacing.s))
+                row {
                     // Le second nom selon le registre — le pont, ou le nom
                     // ONT quand le français est en titre —, puis l'hébreu et
                     // le renvoi biblique.

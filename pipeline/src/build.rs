@@ -563,6 +563,7 @@ fn index_occurrences(
     glossary: &mut [GlossaryEntry],
     form_index: &HashMap<String, String>,
     shem_lemmas: &HashSet<String>,
+    greek_keys: &HashSet<String>,
 ) -> Indexed {
     let known: HashSet<String> = glossary.iter().map(|e| e.lemma.clone()).collect();
     let mut occurrences: BTreeMap<String, Vec<Occurrence>> = BTreeMap::new();
@@ -597,6 +598,10 @@ fn index_occurrences(
             let gloses_chars: Vec<char> = avec_gloses.chars().collect();
 
             let mut cursors: HashMap<String, usize> = HashMap::new();
+
+            // Un mot grec ouvre l'autre lexique, qui liste déjà ses versets : il
+            // n'a pas d'entrée ici, et n'est pas inconnu pour autant.
+            terms.retain(|t| !greek_keys.contains(&t.lemma));
 
             for term in terms {
                 // La règle de déduction du §2.5 : une forme dérivée ouvre la
@@ -783,6 +788,7 @@ fn everyday_word_entries(
                 .map(|s| s.hebreu.clone()),
             strong: None,
             hebreu_de_la_fiche: None,
+            greek: Vec::new(),
             rendering: None,
             definition: None,
             tagging_note: None,
@@ -1131,11 +1137,9 @@ pub fn build() -> Result<BuildResult, String> {
     // Les noms que les tables désignent (`Kefaʾ`) sont des fiches de
     // `lexique/`, donc des clés de `fiches`.
     let fiches_grecques = crate::greek_lexicon::read_fiches(&racine)?;
-    let tables_grecques = crate::greek_lexicon::read_tables(
-        &racine,
-        &fiches_grecques.iter().map(|f| f.key.clone()).collect(),
-        &fiches.keys().cloned().collect(),
-    )?;
+    let greek_keys: HashSet<String> = fiches_grecques.iter().map(|f| f.key.clone()).collect();
+    let tables_grecques =
+        crate::greek_lexicon::read_tables(&racine, &greek_keys, &fiches.keys().cloned().collect())?;
     // Les mêmes fiches, traduites — `traductions/<langue>/lexique/`. Leur
     // titre et leur corps seulement : voir `TranslatedFiche`.
     let translated_fiches = crate::reference::read_translated_fiches(&racine)?;
@@ -1205,8 +1209,12 @@ pub fn build() -> Result<BuildResult, String> {
     known.extend(lemmes_du_glossaire.iter().map(|l| (l.clone(), l.clone())));
     form_index.extend(crate::inline::tav_index(&known));
     let form_index = form_index;
+    let mut display_only_hebrew: HashSet<String> = HashSet::new();
     for entry in glossary.iter_mut() {
         if let Some(fiche) = fiches.get(&entry.lemma) {
+            if hebrew_is_for_display_only(entry, fiche) {
+                display_only_hebrew.insert(entry.lemma.clone());
+            }
             wear_fiche(entry, fiche);
             // **La source déclarée traverse jusqu'à l'entrée émise.**
             //
@@ -1254,6 +1262,7 @@ pub fn build() -> Result<BuildResult, String> {
         // Les formes que les fiches déclarent et leurs graphies en `th`
         // ouvrent une fiche elles aussi.
         .chain(form_index.keys().cloned())
+        .chain(greek_keys.iter().cloned())
         .collect();
     let mut ors_morts: Vec<String> = Vec::new();
     for entry in &glossary {
@@ -1610,7 +1619,7 @@ pub fn build() -> Result<BuildResult, String> {
     //
     // Le détail de la décision — et de ce qu'on refuse de deviner — vit dans
     // `niveau_trois.rs`.
-    let restes_du_niveau_trois = {
+    let (restes_du_niveau_trois, translit_index) = {
         // Une fiche de Shem déclare ses formes comme les autres : *Kūsh* ouvre
         // `Koush`, que sa clé seule ne laisse pas retrouver.
         let published: HashSet<String> = shemot.iter().map(|e| e.lemma.clone()).collect();
@@ -1662,7 +1671,7 @@ pub fn build() -> Result<BuildResult, String> {
                 niveau_trois::resoudre(n, &index, &mut restes);
             }
         }
-        restes
+        (restes, index)
     };
     // **Les renvois des fiches, résolus comme ceux des livres.**
     //
@@ -1717,10 +1726,32 @@ pub fn build() -> Result<BuildResult, String> {
             renvois::resoudre_les_references(&mut c.blocks, &index);
         }
     }
+    // Leurs mots aussi, comme ceux des unités et des fiches : sans ces deux
+    // passes, une forme fléchie y gardait un lemme qu'aucune fiche livrée ne
+    // porte, et le mot doré n'ouvrait rien (#1172).
+    {
+        let formes: BTreeMap<String, String> = form_index
+            .iter()
+            .map(|(f, l)| (f.clone(), l.clone()))
+            .collect();
+        // Le rapport suit le corpus publié ; les ḥuqqot n'y ajoutent pas leurs
+        // translittérations non résolues.
+        let mut unreported = niveau_trois::Restes::default();
+        for c in &mut chuqqot.publiees {
+            controles::canoniser(&mut c.blocks, &formes);
+            niveau_trois::resoudre(&mut c.blocks, &translit_index, &mut unreported);
+        }
+    }
     let chuqqot = chuqqot;
 
     let shem_lemmas: HashSet<String> = shemot.iter().map(|s| s.lemma.clone()).collect();
-    let mut indexed = index_occurrences(&lu.chapters, &mut glossary, &form_index, &shem_lemmas);
+    let mut indexed = index_occurrences(
+        &lu.chapters,
+        &mut glossary,
+        &form_index,
+        &shem_lemmas,
+        &greek_keys,
+    );
     let order = ReadingOrder::new(
         corpora
             .iter()
@@ -2005,7 +2036,11 @@ pub fn build() -> Result<BuildResult, String> {
                     //
                     // Le §3 d'abord quand il existe : il est le lieu du terme, la
                     // fiche est le lieu du mot.
-                    hebreu: e.hebrew.as_deref().or(e.hebreu_de_la_fiche.as_deref()),
+                    hebreu: e
+                        .hebrew
+                        .as_deref()
+                        .or(e.hebreu_de_la_fiche.as_deref())
+                        .filter(|_| !display_only_hebrew.contains(&e.lemma)),
                     strong: e.strong.as_deref(),
                     shem: false,
                 }
@@ -2286,7 +2321,13 @@ pub fn build() -> Result<BuildResult, String> {
     // toute leur raison d'être — le rapport rendait `0` en normalisant
     // autrement que le fichier livré.
     let unites_publiees: Vec<&Chapter> = written.iter().flat_map(|b| unites(b)).collect();
-    let liens_morts = controles::liens_morts(&unites_publiees, &glossary, &shemot);
+    let liens_morts = controles::liens_morts(
+        &unites_publiees,
+        &glossary,
+        &shemot,
+        &chuqqot.publiees,
+        &greek_keys,
+    );
     let hors_de_portee = controles::hors_de_portee(&unites_publiees);
     let formes_partagees = controles::formes_a_deux_proprietaires(&glossary);
     let deux_couches = controles::lemmes_des_deux_couches(&glossary, &shemot);
@@ -3371,6 +3412,14 @@ fn unites_mut(livre: &mut Book) -> impl Iterator<Item = &mut Chapter> {
     livre.intro.iter_mut().chain(livre.chapters.iter_mut())
 }
 
+/// L'hébreu de cette entrée viendra-t-il de sa seule fiche, sans numéro ?
+///
+/// Il s'affiche, mais ne joint aucun mot du verset : par la forme seule, deux
+/// homographes (`min`, `min-preposition`) se confondraient.
+fn hebrew_is_for_display_only(entry: &GlossaryEntry, fiche: &crate::reference::Fiche) -> bool {
+    entry.hebrew.is_none() && fiche.source.as_ref().is_some_and(|s| s.strong.is_none())
+}
+
 /// Donne à une entrée de glossaire ce que sa fiche dit au lecteur.
 fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
     entry.definition = Some(fiche.blocs.clone());
@@ -3384,6 +3433,13 @@ fn wear_fiche(entry: &mut GlossaryEntry, fiche: &crate::reference::Fiche) {
     entry.nature = fiche.nature.clone();
     entry.theme = fiche.theme.clone();
     entry.language = fiche.language.clone();
+    entry.greek = fiche.greek.clone();
+    // Vingt-trois mots, dont YHWH, n'ont pas d'hébreu au document de référence :
+    // aucune liseuse n'affiche `hebreu_de_la_fiche`, et leur fiche s'ouvrait
+    // sans lui (#1147).
+    if entry.hebrew.is_none() {
+        entry.hebrew = fiche.source.as_ref().map(|s| s.hebreu.clone());
+    }
 }
 
 /// Une unité peut-elle donner le verset du jour ?
@@ -3592,6 +3648,49 @@ mod tests {
         );
     }
 
+    /// YHWH n'a pas d'hébreu au document de référence : sa fiche le donne. Un
+    /// hébreu déjà arrêté ne cède pas à celui de la fiche (#1147).
+    #[test]
+    fn a_word_shows_the_original_form_its_card_declares() {
+        let hebrew_card = |strong: Option<&str>| {
+            let (_, mut card) = fiche("mot", vec![]);
+            card.source = Some(crate::reference::SourceDeclaree {
+                strong: strong.map(Into::into),
+                hebreu: "יְהוָה".into(),
+            });
+            card
+        };
+        let mut without = glossary_entry("mot");
+        wear_fiche(&mut without, &hebrew_card(Some("3068")));
+        assert_eq!(without.hebrew.as_deref(), Some("יְהוָה"));
+
+        let mut settled = glossary_entry("mot");
+        settled.hebrew = Some("קָהָל".into());
+        wear_fiche(&mut settled, &hebrew_card(Some("3068")));
+        assert_eq!(settled.hebrew.as_deref(), Some("קָהָל"));
+
+        // Sans numéro, il s'affiche et ne joint rien ; celui du document de
+        // référence, lui, continue de joindre.
+        let mut unnumbered = glossary_entry("mot");
+        assert!(hebrew_is_for_display_only(&unnumbered, &hebrew_card(None)));
+        assert!(!hebrew_is_for_display_only(
+            &unnumbered,
+            &hebrew_card(Some("3068"))
+        ));
+        assert!(!hebrew_is_for_display_only(&settled, &hebrew_card(None)));
+        wear_fiche(&mut unnumbered, &hebrew_card(None));
+        assert_eq!(unnumbered.hebrew.as_deref(), Some("יְהוָה"));
+
+        let (_, mut greek_card) = fiche("mot", vec![]);
+        greek_card.greek = vec![crate::schema::GreekForm {
+            strong: Some("G58".into()),
+            form: "ἀγορά".into(),
+        }];
+        let mut greek = glossary_entry("mot");
+        wear_fiche(&mut greek, &greek_card);
+        assert_eq!((greek.hebrew, greek.greek), (None, greek_card.greek));
+    }
+
     /// L'hébreu d'une fiche sans numéro s'affiche, mais n'entre pas dans la
     /// jointure ; avec un numéro, les deux y entrent ensemble.
     #[test]
@@ -3632,7 +3731,13 @@ mod tests {
         let mut glossary = vec![];
         let shem_lemmas: HashSet<String> =
             ["qayin", "moreh"].iter().map(|s| s.to_string()).collect();
-        let indexed = index_occurrences(&[chapitre], &mut glossary, &HashMap::new(), &shem_lemmas);
+        let indexed = index_occurrences(
+            &[chapitre],
+            &mut glossary,
+            &HashMap::new(),
+            &shem_lemmas,
+            &HashSet::new(),
+        );
 
         let qayin = &indexed.shem_occurrences["qayin"];
         let lieux: Vec<(Option<u32>, TermLevel)> =
@@ -3940,6 +4045,7 @@ mod tests {
             hebrew: None,
             strong: None,
             hebreu_de_la_fiche: None,
+            greek: Vec::new(),
             rendering: None,
             definition: None,
             tagging_note: None,

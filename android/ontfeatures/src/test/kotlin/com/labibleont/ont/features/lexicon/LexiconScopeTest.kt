@@ -160,6 +160,7 @@ class LexiconScopeTest {
             assertFalse(Regex("""compareBy<\w+> \{ cleDeTri""").containsMatchIn(text))
         }
         assertFalse(Regex("""get\(\) = (filtrer|toutLe|index\.rows)""").containsMatchIn(model))
-        assertEquals(1, Regex("""by derivedStateOf \{""").findAll(model).count())
+        // La liste, et les nombres de la feuille de filtre : chacun mis en cache.
+        assertEquals(2, Regex("""by derivedStateOf \{""").findAll(model).count())
     }
 }

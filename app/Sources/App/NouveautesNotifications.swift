@@ -48,6 +48,11 @@ enum NouveautesNotifications {
     private static let cle = "unites-parues"
     private static let cleLexique = "lemmes-connus"
     private static let prefixe = "texte-paru"
+    /// Vrai dès le deuxième lancement : le premier relève l'état du corpus.
+    static func hasRunBefore(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: cle) != nil
+    }
+
     private static let log = Logger(subsystem: "com.labibleont.ONT", category: "nouveautes")
 
     /// Compare l'état du corpus à ce qu'on en savait, et annonce l'écart.

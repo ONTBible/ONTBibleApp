@@ -326,7 +326,16 @@
     <string name="filter_vocabulary">词汇</string>
     <string name="filter_names">名字</string>
     <string name="filter_word_theme">词语主题</string>
-    <string name="theme_all">全部</string>
+    <string name="filter_reset">还原</string>
+    <string name="filter_since_a_month">最近一个月</string>
+    <string name="filter_new_entries">新词条</string>
+    <string name="chuqqah_new">新</string>
+    <plurals name="show_entries">
+        <item quantity="other">显示%1$d个词条</item>
+    </plurals>
+    <plurals name="entry_count">
+        <item quantity="other">%1$d个词条</item>
+    </plurals>
     <string name="divine_name">YHWH 之名</string>
     <string name="nature_person">人物</string>
     <string name="nature_place">地名</string>
@@ -363,4 +372,10 @@
     <string name="group_deleted">已删除分组</string>
     <string name="interface_section">界面</string>
     <string name="interface_language">语言</string>
+    <string name="external_bible">外部圣经</string>
+    <string name="external_bible_app">应用</string>
+    <string name="external_bible_none">无</string>
+    <string name="download_app">下载 %1$s</string>
+    <string name="open_missing_verses">打开缺少的经文</string>
+    <string name="external_bible_note">指向 ONT 尚未翻译之书卷的引用，会在此应用中以路易·瑟贡译本打开。没有该应用时，YouVersion 会在其网站上打开；Bible Strong 必须先安装。</string>
 </resources>

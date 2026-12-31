@@ -331,7 +331,18 @@
     <string name="filter_vocabulary">Wortschatz</string>
     <string name="filter_names">Namen</string>
     <string name="filter_word_theme">Thema der Wörter</string>
-    <string name="theme_all">Alle</string>
+    <string name="filter_reset">Zurücksetzen</string>
+    <string name="filter_since_a_month">Im letzten Monat</string>
+    <string name="filter_new_entries">Neue Einträge</string>
+    <string name="chuqqah_new">Neu</string>
+    <plurals name="show_entries">
+        <item quantity="one">%1$d Eintrag anzeigen</item>
+        <item quantity="other">%1$d Einträge anzeigen</item>
+    </plurals>
+    <plurals name="entry_count">
+        <item quantity="one">%1$d Eintrag</item>
+        <item quantity="other">%1$d Einträge</item>
+    </plurals>
     <string name="divine_name">Name von YHWH</string>
     <string name="nature_person">Person</string>
     <string name="nature_place">Ort</string>
@@ -369,4 +380,10 @@
     <string name="group_deleted">Gruppe gelöscht</string>
     <string name="interface_section">Oberfläche</string>
     <string name="interface_language">Sprache</string>
+    <string name="external_bible">Externe Bibel</string>
+    <string name="external_bible_app">App</string>
+    <string name="external_bible_none">Keine</string>
+    <string name="download_app">%1$s herunterladen</string>
+    <string name="open_missing_verses">Fehlende Verse öffnen</string>
+    <string name="external_bible_note">Ein Verweis auf ein Buch, das die ONT noch nicht übersetzt hat, öffnet sich in dieser App, in der Louis-Segond-Übersetzung. Ohne die App öffnet sich YouVersion auf ihrer Website; Bible Strong muss installiert sein.</string>
 </resources>

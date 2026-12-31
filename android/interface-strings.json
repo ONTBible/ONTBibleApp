@@ -1678,8 +1678,28 @@
       "ios": "Thème des mots"
     },
     {
-      "name": "theme_all",
-      "ios": "Tous"
+      "name": "filter_reset",
+      "ios": "Réinitialiser"
+    },
+    {
+      "name": "filter_since_a_month",
+      "ios": "Depuis un mois"
+    },
+    {
+      "name": "filter_new_entries",
+      "ios": "Nouvelles fiches"
+    },
+    {
+      "name": "chuqqah_new",
+      "ios": "Nouvelle"
+    },
+    {
+      "name": "show_entries",
+      "ios": "Voir %lld fiches"
+    },
+    {
+      "name": "entry_count",
+      "ios": "%lld fiches"
     },
     {
       "name": "divine_name",
@@ -1816,6 +1836,30 @@
     {
       "name": "interface_language",
       "ios": "Langue"
+    },
+    {
+      "name": "external_bible",
+      "ios": "Bible externe"
+    },
+    {
+      "name": "external_bible_app",
+      "ios": "Application"
+    },
+    {
+      "name": "external_bible_none",
+      "ios": "Aucune"
+    },
+    {
+      "name": "download_app",
+      "ios": "Télécharger %@"
+    },
+    {
+      "name": "open_missing_verses",
+      "ios": "Ouvrir les versets absents"
+    },
+    {
+      "name": "external_bible_note",
+      "ios": "Un renvoi vers un livre que l'ONT n'a pas encore traduit s'ouvre dans cette application, en Louis Segond. Sans l'application, YouVersion s'ouvre sur son site ; Bible Strong doit être installée."
     }
   ]
 }

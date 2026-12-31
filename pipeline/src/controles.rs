@@ -33,7 +33,9 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::schema::{Block, Chapter, CibleDuNiveauTrois, GlossaryEntry, Inline, ShemEntry};
+use crate::schema::{
+    Block, Chapter, Chuqqah, CibleDuNiveauTrois, GlossaryEntry, Inline, ShemEntry,
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Parcourir tout ce qui est livré, sans exception
@@ -262,8 +264,14 @@ pub fn liens_morts(
     unites: &[&Chapter],
     glossaire: &[GlossaryEntry],
     shemot: &[ShemEntry],
+    chuqqot: &[Chuqqah],
+    greek_keys: &HashSet<String>,
 ) -> Vec<LienMort> {
-    let lemmes_gl: HashSet<&str> = glossaire.iter().map(|e| e.lemma.as_str()).collect();
+    let lemmes_gl: HashSet<&str> = glossaire
+        .iter()
+        .map(|e| e.lemma.as_str())
+        .chain(greek_keys.iter().map(String::as_str))
+        .collect();
     let lemmes_sh: HashSet<&str> = shemot.iter().map(|e| e.lemma.as_str()).collect();
 
     // La table qui donne la piste : forme déclarée, slugifiée comme le nœud
@@ -360,6 +368,21 @@ pub fn liens_morts(
     for e in shemot {
         let ou = format!("lexique/{}", e.lemma);
         for bloc in &e.definition {
+            pour_chaque_inline(bloc, &mut |n| {
+                match n {
+                    Inline::Term { v, lemma } => relever("term", v, lemma, &ou),
+                    Inline::Shem { v, lemma } => relever("shem", v, lemma, &ou),
+                    _ => {}
+                }
+                if let Some((couche, forme, lemme)) = cible(n) {
+                    relever(couche, &forme, &lemme, &ou);
+                }
+            });
+        }
+    }
+    for c in chuqqot {
+        let ou = format!("huqqot/{}", c.id);
+        for bloc in &c.blocks {
             pour_chaque_inline(bloc, &mut |n| {
                 match n {
                     Inline::Term { v, lemma } => relever("term", v, lemma, &ou),
@@ -804,6 +827,7 @@ mod tests {
             hebrew: None,
             strong: None,
             hebreu_de_la_fiche: None,
+            greek: Vec::new(),
             rendering: None,
             definition: None,
             tagging_note: None,
@@ -816,6 +840,57 @@ mod tests {
             gloss_count: 0,
             language: None,
         }
+    }
+
+    /// Une ḥuqqah est livrée et touchable : son lien mort se compte, et la
+    /// forme qu'une fiche déclare retombe sur cette fiche.
+    #[test]
+    fn a_chuqqah_word_opens_or_counts_as_dead() {
+        let mut chuqqah = Chuqqah {
+            id: "une-chuqqah".into(),
+            title: "Une ḥuqqah".into(),
+            rank: 1,
+            blocks: vec![Block::Para {
+                nodes: vec![Inline::Term {
+                    v: "ḥasdo".into(),
+                    lemma: "ḥasdo".into(),
+                }],
+            }],
+        };
+        let glossary = [entree("ḥesed", "ḥesed", &["ḥasdo"])];
+
+        let dead = liens_morts(
+            &[],
+            &glossary,
+            &[],
+            std::slice::from_ref(&chuqqah),
+            &HashSet::new(),
+        );
+        assert_eq!(dead.len(), 1);
+        assert_eq!(dead[0].ou, "huqqot/une-chuqqah");
+
+        let forms = BTreeMap::from([("ḥasdo".to_string(), "ḥesed".to_string())]);
+        canoniser(&mut chuqqah.blocks, &forms);
+        assert!(liens_morts(&[], &glossary, &[], &[chuqqah], &HashSet::new()).is_empty());
+    }
+
+    /// Le lexique grec est livré à côté du glossaire : sa clé compte, et une
+    /// clé grecque sans fiche reste un lien mort.
+    #[test]
+    fn a_greek_gold_word_lives_only_with_its_card() {
+        let chuqqah = Chuqqah {
+            id: "une-chuqqah".into(),
+            title: "Une ḥuqqah".into(),
+            rank: 1,
+            blocks: vec![Block::Para {
+                nodes: crate::inline::parse_inline("**grec/psukhē|psukhē**"),
+            }],
+        };
+        let dead = |greek_keys: &HashSet<String>| {
+            liens_morts(&[], &[], &[], std::slice::from_ref(&chuqqah), greek_keys).len()
+        };
+        assert_eq!(dead(&HashSet::new()), 1);
+        assert_eq!(dead(&HashSet::from(["grc-psukhe".to_string()])), 0);
     }
 
     fn texte(s: &str) -> Inline {
@@ -949,7 +1024,7 @@ mod tests {
                 rows: vec![vec![vec![mort("dans-une-cellule")]]],
             },
         ]);
-        let morts = liens_morts(&[&u], &[], &[]);
+        let morts = liens_morts(&[&u], &[], &[], &[], &HashSet::new());
         let lemmes: Vec<&str> = morts.iter().map(|m| m.lemme.as_str()).collect();
         assert_eq!(
             lemmes,
@@ -1034,7 +1109,7 @@ mod tests {
                 }],
             }],
         });
-        let morts = liens_morts(&[&u], &[], &[]);
+        let morts = liens_morts(&[&u], &[], &[], &[], &HashSet::new());
         assert_eq!(morts.len(), 1);
         assert_eq!(morts[0].lemme, "dans-le-pied");
     }
@@ -1054,7 +1129,7 @@ mod tests {
             }],
         }]);
         let entree = entree("chesed", "chesed", &["chesed"]);
-        assert!(liens_morts(&[&u], &[entree], &[]).is_empty());
+        assert!(liens_morts(&[&u], &[entree], &[], &[], &HashSet::new()).is_empty());
     }
 
     /// Le cœur du défaut : la forme fléchie est **déclarée**, donc l'entrée
@@ -1069,7 +1144,7 @@ mod tests {
             }],
         }]);
         let entree = entree("gibbor", "gibbor", &["gibbor", "gibborim", "gibor"]);
-        let morts = liens_morts(&[&u], &[entree], &[]);
+        let morts = liens_morts(&[&u], &[entree], &[], &[], &HashSet::new());
         assert_eq!(morts.len(), 1);
         assert_eq!(morts[0].entree_reelle.as_deref(), Some("gibbor"));
     }
@@ -1086,7 +1161,7 @@ mod tests {
             }],
         }]);
         let entree = entree("malakh", "mal'akh", &["mal'akh", "mal'akhim"]);
-        let morts = liens_morts(&[&u], &[entree], &[]);
+        let morts = liens_morts(&[&u], &[entree], &[], &[], &HashSet::new());
         assert_eq!(morts[0].entree_reelle.as_deref(), Some("malakh"));
     }
 
@@ -1121,7 +1196,7 @@ mod tests {
     /// chose dès qu'il y a quelque chose à trouver, sans quoi il ne mesure rien.
     #[test]
     fn un_corpus_vide_et_un_corpus_fautif_ne_rendent_pas_le_meme_zero() {
-        assert!(liens_morts(&[], &[], &[]).is_empty());
+        assert!(liens_morts(&[], &[], &[], &[], &HashSet::new()).is_empty());
 
         let u = unite(vec![Block::Para {
             nodes: vec![Inline::Term {
@@ -1129,7 +1204,7 @@ mod tests {
                 lemma: "inconnu".into(),
             }],
         }]);
-        assert_eq!(liens_morts(&[&u], &[], &[]).len(), 1);
+        assert_eq!(liens_morts(&[&u], &[], &[], &[], &HashSet::new()).len(), 1);
     }
 
     /// **Le contrôle de densité, retourné contre un cas connu.**
@@ -1234,7 +1309,7 @@ mod epreuves_du_niveau_trois {
                 lemma: "chesed".into(),
             }))],
         );
-        let morts = liens_morts(&[&u], &[], &[]);
+        let morts = liens_morts(&[&u], &[], &[], &[], &HashSet::new());
 
         assert_eq!(morts.len(), 1);
         assert_eq!(morts[0].lemme, "chesed");
@@ -1246,7 +1321,7 @@ mod epreuves_du_niveau_trois {
     #[test]
     fn une_translitteration_sans_cible_n_est_pas_un_lien_mort() {
         let u = unite(vec![], vec![translit(None)]);
-        assert!(liens_morts(&[&u], &[], &[]).is_empty());
+        assert!(liens_morts(&[&u], &[], &[], &[], &HashSet::new()).is_empty());
     }
 
     /// **Le titre d'une unité est livré comme son corps.** Un parcours restreint

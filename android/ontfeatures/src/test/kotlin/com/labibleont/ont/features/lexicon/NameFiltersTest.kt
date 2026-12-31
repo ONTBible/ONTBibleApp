@@ -50,7 +50,7 @@ class NameFiltersTest {
 
     @Test
     fun `its sheet says Name of YHWH, and it keeps the gold in every theme`() {
-        assertEquals(R.string.divine_name, wordLanguageLabel(WordNature.DIVINE_NAME, SourceLanguage.HEBREW))
+        assertEquals(R.string.divine_name, wordLanguageLabel(WordNature.DIVINE_NAME, emptyList()))
         for (theme in ReadingTheme.entries) {
             assertEquals(ONTColors.accent(theme), nameColor(listOf(ShemNature.DIVINE_NAME), theme))
             assertEquals(ONTColors.shem(theme), nameColor(listOf(ShemNature.PERSON), theme))
@@ -92,6 +92,15 @@ class NameFiltersTest {
         model.showAll()
         assertFalse(model.isFiltered)
         assertEquals(LexiconScope.ALL, model.portee)
+    }
+
+    /** Un mot grec cité dans le texte arrive comme n'importe quel mot d'or (#1176). */
+    @Test
+    fun `a gold word with a Greek key opens the Greek sheet, even before the index is read`() {
+        val model = LexiconModel(neverRead(), neverRead(), neverRead(), neverRead())
+        assertTrue(model.isSourceWord("grc-psukhe"))
+        assertFalse(model.isSourceWord("qahal"))
+        assertFalse(model.isSourceWord("mot-inconnu"))
     }
 
     @Test

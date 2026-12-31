@@ -19,11 +19,25 @@ public struct ONTPrintableList<Content: View>: View {
     public init(@ViewBuilder content: () -> Content) { self.content = content() }
 
     public var body: some View {
-        let list = List { content }
+        List { content }
+            .ontFullPageScreenshot {
+                #if os(iOS)
+                    ONTListAsPage { content }
+                #endif
+            }
+    }
+}
+
+extension View {
+    /// Ce qu'une capture d'écran propose sous « Page entière ».
+    ///
+    /// `page` est mise en page d'un seul tenant : pas de pile paresseuse, qui
+    /// n'écrirait que ce qui se voit.
+    public func ontFullPageScreenshot(@ViewBuilder _ page: () -> some View) -> some View {
         #if os(iOS)
-            return list.modifier(FullPageScreenshot(page: ONTListAsPage { content }))
+            modifier(FullPageScreenshot(page: page()))
         #else
-            return list
+            self
         #endif
     }
 }
@@ -95,7 +109,7 @@ public struct ONTPrintableList<Content: View>: View {
                 else { return }
                 var top = size.height
                 while top > 0 {
-                    let height = min(top, tallestPage)
+                    let height = pageHeight(from: top, width: size.width, draw: draw)
                     var box = CGRect(x: 0, y: 0, width: size.width, height: height)
                     context.beginPage(mediaBox: &box)
                     // Le PDF compte depuis le bas : la première page montre le
@@ -109,6 +123,36 @@ public struct ONTPrintableList<Content: View>: View {
                 output = bytes as Data
             }
             return output
+        }
+
+        /// La hauteur d'une page qui commence à `top`, compté depuis le bas de
+        /// la vue. Quand il en faut plusieurs, la coupure tombe au milieu du
+        /// plus grand blanc proche de la limite, jamais dans une ligne : dans un
+        /// blanc, toutes les rangées de pixels se répètent.
+        private static func pageHeight(
+            from top: CGFloat, width: CGFloat, draw: (CGContext) -> Void
+        ) -> CGFloat {
+            guard top > tallestPage else { return top }
+            let searched = 240
+            guard
+                let bitmap = CGContext(
+                    data: nil, width: Int(width), height: searched, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return tallestPage }
+            bitmap.translateBy(x: 0, y: tallestPage - top)
+            draw(bitmap)
+            guard let pixels = bitmap.data else { return tallestPage }
+            var gap = 0..<0
+            var start = 0
+            for row in 1...searched {
+                let above = pixels + (row - 1) * bitmap.bytesPerRow
+                if row < searched, memcmp(above, above + bitmap.bytesPerRow, Int(width) * 4) == 0 { continue }
+                if row - start > gap.count { gap = start..<row }
+                start = row
+            }
+            let fromTopOfSearch = CGFloat(gap.lowerBound + gap.upperBound) / 2
+            return tallestPage - CGFloat(searched) + fromTopOfSearch
         }
     }
 

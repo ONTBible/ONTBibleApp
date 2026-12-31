@@ -127,6 +127,9 @@ public object ONTRadius {
 
     /** Cartes de premier plan. */
     public val card: Dp = 22.dp
+
+    /** Le pavé d'en-tête d'un onglet, le même d'un onglet à l'autre (#1163). */
+    public val hero: Dp = 26.dp
 }
 
 /** La largeur de lecture. */

@@ -331,7 +331,18 @@
     <string name="filter_vocabulary">Vocabulary</string>
     <string name="filter_names">Names</string>
     <string name="filter_word_theme">Word theme</string>
-    <string name="theme_all">All</string>
+    <string name="filter_reset">Reset</string>
+    <string name="filter_since_a_month">In the past month</string>
+    <string name="filter_new_entries">New entries</string>
+    <string name="chuqqah_new">New</string>
+    <plurals name="show_entries">
+        <item quantity="one">Show %1$d Entry</item>
+        <item quantity="other">Show %1$d Entries</item>
+    </plurals>
+    <plurals name="entry_count">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
     <string name="divine_name">Name of YHWH</string>
     <string name="nature_person">Person</string>
     <string name="nature_place">Place</string>
@@ -369,4 +380,10 @@
     <string name="group_deleted">Group Deleted</string>
     <string name="interface_section">Interface</string>
     <string name="interface_language">Language</string>
+    <string name="external_bible">External Bible</string>
+    <string name="external_bible_app">App</string>
+    <string name="external_bible_none">None</string>
+    <string name="download_app">Download %1$s</string>
+    <string name="open_missing_verses">Open missing verses</string>
+    <string name="external_bible_note">A reference to a book the ONT has not translated yet opens in this app, in the Louis Segond. Without the app, YouVersion opens on its website; Bible Strong must be installed.</string>
 </resources>

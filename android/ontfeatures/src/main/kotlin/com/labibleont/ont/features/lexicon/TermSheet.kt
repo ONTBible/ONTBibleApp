@@ -54,6 +54,10 @@ public fun TermSheet(
     reglages: ReadingPreferences,
     modifier: Modifier = Modifier,
 ) {
+    if (model.isSourceWord(lemme)) {
+        SourceWordSheet(key = lemme, model = model, settings = reglages, modifier = modifier)
+        return
+    }
     // Une fiche est hors corpus : gloses et hébreu toujours visibles (iOS #751).
     val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
@@ -89,8 +93,9 @@ public fun TermSheet(
             original = entree.hebrew,
             title = entree.title,
             titleColor = ONTColors.accent(theme),
+            greekForms = if (entree.hebrew == null) entree.greek.map { it.form } else emptyList(),
         ) {
-            LanguageLine(wordLanguageLabel(entree.nature, entree.language))
+            LanguageLine(wordLanguageLabel(entree.nature, entree.languages))
             entree.rendering?.takeIf { it != entree.title }?.let {
                 Text(it, fontSize = 16.sp, color = ONTColors.ink(theme))
             }
@@ -108,7 +113,7 @@ public fun TermSheet(
         }
 
         entree.definition?.let { blocs ->
-            LexiconSectionTitle(stringResource(R.string.what_it_means))
+            if (needsMeaningTitle(blocs)) LexiconSectionTitle(stringResource(R.string.what_it_means))
             for (bloc in blocs) {
                 BlocDeFiche(
                     bloc = bloc,

@@ -1,0 +1,476 @@
+[
+  {
+    "channel": "app-store",
+    "version": "1.1.0",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Le Lexique parle grec",
+        "text": "Près de cinq mille mots du Nouveau Testament ont leur fiche."
+      },
+      {
+        "title": "Des filtres pour le Lexique",
+        "text": "Triez par langue, par sorte de mot ou par thème, et retrouvez les fiches du dernier mois."
+      },
+      {
+        "title": "Une lecture en paragraphes",
+        "text": "Sans les gloses, les lignes ne se coupent plus au milieu d’une phrase."
+      },
+      {
+        "title": "Sept langues d’interface",
+        "text": "L’app parle votre langue. Le texte de l’ONT, lui, reste en français."
+      },
+      {
+        "title": "Des groupes dans Récents",
+        "text": "Sur iPhone et iPad, rangez vos onglets en groupes, et rouvrez à sa place celui que vous avez fermé par erreur."
+      },
+      {
+        "title": "La fiche entière en une capture",
+        "text": "Sur iPhone et iPad, une capture d’écran peut prendre toute la fiche, même ce qui dépasse de l’écran."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.1.0",
+    "date": "2026-12-31",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Le Lexique grec et ses filtres",
+        "text": "Près de cinq mille mots du Nouveau Testament ont leur fiche ; on trie par langue, par sorte de mot et par thème."
+      },
+      {
+        "title": "Les mots s’ouvrent",
+        "text": "Un mot doré d’une ḥuqqah ou un mot grec cité dans le texte mène à sa fiche."
+      },
+      {
+        "title": "Lire",
+        "text": "Sans les gloses, on ne va à la ligne qu’entre deux phrases."
+      },
+      {
+        "title": "Les onglets",
+        "text": "Ils se suivent : Bible, Ḥuqqot, Récents, Lexique. Un onglet de lecture fermé par erreur se rattrape avec « Annuler », sur iPhone et iPad."
+      },
+      {
+        "title": "La page entière",
+        "text": "Sur iPhone et iPad, une capture d’écran peut prendre toute une fiche ou toute une ḥuqqah."
+      },
+      {
+        "title": "Ce qui est nouveau",
+        "text": "Fiches et ḥuqqot récentes sont marquées un mois, et un écran « Nouveautés » suit la mise à jour, avec un lien vers l’historique."
+      },
+      {
+        "title": "Grands caractères",
+        "text": "Au plus grand texte, les écrans ne se chevauchent plus et les mots ne se coupent plus."
+      },
+      {
+        "title": "Votre compte",
+        "text": "Une réponse perdue ne vous déconnecte plus ; si la session est vraiment finie, l’app le dit."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.1.0",
+    "date": "2026-12-25",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Toucher une notification",
+        "text": "L’app ne se ferme plus quand on touche une notification."
+      },
+      {
+        "title": "Le verset du jour",
+        "text": "L’app et le widget suivent la liste du corpus le plus récent."
+      },
+      {
+        "title": "Japonais et chinois",
+        "text": "Une transcription n’est plus coupée en fin de ligne."
+      },
+      {
+        "title": "Choisir un verset",
+        "text": "La page ne se recompose plus au moment où l’on sélectionne un verset."
+      },
+      {
+        "title": "Le Lexique",
+        "text": "L’index et le tri ne tiennent plus compte des signes ʾ, ʿ et ə, comme la recherche."
+      },
+      {
+        "title": "Sur Mac",
+        "text": "L’onglet Ḥuqqot vide ne blanchit plus la fenêtre."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.1.0",
+    "date": "2026-12-24",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Dans votre langue",
+        "text": "Les fiches du Lexique, les mots dorés et la page de prononciation suivent la langue de l’interface, quand la traduction existe."
+      },
+      {
+        "title": "Les noms propres",
+        "text": "Leur hébreu s’affiche dans le Lexique, et leurs passages suivent l’ordre du texte."
+      },
+      {
+        "title": "Grands caractères",
+        "text": "Le texte ne grandit plus deux fois quand on agrandit la police du système."
+      },
+      {
+        "title": "Votre profil",
+        "text": "Le nom fourni par Apple n’écrase plus celui que vous avez choisi."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.1.0",
+    "date": "2026-12-23",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Sept langues d’interface",
+        "text": "L’app parle votre langue. Le texte de l’ONT, lui, reste en français."
+      },
+      {
+        "title": "Une recherche plus souple",
+        "text": "Écrivez l’hébreu à votre façon : « ch » ou « h », avec ou sans apostrophe ni tiret."
+      },
+      {
+        "title": "Récents en groupes",
+        "text": "Sur iPhone et iPad, rangez vos onglets en groupes et déplacez-les comme dans Safari."
+      },
+      {
+        "title": "Lire",
+        "text": "Le texte suit ses paragraphes, et l’on choisit la police de l’hébreu."
+      },
+      {
+        "title": "Ḥuqqot",
+        "text": "Des cartes qui s’empilent, et une page de lecture en plein écran."
+      },
+      {
+        "title": "Une autre Bible",
+        "text": "Un verset que l’ONT ne porte pas encore peut s’ouvrir dans la Bible de votre choix."
+      },
+      {
+        "title": "La prononciation, repensée",
+        "text": "Chaque son a sa tuile, sur une vraie page de lecture."
+      },
+      {
+        "title": "Le verset d’origine",
+        "text": "Les cartes de mots s’agrandissent et se suivent d’un seul mouvement."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.11",
+    "date": "2026-12-10",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Les notifications",
+        "text": "L’app demande l’autorisation au lancement et les montre aussi quand elle est ouverte."
+      },
+      {
+        "title": "Hors ligne",
+        "text": "Perdre le réseau ne déconnecte plus de votre compte."
+      },
+      {
+        "title": "Sur Mac",
+        "text": "Le retour et le titre sont dans la barre de la fenêtre, et les pages se succèdent avec du mouvement."
+      }
+    ]
+  },
+  {
+    "channel": "app-store",
+    "version": "1.0.10",
+    "date": "2026-12-10",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Votre nom d’usage",
+        "text": "Un @ à vous, vérifié pendant que vous l’écrivez, qui vous identifie sur l’iPhone, le Mac et le site."
+      },
+      {
+        "title": "Un profil qui vous suit",
+        "text": "Il passe d’un appareil à l’autre avec votre compte."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.10",
+    "date": "2026-12-09",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Votre nom d’usage",
+        "text": "Choisissez un @ à vous, vérifié pendant que vous l’écrivez."
+      },
+      {
+        "title": "Profil et surlignages",
+        "text": "Ils montent vers votre compte sans qu’on le demande."
+      },
+      {
+        "title": "Comptes liés",
+        "text": "Un écran montre par quels comptes vous pouvez vous connecter."
+      }
+    ]
+  },
+  {
+    "channel": "app-store",
+    "version": "1.0.9",
+    "date": "2026-12-05",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "La Bible ONT arrive sur Mac",
+        "text": "Le même corpus, la même lecture à trois niveaux, hors ligne."
+      },
+      {
+        "title": "D’un appareil à l’autre",
+        "text": "Les surlignages et la position de lecture suivent votre compte."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.9",
+    "date": "2026-12-04",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Surlignages",
+        "text": "Ils se distinguent aussi sans la couleur."
+      },
+      {
+        "title": "Réduire les animations",
+        "text": "L’app respecte ce réglage du système."
+      }
+    ]
+  },
+  {
+    "channel": "app-store",
+    "version": "1.0.8",
+    "date": "2026-12-03",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Corrections",
+        "text": "Le corpus suit les corrections du chantier, et l’affichage des trois niveaux est corrigé."
+      }
+    ]
+  },
+  {
+    "channel": "app-store",
+    "version": "1.0.7",
+    "date": "2026-12-01",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Des raccourcis",
+        "text": "Sur iPhone et iPad, un appui long sur l’icône propose le verset du jour, la reprise de lecture et la Bible."
+      },
+      {
+        "title": "Des mises à jour plus sûres",
+        "text": "Le corpus et les langues sources s’installent entièrement ou pas du tout."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.7",
+    "date": "2026-12-01",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Des raccourcis",
+        "text": "Sur iPhone et iPad, un appui long sur l’icône propose le verset du jour, la reprise de lecture et la Bible."
+      },
+      {
+        "title": "Corrections du corpus",
+        "text": "Elles arrivent plus sûrement dans l’app."
+      }
+    ]
+  },
+  {
+    "channel": "app-store",
+    "version": "1.0.6",
+    "date": "2026-09-12",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Les renvois bibliques s’ouvrent",
+        "text": "Touchez une référence citée dans le texte : elle mène au verset, et le retour vous rend votre lecture."
+      },
+      {
+        "title": "Le verset d’origine",
+        "text": "Un appui long ouvre l’hébreu, mot par mot, avec sa translittération."
+      }
+    ]
+  },
+  {
+    "channel": "app-store",
+    "version": "1.0.5",
+    "date": "2026-09-08",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Les noms propres",
+        "text": "Les Shemot ont leur fiche."
+      },
+      {
+        "title": "Le verset du jour",
+        "text": "Depuis le widget, il mène à sa place dans le texte."
+      }
+    ]
+  },
+  {
+    "channel": "app-store",
+    "version": "1.0.4",
+    "date": "2026-08-30",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Les soixante-dix livres",
+        "text": "Ils sont tous nommés, rangés dans leurs ensembles."
+      },
+      {
+        "title": "Vos marques",
+        "text": "Vos surlignages sont rassemblés en un seul endroit."
+      },
+      {
+        "title": "Un profil",
+        "text": "Portrait, nom d’usage, nom et présentation pour votre compte."
+      },
+      {
+        "title": "Partager",
+        "text": "Un aperçu montre ce que vous allez envoyer."
+      },
+      {
+        "title": "Le Lexique",
+        "text": "Un index alphabétique pour aller droit à un mot."
+      }
+    ]
+  },
+  {
+    "channel": "app-store",
+    "version": "1.0.3",
+    "date": "2026-08-22",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Les parutions",
+        "text": "Une notification quand un livre ou un chapitre paraît."
+      },
+      {
+        "title": "Des fiches qui expliquent",
+        "text": "Toucher un mot doré dit ce qu’il voulait dire."
+      }
+    ]
+  },
+  {
+    "channel": "app-store",
+    "version": "1.0.2",
+    "date": "2026-08-19",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Sur iPad",
+        "text": "La page est resserrée, au lieu de s’étirer d’un bord à l’autre."
+      },
+      {
+        "title": "Des messages clairs",
+        "text": "Quand quelque chose échoue, l’app dit ce qui s’est passé."
+      }
+    ]
+  },
+  {
+    "channel": "app-store",
+    "version": "1.0.1",
+    "date": "2026-08-19",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Sur iPad",
+        "text": "La barre se range sur le côté, avec les livres déjà écrits."
+      }
+    ]
+  },
+  {
+    "channel": "app-store",
+    "version": "1.0",
+    "date": "2026-08-18",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "La première version",
+        "text": "La Bible ONT arrive sur l’App Store : le texte à trois niveaux, le Lexique et vos surlignages."
+      },
+      {
+        "title": "Lisible par tous",
+        "text": "VoiceOver lit la page section par section, et le texte suit la taille choisie dans les réglages du système."
+      },
+      {
+        "title": "Toujours à jour",
+        "text": "Le corpus se met à jour tout seul."
+      }
+    ]
+  }
+]

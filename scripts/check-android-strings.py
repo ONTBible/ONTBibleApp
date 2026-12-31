@@ -64,6 +64,7 @@ EXEMPT_FILES = {
 
 # Des littéraux précis qui ne se traduisent pas, avec leur raison.
 EXEMPT_LITERALS = {
+    "Bible Strong": "nom d'une app, tel que son éditeur l'écrit ; iOS ne le traduit pas non plus",
     "Français": "endonyme : chaque langue se nomme dans la sienne",
     "Español": "endonyme",
     "Gloire Bikouta": "nom propre",

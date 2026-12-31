@@ -14,6 +14,9 @@ import com.labibleont.ont.kit.ports.FeuilleDePrononciation
 import com.labibleont.ont.kit.ports.PrononciationRepository
 import com.labibleont.ont.kit.ports.ShemotRepository
 import com.labibleont.ont.kit.ports.SourceLexiconRepository
+import com.labibleont.ont.kit.reader.ArrivalsRepository
+import com.labibleont.ont.kit.reader.NoArrivals
+import com.labibleont.ont.kit.reader.newAfterRecording
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.glossary.SourceLexiconEntry
 import com.labibleont.ont.kit.glossary.WordTheme
@@ -34,6 +37,8 @@ public class LexiconModel(
     private val feuilles: PrononciationRepository,
     private val depotDesNoms: ShemotRepository,
     private val sourceLexicon: SourceLexiconRepository,
+    private val arrivals: ArrivalsRepository = NoArrivals,
+    private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     public var entrees: kotlin.collections.List<GlossaryEntry> by mutableStateOf(emptyList())
@@ -61,10 +66,36 @@ public class LexiconModel(
         if (scope.showsOnlyNames) wordTheme = null
     }
 
+    /** Toucher un choix le prend ; le toucher encore le rend. */
+    public fun toggle(scope: LexiconScope) {
+        choose(if (portee == scope) LexiconScope.ALL else scope)
+    }
+
+    public fun toggle(language: LanguageChoice) {
+        languageChoice = if (languageChoice == language) LanguageChoice.ALL else language
+    }
+
+    public fun toggle(theme: WordTheme) {
+        wordTheme = if (wordTheme == theme) null else theme
+    }
+
+    /** Seulement les fiches arrivées depuis un mois (#1190). Voir [com.labibleont.ont.kit.reader.Arrivals]. */
+    public var onlyNew: Boolean by mutableStateOf(false)
+        private set
+
+    public fun toggleNew() {
+        onlyNew = !onlyNew
+    }
+
+    internal val filterCounts: LexiconFilterCounts by derivedStateOf {
+        index.counts(portee, requete, languageChoice, wordTheme, onlyNew)
+    }
+
     public val isFiltered: Boolean
-        get() = portee != LexiconScope.ALL || languageChoice != LanguageChoice.ALL || wordTheme != null
+        get() = onlyNew || portee != LexiconScope.ALL || languageChoice != LanguageChoice.ALL || wordTheme != null
 
     public fun showAll() {
+        onlyNew = false
         portee = LexiconScope.ALL
         languageChoice = LanguageChoice.ALL
         wordTheme = null
@@ -97,7 +128,7 @@ public class LexiconModel(
      * l'absence de résultat ressemblerait à « ce terme n'existe pas ».
      */
     public val rows: kotlin.collections.List<LexiconRow> by derivedStateOf {
-        index.rows(portee, requete, languageChoice, wordTheme)
+        index.rows(portee, requete, languageChoice, wordTheme, onlyNew)
     }
 
     // Plié hors du fil principal à chaque lecture du lexique. La liste
@@ -131,7 +162,15 @@ public class LexiconModel(
                 val terms = glossaire.entries().sortedByFoldedTitle { it.title }
                 val names = depotDesNoms.all().sortedByFoldedTitle { it.title }
                 val words = sourceLexicon.all()
-                Reading(terms, names, words.associateBy { it.key }, LexiconIndex(terms, names, words))
+                // Un rayon vide n'a pas été lu : le relever ferait de tout le
+                // lexique une nouveauté à la lecture suivante.
+                val shelves = mapOf(
+                    "words" to terms.map { LexiconRow.Term(it).id },
+                    "names" to names.map { LexiconRow.Name(it).id },
+                    "greek" to words.map { LexiconRow.SourceWord(it).id },
+                ).filterValues { it.isNotEmpty() }
+                val newRows = arrivals.newAfterRecording(shelves, now())
+                Reading(terms, names, words.associateBy { it.key }, LexiconIndex(terms, names, words, newRows))
             }
             entrees = read.terms
             noms = read.names
@@ -158,6 +197,17 @@ public class LexiconModel(
     public fun sourceWordDefinition(key: String): kotlin.collections.List<Block>? = sourceLexicon.definition(key)
 
     public fun entree(lemme: String): GlossaryEntry? = entrees.firstOrNull { it.lemma == lemme }
+
+    /**
+     * Un mot d'or du texte peut porter la clé d'un mot grec (#1176).
+     *
+     * D'après la clé et non l'index : il peut encore se charger quand la fiche
+     * s'ouvre, et le mot passerait pour non documenté.
+     */
+    public fun isSourceWord(lemma: String): Boolean = entree(lemma) == null && lemma.startsWith("grc-")
+
+    /** Le lexique a été lu : une clé sans fiche l'est pour de bon. */
+    internal val hasRead: Boolean get() = index !== LexiconIndex.EMPTY
 
     /**
      * Les passages où un lemme paraît.

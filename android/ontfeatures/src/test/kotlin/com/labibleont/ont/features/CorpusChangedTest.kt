@@ -8,6 +8,8 @@ import com.labibleont.ont.kit.corpus.ChapterKind
 import com.labibleont.ont.kit.corpus.Chuqqah
 import com.labibleont.ont.kit.corpus.Corpus
 import com.labibleont.ont.kit.ports.ChuqqotRepository
+import com.labibleont.ont.kit.reader.Arrivals
+import com.labibleont.ont.kit.reader.ArrivalsRepository
 import com.labibleont.ont.kit.ports.CorpusRepository
 import com.labibleont.ont.kit.ports.HighlightRepository
 import com.labibleont.ont.kit.ports.PositionRepository
@@ -122,5 +124,35 @@ class CorpusChangedTest {
         model.corpusChanged()
         waitUntil { model.chuqqot.single().title == "neuve" }
         assertSame("celle qui est ouverte reste ouverte", open, model.ouverte)
+    }
+
+    /**
+     * Les lecteurs d'aujourd'hui n'ont aucune ḥuqqah : la toute première doit
+     * porter sa pastille, donc un onglet vide compte comme un relevé (#1190).
+     */
+    @Test
+    fun `the first chuqqah to arrive carries the badge, for a month`() {
+        var published = emptyList<Chuqqah>()
+        val repository = object : ChuqqotRepository {
+            override fun chuqqot(): List<Chuqqah> = published
+        }
+        val memory = object : ArrivalsRepository {
+            @Volatile var stored: Arrivals? = null
+            override fun load() = stored
+            override fun save(arrivals: Arrivals) { stored = arrivals }
+        }
+        var day = 0L
+        val model = ChuqqotModel(repository, memory, now = { day * 86_400_000L })
+        model.charger()
+        waitUntil { memory.stored?.known?.containsKey("chuqqot") == true }
+
+        published = listOf(Chuqqah(id = "une", title = "Une", rank = 1, blocks = emptyList()))
+        day = 5
+        model.corpusChanged()
+        waitUntil { model.isNew("une") }
+
+        day = 40
+        model.corpusChanged()
+        waitUntil { !model.isNew("une") }
     }
 }

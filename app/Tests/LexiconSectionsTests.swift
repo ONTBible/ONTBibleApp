@@ -159,6 +159,80 @@ struct LexiconSectionsTests {
         #expect(ids(.places).count == 2)
     }
 
+    /// Un mot grec cité dans le texte arrive ici comme n'importe quel mot d'or.
+    @Test("un mot d'or qui porte une clé grecque ouvre la fiche grecque")
+    func goldWordsCanBeGreek() async {
+        let model = await sourcesModel()
+        #expect(model.isSourceWord("grc-logos"))
+        #expect(model.sourceWord("grc-logos") != nil)
+        #expect(!model.isSourceWord("qahal"))
+        #expect(!model.isSourceWord("mot-inconnu"))
+    }
+
+    // MARK: - La feuille de filtre
+
+    /// Le nombre écrit sur une pastille est une promesse : la toucher doit
+    /// montrer exactement autant de fiches.
+    private func expectEveryCountIsKept(
+        _ model: LexiconModel, _ filter: LexiconFilter, search: String = "",
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        func shown(_ filter: LexiconFilter) -> Int {
+            model.sections(filter, search: search).reduce(0) { $0 + $1.entrees.count }
+        }
+        func after(_ edit: (inout LexiconFilter) -> Void) -> Int {
+            var next = filter
+            edit(&next)
+            return shown(next)
+        }
+        let counts = model.counts(filter, search: search)
+        #expect(counts.shown == shown(filter), sourceLocation: sourceLocation)
+        for scope in model.availableScopes where scope != .all && scope != filter.scope {
+            #expect(counts[scope] == after { $0.toggle(scope) }, "\(scope)", sourceLocation: sourceLocation)
+        }
+        for language in LexiconModel.LanguageChoice.allCases where language != .all && language != filter.language {
+            #expect(counts[language] == after { $0.toggle(language) }, "\(language)", sourceLocation: sourceLocation)
+        }
+        for theme in model.availableThemes where theme != filter.theme && !filter.scope.showsOnlyNames {
+            #expect(counts[theme] == after { $0.toggle(theme) }, "\(theme)", sourceLocation: sourceLocation)
+        }
+    }
+
+    @Test("chaque pastille annonce ce que la liste montrera")
+    func countsAreKept() async {
+        let sorted = natureModel(sortedNames)
+        let mixed = await sourcesModel()
+        for model in [sorted, mixed] {
+            for scope in model.availableScopes {
+                for language in LexiconModel.LanguageChoice.allCases {
+                    for theme in [nil] + model.availableThemes.map(Optional.some) {
+                        var filter = LexiconFilter()
+                        if scope != .all { filter.toggle(scope) }
+                        if language != .all { filter.toggle(language) }
+                        if let theme, !scope.showsOnlyNames { filter.toggle(theme) }
+                        expectEveryCountIsKept(model, filter)
+                        expectEveryCountIsKept(model, filter, search: "a")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test("toucher un choix le prend, le toucher encore le rend")
+    func toggling() {
+        var filter = LexiconFilter()
+        filter.toggle(.verbs)
+        filter.toggle(LexiconModel.LanguageChoice.greek)
+        filter.toggle(WordTheme.speech)
+        #expect(filter.isActive)
+        filter.toggle(.places)
+        #expect(filter.theme == nil, "un nom n'a pas de thème")
+        #expect(filter.language == .greek)
+        filter.toggle(.places)
+        filter.toggle(LexiconModel.LanguageChoice.greek)
+        #expect(!filter.isActive)
+    }
+
     // MARK: - Le lexique grec, les natures et les langues (#1063, #1064)
 
     private struct GreekWords: SourceLexiconRepository {
@@ -177,17 +251,17 @@ struct LexiconSectionsTests {
 
     private func sourcesModel(greek: [SourceLexiconEntry] = []) async -> LexiconModel {
         let qahal = GlossaryEntry(
-            lemma: "qahal", title: "qahal", tagged: false, forms: [], hebrew: nil, rendering: nil,
+            lemma: "qahal", title: "qahal", tagged: false, forms: [], hebrew: "קָהָל", rendering: nil,
             definition: nil, taggingNote: nil, firstUse: nil, sourceSection: "3.1", count: 0,
             bodyCount: 0, glossCount: 0, nature: .wordAndVerb)
         let bara = GlossaryEntry(
-            lemma: "bara", title: "bara", tagged: false, forms: [], hebrew: nil, rendering: nil,
+            lemma: "bara", title: "bara", tagged: false, forms: [], hebrew: "בָּרָא", rendering: nil,
             definition: nil, taggingNote: nil, firstUse: nil, sourceSection: "3.1", count: 0,
             bodyCount: 0, glossCount: 0, nature: .verb)
         let model = LexiconModel(
             glossary: Glossary(stored: [bara, qahal, term("yom", tagged: false, section: nil)]),
             shemot: Shemot(stored: [
-                ShemEntry(lemma: "Avraham", title: "ʾAvrāhām"),
+                ShemEntry(lemma: "Avraham", title: "ʾAvrāhām", hebrew: "אַבְרָהָם"),
                 ShemEntry(lemma: "Kefa", title: "Kefaʾ", language: .aramaic,
                           greek: [GreekForm(strong: "G4074", form: "Πέτρος")]),
                 ShemEntry(lemma: "Klopas", title: "Klōpas", language: .greek,

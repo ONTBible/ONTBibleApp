@@ -326,7 +326,16 @@
     <string name="filter_vocabulary">語彙</string>
     <string name="filter_names">名前</string>
     <string name="filter_word_theme">単語のテーマ</string>
-    <string name="theme_all">すべて</string>
+    <string name="filter_reset">リセット</string>
+    <string name="filter_since_a_month">この1か月</string>
+    <string name="filter_new_entries">新しい項目</string>
+    <string name="chuqqah_new">新着</string>
+    <plurals name="show_entries">
+        <item quantity="other">%1$d件の項目を表示</item>
+    </plurals>
+    <plurals name="entry_count">
+        <item quantity="other">%1$d件の項目</item>
+    </plurals>
     <string name="divine_name">YHWHの名</string>
     <string name="nature_person">人物</string>
     <string name="nature_place">地名</string>
@@ -363,4 +372,10 @@
     <string name="group_deleted">グループを削除しました</string>
     <string name="interface_section">インターフェース</string>
     <string name="interface_language">言語</string>
+    <string name="external_bible">外部の聖書</string>
+    <string name="external_bible_app">アプリ</string>
+    <string name="external_bible_none">なし</string>
+    <string name="download_app">%1$sをダウンロード</string>
+    <string name="open_missing_verses">未収録の節を開く</string>
+    <string name="external_bible_note">ONTがまだ翻訳していない書への参照は、このアプリのルイ・スゴン訳で開きます。アプリがない場合、YouVersionはウェブサイトで開きます。Bible Strongはインストールが必要です。</string>
 </resources>

@@ -337,7 +337,20 @@
     <string name="filter_vocabulary">אוצר מילים</string>
     <string name="filter_names">שמות</string>
     <string name="filter_word_theme">נושא המילים</string>
-    <string name="theme_all">הכול</string>
+    <string name="filter_reset">איפוס</string>
+    <string name="filter_since_a_month">בחודש האחרון</string>
+    <string name="filter_new_entries">ערכים חדשים</string>
+    <string name="chuqqah_new">חדשה</string>
+    <plurals name="show_entries">
+        <item quantity="one">הצגת ערך אחד</item>
+        <item quantity="two">הצגת ⁨%1$d⁩ ערכים</item>
+        <item quantity="other">הצגת ⁨%1$d⁩ ערכים</item>
+    </plurals>
+    <plurals name="entry_count">
+        <item quantity="one">ערך אחד</item>
+        <item quantity="two">⁨%1$d⁩ ערכים</item>
+        <item quantity="other">⁨%1$d⁩ ערכים</item>
+    </plurals>
     <string name="divine_name">משמות יהוה</string>
     <string name="nature_person">אישיות</string>
     <string name="nature_place">מקום</string>
@@ -376,4 +389,10 @@
     <string name="group_deleted">הקבוצה נמחקה</string>
     <string name="interface_section">ממשק</string>
     <string name="interface_language">שפה</string>
+    <string name="external_bible">תנ״ך חיצוני</string>
+    <string name="external_bible_app">אפליקציה</string>
+    <string name="external_bible_none">ללא</string>
+    <string name="download_app">הורדת ⁨%1$s⁩</string>
+    <string name="open_missing_verses">פתיחת פסוקים חסרים</string>
+    <string name="external_bible_note">הפניה לספר שה־ONT טרם תרגם נפתחת באפליקציה הזו, בתרגום לואי סגון. בלי האפליקציה, YouVersion נפתחת באתר שלה; את Bible Strong צריך להתקין.</string>
 </resources>

@@ -175,6 +175,12 @@ public sealed interface Inline {
         public val chapitre: Int,
         public val portee: PorteeDeLaReference,
         public val cible: CibleDeLaReference? = null,
+        /**
+         * Le code USFM du livre (`PSA`, `1CO`), pour ouvrir le passage dans une
+         * autre Bible. Absent d'un livre hors du canon à 66 livres, ou que
+         * l'ONT réunit à un autre.
+         */
+        public val usfm: String? = null,
     ) : Inline
 
     /**

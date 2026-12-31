@@ -31,6 +31,11 @@ final class Composition {
     let account: AccountModel
     /// Ce que l'app a à dire de l'atelier — le bandeau, et la génération lue.
     let workshop: WorkshopModel
+    /// Lu avant que le corpus soit relevé, qui efface la trace d'une
+    /// installation neuve.
+    let whatsNew = WhatsNewModel(
+        hasReadBefore: NouveautesNotifications.hasRunBefore(),
+        mayInterrupt: SystemNotifications.shouldAskAtLaunch())
 
     /// Le vivier du verset du jour, pour la programmation des rappels.
     private let daily: any DailyVerseRepository
@@ -116,6 +121,12 @@ final class Composition {
             }.value
         }
     #endif
+
+    /// Les nouveautés d'abord, s'il y en a ; la demande d'autorisation vient
+    /// quand on les ferme, et non par-dessus.
+    func afterOpening() async {
+        if !whatsNew.showIfPending() { await SystemNotifications.askAtLaunch() }
+    }
 
     init() {
         // En premier : une erreur pendant le chargement du corpus doit déjà
@@ -330,10 +341,10 @@ final class Composition {
         // Les onglets de lecture, dans le même dossier que le lecteur — le
         // dossier jetable des captures compris, pour qu'une capture parte
         // d'onglets connus.
-        recents = RecentsModel(
-            store: FileReadingTabsStore(
-                directory: UserDefaults.standard.string(forKey: "lecteurJetable")
-                    .map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory))
+        let readerDirectory =
+            UserDefaults.standard.string(forKey: "lecteurJetable")
+            .map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory
+        recents = RecentsModel(store: FileReadingTabsStore(directory: readerDirectory))
 
         reading = ReadingModel(
             corpus: corpus,
@@ -345,9 +356,12 @@ final class Composition {
         lexicon = LexiconModel(
             glossary: glossary, shemot: shemotSurDisque,
             feuilles: prononciation,
-            sourceLexicon: lecteursDuDisque.sourceLexicon)
+            sourceLexicon: lecteursDuDisque.sourceLexicon,
+            arrivals: FileArrivalsStore(directory: readerDirectory, name: "lexicon-arrivals.json"))
         search = SearchModel(index: index, glossary: glossary, corpus: corpus)
-        chuqqot = ChuqqotModel(depot: chuqqotDuDisque)
+        chuqqot = ChuqqotModel(
+            depot: chuqqotDuDisque,
+            arrivals: FileArrivalsStore(directory: readerDirectory, name: "chuqqot-arrivals.json"))
         qahal = QahalModel(corpus: corpus, daily: daily)
         you = YouModel(corpus: corpus, glossary: glossary)
 

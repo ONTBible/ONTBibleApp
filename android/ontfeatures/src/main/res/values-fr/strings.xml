@@ -332,7 +332,18 @@
     <string name="filter_vocabulary">Vocabulaire</string>
     <string name="filter_names">Noms</string>
     <string name="filter_word_theme">Thème des mots</string>
-    <string name="theme_all">Tous</string>
+    <string name="filter_reset">Réinitialiser</string>
+    <string name="filter_since_a_month">Depuis un mois</string>
+    <string name="filter_new_entries">Nouvelles fiches</string>
+    <string name="chuqqah_new">Nouvelle</string>
+    <plurals name="show_entries">
+        <item quantity="one">Voir %1$d fiche</item>
+        <item quantity="other">Voir %1$d fiches</item>
+    </plurals>
+    <plurals name="entry_count">
+        <item quantity="one">%1$d fiche</item>
+        <item quantity="other">%1$d fiches</item>
+    </plurals>
     <string name="divine_name">Nom de YHWH</string>
     <string name="nature_person">Personne</string>
     <string name="nature_place">Lieu</string>
@@ -370,4 +381,10 @@
     <string name="group_deleted">Groupe supprimé</string>
     <string name="interface_section">Interface</string>
     <string name="interface_language">Langue</string>
+    <string name="external_bible">Bible externe</string>
+    <string name="external_bible_app">Application</string>
+    <string name="external_bible_none">Aucune</string>
+    <string name="download_app">Télécharger %1$s</string>
+    <string name="open_missing_verses">Ouvrir les versets absents</string>
+    <string name="external_bible_note">Un renvoi vers un livre que l\'ONT n\'a pas encore traduit s\'ouvre dans cette application, en Louis Segond. Sans l\'application, YouVersion s\'ouvre sur son site ; Bible Strong doit être installée.</string>
 </resources>

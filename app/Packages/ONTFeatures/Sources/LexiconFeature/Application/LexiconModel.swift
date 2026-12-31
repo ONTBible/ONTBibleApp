@@ -13,6 +13,8 @@ public final class LexiconModel {
     private let shemot: any ShemotRepository
     private let feuilles: any PrononciationRepository
     private let sourceLexicon: any SourceLexiconRepository
+    private let arrivals: any ArrivalsRepository
+    private let now: @Sendable () -> Date
 
     /// Le dépôt du lexique grec, pour la feuille : le corps d'un mot grec se
     /// lit dans sa part, à l'ouverture.
@@ -51,12 +53,16 @@ public final class LexiconModel {
         glossary: any GlossaryRepository,
         shemot: any ShemotRepository,
         feuilles: any PrononciationRepository,
-        sourceLexicon: any SourceLexiconRepository = NoSourceLexicon()
+        sourceLexicon: any SourceLexiconRepository = NoSourceLexicon(),
+        arrivals: any ArrivalsRepository = NoArrivals(),
+        now: @escaping @Sendable () -> Date = { .now }
     ) {
         self.glossary = glossary
         self.shemot = shemot
         self.feuilles = feuilles
         self.sourceLexicon = sourceLexicon
+        self.arrivals = arrivals
+        self.now = now
         load()
     }
 
@@ -65,9 +71,21 @@ public final class LexiconModel {
 
     /// Les rangées que l'écran montre, par lettre.
     public func sections(
-        scope: Scope, language: LanguageChoice = .all, theme: WordTheme? = nil, search: String
+        scope: Scope, language: LanguageChoice = .all, theme: WordTheme? = nil, onlyNew: Bool = false,
+        search: String
     ) -> [TrancheAlphabetique<LexiconRow>] {
-        currentCatalog().sections(scope: scope, language: language, theme: theme, search: search)
+        currentCatalog().sections(
+            scope: scope, language: language, theme: theme, onlyNew: onlyNew, search: search)
+    }
+
+    public func sections(_ filter: LexiconFilter, search: String) -> [TrancheAlphabetique<LexiconRow>] {
+        sections(
+            scope: filter.scope, language: filter.language, theme: filter.theme, onlyNew: filter.onlyNew,
+            search: search)
+    }
+
+    public func counts(_ filter: LexiconFilter, search: String) -> LexiconFilterCounts {
+        currentCatalog().counts(filter, search: search)
     }
 
     /// Les filtres et les thèmes que ce corpus peut remplir (#1109).
@@ -92,14 +110,23 @@ public final class LexiconModel {
         preparation?.cancel()
         catalog = nil
         let (entries, noms, sourceLexicon) = (entries, noms, sourceLexicon)
+        let (arrivals, now) = (arrivals, now())
         preparation = Task {
             let (words, byKey, prepared) = await Task.detached {
                 let words = (try? sourceLexicon.entries()) ?? []
                 let byKey = Dictionary(
                     words.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+                // Un rayon vide n'a pas été lu : le relever ferait de tout le
+                // lexique une nouveauté à la lecture suivante.
+                let shelves = [
+                    "words": entries.map { LexiconRow.term($0).id },
+                    "names": noms.map { LexiconRow.name($0).id },
+                    "greek": words.map { LexiconRow.sourceWord($0).id },
+                ].filter { !$0.value.isEmpty }
+                let newRows = arrivals.newAfterRecording(shelves, at: now)
                 return (
                     words, byKey,
-                    LexiconCatalog(entries: entries, names: noms, sourceWords: words)
+                    LexiconCatalog(entries: entries, names: noms, sourceWords: words, newRows: newRows)
                 )
             }.value
             guard !Task.isCancelled else { return }
@@ -137,6 +164,14 @@ public final class LexiconModel {
 
     /// Un mot du lexique grec, par sa clé — `grc-genos`.
     public func sourceWord(_ key: String) -> SourceLexiconEntry? { sourceWordByKey[key] }
+
+    /// Un mot d'or du texte peut porter la clé d'un mot grec (#1176).
+    ///
+    /// D'après la clé et non l'index : il se lit encore quand la fiche s'ouvre
+    /// tôt, et le mot passerait pour non documenté.
+    public func isSourceWord(_ lemma: String) -> Bool {
+        entry(lemma) == nil && lemma.hasPrefix("grc-")
+    }
 
     /// Les passages où un intraduisible paraît.
     ///
@@ -183,20 +218,20 @@ public final class LexiconModel {
 
         /// Les filtres d'une même famille, sous un même titre dans la feuille.
         public enum Family: CaseIterable, Sendable {
-            case everything, words, names
+            case words, names
 
-            public var label: String? {
+            public var label: String {
                 switch self {
-                case .everything: nil
                 case .words: String(localized: "Vocabulaire")
                 case .names: String(localized: "Noms")
                 }
             }
         }
 
-        public var family: Family {
+        /// `nil` pour « Tout », qui est l'absence de filtre.
+        public var family: Family? {
             switch self {
-            case .all: .everything
+            case .all: nil
             case .tagged, .fixed, .verbs, .words: .words
             case .shemot, .divineNames, .persons, .places, .peoples, .messengers, .foreignGods:
                 .names

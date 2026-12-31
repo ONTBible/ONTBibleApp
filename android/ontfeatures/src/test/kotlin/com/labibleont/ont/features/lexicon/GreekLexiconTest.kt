@@ -30,8 +30,8 @@ class GreekLexiconTest {
 
     private val kefa = ShemEntry("kefa", "Kefaʾ", language = SourceLanguage.ARAMAIC, greek = listOf(GreekForm("G4074", "Πέτρος")))
     private val barnabas = ShemEntry("barnabas", "Barnabas", language = SourceLanguage.GREEK, greek = listOf(GreekForm("G921", "Βαρνάβας")))
-    private val yaaqov = ShemEntry("yaaqov", "Yaʿaqov", greek = listOf(GreekForm(null, "Ἰάκωβος")))
-    private val noach = ShemEntry("noach", "Noaḥ")
+    private val yaaqov = ShemEntry("yaaqov", "Yaʿaqov", hebrew = "יַעֲקֹב", greek = listOf(GreekForm(null, "Ἰάκωβος")))
+    private val noach = ShemEntry("noach", "Noaḥ", hebrew = "נֹחַ")
 
     private val index = LexiconIndex(
         glossary = listOf(
@@ -103,8 +103,32 @@ class GreekLexiconTest {
 
     @Test
     fun `each nature and language has its own phrase`() {
-        val labels = SourceLanguage.entries.flatMap { l -> (WordNature.entries - WordNature.DIVINE_NAME).map { wordLanguageLabel(it, l) } }
+        val labels = SourceLanguage.entries.flatMap { l -> (WordNature.entries - WordNature.DIVINE_NAME).map { wordLanguageLabel(it, listOf(l)) } }
         assertEquals(9, labels.toSet().size)
+    }
+
+    @Test
+    fun `an entry that shows no form and declares no language says none, and no language filter keeps it`() {
+        val blindMan = ShemEntry("aveugle", "L'aveugle de naissance")
+        assertEquals(null, nameLanguageLabel(blindMan.languages))
+        val latin = term("praetorium")
+        assertEquals(null, wordLanguageLabel(latin.nature, latin.languages))
+
+        val index = LexiconIndex(listOf(latin), listOf(blindMan))
+        assertEquals(2, index.rows(LexiconScope.ALL, "").size)
+        assertTrue(index.rows(LexiconScope.ALL, "", LanguageChoice.HEBREW).isEmpty())
+    }
+
+    @Test
+    fun `an entry known only by its greek says greek, and is found by it`() {
+        val agora = term("agora").copy(greek = listOf(GreekForm("G58", "ἀγορά")))
+        assertEquals(R.string.word_greek, wordLanguageLabel(agora.nature, agora.languages))
+        val name = ShemEntry("klopas", "Klopas", greek = listOf(GreekForm("G2832", "Κλωπᾶς")))
+        assertEquals(R.string.name_greek, nameLanguageLabel(name.languages))
+
+        val index = LexiconIndex(listOf(agora), listOf(name))
+        assertEquals(listOf("agora", "Klopas"), index.rows(LexiconScope.ALL, "", LanguageChoice.GREEK).map { it.title })
+        assertEquals(listOf("agora"), index.rows(LexiconScope.ALL, "αγορα").map { it.title })
     }
 
     @Test

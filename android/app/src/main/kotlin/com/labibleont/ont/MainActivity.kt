@@ -114,6 +114,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.AnimatedVisibility
+import com.labibleont.ont.features.you.openIn
+import com.labibleont.ont.kit.reader.urlIn
 import dev.chrisbanes.haze.rememberHazeState
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.draw.clip
@@ -160,6 +162,7 @@ import com.labibleont.ont.data.remote.DiskSourceLexiconRepository
 import com.labibleont.ont.data.remote.DiskSourcesRepository
 import com.labibleont.ont.data.remote.SourcesUpdater
 import com.labibleont.ont.data.store.FileReaderStore
+import com.labibleont.ont.data.store.FileArrivalsStore
 import com.labibleont.ont.data.store.FileReadingTabsStore
 import com.labibleont.ont.designsystem.components.ONTModalSheet
 import com.labibleont.ont.designsystem.typography.ONTFonts
@@ -247,19 +250,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 
 /** Les onglets, dans l'ordre de la liseuse iOS. */
 private enum class Onglet {
     QAHAL,
     BIBLE,
-    // Récents, juste après la Bible (iOS #608) : les onglets de lecture, en
-    // cartes. Rangé par son nom (`OngletSaver`), il n'en déplace aucun autre.
+    // **Ḥuqqot**, Récents, Lexique (iOS #1181, l'ordre demandé par Gloire le
+    // 30/12/26). L'onglet est rangé par son nom (`OngletSaver`) : changer
+    // l'ordre ne déplace pas celui du lecteur.
+    HUQQOT,
+    // Les onglets de lecture, en cartes (iOS #608).
     RECENTS,
     LEXIQUE,
-    // **Ḥuqqot**, entre le Lexique et la recherche, comme le cinquième onglet de
-    // l'iPhone : ce qui se lit à gauche, et le lexique explique les mots dont
-    // les ḥuqqot tirent ce qui demeure (#273).
-    HUQQOT,
     // La recherche est un onglet depuis le 11 décembre 2026 (iOS, #608), et
     // non plus un écran poussé par une loupe : l'onglet de rôle « recherche »
     // d'iOS 26. Son champ prend le focus à l'arrivée (`SearchScreen`).
@@ -338,7 +341,7 @@ private data class RetourDeLecture(
 )
 
 /** Sur téléphone, la barre ne garde que ceux-ci : Qahal et le compte ont leur panneau. */
-private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.RECENTS, Onglet.LEXIQUE, Onglet.HUQQOT, Onglet.RECHERCHE)
+private val ONGLETS_DE_LA_BARRE = setOf(Onglet.BIBLE, Onglet.HUQQOT, Onglet.RECENTS, Onglet.LEXIQUE, Onglet.RECHERCHE)
 
 private sealed interface Ecran {
     data object Onglets : Ecran
@@ -846,11 +849,21 @@ public class MainActivity : ComponentActivity() {
             )
             val lexique: LexiconModel = viewModel(
                 key = "lexique",
-                factory = fabrique { LexiconModel(glossaire, prononciation, shemot, lecteursDuDisque.greekLexicon) },
+                factory = fabrique {
+                    LexiconModel(
+                        glossaire, prononciation, shemot, lecteursDuDisque.greekLexicon,
+                        arrivals = FileArrivalsStore(File(applicationContext.filesDir, "lexicon-arrivals.json"), rapporteur),
+                    )
+                },
             )
             val chuqqot: ChuqqotModel = viewModel(
                 key = "chuqqot",
-                factory = fabrique { ChuqqotModel(chuqqotDuCorpus) },
+                factory = fabrique {
+                    ChuqqotModel(
+                        chuqqotDuCorpus,
+                        arrivals = FileArrivalsStore(File(applicationContext.filesDir, "chuqqot-arrivals.json"), rapporteur),
+                    )
+                },
             )
             val qahal: QahalModel = viewModel(
                 key = "qahal",
@@ -1188,6 +1201,12 @@ private fun Racine(
     }
 
     LaunchedEffect(Unit) { lecture.chargerLArborescence() }
+    // Lus dès le lancement, et non à l'ouverture de leur onglet : le mois d'une
+    // nouveauté part du jour où elle arrive sur l'appareil (#1190).
+    LaunchedEffect(Unit) {
+        lexique.charger()
+        chuqqot.charger()
+    }
 
     // ## Suivre une adresse reçue
     //
@@ -1496,7 +1515,7 @@ private fun Racine(
             entreesDeLexique = lexique.entrees.size,
             fournisseurConnecte = fournisseurConnecte,
             sessionExpiree = sessionExpiree,
-            onTheme = { onPreferences(preferences.copy(theme = it)) },
+            onPreferences = onPreferences,
             consentement = consentement,
             onConsentement = { allume ->
                 if (allume) {
@@ -2178,7 +2197,14 @@ private fun Racine(
                                 // comme un état de la traduction.
                                 onReference = { reference ->
                                     val cible = reference.cible
-                                    if (cible == null) {
+                                    val external = lecture.preferences.externalBible
+                                        ?.takeIf { lecture.preferences.opensMissingVersesExternally }
+                                    val externalUrl = external?.let(reference::urlIn)
+                                    if (cible == null && external != null && externalUrl != null &&
+                                        contexte.openIn(external, externalUrl)
+                                    ) {
+                                        // Le verset s'est ouvert ailleurs : rien à dire.
+                                    } else if (cible == null) {
                                         // Le **nom du livre**, jamais un « ce
                                         // passage » générique : « Ésaïe n'est pas
                                         // encore traduit » dit ce qui manque et où

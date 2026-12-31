@@ -94,7 +94,7 @@ public fun LexiconTab(
         // Un autre filtre ou une autre recherche repart du haut : la liste
         // gardait sa position, et s'ouvrait au milieu des résultats.
         val etatDeLaListe = rememberLazyListState()
-        LaunchedEffect(model.portee, model.languageChoice, model.wordTheme, model.requete) { etatDeLaListe.scrollToItem(0) }
+        LaunchedEffect(model.portee, model.languageChoice, model.wordTheme, model.onlyNew, model.requete) { etatDeLaListe.scrollToItem(0) }
         LazyColumn(state = etatDeLaListe, modifier = Modifier.fillMaxWidth()) {
             items(rows, key = { it.id }, contentType = { it::class }) { row ->
                 val chosen = selection == row.id
@@ -163,7 +163,8 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit, choi
                     modifier = Modifier.semantics { contentDescription = entree.title },
                 )
             },
-            hebrew = entree.hebrew?.let { { RowScript(it, entree.language) } },
+            hebrew = entree.hebrew?.let { { RowScript(it, entree.language) } }
+                ?: entree.greek.firstOrNull()?.let { { RowScript(it.form, SourceLanguage.GREEK) } },
         )
         entree.rendering?.let {
             Text(it, fontSize = 14.sp, color = ONTColors.ink(theme))
