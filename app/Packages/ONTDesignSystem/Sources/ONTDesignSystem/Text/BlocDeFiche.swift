@@ -91,7 +91,10 @@ public struct BlocDeFiche: View {
             let role: ONTUI.Role = titresPleins
                 ? (level <= 2 ? .title3 : .headline)
                 : (level <= 2 ? .subheadline : .footnote)
-            Text(ONTTextRenderer.compose(nodes, theme: theme, fond: ONTTextStyle(
+            // Une fiche seulement : une ḥuqqah titre à sa façon, et la feuille
+            // de prononciation est un texte suivi.
+            let shown = titresPleins ? nodes : EntryHeading.localized(nodes)
+            Text(ONTTextRenderer.compose(shown, theme: theme, fond: ONTTextStyle(
                 font: ONTUI.fonte(role).weight(.semibold),
                 // **`##` en or, `###` à l'encre** : une partie, puis une
                 // sous-partie. Les deux étaient dorés et ne différaient que
