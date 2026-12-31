@@ -143,7 +143,7 @@ public fun ShemSheet(
         // un drapeau à une seconde vue, un cran plus bas.
         for (bloc in (corps as? CorpsDeLaFiche.Lu)?.blocs.orEmpty()) {
             BlocDeFiche(
-                bloc = bloc,
+                bloc = bloc.inAppLanguage(),
                 typo = typo,
                 preferences = preferences,
             )

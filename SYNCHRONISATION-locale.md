@@ -1429,3 +1429,18 @@ retouche du cuir ou de l'or chez iOS (`BookShader.swift`) se recopie dans
 
 Seule l'app Android est touchée : ni format, ni route, ni texte nouveau (les
 phrases viennent du catalogue d’iOS). Le Mac a la sienne depuis #1228.
+
+## 31 décembre 2026 — Android : les titres récurrents des fiches dans la langue de l'app (#1255) *(local)*
+
+La liste d'`EntryHeading.swift` est reprise dans `EntryHeadings.kt` : dix-huit
+titres, et « Le **Shém** » dont seul l'article change. Fiches seulement, ni les
+ḥuqqot ni la feuille de prononciation. **Un titre ajouté chez iOS s'ajoute
+aussi dans `EntryHeadings.kt`** : rien ne le signale.
+
+Android décide par l'écran appelant et non par `titresPleins`, que la fiche d'un
+terme emploie ici aussi.
+
+### Pourquoi cette entrée est locale
+
+Seule l'app Android est touchée : ni format, ni route, ni texte nouveau (les
+traductions viennent du catalogue d'iOS). Le site a sa case sur #1255.

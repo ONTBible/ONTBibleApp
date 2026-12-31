@@ -116,7 +116,7 @@ public fun TermSheet(
             if (needsMeaningTitle(blocs)) LexiconSectionTitle(stringResource(R.string.what_it_means))
             for (bloc in blocs) {
                 BlocDeFiche(
-                    bloc = bloc,
+                    bloc = bloc.inAppLanguage(),
                     typo = typo,
                     preferences = preferences,
                     titresPleins = true,
