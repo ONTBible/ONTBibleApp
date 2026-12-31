@@ -359,6 +359,9 @@
         <item quantity="other">%1$d fiches</item>
     </plurals>
     <string name="divine_name">Nom de YHWH</string>
+    <string name="divine_name_hebrew">Nom de YHWH en hébreu</string>
+    <string name="divine_name_aramaic">Nom de YHWH en araméen</string>
+    <string name="divine_name_greek">Nom de YHWH en grec</string>
     <string name="nature_person">Personne</string>
     <string name="nature_place">Lieu</string>
     <string name="nature_people">Peuple</string>

@@ -1762,6 +1762,18 @@
       "ios": "Nom de YHWH"
     },
     {
+      "name": "divine_name_hebrew",
+      "ios": "Nom de YHWH en hébreu"
+    },
+    {
+      "name": "divine_name_aramaic",
+      "ios": "Nom de YHWH en araméen"
+    },
+    {
+      "name": "divine_name_greek",
+      "ios": "Nom de YHWH en grec"
+    },
+    {
       "name": "nature_person",
       "ios": "Personne"
     },
