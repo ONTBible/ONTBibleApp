@@ -1,4 +1,5 @@
 import Foundation
+import ONTKit
 import SwiftUI
 import Testing
 
@@ -29,6 +30,37 @@ struct BlockAnnouncementTests {
         let announcement = try #require(verse(block: "12").blockAnnouncement(witness: nil))
 
         #expect(announcement.contains("12"))
+    }
+
+    @Test("un fragment porte son nom, et non un numéro de chapitre")
+    func aNamedBlockIsNotCalledAChapter() {
+        let fragment = VersetAffiche(
+            id: 0, numero: 1, texte: "alpha", mots: [], bloc: "3", blockLabel: "Scroll A, fragment 9")
+
+        #expect(fragment.blockAnnouncement(witness: witness) == "Scroll A, fragment 9 · Example Apocalypse")
+        #expect(fragment.blockAnnouncement(witness: nil) == "Scroll A, fragment 9")
+    }
+
+    private func candidate(_ key: String, _ texts: [String]) -> SourceWitnessChoice.Candidate {
+        let witness = Temoin(cle: key, nom: key, langue: Langue(code: "grc"), attribution: "", degre: nil)
+        let verses = texts.enumerated().map { VersetSource(rang: $0.offset, numero: $0.offset + 1, texte: $0.element) }
+        return (witness, UniteSource(temoin: witness, unite: "example-1", versets: verses))
+    }
+
+    @Test("la feuille s'ouvre sur le témoin qui répond au verset, et tait ceux qui ignorent l'unité")
+    func theFirstWitnessShownAnswersTheVerse() {
+        let offered = SourceWitnessChoice.offered([
+            candidate("silent", ["", ""]), candidate("late", ["", "beta"]), candidate("full", ["alpha", "beta"]),
+        ])
+
+        #expect(offered.map(\.witness.cle) == ["late", "full"])
+        #expect(SourceWitnessChoice.initial(offered, position: 0) == "full")
+        #expect(SourceWitnessChoice.initial(offered, position: 1) == "late")
+    }
+
+    @Test("quand aucun témoin ne couvre l'unité, ils restent tous nommés")
+    func aSilentUnitStillNamesItsWitnesses() {
+        #expect(SourceWitnessChoice.offered([candidate("silent", [""])]).count == 1)
     }
 
     @Test("un témoin grec, latin ou guèze se lit de gauche à droite ; l'hébreu et le syriaque, non")

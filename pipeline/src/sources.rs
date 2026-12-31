@@ -146,6 +146,10 @@ pub struct EditionsComparees {
 struct VersetSource {
     c: u32,
     v: u32,
+    /// Où lire ce bloc, quand un numéro de chapitre ne le dit pas —
+    /// « 1Q23, fragment 3 ».
+    #[serde(default)]
+    label: Option<String>,
     w: Vec<MotSource>,
 }
 
@@ -289,6 +293,11 @@ pub struct VersetPublie {
     /// qu'elle doit l'annoncer au lieu de le laisser passer pour un vis-à-vis.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bloc: Option<String>,
+    /// **Où lire ce bloc**, quand le vault le nomme autrement que par un
+    /// chapitre : un fragment de Qumrân n'est pas « le chapitre 3 ». Les apps
+    /// déjà installées l'ignorent et disent le numéro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// Un mot du texte source, et la fiche qu'il ouvre quand il en ouvre une.
@@ -1838,6 +1847,7 @@ fn read_alignment_table(
 /// Un chapitre du témoin, joint d'un seul tenant.
 struct WitnessChapter {
     text: String,
+    label: Option<String>,
     words: Vec<MotPublie>,
 }
 
@@ -1845,12 +1855,14 @@ struct WitnessChapter {
 fn witness_chapters(
     texts: &BTreeMap<(u32, u32), String>,
     words: &BTreeMap<(u32, u32), Vec<MotPublie>>,
+    labels: &BTreeMap<u32, String>,
 ) -> BTreeMap<u32, WitnessChapter> {
     let mut chapters: BTreeMap<u32, WitnessChapter> = BTreeMap::new();
     // `BTreeMap` rend les clés triées : (chapitre, verset) croissants.
     for (reference, text) in texts {
         let chapter = chapters.entry(reference.0).or_insert(WitnessChapter {
             text: String::new(),
+            label: labels.get(&reference.0).cloned(),
             words: Vec::new(),
         });
         if !chapter.text.is_empty() {
@@ -1912,6 +1924,7 @@ fn unfold_alignment(
                     t: String::new(),
                     mots: Vec::new(),
                     bloc: None,
+                    label: None,
                 });
             };
             let chapter = name
@@ -1929,6 +1942,7 @@ fn unfold_alignment(
                 t: chapter.text.clone(),
                 mots: chapter.words.clone(),
                 bloc: Some(name.trim().to_string()),
+                label: chapter.label.clone(),
             })
         })
         .collect()
@@ -2060,6 +2074,7 @@ pub fn preparer(
             // (chapitre, verset) → les mots, quand le témoin les étiquette.
             let mut mots_par_ref: BTreeMap<(u32, u32), Vec<MotPublie>> = BTreeMap::new();
             let mut par_chapitre: BTreeMap<u32, u32> = BTreeMap::new();
+            let mut block_labels: BTreeMap<u32, String> = BTreeMap::new();
             for ligne in contenu.lines().filter(|l| !l.trim().is_empty()) {
                 let v: VersetSource = serde_json::from_str(ligne)
                     .map_err(|e| format!("{} : ligne illisible — {e}", chemin.display()))?;
@@ -2129,6 +2144,9 @@ pub fn preparer(
                     mots_par_ref.insert((v.c, v.v), mots);
                 }
                 par_ref.insert((v.c, v.v), texte);
+                if let Some(label) = v.label {
+                    block_labels.entry(v.c).or_insert(label);
+                }
                 let e = par_chapitre.entry(v.c).or_insert(0);
                 *e = (*e).max(v.v);
             }
@@ -2175,7 +2193,7 @@ pub fn preparer(
             let mut plages: BTreeMap<String, Vec<Vec<(u32, u32)>>> = BTreeMap::new();
             // La table de vis-à-vis, pour les unités sans plage biblique.
             let alignment = read_alignment_table(&dossier, cle, &meta.slug)?;
-            let chapters = witness_chapters(&par_ref, &mots_par_ref);
+            let chapters = witness_chapters(&par_ref, &mots_par_ref, &block_labels);
             if let Some(unknown) = alignment.keys().find(|id| {
                 !unites
                     .iter()
@@ -2414,6 +2432,7 @@ pub fn preparer(
                         t: texte,
                         mots,
                         bloc: None,
+                        label: None,
                     });
                 }
                 plages.insert(u.id.clone(), plage);
@@ -3738,6 +3757,7 @@ mod tests {
             t: String::new(),
             mots: Vec::new(),
             bloc: None,
+            label: None,
         }
     }
 
@@ -3749,7 +3769,7 @@ mod tests {
             ((12, 2), "gamma".to_string()),
             ((13, 1), "delta".to_string()),
         ]);
-        witness_chapters(&texts, &BTreeMap::new())
+        witness_chapters(&texts, &BTreeMap::new(), &BTreeMap::new())
     }
 
     #[test]
@@ -3815,13 +3835,26 @@ mod tests {
             ((0, 0), "prologue".to_string()),
             ((1, 0), "one".to_string()),
         ]);
-        let chapters = witness_chapters(&texts, &BTreeMap::new());
+        let chapters = witness_chapters(&texts, &BTreeMap::new(), &BTreeMap::new());
         let row = vec![Some("0".to_string()), Some("1".to_string())];
         let verses = unfold_alignment(&[1, 2], &row, &chapters).expect("row fits");
 
         assert_eq!(verses[0].t, "prologue");
         assert_eq!(verses[0].bloc.as_deref(), Some("0"));
         assert_eq!(verses[1].t, "one");
+    }
+
+    #[test]
+    fn a_named_block_travels_with_its_name() {
+        let texts = BTreeMap::from([((3, 0), "alpha".to_string()), ((4, 0), "beta".to_string())]);
+        let labels = BTreeMap::from([(3, "Scroll A, fragment 9".to_string())]);
+        let chapters = witness_chapters(&texts, &BTreeMap::new(), &labels);
+        let row = vec![Some("3".to_string()), Some("4".to_string())];
+        let verses = unfold_alignment(&[1, 2], &row, &chapters).expect("row fits");
+
+        assert_eq!(verses[0].label.as_deref(), Some("Scroll A, fragment 9"));
+        let unnamed = serde_json::to_string(&verses[1]).expect("serialises");
+        assert!(!unnamed.contains("label"), "{unnamed}");
     }
 
     #[test]

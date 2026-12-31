@@ -729,9 +729,7 @@ struct ChapterView: View {
                 : nil
         }
         .ontFeuille(objet: $sourceDemandee, titre: String(localized: "Verset d'origine"), paliers: .pleine) { ou in
-            FeuilleDuVersetSource(
-                titreDeLUnite: chapter.title, position: ou, sources: model.sources
-            )
+            SourceVerseSheet(unitTitle: chapter.title, position: ou, sources: model.sources)
             .ontTheme(from: theme.preferences)
         }
         .ontFeuille(objet: $noteTarget, titre: String(localized: "Note"), paliers: .mesures([.medium])) { selection in
@@ -1239,11 +1237,7 @@ private struct VerseRow: View {
             sourceDemandee = position(de: verse, dans: chapter)
         }
         .ontFeuille(objet: $sourceDemandee, titre: String(localized: "Verset d'origine"), paliers: .pleine) { ou in
-            FeuilleDuVersetSource(
-                titreDeLUnite: chapter.title,
-                position: ou,
-                sources: model.sources
-            )
+            SourceVerseSheet(unitTitle: chapter.title, position: ou, sources: model.sources)
             .ontTheme(from: theme.preferences)
         }
         .id(VerseAnchor(n: verse.n))

@@ -103,7 +103,8 @@ extension VersetAffiche {
             numero: verset.numero,
             texte: verset.texte,
             mots: verset.mots.map(MotAffiche.init),
-            bloc: verset.bloc
+            bloc: verset.bloc,
+            blockLabel: verset.blockLabel
         )
     }
 }
