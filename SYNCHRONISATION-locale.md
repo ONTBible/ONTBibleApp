@@ -13,6 +13,19 @@ le jour où le receveur est arrivé dans ce dépôt.
 
 ---
 
+## 31 décembre 2026 — la Bible imprimée en 3D, et un dos qui étirait sa marque *(local)*
+
+**Vous → La Bible imprimée** montre le livre à venir, qu'on tourne du doigt
+(iOS seulement ; ni le Mac ni Android n'ont la vue). Tout est calculé :
+géométrie, cuir et tranches dans `PrintedBibleFeature`, sans fichier 3D.
+
+`scripts/render-printed-bible.sh <dossier>` en tire cinq images sur le Mac, en
+quelques secondes et sans simulateur : c'est par là qu'on juge une retouche.
+
+Le dos se paramètre **par la longueur**, pas par l'angle (`BookShape.spineArc`).
+Par l'angle, ce qui est marqué au milieu d'un dos bombé s'élargit d'un tiers, et
+la montagne sortait écrasée alors que son dessin était juste.
+
 ## 3 septembre 2026 — une feuille du Mac ne se ferme pas d'un clic à côté *(local)*
 
 Deux captures, deux griefs : « le bas de l'interface est pas ouf, en plus cliquer
