@@ -158,7 +158,7 @@ private fun LigneDeTerme(entree: GlossaryEntry, onOuvrir: (String) -> Unit, choi
                     // L'or, comme dans le texte : un intraduisible se reconnaît à
                     // sa couleur, ici comme à la lecture ; et à sa fonte (#705).
                     style = hebreu(RoleDHebreu.Ligne),
-                    color = ONTColors.accent(theme),
+                    color = if (entree.isGold) ONTColors.accent(theme) else ONTColors.ink(theme),
                     // TalkBack lit le titre tel qu'écrit, jamais les joints.
                     modifier = Modifier.semantics { contentDescription = entree.title },
                 )

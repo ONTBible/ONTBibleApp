@@ -11345,6 +11345,132 @@
         }
       }
     },
+    "Nom de YHWH en araméen": {
+      "comment": "Étiquette sous le titre d'une fiche de nom de YHWH : la langue dans laquelle le texte écrit ce nom, jamais son origine. Comme « Nom de YHWH » et « Nom en hébreu » réunis.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name von YHWH auf Aramäisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name of YHWH in Aramaic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de YHWH en arameo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "משמות יהוה, בארמית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アラム語表記のYHWHの名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以亚兰文书写的 YHWH 之名"
+          }
+        }
+      }
+    },
+    "Nom de YHWH en grec": {
+      "comment": "Étiquette sous le titre d'une fiche de nom de YHWH : la langue dans laquelle le texte écrit ce nom, jamais son origine. Comme « Nom de YHWH » et « Nom en hébreu » réunis.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name von YHWH auf Griechisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name of YHWH in Greek"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de YHWH en griego"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "משמות יהוה, ביוונית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ギリシア語表記のYHWHの名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以希腊文书写的 YHWH 之名"
+          }
+        }
+      }
+    },
+    "Nom de YHWH en hébreu": {
+      "comment": "Étiquette sous le titre d'une fiche de nom de YHWH : la langue dans laquelle le texte écrit ce nom, jamais son origine. Comme « Nom de YHWH » et « Nom en hébreu » réunis.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name von YHWH auf Hebräisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name of YHWH in Hebrew"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de YHWH en hebreo"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "משמות יהוה, בעברית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヘブライ語表記のYHWHの名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以希伯来文书写的 YHWH 之名"
+          }
+        }
+      }
+    },
     "Nom disponible": {
       "localizations": {
         "de": {
