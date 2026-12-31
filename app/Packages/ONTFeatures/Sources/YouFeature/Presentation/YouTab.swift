@@ -301,17 +301,14 @@ public struct YouTab: View {
             .ontApparition(5)
             #endif
 
-            // La vue 3D est iOS seulement : le Mac n'a pas encore la sienne.
-            #if canImport(UIKit)
-                Section {
-                    ONTLienDePile(RouteDeVous.printedBible) {
-                        Label("La Bible imprimée", systemImage: "books.vertical")
-                            .ontCarteDeLigne()
-                    }
+            Section {
+                ONTLienDePile(RouteDeVous.printedBible) {
+                    Label("La Bible imprimée", systemImage: "books.vertical")
+                        .ontCarteDeLigne()
                 }
-                .ontLigneDeCarte()
-                .ontApparition(5)
-            #endif
+            }
+            .ontLigneDeCarte()
+            .ontApparition(5)
 
             if let notes = ReleaseNotes.running {
                 Section {
@@ -507,13 +504,9 @@ public struct YouTab: View {
         case .licences: LicencesOpenSource()
         case .sourceTexts: SourceTextCredits(witnesses: reading.sources.witnessesInUse())
         case .printedBible:
-            #if canImport(UIKit)
-                PrintedBibleView()
-                    .ontScreen()
-                    .navigationTitle(route.titre)
-            #else
-                EmptyView()
-            #endif
+            PrintedBibleView()
+                .ontScreen()
+                .navigationTitle(route.titre)
         case .catalogue:
             // Le cas existe toujours ; seule la vue dépend de la
             // configuration. Sans la branche `#else`, le `switch` ne rendrait
