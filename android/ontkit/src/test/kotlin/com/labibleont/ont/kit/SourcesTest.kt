@@ -84,6 +84,7 @@ class SourcesTest {
     fun leVersetDUnTemoinSeDemandeParLeRang() {
         val wlc = Witness("he-wlc", "WLC", SourceLanguage("he"), "crédit")
         val depot = object : SourcesRepository {
+            override fun witnessesInUse() = emptyList<Witness>()
             override fun sources(book: String) = BookSources.Witnesses(
                 listOf(wlc, Witness("grc-x", "absent", SourceLanguage("grc"), "crédit")),
             )
