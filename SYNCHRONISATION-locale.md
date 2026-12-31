@@ -1456,3 +1456,13 @@ endroit doit être enveloppée**, sans quoi ses mots redeviennent muets.
 ### Pourquoi cette entrée est locale
 
 Rattrapage d'un comportement d'iOS : ni format, ni route, ni texte.
+
+## 31 décembre 2026 — Android : les titres resserrés dans la fiche d'un terme (#1261) *(local)*
+
+`titresPleins` ne sert plus qu'aux ḥuqqot et à la feuille de prononciation, comme
+chez iOS. La traduction des titres récurrents n'en dépend pas sur Android : elle
+se décide à l'écran appelant.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'une hiérarchie d'iOS : ni format, ni route, ni texte.

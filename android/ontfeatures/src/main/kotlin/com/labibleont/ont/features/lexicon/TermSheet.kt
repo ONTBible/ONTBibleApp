@@ -119,7 +119,6 @@ public fun TermSheet(
                     bloc = bloc.inAppLanguage(),
                     typo = typo,
                     preferences = preferences,
-                    titresPleins = true,
                 )
             }
         }
