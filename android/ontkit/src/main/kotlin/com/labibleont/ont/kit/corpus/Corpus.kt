@@ -266,6 +266,8 @@ public data class ShemEntry(
     public val language: SourceLanguage = SourceLanguage.HEBREW,
     /** Ses noms dans le grec du Nouveau Testament : Πέτρος, Σίμων… pour *Kefaʾ*. */
     public val greek: kotlin.collections.List<GreekForm> = emptyList(),
+    /** Ses formes slavonnes — `ꙁухе` pour *Zucheus* (#1215). */
+    public val slavonic: kotlin.collections.List<String> = emptyList(),
     /** Ce qu'il désigne (#1109) ; vide quand sa fiche ne le dit pas. */
     public val natures: kotlin.collections.List<ShemNature> = emptyList(),
 ) {

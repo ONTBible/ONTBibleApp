@@ -103,6 +103,8 @@ internal data class SourceVerseFile(
     @SerialName("mots") val words: List<SourceWordFile> = emptyList(),
     /** Le chapitre du témoin en vis-à-vis, quand il ne suit pas la numérotation ONT. */
     val bloc: String? = null,
+    /** Où lire ce bloc, quand le vault le nomme. */
+    val label: String? = null,
 )
 
 @Serializable
@@ -152,6 +154,7 @@ internal fun SourceVerseFile.toDomain(rank: Int): SourceVerse = SourceVerse(
     text = t,
     words = words.mapIndexed { i, mot -> mot.toDomain(i) },
     block = bloc?.takeIf { it.isNotBlank() },
+    blockLabel = label?.takeIf { it.isNotBlank() },
 )
 
 /**

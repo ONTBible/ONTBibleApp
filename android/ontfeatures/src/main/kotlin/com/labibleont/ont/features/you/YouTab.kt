@@ -398,6 +398,8 @@ public fun YouTab(
                 // Chaque fonte hébraïque embarquée est créditée : l'OFL l'exige (iOS #796).
                 ONTRow(titre = stringResource(R.string.hebrew), fin = { Valeur(HebrewFont.entries.joinToString { it.label } + " — OFL") })
                 ONTGroupDivider()
+                ONTRow(titre = stringResource(R.string.language_slavonic), fin = { Valeur(SLAVONIC_FONT + " — OFL") })
+                ONTGroupDivider()
                 // Les crédits disent ce que l'app embarque, pas ce qu'elle
                 // embarquait : « Titres — Frank Ruhl Libre » survivait ici
                 // alors que les titres sont en Jost depuis août — iOS l'avait
@@ -457,6 +459,8 @@ private fun Chevron() {
         tint = ONTColors.inkSoft(theme),
     )
 }
+
+private const val SLAVONIC_FONT = "Monomakh"
 
 @Composable
 private fun RowScope.Valeur(texte: String) {

@@ -156,6 +156,8 @@ public data class SourceVerse(
      * lecteur doit le voir écrit.
      */
     public val block: String? = null,
+    /** Le nom du bloc quand ce n'est pas un chapitre — « 1Q23, fragment 3 » (#1215). */
+    public val blockLabel: String? = null,
 ) {
     public fun word(rank: Int): SourceWord? = words.getOrNull(rank)
 

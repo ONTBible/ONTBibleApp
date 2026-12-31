@@ -355,6 +355,10 @@
     <string name="divine_name_hebrew">ヘブライ語表記のYHWHの名</string>
     <string name="divine_name_aramaic">アラム語表記のYHWHの名</string>
     <string name="divine_name_greek">ギリシア語表記のYHWHの名</string>
+    <string name="divine_name_slavonic">教会スラヴ語表記のYHWHの名</string>
+    <string name="word_slavonic">教会スラヴ語の単語</string>
+    <string name="name_slavonic">教会スラヴ語表記の名</string>
+    <string name="language_slavonic">教会スラヴ語</string>
     <string name="nature_person">人物</string>
     <string name="nature_place">地名</string>
     <string name="nature_people">民族</string>

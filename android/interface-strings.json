@@ -1778,6 +1778,22 @@
       "ios": "Nom de YHWH en grec"
     },
     {
+      "name": "divine_name_slavonic",
+      "ios": "Nom de YHWH en slavon"
+    },
+    {
+      "name": "word_slavonic",
+      "ios": "Mot slavon"
+    },
+    {
+      "name": "name_slavonic",
+      "ios": "Nom en slavon"
+    },
+    {
+      "name": "language_slavonic",
+      "ios": "Slavon"
+    },
+    {
       "name": "nature_person",
       "ios": "Personne"
     },

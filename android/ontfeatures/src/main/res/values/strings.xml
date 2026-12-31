@@ -362,6 +362,10 @@
     <string name="divine_name_hebrew">Name of YHWH in Hebrew</string>
     <string name="divine_name_aramaic">Name of YHWH in Aramaic</string>
     <string name="divine_name_greek">Name of YHWH in Greek</string>
+    <string name="divine_name_slavonic">Name of YHWH in Church Slavonic</string>
+    <string name="word_slavonic">Church Slavonic word</string>
+    <string name="name_slavonic">Name in Church Slavonic</string>
+    <string name="language_slavonic">Church Slavonic</string>
     <string name="nature_person">Person</string>
     <string name="nature_place">Place</string>
     <string name="nature_people">People</string>

@@ -180,21 +180,13 @@ public fun SourceVerseSheet(
             }
 
             is SheetContent.Loaded -> {
-                var temoin by rememberSaveable(position) { mutableIntStateOf(0) }
+                var temoin by rememberSaveable(position) { mutableIntStateOf(c.initial) }
                 val choisi = c.witnesses.getOrNull(temoin)
                 Header(unitTitle, c.witnesses, choisi, onChoose = { temoin = c.witnesses.indexOf(it) })
                 HorizontalDivider(color = ONTColors.separator(theme))
-                val versets by produceState(
-                    if (temoin == 0) c.firstVerses else emptyList(),
-                    choisi?.key,
-                ) {
-                    val cle = choisi?.key ?: return@produceState
-                    value = withContext(Dispatchers.IO) {
-                        sources.unit(position.book, cle, position.unit)?.verses.orEmpty()
-                    }
-                }
                 Verses(
-                    verses = versets,
+                    verses = c.verses.getOrNull(temoin).orEmpty(),
+                    witnessKey = choisi?.key,
                     script = SourceScript.of(choisi?.language),
                     transmission = c.transmission,
                     witnessName = choisi?.name?.let(::shortWitnessName)?.takeIf { it.isNotBlank() },
@@ -214,7 +206,10 @@ private sealed interface SheetContent {
 
     data class Loaded(
         val witnesses: List<Witness>,
-        val firstVerses: List<SourceVerse>,
+        /** Les versets de l'unité chez chaque témoin, dans le même ordre. */
+        val verses: List<List<SourceVerse>>,
+        /** Le témoin qui répond au verset ouvert. */
+        val initial: Int,
         /** Ce que le vault dit de la transmission du livre, mot pour mot, avec ou sans témoin. */
         val transmission: String? = null,
     ) : SheetContent
@@ -222,11 +217,15 @@ private sealed interface SheetContent {
     companion object {
         fun load(sources: SourcesRepository, position: VersePosition): Loaded {
             val duLivre = sources.sources(position.book)
-            val temoins = duLivre.availableWitnesses
-            val premiers = temoins.firstOrNull()
-                ?.let { sources.unit(position.book, it.key, position.unit)?.verses }
-                .orEmpty()
-            return Loaded(temoins, premiers, duLivre.transmissionNote?.explanation)
+            val offered = offeredWitnesses(
+                duLivre.availableWitnesses.map { it to sources.unit(position.book, it.key, position.unit)?.verses.orEmpty() },
+            )
+            return Loaded(
+                witnesses = offered.map { it.first },
+                verses = offered.map { it.second },
+                initial = initialWitness(offered.map { it.second }, position.position),
+                transmission = duLivre.transmissionNote?.explanation,
+            )
         }
     }
 }
@@ -269,6 +268,7 @@ private fun Header(unitTitle: String, witnesses: List<Witness>, chosen: Witness?
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Verses(
     verses: List<SourceVerse>,
+    witnessKey: String?,
     script: SourceScript,
     transmission: String?,
     witnessName: String?,
@@ -280,7 +280,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.Verses(
     val theme = LocalReadingTheme.current
     val espace = ontSpacing
     var rang by rememberSaveable { mutableIntStateOf(initialRank) }
-    var mot by rememberSaveable { mutableIntStateOf(0) }
+    // Le mot sous les yeux est celui de l'autre témoin : on repart du premier.
+    var mot by rememberSaveable(witnessKey) { mutableIntStateOf(0) }
     val verset = verses.getOrNull(rang)
 
     if (verset == null) {
@@ -332,11 +333,12 @@ private fun androidx.compose.foundation.layout.ColumnScope.Verses(
         // Un chapitre entier en face d'un verset se dit : sans cette ligne, il
         // passerait pour le grec exact du verset.
         verset.block?.let { bloc ->
+            val label = verset.blockLabel
             Text(
-                if (witnessName == null) {
-                    stringResource(R.string.source_block_chapter, bloc)
-                } else {
-                    stringResource(R.string.source_block_chapter_of_witness, bloc, witnessName)
+                when {
+                    label != null -> namedBlock(label, witnessName)
+                    witnessName == null -> stringResource(R.string.source_block_chapter, bloc)
+                    else -> stringResource(R.string.source_block_chapter_of_witness, bloc, witnessName)
                 },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -645,6 +647,7 @@ internal data class SourceScript(
     val direction: LayoutDirection,
     /** L'hébreu et l'araméen prennent la police hébraïque du lecteur ; le reste, la police de lecture. */
     val usesHebrewFace: Boolean,
+    val usesSlavonicFace: Boolean = false,
 ) {
     companion object {
         private val HEBREW_FACE_LANGUAGES = setOf("he", "hbo", "arc")
@@ -655,12 +658,16 @@ internal data class SourceScript(
             return SourceScript(
                 direction = if (lang.rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr,
                 usesHebrewFace = lang.code in HEBREW_FACE_LANGUAGES,
+                usesSlavonicFace = lang.code == "cu",
             )
         }
     }
 
-    fun family(preferences: ReadingPreferences): FontFamily =
-        if (usesHebrewFace) hebrewFamily(preferences) else ONTFonts.family(preferences.bodyFont)
+    fun family(preferences: ReadingPreferences): FontFamily = when {
+        usesHebrewFace -> hebrewFamily(preferences)
+        usesSlavonicFace -> ONTFonts.slavonic
+        else -> ONTFonts.family(preferences.bodyFont)
+    }
 
     /**
      * La taille hébraïque garde ses réglages par fonte. Les autres écritures
@@ -670,6 +677,21 @@ internal data class SourceScript(
     fun size(preferences: ReadingPreferences, sizeForEzra: Float): Float =
         if (usesHebrewFace) hebrewSize(preferences, sizeForEzra) else preferences.textSize.toFloat() * sizeForEzra / 26f
 }
+
+/**
+ * Les témoins qui ont quelque chose à dire de l'unité. Quand aucun n'en a,
+ * tous : la feuille dit alors l'absence sous leur nom, au lieu de se taire.
+ */
+internal fun <W> offeredWitnesses(candidates: List<Pair<W, List<SourceVerse>>>): List<Pair<W, List<SourceVerse>>> =
+    candidates.filter { (_, verses) -> verses.any { !it.hasNoCounterpart } }.ifEmpty { candidates }
+
+/** Le premier témoin qui répond au verset ouvert, sinon le premier tout court. */
+internal fun initialWitness(offered: List<List<SourceVerse>>, rank: Int): Int =
+    offered.indexOfFirst { it.getOrNull(rank)?.hasNoCounterpart == false }.coerceAtLeast(0)
+
+/** Un bloc que le vault nomme porte ce nom, et non un numéro de chapitre. */
+internal fun namedBlock(label: String, witnessName: String?): String =
+    if (witnessName == null) label else "$label · $witnessName"
 
 internal fun shortWitnessName(name: String): String {
     for (cut in listOf(" + ", " — ", " - ")) {
