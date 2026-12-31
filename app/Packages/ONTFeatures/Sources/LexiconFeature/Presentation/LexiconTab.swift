@@ -252,7 +252,7 @@ private struct EntryRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(UnbrokenTranscription.display(entry.title))
                     .font(ONTUI.hebreu(.ligne))
-                    .foregroundStyle(entry.tagged ? ONTColors.brandInk(theme.mode) : theme.ink)
+                    .foregroundStyle(entry.isGold ? ONTColors.brandInk(theme.mode) : theme.ink)
 
                 if let rendering = entry.rendering, rendering != entry.title {
                     Text(rendering)
