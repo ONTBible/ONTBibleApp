@@ -16,7 +16,10 @@ enum FicheLanguageLabel {
     /// rien dire que « Mot hébreu » sous un mot latin (#1147).
     static func word(_ nature: WordNature, _ language: SourceLanguage?) -> String? {
         switch (nature, language) {
-        case (.divineName, _): String(localized: "Nom de YHWH")
+        case (.divineName, nil): String(localized: "Nom de YHWH")
+        case (.divineName, .hebrew): String(localized: "Nom de YHWH en hébreu")
+        case (.divineName, .aramaic): String(localized: "Nom de YHWH en araméen")
+        case (.divineName, .greek): String(localized: "Nom de YHWH en grec")
         case (_, nil): nil
         case (.word, .hebrew): String(localized: "Mot hébreu")
         case (.verb, .hebrew): String(localized: "Verbe hébreu")
