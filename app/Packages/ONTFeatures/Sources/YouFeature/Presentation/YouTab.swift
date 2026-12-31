@@ -51,9 +51,14 @@ public struct YouTab: View {
     /// modification, à condition de la créditer sous son propre nom.
     public static let fontesDerivees = ["Jost ONT"]  // ne se traduit pas : nom de fonte
 
+    /// La fonte du slavon, lue là où elle est décidée.
+    public static var slavonicFont: String {
+        ONTFonts.slavonic.split(separator: "-").first.map(String.init) ?? ONTFonts.slavonic
+    }
+
     /// Tout ce que l'écran crédite — hébreu compris.
     public static var creditsDesFontes: [String] {
-        ([fonteDesTitres] + fontesDerivees + fontesHebraiques + fontesDuCorps)
+        ([fonteDesTitres] + fontesDerivees + fontesHebraiques + [slavonicFont] + fontesDuCorps)
             .reduce(into: []) { liste, nom in
                 if !liste.contains(nom) { liste.append(nom) }
             }
@@ -319,6 +324,8 @@ public struct YouTab: View {
                     value: Self.fontesHebraiques.joined(separator: ", ") + " — OFL"  // ne se traduit pas : licence
                 )
                 .ontCarteDeLigne()
+                LabeledContent("Slavon", value: Self.slavonicFont + " — OFL")  // ne se traduit pas : fonte et licence
+                    .ontCarteDeLigne()
                 // **Les crédits de fonte disent ce que l'app embarque,
                 // pas ce qu'elle embarquait.**
                 //

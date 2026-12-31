@@ -129,10 +129,12 @@ public struct SourceScript: Hashable, Sendable {
     /// porte. Les autres écritures prennent la police de lecture, et le
     /// système supplée les signes qu'elle n'a pas.
     public let usesHebrewFace: Bool
+    let usesSlavonicFace: Bool
 
     public init(languageCode: String) {
         direction = Langue(code: languageCode).versLaGauche ? .rightToLeft : .leftToRight
         usesHebrewFace = Self.hebrewFaceLanguages.contains(languageCode)
+        usesSlavonicFace = languageCode == "cu"  // ne se traduit pas : code ISO 639
     }
 
     private static let hebrewFaceLanguages: Set<String> = ["he", "hbo", "arc"]
@@ -141,7 +143,8 @@ public struct SourceScript: Hashable, Sendable {
     public static let hebrew = SourceScript(languageCode: "he")
 
     func font(_ theme: ONTTheme) -> Font {
-        usesHebrewFace ? theme.type.hebrew.font : theme.type.corpus.font
+        if usesHebrewFace { return theme.type.hebrew.font }
+        return usesSlavonicFace ? theme.type.slavonic.font : theme.type.corpus.font
     }
 
     /// Le bord où commence une ligne, dans un conteneur qui court vers la droite.

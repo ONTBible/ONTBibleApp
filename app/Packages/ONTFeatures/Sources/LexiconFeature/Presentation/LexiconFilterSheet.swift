@@ -43,7 +43,7 @@ struct LexiconFilterSheet: View {
                     }
                 }
                 group(String(localized: "Langue")) {
-                    ForEach(LexiconModel.LanguageChoice.allCases.filter { $0 != .all }, id: \.self) { language in
+                    ForEach(model.availableLanguages, id: \.self) { language in
                         chip(language.label, count: counts[language], chosen: draft.language == language) {
                             $0.toggle(language)
                         }
