@@ -67,6 +67,7 @@ public enum class LanguageChoice(internal val language: SourceLanguage?) {
     HEBREW(SourceLanguage.HEBREW),
     ARAMAIC(SourceLanguage.ARAMAIC),
     GREEK(SourceLanguage.GREEK),
+    SLAVONIC(SourceLanguage.SLAVONIC),
 }
 
 /**
@@ -170,7 +171,7 @@ internal class LexiconIndex(
             Item(
                 LexiconRow.Name(entry),
                 // Ses noms grecs aussi : « Πέτρος » trouve *Kefaʾ*.
-                fields = listOf(entry.title, entry.lemma) + entry.greek.map { it.form },
+                fields = listOf(entry.title, entry.lemma) + entry.greek.map { it.form } + entry.slavonic,
                 hebrew = null,
                 languages = entry.languages,
                 nature = null,
@@ -197,6 +198,10 @@ internal class LexiconIndex(
         !scope.appearsOnlyWhenFilled || items.any { it.belongsTo(scope) }
     }
     val themes: List<WordTheme> = WordTheme.entries.filter { theme -> items.any { it.theme == theme } }
+    /** « Slavon » ne paraît pas devant un corpus qui n'en a pas (#1215). */
+    val languages: List<LanguageChoice> = LanguageChoice.entries.filter { choice ->
+        choice != LanguageChoice.ALL && items.any { choice.language in it.languages }
+    }
 
     fun rows(
         scope: LexiconScope,

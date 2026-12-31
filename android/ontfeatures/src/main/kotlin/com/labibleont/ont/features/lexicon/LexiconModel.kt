@@ -104,6 +104,7 @@ public class LexiconModel(
     /** Les filtres et les thèmes que ce corpus peut remplir. */
     public val availableScopes: kotlin.collections.List<LexiconScope> get() = index.scopes
     public val availableThemes: kotlin.collections.List<WordTheme> get() = index.themes
+    public val availableLanguages: kotlin.collections.List<LanguageChoice> get() = index.languages
 
     public var languageChoice: LanguageChoice by mutableStateOf(LanguageChoice.ALL)
 

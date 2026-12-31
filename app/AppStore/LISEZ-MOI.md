@@ -19,6 +19,10 @@ cela n'est dans la documentation d'Apple.
 | `review.notes` | la réponse aux sept points de la Guideline 2.1 qui a fait approuver la 1.0. **Jamais remplacées** : `submit` ne les sème que dans un champ vide — ce qu'une main a écrit vaut mieux que ce qu'une constante suppose |
 | `review.contact_*` | sans contact, la soumission est refusée par un 409 muet (« This resource cannot be reviewed »). Le courriel et le téléphone sont des **secrets** (`$ASC_CONTACT_EMAIL`, `$ASC_CONTACT_TELEPHONE`) : ce dépôt est public. Téléphone au format international (« +33 6 … ») |
 
+`content_rights` vaut `USES_THIRD_PARTY_CONTENT` depuis la 1.1.0 (décision de
+Gloire) : l'app affiche des éditions de l'hébreu et du grec sous licence, et les
+crédite.
+
 **Les longueurs** (`subtitle` 30, `promotional_text` 170, `keywords` 100,
 `description` et `whats_new` 4000) sont vérifiées par `pommier` **avant**
 l'envoi : un dépassement est refusé par Apple sans nommer ni le champ ni la
@@ -69,9 +73,11 @@ recherches quand une version apporte du neuf. Décidé par Gloire le
 | lien | `ont://onglet/bible` — l'événement ouvre l'onglet Bible |
 | visuels | `evenement/carte.png`, 1920×1080, et `evenement/detail.png`, 1080×1920 |
 
-**Les visuels sont dessinés par Gloire.** Tant qu'ils manquent, l'étape
-« Déposer l'événement de la version » de `livraison.yml` le dit par un
-avertissement et s'écarte : la version part quand même en revue.
+**Les visuels montrent la Bible imprimée en 3D**, validés par Gloire le
+31 décembre 2026. Pour les refaire :
+`scripts/render-printed-bible.sh event app/AppStore/evenement`. Sans texte dans
+l'image : Apple écrit le titre en bas. S'ils manquaient, la livraison le dirait
+par un avertissement et la version partirait quand même en revue.
 
 `pommier event push` dépose l'événement dans la soumission iOS ouverte sans
 l'envoyer ; `pommier submit` envoie ensuite les deux ensemble. Pour voir ce

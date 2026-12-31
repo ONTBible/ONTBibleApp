@@ -48,6 +48,10 @@ enum RouteDeVous: Hashable {
     case whatsNew
     /// Les licences du code tiers embarqué, sous « Crédits ».
     case licences
+    /// Les éditions des textes d'origine, sous « Crédits ».
+    case sourceTexts
+    /// La Bible imprimée à venir, à tourner en 3D.
+    case printedBible
     /// Le catalogue du design system — `#if DEBUG` au site d'appel, mais le
     /// cas existe toujours : un `enum` dont les cas dépendent de la
     /// configuration donne deux types différents à compiler, et chaque `switch`
@@ -76,6 +80,8 @@ enum RouteDeVous: Hashable {
         case .registreDesDroits: String(localized: "Registre des droits")
         case .whatsNew: String(localized: "Nouveautés")
         case .licences: String(localized: "Licences open source")
+        case .sourceTexts: String(localized: "Textes d'origine")
+        case .printedBible: String(localized: "La Bible imprimée")
         case .catalogue: "Design system"  // ne se traduit pas : écran de développement, sous DEBUG
         }
     }

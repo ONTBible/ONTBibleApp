@@ -10,6 +10,9 @@ public enum class SourceLanguage {
     HEBREW,
     ARAMAIC,
     GREEK,
+
+    /** Le vieux slave, seul témoin du *Ḥăzōn ʾAvřāhām* (#1215). */
+    SLAVONIC,
     ;
 
     public companion object {
@@ -21,6 +24,7 @@ public enum class SourceLanguage {
         public fun of(code: String?): SourceLanguage = when (code) {
             "arc" -> ARAMAIC
             "grc" -> GREEK
+            "cu" -> SLAVONIC
             else -> HEBREW
         }
     }

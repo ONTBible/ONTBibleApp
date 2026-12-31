@@ -161,6 +161,9 @@ public protocol SourcesRepository: Sendable {
     /// `nil` quand ce témoin ne porte pas ce livre, quand son fichier n'est ni
     /// sur le disque ni dans le bundle, ou quand l'unité n'y figure pas.
     func unite(livre: String, temoin: String, unite: String) -> UniteSource?
+
+    /// Les témoins qu'au moins un livre emploie, pour les créditer.
+    func witnessesInUse() -> [Temoin]
 }
 
 extension SourcesRepository {

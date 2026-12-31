@@ -1392,6 +1392,38 @@
       "ios": "Sans empattement, ronde"
     },
     {
+      "name": "printed_bible",
+      "ios": "La Bible imprimée"
+    },
+    {
+      "name": "printed_bible_footnote",
+      "ios": "Ce livre n’existe pas encore. Voici comment il est imaginé."
+    },
+    {
+      "name": "printed_bible_front",
+      "ios": "Face"
+    },
+    {
+      "name": "printed_bible_spine",
+      "ios": "Dos"
+    },
+    {
+      "name": "printed_bible_fore_edge",
+      "ios": "Tranche"
+    },
+    {
+      "name": "printed_bible_description",
+      "ios": "Bible reliée en cuir bordeaux, tranches dorées"
+    },
+    {
+      "name": "printed_bible_failed",
+      "ios": "Le livre n’a pas pu être dessiné"
+    },
+    {
+      "name": "source_texts",
+      "ios": "Textes d'origine"
+    },
+    {
       "name": "open_source_licenses",
       "ios": "Licences open source"
     },
@@ -1760,6 +1792,34 @@
     {
       "name": "divine_name",
       "ios": "Nom de YHWH"
+    },
+    {
+      "name": "divine_name_hebrew",
+      "ios": "Nom de YHWH en hébreu"
+    },
+    {
+      "name": "divine_name_aramaic",
+      "ios": "Nom de YHWH en araméen"
+    },
+    {
+      "name": "divine_name_greek",
+      "ios": "Nom de YHWH en grec"
+    },
+    {
+      "name": "divine_name_slavonic",
+      "ios": "Nom de YHWH en slavon"
+    },
+    {
+      "name": "word_slavonic",
+      "ios": "Mot slavon"
+    },
+    {
+      "name": "name_slavonic",
+      "ios": "Nom en slavon"
+    },
+    {
+      "name": "language_slavonic",
+      "ios": "Slavon"
     },
     {
       "name": "nature_person",

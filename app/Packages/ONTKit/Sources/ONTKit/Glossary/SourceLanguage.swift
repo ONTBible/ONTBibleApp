@@ -12,6 +12,8 @@ public enum SourceLanguage: String, CaseIterable, Hashable, Sendable {
     case hebrew
     case aramaic
     case greek
+    /// Le vieux slave, seul témoin du *Ḥăzōn ʾAvřāhām* (#1215).
+    case slavonic
 
     /// Le code du fil ; un code inconnu retombe sur l'hébreu plutôt que de
     /// faire disparaître la fiche d'une version qui ne le connaîtrait pas.
@@ -19,6 +21,7 @@ public enum SourceLanguage: String, CaseIterable, Hashable, Sendable {
         switch code {
         case "arc": self = .aramaic  // ne se traduit pas : code ISO 639
         case "grc": self = .greek  // ne se traduit pas : code ISO 639
+        case "cu": self = .slavonic  // ne se traduit pas : code ISO 639
         default: self = .hebrew
         }
     }

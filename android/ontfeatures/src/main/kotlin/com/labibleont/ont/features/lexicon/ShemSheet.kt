@@ -100,6 +100,7 @@ public fun ShemSheet(
             title = entree.title,
             titleColor = nameColor(entree.natures, theme),
             greekForms = entree.greek.map { it.form },
+            slavonicForms = entree.slavonic,
         ) {
             LanguageLine(nameLanguageLabel(entree.languages))
             NaturesLine(entree.natures)

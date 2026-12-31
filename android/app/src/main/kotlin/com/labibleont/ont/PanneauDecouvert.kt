@@ -292,7 +292,11 @@ internal fun PanneauDecouvert(
 }
 
 /**
- * Le compte, en bouton rond flottant au bas du panneau, en verre.
+ * Le compte, en bouton rond flottant au bas du panneau.
+ *
+ * **Fond plein** : le panneau défile dessous, et le texte se lisait au travers
+ * d'un verre. **La roue est à l'encre**, comme sur iOS : l'or reste aux
+ * intraduisibles et aux noms de YHWH.
  *
  * **Une roue dentée** (iOS #608, 2fbb3b9, validé par Gloire sur l'iPhone) :
  * iOS y montre le portrait quand il en a un ; Android n'en reçoit pas — le
@@ -310,9 +314,8 @@ internal fun BoutonDuCompte(onClick: () -> Unit, modifier: Modifier = Modifier) 
             .size(cote)
             .shadow(8.dp, CircleShape)
             .clip(CircleShape)
-            // Le verre : la surface du thème, translucide, et un liseré clair
-            // qui en dessine le bord sur le sombre comme sur le parchemin.
-            .background(ONTColors.surface(theme).copy(alpha = 0.78f))
+            // Le liseré dessine le bord sur le sombre comme sur le parchemin.
+            .background(ONTColors.surface(theme))
             .border(1.dp, ONTColors.ink(theme).copy(alpha = 0.14f), CircleShape)
             .clickable(onClick = onClick)
             .semantics { contentDescription = nom },
@@ -321,7 +324,7 @@ internal fun BoutonDuCompte(onClick: () -> Unit, modifier: Modifier = Modifier) 
         Icon(
             Icons.Filled.Settings,
             contentDescription = null,
-            tint = ONTColors.brandInk(theme),
+            tint = ONTColors.ink(theme),
             modifier = Modifier.size(cote * 0.5f),
         )
     }

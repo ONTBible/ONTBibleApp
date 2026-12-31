@@ -13,11 +13,13 @@ struct ChapterWitnessTests {
     private struct SilentBase: SourcesRepository {
         func sources(livre: String) -> SourcesDuLivre { .aucune(nil) }
         func unite(livre: String, temoin: String, unite: String) -> UniteSource? { nil }
+        func witnessesInUse() -> [Temoin] { [] }
     }
 
     private static let manifest = """
         {"schema":1,"genere":"2026-12-24T00:00:00Z",
-         "temoins":{"grc-example":{"nom":"Example Apocalypse","langue":"grc","attribution":"Example edition, 1866."}},
+         "temoins":{"grc-example":{"nom":"Example Apocalypse","langue":"grc","attribution":"Example edition, 1866."},
+                    "lat-unused":{"nom":"Unused","langue":"lat","attribution":"Never shipped."}},
          "livres":{
            "example-book":{"temoins":{"grc-example":{"chemin":"sources/grc-example/example-book.json","octets":1,"sha256":"00"}},
                            "transmission":"Only medieval witnesses carry it.","cause":"témoin"},
@@ -50,6 +52,13 @@ struct ChapterWitnessTests {
         let transmission = try #require(sources.transmission)
         #expect(transmission.explication == "Only medieval witnesses carry it.")
         #expect(transmission.cause == .temoin)
+    }
+
+    @Test("on crédite les témoins qu'un livre porte, et eux seuls")
+    func onlyWitnessesInUseAreCredited() throws {
+        let credited = try repository().witnessesInUse()
+
+        #expect(credited.map(\.attribution) == ["Example edition, 1866."])
     }
 
     @Test("un livre sans témoin garde la sienne, comme avant")
