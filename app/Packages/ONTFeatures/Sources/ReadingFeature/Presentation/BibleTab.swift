@@ -41,6 +41,7 @@ public struct BibleTab: View {
     @Environment(\.ontTheme) private var theme
     @Environment(ReadingModel.self) private var model
     @Environment(Router.self) private var router
+    @Environment(\.ontTabFilter) private var tabFilter
 
     var spacing = ONTSpacing()
 
@@ -57,38 +58,87 @@ public struct BibleTab: View {
     public var body: some View {
         @Bindable var router = router
 
-        NavigationStack(path: $router.biblePath) {
-            sommaire
-                .ontScreen()
-            .navigationTitle("La Bible ONT")
-            .toolbar {
-                ToolbarItem(placement: ONTPlacement.principale) {
-                    Button("Rechercher", systemImage: "magnifyingglass") { searching = true }
+        // La racine du sommaire, identique des deux côtés.
+        let sommaireMonte = sommaire
+            .ontScreen()
+            .ontTitreDEcran(String(localized: "La Bible ONT"))
+            .macSearchEntry(searching: $searching, search: search)
+            .ontDrawerButton()
+
+        #if os(macOS)
+            // La pile du Mac est à nous : SwiftUI n'anime pas une
+            // `NavigationStack` logée dans un détail de `NavigationSplitView`,
+            // et toute la racine macOS en est une. Voir `ONTPileAnimee`.
+            return ONTPileAnimee(
+                chemin: $router.biblePath,
+                titreRacine: String(localized: "La Bible ONT"),
+                // Repli seul : chaque écran annonce son titre par
+                // `ontTitreDEcran`, et la lecture en veut un **vide** la
+                // plupart du temps. Une table le remplirait à tort.
+                titre: { _ in "" }
+            ) {
+                sommaireMonte
+            } destination: { destination in
+                ecran(destination)
+            }
+            .environment(
+                \.ontPousser,
+                ONTPoussee { valeur in
+                    guard let cible = valeur as? Router.Destination else { return }
+                    ONTMouvement.avec(reduireLeMouvement, ONTMouvement.navigation) {
+                        router.biblePath.append(cible)
+                    }
+                })
+            .ontColumn(bornee: !enLecture)
+        #else
+            return NavigationStack(path: $router.biblePath) {
+                sommaireMonte
+                    .navigationDestination(for: Router.Destination.self) { destination in
+                        ecran(destination)
+                    }
+            }
+            // **Ouvrir un livre depuis le sommaire, c'est ouvrir une carte** dans
+            // Récents — décision de Gloire, 11 décembre 2026. On le reconnaît à
+            // la pile qui passe de vide à un livre seul : une recherche, une
+            // carte ou une reprise posent d'un coup livre ET chapitre. Le
+            // chapitre choisi ensuite remplit la carte (`Router.opensInNewTab`) ;
+            // changer de chapitre dans la lecture fait suivre la carte en cours.
+            // Un premier essai écoutait le toucher de la ligne : il avalait le
+            // toucher du lien, et plus aucun livre ne s'ouvrait.
+            .onChange(of: router.biblePath) { avant, apres in
+                if avant.isEmpty, apres.count == 1, case .book = apres[0] {
+                    router.opensInNewTab = true
                 }
             }
-            .ontFeuille(presentee: $searching, titre: "Rechercher") { search() }
-            .navigationDestination(for: Router.Destination.self) { destination in
-                switch destination {
-                case .book(let id):
-                    BookView(bookId: id)
-                case .chapter(let book, let chapter):
-                    ChapterLoader(bookId: book, chapterId: chapter)
-                case .verses(let book, let chapter):
-                    // **Le lecteur choisit où commencer avant d'ouvrir.**
-                    //
-                    // La sortie courte — « Tout le chapitre » — est en tête de
-                    // cet écran, donc lire de bout en bout coûte un geste de
-                    // plus qu'avant. C'est le prix demandé, et il achète la
-                    // chose que le sommaire ne savait pas faire : arriver à un
-                    // verset précis sans traverser la page pour le trouver.
-                    ChoixDuVerset(book: book, chapter: chapter) { verse in
-                        router.open(book: book, chapter: chapter, verse: verse)
-                    }
-                }
+            .ontColumn(bornee: !enLecture)
+        #endif
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
+
+    /// L'écran qu'une destination désigne — en un seul endroit, pour que les
+    /// deux plateformes montrent exactement la même chose.
+    @ViewBuilder
+    private func ecran(_ destination: Router.Destination) -> some View {
+        switch destination {
+        case .book(let id):
+            BookView(bookId: id)
+        case .chapter(let book, let chapter):
+            ChapterLoader(bookId: book, chapterId: chapter)
+        case .verses(let book, let chapter):
+            // **Le lecteur choisit où commencer avant d'ouvrir.**
+            //
+            // La sortie courte — « Tout le chapitre » — est en tête de cet
+            // écran, donc lire de bout en bout coûte un geste de plus
+            // qu'avant. C'est le prix demandé, et il achète la chose que le
+            // sommaire ne savait pas faire : arriver à un verset précis sans
+            // traverser la page pour le trouver.
+            ChoixDuVerset(book: book, chapter: chapter) { verse in
+                router.openWithSpotlight(book: book, chapter: chapter, verse: verse)
             }
         }
-        .ontColumn(bornee: !enLecture)
     }
+
 
     /// Vrai quand c'est une unité qui est ouverte — donc quand la pile doit
     /// prendre toute la largeur.
@@ -107,7 +157,7 @@ public struct BibleTab: View {
     /// L'action de « Reprendre » — le verset, explicitement : la promesse est
     /// de rendre l'endroit, pas le chapitre.
     private func reprendre(_ position: ReadingPosition) {
-        router.open(
+        router.openWithSpotlight(
             book: position.bookId,
             chapter: position.chapterId,
             verse: position.verse
@@ -118,15 +168,19 @@ public struct BibleTab: View {
     @ViewBuilder
     private func enteteDeCorpus(_ corpus: Corpus) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(corpus.title)
-                .font(.custom(ONTFonts.display, size: ONTUI.points(15)))
+            let francaisEnTitre = Registre.frenchIsTitle(french: corpus.french, receivedFrench: model.preferences.french)
+            Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: model.preferences.french))
+                // **L'initiale capitale, le reste en petites capitales**, comme Android : « Kenesset »,
+                // « Berit Hadashah » (Gloire, 16 décembre 2026). Literata
+                // dessine les siennes (`smcp`) ; l'initiale reste capitale.
+                .font(ONTUI.nom(.etiquette, hebreu: !francaisEnTitre).lowercaseSmallCaps())
                 .textCase(nil)
                 .foregroundStyle(ONTColors.brandInk(theme.mode))
             // Rien ne s'affiche quand il n'y a rien à dire — une section dont
             // la glose redirait le pont n'en porte pas.
-            if let second = Registre.second(french: corpus.french, glose: corpus.glose, francaisRecu: model.preferences.french) {
+            if let second = Registre.subtitle(ont: corpus.title, french: corpus.french, gloss: corpus.glose, receivedFrench: model.preferences.french) {
                 Text(second)
-                    .font(ONTUI.caption)
+                    .font(ONTUI.nom(.legende, hebreu: francaisEnTitre))
                     .textCase(nil)
                     .foregroundStyle(.secondary)
             }
@@ -168,7 +222,7 @@ public struct BibleTab: View {
                                 ouvert: rayonsOuverts.contains(situe.id)
                             ) {
                                 ONTHaptique.cran()
-                                withAnimation(ONTMouvement.ressort) {
+                                ONTMouvement.avec(reduireLeMouvement, ONTMouvement.ressort) {
                                     if rayonsOuverts.contains(situe.id) {
                                         rayonsOuverts.remove(situe.id)
                                     } else {
@@ -184,8 +238,50 @@ public struct BibleTab: View {
             }
         }
     #else
-        /// Le sommaire d'iOS — la `List` du système, qui a déjà ses réponses.
+        /// Le sommaire d'iOS, ou les livres que filtre le champ de la barre
+        /// d'onglets — voir `ONTTabFilter`.
+        /// **Le filtre ne vaut qu'à la racine.** Le champ de la barre d'onglets
+        /// est un seul champ du système : en quittant la recherche par un
+        /// résultat, il garde ce qu'on y a tapé et le réécrit dans le filtre
+        /// de la Bible. Le sommaire se vidait alors — « No Results » — et
+        /// changeait de vue racine **pendant** qu'on y empilait le passage :
+        /// un écran noir, une fois sur deux, relevé par Gloire. Un passage
+        /// empilé fige la racine sur le sommaire complet.
+        private var activeFilter: String {
+            router.biblePath.isEmpty ? tabFilter : ""
+        }
+
+        @ViewBuilder
         private var sommaire: some View {
+            if ONTTabFilter.isActive(activeFilter) {
+                matchingBooks
+            } else {
+                fullContents
+            }
+        }
+
+        /// Les livres dont le nom — ONT ou français — contient la requête, à
+        /// plat : on cherche un livre, pas une place dans l'arbre des modes.
+        private var matchingBooks: some View {
+            let books = model.corpora
+                .flatMap { $0.modes.sorted { $0.order < $1.order }.flatMap(\.books) }
+                .filter { ONTTabFilter.matches(activeFilter, in: $0.searchableNames) }
+            return List {
+                Section {
+                    ForEach(books, id: \.id) { book in
+                        BookRow(book: book).ontRow()
+                    }
+                }
+                // Dans la liste, et non par-dessus : voir `ONTEtatVideDeRecherche`.
+                if books.isEmpty {
+                    Section { ONTEtatVideDeRecherche(texte: activeFilter) }
+                }
+            }
+            .listStyle(ONTPlacement.listeGroupee)
+        }
+
+        /// Le sommaire d'iOS — la `List` du système, qui a déjà ses réponses.
+        private var fullContents: some View {
             List {
                 // **Le sommaire arrive lui aussi.**
                 //
@@ -237,6 +333,7 @@ public struct BibleTab: View {
                                 }
                             } label: {
                                 ModeLabel(mode: situe.mode)
+                                    .accessibilityIdentifier("mode-\(situe.id)")
                             }
                             .ontRow()
                             // Décalé de un : « Reprendre » tient le rang zéro
@@ -269,6 +366,7 @@ public struct BibleTab: View {
 #if os(macOS)
     /// La carte « Reprendre » — de bord à bord, elle se lève et s'enfonce.
     private struct CarteDeReprise: View {
+        @Environment(ReadingModel.self) private var model
         let position: ReadingPosition
         let open: () -> Void
         private var spacing = ONTSpacing()
@@ -293,7 +391,8 @@ public struct BibleTab: View {
         var body: some View {
             ONTHero(
                 "Reprendre",
-                sousTitre: "\(position.chapterTitle):\(position.verse)",
+                sousTitre: "\(model.unitTitle(book: position.bookId, unit: position.chapterId, recorded: position.chapterTitle)):\(position.verse)",
+                subtitleIsHebrewName: model.bookNameIsHebrew(position.bookId),
                 icone: "arrow.turn.down.right",
                 action: open
             )
@@ -371,6 +470,7 @@ public struct BibleTab: View {
 #endif
 
 private struct ResumeRow: View {
+    @Environment(ReadingModel.self) private var model
     let position: ReadingPosition
     let open: () -> Void
 
@@ -388,7 +488,8 @@ private struct ResumeRow: View {
     var body: some View {
         ONTHero(
             "Reprendre",
-            sousTitre: "\(position.chapterTitle):\(position.verse)",
+            sousTitre: "\(model.unitTitle(book: position.bookId, unit: position.chapterId, recorded: position.chapterTitle)):\(position.verse)",
+            subtitleIsHebrewName: model.bookNameIsHebrew(position.bookId),
             icone: "arrow.turn.down.right",
             action: open
         )
@@ -397,17 +498,25 @@ private struct ResumeRow: View {
 
 private struct ModeLabel: View {
     @Environment(ReadingModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let mode: Mode
 
     var body: some View {
-        HStack {
+        // Aux tailles d'accessibilité, le compte passe dessous : à côté, il
+        // coupait « Prophètes » en son milieu (#1154).
+        let row = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading))
+            : AnyLayout(HStackLayout())
+        row {
             VStack(alignment: .leading, spacing: 1) {
-                Text(mode.title).font(ONTUI.headline)
-                if let second = Registre.second(french: mode.french, glose: mode.glose, francaisRecu: model.preferences.french) {
-                    Text(second).font(ONTUI.caption).foregroundStyle(.secondary)
+                let francaisEnTitre = Registre.frenchIsTitle(french: mode.french, receivedFrench: model.preferences.french)
+                Text(Registre.title(ont: mode.title, french: mode.french, receivedFrench: model.preferences.french))
+                    .font(ONTUI.nom(.titre, hebreu: !francaisEnTitre))
+                if let second = Registre.subtitle(ont: mode.title, french: mode.french, gloss: mode.glose, receivedFrench: model.preferences.french) {
+                    Text(second).font(ONTUI.nom(.legende, hebreu: francaisEnTitre)).foregroundStyle(.secondary)
                 }
             }
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             Text("\(mode.books.filter { !$0.empty }.count)/\(mode.books.count)")
                 .font(ONTUI.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -419,53 +528,59 @@ private struct BookRow: View {
     @Environment(ReadingModel.self) private var model
     let book: BookOutline
 
+    @ViewBuilder
     var body: some View {
+        // **Le compte reste sur la ligne, à droite ; c'est le nom qui se replie.**
+        // Un `LabeledContent` renvoyait la valeur sous le titre dès qu'un nom
+        // ou son second nom était long (« les igerot d'avant le Ḥurban — le
+        // monde du Bayit vivant ») : la ligne n'avait plus la forme des autres. Gloire, 16
+        // décembre 2026. Le compte ne rétrécit jamais (`fixedSize`), le nom
+        // prend le reste et passe sur plusieurs lignes.
         if book.empty {
-            LabeledContent {
+            ligne {
                 Text("à venir").font(ONTUI.caption).foregroundStyle(.tertiary)
-            } label: {
-                title
             }
         } else {
-            NavigationLink(value: Router.Destination.book(book.id)) {
-                LabeledContent {
+            ONTLienDePile(Router.Destination.book(book.id)) {
+                ligne {
                     Text("\(book.verseCount) v.")
                         .font(ONTUI.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
-                } label: {
-                    title
                 }
             }
+            .accessibilityIdentifier("book-\(book.id)")
         }
     }
 
+    /// Le nom à gauche, qui se replie ; la valeur à droite, alignée sur la
+    /// première ligne du nom et jamais coupée.
+    private func ligne<Valeur: View>(@ViewBuilder valeur: () -> Valeur) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            title
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            valeur()
+                .fixedSize()
+                .layoutPriority(1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Le rang, puis le nom sur deux lignes — `ONTBookName`, que la recherche
+    /// et la pastille de lecture partagent depuis le 11 décembre 2026.
+    ///
+    /// Le titre suit le registre (allumé, le français reçu passe en titre :
+    /// décision du 10 décembre 2026, exception assumée à la §2.6), et le second
+    /// nom suit le registre choisi. **C'est ici que le registre comptait le
+    /// plus** : les livres sont soixante-dix lignes, et ce sont elles qu'on
+    /// parcourt.
     private var title: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Text("\(book.slot)")
-                    .font(ONTUI.caption2.monospacedDigit())
-                    .foregroundStyle(.tertiary)
-                    .frame(minWidth: 20, alignment: .trailing)
-                // Le nom hébreu translittéré est le vrai titre du livre (§2.6).
-                Text(book.title)
-                    .font(ONTUI.body.italic())
-                    .foregroundStyle(book.empty ? .secondary : .primary)
-            }
-            // Le second nom, dans le registre choisi. Le français n'est qu'un
-            // pont de navigation pour le lecteur occidental — jamais la
-            // désignation principale.
-            //
-            // **C'est ici que le registre comptait le plus, et c'est ici qu'il
-            // manquait.** Les corpus et les modes tiennent en huit lignes ; les
-            // livres en soixante-dix, et ce sont eux qu'on parcourt. Registre
-            // éteint, la liste disait encore « Actes des Apôtres » là où le
-            // site disait « les gevurot de YHWH par ses neviim ».
-            if let second = Registre.second(french: book.french, glose: book.glose, francaisRecu: model.preferences.french) {
-                Text(second)
-                    .font(ONTUI.caption)
-                    .foregroundStyle(.tertiary)
-                    .padding(.leading, 28)
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(book.slot)")
+                .font(ONTUI.caption2.monospacedDigit())
+                .foregroundStyle(.tertiary)
+                .frame(minWidth: 20, alignment: .trailing)
+            ONTBookName(ont: book.ontName(model.preferences.bookNaming), french: book.french, gloss: book.glose, isDimmed: book.empty)
         }
     }
 }
@@ -495,13 +610,23 @@ struct BookView: View {
         List {
             if let intro = outline.intro {
                 Section(header: Text("Introduction").font(ONTUI.enteteDeListe)) {
-                    NavigationLink(
-                        value: Router.Destination.chapter(book: outline.id, chapter: intro.id)
+                    ONTLienDePile(
+                        Router.Destination.chapter(book: outline.id, chapter: intro.id)
                     ) {
-                        Label(intro.title, systemImage: "text.book.closed")
-                            .ontCarteDeLigne()
+                        // **Le nom du livre, en petites capitales**, et non le
+                        // titre brut du fichier (« CHANOKH », en capitales et
+                        // dans l'ancienne graphie) : « Ḥanokh », l'initiale
+                        // capitale. Gloire, 16 décembre 2026.
+                        Label {
+                            Text(Registre.title(ont: outline.ontName(model.preferences.bookNaming), french: outline.french, receivedFrench: model.preferences.french))
+                                .font(ONTUI.nom(.ligne, hebreu: !Registre.frenchIsTitle(french: outline.french, receivedFrench: model.preferences.french)).lowercaseSmallCaps())
+                        } icon: {
+                            Image(systemName: "text.book.closed")
+                        }
+                        .ontCarteDeLigne()
                     }
                     .ontLigneDeCarte()
+                    .accessibilityIdentifier("chapter-\(intro.id)")
                 }
             }
 
@@ -525,9 +650,11 @@ struct BookView: View {
             // parenthèse de plus, onze fois, alourdirait sans rien apprendre.
             Section(
                 Registre.second(
-                    french: "Chapitres", glose: "Parashiot",
+                    // Le pont de l'en-tête : il suit la langue du pont.
+                    french: String(localized: "Chapitres", bundle: Registre.bridgeBundle),
+                    glose: "Parashiot",  // ne se traduit pas : glose ONT
                     francaisRecu: model.preferences.french
-                ) ?? "Chapitres"
+                ) ?? String(localized: "Chapitres")
             ) {
                 ForEach(Array(outline.chapters.enumerated()), id: \.element.id) { rang, chapter in
                     // **Deux gestes, deux intentions.**
@@ -544,8 +671,8 @@ struct BookView: View {
                     // `.borderless` n'est pas cosmétique : dans une liste, un
                     // bouton de style ordinaire laisse la ligne entière capter
                     // le toucher, et le nombre ne répondrait jamais.
-                    NavigationLink(
-                        value: Router.Destination.verses(book: outline.id, chapter: chapter.id)
+                    ONTLienDePile(
+                        Router.Destination.verses(book: outline.id, chapter: chapter.id)
                     ) {
                         ChapterRow(stub: chapter) {
                             versetsDe = VersetsAChoisir(book: outline.id, chapter: chapter.id)
@@ -553,13 +680,16 @@ struct BookView: View {
                         .ontCarteDeLigne()
                     }
                     .ontLigneDeCarte()
+                    .accessibilityIdentifier("chapter-\(chapter.id)")
                     .ontApparition(rang)
                 }
             }
         }
         .ontListeDeCartes()
         .ontScreen()
-        .navigationTitle(outline.title)
+        .ontTitreDEcran(
+            Registre.title(ont: outline.title, french: outline.french, receivedFrench: model.preferences.french),
+            isHebrewName: !Registre.frenchIsTitle(french: outline.french, receivedFrench: model.preferences.french))
         // Le sous-titre de barre est arrivé avec iOS 26. En dessous, on n'a
         // rien à mettre à la place : le nom français figure déjà dans la ligne
         // du livre qu'on vient de toucher, et l'inventer ailleurs — un
@@ -568,7 +698,7 @@ struct BookView: View {
         // pas un renseignement.
         .modifier(
             SousTitreDeBarre(
-                texte: Registre.second(french: outline.french, glose: outline.glose, francaisRecu: model.preferences.french)
+                texte: Registre.subtitle(ont: outline.title, french: outline.french, gloss: outline.glose, receivedFrench: model.preferences.french)
                     ?? outline.french
             )
         )
@@ -576,7 +706,7 @@ struct BookView: View {
         // choisir son livre et son unité dans la page qui est dessous ; les
         // deux premières étapes du sélecteur lui redemanderaient ce qu'il
         // vient de dire.
-        .ontFeuille(objet: $versetsDe, titre: "Aller au verset") { cible in
+        .ontFeuille(objet: $versetsDe, titre: String(localized: "Aller au verset")) { cible in
             ReferencePicker(book: cible.book, chapter: cible.chapter)
                 .ontTheme(from: model.preferences)
         }
@@ -614,7 +744,8 @@ private struct ChapterRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(libelle).font(ONTUI.body)
+                // « Parashah 7 » est de l'hébreu ; « Chapitre 7 » non.
+                Text(libelle).font(ONTUI.nom(.ligne, hebreu: stub.n > 0 && !model.preferences.french))
                 if let reference = stub.reference {
                     Text(reference).font(ONTUI.caption).foregroundStyle(.tertiary)
                 }
@@ -768,14 +899,38 @@ private struct ConteneurLabel: View {
                     .foregroundStyle(.secondary)
                     .padding(.bottom, 6)
             }
-            Text(groupe.title)
-                .font(ONTUI.caption.smallCaps())
+            let groupNameIsHebrew = !Registre.frenchIsTitle(french: groupe.french, receivedFrench: model.preferences.french)
+            Text(Registre.title(ont: groupe.title, french: groupe.french, receivedFrench: model.preferences.french))
+                .font(ONTUI.nom(.legende, hebreu: groupNameIsHebrew).smallCaps())
                 .foregroundStyle(.secondary)
-            Text(model.preferences.french ? groupe.french : (groupe.glose ?? groupe.french))
-                .font(ONTUI.caption2)
+            Text(
+                Registre.frenchIsTitle(french: groupe.french, receivedFrench: model.preferences.french)
+                    ? groupe.title
+                    : (model.preferences.french ? groupe.french : (groupe.glose ?? groupe.french)))
+                .font(ONTUI.nom(.legendeFine, hebreu: !groupNameIsHebrew))
                 .foregroundStyle(.tertiary)
         }
         .listRowSeparator(.hidden)
     }
 }
 
+extension View {
+    /// **La loupe de la Bible, sur le Mac seulement.** Sur iOS, la recherche est
+    /// un onglet du système (`Tab(role: .search)`), qui se change en champ dans
+    /// la barre d'onglets — une loupe ici la doublerait.
+    @ViewBuilder
+    fileprivate func macSearchEntry(
+        searching: Binding<Bool>, search: @escaping () -> AnyView
+    ) -> some View {
+        #if os(macOS)
+            toolbar {
+                ToolbarItem(placement: ONTPlacement.principale) {
+                    Button("Rechercher", systemImage: "magnifyingglass") { searching.wrappedValue = true }
+                }
+            }
+            .ontFeuille(presentee: searching, titre: String(localized: "Rechercher")) { search() }
+        #else
+            self
+        #endif
+    }
+}

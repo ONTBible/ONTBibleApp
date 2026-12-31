@@ -18,8 +18,9 @@ import androidx.work.WorkerParameters
 import com.labibleont.ont.MainActivity
 import com.labibleont.ont.ONTApplication
 import com.labibleont.ont.R
-import com.labibleont.ont.data.bundle.AssetDailyVerseRepository
+import com.labibleont.ont.data.remote.DiskDailyVerseRepository
 import com.labibleont.ont.kit.reader.DailySelection
+import com.labibleont.ont.kit.reader.DailyVerse
 import com.labibleont.ont.kit.reader.DailyVerseSchedule
 import java.time.Duration
 import java.time.Instant
@@ -51,7 +52,7 @@ public class VersetDuJourWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val vivier = AssetDailyVerseRepository(applicationContext).pool()
+        val vivier = DiskDailyVerseRepository.outsideTheApp(applicationContext).pool()
         val verset = DailySelection.verse(Instant.now(), vivier) ?: return Result.success()
 
         // Depuis Android 13, notifier demande une permission. Sans elle on ne
@@ -147,8 +148,15 @@ public class VersetDuJourWorker(
         }
 
         /** Le verset qui tombera aujourd'hui — pour l'afficher avant l'heure. */
-        public fun apercu(context: Context, jour: LocalDate = LocalDate.now()): String? {
-            val vivier = AssetDailyVerseRepository(context).pool()
+        public fun apercu(context: Context, jour: LocalDate = LocalDate.now()): String? =
+            apercu(DiskDailyVerseRepository.outsideTheApp(context).pool(), jour)
+
+        /**
+         * Le même aperçu, sur un vivier déjà chargé : l'activité passe le sien,
+         * plutôt que de relire le disque. Celui de l'atelier passe de 256 à
+         * ~4 700 versets (1,4 Mo, iOS #1052).
+         */
+        public fun apercu(vivier: kotlin.collections.List<DailyVerse>, jour: LocalDate = LocalDate.now()): String? {
             val zone = ZoneId.systemDefault()
             val instant = jour.atStartOfDay(zone).toInstant()
             return DailySelection.verse(instant, vivier)?.let { "${it.reference} — ${it.text}" }

@@ -27,11 +27,19 @@
       animer une transition dont il ignore l'issue. Tant qu'il n'est pas rendu
       plus étroit, ce drapeau ne se voit que là où l'app n'intercepte pas.
     -->
+    <!-- Les Bibles externes (`ExternalBible`) : sans ces lignes, Android 11 et
+         plus les dit absentes même installées. -->
+    <queries>
+        <package android:name="com.sirma.mobile.bible.android" />
+        <package android:name="com.smontlouis.biblestrong" />
+    </queries>
+
     <application
         android:name=".ONTApplication"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.ONT">

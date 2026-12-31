@@ -32,6 +32,10 @@ public final class AccountModel {
     /// `nil` sur un montage qui ne négocie pas — les épreuves, et tout appelant
     /// d'avant cette négociation. L'offre reste alors inconnue, donc permissive.
     private let capacitesService: (any CapacitesService)?
+    /// Ce qui demande au serveur les droits du compte. Facultatif comme les
+    /// capacités : une app montée sans lui — une épreuve, un aperçu — n'a
+    /// simplement aucun droit à montrer.
+    private let rightsService: (any RightsService)?
     private let reporter: any Reporter
 
     // ── Le nom d'usage, vérifié pendant la saisie ───────────────────────────
@@ -66,9 +70,35 @@ public final class AccountModel {
     /// lecteur garde tous ses boutons. Voir [`Offre`].
     public private(set) var capacites: Offre = .inconnue
 
+    /// Les droits que le serveur accorde au compte connecté — `GET /droits`.
+    ///
+    /// **Vide par défaut, et vide sur toute panne.** Ce n'est pas une garde :
+    /// le registre revérifie le droit à chaque lecture, côté serveur, et
+    /// refuse en 403 sans lui. Une panne de `/droits` ne fait donc que
+    /// **masquer** une entrée — elle ne peut rien ouvrir.
+    public private(set) var rights: Set<String> = []
+
+    /// Vrai si le compte peut ouvrir le registre des droits.
+    public var canAdminister: Bool { rights.contains(AccountRight.administration) }
+
     public private(set) var state: State = .signedOut
     public private(set) var lastSync: Date?
     public private(set) var syncing = false
+
+    /// Le lecteur a perdu sa session sans l'avoir demandé, et ne le sait pas
+    /// encore. Sans ce signal, la synchronisation s'arrêtait en silence — un
+    /// jour entier, le 25 décembre 2026 (#1062).
+    public private(set) var sessionLossToAnnounce = false
+
+    /// Les annotations que le compte porte déjà sur le serveur, proposées
+    /// **une fois, juste après la connexion**, tant que la synchronisation des
+    /// annotations est éteinte sur cet appareil.
+    ///
+    /// Décision de l'auteur, le 23 décembre 2026 : un appareil neuf ne montrait
+    /// rien de ses surlignages, et rien ne disait qu'ils existaient. On propose ;
+    /// « oui » allume la synchronisation. Rien ne quitte l'appareil sans ce choix.
+    public private(set) var pendingAnnotationOffer: Int?
+    private var offerAnnotationsAfterSignIn = false
 
     /// Ce que le lecteur dit de lui — privé aujourd'hui, profil du Qahal
     /// demain.
@@ -178,7 +208,8 @@ public final class AccountModel {
         /// pas** eu lieu.
         disponibiliteDuNom demanderLaDisponibilite: (
             @Sendable (String) async -> DisponibiliteDuNom
-        )? = nil
+        )? = nil,
+        rights rightsService: (any RightsService)? = nil
     ) {
         self.auth = auth
         self.sync = sync
@@ -188,10 +219,28 @@ public final class AccountModel {
         self.profils = profils
         self.flow = flow
         self.capacitesService = capacitesService
+        self.rightsService = rightsService
         self.reporter = reporter
         verificateurDeNom = demanderLaDisponibilite.map(VerificateurDeNom.init(demander:))
         profil = profils.profil
-        state = store.session == nil ? .signedOut : .signedIn
+        if store.session != nil {
+            store.expectsSession = true
+            state = .signedIn
+        } else if store.sessionIsLost {
+            announceLostSession()
+        }
+    }
+
+    private func announceLostSession() {
+        state = .failed(AccountError.unauthorized.localizedDescription)
+        sessionLossToAnnounce = true
+        reporter.report(AccountError.unauthorized, context: "session perdue")
+    }
+
+    /// Le lecteur a lu l'annonce : elle ne revient pas au lancement suivant.
+    public func acknowledgeSessionLoss() {
+        sessionLossToAnnounce = false
+        store.expectsSession = false
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -220,8 +269,19 @@ public final class AccountModel {
             return
         }
 
+        // **Une capture forte, et c'est ce qui se passait déjà.** Le rappel
+        // capturait `[weak self]`, mais le `Task` qui l'enveloppe capturait
+        // `self` fortement pour pouvoir le lui passer : le `weak` ne protégeait
+        // rien — c'est ce que disait l'avertissement « 'weak' ownership of
+        // capture 'self' differs from implicitly-captured strong reference ».
+        //
+        // Écrire le `weak` au niveau du `Task` ne vaut pas mieux : une capture
+        // faible est une variable, et Swift 6 refuse qu'une fermeture
+        // concurrente en capture une. Et il n'y a rien à protéger : le modèle
+        // du compte vit autant que l'app, et la vérification se termine en
+        // quelques centaines de millisecondes.
         Task {
-            await verificateurDeNom.nomAChange(saisie) { [weak self] etat in
+            await verificateurDeNom.nomAChange(saisie) { etat in
                 // **Au fil principal**, parce que ça peint.
                 //
                 // `VerificateurDeNom` est un `actor` : son rappel arrive sur
@@ -229,7 +289,7 @@ public final class AccountModel {
                 // `@Observable` depuis là ferait un accès concurrent à l'état
                 // de l'interface — ce que Swift 6 refuse de compiler, et ce qui
                 // plantait avant qu'il le refuse.
-                await MainActor.run { self?.disponibiliteDuNom = etat }
+                await MainActor.run { self.disponibiliteDuNom = etat }
             }
         }
     }
@@ -295,7 +355,7 @@ public final class AccountModel {
     /// plus bas : le lecteur verrait le nom qu'il a corrigé chez nous remplacé
     /// par celui de son compte GitHub. Lier n'est pas créer.
     public func lier(_ provider: AuthProvider) async -> Liaison {
-        guard let session = store.session else { return .echec("Aucune session.") }
+        guard let session = store.session else { return .echec(String(localized: "Aucune session.")) }
         do {
             let grant = try await flow.grant(for: provider)
             _ = try await auth.lier(
@@ -315,7 +375,7 @@ public final class AccountModel {
             reporter.report(error, context: "liaison \(provider.rawValue)")
             return .echec(
                 (error as? LocalizedError)?.errorDescription
-                    ?? "La liaison n'a pas abouti.")
+                    ?? String(localized: "La liaison n'a pas abouti."))
         }
     }
 
@@ -329,10 +389,7 @@ public final class AccountModel {
                 redirectURI: grant.redirectURI,
                 verifier: grant.verifier
             )
-            store.session = session
-            reconnaitreLeProprietaire(de: session)
-            amorcerLeProfil(depuis: grant)
-            state = .signedIn
+            await completeSignIn(session, grant: grant)
         } catch AccountError.cancelled {
             // Annuler n'est pas une erreur.
             state = .signedOut
@@ -347,6 +404,22 @@ public final class AccountModel {
             let lisible = AccountError.lisible(error, for: provider)
             state = .failed(lisible.localizedDescription)
         }
+    }
+
+    /// Ce qui suit l'accord du fournisseur, séparé de `signIn` pour être
+    /// éprouvé : `SignInFlow` parle à `ASAuthorizationController`, qu'aucune
+    /// épreuve ne peut faire répondre.
+    func completeSignIn(_ session: Session, grant: AuthorizationGrant) async {
+        store.session = session
+        store.expectsSession = true
+        sessionLossToAnnounce = false
+        reconnaitreLeProprietaire(de: session)
+        amorcerLeProfil(depuis: grant)
+        state = .signedIn
+        // Le profil du compte descend tout de suite, et les annotations qui
+        // attendent sur le serveur se proposent.
+        offerAnnotationsAfterSignIn = true
+        await synchronise(declenchee: .automatique)
     }
 
     /// Pose le nom qu'Apple vient de confier, **et seulement s'il y a la place**.
@@ -396,21 +469,103 @@ public final class AccountModel {
         }
         guard change else { return }
 
-        // La date suit l'écriture, comme partout ailleurs : c'est elle qui
-        // arbitre entre deux appareils, et un profil modifié sans elle perdrait
-        // sa fusion au prochain échange.
-        neuf.updatedAt = Date()
+        // ## Le nom d'Apple n'est pas une écriture du lecteur
+        //
+        // Il était daté de maintenant, « comme toute écriture ». Le
+        // 23 décembre 2026, l'auteur s'est connecté sur un appareil neuf :
+        // Apple y a redonné son nom d'état civil, daté de la seconde même. La
+        // fusion a jugé le profil du serveur plus ancien, et l'envoi qui a
+        // suivi l'a écrasé : nom d'usage, prénom choisi, courriel et portrait.
+        // L'iPhone l'a ensuite adopté à son tour.
+        //
+        // > ==Une valeur que le lecteur n'a pas écrite ne bat jamais une valeur
+        // > qu'il a écrite.==
+        //
+        // Sur un profil vide, le nom d'Apple est donc daté du plus loin
+        // possible : le profil du compte, s'il en existe un, gagne toujours,
+        // et un compte neuf garde le nom d'Apple, qui monte au premier envoi
+        // (le serveur accepte tout profil quand il n'en a aucun). Sur un profil
+        // déjà rempli, la date ne bouge pas.
+        neuf.updatedAt = profil.estVide ? .distantPast : profil.updatedAt
         profil = neuf
     }
 
     /// Déconnecte l'appareil.
     ///
+    // ─────────────────────────────────────────────────────────────────────────
+    // Les droits
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// Redemande au serveur les droits du compte connecté.
+    ///
+    /// Sans session, ou sur toute panne, les droits retombent à vide : l'écran
+    /// masque alors l'entrée « Administrer » au lieu d'afficher une erreur.
+    /// C'est le bon défaut **parce que la section n'est pas une garde** — le
+    /// serveur refuse le registre en 403 à qui n'a pas le droit, quoi que
+    /// l'app affiche.
+    public func refreshRights() async {
+        guard state == .signedIn, let rightsService else {
+            rights = []
+            return
+        }
+        rights = (try? await rightsService.ownRights()) ?? []
+    }
+
+    /// Le registre entier des droits. Lève `RightsError` — l'écran a besoin de
+    /// distinguer « refusé » de « injoignable » pour dire la bonne chose.
+    public func registry() async throws -> [RegistryEntry] {
+        guard let rightsService else { throw RightsError.notSignedIn }
+        return try await rightsService.registry()
+    }
+
+    /// Pose les droits **accordés** à un sujet : l'état voulu, pas un ajout.
+    /// Lève `RightsError`.
+    ///
+    /// Les droits du compte sont relus ensuite : celui qui administre a pu se
+    /// changer lui-même, et l'entrée « Administration » doit le suivre.
+    public func setGrantedRights(
+        _ rights: Set<String>, for subject: String
+    ) async throws -> RightsChange {
+        guard let rightsService else { throw RightsError.notSignedIn }
+        let change = try await rightsService.setGrantedRights(rights, for: subject)
+        await refreshRights()
+        return change
+    }
+
+    /// Le journal des changements de droits, le plus récent d'abord. Lève
+    /// `RightsError`.
+    public func rightsJournal() async throws -> [RightsJournalEntry] {
+        guard let rightsService else { throw RightsError.notSignedIn }
+        return try await rightsService.journal()
+    }
+
+    /// Ce qui suit une déconnexion **voulue** — le bouton « Se déconnecter » —,
+    /// et seulement elle : l'app y oublie l'atelier (Gloire, 16 décembre
+    /// 2026). Une session refusée par le serveur passe aussi par `signOut`,
+    /// mais elle n'est pas un départ : elle ne l'appelle pas.
+    public var onVoluntarySignOut: (@MainActor () -> Void)?
+
+    /// La déconnexion demandée par le lecteur : `signOut`, puis ce qui suit un
+    /// départ voulu.
+    public func signOutVoluntarily() {
+        signOut()
+        onVoluntarySignOut?()
+    }
+
     /// N'efface **rien** en local : les annotations appartiennent au lecteur,
     /// et se déconnecter n'est pas renoncer à ce qu'on a écrit.
     public func signOut() {
         store.session = nil
+        store.expectsSession = false
+        sessionLossToAnnounce = false
         state = .signedOut
         lastSync = nil
+        pendingAnnotationOffer = nil
+        offerAnnotationsAfterSignIn = false
+        // Les droits appartiennent au compte, pas à l'appareil : un lecteur qui
+        // se connecte ensuite ne doit pas hériter, même un instant, de
+        // l'entrée « Administrer » du précédent.
+        rights = []
         // **Le propriétaire ne s'efface pas ici**, et c'est tout le point : le
         // travail reste sur l'appareil, donc la question « à qui est-il ? »
         // reste posée. L'effacer reviendrait à le rendre adoptable par le
@@ -474,6 +629,7 @@ public final class AccountModel {
         do {
             try await sync.erase()
             store.session = nil
+            store.expectsSession = false
             store.consent = .none
             // **Le profil part avec le compte.** Il n'a de sens qu'attaché à
             // lui — c'est ce qui deviendra visible au Qahal —, et le garder
@@ -565,6 +721,19 @@ public final class AccountModel {
         case automatique
     }
 
+    /// « Les retrouver » : le lecteur accorde la synchronisation des
+    /// annotations, et elles descendent aussitôt.
+    public func acceptAnnotationOffer() async {
+        pendingAnnotationOffer = nil
+        consent = true
+        await synchronise(declenchee: .automatique)
+    }
+
+    /// « Pas maintenant » : rien ne change, l'interrupteur reste éteint.
+    public func declineAnnotationOffer() {
+        pendingAnnotationOffer = nil
+    }
+
     public func synchronise() async {
         await synchronise(declenchee: .bouton)
     }
@@ -605,6 +774,12 @@ public final class AccountModel {
         do {
             let remote = try await sync.pull(since: nil)
 
+            if offerAnnotationsAfterSignIn {
+                offerAnnotationsAfterSignIn = false
+                let waiting = remote.highlights.filter { !$0.deleted }.count
+                if !consent, waiting > 0 { pendingAnnotationOffer = waiting }
+            }
+
             // **La descente est filtrée, pas refusée.** Sans consentement, on
             // prend le profil et l'on jette les annotations — plutôt que de ne
             // rien demander du tout. Le serveur n'apprend rien de plus : il
@@ -643,6 +818,8 @@ public final class AccountModel {
             lastSync = Date()
         } catch AccountError.unauthorized {
             signOut()
+            store.expectsSession = true
+            announceLostSession()
         } catch AccountError.offline {
             // Hors ligne n'est pas une panne : c'est le mode normal de l'app.
             state = .signedIn

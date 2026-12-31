@@ -22,9 +22,16 @@ plugins {
 
 android {
     namespace = "com.labibleont.ont.features"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
-    defaultConfig { minSdk = 26 }
+    defaultConfig {
+        minSdk = 26
+        // Pour les épreuves instrumentées de l'écran (`src/androidTest`) — la
+        // première est celle du registre des droits, le 10 décembre 2026.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
 
     buildFeatures { compose = true }
 
@@ -43,6 +50,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.navigation.compose)
     implementation(libs.compose.material.icons)
+    implementation(libs.aboutlibraries.compose.m3)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
 
@@ -52,4 +60,22 @@ dependencies {
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.junit)
     debugImplementation(libs.compose.ui.test.manifest)
+}
+
+// ## Les ressources sont une entrée des épreuves
+//
+// `NomDeLAppTest` lit les fichiers de `src/main/res` (et le `values/` de `app`)
+// **à l'exécution**. Gradle ne le sait pas : sans cette déclaration, changer un
+// nom laisserait la tâche `UP-TO-DATE`, et l'épreuve rendrait un vert sans avoir
+// relu le fichier. C'est le défaut constaté le 9 décembre 2026 sur le manifeste
+// (#420) — même remède.
+tasks.withType<Test>().configureEach {
+    inputs
+        .dir("src/main/res")
+        .withPropertyName("ressourcesDeOntfeatures")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir("../app/src/main/res/values")
+        .withPropertyName("valeursDeApp")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }

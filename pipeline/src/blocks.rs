@@ -39,6 +39,95 @@ fn is_rule(line: &str) -> bool {
     RULE.is_match(line)
 }
 
+/// **La même citation, lue comme de la prose** : ses lignes se rejoignent par
+/// une espace, comme en Markdown, au lieu de garder chacune sa coupure.
+///
+/// Pour les fiches et les ḥuqqot (`reference::blocs_de_prose`). Leur citation
+/// est une phrase repliée à la largeur de l'éditeur, pas un vers : garder les
+/// coupures cassait la ligne au milieu de la phrase, et un surlignage
+/// `==…==` posé sur deux lignes ne se refermait jamais — il s'affichait en
+/// toutes lettres (Gloire, 16/12/26, sur une ḥuqqah). Les chapitres lisent
+/// leurs citations dans `parse_blocks`, où une coupure peut être voulue.
+pub(crate) fn quote_of_prose(paragraph: &str) -> Option<Block> {
+    let lines: Vec<&str> = paragraph.lines().collect();
+    if lines.is_empty() || !lines.iter().all(|line| QUOTE.is_match(line)) {
+        return None;
+    }
+    let joined = lines
+        .iter()
+        .filter_map(|line| QUOTE.captures(line).and_then(|c| c.get(1)))
+        .map(|m| m.as_str().trim())
+        .collect::<Vec<_>>()
+        .join(" ");
+    Some(Block::Quote {
+        nodes: parse_inline(&joined),
+    })
+}
+
+/// Splits a paragraph of prose into its lead-in text and the list that follows.
+///
+/// `None` when no line starts an item. A wrapped item keeps its continuation
+/// lines, joined by a space: in a card they come from the editor's width, not
+/// from a wanted break — same reason as [`quote_of_prose`].
+///
+/// Sans elle, une fiche recollait ses puces en un seul paragraphe, tirets
+/// compris : 183 dans le lexique, dont chaque « Prononciation » (23/12/26).
+pub(crate) fn lead_in_and_list(paragraph: &str) -> Option<(Option<String>, Block)> {
+    let lines: Vec<&str> = paragraph.lines().collect();
+    let first_item = lines.iter().position(|line| is_item_start(line))?;
+    let ordered = ORDERED_ITEM.is_match(lines[first_item]);
+    // « … en l'an\n1008. Le scribe » : un nombre en tête de ligne au milieu
+    // d'une phrase repliée n'ouvre pas une liste.
+    if ordered && first_item > 0 {
+        return None;
+    }
+
+    let mut items: Vec<String> = Vec::new();
+    for line in &lines[first_item..] {
+        let item = UNORDERED_ITEM
+            .captures(line)
+            .or_else(|| ORDERED_ITEM.captures(line))
+            .or_else(|| ASTERISK_ITEM.captures(line))
+            .and_then(|c| c.get(1).map(|m| m.as_str().trim().to_string()));
+        match (item, items.last_mut()) {
+            (Some(text), _) => items.push(text),
+            (None, Some(current)) => {
+                current.push(' ');
+                current.push_str(line.trim());
+            }
+            (None, None) => return None,
+        }
+    }
+
+    let lead_in = (first_item > 0).then(|| lines[..first_item].join(" "));
+    let items = items.iter().map(|item| parse_inline(item)).collect();
+    Some((lead_in, Block::List { ordered, items }))
+}
+
+/// **Un paragraphe qui est un tableau** — en-tête, séparation, lignes —,
+/// avec la grammaire des chapitres. Les fiches et les ḥuqqot recollaient ses
+/// lignes en un seul paragraphe, barres verticales comprises (13 tableaux
+/// des ḥuqqot, relevés le 16/12/26).
+pub(crate) fn table_of(paragraph: &str) -> Option<Block> {
+    let lines: Vec<&str> = paragraph.lines().collect();
+    let (entete, separation) = (lines.first()?, lines.get(1)?);
+    if !TABLE_ROW.is_match(entete) || !TABLE_SEPARATOR.is_match(separation) {
+        return None;
+    }
+    if !lines[2..].iter().all(|line| TABLE_ROW.is_match(line)) {
+        return None;
+    }
+    Some(Block::Table {
+        headers: table_cells(entete),
+        rows: lines[2..].iter().map(|line| table_cells(line)).collect(),
+    })
+}
+
+/// Un paragraphe fait d'un seul filet (`---`, `***`, `___`).
+pub(crate) fn is_rule_paragraph(paragraph: &str) -> bool {
+    !paragraph.contains('\n') && is_rule(paragraph)
+}
+
 /// Parse plusieurs lignes en un seul flux inline, coupures préservées.
 fn parse_lines(lines: &[String]) -> Vec<Inline> {
     let mut out = Vec::new();
@@ -57,7 +146,46 @@ fn table_cells(line: &str) -> Vec<Vec<Inline>> {
         .captures(line)
         .and_then(|c| c.get(1).map(|m| m.as_str().to_string()))
         .unwrap_or_default();
-    inner.split('|').map(|c| parse_inline(c.trim())).collect()
+    split_cells(&inner)
+        .iter()
+        .map(|c| parse_inline(c.trim()))
+        .collect()
+}
+
+/// Coupe une ligne de tableau sur ses barres de cellule.
+///
+/// **La barre d'un lien n'est pas une fin de cellule.** `[[clé|nom]]` porte sa
+/// propre barre, et un découpage naïf ouvrait une cellule au milieu du lien :
+/// le tableau perdait sa forme dès qu'un nom y était lié (vault, 24/12/26).
+/// Obsidian demande d'écrire `[[clé\|nom]]` dans un tableau ; les deux formes
+/// sont lues, et `\|` redevient `|` pour que le lien se résolve.
+fn split_cells(inner: &str) -> Vec<String> {
+    let mut cells = Vec::new();
+    let mut current = String::new();
+    let mut in_link = false;
+    let mut chars = inner.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if chars.peek() == Some(&'|') => {
+                current.push('|');
+                chars.next();
+            }
+            '[' if chars.peek() == Some(&'[') => {
+                in_link = true;
+                current.push_str("[[");
+                chars.next();
+            }
+            ']' if in_link && chars.peek() == Some(&']') => {
+                in_link = false;
+                current.push_str("]]");
+                chars.next();
+            }
+            '|' if !in_link => cells.push(std::mem::take(&mut current)),
+            _ => current.push(c),
+        }
+    }
+    cells.push(current);
+    cells
 }
 
 fn is_item_start(line: &str) -> bool {
@@ -250,6 +378,43 @@ mod tests {
         assert!(
             nodes.iter().any(|n| matches!(n, Inline::Break)),
             "la coupure doit survivre"
+        );
+    }
+
+    #[test]
+    fn la_barre_d_un_lien_ne_coupe_pas_la_cellule() {
+        for ligne in ["| [[Abel|Hevel]] | fils |", "| [[Abel\\|Hevel]] | fils |"] {
+            let cellules = split_cells(ligne.trim().trim_matches('|'));
+            assert_eq!(cellules.len(), 2, "{ligne} : {cellules:?}");
+            assert_eq!(cellules[0].trim(), "[[Abel|Hevel]]");
+        }
+    }
+
+    #[test]
+    fn un_tableau_garde_sa_forme_avec_un_lien() {
+        let blocs = parse_blocks(&lignes(
+            "| nom | rôle |\n|---|---|\n| [[Abel|Hevel]] | fils |",
+        ));
+        let Some(Block::Table { headers, rows }) = blocs.first() else {
+            panic!("pas de tableau : {blocs:?}");
+        };
+        assert_eq!(headers.len(), 2);
+        assert_eq!(rows[0].len(), 2, "{rows:?}");
+    }
+
+    /// Dans un tableau, la barre d'un mot d'or s'écrit `\|`, comme celle d'un lien.
+    #[test]
+    fn a_keyed_gold_word_stays_in_its_cell() {
+        let blocs = parse_blocks(&lignes(
+            "| mot | sens |\n|---|---|\n| **banah\\|bənōth** | bâtir |",
+        ));
+        let Some(Block::Table { rows, .. }) = blocs.first() else {
+            panic!("pas de tableau : {blocs:?}");
+        };
+        assert_eq!(rows[0].len(), 2, "{rows:?}");
+        assert!(
+            matches!(&rows[0][0][..], [Inline::Term { v, lemma }] if v == "bənōth" && lemma == "banah"),
+            "{rows:?}"
         );
     }
 

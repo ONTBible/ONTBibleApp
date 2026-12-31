@@ -114,8 +114,8 @@ public sealed interface LienProfond {
                 .takeIf { it != adresse }
                 ?: return null
 
-            val hote = sansSchema.substringBefore('/').removePrefix("www.")
-            if (!hote.equals(HOTE, ignoreCase = true)) return null
+            val hote = sansSchema.substringBefore('/').removePrefix("www.").lowercase()
+            if (hote !in hotesDuSite(HOTE)) return null
 
             val reste = sansSchema.substringAfter('/', "")
             val chemin = reste.substringBefore('?')
@@ -184,6 +184,38 @@ public sealed interface LienProfond {
          * Le segment de langue n'est pas vérifié : une seule existe, et un
          * lien d'une autre langue doit quand même ouvrir le passage.
          */
+        /**
+         * Les arbres du site dont `bible/` est un passage. Une liste **fermée** :
+         * un arbre qu'on n'a pas nommé ici n'ouvre rien.
+         *
+         * Ce n'est **pas** ce que l'app réclame au système : le manifeste
+         * borne les App Links à `lire` et `liseuse/bible` (#420). Lire une
+         * adresse et la réclamer sont deux choses — ce qui arrive par la
+         * bannière du site, un lien collé ou un intent se lit ici, quel que soit
+         * le filtre.
+         */
+        private val ARBRES_DE_LECTURE: Set<String> = setOf("liseuse", "reader", "webapp")
+
+        /**
+         * Les hôtes dont l'app lit les liens : le site, et la webapp sous `app.`
+         * — le pendant de `Router.hotesDuSite` d'iOS (#813).
+         *
+         * Le 23 décembre 2026, Gloire a décidé que la webapp partirait sur
+         * `app.ontbible.com`, et que `ontbible.com` deviendrait la vitrine.
+         * L'app reconnaît les deux **avant** la bascule : une mise à jour met
+         * des jours à atteindre les lecteurs, et un lien de l'hôte neuf reçu par
+         * une app qui ne le connaît pas ouvrirait l'accueil sans rien dire. Les
+         * deux sens sont couverts, pour que le jour où [HOTE] vaudra
+         * `app.ontbible.com`, les liens de `ontbible.com` restent lus.
+         *
+         * Deux hôtes **nommés**, jamais un suffixe : `evil.ontbible.com` n'est
+         * pas le site.
+         */
+        internal fun hotesDuSite(base: String): Set<String> {
+            val racine = base.lowercase().removePrefix("app.")
+            return setOf(racine, "app.$racine")
+        }
+
         private fun lectureVisee(segments: List<String>): Pair<String, String?>? {
             // `/<langue>/lire/<livre>[/<unité>]` — et `read`, que le site sert
             // aussi.
@@ -191,10 +223,34 @@ public sealed interface LienProfond {
                 return segments[2] to segments.getOrNull(3)
             }
 
-            // `/<langue>/liseuse/bible/<livre>[/<unité>]` — le canonique.
-            // Deux égalités, et non une.
-            if (segments.size >= 4 && segments[1] == "liseuse" && segments[2] == "bible") {
+            // `/<langue>/<arbre>/bible/<livre>[/<unité>]` — les arbres de lecture.
+            //
+            // Deux égalités, et non une : l'arbre seul ne dit pas qu'on lit, il
+            // dit qu'on est dans l'app web. C'est `bible` qui désigne le corpus.
+            //
+            // **Trois noms d'arbre, tous nommés — jamais un préfixe** (`readerx`
+            // n'est pas `reader`). Le pendant exact de `Router.arbresDeLecture`
+            // côté iOS, PR #445 :
+            //
+            //     liseuse   le canonique jusqu'au 10 décembre 2026, gardé pour
+            //               toujours : un lien partagé hier doit encore s'ouvrir
+            //     reader    le canonique depuis la PR #204 du site, dont la
+            //               bannière transmet l'adresse canonique à l'app
+            //     webapp    l'autre habillage du même lecteur, que ni l'une ni
+            //               l'autre app ne lisait
+            //
+            // La langue n'est pas vérifiée : `/en/` et `/zh/` ouvrent le même
+            // passage que `/fr/`.
+            if (segments.size >= 4 && segments[1] in ARBRES_DE_LECTURE && segments[2] == "bible") {
                 return segments[3] to segments.getOrNull(4)
+            }
+
+            // `/<langue>/bible/<livre>[/<unité>]` — la webapp sur
+            // `app.ontbible.com`, sans arbre : l'hôte dit déjà qu'on est dans
+            // l'app web (23 décembre 2026, #813). `bible` reste une égalité,
+            // jamais un préfixe : `/fr/bibliotheque/…` n'ouvre rien.
+            if (segments.size >= 3 && segments[1] == "bible") {
+                return segments[2] to segments.getOrNull(3)
             }
 
             return null

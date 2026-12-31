@@ -3,9 +3,23 @@
 
 # Déclare l'icône de chaque liseuse — et elles n'ont pas la même.
 #
-# xcodegen ne sait pas écrire le type de fichier `wrapper.icon` dont actool a
-# besoin, ni poser `ASSETCATALOG_COMPILER_APPICON_NAME`. On refait donc cette
-# passe avec la gemme `xcodeproj` après chaque génération.
+# **Depuis le 10 décembre 2026, ce script est un filet, et il n'écrit plus.**
+#
+# Il existait parce que xcodegen ne savait ni écrire le type `wrapper.icon`
+# dont actool a besoin, ni poser `ASSETCATALOG_COMPILER_APPICON_NAME`. C'était
+# vrai d'une version ancienne : `xcodegen` 2.49 fait les deux, et `project.yml`
+# les déclare désormais. Mesuré dans un worktree jetable : ce script répond
+# « · icône déjà déclarée », et ne sauve donc rien.
+#
+# **C'est tout le but.** Tant qu'il corrigeait, le projet s'écrivait en deux
+# temps — la version brute de xcodegen réclamait « AppIcon », puis ce script
+# la réécrivait. Un Xcode ouvert qui rechargeait entre les deux gardait la
+# version brute en mémoire : « no app icon set named AppIcon », alors que le
+# disque était juste. Une seule écriture ne laisse aucune version
+# intermédiaire à lire. PRO-271.
+#
+# Il reste pour un xcodegen plus ancien — un autre poste, un runner neuf — :
+# là, il corrige encore, et la fenêtre de deux écritures revient avec lui.
 #
 # ## Deux icônes, et pourquoi
 #
@@ -111,7 +125,12 @@ end
 
 if changed
   project.save
-  puts "✓ icônes déclarées — « #{ICON_NAME} » sur ONT, « #{ICON_MAC} » sur #{CIBLE_MAC}"
+  # Ce chemin ne devrait plus servir. S'il sert, xcodegen n'a pas déclaré
+  # l'icône, et le projet vient d'être écrit deux fois : la fenêtre où un Xcode
+  # ouvert garde la version brute est rouverte. Sur stderr, parce que plusieurs
+  # appelants font taire la sortie de xcodegen. PRO-271.
+  warn "⚠ icônes corrigées après coup — « #{ICON_NAME} » sur ONT, « #{ICON_MAC} » sur #{CIBLE_MAC}. " \
+       "xcodegen ne les a pas déclarées (version ? project.yml ?) : le projet a été écrit deux fois."
 else
   puts "· icône déjà déclarée"
 end

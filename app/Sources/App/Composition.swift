@@ -21,6 +21,8 @@ final class Composition {
     let router = Router()
 
     let reading: ReadingModel
+    /// Les onglets de lecture — « Récents ».
+    let recents: RecentsModel
     let lexicon: LexiconModel
     let chuqqot: ChuqqotModel
     let search: SearchModel
@@ -28,7 +30,12 @@ final class Composition {
     let you: YouModel
     let account: AccountModel
     /// Ce que l'app a à dire de l'atelier — le bandeau, et la génération lue.
-    let atelier: AtelierModel
+    let workshop: WorkshopModel
+    /// Lu avant que le corpus soit relevé, qui efface la trace d'une
+    /// installation neuve.
+    let whatsNew = WhatsNewModel(
+        hasReadBefore: NouveautesNotifications.hasRunBefore(),
+        mayInterrupt: SystemNotifications.shouldAskAtLaunch())
 
     /// Le vivier du verset du jour, pour la programmation des rappels.
     private let daily: any DailyVerseRepository
@@ -62,7 +69,7 @@ final class Composition {
     /// désormais avec le corpus. Sans ça, les fiches des noms propres et
     /// l'index de recherche restaient ceux de l'installation pendant que le
     /// texte se corrigeait en minutes.
-    let shemotSurDisque: DiskShemotRepository
+    let shemotSurDisque: ChainedShemotRepository
     /// L'index de recherche, doublé lui aussi.
     ///
     /// Gardé sur la composition pour la seule raison qui vaut : il faut
@@ -70,12 +77,8 @@ final class Composition {
     private let rechercheSurDisque: DiskSearchIndex
     /// Les chuqqot, doublées comme le reste.
     ///
-    /// **Gardée, et pas construite en ligne comme la prononciation.** Cette
-    /// dernière est passée directement à `LexiconModel` : personne ne tient sa
-    /// référence, donc personne ne peut lui dire d'oublier, et une feuille
-    /// corrigée en cours de route attend le prochain lancement. Le trou est
-    /// discret parce que la feuille bouge rarement — une chuqqah validée, elle,
-    /// est précisément l'événement qu'on veut voir arriver sans relancer l'app.
+    /// Une chuqqah validée est précisément l'événement qu'on veut voir
+    /// arriver sans relancer l'app.
     private let chuqqotSurDisque: DiskChuqqotRepository
     /// Les langues sources, doublées comme le reste — et gardées pour la même
     /// raison : il faut pouvoir leur dire d'oublier, et leur faire regarder
@@ -86,8 +89,44 @@ final class Composition {
     /// publié — un texte juste, à côté d'une traduction qui ne l'est plus. Le
     /// défaut se lit comme un accord entre les deux.
     private let sourcesSurDisque: DiskSourcesRepository
+    /// Tous les lecteurs ci-dessus, et la prononciation, sous un seul
+    /// `forgetAll()` — voir `DiskReaders`.
+    private let lecteursDuDisque: DiskReaders
 
     var dailyPool: [DailyVerse] { daily.pool() }
+
+    /// Lit le vivier hors du fil principal ; `dailyPool` le rend ensuite sans
+    /// attendre. Celui de l'atelier dépasse le mégaoctet.
+    func loadDailyPool() async {
+        let pool = lecteursDuDisque.daily
+        await Task.detached(priority: .userInitiated) { _ = pool.pool() }.value
+    }
+
+    /// Les références des versets des deux prochains mois, selon le registre
+    /// du lecteur. Au-delà, le widget retombe sur le nom ONT : personne ne
+    /// reste deux mois sans ouvrir l'app en gardant le widget sous les yeux.
+    var upcomingDailyReferences: [String: String] {
+        reading.displayReferences(DailySelection.upcoming(days: 60, in: dailyPool))
+    }
+
+    #if os(iOS)
+        /// Recopie pour le widget le vivier que l'app lit — voir `SharedDailyPool`.
+        /// iOS seul : le Mac n'a ni widget ni groupe d'apps, et y demander le
+        /// conteneur du groupe ferait surgir l'alerte d'accès aux données des
+        /// autres apps.
+        func shareDailyPoolWithWidget() async {
+            let pool = lecteursDuDisque.daily
+            await Task.detached(priority: .userInitiated) {
+                SharedDailyPool.share(pool.downloadedFile)
+            }.value
+        }
+    #endif
+
+    /// Les nouveautés d'abord, s'il y en a ; la demande d'autorisation vient
+    /// quand on les ferme, et non par-dessus.
+    func afterOpening() async {
+        if !whatsNew.showIfPending() { await SystemNotifications.askAtLaunch() }
+    }
 
     init() {
         // En premier : une erreur pendant le chargement du corpus doit déjà
@@ -138,6 +177,7 @@ final class Composition {
         // Ici et pas plus tard : après la construction, le dépôt aurait déjà
         // ouvert des fichiers qu'on s'apprête à retirer.
         CorpusUpdater.purgerSiLeBundleEstPlusNeuf()
+        SourcesUpdater.purgerSiLeBundleEstPlusNeuf()
 
         // **En mode capture, le corpus est celui du bundle — et il le faut.**
         //
@@ -190,29 +230,55 @@ final class Composition {
         // `Application Support/atelier` et `…/corpus` coexistent. Écrire l'un
         // dans l'autre serait irréversible sans retéléchargement : l'auteur qui
         // voudrait revoir ce que le public voit n'aurait plus de public à voir.
-        let atelierPose = AtelierUpdater.manifestePose()
+        // Un oubli en attente — déconnexion voulue, droit retiré — s'applique
+        // ici, avant le choix du dossier : ce lancement lit alors le public.
+        // Le dossier d'avant le renommage (#929) d'abord : l'oubli en attente
+        // et le manifeste posé se lisent ensuite sous le nom neuf.
+        WorkshopUpdater.migrateLegacyFolder()
+        WorkshopUpdater.appliquerLOubliEnAttente()
+        let installedWorkshop = WorkshopUpdater.manifestePose()
         let dossierDuCorpus: URL =
             if ProcessInfo.processInfo.arguments.contains("-corpusDuBundle") {
                 URL(fileURLWithPath: NSTemporaryDirectory())
                     .appendingPathComponent("ont-vitrine-corpus-\(UUID().uuidString)",
                                             isDirectory: true)
-            } else if atelierPose != nil,
-                !ProcessInfo.processInfo.arguments.contains("-sansAtelier")
+            } else if installedWorkshop != nil,
+                !ProcessInfo.processInfo.arguments.contains("-withoutWorkshop")
             {
-                AtelierUpdater.dossierParDefaut()
+                WorkshopUpdater.dossierParDefaut()
                     .appendingPathComponent("actif", isDirectory: true)
             } else {
                 CorpusUpdater.dossierParDefaut()
             }
 
+        // Un atelier neuf ne se relit sans relancement que si les lecteurs
+        // tiennent déjà `actif` : la bascule remplace ce dossier-là, et aucun
+        // autre. Voir `AtelierModel`.
+        let readsWorkshop = dossierDuCorpus == WorkshopUpdater.dossierParDefaut()
+            .appendingPathComponent("actif", isDirectory: true)
+
+        // Les ponts traduits des sections que seul l'atelier porte : ils
+        // voyagent dans son paquet privé, jamais dans la table publique.
+        Registre.workshopBridges = readsWorkshop
+            ? Registre.workshopBridges(from: dossierDuCorpus.appendingPathComponent("ponts.json"))  // ne se traduit pas : nom de fichier
+            : [:]
+
         let corpus = DiskCorpusRepository(
             dossier: dossierDuCorpus, socle: BundleCorpusRepository(bundle: source))
-        daily = BundleDailyVerseRepository()
+        // **Qui lit l'atelier reçoit son vivier**, qui couvre tout le corpus
+        // (Gloire, 25/12/26) ; à défaut, celui du publié, puis du paquet.
+        let dailyOnDisk = DiskDailyVerseRepository(
+            folder: dossierDuCorpus,
+            fallback: readsWorkshop
+                ? DiskDailyVerseRepository(folder: CorpusUpdater.dossierParDefaut())
+                : BundleDailyVerseRepository())
+        daily = dailyOnDisk
         let glossary = DiskGlossaryRepository(dossier: dossierDuCorpus)
         self.corpusSurDisque = corpus
         self.lexiqueSurDisque = glossary
-        let shemot = DiskShemotRepository(
-            dossier: dossierDuCorpus, socle: BundleShemotRepository(bundle: source))
+        // Un étage par dossier de langue : `en-GB` puis `en` pour un lecteur
+        // britannique, un seul partout ailleurs.
+        let shemot = ChainedShemotRepository(dossier: dossierDuCorpus, bundle: source)
         self.shemotSurDisque = shemot
         let index = DiskSearchIndex(
             dossier: dossierDuCorpus, socle: BundleSearchIndex(bundle: source))
@@ -225,8 +291,16 @@ final class Composition {
         // langues sources — sinon la feuille répondrait encore sur une app
         // qu'on éprouve précisément sans corpus.
         let sources = DiskSourcesRepository(
-            dossier: dossierDuCorpus, socle: BundleSourcesRepository(bundle: source))
+            dossier: Self.sourcesFolder(corpusFolder: dossierDuCorpus, readsWorkshop: readsWorkshop),
+            socle: BundleSourcesRepository(bundle: source))
         self.sourcesSurDisque = sources
+        let prononciation = DiskPrononciationRepository(dossier: dossierDuCorpus, bundle: source)
+        self.lecteursDuDisque = DiskReaders(
+            corpus: corpus, glossary: glossary, shemot: shemot, search: index,
+            chuqqot: chuqqotDuDisque, sources: sources, pronunciation: prononciation,
+            daily: dailyOnDisk,
+            sourceLexicon: DiskSourceLexiconRepository(
+                dossier: dossierDuCorpus, socle: BundleSourceLexiconRepository(bundle: source)))
         // **En mode capture, le lecteur est neuf — et c'est le seul moyen.**
         //
         // Une vitrine ne doit dépendre d'aucun état de la machine : ni de
@@ -264,6 +338,13 @@ final class Composition {
         // Un fichier à part : le profil se supprime avec le compte, les
         // réglages de lecture survivent à une déconnexion.
         let profils = FileProfilStore()
+        // Les onglets de lecture, dans le même dossier que le lecteur — le
+        // dossier jetable des captures compris, pour qu'une capture parte
+        // d'onglets connus.
+        let readerDirectory =
+            UserDefaults.standard.string(forKey: "lecteurJetable")
+            .map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory
+        recents = RecentsModel(store: FileReadingTabsStore(directory: readerDirectory))
 
         reading = ReadingModel(
             corpus: corpus,
@@ -274,9 +355,13 @@ final class Composition {
         )
         lexicon = LexiconModel(
             glossary: glossary, shemot: shemotSurDisque,
-            feuilles: DiskPrononciationRepository(dossier: dossierDuCorpus, bundle: source))
+            feuilles: prononciation,
+            sourceLexicon: lecteursDuDisque.sourceLexicon,
+            arrivals: FileArrivalsStore(directory: readerDirectory, name: "lexicon-arrivals.json"))
         search = SearchModel(index: index, glossary: glossary, corpus: corpus)
-        chuqqot = ChuqqotModel(depot: chuqqotDuDisque)
+        chuqqot = ChuqqotModel(
+            depot: chuqqotDuDisque,
+            arrivals: FileArrivalsStore(directory: readerDirectory, name: "chuqqot-arrivals.json"))
         qahal = QahalModel(corpus: corpus, daily: daily)
         you = YouModel(corpus: corpus, glossary: glossary)
 
@@ -294,13 +379,8 @@ final class Composition {
             // un silence : on redemande un jeton. Voir `PushDistant`.
             PushDistant.reprendreSiBesoin()
 
-            CorpusRefresh.register { [corpusSurDisque, lexiqueSurDisque, shemotSurDisque, rechercheSurDisque, chuqqotSurDisque, sourcesSurDisque, reading, lexicon, chuqqot] in
-                corpusSurDisque.oublier()
-                lexiqueSurDisque.oublier()
-                shemotSurDisque.oublier()
-                rechercheSurDisque.oublier()
-                chuqqotSurDisque.oublier()
-                sourcesSurDisque.oublier()
+            CorpusRefresh.register { [lecteursDuDisque, corpusSurDisque, lexiqueSurDisque, reading, lexicon, chuqqot] in
+                lecteursDuDisque.forgetAll()
                 // Le réveil d'arrière-plan n'est pas sur l'acteur principal, et les
                 // modèles y vivent : on repasse par lui pour le dire aux vues.
                 Task { @MainActor in
@@ -318,7 +398,11 @@ final class Composition {
             CorpusRefresh.schedule()
         #endif
 
-        Task { [corpusSurDisque, lexiqueSurDisque, shemotSurDisque, rechercheSurDisque, chuqqotSurDisque, sourcesSurDisque, reading, lexicon, chuqqot] in
+        Task { [sourcesSurDisque, reporter] in
+            await Self.refreshSources(sourcesSurDisque, reporter: reporter)
+        }
+
+        Task { [lecteursDuDisque, corpusSurDisque, lexiqueSurDisque, reading, lexicon, chuqqot] in
             // La mise à jour du corpus, en arrière-plan, une fois l'app posée.
             //
             // Elle ne bloque **rien** : l'app a déjà tout ce qu'il lui faut,
@@ -333,12 +417,7 @@ final class Composition {
             // Sans cet oubli, le corpus fraîchement écrit n'apparaîtrait qu'au
             // prochain lancement : les caches en mémoire tiennent la version
             // d'avant, et rien ne leur dit qu'elle a vieilli.
-            corpusSurDisque.oublier()
-            lexiqueSurDisque.oublier()
-            shemotSurDisque.oublier()
-            rechercheSurDisque.oublier()
-            chuqqotSurDisque.oublier()
-            sourcesSurDisque.oublier()
+            lecteursDuDisque.forgetAll()
 
             // Et sans ces trois lignes, l'oubli ne se voit pas non plus.
             //
@@ -392,7 +471,20 @@ final class Composition {
                     origine: baseURL,
                     jeton: { try? await api.jetonValide() }
                 ).disponibilite(de: nom)
-            }
+            },
+            // ## Les droits du compte, et le registre
+            //
+            // Même jeton, même raison : `APIClient.jetonValide()` est le seul
+            // chemin de rafraîchissement. Sans session il rend `nil`, et le
+            // service lève `notSignedIn` — l'entrée « Administration » reste
+            // alors masquée, ce qui est vrai.
+            rights: HTTPRightsService(
+                origin: baseURL,
+                // Sans `try?` : une coupure doit rester une coupure jusqu'à
+                // l'écran, qui dit alors « Le serveur n'a pas répondu » et non
+                // « La session a expiré ».
+                token: { [api] in try await api.jetonValide() }
+            )
         )
 
         // ## L'atelier, et son bandeau
@@ -406,13 +498,27 @@ final class Composition {
         // c'est la génération réellement affichée. Celle que `synchroniser`
         // posera ensuite n'est active qu'au prochain lancement, et les
         // confondre ferait annoncer comme actif un corpus que personne ne lit.
-        atelier = AtelierModel(
-            updater: AtelierUpdater(
+        // Le geste de la mise à jour du corpus public au lancement, à
+        // l'identique : oublier les caches, puis le dire aux vues. Typé à part :
+        // en ternaire avec `nil`, la fermeture faisait renoncer le compilateur
+        // (« failed to produce diagnostic for expression »).
+        let reloadWorkshop: @MainActor () -> Void = {
+            [lecteursDuDisque, reading, lexicon, chuqqot] in
+            lecteursDuDisque.forgetAll()
+            reading.corpusChanged()
+            lexicon.glossaryChanged()
+            chuqqot.corpusChanged()
+        }
+        workshop = WorkshopModel(
+            updater: WorkshopUpdater(
                 origine: baseURL,
                 jeton: { [api] in try? await api.jetonValide() }
             ),
-            lu: atelierPose
+            lu: installedWorkshop,
+            reloadFromDisk: readsWorkshop ? reloadWorkshop : nil
         )
+        // Se déconnecter, c'est quitter l'atelier : il part au lancement suivant.
+        account.onVoluntarySignOut = { WorkshopUpdater.oublierAuProchainLancement() }
 
         // Le corpus est embarqué : s'il ne se charge pas, c'est un défaut de
         // build, pas un incident réseau. Silencieux jusqu'ici — donc invisible.
@@ -440,16 +546,78 @@ final class Composition {
     /// le compte.
     ///
     /// `nil` ramène au corpus publié — c'est ce que fait « Cesser de suivre ».
+    /// **Où se lisent les langues sources.**
+    ///
+    /// Elles ne vivent pas dans le dossier du corpus : `SourcesUpdater` les
+    /// télécharge par générations entières dans `Application Support/sources`,
+    /// et la génération active est `actif/`. Jusqu'au 24/12/26, personne
+    /// n'appelait ce téléchargeur, et ce dépôt lisait le dossier du corpus, où
+    /// rien n'écrit `sources/` : les sources venaient donc toujours du bundle.
+    /// Dès que le corpus publié était plus neuf que le bundle, une graphie
+    /// renommée (`noach` → `noaḥ`) laissait les mots du verset source sans
+    /// fiche. Relevé par Android en portant la feuille (#957).
+    ///
+    /// L'atelier garde la main quand il emporte ses propres sources ; sinon on
+    /// lit les sources publiques, comme on lit le bundle sous le corpus. En
+    /// mode vitrine (`-corpusDuBundle`) et sans corpus (`-corpus-absent`), les
+    /// sources suivent le dossier du corpus, vide ou ignoré, pour que le
+    /// bundle réponde seul.
+    nonisolated static func sourcesFolder(corpusFolder: URL, readsWorkshop: Bool) -> URL {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("-corpusDuBundle") || arguments.contains("-corpus-absent") {
+            return corpusFolder
+        }
+        let workshopManifest = corpusFolder.appendingPathComponent("sources/manifeste.json")
+        if readsWorkshop, FileManager.default.fileExists(atPath: workshopManifest.path) {
+            return corpusFolder
+        }
+        return SourcesUpdater.dossierParDefaut().appendingPathComponent("actif", isDirectory: true)
+    }
+
+    /// **Télécharge une génération de sources plus neuve, et la lit aussitôt.**
+    ///
+    /// Aussitôt, et non au lancement suivant : le corpus se recharge à chaud
+    /// (la tâche voisine), et des sources qui attendraient le prochain
+    /// lancement rouvriraient, entre les deux, l'écart qu'on referme ici.
+    ///
+    /// Un refus autre que le réseau (date indécidable, empreinte fausse,
+    /// génération incomplète…) remonte : ce sont des défauts du publieur ou
+    /// du build, jamais des aléas.
+    private static func refreshSources(
+        _ sources: DiskSourcesRepository, reporter: any Reporter
+    ) async {
+        do {
+            let resultat = try await SourcesUpdater().synchroniser()
+            switch resultat {
+            case .installee:
+                sources.oublier()
+            case .rienDeNeuf, .manifesteInjoignable:
+                break
+            case .dateIndecidable, .plancherIllisible, .generationIncomplete, .basculeRefusee:
+                reporter.report(SourcesRefreshRefused(resultat: resultat), context: "langues sources")
+            }
+        } catch {
+            reporter.report(error, context: "langues sources")
+        }
+    }
+
     func regarderLApercu(_ dossier: URL?) {
         let cible = dossier ?? CorpusUpdater.dossierParDefaut()
-        corpusSurDisque.regarder(cible)
-        lexiqueSurDisque.regarder(cible)
         // Les langues sources suivent le corpus, sans quoi l'aperçu montrerait
         // l'hébreu du publié sous une traduction reconstruite — deux textes
         // justes, un accord faux, et rien à l'écran pour le dire.
-        sourcesSurDisque.regarder(cible)
+        lecteursDuDisque.watchAll(
+            cible,
+            sources: dossier ?? Self.sourcesFolder(corpusFolder: cible, readsWorkshop: false))
         reading.corpusChanged()
         lexicon.glossaryChanged()
+        chuqqot.corpusChanged()
     }
 
+}
+
+/// Un refus de `SourcesUpdater` porté comme une erreur, pour Sentry.
+struct SourcesRefreshRefused: LocalizedError {
+    let resultat: SourcesUpdater.Resultat
+    var errorDescription: String? { "sources refresh refused: \(resultat)" }  // ne se traduit pas : message pour Sentry
 }

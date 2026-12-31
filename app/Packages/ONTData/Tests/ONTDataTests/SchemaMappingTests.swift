@@ -28,6 +28,34 @@ struct SchemaMappingTests {
             .map(Block.init)
     }
 
+    /// **Le code USFM d'un renvoi arrive jusqu'au domaine** — de quoi ouvrir
+    /// le verset dans une Bible externe. Le JSON est celui que l'épreuve du
+    /// pipeline fige (#645) : un champ vide y est absent, jamais `null`.
+    @Test("le code USFM d'un renvoi passe du JSON au domaine ; absent, il reste nul")
+    func theUSFMCodeOfAReference() throws {
+        let nodes = try noeuds(
+            """
+            [
+              {"t":"reference","v":"Psaumes 16:7","livre":"Psaumes","systeme":"recu","chapitre":16,"portee":{"t":"verset","n":7},"usfm":"PSA"},
+              {"t":"reference","v":"Bereshit 9:8","livre":"Bereshit","systeme":"ont","chapitre":9,"portee":{"t":"verset","n":8}}
+            ]
+            """)
+        guard case .reference(_, let livre, _, let chapitre, let portee, let cible, let usfm) = nodes[0] else {
+            Issue.record("le premier nœud n'est pas un renvoi : \(nodes[0])")
+            return
+        }
+        #expect(livre == "Psaumes")
+        #expect(chapitre == 16)
+        #expect(portee.verses == 7...7)
+        #expect(cible == nil)
+        #expect(usfm == "PSA")
+        guard case .reference(_, _, _, _, _, _, let sansCode) = nodes[1] else {
+            Issue.record("le second nœud n'est pas un renvoi")
+            return
+        }
+        #expect(sansCode == nil)
+    }
+
     @Test("les trois niveaux se décodent en nœuds distincts")
     func lesTroisNiveaux() throws {
         let nodes = try noeuds(
@@ -49,12 +77,31 @@ struct SchemaMappingTests {
         #expect(valeur == "YHWH")
         #expect(lemme == "yhwh")
 
-        guard case .translit(let translit, let hebreu, _) = nodes[2] else {
+        guard case .translit(let translit, let hebreu, _, _) = nodes[2] else {
             Issue.record("le troisième nœud devrait être un niveau 3")
             return
         }
         #expect(translit == "vayera")
         #expect(hebreu == "וַיֵּרָא")
+    }
+
+    @Test("la suite d'un niveau 3 se décode, et manque sans gêner")
+    func trailingPartOfLevelThree() throws {
+        let nodes = try noeuds(
+            """
+            [
+              {"t":"translit","translit":"kisséʾ malkhūthō","hebrew":"כִּסֵּא מַלְכוּתוֹ",
+               "trailing":[{"t":"text","v":", "},{"t":"em","children":[{"t":"text","v":"Esther"}]},{"t":"text","v":" 1:2"}]},
+              {"t":"translit","translit":"chesed","hebrew":"חֶסֶד"}
+            ]
+            """
+        )
+        #expect(
+            nodes[0]
+                == .translit(
+                    "kisséʾ malkhūthō", hebrew: "כִּסֵּא מַלְכוּתוֹ", cible: nil,
+                    trailing: [.text(", "), .emphasis([.text("Esther")]), .text(" 1:2")]))
+        #expect(nodes[1] == .translit("chesed", hebrew: "חֶסֶד", cible: nil))
     }
 
     /// Les étiquettes du pipeline et les noms du domaine **ne coïncident pas**,

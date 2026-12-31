@@ -59,167 +59,439 @@ import SwiftUI
 /// de dix minutes. En prime, l'onglet ne présente aucune feuille — donc rien à
 /// habiller, et rien que `eprouver-les-feuilles.sh` ait à dire.
 public struct ChuqqotTab: View {
+    @Environment(\.ontTabFilter) private var tabFilter
     @Environment(ChuqqotModel.self) private var model
+    @Environment(Router.self) private var router
 
     public init() {}
 
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
+
+    /// Ce que cet onglet a poussé.
+    ///
+    /// Il n'en avait pas : `NavigationStack` tenait le chemin pour lui. Le Mac
+    /// exige qu'on le tienne — une pile logée dans un détail de
+    /// `NavigationSplitView` n'anime rien. Voir `ONTPileAnimee`.
+    @State private var chemin: [Chuqqah] = []
+    /// **Où reprendre la ḥuqqah ouverte depuis Récents**, tant qu'elle est à
+    /// l'écran. Le routeur oublie sa destination dès qu'une page l'a lue ; au
+    /// premier affichage de l'onglet, une page rebâtie s'ouvrait alors au titre.
+    @State private var resuming: Router.ChuqqahDestination?
+
     public var body: some View {
-        NavigationStack {
-            Group {
-                if model.chuqqot.isEmpty {
-                    EnAttenteDeValidation()
-                } else {
-                    ListeDesChuqqot(chuqqot: model.chuqqot)
-                }
+        let racine = Group {
+            if model.chuqqot.isEmpty {
+                EnAttenteDeValidation()
+            } else {
+                // Le champ de la barre d'onglets filtre par titre — voir
+                // `ONTTabFilter`.
+                let visibles = model.chuqqot.filter { ONTTabFilter.matches(tabFilter, $0.titre) }
+                // Le numéro gravé est la place dans la série **entière** :
+                // filtrer ne renumérote pas. `rang` est une clé de tri du
+                // vault (429…), pas un numéro qu'on lit.
+                let numeros = Dictionary(
+                    uniqueKeysWithValues: model.chuqqot.enumerated().map { ($1.id, $0) })
+                ListeDesChuqqot(chuqqot: visibles, numeros: numeros)
+                    .overlay {
+                        if visibles.isEmpty { ContentUnavailableView.search(text: tabFilter) }
+                    }
             }
-            .ontScreen()
-            .navigationTitle("Chuqqot")
-            .ontTitreCompact()
+        }
+        .ontScreen()
+        // **Le grand titre des autres onglets**, et non le titre compact d'un
+        // écran poussé (Gloire, 16/12/26 : « la tab Ḥuqqot n'a pas Ḥuqqot en
+        // grand comme dans les autres tabs »). La racine d'un onglet s'annonce
+        // en grand ; seule la page d'une ḥuqqah, plus bas, reste compacte.
+        .ontTitreDEcran(String(localized: "Ḥuqqot"))
+        .ontDrawerButton()
+        .onChange(of: router.chuqqahDestination, initial: true) { _, destination in
+            guard let destination else { return }
+            guard let chuqqah = model.chuqqah(destination.id) else { return router.chuqqahOpened() }
+            resuming = destination
+            if chemin.last != chuqqah { chemin = [chuqqah] }
+        }
+        // Rouverte depuis la liste, elle commence par son titre.
+        .onChange(of: chemin) { _, path in
+            if path.isEmpty { resuming = nil }
+        }
+
+        #if os(macOS)
+            return ONTPileAnimee(
+                chemin: $chemin, titreRacine: String(localized: "Ḥuqqot"), titre: { TitreDeChuqqah.brut($0.titre) }
+            ) {
+                racine
+            } destination: { chuqqah in
+                PageDeChuqqah(chuqqah: chuqqah, resumingAt: resumedBlock(of: chuqqah))
+            }
+            .environment(
+                \.ontPousser,
+                ONTPoussee { valeur in
+                    guard let chuqqah = valeur as? Chuqqah else { return }
+                    ONTMouvement.avec(reduireLeMouvement, ONTMouvement.navigation) {
+                        chemin.append(chuqqah)
+                    }
+                })
+        #else
             // **La destination est déclarée ici, une fois.**
             //
             // La poser sur la rangée la redéclarerait à chaque ligne : SwiftUI
             // n'en retient qu'une par type et par pile, et le doublon se paie
-            // en reconstructions sans rien changer à l'écran. C'est aussi ce
-            // qui permettra à un futur `router.aller(a:)` de pousser une
-            // chuqqah nommée sans que la liste ait eu à être montée.
-            .navigationDestination(for: Chuqqah.self) { chuqqah in
-                PageDeChuqqah(chuqqah: chuqqah)
+            // en reconstructions sans rien changer à l'écran.
+            return NavigationStack(path: $chemin) {
+                racine
+                    .navigationDestination(for: Chuqqah.self) { chuqqah in
+                        PageDeChuqqah(chuqqah: chuqqah, resumingAt: resumedBlock(of: chuqqah))
+                    }
             }
-        }
+        #endif
+    }
+
+    private func resumedBlock(of chuqqah: Chuqqah) -> Int? {
+        resuming.flatMap { $0.id == chuqqah.id ? $0.block : nil }
     }
 }
 
-/// L'index — les chuqqot dans l'ordre de lecture.
+/// **Les ḥuqqot en cartes qui s'empilent** (Gloire, 16/12/26, d'après une
+/// vidéo d'app de lecture qu'il a montrée : « je veux vraiment la même anim »).
 ///
-/// ## `ontListeDeProse` et non `ontListeDIndex`
+/// Chaque carte se colle sous la barre de titre ; la suivante monte et la
+/// recouvre, et pendant qu'elle la recouvre, la carte collée recule — elle
+/// rétrécit et s'assombrit un peu. Les trois nombres viennent de la vidéo,
+/// mesurés image par image à 60 i/s :
 ///
-/// Les deux noms disent une intention, et il fallait choisir. Un index se
-/// *parcourt* — le Lexique et ses trois cent trente-quatre entrées, avec un
-/// rail de lettres collé au bord droit, où la gouttière de lecture serait un
-/// contresens : elle décollerait le rail de l'endroit précis où le pouce va le
-/// chercher.
+/// | | mesuré | ici |
+/// |---|---|---|
+/// | échelle au palier | 339 / 365 pt de large | `0,929` |
+/// | distance du recul | 171 pt pour une carte de 278 | `0,615 ×` sa hauteur |
+/// | assombrissement | luminance 108,9 → 103,4 | `−2,2 %` |
 ///
-/// Ici, il y a une poignée de titres, aucun rail, et ce qu'on lit est déjà de
-/// la prose : le titre d'une chuqqah est une phrase, pas une étiquette — « Les
-/// quatre modes de présence d'ʾAdonai dans l'ʿolam ». Une liste qui touche les
-/// deux bords ferait à ces phrases ce que la feuille de prononciation
-/// subissait encore le 8 septembre.
+/// Le recul est **linéaire** en fonction de ce que la suivante a recouvert,
+/// et il suit le doigt : aucune animation lancée, rien qui continue après
+/// qu'on a lâché. L'échelle part du centre, d'où le bord haut qui descend
+/// d'une dizaine de points dans la vidéo.
+///
+/// **Toutes les cartes ont la même hauteur.** Collées au même endroit, une
+/// carte plus haute que celle qui la couvre dépasserait par-dessous.
 private struct ListeDesChuqqot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
+    @Environment(ChuqqotModel.self) private var model
+    private var spacing = ONTSpacing()
+
     let chuqqot: [Chuqqah]
+    let numeros: [String: Int]
+
+    init(chuqqot: [Chuqqah], numeros: [String: Int]) {
+        self.chuqqot = chuqqot
+        self.numeros = numeros
+    }
 
     var body: some View {
-        List {
-            Section {
-                ForEach(Array(chuqqot.enumerated()), id: \.element.id) { rang, chuqqah in
-                    // `NavigationLink(value:)` et non un `Button` qui pousse
-                    // un état à lui : la pile porte alors la valeur elle-même,
-                    // et le chevron du système arrive avec — un lecteur voit
-                    // du premier coup d'œil que la ligne mène quelque part.
-                    NavigationLink(value: chuqqah) {
-                        RangeeDeChuqqah(chuqqah: chuqqah)
-                            // Toute la rangée répond, pas seulement les
-                            // lettres : un `HStack` ne définit aucune forme
-                            // tactile, seul le dessin des glyphes est touché.
-                            .contentShape(.rect)
-                            // La carte du Mac — survol, pression, bord à bord.
-                            // Inerte sur iOS.
-                            .ontCarteDeLigne()
-                    }
-                    .ontLigneDeCarte()
-                    .ontApparition(rang)
-                }
-            } header: {
-                // **Le sous-titre est un en-tête de section, pas un `Text`
-                // posé au-dessus de la liste.**
-                //
-                // Une `List` épingle ses en-têtes : celui-ci reste lisible
-                // pendant qu'on descend, là où un bloc au-dessus disparaîtrait
-                // au premier défilement. C'est le même montage que le bascule
-                // du Lexique, et pour la même raison.
+        ScrollView {
+            LazyVStack(spacing: Pile.ecart) {
                 Text("ce qui est gravé")
                     .font(ONTUI.footnote)
                     .foregroundStyle(.secondary)
-                    // Sans quoi le système le passe en capitales, et la glose
-                    // se lirait comme une rubrique de formulaire.
-                    .textCase(nil)
-            }
-        }
-        .ontListeDeProse()
-    }
-}
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
-/// Une ligne de l'index.
-///
-/// Le titre seul. **Pas d'extrait du corps**, et c'est délibéré : les deux
-/// premières lignes d'une chuqqah posent son cadre, elles ne la résument pas —
-/// un extrait donnerait le sentiment d'avoir compris ce qu'on n'a pas lu, ce
-/// qui est le contraire de ce qu'un énoncé permanent demande.
-///
-/// Et pas de numéro de rang non plus : `rang` sert à ordonner, pas à nommer.
-/// L'afficher inviterait à citer « la chuqqah n° 3 », qui changerait de numéro
-/// à la première insertion.
-private struct RangeeDeChuqqah: View {
-    @Environment(\.ontTheme) private var theme
-
-    let chuqqah: Chuqqah
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(chuqqah.titre)
-                .font(ONTUI.body)
-                .foregroundStyle(theme.ink)
-                // Le titre d'une chuqqah est une phrase entière, et il se
-                // replie — d'autant plus au curseur de taille monté, que
-                // Gloire tient haut. Sans ça, SwiftUI le tronque à une ligne
-                // dans une rangée de liste, et la moitié du titre disparaît
-                // sans que rien ne le dise.
-                .fixedSize(horizontal: false, vertical: true)
-                .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-        }
-    }
-}
-
-/// La page d'une chuqqah — le texte du vault, rendu comme du corpus.
-///
-/// ## Ce qu'elle ne fait pas
-///
-/// Elle ne **compose** rien. Le titre, les intertitres et les énoncés viennent
-/// de `chuqqot/<nom>.md` dans le vault ; l'app les affiche et s'arrête là.
-/// Écrire ici une mise en forme propre aux chuqqot en ferait une seconde
-/// grammaire, qui divergerait du corpus à la première correction — c'est
-/// l'argument que `chuqqot.rs` donne côté pipeline pour ne pas leur écrire un
-/// analyseur à elles, et il vaut dans les deux sens.
-///
-/// Et parce que le texte arrive en blocs, ses intraduisibles sont en or et ses
-/// Shemot en terre brûlée, **touchables**, sans une ligne de code de plus ici.
-/// Un énoncé sur `ha-Maqom` a tout intérêt à ce que le mot ouvre sa fiche.
-///
-/// `titresPleins: true` : la page n'a pas d'en-tête de section au-dessus
-/// d'elle, et le réglage de fiche rendrait ses `##` **plus petits que le
-/// corps** — mesuré à l'écran sur la feuille de prononciation le 8 septembre.
-private struct PageDeChuqqah: View {
-    let chuqqah: Chuqqah
-
-    var body: some View {
-        List {
-            Section {
-                ForEach(Array(chuqqah.blocs.enumerated()), id: \.offset) { _, bloc in
-                    BlocDeFiche(block: bloc, titresPleins: true)
+                ForEach(chuqqot) { chuqqah in
+                    ONTLienDePile(chuqqah) {
+                        CarteDeChuqqah(
+                            chuqqah: chuqqah, numero: numeros[chuqqah.id] ?? 0,
+                            isNew: model.isNew(chuqqah.id))
+                    }
+                    .buttonStyle(.ontPresse)
+                    .modifier(Pile(collageA: spacing.s, actif: !reduireLeMouvement))
                 }
             }
-            .ontRow()
+            .padding(.horizontal, spacing.l)
+            .padding(.bottom, spacing.xl)
         }
-        .ontListeDeProse()
+    }
+}
+
+/// Le collage et le recul d'une carte de la pile. Voir `ListeDesChuqqot`.
+private struct Pile: ViewModifier {
+    static let ecart: CGFloat = 9
+    static let echelleAuPalier: CGFloat = 0.929
+    static let distanceDuRecul: CGFloat = 0.615
+    static let assombrissement: Double = 0.022
+
+    /// Où la carte se colle, dans le repère de la zone de défilement.
+    ///
+    /// **Ce repère commence déjà sous la barre de titre.** Y ajouter la
+    /// hauteur de la barre (`contentInsets.top`) la comptait deux fois : au
+    /// repos, la première carte se croyait passée au-dessus de son point de
+    /// collage et descendait d'autant, déjà rétrécie (vu sur simulateur le
+    /// 16/12/26).
+    let collageA: CGFloat
+    let actif: Bool
+
+    func body(content: Content) -> some View {
+        content.visualEffect { [collageA, actif] effet, geometrie in
+            let haut = geometrie.frame(in: .scrollView(axis: .vertical)).minY
+            // Ce que la carte a dépassé de son point de collage : c'est
+            // exactement ce que la suivante a recouvert d'elle.
+            let depasse = actif ? max(0, collageA - haut) : 0
+            let recul = min(1, depasse / max(1, geometrie.size.height * Self.distanceDuRecul))
+            return effet
+                .scaleEffect(1 - (1 - Self.echelleAuPalier) * recul, anchor: .center)
+                .brightness(-Self.assombrissement * recul)
+                .offset(y: depasse)
+        }
+    }
+}
+
+/// Une carte de la pile : le numéro gravé en grand, le titre, et l'attaque du
+/// texte.
+private struct CarteDeChuqqah: View {
+    @Environment(\.ontTheme) private var theme
+    @ScaledMetric(relativeTo: .title2) private var hauteur: CGFloat = 236
+    private var spacing = ONTSpacing()
+
+    let chuqqah: Chuqqah
+    /// La place dans la série ; 0 pour l'introduction, qui n'en porte pas.
+    let numero: Int
+    let isNew: Bool
+
+    init(chuqqah: Chuqqah, numero: Int, isNew: Bool) {
+        self.chuqqah = chuqqah
+        self.numero = numero
+        self.isNew = isNew
+    }
+
+    /// Le premier paragraphe **sous un intertitre**, pour donner le ton de la
+    /// carte. Celui d'avant le premier intertitre est une note sur la
+    /// ḥuqqah elle-même, à l'adresse de qui écrit, pas son propos.
+    private var attaque: String? {
+        var apresUnIntertitre = false
+        for bloc in chuqqah.blocs {
+            switch bloc {
+            case .heading:
+                apresUnIntertitre = true
+            case .paragraph(let noeuds) where apresUnIntertitre:
+                // Hors du corpus, gloses et hébreu restent : `plainText()` seul
+                // omettait l'hébreu et laissait « mot () » (relevé par Android,
+                // 17/12/26). Voir `ONTTheme.horsCorpus`.
+                let texte = noeuds.plainText(gloss: true, level3: true)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !texte.isEmpty { return texte }
+            default:
+                continue
+            }
+        }
+        return nil
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing.s) {
+            HStack(spacing: spacing.s) {
+                Text(verbatim: "Ḥuqqah")
+                    .font(ONTUI.nom(.etiquette, hebreu: true).lowercaseSmallCaps())
+                    .foregroundStyle(theme.accent)
+                Spacer(minLength: 0)
+                if isNew {
+                    StatusPill(String(localized: "Nouvelle"))
+                        .foregroundStyle(theme.ink)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            Text(TitreDeChuqqah.compose(chuqqah.titre, taille: 24))
+                .foregroundStyle(theme.ink)
+                .lineLimit(3)
+                .minimumScaleFactor(0.85)
+                .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            if let attaque {
+                Text(attaque)
+                    .font(ONTUI.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .padding(spacing.l)
+        .frame(maxWidth: .infinity, minHeight: hauteur, maxHeight: hauteur, alignment: .topLeading)
+        // Le numéro, gravé dans l'angle : « ce qui est gravé ».
+        // L'introduction n'en porte pas : elle ouvre la série, elle n'en fait
+        // pas partie.
+        .background(alignment: .bottomTrailing) {
+            Text(verbatim: numero > 0 ? "\(numero)" : "")
+                .lineLimit(1)
+                .fixedSize()
+                .font(.custom(ONTFonts.names, size: 120, relativeTo: .largeTitle))
+                .foregroundStyle(theme.accent.opacity(0.12))
+                .padding(.trailing, spacing.l)
+                .offset(y: 18)
+                .accessibilityHidden(true)
+        }
+        .background(
+            RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
+                .fill(theme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous)
+                .strokeBorder(theme.separator)
+        )
+        .clipShape(.rect(cornerRadius: ONTRadius.card, style: .continuous))
+        .contentShape(.rect(cornerRadius: ONTRadius.card, style: .continuous))
+    }
+}
+
+/// Le titre d'une ḥuqqah, lu du vault en Markdown : les mots hébreux y sont
+/// entre `**`, l'emphase entre `*` (« ce qui *est* dit »). Les
+/// deux passent en Literata italique — le jeton de l'hébreu et l'italique
+/// d'un livre sont la même coupe —, le reste en Literata droite. Seul `**`
+/// était lu : l'emphase sortait avec ses astérisques (Gloire, 16/12/26).
+@MainActor
+enum TitreDeChuqqah {
+    static func compose(_ titre: String, taille: CGFloat) -> AttributedString {
+        var sortie = AttributedString()
+        for (morceau, italique) in morceaux(titre) {
+            var partie = AttributedString(morceau)
+            partie.font = italique
+                ? ONTUI.hebreu(.ecran(taille))
+                : .custom(ONTFonts.names, size: ONTUI.points(taille), relativeTo: .title)
+            sortie += partie
+        }
+        return sortie
+    }
+
+    /// Le titre sans ses marques, pour une barre de titre ou VoiceOver.
+    static func brut(_ titre: String) -> String {
+        morceaux(titre).map(\.0).joined()
+    }
+
+    /// Découpe aux astérisques : un morceau sur deux est en italique, que la
+    /// marque soit simple ou double. Une marque orpheline reste du texte.
+    nonisolated static func morceaux(_ titre: String) -> [(String, Bool)] {
+        var sortie: [(String, Bool)] = []
+        var courant = ""
+        var italique = false
+        var reste = Substring(titre)
+        while let etoile = reste.firstIndex(of: "*") {
+            courant += reste[..<etoile]
+            var apres = reste[etoile...].dropFirst()
+            if apres.first == "*" { apres = apres.dropFirst() }
+            // Une marque qui ne se referme pas n'en est pas une.
+            if !italique, !apres.contains("*") {
+                courant += reste[etoile..<apres.startIndex]
+                reste = apres
+                continue
+            }
+            if !courant.isEmpty { sortie.append((courant, italique)) }
+            courant = ""
+            italique.toggle()
+            reste = apres
+        }
+        courant += reste
+        if !courant.isEmpty { sortie.append((courant, italique)) }
+        return sortie
+    }
+}
+
+/// **Une ḥuqqah se lit comme un livre** (Gloire, 16/12/26 : « un plein écran
+/// comme quand on est dans les livres ONT, à la différence qu'il n'y a pas
+/// de verset »). Même page que `ChapterView` — le parchemin, un en-tête
+/// centré, le texte à la largeur de lecture — et non plus une liste de
+/// cartes.
+private struct PageDeChuqqah: View {
+    @Environment(\.ontTheme) private var theme
+    private var spacing = ONTSpacing()
+
+    let chuqqah: Chuqqah
+
+    @Environment(ChuqqotModel.self) private var model
+    @Environment(Router.self) private var router
+    /// Le bloc en haut de la page. Donné dès la création : la page s'ouvre à
+    /// sa place, sans défiler sous les yeux du lecteur.
+    @State private var topBlock: Int?
+    /// Le bloc qu'on rejoint ; `nil` une fois la page posée.
+    @State private var arrival: Int?
+
+    init(chuqqah: Chuqqah, resumingAt block: Int?) {
+        self.chuqqah = chuqqah
+        _topBlock = State(initialValue: block)
+        _arrival = State(initialValue: block)
+    }
+
+    /// Rejoint `arrival` en deux passes, comme `ChapterView` : pendant la
+    /// poussée de la pile, la page n'a pas sa taille finale, et une position
+    /// posée trop tôt est défaite quand la transition finit. `nil` entre les
+    /// deux : redonner la même valeur ne déplacerait rien.
+    private func settleAtArrival() async {
+        guard let block = arrival else { return }
+        topBlock = block
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled else { return }
+        topBlock = nil
+        try? await Task.sleep(for: .milliseconds(20))
+        guard !Task.isCancelled else { return }
+        topBlock = block
+        model.reading(chuqqah.id, block: block)
+        arrival = nil
+    }
+
+    @ViewBuilder
+    private var text: some View {
+        VStack(spacing: spacing.s) {
+            Text(verbatim: "Ḥuqqah")
+                .font(theme.type.unitBookHebrew.font.lowercaseSmallCaps())
+                .foregroundStyle(theme.type.unitBook.color)
+            Text(TitreDeChuqqah.compose(chuqqah.titre, taille: 30))
+                .foregroundStyle(theme.type.display.color)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.top, spacing.l)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(TitreDeChuqqah.brut(chuqqah.titre)))
+        .accessibilityAddTraits(.isHeader)
+
+        ForEach(Array(chuqqah.blocs.enumerated()), id: \.offset) { _, bloc in
+            BlocDeFiche(block: bloc, titresPleins: true)
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            ParchmentPage {
+                LazyVStack(alignment: .leading, spacing: spacing.xl) { text }
+                    .scrollTargetLayout()
+            }
+            .frame(maxWidth: ONTLayout.pageWidth)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollPosition(id: $topBlock, anchor: .top)
+        .onAppear { model.reading(chuqqah.id, block: nil) }
+        .onDisappear { model.stoppedReading(chuqqah.id) }
+        .task(id: arrival) { await settleAtArrival() }
+        .onChange(of: topBlock) { _, block in
+            // En chemin, ce qui passe à l'écran n'est pas ce qu'on lit : le
+            // retenir effacerait l'endroit qu'on rejoint.
+            if arrival == nil, let block { model.reading(chuqqah.id, block: block) }
+        }
+        .onChange(of: router.chuqqahDestination, initial: true) { _, destination in
+            guard let destination, destination.id == chuqqah.id else { return }
+            if let block = destination.block { arrival = block }
+            router.chuqqahOpened()
+        }
+        .ontFullPageScreenshot {
+            ParchmentPage {
+                VStack(alignment: .leading, spacing: spacing.xl) { text }
+            }
+            .foregroundStyle(theme.ink)
+            .background(theme.background.overlay(theme.screenVeil))
+        }
+        // Une ḥuqqah n'est pas le corpus : gloses et niveau 3 y restent
+        // visibles. Voir `ONTTheme.horsCorpus`.
+        .environment(\.ontTheme, theme.horsCorpus)
         .ontScreen()
-        // Le titre dans la barre, et non un titre dessiné en tête du corps :
-        // c'est lui que le bouton de retour reprend pour nommer d'où l'on
-        // vient. Dessiné dans le corps, toutes les pages s'appelleraient
-        // « Chuqqot ».
-        .navigationTitle(chuqqah.titre)
+        // Comme un chapitre : le titre est dans la page, pas dans la barre.
+        .ontTitreDEcran("")
         .ontTitreCompact()
     }
 }
+
 
 /// L'état vide — et il doit dire la **vérité**.
 ///
@@ -254,6 +526,7 @@ private struct PageDeChuqqah: View {
 /// brouillons par un autre chemin.
 private struct EnAttenteDeValidation: View {
     @Environment(\.ontTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var spacing = ONTSpacing()
 
     // **Un écran vide arrive, lui aussi.**
@@ -271,8 +544,38 @@ private struct EnAttenteDeValidation: View {
     // Les quatre éléments se suivent comme des rangées le feraient — l'onglet
     // ne dit pas « il n'y a rien » d'une autre voix que les autres.
     var body: some View {
+        #if os(macOS)
+            // **Dans une ScrollView, sur le Mac seulement.** Posée nue sous
+            // `ONTPileAnimee`, avec `.frame(maxHeight: .infinity)`, la page vide
+            // remontait une hauteur idéale démesurée jusqu'à la
+            // `NavigationSplitView` : toute la fenêtre glissait hors champ,
+            // barre latérale comprise, et l'onglet paraissait blanc (#1012,
+            // mesuré le 24/12/26 dans une VM). Une ScrollView propose une
+            // hauteur finie et range le contenu en haut.
+            //
+            // Pas sur iPhone : le champ de recherche de l'onglet s'y range sous
+            // le titre tant qu'aucune vue ne défile, et une ScrollView le
+            // replierait — mesuré sur un simulateur, il disparaissait.
+            ScrollView { contenu }
+        #else
+            if dynamicTypeSize.isAccessibilitySize {
+                // Plus haut que l'écran, le texte remontait sous le titre et
+                // le champ, illisible (#1154). Il défile donc, quitte à
+                // replier le champ de recherche.
+                ScrollView { contenu }
+            } else {
+                contenu
+                    // L'état vide se range **en haut** de la page. Centré
+                    // verticalement, il se lirait comme une alerte au milieu d'un
+                    // écran, alors qu'il décrit une situation parfaitement normale.
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+        #endif
+    }
+
+    private var contenu: some View {
         VStack(alignment: .leading, spacing: spacing.s) {
-            Image(systemName: "square.stack.3d.up.fill")
+            Image(systemName: "books.vertical.fill")
                 .font(.system(size: ONTUI.points(28), weight: .light))
                 .foregroundStyle(ONTColors.brandInk(theme.mode))
                 .ontApparition(0)
@@ -281,16 +584,17 @@ private struct EnAttenteDeValidation: View {
                 .foregroundStyle(theme.ink)
                 .ontApparition(1)
             Text(
-                "Les chuqqot sont écrites et attendent leur validation. "
-                    + "Elles paraîtront ici une à une, dès qu'elles seront arrêtées."
+                """
+                    Les ḥuqqot sont écrites et attendent leur validation. \
+                    Elles paraîtront ici une à une, dès qu'elles seront arrêtées.
+                    """
             )
             .font(ONTUI.body)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             .ontApparition(2)
             Text(
-                "Un énoncé permanent ne se publie pas « en attente » : "
-                    + "il se contredirait lui-même."
+                "Un énoncé permanent ne se publie pas « en attente » : il se contredirait lui-même."
             )
             .font(ONTUI.footnote)
             .foregroundStyle(.secondary)
@@ -301,10 +605,6 @@ private struct EnAttenteDeValidation: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, spacing.page)
         .padding(.top, spacing.xl)
-        // L'état vide se range **en haut** de la page. Centré verticalement, il
-        // se lirait comme une alerte au milieu d'un écran, alors qu'il décrit
-        // une situation parfaitement normale.
-        .frame(maxHeight: .infinity, alignment: .top)
         // Les trois textes se lisent d'un seul tenant à VoiceOver. Séparés, le
         // lecteur entend « Rien à lire pour l'instant » et balaie avant la
         // raison — c'est-à-dire avant la seule chose que cet écran a à dire.

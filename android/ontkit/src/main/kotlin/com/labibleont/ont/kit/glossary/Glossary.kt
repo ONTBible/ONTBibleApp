@@ -40,7 +40,22 @@ public data class GlossaryEntry(
     public val bodyCount: Int,
     /** Occurrences dans les gloses (niveau 2). */
     public val glossCount: Int,
-)
+    public val language: SourceLanguage = SourceLanguage.HEBREW,
+    public val nature: WordNature = WordNature.WORD,
+    public val theme: WordTheme? = null,
+    /** Son grec, pour un mot que le grec seul écrit (`ἀγορά`) (#1147). */
+    public val greek: kotlin.collections.List<GreekForm> = emptyList(),
+) {
+    /**
+     * L'or des intraduisibles. Un nom de YHWH le porte même quand le texte ne le
+     * balise pas encore : ce sont les seuls Shemot de cette couleur (#1212).
+     */
+    public val isGold: Boolean get() = tagged || nature == WordNature.DIVINE_NAME
+
+    /** Voir [attestedLanguages]. */
+    public val languages: kotlin.collections.List<SourceLanguage>
+        get() = attestedLanguages(language, hebrew, greek)
+}
 
 /**
  * Le niveau où une forme paraît (§2.1).

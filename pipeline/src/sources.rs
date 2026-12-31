@@ -43,14 +43,19 @@
 //! voudra les lemmes, un fichier frère les portera, et la question se posera
 //! là, isolée.
 
-use crate::schema::{Block, Chapter, CibleDuNiveauTrois, Inline};
+use crate::schema::{Block, Chapter, CibleDuNiveauTrois, Inline, Reunion};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
 /// Le dossier des sources dans le vault.
+///
+/// `config::SOURCES` le redit, et c'est voulu : ce module se compile sans les
+/// analyseurs (le site le prend en `default-features = false`), `config` non.
+/// Le contrôle des chemins surveillés du vault ne lit que `config.rs` ; une
+/// épreuve de `config` garde les deux égaux.
 pub const SOURCES: &str = "sources";
 
 // ───────────────────────── ce qu'on lit dans le vault ─────────────────────
@@ -141,6 +146,10 @@ pub struct EditionsComparees {
 struct VersetSource {
     c: u32,
     v: u32,
+    /// Où lire ce bloc, quand un numéro de chapitre ne le dit pas —
+    /// « 1Q23, fragment 3 ».
+    #[serde(default)]
+    label: Option<String>,
     w: Vec<MotSource>,
 }
 
@@ -275,6 +284,20 @@ pub struct VersetPublie {
     /// est exact : il n'y a rien à ouvrir.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mots: Vec<MotPublie>,
+    /// **Le bloc du témoin que ce verset montre**, quand le témoin n'a pas de
+    /// versets à mettre en face — un chapitre grec entier, « 12 ».
+    ///
+    /// Absent partout ailleurs, et c'est ce qui garde la forme lisible par les
+    /// apps déjà installées : elles ignorent le champ et montrent `t`. Présent,
+    /// il dit à la liseuse que `t` est **plus large** que le verset ONT, et
+    /// qu'elle doit l'annoncer au lieu de le laisser passer pour un vis-à-vis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bloc: Option<String>,
+    /// **Où lire ce bloc**, quand le vault le nomme autrement que par un
+    /// chapitre : un fragment de Qumrân n'est pas « le chapitre 3 ». Les apps
+    /// déjà installées l'ignorent et disent le numéro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// Un mot du texte source, et la fiche qu'il ouvre quand il en ouvre une.
@@ -310,6 +333,23 @@ pub struct MotPublie {
     /// vault.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub translit: Option<String>,
+    /// **La personne que ce mot nomme** : la clé de sa fiche dans
+    /// `shemot.json`, telle que la carte des personnes du vault la donne —
+    /// `sources/personnes/<témoin>/<livre>.json`.
+    ///
+    /// Absente sur la plupart des mots, comme `translit` : un mot qui ne
+    /// nomme personne n'écrit pas la clé. `default` en plus de
+    /// `skip_serializing_if`, pour que `bin/departager` relise un fichier
+    /// d'avant la carte sans échouer.
+    ///
+    /// Quand elle est là, `cible` est la même fiche de Shem : la carte a été
+    /// faite verset par verset, le numéro de Strong ne sépare pas deux
+    /// homonymes, et c'est elle qui l'emporte. Le champ reste distinct de
+    /// `cible` parce qu'il dit autre chose — « ce mot désigne ce porteur-là »,
+    /// un fait établi par le vault, et non « ce mot ouvre cette fiche », une
+    /// jointure que le pipeline a pu déduire de la forme.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     /// La fiche ONT que ce mot ouvre — absente quand aucune ne lui correspond.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cible: Option<CibleDuNiveauTrois>,
@@ -423,6 +463,12 @@ pub struct LiaisonDesMots {
     /// indiscernables et les laisse tous deux inertes — alors que le témoin
     /// vocalise, et que la réponse est écrite des deux côtés.
     hebreu_de: HashMap<String, (String, String)>,
+    /// **Les fiches de mots courants** (#967), par clé interne.
+    ///
+    /// Elles cèdent leur mot à un construit voisin : voir
+    /// `rendre_aux_construits`. Vide tant que `build` ne la remplit pas — les
+    /// épreuves de la jointure construisent comme avant.
+    courants: HashSet<String>,
 }
 
 /// Par quelle table une clé disputée est arrivée.
@@ -539,6 +585,63 @@ impl LiaisonDesMots {
             consonantiques,
             disputes,
             hebreu_de,
+            courants: HashSet::new(),
+        }
+    }
+
+    /// Désigne les fiches de mots courants, qui cèdent leur mot à un
+    /// construit voisin.
+    pub fn mots_courants<'a>(&mut self, lemmes: impl IntoIterator<Item = &'a str>) {
+        self.courants = lemmes.into_iter().map(|l| cle_de(false, l)).collect();
+    }
+
+    /// **Un mot courant rend sa place au construit dont il est la moitié.**
+    ///
+    /// `tov meʾod` déclare `2896 a + 3966`, et `Reḥovot-ʿIr` `7344 + 5892 b`.
+    /// Tant que `meʾod` et `ʿir` n'avaient pas de fiche, leur numéro n'avait
+    /// qu'un prétendant — le construit — et Gn 1:31, Gn 10:11 l'ouvraient. Les
+    /// publier comme mots courants (#967) leur donnait le numéro **seul**, et la
+    /// règle d'arité les faisait gagner partout, y compris dans le construit.
+    ///
+    /// Ici, deux mots **voisins** dont les numéros sont, dans l'ordre, ceux
+    /// d'un construit, l'ouvrent ensemble — mais seulement à la place d'une
+    /// fiche de mot courant ou d'aucune. Une entrée du document de référence
+    /// garde son mot (`tov` en Gn 1:31, `ʾelohim` dans *YHWH ʾElohim*) : c'est
+    /// la préséance de `yield_to_reference_entries`, au niveau du mot.
+    /// Validé par le Vault le 25 décembre 2026.
+    fn rendre_aux_construits(&self, mots: &mut [MotPublie]) {
+        if self.courants.is_empty() {
+            return;
+        }
+        let mut par_paire: HashMap<(&str, &str), Option<&str>> = HashMap::new();
+        for (cle, numeros) in &self.strong_de {
+            if let [a, b] = numeros.as_slice() {
+                par_paire
+                    .entry((a.as_str(), b.as_str()))
+                    .and_modify(|seul| *seul = None)
+                    .or_insert(Some(cle.as_str()));
+            }
+        }
+        let numeros: Vec<Option<String>> = mots
+            .iter()
+            .map(|m| m.lem.as_deref().map(numero_nu))
+            .collect();
+        for i in 1..mots.len() {
+            let (Some(a), Some(b)) = (&numeros[i - 1], &numeros[i]) else {
+                continue;
+            };
+            let Some(Some(construit)) = par_paire.get(&(a.as_str(), b.as_str())) else {
+                continue;
+            };
+            for mot in &mut mots[i - 1..=i] {
+                let cede = match &mot.cible {
+                    None => true,
+                    Some(c) => self.courants.contains(&cle_de_la_cible(c)),
+                };
+                if cede {
+                    mot.cible = Some(cible_de(construit));
+                }
+            }
         }
     }
 
@@ -925,6 +1028,9 @@ pub struct Translitterations {
 pub struct BilanDesTranslitterations {
     /// Mots translittérés par le niveau 3 de leur **propre verset**.
     pub par_le_verset: u32,
+    /// Mots que la table du vault translittère, faute de niveau 3 dans leur
+    /// verset.
+    pub par_la_table: u32,
     /// Mots que seul le corpus entier a su translittérer.
     pub par_le_corpus: u32,
     /// Mots dont le verset et le corpus ne disent **pas la même chose**. Le
@@ -943,7 +1049,7 @@ pub struct BilanDesTranslitterations {
 
 impl BilanDesTranslitterations {
     pub fn couverts(&self) -> u32 {
-        self.par_le_verset + self.par_le_corpus
+        self.par_le_verset + self.par_la_table + self.par_le_corpus
     }
 
     pub fn total(&self) -> u32 {
@@ -1184,7 +1290,14 @@ impl Translitterations {
         self.par_forme.get(&sans_cantillation(mot)).cloned()
     }
 
-    /// **La jointure telle qu'elle est publiée** — le verset, puis le corpus.
+    /// **La jointure telle qu'elle est publiée** — le verset, puis la table du
+    /// vault, puis le corpus.
+    ///
+    /// `de_la_table` est ce que la table dit du mot **à sa place** :
+    /// - `None` : la table ne connaît pas ce verset — le corpus répond ;
+    /// - `Some(None)` : elle le connaît, et ce mot n'a pas de lecture (un
+    ///   *ketiv* sans points). Rien ne s'affiche, et le corpus n'est pas
+    ///   consulté : il ne connaît que la forme, la table connaît le mot.
     ///
     /// Rend aussi ce qu'il faut pour le bilan : le verset l'emporte, et l'on
     /// sait dire quand il contredit le corpus.
@@ -1193,6 +1306,7 @@ impl Translitterations {
         unite: &str,
         position: usize,
         mot: &str,
+        de_la_table: Option<Option<&str>>,
         bilan: &mut BilanDesTranslitterations,
     ) -> Option<String> {
         let du_corpus = self.pour(mot);
@@ -1210,14 +1324,18 @@ impl Translitterations {
                 bilan.par_le_verset += 1;
                 Some(du_verset)
             }
-            None => match du_corpus {
-                Some(d) => {
-                    bilan.par_le_corpus += 1;
-                    Some(d)
+            None => match (de_la_table, du_corpus) {
+                (Some(Some(lue)), _) => {
+                    bilan.par_la_table += 1;
+                    Some(lue.to_string())
                 }
-                None => {
+                (Some(None), _) | (None, None) => {
                     bilan.sans += 1;
                     None
+                }
+                (None, Some(d)) => {
+                    bilan.par_le_corpus += 1;
+                    Some(d)
                 }
             },
         }
@@ -1397,6 +1515,52 @@ fn deplier(reference: &str, versets_par_chapitre: &BTreeMap<u32, u32>) -> Option
     tout(nombre(&r)?)
 }
 
+/// Replie une plage biblique dépliée selon les réunions de l'unité.
+///
+/// Chaque élément rendu est **un verset ONT**, et porte les versets bibliques
+/// qu'il couvre — un seul d'ordinaire, plusieurs là où l'unité en réunit. La
+/// jointure reste positionnelle : la position `i` du résultat est le verset
+/// `i` de l'unité.
+///
+/// Refuse plutôt que deviner : une réunion hors de la plage, ou qui en
+/// chevauche une autre, donnerait une jointure décalée que rien ne trahit.
+pub fn replier(plage: &[(u32, u32)], reunions: &[Reunion]) -> Result<Vec<Vec<(u32, u32)>>, String> {
+    let mut triees = reunions.to_vec();
+    triees.sort_by_key(|r| (r.chapitre, r.premier));
+    for paire in triees.windows(2) {
+        let (a, b) = (paire[0], paire[1]);
+        if a.chapitre == b.chapitre && b.premier <= a.dernier {
+            return Err(format!(
+                "les réunions {}:{}-{} et {}:{}-{} se chevauchent",
+                a.chapitre, a.premier, a.dernier, b.chapitre, b.premier, b.dernier
+            ));
+        }
+    }
+
+    let mut groupes: Vec<Vec<(u32, u32)>> = plage.iter().map(|r| vec![*r]).collect();
+    // À rebours : replier une réunion ne déplace que ce qui la suit, donc les
+    // positions des réunions encore à traiter restent justes.
+    for r in triees.iter().rev() {
+        let hors_plage = || {
+            format!(
+                "la réunion {}:{}-{} sort de la plage de l'unité",
+                r.chapitre, r.premier, r.dernier
+            )
+        };
+        let debut = plage
+            .iter()
+            .position(|&x| x == (r.chapitre, r.premier))
+            .ok_or_else(hors_plage)?;
+        let fin = debut + (r.dernier - r.premier) as usize;
+        if plage.get(fin) != Some(&(r.chapitre, r.dernier)) {
+            return Err(hors_plage());
+        }
+        let reunis = plage[debut..=fin].to_vec();
+        groupes.splice(debut..=fin, [reunis]);
+    }
+    Ok(groupes)
+}
+
 // ───────────────────────────────── l'émission ─────────────────────────────
 
 /// Ce que la préparation rend : de quoi écrire, et de quoi parler.
@@ -1460,6 +1624,8 @@ pub struct Preparation {
     /// Ce que la jointure des translittérations a donné — voir
     /// [`BilanDesTranslitterations`].
     pub translitterations: BilanDesTranslitterations,
+    /// Les mots émis qui nomment une personne de la carte.
+    pub person_words: u32,
 }
 
 /// Accroche les divergences d'éditions aux positions d'une unité.
@@ -1477,13 +1643,16 @@ pub struct Preparation {
 ///
 /// La position, elle, est unique par construction.
 fn attacher(
-    plage: &[(u32, u32)],
+    plage: &[Vec<(u32, u32)>],
     versets: &[VersetPublie],
     par_ref: &BTreeMap<(u32, u32), Vec<EntreeApparat>>,
 ) -> Vec<DivergencePubliee> {
     let mut out = Vec::new();
-    for (i, cle_ref) in plage.iter().enumerate() {
-        for e in par_ref.get(cle_ref).into_iter().flatten() {
+    for (i, refs) in plage.iter().enumerate() {
+        for e in refs
+            .iter()
+            .flat_map(|r| par_ref.get(r).into_iter().flatten())
+        {
             out.push(DivergencePubliee {
                 i,
                 n: versets[i].n,
@@ -1501,13 +1670,305 @@ fn attacher(
 ///
 /// Un vault sans `sources/` rend `Ok(None)` : la couche est facultative, et
 /// son absence n'est pas une panne.
+/// La table des translittérations d'un livre, tenue par le vault :
+/// `sources/translitterations/<témoin>/<livre>.json`, de la forme
+/// `{"Gen.5.1": ["zèh", "séfèř", …]}`.
+///
+/// **La clé est la place du mot**, alignée sur `w` dans le `.jsonl` du témoin
+/// — pas sa forme : l'accent change parfois la lecture d'une même graphie. Le
+/// vault l'engendre de ses règles depuis les points, et c'est lui qui en
+/// répond ; on la lit, on ne la corrige pas.
+///
+/// Absente, elle rend une table vide : un livre sans table garde la récolte
+/// du niveau 3. Présente mais illisible, elle arrête tout — se taire ferait
+/// disparaître des milliers de translittérations sans qu'aucun compte ne le
+/// dise autrement qu'en baisse.
+fn lire_la_table_des_lectures(
+    dossier: &Path,
+    temoin: &str,
+    livre: &str,
+) -> Result<HashMap<String, Vec<Option<String>>>, String> {
+    read_word_table(dossier, "translitterations", temoin, livre)
+}
+
+/// **La carte des personnes d'un livre**, tenue par le vault :
+/// `sources/personnes/<témoin>/<livre>.json`, de la même forme que la table
+/// des translittérations — par verset, une liste alignée sur `w`, qui porte la
+/// clé d'une fiche de `lexique/` ou `null`. Les versets sans personne sont
+/// absents. Voir [`attach_persons`] pour ce qu'on en fait, et ce qu'on refuse.
+fn read_person_map(
+    dossier: &Path,
+    temoin: &str,
+    livre: &str,
+) -> Result<HashMap<String, Vec<Option<String>>>, String> {
+    read_word_table(dossier, PERSONS, temoin, livre)
+}
+
+/// Le dossier de `sources/` qui porte la carte des personnes.
+const PERSONS: &str = "personnes";
+
+/// Une table du vault **alignée sur les mots** d'un témoin :
+/// `sources/<couche>/<témoin>/<livre>.json`. Absente, elle est vide ;
+/// présente mais illisible, elle arrête tout.
+fn read_word_table(
+    dossier: &Path,
+    layer: &str,
+    temoin: &str,
+    livre: &str,
+) -> Result<HashMap<String, Vec<Option<String>>>, String> {
+    let chemin = dossier
+        .join(layer)
+        .join(temoin)
+        .join(format!("{livre}.json"));
+    if !chemin.is_file() {
+        return Ok(HashMap::new());
+    }
+    let brut =
+        fs::read_to_string(&chemin).map_err(|e| format!("lecture de {}: {e}", chemin.display()))?;
+    serde_json::from_str(&brut).map_err(|e| format!("{} illisible : {e}", chemin.display()))
+}
+
+/// **Les personnes d'un verset**, alignées sur les mots que le témoin
+/// étiquette — ceux que [`MotPublie`] émet.
+///
+/// `words` est le verset entier, `w` du témoin : sa forme, et s'il est
+/// étiqueté. `keys` est la ligne de la carte pour ce verset, alignée sur
+/// `w`. `resolve_person` rend la clé de la fiche **livrée** que la clé de la
+/// carte désigne, ou rien.
+///
+/// ## Trois refus, et tous arrêtent la construction
+///
+/// La table des translittérations se contente d'un relevé quand elle ne
+/// s'aligne pas : le verset s'en passe, et rien de faux ne s'affiche. Une
+/// personne, si : rattacher un nom au mauvais mot, c'est faire toucher au
+/// lecteur un porteur qui n'est pas celui du texte. Et une clé qui ne mène à
+/// aucune fiche ouvrirait une feuille vide. Le vault engendre la carte ; une
+/// carte fausse est un défaut du vault, et il se dit avec le livre, le verset
+/// et le mot.
+///
+/// - **une clé sans fiche livrée** ;
+/// - **une ligne qui ne compte pas autant de mots que le verset** ;
+/// - **une clé posée sur un mot que le témoin n'étiquette pas** : ce mot
+///   n'est pas émis, la personne serait perdue en silence.
+fn attach_persons(
+    reference: &str,
+    words: &[(&str, bool)],
+    keys: &[Option<String>],
+    resolve_person: &dyn Fn(&str) -> Option<String>,
+) -> Result<Vec<Option<String>>, String> {
+    if keys.len() != words.len() {
+        return Err(format!(
+            "{reference} : la carte des personnes porte {} mots, le témoin {} — \
+             elle ne s'aligne plus sur le verset",
+            keys.len(),
+            words.len()
+        ));
+    }
+    let mut persons = Vec::new();
+    for (position, ((form, tagged), key)) in words.iter().zip(keys).enumerate() {
+        let person = match key {
+            Some(key) => {
+                let Some(lemma) = resolve_person(key) else {
+                    return Err(format!(
+                        "{reference}, mot {} ({form}) : la carte des personnes désigne \
+                         « {key} », qui n'est aucune fiche livrée",
+                        position + 1
+                    ));
+                };
+                if !tagged {
+                    return Err(format!(
+                        "{reference}, mot {} ({form}) : la carte des personnes y place \
+                         « {key} », mais le témoin n'étiquette pas ce mot — il n'est pas \
+                         émis, et la personne serait perdue",
+                        position + 1
+                    ));
+                }
+                Some(lemma)
+            }
+            None => None,
+        };
+        if *tagged {
+            persons.push(person);
+        }
+    }
+    Ok(persons)
+}
+
+/// **La carte l'emporte sur le numéro de Strong.** Le numéro ne sépare pas
+/// deux porteurs du même nom ; la carte, faite verset par verset, sait lequel
+/// le texte désigne. Mesuré sur la copie d'essai du vault du 23 décembre
+/// 2026 : sur 522 mots rattachés, 86 ouvraient une autre fiche par le numéro —
+/// `Ḥawilah` le pays là où *Bereshit* 10:7 nomme `Ḥawilah`, fils de Kush.
+fn apply_persons(mots: &mut [MotPublie], persons: Vec<Option<String>>) {
+    for (mot, person) in mots.iter_mut().zip(persons) {
+        if let Some(lemma) = person {
+            mot.cible = Some(CibleDuNiveauTrois::Shem {
+                lemma: lemma.clone(),
+            });
+            mot.person = Some(lemma);
+        }
+    }
+}
+
+/// Le dossier des tables de vis-à-vis, sous `sources/`.
+const ALIGNMENTS: &str = "vis-a-vis";
+
+/// **La table de vis-à-vis d'un livre**, tenue par le vault :
+/// `sources/vis-a-vis/<témoin>/<livre ONT>.json`, de la forme
+/// `{"<unité>": ["12", null, "12", "13"]}` — une entrée par verset ONT, dans
+/// l'ordre de l'unité, qui nomme le chapitre du témoin à montrer en face, ou
+/// `null` quand le témoin n'a rien pour ce verset.
+///
+/// Elle sert les livres dont le témoin **n'a pas la numérotation de l'ONT** :
+/// un texte découpé en chapitres seulement ne peut pas se joindre par plage,
+/// et c'est le vault qui sait quel chapitre répond à quel verset.
+///
+/// Nommée par le livre **ONT** et non par le livre du témoin : ses clés sont
+/// des unités ONT, et c'est à elles qu'elle appartient.
+///
+/// Absente, elle rend une table vide. Illisible, elle arrête tout.
+fn read_alignment_table(
+    dossier: &Path,
+    temoin: &str,
+    livre: &str,
+) -> Result<BTreeMap<String, Vec<Option<String>>>, String> {
+    let chemin = dossier
+        .join(ALIGNMENTS)
+        .join(temoin)
+        .join(format!("{livre}.json"));
+    if !chemin.is_file() {
+        return Ok(BTreeMap::new());
+    }
+    let brut =
+        fs::read_to_string(&chemin).map_err(|e| format!("lecture de {}: {e}", chemin.display()))?;
+    serde_json::from_str(&brut).map_err(|e| format!("{} illisible : {e}", chemin.display()))
+}
+
+/// Un chapitre du témoin, joint d'un seul tenant.
+struct WitnessChapter {
+    text: String,
+    label: Option<String>,
+    words: Vec<MotPublie>,
+}
+
+/// Réunit les versets d'un témoin en chapitres, dans l'ordre des versets.
+fn witness_chapters(
+    texts: &BTreeMap<(u32, u32), String>,
+    words: &BTreeMap<(u32, u32), Vec<MotPublie>>,
+    labels: &BTreeMap<u32, String>,
+) -> BTreeMap<u32, WitnessChapter> {
+    let mut chapters: BTreeMap<u32, WitnessChapter> = BTreeMap::new();
+    // `BTreeMap` rend les clés triées : (chapitre, verset) croissants.
+    for (reference, text) in texts {
+        let chapter = chapters.entry(reference.0).or_insert(WitnessChapter {
+            text: String::new(),
+            label: labels.get(&reference.0).cloned(),
+            words: Vec::new(),
+        });
+        if !chapter.text.is_empty() {
+            chapter.text.push(' ');
+        }
+        chapter.text.push_str(text);
+        chapter
+            .words
+            .extend(words.get(reference).cloned().unwrap_or_default());
+    }
+    chapters
+}
+
+/// Pourquoi une ligne de la table ne se déplie pas.
+#[derive(Debug)]
+enum AlignmentRefusal {
+    /// Le compte ne tombe pas sur l'unité. C'est le sort d'un brouillon qui
+    /// vient de gagner un verset : il suit la garde de jointure, qui saute
+    /// l'unité et le dit, et n'arrête que sur une unité validée.
+    Count(String),
+    /// La table nomme un chapitre que le témoin ne porte pas. Aucun brouillon
+    /// n'explique ça : la table affirme une chose fausse du témoin, et la
+    /// construction s'arrête.
+    UnknownChapter(String),
+}
+
+/// **Déplie une ligne de la table de vis-à-vis en versets publiés.**
+///
+/// Une entrée par verset ONT, **à son rang** : la jointure reste
+/// positionnelle, comme partout dans ce module. Un `null` garde sa place avec
+/// un texte vide — le retirer décalerait tous les versets qui le suivent, et
+/// un décalage produit un fichier bien formé que rien ne distingue d'un juste.
+///
+/// Le chapitre est **répété** sur chaque verset qui le nomme. C'est le prix
+/// d'une forme que les apps installées lisent déjà : elles prennent le verset
+/// à son rang et montrent `t`.
+///
+/// Refuse plutôt que deviner, et de deux façons qui ne se valent pas — voir
+/// [`AlignmentRefusal`].
+fn unfold_alignment(
+    numbers: &[u32],
+    row: &[Option<String>],
+    chapters: &BTreeMap<u32, WitnessChapter>,
+) -> Result<Vec<VersetPublie>, AlignmentRefusal> {
+    if row.len() != numbers.len() {
+        return Err(AlignmentRefusal::Count(format!(
+            "la table de vis-à-vis porte {} entrées, l'unité {} versets",
+            row.len(),
+            numbers.len()
+        )));
+    }
+    numbers
+        .iter()
+        .zip(row)
+        .map(|(&n, entry)| {
+            let Some(name) = entry else {
+                return Ok(VersetPublie {
+                    n,
+                    t: String::new(),
+                    mots: Vec::new(),
+                    bloc: None,
+                    label: None,
+                });
+            };
+            let chapter = name
+                .trim()
+                .parse::<u32>()
+                .ok()
+                .and_then(|c| chapters.get(&c))
+                .ok_or_else(|| {
+                    AlignmentRefusal::UnknownChapter(format!(
+                        "le verset {n} réclame le chapitre « {name} », que le témoin ne porte pas"
+                    ))
+                })?;
+            Ok(VersetPublie {
+                n,
+                t: chapter.text.clone(),
+                mots: chapter.words.clone(),
+                bloc: Some(name.trim().to_string()),
+                label: chapter.label.clone(),
+            })
+        })
+        .collect()
+}
+
+/// **Ce que `preparer` pose sur chaque mot émis**, et qu'il reçoit de
+/// `build` parce que c'est là que les fiches existent : la fiche qu'il ouvre,
+/// sa translittération, la personne qu'il nomme.
+pub struct WordAnnotations<'a> {
+    pub liaison: &'a mut LiaisonDesMots,
+    pub translitterations: &'a Translitterations,
+    /// **La fiche livrée qu'une clé de la carte des personnes désigne.**
+    ///
+    /// Passée, et non calculée ici : la clé d'une fiche est son nom de
+    /// fichier passé par `inline::slugify`, et `inline` vit derrière
+    /// `parsers`, comme `config`. C'est `build` qui sait quelles fiches
+    /// partent.
+    pub resolve_person: &'a dyn Fn(&str) -> Option<String>,
+}
+
 pub fn preparer(
     racine: &Path,
     unites: &[Chapter],
     transmissions: &BTreeMap<u32, (String, String)>,
     numero_vers_slug: &BTreeMap<u32, String>,
-    liaison: &mut LiaisonDesMots,
-    translitterations: &Translitterations,
+    annotations: WordAnnotations<'_>,
     // **L'estampille de cette génération, passée et non cherchée.**
     //
     // `config` vit derrière le jeu de fonctionnalités `parsers` ; ce module-ci
@@ -1521,6 +1982,11 @@ pub fn preparer(
     // quand une génération date, il l'inscrit.
     genere: &str,
 ) -> Result<Option<Preparation>, String> {
+    let WordAnnotations {
+        liaison,
+        translitterations,
+        resolve_person,
+    } = annotations;
     let dossier = racine.join(SOURCES);
     let manifeste = dossier.join("MANIFEST.json");
     if !manifeste.is_file() {
@@ -1551,6 +2017,9 @@ pub fn preparer(
     let mut longueurs: BTreeMap<(String, u32), Option<u32>> = BTreeMap::new();
     // Ce que la jointure des translittérations aura donné, pour le relevé.
     let mut bilan = BilanDesTranslitterations::default();
+    // Les mots émis qu'une personne de la carte a reçus — comptés à
+    // l'émission, pour la même raison que les disputes.
+    let mut person_words: u32 = 0;
 
     for (cle, t) in &vault.sources {
         temoins.insert(
@@ -1591,11 +2060,21 @@ pub fn preparer(
                     .flatten(),
             );
 
+            let table = lire_la_table_des_lectures(&dossier, cle, livre_source)?;
+            let person_map = read_person_map(&dossier, cle, livre_source)?;
+            // Les versets de la carte que le témoin a bien portés ; ceux qui
+            // restent après la lecture désignent un verset qui n'existe pas.
+            let mut mapped_verses: Vec<&str> = Vec::new();
+            // (chapitre, verset) → la lecture de chaque mot étiqueté, alignée
+            // sur `mots_par_ref` ; absent quand la table ne connaît pas le
+            // verset.
+            let mut lectures_par_ref: BTreeMap<(u32, u32), Vec<Option<String>>> = BTreeMap::new();
             // (chapitre, verset) → texte joint
             let mut par_ref: BTreeMap<(u32, u32), String> = BTreeMap::new();
             // (chapitre, verset) → les mots, quand le témoin les étiquette.
             let mut mots_par_ref: BTreeMap<(u32, u32), Vec<MotPublie>> = BTreeMap::new();
             let mut par_chapitre: BTreeMap<u32, u32> = BTreeMap::new();
+            let mut block_labels: BTreeMap<u32, String> = BTreeMap::new();
             for ligne in contenu.lines().filter(|l| !l.trim().is_empty()) {
                 let v: VersetSource = serde_json::from_str(ligne)
                     .map_err(|e| format!("{} : ligne illisible — {e}", chemin.display()))?;
@@ -1604,7 +2083,7 @@ pub fn preparer(
                         .map(|m| m.t.as_str())
                         .collect::<Vec<_>>()
                         .join(" ");
-                let mots: Vec<MotPublie> =
+                let mut mots: Vec<MotPublie> =
                     v.w.iter()
                         .filter(|m| m.oshb.is_some())
                         .map(|m| {
@@ -1618,18 +2097,72 @@ pub fn preparer(
                                 // décide de la translittération. Elle est posée
                                 // plus bas, quand la jointure est faite.
                                 translit: None,
+                                // Posée juste après, depuis la carte.
+                                person: None,
                                 t: m.t.clone(),
                                 lem: Some(o.lem.clone()),
                                 morph: Some(o.morph.clone()),
                             }
                         })
                         .collect();
+                liaison.rendre_aux_construits(&mut mots);
+                // **La table est lue par la place du mot dans `w`**, avant le
+                // filtre des mots étiquetés : c'est sur `w` entier qu'elle est
+                // alignée. Une longueur qui ne concorde pas ne s'aligne pas au
+                // hasard — le verset est relevé et se passe de la table.
+                let reference = format!("{livre_source}.{}.{}", v.c, v.v);
+                if let Some((mapped, keys)) = person_map.get_key_value(&reference) {
+                    let words: Vec<(&str, bool)> =
+                        v.w.iter()
+                            .map(|m| (m.t.as_str(), m.oshb.is_some()))
+                            .collect();
+                    let persons = attach_persons(&reference, &words, keys, resolve_person)?;
+                    apply_persons(&mut mots, persons);
+                    mapped_verses.push(mapped);
+                }
+                match table.get(&reference) {
+                    Some(lectures) if lectures.len() == v.w.len() => {
+                        let alignees: Vec<Option<String>> =
+                            v.w.iter()
+                                .zip(lectures)
+                                .filter(|(m, _)| m.oshb.is_some())
+                                .map(|(_, l)| l.clone())
+                                .collect();
+                        if !mots.is_empty() {
+                            lectures_par_ref.insert((v.c, v.v), alignees);
+                        }
+                    }
+                    Some(lectures) => releves.push(format!(
+                        "{reference} : la table des translittérations porte {} mots, le témoin {} \
+                         — le verset s'en passe",
+                        lectures.len(),
+                        v.w.len()
+                    )),
+                    None => {}
+                }
                 if !mots.is_empty() {
                     mots_par_ref.insert((v.c, v.v), mots);
                 }
                 par_ref.insert((v.c, v.v), texte);
+                if let Some(label) = v.label {
+                    block_labels.entry(v.c).or_insert(label);
+                }
                 let e = par_chapitre.entry(v.c).or_insert(0);
                 *e = (*e).max(v.v);
+            }
+
+            if mapped_verses.len() != person_map.len() {
+                let mut absent: Vec<&str> = person_map
+                    .keys()
+                    .map(String::as_str)
+                    .filter(|r| !mapped_verses.contains(r))
+                    .collect();
+                absent.sort();
+                return Err(format!(
+                    "{livre_source} : la carte des personnes désigne des versets que le \
+                     témoin {cle} ne porte pas — {}",
+                    absent.join(", ")
+                ));
             }
 
             // **Le versement au relevé des longueurs, ici et pas plus bas.**
@@ -1640,7 +2173,10 @@ pub fn preparer(
             // chapitre, elle, est un fait du témoin, pas de l'unité. La
             // mesurer avant est ce qui permet au contrôle d'aval d'attraper
             // précisément les brouillons que la garde laisse passer.
-            for (&c, &dernier) in &par_chapitre {
+            // Un témoin découpé en chapitres seulement écrit `v: 0` — « bloc
+            // sans verset ». Ce n'est pas une longueur de zéro, c'est
+            // l'absence de versets : ces chapitres ne se mesurent pas.
+            for (&c, &dernier) in par_chapitre.iter().filter(|(_, &dernier)| dernier > 0) {
                 longueurs
                     .entry((meta.slug.clone(), c))
                     .and_modify(|acquis| {
@@ -1654,11 +2190,60 @@ pub fn preparer(
             let mut unites_publiees: BTreeMap<String, Vec<VersetPublie>> = BTreeMap::new();
             // La plage biblique de chaque unité, gardée pour l'apparat : il
             // s'accroche aux mêmes positions que les versets.
-            let mut plages: BTreeMap<String, Vec<(u32, u32)>> = BTreeMap::new();
+            let mut plages: BTreeMap<String, Vec<Vec<(u32, u32)>>> = BTreeMap::new();
+            // La table de vis-à-vis, pour les unités sans plage biblique.
+            let alignment = read_alignment_table(&dossier, cle, &meta.slug)?;
+            let chapters = witness_chapters(&par_ref, &mots_par_ref, &block_labels);
+            if let Some(unknown) = alignment.keys().find(|id| {
+                !unites
+                    .iter()
+                    .any(|u| u.book_id == meta.slug && &u.id == *id)
+            }) {
+                return Err(format!(
+                    "{cle} : la table de vis-à-vis de {} nomme l'unité « {unknown} », \
+                     que le livre ne porte pas.",
+                    meta.slug
+                ));
+            }
             for u in unites.iter().filter(|u| u.book_id == meta.slug) {
-                let Some(reference) = u.subtitle.as_ref().and_then(|s| s.reference.as_deref())
-                else {
-                    continue; // une introduction ne recouvre aucun verset
+                let reference = u
+                    .subtitle
+                    .as_ref()
+                    .and_then(|s| s.reference.as_deref())
+                    .filter(|_| !alignment.contains_key(&u.id));
+                let Some(reference) = reference else {
+                    // Sans plage, seule la table du vault peut dire ce qui
+                    // répond à l'unité. Sans table non plus, c'est une
+                    // introduction : elle ne recouvre aucun verset.
+                    let Some(row) = alignment.get(&u.id) else {
+                        continue;
+                    };
+                    let numbers: Vec<u32> = u
+                        .blocks
+                        .iter()
+                        .flat_map(|b| match b {
+                            Block::Verses { verses } => verses.iter().map(|v| v.n).collect(),
+                            _ => Vec::new(),
+                        })
+                        .collect();
+                    match unfold_alignment(&numbers, row, &chapters) {
+                        Ok(verses) => {
+                            unites_publiees.insert(u.id.clone(), verses);
+                        }
+                        Err(AlignmentRefusal::UnknownChapter(reason)) => {
+                            return Err(format!("{} : {} — {reason}", cle, u.id));
+                        }
+                        Err(AlignmentRefusal::Count(reason)) => {
+                            let said = format!("{} : {} — {reason}", cle, u.id);
+                            // Même partage que la garde de jointure : une unité
+                            // validée engage, un brouillon se saute et se dit.
+                            if u.footer.as_ref().is_some_and(|f| f.locked) {
+                                return Err(said);
+                            }
+                            sautees.push(said);
+                        }
+                    }
+                    continue;
                 };
                 let Some(plage) = deplier(reference, &par_chapitre) else {
                     return Err(format!(
@@ -1666,6 +2251,27 @@ pub fn preparer(
                          Quatre formes sont admises — `3`, `7-8`, `9:18-29`, `1:1 — 2:3`.",
                         cle, u.id
                     ));
+                };
+                let bibliques = plage.len();
+                let verrouillee = u.footer.as_ref().is_some_and(|f| f.locked);
+
+                // ── Les réunions du §2.2 ──────────────────────────────────
+                //
+                // Un verset ONT peut porter deux versets bibliques que le
+                // texte hébreu tient ensemble. L'unité le déclare ; la plage
+                // se replie, et chaque position porte alors tous les versets
+                // qu'elle couvre. Une déclaration qui ne tombe pas dans la
+                // plage suit le sort d'un compte discordant.
+                let plage = match replier(&plage, &u.reunions) {
+                    Ok(groupes) => groupes,
+                    Err(raison) => {
+                        let dit = format!("{} : {} — {raison}", cle, u.id);
+                        if verrouillee {
+                            return Err(dit);
+                        }
+                        sautees.push(dit);
+                        continue;
+                    }
                 };
 
                 // ── La garde de jointure ──────────────────────────────────
@@ -1675,14 +2281,19 @@ pub fn preparer(
                 // l'unité — et un décalage produit un fichier bien formé que
                 // rien ne distingue d'un fichier juste. On s'arrête.
                 if plage.len() != u.verse_count as usize {
-                    let verrouillee = u.footer.as_ref().is_some_and(|f| f.locked);
+                    let reunis = if plage.len() == bibliques {
+                        String::new()
+                    } else {
+                        format!(", {} une fois les réunions repliées", plage.len())
+                    };
                     let dit = format!(
-                        "{} : {} annonce « {reference} » — {} versets bibliques — \
+                        "{} : {} annonce « {reference} » — {bibliques} versets bibliques{reunis} — \
                          mais en porte {}. Soit le sous-titre est faux, soit l'unité \
-                         est incomplète ; dans les deux cas la jointure serait fausse.",
+                         est incomplète, soit une réunion n'est pas déclarée \
+                         (`%% réunis : 2:11-12 %%`) ; dans tous les cas la jointure \
+                         serait fausse.",
                         cle,
                         u.id,
-                        plage.len(),
                         u.verse_count
                     );
                     // Une unité **verrouillée** qui diverge est un défaut : elle a
@@ -1743,7 +2354,7 @@ pub fn preparer(
                     .filter(|&i| numeros[i] < numeros[i - 1])
                     .collect();
                 let changements: Vec<usize> = (1..plage.len())
-                    .filter(|&i| plage[i].0 != plage[i - 1].0)
+                    .filter(|&i| plage[i][0].0 != plage[i - 1][0].0)
                     .collect();
                 if ruptures != changements {
                     releves.push(format!(
@@ -1755,23 +2366,46 @@ pub fn preparer(
                 }
 
                 let mut sortie = Vec::with_capacity(plage.len());
-                for (i, cle_ref) in plage.iter().enumerate() {
-                    let Some(texte) = par_ref.get(cle_ref) else {
-                        return Err(format!(
-                            "{} : {}:{} manque au témoin, réclamé par {}.",
-                            cle, cle_ref.0, cle_ref.1, u.id
-                        ));
-                    };
+                for (i, refs) in plage.iter().enumerate() {
+                    let mut textes = Vec::with_capacity(refs.len());
+                    for cle_ref in refs {
+                        let Some(texte) = par_ref.get(cle_ref) else {
+                            return Err(format!(
+                                "{} : {}:{} manque au témoin, réclamé par {}.",
+                                cle, cle_ref.0, cle_ref.1, u.id
+                            ));
+                        };
+                        textes.push(texte.as_str());
+                    }
+                    let texte = textes.join(" ");
                     // ── La translittération, à l'occurrence ──────────────
                     //
                     // `i` est la position dans l'unité, la même clé que
                     // `attacher` : le niveau 3 de **ce verset-là** répond
                     // d'abord, le corpus entier ensuite. Voir
                     // `Translitterations`.
-                    let mut mots = mots_par_ref.get(cle_ref).cloned().unwrap_or_default();
-                    for mot in &mut mots {
-                        mot.translit =
-                            translitterations.a_l_occurrence(&u.id, i, &mot.t, &mut bilan);
+                    let mut mots: Vec<MotPublie> = refs
+                        .iter()
+                        .flat_map(|r| mots_par_ref.get(r).cloned().unwrap_or_default())
+                        .collect();
+                    // La table se lit par référence biblique, donc avant tout
+                    // repli : un verset ONT qui en réunit deux enchaîne leurs
+                    // lectures dans l'ordre de leurs mots.
+                    let lectures: Vec<Option<Option<String>>> = refs
+                        .iter()
+                        .flat_map(|r| match lectures_par_ref.get(r) {
+                            Some(l) => l.iter().cloned().map(Some).collect::<Vec<_>>(),
+                            None => vec![None; mots_par_ref.get(r).map_or(0, Vec::len)],
+                        })
+                        .collect();
+                    for (mot, lecture) in mots.iter_mut().zip(&lectures) {
+                        mot.translit = translitterations.a_l_occurrence(
+                            &u.id,
+                            i,
+                            &mot.t,
+                            lecture.as_ref().map(Option::as_deref),
+                            &mut bilan,
+                        );
                     }
                     // **On compte à l'émission, pas à la lecture.**
                     //
@@ -1781,7 +2415,10 @@ pub fn preparer(
                     // qui n'en publie que 6 185 — un dénominateur qui n'est
                     // celui de personne, et un chiffre que le lecteur ne peut
                     // pas rapprocher de ce qu'il a sous les yeux.
-                    for m in mots_par_ref.get(cle_ref).into_iter().flatten() {
+                    for m in refs
+                        .iter()
+                        .flat_map(|r| mots_par_ref.get(r).into_iter().flatten())
+                    {
                         if !liaison.pretendants(&m.t, m.lem.as_deref()).is_empty() {
                             disputes.disputes += 1;
                             if m.cible.is_some() {
@@ -1789,10 +2426,13 @@ pub fn preparer(
                             }
                         }
                     }
+                    person_words += mots.iter().filter(|m| m.person.is_some()).count() as u32;
                     sortie.push(VersetPublie {
                         n: numeros.get(i).copied().unwrap_or((i + 1) as u32),
-                        t: texte.clone(),
+                        t: texte,
                         mots,
+                        bloc: None,
+                        label: None,
                     });
                 }
                 plages.insert(u.id.clone(), plage);
@@ -1932,6 +2572,7 @@ pub fn preparer(
             .filter_map(|(cle, n)| n.map(|n| (cle, n)))
             .collect(),
         translitterations: bilan,
+        person_words,
     }))
 }
 
@@ -2060,6 +2701,8 @@ fn sha256(octets: &[u8]) -> String {
 /// Les marques `==…==` de l'apparat du vault sont retirées : elles servent au
 /// traducteur, pas au lecteur.
 pub fn lire_transmissions(racine: &Path) -> Result<BTreeMap<u32, (String, String)>, String> {
+    // `config::CORPUS_ORDER` : ce module ne peut pas le lire, il se compile
+    // sans les analyseurs.
     let chemin = racine.join("corpus-order.md");
     let texte =
         fs::read_to_string(&chemin).map_err(|e| format!("lecture de {}: {e}", chemin.display()))?;
@@ -2125,6 +2768,75 @@ mod tests {
 
     /// **La jointure d'un mot à sa fiche, et son refus.**
     ///
+    fn genese_2_4_25() -> Vec<(u32, u32)> {
+        (4..=25).map(|v| (2, v)).collect()
+    }
+
+    /// `bereshit-2` : 22 versets bibliques, 21 versets ONT. Le verset 8 porte
+    /// 2:11 et 2:12, le verset 9 porte 2:13 — sans la réunion, la garde voit
+    /// 22 contre 21 et l'unité perd tout son texte source.
+    #[test]
+    fn une_reunion_replie_deux_versets_bibliques_en_un_verset_ont() {
+        let reunion = Reunion {
+            chapitre: 2,
+            premier: 11,
+            dernier: 12,
+        };
+        let groupes = replier(&genese_2_4_25(), &[reunion]).expect("une réunion dans la plage");
+        assert_eq!(groupes.len(), 21);
+        assert_eq!(groupes[6], [(2, 10)]);
+        assert_eq!(groupes[7], [(2, 11), (2, 12)]);
+        assert_eq!(groupes[8], [(2, 13)]);
+        assert_eq!(groupes[20], [(2, 25)]);
+
+        let sans = replier(&genese_2_4_25(), &[]).expect("sans réunion");
+        assert_eq!(sans.len(), 22, "sans déclaration, rien ne se replie");
+    }
+
+    #[test]
+    fn deux_reunions_se_replient_chacune_a_sa_place() {
+        let groupes = replier(
+            &genese_2_4_25(),
+            &[
+                Reunion {
+                    chapitre: 2,
+                    premier: 20,
+                    dernier: 22,
+                },
+                Reunion {
+                    chapitre: 2,
+                    premier: 5,
+                    dernier: 6,
+                },
+            ],
+        )
+        .expect("deux réunions");
+        assert_eq!(groupes.len(), 22 - 1 - 2);
+        assert_eq!(groupes[1], [(2, 5), (2, 6)]);
+        assert_eq!(groupes[15], [(2, 20), (2, 21), (2, 22)]);
+        assert_eq!(groupes[16], [(2, 23)]);
+    }
+
+    #[test]
+    fn une_reunion_hors_plage_ou_qui_chevauche_refuse() {
+        let plage = genese_2_4_25();
+        let hors = |c, p, d| Reunion {
+            chapitre: c,
+            premier: p,
+            dernier: d,
+        };
+        assert!(
+            replier(&plage, &[hors(2, 24, 26)]).is_err(),
+            "déborde la fin"
+        );
+        assert!(replier(&plage, &[hors(2, 2, 5)]).is_err(), "commence avant");
+        assert!(replier(&plage, &[hors(3, 1, 2)]).is_err(), "autre chapitre");
+        assert!(
+            replier(&plage, &[hors(2, 10, 12), hors(2, 12, 13)]).is_err(),
+            "se chevauchent"
+        );
+    }
+
     /// Les trois cas qui décident, et le troisième est le seul qui compte :
     /// une jointure qui se trompe est invisible au lecteur.
     #[test]
@@ -2239,28 +2951,28 @@ mod tests {
         // **Le même mot, deux versets, deux translittérations** — et aucune
         // des deux n'a été devinée.
         assert_eq!(
-            table.a_l_occurrence("bereshit-1", 0, "אֱלֹהִ֑ים", &mut bilan),
+            table.a_l_occurrence("bereshit-1", 0, "אֱלֹהִ֑ים", None, &mut bilan),
             Some("ʾElohim".to_string()),
             "au verset où l'auteur parle de YHWH"
         );
         assert_eq!(
-            table.a_l_occurrence("bereshit-1", 30, "אֱלֹהִ֖ים", &mut bilan),
+            table.a_l_occurrence("bereshit-1", 30, "אֱלֹהִ֖ים", None, &mut bilan),
             Some("ʾelohim".to_string()),
             "au verset où il parle des autres"
         );
         // Un mot qu'aucun apparat de son verset ne glose retombe sur le corpus.
         assert_eq!(
-            table.a_l_occurrence("bereshit-1", 5, "בְּרֹ֤א", &mut bilan),
+            table.a_l_occurrence("bereshit-1", 5, "בְּרֹ֤א", None, &mut bilan),
             None,
             "le corpus ne connaît que la forme exacte, pas le squelette"
         );
         assert_eq!(
-            table.a_l_occurrence("bereshit-1", 5, "בָּרָ֣א", &mut bilan),
+            table.a_l_occurrence("bereshit-1", 5, "בָּרָ֣א", None, &mut bilan),
             Some("bara".to_string())
         );
         // Et là où aucun verset ne tranche, l'ambiguïté vaut toujours silence.
         assert_eq!(
-            table.a_l_occurrence("bereshit-1", 5, "אֱלֹהִ֑ים", &mut bilan),
+            table.a_l_occurrence("bereshit-1", 5, "אֱלֹהִ֑ים", None, &mut bilan),
             None,
             "hors d'un verset qui le dise, choisir serait trancher"
         );
@@ -2286,18 +2998,61 @@ mod tests {
 
         let mut bilan = BilanDesTranslitterations::default();
         assert_eq!(
-            table.a_l_occurrence("bereshit-3", 2, "וַיִּקַּ֥ח", &mut bilan),
+            table.a_l_occurrence("bereshit-3", 2, "וַיִּקַּ֥ח", None, &mut bilan),
             Some("vayiqqach".to_string()),
             "ce que dit le verset, non ce que dit la moyenne du corpus"
         );
         assert_eq!(bilan.discordants, 1);
         // Ailleurs, le corpus reste la réponse.
         assert_eq!(
-            table.a_l_occurrence("bereshit-3", 9, "וַיִּקַּ֖ח", &mut bilan),
+            table.a_l_occurrence("bereshit-3", 9, "וַיִּקַּ֖ח", None, &mut bilan),
             Some("vayiqach".to_string())
         );
         assert_eq!(bilan.discordants, 1, "un désaccord, pas deux");
         assert_eq!(bilan.par_le_corpus, 1);
+    }
+
+    /// **Le verset, puis la table du vault, puis le corpus** — et une lecture
+    /// absente de la table fait taire le corpus.
+    #[test]
+    fn la_table_du_vault_passe_apres_le_verset_et_avant_le_corpus() {
+        let mut table = Translitterations::recoltee([("vayiqach", "וַיִּקַּח")]);
+        table.ajouter_le_verset(
+            "bereshit-3",
+            2,
+            &[("vayiqqach".to_string(), "וַיִּקַּח".to_string())],
+        );
+        let mut bilan = BilanDesTranslitterations::default();
+
+        assert_eq!(
+            table.a_l_occurrence("bereshit-3", 2, "וַיִּקַּ֥ח", Some(Some("wa-yiqqaḥ")), &mut bilan),
+            Some("vayiqqach".to_string()),
+            "le niveau 3 du verset reste la décision de l'auteur"
+        );
+        assert_eq!(
+            table.a_l_occurrence("bereshit-3", 9, "וַיִּקַּ֖ח", Some(Some("wa-yiqqaḥ")), &mut bilan),
+            Some("wa-yiqqaḥ".to_string()),
+            "la table connaît le mot à sa place ; le corpus n'en connaît que la forme"
+        );
+        assert_eq!(
+            table.a_l_occurrence("bereshit-3", 9, "וַיִּקַּ֖ח", Some(None), &mut bilan),
+            None,
+            "un mot sans lecture dans la table ne retombe pas sur le corpus"
+        );
+        assert_eq!(
+            table.a_l_occurrence("bereshit-3", 9, "וַיִּקַּ֖ח", None, &mut bilan),
+            Some("vayiqach".to_string()),
+            "sans table pour ce verset, la récolte répond comme avant"
+        );
+        assert_eq!(
+            (
+                bilan.par_le_verset,
+                bilan.par_la_table,
+                bilan.par_le_corpus,
+                bilan.sans
+            ),
+            (1, 1, 1, 1)
+        );
     }
 
     /// **La position, et non le numéro affiché.**
@@ -2313,6 +3068,7 @@ mod tests {
                 translit: t.into(),
                 hebrew: h.into(),
                 cible: None,
+                trailing: None,
             }
         }
         fn v(n: u32, noeud: Inline) -> crate::schema::Verse {
@@ -2348,17 +3104,18 @@ mod tests {
             verse_count: 3,
             lemmas: Vec::new(),
             source: String::new(),
+            reunions: Vec::new(),
         };
 
         let table = translitterations(std::slice::from_ref(&unite));
         let mut bilan = BilanDesTranslitterations::default();
         assert_eq!(
-            table.a_l_occurrence("bereshit-7", 0, "אֱלֹהִ֑ים", &mut bilan),
+            table.a_l_occurrence("bereshit-7", 0, "אֱלֹהִ֑ים", None, &mut bilan),
             Some("ʾElohim".to_string()),
             "position 0 — le premier verset « 1 »"
         );
         assert_eq!(
-            table.a_l_occurrence("bereshit-7", 2, "אֱלֹהִ֖ים", &mut bilan),
+            table.a_l_occurrence("bereshit-7", 2, "אֱלֹהִ֖ים", None, &mut bilan),
             Some("ʾelohim".to_string()),
             "position 2 — le second verset « 1 », dans le bloc suivant"
         );
@@ -2380,6 +3137,7 @@ mod tests {
                 translit: t.into(),
                 hebrew: h.into(),
                 cible: None,
+                trailing: None,
             }
         }
 
@@ -2998,7 +3756,138 @@ mod tests {
             n,
             t: String::new(),
             mots: Vec::new(),
+            bloc: None,
+            label: None,
         }
+    }
+
+    /// Un témoin inventé, découpé en chapitres : le 12 tient en deux versets,
+    /// le 13 en un.
+    fn chapters_12_and_13() -> BTreeMap<u32, WitnessChapter> {
+        let texts = BTreeMap::from([
+            ((12, 1), "alpha beta".to_string()),
+            ((12, 2), "gamma".to_string()),
+            ((13, 1), "delta".to_string()),
+        ]);
+        witness_chapters(&texts, &BTreeMap::new(), &BTreeMap::new())
+    }
+
+    #[test]
+    fn an_alignment_row_unfolds_one_entry_per_verse_at_its_rank() {
+        let row = vec![
+            Some("12".to_string()),
+            None,
+            Some("12".to_string()),
+            Some("13".to_string()),
+        ];
+        let verses =
+            unfold_alignment(&[1, 2, 3, 4], &row, &chapters_12_and_13()).expect("row fits");
+
+        assert_eq!(verses.iter().map(|v| v.n).collect::<Vec<_>>(), [1, 2, 3, 4]);
+        assert_eq!(verses[0].t, "alpha beta gamma");
+        assert_eq!(verses[0].bloc.as_deref(), Some("12"));
+        assert_eq!(verses[2].t, verses[0].t);
+        assert_eq!(verses[3].t, "delta");
+        assert_eq!(verses[3].bloc.as_deref(), Some("13"));
+    }
+
+    #[test]
+    fn a_verse_without_counterpart_keeps_its_rank_and_stays_empty() {
+        let row = vec![None, Some("13".to_string())];
+        let verses = unfold_alignment(&[7, 8], &row, &chapters_12_and_13()).expect("row fits");
+
+        assert_eq!(verses.len(), 2);
+        assert_eq!((verses[0].n, verses[0].t.as_str()), (7, ""));
+        assert!(verses[0].bloc.is_none());
+        assert_eq!(verses[1].t, "delta");
+    }
+
+    #[test]
+    fn an_alignment_row_of_the_wrong_length_is_refused() {
+        let row = vec![Some("12".to_string())];
+        let refusal =
+            unfold_alignment(&[1, 2], &row, &chapters_12_and_13()).expect_err("too short");
+        let AlignmentRefusal::Count(said) = refusal else {
+            panic!("a wrong count must not be taken for an unknown chapter: {refusal:?}");
+        };
+        assert!(
+            said.contains("1 entrées") && said.contains("2 versets"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_chapter_the_witness_lacks_stops_the_build() {
+        for name in ["14", "douze"] {
+            let row = vec![Some(name.to_string())];
+            let refusal = unfold_alignment(&[1], &row, &chapters_12_and_13()).expect_err(name);
+            let AlignmentRefusal::UnknownChapter(said) = refusal else {
+                panic!("an unknown chapter must stop the build: {refusal:?}");
+            };
+            assert!(said.contains(name), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_witness_without_verses_gives_its_chapters_whole_prologue_included() {
+        // La forme du vault : une ligne par chapitre, `v: 0`, prologue en `c: 0`.
+        let texts = BTreeMap::from([
+            ((0, 0), "prologue".to_string()),
+            ((1, 0), "one".to_string()),
+        ]);
+        let chapters = witness_chapters(&texts, &BTreeMap::new(), &BTreeMap::new());
+        let row = vec![Some("0".to_string()), Some("1".to_string())];
+        let verses = unfold_alignment(&[1, 2], &row, &chapters).expect("row fits");
+
+        assert_eq!(verses[0].t, "prologue");
+        assert_eq!(verses[0].bloc.as_deref(), Some("0"));
+        assert_eq!(verses[1].t, "one");
+    }
+
+    #[test]
+    fn a_named_block_travels_with_its_name() {
+        let texts = BTreeMap::from([((3, 0), "alpha".to_string()), ((4, 0), "beta".to_string())]);
+        let labels = BTreeMap::from([(3, "Scroll A, fragment 9".to_string())]);
+        let chapters = witness_chapters(&texts, &BTreeMap::new(), &labels);
+        let row = vec![Some("3".to_string()), Some("4".to_string())];
+        let verses = unfold_alignment(&[1, 2], &row, &chapters).expect("row fits");
+
+        assert_eq!(verses[0].label.as_deref(), Some("Scroll A, fragment 9"));
+        let unnamed = serde_json::to_string(&verses[1]).expect("serialises");
+        assert!(!unnamed.contains("label"), "{unnamed}");
+    }
+
+    #[test]
+    fn the_block_field_is_absent_from_an_ordinary_verse() {
+        let ordinary = serde_json::to_string(&verset(1)).expect("serialises");
+        assert!(!ordinary.contains("bloc"), "{ordinary}");
+
+        let row = vec![Some("12".to_string())];
+        let unfolded = unfold_alignment(&[1], &row, &chapters_12_and_13()).expect("row fits");
+        let json = serde_json::to_string(&unfolded[0]).expect("serialises");
+        assert!(json.contains(r#""bloc":"12""#), "{json}");
+    }
+
+    #[test]
+    fn an_alignment_table_is_read_by_witness_and_ont_book() {
+        let root = std::env::temp_dir().join(format!("ont-alignment-{}", std::process::id()));
+        let folder = root.join(ALIGNMENTS).join("grc-example");
+        fs::create_dir_all(&folder).expect("folder");
+        fs::write(
+            folder.join("example-book.json"),
+            r#"{"example-book-1": ["12", null]}"#,
+        )
+        .expect("table");
+
+        let table = read_alignment_table(&root, "grc-example", "example-book").expect("readable");
+        assert_eq!(table["example-book-1"], vec![Some("12".to_string()), None]);
+        assert!(read_alignment_table(&root, "grc-example", "another-book")
+            .expect("absent")
+            .is_empty());
+
+        fs::write(folder.join("example-book.json"), "{").expect("broken table");
+        assert!(read_alignment_table(&root, "grc-example", "example-book").is_err());
+        fs::remove_dir_all(&root).ok();
     }
 
     #[test]
@@ -3008,7 +3897,11 @@ mod tests {
         let mut par_ref = BTreeMap::new();
         par_ref.insert((3, 2), vec![entree(3, 2, "δεύτερον")]);
 
-        let out = attacher(&plage, &versets, &par_ref);
+        let out = attacher(
+            &replier(&plage, &[]).expect("une plage"),
+            &versets,
+            &par_ref,
+        );
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].i, 1, "la deuxième position, non la deuxième clé");
         assert_eq!(out[0].n, 2);
@@ -3027,7 +3920,11 @@ mod tests {
         par_ref.insert((7, 1), vec![entree(7, 1, "premier")]);
         par_ref.insert((8, 1), vec![entree(8, 1, "second")]);
 
-        let out = attacher(&plage, &versets, &par_ref);
+        let out = attacher(
+            &replier(&plage, &[]).expect("une plage"),
+            &versets,
+            &par_ref,
+        );
         assert_eq!(out.len(), 2);
         assert_eq!((out[0].i, out[0].n), (0, 1));
         assert_eq!((out[1].i, out[1].n), (2, 1), "même numéro, autre position");
@@ -3044,7 +3941,11 @@ mod tests {
             vec![entree(1, 1, "première"), entree(1, 1, "seconde")],
         );
 
-        let out = attacher(&plage, &versets, &par_ref);
+        let out = attacher(
+            &replier(&plage, &[]).expect("une plage"),
+            &versets,
+            &par_ref,
+        );
         assert_eq!(out.len(), 2, "un verset porte souvent plusieurs entrées");
         assert!(out.iter().all(|d| d.i == 0));
     }
@@ -3061,7 +3962,11 @@ mod tests {
         let mut par_ref = BTreeMap::new();
         par_ref.insert((22, 43), vec![e]);
 
-        let out = attacher(&plage, &versets, &par_ref);
+        let out = attacher(
+            &replier(&plage, &[]).expect("une plage"),
+            &versets,
+            &par_ref,
+        );
         assert_eq!(out[0].crochets, vec!["WH".to_string()]);
         assert!(
             !out[0].editions.contains(&"WH".to_string()) || !out[0].crochets.is_empty(),
@@ -3075,7 +3980,274 @@ mod tests {
     fn une_unite_sans_divergence_ne_rend_rien() {
         let plage = vec![(1, 1), (1, 2)];
         let versets = vec![verset(1), verset(2)];
-        let out = attacher(&plage, &versets, &BTreeMap::new());
+        let out = attacher(
+            &replier(&plage, &[]).expect("une plage"),
+            &versets,
+            &BTreeMap::new(),
+        );
         assert!(out.is_empty());
+    }
+}
+
+/// **La carte des personnes, de bout en bout** : un vault d'épreuve sur
+/// disque — manifeste, témoin, carte —, une unité, et `preparer` qui émet.
+#[cfg(test)]
+mod persons {
+    use super::*;
+    use crate::schema::{ChapterKind, Status, Subtitle, Verse};
+
+    /// Deux homonymes : le numéro de Strong n'en connaît qu'un — la fiche
+    /// `nachor` le déclare —, la carte désigne l'autre.
+    const NACHOR: &str = "נָחוֹר";
+
+    fn vault_with_map(map: &str) -> std::path::PathBuf {
+        let racine = {
+            // Un compteur, et non l'horloge seule : macOS rend la microseconde,
+            // et deux épreuves lancées en parallèle tombaient sur le même
+            // dossier — l'une effaçait celui de l'autre.
+            static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            std::env::temp_dir().join(format!("ont-personnes-{}-{n}", std::process::id()))
+        };
+        let _ = std::fs::remove_dir_all(&racine);
+        let sources = racine.join(SOURCES);
+        fs::create_dir_all(sources.join("he-wlc")).expect("dossier d'épreuve");
+        fs::create_dir_all(sources.join(PERSONS).join("he-wlc")).expect("dossier d'épreuve");
+        fs::write(
+            sources.join("MANIFEST.json"),
+            r#"{"sources":{"he-wlc":{"nom":"WLC","langue":"he","attribution":"—",
+                "livres":{"Gen":{"ont":1,"slug":"bereshit"}}}}}"#,
+        )
+        .expect("manifeste d'épreuve");
+        fs::write(
+            sources.join("he-wlc/Gen.jsonl"),
+            r#"{"c":1,"v":1,"w":[{"t":"וְ"},{"t":"נָח֖וֹר","oshb":{"lem":"5152","morph":"HNpm"}},{"t":"אָחִ֑יו","oshb":{"lem":"251","morph":"HNcmsc"}}]}"#,
+        )
+        .expect("témoin d'épreuve");
+        fs::write(sources.join(PERSONS).join("he-wlc/Gen.json"), map).expect("carte d'épreuve");
+        racine
+    }
+
+    fn unit() -> Chapter {
+        Chapter {
+            id: "bereshit-1".into(),
+            book_id: "bereshit".into(),
+            kind: ChapterKind::Chapter,
+            n: 1,
+            title: "Bereshit 1".into(),
+            title_nodes: Vec::new(),
+            subtitle: Some(Subtitle {
+                french: String::new(),
+                hebrew: String::new(),
+                reference: Some("1".into()),
+            }),
+            status: Status::Brouillon,
+            blocks: vec![Block::Verses {
+                verses: vec![Verse {
+                    n: 1,
+                    nodes: Vec::new(),
+                }],
+            }],
+            footer: None,
+            verse_count: 1,
+            lemmas: Vec::new(),
+            source: String::new(),
+            reunions: Vec::new(),
+        }
+    }
+
+    fn prepare(map: &str) -> Result<Option<Preparation>, String> {
+        let racine = vault_with_map(map);
+        let mut liaison = LiaisonDesMots::nouvelle([FichePourLaJointure {
+            lemme: "nachor",
+            hebreu: Some(NACHOR),
+            strong: Some("5152"),
+            shem: true,
+        }]);
+        let delivered = ["nachor", "nachor-fils-de-terach"];
+        let resolve = |key: &str| {
+            let lemma = key.to_lowercase();
+            delivered.contains(&lemma.as_str()).then_some(lemma)
+        };
+        let prepared = preparer(
+            &racine,
+            &[unit()],
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            WordAnnotations {
+                liaison: &mut liaison,
+                translitterations: &Translitterations::default(),
+                resolve_person: &resolve,
+            },
+            "2026-12-23T00:00:00Z",
+        );
+        let _ = fs::remove_dir_all(&racine);
+        prepared
+    }
+
+    /// **La clé traverse jusqu'au mot émis, et la carte l'emporte sur le
+    /// numéro.** Sans la carte, le Strong 5152 ouvre `nachor` ; la carte dit
+    /// que ce verset parle de l'autre.
+    #[test]
+    fn la_carte_l_emporte_sur_le_numero_de_strong() {
+        let preparation = prepare(r#"{"Gen.1.1":[null,"Nachor-fils-de-Terach",null]}"#)
+            .expect("le build passe")
+            .expect("des sources");
+        let mots = &preparation.fichiers[0].1.unites["bereshit-1"][0].mots;
+        assert_eq!(mots.len(), 2, "le mot non étiqueté n'est pas émis");
+        assert_eq!(mots[0].person.as_deref(), Some("nachor-fils-de-terach"));
+        assert_eq!(
+            mots[0].cible,
+            Some(CibleDuNiveauTrois::Shem {
+                lemma: "nachor-fils-de-terach".into()
+            }),
+            "la carte, et non le numéro"
+        );
+        assert_eq!(mots[1].person, None);
+        assert_eq!(preparation.person_words, 1);
+
+        let json = corps_json(&preparation.fichiers[0].1).expect("sérialisable");
+        assert_eq!(
+            json.matches("\"person\"").count(),
+            1,
+            "escamoté là où il n'y a personne : {json}"
+        );
+    }
+
+    /// Une unité qui porte une plage **et** une ligne de table suit la table :
+    /// le témoin n'a pas la numérotation que la plage annonce (#1215).
+    #[test]
+    fn an_alignment_row_wins_over_the_subtitle_reference() {
+        let racine = vault_with_map("{}");
+        let sources = racine.join(SOURCES);
+        fs::write(
+            sources.join("he-wlc/Gen.jsonl"),
+            r#"{"c":7,"v":0,"w":[{"t":"ꙁухе"}]}"#,
+        )
+        .expect("témoin d'épreuve");
+        let table = sources.join(ALIGNMENTS).join("he-wlc");
+        fs::create_dir_all(&table).expect("dossier d'épreuve");
+        fs::write(table.join("bereshit.json"), r#"{"bereshit-1":["7"]}"#).expect("table");
+        let mut liaison = LiaisonDesMots::nouvelle([]);
+        let prepared = preparer(
+            &racine,
+            &[unit()],
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+            WordAnnotations {
+                liaison: &mut liaison,
+                translitterations: &Translitterations::default(),
+                resolve_person: &|_| None,
+            },
+            "2026-12-31T00:00:00Z",
+        );
+        let _ = fs::remove_dir_all(&racine);
+        let preparation = prepared.expect("le build passe").expect("des sources");
+        let json = corps_json(&preparation.fichiers[0].1).expect("sérialisable");
+        assert!(json.contains("ꙁухе"), "{json}");
+    }
+
+    /// **Une clé sans fiche livrée arrête la construction**, et l'erreur dit
+    /// le livre, le verset et le mot.
+    #[test]
+    fn une_cle_sans_fiche_livree_est_une_erreur_de_build() {
+        let erreur = prepare(r#"{"Gen.1.1":[null,"Nachor-fils-de-Haran",null]}"#)
+            .err()
+            .expect("le build s'arrête");
+        assert!(erreur.contains("Gen.1.1, mot 2 (נָח֖וֹר)"), "{erreur}");
+        assert!(erreur.contains("« Nachor-fils-de-Haran »"), "{erreur}");
+    }
+
+    /// Une ligne qui ne s'aligne plus sur le verset, une clé sur un mot que
+    /// le témoin n'émet pas, un verset que le témoin ne porte pas : trois
+    /// cartes fausses, trois arrêts.
+    #[test]
+    fn une_carte_qui_ne_s_aligne_pas_arrete_aussi() {
+        for (carte, attendu) in [
+            (
+                r#"{"Gen.1.1":[null,"Nachor"]}"#,
+                "porte 2 mots, le témoin 3",
+            ),
+            (
+                r#"{"Gen.1.1":["Nachor",null,null]}"#,
+                "n'étiquette pas ce mot",
+            ),
+            (r#"{"Gen.1.2":[null,"Nachor",null]}"#, "Gen.1.2"),
+        ] {
+            let erreur = prepare(carte).err().expect("le build s'arrête");
+            assert!(erreur.contains(attendu), "{carte} → {erreur}");
+        }
+    }
+
+    /// Sans carte, rien ne change : le numéro ouvre sa fiche, et aucun mot ne
+    /// porte de personne.
+    #[test]
+    fn sans_carte_le_numero_repond_comme_avant() {
+        let preparation = prepare("{}").expect("le build passe").expect("des sources");
+        let mots = &preparation.fichiers[0].1.unites["bereshit-1"][0].mots;
+        assert_eq!(
+            mots[0].cible,
+            Some(CibleDuNiveauTrois::Shem {
+                lemma: "nachor".into()
+            })
+        );
+        assert_eq!(mots[0].person, None);
+    }
+
+    /// Gn 1:31 et Gn 10:11, demandés par le Vault (#967) : un mot courant
+    /// rend sa place au construit voisin, une entrée du document la garde, et
+    /// le même mot courant, seul, ouvre sa propre fiche.
+    #[test]
+    fn un_mot_courant_rend_sa_place_au_construit_voisin() {
+        let fiche = |lemme, strong| FichePourLaJointure {
+            lemme,
+            hebreu: None,
+            strong: Some(strong),
+            shem: false,
+        };
+        let mut liaison = LiaisonDesMots::nouvelle([
+            fiche("tov", "2896 a"),
+            fiche("meʾod", "3966"),
+            fiche("tov-meʾod", "2896 a + 3966"),
+            fiche("ʿir", "5892 b"),
+            fiche("reḥovot-ʿir", "7344 + 5892 b"),
+        ]);
+        liaison.mots_courants(["meʾod", "ʿir"]);
+        let joindre = |liaison: &LiaisonDesMots, mots: &[(&str, &str)]| {
+            let mut publies: Vec<MotPublie> = mots
+                .iter()
+                .map(|(t, lem)| MotPublie {
+                    t: t.to_string(),
+                    lem: Some(lem.to_string()),
+                    morph: None,
+                    translit: None,
+                    person: None,
+                    cible: liaison.cible(t, Some(lem)),
+                })
+                .collect();
+            liaison.rendre_aux_construits(&mut publies);
+            publies
+                .into_iter()
+                .map(|m| match m.cible {
+                    Some(CibleDuNiveauTrois::Term { lemma }) => lemma,
+                    other => format!("{other:?}"),
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            joindre(&liaison, &[("טוֹב", "2896 a"), ("מְאֹד", "3966")]),
+            ["tov", "tov-meʾod"],
+            "Gn 1:31 : tov garde son mot, meʾod le rend au construit"
+        );
+        assert_eq!(
+            joindre(&liaison, &[("רְחֹבֹת", "7344"), ("עִיר", "5892 b")]),
+            ["reḥovot-ʿir", "reḥovot-ʿir"],
+            "Gn 10:11 : les deux mots restent au nom de lieu"
+        );
+        assert_eq!(
+            joindre(&liaison, &[("מְאֹד", "3966"), ("הָעִיר", "d/5892 b")]),
+            ["meʾod", "ʿir"],
+            "seuls, ils ouvrent leur propre fiche"
+        );
     }
 }

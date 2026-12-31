@@ -94,9 +94,13 @@ public enum ONTSources {
         /// Absent quand le témoin n'étiquette pas : `skip_serializing_if` côté
         /// pipeline, donc un tableau vide par défaut ici.
         public let mots: [Mot]
+        /// Le bloc du témoin que `t` reproduit — absent d'un verset ordinaire.
+        public let bloc: String?
+        /// Où lire ce bloc, quand le vault le nomme — « 1Q23, fragment 3 ».
+        public let label: String?
 
         enum CodingKeys: String, CodingKey {
-            case n, t, mots
+            case n, t, mots, bloc, label
         }
 
         public init(from decoder: any Decoder) throws {
@@ -104,6 +108,8 @@ public enum ONTSources {
             n = try c.decode(Int.self, forKey: .n)
             t = try c.decode(String.self, forKey: .t)
             mots = try c.decodeIfPresent([Mot].self, forKey: .mots) ?? []
+            bloc = try c.decodeIfPresent(String.self, forKey: .bloc)
+            label = try c.decodeIfPresent(String.self, forKey: .label)
         }
     }
 
@@ -145,7 +151,7 @@ extension ONTKit.Temoin {
 extension CauseDeLAbsence {
     init(_ brut: String) {
         switch brut {
-        case "témoin": self = .temoin
+        case "témoin": self = .temoin  // ne se traduit pas : valeur du fichier, pas un texte
         case "fichier": self = .fichier
         default: self = .autre(brut)
         }
@@ -173,7 +179,9 @@ extension VersetSource {
             rang: rang,
             numero: dto.n,
             texte: dto.t,
-            mots: dto.mots.enumerated().map(MotSource.init)
+            mots: dto.mots.enumerated().map(MotSource.init),
+            bloc: dto.bloc,
+            blockLabel: dto.label
         )
     }
 }
@@ -194,16 +202,26 @@ extension ONTSources.Manifeste {
             return .aucune(nil)
         }
         let cles = entree.temoins.keys.sorted()
-        guard !cles.isEmpty else {
-            return .aucune(
-                entree.transmission.map {
-                    Transmission(explication: $0, cause: entree.cause.map(CauseDeLAbsence.init))
-                }
-            )
+        let transmission = entree.transmission.map {
+            Transmission(explication: $0, cause: entree.cause.map(CauseDeLAbsence.init))
         }
-        return .temoins(cles.compactMap { cle in
-            temoins[cle].map { ONTKit.Temoin(cle: cle, $0) }
-        })
+        guard !cles.isEmpty else {
+            return .aucune(transmission)
+        }
+        return .temoins(
+            cles.compactMap { cle in
+                temoins[cle].map { ONTKit.Temoin(cle: cle, $0) }
+            },
+            transmission: transmission
+        )
+    }
+
+    /// Un témoin que le manifeste nomme sans qu'aucun livre ne le porte n'est
+    /// pas distribué : il n'a pas à être crédité.
+    func witnessesInUse() -> [ONTKit.Temoin] {
+        Set(livres.values.flatMap(\.temoins.keys)).sorted().compactMap { key in
+            temoins[key].map { ONTKit.Temoin(cle: key, $0) }
+        }
     }
 }
 
@@ -291,6 +309,12 @@ public final class BundleSourcesRepository: SourcesRepository, @unchecked Sendab
             let dto = manifeste.temoins[cle]
         else { return nil }
         return leFichier(chemin)?.unite(id, temoin: Temoin(cle: cle, dto))
+    }
+
+    public func witnessesInUse() -> [Temoin] {
+        lock.lock()
+        defer { lock.unlock() }
+        return leManifeste()?.witnessesInUse() ?? []
     }
 
     /// À appeler **le verrou tenu**.

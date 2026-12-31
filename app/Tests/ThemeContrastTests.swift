@@ -340,6 +340,17 @@ struct ThemeContrastTests {
         #expect(mesure >= 4.5, "or sur bordeaux à \(arrondi(mesure)):1")
     }
 
+    /// Le fond vivant de la carte ne fait que mélanger ces couleurs : si
+    /// chacune garde l'or lisible, aucun mélange ne descend sous la plus
+    /// claire. Une couleur plus vive ajoutée à la palette rougit ici.
+    @Test("l'or se détache de chaque couleur du fond vivant")
+    func goldOverLivingBackground() {
+        for couleur in ONTLivingBackground.palette {
+            let mesure = contraste(ONTColors.gold, sur: couleur)
+            #expect(mesure >= 4.5, "or sur une couleur du fond vivant à \(arrondi(mesure)):1")
+        }
+    }
+
     // MARK: - La règle qui a été enfreinte
 
     /// Le bordeaux brut ne va **que** sur un fond qu'on choisit.

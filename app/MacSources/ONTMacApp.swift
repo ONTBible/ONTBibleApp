@@ -8,6 +8,7 @@ import ReadingFeature
 import SearchFeature
 import os
 import AppKit
+import UserNotifications
 import SwiftUI
 import YouFeature
 
@@ -72,7 +73,12 @@ struct ONTMacApp: App {
         // lit, pas un document qu'on compare. Musique et Livres font de même.
         Window("La Bible ONT", id: "lecture") {
             AvecLaFonteDeLInterface {
-                AvecOuverture(theme: etat.composition.reading.preferences.theme) {
+                // La demande d'autorisation au lancement, comme sur iOS
+                // (#473) — voir `SystemNotifications`.
+                AvecOuverture(
+                    theme: etat.composition.reading.preferences.theme,
+                    afterOpening: { await etat.composition.afterOpening() }
+                ) {
                     RacineMac()
                         // **Sur `RacineMac`, et non sur l'enveloppe.**
                         //
@@ -111,6 +117,7 @@ struct ONTMacApp: App {
             }
                 .environment(etat.composition.router)
                 .environment(etat.composition.reading)
+                .environment(etat.composition.recents)
                 .environment(etat.composition.lexicon)
                 .environment(etat.composition.search)
                 .environment(etat.composition.chuqqot)
@@ -203,6 +210,20 @@ struct ONTMacApp: App {
         //
         // ⌘, reste : il désigne maintenant la ligne du bas au lieu d'ouvrir une
         // fenêtre. Le geste que le lecteur connaît mène au même endroit.
+        // ## Cette table a un lecteur hors du dépôt
+        //
+        // `ontbible.com` reprend ces raccourcis pour les siens, et une épreuve
+        // du site — `src/interface/raccourcis.rs`, module `contrat_avec_l_app` —
+        // **lit ce fichier** : pour quinze libellés, elle exige le `Button` ou
+        // le `Toggle`, puis son `.keyboardShortcut` exact dans les trois lignes
+        // qui suivent.
+        //
+        // Donc renommer un libellé ou déplacer un raccourci **fait rougir la CI
+        // du site, pas la nôtre**. La divergence se voit après notre fusion, et
+        // chez quelqu'un qui n'a rien cassé.
+        //
+        // Prévenir la session du site avant de toucher à cette table, pour que
+        // la correction parte avec le changement plutôt qu'après lui.
         .commands {
             // Le Mac attend qu'on puisse changer de thème au clavier — et
             // avec un kératocône, on en change souvent, selon la lumière de
@@ -265,9 +286,9 @@ struct ONTMacApp: App {
                     .keyboardShortcut("2", modifiers: .command)
                 Button("Bible") { etat.composition.router.aller(a: .bible) }
                     .keyboardShortcut("3", modifiers: .command)
-                Button("Lexique") { etat.composition.router.aller(a: .lexicon) }
+                Button("Ḥuqqot") { etat.composition.router.aller(a: .chuqqot) }
                     .keyboardShortcut("4", modifiers: .command)
-                Button("Chuqqot") { etat.composition.router.aller(a: .chuqqot) }
+                Button("Lexique") { etat.composition.router.aller(a: .lexicon) }
                     .keyboardShortcut("5", modifiers: .command)
 
                 Divider()
@@ -310,8 +331,15 @@ struct ONTMacApp: App {
                 Divider()
                 // Sous les niveaux et non avec eux : il ne change pas ce qui est
                 // dit, mais le nom sous lequel on le cherche.
-                Toggle("Le français reçu", isOn: etat.option(\.french))
+                Toggle("Le nom reçu", isOn: etat.option(\.french))
                     .keyboardShortcut("f", modifiers: [.command, .option])
+                Picker("Langue du pont", selection: etat.langueDuPont) {
+                    Text("Comme l'interface").tag(String?.none)
+                    ForEach(Registre.bridgeLanguages) { langue in
+                        Text(verbatim: langue.name).tag(Optional(langue.code))
+                    }
+                }
+                .disabled(!etat.composition.reading.preferences.french)
             }
 
             // ── « La lecture » — la forme que le texte prend sous l'œil
@@ -373,8 +401,13 @@ struct ONTMacApp: App {
                 // ⌘B plutôt que le ⌃⌘S d'AppKit : c'est le geste que les apps
                 // de lecture ont adopté, et le lecteur le connaît d'ailleurs.
                 Button("Masquer ou afficher la barre latérale") {
+                    // `#selector` plutôt qu'un `Selector("…")` écrit à la
+                    // main : c'est le même message, `toggleSidebar:`, mais le
+                    // compilateur vérifie qu'il existe. Une coquille dans la
+                    // chaîne aurait fait un raccourci qui ne fait rien, sans
+                    // un mot.
                     NSApp.keyWindow?.firstResponder?.tryToPerform(
-                        Selector(("toggleSidebar:")), with: nil)
+                        #selector(NSSplitViewController.toggleSidebar(_:)), with: nil)
                 }
                 .keyboardShortcut("b", modifiers: .command)
 
@@ -417,8 +450,8 @@ struct ONTMacApp: App {
         panneau.canChooseDirectories = true
         panneau.canChooseFiles = false
         panneau.allowsMultipleSelection = false
-        panneau.prompt = "Suivre"
-        panneau.message = "Le dossier du vault — celui qui contient les brouillons."
+        panneau.prompt = "Suivre"  // ne se traduit pas : mode vault, réservé à l'auteur
+        panneau.message = "Le dossier du vault — celui qui contient les brouillons."  // ne se traduit pas : mode vault, réservé à l'auteur
         if panneau.runModal() == .OK, let url = panneau.url {
             vault.suivre(url)
         }
@@ -475,9 +508,9 @@ struct BandeauDuVault: View {
     private var libelle: String {
         switch mode.etat {
         case .eteint: "—"
-        case .enAttente: "en attente d'une pause dans l'écriture"
+        case .enAttente: "en attente d'une pause dans l'écriture"  // ne se traduit pas : mode vault, réservé à l'auteur
         case .enCours: "reconstruction…"
-        case .fait(let unites, let versets): "\(unites) unités, \(versets) versets"
+        case .fait(let unites, let versets): "\(unites) unités, \(versets) versets"  // ne se traduit pas : mode vault, réservé à l'auteur
         case .echec(let raison): raison
         }
     }
@@ -524,6 +557,17 @@ final class DelegueMac: NSObject, NSApplicationDelegate {
     ///
     /// Sans l'argument, la méthode ne fait rien — aucun lecteur ne rencontre ce
     /// chemin.
+    /// **Le délégué des notifications, avant la fin du lancement.**
+    ///
+    /// Sans lui, macOS cache lui aussi ce qui arrive l'app au premier plan :
+    /// la mise à jour de l'atelier, posée au lancement, partirait droit dans
+    /// le centre de notifications. Et c'est ici, et non dans `DidFinish`, qu'il
+    /// doit être posé : un clic sur une notification qui **lance** l'app est
+    /// livré pendant le lancement, à qui est déjà délégué.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         poserLaTailleDeCapture()
         // **Personne n'a le focus à l'ouverture.** Le premier répondeur de la
@@ -611,6 +655,6 @@ final class DelegueMac: NSObject, NSApplicationDelegate {
         _ application: NSApplication,
         didFailToRegisterForRemoteNotificationsWithError erreur: Error
     ) {
-        journal.error("inscription aux notifications refusée — \(erreur.localizedDescription)")
+        journal.error("inscription aux notifications refusée — \(erreur.localizedDescription)")  // ne se traduit pas : journal
     }
 }

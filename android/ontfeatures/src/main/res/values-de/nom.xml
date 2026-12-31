@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Le nom de l'app, en de. Décision de Gloire du 10 décembre 2026 :
+  « Bible » se traduit, « ONT » reste. La table complète est dans
+  values/nom.xml.
+-->
+<resources>
+    <string name="app_name">ONT-Bibel</string>
+</resources>

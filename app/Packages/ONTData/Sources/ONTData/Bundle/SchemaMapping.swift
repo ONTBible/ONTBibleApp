@@ -64,7 +64,9 @@ extension Inline {
         // l'autre.
         case .renvoi(let v, let cible):
             self = .renvoi(v, cible: cible)
-        case .reference(let v, let livre, let systeme, let chapitre, let portee, let cible):
+        // `usfm` : le code du livre, posé par le pipeline quand il en connaît
+        // un — de quoi ouvrir le verset dans une Bible externe.
+        case .reference(let v, let livre, let systeme, let chapitre, let portee, let cible, let usfm):
             self = .reference(
                 v,
                 livre: livre,
@@ -73,10 +75,15 @@ extension Inline {
                 portee: PorteeDeLaReference(portee),
                 cible: cible.map {
                     CibleDeLaReference(livre: $0.livre, unite: $0.unite, verset: $0.verset)
-                }
+                },
+                usfm: usfm
             )
-        case .translit(let translit, let hebrew, let cible):
-            self = .translit(translit, hebrew: hebrew, cible: cible.map(CibleDuNiveauTrois.init))
+        case .translit(let translit, let hebrew, let cible, let trailing):
+            self = .translit(
+                translit,
+                hebrew: hebrew,
+                cible: cible.map(CibleDuNiveauTrois.init),
+                trailing: (trailing ?? []).map(Inline.init))
         case .heb(let v):
             self = .hebrew(v)
         case .gloss(let children):
@@ -130,7 +137,7 @@ extension Status {
         switch dto {
         case .locked: self = .locked
         case .brouillon: self = .brouillon
-        case .atelier: self = .atelier
+        case .atelier: self = .workshop
         }
     }
 }
@@ -198,6 +205,7 @@ extension BookOutline {
             title: dto.title,
             french: dto.french,
             glose: dto.glose,
+            short: dto.short,
             hebrew: dto.hebrew,
             groupId: dto.groupId,
             empty: dto.empty,
@@ -214,6 +222,7 @@ extension Book {
             slot: dto.slot,
             title: dto.title,
             french: dto.french,
+            short: dto.short,
             hebrew: dto.hebrew,
             corpusId: dto.corpusId,
             modeId: dto.modeId,
@@ -303,7 +312,11 @@ extension GlossaryEntry {
             sourceSection: dto.sourceSection,
             count: dto.count,
             bodyCount: dto.bodyCount,
-            glossCount: dto.glossCount
+            glossCount: dto.glossCount,
+            nature: WordNature(code: dto.nature),
+            language: SourceLanguage(code: dto.language),
+            greek: dto.greek.map { GreekForm(strong: $0.strong, form: $0.form) },
+            theme: dto.theme.flatMap(WordTheme.init(rawValue:))
         )
     }
 }
@@ -336,12 +349,47 @@ extension DailyVerse {
 }
 
 extension ShemEntry {
+    /// Une fiche de `shemot.json` entier — son corps ne passe pas : il se lit
+    /// à part, voir `ShemotRepository.definition(of:)`.
     init(_ dto: ONTSchema.ShemEntry) {
         self.init(
             lemma: dto.lemma,
             title: dto.title,
-            definition: dto.definition.map(Block.init)
+            hebrew: dto.hebrew,
+            forms: dto.forms,
+            bodyCount: dto.bodyCount,
+            glossCount: dto.glossCount,
+            language: SourceLanguage(code: dto.language),
+            greek: dto.greek.map { GreekForm(strong: $0.strong, form: $0.form) },
+            slavonic: dto.sourceForms.filter { SourceLanguage(code: $0.language) == .slavonic }.map(\.form),
+            natures: dto.natures.compactMap(ShemNature.init(code:))
         )
+    }
+
+    /// Une fiche de `shemot/index.json`, qui n'a pas de corps.
+    init(_ dto: ONTSchema.ShemIndexEntry) {
+        self.init(
+            lemma: dto.lemma,
+            title: dto.title,
+            hebrew: dto.hebrew,
+            forms: dto.forms,
+            bodyCount: dto.bodyCount,
+            glossCount: dto.glossCount,
+            language: SourceLanguage(code: dto.language),
+            greek: dto.greek.map { GreekForm(strong: $0.strong, form: $0.form) },
+            slavonic: dto.sourceForms.filter { SourceLanguage(code: $0.language) == .slavonic }.map(\.form),
+            natures: dto.natures.compactMap(ShemNature.init(code:))
+        )
+    }
+}
+
+extension SourceLexiconEntry {
+    init(_ dto: ONTSchema.LexiconIndexEntry) {
+        self.init(
+            key: dto.key, title: dto.title, form: dto.greek,
+            language: SourceLanguage(code: dto.language), nature: WordNature(code: dto.nature),
+            strong: dto.strong, forms: dto.forms, sourceForms: dto.greekForms,
+            theme: dto.theme.flatMap(WordTheme.init(rawValue:)))
     }
 }
 

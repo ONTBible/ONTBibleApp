@@ -70,3 +70,34 @@ struct ReglagesQuiSurviventTests {
         #expect(relu.continuous == false)
     }
 }
+
+/// La fonte de l'hébreu : deux réglages, et le corpus n'en accepte que deux.
+@Suite("La fonte de l'hébreu")
+struct FonteDeLHebreuTests {
+    @Test("le corpus refuse une fonte qui empile voyelle et taʿam")
+    func leCorpusRefuseUneFonteQuiEmpile() throws {
+        let reglages = ReadingPreferences(corpusHebrewFont: .arimo, interfaceHebrewFont: .arimo)
+        #expect(reglages.corpusHebrewFont == .ezraSIL)
+        #expect(reglages.interfaceHebrewFont == .arimo)
+
+        let json = Data(#"{"corpusHebrewFont":"notoSansHebrew","interfaceHebrewFont":"alef"}"#.utf8)
+        let relus = try JSONDecoder().decode(ReadingPreferences.self, from: json)
+        #expect(relus.corpusHebrewFont == .ezraSIL)
+        #expect(relus.interfaceHebrewFont == .alef)
+    }
+
+    @Test("une fonte inconnue retombe sur le défaut sans effacer le reste")
+    func uneFonteInconnue() throws {
+        let json = Data(#"{"interfaceHebrewFont":"openSans","textSize":24}"#.utf8)
+        let relus = try JSONDecoder().decode(ReadingPreferences.self, from: json)
+        #expect(relus.interfaceHebrewFont == .ezraSIL)
+        #expect(relus.textSize == 24)
+    }
+
+    @Test("un réglage d'avant les deux champs se relit")
+    func unReglageDAvant() throws {
+        let relus = try JSONDecoder().decode(ReadingPreferences.self, from: Data("{}".utf8))
+        #expect(relus.corpusHebrewFont == .ezraSIL)
+        #expect(relus.interfaceHebrewFont == .ezraSIL)
+    }
+}

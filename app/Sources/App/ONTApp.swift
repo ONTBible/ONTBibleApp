@@ -7,6 +7,7 @@ import QahalFeature
 import ReadingFeature
 import SearchFeature
 import SwiftUI
+import UserNotifications
 import YouFeature
 import os
 
@@ -114,6 +115,13 @@ struct ONTApp: App {
     @State private var composition = Composition()
     @State private var loadError: String?
 
+    /// Le délégué des notifications se pose **avant la fin du lancement** :
+    /// c'est la condition d'Apple pour qu'un toucher qui a lancé l'app lui
+    /// parvienne. Voir `NotificationPresenter`.
+    init() {
+        UNUserNotificationCenter.current().delegate = NotificationPresenter.shared
+    }
+
     var body: some Scene {
         WindowGroup {
             // L'ouverture par-dessus l'app, et **seulement au démarrage à
@@ -128,8 +136,16 @@ struct ONTApp: App {
             //
             // Un drapeau persistant aurait au contraire menti : il aurait
             // compté les *ouvertures*, pas les *lancements*.
-            AvecOuverture(theme: composition.reading.preferences.theme) {
+            AvecOuverture(
+                theme: composition.reading.preferences.theme,
+                relances: composition.workshop.relances,
+                onCoverChange: { composition.workshop.setCoveredByOpening($0) },
+                afterOpening: { await composition.afterOpening() }
+            ) {
                 RootView()
+                    .ontWhatsNew(composition.whatsNew, preferences: composition.reading.preferences) {
+                        Task { await SystemNotifications.askAtLaunch() }
+                    }
                     // **Les raccourcis se posent quand l'app s'efface.**
                     //
                     // iOS lit la liste au moment où l'écran d'accueil la
@@ -183,6 +199,7 @@ struct ONTApp: App {
             }
                 .environment(composition.router)
                 .environment(composition.reading)
+                .environment(composition.recents)
                 .environment(composition.lexicon)
                 .environment(composition.search)
                 .environment(composition.chuqqot)
@@ -196,9 +213,11 @@ struct ONTApp: App {
                 // système est pris en compte sans que le lecteur ait à
                 // retoucher son réglage.
                 .task {
+                    await composition.loadDailyPool()
                     await DailyVerseNotifications.reschedule(
                         composition.reading.preferences.daily,
-                        pool: composition.dailyPool
+                        pool: composition.dailyPool,
+                        references: composition.upcomingDailyReferences
                     )
                 }
         }

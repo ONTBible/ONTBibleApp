@@ -20,24 +20,63 @@ public struct ShemEntry: Hashable, Sendable, Identifiable {
     public let lemma: String
     /// La forme d'affichage — `Qayin`, `Tuval-Qayin`, `Na'amah`.
     public let title: String
-    /// Le corps de la fiche, **titres de section compris**.
-    ///
-    /// Quatre à six mouvements, là où une fiche d'intraduisible est un bloc de
-    /// prose : la racine, le porteur, ce qu'il fait ailleurs dans le corpus, ce
-    /// que son nom porte après lui, et les renvois.
-    public let definition: [Block]
+    // Le corps de la fiche n'est pas ici : il se demande à
+    // `ShemotRepository.definition(of:)`, à l'ouverture. Voir ce port.
+    /// La forme hébraïque de la fiche, quand le vault la déclare — vocalisée,
+    /// ou en consonnes seules quand le témoin n'a pas de voyelles.
+    public let hebrew: String?
+    /// Les formes sous lesquelles le nom paraît dans le corpus.
+    public let forms: [String]
+    /// Les passages dans le corps du texte — `nil` quand le corpus publié
+    /// est antérieur à la mesure, ce qui n'est pas la même chose que zéro.
+    public let bodyCount: Int?
+    /// Les passages dans les gloses.
+    public let glossCount: Int?
+
+    /// La langue de sa forme principale (#1063) : l'hébreu, l'araméen, ou le
+    /// grec pour un nom qui ne vient que du Nouveau Testament.
+    public let language: SourceLanguage
+    /// Ses noms dans le grec du Nouveau Testament — Πέτρος, Σίμων… pour
+    /// *Kefaʾ*.
+    public let greek: [GreekForm]
+    /// Ses formes slavonnes — `ꙁухе` pour *Zucheus* (#1215).
+    public let slavonic: [String]
+    /// Ce qu'il désigne (#1109) — vide quand sa fiche ne le dit pas.
+    public let natures: [ShemNature]
 
     public var id: String { lemma }
 
-    public init(lemma: String, title: String, definition: [Block]) {
-        self.lemma = lemma
-        self.title = title
-        self.definition = definition
+    /// Les langues où le texte écrit ce nom, dans l'ordre de l'étiquette :
+    /// « Nom en hébreu et en grec ».
+    ///
+    /// Vide quand la fiche ne porte aucune forme : « L'aveugle de naissance »
+    /// n'est pas un « Nom en hébreu » (#1147).
+    public var languages: [SourceLanguage] {
+        let own: [SourceLanguage] = language == .hebrew && hebrew == nil ? [] : [language]
+        return greek.isEmpty || own == [.greek] ? own : own + [.greek]
     }
 
-    /// Vrai quand la fiche n'a rien à dire du nom.
-    ///
-    /// Même garde que pour un intraduisible, et pour la même raison : un écran
-    /// qui montre un en-tête et rien dessous a l'air complet.
-    public var sansDefinition: Bool { definition.isEmpty }
+    public init(
+        lemma: String,
+        title: String,
+        hebrew: String? = nil,
+        forms: [String] = [],
+        bodyCount: Int? = nil,
+        glossCount: Int? = nil,
+        language: SourceLanguage = .hebrew,
+        greek: [GreekForm] = [],
+        slavonic: [String] = [],
+        natures: [ShemNature] = []
+    ) {
+        self.natures = natures
+        self.language = language
+        self.greek = greek
+        self.slavonic = slavonic
+        self.lemma = lemma
+        self.title = title
+        self.hebrew = hebrew
+        self.forms = forms
+        self.bodyCount = bodyCount
+        self.glossCount = glossCount
+    }
 }

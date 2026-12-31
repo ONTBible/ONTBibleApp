@@ -13,7 +13,7 @@ final class AccessibiliteTests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app = XCUIApplication()
+        app = XCUIApplication.ont()
         app.launch()
         app.open(URL(string: "ont://read/bereshit/bereshit-11")!)
         Thread.sleep(forTimeInterval: 4)

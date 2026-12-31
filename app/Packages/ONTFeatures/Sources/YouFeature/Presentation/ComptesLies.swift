@@ -102,9 +102,12 @@ public struct ComptesLies: View {
         if let echec {
             return echec
         }
-        return "Lier un compte permet de se connecter par l'un ou l'autre et "
-            + "de retrouver les mêmes surlignages. Un compte déjà rattaché "
-            + "ailleurs ne peut pas être déplacé."
+        return String(
+            localized: """
+                Lier un compte permet de se connecter par l'un ou l'autre et \
+                de retrouver les mêmes surlignages. Un compte déjà rattaché \
+                ailleurs ne peut pas être déplacé.
+                """)
     }
 
     @ViewBuilder
@@ -142,7 +145,10 @@ public struct ComptesLies: View {
         // Un seul élément pour VoiceOver, avec l'état dans le libellé plutôt
         // qu'en valeur séparée : « Apple, lié » se lit d'un souffle.
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(fournisseur.label), \(estLie ? "lié" : "non lié")")
+        .accessibilityLabel(
+            estLie
+                ? "\(bidiIsolated(fournisseur.label)), lié"
+                : "\(bidiIsolated(fournisseur.label)), non lié")
         .accessibilityHint(estLie ? "" : "Toucher pour lier ce compte")
     }
 
@@ -217,9 +223,11 @@ public struct ComptesLies: View {
         guard demonstration == nil else {
             // En démonstration, lier montre le refus `409` — le seul cas qui
             // demande une phrase, et donc le seul qu'il faut pouvoir relire.
-            echec =
-                "Ce compte \(fournisseur.label) est déjà rattaché à un autre compte ONT. "
-                + "Il n'a pas été déplacé."
+            echec = String(
+                localized: """
+                    Ce compte \(bidiIsolated(fournisseur.label)) est déjà rattaché à un autre \
+                    compte ONT. Il n'a pas été déplacé.
+                    """)
             return
         }
         enCours = fournisseur
@@ -234,9 +242,11 @@ public struct ComptesLies: View {
             // le lecteur doit comprendre qu'il ne s'agit pas d'une panne : son
             // compte Google appartient à un autre compte ONT, et le déplacer
             // le volerait.
-            echec =
-                "Ce compte \(fournisseur.label) est déjà rattaché à un autre compte ONT. "
-                + "Il n'a pas été déplacé."
+            echec = String(
+                localized: """
+                    Ce compte \(bidiIsolated(fournisseur.label)) est déjà rattaché à un autre \
+                    compte ONT. Il n'a pas été déplacé.
+                    """)
         case .echec(let quoi):
             echec = quoi
         }
@@ -296,26 +306,37 @@ public struct EntreeDesComptesLies: View {
     public init() {}
 
     public var body: some View {
-        NavigationLink {
-            ecran
-        } label: {
+        // Une **valeur**, et non la vue : c'est ce qui rend la poussée
+        // animable sur le Mac. Voir `RouteDeVous`.
+        ONTLienDePile(RouteDeVous.comptesLies) {
             Label("Comptes liés", systemImage: "link")
                 .ontCarteDeLigne()
         }
     }
+}
 
-    /// L'écran réel — `ComptesLies()` sans argument, qui lit le compte.
-    ///
-    /// **Pas de titre de section.** L'écran s'appelle déjà « Comptes liés » par
-    /// sa barre de navigation ; le répéter juste en dessous faisait lire deux
-    /// fois le même mot, dont une pour rien.
-    private var ecran: some View {
+/// L'écran réel — `ComptesLies()` sans argument, qui lit le compte.
+///
+/// **Pas de titre de section.** L'écran s'appelle déjà « Comptes liés » par sa
+/// barre de navigation ; le répéter juste en dessous faisait lire deux fois le
+/// même mot, dont une pour rien.
+///
+/// Sorti de `EntreeDesComptesLies`, où il était une propriété privée : une
+/// destination atteinte par une route doit être un **type**, que le résolveur
+/// de `YouTab` puisse nommer.
+struct EcranDesComptesLies: View {
+    var body: some View {
         List {
             ComptesLies(sansEntete: true)
         }
         .ontListeDeCartes()
         .ontScreen()
         .navigationTitle("Comptes liés")
+        // Compact, comme les six autres sous-écrans de Compte — il était le seul
+        // avec le registre à garder le grand titre, relevé le 10 décembre 2026.
+        // L'écran seul de démonstration (`EcranSeul`, « comptes-lies ») le
+        // rendait déjà en ligne : c'était l'intention, pas un choix.
+        .ontTitreCompact()
         .ontRetourAuBalayage()
     }
 }

@@ -1,5 +1,7 @@
 package com.labibleont.ont.kit.reader
 
+import com.labibleont.ont.kit.corpus.BookNaming
+import com.labibleont.ont.kit.corpus.BookNumbering
 import java.time.Instant
 
 /**
@@ -150,20 +152,58 @@ public data class ReadingPosition(
 public enum class ReadingFont(
     public val cle: String,
     public val label: String,
-    /** Ce que la fonte apporte, en une ligne — de quoi choisir sans être typographe. */
-    public val note: String,
 ) {
-    LITERATA("literata", "Literata", "Dessinée pour la lecture longue à l'écran"),
-    EB_GARAMOND("ebGaramond", "EB Garamond", "La lettre du livre imprimé classique"),
-    SPECTRAL("spectral", "Spectral", "Ouverte et franche, tient les petites tailles"),
-    SOURCE_SERIF("sourceSerif", "Source Serif", "Neutre, elle s'efface derrière le texte"),
-    NEWSREADER("newsreader", "Newsreader", "Étroite, plus de texte par écran"),
-    JOST("jost", "Jost", "Géométrique — la fonte de l'édition imprimée"),
-    GEORGIA("georgia", "Georgia", "La fonte du système, robuste et familière");
+    // Ce que chaque fonte apporte, en une ligne, est un texte d'interface :
+    // il vit dans les ressources (`font_*_note`), pas dans le domaine.
+    LITERATA("literata", "Literata"),
+    EB_GARAMOND("ebGaramond", "EB Garamond"),
+    SPECTRAL("spectral", "Spectral"),
+    SOURCE_SERIF("sourceSerif", "Source Serif"),
+    NEWSREADER("newsreader", "Newsreader"),
+    JOST("jost", "Jost"),
+    GEORGIA("georgia", "Georgia");
 
     public companion object {
         public fun depuis(cle: String?): ReadingFont =
             entries.firstOrNull { it.cle == cle } ?: LITERATA
+    }
+}
+
+/**
+ * La fonte de l'écriture hébraïque carrée (iOS #796).
+ *
+ * **Deux réglages, pas un** (Gloire, 23/12/26) : l'hébreu du corpus porte les
+ * teʿamim, celui de l'interface — lexique, fiches, titres — n'a que le
+ * niqqud, et toutes les fontes ne tiennent pas les deux. Mesuré par iOS avec
+ * HarfBuzz sur les 3 777 mots de Bereshit : seules Ezra SIL et Cardo posent
+ * une voyelle et un taʿam côte à côte sous la même lettre ([forCorpus]).
+ *
+ * La clé est celle d'iOS, pour que lecteur.json se lise des deux côtés.
+ */
+public enum class HebrewFont(public val cle: String, public val label: String) {
+    EZRA_SIL("ezraSIL", "Ezra SIL"),
+    CARDO("cardo", "Cardo"),
+    FRANK_RUHL_LIBRE("frankRuhlLibre", "Frank Ruhl Libre"),
+    DAVID_LIBRE("davidLibre", "David Libre"),
+    LIBERTINUS_SERIF("libertinusSerif", "Libertinus Serif"),
+    BELLEFAIR("bellefair", "Bellefair"),
+    NOTO_SANS_HEBREW("notoSansHebrew", "Noto Sans Hebrew"),
+    ARIMO("arimo", "Arimo"),
+    ALEF("alef", "Alef"),
+    ;
+
+    public companion object {
+        /** Ce que le texte du corpus peut prendre. */
+        public val forCorpus: List<HebrewFont> = listOf(EZRA_SIL, CARDO)
+
+        /** Ce que l'interface peut prendre : toutes celles qui placent le niqqud. */
+        public val forInterface: List<HebrewFont> = entries
+
+        /** Une clé inconnue retombe sur Ezra SIL, sans effacer le reste. */
+        public fun depuis(cle: String?): HebrewFont = entries.firstOrNull { it.cle == cle } ?: EZRA_SIL
+
+        /** Pour le corpus : hors de [forCorpus], on retombe aussi sur Ezra SIL. */
+        public fun duCorpus(cle: String?): HebrewFont = depuis(cle).takeIf { it in forCorpus } ?: EZRA_SIL
     }
 }
 
@@ -218,6 +258,10 @@ public data class ReadingPreferences(
     public val lineSpacing: Double = 0.5,
     public val theme: ReadingTheme = ReadingTheme.PARCHMENT,
     public val bodyFont: ReadingFont = ReadingFont.LITERATA,
+    /** L'hébreu du corpus (verset, teʿamim) — toujours l'une de [HebrewFont.forCorpus]. */
+    public val corpusHebrewFont: HebrewFont = HebrewFont.EZRA_SIL,
+    /** L'hébreu de l'interface : lexique, fiches, introductions, ḥuqqot, titres. */
+    public val interfaceHebrewFont: HebrewFont = HebrewFont.EZRA_SIL,
     /**
      * Les versets à la suite, en prose continue, plutôt qu'un par bloc.
      *
@@ -254,6 +298,17 @@ public data class ReadingPreferences(
      */
     public val french: Boolean = true,
     /**
+     * La langue du nom reçu quand [french] est allumé — un code (`fr`, `en`,
+     * `zh-Hans`…), ou `null` pour suivre l'interface.
+     *
+     * Le nom reçu est celui que le lecteur connaît par sa tradition — « la
+     * Loi », *the Law*, 律法 —, pas la traduction ONT : la glose ne se traduit
+     * jamais. Demande de Gloire, 10 décembre 2026 (iOS, #587) : on peut lire
+     * l'interface en anglais et garder les noms en français. Local à
+     * l'appareil, comme sur iOS.
+     */
+    public val bridgeLanguage: String? = null,
+    /**
      * Le rappel quotidien.
      *
      * Ici plutôt que dans un second magasin, parce qu'il n'y a qu'un port de
@@ -261,9 +316,22 @@ public data class ReadingPreferences(
      * que la petite impureté de ranger un rappel avec des réglages d'affichage.
      */
     public val daily: DailyVerseSchedule = DailyVerseSchedule.DEFAUT,
+    /** « Noms complets » : le titre du vault plutôt que son nom court (iOS #674). */
+    public val fullBookNames: Boolean = false,
+    /** « Numérotation des livres » : Alef, Bet ou 1, 2 (iOS #674). */
+    public val bookNumbering: BookNumbering = BookNumbering.HEBREW,
+    /** L'app où ouvrir un verset que l'ONT ne porte pas ; `null` : aucune. */
+    public val externalBible: ExternalBible? = null,
+    /** Un renvoi vers un livre pas encore traduit s'ouvre dans [externalBible]. */
+    public val opensMissingVersesExternally: Boolean = false,
 ) {
+    /** Les deux réglages du nom des livres, réunis pour la règle du domaine. */
+    public val bookNaming: BookNaming get() = BookNaming(fullBookNames, bookNumbering)
+
     /**
      * Les réglages d'affichage remis au départ — le rappel quotidien intact.
+     *
+     * La Bible externe traverse aussi : ce n'est pas un réglage d'affichage.
      *
      * [daily] traverse, et c'est tout l'intérêt de ne pas écrire
      * `preferences = ReadingPreferences()` dans l'écran. Le rappel n'est pas un
@@ -275,7 +343,11 @@ public data class ReadingPreferences(
      * d'affichage ajouté demain revient au départ sans qu'on y pense, alors
      * qu'une liste à recopier s'oublie exactement une fois.
      */
-    public fun resettingDisplay(): ReadingPreferences = ReadingPreferences(daily = daily)
+    public fun resettingDisplay(): ReadingPreferences = ReadingPreferences(
+        daily = daily,
+        externalBible = externalBible,
+        opensMissingVersesExternally = opensMissingVersesExternally,
+    )
 
     /**
      * Vrai quand aucun réglage d'affichage ne s'écarte du départ.
@@ -289,3 +361,12 @@ public data class ReadingPreferences(
         public val DEFAUT: ReadingPreferences = ReadingPreferences()
     }
 }
+
+/**
+ * **Les réglages gloses et niveau 3 ne valent que pour le corpus** (Gloire,
+ * 16/12/26 : « je ne veux pas que ce paramètre impacte les intros et les
+ * ḥuqqot » ; iOS #751, `ONTTheme.horsCorpus`). L'introduction d'un livre, la
+ * page d'une ḥuqqah et les fiches du lexique montrent toujours gloses et
+ * hébreu ; seuls les chapitres du corpus suivent les deux interrupteurs.
+ */
+public fun ReadingPreferences.horsCorpus(): ReadingPreferences = copy(showGloss = true, showLevel3 = true)

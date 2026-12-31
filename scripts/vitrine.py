@@ -1,4 +1,12 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pillow"]
+# ///
+#
+# Les affiches se composent avec Pillow, que le python du système ne porte pas.
+# Déclaré ici, et non supposé : `captures.sh` et `captures-mac.sh` appellent ce
+# fichier par son chemin, donc par son shebang.
 
 """Les captures brutes deviennent des affiches.
 
@@ -30,6 +38,7 @@ Les polices du dépôt, `app/Resources/Fonts` — pas celles de la machine. Une
 affiche qui se compose ici et pas dans la CI n'est pas reproductible.
 """
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -55,15 +64,21 @@ OR = (0xCD, 0xBE, 0x83)
 ENCRE_VIVE = (0xED, 0xE3, 0xD6)
 ENCRE_DOUCE = (0xB3, 0xA5, 0x9B)
 
-# Les quatre écrans, dans l'ordre de `captures.sh`. Les coupures de ligne du
+def spellings(*lemmas):
+    """La graphie de chaque terme, lue dans le glossaire du corpus construit.
+
+    Une graphie recopiée ici vieillit en silence : le vault les change, et
+    l'affiche continuait de dire « Elohim ».
+    """
+    entries = json.loads((RACINE / "app/Resources/data/glossary.json").read_text())["entries"]
+    titles = {entry["lemma"]: entry["title"] for entry in entries}
+    return ", ".join(titles[lemma] for lemma in lemmas)
+
+
+# Les cinq écrans, dans l'ordre de `captures.sh`. Les coupures de ligne du
 # titre sont écrites à la main : une coupure automatique place le verbe seul
 # sur la dernière ligne une fois sur deux.
 AFFICHES = [
-    (
-        ["Le cosmos hébreu", "n’est pas une usine.", "C’est un Temple."],
-        "Une restitution française du corpus hébreu et araméen "
-        "antique, fondée sur l’ontologie hébraïque fonctionnelle.",
-    ),
     (
         ["Trois niveaux,", "jamais confondus."],
         "Ce que l’hébreu dit, ce qu’il portait pour son lecteur, "
@@ -71,15 +86,39 @@ AFFICHES = [
     ),
     (
         ["Les intraduisibles", "restent debout."],
-        "Elohim, neshamah, kavod, ruach. Les rendre coûterait ce "
-        "qu’ils portent : chacun a sa fiche.",
+        f"{spellings('ʾelohim', 'neshamah', 'kavod', 'ruaḥ')}. Les rendre coûterait "
+        "ce qu’ils portent : chacun a sa fiche.",
+    ),
+    (
+        ["L’hébreu et le grec,", "mot par mot."],
+        "Le lexique garde chaque mot dans sa langue, avec sa translittération.",
+    ),
+    (
+        ["Vos passages", "restent ouverts."],
+        "Des onglets pour garder plusieurs chapitres sous la main.",
     ),
     (
         ["Un chantier", "ouvert."],
         f"{phrase()}. Le compte est public, et "
         "il est tenu par le corpus lui-même.",
     ),
+    (
+        ["Le cosmos hébreu", "n’est pas une usine.", "C’est un Temple."],
+        "Une restitution française du corpus hébreu, araméen et grec "
+        "antique, fondée sur l’ontologie hébraïque fonctionnelle.",
+    ),
 ]
+
+# L'appareil de la sixième affiche, le Temple, est agrandi et coupé par le bas :
+# le verset doit se lire en vignette. Il reste entier en largeur — aucun mot
+# coupé au bord. Sur iPad, la fiche (2) s'ouvre si bas qu'à la largeur commune
+# l'affiche n'en montrait que le haut : tablette réduite pour elle seule.
+WIDTH_OVERRIDES = {
+    ("iphone-6.9", 6): 0.95,
+    ("iphone-duo", 6): 0.59,
+    ("ipad-13", 6): 0.95,
+    ("ipad-13", 2): 0.60,
+}
 
 
 def police(nom, taille):
@@ -494,6 +533,48 @@ CADRES = {
 }
 
 
+# Les scènes de chaque dossier, par numéro d'affiche. Le Mac n'a pas la
+# quatrième : « Récents » n'a chez lui ni onglet ni menu, et l'on ne montre pas
+# un écran qu'on ne peut pas ouvrir.
+SCENES = {"mac": (1, 2, 3, 5, 6)}
+
+
+def scenes_of(folder):
+    return SCENES.get(folder, range(1, len(AFFICHES) + 1))
+
+
+def extra_posters(folder):
+    """Les affiches en trop : `pommier` envoie tous les PNG du dossier."""
+    count = len(scenes_of(folder))
+    return [
+        poster
+        for poster in sorted((CAPTURES / folder).glob("[0-9][0-9].png"))
+        if int(poster.stem) > count
+    ]
+
+
+def stale_posters():
+    """Les affiches plus vieilles que l'écran brut dont elles sont tirées."""
+    return [
+        poster
+        for raw in sorted((CAPTURES / "brut").glob("*/*.png"))
+        if (poster := CAPTURES / raw.parent.name / raw.name).is_file()
+        and poster.stat().st_mtime < raw.stat().st_mtime
+    ]
+
+
+def check():
+    stale = stale_posters()
+    for poster in stale:
+        print(f"  périmée : {poster.relative_to(RACINE)}")
+    extra = [poster for folder in CADRES for poster in extra_posters(folder)]
+    for poster in extra:
+        print(f"  en trop : {poster.relative_to(RACINE)}")
+    if stale or extra:
+        sys.exit(f"{len(stale)} affiche(s) périmée(s), {len(extra)} en trop")
+    print("  aucune affiche périmée ni en trop")
+
+
 def main():
     # **Un dossier brut absent est sauté, pas fatal — et il est nommé.**
     #
@@ -511,14 +592,30 @@ def main():
         if not source.is_dir():
             print(f"  {dossier} : aucune capture brute, sauté")
             continue
-        faits += 1
+        # Par image, et non par série : une série interrompue doit quand même
+        # recomposer ce qu'elle a repris, sinon l'ancienne affiche reste en
+        # place à côté d'un écran brut neuf et passe pour à jour.
         cible = CAPTURES / dossier
-        cible.mkdir(parents=True, exist_ok=True)
-        for i, (titre, phrase) in enumerate(AFFICHES, start=1):
+        missing = []
+        for i, scene in enumerate(scenes_of(dossier), start=1):
+            titre, phrase = AFFICHES[scene - 1]
             nom = f"{i:02d}.png"
-            image = affiche(source / nom, titre, phrase, cadre)
+            if not (source / nom).is_file():
+                missing.append(nom)
+                continue
+            cible.mkdir(parents=True, exist_ok=True)
+            particulier = dict(cadre)
+            if (dossier, scene) in WIDTH_OVERRIDES:
+                particulier["largeur"] = WIDTH_OVERRIDES[dossier, scene]
+            image = affiche(source / nom, titre, phrase, particulier)
             image.save(cible / nom)
+            faits += 1
             print(f"  {cible.relative_to(RACINE)}/{nom}  {image.width}×{image.height}")
+        for poster in extra_posters(dossier):
+            poster.unlink()
+            print(f"  {poster.relative_to(RACINE)} retirée : en trop")
+        if missing:
+            print(f"  {dossier} : série incomplète, sans écran brut : {', '.join(missing)}")
 
     if faits == 0:
         sys.exit(
@@ -528,4 +625,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--check"]:
+        check()
+    else:
+        main()

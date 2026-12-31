@@ -125,3 +125,93 @@ struct RenvoiQuiEmpile {
         )
     }
 }
+
+// MARK: - Le passage que l'ONT ne porte pas
+
+@MainActor
+@Suite("Un renvoi vers un livre pas encore traduit")
+struct UnavailablePassageTests {
+    @Test("l'adresse porte le livre, le code, le chapitre et les versets")
+    func thePassageIsReadFromTheAddress() throws {
+        let router = Router()
+        let url = try #require(
+            URL(string: "ont://indisponible?livre=Psaumes&usfm=PSA&chapitre=16&premier=7&dernier=9"))
+        _ = router.open(url)
+        let passage = try #require(router.unavailablePassage)
+        #expect(passage == UnavailablePassage(book: "Psaumes", usfm: "PSA", chapter: 16, verses: 7...9))
+        #expect(passage.url(in: .youVersion)?.absoluteString == "https://www.bible.com/bible/93/PSA.16.7-9")
+        #expect(passage.url(in: .bibleStrong)?.absoluteString == "https://bible-strong.app/bible/lsg/psa/16/7-9")
+    }
+
+    @Test("sans code, le livre seul : rien à ouvrir ailleurs, on le dit comme avant")
+    func withoutACodeOnlyTheBook() throws {
+        let router = Router()
+        _ = router.open(try #require(URL(string: "ont://indisponible?livre=1%20Rois")))
+        let passage = try #require(router.unavailablePassage)
+        #expect(passage.book == "1 Rois")
+        #expect(passage.url(in: .youVersion) == nil)
+    }
+}
+
+// MARK: - La lecture attend sa page
+
+/// **Après un changement de groupe, la lecture attend sa page** (16/12/26).
+/// En revenant à la Bible, la pile réaffiche un instant l'ancienne page, et
+/// son arrivée écrasait l'onglet actif du nouveau groupe.
+@MainActor
+@Suite("Récents prépare la lecture : seule la page attendue est recopiée")
+struct AwaitedReadingTests {
+    @Test("l'ancienne page est refusée ; la page attendue est admise, et lève l'attente")
+    func onlyTheAwaitedChapterIsAdmitted() {
+        let router = Router()
+        router.tab = .recents
+        router.prepareReading(book: "bereshit", chapter: "bereshit-4", verse: 2)
+        #expect(router.tab == .recents, "préparer la lecture ne doit pas quitter Récents")
+        #expect(!router.admits(positionIn: "bereshit-2"))
+        #expect(router.admits(positionIn: "bereshit-4"))
+        // L'attente levée, feuilleter se recopie de nouveau.
+        #expect(router.admits(positionIn: "bereshit-5"))
+    }
+
+    @Test("le sommaire refuse l'ancienne page, puis admet le chapitre qu'on y ouvre")
+    func theContentsWaitForTheReaderToOpenAChapter() {
+        let router = Router()
+        router.prepareContents()
+        #expect(router.biblePath.isEmpty)
+        #expect(!router.admits(positionIn: "bereshit-2"))
+        router.biblePath = [.book("shemot"), .chapter(book: "shemot", chapter: "shemot-3")]
+        #expect(router.admits(positionIn: "shemot-3"))
+        #expect(router.admits(positionIn: "shemot-4"))
+    }
+
+    @Test("sans attente, toute position est admise")
+    func withoutWaitingEverythingIsAdmitted() {
+        let router = Router()
+        router.open(book: "bereshit", chapter: "bereshit-1")
+        #expect(router.admits(positionIn: "bereshit-1"))
+        #expect(router.admits(positionIn: "bereshit-9"))
+    }
+}
+
+// MARK: - Un renvoi touché dans une fiche
+
+/// **Un renvoi touché dans une fiche referme la fiche** (16/12/26). Les fiches
+/// « Terme » et « Shem » sont des feuilles par-dessus l'app : le chapitre
+/// s'ouvrait dessous, et le toucher semblait ne rien faire. Depuis que les
+/// renvois des fiches ont une cible (#657), le cas est fréquent.
+@MainActor
+@Suite("Un renvoi touché dans une fiche")
+struct RenvoiDepuisUneFicheTests {
+    @Test("les feuilles de fiche se referment, et la Bible s'ouvre sur le chapitre")
+    func aRenvoiClosesTheSheets() throws {
+        let router = Router()
+        router.tab = .lexicon
+        router.openedLemma = LemmaSelection("chesed")
+        router.openedShem = LemmaSelection("adam")
+        _ = router.open(try #require(URL(string: "ont://renvoi/bereshit/bereshit-1?v=1")))
+        #expect(router.openedLemma == nil)
+        #expect(router.openedShem == nil)
+        #expect(router.tab == .bible)
+        #expect(router.biblePath.last == .chapter(book: "bereshit", chapter: "bereshit-1"))
+    }
+}

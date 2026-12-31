@@ -60,7 +60,7 @@ public final class DiskCorpusRepository: CorpusRepository, @unchecked Sendable {
 
         if let cached = cachedBooks[id] { return cached }
         let book: Book
-        if let dto: ONTSchema.Book = lire("books/\(id).json") {
+        if let dto: ONTSchema.Book = lire("books/\(id).json") {  // ne se traduit pas : chemin de fichier
             book = Book(dto)
         } else {
             book = try socle.book(id)
@@ -118,19 +118,34 @@ public final class DiskCorpusRepository: CorpusRepository, @unchecked Sendable {
 }
 
 /// Le lexique, même principe.
+///
+/// ## Dans la langue de l'interface
+///
+/// Les entrées viennent de `glossary.json`, en français, du disque ou du
+/// socle. Par-dessus, chaque mot d'or prend le titre et le corps de
+/// `glossary/<langue>/` quand ils y sont — voir `GlossaryTranslations`. Ce
+/// qui ne se traduit pas reste celui du français.
 public final class DiskGlossaryRepository: GlossaryRepository, @unchecked Sendable {
     private var dossier: URL
     private let socle: any GlossaryRepository
+    private let bundle: Foundation.Bundle
+    private let languages: [String]
     private let lock = NSLock()
     private var cachedEntries: [GlossaryEntry]?
     private var cachedOccurrences: [String: [Occurrence]]?
 
+    /// - Parameter languages: les dossiers de mots d'or traduits à lire, du
+    ///   plus particulier au plus général ; vide pour le français seul.
     public init(
         dossier: URL = CorpusUpdater.dossierParDefaut(),
-        socle: any GlossaryRepository = BundleGlossaryRepository()
+        socle: any GlossaryRepository = BundleGlossaryRepository(),
+        bundle: Foundation.Bundle = .main,
+        languages: [String] = ShemotLanguage.chain
     ) {
         self.dossier = dossier
         self.socle = socle
+        self.bundle = bundle
+        self.languages = languages
     }
 
     public func entries() throws -> [GlossaryEntry] {
@@ -138,12 +153,17 @@ public final class DiskGlossaryRepository: GlossaryRepository, @unchecked Sendab
         defer { lock.unlock() }
 
         if let cachedEntries { return cachedEntries }
-        let entries: [GlossaryEntry]
+        let french: [GlossaryEntry]
         if let file: ONTSchema.GlossaryFile = lire("glossary.json") {
-            entries = file.entries.map(GlossaryEntry.init)
+            french = file.entries.map(GlossaryEntry.init)
         } else {
-            entries = try socle.entries()
+            french = try socle.entries()
         }
+        // Les étagères sont rebâties à chaque relecture : `oublier()` et
+        // `regarder(_:)` vident `cachedEntries`, donc une part descendue ou un
+        // dossier changé se voit au chargement suivant.
+        let entries = GlossaryTranslations(folder: dossier, bundle: bundle, languages: languages)
+            .overlay(french)
         cachedEntries = entries
         return entries
     }
@@ -210,33 +230,123 @@ public final class DiskGlossaryRepository: GlossaryRepository, @unchecked Sendab
 /// l'indexation du pipeline dans **trois liseuses**, avec la certitude qu'elles
 /// divergeront. Le pipeline est le seul endroit où la forme se décide ; les
 /// liseuses la lisent.
+///
+/// ## La langue, couche par couche
+///
+/// Les fiches traduites suivent la même règle, une couche plus loin : **la
+/// langue du disque fait foi quand il la porte**, celle du socle sinon. Le
+/// site ne publie pas encore les langues — un disque à jour en français ne
+/// doit pas pour autant masquer les fiches traduites que le paquet embarque.
+/// Et quand le disque porte la langue, une fiche qu'il ne traduit pas reste
+/// française : la traduction du paquet serait d'avant la sienne.
+///
+/// Dans tous les cas, **une fiche n'affiche son titre traduit que si son
+/// corps traduit est disponible**, du disque ou du socle — voir
+/// `ShemotShelf`.
 public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
-    private let dossier: URL
+    private var dossier: URL
     private let socle: any ShemotRepository
+    private let language: String?
     private let lock = NSLock()
-    private var cached: [ShemEntry]?
+    private var shelf: ShemotShelf
+    private var cachedOccurrences: [String: [Occurrence]]?
 
     public init(
         dossier: URL = CorpusUpdater.dossierParDefaut(),
-        socle: any ShemotRepository = BundleShemotRepository()
+        socle: any ShemotRepository = BundleShemotRepository(),
+        language: String? = ShemotLanguage.current
     ) {
         self.dossier = dossier
         self.socle = socle
+        self.language = language
+        self.shelf = Self.shelf(in: dossier, language: language)
     }
 
+    private static func shelf(in folder: URL, language: String?) -> ShemotShelf {
+        ShemotShelf(
+            read: { path in try? Data(contentsOf: folder.appendingPathComponent(path)) },
+            exists: { path in
+                FileManager.default.fileExists(atPath: folder.appendingPathComponent(path).path)
+            },
+            language: language)
+    }
+
+    /// L'index du disque, `shemot.json` du disque à défaut, le socle sinon —
+    /// chaque fiche sous son titre traduit quand son corps traduit est là —
+    /// voir `translatedTitles()`.
+    ///
+    /// Le verrou est rendu avant d'appeler le socle, comme partout ici.
     public func entries() throws -> [ShemEntry] {
         lock.lock()
-        defer { lock.unlock() }
+        let french = shelf.frenchEntries()
+        lock.unlock()
+        guard let french else { return try socle.entries() }
+        return ShemotShelf.overlay(french, titles: translatedTitles())
+    }
 
-        if let cached { return cached }
-        let entries: [ShemEntry]
-        if let file: ONTSchema.ShemotFile = lire("shemot.json") {
-            entries = file.entries.map(ShemEntry.init)
-        } else {
-            entries = try socle.entries()
+    /// Les titres traduits affichables : ceux de l'index du disque dont le
+    /// corps est là, sur le disque ou dans le socle ; ceux du socle quand le
+    /// disque ne porte pas la langue.
+    public func translatedTitles() -> [String: String]? {
+        lock.lock()
+        let indexOnDisk = shelf.translationIndex()
+        let availableOnDisk = shelf.translatedTitles() ?? [:]
+        lock.unlock()
+        guard let indexOnDisk else { return socle.translatedTitles() }
+        let availableInSocle = socle.translatedTitles() ?? [:]
+        return indexOnDisk.filter { lemma, _ in
+            availableOnDisk[lemma] != nil || availableInSocle[lemma] != nil
         }
-        cached = entries
-        return entries
+    }
+
+    /// Le corps traduit : du disque, ou du socle quand le disque ne porte
+    /// pas la langue, ou qu'il la porte sans la part de cette fiche.
+    public func translatedDefinition(of lemma: String) -> [Block]? {
+        lock.lock()
+        let indexOnDisk = shelf.translationIndex()
+        let fromDisk = shelf.translatedDefinition(of: lemma)
+        lock.unlock()
+        if let fromDisk { return fromDisk }
+        if let indexOnDisk, indexOnDisk[lemma] == nil { return nil }
+        return socle.translatedDefinition(of: lemma)
+    }
+
+    /// Le corps d'une fiche, **de la même source que la liste** quand elle le
+    /// porte.
+    ///
+    /// Le socle ne répond que pour ce que le disque ne donne pas : une part
+    /// pas encore téléchargée, ou un disque sans fiches. C'est la règle de
+    /// tout le corpus — le disque recouvre le bundle fichier par fichier —,
+    /// appliquée part par part.
+    ///
+    /// Le verrou est rendu avant d'appeler le socle, comme pour les
+    /// occurrences : il a le sien.
+    ///
+    /// La traduction passe devant le français, d'où qu'elle vienne : voir
+    /// `translatedDefinition(of:)` pour l'ordre de ses sources.
+    public func definition(of lemma: String) throws -> [Block] {
+        if let translated = translatedDefinition(of: lemma) { return translated }
+        lock.lock()
+        let fromDisk = shelf.frenchDefinition(of: lemma)
+        lock.unlock()
+        if let fromDisk { return fromDisk }
+        return try socle.definition(of: lemma)
+    }
+
+    /// Même partage que `DiskGlossaryRepository.occurrences(of:)` : le disque
+    /// d'abord, le socle sinon, et le verrou rendu avant d'appeler le socle.
+    public func occurrences(of lemma: String) -> [Occurrence] {
+        lock.lock()
+
+        if cachedOccurrences == nil, let file: ONTSchema.OccurrencesFile = lire("occurrences.json") {
+            cachedOccurrences = file.byShem.mapValues { $0.map(Occurrence.init) }
+        }
+        if let table = cachedOccurrences {
+            defer { lock.unlock() }
+            return table[lemma] ?? []
+        }
+        lock.unlock()
+        return socle.occurrences(of: lemma)
     }
 
     private func lire<T: Decodable>(_ nom: String) -> T? {
@@ -250,7 +360,18 @@ public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
     public func oublier() {
         lock.lock()
         defer { lock.unlock() }
-        cached = nil
+        shelf = Self.shelf(in: dossier, language: language)
+        cachedOccurrences = nil
+    }
+
+    /// Voir `DiskCorpusRepository.regarder(_:)` : les fiches suivent le
+    /// corpus, sans quoi l'aperçu montrerait les noms d'un autre texte.
+    public func regarder(_ nouveau: URL) {
+        lock.lock()
+        defer { lock.unlock() }
+        dossier = nouveau
+        shelf = Self.shelf(in: nouveau, language: language)
+        cachedOccurrences = nil
     }
 }
 
@@ -267,7 +388,7 @@ public final class DiskShemotRepository: ShemotRepository, @unchecked Sendable {
 /// début. Les confondre ferait chercher un fichier qui n'existe pas, et le
 /// bundle répondrait à sa place — sans que rien ne le dise.
 public final class DiskSearchIndex: SearchIndex, @unchecked Sendable {
-    private let dossier: URL
+    private var dossier: URL
     private let socle: any SearchIndex
     private let lock = NSLock()
     private var cached: [SearchRecord]?
@@ -307,24 +428,59 @@ public final class DiskSearchIndex: SearchIndex, @unchecked Sendable {
         defer { lock.unlock() }
         cached = nil
     }
+
+    /// Voir `DiskCorpusRepository.regarder(_:)` : l'index suit le corpus,
+    /// sans quoi l'aperçu trouverait les versets d'un autre texte.
+    public func regarder(_ nouveau: URL) {
+        lock.lock()
+        defer { lock.unlock() }
+        dossier = nouveau
+        cached = nil
+    }
 }
 
 /// La feuille de prononciation, du disque quand elle y est, du bundle sinon.
 ///
 /// Même montage que le glossaire, pour la même raison : le texte se corrige, et
 /// une feuille figée à l'installation expliquerait la prononciation d'hier.
+///
+/// ## Dans la langue de l'interface
+///
+/// Le pipeline émet la feuille traduite sous `prononciation/<langue>.json`.
+/// La première langue de la chaîne qui la porte répond — `en-GB`, puis `en` —,
+/// du disque puis du paquet ; aucune : la feuille française. **La feuille
+/// entière change de langue ou reste française** : elle n'a qu'un corps, donc
+/// pas de repli morceau par morceau.
 public final class DiskPrononciationRepository: PrononciationRepository, @unchecked Sendable {
-    private let dossier: URL
+    private var dossier: URL
     private let bundle: Foundation.Bundle
+    private let languages: [String]
     private let lock = NSLock()
     private var cachee: FeuilleDePrononciation??
 
+    /// - Parameter languages: les langues à essayer, de la plus particulière
+    ///   à la plus générale ; vide pour le français seul.
     public init(
         dossier: URL = CorpusUpdater.dossierParDefaut(),
-        bundle: Foundation.Bundle = .main
+        bundle: Foundation.Bundle = .main,
+        languages: [String] = ShemotLanguage.chain
     ) {
         self.dossier = dossier
         self.bundle = bundle
+        self.languages = languages.filter(ShemotShelf.isSafeLanguage)
+    }
+
+    static func translationPath(_ language: String) -> String {
+        "prononciation/\(language).json"  // ne se traduit pas : chemin de fichier
+    }
+
+    private func translated() -> ONTSchema.PrononciationFile? {
+        languages.lazy.compactMap { language -> ONTSchema.PrononciationFile? in
+            let path = Self.translationPath(language)
+            if let onDisk: ONTSchema.PrononciationFile = self.lire(path) { return onDisk }
+            return BundleShemotRepository.read(path, in: self.bundle)
+                .flatMap { try? JSONDecoder().decode(ONTSchema.PrononciationFile.self, from: $0) }
+        }.first
     }
 
     public func feuille() -> FeuilleDePrononciation? {
@@ -333,7 +489,8 @@ public final class DiskPrononciationRepository: PrononciationRepository, @unchec
 
         if let cachee { return cachee }
         let dto: ONTSchema.PrononciationFile? =
-            lire("prononciation.json")
+            translated()
+            ?? lire("prononciation.json")
             ?? (try? BundleLoader.decode("prononciation", bundle: bundle))
         let feuille = dto.map {
             FeuilleDePrononciation(titre: $0.title, blocs: $0.blocks.map(Block.init))
@@ -353,6 +510,83 @@ public final class DiskPrononciationRepository: PrononciationRepository, @unchec
         lock.lock()
         defer { lock.unlock() }
         cachee = nil
+    }
+
+    /// Voir `DiskCorpusRepository.regarder(_:)` : la feuille suit le corpus.
+    public func regarder(_ nouveau: URL) {
+        lock.lock()
+        defer { lock.unlock() }
+        dossier = nouveau
+        cachee = nil
+    }
+}
+
+/// Le vivier du verset du jour, du disque quand il y est, du paquet sinon.
+///
+/// `CorpusUpdater` télécharge `daily.json` à chaque parution, mais jusqu'au
+/// 25/12/26 personne ne le lisait : l'app et le widget tiraient leur verset
+/// du paquet, figé à la compilation, avec ses anciennes translittérations
+/// (relevé par Gloire sur le widget).
+public final class DiskDailyVerseRepository: DailyVerseRepository, @unchecked Sendable {
+    public static let fileName = "daily.json"  // ne se traduit pas : nom de fichier
+
+    private var folder: URL
+    private let fallback: any DailyVerseRepository
+    private let lock = NSLock()
+    private var cached: (verses: [DailyVerse], file: URL?)?
+
+    public init(folder: URL, fallback: any DailyVerseRepository = BundleDailyVerseRepository()) {
+        self.folder = folder
+        self.fallback = fallback
+    }
+
+    public func pool() -> [DailyVerse] { load().verses }
+
+    /// The downloaded file the pool comes from — the workshop's, else the
+    /// published one — and `nil` when it comes from the bundle.
+    public var downloadedFile: URL? { load().file }
+
+    private func load() -> (verses: [DailyVerse], file: URL?) {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if let cached { return cached }
+        let file = folder.appendingPathComponent(Self.fileName)
+        let loaded: (verses: [DailyVerse], file: URL?) =
+            if let verses = Self.decode(file) {
+                (verses, file)
+            } else if let downloaded = fallback as? DiskDailyVerseRepository {
+                downloaded.load()
+            } else {
+                (fallback.pool(), nil)
+            }
+        cached = loaded
+        return loaded
+    }
+
+    /// An empty pool counts as missing: a widget with no verse is worse than
+    /// one with yesterday's transliterations.
+    static func decode(_ file: URL) -> [DailyVerse]? {
+        guard let bytes = try? Data(contentsOf: file),
+            let verses = try? JSONDecoder().decode(ONTSchema.DailyFile.self, from: bytes).verses,
+            !verses.isEmpty
+        else { return nil }
+        return verses.map(DailyVerse.init)
+    }
+
+    public func forget() {
+        lock.lock()
+        cached = nil
+        lock.unlock()
+        (fallback as? DiskDailyVerseRepository)?.forget()
+    }
+
+    /// Voir `DiskCorpusRepository.regarder(_:)`.
+    public func watch(_ newFolder: URL) {
+        lock.lock()
+        defer { lock.unlock() }
+        folder = newFolder
+        cached = nil
     }
 }
 
@@ -391,7 +625,7 @@ public final class DiskPrononciationRepository: PrononciationRepository, @unchec
 /// `@unchecked Sendable` assumé comme les voisins : le cache est protégé par un
 /// verrou, et le contenu décodé est immuable.
 public final class DiskChuqqotRepository: ChuqqotRepository, @unchecked Sendable {
-    private let dossier: URL
+    private var dossier: URL
     private let bundle: Foundation.Bundle
     private let lock = NSLock()
     private var cachees: [Chuqqah]?
@@ -444,12 +678,21 @@ public final class DiskChuqqotRepository: ChuqqotRepository, @unchecked Sendable
     ///
     /// Sans ça, une chuqqah fraîchement validée n'apparaîtrait qu'au prochain
     /// lancement : le cache tient la version d'avant, et rien ne lui dit
-    /// qu'elle a vieilli. C'est le trou exact que `DiskPrononciationRepository`
-    /// porte encore — construit en ligne dans `Composition`, personne ne peut
-    /// lui dire d'oublier. On ne le reproduit pas.
+    /// qu'elle a vieilli. La prononciation a porté ce trou jusqu'au
+    /// 24 décembre 2026 : construite en ligne dans `Composition`, personne ne
+    /// pouvait lui dire d'oublier. `DiskReaders` les tient désormais tous.
     public func oublier() {
         lock.lock()
         defer { lock.unlock() }
+        cachees = nil
+    }
+
+    /// Voir `DiskCorpusRepository.regarder(_:)` : les chuqqot suivent le
+    /// corpus, sans quoi l'aperçu montrerait celles du publié.
+    public func regarder(_ nouveau: URL) {
+        lock.lock()
+        defer { lock.unlock() }
+        dossier = nouveau
         cachees = nil
     }
 }

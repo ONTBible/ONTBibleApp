@@ -38,7 +38,7 @@ import YouFeature
 /// ## Ce que ça ne change pas
 ///
 /// Le contenu. `QahalTab`, `BibleTab`, `LexiconTab`, `BookTab` et
-/// `RepriseDeLecture` sont exactement les vues qu'iOS affiche, montées avec les
+/// `ResumeReading` sont exactement les vues qu'iOS affiche, montées avec les
 /// mêmes dépôts. Ce qui diverge ici est la **chrome** — et elle diverge parce
 /// qu'un bureau et un téléphone ne naviguent pas pareil, pas par accident.
 struct RacineMac: View {
@@ -46,6 +46,9 @@ struct RacineMac: View {
     @Environment(ReadingModel.self) private var reading
     @Environment(Composition.self) private var composition
     @Environment(ModeVault.self) private var vault
+
+    /// Les mots brefs après une action — « Copié », « Surligné · Annuler ».
+    @State private var messages = BriefMessages()
 
     var body: some View {
         @Bindable var router = router
@@ -97,6 +100,9 @@ struct RacineMac: View {
 
             if vault.vault != nil { BandeauDuVault(mode: vault) }
         }
+        .ontWhatsNew(composition.whatsNew, preferences: reading.preferences) {
+            Task { await SystemNotifications.askAtLaunch() }
+        }
         // **Les modales se dessinent ici, et pas là où on les demande.**
         //
         // Une surimpression posée à l'endroit de l'appel ne couvrirait que la
@@ -110,7 +116,11 @@ struct RacineMac: View {
         // aubergine, et son voile — dont l'opacité dépend du mode — ne se
         // voyait plus. Vu à l'écran, invisible à la lecture.
         .ontPorteLesFeuilles(feuilles)
+        .ontBriefMessages(messages)
         .ontTheme(from: reading.preferences)
+        // Le registre du lecteur, pour chaque nom de livre — voir `ONTBookName`.
+        .environment(\.ontReceivedFrench, reading.preferences.french)
+        .environment(\.ontBookNaming, reading.preferences.bookNaming)
         .ontNavigationChrome()
         // Toucher un intraduisible n'ouvre pas une page : ça soulève une fiche
         // par-dessus la lecture, qu'on referme sans perdre sa place.
@@ -125,6 +135,7 @@ struct RacineMac: View {
         // posait et rien ne s'affichait — le clic se lisait comme une panne.
         // Une définition, deux racines — voir `AlerteDuLivreIndisponible`.
         .alerteDuLivreIndisponible(router)
+        .sessionLossAlert(composition.account, router: router)
         .onAppear { rabattreCeQuiNExistePas() }
         .onChange(of: reading.corpora.count) { rabattreCeQuiNExistePas() }
         .apercuDeFiche(shemot: composition.shemotSurDisque)
@@ -188,7 +199,7 @@ struct RacineMac: View {
 
         var body: some View {
             switch router.tab {
-            case .reprendre: RepriseDeLecture()
+            case .reprendre: ResumeReading()
             case .qahal: QahalTab()
             case .bible: BibleTab { SearchView() }
             // Le compte, désigné par la ligne du bas ou par ⌘,.
@@ -196,6 +207,10 @@ struct RacineMac: View {
                 YouTab(onDailyChange: programmerLeVerset, onParutions: appliquerLesParutions)
             case .lexicon: LexiconTab()
             case .chuqqot: ChuqqotTab()
+            // L'onglet de recherche d'iOS : sur le Mac, la vue elle-même, sans
+            // métamorphose — la loupe de la Bible y reste le chemin ordinaire.
+            case .search: SearchView()
+            case .recents: RecentsTab()
             case .book(let id): BookTab(bookId: id)
             }
         }

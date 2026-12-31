@@ -1,13 +1,14 @@
 //! Le domaine — ce que le backend sait, indépendamment d'AWS et d'axum.
 
-pub mod atelier;
 pub mod capacites;
 pub mod diffusion;
 pub mod droits;
 pub mod nom_d_usage;
+pub mod passkey;
 pub mod ports;
 pub mod sync;
 pub mod token;
+pub mod workshop;
 
 use serde::{Deserialize, Serialize};
 
@@ -168,6 +169,17 @@ pub enum DomainError {
     ProviderUnreachable,
     #[error("session inconnue ou révoquée")]
     SessionInvalid,
+    /// Une cérémonie de passkey refusée — défi inconnu ou périmé, signature,
+    /// origine, compteur. La raison exacte va au journal, pas au client : lui
+    /// dire laquelle des règles a refusé aiderait surtout qui les essaie.
+    #[error("passkey refusée")]
+    PasskeyRefused,
+    /// Le déploiement ne branche pas le stockage des passkeys.
+    #[error("passkeys indisponibles")]
+    PasskeysUnavailable,
+    /// Ajouter une passkey demande une connexion de moins de dix minutes.
+    #[error("reconnexion requise")]
+    ReauthenticationRequired,
     /// L'identité externe est déjà rattachée à **un autre** compte.
     ///
     /// ## Pourquoi un refus, et non une fusion
@@ -195,6 +207,16 @@ pub enum DomainError {
     /// lecteur lit pendant qu'il tape.
     #[error("nom d'usage refusé : {}", .0.phrase())]
     NomRefuse(crate::domain::nom_d_usage::NomRefuse),
+    /// Un sujet saisi depuis une app que la gestion des droits refuse — nom
+    /// d'usage mal formé, identifiant qui n'est pas un UUID.
+    #[error("sujet refusé : {0}")]
+    SujetRefuse(String),
+    /// Une clé de droit que le backend ne connaît pas.
+    ///
+    /// Refusée, et non ignorée : accorder `ateliers` au lieu d'`atelier` ne
+    /// doit pas « réussir » en n'accordant rien.
+    #[error("droit inconnu : {0}")]
+    DroitInconnu(String),
     #[error("erreur de stockage")]
     Storage,
     /// Le portrait dépasse ce qu'un élément peut porter.

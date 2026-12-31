@@ -5,14 +5,20 @@
 # | branche | ce qui se passe | qui le voit |
 # |---|---|---|
 # | `dev` | le build monte ; le groupe **interne** le reçoit de lui-même | soi, et les siens |
-# | `staging` | le build monte, rejoint le groupe **externe**, passe sa revue de bêta | les testeurs invités |
-# | `main` | le build monte et part à la **revue de l'App Store** | le public |
+# | `beta-test` | le build monte, rejoint le groupe **externe**, passe sa revue de bêta | les testeurs invités |
+# | `app-store` | le build monte et part à la **revue de l'App Store** | le public |
 #
 # Une branche nomme donc un **destinataire**, pas une manœuvre. Ce qu'on
-# fusionne dans `dev` ne sort pas de chez soi ; ce qu'on promeut dans `staging`
-# s'expose à des tiers ; ce qui atteint `main` s'expose à tous. La chaîne de
-# promotion — `dev` → `staging` → `main` — est tenue par `branch-policy.yml` :
-# on ne saute pas un palier.
+# fusionne dans `dev` ne sort pas de chez soi ; ce qu'on promeut dans
+# `beta-test` s'expose à des tiers ; ce qui atteint `app-store` s'expose à tous.
+#
+# Les deux paliers d'avant ne livrent rien ici : `device` reste sur les
+# appareils de l'auteur, `webapp` porte la presse du site. La chaîne entière —
+# `device` → `webapp` → `dev` → `beta-test` → `app-store` — est tenue par
+# `branch-policy.yml` : on ne saute pas un palier.
+#
+# Ces branches s'appelaient `staging` et `main` jusqu'au 31 août 2026 ; les
+# récits datés plus bas gardent les noms de leur époque.
 #
 # ## Pourquoi le rattachement au groupe est une étape à part
 #
@@ -35,12 +41,12 @@
 # garantir. `CFBundleShortVersionString` — la version
 # publique — reste celui de l'`Info.plist`, parce que c'est lui qui doit
 # correspondre à la version préparée dans App Store Connect. Le monter est donc
-# un geste de dépôt, visible dans la revue de code qui mène à `main`.
+# un geste de dépôt, visible dans la revue de code qui mène à `app-store`.
 #
 # ## Il porte les clés, donc il ne tourne jamais sur du code non relu
 #
 # Ni `pull_request`, ni `pull_request_target` : uniquement `push` sur les trois
-# branches de livraison. Le code qui s'exécute ici a donc déjà été fusionné,
+# branches de livraison — `dev`, `beta-test`, `app-store`. Le code qui s'exécute ici a donc déjà été fusionné,
 # donc relu. Les tests, eux, tournent sans aucun secret — voir `tests.yml`.
 #
 # ## Aucun certificat à gérer
@@ -123,6 +129,8 @@ on:
 
 permissions:
   contents: read
+  # `utile` lit les livraisons passées : `gh run list`.
+  actions: read
 
 # Deux envois simultanés se disputeraient le même numéro de build. Le second
 # attend ; il n'annule pas le premier, qui a peut-être déjà téléversé.
@@ -131,6 +139,85 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # **Une place d'Apple ne se dépense que pour un build qui a changé.**
+  #
+  # Apple limite les téléversements par plateforme et par jour, et ce workflow
+  # en dépensait un à chaque poussée — même quand elle ne portait que le
+  # pipeline ou le backend. Or le site lit le pipeline sur `dev` : chaque
+  # correction de ses données coûtait une place, sans rien d'utile pour l'app.
+  # Gloire, le 10 décembre 2026, a choisi ce remède plutôt qu'un dépôt séparé.
+  #
+  # La mesure compare la poussée à la **dernière livraison réussie** de la
+  # branche, et non à la poussée d'avant : une livraison qui a échoué ne doit
+  # pas faire oublier ce qu'elle portait. Ce dont l'app est faite est écrit dans
+  # `scripts/delivery-needed.sh`, éprouvé à part.
+  #
+  # Quand la mesure échoue, on livre — c'est le comportement d'avant, et le
+  # seul défaut sûr : une place perdue se voit, un build retenu à tort non.
+  utile:
+    name: Y a-t-il de quoi livrer
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      livrer: ${{ steps.mesure.outputs.livrer }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # En mode « cone », `app/project.yml` vient avec `app/AppStore`.
+          sparse-checkout: |
+            scripts
+            app/AppStore
+      - name: Ce qui a changé depuis la dernière livraison réussie
+        id: mesure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCHE: ${{ github.ref_name }}
+          EVENEMENT: ${{ github.event_name }}
+        run: |
+          set -uo pipefail
+          if [ "$EVENEMENT" = workflow_dispatch ]; then
+            echo "livrer=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Un dispatch est une demande explicite : on livre."
+            exit 0
+          fi
+          if ! base=$(gh run list --workflow livraison.yml --branch "$BRANCHE" --status success \
+                        --limit 1 --json headSha --jq '.[0].headSha // ""'); then
+            echo "livrer=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Les livraisons passées sont illisibles — on livre, comme avant ce contrôle."
+            exit 0
+          fi
+          if ! livrer=$(./scripts/delivery-needed.sh "$base" "$GITHUB_SHA" 2> raison.txt); then
+            livrer=true
+            echo "la mesure a échoué — on livre, comme avant ce contrôle" > raison.txt
+          fi
+          echo "livrer=$livrer" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "::notice::$(cat raison.txt)"
+          {
+            if [ "$livrer" = true ]; then echo "### On livre"; else echo "### Rien à livrer à Apple"; fi
+            echo
+            echo "Depuis \`${base:-aucune livraison}\` : $(cat raison.txt)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Ici, parce que `livrer` et `mac` en dépendent : le refus tombe avant
+      # tout téléversement, donc sans consommer de place chez Apple.
+      - name: Un envoi aux testeurs a ses notes
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/beta-test'
+          && steps.mesure.outputs.livrer == 'true'
+        env:
+          BASE: ${{ steps.mesure.outputs.base }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE" ] || ! git fetch --quiet --depth=1 origin "$BASE"; then
+            echo "::warning::Dernière livraison illisible — les notes ne sont pas vérifiées."
+            exit 0
+          fi
+          git show "$BASE:app/AppStore/updates.json" > "$RUNNER_TEMP/previous.json" 2>/dev/null \
+            || echo '[]' > "$RUNNER_TEMP/previous.json"
+          python3 scripts/beta-notes.py --require-new-since "$RUNNER_TEMP/previous.json"
+
   livrer:
     # **La machine de l'auteur, et non une image GitHub.** Deux raisons, et la
     # seconde pèse plus que la première.
@@ -205,10 +292,12 @@ jobs:
     # pas trop fort.== Le titre de ce bloc disait « ne **peut** viser » — une
     # affirmation absolue, dans le correctif même d'un en-tête qui promettait
     # plus qu'il ne tenait.
+    needs: utile
     if: >-
-      github.event_name != 'workflow_dispatch'
-      || contains(fromJSON('["refs/heads/dev","refs/heads/beta-test","refs/heads/app-store"]'),
-                  github.ref)
+      needs.utile.outputs.livrer == 'true'
+      && (github.event_name != 'workflow_dispatch'
+          || contains(fromJSON('["refs/heads/dev","refs/heads/beta-test","refs/heads/app-store"]'),
+                      github.ref))
     outputs:
       build: ${{ steps.numeros.outputs.build }}
       canal: ${{ steps.numeros.outputs.canal }}
@@ -250,7 +339,7 @@ jobs:
           # corpus qui entre dans le binaire livré.** Un vault dont la branche
           # par défaut bascule changerait ce que les testeurs et Apple
           # reçoivent, sans qu'aucun fichier de ce dépôt n'ait bougé.
-          ref: main
+          ref: lambda-corpus
           path: ONTBibleTranslation
 
       # **Pas de `setup-xcode` ici.** Cette action bascule entre les Xcode qu'une
@@ -350,21 +439,52 @@ jobs:
       # chaque fusion tant que le numéro n'a pas bougé.
       #
       # Ici plutôt que plus bas : ce qui suit est la première étape qui coûte.
-      # Voir `.github/scripts/version_libre.py` pour ce que ce contrôle refuse
-      # de bloquer — une version rejetée doit pouvoir recevoir le build qui la
-      # corrige, et une panne d'App Store Connect n'apprend rien sur le numéro.
+      # `pommier available` ne bloque que sur un numéro **acquis** : une version
+      # rejetée doit pouvoir recevoir le build qui la corrige, et une panne
+      # d'App Store Connect n'apprend rien sur le numéro.
+      # **pommier** — App Store Connect en un binaire statique, à la place des
+      # scripts Python et de leur venv. Épinglé par empreinte de commit comme
+      # les autres actions : un tag se déplace, un commit non. Le binaire
+      # téléchargé est vérifié contre son SHA-256 publié.
+      - name: Installer pommier
+        uses: gloiiire/pommier@ce2697f463509298a70d3e827bca1ae8710c7074 # v1.1.0
+        with:
+          version: 1.1.0
+
       - name: Le numéro public est-il libre
         working-directory: ONTBibleApp
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          PLATEFORME: IOS
+          POMMIER_APP: com.labibleont.ONT
         run: |
           set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv-version"
-          "$RUNNER_TEMP/venv-version/bin/pip" install --quiet -r .github/scripts/exigences.txt
-          "$RUNNER_TEMP/venv-version/bin/python" .github/scripts/version_libre.py
+          # La version publique, lue là où elle fait déjà foi : les
+          # `CFBundleShortVersionString` d'`app/project.yml` — ONT, ONTWidget,
+          # ONTMac. **Toutes, et égales** : en prendre la première serait un
+          # rang là où un nom est promis (le job macOS vérifierait le numéro
+          # d'ONT), et une divergence partirait chez Apple sans qu'on la voie.
+          numeros=$(sed -nE 's/^[[:space:]]*CFBundleShortVersionString:[[:space:]]*"([^"]+)".*/\1/p' app/project.yml | sort -u)
+          [ -n "$numeros" ] || { echo "::error::CFBundleShortVersionString introuvable dans app/project.yml"; exit 1; }
+          [ "$(printf '%s\n' "$numeros" | wc -l)" -eq 1 ] || {
+            echo "::error::Les cibles d'app/project.yml ne portent pas le même CFBundleShortVersionString : $(echo $numeros)"; exit 1; }
+          numero=$numeros
+          # `pommier available` répond 0 (libre), 3 (pris), 1 (on ne sait pas :
+          # Apple injoignable, identifiants refusés). **Une panne d'Apple
+          # n'apprend rien sur le numéro** : elle avertit et laisse passer,
+          # comme `version_libre.py` le faisait. Tout autre code — 2, un appel
+          # mal écrit ou un drapeau renommé — est une panne de l'INSTRUMENT :
+          # rangée avec « Apple n'a pas répondu », elle ferait de cette garde
+          # un avertissement pour toujours.
+          code=0
+          pommier available "$numero" --platform ios || code=$?
+          case "$code" in
+            0) ;;
+            3) echo "::error::$numero est déjà acquis chez Apple (iOS) — monter CFBundleShortVersionString"; exit 1 ;;
+            1) echo "::warning::App Store Connect n'a pas répondu — $numero n'est pas vérifié" ;;
+            *) echo "::error::pommier a échoué (code $code) — l'instrument, pas Apple : la garde ne vérifie plus rien"; exit 1 ;;
+          esac
 
       - name: Le corpus et le projet
         working-directory: ONTBibleApp
@@ -716,6 +836,8 @@ jobs:
   # auto-hébergé a disparu avec ça : plus de machine qui écoute, plus de
   # trousseau à débloquer, plus de bêta refusée.
   mac:
+    needs: utile
+    if: needs.utile.outputs.livrer == 'true'
     # Même machine que `livrer`, et pour les mêmes deux raisons — voir le
     # commentaire en tête de ce job. Les deux `Listener` permettent qu'ils
     # tournent de front.
@@ -757,7 +879,7 @@ jobs:
           # corpus qui entre dans le binaire livré.** Un vault dont la branche
           # par défaut bascule changerait ce que les testeurs et Apple
           # reçoivent, sans qu'aucun fichier de ce dépôt n'ait bougé.
-          ref: main
+          ref: lambda-corpus
           path: ONTBibleTranslation
 
       # **Pas de `setup-xcode` ici.** Cette action bascule entre les Xcode qu'une
@@ -816,21 +938,52 @@ jobs:
       # chaque fusion tant que le numéro n'a pas bougé.
       #
       # Ici plutôt que plus bas : ce qui suit est la première étape qui coûte.
-      # Voir `.github/scripts/version_libre.py` pour ce que ce contrôle refuse
-      # de bloquer — une version rejetée doit pouvoir recevoir le build qui la
-      # corrige, et une panne d'App Store Connect n'apprend rien sur le numéro.
+      # `pommier available` ne bloque que sur un numéro **acquis** : une version
+      # rejetée doit pouvoir recevoir le build qui la corrige, et une panne
+      # d'App Store Connect n'apprend rien sur le numéro.
+      # **pommier** — App Store Connect en un binaire statique, à la place des
+      # scripts Python et de leur venv. Épinglé par empreinte de commit comme
+      # les autres actions : un tag se déplace, un commit non. Le binaire
+      # téléchargé est vérifié contre son SHA-256 publié.
+      - name: Installer pommier
+        uses: gloiiire/pommier@ce2697f463509298a70d3e827bca1ae8710c7074 # v1.1.0
+        with:
+          version: 1.1.0
+
       - name: Le numéro public est-il libre — macOS
         working-directory: ONTBibleApp
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          PLATEFORME: MAC_OS
+          POMMIER_APP: com.labibleont.ONT
         run: |
           set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv-version"
-          "$RUNNER_TEMP/venv-version/bin/pip" install --quiet -r .github/scripts/exigences.txt
-          "$RUNNER_TEMP/venv-version/bin/python" .github/scripts/version_libre.py
+          # La version publique, lue là où elle fait déjà foi : les
+          # `CFBundleShortVersionString` d'`app/project.yml` — ONT, ONTWidget,
+          # ONTMac. **Toutes, et égales** : en prendre la première serait un
+          # rang là où un nom est promis (le job macOS vérifierait le numéro
+          # d'ONT), et une divergence partirait chez Apple sans qu'on la voie.
+          numeros=$(sed -nE 's/^[[:space:]]*CFBundleShortVersionString:[[:space:]]*"([^"]+)".*/\1/p' app/project.yml | sort -u)
+          [ -n "$numeros" ] || { echo "::error::CFBundleShortVersionString introuvable dans app/project.yml"; exit 1; }
+          [ "$(printf '%s\n' "$numeros" | wc -l)" -eq 1 ] || {
+            echo "::error::Les cibles d'app/project.yml ne portent pas le même CFBundleShortVersionString : $(echo $numeros)"; exit 1; }
+          numero=$numeros
+          # `pommier available` répond 0 (libre), 3 (pris), 1 (on ne sait pas :
+          # Apple injoignable, identifiants refusés). **Une panne d'Apple
+          # n'apprend rien sur le numéro** : elle avertit et laisse passer,
+          # comme `version_libre.py` le faisait. Tout autre code — 2, un appel
+          # mal écrit ou un drapeau renommé — est une panne de l'INSTRUMENT :
+          # rangée avec « Apple n'a pas répondu », elle ferait de cette garde
+          # un avertissement pour toujours.
+          code=0
+          pommier available "$numero" --platform macos || code=$?
+          case "$code" in
+            0) ;;
+            3) echo "::error::$numero est déjà acquis chez Apple (macOS) — monter CFBundleShortVersionString"; exit 1 ;;
+            1) echo "::warning::App Store Connect n'a pas répondu — $numero n'est pas vérifié" ;;
+            *) echo "::error::pommier a échoué (code $code) — l'instrument, pas Apple : la garde ne vérifie plus rien"; exit 1 ;;
+          esac
 
       - name: Le corpus et le projet
         working-directory: ONTBibleApp
@@ -890,19 +1043,22 @@ jobs:
       # groupes de même nom, et la première exécution de ce job tranchera.
       - name: Rattacher au groupe TestFlight
         if: steps.livraison.outputs.groupe != ''
-        working-directory: ONTBibleApp/.github/scripts
+        working-directory: ONTBibleApp
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          POMMIER_APP: com.labibleont.ONT
           BUILD: ${{ steps.livraison.outputs.build }}
           GROUPE_BETA: ${{ steps.livraison.outputs.groupe }}
-          PLATEFORME: MAC_OS
-          NOTES_BETA: ${{ github.event.head_commit.message }}
+        # Les notes viennent de la dernière entrée `beta` de
+        # `app/AppStore/updates.json`. `pommier beta` attend le build traité et
+        # refuse deux groupes homonymes.
         run: |
-          python3 -m venv "$RUNNER_TEMP/venv-mac"
-          "$RUNNER_TEMP/venv-mac/bin/pip" install --quiet -r exigences.txt
-          "$RUNNER_TEMP/venv-mac/bin/python" beta.py
+          set -euo pipefail
+          notes=$(python3 scripts/beta-notes.py) || notes=""
+          pommier beta "$BUILD" --group "$GROUPE_BETA" --platform macos \
+            --notes "${notes:-Nouvelle version de développement.}"
 
       - name: Reprendre la clé
         if: always()
@@ -915,27 +1071,30 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Les dépendances
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+      # **pommier** — App Store Connect en un binaire statique, à la place des
+      # scripts Python et de leur venv. Épinglé par empreinte de commit comme
+      # les autres actions : un tag se déplace, un commit non. Le binaire
+      # téléchargé est vérifié contre son SHA-256 publié.
+      - name: Installer pommier
+        uses: gloiiire/pommier@ce2697f463509298a70d3e827bca1ae8710c7074 # v1.1.0
+        with:
+          version: 1.1.0
       - name: Rattacher au groupe, et demander la revue s'il est externe
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           BUILD: ${{ needs.livrer.outputs.build }}
-          PLATEFORME: IOS
+          POMMIER_APP: com.labibleont.ONT
           GROUPE_BETA: ${{ needs.livrer.outputs.groupe }}
-          # Ce que les testeurs lisent avant d'installer. Le message entier
-          # dépasse ce qu'Apple accepte, et dirait de toute façon à un testeur
-          # des choses qui ne s'adressent qu'aux relecteurs du code — le script
-          # n'en garde que le sujet.
-          NOTES_BETA: ${{ github.event.head_commit.message }}
+        # Ce que les testeurs lisent avant d'installer : la dernière entrée
+        # `beta` de `app/AppStore/updates.json`, et non le message du commit de
+        # fusion, qui ne s'adresse qu'aux relecteurs du code.
         run: |
-          cd .github/scripts
-          "$RUNNER_TEMP/venv/bin/python" beta.py
+          set -euo pipefail
+          notes=$(python3 scripts/beta-notes.py) || notes=""
+          pommier beta "$BUILD" --group "$GROUPE_BETA" --platform ios \
+            --notes "${notes:-Nouvelle version de développement.}"
 
   # ── La revue de l'App Store ───────────────────────────────────────────────
   # **Les deux plateformes, et non la seule qui allait de soi.**
@@ -1008,16 +1167,49 @@ jobs:
     name: soumettre (${{ matrix.plateforme }})
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Les dépendances de soumission
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet -r .github/scripts/exigences.txt
+      # **pommier** — App Store Connect en un binaire statique, à la place des
+      # scripts Python et de leur venv. Épinglé par empreinte de commit comme
+      # les autres actions : un tag se déplace, un commit non. Le binaire
+      # téléchargé est vérifié contre son SHA-256 publié.
+      - name: Installer pommier
+        uses: gloiiire/pommier@ce2697f463509298a70d3e827bca1ae8710c7074 # v1.1.0
+        with:
+          version: 1.1.0
       # **La garde par palier.** `always()` plus haut laisse passer la jambe
       # macOS même quand `mac` a échoué — et elle attendrait alors un binaire
       # que personne n'a téléversé, trente minutes durant, pour rien.
       #
       #   Une attente n'a de sens que si ce qu'elle attend a été envoyé.
+      # **L'événement intégré** — la carte « Mise à jour » dans la fiche et
+      # les recherches de l'App Store (Gloire, 16 décembre 2026). Déposé
+      # dans la soumission iOS ouverte, **sans l'envoyer** : `pommier submit`
+      # juste après envoie les deux ensemble. pommier ne le pose que sur une
+      # version x.y.0 (`when: minor`) et dit « Skipped » sur un correctif,
+      # donc l'étape reste inconditionnelle.
+      #
+      # Les deux visuels (`app/AppStore/evenement/`, carte 1920×1080 et page
+      # 1080×1920) sont dessinés par Gloire. **Tant qu'ils manquent, l'étape
+      # le dit et s'écarte** : pommier refuserait le fichier, et la
+      # soumission de la version ne doit pas tomber pour une carte.
+      - name: Déposer l'événement de la version
+        if: ${{ matrix.plateforme == 'IOS' }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          POMMIER_APP: com.labibleont.ONT
+        run: |
+          set -euo pipefail
+          for visuel in carte detail; do
+            if [ ! -f "app/AppStore/evenement/$visuel.png" ]; then
+              echo "::warning::Visuel absent : app/AppStore/evenement/$visuel.png — l'événement n'est pas déposé."
+              exit 0
+            fi
+          done
+          numeros=$(sed -nE 's/^[[:space:]]*CFBundleShortVersionString:[[:space:]]*"([^"]+)".*/\1/p' app/project.yml | sort -u)
+          [ "$(printf '%s\n' "$numeros" | wc -l)" -eq 1 ] || {
+            echo "::error::Les cibles d'app/project.yml ne portent pas le même CFBundleShortVersionString : $(echo $numeros)"; exit 1; }
+          pommier event push --file app/AppStore/evenement.json --version "$numeros"
       - name: Soumettre à la revue
         if: >-
           ${{ matrix.plateforme != 'MAC_OS'
@@ -1040,8 +1232,23 @@ jobs:
           # main désigne un build qui existe déjà, ou une erreur de frappe.
           BUILD_NOMME: ${{ inputs.build && 'oui' || '' }}
           PLATEFORME: ${{ matrix.plateforme }}
+          POMMIER_APP: com.labibleont.ONT
           ASC_CONTACT_EMAIL: ${{ secrets.ASC_CONTACT_EMAIL }}
           ASC_CONTACT_TELEPHONE: ${{ secrets.ASC_CONTACT_TELEPHONE }}
+        # La fiche (contact et notes de revue, nouveautés) vient de
+        # `app/AppStore/fiche.json`, engendrée pour que le compte des livres
+        # reste lu dans le corpus. `pommier submit` attend le build, reprend
+        # ou renomme ou crée la version — jamais celle de l'autre plateforme —,
+        # refuse sans captures, ne remplace jamais des notes ni des nouveautés
+        # écrites à la main, puis soumet. `BUILD_NOMME` : le build est déjà
+        # chez Apple, on ne l'attend pas.
         run: |
-          cd .github/scripts
-          "$RUNNER_TEMP/venv/bin/python" soumettre.py
+          set -euo pipefail
+          python3 scripts/engendrer-la-fiche.py "$RUNNER_TEMP/fiche.json"
+          case "$PLATEFORME" in
+            MAC_OS) plateforme=macos ;;
+            *) plateforme=ios ;;
+          esac
+          attente=()
+          [ -n "$BUILD_NOMME" ] && attente=(--no-wait)
+          pommier submit "$BUILD" --file "$RUNNER_TEMP/fiche.json" --platform "$plateforme" "${attente[@]}"

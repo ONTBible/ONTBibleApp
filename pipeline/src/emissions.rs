@@ -341,6 +341,75 @@ pub const ARTEFACTS: &[Artefact] = &[
         ],
     },
     Artefact {
+        cible: Cible::Sous("shemot/"),
+        emission: Emission::Toujours,
+        // Pas de plancher par fichier : une part ne porte que les fiches de sa
+        // lettre. `Toujours` exige au moins un fichier, et l'index est écrit à
+        // chaque build — le plancher qui compte reste celui de `shemot.json`,
+        // qui porte les mêmes fiches.
+        plancher: None,
+        // `shemot/index` et non `shemot/` : `shemot/` paraît dans les adresses
+        // de livres (`books/shemot/…`, `/fr/shemot/3`) et rendrait une trace
+        // chez qui ne lit pas ces fichiers.
+        jetons: &["shemot/index"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            (Liseuse::Android, Lecture::Lit),
+            (
+                Liseuse::Site,
+                Lecture::Ignore(
+                    "le site compile `shemot.json` entier dans son binaire et n'a rien à \
+                     télécharger ; il republie ces fichiers pour l'app par `corpus-publie.py`",
+                ),
+            ),
+        ],
+    },
+    Artefact {
+        cible: Cible::Sous("glossary/"),
+        emission: Emission::Facultative(
+            "les mots d'or traduits ne s'écrivent que si le vault porte `traductions/<langue>/lexique/`",
+        ),
+        // Pas de plancher par fichier : une part ne porte que les fiches de
+        // son initiale, et une langue peut n'en traduire qu'une.
+        plancher: None,
+        jetons: &["glossary/"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            // **Android les lit depuis le 24 décembre 2026**, le jour même
+            // qu'iOS : `DiskGlossaryRepository` pose titre et corps traduits
+            // par-dessus le français (`GlossaryTranslations`), et
+            // `CorpusUpdater` télécharge `glossary.languages.<langue>`.
+            (Liseuse::Android, Lecture::Lit),
+            (
+                Liseuse::Site,
+                Lecture::Ignore(
+                    "le site compile `glossary.json` dans son binaire et n'a rien à \
+                     télécharger ; il republie ces fichiers pour l'app par `corpus-publie.py`",
+                ),
+            ),
+        ],
+    },
+    Artefact {
+        cible: Cible::Sous("lexiques/"),
+        emission: Emission::Facultative(
+            "les lexiques des langues sources ne s'écrivent que si le vault porte `lexique/grec/` (#1063)",
+        ),
+        // Pas de plancher par fichier : une part ne porte que les fiches de
+        // son préfixe, et l'index n'existe qu'avec des fiches.
+        plancher: None,
+        jetons: &["lexiques/"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            // Les deux lecteurs sont écrits, et « lacune » arrêtait la
+            // construction dès que le vault portait `lexique/grec/` — vu le
+            // 30/12/26 sur un corpus d'essai, avant que le site n'y tombe.
+            (Liseuse::Android, Lecture::Lit),
+            // Lu par son programme et par S3 depuis ONTBibleWebapp#502, qui
+            // doit donc être fusionnée avant l'entrée du lexique au corpus.
+            (Liseuse::Site, Lecture::Lit),
+        ],
+    },
+    Artefact {
         cible: Cible::Exact("occurrences.json"),
         emission: Emission::Toujours,
         plancher: Some(Plancher {
@@ -408,15 +477,40 @@ pub const ARTEFACTS: &[Artefact] = &[
         jetons: &["chuqqot.json"],
         lectures: &[
             (Liseuse::Ios, Lecture::Lit),
-            (
-                Liseuse::Android,
-                Lecture::Lacune("l'onglet Chuqqot n'a pas encore d'écran (MainActivity)"),
-            ),
+            // **Android le lit depuis le 16 décembre 2026** — l'écran Ḥuqqot
+            // (#273, `DiskChuqqotRepository`). La lacune a tenu sa promesse :
+            // la trace a paru, le contrôle a rougi sur la PR, et le tableau
+            // l'apprend ici.
+            (Liseuse::Android, Lecture::Lit),
             (
                 Liseuse::Site,
                 Lecture::Lacune(
                     "le site n'a pas d'espace d'adresses `/fr/chuqqot/…` ; les renvois y \
                      sont colorés et délibérément inertes",
+                ),
+            ),
+        ],
+    },
+    Artefact {
+        cible: Cible::Sous("prononciation/"),
+        emission: Emission::Facultative(
+            "la feuille traduite ne s'écrit que si le vault porte \
+             `traductions/<langue>/lexique/prononciation.md`",
+        ),
+        plancher: Some(Plancher {
+            champ: "blocks",
+            minimum: 1,
+        }),
+        jetons: &["prononciation/"],
+        lectures: &[
+            (Liseuse::Ios, Lecture::Lit),
+            // `DiskPrononciationRepository` d'Android la lit depuis le
+            // 24 décembre 2026, dans la chaîne de langues des fiches.
+            (Liseuse::Android, Lecture::Lit),
+            (
+                Liseuse::Site,
+                Lecture::Lacune(
+                    "le site ne lit que `prononciation.json`, la feuille française",
                 ),
             ),
         ],
@@ -494,10 +588,14 @@ pub const ARTEFACTS: &[Artefact] = &[
                 // exactement ce pour quoi il existe.
                 Lecture::Lit,
             ),
-            (
-                Liseuse::Android,
-                Lecture::Lacune("Android suit iOS sur ce chantier"),
-            ),
+            // **Android la lit depuis le 24 décembre 2026** — la feuille du
+            // verset d'origine, sur un appui long (`DiskSourcesRepository`,
+            // `SourceVerseSheet`), depuis le paquet, puis téléchargée en
+            // génération entière par `SourcesUpdater` (même jeton,
+            // `sources/manifeste.json`).
+            // La lacune a tenu sa promesse : la trace a paru avec le lecteur, et
+            // le tableau l'apprend dans le même changement.
+            (Liseuse::Android, Lecture::Lit),
             (
                 Liseuse::Site,
                 Lecture::Lacune("le site n'expose pas encore les langues sources"),
@@ -1200,18 +1298,18 @@ mod tests {
 
     #[test]
     fn rougit_quand_le_tableau_se_perime() {
-        // Quelqu'un écrit le lecteur des chuqqot côté Android : la lacune n'en
+        // Quelqu'un écrit le lecteur des chuqqot côté site : la lacune n'en
         // est plus une, et le tableau doit l'apprendre.
         //
-        // Cette épreuve visait iOS jusqu'au 11 septembre 2026 — jusqu'à ce que
-        // le lecteur iOS existe pour de bon et que sa ligne passe à
-        // `Lecture::Lit`. Le contrôle avait alors rougi en production, ce qui
-        // est exactement ce qu'on lui demande ; mais un tableau à jour ne peut
-        // plus servir de cobaye. Elle vise donc la lacune suivante, et
-        // déménagera de la même façon le jour où Android saura lire.
+        // Cette épreuve visait iOS jusqu'au 11 septembre 2026, puis Android
+        // jusqu'au 16 décembre 2026 : chaque fois, le lecteur a fini par exister,
+        // sa ligne est passée à `Lecture::Lit`, et le contrôle a rougi d'abord
+        // — exactement ce qu'on lui demande. Un tableau à jour ne pouvant plus
+        // servir de cobaye, elle vise la lacune suivante, et déménagera de la
+        // même façon le jour où le site saura lire.
         let (emis, mut sources) = tout_va_bien();
         sources
-            .get_mut(&Liseuse::Android)
+            .get_mut(&Liseuse::Site)
             .unwrap()
             .as_mut()
             .unwrap()
@@ -1220,7 +1318,7 @@ mod tests {
         assert!(ecarts.iter().any(|e| matches!(
             e,
             Ecart::TraceInattendue { cible, liseuse, .. }
-                if cible == "chuqqot.json" && *liseuse == Liseuse::Android
+                if cible == "chuqqot.json" && *liseuse == Liseuse::Site
         )));
     }
 

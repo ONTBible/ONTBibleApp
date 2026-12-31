@@ -73,20 +73,23 @@ class FichesCompletesTest {
     /**
      * La limite de `BlocDeFiche`, éprouvée plutôt qu'affirmée.
      *
-     * Il ne rend ni `Verses` ni `Table`. `Verses` ne peut pas arriver — la prose
-     * de fiche n'en porte pas. `Table` est écrit dans les chuqqot du vault, mais
-     * n'arrive pas jusqu'ici : `blocs_de_prose`, côté pipeline, ne rend que
-     * `Para` et `Heading`. **Le trou est en amont.**
+     * Il ne rend pas `Verses`, qui ne peut pas arriver : la prose de fiche n'en
+     * porte pas.
      *
-     * Ce test dit à quelle condition cette décision reste vraie. S'il rougit, le
-     * pipeline a changé et l'écran doit suivre — sans lui, une table arriverait
-     * et disparaîtrait en silence.
+     * **`Table` a quitté la liste le 16 décembre 2026.** `blocs_de_prose`, côté
+     * pipeline, recollait les tableaux en paragraphes à barres ; il les émet
+     * désormais (#745), et `BlocDeFiche` les rend rangée par rangée (#747). Ce
+     * test a rougi exactement comme il le promettait — le pipeline avait
+     * changé, l'écran a suivi.
+     *
+     * Il dit à quelle condition la décision reste vraie : s'il rougit, un bloc
+     * arrive que l'écran ferait disparaître en silence.
      */
     @Test
-    fun `aucune fiche ne porte de verset ni de tableau`() {
+    fun `aucune fiche ne porte de verset`() {
         if (!present()) return
         val nonRendus = blocsDesFiches()
-            .filter { it is Block.Verses || it is Block.Table }
+            .filter { it is Block.Verses }
             .map { it::class.simpleName }
             .toSet()
         assertEquals(

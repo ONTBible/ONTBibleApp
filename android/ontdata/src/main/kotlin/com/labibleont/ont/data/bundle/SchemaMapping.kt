@@ -4,11 +4,11 @@ import com.labibleont.ont.data.schema.Block as DtoBlock
 import com.labibleont.ont.data.schema.Book as DtoBook
 import com.labibleont.ont.data.schema.BookOutline as DtoBookOutline
 import com.labibleont.ont.data.schema.Chapter as DtoChapter
+import com.labibleont.ont.data.schema.ChapterKind as DtoChapterKind
+import com.labibleont.ont.data.schema.Chuqqah as DtoChuqqah
+import com.labibleont.ont.data.schema.ChuqqotFile
 import com.labibleont.ont.data.schema.CibleDeLaReference as DtoCibleDeLaReference
 import com.labibleont.ont.data.schema.CibleDuNiveauTrois as DtoCible
-import com.labibleont.ont.data.schema.PorteeDeLaReference as DtoPortee
-import com.labibleont.ont.data.schema.ShemEntry as DtoShemEntry
-import com.labibleont.ont.data.schema.ChapterKind as DtoChapterKind
 import com.labibleont.ont.data.schema.CorpusOutline as DtoCorpusOutline
 import com.labibleont.ont.data.schema.DailyVerse as DtoDailyVerse
 import com.labibleont.ont.data.schema.Footer as DtoFooter
@@ -17,35 +17,45 @@ import com.labibleont.ont.data.schema.Group as DtoGroup
 import com.labibleont.ont.data.schema.Inline as DtoInline
 import com.labibleont.ont.data.schema.ModeOutline as DtoModeOutline
 import com.labibleont.ont.data.schema.Occurrence as DtoOccurrence
+import com.labibleont.ont.data.schema.PorteeDeLaReference as DtoPortee
 import com.labibleont.ont.data.schema.RecordKind as DtoRecordKind
 import com.labibleont.ont.data.schema.SearchRecord as DtoSearchRecord
+import com.labibleont.ont.data.schema.ShemEntry as DtoShemEntry
+import com.labibleont.ont.data.schema.ShemIndexEntry
 import com.labibleont.ont.data.schema.Status as DtoStatus
 import com.labibleont.ont.data.schema.Stub as DtoStub
 import com.labibleont.ont.data.schema.Subtitle as DtoSubtitle
 import com.labibleont.ont.data.schema.TermLevel as DtoTermLevel
 import com.labibleont.ont.data.schema.Verse as DtoVerse
 import com.labibleont.ont.kit.corpus.Block
-import com.labibleont.ont.kit.corpus.CibleDeLaReference
-import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
-import com.labibleont.ont.kit.corpus.ShemEntry
-import com.labibleont.ont.kit.corpus.Conteneur
 import com.labibleont.ont.kit.corpus.Book
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.ChapterKind
 import com.labibleont.ont.kit.corpus.ChapterStub
+import com.labibleont.ont.kit.corpus.Chuqqah
+import com.labibleont.ont.kit.corpus.CibleDeLaReference
+import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
+import com.labibleont.ont.kit.corpus.Conteneur
 import com.labibleont.ont.kit.corpus.Corpus
 import com.labibleont.ont.kit.corpus.Footer
 import com.labibleont.ont.kit.corpus.Inline
 import com.labibleont.ont.kit.corpus.Mode
 import com.labibleont.ont.kit.corpus.PorteeDeLaReference
+import com.labibleont.ont.kit.corpus.ShemEntry
 import com.labibleont.ont.kit.corpus.Status
 import com.labibleont.ont.kit.corpus.Subtitle
 import com.labibleont.ont.kit.corpus.Verse
 import com.labibleont.ont.kit.glossary.GlossaryEntry
+import com.labibleont.ont.kit.glossary.GreekForm
 import com.labibleont.ont.kit.glossary.Occurrence
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
+import com.labibleont.ont.kit.glossary.SourceLanguage
+import com.labibleont.ont.kit.glossary.ShemNature
+import com.labibleont.ont.kit.glossary.WordNature
+import com.labibleont.ont.kit.glossary.WordTheme
 import com.labibleont.ont.kit.reader.DailyVerse
+import com.labibleont.ont.kit.search.SearchEngine
 import com.labibleont.ont.kit.search.SearchKind
 import com.labibleont.ont.kit.search.SearchRecord
 
@@ -103,8 +113,9 @@ internal fun DtoInline.versDomaine(): Inline = when (this) {
         chapitre = chapitre,
         portee = portee.versDomaine(),
         cible = cible?.versDomaine(),
+        usfm = usfm,
     )
-    is DtoInline.Translit -> Inline.Translit(translit, hebrew, cible?.versDomaine())
+    is DtoInline.Translit -> Inline.Translit(translit, hebrew, cible?.versDomaine(), trailing.orEmpty().versDomaine())
     is DtoInline.Heb -> Inline.Hebrew(v)
     is DtoInline.Gloss -> Inline.Gloss(children.versDomaine())
     is DtoInline.Accentuation -> Inline.Accentuation(children.versDomaine())
@@ -116,8 +127,34 @@ internal fun DtoInline.versDomaine(): Inline = when (this) {
 internal fun kotlin.collections.List<DtoInline>.versDomaine(): kotlin.collections.List<Inline> =
     map { it.versDomaine() }
 
+// Sans le corps : il se lit à part, à l'ouverture de la fiche (`ShemotShelf`).
 internal fun DtoShemEntry.versDomaine(): ShemEntry =
-    ShemEntry(lemma = lemma, title = title, definition = definition.map { it.versDomaine() })
+    ShemEntry(
+        lemma = lemma,
+        title = title,
+        hebrew = hebrew,
+        forms = forms,
+        bodyCount = bodyCount,
+        glossCount = glossCount,
+        language = SourceLanguage.of(language),
+        greek = greek.map { GreekForm(it.strong, it.form) },
+        slavonic = sourceForms.filter { SourceLanguage.of(it.language) == SourceLanguage.SLAVONIC }.map { it.form },
+        natures = natures.mapNotNull(ShemNature::of),
+    )
+
+internal fun ShemIndexEntry.versDomaine(): ShemEntry =
+    ShemEntry(
+        lemma = lemma,
+        title = title,
+        hebrew = hebrew,
+        forms = forms,
+        bodyCount = bodyCount,
+        glossCount = glossCount,
+        language = SourceLanguage.of(language),
+        greek = greek.map { GreekForm(it.strong, it.form) },
+        slavonic = sourceForms.filter { SourceLanguage.of(it.language) == SourceLanguage.SLAVONIC }.map { it.form },
+        natures = natures.mapNotNull(ShemNature::of),
+    )
 
 internal fun DtoVerse.versDomaine(): Verse = Verse(n = n, nodes = nodes.versDomaine())
 
@@ -141,7 +178,7 @@ internal fun kotlin.collections.List<DtoBlock>.versDomaine(): kotlin.collections
 internal fun DtoStatus.versDomaine(): Status = when (this) {
     DtoStatus.LOCKED -> Status.LOCKED
     DtoStatus.BROUILLON -> Status.BROUILLON
-    DtoStatus.ATELIER -> Status.ATELIER
+    DtoStatus.ATELIER -> Status.WORKSHOP
 }
 
 internal fun DtoChapterKind.versDomaine(): ChapterKind = when (this) {
@@ -195,6 +232,7 @@ internal fun DtoBook.versDomaine(): Book = Book(
     chapters = chapters.map { it.versDomaine() },
     intro = intro?.versDomaine(),
     empty = empty,
+    short = short,
 )
 
 internal fun DtoStub.versDomaine(): ChapterStub = ChapterStub(
@@ -217,6 +255,7 @@ internal fun DtoBookOutline.versDomaine(): BookOutline = BookOutline(
     empty = empty,
     intro = intro?.versDomaine(),
     chapters = chapters.map { it.versDomaine() },
+    short = short,
 )
 
 // `Group` du DTO devient `Conteneur` du domaine — le nom engendré suit le JSON,
@@ -262,6 +301,10 @@ internal fun DtoGlossaryEntry.versDomaine(): GlossaryEntry = GlossaryEntry(
     count = count,
     bodyCount = bodyCount,
     glossCount = glossCount,
+    language = SourceLanguage.of(language),
+    nature = WordNature.of(nature),
+    theme = WordTheme.of(theme),
+    greek = greek.map { GreekForm(it.strong, it.form) },
 )
 
 internal fun DtoOccurrence.versDomaine(): Occurrence = Occurrence(
@@ -273,8 +316,15 @@ internal fun DtoOccurrence.versDomaine(): Occurrence = Occurrence(
     snippet = snippet,
 )
 
+/**
+ * `t` et `g` sont repliés **à nouveau**, par la règle de l'app : l'index
+ * téléchargé peut venir d'un pipeline plus ancien que l'app (ou l'inverse), et
+ * une requête repliée autrement ne le rencontrerait plus. Replier deux fois
+ * donne le même résultat : un index déjà à jour ne change pas.
+ */
 internal fun DtoSearchRecord.versDomaine(): SearchRecord = SearchRecord(
-    b = b, c = c, v = v, k = k.versDomaine(), t = t, g = g, h = h, l = l, x = x,
+    b = b, c = c, v = v, k = k.versDomaine(),
+    t = SearchEngine.fold(t), g = SearchEngine.fold(g), h = h, l = l, x = x,
 )
 
 internal fun DtoDailyVerse.versDomaine(): DailyVerse =
@@ -288,7 +338,7 @@ internal fun DtoDailyVerse.versDomaine(): DailyVerse =
  * `when` est exhaustif, donc une destination ajoutée au pipeline casse la
  * compilation au lieu de se perdre en silence.
  */
-private fun DtoCible.versDomaine(): CibleDuNiveauTrois = when (this) {
+internal fun DtoCible.versDomaine(): CibleDuNiveauTrois = when (this) {
     is DtoCible.Term -> CibleDuNiveauTrois.Term(lemma)
     is DtoCible.Shem -> CibleDuNiveauTrois.Shem(lemma)
 }
@@ -316,3 +366,10 @@ private fun DtoPortee.versDomaine(): PorteeDeLaReference = when (this) {
  */
 private fun DtoCibleDeLaReference.versDomaine(): CibleDeLaReference =
     CibleDeLaReference(livre = livre, unite = unite, verset = verset)
+
+internal fun DtoChuqqah.versDomaine(): Chuqqah =
+    Chuqqah(id = id, title = title, rank = rank, blocks = blocks.versDomaine())
+
+/** Les ḥuqqot d'un fichier, dans l'ordre de lecture — le rang, jamais l'ordre du fichier. */
+internal fun ChuqqotFile.versDomaine(): kotlin.collections.List<Chuqqah> =
+    entries.map { it.versDomaine() }.sortedWith(compareBy({ it.rank }, { it.id }))

@@ -26,6 +26,7 @@ let package = Package(
         .library(name: "QahalFeature", targets: ["QahalFeature"]),
         .library(name: "ChuqqotFeature", targets: ["ChuqqotFeature"]),
         .library(name: "YouFeature", targets: ["YouFeature"]),
+        .library(name: "PrintedBibleFeature", targets: ["PrintedBibleFeature"]),
     ],
     dependencies: [
         .package(path: "../ONTKit"),
@@ -35,6 +36,8 @@ let package = Package(
         .target(name: "ReadingFeature", dependencies: [
             .product(name: "ONTKit", package: "ONTKit"),
             .product(name: "ONTDesignSystem", package: "ONTDesignSystem"),
+            // Récents montre aussi les ḥuqqot lues : leur titre et leur texte.
+            "ChuqqotFeature",
         ]),
         .target(name: "LexiconFeature", dependencies: [
             .product(name: "ONTKit", package: "ONTKit"),
@@ -60,6 +63,13 @@ let package = Package(
             .product(name: "ONTKit", package: "ONTKit"),
             .product(name: "ONTDesignSystem", package: "ONTDesignSystem"),
             "ReadingFeature",
+            "PrintedBibleFeature",
+        ]),
+        // La Bible imprimée à venir, en 3D. Elle ne lit pas le corpus : son
+        // modèle tient à part, et le script `render-printed-bible.sh` le
+        // compile seul pour la dessiner sur le Mac.
+        .target(name: "PrintedBibleFeature", dependencies: [
+            .product(name: "ONTDesignSystem", package: "ONTDesignSystem"),
         ]),
     ]
 )

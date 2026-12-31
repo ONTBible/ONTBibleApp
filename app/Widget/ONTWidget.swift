@@ -22,7 +22,12 @@ struct DailyVerseEntry: TimelineEntry {
 }
 
 struct DailyVerseProvider: TimelineProvider {
-    private let repository = BundleDailyVerseRepository(bundle: .main)
+    // Le vivier que l'app a déposé dans le groupe d'apps, sinon celui du
+    // paquet : voir `SharedDailyPool`.
+    private let repository: any DailyVerseRepository =
+        SharedDailyPool.folder.map {
+            DiskDailyVerseRepository(folder: $0, fallback: BundleDailyVerseRepository(bundle: .main))
+        } ?? BundleDailyVerseRepository(bundle: .main)
 
     func placeholder(in context: Context) -> DailyVerseEntry {
         DailyVerseEntry(date: Date(), verse: repository.pool().first)
@@ -62,7 +67,8 @@ struct DailyVerseWidgetView: View {
     var body: some View {
         Group {
             if let verse = entry.verse {
-                ONTDailyCard.widget(verse: verse, size: taille)
+                ONTDailyCard.widget(
+                    verse: verse, size: taille, reference: SharedDailyReferences.read()[verse.id])
             } else {
                 // Le vivier manque : on le dit, plutôt qu'un widget vide qu'on
                 // prendrait pour une panne du système.

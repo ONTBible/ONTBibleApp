@@ -88,7 +88,17 @@ public struct ONTGrain: View {
         }
     }
 
-    private static func fabrique(_ echelle: CGFloat) -> UIImage? {
+    /// `nonisolated` : la tuile est fabriquée **sous le verrou** du cache, dans
+    /// une fermeture qui n'appartient à aucun acteur. Rattachée à `MainActor`
+    /// par la conformité de `ONTGrain` à `View`, la fabrique y était appelée
+    /// hors de son acteur — l'avertissement « call to main actor-isolated
+    /// static method in a synchronous nonisolated context ».
+    ///
+    /// Elle n'a aucune raison d'appartenir au fil principal : Core Image, un
+    /// `CGImage` et `UIImage(cgImage:scale:orientation:)` se fabriquent sur
+    /// n'importe quel fil. Le cache lui-même est sous verrou, c'est écrit
+    /// plus haut.
+    nonisolated private static func fabrique(_ echelle: CGFloat) -> UIImage? {
         let cote: CGFloat = 128
         let pixels = CGRect(x: 0, y: 0, width: cote * echelle, height: cote * echelle)
 

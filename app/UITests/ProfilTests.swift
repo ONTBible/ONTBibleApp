@@ -7,7 +7,7 @@ final class ProfilTests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app = XCUIApplication()
+        app = XCUIApplication.ont()
         app.launch()
         Thread.sleep(forTimeInterval: 7)
     }
@@ -126,7 +126,7 @@ final class DisponibiliteDuNomUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app = XCUIApplication()
+        app = XCUIApplication.ont()
         // L'onglet est imposé au lancement : `ont://` fait paraître une
         // confirmation système sur iOS 27, et elle bloque tout ce qui suit.
         app.launchArguments += ["-ongletInitial", "you"]

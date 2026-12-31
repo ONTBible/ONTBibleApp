@@ -168,6 +168,24 @@ public enum ONTPlacement {
         #endif
     }
 
+    /// Le retour vers l'écran précédent — au début de la barre, des deux côtés.
+    ///
+    /// Il n'existait pas tant que SwiftUI dessinait le chevron lui-même. Depuis
+    /// que la pile du Mac est à nous — `ONTPileAnimee`, parce qu'une
+    /// `NavigationStack` logée dans un détail de `NavigationSplitView` refuse
+    /// d'animer —, c'est l'app qui le pose, et elle doit le poser au même
+    /// endroit que le système l'aurait fait.
+    ///
+    /// Ici plutôt que dans la pile : un placement est exactement ce que ce type
+    /// rassemble, et le semer ailleurs rouvrirait le défaut qu'il a fermé.
+    public static var retour: ToolbarItemPlacement {
+        #if os(iOS)
+            .topBarLeading
+        #else
+            .navigation
+        #endif
+    }
+
     /// Le style d'une liste de réglages ou de sommaire.
     ///
     /// `insetGrouped` est le style d'iOS — des groupes détachés, arrondis, sur

@@ -1,4 +1,4 @@
-# La chaîne de promotion : `device` → `dev` → `beta-test` → `app-store`.
+# La chaîne de promotion : `device` → `webapp` → `dev` → `beta-test` → `app-store`.
 #
 # ## Ce qu'elle empêche
 #
@@ -47,7 +47,7 @@ name: Chaîne de promotion
 
 on:
   pull_request:
-    branches: [dev, beta-test, app-store]
+    branches: [webapp, dev, beta-test, app-store]
 
 permissions:
   contents: read
@@ -121,17 +121,33 @@ jobs:
           echo "Exiger qu'il passe par des testeurs ne protégerait rien, et"
           echo "obligerait à promouvoir du code pour corriger une faute de frappe."
 
-      - name: Vers dev, on vient de device
+      # **`webapp`, la presse du site, entre `device` et `dev`.** Décision de
+      # Gloire, le 11 décembre 2026 : le site lit la presse sur `webapp`, si bien
+      # qu'une correction de presse atteint ontbible.com sans rien livrer chez
+      # Apple. Et tout ce qui atteint les testeurs passe d'abord par le site, qui
+      # n'est ainsi jamais en retard sur eux.
+      - name: Vers webapp, on vient de device
         if: steps.nature.outputs.docs != 'oui'
-          && github.base_ref == 'dev' && github.head_ref != 'device'
+          && github.base_ref == 'webapp' && github.head_ref != 'device'
         env:
           # head_ref est une donnée d'auteur de PR — jamais interpolée dans le shell.
           HEAD_REF: ${{ github.head_ref }}
         run: |
-          echo "::error::Une PR vers dev vient de device, pas de « ${HEAD_REF} »."
+          echo "::error::Une PR vers webapp vient de device, pas de « ${HEAD_REF} »."
           echo "Le travail s'accumule dans device, où il s'installe sur vos appareils"
           echo "par scripts/lancer-sur-iphone.sh et scripts/lancer-sur-le-mac.sh."
-          echo "Rien n'est téléversé chez Apple depuis device — c'est tout son intérêt."
+          echo "webapp est la presse du site : rien n'en part chez Apple."
+          exit 1
+
+      - name: Vers dev, on vient de webapp
+        if: steps.nature.outputs.docs != 'oui'
+          && github.base_ref == 'dev' && github.head_ref != 'webapp'
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          echo "::error::Une PR vers dev vient de webapp, pas de « ${HEAD_REF} »."
+          echo "Ce qui atteint les testeurs passe d'abord par le site (webapp) :"
+          echo "le site n'est ainsi jamais en retard sur l'app qu'ils reçoivent."
           exit 1
 
       - name: Vers beta-test, on vient de dev

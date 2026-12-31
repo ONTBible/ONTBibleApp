@@ -1,0 +1,29 @@
+direction: down
+
+vault: "Le vault\nONTBibleTranslation, en Markdown\n+ CLAUDE.md, corpus-order.md, lexique/" {class: source; shape: cylinder}
+
+pipeline: "pipeline/ — Rust" {
+  class: group
+  lire: "Lire\nvault.rs · chapter.rs · blocks.rs\nl'arborescence est l'ordre canonique" {class: tool}
+  typer: "Typer les trois niveaux\ninline.rs — text, term, gloss, translit, heb" {class: tool}
+  lier: "Relier\nrenvois.rs · niveau_trois.rs · usfm.rs\nles renvois deviennent navigables" {class: tool}
+  verifier: "Vérifier ce qui sort\ncontroles.rs · emissions.rs\nreport.md" {class: tool}
+  lire -> typer -> lier -> verifier {class: arrow}
+}
+
+schema: "schema.rs — le contrat\nun seul endroit décrit la forme" {class: source}
+codegen: "engendrer\nSchema.swift · Schema.kt\nréécrits à chaque build, jamais committés" {class: detail}
+
+dist: "dist/\ncorpus.json · books/ · glossary.json · shemot.json\nsearch.json · daily.json · chuqqot.json · manifest.json" {class: data; shape: page}
+
+app: "Les liseuses\niOS · iPadOS · macOS · Android\ncorpus embarqué au build" {class: reader}
+site: "ontbible.com\nprend la caisse en dépendance\npublie ontbible.com/corpus/" {class: reader}
+
+vault -> pipeline.lire: "lu à côté, ou par ONT_VAULT" {class: arrow}
+pipeline.verifier -> dist: "écrit" {class: arrow}
+schema -> pipeline: "décrit les types" {class: arrow}
+schema -> codegen: "cargo run --bin engendrer" {class: arrow}
+codegen -> app: "DTO" {class: arrow}
+dist -> app: "scripts/corpus.sh" {class: arrow}
+dist -> site: "au déploiement, depuis webapp" {class: arrow}
+site -> app: "mise à jour sans App Store" {class: arrow-gold}

@@ -35,9 +35,14 @@ enum DailyVerseNotifications {
 
     /// Demande l'autorisation. Rend `false` si le lecteur refuse.
     ///
-    /// Appelée seulement quand il **active** le rappel : demander au premier
-    /// lancement, avant d'avoir rien montré, c'est la meilleure façon de se
-    /// faire répondre non une fois pour toutes.
+    /// Appelée quand il **active** le rappel.
+    ///
+    /// Elle ne demandait **qu'ici**, à dessein : demander au premier lancement,
+    /// avant d'avoir rien montré, c'est la meilleure façon de se faire répondre
+    /// non une fois pour toutes. Depuis le 10 décembre 2026, l'app demande
+    /// pourtant au lancement — décision de Gloire, « comme toutes les apps »,
+    /// le compromis est écrit dans `SystemNotifications`. Le plus souvent,
+    /// cette fonction ne fait donc plus que lire la réponse déjà donnée.
     static func requestAuthorization() async -> Bool {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
@@ -62,6 +67,10 @@ enum DailyVerseNotifications {
     static func reschedule(
         _ schedule: DailyVerseSchedule,
         pool: [DailyVerse],
+        // Les références selon le registre du lecteur, calculées d'avance
+        // (le pont quand il est allumé) ; celle du vivier, figée au nom ONT,
+        // à défaut.
+        references: [String: String] = [:],
         from date: Date = Date(),
         calendar: Calendar = .current
     ) async {
@@ -95,8 +104,13 @@ enum DailyVerseNotifications {
             // française, et c'est celle que le pipeline applique déjà au
             // corps du texte. Une app qui restitue l'hébreu avec ce soin ne
             // peut pas coller sa ponctuation dans ses propres alertes.
-            contenu.title = "Verset du Jour\u{202F}:"
-            contenu.subtitle = verse.reference
+            //
+            // Chaque langue porte la sienne au catalogue : aucune espace en
+            // anglais, le deux-points pleine chasse en japonais et en chinois.
+            // Le titre est rendu à la programmation : un rappel déjà posé
+            // garde sa langue jusqu'à la prochaine replanification.
+            contenu.title = String(localized: "Verset du Jour\u{202F}:")
+            contenu.subtitle = references[verse.id] ?? verse.reference
             contenu.body = verse.text
             contenu.sound = .default
             // De quoi ouvrir le passage au bon endroit quand on touche l'alerte.

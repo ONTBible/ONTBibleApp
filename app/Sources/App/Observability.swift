@@ -226,7 +226,19 @@ enum Observability {
         }
         event.breadcrumbs?.forEach { crumb in
             if let message = crumb.message { crumb.message = redact(message) }
-            if let data = crumb.data { crumb.data = expurgerLeSac(data) }
+            // Clé par clé : le setter de `data` est déprécié par Sentry au
+            // profit de `setData(value:key:)`.
+            //
+            // **On parcourt les clés d'ORIGINE**, et non celles du sac
+            // expurgé : chaque clé reçue est réécrite — avec sa valeur expurgée,
+            // ou `nil`, qui la retire. Aujourd'hui `expurgerLeSac` garde les
+            // clés une à une (`mapValues`) ; si un jour il en retirait une,
+            // parcourir le résultat laisserait la valeur **non expurgée** en
+            // place, et elle partirait chez Sentry.
+            if let data = crumb.data {
+                let propre = expurgerLeSac(data)
+                for cle in data.keys { crumb.setData(value: propre[cle], key: cle) }
+            }
         }
         if let extra = event.extra { event.extra = expurgerLeSac(extra) }
         if let tags = event.tags { event.tags = tags.mapValues(redact) }

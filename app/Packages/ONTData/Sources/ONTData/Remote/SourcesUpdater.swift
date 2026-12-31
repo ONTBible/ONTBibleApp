@@ -134,7 +134,7 @@ public actor SourcesUpdater {
                 // Même doctrine que le corpus : un manifeste plus récent que
                 // cette version de l'app décrit peut-être des fichiers qu'elle
                 // ne saurait pas lire. Mieux vaut rester sur le bundle.
-                "Manifeste des sources non pris en charge, version \(version)"
+                "Manifeste des sources non pris en charge, version \(version)"  // ne se traduit pas : diagnostic interne
             }
         }
     }
@@ -343,13 +343,13 @@ public actor SourcesUpdater {
         for fichier in annonces {
             let chemin = fichier.chemin
             if !vus.insert(chemin).inserted {
-                return "chemin annoncé deux fois : \(chemin)"
+                return "chemin annoncé deux fois : \(chemin)"  // ne se traduit pas : diagnostic interne
             }
             if chemin == "sources/manifeste.json" || chemin == "estampille.txt" {
-                return "chemin réservé à l'updater : \(chemin)"
+                return "chemin réservé à l'updater : \(chemin)"  // ne se traduit pas : diagnostic interne
             }
             if chemin.hasPrefix("/") || chemin.split(separator: "/").contains("..") {
-                return "chemin hors du candidat : \(chemin)"
+                return "chemin hors du candidat : \(chemin)"  // ne se traduit pas : diagnostic interne
             }
         }
         return nil
@@ -410,11 +410,11 @@ public actor SourcesUpdater {
         var errorDescription: String? {
             switch self {
             case .statut(let chemin, let code):
-                "\(chemin) : le serveur a répondu \(code)"
+                "\(chemin) : le serveur a répondu \(code)"  // ne se traduit pas : diagnostic interne
             case .tailleInattendue(let chemin, let annonces, let recus):
-                "\(chemin) : \(recus) octets reçus, \(annonces) annoncés"
+                "\(chemin) : \(recus) octets reçus, \(annonces) annoncés"  // ne se traduit pas : diagnostic interne
             case .empreinteFausse(let chemin, let octets):
-                "\(chemin) : empreinte fausse sur \(octets) octets — la taille "
+                "\(chemin) : empreinte fausse sur \(octets) octets — la taille "  // ne se traduit pas : diagnostic interne
                     + "est juste, le contenu non"
             }
         }

@@ -117,6 +117,43 @@ attendre_branche() {
   stop "$nom n'a pas conclu en 90 min sur $br @ ${sha:0:8}"
 }
 
+# Les tickets Linear que ce palier emporte.
+#
+# ## Pourquoi une promotion doit les nommer
+#
+# La règle par branche de Linear ne regarde que la branche visée par la PR
+# qui cite le ticket. Une PR « Ferme PRO-170 » vise `device` ; le travail
+# atteint ensuite `dev` par une promotion dont le corps est un texte fixe et
+# ne cite rien.
+#
+#   Avec la règle « Done sur dev », aucun ticket ne se fermerait jamais —
+#   et rien ne le dirait, puisque chaque PR individuelle, elle, cite bien
+#   son ticket.
+#
+# On relit donc ce que le palier emporte, et on le réécrit dans son corps.
+# Aux marches suivantes, ça ne coûte rien : un ticket déjà Done y reste.
+#
+# ## Deux sources, parce qu'une seule ne suffit pas
+#
+#   git log base..tête    les sujets de commit — `— PRO-252` y vit
+#   gh pr view <n>        le TITRE et le CORPS — « Ferme PRO-170 » n'est
+#                         nulle part dans git
+#
+# Les numéros de PR se lisent dans les `#nnn` des commits de fusion et des
+# squashes ; une PR dont rien ne porte le numéro est simplement absente de la
+# seconde source, et sa première source reste.
+tickets_emportes() {
+  local base="$1" tete="$2" nums n
+  nums=$(git log --oneline "origin/$base..origin/$tete" 2>/dev/null \
+         | grep -oE '#[0-9]+' | tr -d '#' | sort -u)
+  {
+    git log "origin/$base..origin/$tete" --format='%s%n%b' 2>/dev/null
+    for n in $nums; do
+      gh pr view "$n" --repo "$D" --json title,body --jq '.title, .body' 2>/dev/null
+    done
+  } | grep -oE 'PRO-[0-9]+' | sort -u
+}
+
 promouvoir() {
   local base="$1" tete="$2" n=0 num etat tete_pr ms st reel rouge
   dire "── $tete → $base ──"
@@ -138,6 +175,18 @@ promouvoir() {
     fi
   fi
 
+  # **Une ligne `Fixes` par ticket**, et non une seule liste séparée par des
+  # virgules : le mot-clé répété est la forme qu'on sait reconnue partout.
+  # Une liste tiendrait sur une ligne et fermerait peut-être le premier seul
+  # — un ticket qui ne se ferme pas ressemble à un ticket qu'on a oublié de
+  # citer, et rien ne distinguerait les deux cas.
+  local tickets fermetures=""
+  tickets=$(tickets_emportes "$base" "$tete")
+  if [ -n "$tickets" ]; then
+    fermetures=$(printf 'Fixes %s\n' $tickets)
+    dire "  tickets emportes : $(echo $tickets | tr '\n' ' ')"
+  fi
+
   num=$(gh pr list --repo $D --base "$base" --head "$tete" --state open \
         --json number --jq '.[0].number' 2>/dev/null)
   if ! entier "$num"; then
@@ -147,6 +196,8 @@ promouvoir() {
 
 Palier : \`$tete\` → \`$base\`
 Tête : \`${reel:0:8}\`
+
+$fermetures
 
 Ouverte par la session de la racine, sur décision de Gloire du 1er décembre 2026 :
 aller d'un trait jusqu'à la soumission App Store." >/dev/null 2>&1 || true

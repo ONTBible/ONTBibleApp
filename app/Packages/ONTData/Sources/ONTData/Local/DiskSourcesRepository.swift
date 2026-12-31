@@ -87,6 +87,16 @@ public final class DiskSourcesRepository: SourcesRepository, @unchecked Sendable
         return leFichier(chemin)?.unite(id, temoin: Temoin(cle: cle, dto))
     }
 
+    public func witnessesInUse() -> [Temoin] {
+        lock.lock()
+        guard let manifeste = leManifeste() else {
+            lock.unlock()
+            return socle.witnessesInUse()
+        }
+        defer { lock.unlock() }
+        return manifeste.witnessesInUse()
+    }
+
     /// À appeler **le verrou tenu**.
     private func leManifeste() -> ONTSources.Manifeste? {
         if manifesteCharge { return manifeste }

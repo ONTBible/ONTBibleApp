@@ -279,6 +279,15 @@ pub enum Inline {
         /// ne sait pas ce que contiennent les autres.
         #[serde(skip_serializing_if = "Option::is_none", default)]
         cible: Option<CibleDeLaReference>,
+        /// Le code USFM du livre cité (`PSA`, `1CO`), pour ouvrir le passage
+        /// dans une Bible externe quand le corpus ne le porte pas.
+        ///
+        /// Posé par `renvois::resoudre_les_references`, et seulement pour un
+        /// renvoi `recu` vers un livre du canon à 66 livres que l'ONT ne réunit
+        /// pas à un autre — voir `usfm`. Absent partout ailleurs : un lien
+        /// vers le mauvais livre serait pire qu'aucun lien.
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        usfm: Option<String>,
     },
 
     /// Niveau 3 — `(*translittération* / hébreu)`.
@@ -321,6 +330,16 @@ pub enum Inline {
         hebrew: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cible: Option<CibleDuNiveauTrois>,
+        /// Ce que la parenthèse porte **après** l'hébreu, séparateur compris :
+        /// `, *Esther* 1:2`, ` | *azumos* / ἄζυμος`. Absent quand elle s'arrête
+        /// à l'hébreu, le cas ordinaire.
+        ///
+        /// `hebrew` l'emportait, et le lecteur voyait les astérisques (#1129).
+        /// Un champ, et non des nœuds voisins : la suite s'éteint avec le
+        /// niveau 3, et une app installée qui ne connaît pas le champ l'ignore,
+        /// là où un type de nœud inconnu lui ferait refuser le fichier.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trailing: Option<Vec<Inline>>,
     },
 
     /// Un fragment en écriture hébraïque rencontré hors d'un nœud `translit`.
@@ -440,7 +459,10 @@ pub enum Block {
 pub enum Status {
     Locked,
     Brouillon,
-    Atelier,
+    /// Sur le fil, `"atelier"` : c'est ce que lisent les apps installées et le
+    /// site, et ce nom ne change pas.
+    #[serde(rename = "atelier")]
+    Workshop,
 }
 
 /// Le sous-titre de référence — `*(Genèse / בְּרֵאשִׁית 18:1-33)*`.
@@ -492,6 +514,24 @@ pub struct Chapter {
     pub lemmas: Vec<String>,
     /// Chemin du fichier source, relatif à la racine du vault.
     pub source: String,
+    /// Les versets bibliques que l'unité réunit en un seul verset ONT,
+    /// déclarés sous le sous-titre par `%% réunis : 2:11-12 %%` (§2.2).
+    ///
+    /// **Hors du JSON**, donc hors des liaisons : c'est une consigne du vault
+    /// au pipeline, qui s'en sert pour joindre le texte source et résoudre les
+    /// renvois. Aucune clé de verset ne change — les surlignages restent où
+    /// ils sont.
+    #[serde(skip)]
+    pub reunions: Vec<Reunion>,
+}
+
+/// Une suite de versets bibliques d'un même chapitre, portée par un seul
+/// verset ONT — Genèse 2:11-12 dans le verset 8 de `bereshit-2`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reunion {
+    pub chapitre: u32,
+    pub premier: u32,
+    pub dernier: u32,
 }
 
 /// Un livre — un slot de `corpus-order.md`.
@@ -510,6 +550,12 @@ pub struct Book {
     /// une modalité de vision qu'« Apocalypse » ne porte pas.
     #[serde(default)]
     pub glose: Option<String>,
+    /// Le nom court — « Divrei » plutôt que « Divrei Hayamim » —,
+    /// déclaré dans la colonne `Court` de `corpus-order.md`. Absent du JSON
+    /// quand il n'y en a pas : le corpus public n'en déclare aucun et sort
+    /// inchangé. Voir `config::read_short_names`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
     /// Le titre en écriture hébraïque, quand il est connu.
     pub hebrew: Option<String>,
     pub corpus_id: String,
@@ -676,6 +722,10 @@ pub struct GlossaryEntry {
     /// laisse dehors.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hebreu_de_la_fiche: Option<String>,
+    /// Le grec de la fiche, quand sa `## Source` en déclare (#1147) — même forme
+    /// que [`ShemEntry::greek`]. Facultatif : un lecteur d'avant l'ignore.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub greek: Vec<GreekForm>,
     /// La traduction ONT fixée, quand le terme en a une (§3).
     pub rendering: Option<String>,
     /// Le champ sémantique complet (§3).
@@ -686,6 +736,26 @@ pub struct GlossaryEntry {
     pub first_use: Option<String>,
     /// La section du CLAUDE.md dont vient la définition — `3.2`.
     pub source_section: Option<String>,
+    /// **La nature du mot**, lue dans la ligne `Nature :` de sa fiche (#1064).
+    ///
+    /// `verbe`, `mot et verbe`, ou absente — le lecteur dit alors « Mot ».
+    /// Une chaîne sur le fil et non une énumération : la liste fermée ([`NATURES`]) arrête la
+    /// construction chez le pipeline, jamais la lecture chez une liseuse.
+    /// Facultative, donc ignorée des versions installées (#1063).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nature: Option<String>,
+    /// **Le thème du mot** — `corps`, `parole`, `Temple et offrande`… — lu dans
+    /// la ligne `Thème :` de sa fiche (#1064, #1109). La liste fermée de
+    /// dix-sept est celle du lexique grec : les deux langues se filtrent
+    /// ensemble.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+    /// **La langue de la fiche**, en code ISO 639 : `arc` pour l'araméen,
+    /// absente pour l'hébreu (#1063). Lue dans la ligne `Langue :` de sa
+    /// fiche. Le lecteur l'écrit sous le titre — « Mot hébreu », « Mot
+    /// araméen » — et la liste se filtre par elle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     pub count: u32,
     /// Occurrences dans le corps (niveau 1).
     pub body_count: u32,
@@ -889,6 +959,9 @@ pub struct BookOutline {
     /// Ce que le nom ONT veut dire — voir `Book::glose`.
     #[serde(default)]
     pub glose: Option<String>,
+    /// Le nom court — voir `Book::short`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
     pub hebrew: Option<String>,
     pub group_id: Option<String>,
     pub empty: bool,
@@ -1018,10 +1091,11 @@ pub struct Chuqqah {
     pub id: String,
     /// Le titre, lu de la ligne `# ` du fichier.
     pub title: String,
-    /// L'ordre de lecture, tiré du nom de fichier quand il le porte.
+    /// L'ordre de lecture.
     ///
-    /// `chuqqot-0-intro` ouvre la série. Les autres suivent, alphabétiquement,
-    /// faute d'un ordre déclaré ailleurs — et c'est dit plutôt que deviné.
+    /// `chuqqot-0-intro` ouvre la série, au rang 0. Les autres prennent le rang
+    /// que leur donne la liste numérotée de l'introduction ; celles qu'elle ne
+    /// nomme pas suivent, alphabétiquement, et le rapport les signale.
     pub rank: u32,
     pub blocks: Vec<Block>,
 }
@@ -1061,6 +1135,7 @@ pub struct GlossaryFile {
 /// le porte, et ce qui reste à venir. D'où les titres de section, que les fiches
 /// de concepts n'ont pas — 197 sur 305 en portent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ShemEntry {
     /// La clé de jointure avec [`Inline::Shem::lemma`].
     pub lemma: String,
@@ -1092,6 +1167,45 @@ pub struct ShemEntry {
     /// pour les entrées de glossaire.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hebrew: Option<String>,
+    /// Les formes sous lesquelles le nom paraît dans le corpus, dans l'ordre
+    /// de leur première apparition — relevées, pas déclarées.
+    ///
+    /// Les champs qui suivent sont **escamotables** : un corpus publié avant
+    /// eux se décode encore, et la liseuse sait que l'absence veut dire « pas
+    /// mesuré », pas « jamais employé ».
+    /// **La langue du nom**, en code ISO 639 (#1063) : `arc` pour un nom
+    /// araméen, `grc` pour un nom qui ne vient que du grec (*Barnabas*),
+    /// absente pour l'hébreu. Un nom hébreu **et** grec garde la langue de sa
+    /// forme sémitique et porte ses formes grecques dans `greek` : le lecteur
+    /// écrit alors « Nom hébreu et grec ».
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// **Ses noms dans le grec du Nouveau Testament** (#1063) — Πέτρος,
+    /// Σίμων, Κηφᾶς… pour *Kefaʾ*. Lus dans les lignes `G… · forme` de la
+    /// `## Source` de sa fiche. Absent pour qui n'a pas de nom grec ;
+    /// facultatif, donc ignoré des versions installées.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub greek: Vec<GreekForm>,
+    /// **Ses formes dans les autres langues sources** (#1215) — `ꙁухе` pour
+    /// *Zucheus*, que seul le slavon a gardé. Ni l'hébreu ni le grec, qui ont
+    /// leur champ ; facultatif, donc ignoré des versions installées.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_forms: Vec<SourceForm>,
+    /// **Ce que le nom désigne** (#1109) — `personne`, `lieu`, `peuple`,
+    /// `messager`, `dieu`, `nom divin`, dans l'ordre de la fiche : *Kənaʿan* est un
+    /// homme, un peuple et un pays. Lu dans la ligne `Nature :` de sa fiche ;
+    /// vide quand elle n'en porte pas. Une liseuse ignore une valeur qu'elle
+    /// ne connaît pas.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub natures: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<String>,
+    /// Les occurrences dans le corps du texte.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_count: Option<u32>,
+    /// Les occurrences dans les gloses — le commentaire, pas le texte.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gloss_count: Option<u32>,
 }
 
 /// `dist/shemot.json` — les fiches des noms propres.
@@ -1107,6 +1221,281 @@ pub struct ShemotFile {
     pub entries: Vec<ShemEntry>,
 }
 
+/// Une fiche de Shem **sans son corps** — l'entrée de `dist/shemot/index.json`.
+///
+/// ## Pourquoi un index à part
+///
+/// À ~3 300 fiches, `shemot.json` pèse 16,8 Mo bruts et 2,25 Mo compressés.
+/// L'app le retéléchargeait entier à chaque publication — une seule fiche
+/// corrigée change son empreinte — et le décodait entier au lancement, pour
+/// n'afficher qu'une liste de noms. Le corps (`definition`) fait presque tout
+/// le poids, et il ne sert qu'à la fiche ouverte.
+///
+/// D'où le partage : l'index porte ce que la liste et les repères affichent,
+/// les parts portent les corps, rangés par lettre — voir [`ShemotPartFile`].
+/// `shemot.json` reste émis entier, pour le site et les versions de l'app déjà
+/// installées.
+///
+/// Les champs sont **ceux de [`ShemEntry`]**, `definition` exceptée, plus
+/// `part`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShemIndexEntry {
+    pub lemma: String,
+    pub title: String,
+    /// **La part qui porte le corps de cette fiche** — `a`, `h`, `_`.
+    ///
+    /// Écrite par le pipeline plutôt que recalculée par chaque liseuse : la
+    /// clé saute ʾ et ʿ, retire les diacritiques et range le reste sous `_`.
+    /// Trois réimplémentations de cette règle — Swift, Kotlin, et qui viendra
+    /// ensuite — divergeraient au premier caractère inattendu, et la fiche
+    /// s'ouvrirait vide sans rien qui le dise.
+    pub part: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub strong: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hebrew: Option<String>,
+    /// **La langue du nom**, en code ISO 639 (#1063) : `arc` pour un nom
+    /// araméen, `grc` pour un nom qui ne vient que du grec (*Barnabas*),
+    /// absente pour l'hébreu. Un nom hébreu **et** grec garde la langue de sa
+    /// forme sémitique et porte ses formes grecques dans `greek` : le lecteur
+    /// écrit alors « Nom hébreu et grec ».
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    /// **Ses noms dans le grec du Nouveau Testament** (#1063) — Πέτρος,
+    /// Σίμων, Κηφᾶς… pour *Kefaʾ*. Lus dans les lignes `G… · forme` de la
+    /// `## Source` de sa fiche. Absent pour qui n'a pas de nom grec ;
+    /// facultatif, donc ignoré des versions installées. Dans l'index
+    /// pour que la recherche trouve « Πέτρος » sans ouvrir de part.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub greek: Vec<GreekForm>,
+    /// **Ses formes dans les autres langues sources** (#1215) — `ꙁухе` pour
+    /// *Zucheus*, que seul le slavon a gardé. Ni l'hébreu ni le grec, qui ont
+    /// leur champ ; facultatif, donc ignoré des versions installées.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_forms: Vec<SourceForm>,
+    /// **Ce que le nom désigne** (#1109) — `personne`, `lieu`, `peuple`,
+    /// `messager`, `dieu`, `nom divin`, dans l'ordre de la fiche : *Kənaʿan* est un
+    /// homme, un peuple et un pays. Lu dans la ligne `Nature :` de sa fiche ;
+    /// vide quand elle n'en porte pas. Une liseuse ignore une valeur qu'elle
+    /// ne connaît pas.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub natures: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gloss_count: Option<u32>,
+}
+
+/// `dist/shemot/index.json` — toutes les fiches de Shem, sans leur corps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShemotIndexFile {
+    pub schema: u32,
+    pub entries: Vec<ShemIndexEntry>,
+}
+
+/// `dist/shemot/<langue>/index.json` — les titres traduits d'une langue,
+/// **pour les seules fiches traduites**.
+///
+/// Seul ce qui change avec la langue y entre : le titre. L'hébreu, le Strong,
+/// les formes, la part et les comptes restent ceux de `shemot/index.json` —
+/// ils sont lus dans la fiche française, qui en est la source.
+///
+/// **L'absence d'une clé est le repli**, fiche par fiche : la liseuse affiche
+/// alors le titre et le corps français. Elle le fait aussi quand la clé est là
+/// mais que la part du corps manque — un titre traduit ne s'affiche jamais sur
+/// un corps français. Ses corps vivent dans
+/// `shemot/<langue>/<part>.json`, un [`ShemotPartFile`] rangé sous la même
+/// clé de part que le français.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShemotTranslationIndexFile {
+    pub schema: u32,
+    /// Lemme → titre traduit.
+    pub titles: std::collections::BTreeMap<String, String>,
+}
+
+/// `dist/glossary/<langue>/index.json` — les mots d'or qu'une langue traduit.
+///
+/// Les fiches du lexique sont **réécrites** pour chaque langue, pas alignées
+/// sur le français : seuls le titre et le corps changent. L'hébreu, le Strong,
+/// les formes, le rendu et les comptes restent ceux de `glossary.json`, qui en
+/// est la seule source.
+///
+/// **L'absence d'une clé est le repli**, fiche par fiche, comme pour
+/// [`ShemotTranslationIndexFile`] : la liseuse affiche alors la fiche
+/// française entière. Elle le fait aussi quand la clé est là mais que la part
+/// manque — un titre traduit ne s'affiche jamais sur un corps français.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GlossaryTranslationIndexFile {
+    pub schema: u32,
+    /// Lemme → son titre traduit et la part qui porte son corps.
+    pub entries: std::collections::BTreeMap<String, GlossaryTranslationIndexEntry>,
+}
+
+/// Un mot d'or traduit, sans son corps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GlossaryTranslationIndexEntry {
+    pub title: String,
+    /// **La part qui porte le corps** — `glossary/<langue>/<part>.json`, un
+    /// [`ShemotPartFile`].
+    ///
+    /// Écrite ici parce que `glossary.json` n'a pas d'index qui la nomme, et
+    /// pour la raison de [`ShemIndexEntry::part`] : une liseuse qui
+    /// recalculerait la clé divergerait au premier caractère inattendu.
+    pub part: String,
+}
+
+/// `dist/shemot/<part>.json` — les corps des fiches d'une même lettre.
+///
+/// La clé de la table est le lemme, la valeur le corps de sa fiche. Une fiche
+/// au corps vide y figure quand même, avec une liste vide : « pas encore
+/// écrite » et « part qui ne la porte pas » sont deux états, et le second est
+/// une divergence que la liseuse doit pouvoir voir.
+///
+/// `BTreeMap` pour la même raison que partout ailleurs : deux exécutions sur
+/// le même vault rendent le même octet, donc la même empreinte, donc seules
+/// les parts réellement changées se retéléchargent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ShemotPartFile {
+    pub schema: u32,
+    pub definitions: std::collections::BTreeMap<String, Vec<Block>>,
+}
+
+/// Un nom grec et son numéro — `{ "strong": "G4074", "form": "Πέτρος" }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GreekForm {
+    /// `G…`, ou absent quand la fiche écrit `—`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strong: Option<String>,
+    /// La forme accentuée, en NFC.
+    pub form: String,
+}
+
+/// Une forme d'origine et la langue qui l'écrit, en code ISO 639.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceForm {
+    pub language: String,
+    pub form: String,
+}
+
+/// Les natures qu'une fiche peut déclarer (`Nature : verbe`). Une autre valeur
+/// arrête la construction : une faute de frappe ferait sinon un filtre de plus
+/// dans trois liseuses.
+///
+/// « mot et verbe » (*qāhāl*, le nom et le verbe) paraît dans les deux filtres,
+/// « Verbes » et « Mots » (#1064).
+///
+/// « nom divin » (*YHWH*, *ʾĔlohīm*…) range la fiche parmi les Shemot et non
+/// parmi les intraduisibles, dont elle garde l'or (#1109).
+pub const NATURES: &[&str] = &["verbe", "mot et verbe", DIVINE_NAME];
+
+/// Un nom de YHWH — la seule nature commune aux mots et aux Shemot.
+pub const DIVINE_NAME: &str = "nom divin";
+
+/// Ce qu'une fiche de **Shem** peut déclarer, une ou plusieurs valeurs séparées
+/// par « · » (#1109). Une autre arrête la construction, comme [`NATURES`].
+///
+/// `dieu` : un dieu des nations — *Baʿal*, *Dāgōn*. Jamais un nom de YHWH.
+pub const SHEM_NATURES: &[&str] = &[
+    "personne",
+    "lieu",
+    "peuple",
+    "messager",
+    "dieu",
+    DIVINE_NAME,
+];
+
+/// **Les langues qu'une fiche peut déclarer** par sa ligne `Langue :`, et
+/// leur code ISO 639 sur le fil. L'hébreu est la langue par défaut : il sort
+/// comme une absence.
+pub const LANGUAGES: &[(&str, Option<&str>)] = &[
+    ("hébreu", None),
+    ("araméen", Some("arc")),
+    ("grec", Some("grc")),
+    ("slavon", Some("cu")),
+];
+
+/// Le dossier des lexiques par langue, relatif à `dist/` — `lexiques/grc/`.
+pub const LEXIQUES_DIR: &str = "lexiques";
+
+/// `dist/lexiques/<langue>/index.json` — **le lexique d'une langue source,
+/// sans ses corps** (#1063).
+///
+/// Lu à l'ouverture du Lexique : il porte tout ce que la liste, la recherche
+/// et les filtres affichent. Les corps sont dans les parts
+/// ([`LexiconPartFile`]), lues à l'ouverture d'une fiche.
+///
+/// **À part de `glossary.json`, délibérément.** Les versions installées lisent
+/// le corpus publié ; elles doivent ignorer ce lexique, pas décoder 23 Mo de
+/// définitions à l'ouverture (mesuré : 670 ms au simulateur, contre 18 ms pour
+/// cet index).
+///
+/// **L'index et ses parts sont d'une même génération.** Une fiche ajoutée peut
+/// renommer une part : une liseuse garde l'ancien index tant qu'elle n'a pas
+/// le nouveau manifeste entier, et bascule d'un bloc.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LexiconIndexFile {
+    pub schema: u32,
+    pub entries: Vec<LexiconIndexEntry>,
+}
+
+/// Une fiche du lexique d'une langue source, sans son corps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LexiconIndexEntry {
+    /// **Une adresse publique** — `grc-genos`, et `/fr/lexicon/grc-genos` sur
+    /// le site. Seulement `[a-z0-9-]`, sous épreuve. Le nom du fichier replié,
+    /// jamais un numéro d'ordre : un homonyme ajouté ne déplace personne. Une
+    /// clé renommée passe par `renames.json`.
+    pub key: String,
+    /// Le `# titre` de la fiche, affiché nu. **Pas unique** : `pou`, `tis`,
+    /// `ara` en partagent un — la liste se clé sur `key` et montre `greek` à
+    /// côté.
+    pub title: String,
+    /// La forme grecque du lemme, accentuée — `γένος`. Lue dans `## Source`,
+    /// après `·`.
+    pub greek: String,
+    /// La langue, en code ISO 639 — `grc`. Redondant avec le dossier, et
+    /// gardé : une entrée se suffit à elle-même une fois sortie de son fichier.
+    pub language: String,
+    /// `verbe`, `mot et verbe`, ou absente (« Mot »). Voir
+    /// [`GlossaryEntry::nature`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nature: Option<String>,
+    /// Le numéro de Strong — `G1085`. **Pas unique** (homonymes), et absent
+    /// quand la fiche écrit `—`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strong: Option<String>,
+    /// Le thème, dans une liste fermée de dix-sept que le pipeline garde.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
+    /// Les formes fléchies que la fiche déclare, translittérées — `genous`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<String>,
+    /// Les formes du texte, dans leur écriture, tirées des tables mot → fiche
+    /// des témoins — `γένους`. La recherche les compare **pliées** : NFD, sans
+    /// marque combinante, en minuscules, ς → σ — la même règle sur les trois
+    /// clients.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub greek_forms: Vec<String>,
+    /// **La part qui porte le corps.** Opaque : elle se lit ici, elle ne se
+    /// recalcule jamais — sa règle (préfixes sous 200 Ko) change avec le
+    /// lexique. `[a-z0-9_-]` seulement.
+    pub part: String,
+}
+
+/// `dist/lexiques/<langue>/<part>.json` — les corps d'une part.
+///
+/// La forme de [`ShemotPartFile`], pour qu'une liseuse réemploie son lecteur.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LexiconPartFile {
+    pub schema: u32,
+    pub definitions: std::collections::BTreeMap<String, Vec<Block>>,
+}
+
 /// `dist/occurrences.json` — lemme → toutes ses occurrences.
 ///
 /// `BTreeMap` et non `HashMap` : la sortie doit être **déterministe**. Deux
@@ -1118,6 +1507,14 @@ pub struct ShemotFile {
 pub struct OccurrencesFile {
     pub schema: u32,
     pub by_lemma: std::collections::BTreeMap<String, Vec<Occurrence>>,
+    /// Les occurrences des **Shemot**, par lemme de fiche.
+    ///
+    /// **Une table à part, et pas des clés de plus dans `by_lemma`** : un même
+    /// lemme peut nommer un intraduisible et un porteur — `moreh` est les deux.
+    /// Une table commune verserait les passages de l'un dans la fiche de
+    /// l'autre, sans rien qui le signale.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub by_shem: std::collections::BTreeMap<String, Vec<Occurrence>>,
 }
 
 /// `dist/search.json` — l'index de recherche.
@@ -1278,7 +1675,7 @@ mod tests_du_statut {
         }
 
         for (statut, attendu) in [
-            (Status::Atelier, r#""status":"atelier""#),
+            (Status::Workshop, r#""status":"atelier""#),
             (Status::Locked, r#""status":"locked""#),
             (Status::Brouillon, r#""status":"brouillon""#),
         ] {
@@ -1298,7 +1695,7 @@ mod tests_du_statut {
     /// que la clé, cesserait de pouvoir nommer ce qu'elle a trouvé.
     #[test]
     fn les_trois_statuts_se_relisent() {
-        for statut in [Status::Locked, Status::Brouillon, Status::Atelier] {
+        for statut in [Status::Locked, Status::Brouillon, Status::Workshop] {
             let json = serde_json::to_string(&statut).expect("sérialisable");
             let relu: Status = serde_json::from_str(&json).expect("relisible");
             assert_eq!(relu, statut, "{json} ne se relit pas en lui-même");

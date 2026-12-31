@@ -25,8 +25,8 @@ public struct OptionsDePartage: View {
     /// avant qu'un livre soit chargé, et un exemple qui varie ferait comparer
     /// deux formes en croyant comparer deux réglages.
     private let exemple = [
-        Partage.Morceau(numero: 1, texte: "Quand Elohim commença à orchestrer les Cieux et la Terre"),
-        Partage.Morceau(numero: 2, texte: "la Terre était informe et vide."),
+        Partage.Morceau(numero: 1, texte: "Quand Elohim commença à orchestrer les Cieux et la Terre"),  // ne se traduit pas : texte biblique ONT
+        Partage.Morceau(numero: 2, texte: "la Terre était informe et vide."),  // ne se traduit pas : texte biblique ONT
     ]
 
     public var body: some View {
@@ -51,9 +51,11 @@ public struct OptionsDePartage: View {
                 // parce que c'est la seule bascule dont l'effet dépasse la
                 // typographie.
                 Text(
-                    "Le lien ouvre le passage entier dans un navigateur, pour qui n'a "
-                        + "pas l'application. Dans un message à un proche, il encombre "
-                        + "autant qu'il sert."
+                    """
+                        Le lien ouvre le passage entier dans un navigateur, pour qui n'a \
+                        pas l'application. Dans un message à un proche, il encombre \
+                        autant qu'il sert.
+                        """
                 )
                     .font(ONTUI.piedDeListe)
             }
@@ -85,8 +87,10 @@ public struct OptionsDePartage: View {
                     .font(ONTUI.enteteDeListe)
             } footer: {
                 Text(
-                    "Le lien voyage à part : votre application de messagerie en fait "
-                        + "un aperçu, au lieu d'une adresse noyée dans le texte."
+                    """
+                        Le lien voyage à part : votre application de messagerie en fait \
+                        un aperçu, au lieu d'une adresse noyée dans le texte.
+                        """
                 )
                     .font(ONTUI.piedDeListe)
             }
@@ -100,6 +104,6 @@ public struct OptionsDePartage: View {
 
     private var apercu: String {
         Partage.composer(
-            exemple, reference: "Bereshit 1:1-2", reglages: model.preferences.partage)
+            exemple, reference: "Bereshit 1:1-2", reglages: model.preferences.partage)  // ne se traduit pas : référence ONT
     }
 }

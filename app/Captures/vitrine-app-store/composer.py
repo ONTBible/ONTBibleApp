@@ -1,4 +1,10 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pillow"]
+# ///
+#
+# La composition emploie Pillow, que le python du système ne porte pas.
 """L'en-tete de la fiche App Store, et l'image des resultats de recherche.
 
 ## Le mot choisi, et pourquoi pas un autre

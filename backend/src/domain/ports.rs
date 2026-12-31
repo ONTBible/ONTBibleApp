@@ -5,12 +5,15 @@
 //! réseau ni compte AWS. Les implémentations réelles vivent dans
 //! `infrastructure/`.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 
 use super::diffusion::{Annonce, Appareil};
 use super::nom_d_usage::{NomDUsage, Reservation};
 use super::sync::{Highlight, Position, ProfilLecteur};
 use super::token::UserId;
+use super::workshop::{Workshop, WorkshopChannel};
 use super::{DomainError, ExternalIdentity, LienDIdentite, Origine, Provider};
 
 /// Échange un code d'autorisation contre une identité.
@@ -148,20 +151,27 @@ pub trait UserRepository: Send + Sync {
     /// avait déjà corrigé pour un lien unique.
     async fn identities(&self, user: &UserId) -> Result<Vec<String>, DomainError>;
 
-    /// Enregistre l'empreinte d'un jeton de rafraîchissement.
+    /// Enregistre l'empreinte d'un jeton de rafraîchissement, et celle du
+    /// jeton qu'il remplace — aucune après une connexion.
     async fn store_refresh(
         &self,
         user: &UserId,
         digest: &str,
+        replaces: Option<&str>,
         expires_at: i64,
     ) -> Result<(), DomainError>;
 
-    /// Consomme une empreinte : rend le compte, et l'invalide au passage.
+    /// Rend le compte d'une empreinte, et retire celle qu'elle remplaçait.
     ///
-    /// La rotation est délibérée — un jeton de rafraîchissement ne sert
-    /// qu'une fois. Si le même est présenté deux fois, c'est qu'il a fuité,
-    /// et la seconde présentation échoue.
-    async fn consume_refresh(&self, digest: &str) -> Result<UserId, DomainError>;
+    /// **L'empreinte présentée reste valable** jusqu'à ce que son successeur
+    /// serve à son tour. La retirer ici déconnectait le lecteur dès que la
+    /// réponse se perdait — app fermée, réseau coupé : il gardait un jeton
+    /// que le serveur ne connaissait plus (#1062). L'usage du successeur est
+    /// la seule preuve qu'il est arrivé.
+    ///
+    /// Le prix : un jeton volé reste utilisable jusqu'au renouvellement
+    /// suivant du lecteur, au lieu d'une seule fois.
+    async fn redeem_refresh(&self, digest: &str) -> Result<UserId, DomainError>;
 
     /// Efface tout d'un lecteur — comptes, sessions, annotations.
     async fn erase(&self, user: &UserId) -> Result<(), DomainError>;
@@ -251,6 +261,56 @@ pub trait AppareilRepository: Send + Sync {
     async fn tous(&self) -> Result<Vec<Appareil>, DomainError>;
 }
 
+/// Les passkeys d'un lecteur, et les défis en cours.
+///
+/// Une passkey vit dans la partition de son compte : effacer le compte
+/// l'emporte avec lui, sans ligne orpheline qui désignerait un compte disparu.
+#[async_trait]
+pub trait PasskeyRepository: Send + Sync {
+    async fn store_challenge(
+        &self,
+        challenge: &str,
+        purpose: crate::domain::passkey::PasskeyPurpose,
+        user: Option<&UserId>,
+        expires_at: i64,
+    ) -> Result<(), DomainError>;
+
+    /// Lit **et supprime** le défi : il ne sert qu'une fois, échéance ou pas.
+    /// `PasskeyRefused` s'il n'existe pas — jamais émis, déjà servi.
+    async fn consume_challenge(
+        &self,
+        challenge: &str,
+    ) -> Result<(crate::domain::passkey::PasskeyPurpose, Option<UserId>, i64), DomainError>;
+
+    async fn store_passkey(
+        &self,
+        user: &UserId,
+        passkey: &crate::domain::passkey::StoredPasskey,
+    ) -> Result<(), DomainError>;
+
+    /// Le compte qui détient une passkey, retrouvé par son seul identifiant —
+    /// c'est tout ce que l'appareil présente à la connexion.
+    async fn find_passkey(
+        &self,
+        id: &str,
+    ) -> Result<Option<(UserId, crate::domain::passkey::StoredPasskey)>, DomainError>;
+
+    async fn touch_passkey(
+        &self,
+        user: &UserId,
+        id: &str,
+        counter: u32,
+        used_at: i64,
+    ) -> Result<(), DomainError>;
+
+    async fn passkeys(
+        &self,
+        user: &UserId,
+    ) -> Result<Vec<crate::domain::passkey::StoredPasskey>, DomainError>;
+
+    async fn remove_passkey(&self, user: &UserId, id: &str) -> Result<(), DomainError>;
+}
+
 /// L'envoi proprement dit, chez Apple.
 #[async_trait]
 pub trait Notificateur: Send + Sync {
@@ -267,6 +327,32 @@ pub trait Notificateur: Send + Sync {
 }
 
 /// L'horloge — injectée pour que les tests d'expiration soient déterministes.
+/// Les droits accordés **depuis les apps**, et le journal de leurs changements.
+///
+/// Distinct du socle — `ONT_DROITS`, lu au démarrage — et c'est tout le
+/// point : ce dépôt ne peut qu'**ajouter** au socle. Rien de ce qui est
+/// écrit ici ne retire un droit que la déclaration donne.
+#[async_trait]
+pub trait DroitsRepository: Send + Sync {
+    /// Tout ce qui a été accordé, en un registre.
+    async fn accordes(&self) -> Result<crate::domain::droits::Registre, DomainError>;
+
+    /// Pose ce que `changement.sujet` porte désormais — `changement.apres` —
+    /// et inscrit le changement au journal, **ensemble** : un droit posé sans
+    /// sa ligne de journal serait un changement que personne ne pourrait
+    /// retracer. Un ensemble vide retire la ligne.
+    async fn accorder(
+        &self,
+        changement: &crate::domain::droits::ChangementDeDroits,
+    ) -> Result<(), DomainError>;
+
+    /// Les derniers changements, du plus récent au plus ancien.
+    async fn journal(
+        &self,
+        limite: usize,
+    ) -> Result<Vec<crate::domain::droits::ChangementDeDroits>, DomainError>;
+}
+
 pub trait Clock: Send + Sync {
     fn now(&self) -> time::OffsetDateTime;
 }
@@ -276,5 +362,34 @@ pub struct SystemClock;
 impl Clock for SystemClock {
     fn now(&self) -> time::OffsetDateTime {
         time::OffsetDateTime::now_utc()
+    }
+}
+
+/// D'où viennent les paquets de l'atelier — S3 en production (#605).
+///
+/// Il remplace le **chargement**, pas le choix : c'est toujours `workshop_for`
+/// qui décide quel canal un droit lit. Rendre `None` veut dire « je n'ai rien
+/// pour ce canal » ; l'appelant retombe alors sur le paquet du zip de la
+/// Lambda, qui reste le repli.
+#[async_trait]
+pub trait WorkshopStore: Send + Sync {
+    async fn package(&self, channel: WorkshopChannel) -> Option<Arc<Workshop>>;
+
+    /// Une adresse de lecture **directe et temporaire** du paquet de ce canal,
+    /// ou `None` si ce stockage ne sait pas en donner.
+    ///
+    /// Elle existe parce qu'une réponse Lambda plafonne à 6 Mo, base64
+    /// compris : un paquet de 5,87 Mo gzippés en fait ~7,5 sur le fil
+    /// (23 décembre 2026). Le client télécharge alors l'objet lui-même, et la
+    /// Lambda ne lui rend que l'adresse.
+    ///
+    /// `None` par défaut : un stockage sans adresse laisse la route servir le
+    /// corps, comme avant.
+    async fn download_url(
+        &self,
+        _channel: WorkshopChannel,
+        _valid_for: std::time::Duration,
+    ) -> Option<String> {
+        None
     }
 }

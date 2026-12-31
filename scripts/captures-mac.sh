@@ -101,20 +101,21 @@ ATTENDU_H=1800
 # L'unité montrée est verrouillée : Bereshit 1 porte « Brouillon — en attente de
 # validation », honnête dans l'app et mal choisi pour une vitrine.
 #
-# **La fiche d'intraduisible est en dernier, et ce n'est pas un goût.** Elle
-# s'ouvre en feuille par-dessus la lecture, et **ne se ferme pas** quand on
-# navigue ailleurs : dans le premier jet, elle était en troisième position et la
-# quatrième capture la montrait encore, par-dessus la table du livre. Deux
-# captures pour une scène, et la taille était juste dans les deux.
+# **L'app est relancée à chaque scène.** La fiche d'intraduisible s'ouvre en
+# feuille par-dessus la lecture et **ne se ferme pas** quand on navigue
+# ailleurs : la capture suivante la montrait encore, ou saisissait la feuille
+# au lieu de la fenêtre (2824 × 1764, le 30 décembre 2026).
+# Les scènes de `captures.sh`, dans le même ordre, **moins « Récents »** : sur
+# le Mac, ni la barre latérale ni le menu n'y mènent. `vitrine.py` le sait
+# (`SCENES`) et apparie les affiches par numéro : 01, 02, 03, puis le chantier
+# ouvert en 04 et le Temple en 05.
 ECRANS=(
-  ""                                # le corpus, les 70 livres
   "ont://read/bereshit/bereshit-3"  # la lecture, les trois niveaux
-  "ont://read/bereshit"             # la table d'un livre
-  # Le demi-anneau est signifiant depuis le 16 septembre 2026 : la clé du
-  # glossaire est « ʾelohim », plus « elohim » — l'ancienne URL ouvrait la
-  # feuille « Terme non documenté », et la vitrine l'a montrée sans rougir.
-  # U+02BE s'écrit %CA%BE dans une URL.
-  "ont://term/%CA%BEelohim"         # une fiche d'intraduisible — en dernier
+  # La clé du glossaire porte son demi-anneau, U+02BE — %CA%BE dans une URL.
+  "ont://term/%CA%BEelohim"         # une fiche d'intraduisible
+  "ont://onglet/lexicon"            # le lexique, hébreu et grec
+  "ont://read/bereshit"             # le chantier ouvert
+  "ont://read/bereshit/bereshit-1"  # l'affiche du Temple
 )
 
 TRAVAIL=$(mktemp -d)
@@ -149,7 +150,8 @@ for f in liste {
     let b = f[kCGWindowBounds as String] as? [String: CGFloat] ?? [:]
     let l = Int(b["Width"] ?? 0), h = Int(b["Height"] ?? 0)
     guard l >= 1400, h >= 850 else { continue }
-    print("\(f[kCGWindowNumber as String] as? Int ?? -1)\t\(l)\t\(h)")
+    let x = Int(b["X"] ?? 0), y = Int(b["Y"] ?? 0)
+    print("\(f[kCGWindowNumber as String] as? Int ?? -1)\t\(l)\t\(h)\t\(x)\t\(y)")
     break
 }
 SWIFT
@@ -158,6 +160,40 @@ SWIFT
 # l'invité refuse de le charger. 15 est aussi le plancher d'ONTMac.
 swiftc -O -target arm64-apple-macos15 "$TRAVAIL/fenetre.swift" -o "$TRAVAIL/fenetre" 2>/dev/null \
   || echec "le repéreur ne compile pas"
+
+# ── La molette
+#
+# La page du Temple s'ouvre sur son titre, et une affiche ne montre que le haut
+# de l'écran : sans défiler, aucun verset. **Dans la VM seulement** — sur l'hôte,
+# ces événements déplaceraient la souris de qui travaille.
+cat > "$TRAVAIL/molette.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+guard CGPreflightPostEventAccess() else {
+    FileHandle.standardError.write(Data("molette : pas le droit d'envoyer des événements\n".utf8))
+    exit(3)
+}
+let arguments = CommandLine.arguments.dropFirst().compactMap { Int($0) }
+guard arguments.count == 3 else { exit(2) }
+func moveMouse(to point: CGPoint) {
+    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+            mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+    usleep(300_000)
+}
+moveMouse(to: CGPoint(x: arguments[0], y: arguments[1]))
+var remaining = Int32(arguments[2])
+while remaining > 0 {
+    let step = min(remaining, 40)
+    CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+            wheel1: -step, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+    remaining -= step
+    usleep(30_000)
+}
+// Hors de la fenêtre : un survol allumerait une ligne sur la capture.
+moveMouse(to: CGPoint(x: 1900, y: 1180))
+SWIFT
+swiftc -O -target arm64-apple-macos15 "$TRAVAIL/molette.swift" -o "$TRAVAIL/molette" 2>/dev/null \
+  || echec "la molette ne compile pas"
 
 # Les trois gestes qui touchent un écran, et l'écran qu'ils touchent.
 reperer() {
@@ -243,6 +279,13 @@ if [ "$MODE" = vm ]; then
     for _ in $(seq 1 60); do dans_la_vm true 2>/dev/null && break; sleep 3; done
     dans_la_vm true 2>/dev/null || echec "la VM ne répond pas après trois minutes"
   fi
+  restore_keyboard_mode() {
+    if [ -n "$KEYBOARD_MODE" ]; then
+      dans_la_vm defaults write -g AppleKeyboardUIMode -int "$KEYBOARD_MODE" >/dev/null 2>&1 || true
+    else
+      dans_la_vm defaults delete -g AppleKeyboardUIMode >/dev/null 2>&1 || true
+    fi
+  }
   # Ce que le script a allumé, il l'éteint — et seulement ça : une VM trouvée
   # allumée est celle de quelqu'un, peut-être de l'auteur qui la regarde.
   trap 'rm -rf "$TRAVAIL"; [ "$ALLUMEE_ICI" = 1 ] && tart stop "$VM" >/dev/null 2>&1; true' EXIT
@@ -262,14 +305,31 @@ if [ "$MODE" = vm ]; then
   # L'app, copiée puis re-signée en ad-hoc — voir l'en-tête. `tar` par le
   # canal de l'agent : pas de dossier partagé, donc pas de redémarrage.
   fermer_l_app
-  dans_la_vm rm -rf "$ICI_VM/La Bible ONT.app"
-  tar -C "$(dirname "$APP")" -cf - "$(basename "$APP")" \
-    | tart exec -i "$VM" tar -xf - -C "$ICI_VM" || echec "copie de l'app dans la VM impossible"
+  dans_la_vm rm -rf "$ICI_VM/La Bible ONT.app" "$ICI_VM/app.tgz"
+  # **Par morceaux de 8 Mo.** Le canal de `tart exec -i` (tart 2.43) tombe
+  # au-delà d'une quinzaine de Mo d'entrée — « Transport became inactive ».
+  # Mesuré le 24 décembre 2026 : 15 Mo passent, 40 Mo tombent, et l'app pèse
+  # 36 Mo. D'un seul tenant, la copie échouait à chaque série.
+  tar -C "$(dirname "$APP")" -czf "$TRAVAIL/app.tgz" "$(basename "$APP")"
+  (cd "$TRAVAIL" && split -b 8m app.tgz morceau.)
+  for MORCEAU in "$TRAVAIL"/morceau.*; do
+    tart exec -i "$VM" sh -c "cat >> '$ICI_VM/app.tgz'" < "$MORCEAU" \
+      || echec "copie de l'app dans la VM impossible ($(basename "$MORCEAU"))"
+  done
+  dans_la_vm tar -xzf "$ICI_VM/app.tgz" -C "$ICI_VM" || echec "l'app ne se décompresse pas dans la VM"
+  dans_la_vm rm -f "$ICI_VM/app.tgz"
   APP_LANCEE="$ICI_VM/$(basename "$APP")"
   dans_la_vm rm -f "$APP_LANCEE/Contents/embedded.provisionprofile"
   dans_la_vm codesign --force --deep --sign - "$APP_LANCEE" 2>/dev/null \
     || echec "la re-signature ad-hoc a échoué dans la VM"
   tart exec -i "$VM" sh -c "cat > '$ICI_VM/fenetre' && chmod +x '$ICI_VM/fenetre'" < "$TRAVAIL/fenetre"
+  tart exec -i "$VM" sh -c "cat > '$ICI_VM/molette' && chmod +x '$ICI_VM/molette'" < "$TRAVAIL/molette"
+  # La navigation clavier complète entoure d'un anneau le premier bouton de la
+  # barre d'outils : relevé sur deux affiches le 30 décembre 2026.
+  # Remis en sortant : la VM sert aussi à d'autres.
+  KEYBOARD_MODE=$(dans_la_vm defaults read -g AppleKeyboardUIMode 2>/dev/null || true)
+  trap 'restore_keyboard_mode; rm -rf "$TRAVAIL"; [ "$ALLUMEE_ICI" = 1 ] && tart stop "$VM" >/dev/null 2>&1; true' EXIT
+  dans_la_vm defaults write -g AppleKeyboardUIMode -int 0
 
   IP=$(tart ip "$VM" 2>/dev/null || true)
   if [ "$VOIR" = 1 ] && [ -n "$IP" ]; then
@@ -321,30 +381,74 @@ fi
 # d'estampille ne le rattrape pas quand le changement vient du pipeline : le
 # 1er décembre 2026, la vitrine a montré l'ancienne glose de Besorot avec un
 # bundle qui portait la nouvelle. Voir `Composition.swift`.
-ouvrir --args -tailleDeCapture "$TAILLE" -tab bible \
-  -lecteurJetable "$LECTEUR_JETABLE" -les-deux-registres -corpusDuBundle
-LIGNE=$(attendre_la_fenetre) || echec "la fenêtre n'atteint pas $TAILLE — Stage Manager l'a peut-être garée"
+# **Et l'interface en français, imposée.** Depuis les sept langues (10 décembre
+# 2026), l'app suit la langue du système — et la VM est en anglais : le
+# 24 décembre, la série a rendu « Resume / Lexicon / You » à côté du texte
+# français. La langue de l'hôte n'y aurait rien changé non plus ; la vitrine
+# ne doit dépendre d'aucune des deux.
+# L'app, relancée sur un lecteur vidé, puis garni si un dossier est donné.
+launch_app() {  # $1 = dossier de fichiers à poser dans le lecteur jetable, ou rien
+  local f
+  fermer_l_app
+  sleep 2
+  if [ "$MODE" = vm ]; then
+    dans_la_vm rm -rf "$LECTEUR_JETABLE"
+    dans_la_vm mkdir -p "$LECTEUR_JETABLE"
+  else
+    rm -rf "$LECTEUR_JETABLE" && mkdir -p "$LECTEUR_JETABLE"
+  fi
+  for f in ${1:+"$1"/*.json}; do
+    if [ "$MODE" = vm ]; then
+      tart exec -i "$VM" sh -c "cat > '$LECTEUR_JETABLE/$(basename "$f")'" < "$f"
+    else
+      cp "$f" "$LECTEUR_JETABLE/"
+    fi
+  done
+  ouvrir --args -tailleDeCapture "$TAILLE" -tab bible \
+    -lecteurJetable "$LECTEUR_JETABLE" -les-deux-registres -corpusDuBundle \
+    -AppleLanguages '(fr)' -AppleLocale fr_FR
+  LIGNE=$(attendre_la_fenetre) || echec "la fenêtre n'atteint pas $TAILLE — Stage Manager l'a peut-être garée"
+  # **L'écran de lancement doit avoir fini.** La fenêtre atteint sa taille avant
+  # que la montagne du démarrage ne s'efface : le premier jet a capturé le
+  # splash en croyant capturer le corpus.
+  echo "${gris}  l'écran de lancement s'efface…${fin}"
+  sleep 6
+}
 
-# **L'écran de lancement doit avoir fini.** La fenêtre atteint sa taille avant
-# que la montagne du démarrage ne s'efface : le premier jet a capturé le splash
-# en croyant capturer le corpus. La fenêtre était de la bonne taille, et l'image
-# ne montrait pas l'app.
-echo "${gris}  l'écran de lancement s'efface…${fin}"
-sleep 6
+# Le Temple : mystique, niveau 1 seul, au grand corps — `scripts/captures-temple/`.
+TEMPLE_SCENE=5
+# De combien défiler pour que le premier verset monte sous la barre d'outils.
+TEMPLE_SCROLL=384
+launch_app
 
 i=0
 for cible in "${ECRANS[@]}"; do
   i=$((i + 1))
+  case "$i" in
+    1) ;;  # déjà lancée, juste au-dessus
+    "$TEMPLE_SCENE") launch_app scripts/captures-temple ;;
+    *) launch_app ;;
+  esac
+  # Une scène sans lien est l'écran d'ouverture : le relancement suffit.
   if [ -n "$cible" ]; then
     ouvrir "$cible"
-  else
-    ouvrir
   fi
   LIGNE=$(attendre_la_fenetre) || echec "fenêtre perdue avant la capture $i"
   ID=$(printf '%s' "$LIGNE" | cut -f1)
   # Une seconde de plus : la navigation est animée, et une capture prise au
   # milieu montre deux écrans superposés.
-  sleep 2
+  # Six et non deux : le lexique fait paraître ses lignes une à une.
+  sleep 6
+  if [ "$i" = "$TEMPLE_SCENE" ]; then
+    if [ "$MODE" = vm ]; then
+      X=$(printf '%s' "$LIGNE" | cut -f4); Y=$(printf '%s' "$LIGNE" | cut -f5)
+      dans_la_vm "$ICI_VM/molette" $((X + 850)) $((Y + 500)) "$TEMPLE_SCROLL" \
+        || echec "la page du Temple ne défile pas"
+      sleep 4  # la barre de défilement s'efface
+    else
+      printf '%s⚠ sans --vm, la page du Temple n'"'"'est pas défilée%s\n' "$rouge" "$fin" >&2
+    fi
+  fi
 
   F="$SORTIE/$(printf '%02d' $i).png"
   capturer "$ID" "$F" || echec "capture $i impossible"
@@ -356,6 +460,7 @@ for cible in "${ECRANS[@]}"; do
     echec "capture $i rendue en ${L}×${H}, attendu ${ATTENDU_L}×${ATTENDU_H} — rien n'est gardé"
   fi
   printf '  %s  %s×%s  %s\n' "$(basename "$F")" "$L" "$H" "${cible:-le corpus}"
+  ./scripts/check-capture-text.swift "$F" || echec "capture $i à refuser"
 done
 
 fermer_l_app
@@ -379,5 +484,5 @@ ${gris}  Les regarder avant de les téléverser : la taille est vérifiée, le c
 
   Puis, pour les poser sur la fiche :
 
-      cd .github/scripts && PLATEFORME=MAC_OS python3 fiche.py --captures${fin}
+      gh workflow run fiche.yml -f plateforme=MAC_OS -f captures=true${fin}
 TEXTE

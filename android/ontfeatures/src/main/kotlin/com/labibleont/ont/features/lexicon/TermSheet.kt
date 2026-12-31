@@ -18,7 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.text.BlocDeFiche
@@ -26,9 +26,16 @@ import com.labibleont.ont.designsystem.text.ONTTextRenderer
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
+import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
+import com.labibleont.ont.designsystem.typography.tailleHebraique
 import com.labibleont.ont.designsystem.typography.ONTTypography
+import com.labibleont.ont.designsystem.typography.RoleDHebreu
+import com.labibleont.ont.designsystem.typography.hebreu
+import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.horsCorpus
+import com.labibleont.ont.kit.reader.ReferenceStyle
 
 /**
  * La fiche d'un intraduisible.
@@ -44,11 +51,17 @@ import com.labibleont.ont.kit.reader.ReadingPreferences
 public fun TermSheet(
     lemme: String,
     model: LexiconModel,
-    preferences: ReadingPreferences,
+    reglages: ReadingPreferences,
     modifier: Modifier = Modifier,
 ) {
+    if (model.isSourceWord(lemme)) {
+        SourceWordSheet(key = lemme, model = model, settings = reglages, modifier = modifier)
+        return
+    }
+    // Une fiche est hors corpus : gloses et hébreu toujours visibles (iOS #751).
+    val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
-    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont)
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
     val entree = model.entree(lemme)
     // `rememberSaveable` et non `remember` : une rotation recrée l'activité,
     // et le lecteur qui a déplié l'entrée pour lire au-delà du corps la
@@ -63,90 +76,44 @@ public fun TermSheet(
     ) {
         if (entree == null) {
             Text(
-                "Terme non documenté",
+                stringResource(R.string.undocumented_term),
                 fontFamily = ONTFonts.display,
                 fontSize = 22.sp,
                 color = ONTColors.inkStrong(theme),
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "« $lemme » est balisé dans le texte mais n'a pas encore " +
-                    "d'entrée dans le glossaire.",
+                stringResource(R.string.tagged_without_entry, lemme),
                 color = ONTColors.inkSoft(theme),
             )
             return@Column
         }
 
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                entree.title,
-                fontFamily = ONTFonts.display,
-                fontSize = 28.sp,
-                color = ONTColors.accent(theme),
-                modifier = Modifier.weight(1f),
-            )
-            entree.hebrew?.let {
+        LexiconSheetHeader(
+            original = entree.hebrew,
+            title = entree.title,
+            titleColor = ONTColors.accent(theme),
+            greekForms = if (entree.hebrew == null) entree.greek.map { it.form } else emptyList(),
+        ) {
+            LanguageLine(wordLanguageLabel(entree.nature, entree.languages))
+            entree.rendering?.takeIf { it != entree.title }?.let {
+                Text(it, fontSize = 16.sp, color = ONTColors.ink(theme))
+            }
+            // Un terme non balisé n'est pas un terme oublié : c'est un mot que
+            // la traduction a fixé et qui se lit dans le corps. Le dire évite
+            // qu'on cherche un intraduisible là où il n'y en a pas. Un mot
+            // courant n'a pas d'étiquette, et rien ne garde sa place (#967).
+            if (entree.isFixedVocabulary) {
                 Text(
-                    it,
-                    fontFamily = ONTFonts.hebrew,
-                    fontSize = 26.sp,
-                    color = ONTColors.ink(theme).copy(alpha = 0.85f),
+                    stringResource(R.string.fixed_vocabulary),
+                    fontSize = 13.sp,
+                    color = ONTColors.inkSoft(theme),
                 )
             }
         }
-
-        entree.rendering?.let {
-            Spacer(Modifier.height(4.dp))
-            Text(it, fontSize = 16.sp, color = ONTColors.ink(theme))
-        }
-
-        // Les formes attestées : c'est ce qui permet de reconnaître le terme
-        // sous ses flexions, et donc de comprendre qu'`ishto` est `ishah`.
-        if (entree.forms.size > 1) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                entree.forms.joinToString(" · "),
-                fontSize = 13.sp,
-                fontStyle = FontStyle.Italic,
-                color = ONTColors.inkSoft(theme),
-            )
-        }
-
-        entree.firstUse?.let {
-            Spacer(Modifier.height(6.dp))
-            Text("Premier emploi — $it", fontSize = 13.sp, color = ONTColors.inkSoft(theme))
-        }
-
-        // « Dans les gloses », que la fiche taisait.
-        //
-        // Les deux pastilles plus bas comptent « dans le texte » et « partout » ;
-        // ni l'une ni l'autre ne dit **combien de fois l'ONT l'explique**. C'est
-        // pourtant la mesure qui distingue un mot que le corpus emploie d'un
-        // mot que le projet commente — iOS la nomme, il fallait la porter.
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Dans les gloses — ${entree.glossCount}",
-            fontSize = 13.sp,
-            color = ONTColors.inkSoft(theme),
-        )
-
-        // Un terme non balisé n'est pas un terme oublié : c'est un mot que la
-        // traduction a fixé et qui se lit dans le corps. Le dire évite qu'on
-        // cherche un intraduisible là où il n'y en a pas.
-        if (!entree.tagged) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Vocabulaire fixé — traduit dans le corps du texte",
-                fontSize = 13.sp,
-                color = ONTColors.inkSoft(theme).copy(alpha = 0.8f),
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-        HorizontalDivider(color = ONTColors.separator(theme))
-        Spacer(Modifier.height(16.dp))
 
         entree.definition?.let { blocs ->
+            if (needsMeaningTitle(blocs)) LexiconSectionTitle(stringResource(R.string.what_it_means))
             for (bloc in blocs) {
                 BlocDeFiche(
                     bloc = bloc,
@@ -157,65 +124,19 @@ public fun TermSheet(
             }
         }
 
-        // La règle de balisage — pourquoi ce mot est traité comme il l'est.
-        //
-        // C'est du texte éditorial, comme les décisions terminologiques du pied
-        // d'unité : il dit la règle, pas le mot. Android le taisait.
-        entree.taggingNote?.let { blocs ->
-            Spacer(Modifier.height(20.dp))
-            Text(
-                "Règle de balisage",
-                fontFamily = ONTFonts.display,
-                fontSize = 18.sp,
-                color = ONTColors.brandInk(theme),
-            )
-            Spacer(Modifier.height(8.dp))
-            for (bloc in blocs) {
-                BlocDeFiche(
-                    bloc = bloc,
-                    typo = typo,
-                    preferences = preferences,
-                    titresPleins = true,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Text(
-            "Où il paraît",
-            fontFamily = ONTFonts.display,
-            fontSize = 18.sp,
-            color = ONTColors.brandInk(theme),
+        // Les formes attestées permettent de reconnaître le terme sous ses
+        // flexions — de comprendre qu'`ishto` est `ishah`. « Dans les gloses »
+        // dit combien de fois l'ONT l'explique, ce que « Tout » ne dit pas.
+        LexiconLandmarksSection(
+            firstUse = entree.firstUse,
+            bodyCount = entree.bodyCount,
+            glossCount = entree.glossCount,
+            forms = entree.forms,
         )
-        Spacer(Modifier.height(8.dp))
-
-        // Deux questions, pas deux filtres : « où le texte dit ce mot » et
-        // « où on l'explique » (§2.1).
-        Row {
-            FilterChip(
-                selected = corpsSeulement,
-                onClick = { corpsSeulement = true },
-                label = { Text("Dans le texte (${entree.bodyCount})") },
-            )
-            Spacer(Modifier.padding(4.dp))
-            FilterChip(
-                selected = !corpsSeulement,
-                onClick = { corpsSeulement = false },
-                label = { Text("Partout (${entree.count})") },
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-        for (occurrence in model.occurrences(entree.lemma, corpsSeulement).take(60)) {
-            Column(modifier = Modifier.padding(bottom = 10.dp)) {
-                Text(
-                    listOfNotNull(occurrence.chapterId, occurrence.verse?.toString())
-                        .joinToString(":"),
-                    fontSize = 12.sp,
-                    color = ONTColors.accent(theme),
-                )
-                Text(occurrence.snippet, fontSize = 14.sp, color = ONTColors.ink(theme))
-            }
-        }
+        LexiconOccurrencesSection(
+            occurrences = model.occurrences(entree.lemma, corpsSeulement = false),
+            bodyOnly = corpsSeulement,
+            onBodyOnlyChange = { corpsSeulement = it },
+        )
     }
 }

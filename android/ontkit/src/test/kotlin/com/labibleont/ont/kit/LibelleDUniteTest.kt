@@ -3,6 +3,7 @@ package com.labibleont.ont.kit
 import com.labibleont.ont.kit.corpus.ChapterStub
 import com.labibleont.ont.kit.corpus.LibelleDUnite
 import com.labibleont.ont.kit.corpus.Status
+import com.labibleont.ont.kit.corpus.UnitWords
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -29,6 +30,18 @@ import org.junit.Test
  */
 class LibelleDUniteTest {
 
+    /**
+     * Les mots français, en doublure du port : l'app les lit dans ses
+     * ressources (reprises du catalogue d'iOS), l'épreuve les pose ici.
+     */
+    private val words = object : UnitWords {
+        override fun parashah(n: Int) = "Parashah $n"
+        override val wholeChapter = "Tout le chapitre"
+        override val wholeParashah = "Toute la parashah"
+        override val chaptersNoun = "chapitres"
+        override val parashiotNoun = "parashiot"
+    }
+
     private fun unite(n: Int, titre: String = "Bereshit 2") = ChapterStub(
         id = "bereshit-2",
         n = n,
@@ -40,8 +53,8 @@ class LibelleDUniteTest {
 
     @Test
     fun `le registre decide du mot, pas la vue`() {
-        assertEquals("Chapitre 2", unite(2).label(francaisRecu = true))
-        assertEquals("Parashah 2", unite(2).label(francaisRecu = false))
+        assertEquals("Chapitre 2", unite(2).label(francaisRecu = true, words))
+        assertEquals("Parashah 2", unite(2).label(francaisRecu = false, words))
     }
 
     /**
@@ -51,8 +64,8 @@ class LibelleDUniteTest {
     @Test
     fun `une introduction garde son titre dans les deux registres`() {
         val intro = unite(0, titre = "TOLEDOT ADAM VE-CHAVAH")
-        assertEquals("TOLEDOT ADAM VE-CHAVAH", intro.label(francaisRecu = true))
-        assertEquals("TOLEDOT ADAM VE-CHAVAH", intro.label(francaisRecu = false))
+        assertEquals("TOLEDOT ADAM VE-CHAVAH", intro.label(francaisRecu = true, words))
+        assertEquals("TOLEDOT ADAM VE-CHAVAH", intro.label(francaisRecu = false, words))
     }
 
     /**
@@ -61,8 +74,8 @@ class LibelleDUniteTest {
      */
     @Test
     fun `le genre suit le mot`() {
-        assertEquals("Tout le chapitre", LibelleDUnite.toutLe(francaisRecu = true))
-        assertEquals("Toute la parashah", LibelleDUnite.toutLe(francaisRecu = false))
+        assertEquals("Tout le chapitre", LibelleDUnite.toutLe(francaisRecu = true, words))
+        assertEquals("Toute la parashah", LibelleDUnite.toutLe(francaisRecu = false, words))
     }
 
     /**
@@ -75,10 +88,8 @@ class LibelleDUniteTest {
      */
     @Test
     fun `le pluriel garde la marque hebraique`() {
-        assertEquals("chapitres", LibelleDUnite.noms(francaisRecu = true))
-        assertEquals("parashiot", LibelleDUnite.noms(francaisRecu = false))
-        assertEquals("parashah", LibelleDUnite.nom(francaisRecu = false))
-        assertEquals("chapitre", LibelleDUnite.nom(francaisRecu = true))
+        assertEquals("chapitres", LibelleDUnite.noms(francaisRecu = true, words))
+        assertEquals("parashiot", LibelleDUnite.noms(francaisRecu = false, words))
     }
 
     /**
@@ -88,11 +99,11 @@ class LibelleDUniteTest {
     fun `la barre situe autant qu'elle nomme`() {
         assertEquals(
             "Bereshit · Chapitre 6",
-            LibelleDUnite.situe("Bereshit", 6, francaisRecu = true),
+            LibelleDUnite.situe("Bereshit", 6, francaisRecu = true, words),
         )
         assertEquals(
             "Bereshit · Parashah 6",
-            LibelleDUnite.situe("Bereshit", 6, francaisRecu = false),
+            LibelleDUnite.situe("Bereshit", 6, francaisRecu = false, words),
         )
     }
 
@@ -108,7 +119,7 @@ class LibelleDUniteTest {
     fun `le separateur est celui d'iOS`() {
         assertEquals(
             "Bereshit · Chapitre 6",
-            LibelleDUnite.situe("Bereshit", 6, francaisRecu = true),
+            LibelleDUnite.situe("Bereshit", 6, francaisRecu = true, words),
         )
     }
 }

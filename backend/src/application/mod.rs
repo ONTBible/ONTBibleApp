@@ -5,15 +5,17 @@ use std::sync::Arc;
 
 use time::OffsetDateTime;
 
-use crate::domain::atelier::Atelier;
 use crate::domain::capacites::Capacite;
-use crate::domain::droits::Registre;
+use crate::domain::droits::{ChangementDeDroits, Droit, Registre, Sujet};
 use crate::domain::nom_d_usage::{NomDUsage, Reservation};
+use crate::domain::passkey::{self as webauthn, PasskeyPurpose, StoredPasskey};
 use crate::domain::ports::{
-    AppareilRepository, Clock, IdentityProvider, Notificateur, SyncRepository, UserRepository,
+    AppareilRepository, Clock, DroitsRepository, IdentityProvider, Notificateur, PasskeyRepository,
+    SyncRepository, UserRepository, WorkshopStore,
 };
 use crate::domain::sync::{resolve, ProfilLecteur, PullResponse, PushRequest};
 use crate::domain::token::{RefreshToken, TokenIssuer, UserId, REFRESH_TTL};
+use crate::domain::workshop::{Workshop, WorkshopChannel};
 use crate::domain::{DomainError, ExternalIdentity, LienDIdentite, Origine, Provider};
 
 /// Ce qu'une connexion réussie rend au client.
@@ -46,6 +48,8 @@ pub struct App {
     /// fournie : les routes répondent alors `503`, et le reste du backend
     /// fonctionne — une notification manquante ne doit pas empêcher de lire.
     pub appareils: Option<Arc<dyn AppareilRepository>>,
+    /// Les passkeys — `None` dans les épreuves qui n'en ont pas l'usage.
+    pub passkeys: Option<Arc<dyn PasskeyRepository>>,
     pub notificateur: Option<Arc<dyn Notificateur>>,
     /// Le secret que le déploiement présente pour déclencher une diffusion.
     pub secret_diffusion: Option<String>,
@@ -59,23 +63,181 @@ pub struct App {
     /// pas pendant la vie du processus, et une valeur figée est une valeur
     /// qu'on peut comparer d'un appel à l'autre.
     pub capacites: BTreeSet<Capacite>,
-    /// Qui porte quels droits — lu une fois au démarrage, comme `capacites`.
+    /// Le **socle** des droits — `ONT_DROITS`, lu une fois au démarrage.
     ///
-    /// Ici plutôt que relu à chaque requête, et pour la même raison : la
-    /// configuration ne change pas pendant la vie du processus. Mais la
-    /// conséquence est plus forte que pour les capacités — **il n'existe aucun
-    /// chemin par lequel un droit s'obtiendrait à l'exécution.** Ni route, ni
-    /// écran, ni écriture en table. Accorder un droit demande un déploiement.
+    /// Jusqu'au 10 décembre 2026, ce champ portait l'invariant inverse de
+    /// celui d'aujourd'hui : « il n'existe aucun chemin par lequel un droit
+    /// s'obtiendrait à l'exécution. Ni route, ni écran, ni écriture en table. »
+    /// Gloire a décidé d'ouvrir la gestion depuis l'app et le site, **avec ce
+    /// socle**. La garantie a changé de forme, elle n'a pas disparu :
+    ///
+    /// - ce qui est accordé depuis les apps vit dans `accordes`, et ne peut
+    ///   qu'**ajouter** au socle — jamais retirer un droit que `ONT_DROITS`
+    ///   donne ;
+    /// - le dernier administrateur du socle le reste donc quoi que fasse un
+    ///   écran : on ne peut pas s'enfermer dehors ;
+    /// - et une panne du stockage retire les droits accordés, jamais n'en
+    ///   ajoute — voir [`App::registre_effectif`].
     pub droits: Registre,
+    /// Les droits accordés depuis les apps, et leur journal.
+    ///
+    /// `None` est un état valide, le patron d'`appareils` : un déploiement
+    /// sans ce stockage n'a que son socle, et l'écriture répond alors une
+    /// erreur au lieu d'écrire nulle part.
+    pub accordes: Option<Arc<dyn DroitsRepository>>,
     /// Le corpus d'atelier, chargé une fois au démarrage.
     ///
     /// `None` est un état valide — le patron d'`appareils`, et pour la même
     /// raison : lire le corpus public ne dépend pas de savoir servir l'atelier.
     /// `GET /atelier` répond alors `503`, **après** la garde du droit.
-    pub atelier: Option<Arc<Atelier>>,
+    pub workshop: Option<Arc<Workshop>>,
+    /// Le canal d'essai de l'atelier, servi à qui porte `atelier-essai`.
+    /// Absent, le publié répond à tous.
+    pub workshop_preview: Option<Arc<Workshop>>,
+    /// Le stockage des paquets de l'atelier — S3 en production (#605).
+    ///
+    /// Il passe **avant** les deux paquets du zip ci-dessus, qui restent le
+    /// repli : un canal que le stockage ne connaît pas, ou qu'il ne sait pas
+    /// lire, est servi depuis le zip. `None` quand aucun bucket n'est
+    /// configuré — le déploiement d'avant #605.
+    pub workshop_store: Option<Arc<dyn WorkshopStore>>,
+}
+
+/// Un paquet d'atelier, le canal qui le sert, et d'où il vient.
+pub struct ServedWorkshop {
+    pub package: Arc<Workshop>,
+    pub channel: WorkshopChannel,
+    /// Vrai quand il vient du stockage (S3), faux quand c'est le zip de repli.
+    pub from_store: bool,
 }
 
 impl App {
+    /// Le paquet servi sur un canal : celui du stockage s'il en a un, sinon
+    /// celui du zip.
+    pub async fn workshop_package(&self, channel: WorkshopChannel) -> Option<Arc<Workshop>> {
+        self.served_workshop(channel)
+            .await
+            .map(|served| served.package)
+    }
+
+    /// Le paquet servi sur un canal, **avec sa provenance** : seul un paquet
+    /// venu du stockage peut se télécharger par une adresse signée — le zip de
+    /// la Lambda n'a pas d'objet à désigner.
+    pub async fn served_workshop(&self, channel: WorkshopChannel) -> Option<ServedWorkshop> {
+        if let Some(store) = &self.workshop_store {
+            if let Some(package) = store.package(channel).await {
+                return Some(ServedWorkshop {
+                    package,
+                    channel,
+                    from_store: true,
+                });
+            }
+        }
+        let zip = match channel {
+            WorkshopChannel::Published => self.workshop.clone(),
+            WorkshopChannel::Preview => self.workshop_preview.clone(),
+        };
+        // Avec un stockage branché, le zip est un repli : il se dit, avec ce
+        // qu'il sert, pour qu'une publication qui n'arrive pas se voie au
+        // journal (11 décembre 2026).
+        if self.workshop_store.is_some() {
+            tracing::info!(
+                canal = ?channel,
+                genere = ?zip.as_deref().map(|workshop| workshop.manifeste.genere.as_str()),
+                "atelier : servi depuis le zip de la Lambda"
+            );
+        }
+        zip.map(|package| ServedWorkshop {
+            package,
+            channel,
+            from_store: false,
+        })
+    }
+
+    /// L'adresse signée du paquet d'un canal, si le stockage sait la donner.
+    pub async fn workshop_download_url(
+        &self,
+        channel: WorkshopChannel,
+        valid_for: std::time::Duration,
+    ) -> Option<String> {
+        self.workshop_store
+            .as_ref()?
+            .download_url(channel, valid_for)
+            .await
+    }
+
+    /// Les droits **effectifs** : le socle, réuni à ce qui a été accordé.
+    ///
+    /// ## Une panne retire, elle n'ajoute jamais
+    ///
+    /// Si le stockage ne répond pas, on rend **le socle seul**. Un droit accordé
+    /// disparaît le temps de la panne — un administrateur ajouté depuis l'app
+    /// perd son écran quelques minutes —, mais aucun droit n'apparaît jamais
+    /// par erreur. C'est l'invariant du module des droits : le défaut est
+    /// « rien », jamais « tout ».
+    pub async fn registre_effectif(&self) -> Registre {
+        let Some(accordes) = &self.accordes else {
+            return self.droits.clone();
+        };
+        match accordes.accordes().await {
+            Ok(accordes) => self.droits.reunion(&accordes),
+            Err(erreur) => {
+                tracing::warn!(
+                    ?erreur,
+                    "droits accordés illisibles — le socle seul fait foi"
+                );
+                self.droits.clone()
+            }
+        }
+    }
+
+    /// Pose ce qu'un sujet porte **par accord** — sans toucher au socle.
+    ///
+    /// `apres` remplace ce que le sujet portait par accord, et un ensemble
+    /// vide retire la ligne. L'autorisation est vérifiée par l'appelant, comme
+    /// pour toute route gardée ; `par` est le compte que le jeton désigne,
+    /// jamais ce que la requête prétendrait.
+    ///
+    /// Rend le changement tel qu'il a été inscrit au journal — `avant` compris,
+    /// pour que l'écran puisse dire ce qui a bougé.
+    pub async fn administrer(
+        &self,
+        par: &UserId,
+        sujet: Sujet,
+        apres: BTreeSet<Droit>,
+    ) -> Result<ChangementDeDroits, DomainError> {
+        let Some(accordes) = &self.accordes else {
+            return Err(DomainError::Storage);
+        };
+        let avant = accordes.accordes().await?.du_sujet(&sujet);
+        let changement = ChangementDeDroits {
+            quand: self.clock.now(),
+            par: par.clone(),
+            sujet,
+            avant,
+            apres,
+        };
+        accordes.accorder(&changement).await?;
+        tracing::info!(
+            sujet = %changement.sujet.ecriture(),
+            avant = ?changement.avant,
+            apres = ?changement.apres,
+            "droits accordés modifiés"
+        );
+        Ok(changement)
+    }
+
+    /// Les derniers changements de droits, du plus récent au plus ancien.
+    pub async fn journal_des_droits(
+        &self,
+        limite: usize,
+    ) -> Result<Vec<ChangementDeDroits>, DomainError> {
+        match &self.accordes {
+            Some(accordes) => accordes.journal(limite).await,
+            None => Ok(Vec::new()),
+        }
+    }
+
     /// Connexion : code d'autorisation → session.
     ///
     /// Le compte est créé à la volée si l'identité est inconnue. Aucun
@@ -166,7 +328,8 @@ impl App {
             self.amorcer_le_profil(&user, &identity).await;
         }
 
-        self.open_session(user, created, identity.email).await
+        self.open_session(user, created, identity.email, true, None)
+            .await
     }
 
     /// Rattache une seconde identité à un compte déjà connecté.
@@ -226,6 +389,59 @@ impl App {
     /// Si le nom entrant est le même que celui déjà enregistré — casse
     /// comprise — il n'y a rien à faire. Le cas est le plus fréquent de tous :
     /// chaque synchronisation renvoie le profil entier, nom inclus.
+    /// **Le nom qu'un profil porte déjà, réservé s'il ne l'a jamais été.**
+    ///
+    /// ## Le trou que la réservation avait laissé derrière elle
+    ///
+    /// L'app envoie le nom d'usage avec le profil depuis le 28 août 2026 (#130) ;
+    /// le serveur ne le réserve que depuis le 9 décembre 2026 (PRO-189), et
+    /// seulement quand un nom **nouveau** arrive. Un nom posé entre les deux
+    /// vivait donc dans le profil sans ligne `NAME#` — et rien ne la créait
+    /// jamais : `push` ne regarde le nom que si le profil reçu est plus récent,
+    /// et `reserver_le_nom_du_profil` sort aussitôt quand le nom n'a pas changé.
+    ///
+    /// Deux effets, relevés le 10 décembre 2026 sur un compte de testeuse :
+    ///
+    /// - l'écran des droits disait « personne ne le porte », parce qu'il lit
+    ///   la réservation — alors que le droit, qui lit le profil, passait ;
+    /// - n'importe quel autre compte pouvait encore prendre ce nom.
+    ///
+    /// ## Pourquoi ici, et jamais en échec
+    ///
+    /// Chaque synchronisation d'un profil le rattrape : aucune migration à
+    /// lancer, chaque compte se répare à sa prochaine ouverture de l'app.
+    ///
+    /// **Et rien ici ne fait échouer la synchronisation.** Un nom stocké qu'un
+    /// autre compte a réservé entre-temps est un conflit d'avant la règle : le
+    /// refuser casserait pour toujours la synchronisation d'un lecteur qui n'y
+    /// peut rien. On le journalise, et un humain tranche.
+    async fn backfill_name_reservation(&self, user: &UserId, stocke: &ProfilLecteur) {
+        let brut = stocke.nom_dusage.trim();
+        if brut.is_empty() {
+            return;
+        }
+        // Un nom que les règles d'aujourd'hui refusent — un accent posé avant
+        // a37c8af — n'a rien à réserver : aucun compte ne peut plus le prendre.
+        let Ok(nom) = NomDUsage::lire(brut) else {
+            return;
+        };
+        match self.users.qui_porte_le_nom(nom.cle()).await {
+            Ok(Some(porteur)) if porteur == *user => {}
+            Ok(Some(_)) => tracing::warn!(
+                nom = nom.affiche(),
+                "nom stocké réservé par un autre compte — conflit d'avant la réservation, à trancher"
+            ),
+            Ok(None) => match self.users.reserver_le_nom(user, &nom, None).await {
+                Ok(_) => tracing::info!(
+                    nom = nom.affiche(),
+                    "nom d'usage d'avant la réservation, rattrapé"
+                ),
+                Err(error) => tracing::warn!(?error, "rattrapage d'un nom d'usage"),
+            },
+            Err(error) => tracing::warn!(?error, "lecture d'une réservation"),
+        }
+    }
+
     async fn reserver_le_nom_du_profil(
         &self,
         user: &UserId,
@@ -308,15 +524,232 @@ impl App {
         let _ = self.sync.set_profil(user, &profil).await;
     }
 
+    // ── Les passkeys ─────────────────────────────────────────────────────────
+    //
+    // Décision de Gloire du 11 décembre 2026 : une passkey **s'ajoute** à un
+    // compte ouvert par Apple, Google ou GitHub, et ne crée jamais un compte
+    // seule. Elle vaut sur le site comme dans l'app — une seule origine,
+    // `https://ontbible.com`. La vérification vit dans `domain::passkey`.
+
+    fn passkey_store(&self) -> Result<&Arc<dyn PasskeyRepository>, DomainError> {
+        self.passkeys
+            .as_ref()
+            .ok_or(DomainError::PasskeysUnavailable)
+    }
+
+    async fn new_challenge(
+        &self,
+        purpose: PasskeyPurpose,
+        user: Option<&UserId>,
+    ) -> Result<String, DomainError> {
+        use ring::rand::SecureRandom;
+        let mut challenge = [0u8; 32];
+        ring::rand::SystemRandom::new()
+            .fill(&mut challenge)
+            .map_err(|_| DomainError::Storage)?;
+        let challenge = webauthn::b64(&challenge);
+        let expires_at = self.clock.now().unix_timestamp() + PASSKEY_CHALLENGE_TTL;
+        self.passkey_store()?
+            .store_challenge(&challenge, purpose, user, expires_at)
+            .await?;
+        Ok(challenge)
+    }
+
+    /// Le défi annoncé par le client, **consommé** : il ne servira plus.
+    async fn take_challenge(
+        &self,
+        client_data_json: &[u8],
+        purpose: PasskeyPurpose,
+    ) -> Result<(Vec<u8>, Option<UserId>), DomainError> {
+        let announced = webauthn::announced_challenge(client_data_json).map_err(passkey_refused)?;
+        let (stored, owner, expires_at) =
+            self.passkey_store()?.consume_challenge(&announced).await?;
+        // Le `ttl` de la table n'efface qu'avec retard : l'échéance se vérifie
+        // ici, à la lecture, comme pour les jetons de rafraîchissement.
+        if stored != purpose || expires_at <= self.clock.now().unix_timestamp() {
+            return Err(DomainError::PasskeyRefused);
+        }
+        Ok((webauthn::unb64(&announced).map_err(passkey_refused)?, owner))
+    }
+
+    /// Les options de création, au format JSON de WebAuthn — celles que
+    /// `PublicKeyCredential.parseCreationOptionsFromJSON` lit telles quelles.
+    pub async fn passkey_register_start(
+        &self,
+        user: &UserId,
+        display_name: &str,
+        signed_in_at: Option<i64>,
+    ) -> Result<serde_json::Value, DomainError> {
+        // **Une connexion récente, et pas seulement un jeton valide.** Le
+        // défi de création ne s'émet que si le jeton date d'une connexion de
+        // moins de dix minutes : un jeton volé ne pose pas de passkey.
+        let now = self.clock.now().unix_timestamp();
+        if !signed_in_at.is_some_and(|at| at <= now && now - at <= RECENT_SIGN_IN) {
+            return Err(DomainError::ReauthenticationRequired);
+        }
+        let challenge = self
+            .new_challenge(PasskeyPurpose::Register, Some(user))
+            .await?;
+        // Les passkeys déjà posées sur ce compte : l'appareil qui en tient une
+        // refuse d'en créer une seconde, au lieu d'en empiler.
+        let exclude: Vec<serde_json::Value> = self
+            .passkey_store()?
+            .passkeys(user)
+            .await?
+            .into_iter()
+            .map(|p| serde_json::json!({ "type": "public-key", "id": p.id }))
+            .collect();
+        let name = display_name.trim();
+        let name = if name.is_empty() {
+            "La Bible ONT"
+        } else {
+            name
+        };
+        Ok(serde_json::json!({
+            "challenge": challenge,
+            "rp": { "id": webauthn::RP_ID, "name": "La Bible ONT" },
+            "user": {
+                "id": webauthn::b64(user.0.as_bytes()),
+                "name": name,
+                "displayName": name,
+            },
+            "pubKeyCredParams": [
+                { "type": "public-key", "alg": webauthn::ALG_ES256 },
+                { "type": "public-key", "alg": webauthn::ALG_RS256 },
+            ],
+            "timeout": PASSKEY_CHALLENGE_TTL * 1000,
+            "attestation": "none",
+            "authenticatorSelection": {
+                "residentKey": "required",
+                "requireResidentKey": true,
+                "userVerification": "required",
+            },
+            "excludeCredentials": exclude,
+        }))
+    }
+
+    pub async fn passkey_register_finish(
+        &self,
+        user: &UserId,
+        client_data_json: &[u8],
+        attestation_object: &[u8],
+        name: Option<&str>,
+    ) -> Result<StoredPasskey, DomainError> {
+        let (challenge, owner) = self
+            .take_challenge(client_data_json, PasskeyPurpose::Register)
+            .await?;
+        // Le défi a été émis pour **ce** compte : un défi volé à un autre
+        // lecteur ne pose pas de passkey ici.
+        if owner.as_ref() != Some(user) {
+            return Err(DomainError::PasskeyRefused);
+        }
+        let credential =
+            webauthn::verify_registration(client_data_json, attestation_object, &challenge)
+                .map_err(passkey_refused)?;
+        let id = webauthn::b64(&credential.id);
+        // L'unicité de l'identifiant ne se vérifie pas ici par une lecture
+        // préalable : le stockage la garantit **à l'écriture**, d'un seul geste,
+        // et refuse le doublon — sur ce compte comme sur un autre.
+        let name: String = name
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .unwrap_or("Passkey")
+            .chars()
+            .take(64)
+            .collect();
+        let stored = StoredPasskey {
+            id,
+            cose_key: webauthn::b64(&credential.cose_key),
+            counter: credential.counter,
+            name,
+            created_at: self.clock.now().unix_timestamp(),
+            last_used_at: None,
+        };
+        self.passkey_store()?.store_passkey(user, &stored).await?;
+        Ok(stored)
+    }
+
+    /// Les options de connexion : sans liste de passkeys permises — elles sont
+    /// découvrables, c'est l'appareil qui propose les siennes, et c'est ce qui
+    /// permet le remplissage automatique.
+    pub async fn passkey_login_start(&self) -> Result<serde_json::Value, DomainError> {
+        let challenge = self.new_challenge(PasskeyPurpose::Login, None).await?;
+        Ok(serde_json::json!({
+            "challenge": challenge,
+            "rpId": webauthn::RP_ID,
+            "timeout": PASSKEY_CHALLENGE_TTL * 1000,
+            "userVerification": "required",
+            "allowCredentials": [],
+        }))
+    }
+
+    pub async fn passkey_login_finish(
+        &self,
+        id: &str,
+        client_data_json: &[u8],
+        authenticator_data: &[u8],
+        signature: &[u8],
+        user_handle: Option<&[u8]>,
+    ) -> Result<Session, DomainError> {
+        let (challenge, _) = self
+            .take_challenge(client_data_json, PasskeyPurpose::Login)
+            .await?;
+        let (user, stored) = self
+            .passkey_store()?
+            .find_passkey(id)
+            .await?
+            .ok_or(DomainError::PasskeyRefused)?;
+        // Le compte que l'appareil annonce doit être celui qui détient la clé.
+        // En flux découvrable, l'appareil le donne toujours (§7.2) : son
+        // absence est un refus, pas une tolérance.
+        if user_handle != Some(user.0.as_bytes()) {
+            return Err(DomainError::PasskeyRefused);
+        }
+        if !self.users.exists(&user).await? {
+            return Err(DomainError::PasskeyRefused);
+        }
+        let credential = webauthn::Credential {
+            id: webauthn::unb64(&stored.id).map_err(passkey_refused)?,
+            cose_key: webauthn::unb64(&stored.cose_key).map_err(passkey_refused)?,
+            counter: stored.counter,
+        };
+        let counter = webauthn::verify_assertion(
+            client_data_json,
+            authenticator_data,
+            signature,
+            &challenge,
+            &credential,
+        )
+        .map_err(passkey_refused)?;
+        self.passkey_store()?
+            .touch_passkey(
+                &user,
+                &stored.id,
+                counter,
+                self.clock.now().unix_timestamp(),
+            )
+            .await?;
+        self.open_session(user, false, None, true, None).await
+    }
+
+    pub async fn passkeys(&self, user: &UserId) -> Result<Vec<StoredPasskey>, DomainError> {
+        self.passkey_store()?.passkeys(user).await
+    }
+
+    pub async fn remove_passkey(&self, user: &UserId, id: &str) -> Result<(), DomainError> {
+        self.passkey_store()?.remove_passkey(user, id).await
+    }
+
     /// Rafraîchissement : un jeton long contre une nouvelle paire.
     ///
-    /// Le jeton présenté est consommé — il ne resservira pas. Si quelqu'un
-    /// rejoue un jeton déjà utilisé, l'opération échoue, ce qui est le signe
-    /// d'une fuite.
+    /// Le jeton présenté reste valable tant que son remplaçant n'a pas servi :
+    /// une réponse perdue en route se redemande (#1062). Voir
+    /// `UserRepository::redeem_refresh`.
     pub async fn refresh(&self, token: &str) -> Result<Session, DomainError> {
         let digest = RefreshToken(token.to_string()).digest();
-        let user = self.users.consume_refresh(&digest).await?;
-        self.open_session(user, false, None).await
+        let user = self.users.redeem_refresh(&digest).await?;
+        self.open_session(user, false, None, false, Some(&digest))
+            .await
     }
 
     async fn open_session(
@@ -324,18 +757,24 @@ impl App {
         user: UserId,
         created: bool,
         email: Option<String>,
+        signed_in: bool,
+        replaces: Option<&str>,
     ) -> Result<Session, DomainError> {
         let now = self.clock.now();
 
-        let access = self
-            .tokens
-            .issue(&user, now)
-            .map_err(|_| DomainError::SessionInvalid)?;
+        // Une vraie connexion date le jeton (`auth_time`) ; un rafraîchissement
+        // ne le date pas — ajouter une passkey redemandera alors une connexion.
+        let access = if signed_in {
+            self.tokens.issue_after_sign_in(&user, now)
+        } else {
+            self.tokens.issue(&user, now)
+        }
+        .map_err(|_| DomainError::SessionInvalid)?;
 
         let refresh = RefreshToken::generate();
         let expires_at = (now + REFRESH_TTL).unix_timestamp();
         self.users
-            .store_refresh(&user, &refresh.digest(), expires_at)
+            .store_refresh(&user, &refresh.digest(), replaces, expires_at)
             .await?;
 
         Ok(Session {
@@ -387,6 +826,9 @@ impl App {
                 return Err(DomainError::PortraitTropGrand);
             }
             let serveur = self.sync.profil(user).await?;
+            if let Some(stocke) = &serveur {
+                self.backfill_name_reservation(user, stocke).await;
+            }
             let accepte = match &serveur {
                 Some(serveur) => entrant.updated_at > serveur.updated_at,
                 None => true,
@@ -459,3 +901,15 @@ fn millis(time: OffsetDateTime) -> i64 {
 /// à corriger ailleurs.
 #[cfg(test)]
 pub(crate) mod tests;
+
+/// Le temps d'une cérémonie de passkey : cinq minutes pour toucher l'écran.
+const PASSKEY_CHALLENGE_TTL: i64 = 300;
+
+/// Ajouter une passkey : une connexion de moins de dix minutes.
+const RECENT_SIGN_IN: i64 = 600;
+
+/// La règle qui a refusé va au journal ; le client n'apprend que le refus.
+fn passkey_refused(error: webauthn::PasskeyError) -> DomainError {
+    tracing::warn!(?error, "passkey refusée");
+    DomainError::PasskeyRefused
+}

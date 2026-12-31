@@ -1,5 +1,28 @@
 import SwiftUI
 
+// ## Ces jetons sont portés à la main dans un autre dépôt
+//
+// `ontbible.com` tient un extracteur — `scripts/jetons-de-l-app` — qui lit
+// les sept pas de `ONTSpacing`, les onze rayons de `ONTRadius` et les
+// largeurs de `ONTLayout`, pour en dériver les siens.
+//
+// **Il se lance à la main, jamais en CI**, et il n'ouvre aucun de ces
+// fichiers par son nom : il importe le module et interroge les symboles.
+// D'où deux ruptures qui ne se ressemblent pas.
+//
+// **Renommer ou supprimer un symbole** fait échouer sa compilation —
+// bruyamment, mais seulement au prochain lancement, qui est manuel. Rien ne
+// rougit entre-temps, ni chez nous ni chez eux.
+//
+// **Changer une valeur** ne casse rien du tout. Le portage réussit avec
+// l'ancien nombre, et la divergence n'apparaît qu'au portage suivant, sous
+// la forme d'un écart de style que l'on attribue alors à une décision de
+// design plutôt qu'à une retouche. C'est la rupture silencieuse des deux,
+// et la raison d'être de ce bloc.
+//
+// Prévenir la session du site en touchant à ces jetons, pour qu'elle reporte
+// plutôt qu'elle ne découvre.
+
 /// L'échelle d'espacement.
 ///
 /// Des `@ScaledMetric` relatifs à `.body`, donc **ils grandissent avec Dynamic
@@ -36,11 +59,18 @@ public struct ONTSpacing: DynamicProperty {
     /// 16 pt — la marge par défaut d'une vue.
     @MainActor public var l: CGFloat { ONTUI.points(lBrut) }
     /// 22 pt — les marges latérales d'une page de lecture.
-    @MainActor public var page: CGFloat { ONTUI.points(pageBrut) }
+    ///
+    /// **Elles cessent de grandir aux tailles d'accessibilité.** À la plus
+    /// grande, elles prenaient à elles deux un tiers de l'écran d'un iPhone :
+    /// la colonne n'avait plus la place d'un mot, et le coupait (#1154).
+    @MainActor public var page: CGFloat { ONTUI.points(min(pageBrut, Self.widestPageMargin)) }
     /// 24 pt — séparation entre sections.
     @MainActor public var xl: CGFloat { ONTUI.points(xlBrut) }
     /// 32 pt — respiration en tête d'écran.
     @MainActor public var xxl: CGFloat { ONTUI.points(xxlBrut) }
+
+    /// La marge à la dernière taille ordinaire, avant celles d'accessibilité.
+    private static let widestPageMargin: CGFloat = 30
 
     public init() {}
 }
@@ -88,13 +118,18 @@ public enum ONTRadius {
     public static let highlight: CGFloat = 6
     /// Blocs secondaires.
     public static let block: CGFloat = 18
-    /// Cartes de premier plan.
-    /// 16 pt — un hero, le pavé d'appel en tête d'onglet.
+    /// L'arrondi qu'iOS donne aux sections d'une liste groupée.
     ///
-    /// Entre `block` et `card` : plus doux qu'une rangée de liste, plus ferme
-    /// qu'une carte de contenu. Il était écrit `16` en dur dans
-    /// `HeroDePrononciation`, quatre fois dans le même corps.
-    public static let hero: CGFloat = 16
+    /// Il ne se choisit pas : la liste recoupe tout ce qu'elle porte. Mesuré
+    /// sur l'iPhone le 30/12/26 ; `HeroCornerTests` rougit si iOS en change.
+    public static let groupedList: CGFloat = 26
+    /// Un hero, le pavé d'appel en tête d'onglet.
+    ///
+    /// Celui des listes groupées, et pas un nombre à lui : dans l'onglet Bible,
+    /// un hero moins arrondi était recoupé, et paraissait plus rond que celui
+    /// du Lexique (#1163).
+    public static let hero: CGFloat = groupedList
+    /// Cartes de premier plan.
     public static let card: CGFloat = 22
     /// Une feuille modale — la carte du Mac, à hauteur de ce que l'iPad donne.
     ///
@@ -140,6 +175,24 @@ public enum ONTRadius {
     ///
     /// Le plus ferme de la gamme : il épouse une ligne de texte, pas un bloc.
     public static let refus: CGFloat = 8
+
+    // MARK: - Nommés le 30 décembre 2026, à valeur égale (#1163)
+    //
+    // `scripts/check-corner-radii.py` refuse désormais un arrondi écrit en
+    // chiffres ailleurs que dans ce fichier.
+
+    /// Le filtre replié, et les choix de sa feuille.
+    public static let filterPill: CGFloat = 22
+    /// Le bouton pleine largeur au bas d'une feuille.
+    public static let sheetButton: CGFloat = 25
+    /// Une rangée de liste sur le Mac, dessinée en carte.
+    public static let macRow: CGFloat = 12
+    /// Un message bref, posé en bas de l'écran.
+    public static let briefMessage: CGFloat = 26
+    /// Un son, dans la feuille de prononciation.
+    public static let soundCard: CGFloat = 20
+    /// Le voile sous un terme survolé.
+    public static let hoveredTerm: CGFloat = 4
 }
 
 /// La largeur de lecture.
@@ -156,6 +209,13 @@ public enum ONTLayout {
     /// tassait sans rien gagner en lisibilité.
     public static let pageWidth: CGFloat = 850
 
+    /// **La marge du grand titre de la barre de navigation**, fixe : le
+    /// système ne la fait pas suivre la taille du texte. Un grand titre posé
+    /// dans le contenu — celui d'un groupe de Récents — la reprend, pour tomber
+    /// à l'aplomb de ceux des autres onglets à toutes les tailles (mesuré sur
+    /// ONT TEST, 11/12/26 : 3 pt d'écart au curseur XXL avec `spacing.l`).
+    public static let largeTitleMargin: CGFloat = 16
+
     /// La largeur d'une carte — celle qu'elle a sur iPhone.
     ///
     /// Un iPhone de 402 points moins ses deux marges de vingt : la carte du
@@ -167,4 +227,25 @@ public enum ONTLayout {
     /// qui la maintient jumelle de la pastille du widget, qui ne s'étire pas
     /// non plus.
     public static let cardWidth: CGFloat = 362
+}
+
+/// **Les mesures d'un bouton de la barre de navigation du système**, pour
+/// qui doit en poser un à la main — les boutons flottants de Récents, que la
+/// barre ne peut pas porter (elle y déroule le champ de recherche de la
+/// `TabView`).
+///
+/// Relevées sur ONT TEST le 11 décembre 2026, contre le ☰ du Lexique : le rond
+/// fait 44 pt à la taille de texte par défaut et 45,7 pt au curseur XXL
+/// (132 → 137 px). Il grandit, mais bien moins que le texte : 36,8 pt fixes et
+/// 7,2 pt à l'échelle de `.body` tombent sur les deux. Le trait suit `.body`.
+public struct ONTBarButtonMetrics: DynamicProperty {
+    @ScaledMetric(relativeTo: .body) private var growth: CGFloat = 7.2
+
+    public init() {}
+
+    /// Le diamètre du rond.
+    public var size: CGFloat { 36.8 + growth }
+    /// Ce que le rond a pris au-delà de 44 pt — le titre du système, lui, ne
+    /// descend pas, et le rond grandit autour de son centre.
+    public var growthBeyondBase: CGFloat { size - 44 }
 }

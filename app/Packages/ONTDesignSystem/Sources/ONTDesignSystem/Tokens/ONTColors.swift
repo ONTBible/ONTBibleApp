@@ -7,6 +7,29 @@ import SwiftUI
     import AppKit
 #endif
 
+// ## Ces jetons sont portés à la main dans un autre dépôt
+//
+// `ontbible.com` tient un extracteur — `scripts/jetons-de-l-app` — qui lit
+// les vingt rôles de couleur et les cinq surlignages, sur les quatre
+// thèmes, pour en dériver les siens.
+//
+// **Il se lance à la main, jamais en CI**, et il n'ouvre aucun de ces
+// fichiers par son nom : il importe le module et interroge les symboles.
+// D'où deux ruptures qui ne se ressemblent pas.
+//
+// **Renommer ou supprimer un symbole** fait échouer sa compilation —
+// bruyamment, mais seulement au prochain lancement, qui est manuel. Rien ne
+// rougit entre-temps, ni chez nous ni chez eux.
+//
+// **Changer une valeur** ne casse rien du tout. Le portage réussit avec
+// l'ancien nombre, et la divergence n'apparaît qu'au portage suivant, sous
+// la forme d'un écart de style que l'on attribue alors à une décision de
+// design plutôt qu'à une retouche. C'est la rupture silencieuse des deux,
+// et la raison d'être de ce bloc.
+//
+// Prévenir la session du site en touchant à ces jetons, pour qu'elle reporte
+// plutôt qu'elle ne découvre.
+
 /// La palette.
 ///
 /// Relevée sur le combination mark de La Bible ONT — le bordeaux et l'or
@@ -98,6 +121,19 @@ public enum ONTColors {
         case .dark: Color(red: 0.09, green: 0.08, blue: 0.09)
         case .mystique: nuit
         }
+    }
+
+    /// **Le voile des écrans d'onglet**, posé sur le fond du thème : du noir à
+    /// 45 %, en thème sombre seulement — sur le parchemin et le clair, un voile
+    /// noir salirait la page.
+    ///
+    /// Né dans Récents (11 décembre 2026), étendu à tous les écrans à la
+    /// demande de Gloire le même soir : « ça crée un plus grand écart, ça
+    /// augmente le contraste, et pour mes yeux ça me réussit ». La page de
+    /// lecture ne le prend pas — décision prise au sélecteur : les cartes de
+    /// Récents en sont les miniatures, et doivent rester plus claires que lui.
+    public static func screenVeil(_ theme: ReadingTheme) -> Color {
+        theme.isDark ? Color.black.opacity(0.45) : .clear
     }
 
     public static func ink(_ theme: ReadingTheme) -> Color {
@@ -430,6 +466,23 @@ public enum ONTColors {
     /// `accent(_:)`.
     public static func brandInk(_ theme: ReadingTheme) -> Color {
         theme.isDark ? gold : burgundy
+    }
+
+    /// **L'encre d'un bouton de barre, telle que la barre du système la
+    /// rend** — pour un bouton posé à la main qui doit se confondre avec les
+    /// siens (les boutons flottants de Récents).
+    ///
+    /// La barre de navigation ne dessine pas la teinte telle quelle : sur fond
+    /// sombre, elle l'éclaircit. Mesuré sur ONT TEST le 11 décembre 2026, sur
+    /// le ☰ du Lexique : l'or de `brandInk`, (205, 190, 131), y sort à
+    /// (232, 213, 155). Ni `.foregroundStyle(.tint)` ni le style de bouton
+    /// `.glass` ne reproduisent ce traitement — essayés. Sur les thèmes
+    /// clairs, l'écart est de 2 à 5 niveaux : `brandInk` y suffit.
+    ///
+    /// Gloire avait vu la différence à l'œil : « elles sont pas exactement de
+    /// la même couleur que sur Bible ou Chuqqot ».
+    public static func barButtonInk(_ theme: ReadingTheme) -> Color {
+        theme.isDark ? Color(red: 0.910, green: 0.835, blue: 0.608) : brandInk(theme)
     }
 
     /// Ce qui se pose **sur** un aplat de marque — texte et symboles.

@@ -148,7 +148,7 @@ public final class ModeVault {
         // ouverture ferait échouer le lancement pour un dossier dont l'auteur
         // ne se sert peut-être plus.
         guard let dossier = resolu, dossier.startAccessingSecurityScopedResource() else {
-            journal.info("signet du vault caduc — oublié")
+            journal.info("signet du vault caduc — oublié")  // ne se traduit pas : mode vault, réservé à l'auteur
             reglages.removeObject(forKey: Self.cleSignet)
             return
         }
@@ -205,7 +205,7 @@ public final class ModeVault {
                 relativeTo: nil)
             reglages.set(donnees, forKey: Self.cleSignet)
         } catch {
-            journal.error("signet du vault non enregistré — \(error.localizedDescription)")
+            journal.error("signet du vault non enregistré — \(error.localizedDescription)")  // ne se traduit pas : mode vault, réservé à l'auteur
         }
     }
 
@@ -266,7 +266,7 @@ public final class ModeVault {
                         | kFSEventStreamCreateFlagNoDefer
                         | kFSEventStreamCreateFlagIgnoreSelf))
         else {
-            etat = .echec("surveillance impossible")
+            etat = .echec("surveillance impossible")  // ne se traduit pas : mode vault, réservé à l'auteur
             return
         }
         FSEventStreamSetDispatchQueue(flux, .main)
@@ -295,14 +295,14 @@ public final class ModeVault {
             await MainActor.run {
                 switch resultat {
                 case .success(let (unites, versets)):
-                    journal.info("corpus rebâti — \(unites) unités, \(versets) versets")
+                    journal.info("corpus rebâti — \(unites) unités, \(versets) versets")  // ne se traduit pas : mode vault, réservé à l'auteur
                     self.etat = .fait(unites: unites, versets: versets)
                     // **Et on le fait lire.** C'est le dernier mot de la
                     // boucle, et il manquait : le pipeline écrivait un corpus
                     // que la liseuse n'ouvrait pas.
                     self.montrer(Self.sortie)
                 case .failure(let echec):
-                    journal.error("pipeline en échec — \(echec.raison)")
+                    journal.error("pipeline en échec — \(echec.raison)")  // ne se traduit pas : mode vault, réservé à l'auteur
                     self.etat = .echec(echec.raison)
                 }
             }
@@ -345,7 +345,7 @@ public final class ModeVault {
         // qu'`embarquer-le-pipeline.sh` explique vouloir éviter, et que le repli
         // rendait possible par la porte de derrière.
         guard let binaire = Self.pipelineEmbarque else {
-            return .failure(Echec(raison: "pipeline non embarqué — voir scripts/embarquer-le-pipeline.sh"))
+            return .failure(Echec(raison: "pipeline non embarqué — voir scripts/embarquer-le-pipeline.sh"))  // ne se traduit pas : mode vault, réservé à l'auteur
         }
         let sortie = Self.sortie
 
@@ -367,7 +367,7 @@ public final class ModeVault {
                 // La dernière ligne non vide porte l'erreur ; le reste est du
                 // compte-rendu que personne ne veut lire dans une alerte.
                 let derniere = texte.split(separator: "\n").last.map(String.init)
-                return .failure(Echec(raison: derniere ?? "le pipeline a échoué"))
+                return .failure(Echec(raison: derniere ?? "le pipeline a échoué"))  // ne se traduit pas : mode vault, réservé à l'auteur
             }
             return .success(Self.compter(texte))
         } catch {

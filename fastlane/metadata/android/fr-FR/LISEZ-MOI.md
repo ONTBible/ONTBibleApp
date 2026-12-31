@@ -6,7 +6,7 @@ GitHub qui téléversent vers Play, si bien qu'ils sont directement
 consommables le jour où `livraison-android.yml` poussera tout seul.
 
 Le texte vit ici pour la même raison que celui de l'App Store vit dans
-`.github/scripts/fiche.py` : **il se relit en diff, il se corrige en pull
+`app/AppStore/fiche.json` : **il se relit en diff, il se corrige en pull
 request, et il ne se perd pas.** Une fiche remplie à la main dans un
 formulaire finit par décrire une version que personne ne construit.
 

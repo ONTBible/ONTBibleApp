@@ -27,6 +27,10 @@ public enum ONTMouvement {
     /// 0,74 d'amortissement : le dépassement se voit. C'est la signature que
     /// l'auteur a choisie le 3 septembre 2026 — « rebond assumé » — contre la
     /// retenue de Craft, proposée et écartée.
+    // **Lu par le site.** `ontbible.com` échantillonne cette courbe
+    // pour la sienne, et son épreuve `contrat_avec_l_app` exige ces deux
+    // nombres à la lettre. La retoucher fait rougir la CI du site, pas la
+    // nôtre : prévenir la session du site avant de le faire.
     public static let ressort = Animation.spring(response: 0.38, dampingFraction: 0.74)
 
     /// Le vif — survol, petits témoins, ce qui doit répondre sous le curseur.
@@ -46,6 +50,10 @@ public enum ONTMouvement {
     ///
     /// Plus détendu encore que `arrivee` : à cette taille, le rebond est ce
     /// qui rend l'élément *vivant* plutôt que posé là.
+    // **Lu par le site.** `ontbible.com` échantillonne cette courbe
+    // pour la sienne, et son épreuve `contrat_avec_l_app` exige ces deux
+    // nombres à la lettre. La retoucher fait rougir la CI du site, pas la
+    // nôtre : prévenir la session du site avant de le faire.
     public static let pop = Animation.spring(response: 0.32, dampingFraction: 0.66)
 
     // MARK: - Les mouvements nommés après coup
@@ -65,6 +73,12 @@ public enum ONTMouvement {
     /// barre vient. C'est ce qui restait de délai perçu après que les 54 ms du
     /// chemin eurent été mesurés : l'animation elle-même.
     public static let barreDActions = Animation.snappy(duration: 0.14)
+
+    /// **Le passage d'un groupe d'onglets à l'autre** — mesuré sur Safari à
+    /// 60 i/s, le 11 décembre 2026 : la page se pose en ~0,55 s au lâcher,
+    /// **sans le moindre dépassement**, en reprenant l'élan du doigt. Un
+    /// ressort sans rebond, donc ; `ressort` dépassait.
+    public static let pageDeGroupe = Animation.spring(duration: 0.55, bounce: 0)
 
     /// **La carte qu'on relâche** — elle reprend sa place d'où le doigt l'a
     /// laissée.
@@ -145,5 +159,41 @@ public enum ONTMouvement {
         _ corps: () throws -> R
     ) rethrows -> R {
         try withAnimation(reduit ? nil : animation, corps)
+    }
+
+    /// La même chose, **avec une clôture de fin**.
+    ///
+    /// SwiftUI a deux `withAnimation` et non un : celui-ci prend un
+    /// `completion:` qui se déclenche quand l'animation s'achève. Le pli de
+    /// `ChapterSwipe` s'en sert pour rendre la main — `enTransition = false`.
+    ///
+    /// ## Pourquoi on n'appelle pas `withAnimation(nil, …)` en mode réduit
+    ///
+    /// On pourrait croire qu'il suffit de passer `nil` comme au-dessus. Mais
+    /// ==ce qui est en jeu ici n'est pas du décor : c'est la remise d'un
+    /// verrou.== Si la clôture ne se déclenchait pas — parce qu'une animation
+    /// absente n'a rien à achever —, `enTransition` resterait vrai et le
+    /// glissement serait mort pour le reste de la séance.
+    ///
+    /// Et il le serait **uniquement** chez les gens qui ont activé le
+    /// réglage, c'est-à-dire ceux qu'on cherchait à ménager, et sur un chemin
+    /// qu'aucune épreuve ne parcourt par défaut.
+    ///
+    /// On ne parie donc pas sur le comportement d'une animation nulle : en
+    /// mode réduit, on exécute le corps et on appelle la clôture
+    /// nous-mêmes. Le résultat est le même, et il ne dépend de rien.
+    @inlinable
+    public static func avec(
+        _ reduit: Bool,
+        _ animation: Animation? = nil,
+        _ corps: () -> Void,
+        completion: @escaping () -> Void
+    ) {
+        if reduit {
+            corps()
+            completion()
+        } else {
+            withAnimation(animation, corps, completion: completion)
+        }
     }
 }

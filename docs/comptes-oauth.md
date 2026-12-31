@@ -1,5 +1,15 @@
 # Créer les trois comptes OAuth
 
+> **État au 16 décembre 2026 : fait pour l'app.** Apple, Google et GitHub sont
+> créés depuis le 11 août 2026. Pour les identités du site (§3 bis et §3 ter),
+> l'état est dans [`backend/README.md`](../backend/README.md). Ce document reste
+> la **recette**, pour la relire ou la rejouer.
+>
+> **Les passkeys ne demandent aucun portail** : ce sont des clés créées par
+> l'appareil du lecteur, vérifiées par le backend lui-même
+> (`backend/src/domain/passkey.rs`). Aujourd'hui, **seul le site** les propose ;
+> les liseuses ne les emploient pas encore.
+
 Tout est prêt côté code. Il reste ce que je ne peux pas faire à votre place :
 créer les identifiants sur trois portails, à votre nom.
 

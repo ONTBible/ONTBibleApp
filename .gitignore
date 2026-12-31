@@ -84,4 +84,6 @@ DerivedData/
 
 # L'état de l'IDE Android Studio — propre à un poste, pas au projet.
 android/.idea/
+dist-workshop/
+# Le nom d'avant le renommage (#929) : un poste peut encore en porter un.
 dist-atelier/

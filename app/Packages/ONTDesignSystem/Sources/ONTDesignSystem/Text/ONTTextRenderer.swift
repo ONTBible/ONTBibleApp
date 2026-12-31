@@ -50,14 +50,28 @@ public enum ONTTextRenderer {
     /// La forme résolue réemploie `read`, que le routeur sert déjà au widget :
     /// elle ouvre l'unité **et désigne** le verset, ce qui n'est pas la même
     /// chose que l'ouvrir — voir `Router.designer`.
-    public static func referenceURL(cible: CibleDeLaReference?, livre: String) -> URL? {
+    public static func referenceURL(
+        cible: CibleDeLaReference?, livre: String, usfm: String? = nil, chapitre: Int? = nil,
+        portee: PorteeDeLaReference = .chapitre
+    ) -> URL? {
         var composants = URLComponents()
         composants.scheme = termScheme
         guard let cible else {
             // Le nom du livre voyage en paramètre et non dans le chemin : il
             // porte des espaces et des accents — « Shir Hashirim », « Ésaïe ».
+            // Le code, le chapitre et les versets suivent quand il y a un
+            // code : de quoi ouvrir le passage dans une Bible externe.
             composants.host = "indisponible"
-            composants.queryItems = [URLQueryItem(name: "livre", value: livre)]
+            var items = [URLQueryItem(name: "livre", value: livre)]
+            if let usfm, let chapitre {
+                items.append(URLQueryItem(name: "usfm", value: usfm))
+                items.append(URLQueryItem(name: "chapitre", value: String(chapitre)))
+                if let verses = portee.verses {
+                    items.append(URLQueryItem(name: "premier", value: String(verses.lowerBound)))
+                    items.append(URLQueryItem(name: "dernier", value: String(verses.upperBound)))
+                }
+            }
+            composants.queryItems = items
             return composants.url
         }
         // **`renvoi`, qui désigne ET empile** — et non `read`, qui remplace.
@@ -99,13 +113,57 @@ public enum ONTTextRenderer {
     // MARK: - Composition
 
     /// Compose un fragment de texte ONT.
-    public static func compose(_ nodes: [Inline], theme: ONTTheme) -> AttributedString {
+    /// - Parameter fond: le style **de fond** du bloc, quand ce n'est pas le
+    ///   corps — l'intertitre d'un chapitre, l'en-tête d'une fiche.
+    ///
+    ///   ## Pourquoi ce paramètre existe
+    ///
+    ///   `run(_:_:)` pose la fonte et la couleur **sur chaque morceau**, et un
+    ///   attribut porté par un morceau d'`AttributedString` passe devant le
+    ///   `.font()` du `Text` qui l'entoure. Deux appelants enveloppaient donc
+    ///   leur `compose` d'un `.font()` qui ne peignait rien :
+    ///
+    ///       ChapterView:1804    .font(theme.type.heading.font)
+    ///       BlocDeFiche:86      .font(titresPleins ? … : …)
+    ///
+    ///   Le second portait cinq lignes de commentaire expliquant un arbitrage
+    ///   à quatre branches, dont aucune n'a jamais été rendue.
+    ///
+    ///   > Un raisonnement soigné posé sur un modificateur mort est plus
+    ///   > trompeur qu'un code sans commentaire : il atteste d'une intention,
+    ///   > et le lecteur en déduit qu'elle s'applique.
+    ///
+    ///   ## Un défaut, jamais une peinture
+    ///
+    ///   Le fond descend **avant** la peinture, pendant que le composeur sait
+    ///   encore quel morceau est quoi. Repeindre après coup aurait refait le
+    ///   défaut à l'envers, et en pire : l'emphase, la glose, l'hébreu et les
+    ///   termes perdraient ce qui les distingue, le texte s'afficherait —
+    ///   simplement uniforme — et personne ne le verrait.
+    ///
+    ///       compose(nodes, theme:, fond:)      le fond sert de base, les
+    ///                                          nœuds le raffinent
+    ///       compose(nodes, theme:).peindre(…)  le fond écrase, et la
+    ///                                          distinction meurt
+    ///
+    ///   Donc : le texte ordinaire prend le fond ; ce qui porte un rôle garde
+    ///   **sa couleur** et ne prend que la **fonte** du fond — exactement ce
+    ///   que fait déjà `inGloss`, et pour la même raison. L'hébreu garde la
+    ///   sienne, qui n'est pas un choix de style mais une nécessité d'écriture.
+    ///
+    ///   Et une glose à l'intérieur d'un intertitre reste une glose : le fond
+    ///   ne prime jamais sur elle.
+    public static func compose(
+        _ nodes: [Inline],
+        theme: ONTTheme,
+        fond: ONTTextStyle? = nil
+    ) -> AttributedString {
         var output = AttributedString()
         let prepared = nodes.prepared(
             showGloss: theme.preferences.showGloss,
             showLevel3: theme.preferences.showLevel3
         )
-        append(prepared, to: &output, type: theme.type, inGloss: false)
+        append(prepared, to: &output, type: theme.type, inGloss: false, fond: fond)
         // Posé ici plutôt que par un `.kerning()` sur la vue : la prose
         // continue et le mode blocs passent tous deux par cette fonction, et
         // un modificateur de vue aurait demandé de ne pas l'oublier deux fois.
@@ -316,30 +374,8 @@ public enum ONTTextRenderer {
         verses
             // Les **nœuds**, et non `compose(verse:)` : celui-là préfixe déjà
             // le numéro en exposant, et on l'entendrait deux fois.
-            .map { "Verset \($0.n). " + String(compose($0.nodes, theme: theme).characters) }
+            .map { String(localized: "Verset \($0.n). ") + String(compose($0.nodes, theme: theme).characters) }
             .joined(separator: " ")
-    }
-
-    /// Compose une **fiche de lexique**, hébreu compris quel que soit le
-    /// réglage de lecture.
-    ///
-    /// Le niveau 3 est un réglage de la **surface de lecture**, où l'hébreu à
-    /// côté de chaque intraduisible encombrerait le fil. Une fiche est l'endroit
-    /// où l'on vient précisément *pour voir le mot* : l'y masquer la vide de ce
-    /// qu'elle est.
-    ///
-    /// **La fiche se contredisait déjà elle-même.** Son en-tête montre le mot
-    /// hébreu sans condition — `אָדָם` en haut de l'écran — pendant que sa prose
-    /// le perdait dès que le lecteur éteignait le niveau 3. Cent une
-    /// translittérations et sept passages hébreux disparaissaient ainsi des
-    /// cent huit fiches, sous un en-tête qui les montrait.
-    ///
-    /// La glose, elle, reste au choix du lecteur : c'est une voix du texte, pas
-    /// le sujet de la fiche.
-    public static func composeFiche(_ nodes: [Inline], theme: ONTTheme) -> AttributedString {
-        var complet = theme
-        complet.preferences.showLevel3 = true
-        return compose(nodes, theme: complet)
     }
 
     /// Compose le corps seul — ce qu'on partage ou ce qu'on met en exergue.
@@ -370,16 +406,30 @@ public enum ONTTextRenderer {
         _ nodes: [Inline],
         to output: inout AttributedString,
         type: ONTTypography,
-        inGloss: Bool
+        inGloss: Bool,
+        fond: ONTTextStyle? = nil
     ) {
+        // La fonte que prend ce qui porte un rôle — terme, Shem, renvoi. La
+        // glose d'abord, parce qu'une glose dans un intertitre reste une
+        // glose ; le fond ensuite ; sinon rien, et le rôle garde la sienne.
+        let fonteDuContexte: Font? = inGloss ? type.gloss.font : fond?.font
+        // Un mot hébreu ne prend ni la fonte de la glose ni celle du fond,
+        // mais **la sienne à leur taille** : Literata italique, comme dans le
+        // corps. Prendre la fonte de l'intertitre le rendait droit, dans la
+        // coupe du titre ; celle de la glose, droit dans la fonte du corps
+        // (Gloire, 23/12/26 : un intraduisible est toujours en Literata,
+        // quel que soit le bloc). Dans une glose, la taille est celle de la
+        // translittération, comme sur Android (#705). Un renvoi, lui, est un
+        // mot français : il suit la glose ou le fond.
+        let hebrewWordFont: Font? = inGloss ? type.translit.font : fond?.termFont
         for node in nodes {
             switch node {
             case .text(let value):
-                output += run(value, inGloss ? type.gloss : type.corpus)
+                output += run(value, inGloss ? type.gloss : (fond ?? type.corpus))
 
             case .term(let value, let lemma):
                 var style = type.term
-                if inGloss { style.font = type.gloss.font }
+                if let fonte = hebrewWordFont { style.font = fonte }
                 var piece = run(value, style)
                 piece.link = termURL(lemma)
                 // La marque que le rendu de survol lit — voir `MarqueDeTerme`.
@@ -388,7 +438,7 @@ public enum ONTTextRenderer {
 
             case .shem(let value, let lemma):
                 var style = type.shem
-                if inGloss { style.font = type.gloss.font }
+                if let fonte = hebrewWordFont { style.font = fonte }
                 var piece = run(value, style)
                 piece.link = shemURL(lemma)
                 piece[MarqueDeTerme.self] = true
@@ -396,13 +446,13 @@ public enum ONTTextRenderer {
 
             case .renvoi(let value, let cible):
                 var style = type.renvoi
-                if inGloss { style.font = type.gloss.font }
+                if let fonte = fonteDuContexte { style.font = fonte }
                 var piece = run(value, style)
                 piece.link = renvoiURL(cible)
                 piece[MarqueDeTerme.self] = true
                 output += piece
 
-            case .reference(let value, let livre, _, _, _, let cible):
+            case .reference(let value, let livre, _, let chapitre, let portee, let cible, let usfm):
                 // **L'ambre du renvoi, et le pointillé de la désignation.**
                 //
                 // Arbitré à l'écran, les trois candidats côte à côte dans le
@@ -432,17 +482,18 @@ public enum ONTTextRenderer {
                 // signe existait déjà — c'est celui que le lecteur trace en
                 // désignant un verset pour le partager. Même sens, autre agent.
                 var style = type.renvoi
-                if inGloss { style.font = type.gloss.font }
+                if let fonte = fonteDuContexte { style.font = fonte }
                 var piece = run(value, style)
                 piece.underlineStyle = Text.LineStyle(pattern: .dot)
-                piece.link = referenceURL(cible: cible, livre: livre)
+                piece.link = referenceURL(
+                    cible: cible, livre: livre, usfm: usfm, chapitre: chapitre, portee: portee)
                 piece[MarqueDeTerme.self] = true
                 output += piece
 
             case .hebrew(let value):
                 output += hebrewRun(value, style: inGloss ? type.hebrewSmall : type.hebrew)
 
-            case .translit(let translit, let hebrew, let cible):
+            case .translit(let translit, let hebrew, let cible, let trailing):
                 output += run("(", type.apparatus)
                 var latine = run(translit, type.translit)
                 // **Seule la part latine se touche, et seulement si elle
@@ -480,11 +531,12 @@ public enum ONTTextRenderer {
                 output += latine
                 output += run(" / ", type.apparatus)
                 output += hebrewRun(hebrew, style: type.hebrewSmall)
+                output += trailingPart(trailing, type: type)
                 output += run(")", type.apparatus)
 
             case .gloss(let children):
                 output += run("[", type.apparatus)
-                append(children, to: &output, type: type, inGloss: true)
+                append(children, to: &output, type: type, inGloss: true, fond: fond)
                 output += run("]", type.apparatus)
 
             case .accentuation(let children):
@@ -492,7 +544,7 @@ public enum ONTTextRenderer {
                 // fiche de lexique, et un mot qui répond au doigt sans rien
                 // avoir à dire est pire qu'un mot qui ne répond pas.
                 var marque = AttributedString()
-                append(children, to: &marque, type: type, inGloss: inGloss)
+                append(children, to: &marque, type: type, inGloss: inGloss, fond: fond)
                 for piece in marque.runs where piece.attributes.link == nil {
                     marque[piece.range].foregroundColor = ONTColors.accentuation(type.theme)
                     if let font = marque[piece.range].font {
@@ -503,7 +555,7 @@ public enum ONTTextRenderer {
 
             case .emphasis(let children):
                 var nested = AttributedString()
-                append(children, to: &nested, type: type, inGloss: inGloss)
+                append(children, to: &nested, type: type, inGloss: inGloss, fond: fond)
                 // L'italique se pose par-dessus, sans écraser la fonte
                 // hébraïque que les enfants ont pu poser.
                 for piece in nested.runs where piece.attributes.link == nil {
@@ -526,7 +578,7 @@ public enum ONTTextRenderer {
                 // reconnaît le domaine du site et ouvre l'unité au verset —
                 // sans jamais sortir vers Safari.
                 var lie = AttributedString()
-                append(children, to: &lie, type: type, inGloss: inGloss)
+                append(children, to: &lie, type: type, inGloss: inGloss, fond: fond)
                 if let url = URL(string: href) {
                     lie.link = url
                     // Le renvoi se distingue du corps sans crier : la couleur
@@ -541,6 +593,23 @@ public enum ONTTextRenderer {
                 output += AttributedString("\n")
             }
         }
+    }
+
+    /// Ce qui suit l'hébreu dans une parenthèse de niveau 3, à la voix de
+    /// l'apparat : ni l'encre ni la taille du corps, qu'elle interrompt.
+    private static func trailingPart(_ nodes: [Inline], type: ONTTypography) -> AttributedString {
+        var output = AttributedString()
+        for node in nodes {
+            switch node {
+            case .text(let value):
+                output += run(value, type.apparatus)
+            case .emphasis(let children):
+                output += run(children.plainText(gloss: true, level3: true), type.translit)
+            default:
+                append([node], to: &output, type: type, inGloss: true)
+            }
+        }
+        return output
     }
 
     /// Une séquence hébraïque, isolée du texte latin qui l'entoure.
@@ -597,7 +666,52 @@ extension [Inline] {
             }
         }
 
-        return kept.mergingText().tighteningWhitespace()
+        // Seulement dans un texte annoté : celui qui ne l'est pas a ses
+        // retours pour lui-même, et les garde.
+        if !showGloss, contains(where: \.isAnnotation) { kept = kept.joiningInterruptedSentences() }
+
+        let recolle = kept.mergingText()
+        return (showLevel3 ? recolle : recolle.droppingEmptyParentheses()).tighteningWhitespace()
+    }
+
+    /// **Sans les gloses, on ne va à la ligne qu'entre deux phrases** (Gloire,
+    /// 30/12/26, #1101).
+    ///
+    /// Une ligne du vault est une ligne à l'écran : avec les gloses, le retour
+    /// aère un texte dense ; sans elles, il coupait 1:27 en trois. Une phrase
+    /// finie garde ses retours, une parole s'ouvre à la ligne, l'hébreu tient
+    /// la sienne ; partout ailleurs la phrase continue, et le retour devient
+    /// une espace.
+    func joiningInterruptedSentences() -> [Inline] {
+        var output: [Inline] = []
+        var index = startIndex
+        while index < endIndex {
+            let gap = self[index...].prefix { $0.isLineBreak || $0.isBlank }
+            guard gap.contains(where: \.isLineBreak) else {
+                output.append(self[index])
+                index += 1
+                continue
+            }
+            output += gap.standing(between: output.last?.edgeText, and: self[gap.endIndex...].first?.edgeText)
+            index = gap.endIndex
+        }
+        return output
+    }
+
+    /// **Une parenthèse que le retrait a vidée part avec lui.**
+    ///
+    /// Le vault écrit « basar (בָּשָׂר) » : les parenthèses sont du texte, l'hébreu
+    /// un nœud. Niveau 3 éteint, le nœud partait et les parenthèses restaient —
+    /// « basar () », dans les ḥuqqot comme dans les introductions des livres
+    /// (Gloire, 16/12/26). Le texte du vault est juste ; c'est l'affichage qui
+    /// recolle. Seulement quand le niveau 3 est éteint : c'est le seul cas où un
+    /// retrait peut vider une parenthèse.
+    func droppingEmptyParentheses() -> [Inline] {
+        map { node in
+            guard case .text(let value) = node else { return node }
+            return .text(
+                value.replacingOccurrences(of: #"\s*\(\s*\)"#, with: "", options: .regularExpression))
+        }
     }
 
     /// Fusionne les nœuds de texte devenus voisins après un retrait.
@@ -632,10 +746,57 @@ extension [Inline] {
             return .text(tightened)
         }
 
+        // **Un texte ne commence ni ne finit par une ligne vide.**
+        //
+        // Une citation numérotée peut s'ouvrir sur sa ligne d'hébreu : « ⁶³ » + hébreu
+        // + deux retours + la phrase française. Quand le niveau 3 est masqué,
+        // `prepared` retire l'hébreu et laisse ses retours : le numéro restait
+        // seul sur sa ligne, loin de la phrase. Gloire, le 10 décembre 2026 :
+        // « je veux que le numéro de verset soit à côté, pas loin comme il
+        // l'est ». Les retours de tête et de queue n'ont rien à séparer — les
+        // blocs ont déjà leur espace entre eux.
+        while case .lineBreak? = output.first { output.removeFirst() }
+        while case .lineBreak? = output.last { output.removeLast() }
         if case .text(let first) = output.first {
             let trimmed = String(first.drop { $0 == " " })
             if trimmed.isEmpty { output.removeFirst() } else { output[0] = .text(trimmed) }
         }
         return output
+    }
+}
+
+extension ArraySlice<Inline> {
+    /// Ce qui reste de ces retours entre deux textes.
+    fileprivate func standing(between before: String?, and after: String?) -> [Inline] {
+        let closing: Set<Character> = ["»", "”", "’", ")", "]", "\""]
+        guard let last = before?.last(where: { !$0.isWhitespace && !closing.contains($0) }),
+              let first = after?.first(where: { !$0.isWhitespace }), !".!?…".contains(last)
+        else { return Array(self) }
+        return "«“".contains(first) ? [.lineBreak] : [.text(" ")]
+    }
+}
+
+extension Inline {
+    fileprivate var isAnnotation: Bool {
+        switch self {
+        case .gloss, .translit: true
+        default: false
+        }
+    }
+
+    fileprivate var isLineBreak: Bool { if case .lineBreak = self { true } else { false } }
+
+    fileprivate var isBlank: Bool {
+        if case .text(let value) = self { value.allSatisfy(\.isWhitespace) } else { false }
+    }
+
+    /// Le texte que ce nœud montre au bord d'un retour ; `nil` pour l'hébreu,
+    /// qui tient sa ligne.
+    fileprivate var edgeText: String? {
+        switch self {
+        case .lineBreak, .hebrew, .gloss: nil
+        case .translit(let value, _, _, _): value
+        default: [self].plainText()
+        }
     }
 }

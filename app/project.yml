@@ -88,6 +88,15 @@ targets:
       - target: ONTWidget
     sources:
       - path: Sources
+      # **L'icône, déclarée ici et non plus seulement par le patch.** `xcodegen`
+      # 2.49 sait écrire un bundle Icon Composer en `wrapper.icon` : le projet
+      # sort juste du premier coup, et `patch-app-icon.rb` n'a plus rien à
+      # réécrire. Avant, le projet s'écrivait en deux temps — la version brute
+      # de xcodegen réclamait « AppIcon », puis le patch la corrigeait —, et un
+      # Xcode qui rechargeait entre les deux gardait la version brute : « no app
+      # icon set named AppIcon », alors que le disque était juste. PRO-271.
+      - path: ONT.icon
+        buildPhase: resources
       - path: Resources
         buildPhase: resources
         # **Les sources sortent de la phase ordinaire**, et il le faut.
@@ -109,7 +118,44 @@ targets:
         excludes:
           - "data/sources"
           - "data/sources/**"
+          - "data/shemot"
+          - "data/shemot/**"
+          - "data/glossary"
+          - "data/glossary/**"
+          - "data/prononciation"
+          - "data/prononciation/**"
+          - "data/lexiques"
+          - "data/lexiques/**"
+          # `shemot.json` entier (16,8 Mo pour le corpus complet) ne sert plus
+          # au paquet : l'index et les parts le remplacent. `corpus.sh` le
+          # copie encore, pour le site et pour Android qui lisent `dist/`.
+          - "data/shemot.json"
       - path: Resources/data/sources
+        type: folder
+      # **Les fiches de Shem partagées, en dossier elles aussi.** Aplaties,
+      # `shemot/index.json` deviendrait `index.json` à la racine du paquet, et
+      # les parts `a.json`, `h.json` — des noms qui ne disent plus ce qu'ils
+      # sont, et qu'un fichier de plus suffirait à faire entrer en collision.
+      #
+      # **Pas `optional`** : le dossier est committé, et `shemot.json` entier
+      # n'est plus embarqué. S'il manquait, le paquet partirait sans aucun
+      # nom propre ; mieux vaut que `xcodegen` refuse l'arbre.
+      - path: Resources/data/shemot
+        type: folder
+      # **Les mots d'or traduits, en dossier eux aussi** — `glossary/en/index.json`
+      # et ses parts. Le dossier est committé vide (`.gitkeep`) : un vault sans
+      # traductions n'en émet aucun, et `xcodegen` refuserait un chemin absent.
+      - path: Resources/data/glossary
+        type: folder
+      # **Le lexique grec** (#1063), `lexiques/grc/index.json` et ses parts :
+      # aplati, son `index.json` entrerait en collision avec celui des Shemot.
+      # Committé vide (`.gitkeep`) tant que le corpus n'en porte pas.
+      - path: Resources/data/lexiques
+        type: folder
+      # **La feuille de prononciation traduite**, `prononciation/en.json` :
+      # aplatie, elle deviendrait `en.json` à la racine du paquet. Committé vide
+      # (`.gitkeep`), pour la même raison que `glossary`.
+      - path: Resources/data/prononciation
         type: folder
     postBuildScripts:
       # Le dSYM est apparié au binaire par UUID : celui d'un autre build ne
@@ -186,7 +232,7 @@ targets:
         #
         # Le numéro de build, lui, n'a pas ce problème : il est daté et croît
         # tout seul (voir l'en-tête de `.github/workflows/livraison.yml`).
-        CFBundleShortVersionString: "1.0.10"
+        CFBundleShortVersionString: "1.1.0"
         CFBundleVersion: "1"
         # Sans cette clé, iOS lance l'app en mode compatibilité letterboxé.
         # Le dictionnaire vide suffit : il déclare une scène de lancement
@@ -242,6 +288,18 @@ targets:
         UIAppFonts:
           - EzraSIL.ttf
           - FrankRuhlLibre-Medium.ttf
+          # L'hébreu au choix du lecteur (23/12/26). Fichiers d'origine, non
+          # élagués : l'OFL d'Alef réserve le nom « Alef », qu'une version
+          # modifiée n'aurait plus le droit de porter.
+          - Cardo-Regular.ttf
+          - DavidLibre-Regular.ttf
+          - LibertinusSerif-Regular.ttf
+          - Bellefair-Regular.ttf
+          - Alef-Regular.ttf
+          - NotoSansHebrew-Regular.ttf
+          - Arimo-Variable.ttf
+          # Le slavon du Chazon Avraham (#1215).
+          - Monomakh-Regular.ttf
           - Literata-Regular.ttf
           - Literata-Italic.ttf
           - Literata-SemiBold.ttf
@@ -260,6 +318,7 @@ targets:
           - Jost-Regular.ttf
           - Jost-Italic.ttf
           - Jost-SemiBold.ttf
+          - JostONT-SemiBold.ttf
         # Schéma interne : toucher un intraduisible ouvre sa fiche de lexique.
         # L'adresse du backend. Les identifiants clients ci-dessous sont
         # publics par nature (ils voyagent dans l'URL d'autorisation) ; les
@@ -275,8 +334,21 @@ targets:
           - CFBundleURLName: com.labibleont.ONT.term
             CFBundleURLSchemes:
               - ont
+        # Les Bibles externes (`ExternalBible`) : sans ces schémas déclarés,
+        # `canOpenURL` répond toujours non, et l'écran proposerait de
+        # télécharger une app déjà installée.
+        # Sans elle, Réglages cache la rangée « Langue » à qui n'a qu'une
+        # langue sur son iPhone — et la rangée du Compte y mènerait pour rien
+        # (#1099).
+        UIPrefersShowingLanguageSettings: true
+        LSApplicationQueriesSchemes:
+          - youversion
+          - com.smontlouis.biblestrong
     settings:
       base:
+        # Le nom de l'icône, posé par xcodegen lui-même — voir `ONT.icon` dans
+        # les sources, plus haut.
+        ASSETCATALOG_COMPILER_APPICON_NAME: ONT
         PRODUCT_BUNDLE_IDENTIFIER: com.labibleont.ONT
         GENERATE_INFOPLIST_FILE: NO
         # Sign in with Apple. Tant que DEVELOPMENT_TEAM est vide, la
@@ -304,7 +376,7 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Verset du jour
-        CFBundleShortVersionString: "1.0.10"
+        CFBundleShortVersionString: "1.1.0"
         CFBundleVersion: "1"
         UIAppFonts:
           - Literata-Regular.ttf
@@ -314,6 +386,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.labibleont.ONT.widget
+        # Le groupe d'apps : les références du verset du jour selon le
+        # registre du lecteur, écrites par l'app (voir `SharedDailyReferences`).
+        CODE_SIGN_ENTITLEMENTS: Widget/ONTWidget.entitlements
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
 
@@ -392,7 +467,38 @@ targets:
         excludes:
           - "data/sources"
           - "data/sources/**"
+          - "data/shemot"
+          - "data/shemot/**"
+          - "data/glossary"
+          - "data/glossary/**"
+          - "data/prononciation"
+          - "data/prononciation/**"
+          - "data/lexiques"
+          - "data/lexiques/**"
+          # `shemot.json` entier (16,8 Mo pour le corpus complet) ne sert plus
+          # au paquet : l'index et les parts le remplacent. `corpus.sh` le
+          # copie encore, pour le site et pour Android qui lisent `dist/`.
+          - "data/shemot.json"
       - path: Resources/data/sources
+        type: folder
+      # Les fiches de Shem partagées — même référence de dossier qu'iOS, et
+      # pour la même raison. Voir la cible iOS.
+      - path: Resources/data/shemot
+        type: folder
+      # **Les mots d'or traduits, en dossier eux aussi** — `glossary/en/index.json`
+      # et ses parts. Le dossier est committé vide (`.gitkeep`) : un vault sans
+      # traductions n'en émet aucun, et `xcodegen` refuserait un chemin absent.
+      - path: Resources/data/glossary
+        type: folder
+      # **Le lexique grec** (#1063), `lexiques/grc/index.json` et ses parts :
+      # aplati, son `index.json` entrerait en collision avec celui des Shemot.
+      # Committé vide (`.gitkeep`) tant que le corpus n'en porte pas.
+      - path: Resources/data/lexiques
+        type: folder
+      # **La feuille de prononciation traduite**, `prononciation/en.json` :
+      # aplatie, elle deviendrait `en.json` à la racine du paquet. Committé vide
+      # (`.gitkeep`), pour la même raison que `glossary`.
+      - path: Resources/data/prononciation
         type: folder
     info:
       path: Info-Mac.plist
@@ -424,7 +530,13 @@ targets:
         # juste — d'où un défaut visible partout sauf là où on l'avait vérifié.
         CFBundleName: La Bible ONT
         CFBundleDisplayName: La Bible ONT
-        CFBundleShortVersionString: "1.0.10"
+        # **Le nom suit la langue du Mac** — « ONT Bible » en anglais,
+        # « ONT聖書 » en japonais… — par `InfoPlist.xcstrings`. La barre des
+        # menus lit `CFBundleName` localisé d'elle-même ; le Finder et
+        # l'infobulle du Dock ne lisent le nom localisé que si l'app le
+        # déclare ici. Sans cette clé, ils restaient sur le nom du disque.
+        LSHasLocalizedDisplayName: true
+        CFBundleShortVersionString: "1.1.0"
         CFBundleVersion: "1"
         # Le même contrat de lien public que sur iOS.
         ONTWebBaseURL: https://ontbible.com
@@ -470,6 +582,9 @@ targets:
               - ont
     settings:
       base:
+        # L'appiconset gravé depuis `ONT.icon` — voir `patch-app-icon.rb` pour
+        # la raison des deux icônes.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIconMac
         # **Le même identifiant que l'iOS, et c'est délibéré.**
         #
         # C'est l'achat universel d'Apple : une seule fiche à l'App Store, une
@@ -589,6 +704,14 @@ schemes:
         ONTUITests: [test]
     test:
       config: Debug
+      # **Les épreuves tournent en français, quelle que soit la langue du
+      # simulateur.** Elles cherchent l'interface par ses libellés —
+      # `app.buttons["Lexique"]` — et l'app se traduit depuis le 10 décembre
+      # 2026 : sur un simulateur anglais, « Lexique » devient « Lexicon » et
+      # l'épreuve échoue pour une raison qui n'a rien à voir avec ce qu'elle
+      # mesure. Une seule ligne ici plutôt que vingt-deux lanceurs touchés.
+      language: fr
+      region: FR
       targets:
         - ONTUITests
 
@@ -602,6 +725,14 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # **Les épreuves tournent en français, quelle que soit la langue du
+      # simulateur.** Elles cherchent l'interface par ses libellés —
+      # `app.buttons["Lexique"]` — et l'app se traduit depuis le 10 décembre
+      # 2026 : sur un simulateur anglais, « Lexique » devient « Lexicon » et
+      # l'épreuve échoue pour une raison qui n'a rien à voir avec ce qu'elle
+      # mesure. Une seule ligne ici plutôt que vingt-deux lanceurs touchés.
+      language: fr
+      region: FR
       targets:
         - ONTTests
 
@@ -620,5 +751,13 @@ schemes:
       config: Debug
     test:
       config: Debug
+      # **Les épreuves tournent en français, quelle que soit la langue du
+      # simulateur.** Elles cherchent l'interface par ses libellés —
+      # `app.buttons["Lexique"]` — et l'app se traduit depuis le 10 décembre
+      # 2026 : sur un simulateur anglais, « Lexique » devient « Lexicon » et
+      # l'épreuve échoue pour une raison qui n'a rien à voir avec ce qu'elle
+      # mesure. Une seule ligne ici plutôt que vingt-deux lanceurs touchés.
+      language: fr
+      region: FR
       targets:
         - ONTMacTests

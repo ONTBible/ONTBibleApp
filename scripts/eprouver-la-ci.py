@@ -1,4 +1,22 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pyyaml"]
+# ///
+#
+# Ce script lit des YAML, donc il lui faut `pyyaml` — que le python du système
+# ne porte pas, et que PEP 668 lui interdit de recevoir. Il le **déclare** ici
+# plutôt que de compter sur l'environnement de qui l'appelle.
+#
+#   Un script qui marche parce qu'un paquet se trouve là n'est pas un script qui
+#   déclare ce qu'il lui faut.
+#
+# L'incident, le 10 décembre 2026 : l'alias `ont-eprouver-la-ci` échouait sur
+# `ModuleNotFoundError: No module named 'yaml'`, alors que la CI le lançait sans
+# peine — elle lui montait un venv et y posait `pyyaml`. Le défaut ne se voyait
+# donc **que hors de la CI**, c'est-à-dire là où personne ne regarde un contrôle
+# de CI. Et la déclaration était en double : l'étape du workflow la portait, le
+# script non.
 """Éprouver la CI elle-même, avant qu'elle ne s'exécute.
 
 ## Pourquoi ce fichier existe
@@ -145,10 +163,19 @@ def shell_invalide() -> list[str]:
 
 
 def yaml_invalide() -> list[str]:
+    # Le shebang déclare `pyyaml`, donc ce repli ne se déclenche plus que si on
+    # a court-circuité le shebang — `python3 eprouver-la-ci.py` au lieu de
+    # `./eprouver-la-ci.py`. C'est ce que faisait l'alias engendré jusqu'au
+    # 10 décembre 2026, et c'est pourquoi le repli reste : il **nomme** le
+    # contournement au lieu de laisser une trace de pile.
     try:
         import yaml
     except ModuleNotFoundError:
-        return ["pyyaml absent — `uv run --with pyyaml` pour cette garde"]
+        return [
+            "pyyaml absent — ce fichier le déclare dans son shebang (PEP 723), "
+            "donc il a été lancé par un python3 nu. L'appeler par son chemin : "
+            "./scripts/eprouver-la-ci.py"
+        ]
     soucis = []
     for p in WORKFLOWS:
         try:

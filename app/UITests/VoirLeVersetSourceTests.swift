@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class VoirLeVersetSourceTests: XCTestCase {
     func testOuvrirParAppuiLong() throws {
-        let app = XCUIApplication()
+        let app = XCUIApplication.ont()
         app.launch()
         app.open(URL(string: "ont://read/bereshit/bereshit-1")!)
         Thread.sleep(forTimeInterval: 5)

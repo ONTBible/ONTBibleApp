@@ -1,12 +1,17 @@
 package com.labibleont.ont.kit.corpus
 
+import com.labibleont.ont.kit.glossary.GreekForm
+import com.labibleont.ont.kit.glossary.ShemNature
+import com.labibleont.ont.kit.glossary.SourceLanguage
+import com.labibleont.ont.kit.glossary.attestedLanguages
+
 /**
  * L'état d'une unité dans le flux de validation (CLAUDE.md §12).
  *
  * ## Ce qu'un statut implique est **demandé**, non déduit
  *
  * `ReferencePicker` comparait directement — `unite.status == Status.BROUILLON`.
- * À l'arrivée d'`ATELIER`, la comparaison rend `false` et une unité non relue
+ * À l'arrivée d'`WORKSHOP`, la comparaison rend `false` et une unité non relue
  * s'affiche **sans son point** d'avertissement. Le compilateur reste muet :
  * comparer deux statuts est légitime en soi.
  *
@@ -26,7 +31,7 @@ public enum class Status(public val cle: String) {
      * Encore dans `in-writing/`. **Ne voyage pas dans la distribution** — elle
      * n'arrive que par le corpus d'atelier, servi contre un droit.
      */
-    ATELIER("atelier");
+    WORKSHOP("atelier");
 
     /**
      * Le texte fait-il référence ?
@@ -37,33 +42,18 @@ public enum class Status(public val cle: String) {
     public val faitReference: Boolean
         get() = when (this) {
             LOCKED -> true
-            BROUILLON, ATELIER -> false
+            BROUILLON, WORKSHOP -> false
         }
 
     /** Le lecteur doit-il être averti que ce texte n'est pas arrêté ? */
     public val porteUnAvertissement: Boolean
         get() = !faitReference
 
-    /**
-     * Ce que l'avertissement dit, ou `null` quand il n'y en a pas.
-     *
-     * Deux libellés distincts : un brouillon est rédigé et attend sa relecture ;
-     * une unité d'atelier est **en cours d'écriture** et peut changer sous les
-     * yeux du lecteur. Les confondre ferait prendre un chantier pour un texte
-     * fini.
-     */
-    public val avertissement: String?
-        get() = when (this) {
-            LOCKED -> null
-            BROUILLON -> "Brouillon — en attente de validation"
-            ATELIER -> "Atelier — en cours d'écriture"
-        }
-
     /** Ce texte peut-il être servi au public ? */
     public val publiable: Boolean
         get() = when (this) {
             LOCKED, BROUILLON -> true
-            ATELIER -> false
+            WORKSHOP -> false
         }
 
     public companion object {
@@ -80,7 +70,7 @@ public enum class Status(public val cle: String) {
          * Et le défaut est muet par nature : rien ne distingue, à l'écran, un
          * `LOCKED` reçu d'un `LOCKED` inventé par le repli.
          *
-         * `BROUILLON` est désormais le repli. Pas `ATELIER` : celui-ci
+         * `BROUILLON` est désormais le repli. Pas `WORKSHOP` : celui-ci
          * affirmerait une **origine** — « ce texte vient de in-writing » — qu'on
          * ne sait pas. `BROUILLON` ne dit que « ce texte n'est pas arrêté », ce
          * qui est tout ce qu'on sait, et suffit à porter l'avertissement.
@@ -149,21 +139,30 @@ public enum class ChapterKind(public val cle: String) {
  * Le réglage ne change donc pas un mot contre un autre, il fait passer d'un
  * découpage à l'autre. C'est le projet lui-même, rendu touchable.
  */
+/**
+ * Les mots d'unité dans la langue de l'interface — un port.
+ *
+ * Le domaine sait **quel** mot employer (chapitre ou parashah, selon le
+ * registre) ; il ne sait pas **comment** il s'écrit en japonais. La
+ * présentation remplit ce port depuis les ressources Android, qui reprennent
+ * le catalogue d'iOS ; les épreuves JVM en passent une doublure.
+ *
+ * « Chapitre 7 » n'y figure pas : c'est un nom reçu, qui suit la langue du
+ * pont (`Registre.chapterLabel`), pas celle de l'interface.
+ */
+public interface UnitWords {
+    public fun parashah(n: Int): String
+    public val wholeChapter: String
+    public val wholeParashah: String
+    public val chaptersNoun: String
+    public val parashiotNoun: String
+}
+
 public object LibelleDUnite {
 
     /** « Chapitre 7 » ou « Parashah 7 ». */
-    public fun rang(n: Int, francaisRecu: Boolean): String =
-        if (francaisRecu) "Chapitre $n" else "Parashah $n"
-
-    /**
-     * Le nom de l'unité, seul — « chapitre » ou « parashah ».
-     *
-     * En minuscules : c'est un nom commun, et il paraît le plus souvent au
-     * milieu d'une phrase. Les rares points d'appel qui ouvrent une ligne avec
-     * le capitalisent eux-mêmes.
-     */
-    public fun nom(francaisRecu: Boolean): String =
-        if (francaisRecu) "chapitre" else "parashah"
+    public fun rang(n: Int, francaisRecu: Boolean, words: UnitWords): String =
+        if (francaisRecu) Registre.chapterLabel(n) else words.parashah(n)
 
     /**
      * Le pluriel — « chapitres » ou **« parashiot »**.
@@ -173,8 +172,8 @@ public object LibelleDUnite {
      * ainsi. Écrire « parashahs » franciserait un intraduisible, ce qui est
      * exactement ce que le réglage cherche à défaire.
      */
-    public fun noms(francaisRecu: Boolean): String =
-        if (francaisRecu) "chapitres" else "parashiot"
+    public fun noms(francaisRecu: Boolean, words: UnitWords): String =
+        if (francaisRecu) words.chaptersNoun else words.parashiotNoun
 
     /**
      * « Tout le chapitre » / « Toute la parashah » — le nom **et son genre**.
@@ -184,8 +183,8 @@ public object LibelleDUnite {
      * Android écrivait « Toute l'unité », un troisième mot qui n'appartient à
      * aucun des deux registres et ne dit rien au lecteur de ce qu'il a choisi.
      */
-    public fun toutLe(francaisRecu: Boolean): String =
-        if (francaisRecu) "Tout le chapitre" else "Toute la parashah"
+    public fun toutLe(francaisRecu: Boolean, words: UnitWords): String =
+        if (francaisRecu) words.wholeChapter else words.wholeParashah
 
     /**
      * « Bereshit · Chapitre 7 » — le livre **et** le rang.
@@ -195,8 +194,8 @@ public object LibelleDUnite {
      * qui ne portait que le nom du livre — « Bereshit », sans jamais dire
      * laquelle de ses unités on lisait.
      */
-    public fun situe(livre: String, rang: Int, francaisRecu: Boolean): String =
-        "$livre · ${rang(rang, francaisRecu)}"
+    public fun situe(livre: String, rang: Int, francaisRecu: Boolean, words: UnitWords): String =
+        "$livre · ${rang(rang, francaisRecu, words)}"
 }
 
 /**
@@ -230,8 +229,8 @@ public data class Chapter(
      * Une introduction garde son titre : elle n'a pas de rang à traduire, et
      * sans ce cas l'écran annoncerait « Chapitre 0 ».
      */
-    public fun label(francaisRecu: Boolean): String =
-        if (n > 0) LibelleDUnite.rang(n, francaisRecu) else title
+    public fun label(francaisRecu: Boolean, words: UnitWords): String =
+        if (n > 0) LibelleDUnite.rang(n, francaisRecu, words) else title
 }
 
 /**
@@ -247,8 +246,35 @@ public data class ShemEntry(
     public val lemma: String,
     /** La forme d'affichage, avec sa casse et son apostrophe — `Na'amah`. */
     public val title: String,
-    public val definition: kotlin.collections.List<Block>,
-)
+    // Le corps de la fiche n'est pas ici : il se demande à
+    // `ShemotRepository.definition`, à l'ouverture. Voir ce port.
+    /**
+     * La forme hébraïque que la fiche déclare — vocalisée, ou en consonnes
+     * seules quand le témoin n'a pas de voyelles : elle s'affiche telle quelle.
+     */
+    public val hebrew: String? = null,
+    /** Les formes sous lesquelles le nom paraît dans le corpus. */
+    public val forms: kotlin.collections.List<String> = emptyList(),
+    /**
+     * Les passages dans le corps du texte. `null` quand le corpus publié est
+     * antérieur à la mesure — ce qui n'est pas la même chose que zéro.
+     */
+    public val bodyCount: Int? = null,
+    /** Les passages dans les gloses, même réserve que [bodyCount]. */
+    public val glossCount: Int? = null,
+    /** La langue de sa forme sémitique, ou le grec pour qui n'en a pas (*Barnabas*). */
+    public val language: SourceLanguage = SourceLanguage.HEBREW,
+    /** Ses noms dans le grec du Nouveau Testament : Πέτρος, Σίμων… pour *Kefaʾ*. */
+    public val greek: kotlin.collections.List<GreekForm> = emptyList(),
+    /** Ses formes slavonnes — `ꙁухе` pour *Zucheus* (#1215). */
+    public val slavonic: kotlin.collections.List<String> = emptyList(),
+    /** Ce qu'il désigne (#1109) ; vide quand sa fiche ne le dit pas. */
+    public val natures: kotlin.collections.List<ShemNature> = emptyList(),
+) {
+    /** Deux pour un nom sémitique qui a aussi des formes grecques ; voir [attestedLanguages]. */
+    public val languages: kotlin.collections.List<SourceLanguage>
+        get() = attestedLanguages(language, hebrew, greek)
+}
 
 /** La forme allégée d'une unité dans l'arborescence de navigation. */
 public data class ChapterStub(
@@ -266,8 +292,8 @@ public data class ChapterStub(
      * que le stub, l'écran de lecture ne connaît que l'unité pleine, et leur
      * faire converger vers un même type coûterait plus que la ligne recopiée.
      */
-    public fun label(francaisRecu: Boolean): String =
-        if (n > 0) LibelleDUnite.rang(n, francaisRecu) else title
+    public fun label(francaisRecu: Boolean, words: UnitWords): String =
+        if (n > 0) LibelleDUnite.rang(n, francaisRecu, words) else title
 }
 
 /** Un livre — un des 70 slots de `corpus-order.md`. */
@@ -297,6 +323,12 @@ public data class BookOutline(
     public val empty: Boolean,
     public val intro: ChapterStub?,
     public val chapters: kotlin.collections.List<ChapterStub>,
+    /**
+     * Le nom court que le vault déclare — « Divrei » pour « Divrei Hayamim » —,
+     * ou `null`. La pastille de lecture l'emploie quand le pont est éteint
+     * (iOS #608, décision de Gloire du 11 décembre 2026).
+     */
+    public val short: String? = null,
 ) {
     public val verseCount: Int
         get() = chapters.sumOf { it.verseCount }
@@ -315,6 +347,8 @@ public data class Book(
     public val chapters: kotlin.collections.List<Chapter>,
     public val intro: Chapter?,
     public val empty: Boolean,
+    /** Le nom court — voir [BookOutline.short]. */
+    public val short: String? = null,
 )
 
 /**

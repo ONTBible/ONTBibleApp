@@ -1,72 +1,103 @@
 package com.labibleont.ont.features.reading
 
+import com.labibleont.ont.designsystem.motion.rememberReducedMotion
+import android.os.Build
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.clickable
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.TextLayoutResult
+import com.labibleont.ont.designsystem.metrics.ontSpacing
+import com.labibleont.ont.designsystem.surfaces.GoldRule
+import com.labibleont.ont.designsystem.surfaces.SectionCaption
 import com.labibleont.ont.designsystem.text.ONTTextRenderer
-import com.labibleont.ont.designsystem.text.pointille
 import com.labibleont.ont.designsystem.text.plagesDeReference
+import com.labibleont.ont.designsystem.text.pointille
 import com.labibleont.ont.designsystem.text.pointilleDesReferences
-import com.labibleont.ont.designsystem.text.soulignerLesReferences
 import com.labibleont.ont.designsystem.text.soulignerEnPointille
+import com.labibleont.ont.designsystem.text.soulignerLesReferences
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
-import com.labibleont.ont.designsystem.typography.ONTTypography
-import com.labibleont.ont.kit.corpus.Block
-import com.labibleont.ont.kit.corpus.Chapter
-import com.labibleont.ont.kit.corpus.fusingConsecutiveVerses
-import com.labibleont.ont.kit.reader.HighlightColor
-import com.labibleont.ont.kit.reader.ReadingPreferences
-import com.labibleont.ont.designsystem.typography.interligne
 import com.labibleont.ont.designsystem.typography.ONTProse
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.withStyle
-import com.labibleont.ont.designsystem.surfaces.GoldRule
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.Alignment
-import com.labibleont.ont.designsystem.surfaces.SectionCaption
-import com.labibleont.ont.designsystem.metrics.ontSpacing
+import com.labibleont.ont.designsystem.typography.ONTTypography
+import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
+import com.labibleont.ont.designsystem.typography.interligne
+import com.labibleont.ont.features.R
+import com.labibleont.ont.kit.sources.VersePosition
+import com.labibleont.ont.kit.sources.positionOf
+import com.labibleont.ont.kit.corpus.Block
+import com.labibleont.ont.kit.corpus.BookNaming
+import com.labibleont.ont.kit.corpus.BookOutline
+import com.labibleont.ont.kit.corpus.Chapter
 import com.labibleont.ont.kit.corpus.Footer
 import com.labibleont.ont.kit.corpus.Inline
+import com.labibleont.ont.kit.corpus.Registre
+import com.labibleont.ont.kit.corpus.Verse
+import com.labibleont.ont.kit.corpus.continuousReadingBlocks
+import com.labibleont.ont.kit.corpus.ontName
+import com.labibleont.ont.kit.reader.HighlightColor
+import com.labibleont.ont.kit.reader.ReadingPreferences
+import com.labibleont.ont.kit.reader.horsCorpus
+import kotlinx.coroutines.delay
 
 /**
  * La lecture d'une unité.
@@ -88,7 +119,9 @@ import com.labibleont.ont.kit.corpus.Inline
 @Composable
 public fun ChapterScreen(
     chapitre: Chapter,
-    preferences: ReadingPreferences,
+    reglages: ReadingPreferences,
+    /** Le livre du chapitre, pour un en-tête qui suit le registre (iOS #608). */
+    livre: BookOutline? = null,
     onTerme: (String) -> Unit,
     /** Le nom propre touché — voir `Inline.Shem`. */
     onShem: (String) -> Unit = {},
@@ -109,7 +142,18 @@ public fun ChapterScreen(
     onReference: (Inline.Reference) -> Unit = {},
     /** Les versets désignés — vide quand le lecteur lit sans rien viser. */
     selection: Set<Int> = emptySet(),
+    /**
+     * La hauteur de la carte des actions, en px, ou 0 tant qu'elle n'a pas été
+     * mesurée. Une fonction et non une valeur : la lire ne recompose pas l'écran.
+     */
+    cardHeight: () -> Int = { 0 },
     onVerset: (Int) -> Unit = {},
+    /**
+     * L'appui long sur un verset : sa **position** dans l'unité, pour la feuille
+     * du verset d'origine (iOS `sourceDemandee`). Jamais son numéro — une unité
+     * à deux chapitres reçus porte deux versets « 1 ».
+     */
+    onSource: (VersePosition) -> Unit = {},
     /** La couleur posée par le lecteur sur un verset, s'il y en a une. */
     marque: (Int) -> HighlightColor? = { null },
     /**
@@ -135,6 +179,12 @@ public fun ChapterScreen(
      */
     versetVise: Int? = null,
     /**
+     * Vrai quand l'arrivée est **visée** — un résultat de recherche, « Reprendre »,
+     * un verset choisi dans le sélecteur : [versetVise] reçoit alors le focus
+     * d'arrivée (iOS #608). Faux pour un renvoi suivi, qui défile seulement.
+     */
+    focusVise: Boolean = false,
+    /**
      * L'état de défilement, **hissé** parce que quelqu'un d'autre en a besoin.
      *
      * Suivre un renvoi empile : le retour doit rendre la lecture d'avant, au
@@ -150,14 +200,20 @@ public fun ChapterScreen(
     etatListe: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
+    // L'introduction d'un livre est hors corpus : gloses et hébreu y restent
+    // visibles, quels que soient les réglages (iOS #751).
+    val preferences = if (chapitre.n == 0) reglages.horsCorpus() else reglages
     val theme = LocalReadingTheme.current
     val typo = ONTTypography(
         size = preferences.textSize.toFloat(),
         theme = theme,
         face = preferences.bodyFont,
+        // L'hébreu du corpus porte les teʿamim ; l'introduction est hors du
+        // corpus, et prend la fonte de l'interface (iOS #796).
+        hebrewFace = if (chapitre.n == 0) preferences.interfaceHebrewFont else preferences.corpusHebrewFont,
     )
     val blocs = if (preferences.continuous) {
-        chapitre.blocks.fusingConsecutiveVerses()
+        chapitre.blocks.continuousReadingBlocks()
     } else {
         chapitre.blocks
     }
@@ -193,14 +249,125 @@ public fun ChapterScreen(
     // peut viser un numéro que l'unité ne porte pas si le corpus embarqué est
     // plus ancien que celui qui l'a produite. Défiler vers le vide serait pire
     // que de laisser le lecteur en tête d'unité.
-    LaunchedEffect(chapitre.id, versetVise, blocs) {
+    // ## Le focus d'arrivée (iOS #608, « comme Pinkha »)
+    //
+    // Une arrivée **visée** amène le verset au tiers haut de l'écran (ancre
+    // 0,35), puis, 150 ms plus tard, estompe le reste à 45 % — et le floute de
+    // 3 dp là où Android sait flouter (12 et plus) — en 0,35 s ; une seconde
+    // visée, sans animation, rattrape la mise en page. Il s'éteint au premier
+    // défilement **du doigt**, ou à la première sélection.
+    //
+    // **Jamais d'estompe ni de flou sur une vue haute** : sur iOS, un flou posé
+    // sur une colonne entière dépassait la taille d'une texture et rendait
+    // l'écran noir. Ici aussi, verset par verset, et bloc court par bloc court.
+    val mouvementReduit = rememberReducedMotion()
+    var focus by remember(chapitre.id) { mutableStateOf<Int?>(null) }
+    val allumage = remember { Animatable(0f) }
+
+    suspend fun amener(n: Int, anime: Boolean, ancre: Float = ANCRE_DU_FOCUS) {
+        // Un lien, le widget ou la notification visent souvent plus bas que
+        // l'écran : la liste n'a pas encore composé ce bloc, et le verset n'a
+        // pas de bornes.
+        val item = blocs.indexOfFirst { it is Block.Verses && it.verses.any { verse -> verse.n == n } } + 1
+        if (item > 0 && etatListe.layoutInfo.visibleItemsInfo.none { it.index == item }) {
+            etatListe.scrollToItem(item)
+        }
+        // Un bloc posé ne dit les bornes de ses versets qu'une image ou deux
+        // plus tard. Au-delà, le verset n'existe pas dans l'unité.
+        var frames = 0
+        while (suivi.borne(n) == null && frames++ < FRAMES_TO_WAIT_FOR_A_VERSE) withFrameNanos {}
+        val borne = suivi.borne(n) ?: return
+        val (haut, bas) = fenetre
+        val ecart = borne.start - (haut + ancre * (bas - haut))
+        if (anime) etatListe.animateScrollBy(ecart) else etatListe.scrollBy(ecart)
+    }
+
+    // Les éléments de la liste sont des **blocs**, pas des versets : on cherche
+    // donc le bloc qui porte le verset, et le `+ 1` saute l'en-tête, qui est
+    // l'élément 0. Un verset introuvable ne fait rien — et c'est la bonne
+    // réponse : défiler vers le vide serait pire que de rester en tête.
+    LaunchedEffect(chapitre.id, versetVise, blocs, focusVise) {
         val n = versetVise ?: return@LaunchedEffect
         val rang = blocs.indexOfFirst { bloc ->
             bloc is Block.Verses && bloc.verses.any { it.n == n }
         }
-        if (rang >= 0) etatListe.animateScrollToItem(rang + 1)
+        if (rang < 0) return@LaunchedEffect
+        if (!focusVise) {
+            etatListe.animateScrollToItem(rang + 1)
+            return@LaunchedEffect
+        }
+        focus = null
+        allumage.snapTo(0f)
+        etatListe.scrollToItem(rang + 1)
+        // Deux images : le bloc se pose, puis ses versets disent leurs bornes.
+        withFrameNanos {}
+        withFrameNanos {}
+        amener(n, anime = !mouvementReduit)
+        focus = n
+        // La pause rythme l'allumage ; sans mouvement, il n'y a rien à rythmer.
+        if (!mouvementReduit) delay(150)
+        if (mouvementReduit) allumage.snapTo(1f) else allumage.animateTo(1f, tween(350))
+        delay(300)
+        amener(n, anime = false)
     }
+    // Il s'éteint au premier défilement du doigt — un glissement, pas les
+    // défilements que l'app pose elle-même —, et à la première sélection.
+    LaunchedEffect(etatListe) {
+        etatListe.interactionSource.interactions.collect {
+            if (it is DragInteraction.Start) focus = null
+        }
+    }
+    // ## Le verset choisi remonte au-dessus de la carte des actions (iOS #769)
+    //
+    // Le verset vient à 39 % de la hauteur — mesuré sur la capture de Gloire —,
+    // là où la carte du bas ne le couvre plus. [versetARemonter] dit quand ;
+    // « Réduire les animations » pose le verset sans glissement.
+    //
+    // ## La place de la carte, prise et rendue sans faire sauter la page (#1069)
+    //
+    // Sans elle, les dernières lignes d'un chapitre sans pied restaient sous la
+    // carte, et aucun défilement ne les en sortait. La prendre ne bouge rien :
+    // de la place s'ajoute sous la fin. La rendre d'un coup ramènerait la page
+    // à sa vraie fin, le saut que Gloire a vu sur iOS. Elle se rend donc en deux
+    // temps : la part hors de l'écran aussitôt, la part visible en 0,7 s, la
+    // page redescendant avec elle. Gloire, 25/12/26 : « pour éviter le plus de
+    // vide […] plutôt faire un scroll inversé ».
+    val cardRoom = remember(chapitre.id) { Animatable(0f) }
+    val basePaddingPx = with(LocalDensity.current) { espace(48).toPx() }
+    var selectionPrecedente by remember(chapitre.id) { mutableStateOf(emptySet<Int>()) }
+    LaunchedEffect(selection) {
+        val avant = selectionPrecedente
+        selectionPrecedente = selection
+        if (selection.isEmpty()) {
+            val info = etatListe.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.takeIf { it.index == info.totalItemsCount - 1 }
+            val visible = visibleCardRoom(
+                lastItemEnd = last?.let { it.offset + it.size },
+                basePadding = basePaddingPx,
+                viewportEnd = info.viewportEndOffset,
+                reserved = cardRoom.value,
+            )
+            cardRoom.snapTo(visible)
+            if (visible > 0f) {
+                if (mouvementReduit) cardRoom.snapTo(0f) else cardRoom.animateTo(0f, tween(CARD_ROOM_RETURN_MS))
+            }
+            return@LaunchedEffect
+        }
+        focus = null
+        // À la toute première sélection, la carte n'est pas encore mesurée.
+        val height = withTimeoutOrNull(1_000) { snapshotFlow { cardHeight() }.first { it > 0 } }
+        if (height != null && cardRoom.value < height) {
+            cardRoom.snapTo(height.toFloat())
+            // Une image, pour que la liste sache qu'elle peut aller plus loin.
+            withFrameNanos {}
+        }
+        versetARemonter(avant, selection)?.let { amener(it, anime = !mouvementReduit, ancre = ANCRE_DE_LA_SELECTION) }
+    }
+    LaunchedEffect(focus) { if (focus == null) allumage.animateTo(0f, tween(200)) }
 
+    CompositionLocalProvider(
+        LocalFocusDeLecture provides FocusDeLecture(focus, allumage.value, flou = !mouvementReduit),
+    ) {
     LazyColumn(
         state = etatListe,
         // La mesure est bornée, et les marges suivent le curseur
@@ -220,12 +387,15 @@ public fun ChapterScreen(
             start = espace.page,
             end = espace.page,
             top = espace.m,
-            bottom = espace(48),
+            bottom = espace(48) + with(LocalDensity.current) { cardRoom.value.toDp() },
         ),
     ) {
-        item { EnTete(chapitre, typo) }
+        item { EnTete(chapitre, typo, livre, preferences.french, preferences.bookNaming) }
 
         itemsIndexed(blocs) { bloc ->
+            // Un titre, un paragraphe, une liste : courts, ils s'estompent en
+            // bloc. Un bloc de versets, jamais — ses versets le font seuls.
+            Box(if (bloc is Block.Verses) Modifier else Modifier.estompeDuFocus(null)) {
             BlocDeTexte(
                 bloc = bloc,
                 typo = typo,
@@ -236,14 +406,19 @@ public fun ChapterScreen(
                 onReference = onReference,
                 selection = selection,
                 onVerset = onVerset,
+                // La position se lit dans l'unité telle que le corpus la porte,
+                // pas dans les blocs réunis de la prose continue.
+                onLongVerse = { verset -> chapitre.positionOf(verset)?.let(onSource) },
                 marque = marque,
                 suivi = suivi,
             )
+            }
         }
 
         chapitre.footer?.let { pied ->
             item { PiedDUnite(pied, typo, preferences) }
         }
+    }
     }
 }
 
@@ -265,24 +440,76 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexed(
  * est.
  */
 @Composable
-private fun EnTete(chapitre: Chapter, typo: ONTTypography) {
+private fun EnTete(chapitre: Chapter, typo: ONTTypography, livre: BookOutline?, francaisRecu: Boolean, nommage: BookNaming) {
     val theme = LocalReadingTheme.current
-    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-        Text(
-            chapitre.title,
-            fontFamily = ONTFonts.display,
-            fontSize = (typo.size * 1.7f).sp,
-            color = ONTColors.inkStrong(theme),
-            textAlign = TextAlign.Center,
-            // ## Annoncé comme un titre, pas comme du texte
-            //
-            // TalkBack propose de sauter d'en-tête en en-tête. Sans cette
-            // marque, un lecteur non-voyant traverse un chapitre entier
-            // linéairement — quatre cents versets pour atteindre l'intertitre
-            // suivant. Le geste existe dans le système ; il faut seulement lui
-            // dire où sont les têtes.
-            modifier = Modifier.fillMaxWidth().semantics { heading() },
-        )
+    // **Les deux noms selon le registre**, et non le titre figé du `.md` :
+    // allumé, « Genèse 4 » en titre et le nom ONT dessous ; éteint, l'inverse.
+    // Demandé par Gloire le 11 décembre 2026 (iOS #608) : le sommaire suivait
+    // le registre, l'en-tête non.
+    //
+    // **L'introduction porte le nom du livre**, et non le titre brut de son
+    // fichier (« CHANOKH », en capitales et dans l'ancienne graphie) :
+    // « Ḥanokh », en petites capitales. Gloire, 16 décembre 2026 (iOS #725).
+    val nomDuLivre = livre?.let { Registre.title(it.ontName(nommage), it.french, francaisRecu) }
+    val titre = when {
+        nomDuLivre == null -> chapitre.title
+        chapitre.n > 0 -> "$nomDuLivre ${chapitre.n}"
+        else -> nomDuLivre
+    }
+    // Le nom du livre en tête est-il son nom ONT, donc de l'hébreu (#705) ?
+    val nomEnHebreu = livre != null && !Registre.frenchIsTitle(livre.french, francaisRecu)
+    val livreEnHebreu = chapitre.n > 0 && nomEnHebreu
+    val second = if (chapitre.n > 0 && livre != null) {
+        Registre.subtitle(livre.ontName(nommage), livre.french, livre.glose, francaisRecu)
+    } else {
+        null
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // ## Annoncé comme un titre, et d'un seul tenant
+        //
+        // TalkBack propose de sauter d'en-tête en en-tête. Sans cette
+        // marque, un lecteur non-voyant traverse un chapitre entier
+        // linéairement — quatre cents versets pour atteindre l'intertitre
+        // suivant. Et le nom et le numéro, posés sur deux lignes depuis
+        // iOS #642, se lisent ensemble : « Genèse 4 », pas « Genèse », puis « 4 ».
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics {
+                contentDescription = titre
+                heading()
+            },
+        ) {
+            if (chapitre.n > 0 && livre != null) {
+                // Le nom du livre selon le registre, puis le numéro en grand
+                // (iOS #642, issue #643) : plus de filet sous l'en-tête.
+                Text(
+                    AnnotatedString(
+                        Registre.title(livre.ontName(nommage), livre.french, francaisRecu),
+                        if (livreEnHebreu) typo.unitBookHebrew else typo.unitBook,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    AnnotatedString(chapitre.n.toString(), typo.unitNumber),
+                    textAlign = TextAlign.Center,
+                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                )
+            } else if (nomDuLivre != null) {
+                Text(
+                    AnnotatedString(
+                        nomDuLivre,
+                        (if (nomEnHebreu) typo.unitBookHebrew else typo.unitBook).copy(fontFeatureSettings = "smcp"),
+                    ),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                Text(AnnotatedString(titre, typo.display), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+        }
         chapitre.subtitle?.let { sous ->
             Spacer(Modifier.height(6.dp))
             // ## Le pont de navigation, dans ses trois écritures
@@ -301,27 +528,25 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography) {
             // fonte système le décrocherait de sa consonne —, et les chiffres à
             // chasse fixe alignent le renvoi.
             Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                        append(sous.french)
+                run {
+                    // Le second nom est l'hébreu quand le français est en titre.
+                    val styleDuSecond = if (livreEnHebreu) {
+                        SpanStyle(fontStyle = FontStyle.Italic)
+                    } else {
+                        // À la taille de la ligne, que le texte qui l'entoure fixe.
+                        SpanStyle(fontFamily = ONTFonts.hebreu, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Normal)
                     }
-                    if (sous.hebrew.isNotBlank()) {
-                        append(" ")
-                        withStyle(
-                            SpanStyle(
-                                fontFamily = ONTFonts.hebrew,
-                                fontSize = (typo.size * 0.8f * ONTFonts.HEBREW_SCALE).sp,
-                            ),
-                        ) { append(sous.hebrew) }
-                    }
-                    sous.reference?.let {
-                        append(" ")
-                        withStyle(
-                            SpanStyle(
-                                fontFeatureSettings = "tnum",
-                            ),
-                        ) { append(it) }
-                    }
+                    sousTitreDuChapitre(
+                        nom = second ?: sous.french,
+                        styleDuNom = styleDuSecond,
+                        hebreu = sous.hebrew,
+                        // Le nom hébreu de l'unité est un titre : fonte de l'interface.
+                        styleDeLHebreu = SpanStyle(
+                            fontFamily = ONTFonts.hebrewFamily(LocalHebreuDInterface.current),
+                            fontSize = (typo.size * 0.8f * ONTFonts.hebrewScale(LocalHebreuDInterface.current)).sp,
+                        ),
+                        reference = sous.reference,
+                    )
                 },
                 fontSize = (typo.size * 0.8f).sp,
                 // La même encre que sur iOS : l'encre du corps à 60 %, et non
@@ -332,8 +557,6 @@ private fun EnTete(chapitre: Chapter, typo: ONTTypography) {
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        Spacer(Modifier.height(14.dp))
-        HorizontalDivider(color = ONTColors.separator(theme))
     }
 }
 
@@ -362,6 +585,8 @@ private fun BlocDeTexte(
     onReference: (Inline.Reference) -> Unit = {},
     selection: Set<Int> = emptySet(),
     onVerset: (Int) -> Unit = {},
+    /** L'appui long sur un verset — le verset lui-même, que l'appelant situe. */
+    onLongVerse: (Verse) -> Unit = {},
     marque: (Int) -> HighlightColor? = { null },
     /** Où chaque verset se trouve à l'écran, pour la reprise de lecture. */
     suivi: SuiviDeLecture? = null,
@@ -377,17 +602,14 @@ private fun BlocDeTexte(
             Modifier.padding(top = 22.dp, bottom = 8.dp).semantics { heading() },
         ) {
             Text(
+                // `##` à la couleur de marque, `###` à l'encre et à 0,85 —
+                // dans toutes les pages de lecture, chapitres compris (iOS #756).
                 ONTTextRenderer.compose(
-                    bloc.nodes, typo,
+                    bloc.nodes, if (bloc.level <= 2) typo.enIntertitre() else typo.enSousTitre(),
                     showGloss = preferences.showGloss,
                     showLevel3 = preferences.showLevel3,
                 ),
-                style = ONTProse.francaise.copy(
-                    lineHeight = interligne,
-                    color = ONTColors.brandInk(theme),
-                    fontFamily = ONTFonts.display,
-                    fontSize = (typo.size * 1.25f).sp,
-                ),
+                style = ONTProse.francaise.copy(lineHeight = interligne),
             )
         }
 
@@ -397,8 +619,13 @@ private fun BlocDeTexte(
             // Figé à 10 dp, il se refermait à mesure qu'on grossissait le
             // texte : à 34 pt, iOS respire de 17 points là où Android en
             // gardait 10, et les versets finissaient par se toucher.
+            //
+            // Et il suit la taille du texte du système **une fois**, comme le
+            // corps : on passe par des `sp`. En `dp`, il n'en suivait aucune,
+            // et à fontScale 2 les versets se rapprochaient de moitié par
+            // rapport au texte (vérification de parité d'iOS #886, 23/12/26).
             verticalArrangement = Arrangement.spacedBy(
-                (preferences.textSize * preferences.lineSpacing).dp,
+                with(LocalDensity.current) { (preferences.textSize * preferences.lineSpacing).toFloat().sp.toDp() },
             ),
             modifier = Modifier.padding(vertical = 4.dp),
         ) {
@@ -428,6 +655,10 @@ private fun BlocDeTexte(
                 // permet de lire ses bornes **réelles** dans la mise en page,
                 // là où iOS doit les estimer au prorata des signes affichés.
                 val ancres = remember(bloc, preferences) { mutableMapOf<Int, Int>() }
+                // Où commence chaque verset, **dans l'ordre et sans clé de
+                // numéro** : `ancres` se clé par numéro, et deux versets « 1 »
+                // s'y écraseraient. L'appui long a besoin du verset lui-même.
+                val debuts = remember(bloc, preferences) { mutableListOf<Pair<Int, Verse>>() }
                 var hautDuTexte by remember { mutableStateOf(0f) }
 
                 LaunchedEffect(mise, hautDuTexte, suivi) {
@@ -461,9 +692,14 @@ private fun BlocDeTexte(
                 // changer le bloc : une liste de valeurs comparables suffit à
                 // le rendre visible, là où la lambda `marque` ne le serait pas.
                 val marques = bloc.verses.map { marque(it.n) }
-                val texte = remember(bloc, typo, preferences, selection, marques, theme) {
+                // En prose continue, un seul texte porte tous les versets : pas
+                // de flou par verset possible, l'estompe se fait par la couleur.
+                val focusContinu = LocalFocusDeLecture.current
+                val focusEteintOuAllume = focusContinu.verset to (focusContinu.allumage > 0.5f)
+                val texte = remember(bloc, typo, preferences, selection, marques, theme, focusEteintOuAllume) {
                     plages.clear()
                     ancres.clear()
+                    debuts.clear()
                     androidx.compose.ui.text.buildAnnotatedString {
                     for (verset in bloc.verses) {
                         val debut = length
@@ -478,7 +714,8 @@ private fun BlocDeTexte(
                 onReference = onReference,
                                 onVerset = onVerset,
                                 fond = fondDe(marque(verset.n), theme),
-                                estompe = selection.isNotEmpty() && verset.n !in selection,
+                                estompe = (selection.isNotEmpty() && verset.n !in selection) ||
+                                    (focusContinu.verset != null && focusContinu.allumage > 0.5f && verset.n != focusContinu.verset),
                                 fondDuTheme = ONTColors.background(theme),
                             ),
                         )
@@ -489,6 +726,7 @@ private fun BlocDeTexte(
                         // L'ancre vise le **numéro**, pas le corps : c'est là
                         // que le verset commence à l'œil.
                         ancres[verset.n] = debut
+                        debuts.add(debut to verset)
                         // Une espace pleine entre deux versets, jamais un
                         // retour à la ligne : c'est toute la différence entre
                         // les deux modes.
@@ -517,7 +755,16 @@ private fun BlocDeTexte(
                             // paraissaient alors visibles, et le plus petit
                             // numéro gagnait — c'est-à-dire celui qu'on venait
                             // justement de quitter.
-                            .onGloballyPositioned { hautDuTexte = it.positionInRoot().y },
+                            .onGloballyPositioned { hautDuTexte = it.positionInRoot().y }
+                            // **L'appui long, en prose continue.** Il n'y a pas
+                            // de vue par verset : on lit le signe sous le doigt
+                            // dans la mise en page réelle — là où iOS doit
+                            // l'estimer au prorata des signes.
+                            .longPressAnywhere(texte) { ou ->
+                                val pose = mise ?: return@longPressAnywhere
+                                val signe = pose.getOffsetForPosition(ou)
+                                debuts.lastOrNull { it.first <= signe }?.second?.let(onLongVerse)
+                            },
                     )
                     // **Deux pointillés, deux teintes, un seul nœud de dessin.**
                     //
@@ -565,6 +812,7 @@ private fun BlocDeTexte(
                             // le verset **entier**, l'or des intraduisibles et
                             // l'encre douce des gloses comprises.
                             .alpha(if (estompe) ONTColors.DIMMED_OPACITY else 1f)
+                            .estompeDuFocus(verset.n)
                             // L'ambre d'abord, la désignation ensuite : deux
                             // `drawBehind` chaînés, chacun sa teinte. Un seul
                             // appel ne pourrait pas porter les deux couleurs.
@@ -582,6 +830,9 @@ private fun BlocDeTexte(
                                 },
                                 couleur = pointille2,
                             )
+                            // Le toucher désigne, l'appui long montre la source
+                            // — où qu'il tombe dans le verset, liens compris.
+                            .longPressAnywhere(verset) { onLongVerse(verset) }
                             .clickable { onVerset(verset.n) },
                     )
                 }
@@ -725,8 +976,8 @@ private fun PiedDUnite(pied: Footer, typo: ONTTypography, preferences: ReadingPr
             )
             Text(
                 buildString {
-                    append(if (pied.locked) "Verrouillée" else "À valider")
-                    pied.version?.let { append(" · Version ").append(it) }
+                    append(stringResource(if (pied.locked) R.string.locked else R.string.to_validate))
+                    pied.version?.let { append(" ").append(stringResource(R.string.version_suffix, it)) }
                 },
                 fontSize = 12.sp,
                 color = ONTColors.accent(theme),
@@ -734,7 +985,7 @@ private fun PiedDUnite(pied: Footer, typo: ONTTypography, preferences: ReadingPr
         }
 
         if (pied.notes.isNotEmpty()) {
-            SectionCaption("Décisions terminologiques")
+            SectionCaption(stringResource(R.string.terminology_decisions))
             pied.notes.forEach { note ->
                 Text(
                     ONTTextRenderer.compose(
@@ -773,4 +1024,90 @@ private fun aplatir(bloc: Block): List<Inline> = when (bloc) {
         if (i == 0) item else listOf(Inline.LineBreak) + item
     }
     else -> emptyList()
+}
+
+/** L'état du focus d'arrivée, descendu jusqu'aux versets. */
+private class FocusDeLecture(val verset: Int?, val allumage: Float, val flou: Boolean)
+
+private val LocalFocusDeLecture = compositionLocalOf { FocusDeLecture(null, 0f, flou = false) }
+
+/**
+ * Estompe ce qui n'est pas le verset du focus : 45 % d'opacité, et un flou de
+ * 3 dp sur Android 12 et plus. [n] nul : un bloc qui n'est pas un verset.
+ */
+@Composable
+private fun Modifier.estompeDuFocus(n: Int?): Modifier {
+    val f = LocalFocusDeLecture.current
+    if (f.verset == null || n == f.verset || f.allumage <= 0f) return this
+    val a = f.allumage
+    val flou = if (f.flou && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur((3f * a).dp) else Modifier
+    return this.alpha(1f - 0.55f * a).then(flou)
+}
+
+/** Le focus d'arrivée pose le verset au tiers haut de l'écran (iOS #608). */
+private const val ANCRE_DU_FOCUS = 0.35f
+
+private const val FRAMES_TO_WAIT_FOR_A_VERSE = 30
+
+/** Le verset choisi, à 39 % de la hauteur : au-dessus de la carte (iOS #769). */
+private const val ANCRE_DE_LA_SELECTION = 0.39f
+
+private const val CARD_ROOM_RETURN_MS = 700
+
+/**
+ * La part de la place réservée à la carte que le lecteur voit encore, en px.
+ *
+ * `lastItemEnd` est la fin du dernier élément de la liste, s'il est à l'écran,
+ * dans les coordonnées de `LazyListLayoutInfo` ; `null` au milieu d'un
+ * chapitre, où rien de cette place n'est visible.
+ */
+internal fun visibleCardRoom(lastItemEnd: Int?, basePadding: Float, viewportEnd: Int, reserved: Float): Float =
+    if (lastItemEnd == null) 0f else (viewportEnd - (lastItemEnd + basePadding)).coerceIn(0f, reserved)
+
+/**
+ * Le verset à remonter au-dessus de la carte quand la sélection change, ou
+ * `null` si la page ne doit pas bouger.
+ *
+ * - **Première sélection** : son premier verset. Un lien partagé en désigne
+ *   parfois plusieurs d'un coup.
+ * - **Revenue à un seul verset** (on a retiré les autres) : celui qui reste, à
+ *   la place qu'il aurait eue choisi seul (Gloire, 25/12/26 ; iOS #1032).
+ * - **Étendue**, ou réduite à plusieurs : rien, la page ne saute pas sous le
+ *   doigt de qui choisit.
+ */
+internal fun versetARemonter(avant: Set<Int>, apres: Set<Int>): Int? = when {
+    apres.isEmpty() -> null
+    avant.isEmpty() -> apres.min()
+    avant.size > 1 && apres.size == 1 -> apres.single()
+    else -> null
+}
+
+/**
+ * La ligne sous le titre du chapitre : « Bə-řéʾshīth בְּרֵאשִׁית 1:1 — 2:3 ».
+ *
+ * Le nom hébreu est **isolé** (U+2068 … U+2069). Sans l'isolation, l'algorithme
+ * bidi range la plage qui le suit dans le sens de l'hébreu, et « 1:1 — 2:3 » se
+ * lisait « 2:3 — 1:1 » (#830). `SousTitreDuChapitreTest` le vérifie par
+ * `java.text.Bidi`, sur le texte que cette fonction rend.
+ */
+internal fun sousTitreDuChapitre(
+    nom: String,
+    styleDuNom: SpanStyle,
+    hebreu: String,
+    styleDeLHebreu: SpanStyle,
+    reference: String?,
+): AnnotatedString = buildAnnotatedString {
+    withStyle(styleDuNom) { append(nom) }
+    if (hebreu.isNotBlank()) {
+        append(" ")
+        withStyle(styleDeLHebreu) {
+            append("\u2068")
+            append(hebreu)
+            append("\u2069")
+        }
+    }
+    reference?.let {
+        append(" ")
+        withStyle(SpanStyle(fontFeatureSettings = "tnum")) { append(it) }
+    }
 }

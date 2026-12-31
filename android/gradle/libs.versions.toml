@@ -12,8 +12,20 @@ sentry = "8.30.0"
 # Relevés en août 2026. AGP 9.3.0 est sorti en juillet, Kotlin 2.4.10 est la
 # stable en cours, et le BOM de Compose suit son propre calendrier daté.
 agp = "9.3.0"
+# Les licences des bibliothèques embarquées, engendrées depuis Gradle
+# (mikepenz/AboutLibraries, Apache-2.0). 14.0.0 et non la 15.x, relu le
+# 24/12/26 sur la 15.3.0 : les anciens empêchements sont levés (BOM 2026.11,
+# compileSdk 37.1), mais la 15 a refait ses rangées, et TraditionalRow comme
+# RefinedRow écrivent `maxLines = 1` en dur sur le nom, sans réglage. Le
+# `nameMaxLines = 3` d'OpenSourceLicenses n'aurait plus d'effet, et un nom long
+# au texte agrandi redeviendrait « … Mate… ». Monter le jour où le nom se replie
+# (ou en écrivant notre propre `libraryRow`).
+aboutlibraries = "14.0.0"
 kotlin = "2.4.10"
-composeBom = "2026.06.01"
+composeBom = "2026.11.01"
+# Haze : le flou d'arrière-plan de la carte des actions (refonte #788). Apache-2.0.
+# Version stable épinglée, lue sur Maven Central le 23/12/26.
+haze = "2.3.0"
 coreKtx = "1.15.0"
 lifecycle = "2.8.7"
 activityCompose = "1.9.3"
@@ -31,6 +43,10 @@ espresso = "3.6.1"
 kotlinxCoroutinesTest = "1.9.0"
 
 [libraries]
+aboutlibraries-core = { group = "com.mikepenz", name = "aboutlibraries-core", version.ref = "aboutlibraries" }
+aboutlibraries-compose-m3 = { group = "com.mikepenz", name = "aboutlibraries-compose-m3", version.ref = "aboutlibraries" }
+haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
+haze-blur = { group = "dev.chrisbanes.haze", name = "haze-blur", version.ref = "haze" }
 # — La remontée d'erreurs
 #
 # Le même Sentry qu'iOS, et pour la même raison : un plantage se voit dans la
@@ -107,3 +123,4 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 # plus fréquente sur ce point — d'où cette ligne.
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+aboutlibraries-android = { id = "com.mikepenz.aboutlibraries.plugin.android", version.ref = "aboutlibraries" }

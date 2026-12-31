@@ -70,6 +70,15 @@ public enum PorteeDeLaReference: Hashable, Sendable {
     case verset(Int)
     /// `Genèse 1:11-12` — une plage. La navigation vise son ouverture.
     case plage(premier: Int, dernier: Int)
+
+    /// Les versets visés, s'il y en a — `nil` pour un chapitre entier.
+    public var verses: ClosedRange<Int>? {
+        switch self {
+        case .chapitre: nil
+        case .verset(let n): n...n
+        case .plage(let premier, let dernier): premier...max(premier, dernier)
+        }
+    }
 }
 
 public enum Inline: Hashable, Sendable {
@@ -138,7 +147,13 @@ public enum Inline: Hashable, Sendable {
         systeme: String,
         chapitre: Int,
         portee: PorteeDeLaReference,
-        cible: CibleDeLaReference?
+        cible: CibleDeLaReference?,
+        /// Le code USFM du livre (`PSA`), quand le pipeline en connaît un :
+        /// de quoi ouvrir le verset dans une Bible externe — voir
+        /// `ExternalBible`. Absent pour un livre hors du canon à 66 livres,
+        /// pour un livre que l'ONT fusionne (Samuel, Rois…), et pour la
+        /// numérotation ONT.
+        usfm: String? = nil
     )
     /// `(*chasdo* / חַסְדּוֹ)` — les deux parts sont séparées parce qu'elles ne se
     /// composent pas de la même façon : latine italique d'un côté, fonte
@@ -155,7 +170,11 @@ public enum Inline: Hashable, Sendable {
     /// morphologique qui se trompe ne rend pas le mot inerte : elle le rend
     /// touchable **vers la mauvaise fiche**, ce que le lecteur ne peut pas
     /// voir.
-    case translit(String, hebrew: String, cible: CibleDuNiveauTrois?)
+    ///
+    /// `trailing` est ce que la parenthèse porte après l'hébreu, séparateur
+    /// compris — un renvoi, la moitié grecque, une seconde forme (#1129). Il
+    /// s'éteint avec elle.
+    case translit(String, hebrew: String, cible: CibleDuNiveauTrois?, trailing: [Inline] = [])
     /// Une séquence en écriture hébraïque rencontrée hors d'un `.translit`.
     case hebrew(String)
     case gloss([Inline])
@@ -229,12 +248,15 @@ public extension [Inline] {
                 repliage.ajouter(value)
             // Une référence aussi — « comme en *Genèse* 4:25 » perd son sens
             // si le syntagme disparaît d'un extrait ou d'une recherche.
-            case .reference(let value, _, _, _, _, _):
+            case .reference(let value, _, _, _, _, _, _):
                 repliage.ajouter(value)
             case .hebrew(let value):
                 if level3 { repliage.ajouter(value) }
-            case .translit(let translit, let hebrew, _):
-                if level3 { repliage.ajouter("(\(translit) / \(hebrew))") }
+            case .translit(let translit, let hebrew, _, let trailing):
+                guard level3 else { continue }
+                repliage.ajouter("(\(translit) / \(hebrew)")
+                trailing.ecrire(dans: &repliage, gloss: gloss, level3: level3)
+                repliage.ajouter(")")
             case .gloss(let children):
                 if gloss { children.ecrire(dans: &repliage, gloss: gloss, level3: level3) }
             case .emphasis(let children), .accentuation(let children), .link(let children, _):

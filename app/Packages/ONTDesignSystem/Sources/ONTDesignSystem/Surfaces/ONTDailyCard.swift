@@ -81,6 +81,7 @@ public struct ONTDailyCard<Footer: View>: View {
     /// Les écarts, eux, ne suivent pas : les faire grandir aussi pousserait un
     /// verset long hors du widget, qui ne peut pas défiler.
     @ScaledMetric(relativeTo: .body) private var echelle: CGFloat = 1
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private let text: AttributedString
     private let reference: String
@@ -91,7 +92,7 @@ public struct ONTDailyCard<Footer: View>: View {
         text: AttributedString,
         reference: String,
         size: Size,
-        @ViewBuilder footer: () -> Footer = { EmptyView() }
+        @ViewBuilder footer: () -> Footer
     ) {
         self.text = text
         self.reference = reference
@@ -99,9 +100,20 @@ public struct ONTDailyCard<Footer: View>: View {
         self.footer = footer()
     }
 
+    /// En très gros texte, la montagne passe au-dessus : à côté d'elle,
+    /// l'intitulé se tronquait en « VERSE… » (#1154). La grande carte seule, les
+    /// petits widgets n'ont pas la hauteur.
+    private var stacksCaption: Bool { size == .large && typeSize.isAccessibilitySize }
+
+    private var captionLayout: AnyLayout {
+        stacksCaption
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 7))
+            : AnyLayout(HStackLayout(spacing: 7))
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: size.gap) {
-            HStack(spacing: 7) {
+            captionLayout {
                 // La montagne suit l'intitulé qu'elle accompagne : figée, elle
                 // écraserait des capitales devenues plus hautes qu'elle.
                 ONTMountain(height: size.mark * echelle)
@@ -114,8 +126,8 @@ public struct ONTDailyCard<Footer: View>: View {
                     .font(.system(size: size.caption * echelle, weight: .semibold))
                     .textCase(.uppercase)
                     .kerning(0.8)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .lineLimit(stacksCaption ? 2 : 1)
+                    .minimumScaleFactor(stacksCaption ? 0.6 : 0.8)
             }
             .foregroundStyle(ONTColors.gold)
 
@@ -196,12 +208,28 @@ public struct ONTDailySharePill: View {
     }
 }
 
+/// La carte sans pied.
+///
+/// **Un initialiseur à part, et non une valeur par défaut.** L'initialiseur
+/// générique portait `footer: () -> Footer = { EmptyView() }` : une valeur par
+/// défaut qui *fixe* le paramètre générique `Footer`, ce que Swift accepte
+/// aujourd'hui en avertissant, et refusera dans un mode de langage futur —
+/// « cannot use default expression for inference of '() -> Footer' ». Le
+/// patron d'Apple est celui-ci : une extension contrainte qui pose le pied vide.
+extension ONTDailyCard where Footer == EmptyView {
+    public init(text: AttributedString, reference: String, size: Size) {
+        self.init(text: text, reference: reference, size: size) { EmptyView() }
+    }
+}
+
 extension ONTDailyCard where Footer == AnyView {
     /// La carte telle que la compose un widget.
     ///
     /// Le texte y arrive déjà mis en forme : un widget n'a pas d'arbre
     /// d'inline à sa disposition, seulement le vivier plat.
-    public static func widget(verse: DailyVerse, size: Size) -> some View {
+    /// `reference` : celle que l'app a composée selon le registre du lecteur ;
+    /// à défaut, celle du vivier.
+    public static func widget(verse: DailyVerse, size: Size, reference: String? = nil) -> some View {
         var texte = AttributedString(verse.text)
         texte.font = .custom(ONTFonts.body, size: size.body)
         texte.foregroundColor = ONTColors.gold
@@ -212,7 +240,7 @@ extension ONTDailyCard where Footer == AnyView {
             ? nil
             : URL(string: "ont://share/\(verse.bookId)/\(verse.chapterId)?v=\(verse.verse)")
 
-        return ONTDailyCard(text: texte, reference: verse.reference, size: size) {
+        return ONTDailyCard(text: texte, reference: reference ?? verse.reference, size: size) {
             AnyView(
                 Group {
                     if let partage {

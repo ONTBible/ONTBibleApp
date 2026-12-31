@@ -29,6 +29,14 @@ public struct TermSheet: View {
     private var entry: GlossaryEntry? { model.entry(lemma) }
 
     public var body: some View {
+        if model.isSourceWord(lemma) {
+            SourceWordSheet(key: lemma)
+        } else {
+            glossarySheet
+        }
+    }
+
+    private var glossarySheet: some View {
         NavigationStack {
             Group {
                 if let entry {
@@ -38,12 +46,17 @@ public struct TermSheet: View {
                         "Terme non documenté",
                         systemImage: "character.book.closed",
                         description: Text(
-                            "« \(lemma) » est balisé dans le texte mais n'a pas encore "
-                                + "d'entrée dans le glossaire."
+                            """
+                                « \(lemma) » est balisé dans le texte mais n'a pas encore \
+                                d'entrée dans le glossaire.
+                                """
                         )
                     )
                 }
             }
+            // Une fiche n'est pas le corpus : gloses et niveau 3 y restent
+            // visibles. Voir `ONTTheme.horsCorpus`.
+            .environment(\.ontTheme, theme.horsCorpus)
             .ontScreen()
             .ontTitreCompact()
             .toolbar {
@@ -68,16 +81,18 @@ public struct TermSheet: View {
 
     @ViewBuilder
     private func content(_ entry: GlossaryEntry) -> some View {
-        List {
+        ONTPrintableList {
             Section {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let hebrew = entry.hebrew {
-                        Text(hebrew)
-                            .font(.custom(ONTFonts.hebrew, size: ONTUI.points(40)))
-                    }
-                    Text(entry.title)
-                        .font(.custom(ONTFonts.display, size: ONTUI.points(26)))
-                        .foregroundStyle(ONTColors.brandInk(theme.mode))
+                LexiconSheetHeader(
+                    hebrew: entry.hebrew,
+                    title: entry.title,
+                    titleColor: ONTColors.brandInk(theme.mode),
+                    greekForms: entry.greek.map(\.form)
+                ) {
+                    // Sur toutes les fiches, la langue et la nature (#1063) :
+                    // un mot courant comme *yom* dit « Mot hébreu ».
+                    FicheLanguageLine(
+                        text: FicheLanguageLabel.word(entry.nature, entry.displayedLanguage))
 
                     if let rendering = entry.rendering, rendering != entry.title {
                         Text(rendering)
@@ -85,7 +100,10 @@ public struct TermSheet: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    if !entry.tagged {
+                    // Une fiche de mot courant (`bayit`, `yom`) n'est ni
+                    // balisée ni portée par une section : elle n'est pas
+                    // « vocabulaire fixé », et l'étiquette mentirait (#967).
+                    if !entry.tagged, entry.sourceSection != nil {
                         Label(
                             "Vocabulaire fixé — traduit dans le corps du texte",
                             systemImage: "text.quote"
@@ -94,7 +112,6 @@ public struct TermSheet: View {
                         .foregroundStyle(.tertiary)
                     }
                 }
-                .padding(.vertical, 6)
             }
             // ## Section par section, et pas une fois pour toutes
             //
@@ -106,7 +123,7 @@ public struct TermSheet: View {
             // toujours.
             .ontRow()
 
-            Section(header: Text("Ce qu'il signifie").font(ONTUI.enteteDeListe)) {
+            Section {
                 if entry.sansDefinition {
                     // **Le silence était pire que l'aveu.** Sans cette section,
                     // l'écran passait de l'en-tête aux repères sans rien entre
@@ -117,102 +134,179 @@ public struct TermSheet: View {
                     // terme est bien de l'ONT, il est bien balisé, seule sa
                     // fiche n'est pas écrite.
                     Text(
-                        "Ce terme est balisé dans le texte, mais sa définition "
-                            + "n'est pas encore écrite."
+                        """
+                            Ce terme est balisé dans le texte, mais sa définition \
+                            n'est pas encore écrite.
+                            """
                     )
                     .foregroundStyle(.secondary)
                         .font(ONTUI.ligneDeListe)
                 } else if let definition = entry.definition {
+                    // **Pas de trait entre deux paragraphes** : chaque bloc est
+                    // une rangée de liste, et SwiftUI les sépare d'un trait qui
+                    // coupait le texte sans raison. L'espace suffit (Gloire,
+                    // 16/12/26).
                     ForEach(Array(definition.enumerated()), id: \.offset) { _, block in
                         BlocDeFiche(block: block)
+                            .listRowSeparator(.hidden)
                     }
                 }
+            } header: {
+                MeaningHeader(definition: entry.definition)
             }
             .ontRow()
 
-            if let note = entry.taggingNote {
-                Section(header: Text("Règle de balisage").font(ONTUI.enteteDeListe)) {
-                    ForEach(Array(note.enumerated()), id: \.offset) { _, block in
-                        BlocDeFiche(block: block)
+            LexiconLandmarksSection(
+                firstUse: entry.firstUse,
+                bodyCount: entry.bodyCount,
+                glossCount: entry.glossCount,
+                forms: entry.forms
+            )
+
+            LexiconOccurrencesSection(
+                occurrences: model.occurrences(entry.lemma, bodyOnly: false),
+                bodyOnly: $bodyOnly
+            )
+        }
+    }
+}
+
+/// « Ce qu'il signifie », sauf quand le corps ouvre par son propre titre :
+/// les deux se suivaient, et le premier paraissait vide.
+struct MeaningHeader: View {
+    let definition: [Block]?
+
+    static func isNeeded(for definition: [Block]?) -> Bool {
+        if case .heading = definition?.first { return false }
+        return true
+    }
+
+    var body: some View {
+        if Self.isNeeded(for: definition) {
+            Text("Ce qu'il signifie").font(ONTUI.enteteDeListe)
+        }
+    }
+}
+
+/// La fiche d'un mot du lexique grec (#1063) — la tenue de `TermSheet`, ses
+/// pièces mêmes : l'en-tête, le corps, les repères.
+///
+/// Elle en diffère par ce que le mot porte : le grec en tête, « grec » et sa
+/// nature sous le titre, le numéro G parmi les repères, et un corps lu dans
+/// une part, qui peut manquer.
+public struct SourceWordSheet: View {
+    @Environment(LexiconModel.self) private var model
+    @Environment(\.ontTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.ontFermer) private var fermer
+
+    let key: String
+
+    public init(key: String) { self.key = key }
+
+    @State private var definition: Result<[Block], SourceLexiconFailure>?
+
+    public var body: some View {
+        NavigationStack {
+            Group {
+                if let entry = model.sourceWord(key) {
+                    content(entry)
+                } else if !model.sourceWordsLoaded {
+                    // L'index se lit encore : ne pas dire que le mot manque.
+                    ProgressView()
+                } else {
+                    ContentUnavailableView(
+                        "Terme non documenté", systemImage: "character.book.closed")
+                }
+            }
+            .environment(\.ontTheme, theme.horsCorpus)
+            .ontScreen()
+            .ontTitreCompact()
+            .toolbar {
+                if fermer == nil {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Fermer") { dismiss() }
                     }
                 }
-                .ontRow()
             }
-
-            Section(header: Text("Repères").font(ONTUI.enteteDeListe)) {
-                if let firstUse = entry.firstUse {
-                    LabeledContent("Premier emploi", value: firstUse)
-                }
-                LabeledContent("Dans le corps", value: "\(entry.bodyCount)")
-                LabeledContent("Dans les gloses", value: "\(entry.glossCount)")
-                if entry.forms.count > 1 {
-                    LabeledContent("Formes") {
-                        Text(entry.forms.joined(separator: " · "))
-                            .multilineTextAlignment(.trailing)
-                            .font(ONTUI.ligneDeListe)
-                    }
-                }
+            .task(id: model.sourceWordsLoaded ? key : nil) {
+                if model.sourceWordsLoaded { load() }
             }
+        }
+    }
 
-            .ontRow()
-
-            occurrences(entry)
+    private func load() {
+        do {
+            definition = .success(try model.sourceLexiconRepository.definition(of: key))
+        } catch let failure as SourceLexiconFailure {
+            definition = .failure(failure)
+        } catch {
+            definition = .failure(.partMissing(key: key))
         }
     }
 
     @ViewBuilder
-    private func occurrences(_ entry: GlossaryEntry) -> some View {
-        let list = model.occurrences(entry.lemma, bodyOnly: bodyOnly)
-
-        Section {
-            if list.isEmpty {
-                Text("Aucune occurrence dans le corpus rédigé à ce jour.")
-                    .foregroundStyle(.secondary)
-                    .font(ONTUI.ligneDeListe)
-            } else {
-                ForEach(Array(list.prefix(60).enumerated()), id: \.offset) { _, occurrence in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(reference(occurrence))
-                                .font(ONTUI.caption.monospaced())
-                                .foregroundStyle(ONTColors.accent(theme.mode))
-                            if occurrence.level == .gloss {
-                                Text("glose")
-                                    .font(ONTUI.caption2)
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                        Text(occurrence.snippet)
-                            .font(ONTUI.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 2)
+    private func content(_ entry: SourceLexiconEntry) -> some View {
+        ONTPrintableList {
+            Section {
+                LexiconSheetHeader(
+                    hebrew: entry.form,
+                    title: entry.title,
+                    titleColor: ONTColors.brandInk(theme.mode),
+                    script: entry.language
+                ) {
+                    FicheLanguageLine(text: FicheLanguageLabel.word(entry.nature, entry.language))
                 }
-
-                if list.count > 60 {
-                    Text("… et \(list.count - 60) autres")
-                        .font(ONTUI.caption)
-                        .foregroundStyle(.tertiary)
-                }
+                .accessibilityElement(children: .combine)
             }
-        } header: {
-            // « Où ce mot est dans le texte » et « où on l'explique » sont deux
-            // questions différentes — la fiche doit pouvoir poser l'une sans
-            // l'autre.
-            ONTSegments(
-                selection: $bodyOnly,
-                segments: [(true, "Dans le texte"), (false, "Tout")]
-            )
-            .textCase(nil)
-        }
-        .ontRow()
-    }
+            .ontRow()
 
-    private func reference(_ occurrence: Occurrence) -> String {
-        let unit = occurrence.chapterId
-            .replacingOccurrences(of: "-", with: " ")
-            .replacingOccurrences(of: " 0 intro", with: " — intro")
-        guard let verse = occurrence.verse else { return unit }
-        return "\(unit):\(verse)"
+            Section {
+                switch definition {
+                case .success(let blocks) where !blocks.isEmpty:
+                    ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                        BlocDeFiche(block: block)
+                            .listRowSeparator(.hidden)
+                    }
+                case .success:
+                    Text("Cette fiche n'a pas encore de définition.")
+                        .foregroundStyle(.secondary)
+                        .font(ONTUI.ligneDeListe)
+                case .failure:
+                    // Jamais une fiche vide : la part n'est pas là, et on le dit.
+                    Text(
+                        "Cette fiche n'est pas encore sur l'appareil. Elle arrivera à la prochaine synchronisation."
+                    )
+                    .foregroundStyle(theme.ink)
+                    .font(ONTUI.ligneDeListe)
+                case nil:
+                    ProgressView()
+                }
+            } header: {
+                MeaningHeader(definition: try? definition?.get())
+            }
+            .ontRow()
+
+            if entry.strong != nil || entry.forms.count > 1 {
+                Section(header: Text("Repères").font(ONTUI.enteteDeListe)) {
+                    if let strong = entry.strong {
+                        // Le numéro G, là où une fiche hébraïque porte son Strong.
+                        LabeledContent {
+                            Text(verbatim: strong).monospacedDigit()
+                        } label: {
+                            Text(verbatim: "Strong")  // ne se traduit pas : nom propre
+                        }
+                    }
+                    if entry.forms.count > 1 {
+                        LabeledContent("Formes") {
+                            Text(entry.forms.joined(separator: " · "))
+                                .multilineTextAlignment(.trailing)
+                                .font(ONTUI.hebreu(.ligne))
+                        }
+                    }
+                }
+                .ontRow()
+            }
+        }
     }
 }

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Le nom de l'app, dans les sept langues d'interface.
+
+  Décision de Gloire du 10 décembre 2026, relayée par iOS : « Bible » se
+  traduit, « ONT » reste.
+
+      fr        La Bible ONT     values-fr/
+      en        ONT Bible        values/          ← la langue par défaut
+      ja        ONT聖書           values-ja/
+      de        ONT-Bibel        values-de/
+      es        La Biblia ONT    values-es/
+      he        התנ״ך ONT         values-iw/       ← `iw` : le nom qu'Android donne
+                                                   à l'hébreu dans ses dossiers
+      zh-Hans   ONT圣经           values-b+zh+Hans/ ← une écriture, pas une région :
+                                                   `zh-rCN` désignerait la Chine
+
+  En hébreu, ״ est un GERSHAYIM (U+05F4), un seul caractère. À l'œil il se
+  confond avec un guillemet droit ou deux apostrophes : `NomDeLAppTest` le
+  vérifie au point de code.
+
+  Ce nom sert là où l'INTERFACE nomme l'app : sous l'icône (et donc en tête des
+  notifications), le widget, le grand titre de l'onglet Bible.
+
+  Il ne sert PAS à la signature d'un verset partagé, qui reste « La Bible ONT »
+  dans toutes les langues : elle nomme la traduction, pas l'app. Voir
+  `Partage.kt`.
+
+  Une seule source pour les trois modules : `app` ne déclare plus son propre
+  `app_name`, et le manifeste lit celui-ci par la fusion des ressources.
+-->
+<resources>
+    <string name="app_name">ONT Bible</string>
+</resources>

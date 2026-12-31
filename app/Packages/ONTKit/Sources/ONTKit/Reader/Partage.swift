@@ -69,8 +69,17 @@ public struct ReglagesDePartage: Codable, Hashable, Sendable {
 
 /// La composition d'un passage à partager.
 public enum Partage {
-    /// Le nom de l'app, tel qu'il paraît dans une signature.
-    public static let nom = "La Bible ONT"
+    /// Le nom qui signe un verset partagé.
+    ///
+    /// **Le nom de la traduction partagée, pas celui de l'app** — décision de
+    /// l'auteur du 10 décembre 2026 : « c'est un peu le nom de la trad ». Un
+    /// verset de la traduction française se signe « La Bible ONT » quelle que
+    /// soit la langue de l'interface, comme on cite « la Darby ».
+    ///
+    /// **Ne pas le localiser** selon la langue de l'appareil. Le jour où le
+    /// corpus portera plusieurs traductions, ce nom viendra du corpus, avec le
+    /// texte qu'il signe — et c'est ici qu'il faudra le changer.
+    public static let nom = "La Bible ONT"  // ne se traduit pas : signature, le nom de la traduction
 
     /// Un verset prêt à composer — son numéro et son corps déjà aplati.
     public struct Morceau: Hashable, Sendable {

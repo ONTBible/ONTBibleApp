@@ -54,7 +54,11 @@ struct AccountModelTests {
         var pushed: SyncPayload?
         var erased = false
 
-        func pull(since: Date?) async throws -> SyncPayload { remote }
+        var pullError: AccountError?
+        func pull(since: Date?) async throws -> SyncPayload {
+            if let pullError { throw pullError }
+            return remote
+        }
         func push(_ payload: SyncPayload) async throws { pushed = payload }
         func erase() async throws { erased = true }
     }
@@ -121,7 +125,8 @@ struct AccountModelTests {
     private func makeModel(
         signedIn: Bool = true,
         consent: Bool = true,
-        profils: FakeProfils
+        profils: FakeProfils,
+        expectsSession: Bool = false
     ) -> (AccountModel, FakeSync, FakeHighlights) {
         let sync = FakeSync()
         let highlights = FakeHighlights()
@@ -131,6 +136,7 @@ struct AccountModelTests {
                 : nil,
             consent: consent ? .grantedNow() : .none
         )
+        store.expectsSession = expectsSession
         let model = AccountModel(
             auth: FakeAuth(),
             sync: sync,
@@ -249,6 +255,74 @@ struct AccountModelTests {
 
         #expect(model.state == .signedOut)
         #expect(highlights.stored.count == 1, "les annotations appartiennent au lecteur")
+    }
+
+    // MARK: - Session perdue (#1062)
+
+    @Test("une session refusée s'annonce au lecteur")
+    func refusedSessionIsAnnounced() async {
+        let (model, sync, _) = makeModel()
+        sync.pullError = .unauthorized
+
+        await model.synchronise()
+
+        #expect(model.sessionLossToAnnounce)
+        #expect(model.state == .failed(AccountError.unauthorized.localizedDescription))
+    }
+
+    @Test("une session disparue entre deux lancements s'annonce")
+    func missingSessionIsAnnouncedAtLaunch() {
+        let (model, _, _) = makeModel(
+            signedIn: false, profils: FakeProfils(), expectsSession: true)
+
+        #expect(model.sessionLossToAnnounce)
+    }
+
+    @Test("une annonce lue ne revient pas")
+    func acknowledgedLossStaysQuiet() async {
+        let store = InMemorySessionStore()
+        store.expectsSession = true
+        let model = makeModel(store: store)
+
+        model.acknowledgeSessionLoss()
+
+        #expect(!model.sessionLossToAnnounce)
+        #expect(!makeModel(store: store).sessionLossToAnnounce)
+    }
+
+    /// Le témoin inverse : qui n'a pas de compte, ou qui est parti de lui-même,
+    /// n'a rien perdu.
+    @Test("ni un départ voulu ni une absence de compte ne s'annoncent")
+    func nothingToAnnounceWithoutALoss() {
+        let store = InMemorySessionStore(
+            session: Session(accessToken: "a", refreshToken: "r", expiresAt: .distantFuture))
+        makeModel(store: store).signOutVoluntarily()
+
+        #expect(!makeModel(store: store).sessionLossToAnnounce)
+        #expect(!makeModel(store: InMemorySessionStore()).sessionLossToAnnounce)
+    }
+
+    @Test("hors ligne, rien n'est annoncé")
+    func offlineIsNotALoss() async {
+        let (model, sync, _) = makeModel()
+        sync.pullError = .offline
+
+        await model.synchronise()
+
+        #expect(!model.sessionLossToAnnounce)
+        #expect(model.state == .signedIn)
+    }
+
+    private func makeModel(store: InMemorySessionStore) -> AccountModel {
+        AccountModel(
+            auth: FakeAuth(),
+            sync: FakeSync(),
+            store: store,
+            highlights: FakeHighlights(),
+            positions: FakePositions(),
+            profils: FakeProfils(),
+            flow: SignInFlow(baseURL: URL(string: "https://exemple.test")!)
+        )
     }
 
     @Test("supprimer le compte efface le serveur, pas l'appareil")
@@ -693,6 +767,90 @@ extension AccountModelTests {
             model.profil.prenom == "Gloire",
             "un profil vide a battu un profil plein"
         )
+    }
+
+    /// Le profil d'un compte, tel qu'un autre appareil l'a écrit il y a
+    /// quinze jours.
+    private func profilDuCompte() -> Profil {
+        var distant = Profil()
+        distant.nomDUsage = "gloiiire_"
+        distant.prenom = "Gloire"
+        distant.nom = "Bikouta"
+        distant.updatedAt = Date().addingTimeInterval(-15 * 86_400)
+        return distant
+    }
+
+    private func connexion(_ model: AccountModel, prenomDApple: String?) async {
+        await model.completeSignIn(
+            Session(accessToken: "a", refreshToken: "r", expiresAt: .distantFuture),
+            grant: AuthorizationGrant(
+                code: "code", verifier: nil, redirectURI: "",
+                prenom: prenomDApple, nom: prenomDApple == nil ? nil : "Bikouta"))
+    }
+
+    /// **Le défaut du 23 décembre 2026.** Sur un appareil neuf, Apple redonne
+    /// le nom d'état civil ; daté de maintenant, il battait le profil du
+    /// compte à la fusion, puis l'écrasait sur le serveur au premier envoi.
+    @Test("le nom d'Apple ne bat pas le profil du compte, ni ici ni sur le serveur")
+    func leNomDAppleNEcrasePasLeCompte() async {
+        let (model, sync, _) = makeModel(signedIn: false, consent: false)
+        sync.remote = SyncPayload(highlights: [], position: nil,
+                                  profil: ProfilEnVol(profilDuCompte(), portrait: nil))
+
+        await connexion(model, prenomDApple: "Yannis")
+
+        #expect(model.profil.prenom == "Gloire", "le nom d'Apple a battu le profil du compte")
+        #expect(model.profil.nomDUsage == "gloiiire_")
+        #expect(sync.pushed?.profil?.prenom != "Yannis", "le nom d'Apple est monté au serveur")
+    }
+
+    /// Le témoin inverse : un compte neuf, sans profil sur le serveur, garde le
+    /// nom d'Apple et l'envoie — sinon il serait perdu, Apple ne le redonnant
+    /// qu'une fois.
+    @Test("un compte neuf garde le nom d'Apple et l'envoie")
+    func unCompteNeufGardeLeNomDApple() async {
+        let (model, sync, _) = makeModel(signedIn: false, consent: false)
+
+        await connexion(model, prenomDApple: "Yannis")
+
+        #expect(model.profil.prenom == "Yannis")
+        #expect(sync.pushed?.profil?.prenom == "Yannis")
+    }
+
+    /// Décision de l'auteur : juste après la connexion, les annotations du
+    /// compte se proposent ; rien ne descend ni ne monte avant le « oui ».
+    @Test("les annotations du compte se proposent après la connexion, sans rien envoyer")
+    func lesAnnotationsSeProposent() async {
+        let (model, sync, highlights) = makeModel(signedIn: false, consent: false)
+        var effacee = highlight(3, .gold, at: 100)
+        effacee.deleted = true
+        sync.remote = SyncPayload(
+            highlights: [highlight(1, .gold, at: 100), highlight(2, .gold, at: 100), effacee],
+            position: nil, profil: nil)
+
+        await connexion(model, prenomDApple: nil)
+
+        #expect(model.pendingAnnotationOffer == 2, "les pierres tombales ne se comptent pas")
+        #expect(highlights.all().isEmpty, "des annotations sont descendues sans accord")
+        #expect(sync.pushed?.highlights.isEmpty ?? true)
+
+        await model.acceptAnnotationOffer()
+
+        #expect(model.consent)
+        #expect(model.pendingAnnotationOffer == nil)
+        #expect(highlights.all().count == 2)
+    }
+
+    /// Une synchronisation ordinaire ne propose rien : la question se pose à la
+    /// connexion, pas à chaque ouverture de l'app.
+    @Test("hors connexion, rien ne se propose")
+    func horsConnexionRienNeSePropose() async {
+        let (model, sync, _) = makeModel(consent: false)
+        sync.remote = SyncPayload(highlights: [highlight(1, .gold, at: 100)], position: nil, profil: nil)
+
+        await model.synchroniseSiPossible()
+
+        #expect(model.pendingAnnotationOffer == nil)
     }
 
     /// **Et un profil rempli garde la main sur un distant plus ancien.**

@@ -55,19 +55,22 @@ pub struct Index {
     /// Les formes déclarées au §2.5, slugifiées → leur lemme.
     formes: HashMap<String, String>,
     /// Les Shemot livrés.
-    shemot: HashSet<String>,
+    /// Le slug écrit → le Shem qu'il ouvre, graphies en `th` comprises.
+    shemot: HashMap<String, String>,
 }
 
 impl Index {
     pub fn nouveau(
         lemmes: impl IntoIterator<Item = String>,
         formes: impl IntoIterator<Item = (String, String)>,
-        shemot: impl IntoIterator<Item = String>,
+        shemot: impl IntoIterator<Item = (String, String)>,
     ) -> Self {
+        let mut shemot: HashMap<String, String> = shemot.into_iter().collect();
+        shemot.extend(crate::inline::tav_index(&shemot));
         Self {
             lemmes: lemmes.into_iter().collect(),
             formes: formes.into_iter().collect(),
-            shemot: shemot.into_iter().collect(),
+            shemot,
         }
     }
 
@@ -94,10 +97,11 @@ impl Index {
                 lemma: lemme.clone(),
             });
         }
-        if self.shemot.contains(&slug) {
-            return Some(CibleDuNiveauTrois::Shem { lemma: slug });
-        }
-        None
+        self.shemot
+            .get(&slug)
+            .map(|lemma| CibleDuNiveauTrois::Shem {
+                lemma: lemma.clone(),
+            })
     }
 }
 
@@ -288,7 +292,7 @@ mod tests {
         Index::nouveau(
             ["chesed".to_string(), "avraham".to_string()],
             [("chasdo".to_string(), "chesed".to_string())],
-            ["noach".to_string(), "avraham".to_string()],
+            ["noach", "avraham"].map(|l| (l.to_string(), l.to_string())),
         )
     }
 
@@ -297,6 +301,7 @@ mod tests {
             translit: t.into(),
             hebrew: "חֶסֶד".into(),
             cible: None,
+            trailing: None,
         }
     }
 
@@ -394,6 +399,7 @@ mod tests {
                         translit: "Chanokh".into(),
                         hebrew: "חֲנוֹךְ".into(),
                         cible: None,
+                        trailing: None,
                     },
                 ],
             }],
@@ -442,6 +448,7 @@ mod tests {
                         translit: "Chanokh".into(),
                         hebrew: "חֲנוֹךְ".into(),
                         cible: None,
+                        trailing: None,
                     },
                 ],
             }],
@@ -474,6 +481,7 @@ mod tests {
                     translit: "chesed".into(),
                     hebrew: "חֶסֶד".into(),
                     cible: None,
+                    trailing: None,
                 },
             ],
         }];

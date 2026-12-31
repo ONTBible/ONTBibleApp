@@ -34,8 +34,11 @@ pub struct SlotName {
     pub label: String,
 }
 
+/// Le nom est composé (NFC) d'abord : il vient d'un dossier, et une copie
+/// par bsdtar le pose en NFD — « Lévitique » sortait alors décomposé (#1013).
 pub fn parse_slot_name(name: &str) -> Option<SlotName> {
-    let m = SLOT.captures(name)?;
+    let name = crate::inline::composer(name);
+    let m = SLOT.captures(&name)?;
     Some(SlotName {
         order: m.get(1)?.as_str().parse().ok()?,
         id: m.get(2)?.as_str().to_string(),
@@ -163,6 +166,19 @@ pub fn read_tree(root: &Path) -> Vec<VaultBook> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un dossier posé en NFD rend le même libellé que sa forme NFC (#1013).
+    #[test]
+    fn un_dossier_en_nfd_rend_le_libelle_compose() {
+        let nfc = "3. vayyiqra (Lévitique)";
+        let nfd: String = crate::inline::decomposer_public(nfc);
+        assert_ne!(nfd, nfc);
+        assert_eq!(parse_slot_name(&nfd), parse_slot_name(nfc));
+        assert_eq!(
+            parse_slot_name(&nfd).map(|s| s.label),
+            Some("Lévitique".into())
+        );
+    }
 
     #[test]
     fn un_nom_de_slot_se_decompose() {

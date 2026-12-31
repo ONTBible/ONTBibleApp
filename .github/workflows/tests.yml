@@ -7,22 +7,28 @@
 # clé : ni App Store Connect, ni signature, ni jeton. Le pire qu'un code
 # malveillant puisse y faire est de gâcher des minutes de calcul chez GitHub.
 #
-# Tout ce qui touche à Apple vit dans `testflight.yml`, qui ne se déclenche que
-# sur `main` et sur les étiquettes — donc uniquement après fusion, donc après
-# relecture.
+# Tout ce qui touche à Apple vit dans `livraison.yml`, qui ne se déclenche que
+# sur `push` vers `dev`, `beta-test` et `app-store` — donc uniquement après
+# fusion, donc après relecture.
 #
-# ## Pourquoi pas de runner sur la machine de l'auteur
+# ## Où il tourne
 #
-# Un runner auto-hébergé exécuterait le code d'une proposition externe **sur son
-# Mac**, avec ses clés de signature à portée. Le dépôt étant public, GitHub
-# fournit des runners macOS gratuitement et sans limite : il n'y a aucune raison
-# de prendre ce risque.
+# Le job `tests` tourne sur le Mac de l'auteur, runner auto-hébergé
+# `[self-hosted, macOS, ARM64, mac-local]` ; le job `Android`, sur un runner
+# `ubuntu-latest` de GitHub.
+#
+# Ce paragraphe disait le contraire jusqu'au 16 décembre 2026 : « pas de runner
+# sur la machine de l'auteur », parce qu'un runner auto-hébergé exécute le code
+# d'une proposition **sur son Mac**. Le risque n'a pas disparu, il est
+# contenu ailleurs : ce workflow ne reçoit toujours aucun secret, et GitHub
+# demande l'approbation de l'auteur avant de lancer le workflow d'une
+# proposition venue d'un fork.
 
 name: Tests
 
 on:
   push:
-    branches: [device, dev, beta-test, app-store]
+    branches: [device, webapp, dev, beta-test, app-store]
   pull_request:
   workflow_dispatch:
 
@@ -113,11 +119,12 @@ jobs:
           # quatre paliers pour le débloquer. Le site a trouvé le même défaut
           # trois fois chez lui le soir même.
           #
-          # `main`, parce que l'app s'éprouve contre le vault **publié** — pas
-          # contre celui qu'on est en train d'écrire. C'est le symétrique exact
+          # `lambda-corpus`, la branche que le vault publie (sa branche par
+          # défaut, autrefois `main`), parce que l'app s'éprouve contre le vault
+          # **publié** — pas contre celui qu'on est en train d'écrire. C'est le symétrique exact
           # du `ref: app-store` que le vault a posé de son côté : chacun juge
           # l'autre sur ce qui est livré.
-          ref: main
+          ref: lambda-corpus
           path: ONTBibleTranslation
 
       # ## Les scripts de livraison, que rien n'éprouvait
@@ -163,14 +170,17 @@ jobs:
       #
       # Le venv coûte quelques secondes : `asc.py` importe `jwt` et `requests`,
       # que le runner n'a pas.
-      - name: Les scripts de livraison passent leurs épreuves
+      # **Depuis le remplacement par pommier**, les épreuves de l'API vivent
+      # dans pommier (`cargo test`, contre un faux App Store qui journalise
+      # chaque écriture). Ce qui reste ici, c'est ce que ce dépôt possède : la
+      # fiche. Elle doit s'engendrer, et chaque marqueur du compte des livres
+      # doit être remplacé — sans réseau ni clé.
+      - name: La fiche App Store s'engendre
         working-directory: ONTBibleApp
         run: |
           set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv-epreuves"
-          "$RUNNER_TEMP/venv-epreuves/bin/pip" install --quiet -r .github/scripts/exigences.txt
-          "$RUNNER_TEMP/venv-epreuves/bin/python" -m unittest discover \
-            -s .github/scripts -p 'epreuves*.py'
+          python3 scripts/engendrer-la-fiche.py "$RUNNER_TEMP/fiche.json"
+          python3 -m json.tool "$RUNNER_TEMP/fiche.json" > /dev/null
 
       # ## Et les scripts shell, deux motifs, pas un de plus
       #
@@ -195,6 +205,99 @@ jobs:
       - name: Les scripts shell ne portent pas les deux pièges connus
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-scripts.sh
+
+      # ## La garde de chaîne Rust sait-elle encore écarter ?
+      #
+      # `choisir-la-chaine-rust.sh` essaie quatre dossiers et retient le premier
+      # dont le `rustc` compile vraiment vers la cible. Jusqu'au 10 décembre
+      # 2026 au matin, l'un des quatre échouait sur la machine de l'auteur —
+      # `/opt/homebrew/bin`, la formule `rust` sans cible croisée — et prouvait
+      # donc, à chaque déploiement, que la boucle trie.
+      #
+      # Un `brew unlink rust` l'a retiré, et c'était le bon geste : `uninstall`
+      # est refusé, `pommier` et `vm` déclarant `depends_on "rust" => :build`.
+      # Mais les quatre candidats se valent depuis, et la garde passe sans plus
+      # rien démontrer.
+      #
+      #   Éteindre une voie éteint ses contrôles, et l'extinction est muette.
+      #
+      # Ici le témoin n'avait de toute façon jamais existé : aucun runner n'a
+      # jamais porté de `rustc` dans `/opt/homebrew/bin`. L'épreuve **fabrique**
+      # donc ses candidats, par `ONT_CANDIDATS_CHAINE` — et son `rustc` de
+      # pacotille exige `--target` et un fichier source, pour mesurer le contrat
+      # plutôt que l'appel.
+      #
+      # Elle ne dit pas que ce runner sache compiler vers la Lambda ; c'est le
+      # job `Le backend` qui le dit, en construisant.
+      - name: La garde de chaîne Rust écarte ce qui ne compile pas
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-le-tri-de-la-chaine.sh
+      # ## Un simulateur jetable ne rend que le sien
+      #
+      # Le 10 décembre 2026, deux sessions se sont supprimé leur simulateur
+      # l'une l'autre en pleine campagne : la marque était un fichier commun,
+      # et `--prendre` empruntait un `ONT SIM` existant. Un faux `xcrun` tient
+      # le registre — aucun vrai simulateur n'est créé ; l'épreuve rougit
+      # contre la version d'avant et contre trois mutants, mesuré à l'écriture.
+      - name: Le simulateur jetable ne rend que le sien
+        working-directory: ONTBibleApp
+        run: ./scripts/test-disposable-simulator.sh
+      # Le site lit ce fichier, et la livraison en tire les notes des testeurs.
+      - name: L'historique des mises à jour tient sa forme
+        working-directory: ONTBibleApp
+        run: python3 scripts/beta-notes.py --check
+      # ## L'atelier ne recule pas sans qu'on le demande
+      #
+      # `workshop-corpus.sh` décide ce qu'un déploiement embarque, et refuse ce
+      # qui servirait moins que l'atelier en service. Le 10 décembre 2026, deux
+      # chemins l'auraient amputé en silence : un empaquetage depuis le vault
+      # public, et le déploiement par la CI, qui n'en embarquait aucun. Un faux
+      # `aws` sert une archive fabriquée ; l'épreuve rougit contre trois mutants
+      # de la bibliothèque, mesuré à l'écriture.
+      - name: Le cliquet de l'atelier refuse de servir moins
+        working-directory: ONTBibleApp
+        run: ./scripts/test-workshop-corpus.sh
+      # Le même cliquet à la publication dans S3 (#605) : un faux `aws` imite le
+      # bucket, et l'épreuve rougit si l'on retire la garde.
+      - name: La publication d'un canal refuse de servir moins
+        working-directory: ONTBibleApp
+        run: ./scripts/test-publish-workshop.sh
+      # L'enveloppe de l'atelier emporte chaque fichier une fois : les parts de
+      # `shemot/` (#903) doubleraient les fiches de `shemot.json`, ~2 Mo de
+      # plus dans un paquet qui frôle déjà le plafond.
+      - name: L'enveloppe de l'atelier n'emporte rien en double
+        working-directory: ONTBibleApp
+        run: ./scripts/test-workshop-envelope.sh
+      # Les ponts traduits de l'atelier se lisent sous `workshop/` ou sous
+      # `atelier/`, et leur absence arrête l'empaquetage au lieu de partir sans
+      # eux. L'épreuve rougit contre deux mutants, mesuré à l'écriture.
+      - name: Les ponts de l'atelier ne partent pas en silence
+        working-directory: ONTBibleApp
+        run: ./scripts/test-workshop-bridges.sh
+      # ## Un script Python qui importe un paquet tiers le déclare
+      #
+      # Quatre scripts importaient `yaml` ou `PIL` sans rien déclarer, et
+      # marchaient — par accident : `/opt/homebrew/bin/python3` porte Pillow,
+      # `/usr/bin/python3` n'a aucun paquet et PEP 668 lui interdit d'en
+      # recevoir. La chance tenait à l'ordre du `PATH` de qui appelle.
+      #
+      #   Un script qui marche parce qu'un paquet se trouve là n'est pas un
+      #   script qui déclare ce qu'il lui faut.
+      #
+      # **Le cas de `eprouver-la-ci.py` est celui qui justifie cette étape.**
+      # Son défaut ne se voyait *que hors de la CI* — l'étape juste en dessous
+      # lui montait un venv et y posait `pyyaml`. La déclaration existait donc,
+      # dans le workflow, pas dans le script : deux endroits pour une même
+      # chose, et c'est celui qui ne tourne jamais chez l'auteur qui la
+      # portait. Un contrôle de CI cassé hors de la CI est un contrôle que
+      # personne ne lance pour vérifier son propre travail.
+      #
+      # `.github/scripts/` en était exempté tant qu'`exigences.txt` déclarait
+      # pour lui ; PR #431 a remplacé ces scripts par `pommier`, et
+      # l'exemption est partie avec son motif.
+      - name: Chaque script Python déclare les paquets tiers qu'il importe
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-les-dependances-python.sh
 
       # ## La CI s'éprouve elle-même, avant de s'exécuter
       #
@@ -284,6 +387,61 @@ jobs:
         working-directory: ONTBibleApp
         run: ./scripts/eprouver-les-statuts.sh
 
+      # Dans l'onglet Compte, une ligne qui ouvre un écran passe par la pile.
+      #
+      # Sur le Mac, cet onglet n'a pas de `NavigationStack` (`ONTPileAnimee`
+      # la remplace, #422) : un `NavigationLink` s'y affiche et le clic ne
+      # fait rien. « Registre des droits » (#440) l'a fait le 10 décembre 2026,
+      # **sans qu'aucun conflit git le dise**. Ajouté sur décision de l'auteur.
+      - name: Dans l'onglet Compte, une ligne qui ouvre un écran passe par la pile
+        working-directory: ONTBibleApp
+        run: ./scripts/eprouver-les-liens-de-pile.sh
+
+      # L'interface se traduit — et rien ne s'écrit qui ne le pourra jamais.
+      #
+      # Le 10 décembre 2026, l'iPhone de l'auteur, réglé en anglais, montrait
+      # « Account » et tout le reste en français. L'inventaire a compté 402
+      # textes à traduire, et **29 qui ne l'auraient jamais été** : des phrases
+      # longues coupées par `+`. `+` n'existe pas pour `LocalizedStringKey`,
+      # donc `Text("a " + "b")` reçoit une `String` et l'affiche telle quelle,
+      # catalogue ou non. Elles ont été réécrites en un seul littéral ; ce
+      # contrôle empêche la trentième, partout, dès maintenant.
+      #
+      # Il exige aussi que chaque clé du catalogue soit traduite, et que chaque
+      # titre d'un paquet déjà traduit ait sa clé — un cliquet, que chaque PR
+      # de traduction avance d'un paquet.
+      #
+      # Il lit l'arbre de `swiftc -dump-parse`, qui ment quatre fois sans
+      # erreur ; un lexer indépendant doit compter autant de littéraux, fichier
+      # par fichier. Le tableau des quatre est en tête du script.
+      - name: L'interface se traduit, et aucun texte ne s'écrit intraduisible
+        working-directory: ONTBibleApp
+        run: ./scripts/check-translations.py
+
+      # Toute translittération en Literata, partout sauf l'onglet Récents
+      # (Gloire, 23 décembre 2026). Une lecture lexicale : il suit dans son
+      # fichier chaque nom qui porte un mot hébreu en caractères latins, et
+      # exige une fonte Literata sur le `Text` qui l'affiche. Il rougit contre
+      # le code d'avant le correctif — les dix endroits de l'inventaire.
+      - name: Toute translittération se compose en Literata
+        working-directory: ONTBibleApp
+        run: ./scripts/check-transliteration-font.py
+
+      # Le texte de lecture grandit une seule fois avec Dynamic Type (23
+      # décembre 2026) : `ONTTypography` tire ses polices d'une taille déjà
+      # mise à l'échelle, et `Font.custom(_, size:)` la remultipliait. Il
+      # rougit contre le code d'avant — les seize polices du thème.
+      - name: Le texte de lecture grandit une seule fois
+        working-directory: ONTBibleApp
+        run: ./scripts/check-theme-font-scaling.py
+
+      # Un arrondi écrit en chiffres dans un écran s'écarte sans qu'on le voie
+      # (#1163) : il se prend dans `ONTRadius`. Le contrôle éprouve d'abord son
+      # propre motif, pour ne pas rester vert en ne lisant rien.
+      - name: Tout arrondi vient du design system
+        working-directory: ONTBibleApp
+        run: ./scripts/check-corner-radii.py
+
       # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
       # celui de tous les jours, et c'est celui qu'on veut.
 
@@ -326,6 +484,27 @@ jobs:
           ONT_VAULT: ${{ github.workspace }}/ONTBibleTranslation
         run: ./scripts/corpus.sh
 
+      # `app/Resources/data` est committé : une graine de 39 fichiers, qui
+      # laisse un clone neuf compiler et lancer les tests des paquets sans le
+      # vault. `corpus.sh` vient de la réécrire, donc `git diff` dit de combien
+      # la copie committée s'écarte du corpus du jour.
+      #
+      # **Un avertissement, jamais un échec.** Le vault bouge tous les jours :
+      # un rouge à chaque correction de presse bloquerait toute la flotte. Ce
+      # que la graine périmée coûte, c'est une épreuve locale qui rougit sans
+      # cause dans le code (#953) ; l'avertissement dit qu'il est temps de la
+      # rafraîchir.
+      - name: La graine du corpus s'écarte-t-elle du vault
+        working-directory: ONTBibleApp
+        run: |
+          stale=$(git diff --name-only -- app/Resources/data | wc -l | tr -d ' ')
+          tracked=$(git ls-files app/Resources/data | wc -l | tr -d ' ')
+          if [ "$stale" -gt 0 ]; then
+            echo "::warning title=Graine du corpus à rafraîchir::$stale des $tracked fichiers committés de app/Resources/data diffèrent du corpus du jour. Lancer scripts/corpus.sh sur un vault à jour, puis committer les seuls fichiers suivis (git add -u -- app/Resources/data)."
+          else
+            echo "La graine est à jour : $tracked fichiers, identiques au corpus du jour."
+          fi
+
       - name: Le pipeline
         working-directory: ONTBibleApp/pipeline
         # Mêmes exigences que le backend, et pour la même raison : c'est lui
@@ -341,6 +520,31 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo check --no-default-features
           cargo test
+
+      # **Même vault, même octet** — l'invariant de `config.rs` qui fait qu'une
+      # publication sans changement ne fait rien retélécharger aux lecteurs.
+      #
+      # Il était cassé sans que rien ne rougisse : une forme que deux fiches
+      # déclaraient ouvrait l'une ou l'autre selon l'ordre d'une `HashMap`, qui
+      # change à chaque processus. Le même vault donnait deux `dist/`, une fois
+      # sur deux. Relevé le 10 décembre 2026 en construisant quatre fois le
+      # vault privé.
+      #
+      # Deux processus, donc deux graines de hachage : un ordre de `HashMap`
+      # qui fuirait dans la sortie a une chance sur deux de se voir à chaque
+      # litige, et une seconde par construction. Le rapport est comparé aussi —
+      # le chemin du vault y est le même des deux côtés.
+      - name: Même vault, même octet
+        working-directory: ONTBibleApp/pipeline
+        env:
+          ONT_VAULT: ${{ github.workspace }}/ONTBibleTranslation
+          ONT_GENERE: "2026-01-01T00:00:00Z"
+        run: |
+          set -o pipefail
+          for passe in un deux; do
+            ONT_OUT="$RUNNER_TEMP/dist-$passe" cargo run --quiet --bin ont-pipeline >/dev/null
+          done
+          diff -r "$RUNNER_TEMP/dist-un" "$RUNNER_TEMP/dist-deux"
 
       - name: Le backend
         working-directory: ONTBibleApp/backend
@@ -507,7 +711,10 @@ jobs:
                           capture_output=True, text=True, check=True).stdout.strip())
                       raise SystemExit
 
-          if candidats:
+          # **Jamais sur un runner.** Le job supprime en sortant l'appareil dont
+          # il s'est servi : emprunté à une autre session, il disparaissait sous
+          # elle (#1170, 30/12/26).
+          if candidats and not runner:
               print(max(candidats)[1])
               raise SystemExit
 
@@ -534,6 +741,16 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl list devices | grep -F "$UDID" || true
 
+
+      # Le DerivedData du runner survit au job : `ONTUITests`, plus bas, y laisse
+      # une interface que `-scheme ONT` lit sans jamais la réécrire. Le détail
+      # est en tête du script.
+      - name: Retirer les interfaces Swift du run précédent
+        working-directory: ONTBibleApp
+        run: |
+          ./scripts/test-remove-stale-swift-modules.sh
+          ./scripts/remove-stale-swift-modules.sh \
+            "$RUNNER_WORKSPACE/DerivedData/Build/Products/Debug-iphonesimulator"
 
       - name: Les tests de l'app
         working-directory: ONTBibleApp/app
@@ -665,6 +882,25 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             2>&1 | tee ../brut-mac.log | xcbeautify --renderer github-actions
+
+      # **La livraison est universelle, les épreuves ne l'étaient pas.** Elles
+      # tournent sur une puce Apple et ne compilent que pour elle ; l'archive
+      # compile aussi pour Intel, où des types manquent. Le 31 décembre 2026,
+      # un `Float16` est passé au vert jusqu'à `dev` et y a cassé la livraison.
+      - name: Le Mac compile aussi pour Intel
+        working-directory: ONTBibleApp/app
+        run: |
+          set -o pipefail
+          xcodebuild build \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
+            -project ONT.xcodeproj \
+            -scheme ONTMac \
+            -destination "generic/platform=macOS" \
+            ARCHS=x86_64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            2>&1 | tee ../brut-mac-intel.log | xcbeautify --renderer github-actions
 
       # **Ce que `xcbeautify` avale.**
       #
@@ -863,12 +1099,31 @@ jobs:
           # quatre paliers pour le débloquer. Le site a trouvé le même défaut
           # trois fois chez lui le soir même.
           #
-          # `main`, parce que l'app s'éprouve contre le vault **publié** — pas
-          # contre celui qu'on est en train d'écrire. C'est le symétrique exact
+          # `lambda-corpus`, la branche que le vault publie (sa branche par
+          # défaut, autrefois `main`), parce que l'app s'éprouve contre le vault
+          # **publié** — pas contre celui qu'on est en train d'écrire. C'est le symétrique exact
           # du `ref: app-store` que le vault a posé de son côté : chacun juge
           # l'autre sur ce qui est livré.
-          ref: main
+          ref: lambda-corpus
           path: ONTBibleTranslation
+
+      # Le pendant Android de `check-translations.py` : aucun texte
+      # d'interface neuf écrit dans le code, et la liste de ce qui reste ne
+      # fait que descendre. Avant Gradle : il ne lit que la source.
+      - name: Les textes d'interface en ressources
+        working-directory: ONTBibleApp
+        run: |
+          ./scripts/check-android-strings.py
+          # Les strings.xml d'ontfeatures sont engendrés depuis le catalogue
+          # d'iOS : retouchés à la main, ou en retard sur lui, ils rougissent.
+          ./scripts/import-ios-strings.py --check
+
+      # « Toute translittération en Literata, partout sauf Récents » (Gloire,
+      # 23/12/26) : le pendant de `check-transliteration-font.py` d'iOS (#854).
+      # Lecture lexicale, avant Gradle : il ne lit que la source.
+      - name: Les translittérations en Literata
+        working-directory: ONTBibleApp
+        run: ./scripts/check-android-transliteration-font.py
 
       - name: Java
         uses: actions/setup-java@v4
@@ -876,8 +1131,23 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # ## Le cache s'écrit sur chaque `push`, pas seulement sur `app-store`
+      #
+      # Par défaut l'action n'écrit son cache que sur la branche par défaut du
+      # dépôt, `app-store`, et le lit seulement ailleurs. Une dépendance neuve
+      # se résout donc à froid sur le réseau à chaque passage, jusqu'à ce
+      # qu'elle atteigne `app-store`. Mesuré le 23/12/26 sur le greffon
+      # AboutLibraries (#812), publié sur le seul Plugin Portal : 2 jobs sur 12
+      # en `UnknownPluginException`, sans cause réseau dans la trace, dont un
+      # `push` rouge et un `pull_request` vert à dix secondes d'écart sur le
+      # même commit.
+      #
+      # Les `pull_request` restent en lecture : une PR ne doit pas écrire un
+      # cache que d'autres branches liront.
       - name: Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       # ## Pourquoi pas `corpus.sh` directement
       #
@@ -940,6 +1210,77 @@ jobs:
           mkdir -p app/Resources/data
           cp dist/*.json app/Resources/data/
           cp -R dist/books app/Resources/data/
+          # Les fiches de Shem en index et en parts, comme `corpus.sh` depuis
+          # #903. Cette copie-ci en est une réplique : sans cette ligne, le
+          # paquet Android de la CI partait sans `shemot/`, et
+          # `verifierLeCorpus` le refusait (#905, 24 décembre 2026).
+          cp -R dist/shemot app/Resources/data/
+          # Les langues sources, comme `corpus.sh` : le manifeste et l'hébreu,
+          # nommément, et rien d'autre. Android les lit depuis le 24 décembre
+          # 2026 (la feuille du verset d'origine) : sans ces lignes,
+          # `verifierLeCorpus` refuse un lecteur déclaré qui n'a rien à lire.
+          if [ -d dist/sources/he-wlc ]; then
+            mkdir -p app/Resources/data/sources
+            cp dist/sources/manifeste.json app/Resources/data/sources/
+            cp -R dist/sources/he-wlc app/Resources/data/sources/
+          fi
+          # Les mots d'or traduits, comme `corpus.sh` : le dossier existe
+          # toujours, vide quand le vault ne traduit rien. Android les lit
+          # depuis le 24 décembre 2026 (iOS #966) : sans ces lignes,
+          # `verifierLeCorpus` refuse un lecteur déclaré qui n'a rien à lire.
+          mkdir -p app/Resources/data/glossary
+          touch app/Resources/data/glossary/.gitkeep
+          if [ -d dist/glossary ]; then
+            cp -R dist/glossary/. app/Resources/data/glossary/
+          fi
+          # La feuille de prononciation traduite, comme `corpus.sh` : le
+          # dossier existe toujours, vide quand le vault ne traduit rien.
+          # Android la lit depuis le 24 décembre 2026 (iOS #969).
+          mkdir -p app/Resources/data/prononciation
+          touch app/Resources/data/prononciation/.gitkeep
+          if [ -d dist/prononciation ]; then
+            cp -R dist/prononciation/. app/Resources/data/prononciation/
+          fi
+          # Le lexique grec, comme `corpus.sh` (#1063). Le dossier existe même
+          # vide : `verifierLeCorpus` refuse un nom connu qui n'est pas là.
+          mkdir -p app/Resources/data/lexiques
+          touch app/Resources/data/lexiques/.gitkeep
+          if [ -d dist/lexiques ]; then
+            cp -R dist/lexiques/. app/Resources/data/lexiques/
+          fi
+          # Et la même règle des 2 Mo par langue que `corpus.sh` (iOS #911) :
+          # l'APK de la CI doit être celui qu'on construit sur la machine.
+          sh scripts/trim-shemot-languages.sh app/Resources/data
+
+      # ## Résoudre les greffons à part, et réessayer ce seul raté
+      #
+      # Le greffon AboutLibraries n'est publié que sur le Plugin Portal (404
+      # sur Maven Central et sur Google, mesuré le 23/12/26), et le Portal
+      # répond parfois « introuvable » : 3 jobs en `UnknownPluginException`
+      # ce jour-là, sans cause réseau dans la trace. Le cache (#828) ne couvre
+      # pas le premier passage d'une branche, ni un cache expiré.
+      #
+      # `help` configure le projet, donc résout les greffons, sans rien
+      # compiler. On réessaie **seulement** sur ce message : toute autre
+      # erreur échoue tout de suite, pour qu'un vrai défaut ne soit jamais
+      # masqué par une seconde chance. Résolus, les greffons restent dans le
+      # cache Gradle du runner pour les pas qui suivent.
+      - name: La résolution des greffons
+        working-directory: ONTBibleApp/android
+        run: |
+          log="${RUNNER_TEMP:-.}/plugin-resolution.log"
+          for essai in 1 2 3; do
+            if ./gradlew help --quiet > "$log" 2>&1; then
+              exit 0
+            fi
+            cat "$log"
+            if ! grep -q "UnknownPluginException\|was not found in any of the following sources" "$log"; then
+              exit 1
+            fi
+            echo "::warning::Greffon introuvable (essai $essai sur 3), nouvel essai dans 20 s"
+            sleep 20
+          done
+          exit 1
 
       - name: Les tests
         working-directory: ONTBibleApp/android

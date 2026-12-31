@@ -97,7 +97,9 @@ class CorpusActifTest {
     @Test
     fun `un nom que cette version ne connait pas est ignore, pas ecrit`() {
         val futur = manifesteDuPipeline.copy(
-            fichiers = manifesteDuPipeline.fichiers + ("chuqqot" to entree("k.111111111111.json")),
+            // « chuqqot » servait d'exemple jusqu'au 16 décembre 2026 : Android le lit
+            // depuis l'écran Ḥuqqot (#273). L'exemple doit rester un nom inconnu.
+            fichiers = manifesteDuPipeline.fichiers + ("a-venir" to entree("k.111111111111.json")),
         )
         assertEquals(
             "un nom inconnu a été descendu — il occuperait le disque sans lecteur",

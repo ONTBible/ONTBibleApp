@@ -33,13 +33,27 @@ cargo build --manifest-path pipeline/Cargo.toml --bin ont-pipeline --release --q
 # Une cible donnée l'emporte sur la devinette. C'est par là que
 # `livrer-le-mac.sh` embarque le pipeline dans l'app d'une **archive**, pour le
 # seul canal interne — la devinette sur `DerivedData` n'y trouverait rien.
+#
+# **La devinette cherche le DerivedData de ce worktree-ci, pas le plus récent.**
+# Xcode en crée un par chemin de projet, et chaque worktree a le sien. « La
+# dernière app Debug » était celle de n'importe quelle session : le
+# 24 décembre 2026, le pipeline est parti dans l'app d'un autre worktree, qui
+# a été re-signée sans que son auteur le sache, pendant que l'app qu'on
+# voulait restait sans pipeline. Le `info.plist` de chaque DerivedData nomme
+# le projet qui l'a créé : c'est lui qu'on compare.
 CIBLE="${1:-}"
 if [ -z "$CIBLE" ]; then
-  LISTE="$(ls -dt ~/Library/Developer/Xcode/DerivedData/ONT-*/Build/Products/Debug/*.app 2>/dev/null || true)"
-  CIBLE="${LISTE%%$'\n'*}"
+  PROJET="$(cd "$(dirname "$0")/.." && pwd -P)/app/ONT.xcodeproj"
+  for DOSSIER in ~/Library/Developer/Xcode/DerivedData/ONT-*/; do
+    LU="$(/usr/libexec/PlistBuddy -c "Print :WorkspacePath" "$DOSSIER/info.plist" 2>/dev/null || true)"
+    [ "$LU" = "$PROJET" ] || continue
+    for APP in "$DOSSIER"Build/Products/Debug/*.app; do
+      [ -d "$APP" ] && CIBLE="$APP"
+    done
+  done
 fi
 if [ -z "$CIBLE" ] || [ ! -d "$CIBLE" ]; then
-  echo "✗ app introuvable — compiler la cible ONTMac, ou passer un chemin" >&2
+  echo "✗ app introuvable pour $(dirname "$0")/.. — compiler la cible ONTMac ici, ou passer un chemin" >&2
   exit 1
 fi
 

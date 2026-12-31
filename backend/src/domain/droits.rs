@@ -57,6 +57,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use super::nom_d_usage::NomDUsage;
 use super::token::UserId;
 
 /// Une chose qu'un compte a le droit de voir, nommée par une clé stable.
@@ -68,7 +69,7 @@ use super::token::UserId;
 pub enum Droit {
     /// Lire le corpus d'atelier — les unités de `in-writing/`, que `dist/` ne
     /// porte pas et ne portera pas.
-    LireLAtelier,
+    ReadWorkshop,
 
     /// Lire l'écran d'administration d'`ontbible.com` — qui porte quel droit,
     /// l'état de l'atelier, les identités rattachées.
@@ -85,13 +86,13 @@ pub enum Droit {
     /// promet trop par la fonctionnalité, jamais par la phrase — alors on ne
     /// l'écrit pas d'abord.
     ///
-    /// # Pourquoi il est distinct de [`Droit::LireLAtelier`]
+    /// # Pourquoi il est distinct de [`Droit::ReadWorkshop`]
     ///
     /// Les deux n'ouvrent pas la même nature de chose :
     ///
     /// | | ce qui est exposé | à qui ça appartient |
     /// |---|---|---|
-    /// | [`Droit::LireLAtelier`] | le texte non relu | **à l'auteur** |
+    /// | [`Droit::ReadWorkshop`] | le texte non relu | **à l'auteur** |
     /// | `LireLAdministration` | qui porte quel droit, quelles identités | **à d'autres lecteurs** |
     ///
     /// Les réunir en un seul droit ferait qu'ouvrir son propre brouillon à
@@ -99,29 +100,74 @@ pub enum Droit {
     /// portées différentes demandent deux clés — sans quoi l'une se donne en
     /// croyant donner l'autre.
     LireLAdministration,
+
+    /// Lire le canal d'**essai** de l'atelier : un paquet que l'auteur regarde
+    /// avant ses testeurs.
+    ///
+    /// Décision de Gloire, le 11 décembre 2026, à la place d'un second backend
+    /// de staging : deux paquets dans la même Lambda, et la route choisit selon
+    /// le droit. Qui porte celui-ci reçoit l'essai quand il y en a un, et le
+    /// publié sinon : il n'a donc rien à perdre à le porter.
+    PreviewWorkshop,
 }
 
 impl Droit {
     /// La clé qui voyage. Le `match` est exhaustif à dessein : une variante
     /// neuve ne compile pas tant qu'elle n'a pas sa clé.
+    ///
+    /// # Pourquoi elle dit encore « atelier »
+    ///
+    /// Le code dit « workshop » depuis le renommage (#929), mais cette clé est
+    /// celle qu'**émet** le serveur — dans `/droits`, l'administration, le
+    /// journal et la base. Les apps d'avant le renommage, iOS, Android et le
+    /// site, la comparent comme une chaîne littérale : émettre `workshop` leur
+    /// retirerait l'atelier sans un message. On n'émettra le nom neuf qu'une
+    /// fois toutes les versions installées capables de lire les deux — et
+    /// c'est une décision de Gloire, pas un nettoyage.
+    ///
+    /// En attendant, le nom neuf est **accepté en entrée** :
+    /// [`Droit::renamed_key`].
     pub const fn cle(self) -> &'static str {
         match self {
-            Self::LireLAtelier => "atelier",
+            Self::ReadWorkshop => "atelier",
             Self::LireLAdministration => "administration",
+            Self::PreviewWorkshop => "atelier-essai",
         }
     }
 
     /// Tous les droits, pour qu'une épreuve puisse les parcourir sans en
     /// recopier la liste — une liste recopiée vieillit en silence.
-    pub const CONNUS: [Self; 2] = [Self::LireLAtelier, Self::LireLAdministration];
+    pub const CONNUS: [Self; 3] = [
+        Self::ReadWorkshop,
+        Self::LireLAdministration,
+        Self::PreviewWorkshop,
+    ];
+
+    /// Le nom que la clé prend depuis le renommage atelier → workshop (#929),
+    /// accepté partout où une clé entre : `ONT_DROITS`,
+    /// `PUT /administration/droits` et la relecture de la base.
+    ///
+    /// Il n'est jamais émis — voir [`Droit::cle`].
+    pub const fn renamed_key(self) -> Option<&'static str> {
+        match self {
+            Self::ReadWorkshop => Some("workshop"),
+            Self::LireLAdministration => None,
+            Self::PreviewWorkshop => Some("workshop-preview"),
+        }
+    }
 
     /// Le droit que nomme cette clé, ou `None` si aucune ne correspond.
+    ///
+    /// L'ancien nom et le nouveau désignent le même droit : une déclaration
+    /// écrite avant le renommage reste valable, et une écrite après aussi.
     ///
     /// Rend `None` plutôt que de deviner : une clé mal orthographiée dans la
     /// configuration doit se voir, pas se taire. C'est [`Registre::lire`] qui
     /// la remonte.
     pub fn depuis_la_cle(cle: &str) -> Option<Self> {
-        Self::CONNUS.into_iter().find(|d| d.cle() == cle)
+        Self::CONNUS
+            .into_iter()
+            .find(|d| d.cle() == cle || d.renamed_key() == Some(cle))
     }
 }
 
@@ -215,6 +261,48 @@ impl Sujet {
         }
     }
 
+    /// Le sujet tel qu'on l'écrirait dans `ONT_DROITS` — `@nom`, ou
+    /// l'identifiant nu.
+    pub fn ecriture(&self) -> String {
+        match self {
+            Self::Identifiant(id) => id.clone(),
+            Self::NomDUsage(nom) => format!("@{nom}"),
+        }
+    }
+
+    /// Lit un sujet **saisi dans une app**, plus strictement que la déclaration.
+    ///
+    /// ## Pourquoi deux lectures
+    ///
+    /// [`Self::lire`] reste tolérante, parce qu'elle lit `ONT_DROITS` au
+    /// démarrage : une faute y devient une anomalie tracée, jamais un arrêt.
+    /// Une saisie, elle, a quelqu'un en face pour la corriger. Laisser passer
+    /// `@gl` ou un identifiant tronqué poserait un droit qui ne désigne
+    /// personne — le registre afficherait « non », mais le droit serait écrit.
+    /// Refuser tout de suite coûte une phrase ; accepter coûte une enquête.
+    ///
+    /// ## Et la forme rangée est la forme **normalisée**
+    ///
+    /// Un nom passe par [`NomDUsage::lire`] et se range sous sa **clé** — en
+    /// minuscules —, un identifiant doit être un UUID et se range en minuscules
+    /// aussi. Sans quoi `@Gloiiire_` et `@gloiiire_` feraient deux lignes du
+    /// registre pour un même compte, et retirer l'une laisserait l'autre.
+    pub fn lire_une_saisie(brut: &str) -> Result<Self, String> {
+        let brut = brut.trim();
+        if let Some(nom) = brut.strip_prefix('@') {
+            return NomDUsage::lire(nom)
+                .map(|nom| Self::NomDUsage(nom.cle().to_owned()))
+                .map_err(|refus| format!("nom d'usage refusé : {}", refus.phrase()));
+        }
+        uuid::Uuid::parse_str(brut)
+            .map(|id| Self::Identifiant(id.to_string()))
+            .map_err(|_| {
+                "un sujet est un nom d'usage précédé de « @ », ou l'identifiant \
+                 complet d'un compte"
+                    .to_owned()
+            })
+    }
+
     /// Lit un sujet de déclaration — `@nom` ou un identifiant.
     pub fn lire(brut: &str) -> Option<Self> {
         let brut = brut.trim();
@@ -225,6 +313,21 @@ impl Sujet {
             (!brut.is_empty()).then(|| Self::Identifiant(brut.to_owned()))
         }
     }
+}
+
+/// Un changement des droits accordés — une ligne du journal.
+///
+/// **Ce qui était et ce qui est**, pas seulement le geste : « a retiré
+/// `atelier` » ne dit rien si l'on ne sait pas ce que le sujet portait avant.
+/// Et `par` est le compte qui a fait le changement, résolu par son jeton —
+/// jamais ce que le corps de la requête prétendrait.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangementDeDroits {
+    pub quand: time::OffsetDateTime,
+    pub par: UserId,
+    pub sujet: Sujet,
+    pub avant: BTreeSet<Droit>,
+    pub apres: BTreeSet<Droit>,
 }
 
 /// Qui porte quoi — lu une fois au démarrage, puis seulement consulté.
@@ -297,12 +400,67 @@ impl Registre {
             .cloned()
             .unwrap_or_default();
 
-        if let Some(nom) = nom_d_usage.map(str::trim).filter(|n| !n.is_empty()) {
-            if let Some(par_nom) = self.0.get(&Sujet::NomDUsage(nom.to_owned())) {
-                droits.extend(par_nom.iter().copied());
+        // **Par la clé normalisée, et non par l'écriture.** La comparaison
+        // était une égalité de chaînes : `@Gloiiire_` dans la déclaration ne
+        // rencontrait pas le profil `gloiiire_` — alors que l'écran du registre,
+        // qui résout par `NomDUsage::lire(…).cle()`, affichait « désigne un
+        // compte : oui ». Le registre disait oui, le droit disait non. Relevé le
+        // 10 décembre 2026 en ouvrant la gestion des droits depuis les apps, où
+        // une saisie à la main rendrait l'écart courant.
+        if let Some(cle) = nom_d_usage
+            .and_then(|nom| NomDUsage::lire(nom).ok())
+            .map(|nom| nom.cle().to_owned())
+        {
+            for (sujet, par_nom) in &self.0 {
+                if let Sujet::NomDUsage(declare) = sujet {
+                    let meme = NomDUsage::lire(declare)
+                        .map(|d| d.cle() == cle)
+                        .unwrap_or(false);
+                    if meme {
+                        droits.extend(par_nom.iter().copied());
+                    }
+                }
             }
         }
         droits
+    }
+
+    /// Un registre fait de paires déjà lues — ce que rend le stockage.
+    ///
+    /// Un sujet sans droit n'entre pas : une ligne vide dans le registre
+    /// afficherait un sujet qui ne porte rien, et le retirer ne changerait
+    /// rien de visible.
+    pub fn depuis(paires: impl IntoIterator<Item = (Sujet, BTreeSet<Droit>)>) -> Self {
+        Self(
+            paires
+                .into_iter()
+                .filter(|(_, droits)| !droits.is_empty())
+                .collect(),
+        )
+    }
+
+    /// Ce que ce sujet porte, **tel qu'écrit** — sans résoudre de compte.
+    pub fn du_sujet(&self, sujet: &Sujet) -> BTreeSet<Droit> {
+        self.0.get(sujet).cloned().unwrap_or_default()
+    }
+
+    /// La réunion de deux registres : le socle de `ONT_DROITS`, et ce que
+    /// l'administration a accordé depuis les apps.
+    ///
+    /// **Une réunion, jamais un remplacement.** Ce qui est accordé ne peut
+    /// qu'ajouter au socle : aucune écriture depuis une app ne retire un droit
+    /// que `ONT_DROITS` donne. C'est ce qui rend impossible de s'enfermer
+    /// dehors — le dernier administrateur du socle le reste, quoi que fasse
+    /// l'écran.
+    pub fn reunion(&self, autre: &Registre) -> Registre {
+        let mut table = self.0.clone();
+        for (sujet, droits) in &autre.0 {
+            table
+                .entry(sujet.clone())
+                .or_default()
+                .extend(droits.iter().copied());
+        }
+        Self(table)
     }
 
     /// Ce compte porte-t-il ce droit ?
@@ -363,7 +521,79 @@ mod tests {
     fn un_nom_d_usage_accorde_le_droit() {
         let (registre, anomalies) = Registre::lire("@gloiiire=atelier");
         assert!(anomalies.is_empty(), "{anomalies:?}");
-        assert!(registre.porte(&qui("peu-importe"), Some("gloiiire"), Droit::LireLAtelier));
+        assert!(registre.porte(&qui("peu-importe"), Some("gloiiire"), Droit::ReadWorkshop));
+    }
+
+    /// **La casse ne sépare pas un nom de son compte.**
+    ///
+    /// La comparaison était une égalité de chaînes : `@Gloiiire_` déclaré ne
+    /// rencontrait pas le profil `gloiiire_`, alors que l'écran du registre —
+    /// qui résout par la clé normalisée — affichait « désigne un compte : oui ».
+    /// Cette épreuve rougit contre l'ancienne comparaison.
+    #[test]
+    fn un_nom_declare_en_majuscules_accorde_le_droit_au_compte() {
+        let (registre, _) = Registre::lire("@Gloiiire_=atelier");
+        assert!(registre.porte(&qui("peu-importe"), Some("gloiiire_"), Droit::ReadWorkshop));
+        // Et l'inverse : le compte écrit avec des majuscules, la déclaration non.
+        let (registre, _) = Registre::lire("@gloiiire_=atelier");
+        assert!(registre.porte(&qui("peu-importe"), Some("Gloiiire_"), Droit::ReadWorkshop));
+    }
+
+    /// Le témoin négatif de la précédente : la normalisation ne fait pas
+    /// rencontrer deux noms **différents**.
+    #[test]
+    fn deux_noms_differents_ne_se_rencontrent_pas() {
+        let (registre, _) = Registre::lire("@gloiiire_=atelier");
+        assert!(!registre.porte(&qui("peu-importe"), Some("gloiiire"), Droit::ReadWorkshop));
+    }
+
+    /// Ce qui est accordé **ajoute** au socle, sans jamais rien lui retirer.
+    #[test]
+    fn la_reunion_ajoute_sans_retirer() {
+        let (socle, _) = Registre::lire("a=administration");
+        let accordes = Registre::depuis([
+            (
+                Sujet::Identifiant("a".into()),
+                BTreeSet::from([Droit::ReadWorkshop]),
+            ),
+            (
+                Sujet::Identifiant("b".into()),
+                BTreeSet::from([Droit::ReadWorkshop]),
+            ),
+        ]);
+        let effectif = socle.reunion(&accordes);
+        assert_eq!(
+            effectif.de(&qui("a"), None),
+            BTreeSet::from([Droit::LireLAdministration, Droit::ReadWorkshop])
+        );
+        assert!(effectif.porte(&qui("b"), None, Droit::ReadWorkshop));
+        // Une ligne accordée vide n'entre même pas au registre.
+        let vide = Registre::depuis([(Sujet::Identifiant("c".into()), BTreeSet::new())]);
+        assert_eq!(vide.comptes(), 0);
+    }
+
+    /// Une saisie depuis une app est lue **plus strictement** que la
+    /// déclaration, et rangée sous sa forme normalisée.
+    #[test]
+    fn une_saisie_se_lit_strictement_et_se_range_normalisee() {
+        assert_eq!(
+            Sujet::lire_une_saisie(" @Gloiiire_ "),
+            Ok(Sujet::NomDUsage("gloiiire_".into()))
+        );
+        assert_eq!(
+            Sujet::lire_une_saisie("EDCD7CB1-C715-4007-9CF5-E678B7B8B6B0"),
+            Ok(Sujet::Identifiant(
+                "edcd7cb1-c715-4007-9cf5-e678b7b8b6b0".into()
+            ))
+        );
+        // Sans arobase, ce doit être un identifiant complet : un nom tapé sans
+        // son « @ » n'est pas pris pour un identifiant qui ne désignerait
+        // personne.
+        assert!(Sujet::lire_une_saisie("gloiiire_").is_err());
+        assert!(Sujet::lire_une_saisie("edcd7cb1-c715").is_err());
+        // Et un nom que la réservation refuserait est refusé ici aussi.
+        assert!(Sujet::lire_une_saisie("@g").is_err());
+        assert!(Sujet::lire_une_saisie("@").is_err());
     }
 
     /// **L'arobase n'est pas décorative.**
@@ -375,10 +605,10 @@ mod tests {
     fn un_nom_sans_arobase_est_un_identifiant() {
         let (registre, _) = Registre::lire("gloiiire=atelier");
         assert!(
-            !registre.porte(&qui("autre"), Some("gloiiire"), Droit::LireLAtelier),
+            !registre.porte(&qui("autre"), Some("gloiiire"), Droit::ReadWorkshop),
             "un sujet sans arobase a été comparé au nom d'usage"
         );
-        assert!(registre.porte(&qui("gloiiire"), None, Droit::LireLAtelier));
+        assert!(registre.porte(&qui("gloiiire"), None, Droit::ReadWorkshop));
     }
 
     /// Un compte sans nom ne rencontre jamais un `@`, et **les espaces ne
@@ -401,7 +631,7 @@ mod tests {
         // Un nom entouré d'espaces reconnaît sa déclaration.
         for espace in ["  gloiiire", "gloiiire  ", "  gloiiire  "] {
             assert!(
-                registre.porte(&qui("u-1"), Some(espace), Droit::LireLAtelier),
+                registre.porte(&qui("u-1"), Some(espace), Droit::ReadWorkshop),
                 "un nom entouré d'espaces n'a pas été reconnu : {espace:?}"
             );
         }
@@ -409,7 +639,7 @@ mod tests {
         // Et un profil vide ne rencontre rien.
         for absent in [None, Some(""), Some("   ")] {
             assert!(
-                !registre.porte(&qui("u-1"), absent, Droit::LireLAtelier),
+                !registre.porte(&qui("u-1"), absent, Droit::ReadWorkshop),
                 "un nom vide a reçu le droit : {absent:?}"
             );
         }
@@ -432,11 +662,11 @@ mod tests {
     fn les_deux_designations_s_additionnent() {
         let (registre, _) = Registre::lire("u-1=atelier; @gloiiire=atelier");
         // Par l'identifiant seul.
-        assert!(registre.porte(&qui("u-1"), None, Droit::LireLAtelier));
+        assert!(registre.porte(&qui("u-1"), None, Droit::ReadWorkshop));
         // Par le nom seul.
-        assert!(registre.porte(&qui("u-2"), Some("gloiiire"), Droit::LireLAtelier));
+        assert!(registre.porte(&qui("u-2"), Some("gloiiire"), Droit::ReadWorkshop));
         // Par les deux.
-        assert!(registre.porte(&qui("u-1"), Some("gloiiire"), Droit::LireLAtelier));
+        assert!(registre.porte(&qui("u-1"), Some("gloiiire"), Droit::ReadWorkshop));
     }
 
     /// **Le défaut reste « rien », même avec un nom.**
@@ -445,7 +675,7 @@ mod tests {
     #[test]
     fn un_nom_etranger_ne_porte_aucun_droit() {
         let (registre, _) = Registre::lire("@gloiiire=atelier");
-        assert!(!registre.porte(&qui("u-1"), Some("quelqu-un-d-autre"), Droit::LireLAtelier));
+        assert!(!registre.porte(&qui("u-1"), Some("quelqu-un-d-autre"), Droit::ReadWorkshop));
         assert!(registre.de(&qui("u-1"), Some("autre")).is_empty());
     }
 
@@ -467,7 +697,7 @@ mod tests {
     fn une_declaration_accorde_le_droit_nomme() {
         let (registre, anomalies) = Registre::lire("gloire=atelier");
         assert!(anomalies.is_empty(), "{anomalies:?}");
-        assert!(registre.porte(&qui("gloire"), None, Droit::LireLAtelier));
+        assert!(registre.porte(&qui("gloire"), None, Droit::ReadWorkshop));
     }
 
     /// **L'invariant central.** Le défaut est « rien », jamais « tout ».
@@ -480,7 +710,7 @@ mod tests {
         let (registre, _) = Registre::lire("gloire=atelier");
         let etranger = qui("quelqu-un-d-autre");
 
-        assert!(!registre.porte(&etranger, None, Droit::LireLAtelier));
+        assert!(!registre.porte(&etranger, None, Droit::ReadWorkshop));
         assert!(registre.de(&etranger, None).is_empty());
 
         for droit in Droit::CONNUS {
@@ -498,7 +728,7 @@ mod tests {
         let (registre, anomalies) = Registre::lire("");
         assert_eq!(registre.comptes(), 0);
         assert!(anomalies.is_empty(), "{anomalies:?}");
-        assert!(!registre.porte(&qui("gloire"), None, Droit::LireLAtelier));
+        assert!(!registre.porte(&qui("gloire"), None, Droit::ReadWorkshop));
     }
 
     /// ## Ce que le silence coûterait
@@ -531,7 +761,7 @@ mod tests {
         let (registre, anomalies) = Registre::lire("=atelier");
         assert_eq!(registre.comptes(), 0);
         assert_eq!(anomalies.len(), 1, "{anomalies:?}");
-        assert!(!registre.porte(&qui(""), None, Droit::LireLAtelier));
+        assert!(!registre.porte(&qui(""), None, Droit::ReadWorkshop));
     }
 
     /// Une anomalie n'annule pas ce qui était valide dans la même déclaration.
@@ -542,8 +772,8 @@ mod tests {
     fn une_anomalie_ne_jette_pas_les_entrees_valides() {
         let (registre, anomalies) = Registre::lire("gloire=atelier; cassee ; autre=atelier");
         assert_eq!(anomalies.len(), 1, "{anomalies:?}");
-        assert!(registre.porte(&qui("gloire"), None, Droit::LireLAtelier));
-        assert!(registre.porte(&qui("autre"), None, Droit::LireLAtelier));
+        assert!(registre.porte(&qui("gloire"), None, Droit::ReadWorkshop));
+        assert!(registre.porte(&qui("autre"), None, Droit::ReadWorkshop));
     }
 
     #[test]
@@ -559,7 +789,7 @@ mod tests {
 
     /// **Accorder l'un n'accorde pas l'autre.**
     ///
-    /// C'est l'invariant qui justifie que `LireLAtelier` et
+    /// C'est l'invariant qui justifie que `ReadWorkshop` et
     /// `LireLAdministration` soient deux droits et non un seul. Ils n'exposent
     /// pas la même nature de chose : le premier ouvre le texte de l'auteur, le
     /// second la liste des comptes qui portent un droit — donc des données qui
@@ -572,11 +802,11 @@ mod tests {
     fn un_droit_n_en_accorde_jamais_un_autre() {
         let gloire = qui("u-1");
 
-        let (atelier_seul, anomalies) = Registre::lire("u-1=atelier");
+        let (workshop_only, anomalies) = Registre::lire("u-1=atelier");
         assert!(anomalies.is_empty(), "{anomalies:?}");
-        assert!(atelier_seul.porte(&gloire, None, Droit::LireLAtelier));
+        assert!(workshop_only.porte(&gloire, None, Droit::ReadWorkshop));
         assert!(
-            !atelier_seul.porte(&gloire, None, Droit::LireLAdministration),
+            !workshop_only.porte(&gloire, None, Droit::LireLAdministration),
             "le droit d'atelier a ouvert l'administration"
         );
 
@@ -584,7 +814,7 @@ mod tests {
         assert!(anomalies.is_empty(), "{anomalies:?}");
         assert!(administration_seule.porte(&gloire, None, Droit::LireLAdministration));
         assert!(
-            !administration_seule.porte(&gloire, None, Droit::LireLAtelier),
+            !administration_seule.porte(&gloire, None, Droit::ReadWorkshop),
             "le droit d'administration a ouvert l'atelier"
         );
 
@@ -592,7 +822,25 @@ mod tests {
         // par une virgule — sans quoi la forme documentée ne marcherait pas.
         let (les_deux, anomalies) = Registre::lire("u-1=atelier,administration");
         assert!(anomalies.is_empty(), "{anomalies:?}");
-        assert_eq!(les_deux.de(&gloire, None).len(), Droit::CONNUS.len());
+        // Deux déclarés, deux portés. Ce n'est plus `CONNUS.len()` : depuis
+        // `atelier-essai`, il y a trois droits, et l'épreuve dit ce qu'elle
+        // déclare, pas ce qui existe.
+        assert_eq!(les_deux.de(&gloire, None).len(), 2);
+
+        // Le droit d'essai n'ouvre ni l'administration ni, par lui-même, le
+        // canal publié : c'est la route de l'atelier qui décide de ce qu'il
+        // reçoit, pas le registre qui l'étend.
+        let (essai_seul, anomalies) = Registre::lire("u-1=atelier-essai");
+        assert!(anomalies.is_empty(), "{anomalies:?}");
+        assert!(essai_seul.porte(&gloire, None, Droit::PreviewWorkshop));
+        assert!(
+            !essai_seul.porte(&gloire, None, Droit::LireLAdministration),
+            "le droit d'essai a ouvert l'administration"
+        );
+        assert!(
+            !essai_seul.porte(&gloire, None, Droit::ReadWorkshop),
+            "le droit d'essai s'est fait passer pour le droit d'atelier"
+        );
     }
 
     /// **Un nom libéré emporte-t-il le droit ?** Oui, et c'est écrit.
@@ -647,5 +895,36 @@ mod tests {
             assert_eq!(Droit::depuis_la_cle(droit.cle()), Some(droit));
         }
         assert_eq!(Droit::depuis_la_cle("rien-de-tel"), None);
+    }
+
+    /// Le nom neuf désigne le même droit que l'ancien, et c'est l'ancien qui
+    /// sort. Si quelqu'un « finit » le renommage en changeant `cle()`, les
+    /// apps d'avant #929 perdent l'atelier : cette épreuve rougit d'abord.
+    #[test]
+    fn le_nom_neuf_entre_et_l_ancien_sort() {
+        assert_eq!(Droit::depuis_la_cle("workshop"), Some(Droit::ReadWorkshop));
+        assert_eq!(
+            Droit::depuis_la_cle("workshop-preview"),
+            Some(Droit::PreviewWorkshop)
+        );
+        assert_eq!(Droit::ReadWorkshop.cle(), "atelier");
+        assert_eq!(Droit::PreviewWorkshop.cle(), "atelier-essai");
+
+        let (registre, anomalies) = Registre::lire("u-1=workshop; u-2=workshop-preview");
+        assert!(anomalies.is_empty(), "{anomalies:?}");
+        assert!(registre.porte(&qui("u-1"), None, Droit::ReadWorkshop));
+        assert!(registre.porte(&qui("u-2"), None, Droit::PreviewWorkshop));
+    }
+
+    /// Aucun nom neuf ne doit tomber sur la clé d'un **autre** droit : il
+    /// ouvrirait en silence ce qu'on n'a pas accordé.
+    #[test]
+    fn aucun_nom_neuf_ne_recouvre_une_autre_cle() {
+        for droit in Droit::CONNUS {
+            if let Some(neuf) = droit.renamed_key() {
+                assert_eq!(Droit::depuis_la_cle(neuf), Some(droit), "{neuf}");
+                assert!(Droit::CONNUS.iter().all(|d| d.cle() != neuf), "{neuf}");
+            }
+        }
     }
 }

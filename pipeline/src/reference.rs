@@ -25,7 +25,7 @@
 //! reconnaît pas est ignorée, jamais fatale.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -328,6 +328,46 @@ fn read_book_names(section: &Section, known_ids: &HashSet<String>) -> HashMap<St
     // une ligne avant d'être lu.
     let mut couvrantes: HashMap<String, BookName> = HashMap::new();
 
+    // **La réforme de la graphie ne sépare pas une ligne de son livre.** Elle
+    // double les consonnes géminées et marque l'alef initial (*ʾEl
+    // ha-Qorintiyyim*, *ʾIggeret*, *Timotiyyos*), mais les identifiants
+    // viennent des noms de dossier, qui gardent l'ancienne écriture
+    // (`el-ha-qorintiyim-alef`). La ligne ne se
+    // rattachait à aucun livre, son nom français n'entrait pas dans la liste
+    // blanche, et « 2 Corinthiens 12:1 » restait du texte (Gloire, 17/12/26).
+    // Une ligne se rattache donc aussi par sa forme réduite — seulement si un
+    // seul identifiant y répond : ce n'est pas deviner un nom, c'est
+    // neutraliser ce que la réforme ajoute.
+    let mut par_forme_reduite: HashMap<String, Vec<String>> = HashMap::new();
+    for id in known_ids {
+        par_forme_reduite
+            .entry(forme_reduite(id))
+            .or_default()
+            .push(id.clone());
+    }
+    // Les voyelles aussi ont bougé le 21 décembre 2026 : *Shofətīm* pour
+    // `shoftim`, *Mishlé* pour `mishlei`. En dernier recours, et toujours à la
+    // condition qu'un seul livre réponde.
+    let mut par_ossature: HashMap<String, Vec<String>> = HashMap::new();
+    for id in known_ids {
+        par_ossature
+            .entry(ossature(id))
+            .or_default()
+            .push(id.clone());
+    }
+    let rattacher = |id: &str| -> Option<String> {
+        if known_ids.contains(id) {
+            return Some(id.to_string());
+        }
+        if let Some([unique]) = par_forme_reduite.get(&forme_reduite(id)).map(Vec::as_slice) {
+            return Some(unique.clone());
+        }
+        match par_ossature.get(&ossature(id)).map(Vec::as_slice) {
+            Some([unique]) => Some(unique.clone()),
+            _ => None,
+        }
+    };
+
     for cells in table_rows(&section.lines) {
         let Some(hebrew_cell) = cells.iter().find(|c| has_hebrew(c)) else {
             continue;
@@ -340,15 +380,16 @@ fn read_book_names(section: &Section, known_ids: &HashSet<String>) -> HashMap<St
                 continue;
             }
             let translit = cell_text(cell);
-            let id = slugify(&translit);
-            if !id.is_empty() && !known_ids.contains(&id) {
-                couvrantes.entry(id.clone()).or_insert_with(|| BookName {
+            let brut = slugify(&translit);
+            let rattache = rattacher(&brut);
+            if !brut.is_empty() && rattache.is_none() {
+                couvrantes.entry(brut.clone()).or_insert_with(|| BookName {
                     translit: translit.clone(),
                     hebrew: cell_text(hebrew_cell),
                     french: french.clone(),
                 });
             }
-            if !id.is_empty() && known_ids.contains(&id) && !names.contains_key(&id) {
+            if let Some(id) = rattache.filter(|id| !names.contains_key(id)) {
                 names.insert(
                     id,
                     BookName {
@@ -364,6 +405,45 @@ fn read_book_names(section: &Section, known_ids: &HashSet<String>) -> HashMap<St
 
     numeroter(&mut names, &couvrantes, known_ids);
     names
+}
+
+/// Une clé sans ce que la réforme de la graphie ajoute : les demi-anneaux de
+/// l'alef et de l'ayin (`ʾel` → `el`) et les consonnes redoublées
+/// (`qorintiyyim` → `qorintiyim`, `iggeret` → `igeret`), le trait d'union des
+/// préfixes et le `th` du tav (`be-reʾshith` → `bereshit`). Sert seulement à
+/// rattacher une ligne du §2.6 à son livre ; voir `read_book_names`.
+fn forme_reduite(id: &str) -> String {
+    let mut sortie = String::with_capacity(id.len());
+    let mut precedent: Option<char> = None;
+    for c in id
+        .chars()
+        .filter(|c| !matches!(c, '\u{02BE}' | '\u{02BF}' | '-'))
+        // Les dossiers sont en ASCII : `hanokh`, et `vayiqra` d'avant le `w`.
+        .map(|c| match c {
+            'ḥ' => 'h',
+            'w' => 'v',
+            c => c,
+        })
+    {
+        if Some(c) == precedent && c.is_alphabetic() && !"aeiou".contains(c) {
+            continue;
+        }
+        // Le tav sans dagesh s'écrit `th` depuis le 21 décembre 2026.
+        if c == 'h' && precedent == Some('t') {
+            continue;
+        }
+        sortie.push(c);
+        precedent = Some(c);
+    }
+    sortie
+}
+
+/// Les consonnes d'une clé, sans ses voyelles ni les lettres qui en portent.
+fn ossature(id: &str) -> String {
+    forme_reduite(id)
+        .chars()
+        .filter(|c| !"aeiouyh".contains(*c))
+        .collect()
 }
 
 /// Les ordinaux hébreux, dans l'ordre de l'alphabet.
@@ -491,8 +571,21 @@ pub fn blocs_de_prose(texte: &str) -> Vec<Block> {
         .split("\n\n")
         .map(str::trim)
         .filter(|p| !p.is_empty())
-        .filter_map(bloc_de_fiche)
+        .flat_map(blocks_of_paragraph)
         .collect()
+}
+
+/// A paragraph is one block, except when it introduces a list: then it is two.
+fn blocks_of_paragraph(paragraph: &str) -> Vec<Block> {
+    match crate::blocks::lead_in_and_list(paragraph) {
+        Some((lead_in, list)) => lead_in
+            .as_deref()
+            .and_then(bloc_de_fiche)
+            .into_iter()
+            .chain([list])
+            .collect(),
+        None => bloc_de_fiche(paragraph).into_iter().collect(),
+    }
 }
 
 fn bloc_de_fiche(paragraphe: &str) -> Option<Block> {
@@ -501,6 +594,20 @@ fn bloc_de_fiche(paragraphe: &str) -> Option<Block> {
             nodes: parse_inline(&paragraphe.replace('\n', " ")),
         })
     };
+
+    // **Une citation en retrait reste une citation** : le `>` sortait en
+    // paragraphe ordinaire, chevron compris, et le site l'affichait tel quel
+    // (35 paragraphes du lexique, relevés le 16/12/26). Les fiches d'iOS et
+    // d'Android rendent déjà `Block::Quote`.
+    if let Some(citation) = crate::blocks::quote_of_prose(paragraphe) {
+        return Some(citation);
+    }
+    if let Some(tableau) = crate::blocks::table_of(paragraphe) {
+        return Some(tableau);
+    }
+    if crate::blocks::is_rule_paragraph(paragraphe) {
+        return Some(Block::Rule);
+    }
 
     let diese = paragraphe.chars().take_while(|c| *c == '#').count();
     if diese == 0 {
@@ -606,6 +713,249 @@ pub struct Fiche {
     /// témoin faisait déjà la distinction, avec une donnée que le dépôt
     /// contenait depuis toujours.
     pub source: Option<SourceDeclaree>,
+    /// **La fiche nomme un porteur** — voir [`names_a_bearer`].
+    pub names_a_bearer: bool,
+    /// La ligne `Nature :` d'une fiche de mot — `verbe`, `nom divin`, ou rien
+    /// (#1064). Voir [`declared_natures`].
+    pub nature: Option<String>,
+    /// La même ligne, dans une fiche de Shem (#1109). Vide pour un mot.
+    pub shem_natures: Vec<String>,
+    /// La ligne `Thème :` — voir [`crate::greek_lexicon::THEMES`].
+    pub theme: Option<String>,
+    /// Les noms grecs de `## Source` — voir [`greek_source_lines`].
+    pub greek: Vec<crate::schema::GreekForm>,
+    /// Les formes slavonnes de `## Source` — voir [`slavonic_source_lines`].
+    pub source_forms: Vec<crate::schema::SourceForm>,
+    /// La langue — voir [`declared_language`] ; `None` : l'hébreu.
+    pub language: Option<String>,
+}
+
+/// La valeur d'une ligne `Clé : valeur` de la section `## Source` — `Nature`,
+/// `Thème`. `None` sans la ligne.
+///
+/// Ces lignes suivent le numéro et la forme ; elles sont des données, et
+/// sortent de la prose avec le reste de la section.
+pub(crate) fn source_field(texte: &str, cle: &str) -> Option<String> {
+    let mut dedans = false;
+    for ligne in texte.lines() {
+        let t = ligne.trim();
+        if let Some(titre) = t.strip_prefix("## ") {
+            dedans = titre.trim().eq_ignore_ascii_case("source");
+            continue;
+        }
+        if !dedans {
+            continue;
+        }
+        if let Some((k, v)) = t.split_once(':') {
+            if k.trim().eq_ignore_ascii_case(cle) {
+                let v = v.trim();
+                return (!v.is_empty()).then(|| v.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn is_greek(c: char) -> bool {
+    matches!(c, '\u{0370}'..='\u{03FF}' | '\u{1F00}'..='\u{1FFF}')
+}
+
+/// **Les lignes grecques de `## Source`** — `G4074 · Πέτρος`, `— · γένημα`.
+///
+/// Une fiche de Shem en porte autant que son porteur a de noms dans le grec du
+/// Nouveau Testament : *Kefaʾ* en a cinq (Πέτρος, Σίμων, Κηφᾶς, Συμεών,
+/// Βαριωνᾶ). Une fiche grecque en porte une. Les lignes hébraïques
+/// (`6951 · קָהָל`, `— · כֵּיפָא`) ne sont pas lues ici : c'est le travail de
+/// [`source_declaree`].
+///
+/// Un numéro qui n'est ni `G…` ni `—` écarte la ligne : un numéro mal lu vaut
+/// moins que pas de ligne.
+pub(crate) fn greek_source_lines(texte: &str) -> Vec<crate::schema::GreekForm> {
+    use unicode_normalization::UnicodeNormalization;
+    let mut dedans = false;
+    let mut lignes = Vec::new();
+    for ligne in texte.lines() {
+        let t = ligne.trim();
+        if let Some(titre) = t.strip_prefix("## ") {
+            dedans = titre.trim().eq_ignore_ascii_case("source");
+            continue;
+        }
+        if !dedans {
+            continue;
+        }
+        let Some((numero, forme)) = t.split_once('·') else {
+            continue;
+        };
+        let (numero, forme) = (numero.trim(), forme.trim());
+        if forme.is_empty() || !forme.chars().any(is_greek) {
+            continue;
+        }
+        let strong = match numero {
+            "—" => None,
+            n if n.len() > 1
+                && n.starts_with('G')
+                && n[1..].chars().all(|c| c.is_ascii_digit()) =>
+            {
+                Some(n.to_string())
+            }
+            _ => continue,
+        };
+        lignes.push(crate::schema::GreekForm {
+            strong,
+            form: forme.nfc().collect(),
+        });
+    }
+    lignes
+}
+
+const SLAVONIC: &str = "cu";
+
+/// Le cyrillique et ses lettres anciennes : `ꙁ`, `ѧ`, le titlo, les suscrites.
+fn is_slavonic(c: char) -> bool {
+    matches!(c, '\u{0400}'..='\u{052F}' | '\u{1C80}'..='\u{1C8F}'
+        | '\u{2DE0}'..='\u{2DFF}' | '\u{A640}'..='\u{A69F}')
+}
+
+/// **Les lignes slavonnes de `## Source`** — `— · ꙁухе` (#1215).
+///
+/// Le slavon n'a pas de numéro de Strong : une ligne numérotée n'en est pas une.
+pub(crate) fn slavonic_source_lines(texte: &str) -> Vec<crate::schema::SourceForm> {
+    use unicode_normalization::UnicodeNormalization;
+    source_lines(texte)
+        .filter_map(|ligne| ligne.trim().split_once('·'))
+        .filter(|(numero, forme)| numero.trim() == "—" && forme.chars().any(is_slavonic))
+        .map(|(_, forme)| crate::schema::SourceForm {
+            language: SLAVONIC.to_string(),
+            form: forme.trim().nfc().collect(),
+        })
+        .collect()
+}
+
+/// La langue d'une fiche, ou l'erreur qui nomme la fiche et la valeur inconnue.
+///
+/// 1. La ligne `Langue :` l'emporte — `araméen` → `arc`.
+/// 2. Sans elle, une `## Source` qui ne porte que du grec, sans une lettre
+///    hébraïque, fait une fiche grecque : *Barnabas* n'est pas hébreu.
+/// 3. De même pour le slavon : *Zucheus* n'a pas d'autre témoin (#1215).
+/// 4. Sinon, l'hébreu, qui sort comme une absence.
+///
+/// L'écriture ne sépare pas l'hébreu de l'araméen : seule la ligne le fait.
+pub(crate) fn declared_language(texte: &str, fiche: &str) -> Result<Option<String>, String> {
+    if let Some(langue) = source_field(texte, "Langue") {
+        return crate::schema::LANGUAGES
+            .iter()
+            .find(|(nom, _)| nom.eq_ignore_ascii_case(&langue))
+            .map(|(_, code)| code.map(str::to_string))
+            .ok_or_else(|| {
+                format!("`{fiche}` déclare « Langue : {langue} », hors de la liste fermée hébreu, araméen, grec, slavon")
+            });
+    }
+    let hebraique =
+        source_lines(texte).any(|l| l.chars().any(|c| ('\u{0590}'..='\u{05FF}').contains(&c)));
+    if hebraique {
+        return Ok(None);
+    }
+    if !greek_source_lines(texte).is_empty() {
+        return Ok(Some("grc".to_string()));
+    }
+    Ok((!slavonic_source_lines(texte).is_empty()).then(|| SLAVONIC.to_string()))
+}
+
+/// Les lignes de la section `## Source`, sans le titre.
+fn source_lines(texte: &str) -> impl Iterator<Item = &str> {
+    let mut dedans = false;
+    texte.lines().filter(move |ligne| {
+        let t = ligne.trim();
+        if let Some(titre) = t.strip_prefix("## ") {
+            dedans = titre.trim().eq_ignore_ascii_case("source");
+            return false;
+        }
+        dedans
+    })
+}
+
+/// La nature déclarée, ou l'erreur qui nomme la fiche et la valeur inconnue.
+///
+/// `mot` est la nature par défaut : elle sort comme une absence, pour qu'une
+/// fiche grecque sans ligne et une fiche hébraïque qui écrit « mot » disent la
+/// même chose aux liseuses — `verbe`, `mot et verbe`, ou rien.
+pub(crate) fn declared_nature(texte: &str, fiche: &str) -> Result<Option<String>, String> {
+    match source_field(texte, "Nature") {
+        Some(n) if n == "mot" => Ok(None),
+        Some(n) if !crate::schema::NATURES.contains(&n.as_str()) => Err(format!(
+            "`{fiche}` déclare « Nature : {n} », hors de la liste fermée « mot », {:?}",
+            crate::schema::NATURES
+        )),
+        other => Ok(other),
+    }
+}
+
+/// La nature d'une fiche, comme mot et comme Shem.
+///
+/// **La majuscule du fichier ne suffit pas à choisir.** `YHWH.md`, `Sheʾol.md`
+/// et `Moreh.md` la portent et partent au glossaire : une nature de mot y est
+/// donc admise, et « nom divin » atteint les deux entrées.
+fn declared_natures(texte: &str, fiche: &str) -> Result<(Option<String>, Vec<String>), String> {
+    let is_a_word = source_field(texte, "Nature")
+        .is_some_and(|n| n == "mot" || crate::schema::NATURES.contains(&n.as_str()));
+    if !names_a_bearer(fiche) {
+        return Ok((declared_nature(texte, fiche)?, Vec::new()));
+    }
+    if !is_a_word {
+        return Ok((None, declared_shem_natures(texte, fiche)?));
+    }
+    let nature = declared_nature(texte, fiche)?;
+    let shem_natures = nature
+        .iter()
+        .filter(|n| *n == crate::schema::DIVINE_NAME)
+        .cloned()
+        .collect();
+    Ok((nature, shem_natures))
+}
+
+/// Ce que désigne un Shem, ou l'erreur qui nomme la fiche et la valeur inconnue.
+///
+/// `Nature : personne · peuple · lieu` — l'ordre de la fiche est gardé : c'est
+/// celui que le lecteur lira.
+pub(crate) fn declared_shem_natures(texte: &str, fiche: &str) -> Result<Vec<String>, String> {
+    let Some(ligne) = source_field(texte, "Nature") else {
+        return Ok(Vec::new());
+    };
+    let mut natures: Vec<String> = Vec::new();
+    for nature in ligne.split('·').map(str::trim) {
+        if !crate::schema::SHEM_NATURES.contains(&nature) {
+            return Err(format!(
+                "`{fiche}` déclare « Nature : {ligne} » : « {nature} » est hors de la liste fermée {:?}",
+                crate::schema::SHEM_NATURES
+            ));
+        }
+        if !natures.iter().any(|n| n == nature) {
+            natures.push(nature.to_string());
+        }
+    }
+    Ok(natures)
+}
+
+/// **Une fiche de Shem se reconnaît à la majuscule de son nom de fichier.**
+///
+/// Le dossier `lexique/` tient deux espèces de fiches, et rien dans leur
+/// texte ne les sépare à coup sûr : `## Le shém` ouvre la plupart des fiches
+/// de noms, mais le vault permet « un titre propre à la scène », et les fiches
+/// des porteurs anonymes (`La-femme-de-Noaḥ`) n'en ont pas. Mesuré sur la
+/// copie d'essai du 23 décembre 2026 : 125 fiches de Shem sans `## Le shém`.
+///
+/// Le nom de fichier, lui, suit la règle de l'écriture : **un mot s'écrit en
+/// minuscules, un nom porte sa majuscule** — `naḥash.md`, `ʾet-avec.md` d'un
+/// côté, `Avraham.md`, `ʾEliʿezer.md`, `La-femme-de-Noaḥ.md` de l'autre. Même
+/// derrière l'article : `ha-Qots.md` est un porteur. Sur les 3 928 fiches de
+/// l'essai, le critère ne contredit le contenu qu'une fois (`ʾEhyeh`, un nom
+/// divin écrit comme une fiche de mot), et il range alors du côté du nom.
+///
+/// Ce n'est pas la seule question posée à la fiche : un lemme du glossaire
+/// reste un terme même s'il porte une majuscule (`YHWH`, `ʾEl`). C'est
+/// `build` qui tranche, puisque c'est lui qui connaît le glossaire.
+pub fn names_a_bearer(stem: &str) -> bool {
+    stem.chars().any(char::is_uppercase)
 }
 
 /// Ce que la section `## Source` d'une fiche déclare.
@@ -616,7 +966,14 @@ pub struct SourceDeclaree {
     /// Sans le préfixe de segmentation du témoin : `c/853` appartient à
     /// l'occurrence, pas au lemme. La lettre, elle, reste — `1254 a` et
     /// `1254 b` sont deux mots.
-    pub strong: String,
+    ///
+    /// **Absent quand la fiche écrit `—`**, et c'est une déclaration, pas un
+    /// oubli (vault, 23 décembre 2026) : un nom hors du lexique de Strong n'a
+    /// pas de numéro, et deux porteurs qui partagent le même — les deux Lèmèkh —
+    /// n'en prennent aucun. L'hébreu se lit alors **pour l'affichage
+    /// seulement** : sans numéro, il ne joint jamais un mot du verset à une
+    /// fiche — sinon toucher un Nāḥōř ouvrirait la fiche de son homonyme.
+    pub strong: Option<String>,
     /// La forme absolue en hébreu — celle du dictionnaire.
     ///
     /// Les formes fléchies sont déjà dans `## Formes` ; celle-ci est le lemme.
@@ -658,6 +1015,14 @@ fn source_declaree(texte: &str) -> Option<SourceDeclaree> {
         let (strong, hebreu) = t.split_once('·')?;
         let strong = strong.trim();
         let hebreu = hebreu.trim();
+        // `—` déclare « pas de numéro » : l'hébreu reste lisible, pourvu
+        // qu'il en soit. `— · *(aucun témoin hébreu)*` ne déclare rien.
+        if strong == "—" {
+            return crate::inline::has_hebrew(hebreu).then(|| SourceDeclaree {
+                strong: None,
+                hebreu: hebreu.to_string(),
+            });
+        }
         // Le numéro commence par un chiffre — sinon on lit autre chose que ce
         // qu'on croit, et mieux vaut se taire.
         if strong.is_empty()
@@ -667,7 +1032,7 @@ fn source_declaree(texte: &str) -> Option<SourceDeclaree> {
             return None;
         }
         return Some(SourceDeclaree {
-            strong: strong.to_string(),
+            strong: Some(strong.to_string()),
             hebreu: hebreu.to_string(),
         });
     }
@@ -724,7 +1089,7 @@ fn ne_peut_pas_etre_une_forme(candidat: &str) -> bool {
 /// Rendre les refus plutôt que de les taire : une ligne écartée en silence
 /// serait la même faute d'un cran plus bas. Le rapport les nomme, l'auteur de
 /// la fiche voit ce que sa section porte de trop.
-fn formes_et_refus(texte: &str) -> (Vec<String>, Vec<String>) {
+pub(crate) fn formes_et_refus(texte: &str) -> (Vec<String>, Vec<String>) {
     let (mut formes, mut refus) = (Vec::new(), Vec::new());
     let mut dedans = false;
     for ligne in texte.lines() {
@@ -746,19 +1111,45 @@ fn formes_et_refus(texte: &str) -> (Vec<String>, Vec<String>) {
     (formes, refus)
 }
 
-pub fn read_fiches(racine: &Path) -> HashMap<String, Fiche> {
-    let mut fiches = HashMap::new();
-    let dossier = racine.join(crate::config::LEXIQUE);
-    let Ok(entrées) = std::fs::read_dir(&dossier) else {
-        return fiches;
-    };
+/// The card as a reader should see it: `## Formes` and `## Source` are data for
+/// the joins, already carried by [`Fiche::formes`] and [`Fiche::source`].
+///
+/// Elles sortaient aussi en prose : le lecteur voyait « 7307 · רוּחַ », et des
+/// notes de travail (« Dérivé du témoin, non tapé ») dans 351 fiches
+/// (relevé le 23/12/26).
+pub(crate) fn without_machine_sections(text: &str) -> String {
+    let mut in_machine_section = false;
+    text.lines()
+        .filter(|line| {
+            if let Some(title) = line.strip_prefix("## ") {
+                in_machine_section = ["formes", "source"]
+                    .iter()
+                    .any(|section| title.trim().eq_ignore_ascii_case(section));
+            }
+            !in_machine_section
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
-    let mut noms: Vec<_> = entrées
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "md"))
-        .collect();
-    noms.sort();
+/// Les fiches de `lexique/`, par clé — ou l'erreur qui nomme deux fiches
+/// tombées sur la même.
+///
+/// ## Deux fiches, une clé : une erreur de build, et non un écrasement
+///
+/// La clé est `slugify(nom du fichier)` : casse abaissée, apostrophes et
+/// accents français ôtés (`ʾ` et `ʿ`, eux, restent — ce sont des consonnes).
+/// `Malkah.md` et `malkah.md` y tombent donc ensemble, et la seconde lue
+/// remplaçait la première sans un mot : un porteur et un mot, l'un des deux
+/// disparu du lexique.
+///
+/// APFS ne les distingue pas non plus : sur le Mac, les deux fichiers ne
+/// peuvent même pas coexister, et `git` en garde un seul selon l'ordre du
+/// checkout. Le défaut ne se voit donc qu'ailleurs — la CI, un clone Linux —,
+/// ce qui est la pire place pour le découvrir. On refuse, en nommant les deux.
+pub fn read_fiches(racine: &Path) -> Result<HashMap<String, Fiche>, String> {
+    let mut fiches = HashMap::new();
+    let noms = fiche_files(&racine.join(crate::config::LEXIQUE))?;
 
     for chemin in noms {
         let Ok(texte) = std::fs::read_to_string(&chemin) else {
@@ -769,23 +1160,218 @@ pub fn read_fiches(racine: &Path) -> HashMap<String, Fiche> {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
         let lemme = slugify(&nom);
-        let blocs: Vec<Block> = blocs_de_prose(&texte);
+        let blocs: Vec<Block> = blocs_de_prose(&without_machine_sections(&texte));
         if !blocs.is_empty() {
             let (formes, refus_de_formes) = formes_et_refus(&texte);
             let source = source_declaree(&texte);
+            let (nature, shem_natures) = declared_natures(&texte, &nom)?;
+            let language = declared_language(&texte, &nom)?;
             fiches.insert(
                 lemme,
                 Fiche {
-                    titre: nom,
+                    titre: titre_de_fiche(&texte)
+                        .filter(|t| *t != nom)
+                        .unwrap_or_else(|| titre_lisible(&nom)),
                     blocs,
                     formes,
                     refus_de_formes,
                     source,
+                    names_a_bearer: names_a_bearer(&nom),
+                    nature,
+                    shem_natures,
+                    theme: crate::greek_lexicon::declared_theme(&texte, &nom)?,
+                    greek: greek_source_lines(&texte),
+                    source_forms: slavonic_source_lines(&texte),
+                    language,
                 },
             );
         }
     }
-    fiches
+    Ok(fiches)
+}
+
+/// Les fichiers `.md` d'un dossier de fiches, triés — ou l'erreur qui nomme
+/// deux fiches tombées sur la même clé. Un dossier absent n'en porte aucune.
+pub(crate) fn fiche_files(dossier: &Path) -> Result<Vec<PathBuf>, String> {
+    let Ok(entrées) = std::fs::read_dir(dossier) else {
+        return Ok(Vec::new());
+    };
+
+    let mut noms: Vec<_> = entrées
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "md"))
+        .collect();
+    noms.sort();
+
+    let collisions = slug_collisions(noms.iter().filter_map(|p| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .zip(p.file_stem().map(|s| slugify(&s.to_string_lossy())))
+    }));
+    if !collisions.is_empty() {
+        return Err(format!(
+            "deux fiches de `{}` tombent sur la même clé — APFS ne les distingue \
+             pas, et l'une effacerait l'autre. Renommer l'une des deux :\n  {}",
+            dossier.display(),
+            collisions.join("\n  ")
+        ));
+    }
+    Ok(noms)
+}
+
+/// Une fiche traduite : **son titre et son corps, rien d'autre.**
+///
+/// Pas de `source`, pas de `formes` : la fiche traduite recopie `## Source`
+/// et `## Formes` du français, parfois avec une note traduite à côté du
+/// numéro, et ce sont des données de jointure. Elles restent lues dans la
+/// fiche française, qui en est la seule source. Le type ne leur laisse pas de
+/// place : aucun chemin ne peut les reprendre d'ici par mégarde.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TranslatedFiche {
+    /// Le `# …` de tête, dans la langue de la fiche ; `None` sans lui.
+    pub title: Option<String>,
+    pub blocks: Vec<Block>,
+}
+
+/// Une fiche traduite, lue de son texte — avec le même traitement que la
+/// fiche française : sections de jointure ôtées, puis `blocs_de_prose`.
+pub fn translated_fiche(text: &str) -> Option<TranslatedFiche> {
+    let blocks = blocs_de_prose(&without_machine_sections(text));
+    (!blocks.is_empty()).then(|| TranslatedFiche {
+        title: titre_de_fiche(text),
+        blocks,
+    })
+}
+
+/// Un code de langue tel que le vault nomme ses dossiers — `en`, `zh-Hans`,
+/// ou une variante régionale, `en-GB`, qui ne porte que les fiches qui
+/// diffèrent de sa langue.
+///
+/// Le nom du dossier devient un chemin de `dist/` et une clé de manifeste :
+/// rien d'autre que de l'ASCII alphanumérique et un tiret n'y entre. Le
+/// français n'est pas une traduction : `lexique/` le porte.
+fn is_language_code(name: &str) -> bool {
+    let mut parts = name.split('-');
+    let head_ok = parts
+        .next()
+        .is_some_and(|h| (2..=3).contains(&h.len()) && h.chars().all(|c| c.is_ascii_lowercase()));
+    head_ok
+        && parts.all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric()))
+        && name != "fr"
+}
+
+/// Les fiches traduites du vault, par langue puis par clé.
+///
+/// Lit `traductions/<langue>/lexique/*.md` pour chaque dossier de langue qui
+/// porte un `lexique/` ; les autres (`outils/`) sont ignorés. La clé est celle
+/// de la fiche française : `slugify` du nom de fichier.
+pub fn read_translated_fiches(
+    racine: &Path,
+) -> Result<BTreeMap<String, HashMap<String, TranslatedFiche>>, String> {
+    let mut by_language = BTreeMap::new();
+    let Ok(dossiers) = std::fs::read_dir(racine.join(crate::config::TRANSLATIONS)) else {
+        return Ok(by_language);
+    };
+    for dossier in dossiers.flatten() {
+        let language = dossier.file_name().to_string_lossy().into_owned();
+        let lexique = dossier.path().join(crate::config::LEXIQUE);
+        if !is_language_code(&language) || !lexique.is_dir() {
+            continue;
+        }
+        let mut fiches = HashMap::new();
+        for chemin in fiche_files(&lexique)? {
+            let Ok(texte) = std::fs::read_to_string(&chemin) else {
+                continue;
+            };
+            let Some(stem) = chemin.file_stem().map(|s| s.to_string_lossy().into_owned()) else {
+                continue;
+            };
+            if let Some(fiche) = translated_fiche(&texte) {
+                fiches.insert(slugify(&stem), fiche);
+            }
+        }
+        by_language.insert(language, fiches);
+    }
+    Ok(by_language)
+}
+
+/// Les clés que plusieurs fichiers revendiquent, une ligne par clé, chaque
+/// fichier nommé : `malkah — Malkah.md, malkah.md`.
+///
+/// Séparée de la lecture du dossier pour que l'épreuve l'atteigne sans
+/// dépendre du système de fichiers — APFS refuserait justement d'écrire les
+/// deux fichiers qu'elle doit opposer.
+fn slug_collisions(files: impl IntoIterator<Item = (String, String)>) -> Vec<String> {
+    let mut by_slug: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (file, slug) in files {
+        by_slug.entry(slug).or_default().push(file);
+    }
+    by_slug
+        .into_iter()
+        .filter(|(_, files)| files.len() > 1)
+        .map(|(slug, mut files)| {
+            files.sort();
+            format!("{slug} — {}", files.join(", "))
+        })
+        .collect()
+}
+
+/// **Le titre affiché d'une fiche : son `# …`**, quand elle en porte un — et
+/// non le nom de son fichier (16/12/26). Une fiche par personne a donné des
+/// noms de fichiers composés, `Lamekh-fils-de-Metoushael`, que le lexique
+/// affichait tels quels ; Gloire : « Lamekh, fils de… ». Le fichier garde son
+/// nom, qui fait la clé ; le titre se lit dans la fiche, où le vault l'écrit
+/// pour le lecteur. Sans `# …`, le nom du fichier reste le titre.
+pub(crate) fn titre_de_fiche(texte: &str) -> Option<String> {
+    let ligne = texte.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let titre = ligne.strip_prefix("# ")?.trim().trim_matches('*').trim();
+    (!titre.is_empty()).then(|| titre.to_string())
+}
+
+/// **Le repli : un nom de fichier composé, rendu lisible** (Gloire, 16/12/26 :
+/// « un petit script qui rend correctement "-" en " " sans changer le nom des
+/// .md »). Seuls les tirets autour des mots de liaison tombent : un tiret qui
+/// fait partie du nom reste (*Bat-Shevaʿ*, *Tuval-Qayin*).
+///
+/// `Lamekh-fils-de-Metoushael` → « Lamekh, fils de Metoushael » ;
+/// `Yeshuaʿ-de-Natsrat` → « Yeshuaʿ de Natsrat » ; après *qui*, c'est une
+/// phrase : `Ḥanokh-qui-marche-avec-ʾElohim` → « Ḥanokh, qui marche avec
+/// ʾElohim ». Le `# …` de la fiche, quand il dit autre chose que le nom du
+/// fichier, l'emporte : c'est le vault qui a le dernier mot.
+fn titre_lisible(nom: &str) -> String {
+    // Les relations ouvrent une apposition, précédée d'une virgule.
+    const RELATIONS: [&str; 15] = [
+        "fils", "fille", "frère", "sœur", "femme", "mari", "père", "mère", "roi", "reine", "qui",
+        "le", "la", "les", "melekh",
+    ];
+    // Les liaisons se lisent avec une espace, sans virgule.
+    const LIAISONS: [&str; 5] = ["de", "d", "du", "des", "et"];
+    let mots: Vec<&str> = nom.split('-').collect();
+    let mut sortie = String::new();
+    let mut phrase = false;
+    for (i, mot) in mots.iter().enumerate() {
+        if i == 0 {
+            sortie.push_str(mot);
+            continue;
+        }
+        let precedent = mots[i - 1];
+        if phrase {
+            sortie.push(' ');
+        } else if RELATIONS.contains(mot) {
+            sortie.push_str(", ");
+            phrase = *mot == "qui";
+        } else if LIAISONS.contains(mot)
+            || RELATIONS.contains(&precedent)
+            || LIAISONS.contains(&precedent)
+        {
+            sortie.push(' ');
+        } else {
+            sortie.push('-');
+        }
+        sortie.push_str(mot);
+    }
+    sortie
 }
 
 /// Lit `CLAUDE.md` et en tire le glossaire et les noms de livres.
@@ -845,14 +1431,18 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
                 // ils viennent de la fiche, pas du document de référence.
                 strong: None,
                 hebreu_de_la_fiche: None,
+                greek: Vec::new(),
                 rendering: None,
                 definition: None,
                 tagging_note: as_blocks(&term.note),
                 first_use: term.first_use.clone(),
                 source_section: Some("2.5".into()),
+                nature: None,
+                theme: None,
                 count: 0,
                 body_count: 0,
                 gloss_count: 0,
+                language: None,
             },
         );
     }
@@ -891,14 +1481,18 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
                 hebrew: term.hebrew.clone(),
                 strong: None,
                 hebreu_de_la_fiche: None,
+                greek: Vec::new(),
                 rendering: term.rendering.clone(),
                 definition: as_blocks(&term.definition),
                 tagging_note: None,
                 first_use: None,
                 source_section: Some(term.section.clone()),
+                nature: None,
+                theme: None,
                 count: 0,
                 body_count: 0,
                 gloss_count: 0,
+                language: None,
             },
         );
     }
@@ -930,6 +1524,422 @@ pub fn read_reference(texte: &str, known_book_ids: &HashSet<String>) -> Referenc
         glossary: entries.into_values().collect(),
         form_index,
         book_names,
+    }
+}
+
+#[cfg(test)]
+mod source_de_fiche {
+    use super::source_declaree;
+
+    fn fiche(source: &str) -> String {
+        format!("# Qayin\n\nLe premier fils.\n\n## Source\n\n{source}\n")
+    }
+
+    #[test]
+    fn un_numero_et_son_hebreu_se_lisent_ensemble() {
+        let s = source_declaree(&fiche("7014 b · קַיִן")).expect("source lue");
+        assert_eq!(s.strong.as_deref(), Some("7014 b"));
+        assert_eq!(s.hebreu, "קַיִן");
+    }
+
+    /// `—` : pas de numéro, et l'hébreu reste — pour l'affichage.
+    #[test]
+    fn un_tiret_declare_un_hebreu_sans_numero() {
+        let s = source_declaree(&fiche("— · לֶמֶךְ")).expect("source lue");
+        assert_eq!(s.strong, None);
+        assert_eq!(s.hebreu, "לֶמֶךְ");
+    }
+
+    /// Sans hébreu à droite, le tiret ne déclare rien : rien ne s'affiche.
+    #[test]
+    fn un_tiret_sans_hebreu_ne_declare_rien() {
+        assert_eq!(source_declaree(&fiche("— · *(aucun témoin hébreu)*")), None);
+    }
+
+    /// La garde d'origine tient : ce qui n'est ni un numéro ni `—` se tait.
+    #[test]
+    fn une_ligne_d_une_autre_forme_se_tait() {
+        assert_eq!(source_declaree(&fiche("voir · קַיִן")), None);
+    }
+
+    /// **Un porteur que le texte ne nomme pas**, et dont la fiche existe
+    /// quand même : pas de numéro, pas d'hébreu, et rien ne casse.
+    #[test]
+    fn un_porteur_sans_nom_ne_declare_rien() {
+        assert_eq!(
+            source_declaree(&fiche("— · *(le texte ne donne pas son nom)*")),
+            None
+        );
+    }
+}
+
+/// Les deux formes de `## Source` des fiches de personnes sans hébreu, lues
+/// par `read_fiches` sur un vrai dossier : la fiche entre, sans source, et
+/// sa prose reste — la section `## Source` ne sort pas en texte.
+/// Les fiches traduites : la même clé que la française, son titre et son
+/// corps — jamais ses sections de jointure.
+#[cfg(test)]
+mod fiches_traduites {
+    use super::{read_fiches, read_translated_fiches, translated_fiche};
+    use crate::schema::Block;
+
+    const FRENCH: &str = "# Le serviteur d'ʾAvřāhām\n\n## Au puits\n\nIl part avec dix chameaux (*Genèse* 24:10).\n\n## Source\n\n— · *(le texte ne donne pas son nom)*\n";
+    const ENGLISH: &str = "# The servant of ʾAvřāhām\n\n## At the well\n\nHe leaves with ten camels (*Genesis* 24:10).\n\n## Formes\n\nʿèvèd\n\n## Source\n\n5650 · עֶבֶד *(the text does not give the name)*\n";
+
+    fn text_of(blocks: &[Block]) -> String {
+        serde_json::to_string(blocks).expect("sérialisable")
+    }
+
+    /// **`## Source` ne vient jamais de la fiche traduite.** Elle recopie la
+    /// section du français, et elle peut y glisser une note traduite — ou,
+    /// comme ici, un numéro que le français n'a pas : rien n'en sort.
+    #[test]
+    fn la_source_et_les_formes_de_la_fiche_traduite_ne_sortent_pas() {
+        let fiche = translated_fiche(ENGLISH).expect("la fiche se lit");
+        let corps = text_of(&fiche.blocks);
+        assert!(corps.contains("ten camels"), "{corps}");
+        for absent in ["5650", "עֶבֶד", "does not give", "ʿèvèd", "Source", "Formes"] {
+            assert!(
+                !corps.contains(absent),
+                "« {absent} » sort de la fiche traduite : {corps}"
+            );
+        }
+        assert_eq!(fiche.title.as_deref(), Some("The servant of ʾAvřāhām"));
+    }
+
+    fn vault_with(files: &[(&str, &str)]) -> std::path::PathBuf {
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let racine = std::env::temp_dir().join(format!("ont-traduites-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&racine);
+        for (path, text) in files {
+            let chemin = racine.join(path);
+            std::fs::create_dir_all(chemin.parent().expect("un dossier")).expect("dossier");
+            std::fs::write(chemin, text).expect("fiche d'épreuve");
+        }
+        racine
+    }
+
+    #[test]
+    fn les_fiches_traduites_se_rangent_par_langue_sous_la_cle_francaise() {
+        let racine = vault_with(&[
+            ("lexique/Le-serviteur-d-ʾAvraham.md", FRENCH),
+            ("traductions/en/lexique/Le-serviteur-d-ʾAvraham.md", ENGLISH),
+            ("traductions/outils/CONSIGNE.md", "# Consigne"),
+            ("traductions/fr/lexique/Le-serviteur-d-ʾAvraham.md", FRENCH),
+        ]);
+        let francaises = read_fiches(&racine).expect("lexique lisible");
+        let traduites = read_translated_fiches(&racine).expect("traductions lisibles");
+        let _ = std::fs::remove_dir_all(&racine);
+
+        assert_eq!(traduites.keys().collect::<Vec<_>>(), vec!["en"]);
+        let cle = francaises.keys().next().expect("une fiche française");
+        let anglaise = traduites["en"].get(cle).expect("la même clé");
+        assert!(text_of(&anglaise.blocks).contains("ten camels"));
+        // Et la fiche française garde sa source, lue chez elle.
+        assert!(francaises[cle].source.is_none());
+    }
+
+    /// La variante britannique vit à côté de l'anglais, sous son propre
+    /// code, et ne porte que les fiches qui en diffèrent : elle sort en
+    /// `shemot/en-GB/`, et la liseuse replie fiche par fiche sur `en`.
+    #[test]
+    fn a_regional_variant_is_read_under_its_own_code() {
+        const BRITISH: &str =
+            "# The servant of ʾAvraham\n\nHe honoured his master with ten camels.\n";
+        let racine = vault_with(&[
+            ("lexique/Le-serviteur-d-ʾAvraham.md", FRENCH),
+            ("lexique/Avraham.md", FRENCH),
+            ("traductions/en/lexique/Le-serviteur-d-ʾAvraham.md", ENGLISH),
+            ("traductions/en/lexique/Avraham.md", ENGLISH),
+            (
+                "traductions/en-GB/lexique/Le-serviteur-d-ʾAvraham.md",
+                BRITISH,
+            ),
+        ]);
+        let traduites = read_translated_fiches(&racine).expect("traductions lisibles");
+        let _ = std::fs::remove_dir_all(&racine);
+
+        assert_eq!(traduites.keys().collect::<Vec<_>>(), vec!["en", "en-GB"]);
+        assert_eq!(traduites["en"].len(), 2);
+        // Une seule fiche diffère : la variante n'en porte qu'une.
+        assert_eq!(traduites["en-GB"].len(), 1);
+        let britannique = traduites["en-GB"].values().next().expect("une fiche");
+        assert!(text_of(&britannique.blocks).contains("honoured"));
+    }
+
+    #[test]
+    fn un_vault_sans_traductions_n_en_rend_aucune() {
+        let racine = vault_with(&[("lexique/Avraham.md", FRENCH)]);
+        let traduites = read_translated_fiches(&racine).expect("lisible");
+        let _ = std::fs::remove_dir_all(&racine);
+        assert!(traduites.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod fiches_sans_hebreu {
+    use super::read_fiches;
+
+    fn vault_with(files: &[(&str, &str)]) -> std::path::PathBuf {
+        let racine = {
+            // Un compteur, et non l'horloge seule : macOS rend la microseconde,
+            // et deux épreuves lancées en parallèle tombaient sur le même
+            // dossier — l'une effaçait celui de l'autre.
+            static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            std::env::temp_dir().join(format!("ont-fiches-{}-{n}", std::process::id()))
+        };
+        let _ = std::fs::remove_dir_all(&racine);
+        let lexique = racine.join(crate::config::LEXIQUE);
+        std::fs::create_dir_all(&lexique).expect("dossier d'épreuve");
+        for (name, text) in files {
+            std::fs::write(lexique.join(name), text).expect("fiche d'épreuve");
+        }
+        racine
+    }
+
+    fn read_one(name: &str, source_line: &str) -> super::Fiche {
+        let racine = vault_with(&[(
+            name,
+            &format!("# Porteur\n\n## Le shém\n\nUn porteur.\n\n## Source\n\n{source_line}\n"),
+        )]);
+        let mut fiches = read_fiches(&racine).expect("lexique lisible");
+        let _ = std::fs::remove_dir_all(&racine);
+        fiches
+            .remove(&crate::inline::slugify(name.trim_end_matches(".md")))
+            .expect("la fiche est lue")
+    }
+
+    /// *Kefaʾ* : une ligne araméenne, cinq noms grecs, et la prose qui suit.
+    #[test]
+    fn les_noms_grecs_d_un_porteur_sont_lus_dans_l_ordre() {
+        let fiche = read_one(
+            "Kefaʾ.md",
+            "— · כֵּיפָא\nG4074 · Πέτρος\nG4613 · Σίμων\nG2786 · Κηφᾶς\nG4826 · Συμεών\nG920 · Βαριωνᾶ\n\nLe nom vient du grec · Κηφᾶς.",
+        );
+        let lus: Vec<(Option<&str>, &str)> = fiche
+            .greek
+            .iter()
+            .map(|g| (g.strong.as_deref(), g.form.as_str()))
+            .collect();
+        assert_eq!(
+            lus,
+            [
+                (Some("G4074"), "Πέτρος"),
+                (Some("G4613"), "Σίμων"),
+                (Some("G2786"), "Κηφᾶς"),
+                (Some("G4826"), "Συμεών"),
+                (Some("G920"), "Βαριωνᾶ"),
+            ],
+            "l'araméen et la prose ne sont pas des noms grecs"
+        );
+    }
+
+    /// La ligne `Langue` l'emporte ; sans elle, l'écriture de la Source.
+    #[test]
+    fn la_langue_d_une_fiche() {
+        let cas = [
+            ("Avraham.md", "85 · אַבְרָהָם", None),
+            ("Barnabas.md", "G921 · Βαρναβᾶς\nG2501 · Ἰωσήφ", Some("grc")),
+            ("Lustra.md", "— · Λύστρα", Some("grc")),
+            ("Yaʿaqov.md", "3290 · יַעֲקֹב\nG2384 · Ἰακώβ", None),
+            ("Kefaʾ.md", "— · כֵּיפָא\nG4074 · Πέτρος", None),
+            (
+                "Kefaʾ.md",
+                "— · כֵּיפָא\nG4074 · Πέτρος\nLangue : araméen",
+                Some("arc"),
+            ),
+            ("Agabos.md", "— · *(aucun témoin hébreu)*", None),
+            ("Zucheus.md", "— · ꙁухе", Some("cu")),
+            (
+                "Yahoʾel.md",
+                "— · і҃аоилъ\nUne restitution : יַהוֹאֵל.\nLangue : slavon",
+                Some("cu"),
+            ),
+        ];
+        for (nom, source, attendue) in cas {
+            assert_eq!(
+                read_one(nom, source).language.as_deref(),
+                attendue,
+                "{nom} : {source}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_slavonic_form_is_kept_apart_from_hebrew_and_greek() {
+        let zucheus = read_one("Zucheus.md", "— · ꙁухе\nLa copie de Volokolamsk · ꙁухеи");
+        let forms: Vec<_> = zucheus
+            .source_forms
+            .iter()
+            .map(|f| f.form.as_str())
+            .collect();
+        assert_eq!(forms, ["ꙁухе"], "la prose n'est pas une forme");
+        assert_eq!(zucheus.source_forms[0].language, "cu");
+        assert!(zucheus.source.is_none() && zucheus.greek.is_empty());
+        assert!(read_one("Lustra.md", "— · Λύστρα").source_forms.is_empty());
+    }
+
+    #[test]
+    fn une_langue_hors_liste_arrete_la_lecture() {
+        let racine = vault_with(&[(
+            "Porteur.md",
+            "# Porteur\n\n## Le shém\n\nUn porteur.\n\n## Source\n\n85 · אַבְרָהָם\nLangue : syriaque\n",
+        )]);
+        let lu = read_fiches(&racine);
+        let _ = std::fs::remove_dir_all(&racine);
+        let e = lu.expect_err("syriaque n'est pas dans la liste");
+        assert!(e.contains("syriaque"), "{e}");
+    }
+
+    /// *qāhāl* : le nom et le verbe, dans les deux filtres (#1064).
+    #[test]
+    fn mot_et_verbe_est_une_nature() {
+        let f = read_one("porteur.md", "6951 + 6950 · קָהָל\nNature : mot et verbe");
+        assert_eq!(f.nature.as_deref(), Some("mot et verbe"));
+        assert_eq!(
+            read_one("porteur.md", "6951 · קָהָל\nNature : mot").nature,
+            None
+        );
+    }
+
+    /// *Kənaʿan* est un homme, un peuple et un pays (#1109).
+    #[test]
+    fn un_shem_dit_tout_ce_qu_il_designe() {
+        let f = read_one(
+            "Kenaʿan.md",
+            "3667 a · כְּנָעַן\nNature : personne · peuple · lieu",
+        );
+        assert_eq!(f.shem_natures, ["personne", "peuple", "lieu"]);
+        assert_eq!(f.nature, None, "un Shem n'est ni un verbe ni un mot");
+        assert!(read_one("Kenaʿan.md", "3667 a · כְּנָעַן")
+            .shem_natures
+            .is_empty());
+    }
+
+    #[test]
+    fn un_mot_hebreu_porte_son_theme() {
+        let f = read_one("ʾozen.md", "241 · אֹזֶן\nNature : mot\nThème : corps");
+        assert_eq!(f.theme.as_deref(), Some("corps"));
+    }
+
+    /// `YHWH.md` porte une majuscule, `ʾelohim.md` non : les deux sont des noms
+    /// de YHWH, et partent au glossaire (#1109).
+    #[test]
+    fn un_nom_divin_l_est_quelle_que_soit_sa_casse() {
+        for nom in ["YHWH.md", "ʾelohim.md"] {
+            let f = read_one(nom, "3068 · יהוה\nNature : nom divin");
+            assert_eq!(f.nature.as_deref(), Some("nom divin"), "{nom}");
+        }
+        let shem = read_one("ʾEhyeh.md", "1961 · אֶהְיֶה\nNature : nom divin");
+        assert_eq!(shem.shem_natures, ["nom divin"]);
+        // `Sheʾol.md` : une majuscule, et un mot.
+        let word = read_one("Sheʾol.md", "7585 · שְׁאוֹל\nNature : mot");
+        assert_eq!((word.nature, word.shem_natures.len()), (None, 0));
+    }
+
+    #[test]
+    fn une_nature_de_shem_hors_liste_arrete_la_lecture() {
+        let racine = vault_with(&[(
+            "Porteur.md",
+            "# Porteur\n\n## Le shém\n\nUn porteur.\n\n## Source\n\n85 · אַבְרָהָם\nNature : personne · ville\n",
+        )]);
+        let lu = read_fiches(&racine);
+        let _ = std::fs::remove_dir_all(&racine);
+        let e = lu.expect_err("ville n'est pas dans la liste");
+        assert!(e.contains("Porteur") && e.contains("ville"), "{e}");
+    }
+
+    #[test]
+    fn un_porteur_sans_nom_grec_n_en_porte_aucun() {
+        assert!(read_one("Agabos.md", "— · *(aucun témoin hébreu)*")
+            .greek
+            .is_empty());
+        assert!(read_one("Avraham.md", "85 · אַבְרָהָם").greek.is_empty());
+        let lustra = read_one("Lustra.md", "— · Λύστρα");
+        assert_eq!(lustra.greek.len(), 1);
+        assert_eq!(lustra.greek[0].strong, None);
+    }
+
+    #[test]
+    fn aucun_temoin_hebreu_est_accepte() {
+        let fiche = read_one("Agabos.md", "— · *(aucun témoin hébreu)*");
+        assert_eq!(fiche.source, None);
+        assert!(fiche.names_a_bearer);
+        assert!(
+            !format!("{:?}", fiche.blocs).contains("témoin"),
+            "la Source ne sort pas en prose"
+        );
+        assert!(
+            format!("{:?}", fiche.blocs).contains("Un porteur"),
+            "la prose reste"
+        );
+    }
+
+    #[test]
+    fn le_texte_ne_donne_pas_son_nom_est_accepte() {
+        let fiche = read_one(
+            "La-femme-de-Noach.md",
+            "— · *(le texte ne donne pas son nom)*",
+        );
+        assert_eq!(fiche.source, None);
+        assert!(fiche.names_a_bearer);
+        assert!(
+            !format!("{:?}", fiche.blocs).contains("son nom"),
+            "la Source ne sort pas en prose"
+        );
+        assert!(
+            format!("{:?}", fiche.blocs).contains("Un porteur"),
+            "la prose reste"
+        );
+    }
+
+    /// **Deux fiches, une clé : refusé, et les deux sont nommées.** Sur
+    /// APFS les deux fichiers ne peuvent pas coexister ; l'épreuve oppose donc
+    /// deux noms que seule l'apostrophe distingue, qui tombent sur la même clé
+    /// par le même chemin.
+    #[test]
+    fn deux_fiches_a_la_meme_cle_arretent_le_build() {
+        let racine = vault_with(&[
+            ("Kenaan.md", "# Kenaan\n\nUn pays.\n"),
+            ("Kena'an.md", "# Kena'an\n\nLe même pays.\n"),
+            ("Avraham.md", "# Avraham\n\nUn porteur.\n"),
+        ]);
+        let lu = read_fiches(&racine);
+        let _ = std::fs::remove_dir_all(&racine);
+        let erreur = lu.expect_err("deux fiches à la même clé");
+        assert!(
+            erreur.contains("kenaan — Kena'an.md, Kenaan.md"),
+            "les deux fiches sont nommées : {erreur}"
+        );
+        assert!(!erreur.contains("Avraham"), "{erreur}");
+    }
+}
+
+#[cfg(test)]
+mod especes_de_fiches {
+    use super::{names_a_bearer, slug_collisions};
+
+    /// La casse, que le système de fichiers du Mac confond, se refuse aussi.
+    #[test]
+    fn la_casse_seule_fait_une_collision() {
+        let collisions = slug_collisions([
+            ("Malkah.md".to_string(), "malkah".to_string()),
+            ("malkah.md".to_string(), "malkah".to_string()),
+            ("Avraham.md".to_string(), "avraham".to_string()),
+        ]);
+        assert_eq!(collisions, ["malkah — Malkah.md, malkah.md"]);
+    }
+
+    #[test]
+    fn un_nom_porte_sa_majuscule_un_mot_n_en_porte_pas() {
+        assert!(names_a_bearer("Avraham"));
+        assert!(names_a_bearer("ʾEliʿezer"));
+        assert!(names_a_bearer("La-femme-de-Noaḥ"));
+        assert!(names_a_bearer("ha-Qots"), "même derrière l'article");
+        assert!(!names_a_bearer("naḥash"));
+        assert!(!names_a_bearer("ʾet-avec"));
     }
 }
 
@@ -1003,6 +2013,23 @@ Ce paragraphe n'est pas une forme.
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un titre dans la graphie du 21 décembre se rattache à son dossier ASCII.
+    #[test]
+    fn un_titre_reforme_garde_son_livre() {
+        for (title, id) in [
+            ("Bə-řéʾshīth", "bereshit"),
+            ("Wa-yiqřāʾ", "vayiqra"),
+            ("Bə-midbař", "bemidbar"),
+            ("Ḥănōkh", "hanokh"),
+            ("ʾÉl ha-Qōřintiyyīm ʾĀlèf", "el-ha-qorintiyim-alef"),
+        ] {
+            assert_eq!(
+                super::forme_reduite(&slugify(title)),
+                super::forme_reduite(id)
+            );
+        }
+    }
 
     fn reference(texte: &str) -> Reference {
         read_reference(texte, &HashSet::new())
@@ -1089,6 +2116,32 @@ mod tests {
         assert_eq!(e.source_section.as_deref(), Some("2.5 + 3.1"));
     }
 
+    /// **Toute entrée du document de référence porte sa section** (#967).
+    ///
+    /// Le filtre « Vocabulaire fixé » des trois liseuses s'y fie : non balisé
+    /// **et** porté par une section. Les fiches de mots courants partent sans
+    /// section, et c'est ce qui les en tient dehors. Une entrée du §2.5 ou du
+    /// §3 qui la perdrait quitterait le filtre sans un bruit.
+    #[test]
+    fn toute_entree_du_document_de_reference_porte_sa_section() {
+        let r = reference(
+            "## 2.5 Les intraduisibles\n\n- `**chesed**` — la loyauté\n- `**ruach**` — le souffle\n\n\
+             ## 3.1 Terminologie\n\n| T | Tr | ONT | Champ |\n|---|---|---|---|\n\
+             | חֶסֶד | *chesed* | fidélité | la loyauté d'alliance |\n\
+             | בָּרָא | *bara* | orchestrer | mettre en ordre |\n\n\
+             ## 3.3 Autres\n\n| T | Tr | ONT | Champ |\n|---|---|---|---|\n\
+             | אָמַר | *amar* | formuler | dire |\n",
+        );
+        assert_eq!(r.glossary.len(), 4);
+        for e in &r.glossary {
+            assert!(
+                e.source_section.is_some(),
+                "`{}` a perdu sa section",
+                e.lemma
+            );
+        }
+    }
+
     #[test]
     fn une_ligne_a_plusieurs_termes_se_dedouble() {
         let r = reference(
@@ -1109,7 +2162,132 @@ mod tests {
 
 #[cfg(test)]
 mod fiches {
-    use super::bloc_de_fiche;
+    use super::{bloc_de_fiche, titre_de_fiche, titre_lisible};
+
+    use crate::schema::Inline;
+
+    /// Une citation repliée sur deux lignes est une seule phrase : pas de
+    /// coupure forcée, et le surlignage qui chevauche la ligne se referme.
+    #[test]
+    fn une_citation_de_fiche_se_lit_comme_une_phrase() {
+        let bloc = super::bloc_de_fiche(
+            "> Une phrase qui se replie à la largeur de l'éditeur et ==dont le surlignage\n> passe la ligne== — puis se poursuit.",
+        );
+        let Some(Block::Quote { nodes }) = bloc else {
+            panic!("une citation attendue, reçu {bloc:?}");
+        };
+        assert!(
+            !nodes.iter().any(|n| matches!(n, Inline::Break)),
+            "{nodes:?}"
+        );
+        let texte = format!("{nodes:?}");
+        assert!(
+            !texte.contains("=="),
+            "le surlignage reste en toutes lettres : {texte}"
+        );
+    }
+
+    /// Un tableau de fiche est un tableau, pas un paragraphe de barres.
+    #[test]
+    fn un_tableau_de_fiche_est_un_tableau() {
+        let bloc = super::bloc_de_fiche(
+            "| mot | ce qu'il désigne |\n|---|---|\n| *basar* | la chair |\n| *nefesh* | le souffle |",
+        );
+        let Some(Block::Table { headers, rows }) = bloc else {
+            panic!("un tableau attendu, reçu {bloc:?}");
+        };
+        assert_eq!(headers.len(), 2);
+        assert_eq!(rows.len(), 2);
+    }
+
+    /// Les puces d'une fiche sont une liste, et une puce repliée reste une puce.
+    #[test]
+    fn the_bullets_of_a_card_are_a_list() {
+        let blocks = super::blocs_de_prose(
+            "On le dit ainsi :\n- *ř* : roulé du bout de la langue,\n  jamais de la gorge.\n- *ou* : comme dans « loup ».",
+        );
+        let [Block::Para { .. }, Block::List { ordered, items }] = blocks.as_slice() else {
+            panic!("un paragraphe puis une liste attendus, reçu {blocks:?}");
+        };
+        assert!(!ordered);
+        assert_eq!(items.len(), 2);
+        assert!(!items[0].iter().any(|n| matches!(n, Inline::Break)));
+    }
+
+    /// Les sections de jointure ne s'affichent pas ; la rubrique des sources,
+    /// et ce qui les suit, si.
+    #[test]
+    fn a_reader_does_not_see_the_machine_sections() {
+        let seen = super::without_machine_sections(
+            "# ruaḥ\n\nLe souffle.\n\n## D'où nous le savons\n\n- Khan.\n\n## Formes\n\nruḥot\n\n## Source\n\n7307 · רוּחַ\n\nNote.\n\n## Voir aussi\n\nLe vent.",
+        );
+        assert!(seen.contains("D'où nous le savons") && seen.contains("Le vent."));
+        assert!(!seen.contains("ruḥot") && !seen.contains("7307") && !seen.contains("Note."));
+    }
+
+    /// Un nombre en tête de ligne au milieu d'une phrase n'ouvre pas une liste.
+    #[test]
+    fn a_wrapped_year_does_not_open_a_list() {
+        let blocks = super::blocs_de_prose("Le codex fut copié en l'an\n1008. Il est à Leningrad.");
+        assert!(
+            matches!(blocks.as_slice(), [Block::Para { .. }]),
+            "{blocks:?}"
+        );
+    }
+
+    /// Des barres sans ligne de séparation restent du texte.
+    #[test]
+    fn des_barres_sans_separation_restent_un_paragraphe() {
+        let bloc = super::bloc_de_fiche("| ceci | n'est pas un tableau |");
+        assert!(matches!(bloc, Some(Block::Para { .. })), "{bloc:?}");
+    }
+
+    /// Un `---` seul est un filet, pas trois tirets affichés.
+    #[test]
+    fn un_filet_de_fiche_est_un_filet() {
+        assert!(matches!(super::bloc_de_fiche("---"), Some(Block::Rule)));
+    }
+
+    /// Le repli rend lisible un nom composé, sans toucher aux tirets d'un nom.
+    #[test]
+    fn un_nom_de_fichier_compose_se_lit() {
+        assert_eq!(
+            titre_lisible("Lamekh-fils-de-Metoushael"),
+            "Lamekh, fils de Metoushael"
+        );
+        assert_eq!(titre_lisible("Yeshuaʿ-de-Natsrat"), "Yeshuaʿ de Natsrat");
+        assert_eq!(
+            titre_lisible("Yaʿaqov-frère-de-Yeshuaʿ"),
+            "Yaʿaqov, frère de Yeshuaʿ"
+        );
+        assert_eq!(
+            titre_lisible("Ḥanokh-qui-marche-avec-ʾElohim"),
+            "Ḥanokh, qui marche avec ʾElohim"
+        );
+        assert_eq!(titre_lisible("Bat-Shevaʿ"), "Bat-Shevaʿ");
+        assert_eq!(titre_lisible("Tuval-Qayin"), "Tuval-Qayin");
+        assert_eq!(
+            titre_lisible("Miryam-fille-de-Bat-Shevaʿ"),
+            "Miryam, fille de Bat-Shevaʿ"
+        );
+        assert_eq!(titre_lisible("Natan-le-naviʾ"), "Natan, le naviʾ");
+        assert_eq!(
+            titre_lisible("Dareyawesh-melekh-de-Paras"),
+            "Dareyawesh, melekh de Paras"
+        );
+        assert_eq!(titre_lisible("Malki-tsedeq"), "Malki-tsedeq");
+    }
+
+    /// Le titre lisible de la fiche l'emporte sur le nom de son fichier.
+    #[test]
+    fn le_titre_de_la_fiche_vient_de_son_titre_de_niveau_un() {
+        assert_eq!(
+            titre_de_fiche("# Lamekh, fils de Metoushaʾël\n\n## Prononciation").as_deref(),
+            Some("Lamekh, fils de Metoushaʾël")
+        );
+        assert_eq!(titre_de_fiche("## Prononciation\n\ndu texte"), None);
+        assert_eq!(titre_de_fiche("#Sans espace"), None);
+    }
     use crate::schema::Block;
 
     fn titre(bloc: &Option<Block>) -> Option<(u8, String)> {
@@ -1120,6 +2298,32 @@ mod fiches {
             )),
             _ => None,
         }
+    }
+
+    /// **Une citation en retrait reste une citation** (16/12/26). Le `>` du
+    /// vault sortait en paragraphe ordinaire, chevron compris, et le site
+    /// l'affichait tel quel — 35 paragraphes du lexique, relevés par le Vault
+    /// et le site. Le texte cité garde ses guillemets, et perd son chevron.
+    #[test]
+    fn une_citation_en_retrait_devient_un_bloc_de_citation() {
+        let bloc = bloc_de_fiche("> « *Le texte cité* », dit-il.\n> Et la suite.");
+        let Some(Block::Quote { nodes }) = bloc else {
+            panic!("pas une citation : {bloc:?}");
+        };
+        let texte = crate::inline::plain_text(&nodes, crate::inline::PlainOptions::default());
+        assert!(!texte.contains('>'), "le chevron est resté : {texte}");
+        assert!(texte.starts_with("« Le texte cité »"), "{texte}");
+        assert!(texte.contains("Et la suite."), "{texte}");
+    }
+
+    /// Un paragraphe dont **une seule** ligne commence par `>` n'est pas une
+    /// citation : la prose qui en contient un reste de la prose.
+    #[test]
+    fn un_chevron_dans_la_prose_ne_fait_pas_une_citation() {
+        assert!(matches!(
+            bloc_de_fiche("Du texte.\n> une ligne"),
+            Some(Block::Para { .. })
+        ));
     }
 
     /// **Les titres portent la structure d'une fiche.**
@@ -1263,5 +2467,52 @@ mod la_prose_n_est_pas_une_forme {
         ));
         assert!(ne_peut_pas_etre_une_forme("820 emplois"));
         assert!(!ne_peut_pas_etre_une_forme("shalom"));
+    }
+}
+
+#[cfg(test)]
+mod noms_de_livres {
+    use super::{read_book_names, Section};
+    use std::collections::HashSet;
+
+    /// Une ligne écrite dans la nouvelle graphie (consonnes géminées
+    /// redoublées) se rattache au livre dont le dossier garde l'ancienne.
+    #[test]
+    fn la_gemination_ne_separe_pas_une_ligne_de_son_livre() {
+        let section = Section {
+            number: Some("2.6".into()),
+            lines: vec![
+                "| Français | ONT | Hébreu |".into(),
+                "|---|---|---|".into(),
+                "| 2 Corinthiens | *ʾEl ha-Qorintiyyim Bet* | אֶל הַקּוֹרִינְתִּיִּים ב׳ |".into(),
+            ],
+        };
+        let ids: HashSet<String> = ["el-ha-qorintiyim-bet".to_string()].into();
+        let noms = read_book_names(&section, &ids);
+        let nom = noms
+            .get("el-ha-qorintiyim-bet")
+            .expect("la ligne doit se rattacher au livre");
+        assert_eq!(nom.french, "2 Corinthiens");
+    }
+
+    /// Deux livres qui ne diffèrent que par une gémination ne se volent pas
+    /// leur ligne : sans rattachement unique, la ligne ne se rattache pas.
+    #[test]
+    fn une_forme_reduite_ambigue_ne_rattache_rien() {
+        let section = Section {
+            number: Some("2.6".into()),
+            lines: vec![
+                "| Français | ONT | Hébreu |".into(),
+                "|---|---|---|".into(),
+                "| Exemple | *Abbabb* | אבב |".into(),
+            ],
+        };
+        // « abbab » et « ababb » se réduisent tous deux à « abab » : la ligne
+        // « Abbabb » n'a pas de livre unique, elle ne se rattache à aucun.
+        let ambigus: HashSet<String> = ["abbab".to_string(), "ababb".to_string()].into();
+        assert!(read_book_names(&section, &ambigus).is_empty());
+        // Et l'exact gagne toujours.
+        let exact: HashSet<String> = ["abbabb".to_string(), "abab".to_string()].into();
+        assert!(read_book_names(&section, &exact).contains_key("abbabb"));
     }
 }

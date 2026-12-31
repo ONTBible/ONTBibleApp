@@ -15,8 +15,56 @@ private struct VerseAnchor: Hashable {
     let n: Int
 }
 
+/// La fin du texte, avant la place tenue pour la carte.
+private struct PageEndAnchor: Hashable {}
+
 /// La lecture d'une unité ONT.
+extension EnvironmentValues {
+    /// Le verset mis en lumière à l'arrivée sur un passage visé — `nil` hors
+    /// de ce moment. Voir `SpotlightDimming`.
+    @Entry var readingSpotlight: Int? = nil
+}
+
+/// **Le focus d'arrivée, repris de Pinkha.**
+///
+/// On arrive d'un résultat de recherche, ou d'un lien qui vise un verset : le
+/// verset visé reste net, tout le reste se floute et s'estompe, le temps que
+/// l'œil le trouve. Gloire, le 11 décembre 2026 : « utilise le même système
+/// que Pinkha » — flou de 3 pt, opacité 0,45, 0,35 s ; et, après un essai sans
+/// flou : « je préférais le flou ».
+///
+/// **Jamais sur une vue plus haute qu'une texture.** Flouter ou estomper un
+/// groupe, c'est le dessiner hors écran ; au-delà de la plus grande texture,
+/// le dessin rend du **noir** — l'écran de lecture entier, une fois sur deux,
+/// relevé par Gloire. D'où deux règles : on n'estompe jamais un bloc de
+/// versets en entier, mais ses versets ou ses morceaux ; et chaque vue mesure
+/// sa hauteur et renonce au-delà de `ONTTampon` — elle reste alors nette,
+/// plutôt que noire. Même piège que `plafondDuTampon` dans `FlowingVerses`.
+/// Reduce Motion retire le flou et le ressort : il reste un fondu court.
+private struct SpotlightDimming: ViewModifier {
+    let isDimmed: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
+    @State private var height: CGFloat = 0
+
+    private var fitsATexture: Bool {
+        height > 0 && height <= ONTTampon.plafondEnPoints(echelle: displayScale)
+    }
+
+    func body(content: Content) -> some View {
+        let dims = isDimmed && fitsATexture
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .blur(radius: dims && !reduceMotion ? 3 : 0)
+            .opacity(dims ? 0.45 : 1)
+            .animation(
+                reduceMotion ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.35),
+                value: dims)
+    }
+}
+
 struct ChapterView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(ReadingModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(\.ontTheme) private var theme
@@ -35,6 +83,13 @@ struct ChapterView: View {
     private static let log = Logger(subsystem: "com.labibleont.ONT", category: "lecture")
 
     @State private var blocVise: Int?
+
+    /// Où le verset choisi vient se poser, en fraction de la hauteur : 39 %
+    /// mesuré sur la première capture de Gloire, puis « mets le verset plus
+    /// bas » (17/12/26) — 47 %, puis « plus bas de peut-être 5 % » : 52 %,
+    /// puis « baisse encore » : 57 %, juste au-dessus de la carte des actions,
+    /// qui commence vers 64 %.
+    private static let hauteurDuVersetChoisi: CGFloat = 0.57
     @State private var noteTarget: VerseSelection?
     /// **Le verset dont on a demandé la source, tenu ici et nulle part
     /// ailleurs.**
@@ -78,6 +133,17 @@ struct ChapterView: View {
     /// sélection ne survit pas au chapitre qu'on quitte, et n'a rien à faire
     /// dans le modèle ni sur le disque.
     @State private var selection: Set<Int> = []
+    /// La place tenue en bas de page pour la carte des actions.
+    @State private var cardReserve: CGFloat = 0
+    @State private var glideBack: Task<Void, Never>?
+    /// Le verset en lumière à l'arrivée — voir `SpotlightDimming`.
+    @State private var spotlight: Int?
+    /// La largeur que demanderait la pastille entière — voir la pastille.
+    @State private var largeurDePastille: CGFloat = 0
+    /// Ce que la pastille ne dépasse jamais : elle tient à côté du retour et
+    /// de « AA » sur le plus petit iPhone, sans que la barre se replie.
+    static let plafondDePastille: CGFloat = 170
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Posé par la pastille « Partager » du widget : l'ouverture enchaîne sur
     /// la feuille de partage sans un geste de plus.
     @State private var autoShare = false
@@ -128,27 +194,38 @@ struct ChapterView: View {
     /// sous les yeux.
     ///
     /// Une introduction garde son titre : elle n'a pas de rang à traduire.
-    private var pastille: String {
-        guard chapter.n > 0 else { return chapter.title }
-        let livre = model.outline(chapter.bookId)?.title ?? chapter.bookId
-        let situe = "\(livre) · \(LibelleDUnite.rangCourt(chapter.n))"
-        // **Ce que le lecteur a désigné passe devant le nom de la division.**
-        //
-        // La pastille disait « Bereshit · Parashah 1 » — juste, et deux fois
-        // plus long que nécessaire pour une information que le lecteur a
-        // lui-même réglée. La place gagnée porte la plage sélectionnée, qui,
-        // elle, change à chaque geste.
-        //
-        // `VerseRange.label` et non un second formatage : « 1-3, 7 » s'écrit
-        // déjà quelque part, et deux règles de mise en forme pour une même
-        // chose finissent toujours par diverger.
-        guard !selection.isEmpty else { return situe }
-        // **Sans « v. ».** Le séparateur dit déjà qu'on descend d'un cran —
-        // livre, puis unité, puis verset —, et la pastille se lit de gauche à
-        // droite comme une adresse. Deux caractères et une espace de moins,
-        // dans le seul endroit de l'app où la place est comptée.
-        return "\(situe) · \(VerseRange.label(selection))"
+    /// La pastille en deux morceaux : le nom du livre, qui peut se couper, et
+    /// la suite — le rang, puis la plage désignée —, qui ne se coupe jamais.
+    ///
+    /// **Ce que le lecteur a désigné passe devant le nom de la division** : la
+    /// plage sélectionnée, qui change à chaque geste, prend la place d'un
+    /// « Parashah » qu'il a lui-même réglé. `VerseRange.label` et non un second
+    /// formatage : deux règles pour une même chose finissent par diverger.
+    private var pastilleParts: (livre: String, suite: String) {
+        // L'introduction porte le nom du livre, pas le titre brut de son
+        // fichier (« CHANOKH ») — comme son en-tête (Gloire, 16/12/26).
+        guard chapter.n > 0 else {
+            let livre = model.outline(chapter.bookId).map {
+                Registre.title(ont: $0.ontName(model.preferences.bookNaming), french: $0.french, receivedFrench: model.preferences.french)
+            }
+            return (livre ?? chapter.title, "")
+        }
+        // Le pont allumé : le pont. Éteint : le **nom court** du livre quand le
+        // vault en déclare un (« Divrei » pour « Divrei Hayamim »), sinon le titre ONT — décision
+        // de Gloire, 11 décembre 2026.
+        let livre = model.outline(chapter.bookId).map { book in
+            Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french)
+                ? Registre.title(ont: book.title, french: book.french, receivedFrench: true)
+                : book.ontName(model.preferences.bookNaming)
+        } ?? chapter.bookId
+        let rang = " · \(LibelleDUnite.rangCourt(chapter.n))"
+        guard !selection.isEmpty else { return (livre, rang) }
+        // « 13:5 », la notation qu'on lit partout — pas « 13 · 5 » (Gloire,
+        // 11 décembre 2026).
+        return (livre, rang + ReferenceStyle.chapterVerseSeparator + VerseRange.label(selection))
     }
+
+    private var pastille: String { pastilleParts.livre + pastilleParts.suite }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -198,6 +275,7 @@ struct ChapterView: View {
                     // page pleine. C'est le cas qui avait cassé.
                     LazyVStack(alignment: .leading, spacing: spacing.xl) {
                         header
+                            .modifier(SpotlightDimming(isDimmed: spotlight != nil))
 
                         ForEach(Array(blocs.enumerated()), id: \.offset) { _, block in
                             BlockView(
@@ -207,12 +285,24 @@ struct ChapterView: View {
                                 selection: $selection,
                                 sourceDemandee: $sourceDemandee
                             )
+                            // **Jamais un bloc de versets en entier** — il peut
+                            // dépasser une texture. Ses versets (`VerseRow`) et
+                            // ses morceaux (`FlowingVerses`) s'estompent seuls ;
+                            // ici, seulement les titres, paragraphes et listes.
+                            .modifier(SpotlightDimming(
+                                isDimmed: spotlight != nil && !Self.isVerses(block)
+                                    && !Self.block(block, holds: spotlight ?? 0)))
                         }
 
                         if let footer = chapter.footer {
                             FooterView(footer: footer).opacity(dim)
+                                .modifier(SpotlightDimming(isDimmed: spotlight != nil))
                         }
                     }
+                    .environment(\.readingSpotlight, spotlight)
+                    // Une introduction n'est pas le corpus : gloses et niveau 3
+                    // y restent visibles. Voir `ONTTheme.horsCorpus`.
+                    .environment(\.ontTheme, chapter.n == 0 ? theme.horsCorpus : theme)
                     // Ce qui désigne les cibles que `.scrollPosition(id:)` peut
                     // viser : les enfants directs de cette pile, donc les blocs.
                     //
@@ -238,6 +328,10 @@ struct ChapterView: View {
                 // le grain des marges, que `ontScreen()` pose plus bas.
                 .frame(maxWidth: ONTLayout.pageWidth)
                 .frame(maxWidth: .infinity)
+                .overlay(alignment: .bottom) {
+                    Color.clear.frame(height: 1).id(PageEndAnchor()).accessibilityHidden(true)
+                }
+                .padding(.bottom, cardReserve)
             }
             // **`scrollPosition` et non `scrollTo`, à cause de la paresse.**
             //
@@ -255,10 +349,68 @@ struct ChapterView: View {
             // `.scrollPosition(id:)` vise par identité dans la pile de cibles,
             // et la pile paresseuse sait s'y rendre sans avoir tout monté.
             .scrollPosition(id: $blocVise, anchor: .top)
+            .onScrollGeometryChange(for: VisiblePage.self) { page in
+                // `containerSize` exclut déjà les barres ; `visibleRect`, non.
+                VisiblePage(
+                    height: page.containerSize.height,
+                    distanceToEnd: page.contentSize.height + page.contentInsets.bottom - page.visibleRect.maxY)
+            } action: { _, page in
+                suivi.page = page
+            }
             // `.task(id:)` et non `.onAppear` : la tâche est **annulée** quand
             // la vue disparaît, donc un défilement en cours ne poursuit pas
             // une page qu'on vient de quitter.
             .task(id: chapter.id) { await restore(using: proxy) }
+            // Le focus tombe au premier défilement **du doigt** — `.interacting`,
+            // que le défilement programmé de l'arrivée ne produit pas. Pinkha
+            // avait besoin d'une fenêtre de grâce de 0,6 s pour les distinguer.
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting, spotlight != nil { spotlight = nil }
+            }
+            .onChange(of: selection) { avant, choisis in
+                if !choisis.isEmpty, spotlight != nil { spotlight = nil }
+                glideBack?.cancel()
+                if choisis.isEmpty { releaseCardReserve(using: proxy) }
+                // **Le verset choisi vient se poser au-dessus de la carte.**
+                // Sans ça, un verset touché en bas d'écran restait sous la
+                // carte des actions (Gloire, 17/12/26 : « un scroll auto qui
+                // mette le verset au milieu, à peu près au même endroit que
+                // mon screenshot »). À la première sélection, et quand une
+                // sélection de plusieurs versets revient à un seul (Gloire,
+                // 25/12/26) : le verset qui reste se pose au même endroit.
+                // Étendre une sélection ne fait pas sauter la page.
+                // Une première sélection peut compter plusieurs versets : un
+                // lien partagé en désigne parfois trois.
+                let premiereSelection = avant.isEmpty
+                let revenueAUn = avant.count > 1 && choisis.count == 1
+                guard premiereSelection || revenueAUn, let premier = choisis.min() else { return }
+                // **Le bloc d'arrivée est oublié d'abord.** `.scrollPosition`
+                // le tient depuis l'ouverture, et `proxy.scrollTo` ne le met
+                // pas à jour : à la fermeture de la carte, la page se remettait
+                // en page et ce bloc périmé la ramenait à sa position d'avant
+                // (vu dans une vidéo de Gloire, 17/12/26).
+                blocVise = nil
+                // **Après la carte, pas avec elle.** La carte agrandit la marge
+                // du bas pendant son apparition ; pour les derniers versets, le
+                // défilement bute sur la fin de la page, et cette butée bougeait
+                // pendant qu'il roulait — un à-coup sur le dernier verset d'un
+                // chapitre (Gloire, 17/12/26). On attend que la marge soit posée
+                // (l'animation de la barre dure 0,14 s), puis on défile vers une
+                // butée fixe.
+                // La carte déjà posée, il n'y a rien à attendre.
+                let attente: Duration = premiereSelection ? .milliseconds(180) : .zero
+                Task { @MainActor in
+                    try? await Task.sleep(for: attente)
+                    // Toujours ce verset-là, et seul s'il était seul : une
+                    // sélection qui a bougé entre-temps garde sa place.
+                    guard selection.contains(premier), premiereSelection || selection.count == 1 else { return }
+                    // 0,7 s : Gloire a demandé un défilement deux fois plus lent
+                    // au moins que les 0,3 s du premier essai (17/12/26).
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.7)) {
+                        proxy.scrollTo(VerseAnchor(n: premier), anchor: anchorAboveCard(verse: premier))
+                    }
+                }
+            }
             // Le cas que `.onAppear` ne couvre pas : demander un autre verset
             // de l'unité **déjà ouverte**. La vue n'apparaît pas une seconde
             // fois, donc rien ne se déclencherait.
@@ -337,8 +489,13 @@ struct ChapterView: View {
         // system dit que tout écran de premier niveau l'applique ; la liseuse
         // ne le faisait pas, ce qui n'avait pas de conséquence tant que le fond
         // était un aplat — et en aurait eu une dès le grain, qui vit là.
-        .ontScreen()
-        .safeAreaInset(edge: .bottom) {
+        .ontReadingScreen()
+        // **Par-dessus la page, jamais en la rétrécissant.** Posée par
+        // `safeAreaInset`, la carte changeait la hauteur visible ; la page
+        // retient où le verset choisi s'est posé **en fraction de cette
+        // hauteur**, et le replaçait d'un coup au départ de la carte (Gloire,
+        // 25/12/26, #1069). Sa place est une marge au bout du texte.
+        .overlay(alignment: .bottom) {
             if !selection.isEmpty {
                 VerseActionBar(
                     chapter: chapter,
@@ -353,7 +510,16 @@ struct ChapterView: View {
                     // l'autre. Elle garde la mesure qu'elle avait.
                     .frame(maxWidth: ONTLayout.pageWidth)
                     .frame(maxWidth: .infinity)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                        cardReserve = $0
+                    }
+                    // **Sur place, et non en glissant du bas.** Le glissement
+                    // traversait la barre d'onglets ; tant que la carte était
+                    // opaque, ça ne se voyait pas ; en verre, une carte
+                    // fantôme passait par-dessus les onglets (vidéo de Gloire,
+                    // 17/12/26). Un fondu et un léger grossissement, ancrés en
+                    // bas, disent d'où elle vient sans rien traverser.
+                    .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .bottom)))
             }
         }
         // 0,14 s et non 0,22. Le travail derrière un appui est désormais un
@@ -394,7 +560,8 @@ struct ChapterView: View {
         }
         // Le titre central ne double plus la pastille : il ne sert qu'à
         // porter le renvoi pendant une sélection, comme dans Bible Strong.
-        .navigationTitle(actif && !selection.isEmpty ? reference : "")
+        // Le renvoi part du titre de l'unité, qui est son nom ONT.
+        .ontTitreDEcran(actif && !selection.isEmpty ? reference : "", isHebrewName: true)
         .ontTitreCompact()
         .toolbar {
             if actif {
@@ -405,9 +572,66 @@ struct ChapterView: View {
             ToolbarItem(placement: ONTPlacement.retrait) {
                 Button { showingPicker = true } label: {
                     HStack(spacing: 4) {
-                        Text(pastille)
+                        // **Une ligne, le seul nom du registre** — le pont
+                        // quand il est allumé. Un second nom y a vécu une
+                        // matinée : « il prend de la place pour rien », Gloire,
+                        // 11 décembre 2026. Les deux noms sont dans l'en-tête.
+                        // **Un plafond, et le nom du livre qui cède.** Sans
+                        // lui, un nom long — « Apocalypse of Abraham · 2 » —
+                        // rendait la pastille plus large que la barre, et
+                        // iOS 26 repliait tout dans un menu « ••• » : plus de
+                        // pastille, plus de « AA », sauf en paysage. Relevé
+                        // par Gloire le 11 décembre 2026. Le rang et la
+                        // sélection restent entiers ; seul le nom se coupe.
+                        HStack(spacing: 0) {
+                            Text(pastilleParts.livre)
+                                // Le nom ONT du livre est de l'hébreu : le jeton,
+                                // même dans la pastille (Gloire, « PARTOUT »).
+                                .font(headerBookIsHebrew ? ONTUI.hebreu(.rappel) : ONTUI.subheadline.weight(.semibold))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                            Text(pastilleParts.suite)
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
+                        .font(ONTUI.subheadline.weight(.semibold))
+                        // **Une largeur explicite, mesurée.** Une barre d'outils
+                        // demande la taille idéale de ses boutons, et un
+                        // `maxWidth` ne la plafonne pas : le premier essai
+                        // débordait encore. On mesure le texte entier sur une
+                        // copie invisible, puis on pose min(mesure, plafond).
+                        // Deux corrections, relevées sur l'iPhone de Gloire :
+                        // avant la mesure, le **plafond** et jamais la longueur
+                        // entière — la barre décide de se replier au premier
+                        // passage et n'y revient pas ; et 2 pt de marge, car la
+                        // mesure porte sur un texte et l'affichage sur deux
+                        // (« Gene… · 1 » se coupait sans raison).
+                        .frame(
+                            width: largeurDePastille > 0
+                                ? min(largeurDePastille + 2, Self.plafondDePastille)
+                                : Self.plafondDePastille,
+                            alignment: .leading)
+                        // **La copie mesurée porte les polices de l'affichage.**
+                        // Elle était écrite tout en Jost, alors que le nom du
+                        // livre s'affiche en Literata italique (le jeton de
+                        // l'hébreu), plus large : la mesure sous-estimait, et
+                        // un nom court sortait tronqué (« Abc… · 1 ») avec la place
+                        // de l'écrire (Gloire, 17/12/26). Le plafond reste
+                        // pour les noms longs ; un nom court tient entier.
+                        .background {
+                            HStack(spacing: 0) {
+                                Text(pastilleParts.livre)
+                                    .font(headerBookIsHebrew ? ONTUI.hebreu(.rappel) : ONTUI.subheadline.weight(.semibold))
+                                Text(pastilleParts.suite)
+                            }
                             .font(ONTUI.subheadline.weight(.semibold))
                             .lineLimit(1)
+                            .fixedSize()
+                            .hidden()
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                                largeurDePastille = $0
+                            }
+                        }
                         Image(systemName: "chevron.down")
                             .font(.system(size: echelle(10), weight: .bold))
                     }
@@ -455,11 +679,11 @@ struct ChapterView: View {
         // cette pose, elle repeignait ses surfaces mais gardait le schéma de
         // couleurs du départ, et les commandes d'iOS devenaient illisibles —
         // « Thème » en noir sur l'aubergine. Il fallait relancer l'app.
-        .ontFeuille(presentee: $showingPicker, titre: "Aller au passage") {
+        .ontFeuille(presentee: $showingPicker, titre: String(localized: "Aller au passage")) {
             ReferencePicker(current: chapter)
                 .ontTheme(from: model.preferences)
         }
-        .ontFeuille(presentee: $showingSettings, titre: "Lecture") {
+        .ontFeuille(presentee: $showingSettings, titre: String(localized: "Lecture")) {
             // Le thème est reposé **ici aussi**, au plus près du contenu.
             //
             // Posé seulement autour de la pile, il repeignait les surfaces
@@ -504,13 +728,11 @@ struct ChapterView: View {
                 ? .impact(flexibility: .rigid, intensity: 0.7)
                 : nil
         }
-        .ontFeuille(objet: $sourceDemandee, titre: "Verset d'origine", paliers: .pleine) { ou in
-            FeuilleDuVersetSource(
-                titreDeLUnite: chapter.title, position: ou, sources: model.sources
-            )
+        .ontFeuille(objet: $sourceDemandee, titre: String(localized: "Verset d'origine"), paliers: .pleine) { ou in
+            SourceVerseSheet(unitTitle: chapter.title, position: ou, sources: model.sources)
             .ontTheme(from: theme.preferences)
         }
-        .ontFeuille(objet: $noteTarget, titre: "Note", paliers: .mesures([.medium])) { selection in
+        .ontFeuille(objet: $noteTarget, titre: String(localized: "Note"), paliers: .mesures([.medium])) { selection in
             NoteEditor(chapter: chapter, verse: selection.id)
                 .ontTheme(from: model.preferences)
         }
@@ -523,13 +745,13 @@ struct ChapterView: View {
         // Un lien partagé désigne un passage : on le sélectionne, sinon
         // l'expéditeur a choisi trois versets pour rien et le destinataire
         // doit deviner lesquels.
-        if !router.pendingSelection.isEmpty {
-            selection = router.pendingSelection
-            router.pendingSelection = []
-        }
-        if router.pendingShare {
-            router.pendingShare = false
-            autoShare = true
+        //
+        // **Seulement s'il nous est adressé**, comme `pendingVerse` plus bas :
+        // la vue qu'on quitte, ou une voisine, se restaure aussi, et prenait la
+        // sélection d'une autre unité. PRO-275.
+        if let recue = router.takeSelection(for: chapter.id) {
+            if !recue.verses.isEmpty { selection = recue.verses }
+            if recue.share { autoShare = true }
         }
 
         // **Borné aux versets qui existent.**
@@ -560,7 +782,7 @@ struct ChapterView: View {
         let demande = pourNous
             ?? (model.position?.chapterId == chapter.id ? model.position?.verse : nil)
         let vise = demande.flatMap { n in
-            chapter.verses.contains(where: { $0.n == n }) ? n : nil
+            chapter.versesWithQuotes.contains(where: { $0.n == n }) ? n : nil
         }
         // **Un verset hors bornes se dit, au lieu de s'évanouir.**
         //
@@ -596,8 +818,16 @@ struct ChapterView: View {
         // d'effacer ce qu'on allait viser.
         model.remember(chapter: chapter, verse: vise ?? chapter.verses.first?.n ?? 1)
 
+        // Un passage **visé** — résultat de recherche, lien vers un verset —
+        // s'allume ; une simple reprise de lecture, non. Ni quand l'arrivée
+        // porte déjà une sélection, qui fait son propre estompage.
+        let aAllumer = pourNous != nil && selection.isEmpty && router.spotlightRequested ? vise : nil
+        if pourNous != nil { router.spotlightRequested = false }
+        spotlight = nil
+
         guard let vise, vise > 1 else {
-            // Rien à viser.
+            // Rien à faire défiler — mais le premier verset s'allume quand même.
+            await allumer(aAllumer, using: proxy)
             return
         }
 
@@ -641,16 +871,97 @@ struct ChapterView: View {
         try? await Task.sleep(for: .milliseconds(120))
         guard !Task.isCancelled else { return }
         proxy.scrollTo(VerseAnchor(n: vise), anchor: .top)
+        await allumer(aAllumer, using: proxy)
+    }
+
+    /// L'ancre qui pose un verset à `hauteurDuVersetChoisi` de ce que la carte
+    /// laisse voir.
+    ///
+    /// Une ancre aligne la même fraction du verset et de la page **entière**,
+    /// d'où la hauteur du verset dans le calcul. Plus haut que la place libre,
+    /// il montre son début.
+    private func anchorAboveCard(verse: Int) -> UnitPoint {
+        let height = suivi.verseHeights[verse] ?? 0
+        let free = suivi.page.height - cardReserve - height
+        let whole = suivi.page.height - height
+        guard free > 0, whole > 0 else { return .top }
+        return UnitPoint(x: 0.5, y: Self.hauteurDuVersetChoisi * free / whole)
+    }
+
+    /// Rend la place de la carte sans que la page saute.
+    ///
+    /// Au bas d'un chapitre, la sélection a fait monter la page au-delà de sa
+    /// fin. Elle redescend comme elle est montée — « un scroll inversé »
+    /// (Gloire, 25/12/26, #1069). Ailleurs, elle ne bouge pas.
+    ///
+    /// **Défiler d'abord, rendre la place ensuite.** Animer la marge ne suffit
+    /// pas : la page est recalée sur sa fin dès la première image.
+    private func releaseCardReserve(using proxy: ScrollViewProxy) {
+        let beyondEnd = max(0, cardReserve - max(0, suivi.page.distanceToEnd))
+        guard beyondEnd > 1, !reduceMotion else {
+            cardReserve = 0
+            return
+        }
+        cardReserve = beyondEnd
+        glideBack = Task { @MainActor in
+            withAnimation(.easeInOut(duration: 0.7)) {
+                proxy.scrollTo(PageEndAnchor(), anchor: .bottom)
+            }
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            cardReserve = 0
+        }
+    }
+
+    /// Amène le verset au tiers haut de l'écran, puis l'allume — comme
+    /// Pinkha, 150 ms après.
+    ///
+    /// **Pas en haut.** Visé par `.top`, il se posait sous la pastille et le
+    /// bouton retour, à moitié caché — relevé par Gloire au premier essai,
+    /// capture à l'appui. Pinkha centre ; au tiers, l'œil le trouve là où il
+    /// lit, et le texte qui suit reste en vue.
+    private func allumer(_ verset: Int?, using proxy: ScrollViewProxy) async {
+        guard let verset else { return }
+        let ancre = UnitPoint(x: 0.5, y: 0.35)
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+            proxy.scrollTo(VerseAnchor(n: verset), anchor: ancre)
+        }
+        try? await Task.sleep(for: .milliseconds(150))
+        guard !Task.isCancelled else { return }
+        spotlight = verset
+        // **Une seconde visée, une fois la mise en page posée.** La pile est
+        // paresseuse : les versets se mesurent en apparaissant, et la position
+        // visée glisse pendant l'animation — le verset n'arrivait pas deux fois
+        // au même endroit, relevé par Gloire. Sans animation, et seulement si
+        // le lecteur n'a pas déjà repris la main.
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled, spotlight == verset else { return }
+        proxy.scrollTo(VerseAnchor(n: verset), anchor: ancre)
+    }
+
+    /// Un bloc de versets — il s'estompe verset par verset, jamais en entier.
+    static func isVerses(_ block: Block) -> Bool {
+        if case .verses = block { return true }
+        return false
+    }
+
+    /// Le bloc porte-t-il ce verset ?
+    static func block(_ block: Block, holds verse: Int) -> Bool {
+        if case .verses(let versets) = block { return versets.contains { $0.n == verse } }
+        return block.quotedVerse?.n == verse
     }
 
     /// Les blocs tels qu'ils sont rendus.
     ///
-    /// En lecture suivie, les versets consécutifs n'en font qu'un — sans quoi
-    /// le mode ne changeait rien là où le corpus découpe au verset, c'est-à-dire
-    /// presque partout. En mode d'étude, le découpage du corpus fait foi.
+    /// En lecture suivie, **les paragraphes du texte**, quand le vault les
+    /// porte ; sinon les versets consécutifs n'en font qu'un, sans quoi le mode
+    /// ne changeait rien là où le corpus découpe au verset. Fondre une unité
+    /// découpée donnait un mur de texte par section — « c'est un peu
+    /// indigeste », Gloire, 16/12/26 (#658). En mode d'étude, le découpage du
+    /// corpus fait foi.
     private var blocs: [Block] {
         theme.preferences.continuous
-            ? chapter.blocks.fusingConsecutiveVerses()
+            ? chapter.blocks.continuousReadingBlocks()
             : chapter.blocks
     }
 
@@ -674,7 +985,7 @@ struct ChapterView: View {
             if case .verses(let versets) = bloc {
                 return versets.contains { $0.n == verse }
             }
-            return false
+            return bloc.quotedVerse?.n == verse
         }
     }
 
@@ -689,27 +1000,97 @@ struct ChapterView: View {
         VerseRange.reference(selection, chapterTitle: chapter.title)
     }
 
+    /// **Les deux noms de l'en-tête, selon le registre** — et non le titre
+    /// figé du `.md`. Allumé, le pont passe en titre (« Genesis 4 », traduit
+    /// dans la langue du pont) et le nom ONT descend dessous ; éteint, c'est
+    /// l'inverse. Demandé par Gloire le 11 décembre 2026 : le sommaire suivait
+    /// le registre, l'en-tête du chapitre non. Une introduction n'a pas de
+    /// rang : elle garde le titre que la presse lui donne.
+    private var headerNames: (title: String, second: String?) {
+        guard chapter.n > 0, let book = model.outline(chapter.bookId) else {
+            return (chapter.title, chapter.subtitle?.french)
+        }
+        let recu = model.preferences.french
+        return (
+            "\(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: recu)) \(chapter.n)",
+            Registre.subtitle(ont: book.ontName(model.preferences.bookNaming), french: book.french, gloss: book.glose, receivedFrench: recu)
+                ?? chapter.subtitle?.french
+        )
+    }
+
+    /// Le nom du livre en tête est-il son nom ONT, donc de l'hébreu ?
+    private var headerBookIsHebrew: Bool {
+        guard let book = model.outline(chapter.bookId) else { return false }
+        return !Registre.frenchIsTitle(french: book.french, receivedFrench: model.preferences.french)
+    }
+
+    /// Le nom du livre seul, selon le registre — `nil` pour une introduction,
+    /// qui n'a pas de numéro et garde son titre.
+    private var headerBook: String? {
+        guard chapter.n > 0, let book = model.outline(chapter.bookId) else { return nil }
+        return Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: model.preferences.french)
+    }
+
+    /// **Le haut d'une unité, centré** : le nom du livre, puis son numéro en
+    /// grand — demandé par Gloire le 16 décembre 2026, image d'une Bible à
+    /// l'appui (« je trouve ça trop beau »). Le second nom, l'hébreu et la
+    /// référence suivent, centrés. Plus de filet doré : le modèle n'en a pas.
     @ViewBuilder
     private var header: some View {
-        VStack(alignment: .leading, spacing: spacing.s) {
-            Text(chapter.title)
-                .font(theme.type.display.font)
-                .foregroundStyle(theme.type.display.color)
-                // Le titre de l'unité : le premier repère du rotor, et celui
-                // qui ramène en haut d'un chapitre parcouru au doigt.
-                .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .center, spacing: spacing.s) {
+            Group {
+                if let book = headerBook {
+                    VStack(spacing: 0) {
+                        Text(book)
+                            .font(headerBookIsHebrew ? theme.type.unitBookHebrew.font : theme.type.unitBook.font)
+                            .foregroundStyle(theme.type.unitBook.color)
+                        Text(verbatim: "\(chapter.n)")
+                            .font(theme.type.unitNumber.font)
+                            .foregroundStyle(theme.type.unitNumber.color)
+                            .monospacedDigit()
+                    }
+                } else if chapter.n == 0, let book = model.outline(chapter.bookId) {
+                    // **L'introduction porte le nom du livre**, et non le titre
+                    // brut de son fichier (« CHANOKH », en capitales et dans
+                    // l'ancienne graphie) : « Ḥanokh », en Literata italique
+                    // et petites capitales. Gloire, 16 décembre 2026.
+                    Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: model.preferences.french))
+                        .font((headerBookIsHebrew ? theme.type.unitBookHebrew : theme.type.unitBook).font.lowercaseSmallCaps())
+                        .foregroundStyle(theme.type.unitBook.color)
+                } else {
+                    Text(headerNames.title)
+                        .font(theme.type.display.font)
+                        .foregroundStyle(theme.type.display.color)
+                }
+            }
+            .multilineTextAlignment(.center)
+            // Le titre de l'unité : le premier repère du rotor, et celui qui
+            // ramène en haut d'un chapitre parcouru au doigt. La voix lit
+            // « Genèse 4 », pas « Genèse », puis « 4 ».
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text(headerNames.title))
+            .accessibilityAddTraits(.isHeader)
 
             if let subtitle = chapter.subtitle {
-                HStack(spacing: spacing.s) {
-                    // Le pont de navigation : le nom français et le renvoi
-                    // biblique, jamais la désignation principale (§2.6).
-                    Text(subtitle.french).font(ONTUI.callout.italic())
-                    Text(subtitle.hebrew).font(theme.type.hebrew.font)
+                // L'un sous l'autre aux tailles d'accessibilité : côte à côte,
+                // les trois se coupaient en morceaux de deux lettres (#1154).
+                let row = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: spacing.s))
+                    : AnyLayout(HStackLayout(spacing: spacing.s))
+                row {
+                    // Le second nom selon le registre — le pont, ou le nom
+                    // ONT quand le français est en titre —, puis l'hébreu et
+                    // le renvoi biblique.
+                    // Le second nom est l'hébreu quand le français est en titre.
+                    Text(headerNames.second ?? subtitle.french)
+                        .font(headerBookIsHebrew ? ONTUI.callout.italic() : ONTUI.hebreu(.rappel))
+                    Text(subtitle.hebrew).font(theme.horsCorpus.type.hebrew.font)
                     if let reference = subtitle.reference {
                         Text(reference).font(ONTUI.callout.monospacedDigit())
                     }
                 }
                 .foregroundStyle(theme.ink.opacity(0.6))
+                .multilineTextAlignment(.center)
             }
 
             // Le libellé vient du statut, et non d'une chaîne écrite ici.
@@ -725,8 +1106,9 @@ struct ChapterView: View {
                     .padding(.top, spacing.xs)
             }
         }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, spacing.m)
         .opacity(dim)
-        GoldRule().opacity(dim)
     }
 }
 
@@ -734,6 +1116,7 @@ struct ChapterView: View {
 
 /// L'unité que le lecteur surligne, note et partage.
 private struct VerseRow: View {
+    @Environment(\.readingSpotlight) private var spotlight
     @Environment(\.ontSuivi) private var suivi
     @Environment(ReadingModel.self) private var model
     @Environment(\.ontTheme) private var theme
@@ -823,6 +1206,7 @@ private struct VerseRow: View {
         // Toute la boîte répond, pas seulement les lettres : viser un mot pour
         // désigner un verset serait un jeu d'adresse.
         .opacity(dim)
+        .modifier(SpotlightDimming(isDimmed: spotlight.map { $0 != verse.n } ?? false))
         .contentShape(.rect)
         .onTapGesture {
             if selected {
@@ -852,15 +1236,12 @@ private struct VerseRow: View {
         .ontAppuiLong(sentirLeContact: model.preferences.haptiques.contains(.contact)) { _ in
             sourceDemandee = position(de: verse, dans: chapter)
         }
-        .ontFeuille(objet: $sourceDemandee, titre: "Verset d'origine", paliers: .pleine) { ou in
-            FeuilleDuVersetSource(
-                titreDeLUnite: chapter.title,
-                position: ou,
-                sources: model.sources
-            )
+        .ontFeuille(objet: $sourceDemandee, titre: String(localized: "Verset d'origine"), paliers: .pleine) { ou in
+            SourceVerseSheet(unitTitle: chapter.title, position: ou, sources: model.sources)
             .ontTheme(from: theme.preferences)
         }
         .id(VerseAnchor(n: verse.n))
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { suivi.verseHeights[verse.n] = $0 }
         // La **visibilité**, pas l'apparition. Depuis que la pile n'est plus
         // paresseuse, toutes les lignes apparaissent d'un coup au chargement :
         // `onAppear` enregistrait donc le chapitre entier en une fois, et la
@@ -884,7 +1265,9 @@ private struct VerseRow: View {
 /// le geste de YouVersion et de Bible Strong — on désigne, puis on agit.
 private struct VerseActionBar: View {
     @Environment(ReadingModel.self) private var model
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
     @Environment(\.ontTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
     var spacing = ONTSpacing()
     var echelle = ONTScaled()
 
@@ -941,22 +1324,10 @@ private struct VerseActionBar: View {
         .padding(.bottom, 14)
         .padding(.horizontal, 18)
         .frame(maxWidth: .infinity)
-        .background {
-            // Une fenêtre posée sur la page, détachée des quatre bords : le
-            // texte continue de courir derrière elle, et la carte se lit comme
-            // un objet qu'on peut écarter — pas comme un morceau de l'écran.
-            RoundedRectangle(cornerRadius: ONTRadius.barreDActions, style: .continuous)
-                .fill(theme.surface)
-                .shadow(
-                    color: .black.opacity(theme.mode.isDark ? 0.6 : 0.18),
-                    radius: 22,
-                    y: 4
-                )
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: ONTRadius.barreDActions, style: .continuous)
-                .strokeBorder(theme.separator)
-        }
+        // Une fenêtre posée sur la page, détachée des quatre bords : le texte
+        // continue de courir derrière elle — et, depuis iOS 26, se devine à
+        // travers le verre. Voir `FondDeVerre`.
+        .modifier(FondDeVerre(theme: theme, forme: RoundedRectangle(cornerRadius: ONTRadius.barreDActions, style: .continuous)))
         .padding(.horizontal, 14)
         .padding(.bottom, 10)
         // La poignée promettait un geste que la carte ne tenait pas : elle
@@ -985,13 +1356,13 @@ private struct VerseActionBar: View {
                         // reprend la carte là où le doigt l'a laissée.
                         selection.removeAll()
                     } else {
-                        withAnimation(ONTMouvement.retourDeCarte) {
+                        ONTMouvement.avec(reduireLeMouvement, ONTMouvement.retourDeCarte) {
                             glissement = 0
                         }
                     }
                 }
         )
-        .ontFeuille(objet: $partage, titre: "Partager") { item in
+        .ontFeuille(objet: $partage, titre: String(localized: "Partager")) { item in
             ONTActivityView(items: item.items)
         }
         .task {
@@ -1048,7 +1419,7 @@ private struct VerseActionBar: View {
         HStack(spacing: 0) {
             ForEach(HighlightColor.allCases, id: \.self) { color in
                 Button {
-                    model.apply(color, to: selection, in: chapter)
+                    confirm(model.apply(color, to: selection, in: chapter))
                 } label: {
                     RoundedRectangle(cornerRadius: ONTRadius.pastilleDeCouleur, style: .continuous)
                         .fill(ONTColors.highlight(color, theme.mode))
@@ -1078,7 +1449,7 @@ private struct VerseActionBar: View {
             }
 
             Button {
-                model.clearHighlights(selection, in: chapter)
+                confirm(model.clearHighlights(selection, in: chapter))
             } label: {
                 Image(systemName: "eraser")
                     .font(.system(size: echelle(15), weight: .medium))
@@ -1100,6 +1471,17 @@ private struct VerseActionBar: View {
         }
     }
 
+    /// Dit ce qui vient de changer, et offre de le défaire — la gomme emporte
+    /// aussi les notes, sans rien demander.
+    private func confirm(_ change: HighlightChange?) {
+        guard let change else { return }
+        messages?.show(
+            BriefMessage(
+                change.isRemoval ? String(localized: "Surlignage retiré") : String(localized: "Surligné"),
+                systemImage: change.isRemoval ? "eraser" : "highlighter"
+            ) { [model] in model.undo(change) })
+    }
+
     /// Les actions : tuile au-dessus, mot en dessous.
     ///
     /// Le mot sous la tuile plutôt que dedans — la cible reste carrée et
@@ -1110,7 +1492,7 @@ private struct VerseActionBar: View {
             // porter une sur un intervalle, et faire semblant en écrivant le
             // même texte partout produirait cinq notes à corriger une à une.
             if selection.count == 1, let only = selection.first {
-                ActionTile(title: "Noter", icon: "square.and.pencil") {
+                ActionTile(title: String(localized: "Noter"), icon: "square.and.pencil") {
                     noteTarget = VerseSelection(only)
                 }
                 .frame(maxWidth: .infinity)
@@ -1130,13 +1512,13 @@ private struct VerseActionBar: View {
                 //
                 // Deux chemins pour un geste, et c'est le patron d'iOS : un qui
                 // s'apprend, un qui va vite.
-                ActionTile(title: "Origine", icon: "character.book.closed") {
+                ActionTile(title: String(localized: "Origine"), icon: "character.book.closed") {
                     sourceDemandee = positionDuVerset(only)
                     selection.removeAll()
                 }
                 .frame(maxWidth: .infinity)
             }
-            ActionTile(title: "Copier", icon: "doc.on.doc") {
+            ActionTile(title: String(localized: "Copier"), icon: "doc.on.doc") {
                 // **Le lien vient aussi.**
                 //
                 // Le partage l'emportait, le presse-papier non — et rien ne le
@@ -1150,11 +1532,12 @@ private struct VerseActionBar: View {
                 // que le destinataire peut citer le texte sans traîner
                 // l'adresse.
                 ONTPressePapier.poser(texteACopier)
+                messages?.show(BriefMessage(String(localized: "Copié"), systemImage: "doc.on.doc"))
                 selection.removeAll()
             }
             .frame(maxWidth: .infinity)
 
-            ActionTile(title: "Partager", icon: "square.and.arrow.up") {
+            ActionTile(title: String(localized: "Partager"), icon: "square.and.arrow.up") {
                 // Le lien accompagne le texte quand il en existe un. Deux
                 // objets dans la même feuille : la messagerie prend le texte,
                 // et les applications qui savent lire une URL en tirent un
@@ -1163,7 +1546,7 @@ private struct VerseActionBar: View {
             }
             .frame(maxWidth: .infinity)
 
-            ActionTile(title: "Image", icon: "photo") {
+            ActionTile(title: String(localized: "Image"), icon: "photo") {
                 let choisis = chapterVerses.filter { selection.contains($0.n) }
                 guard let image = ONTShareImage.render(
                     verses: choisis,
@@ -1177,7 +1560,7 @@ private struct VerseActionBar: View {
             }
             .frame(maxWidth: .infinity)
 
-            ActionTile(title: "Tout", icon: "checklist") {
+            ActionTile(title: String(localized: "Tout"), icon: "checklist") {
                 selection = Set(chapterVerses.map(\.n))
             }
             .frame(maxWidth: .infinity)
@@ -1189,6 +1572,7 @@ private struct VerseActionBar: View {
         chapter.blocks
             .compactMap { block -> [Verse]? in
                 if case .verses(let group) = block { return group }
+                if let quoted = block.quotedVerse { return [quoted] }
                 return nil
             }
             .flatMap(\.self)
@@ -1290,10 +1674,7 @@ private struct ActionTileLabel: View {
                 .font(.system(size: ONTUI.points(18), weight: .medium))
                 .foregroundStyle(theme.accent)
                 .frame(width: 52, height: 44)
-                .background(
-                    RoundedRectangle(cornerRadius: ONTRadius.outil, style: .continuous)
-                        .fill(theme.accent.opacity(0.12))
-                )
+                .modifier(BoutonDeVerre(theme: theme))
             Text(title)
                 .font(ONTUI.caption2)
                 .foregroundStyle(theme.ink.opacity(0.7))
@@ -1310,6 +1691,59 @@ private struct ActionTileLabel: View {
 /// écrite une seule fois. L'identité de la vue change quand on passe de l'un à
 /// l'autre — c'est-à-dire au premier verset désigné et au dernier relâché,
 /// deux fois par sélection, jamais pendant.
+/// **La carte des actions en Liquid Glass**, comme la feuille de partage
+/// d'iOS 26 (Gloire, 17/12/26, capture à l'appui : « ce magnifique menu avec
+/// un fond flou, transparent, liquid glass ; je veux le même »). Le verre
+/// floute la page dessous au lieu de la cacher sous un fond plein. Sans le
+/// verre (avant iOS 26), le fond d'avant : surface, ombre, liseré.
+private struct FondDeVerre<Forme: Shape>: ViewModifier {
+    let theme: ONTTheme
+    let forme: Forme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            // **`.clear`, le verre le plus transparent.** Gloire, 17/12/26 :
+            // « je veux le minimum, comme ce que j'ai mis dans mes réglages ».
+            // Le curseur Clair ↔ Teinté d'iOS ne se lit par aucune API
+            // publique (SDK 27.3, et rien de documenté ailleurs), et il ne
+            // modulait pas la carte en `.regular` : la variante est posée ici.
+            // « Réduire la transparence » reste respecté par le système.
+            //
+            // **Teinté de la surface à 40 %**, entre les deux : `.regular` était
+            // trop opaque, `.clear` seul trop transparent (« rends plus
+            // opaque », même soir). La teinte vient du thème, donc suit le
+            // sombre.
+            content.glassEffect(.clear.tint(theme.surface.opacity(0.4)), in: forme)
+        } else {
+            content
+                .background {
+                    forme
+                        .fill(theme.surface)
+                        .shadow(color: .black.opacity(theme.mode.isDark ? 0.6 : 0.18), radius: 22, y: 4)
+                }
+                .overlay { forme.stroke(theme.separator) }
+        }
+    }
+}
+
+/// La pastille d'une tuile en verre, qui réagit au toucher — les boutons de
+/// la feuille de partage. Une capsule et non un cercle : la pastille garde ses
+/// 52 × 44 points mesurés (voir `ActionTileLabel`). Sans le verre, la teinte
+/// d'avant.
+private struct BoutonDeVerre: ViewModifier {
+    let theme: ONTTheme
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            content.glassEffect(.clear.interactive(), in: RoundedRectangle(cornerRadius: ONTRadius.outil, style: .continuous))
+        } else {
+            content.background(
+                RoundedRectangle(cornerRadius: ONTRadius.outil, style: .continuous)
+                    .fill(theme.accent.opacity(0.12)))
+        }
+    }
+}
+
 private struct Estompage: ViewModifier {
     let moteur: ONTProseRenderer?
 
@@ -1389,6 +1823,8 @@ private struct Prose: View, Equatable {
 /// les numéros sont là, en exposant — mais elle ne coupe plus la phrase.
 /// C'est la lecture suivie ; le bloc par verset reste le mode d'étude.
 private struct FlowingVerses: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.readingSpotlight) private var spotlight
     @Environment(\.ontSuivi) private var suivi
     @Environment(ReadingModel.self) private var model
     @Environment(Router.self) private var router
@@ -1507,6 +1943,42 @@ private struct FlowingVerses: View {
         !selection.isEmpty && hauteur > 0 && hauteur <= plafondDuTampon
     }
 
+    /// Le verset trouvé, s'il est dans ce bloc — voir `SpotlightDimming`.
+    private var spotlightLocal: Set<Int> {
+        guard let spotlight, verses.contains(where: { $0.n == spotlight }) else { return [] }
+        return [spotlight]
+    }
+
+    /// **Le focus au verset près, dans le texte continu.** Un morceau porte
+    /// plusieurs versets : l'estomper ou non laissait les voisins du verset
+    /// trouvé aussi nets que lui — relevé par Gloire sur un premier verset. Le moteur
+    /// qui estompe déjà les versets non sélectionnés le fait ici pour le seul
+    /// verset trouvé, sans trait de sélection.
+    private var peutAllumer: Bool {
+        selection.isEmpty && !spotlightLocal.isEmpty && hauteur > 0 && hauteur <= plafondDuTampon
+    }
+
+    private var moteurDEstompage: ONTProseRenderer? {
+        if peutEstomper {
+            return ONTProseRenderer(
+                selection: selectionLocale,
+                uneSelectionExiste: true,
+                estompe: ONTColors.dimmedOpacity,
+                trait: ONTColors.accent(theme.mode).opacity(0.8),
+                corps: theme.scaledTextSize)
+        }
+        if peutAllumer {
+            return ONTProseRenderer(
+                selection: spotlightLocal,
+                uneSelectionExiste: true,
+                estompe: 0.45,
+                trait: .clear,
+                corps: theme.scaledTextSize,
+                flou: reduceMotion ? 0 : 3)
+        }
+        return nil
+    }
+
     /// En combien de morceaux rendre ce bloc — calibré sur la hauteur mesurée.
     /// **La hauteur visée par morceau, et pourquoi ce n'est plus le tampon.**
     ///
@@ -1603,6 +2075,11 @@ private struct FlowingVerses: View {
                 )
                 .equatable()
                 .opacity(selection.isEmpty || !designes.isEmpty ? 1 : ONTColors.dimmedOpacity)
+                // Le paragraphe continu est un seul texte, qu'on ne floute pas
+                // en partie : le focus estompe les **morceaux** qui ne portent
+                // pas le verset trouvé.
+                .modifier(SpotlightDimming(
+                    isDimmed: spotlight.map { verset in !groupe.contains { $0.n == verset } } ?? false))
             }
         }
         // **L'appui long, en prose continue.** Il n'y a pas de vue par verset
@@ -1671,13 +2148,7 @@ private struct FlowingVerses: View {
         // la largeur de l'écran. Une estimation se tromperait exactement là où
         // le lecteur a le plus grossi son texte.
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hauteur = $0 }
-        .modifier(Estompage(moteur: peutEstomper ? ONTProseRenderer(
-            selection: selectionLocale,
-            uneSelectionExiste: true,
-            estompe: ONTColors.dimmedOpacity,
-            trait: ONTColors.accent(theme.mode).opacity(0.8),
-            corps: theme.scaledTextSize
-        ) : nil))
+        .modifier(Estompage(moteur: moteurDEstompage))
         .padding(.horizontal, spacing.xs)
         // Des ancres invisibles, une par verset, **derrière** la prose.
         //
@@ -1709,6 +2180,9 @@ private struct FlowingVerses: View {
                         Color.clear
                             .frame(height: cadre.size.height * part.part)
                             .id(VerseAnchor(n: part.verset))
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                                suivi.verseHeights[part.verset] = $0
+                            }
                             .onScrollVisibilityChange(threshold: 0.5) { visible in
                                 if visible { suivi.entre(part.verset) } else { suivi.sort(part.verset) }
                             }
@@ -1793,21 +2267,28 @@ private struct BlockView: View {
     /// Les versets gèrent leur propre opacité, verset par verset.
     private var isVerses: Bool {
         if case .verses = block { return true }
-        return false
+        // Une citation-verset s'estompe comme un verset, et non comme un bloc :
+        // sinon, sélectionnée, elle serait atténuée par-dessus sa propre sélection.
+        return block.quotedVerse != nil
     }
 
     @ViewBuilder
     private var content: some View {
         switch block {
-        case .heading(_, let nodes):
-            Text(ONTTextRenderer.compose(nodes, theme: theme))
-                .font(theme.type.heading.font)
-                // Les intertitres du corps — « Noach trouve grâce », « les fils
-                // d'Elohim et les Nephilim ». Ce sont eux qui font d'un chapitre
-                // une suite de scènes plutôt qu'un mur, et c'est par eux qu'on
-                // navigue quand on ne voit pas la page.
+        case .heading(let niveau, let nodes):
+            // Les intertitres du corps — « Noach trouve grâce », « les fils
+            // d'Elohim et les Nephilim ». Ce sont eux qui font d'un chapitre
+            // une suite de scènes plutôt qu'un mur, et c'est par eux qu'on
+            // navigue quand on ne voit pas la page.
+            //
+            // **Le style passe par `fond:` et non par `.font()`.** Les deux
+            // modificateurs qui étaient ici ne peignaient rien : `compose`
+            // pose la fonte sur chaque morceau, et un attribut de morceau
+            // passe devant le modificateur du `Text`. L'intertitre s'est donc
+            // affiché en Literata encre pendant des semaines, alors que le
+            // jeton déclare Jost demi-gras en `brandInk`.
+            Text(ONTTextRenderer.compose(nodes, theme: theme, fond: niveau <= 2 ? theme.type.heading : theme.type.subheading))
                 .accessibilityAddTraits(.isHeader)
-                .foregroundStyle(theme.type.heading.color)
                 .padding(.top, spacing.s)
 
         case .verses(let verses):
@@ -1836,12 +2317,31 @@ private struct BlockView: View {
                 .textSelection(.enabled)
 
         case .quote(let nodes):
-            Text(ONTTextRenderer.compose(nodes, theme: theme))
-                .lineSpacing(theme.lineSpacing)
-                .padding(.leading, spacing.m)
-                .overlay(alignment: .leading) {
-                    Rectangle().fill(ONTColors.gold).frame(width: 3)
+            // ## Une citation, et non plus un encart
+            //
+            // La barre dorée est partie. Gloire, le 10 décembre 2026 : « je veux
+            // que tu enlèves la barre jaune, juste une indentation c'est
+            // suffisant et rends-la cliquable ». Le retrait suffit à dire
+            // « ceci est cité ».
+            //
+            // Et une citation numérotée est un verset de l'unité : elle passe
+            // par `VerseRow`, comme les autres — sélection, surlignage, partage,
+            // numéro posé comme celui de ses voisins.
+            Group {
+                if let verse = block.quotedVerse {
+                    VerseRow(
+                        verse: verse,
+                        chapter: chapter,
+                        noteTarget: $noteTarget,
+                        selection: $selection,
+                        sourceDemandee: $sourceDemandee
+                    )
+                } else {
+                    Text(ONTTextRenderer.compose(nodes, theme: theme))
+                        .lineSpacing(theme.lineSpacing)
                 }
+            }
+            .padding(.leading, spacing.l)
 
         case .list(let ordered, let items):
             VStack(alignment: .leading, spacing: spacing.s) {
@@ -1902,7 +2402,7 @@ private struct FooterView: View {
             .foregroundStyle(ONTColors.accent(theme.mode))
 
             if !footer.notes.isEmpty {
-                SectionCaption("Décisions terminologiques")
+                SectionCaption(String(localized: "Décisions terminologiques"))
                 ForEach(Array(footer.notes.enumerated()), id: \.offset) { _, note in
                     Text(plain(note)).font(ONTUI.footnote).foregroundStyle(.secondary)
                 }
@@ -2045,8 +2545,14 @@ public struct ReadingSettingsSheet: View {
     /// courant, et l'aperçu retombe alors sur la dernière lecture.
     private let chapter: Chapter?
 
-    public init(chapter: Chapter? = nil) {
+    /// Le thème se choisit ici quand on lit (« AA »). Depuis le Compte, il a sa
+    /// propre section, « Interface » : le montrer aussi un écran plus loin
+    /// donnerait deux portes au même réglage (#1099).
+    private let showsTheme: Bool
+
+    public init(chapter: Chapter? = nil, showsTheme: Bool = true) {
         self.chapter = chapter
+        self.showsTheme = showsTheme
     }
 
     @State private var confirmeReset = false
@@ -2099,18 +2605,20 @@ public struct ReadingSettingsSheet: View {
                         .font(ONTUI.enteteDeListe)
                 } footer: {
                     Text(
-                        "À la suite, les versets coulent en prose et leurs numéros "
-                            + "passent en exposant — c'est la lecture suivie. En blocs, "
-                            + "chaque verset se tient seul : c'est le mode d'étude."
-                            + "\n\nCouper les mots resserre la justification et "
-                            + "supprime les lézardes blanches d'une colonne étroite. "
-                            + "Éteint par défaut : la césure hache les mots, et qui "
-                            + "grossit le texte pour le voir se retrouve avec plus de "
-                            + "coupures, pas moins.\n\nAllumée, elle coupe **en "
-                            + "français** — les motifs de coupure sont propres à "
-                            + "chaque langue, et sans le déclarer un téléphone réglé "
-                            + "en anglais couperait « pro-blème » au lieu de "
-                            + "« pro-blè-me »."
+                        """
+                            À la suite, les versets coulent en prose et leurs numéros \
+                            passent en exposant — c'est la lecture suivie. En blocs, \
+                            chaque verset se tient seul : c'est le mode d'étude.\
+                            \n\nCouper les mots resserre la justification et \
+                            supprime les lézardes blanches d'une colonne étroite. \
+                            Éteint par défaut : la césure hache les mots, et qui \
+                            grossit le texte pour le voir se retrouve avec plus de \
+                            coupures, pas moins.\n\nAllumée, elle coupe **en \
+                            français** — les motifs de coupure sont propres à \
+                            chaque langue, et sans le déclarer un téléphone réglé \
+                            en anglais couperait « pro-blème » au lieu de \
+                            « pro-blè-me ».
+                            """
                     )
                         .font(ONTUI.piedDeListe)
                 }
@@ -2124,9 +2632,11 @@ public struct ReadingSettingsSheet: View {
                         .font(ONTUI.enteteDeListe)
                 } footer: {
                     Text(
-                        "Le corps de la traduction reste toujours visible. "
-                            + "Les gloses explicitent l'implicite hébreu ; "
-                            + "le niveau 3 donne le mot original."
+                        """
+                            Le corps de la traduction reste toujours visible. \
+                            Les gloses explicitent l'implicite hébreu ; \
+                            le niveau 3 donne le mot original.
+                            """
                     )
                         .font(ONTUI.piedDeListe)
                 }
@@ -2144,8 +2654,10 @@ public struct ReadingSettingsSheet: View {
                         .font(ONTUI.enteteDeListe)
                 } footer: {
                     Text(
-                        "Cette taille s'ajoute au réglage système : agrandir le texte dans "
-                            + "Réglages › Affichage agrandit aussi celui-ci."
+                        """
+                            Cette taille s'ajoute au réglage système : agrandir le texte dans \
+                            Réglages › Affichage agrandit aussi celui-ci.
+                            """
                     )
                         .font(ONTUI.piedDeListe)
                 }
@@ -2160,23 +2672,60 @@ public struct ReadingSettingsSheet: View {
                         .font(ONTUI.enteteDeListe)
                 } footer: {
                     Text(
-                        "Chaque nom est composé dans sa propre fonte : "
-                            + "ce que vous voyez est ce que vous lirez."
+                        """
+                            Chaque nom est composé dans sa propre fonte : \
+                            ce que vous voyez est ce que vous lirez.
+                            """
+                    )
+                        .font(ONTUI.piedDeListe)
+                }
+                .ontRow()
+
+                // Deux réglages pour l'hébreu, et pas un (Gloire, 23/12/26) :
+                // voir `HebrewFont`.
+                Section {
+                    ForEach(HebrewFont.forCorpus, id: \.self) { font in
+                        HebrewFontRow(font: font, selection: $model.preferences.corpusHebrewFont)
+                    }
+                } header: {
+                    Text("Hébreu du texte")
+                        .font(ONTUI.enteteDeListe)
+                } footer: {
+                    Text(
+                        """
+                            Seules ces deux fontes posent la voyelle et l'accent \
+                            de cantillation côte à côte sous une même lettre.
+                            """
                     )
                         .font(ONTUI.piedDeListe)
                 }
                 .ontRow()
 
                 Section {
-                    ThemeRow(selection: $model.preferences.theme)
+                    ForEach(HebrewFont.forInterface, id: \.self) { font in
+                        HebrewFontRow(font: font, selection: $model.preferences.interfaceHebrewFont)
+                    }
                 } header: {
-                    Text("Thème")
+                    Text("Hébreu de l'interface")
                         .font(ONTUI.enteteDeListe)
                 } footer: {
-                    Text("Mystique est la peau du site ontbible.com — nuit aubergine et or.")
+                    Text("Le lexique, les fiches, les introductions et les titres.")
                         .font(ONTUI.piedDeListe)
                 }
                 .ontRow()
+
+                if showsTheme {
+                    Section {
+                        ThemeRow(selection: $model.preferences.theme)
+                    } header: {
+                        Text("Thème")
+                            .font(ONTUI.enteteDeListe)
+                    } footer: {
+                        Text("Mystique est la peau du site ontbible.com — nuit aubergine et or.")
+                            .font(ONTUI.piedDeListe)
+                    }
+                    .ontRow()
+                }
 
                 SectionsHaptiques(haptiques: $model.preferences.haptiques)
 
@@ -2190,8 +2739,10 @@ public struct ReadingSettingsSheet: View {
                     .disabled(model.preferences.isDisplayDefault)
                 } footer: {
                     Text(
-                        "Ramène disposition, niveaux, corps, fonte et thème à leur "
-                            + "état de départ. Le rappel du verset du jour n'est pas touché."
+                        """
+                            Ramène disposition, niveaux, corps, fonte et thème à leur \
+                            état de départ. Le rappel du verset du jour n'est pas touché.
+                            """
                     )
                         .font(ONTUI.piedDeListe)
                 }
@@ -2259,8 +2810,10 @@ private struct SectionsHaptiques: View {
         } header: {
             Text("Retour haptique").font(ONTUI.enteteDeListe)
         } footer: {
-            Text("Les vibrations qui répondent à vos gestes sur le texte. "
-                 + "Chacune se coupe séparément ci-dessous.")
+            Text("""
+                Les vibrations qui répondent à vos gestes sur le texte. \
+                Chacune se coupe séparément ci-dessous.
+                """)
                 .font(ONTUI.piedDeListe)
         }
         .ontRow()
@@ -2277,8 +2830,10 @@ private struct SectionsHaptiques: View {
                 }
             }
         } footer: {
-            Text("« Le doigt se pose » répond à chaque contact sur le texte, "
-                 + "défilement compris — c'est le prix d'une réponse immédiate.")
+            Text("""
+                « Le doigt se pose » répond à chaque contact sur le texte, \
+                défilement compris — c'est le prix d'une réponse immédiate.
+                """)
                 .font(ONTUI.piedDeListe)
         }
         .ontRow()
@@ -2420,11 +2975,20 @@ private struct SettingsPreview: View {
 /// Le menu, et lui seul. À quatre thèmes, un segmenté tronque « Parchemin » et
 /// « Mystique » — d'autant plus vite que le lecteur a monté sa taille de texte,
 /// c'est-à-dire exactement quand il a besoin de lire les libellés.
-private struct ThemeRow: View {
+public struct ThemeRow: View {
     @Environment(\.ontTheme) private var theme
-    @Binding var selection: ReadingTheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding private var selection: ReadingTheme
+    private let systemImage: String?
 
-    var body: some View {
+    /// `systemImage` accompagne le libellé là où les rangées voisines en
+    /// portent une — la section « Interface » du Compte.
+    public init(selection: Binding<ReadingTheme>, systemImage: String? = nil) {
+        _selection = selection
+        self.systemImage = systemImage
+    }
+
+    public var body: some View {
         Menu {
             // Des boutons, et non un `Picker` niché dans le menu.
             //
@@ -2447,20 +3011,74 @@ private struct ThemeRow: View {
                 }
             }
         } label: {
-            HStack(spacing: 8) {
-                Text("Thème")
-                    .foregroundStyle(theme.ink)
-                    .font(ONTUI.ligneDeListe)
-                Spacer(minLength: 8)
-                Text(selection.label).font(ONTUI.body)
-                    .foregroundStyle(ONTColors.brandInk(theme.mode))
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(ONTUI.footnote.weight(.semibold))
-                    .foregroundStyle(ONTColors.brandInk(theme.mode))
+            // En gros texte, la valeur passe dessous : côte à côte, « Thème »
+            // se coupait après sa première lettre.
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                title
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 8) {
+                    Text(selection.label).font(ONTUI.body)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(ONTUI.footnote.weight(.semibold))
+                }
+                .foregroundStyle(ONTColors.brandInk(theme.mode))
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var title: some View {
+        if let systemImage {
+            Label("Thème", systemImage: systemImage)
+        } else {
+            Text("Thème")
+                .foregroundStyle(theme.ink)
+                .font(ONTUI.ligneDeListe)
+        }
+    }
+}
+
+/// Une fonte hébraïque, montrée sur un mot vocalisé : c'est le niqqud qu'on
+/// choisit autant que la lettre.
+private struct HebrewFontRow: View {
+    @Environment(\.ontTheme) private var theme
+    let font: HebrewFont
+    @Binding var selection: HebrewFont
+
+    private var chosen: Bool { selection == font }
+
+    var body: some View {
+        Button {
+            selection = font
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(font.label)
+                        .font(ONTUI.body)
+                        .foregroundStyle(theme.ink)
+                    Text(font.note)
+                        .font(ONTUI.footnote)
+                        .foregroundStyle(theme.ink.opacity(0.6))
+                }
+                Spacer(minLength: 8)
+                Text(verbatim: "בְּרֵאשִׁית")
+                    .font(ONTFonts.hebrew(font, size: ONTUI.points(24)))
+                    .foregroundStyle(theme.ink)
+                    .accessibilityHidden(true)
+                Image(systemName: "checkmark")
+                    .font(ONTUI.body.weight(.semibold))
+                    .foregroundStyle(theme.accent)
+                    .opacity(chosen ? 1 : 0)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
     }
 }
 

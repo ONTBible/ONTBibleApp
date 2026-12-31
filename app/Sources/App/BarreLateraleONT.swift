@@ -18,6 +18,7 @@ struct BarreLateraleONT: View {
     @Environment(ReadingModel.self) private var reading
     @Environment(AccountModel.self) private var compte
     @Environment(\.ontTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
     private var espace = ONTSpacing()
 
     var body: some View {
@@ -30,17 +31,20 @@ struct BarreLateraleONT: View {
             // lieux ; celle-ci est un signet.
             Section {
                 LigneDeBarre(
-                    cible: .reprendre, titre: "Reprendre", symbole: "bookmark.fill")
+                    cible: .reprendre, titre: String(localized: "Reprendre"), symbole: "bookmark.fill")
             }
             Section {
-                LigneDeBarre(cible: .qahal, titre: "Qahal", symbole: "person.2.fill")
-                LigneDeBarre(cible: .bible, titre: "Bible", symbole: "book.closed.fill")
                 LigneDeBarre(
-                    cible: .lexicon, titre: "Lexique",
+                    cible: .qahal, titre: String(localized: "Qahal"), symbole: "person.2.fill",
+                    latin: "Qahal")  // ne se traduit pas : la forme latine, au survol
+                LigneDeBarre(cible: .bible, titre: String(localized: "Bible"), symbole: "book.closed.fill")
+                LigneDeBarre(
+                    cible: .chuqqot, titre: String(localized: "Ḥuqqot"),
+                    symbole: "books.vertical.fill",
+                    latin: "Ḥuqqot")  // ne se traduit pas : la forme latine, au survol
+                LigneDeBarre(
+                    cible: .lexicon, titre: String(localized: "Lexique"),
                     symbole: "character.book.closed.fill")
-                LigneDeBarre(
-                    cible: .chuqqot, titre: "Chuqqot",
-                    symbole: "square.stack.3d.up.fill")
             }
             // Seulement les corpus qui ont un livre à proposer : un en-tête
             // « Berit Hadashah » suivi de rien annoncerait un rayon vide.
@@ -57,7 +61,7 @@ struct BarreLateraleONT: View {
                     if !repliés.contains(corpus.id) {
                         ForEach(livresRédigés(de: corpus)) { livre in
                             LigneDeBarre(
-                                cible: .book(livre.id), titre: livre.title,
+                                cible: .book(livre.id), titre: Registre.title(ont: livre.ontName(reading.preferences.bookNaming), french: livre.french, receivedFrench: reading.preferences.french),
                                 symbole: "book.pages")
                         }
                     }
@@ -85,8 +89,9 @@ struct BarreLateraleONT: View {
                         basculer(corpus)
                     } label: {
                         HStack(spacing: espace.xs) {
-                            Text(corpus.title)
-                                .font(.custom(ONTFonts.navigation, size: ONTUI.points(10)))
+                            Text(Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: reading.preferences.french))
+                                // En petites capitales, comme dans la Bible.
+                                .font(ONTUI.nom(.legendeFine, hebreu: !Registre.frenchIsTitle(french: corpus.french, receivedFrench: reading.preferences.french)).lowercaseSmallCaps())
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.down")
                                 .font(.system(size: ONTUI.points(9), weight: .semibold))
@@ -180,7 +185,7 @@ struct BarreLateraleONT: View {
         ONTHaptique.cran()
         // Le ressort et non la rampe : le pli d'une section est le geste le
         // plus visible de la barre, c'est lui qui donne le tempérament.
-        withAnimation(ONTMouvement.ressort) {
+        ONTMouvement.avec(reduireLeMouvement, ONTMouvement.ressort) {
             if repliés.contains(corpus.id) {
                 repliés.remove(corpus.id)
             } else {
@@ -238,6 +243,10 @@ struct LigneDeBarre: View {
     let cible: Router.TabID
     let titre: String
     let icone: IconeDeLigne
+    /// La forme latine d'une notion ONT, montrée au survol quand le titre est
+    /// écrit dans une autre écriture — カハル, 卡哈尔. Décision de Gloire,
+    /// 11 décembre 2026 : kana et caractères dans le titre, le latin au survol.
+    let latin: String?
 
     @Environment(Router.self) private var router
     @Environment(\.ontTheme) private var theme
@@ -245,15 +254,16 @@ struct LigneDeBarre: View {
     private var espace = ONTSpacing()
     private var échelle = ONTScaled()
 
-    init(cible: Router.TabID, titre: String, icone: IconeDeLigne) {
+    init(cible: Router.TabID, titre: String, icone: IconeDeLigne, latin: String? = nil) {
         self.cible = cible
         self.titre = titre
         self.icone = icone
+        self.latin = latin
     }
 
     /// Le raccourci du cas courant.
-    init(cible: Router.TabID, titre: String, symbole: String) {
-        self.init(cible: cible, titre: titre, icone: .symbole(symbole))
+    init(cible: Router.TabID, titre: String, symbole: String, latin: String? = nil) {
+        self.init(cible: cible, titre: titre, icone: .symbole(symbole), latin: latin)
     }
 
     private var choisie: Bool { router.tab == cible }
@@ -295,6 +305,8 @@ struct LigneDeBarre: View {
             .contentShape(.rect)
         }
         .buttonStyle(.ontLigne)
+        // Le survol ne dit rien quand le titre est déjà la forme latine.
+        .help(latin.flatMap { $0 == titre ? nil : Text(verbatim: $0) } ?? Text(verbatim: ""))
         .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)

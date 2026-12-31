@@ -67,12 +67,43 @@ public struct VersetAffiche: Identifiable, Hashable, Sendable {
     /// Le verset entier, joint — il garde la ponctuation que les mots perdent.
     public let texte: String
     public let mots: [MotAffiche]
+    /// Le bloc du témoin que `texte` reproduit — un chapitre entier, « 12 » —
+    /// quand le témoin n'a pas de verset à mettre en face.
+    public let bloc: String?
+    /// Le nom du bloc, quand ce n'est pas un chapitre — « 1Q23, fragment 3 ».
+    public let blockLabel: String?
 
-    public init(id: Int, numero: Int, texte: String, mots: [MotAffiche]) {
+    public init(
+        id: Int, numero: Int, texte: String, mots: [MotAffiche], bloc: String? = nil,
+        blockLabel: String? = nil
+    ) {
         self.id = id
         self.numero = numero
         self.texte = texte
         self.mots = mots
+        self.bloc = bloc
+        self.blockLabel = blockLabel
+    }
+
+    /// Le témoin n'a rien en face de ce verset.
+    public var isWithoutCounterpart: Bool {
+        bloc == nil && texte.isEmpty && mots.isEmpty
+    }
+
+    /// **Ce qu'il faut dire au-dessus d'un texte plus large que le verset.**
+    ///
+    /// Un chapitre entier rendu sans cette ligne passerait pour le grec exact
+    /// du verset. Elle nomme donc le bloc **et l'œuvre**, par le nom que le
+    /// manifeste donne au témoin — jamais par un texte écrit ici.
+    ///
+    /// `nil` pour un verset ordinaire : il n'y a rien à annoncer.
+    public func blockAnnouncement(witness: TemoinAffiche?) -> String? {
+        guard let bloc else { return nil }
+        guard let name = witness?.nom, !name.isEmpty else {
+            return blockLabel ?? String(localized: "Chapitre \(bloc)")
+        }
+        if let blockLabel { return "\(blockLabel) · \(name)" }
+        return String(localized: "Chapitre \(bloc) · \(name)")
     }
 }
 
@@ -89,6 +120,57 @@ public struct TemoinAffiche: Identifiable, Hashable, Sendable {
         self.nom = nom
         self.langue = langue
     }
+}
+
+/// **Comment l'écriture d'un témoin se pose à l'écran.**
+///
+/// La feuille est née avec un seul témoin, l'hébreu, et imposait sa direction
+/// et sa police à tout ce qu'elle montrait. Un témoin grec, latin ou guèze
+/// s'y serait affiché à l'envers : mots inversés, alignement à droite.
+///
+/// La direction se **lit** dans `Langue.versLaGauche` — la liste des écritures
+/// qui courent vers la gauche vit dans le domaine, et n'est pas recopiée ici.
+public struct SourceScript: Hashable, Sendable {
+    public let direction: LayoutDirection
+    /// Vrai pour l'hébreu et l'araméen, que la police hébraïque du lecteur
+    /// porte. Les autres écritures prennent la police de lecture, et le
+    /// système supplée les signes qu'elle n'a pas.
+    public let usesHebrewFace: Bool
+    let usesSlavonicFace: Bool
+
+    public init(languageCode: String) {
+        direction = Langue(code: languageCode).versLaGauche ? .rightToLeft : .leftToRight
+        usesHebrewFace = Self.hebrewFaceLanguages.contains(languageCode)
+        usesSlavonicFace = languageCode == "cu"  // ne se traduit pas : code ISO 639
+    }
+
+    private static let hebrewFaceLanguages: Set<String> = ["he", "hbo", "arc"]
+
+    /// L'écriture de la feuille d'origine, quand aucun témoin n'est connu.
+    public static let hebrew = SourceScript(languageCode: "he")
+
+    func font(_ theme: ONTTheme) -> Font {
+        if usesHebrewFace { return theme.type.hebrew.font }
+        return usesSlavonicFace ? theme.type.slavonic.font : theme.type.corpus.font
+    }
+
+    /// Le bord où commence une ligne, dans un conteneur qui court vers la droite.
+    var leadingEdge: Alignment { direction == .rightToLeft ? .trailing : .leading }
+}
+
+private struct SourceScriptKey: EnvironmentKey {
+    static let defaultValue = SourceScript.hebrew
+}
+
+extension EnvironmentValues {
+    fileprivate var sourceScript: SourceScript {
+        get { self[SourceScriptKey.self] }
+        set { self[SourceScriptKey.self] = newValue }
+    }
+}
+
+extension TemoinAffiche {
+    public var script: SourceScript { SourceScript(languageCode: langue) }
 }
 
 // MARK: - La feuille
@@ -127,29 +209,49 @@ public struct FeuilleDuVersetSource: View {
     let titreDeLUnite: String
     let temoins: [TemoinAffiche]
     let versets: [VersetAffiche]
+    /// Ce que le vault dit de la transmission du livre, mot pour mot.
+    let transmission: String?
 
     @Environment(\.ontFicheDunMot) private var ficheDunMot
 
     @Binding var temoinChoisi: String
     @State private var position: Int
     @State private var mot: Int = 0
-    /// **Vrai quand la fiche a pris toute la feuille.**
+    /// **La carte agrandie est une surface posée par-dessus, pas le carrousel
+    /// qui change de forme.**
     ///
-    /// Un seul état pour les deux dispositions : le verset se replie, la fiche
-    /// s'étend, et l'animation n'a rien à orchestrer — c'est la même vue qui
-    /// change de place.
+    /// Le premier jet élargissait les cartes du carrousel et repliait le
+    /// verset. Filmé à 60 images par seconde, le 23 décembre 2026, ça donnait
+    /// trois mouvements au lieu d'un : la carte montait, *puis* s'élargissait,
+    /// le carrousel recalait son défilement en route, et le verset revenait
+    /// par-dessus le titre. Gloire voulait la fluidité de Récents, où une
+    /// surface naît sur la carte et grandit d'un seul ressort — c'est ce
+    /// patron-ci.
+    ///
+    /// Deux états, parce qu'il faut deux temps : `agrandie` pose la surface
+    /// **sur** la carte, `couvre` la fait grandir. Sans le premier temps, elle
+    /// naîtrait déjà grande.
     @State private var agrandie = false
+    @State private var couvre = false
+    @State private var cadres = CadresDesCartes()
+    /// De combien on tire le carrousel au-delà de ses bords : négatif avant la
+    /// première carte, positif après la dernière, zéro entre les deux.
+    @State private var depassement: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var tailleDuTexte
 
     public init(
         titreDeLUnite: String,
         temoins: [TemoinAffiche],
         versets: [VersetAffiche],
+        transmission: String? = nil,
         temoinChoisi: Binding<String>,
         positionInitiale: Int
     ) {
         self.titreDeLUnite = titreDeLUnite
         self.temoins = temoins
         self.versets = versets
+        self.transmission = transmission
         self._temoinChoisi = temoinChoisi
         self._position = State(initialValue: positionInitiale)
     }
@@ -158,38 +260,46 @@ public struct FeuilleDuVersetSource: View {
         versets.indices.contains(position) ? versets[position] : nil
     }
 
+    private var temoinAffiche: TemoinAffiche? {
+        temoins.first { $0.id == temoinChoisi } ?? temoins.first
+    }
+
+    private var script: SourceScript { temoinAffiche?.script ?? .hebrew }
+
     public var body: some View {
         VStack(spacing: 0) {
             entete
             Divider().overlay(theme.separator)
             if let verset {
-                // **Le verset et son filet partent ensemble.**
-                //
-                // Séparés, le filet n'avait aucune transition et disparaissait
-                // d'un coup pendant que le verset glissait — l'aller et le
-                // retour n'avaient donc pas le même mouvement. Un seul groupe,
-                // une seule transition, et les deux sens se ressemblent.
-                if !agrandie {
-                    VStack(spacing: 0) {
-                        corpsDuVerset(verset)
-                        Divider().overlay(theme.separator)
-                    }
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                // Le verset et le carrousel ne bougent jamais : ils s'effacent
+                // sous la surface qui grandit. Rien ne change de place, donc
+                // rien ne peut passer par-dessus le titre.
+                VStack(spacing: 0) {
+                    corpsDuVerset(verset)
+                    Divider().overlay(theme.separator)
+                    cartesDesMots(verset)
                 }
-                cartesDesMots(verset)
+                .opacity(couvre ? 0 : 1)
+                .allowsHitTesting(!agrandie)
+                .overlay { surfaceAgrandie(verset) }
+                .coordinateSpace(.named(Self.espace))
             } else {
                 indisponible
             }
         }
         .background(theme.background)
+        .environment(\.sourceScript, script)
+        // Le mot sous les yeux est celui de l'autre témoin : on repart du premier.
+        .onChange(of: temoinChoisi) { mot = 0 }
     }
 
     // MARK: - L'en-tête
 
     private var entete: some View {
         VStack(alignment: .leading, spacing: spacing.xs) {
+            // Le titre de l'unité est son nom ONT : Literata italique.
             Text(titreDeLUnite)
-                .font(ONTUI.headline)
+                .font(ONTUI.hebreu(.titre))
                 .foregroundStyle(theme.ink)
             // **Le sélecteur ne paraît qu'à partir de deux témoins.** Un
             // segment unique n'offre aucun choix : il occupe la hauteur d'une
@@ -220,9 +330,24 @@ public struct FeuilleDuVersetSource: View {
     /// désignation d'un verset.
     private func corpsDuVerset(_ v: VersetAffiche) -> some View {
         VStack(alignment: .leading, spacing: spacing.s) {
+            // **La phrase du vault reste au-dessus du texte qu'elle nuance.**
+            // Un témoin tardif montré seul passerait pour la source.
+            if let transmission {
+                Text(verbatim: transmission)
+                    .font(ONTUI.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, spacing.s)
+            }
             Text("verset \(v.numero)")
                 .font(ONTUI.caption)
                 .foregroundStyle(.secondary)
+            if let annonce = v.blockAnnouncement(witness: temoinAffiche) {
+                Text(verbatim: annonce)
+                    .font(ONTUI.footnote.weight(.semibold))
+                    .foregroundStyle(theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             // **Le verset prend la hauteur qu'il lui faut, et pas davantage.**
             //
@@ -246,7 +371,7 @@ public struct FeuilleDuVersetSource: View {
             // qu'aux versets longs — qui défilent alors, ce qui est le bon prix.
             ScrollView(.vertical) {
                 motsEnFlot(v)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .frame(maxWidth: .infinity, alignment: script.leadingEdge)
                     // **De l'air autour du verset, et pas une hauteur fixe.**
                     //
                     // La correction précédente avait supprimé les 260 points
@@ -279,7 +404,30 @@ public struct FeuilleDuVersetSource: View {
     /// n'est pas du latin qu'on renverse, et le système sait déjà couper les
     /// lignes dans le bon sens. Le flot suit alors le texte réel — un verset
     /// long se replie comme il se replierait sur une page.
-    private func motsEnFlot(_ v: VersetAffiche) -> some View {
+    @ViewBuilder private func motsEnFlot(_ v: VersetAffiche) -> some View {
+        if v.isWithoutCounterpart {
+            // Le rang est tenu, le texte est vide : on le dit, plutôt que de
+            // laisser un blanc qui se lirait comme une panne.
+            Text("Pas de vis-à-vis pour ce verset.")
+                .font(ONTUI.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if v.mots.isEmpty {
+            // **Un témoin qui n'étiquette pas ses mots montre quand même son
+            // verset.** La feuille restait vide au-dessus de la pagination ;
+            // Android montrait le texte entier, et c'est lui qui avait raison
+            // (#957, 24/12/26).
+            Text(v.texte)
+                .font(script.font(theme))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .environment(\.layoutDirection, script.direction)
+        } else {
+            flotEtiquete(v)
+        }
+    }
+
+    private func flotEtiquete(_ v: VersetAffiche) -> some View {
         FlotDeMots(
             mots: v.mots,
             choisi: mot,
@@ -289,19 +437,19 @@ public struct FeuilleDuVersetSource: View {
             // Une animation courte : le lecteur suit son doigt du haut vers le
             // bas, et une transition lente lui ferait perdre le lien entre le
             // mot qu'il touche et la carte qui répond.
-            withAnimation(ONTMouvement.ressortVif) { mot = index }
+            ONTMouvement.avec(reduceMotion, ONTMouvement.ressortVif) { mot = index }
         }
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, script.direction)
     }
 
     private var pagination: some View {
         HStack {
-            bouton("Verset précédent", "chevron.left", actif: position > 0) {
+            bouton(String(localized: "Verset précédent"), "chevron.left", actif: position > 0) {
                 changerDeVerset(-1)
             }
             Spacer()
             bouton(
-                "Verset suivant", "chevron.right",
+                String(localized: "Verset suivant"), "chevron.right",
                 actif: position + 1 < versets.count
             ) {
                 changerDeVerset(+1)
@@ -313,9 +461,16 @@ public struct FeuilleDuVersetSource: View {
     private func bouton(
         _ titre: String, _ symbole: String, actif: Bool, _ action: @escaping () -> Void
     ) -> some View {
+        // **En tailles d'accessibilité, le chevron seul.** Mesuré en AX3 :
+        // « Verset précédent » se coupait syllabe par syllabe sur cinq lignes
+        // et repoussait les cartes hors de l'écran. Le titre reste celui que
+        // VoiceOver lit.
         Button(action: action) {
-            Label(titre, systemImage: symbole)
-                .labelStyle(.titleAndIcon)
+            if tailleDuTexte.isAccessibilitySize {
+                Label(titre, systemImage: symbole).labelStyle(.iconOnly)
+            } else {
+                Label(titre, systemImage: symbole).labelStyle(.titleAndIcon)
+            }
         }
         .buttonStyle(.plain)
         .foregroundStyle(actif ? theme.accent : Color.secondary)
@@ -350,7 +505,7 @@ public struct FeuilleDuVersetSource: View {
     private func changerDeVerset(_ pas: Int, parDerriere: Bool = false) {
         let vise = position + pas
         guard versets.indices.contains(vise) else { return }
-        withAnimation(ONTMouvement.arrivee) {
+        ONTMouvement.avec(reduceMotion, ONTMouvement.arrivee) {
             position = vise
             // **Le mot ne se conserve jamais d'un verset à l'autre** : garder
             // l'index désignerait un mot sans rapport, au hasard de deux
@@ -396,16 +551,15 @@ extension FeuilleDuVersetSource {
     /// et faire défiler les cartes désigne le mot en haut. Un seul état — `mot`
     /// — tient les deux, sinon ils divergent au premier geste rapide.
     ///
-    /// ## Une seule zone défilante, agrandie ou non
+    /// ## Le carrousel ne change jamais de forme
     ///
-    /// Le premier jet échangeait deux vues : un carrousel en petit, une carte
-    /// seule en grand. Agrandir **détruisait** donc le carrousel, et revenir le
-    /// reconstruisait à l'offset zéro — la carte arrivait de la droite au lieu
-    /// de se redimensionner sur place, et le mot choisi se perdait en chemin.
-    ///
-    /// Deux symptômes, une cause : *ce que SwiftUI croit être la même chose*.
-    /// La zone reste donc la même, et seule la largeur des cartes change. Il
-    /// n'y a plus de transition à orchestrer — un cadre s'anime tout seul.
+    /// Deux jets l'ont précédé. Le premier échangeait un carrousel et une carte
+    /// seule : agrandir détruisait le carrousel, et revenir le reconstruisait à
+    /// l'offset zéro. Le second gardait la zone et élargissait les cartes —
+    /// mais changer leur largeur décale le défilement, que SwiftUI n'interpole
+    /// pas : il fallait le recaler par un second `scrollTo`, et l'œil voyait
+    /// deux mouvements. Agrandir passe désormais par une surface au-dessus
+    /// (`surfaceAgrandie`), et le carrousel reste tel quel dessous.
     ///
     /// La marge est sur la **zone** et non sur son contenu : c'est elle que
     /// `containerRelativeFrame` mesure, et une carte pleine largeur débordait
@@ -417,16 +571,21 @@ extension FeuilleDuVersetSource {
                     ForEach(v.mots) { m in
                         CarteDuMot(
                             mot: m,
-                            actif: agrandie ? m.id == mot : true,
                             fiche: m.fiche.flatMap(ficheDunMot),
-                            agrandie: $agrandie
-                        )
+                            agrandie: false
+                        ) { agrandir(m.id) }
+                        // Trois quarts de largeur laissent voir la suivante ;
+                        // en tailles d'accessibilité, ce quart volé à une
+                        // carte qui ne tient déjà plus rien coûte trop.
                         .containerRelativeFrame(
-                            .horizontal,
-                            count: agrandie ? 1 : 4,
-                            span: agrandie ? 1 : 3,
-                            spacing: spacing.m
-                        )
+                            .horizontal, count: tailleDuTexte.isAccessibilitySize ? 1 : 4,
+                            span: tailleDuTexte.isAccessibilitySize ? 1 : 3, spacing: spacing.m)
+                        .onGeometryChange(for: CGRect.self) {
+                            $0.frame(in: .named(Self.espace))
+                        } action: { cadres.parMot[m.id] = $0 }
+                        // La surface la recouvre exactement : visible dessous,
+                        // elle déborderait d'un liseré pendant le ressort.
+                        .opacity(agrandie && m.id == mot ? 0 : 1)
                         .id(m.id)
                     }
                 }
@@ -434,9 +593,6 @@ extension FeuilleDuVersetSource {
             }
             .scrollTargetBehavior(.viewAligned)
             .scrollIndicators(.hidden)
-            // Agrandie, on lit : le glissement horizontal n'a plus rien à
-            // atteindre, et il volerait le geste de défilement du texte.
-            .scrollDisabled(agrandie)
             .scrollPosition(
                 id: Binding(
                     get: { Optional(mot) },
@@ -444,18 +600,126 @@ extension FeuilleDuVersetSource {
                 )
             )
             .onChange(of: mot) { _, n in
-                withAnimation(ONTMouvement.ressortVif) { proxy.scrollTo(n, anchor: .leading) }
+                ONTMouvement.avec(reduceMotion, ONTMouvement.ressortVif) { proxy.scrollTo(n, anchor: .leading) }
             }
-            // Le changement de largeur déplace la carte choisie : on la
-            // remet sous l'œil dans le même mouvement.
-            .onChange(of: agrandie) { _, _ in
-                withAnimation(ONTMouvement.arrivee) { proxy.scrollTo(mot, anchor: .leading) }
+            // **Un verset neuf s'ouvre sur son mot choisi.** Le carrousel est
+            // recréé à chaque verset (`.id` plus bas), et il partait toujours de
+            // la première carte : revenir au verset précédent par son dernier
+            // mot montait la pastille sur le dernier mot et la carte du premier.
+            // Un tour d'attente, que les cartes soient posées avant d'y aller.
+            .onAppear {
+                guard mot > 0 else { return }
+                Task { @MainActor in proxy.scrollTo(mot, anchor: .leading) }
+            }
+            // **Tirer au-delà du bord change de verset.**
+            //
+            // Gloire, le 23 décembre 2026 : arrivé au dernier mot, glisser
+            // encore mène au verset suivant ; au premier, au précédent — et
+            // l'on y arrive par son **dernier** mot, pour que le geste continue
+            // la lecture au lieu de la recommencer. On mesure le dépassement
+            // pendant le geste, et l'on décide quand le doigt se lève : décider
+            // en route changerait de verset sous le doigt.
+            .onScrollGeometryChange(for: CGFloat.self) { g in
+                let avant = -(g.contentOffset.x + g.contentInsets.leading)
+                let apres = g.contentOffset.x + g.containerSize.width
+                    - g.contentSize.width - g.contentInsets.trailing
+                return avant > 0 ? -avant : max(apres, 0)
+            } action: { _, d in
+                depassement = d
+            }
+            .onScrollPhaseChange { ancienne, nouvelle in
+                guard ancienne == .interacting, nouvelle != .interacting else { return }
+                if depassement > Self.seuilDuBord {
+                    changerDeVerset(1)
+                } else if depassement < -Self.seuilDuBord {
+                    changerDeVerset(-1, parDerriere: true)
+                }
+            }
+            // Un petit choc quand le seuil est franchi : le doigt sait, avant
+            // de lâcher, que lâcher changera de verset.
+            .sensoryFeedback(.impact(weight: .light), trigger: abs(depassement) > Self.seuilDuBord) { _, franchi in
+                franchi
             }
             .id(v.id)
         }
         .padding(.horizontal, spacing.page)
         .padding(.vertical, spacing.m)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    // MARK: - La carte agrandie
+
+    fileprivate static let espace = "feuille-du-verset-source"
+    /// Assez pour qu'un rebond ordinaire sur le bord ne change rien.
+    private static let seuilDuBord: CGFloat = 56
+
+    /// **La surface part du cadre de la carte et grandit jusqu'à la zone sous
+    /// l'en-tête**, d'un seul ressort — le patron de l'ouverture d'une carte
+    /// dans Récents (`RecentsTab.enter`).
+    ///
+    /// Le cadre de départ est relu à chaque bascule : si le carrousel a défilé
+    /// entre-temps, la carte revient se poser là où elle est *maintenant*.
+    @ViewBuilder
+    private func surfaceAgrandie(_ v: VersetAffiche) -> some View {
+        if agrandie, let m = v.mots.first(where: { $0.id == mot }), let depart = cadres.parMot[m.id] {
+            GeometryReader { zone in
+                let pleine = CGRect(origin: .zero, size: zone.size)
+                    .insetBy(dx: spacing.page, dy: spacing.m)
+                let cadre = couvre ? pleine : depart
+                let fiche = m.fiche.flatMap(ficheDunMot)
+                // **Le cadre grandit, le contenu se fond.** Chaque version de
+                // la carte garde sa propre largeur : interpolé, le texte se
+                // recoupait à chaque image, et deux morceaux de la même phrase
+                // se chevauchaient en route. La petite s'efface vite, la grande
+                // vient un peu après — elles ne se superposent presque pas.
+                ZStack(alignment: .topLeading) {
+                    // Chaque bloc se dévoile lui-même — voir `Devoilement`.
+                    CarteDuMot(mot: m, fiche: fiche, agrandie: false, habillee: false, devoilee: !couvre) {}
+                        .frame(width: depart.width, height: depart.height)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    CarteDuMot(mot: m, fiche: fiche, agrandie: true, habillee: false, devoilee: couvre) { reduire() }
+                        .frame(width: pleine.width, height: pleine.height)
+                        .allowsHitTesting(couvre)
+                        .accessibilityHidden(!couvre)
+                }
+                .frame(width: cadre.width, height: cadre.height, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: ONTRadius.card))
+                .modifier(HabitDeCarte())
+                .position(x: cadre.midX, y: cadre.midY)
+            }
+        }
+    }
+
+    private func agrandir(_ n: Int) {
+        if mot != n { mot = n }
+        guard !reduceMotion else {
+            agrandie = true
+            couvre = true
+            return
+        }
+        agrandie = true
+        Task { @MainActor in
+            // Un tour pour que la surface soit posée sur la carte avant de
+            // grandir — même raison que dans Récents.
+            try? await Task.sleep(for: .milliseconds(16))
+            withAnimation(ONTMouvement.arrivee) { couvre = true }
+        }
+    }
+
+    private func reduire() {
+        guard !reduceMotion else {
+            couvre = false
+            agrandie = false
+            return
+        }
+        // `.removed` et non le défaut : le ressort rebondit, et retirer la
+        // surface avant qu'il soit posé ferait sauter la carte d'un point.
+        withAnimation(ONTMouvement.arrivee, completionCriteria: .removed) {
+            couvre = false
+        } completion: {
+            agrandie = false
+        }
     }
 
     /// Ouvre la fiche ONT du mot, quand il en a une.
@@ -476,47 +740,138 @@ extension FeuilleDuVersetSource {
 }
 
 /// Une carte : le mot, sa morphologie, et **ce que l'ONT en dit**.
+/// Les cadres des cartes, relus au moment d'agrandir ou de réduire.
+///
+/// **Une classe sans observation, exprès.** Les cadres changent à chaque
+/// image d'un défilement : dans un `@State` de valeur, chacun réévaluerait la
+/// feuille entière pour une donnée qu'on ne lit qu'au toucher.
+/// **Un bloc de la carte qui se dévoile** : flou, un peu plus bas et
+/// transparent, il se précise en remontant à sa place, un rang après l'autre.
+///
+/// Gloire, le 23 décembre 2026, après la surface agrandie : « je veux une
+/// animation pour le texte ». Le simple fondu entre les deux versions de la
+/// carte était juste mais muet ; le dévoilement dit l'ordre de lecture — le
+/// mot, puis ce que l'ONT en dit.
+///
+/// **Se voiler est bref et d'un bloc**, sans échelonnement : ce qui part ne
+/// doit pas retenir l'œil pendant que la surface bouge. Sous Reduce Motion, ni
+/// flou ni glissement — un fondu seul.
+///
+/// La courbe ne vise que ces trois effets (`animation(_:body:)`) : posée en
+/// `.animation(_:value:)`, elle emporterait aussi la place du bloc, qui
+/// filerait devant le cadre de la carte.
+private struct Devoilement: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let visible: Bool
+    let rang: Int
+
+    func body(content: Content) -> some View {
+        let bouge = !reduceMotion
+        content.animation(courbe) {
+            $0.opacity(visible ? 1 : 0)
+                .blur(radius: visible || !bouge ? 0 : 6)
+                .offset(y: visible || !bouge ? 0 : 10)
+        }
+    }
+
+    private var courbe: Animation {
+        guard visible else { return .easeOut(duration: 0.1) }
+        // Au-delà de huit rangs, on n'attend plus : une longue fiche ne doit
+        // pas faire patienter son dernier paragraphe, que l'œil n'atteint pas
+        // avant d'avoir lu les premiers.
+        return .spring(duration: 0.42, bounce: 0.08).delay(0.08 + 0.04 * Double(min(rang, 8)))
+    }
+}
+
+/// Le fond et le liseré d'une carte, posés sur le cadre qu'on leur donne.
+private struct HabitDeCarte: ViewModifier {
+    @Environment(\.ontTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .background(theme.surface, in: RoundedRectangle(cornerRadius: ONTRadius.card))
+            .overlay {
+                RoundedRectangle(cornerRadius: ONTRadius.card)
+                    .strokeBorder(theme.accent.opacity(0.5))
+            }
+    }
+}
+
+private final class CadresDesCartes {
+    var parMot: [Int: CGRect] = [:]
+}
+
 private struct CarteDuMot: View {
     @Environment(\.ontTheme) private var theme
+    @Environment(\.sourceScript) private var script
+    @Environment(\.dynamicTypeSize) private var tailleDuTexte
     private let spacing = ONTSpacing()
 
     let mot: MotAffiche
-    let actif: Bool
     let fiche: FicheAffichee?
-    @Binding var agrandie: Bool
+    let agrandie: Bool
+    /// Faux quand la surface agrandie porte elle-même le fond et le liseré :
+    /// elle les fait grandir d'un seul tenant, et la carte n'apporte que son
+    /// contenu.
+    var habillee = true
+    /// Faux pendant que la carte s'efface sous la surface agrandie : ses blocs
+    /// se voilent. Toujours vrai dans le carrousel, où rien ne se dévoile.
+    var devoilee = true
+    let basculer: () -> Void
 
     var body: some View {
+        if habillee {
+            interieur.modifier(HabitDeCarte())
+        } else {
+            interieur
+        }
+    }
+
+    private var interieur: some View {
         VStack(alignment: .leading, spacing: spacing.s) {
             entete
+                .modifier(Devoilement(visible: devoilee, rang: 0))
             Rectangle()
-                .fill(actif ? theme.accent : theme.separator)
+                .fill(theme.accent)
                 .frame(width: 44, height: 2)
+                .modifier(Devoilement(visible: devoilee, rang: 1))
             contenu
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(spacing.m)
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: ONTRadius.card))
-        .overlay {
-            RoundedRectangle(cornerRadius: ONTRadius.card)
-                .strokeBorder(actif ? theme.accent.opacity(0.5) : theme.separator)
-        }
-        // **L'opacité dit lequel est choisi**, et non un cadre seul : l'auteur
-        // lit à moins d'un dixième d'acuité, et un liseré de un point ne se
-        // distingue pas d'un défaut de rendu.
-        .opacity(actif ? 1 : 0.55)
+    }
+
+    /// En tailles d'accessibilité, le bouton passe sous le mot : à côté, il
+    /// lui volait le tiers d'une carte déjà étroite, et l'hébreu sortait
+    /// tronqué (« …בְּרֵ ») — mesuré en AX3.
+    private var dispositionDeLEntete: AnyLayout {
+        tailleDuTexte.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
     }
 
     private var entete: some View {
-        HStack(alignment: .firstTextBaseline) {
+        dispositionDeLEntete {
             VStack(alignment: .leading, spacing: 2) {
                 Text(isole(mot.forme))
-                    .font(theme.type.hebrew.font)
+                    .font(script.font(theme))
+                    // Un mot hébreu ne se coupe pas : trop large pour la
+                    // carte, il se réduit au lieu d'être rogné.
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.25)
                     .foregroundStyle(theme.ink)
-                    .environment(\.layoutDirection, .rightToLeft)
+                    .environment(\.layoutDirection, script.direction)
                 if let titre = fiche?.titre ?? mot.translitteration {
+                    // La Literata est plus large que le sans-serif, et la
+                    // carte a une largeur fixe : au réglage AX3, « bə-réshīth »
+                    // ne tenait plus et sortait « bə-… ». Deux lignes d'abord,
+                    // une taille réduite seulement en dernier recours.
                     Text(titre)
-                        .font(ONTUI.callout)
+                        .font(ONTUI.hebreu(.rappel))
                         .foregroundStyle(theme.accent)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.6)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let morphologie = mot.morphologie {
                     Text(morphologie)
@@ -525,13 +880,10 @@ private struct CarteDuMot: View {
                         .monospaced()
                 }
             }
-            Spacer(minLength: spacing.s)
-            // **Le bouton d'agrandissement.** Il n'y a rien à orchestrer : le
-            // verset se replie, la carte s'étend, et `withAnimation` interpole
-            // la même vue d'une place à l'autre.
-            Button {
-                withAnimation(ONTMouvement.arrivee) { agrandie.toggle() }
-            } label: {
+            if !tailleDuTexte.isAccessibilitySize { Spacer(minLength: spacing.s) }
+            // Le mouvement appartient à la feuille, qui seule connaît les deux
+            // cadres : la carte ne fait que le demander.
+            Button(action: basculer) {
                 Image(
                     systemName: agrandie
                         ? "arrow.down.right.and.arrow.up.left"
@@ -558,18 +910,23 @@ private struct CarteDuMot: View {
             // second étage reconduisait ce qu'elle venait supprimer.
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: spacing.s) {
-                    ForEach(Array(fiche.definition.enumerated()), id: \.offset) { _, bloc in
+                    ForEach(Array(fiche.definition.enumerated()), id: \.offset) { rang, bloc in
                         BlocDeFiche(block: bloc)
+                            .modifier(Devoilement(visible: devoilee, rang: 2 + rang))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollBounceBehavior(.basedOnSize)
-        } else if mot.fiche != nil {
+        } else if fiche != nil {
+            // La fiche existe, sa définition est vide. Une cible qui ne trouve
+            // pas sa fiche tombe dans le cas suivant : dire « cette fiche »
+            // d'une fiche introuvable affirmait ce qui n'est pas.
             Text("Cette fiche n'a pas encore de définition.")
                 .font(ONTUI.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .modifier(Devoilement(visible: devoilee, rang: 2))
         } else {
             // **Le message plutôt que le vide**, arbitré par l'auteur : il dit
             // l'état du lexique au lieu de laisser croire à une panne.
@@ -577,10 +934,12 @@ private struct CarteDuMot: View {
                 .font(ONTUI.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .modifier(Devoilement(visible: devoilee, rang: 2))
             if let strong = mot.strong {
                 Text("Strong \(strong)")
                     .font(ONTUI.caption)
                     .foregroundStyle(.tertiary)
+                    .modifier(Devoilement(visible: devoilee, rang: 3))
             }
         }
     }
@@ -605,12 +964,91 @@ private struct FlotDeMots: View {
     let spacing: ONTSpacing
     let toucher: (Int) -> Void
 
+    /// **Une seule pastille, qui voyage d'un mot à l'autre.**
+    ///
+    /// Elle naissait sur le nouveau mot et mourait sur l'ancien, sans rien
+    /// entre les deux. Gloire, le 23 décembre 2026 : qu'elle se déplace, avec
+    /// le rebond, en prenant la taille du mot. `matchedGeometryEffect` fait de
+    /// toutes les pastilles possibles une seule surface pour SwiftUI, qui
+    /// interpole alors sa place et sa largeur d'un cadre à l'autre — même d'une
+    /// ligne à la suivante.
+    @Namespace private var pastille
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.sourceScript) private var script
+
+    /// Les couches du verset — voir `body`.
+    private enum Couche {
+        /// Les mots dans leurs couleurs, et sous chacun un repère invisible
+        /// que la pastille peut suivre.
+        case base
+        /// Les mêmes mots, tous à l'encre de la pastille.
+        case inverse
+    }
+
+    /// **L'encre inversée n'existe que sous la pastille.**
+    ///
+    /// Le premier jet changeait la couleur du mot choisi d'un coup : filmé, le
+    /// mot d'arrivée prenait l'encre claire avant que la pastille l'atteigne,
+    /// et s'effaçait sur le parchemin pendant quatre images. Désormais une
+    /// copie du verset, entièrement à l'encre claire, est découpée par une
+    /// seconde pastille qui suit le même ressort : chaque lettre s'inverse à
+    /// l'instant exact où la pastille la recouvre — à mi-chemin, un mot est
+    /// clair d'un côté et sombre de l'autre, comme dans un sélecteur segmenté
+    /// du système.
+    ///
+    /// La pastille sert trois fois : visible, puis pour **creuser** l'encre
+    /// ordinaire — sans quoi ses lettres débordaient d'un liseré sombre sous
+    /// les claires —, puis pour **découper** l'encre claire.
+    ///
+    /// ## Une pastille qui ne naît jamais
+    ///
+    /// La pastille vivait dans le fond du mot choisi : changer de mot la
+    /// retirait d'un endroit et l'insérait ailleurs. Filmé, ça donnait soit un
+    /// fondu croisé de deux pastilles à demi-teinte, soit — transition coupée —
+    /// un saut. Désormais chaque mot pose un repère invisible, et une pastille
+    /// unique, toujours présente, **suit** le repère du mot choisi
+    /// (`isSource: false`) : SwiftUI n'a plus qu'un cadre à interpoler.
     var body: some View {
-        FlotLayout(espace: spacing.xs, interligne: spacing.s) {
+        ZStack {
+            pastilleSuivie
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            flot(.base)
+                .mask {
+                    Rectangle()
+                        .overlay { pastilleSuivie.blendMode(.destinationOut) }
+                        .compositingGroup()
+                }
+            flot(.inverse)
+                .mask { pastilleSuivie }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+            // **Sur le changement de mot, quelle qu'en soit l'origine** — un
+            // toucher en haut, ou les cartes qu'on fait défiler en bas, qui
+            // désignent le mot sans passer par `withAnimation`. Le ressort
+            // `pop` est celui de l'app qui rebondit le plus.
+            .animation(reduceMotion ? nil : ONTMouvement.pop, value: choisi)
+    }
+
+    /// **L'ambre à pleine force, et l'encre inversée.** À 22 % d'opacité la
+    /// surface sortait presque noire sur le thème sombre — mesuré à l'écran.
+    /// L'auteur lit à moins d'un dixième d'acuité : une marque qu'il faut
+    /// chercher n'est pas une marque.
+    private var pastilleSuivie: some View {
+        RoundedRectangle(cornerRadius: ONTRadius.highlight)
+            .fill(theme.accent)
+            .matchedGeometryEffect(id: choisi, in: pastille, isSource: false)
+    }
+
+    private func flot(_ couche: Couche) -> some View {
+        ONTFlowLayout(spacing: spacing.xs, lineSpacing: spacing.s) {
             ForEach(mots) { m in
                 VStack(spacing: 1) {
                     Text("\u{2068}\(m.forme)\u{2069}")
-                        .font(theme.type.hebrew.font)
+                        .font(script.font(theme))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.25)
                     // **La translittération sous le mot**, demandée par
                     // l'auteur. Plus petite et plus pâle : elle aide à
                     // prononcer, elle ne concurrence pas le texte.
@@ -621,136 +1059,97 @@ private struct FlotDeMots: View {
                     // donnée.
                     if let t = m.translitteration {
                         Text(t)
-                            .font(ONTUI.caption)
+                            .font(ONTUI.hebreu(.legende))
                             .opacity(0.75)
                     }
                 }
-                    .foregroundStyle(
-                        m.id == choisi
-                            ? theme.background
-                            : (m.fiche == nil ? theme.ink : theme.accent)
-                    )
-                    .padding(.horizontal, spacing.xs)
-                    .padding(.vertical, 2)
-                    .background {
-                        // Le mot choisi porte une surface, les autres rien.
-                        // C'est la même grammaire que le surlignage d'un verset
-                        // : une surface dit « c'est celui-ci », jamais « il
-                        // s'est passé quelque chose ».
-                        if m.id == choisi {
-                            // **L'ambre à pleine force, et l'encre inversée.**
-                            //
-                            // À 22 % d'opacité la surface sortait presque noire
-                            // sur le thème sombre — mesuré à l'écran. L'auteur
-                            // lit à moins d'un dixième d'acuité : une marque
-                            // qu'il faut chercher n'est pas une marque.
-                            RoundedRectangle(cornerRadius: ONTRadius.highlight)
-                                .fill(theme.accent)
-                        }
+                .foregroundStyle(encre(de: m, dans: couche))
+                .padding(.horizontal, spacing.xs)
+                .padding(.vertical, 2)
+                .background {
+                    // Le repère que la pastille suit. Une surface dit « c'est
+                    // celui-ci », jamais « il s'est passé quelque chose » —
+                    // la même grammaire que le surlignage d'un verset.
+                    if couche == .base {
+                        Color.clear.matchedGeometryEffect(id: m.id, in: pastille)
                     }
-                    .contentShape(.rect)
-                    .onTapGesture { toucher(m.id) }
-                    .accessibilityLabel(m.forme)
-                    .accessibilityAddTraits(m.id == choisi ? [.isButton, .isSelected] : .isButton)
+                }
+                .contentShape(.rect)
+                .onTapGesture { toucher(m.id) }
+                .accessibilityLabel(m.forme)
+                .accessibilityAddTraits(m.id == choisi ? [.isButton, .isSelected] : .isButton)
             }
         }
     }
-}
 
-/// Un flot : on pose côte à côte tant qu'il y a la place, puis on descend.
-private struct FlotLayout: Layout {
-    let espace: CGFloat
-    let interligne: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let largeur = proposal.width ?? .infinity
-        let lignes = decouper(subviews, largeur: largeur)
-        let hauteur = lignes.reduce(CGFloat.zero) { total, ligne in
-            total + ligne.hauteur + (total > 0 ? interligne : 0)
+    private func encre(de m: MotAffiche, dans couche: Couche) -> Color {
+        switch couche {
+        case .inverse: theme.background
+        case .base: m.fiche == nil ? theme.ink : theme.accent
         }
-        return CGSize(width: largeur == .infinity ? lignes.map(\.largeur).max() ?? 0 : largeur,
-                      height: hauteur)
-    }
-
-    func placeSubviews(
-        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-    ) {
-        let lignes = decouper(subviews, largeur: bounds.width)
-        var y = bounds.minY
-        for ligne in lignes {
-            var x = bounds.minX
-            for i in ligne.indices {
-                let taille = subviews[i].sizeThatFits(.unspecified)
-                subviews[i].place(
-                    at: CGPoint(x: x, y: y + (ligne.hauteur - taille.height) / 2),
-                    proposal: ProposedViewSize(taille)
-                )
-                x += taille.width + espace
-            }
-            y += ligne.hauteur + interligne
-        }
-    }
-
-    private struct Ligne {
-        var indices: [Int] = []
-        var largeur: CGFloat = 0
-        var hauteur: CGFloat = 0
-    }
-
-    private func decouper(_ subviews: Subviews, largeur: CGFloat) -> [Ligne] {
-        var lignes: [Ligne] = []
-        var courante = Ligne()
-        for i in subviews.indices {
-            let taille = subviews[i].sizeThatFits(.unspecified)
-            let ajout = courante.indices.isEmpty ? taille.width : taille.width + espace
-            // **Une ligne au moins un mot**, même trop large : sinon un mot plus
-            // long que la colonne ferait boucler sans jamais être posé.
-            if !courante.indices.isEmpty, courante.largeur + ajout > largeur {
-                lignes.append(courante)
-                courante = Ligne()
-            }
-            courante.indices.append(i)
-            courante.largeur += courante.indices.count == 1 ? taille.width : ajout
-            courante.hauteur = max(courante.hauteur, taille.height)
-        }
-        if !courante.indices.isEmpty { lignes.append(courante) }
-        return lignes
     }
 }
 
 // MARK: - Le point d'entrée depuis la lecture
 
-extension FeuilleDuVersetSource {
-    /// Ouvre la feuille sur un verset désigné par sa position.
-    ///
-    /// **La traduction se fait ici et non au point d'appel** : la vue de
-    /// lecture n'a pas à savoir ce qu'`ONTKit` appelle un témoin, elle n'a qu'à
-    /// tendre le dépôt que la composition lui a donné.
-    ///
-    /// Le dépôt arrive en paramètre plutôt que par l'environnement — voir
-    /// `FicheDunMotKey`, qui dit pourquoi les deux ne voyagent pas de la même
-    /// façon. Ici, rien n'est chargé qui ne soit déjà en cache : le manifeste
-    /// fait deux kilo-octets, et le fichier du témoin est gardé par le dépôt
-    /// d'une ouverture à l'autre.
-    ///
-    /// `temoinChoisi` reste `.constant` : le sélecteur ne paraît qu'à partir de
-    /// deux témoins, et l'app n'en embarque qu'un. Le jour où le grec arrive,
-    /// c'est ici qu'il faudra un `@State` — le rendre maintenant serait tenir
-    /// un état que rien ne peut encore faire changer.
-    init(titreDeLUnite: String, position: PositionDeVerset, sources: any SourcesRepository) {
-        let temoins = sources.sources(livre: position.livre)
-            .temoinsDisponibles
-            .map(TemoinAffiche.init)
-        let premier = temoins.first?.id ?? ""
-        let versets =
-            sources.unite(livre: position.livre, temoin: premier, unite: position.unite)?
-            .versets.map(VersetAffiche.init) ?? []
-        self.init(
-            titreDeLUnite: titreDeLUnite,
-            temoins: temoins,
-            versets: versets,
-            temoinChoisi: .constant(premier),
+/// La feuille du verset d'origine, ouverte sur un verset de la lecture.
+///
+/// **La traduction se fait ici et non au point d'appel** : la vue de lecture
+/// n'a pas à savoir ce qu'`ONTKit` appelle un témoin, elle n'a qu'à tendre le
+/// dépôt que la composition lui a donné. Il arrive en paramètre plutôt que par
+/// l'environnement — voir `FicheDunMotKey`, qui dit pourquoi.
+///
+/// Rien n'est chargé qui ne soit gardé : le manifeste fait deux kilo-octets, et
+/// le dépôt conserve le fichier d'un témoin d'une ouverture à l'autre.
+struct SourceVerseSheet: View {
+    let unitTitle: String
+    let position: PositionDeVerset
+    let sources: any SourcesRepository
+
+    /// `nil` tant que le lecteur n'a pas choisi : le témoin par défaut suit
+    /// alors le verset ouvert.
+    @State private var chosenWitness: String?
+
+    var body: some View {
+        let ofTheBook = sources.sources(livre: position.livre)
+        let offered = SourceWitnessChoice.offered(
+            ofTheBook.temoinsDisponibles.map {
+                ($0, sources.unite(livre: position.livre, temoin: $0.cle, unite: position.unite))
+            })
+        let selected =
+            chosenWitness ?? SourceWitnessChoice.initial(offered, position: position.position) ?? ""
+
+        FeuilleDuVersetSource(
+            titreDeLUnite: unitTitle,
+            temoins: offered.map { TemoinAffiche($0.witness) },
+            versets: offered.first { $0.witness.cle == selected }?
+                .unit?.versets.map(VersetAffiche.init) ?? [],
+            transmission: ofTheBook.transmission?.explication,
+            temoinChoisi: Binding(get: { selected }, set: { chosenWitness = $0 }),
             positionInitiale: position.position
         )
+    }
+}
+
+/// Quels témoins proposer pour une unité, et lequel montrer d'abord.
+enum SourceWitnessChoice {
+    typealias Candidate = (witness: Temoin, unit: UniteSource?)
+
+    /// Ceux qui ont quelque chose à dire de l'unité. Quand aucun n'en a, tous :
+    /// la feuille dit alors l'absence sous leur nom, au lieu de se taire.
+    static func offered(_ candidates: [Candidate]) -> [Candidate] {
+        let speaking = candidates.filter { candidate in
+            candidate.unit?.versets.contains { $0.counterpart != .none } == true
+        }
+        return speaking.isEmpty ? candidates : speaking
+    }
+
+    /// Le premier qui répond au verset ouvert, sinon le premier tout court.
+    static func initial(_ offered: [Candidate], position: Int) -> String? {
+        let answering = offered.first { candidate in
+            guard let verses = candidate.unit?.versets, verses.indices.contains(position) else { return false }
+            return verses[position].counterpart != .none
+        }
+        return (answering ?? offered.first)?.witness.cle
     }
 }

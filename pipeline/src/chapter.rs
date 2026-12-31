@@ -13,7 +13,7 @@ use regex::Regex;
 use crate::blocks::parse_blocks;
 use crate::inline::{collect_terms, lint_markers, parse_inline, plain_text, tidy, PlainOptions};
 use crate::schema::{
-    Block, Chapter, ChapterKind, Footer, Inline, Status, Subtitle, TermLevel, Verse,
+    Block, Chapter, ChapterKind, Footer, Inline, Reunion, Status, Subtitle, TermLevel, Verse,
 };
 
 /// Les exposants de la numérotation des versets (§2.2).
@@ -131,22 +131,55 @@ pub fn split_verses(nodes: &[Inline]) -> Option<Vec<Verse>> {
         if vide {
             verse.nodes.remove(0);
         }
+        // **Aucun saut de ligne au bord d'un verset** (16/12/26). Les versets
+        // d'un paragraphe se suivent sur des lignes consécutives, que
+        // `parse_lines` relie par un `break` : il restait dans le verset
+        // d'avant, et le site le rendait en `<br />`. C'est l'exposant qui
+        // coupe, pas le saut. Un saut **dans** le verset reste.
+        while matches!(verse.nodes.last(), Some(Inline::Break)) {
+            verse.nodes.pop();
+        }
+        while matches!(verse.nodes.first(), Some(Inline::Break)) {
+            verse.nodes.remove(0);
+        }
     }
     Some(verses)
 }
 
 /// Transforme les paragraphes versifiés en blocs de versets.
+///
+/// **Un paragraphe sans numéro qui suit un verset en est la suite.** Les
+/// paragraphes de lecture du vault (#245) coupent parfois un verset en deux :
+/// « ⁸ ʾElohim nomma la Voûte : « Cieux ». », une ligne vide, puis « Il y eut
+/// un soir, puis un matin — ce fut le deuxième jour. » La seconde moitié
+/// sortait en paragraphe hors de tout verset : impossible à sélectionner ni à
+/// toucher (Gloire, 17/12/26, sur Bereshit 1:8 ; neuf cas mesurés, tous des
+/// suites). Elle rejoint le dernier verset, après un double saut qui garde le
+/// paragraphe à l'écran. Un titre entre les deux rompt le lien : un
+/// commentaire posé sous un titre reste un paragraphe.
 fn lift_verses(blocks: Vec<Block>) -> Vec<Block> {
-    blocks
-        .into_iter()
-        .map(|block| match &block {
-            Block::Para { nodes } => match split_verses(nodes) {
+    let mut sortie: Vec<Block> = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        let block = match block {
+            Block::Para { nodes } => match split_verses(&nodes) {
                 Some(verses) => Block::Verses { verses },
-                None => block,
+                None => Block::Para { nodes },
             },
-            _ => block,
-        })
-        .collect()
+            autre => autre,
+        };
+        if let Block::Para { nodes } = &block {
+            if let Some(Block::Verses { verses }) = sortie.last_mut() {
+                if let Some(dernier) = verses.last_mut() {
+                    dernier.nodes.push(Inline::Break);
+                    dernier.nodes.push(Inline::Break);
+                    dernier.nodes.extend(nodes.iter().cloned());
+                    continue;
+                }
+            }
+        }
+        sortie.push(block);
+    }
+    sortie
 }
 
 static PARENTHESES: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\((.+)\)$").unwrap());
@@ -199,32 +232,30 @@ pub fn parse_subtitle(block: &Block) -> Option<Subtitle> {
 
 static VERSION: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)version\s+([\d.]+)").unwrap());
 static VERROUILLE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)verrouill").unwrap());
-static PIED: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)version|verrouill|à valider").unwrap());
+static STATE_LINE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?i)version\s+\d|verrouill|à valider").unwrap());
 
-/// Lit le pied de page — version, verrouillage, décisions terminologiques.
+/// Lit le pied de page : la ligne d'état, puis ses notes éventuelles.
+///
+/// **L'état ne se lit que dans le premier paragraphe.** Chercher dans tout ce
+/// qui suit le filet prenait une introduction entière pour un pied, parce
+/// qu'elle parlait « des autres versions » d'un texte ; et un « verrouillé »
+/// dans une phrase aurait marqué l'unité comme verrouillée.
 fn parse_footer(blocks: &[Block]) -> Option<Footer> {
-    if blocks.is_empty() {
+    let Some(Block::Para { nodes }) = blocks.first() else {
         return None;
-    }
+    };
+    let state_line = tidy(&plain_text(nodes, PlainOptions::default()));
 
-    let texte = blocks
-        .iter()
-        .map(|b| match b {
-            Block::Para { nodes } => tidy(&plain_text(nodes, PlainOptions::default())),
-            _ => String::new(),
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
-
-    if !PIED.is_match(&texte) {
+    if !STATE_LINE.is_match(&state_line) {
         return None;
     }
 
     Some(Footer {
         version: VERSION
-            .captures(&texte)
+            .captures(&state_line)
             .and_then(|c| c.get(1).map(|m| m.as_str().to_string())),
-        locked: VERROUILLE.is_match(&texte),
+        locked: VERROUILLE.is_match(&state_line),
         notes: blocks[1..].to_vec(),
     })
 }
@@ -292,10 +323,69 @@ fn fin_du_corps(lines: &[String]) -> usize {
     lines.len()
 }
 
+static COMMENTAIRE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)%%(.*?)%%").unwrap());
+static REUNIS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\s*réunis\s*:(.*)$").unwrap());
+static PLAGE_REUNIE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^(\d+):(\d+)\s*[—–-]\s*(\d+)$").unwrap());
+
+/// Le texte sans ses commentaires Obsidian `%% … %%`, et ce qu'ils disaient.
+///
+/// Obsidian ne les montre pas à la lecture ; l'app et le site ne doivent pas
+/// les montrer non plus. Chaque commentaire est remplacé par ses seuls retours
+/// à la ligne, pour que les numéros de ligne des anomalies restent ceux du
+/// fichier. Le contenu revient avec la ligne où il commence.
+fn sans_commentaires(texte: &str) -> (String, Vec<(usize, String)>) {
+    let mut dits = Vec::new();
+    let nettoye = COMMENTAIRE.replace_all(texte, |c: &regex::Captures<'_>| {
+        let debut = c.get(0).map_or(0, |m| m.start());
+        let ligne = texte[..debut].matches('\n').count() + 1;
+        let contenu = c.get(1).map_or("", |m| m.as_str());
+        dits.push((ligne, contenu.to_string()));
+        "\n".repeat(contenu.matches('\n').count())
+    });
+    (nettoye.into_owned(), dits)
+}
+
+/// Lit `réunis : 2:11-12 ; 3:4-6` dans les commentaires de l'unité.
+///
+/// Seule la forme à un chapitre est admise : une réunion qui enjamberait deux
+/// chapitres bibliques n'a pas de cas dans le corpus, et l'accepter sans
+/// épreuve serait promettre une jointure que rien ne vérifie.
+fn lire_les_reunions(commentaires: &[(usize, String)]) -> (Vec<Reunion>, Vec<Issue>) {
+    let mut reunions = Vec::new();
+    let mut issues = Vec::new();
+    for (ligne, contenu) in commentaires {
+        let Some(c) = REUNIS.captures(contenu.trim()) else {
+            continue;
+        };
+        for morceau in c[1].split(';').map(str::trim).filter(|m| !m.is_empty()) {
+            let lue = PLAGE_REUNIE.captures(morceau).and_then(|p| {
+                Some(Reunion {
+                    chapitre: nombre(p.get(1))?,
+                    premier: nombre(p.get(2))?,
+                    dernier: nombre(p.get(3))?,
+                })
+            });
+            match lue {
+                Some(r) if r.premier < r.dernier => reunions.push(r),
+                _ => issues.push(Issue {
+                    line: *ligne,
+                    message: format!(
+                        "réunion « {morceau} » illisible — la forme est `chapitre:premier-dernier`, \
+                         sur au moins deux versets (`2:11-12`)"
+                    ),
+                }),
+            }
+        }
+    }
+    (reunions, issues)
+}
+
 /// Parse un fichier du vault en unité ONT.
 pub fn parse_chapter(source: &ChapterSource) -> ParsedChapter {
-    let lines: Vec<String> = source
-        .text
+    let (texte, commentaires) = sans_commentaires(&source.text);
+    let (reunions, issues_des_reunions) = lire_les_reunions(&commentaires);
+    let lines: Vec<String> = texte
         .split('\n')
         .map(|l| l.trim_end_matches('\r').to_string())
         .collect();
@@ -328,6 +418,11 @@ pub fn parse_chapter(source: &ChapterSource) -> ParsedChapter {
                 message,
             })
         })
+        .chain(issues_des_reunions)
+        .chain(texte.contains("%%").then(|| Issue {
+            line: texte[..texte.find("%%").unwrap_or(0)].matches('\n').count() + 1,
+            message: "commentaire `%%` jamais refermé — il paraîtrait en clair".to_string(),
+        }))
         .collect();
 
     let blocks = parse_blocks(&lines);
@@ -368,10 +463,16 @@ pub fn parse_chapter(source: &ChapterSource) -> ParsedChapter {
 
     let body = lift_verses(body);
 
+    // **Une citation numérotée est un verset, et elle compte.** Le compte ne
+    // lisait que les blocs de versets : les cinq citations d'un chapitre (dont
+    // Jérémie 6:16 au verset 34) restaient dehors, et le sélecteur s'arrêtait
+    // à 30 versets sur 35 (Gloire, 17/12/26). L'app rend déjà ces citations
+    // comme des versets (`quotedVerse`) ; le compte les suit.
     let verse_count: u32 = body
         .iter()
         .map(|b| match b {
             Block::Verses { verses } => verses.len() as u32,
+            Block::Quote { nodes } => split_verses(nodes).map_or(0, |v| v.len() as u32),
             _ => 0,
         })
         .sum();
@@ -413,6 +514,7 @@ pub fn parse_chapter(source: &ChapterSource) -> ParsedChapter {
             verse_count,
             lemmas: lemmas.into_iter().collect(),
             source: source.path.clone(),
+            reunions,
         },
         issues,
     }
@@ -613,6 +715,92 @@ pub fn indexer(plage: &PlageBiblique, versets: &[u32]) -> Result<Vec<(u32, u32)>
 mod tests {
     use super::*;
 
+    /// **Un verset ne finit pas par un saut de ligne** (16/12/26). Dans un
+    /// paragraphe, les versets se suivent sur des lignes consécutives ;
+    /// `parse_lines` les relie par un `break`, qui finissait dans le verset
+    /// d'avant. Le site rend chaque `break` en `<br />` : chaque verset y
+    /// repartait à la ligne. C'est l'exposant qui coupe, pas le saut.
+    #[test]
+    fn un_verset_ne_finit_pas_par_un_saut() {
+        let nodes = vec![
+            Inline::Text {
+                v: "¹ Au commencement".into(),
+            },
+            Inline::Break,
+            Inline::Text {
+                v: "² Et la terre".into(),
+            },
+        ];
+        let verses = split_verses(&nodes).expect("des versets");
+        assert_eq!(verses.len(), 2);
+        assert!(
+            !verses
+                .iter()
+                .any(|v| matches!(v.nodes.last(), Some(Inline::Break))
+                    || matches!(v.nodes.first(), Some(Inline::Break))),
+            "un saut reste au bord d'un verset : {verses:?}"
+        );
+    }
+
+    /// Un saut **à l'intérieur** d'un verset reste : il sépare deux lignes du
+    /// même verset, et c'est du texte.
+    #[test]
+    fn un_paragraphe_sans_numero_prolonge_le_verset() {
+        let blocs = vec![
+            Block::Para {
+                nodes: vec![Inline::Text {
+                    v: "⁷ Il fit. ⁸ Il nomma la Voûte.".into(),
+                }],
+            },
+            Block::Para {
+                nodes: vec![Inline::Text {
+                    v: "Il y eut un soir.".into(),
+                }],
+            },
+            Block::Heading {
+                level: 2,
+                nodes: vec![Inline::Text {
+                    v: "Jour suivant".into(),
+                }],
+            },
+            Block::Para {
+                nodes: vec![Inline::Text {
+                    v: "Un commentaire sous un titre.".into(),
+                }],
+            },
+        ];
+        let sortie = super::lift_verses(blocs);
+        assert_eq!(sortie.len(), 3, "{sortie:?}");
+        let Block::Verses { verses } = &sortie[0] else {
+            panic!("des versets attendus : {sortie:?}");
+        };
+        assert_eq!(verses.len(), 2);
+        let texte = format!("{:?}", verses[1].nodes);
+        assert!(
+            texte.contains("Il y eut un soir"),
+            "la suite n'a pas rejoint le verset 8 : {texte}"
+        );
+        assert!(
+            matches!(sortie[2], Block::Para { .. }),
+            "un paragraphe sous un titre reste un paragraphe"
+        );
+    }
+
+    #[test]
+    fn un_saut_dans_un_verset_reste() {
+        let nodes = vec![
+            Inline::Text {
+                v: "¹ Première ligne".into(),
+            },
+            Inline::Break,
+            Inline::Text {
+                v: "seconde ligne".into(),
+            },
+        ];
+        let verses = split_verses(&nodes).expect("un verset");
+        assert!(verses[0].nodes.iter().any(|n| matches!(n, Inline::Break)));
+    }
+
     #[test]
     fn un_paragraphe_versifie_se_decoupe() {
         let nodes = parse_inline("¹ Au commencement ² Et la terre ³ Et Elohim");
@@ -687,6 +875,127 @@ mod tests {
         assert_eq!(kind, ChapterKind::Intro);
     }
 
+    fn source_avec(entete: &str) -> ChapterSource {
+        ChapterSource {
+            path: "locked/bereshit-2.md".into(),
+            text: format!(
+                "# Bereshit 2\n*(Genèse / בְּרֵאשִׁית 2:4-25)*\n{entete}\n---\n\n\
+                 ¹ Le premier. ² Le second.\n"
+            ),
+            book_id: "bereshit".into(),
+            status: Status::Locked,
+        }
+    }
+
+    /// La réunion se lit sous le sous-titre, et le commentaire ne se publie
+    /// pas : ni dans le sous-titre, ni dans le corps, ni dans le JSON.
+    #[test]
+    fn une_reunion_se_declare_dans_un_commentaire_qui_ne_se_publie_pas() {
+        let parsed = parse_chapter(&source_avec("%% réunis : 2:11-12 %%\n"));
+        assert_eq!(
+            parsed.chapter.reunions,
+            [Reunion {
+                chapitre: 2,
+                premier: 11,
+                dernier: 12
+            }]
+        );
+        assert_eq!(
+            parsed
+                .chapter
+                .subtitle
+                .as_ref()
+                .and_then(|s| s.reference.as_deref()),
+            Some("2:4-25")
+        );
+        assert_eq!(parsed.chapter.verse_count, 2);
+        assert!(parsed.issues.is_empty(), "{:?}", parsed.issues);
+        let json = serde_json::to_string(&parsed.chapter).expect("sérialisable");
+        assert!(!json.contains("%%") && !json.contains("réunis"), "{json}");
+        assert!(!json.contains("reunions"), "{json}");
+    }
+
+    #[test]
+    fn plusieurs_reunions_se_separent_par_un_point_virgule() {
+        let parsed = parse_chapter(&source_avec("%% réunis : 2:11-12 ; 2:20–22 %%\n"));
+        assert_eq!(
+            parsed.chapter.reunions,
+            [
+                Reunion {
+                    chapitre: 2,
+                    premier: 11,
+                    dernier: 12
+                },
+                Reunion {
+                    chapitre: 2,
+                    premier: 20,
+                    dernier: 22
+                },
+            ]
+        );
+    }
+
+    /// Une déclaration mal écrite ne se devine pas : elle se signale, avec sa
+    /// ligne, et ne réunit rien.
+    #[test]
+    fn une_reunion_illisible_se_signale() {
+        for faute in [
+            "%% réunis : 2:11 %%",
+            "%% réunis : 2:12-11 %%",
+            "%% réunis : onze %%",
+        ] {
+            let parsed = parse_chapter(&source_avec(faute));
+            assert!(parsed.chapter.reunions.is_empty(), "{faute}");
+            assert_eq!(parsed.issues.len(), 1, "{faute} : {:?}", parsed.issues);
+            assert_eq!(parsed.issues[0].line, 3, "{faute}");
+        }
+    }
+
+    /// Un commentaire sans rapport ne réunit rien et disparaît quand même ;
+    /// les lignes qu'il couvrait gardent leur numéro.
+    #[test]
+    fn un_commentaire_sur_plusieurs_lignes_disparait_sans_decaler_les_lignes() {
+        let parsed = parse_chapter(&source_avec("%% note de travail\nsur deux lignes %%\n"));
+        assert!(parsed.chapter.reunions.is_empty());
+        let json = serde_json::to_string(&parsed.chapter).expect("sérialisable");
+        assert!(!json.contains("note de travail"), "{json}");
+
+        let (nettoye, dits) = sans_commentaires("a\n%% b\nc %%\nd");
+        assert_eq!(nettoye, "a\n\n\nd");
+        assert_eq!(dits, [(2, " b\nc ".to_string())]);
+    }
+
+    #[test]
+    fn un_commentaire_jamais_referme_se_signale() {
+        let parsed = parse_chapter(&source_avec("%% réunis : 2:11-12\n"));
+        assert!(parsed.chapter.reunions.is_empty());
+        assert!(
+            parsed
+                .issues
+                .iter()
+                .any(|i| i.message.contains("jamais refermé") && i.line == 3),
+            "{:?}",
+            parsed.issues
+        );
+    }
+
+    /// Une citation qui porte un numéro de verset compte parmi les versets.
+    #[test]
+    fn une_citation_numerotee_compte_parmi_les_versets() {
+        let source = ChapterSource {
+            path: "locked/bereshit-1.md".into(),
+            text: "# Bereshit 1\n\n(Genèse / בְּרֵאשִׁית 1:1-31)\n\n---\n\n\
+                   ¹ Il dit : ² Car il est écrit :\n\n\
+                   > ³ « Placez-vous sur les chemins. »\n\n\
+                   ⁴ Et la suite.\n\n---\n\n\
+                   *Bereshit 1 — Version 1.0 — verrouillée*\n"
+                .into(),
+            book_id: "bereshit".into(),
+            status: Status::Locked,
+        };
+        assert_eq!(parse_chapter(&source).chapter.verse_count, 4);
+    }
+
     #[test]
     fn une_unite_complete_se_parse() {
         let source = ChapterSource {
@@ -709,6 +1018,46 @@ mod tests {
         let pied = c.footer.expect("un pied de page");
         assert!(pied.locked);
         assert_eq!(pied.version.as_deref(), Some("1.0"));
+    }
+
+    fn footer_after_last_rule(text: &str) -> Option<Footer> {
+        parse_chapter(&ChapterSource {
+            path: "locked/livre-0-intro.md".into(),
+            text: format!("# Un livre\n\n*Feuille d'introduction.*\n\n---\n\n{text}\n"),
+            book_id: "livre".into(),
+            status: Status::Locked,
+        })
+        .chapter
+        .footer
+    }
+
+    #[test]
+    fn an_introduction_mentioning_versions_stays_in_the_body() {
+        assert_eq!(
+            footer_after_last_rule("## Contexte\n\nConnu par le grec et les autres versions."),
+            None
+        );
+        assert_eq!(
+            footer_after_last_rule("Connu par le grec et les autres versions."),
+            None
+        );
+        assert_eq!(
+            footer_after_last_rule("Un paragraphe.\n\nLe texte verrouillé fait référence."),
+            None
+        );
+    }
+
+    #[test]
+    fn a_state_line_is_read_alone() {
+        let footer = footer_after_last_rule(
+            "*Livre 3 — Version 1.2 — en cours*\n\nCette note parle d'un texte verrouillé.",
+        )
+        .expect("une ligne d'état");
+
+        assert_eq!(footer.version.as_deref(), Some("1.2"));
+        assert!(!footer.locked);
+        assert_eq!(footer.notes.len(), 1);
+        assert!(footer_after_last_rule("*Livre 3 — à valider.*").is_some());
     }
 }
 

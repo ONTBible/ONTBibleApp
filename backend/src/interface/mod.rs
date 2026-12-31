@@ -28,6 +28,7 @@ use crate::domain::droits::{Droit, Sujet};
 use crate::domain::nom_d_usage::NomDUsage;
 use crate::domain::sync::PushRequest;
 use crate::domain::token::UserId;
+use crate::domain::workshop::WorkshopChannel;
 use crate::domain::Origine;
 use crate::domain::{DomainError, Provider};
 
@@ -46,10 +47,31 @@ pub fn router(app: App) -> Router {
         // L'administration : le registre entier, pour l'écran `/admin`
         // du site. Gardée par son propre droit — elle expose des données
         // d'autres comptes, ce que `/droits` ne fait jamais.
-        .route("/administration/droits", get(administration_droits))
-        .route("/atelier", get(atelier))
-        .route("/atelier/manifeste", get(atelier_manifeste))
+        .route(
+            "/administration/droits",
+            get(administration_droits).put(administrer_les_droits),
+        )
+        .route("/administration/journal", get(journal_des_droits))
+        // Deux noms pour une même route depuis le renommage (#929) : les apps
+        // d'avant le renommage appellent `/atelier`, et doivent continuer de
+        // recevoir leur paquet. Mêmes droits, même `304`, mêmes octets.
+        .route("/workshop", get(workshop))
+        .route("/workshop/manifest", get(workshop_manifest))
+        .route("/atelier", get(workshop))
+        .route("/atelier/manifeste", get(workshop_manifest))
         .route("/identites", get(identites))
+        // Les passkeys — ONTBibleApp/backend, 11 décembre 2026. Les cérémonies
+        // sous `/auth/passkey/…`, plus longues que `/auth/{provider}` d'un
+        // segment au moins, donc sans collision avec lui ; la gestion à part.
+        .route("/auth/passkey/register/start", post(passkey_register_start))
+        .route(
+            "/auth/passkey/register/finish",
+            post(passkey_register_finish),
+        )
+        .route("/auth/passkey/login/start", post(passkey_login_start))
+        .route("/auth/passkey/login/finish", post(passkey_login_finish))
+        .route("/passkeys", get(passkeys))
+        .route("/passkeys/{id}", delete(remove_passkey))
         .route("/noms/{nom}", get(nom_disponible))
         .route("/identites/{provider}", post(lier))
         // Les appareils à joindre. **Sans compte, et c'est le point** : un
@@ -504,11 +526,89 @@ async fn authentifier(app: &App, headers: &HeaderMap) -> Result<UserId, ApiError
 ///
 /// C'est la même forme que la datation du profil réparée dans PRO-175 : la règle
 /// se pose sur le passage obligé, pas sur chacun de ceux qui l'empruntent.
+/// Le paquet d'atelier que reçoit l'appelant, ou `None` si le déploiement
+/// n'en porte aucun.
+///
+/// **Deux canaux**, décision de Gloire du 11 décembre 2026 : l'essai pour qui
+/// porte `atelier-essai`, le publié pour qui porte `atelier`. L'app ne sait
+/// rien des canaux, c'est ici qu'on choisit. Un essai absent du déploiement
+/// laisse le publié répondre : porter le droit d'essai ne retire rien.
+async fn workshop_for(
+    app: &App,
+    headers: &HeaderMap,
+) -> Result<Option<crate::application::ServedWorkshop>, ApiError> {
+    let user = authentifier(app, headers).await?;
+    let registre = app.registre_effectif().await;
+    let nom = nom_d_usage_si_utile(app, &registre, &user).await;
+    let preview = registre.porte(&user, nom.as_deref(), Droit::PreviewWorkshop);
+    if !preview && !registre.porte(&user, nom.as_deref(), Droit::ReadWorkshop) {
+        tracing::info!(droit = Droit::ReadWorkshop.cle(), "droit refusé");
+        return Err(ApiError::Forbidden);
+    }
+    if preview {
+        if let Some(essai) = app.served_workshop(WorkshopChannel::Preview).await {
+            return Ok(Some(essai));
+        }
+    }
+    Ok(app.served_workshop(WorkshopChannel::Published).await)
+}
+
+/// Ce que l'app envoie dans `Accept` pour recevoir **l'adresse** de l'atelier
+/// plutôt que ses octets.
+pub const WORKSHOP_POINTER_MEDIA_TYPE: &str = "application/vnd.ont.workshop-pointer+json";
+
+/// Le même type sous son nom d'avant le renommage (#929) — celui qu'envoient
+/// les apps installées avant lui. Elles reconnaissent la réponse à son
+/// `Content-Type` : on leur répond donc dans le nom qu'elles ont demandé.
+pub const LEGACY_WORKSHOP_POINTER_MEDIA_TYPE: &str = "application/vnd.ont.atelier-pointer+json";
+
+/// Combien de temps vaut l'adresse signée : le temps de la télécharger, pas
+/// celui de la garder. Elle n'ouvre qu'un objet, en lecture.
+const WORKSHOP_POINTER_LIFETIME: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+/// Le corps d'une réponse pointeur.
+#[derive(serde::Serialize)]
+struct WorkshopPointer {
+    url: String,
+    /// Le même que l'en-tête `ETag` — celui des octets servis, pas celui que
+    /// S3 rendra : c'est lui que le client renvoie dans `If-None-Match`.
+    etag: String,
+}
+
+/// Le type de pointeur que l'appelant demande, ou `None` s'il veut les
+/// octets. Le nom neuf l'emporte quand les deux sont présents.
+fn requested_pointer_type(headers: &HeaderMap) -> Option<&'static str> {
+    let asks_for = |wanted: &str| {
+        headers
+            .get_all(header::ACCEPT)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(','))
+            .any(|media| {
+                media
+                    .split(';')
+                    .next()
+                    .is_some_and(|kind| kind.trim().eq_ignore_ascii_case(wanted))
+            })
+    };
+    [
+        WORKSHOP_POINTER_MEDIA_TYPE,
+        LEGACY_WORKSHOP_POINTER_MEDIA_TYPE,
+    ]
+    .into_iter()
+    .find(|kind| asks_for(kind))
+}
+
 async fn autoriser(app: &App, headers: &HeaderMap, droit: Droit) -> Result<UserId, ApiError> {
     let user = authentifier(app, headers).await?;
-    let nom = nom_d_usage_si_utile(app, &user).await;
+    // **Le registre effectif**, socle et accords réunis : un administrateur
+    // ajouté depuis l'app doit passer cette garde sans redéploiement. Et une
+    // panne du stockage le fait retomber sur le socle seul — voir
+    // `App::registre_effectif` — : elle peut fermer une porte, jamais en ouvrir.
+    let registre = app.registre_effectif().await;
+    let nom = nom_d_usage_si_utile(app, &registre, &user).await;
 
-    if !app.droits.porte(&user, nom.as_deref(), droit) {
+    if !registre.porte(&user, nom.as_deref(), droit) {
         tracing::info!(droit = droit.cle(), "droit refusé");
         return Err(ApiError::Forbidden);
     }
@@ -534,8 +634,15 @@ async fn autoriser(app: &App, headers: &HeaderMap, droit: Droit) -> Result<UserI
 /// qu'une panne de stockage **retire** un accès au lieu de le laisser : un
 /// compte désigné par son UUID perdrait son droit parce qu'un champ qui ne le
 /// concerne pas n'a pas pu être lu.
-async fn nom_d_usage_si_utile(app: &App, user: &UserId) -> Option<String> {
-    if !app.droits.designe_par_nom() {
+async fn nom_d_usage_si_utile(
+    app: &App,
+    registre: &crate::domain::droits::Registre,
+    user: &UserId,
+) -> Option<String> {
+    // Le registre **effectif**, et non le socle : un droit accordé depuis l'app
+    // à un `@nom` doit faire lire le profil, même quand `ONT_DROITS` n'en
+    // désigne aucun.
+    if !registre.designe_par_nom() {
         return None;
     }
     match app.sync.profil(user).await {
@@ -584,10 +691,20 @@ async fn nom_d_usage_si_utile(app: &App, user: &UserId) -> Option<String> {
 /// suivant du chantier. La garde, elle, est complète et éprouvée dès maintenant :
 /// aucune donnée d'atelier ne pourra être servie par une route sans droit, parce
 /// que la route existe déjà avec sa garde.
-async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
-    let _ = autoriser(&app, &headers, Droit::LireLAtelier).await?;
-
-    let Some(atelier) = app.atelier.as_ref() else {
+///
+/// ## Le pointeur, au-delà de 6 Mo — 23 décembre 2026
+///
+/// Une réponse Lambda plafonne à 6 Mo, et un corps binaire y voyage en base64 :
+/// 5,87 Mo gzippés en font ~7,5. Un client qui envoie
+/// `Accept: application/vnd.ont.atelier-pointer+json` reçoit donc
+/// `{"url", "etag"}` — une URL S3 signée cinq minutes — et télécharge l'objet
+/// lui-même. La garde du droit et le `304` restent ceux d'avant, en amont.
+///
+/// Sans cet en-tête, ou quand le paquet vient du zip de la Lambda (pas
+/// d'objet à désigner), le corps part comme avant : les versions d'avant le
+/// pointeur ne voient aucune différence.
+async fn workshop(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
+    let Some(served) = workshop_for(&app, &headers).await? else {
         return Ok((
             StatusCode::SERVICE_UNAVAILABLE,
             "le corpus d'atelier n'est pas installé sur ce déploiement",
@@ -595,13 +712,38 @@ async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response,
             .into_response());
     };
 
+    let workshop = &served.package;
     let presente = headers.get("if-none-match").and_then(|v| v.to_str().ok());
 
     // **`304` plutôt que 2,7 Mo.** L'app demande l'atelier à chaque lancement
     // pour savoir s'il a changé ; sans cette branche, elle retéléchargerait le
     // même corpus chaque fois — sur réseau mobile, pour rien.
-    if atelier.deja_vu(presente) {
-        return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, atelier.etag())]).into_response());
+    if workshop.deja_vu(presente) {
+        return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, workshop.etag())]).into_response());
+    }
+
+    if let Some(pointer_type) = requested_pointer_type(&headers).filter(|_| served.from_store) {
+        if let Some(url) = app
+            .workshop_download_url(served.channel, WORKSHOP_POINTER_LIFETIME)
+            .await
+        {
+            return Ok((
+                StatusCode::OK,
+                [
+                    (header::CONTENT_TYPE, pointer_type.to_owned()),
+                    (header::ETAG, workshop.etag()),
+                    // L'adresse expire : la garder en cache, ce serait rendre
+                    // plus tard une URL morte.
+                    (header::CACHE_CONTROL, "no-store".to_owned()),
+                    (header::VARY, "Accept".to_owned()),
+                ],
+                Json(WorkshopPointer {
+                    url,
+                    etag: workshop.etag(),
+                }),
+            )
+                .into_response());
+        }
     }
 
     // Les octets partent **tels quels** : ils sont gzippés depuis la
@@ -617,14 +759,15 @@ async fn atelier(State(app): State<App>, headers: HeaderMap) -> Result<Response,
         [
             (header::CONTENT_TYPE, "application/json".to_owned()),
             (header::CONTENT_ENCODING, "gzip".to_owned()),
-            (header::ETAG, atelier.etag()),
+            (header::ETAG, workshop.etag()),
             // Le corpus ne change qu'au déploiement, mais l'`ETag` suffit à le
             // dire. `no-cache` force la revalidation sans interdire le cache :
             // le client garde ses octets et demande seulement s'ils valent
             // encore.
             (header::CACHE_CONTROL, "no-cache".to_owned()),
+            (header::VARY, "Accept".to_owned()),
         ],
-        atelier.octets.clone(),
+        workshop.octets.clone(),
     )
         .into_response())
 }
@@ -696,6 +839,131 @@ async fn nom_disponible(
     .into_response())
 }
 
+/// Ce que le client renvoie d'une cérémonie — la forme JSON de WebAuthn
+/// (`PublicKeyCredential.toJSON()`), en base64url. Les champs que le serveur
+/// n'emploie pas sont ignorés.
+#[derive(Deserialize)]
+struct PasskeyResponse {
+    #[serde(rename = "clientDataJSON")]
+    client_data_json: String,
+    #[serde(rename = "attestationObject", default)]
+    attestation_object: Option<String>,
+    #[serde(rename = "authenticatorData", default)]
+    authenticator_data: Option<String>,
+    #[serde(default)]
+    signature: Option<String>,
+    #[serde(rename = "userHandle", default)]
+    user_handle: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PasskeyCredentialBody {
+    #[serde(default)]
+    id: String,
+    response: PasskeyResponse,
+    /// Le nom que le lecteur donne à sa passkey, à la création.
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct PasskeyStartBody {
+    #[serde(default)]
+    display_name: Option<String>,
+}
+
+fn bytes_of(field: Option<&str>) -> Result<Vec<u8>, ApiError> {
+    let text = field.ok_or(ApiError::Domain(DomainError::PasskeyRefused))?;
+    crate::domain::passkey::unb64(text).map_err(|_| ApiError::Domain(DomainError::PasskeyRefused))
+}
+
+async fn passkey_register_start(
+    State(app): State<App>,
+    headers: HeaderMap,
+    body: Option<Json<PasskeyStartBody>>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    // L'heure de la dernière vraie connexion, lue dans le jeton même que
+    // `authentifier` vient d'accepter.
+    let signed_in_at = headers
+        .get("authorization")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .and_then(|token| app.tokens.authenticated_at(token).ok())
+        .flatten();
+    let body = body.map(|Json(b)| b).unwrap_or_default();
+    let options = app
+        .passkey_register_start(
+            &user,
+            body.display_name.as_deref().unwrap_or(""),
+            signed_in_at,
+        )
+        .await?;
+    Ok(Json(options).into_response())
+}
+
+async fn passkey_register_finish(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(body): Json<PasskeyCredentialBody>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    let client_data = bytes_of(Some(&body.response.client_data_json))?;
+    let attestation = bytes_of(body.response.attestation_object.as_deref())?;
+    let stored = app
+        .passkey_register_finish(&user, &client_data, &attestation, body.name.as_deref())
+        .await?;
+    Ok((StatusCode::CREATED, Json(stored)).into_response())
+}
+
+async fn passkey_login_start(State(app): State<App>) -> Result<Response, ApiError> {
+    Ok(Json(app.passkey_login_start().await?).into_response())
+}
+
+async fn passkey_login_finish(
+    State(app): State<App>,
+    Json(body): Json<PasskeyCredentialBody>,
+) -> Result<Response, ApiError> {
+    // Un identifiant hors des bornes de WebAuthn ne va pas jusqu'au stockage,
+    // qui le refuserait par une erreur de validation — donc un 500.
+    let longest = crate::domain::passkey::MAX_CREDENTIAL_ID.div_ceil(3) * 4;
+    if body.id.is_empty() || body.id.len() > longest || bytes_of(Some(&body.id)).is_err() {
+        return Err(ApiError::Domain(DomainError::PasskeyRefused));
+    }
+    let client_data = bytes_of(Some(&body.response.client_data_json))?;
+    let authenticator = bytes_of(body.response.authenticator_data.as_deref())?;
+    let signature = bytes_of(body.response.signature.as_deref())?;
+    let handle = match body.response.user_handle.as_deref() {
+        Some(h) if !h.is_empty() => Some(bytes_of(Some(h))?),
+        _ => None,
+    };
+    let session = app
+        .passkey_login_finish(
+            &body.id,
+            &client_data,
+            &authenticator,
+            &signature,
+            handle.as_deref(),
+        )
+        .await?;
+    Ok(Json(session).into_response())
+}
+
+async fn passkeys(State(app): State<App>, headers: HeaderMap) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    Ok(Json(app.passkeys(&user).await?).into_response())
+}
+
+async fn remove_passkey(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let user = authentifier(&app, &headers).await?;
+    app.remove_passkey(&user, &id).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
 /// Les fournisseurs rattachés à ce compte.
 ///
 /// ## Pourquoi l'app en a besoin
@@ -754,13 +1022,11 @@ async fn identites(State(app): State<App>, headers: HeaderMap) -> Result<Respons
 ///
 /// C'est le patron de `SourcesUpdater` côté app — un manifeste, puis les
 /// fichiers — repris ici pour que les deux chemins se ressemblent.
-async fn atelier_manifeste(
+async fn workshop_manifest(
     State(app): State<App>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let _ = autoriser(&app, &headers, Droit::LireLAtelier).await?;
-
-    let Some(atelier) = app.atelier.as_ref() else {
+    let Some(workshop) = workshop_for(&app, &headers).await? else {
         return Ok((
             StatusCode::SERVICE_UNAVAILABLE,
             "le corpus d'atelier n'est pas installé sur ce déploiement",
@@ -768,7 +1034,7 @@ async fn atelier_manifeste(
             .into_response());
     };
 
-    Ok(Json(&atelier.manifeste).into_response())
+    Ok(Json(&workshop.package.manifeste).into_response())
 }
 
 /// Ce que **ce compte** a le droit de voir, et l'identifiant qui le désigne.
@@ -803,10 +1069,11 @@ async fn droits(State(app): State<App>, headers: HeaderMap) -> Result<Response, 
         droits: Vec<&'static str>,
     }
 
+    let registre = app.registre_effectif().await;
+    let nom = nom_d_usage_si_utile(&app, &registre, &user).await;
     Ok(Json(Corps {
-        droits: app
-            .droits
-            .de(&user, nom_d_usage_si_utile(&app, &user).await.as_deref())
+        droits: registre
+            .de(&user, nom.as_deref())
             .iter()
             .map(|d| d.cle())
             .collect(),
@@ -827,7 +1094,7 @@ async fn droits(State(app): State<App>, headers: HeaderMap) -> Result<Response, 
 ///
 /// D'où une route distincte, gardée par un droit distinct — voir
 /// [`Droit::LireLAdministration`], qui expose des données d'autres comptes là
-/// où [`Droit::LireLAtelier`] n'expose que le texte de l'auteur.
+/// où [`Droit::ReadWorkshop`] n'expose que le texte de l'auteur.
 ///
 /// # La colonne qui justifie cette route à elle seule
 ///
@@ -865,6 +1132,49 @@ async fn droits(State(app): State<App>, headers: HeaderMap) -> Result<Response, 
 /// `ONT_DROITS` par qui l'a configuré ; résoudre un nom vers l'UUID de son
 /// porteur divulguerait en revanche une donnée que le lecteur n'avait pas.
 /// Le booléen suffit à l'usage, et il ne coûte rien à personne.
+///
+/// # `nom_actuel`, et pourquoi il ne défait pas le paragraphe ci-dessus
+///
+/// Demande de l'auteur, le 10 décembre 2026 : « je veux que le nom soit changé
+/// dynamiquement si la personne change de nom ».
+///
+/// **Son droit, lui, suit déjà la personne** — et c'est le point qu'il faut
+/// avoir en tête avant de lire la suite. `Registre::de` fait l'**union** des
+/// deux désignations, et sa ligne `Sujet::Identifiant` est résolue par le `sub`
+/// du jeton, qui ne bouge jamais. Se renommer ne retire donc aucun droit.
+///
+/// Ce qui se dégrade au renommage est l'**écran**, pas l'accès :
+///
+/// | la ligne | après un renommage |
+/// |---|---|
+/// | `edcd7cb1-…=atelier,administration` | intacte — mais sous un UUID illisible |
+/// | `@ancien-nom=atelier,administration` | `designe: false`, sur une ligne qui *était* la sienne |
+///
+/// D'où ce champ, et **ce qu'il ne fait pas** : il ne résout aucun nom vers un
+/// UUID. Il va dans l'autre sens — du sujet déjà écrit dans `ONT_DROITS` vers
+/// le nom que son compte porte aujourd'hui. Aucune donnée nouvelle n'apparaît
+/// pour une ligne `NomDUsage` : elle rend toujours `null`, parce que la réponse
+/// y serait le sujet lui-même.
+///
+/// > ==Un `null` ici veut dire « rien à montrer », jamais « pas de nom ».== Un
+/// > profil illisible rend `null` exactement comme un profil sans nom, pour la
+/// > raison qui gouverne tout ce module : une indisponibilité ne doit pas se
+/// > présenter comme une affirmation. C'est `designe` qui porte la nuance pour
+/// > ce qui en a besoin, avec ses trois états.
+///
+/// ## Ce qui a été écarté, et pourquoi
+///
+/// La session du site proposait d'**épingler** la liaison `@nom → compte` à sa
+/// première résolution, pour que le droit tienne au renommage. Écarté, pour
+/// trois raisons qui valent d'être écrites une fois :
+///
+/// 1. **inutile** — l'union ci-dessus fait déjà tenir le droit ;
+/// 2. **ça fige une erreur transitoire** : une seule requête pendant qu'un nom
+///    est porté par le mauvais compte souderait le droit à lui pour toujours,
+///    sans que `ONT_DROITS` en montre rien ;
+/// 3. **ça ouvre le chemin que [`crate::domain::droits`] ferme en
+///    raison** : choisir le *porteur* d'un droit à l'exécution, par une course
+///    plutôt que par un déploiement.
 async fn administration_droits(
     State(app): State<App>,
     headers: HeaderMap,
@@ -877,6 +1187,14 @@ async fn administration_droits(
         nature: &'static str,
         droits: Vec<&'static str>,
         designe: Option<bool>,
+        /// Le nom d'usage que porte **aujourd'hui** le compte que ce sujet
+        /// désigne — voir la raison en tête de route.
+        nom_actuel: Option<String>,
+        /// Ce que `ONT_DROITS` donne à ce sujet — **intouchable depuis les
+        /// apps**. Additif : un client d'avant l'ignore.
+        socle: Vec<&'static str>,
+        /// Ce qui a été accordé depuis les apps, et peut y être retiré.
+        accordes: Vec<&'static str>,
     }
 
     #[derive(serde::Serialize)]
@@ -886,7 +1204,8 @@ async fn administration_droits(
 
     let mut sujets = Vec::new();
 
-    for (sujet, droits) in app.droits.sujets() {
+    let registre = app.registre_effectif().await;
+    for (sujet, droits) in registre.sujets() {
         let designe = match sujet {
             // Le nom passe par `NomDUsage::lire` avant d'être cherché : la
             // table est indexée par la **clé** normalisée, pas par l'écriture.
@@ -909,15 +1228,162 @@ async fn administration_droits(
             Sujet::Identifiant(id) => app.users.exists(&UserId(id.clone())).await.ok(),
         };
 
+        let nom_actuel = match sujet {
+            // Tautologique, et donc muet : `qui_porte_le_nom` ne résout que par le
+            // nom courant, donc le sujet **est** déjà le nom actuel de son
+            // porteur. Le rendre recopierait la colonne d'à côté, et laisserait
+            // croire que le droit passe par le nom.
+            Sujet::NomDUsage(_) => None,
+            // Une lecture de profil par ligne `Identifiant`. Le registre en
+            // porte deux aujourd'hui, et cette route n'est ouverte que par
+            // `administration` : le coût est connu et borné par la déclaration,
+            // pas par le trafic.
+            Sujet::Identifiant(id) => app
+                .sync
+                .profil(&UserId(id.clone()))
+                .await
+                .ok()
+                .flatten()
+                .map(|p| p.nom_dusage)
+                // Un profil sans nom porte la chaîne vide, pas une option —
+                // même filtre que `nom_d_usage_si_utile`, et pour la même
+                // raison : rendre `""` ferait afficher un nom vide là où il n'y
+                // a pas de nom.
+                .filter(|n| !n.trim().is_empty()),
+        };
+
         sujets.push(Ligne {
             sujet: sujet.valeur().to_owned(),
             nature: sujet.nature(),
             droits: droits.iter().map(|d| d.cle()).collect(),
             designe,
+            nom_actuel,
+            socle: app.droits.du_sujet(sujet).iter().map(|d| d.cle()).collect(),
+            accordes: droits
+                .difference(&app.droits.du_sujet(sujet))
+                .map(|d| d.cle())
+                .collect(),
         });
     }
 
     Ok(Json(Corps { sujets }).into_response())
+}
+
+/// Accorder ou retirer des droits à un sujet — `PUT /administration/droits`.
+///
+/// ```json
+/// { "sujet": "@gloiiire_", "droits": ["atelier", "administration"] }
+/// ```
+///
+/// `droits` est **ce que le sujet portera par accord**, pas un ajout : la
+/// requête est idempotente, et la rejouer ne change rien. Une liste vide
+/// retire tout ce qui a été accordé.
+///
+/// # Ce que cette route ne peut pas faire
+///
+/// Retirer un droit du **socle**. Ce qu'`ONT_DROITS` donne reste donné quoi
+/// que contienne `droits` : la réponse le dit dans `socle`, pour qu'un écran
+/// n'affiche pas comme retiré ce qui ne l'est pas. C'est ce qui rend
+/// impossible de s'enfermer dehors depuis un écran.
+///
+/// # Ce qu'elle refuse
+///
+/// | cas | statut |
+/// |---|---|
+/// | sans session | 401 |
+/// | sans le droit `administration` | 403 |
+/// | sujet mal formé, droit inconnu | 422, et **rien n'est écrit** |
+async fn administrer_les_droits(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(corps): Json<DemandeDeDroits>,
+) -> Result<Response, ApiError> {
+    let par = autoriser(&app, &headers, Droit::LireLAdministration).await?;
+
+    let sujet = Sujet::lire_une_saisie(&corps.sujet).map_err(DomainError::SujetRefuse)?;
+    // Toutes les clés lues **avant** d'écrire quoi que ce soit : une liste à
+    // moitié valide ne pose pas sa moitié valide.
+    let mut apres = std::collections::BTreeSet::new();
+    for cle in &corps.droits {
+        let droit = Droit::depuis_la_cle(cle.trim())
+            .ok_or_else(|| DomainError::DroitInconnu(cle.clone()))?;
+        apres.insert(droit);
+    }
+
+    let changement = app.administrer(&par, sujet, apres).await?;
+
+    #[derive(serde::Serialize)]
+    struct Reponse {
+        sujet: String,
+        nature: &'static str,
+        avant: Vec<&'static str>,
+        accordes: Vec<&'static str>,
+        socle: Vec<&'static str>,
+    }
+    Ok(Json(Reponse {
+        sujet: changement.sujet.valeur().to_owned(),
+        nature: changement.sujet.nature(),
+        avant: changement.avant.iter().map(|d| d.cle()).collect(),
+        accordes: changement.apres.iter().map(|d| d.cle()).collect(),
+        socle: app
+            .droits
+            .du_sujet(&changement.sujet)
+            .iter()
+            .map(|d| d.cle())
+            .collect(),
+    })
+    .into_response())
+}
+
+#[derive(serde::Deserialize)]
+struct DemandeDeDroits {
+    /// `@nom`, ou l'identifiant complet d'un compte.
+    sujet: String,
+    /// Les clés de droit que le sujet portera par accord.
+    droits: Vec<String>,
+}
+
+/// Les derniers changements de droits — `GET /administration/journal`.
+///
+/// Gardé par le même droit que le registre : le journal dit qui a donné quoi
+/// à qui, c'est-à-dire des données d'autres comptes.
+async fn journal_des_droits(
+    State(app): State<App>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let _ = autoriser(&app, &headers, Droit::LireLAdministration).await?;
+
+    #[derive(serde::Serialize)]
+    struct Entree {
+        quand: String,
+        par: String,
+        sujet: String,
+        nature: &'static str,
+        avant: Vec<&'static str>,
+        apres: Vec<&'static str>,
+    }
+    #[derive(serde::Serialize)]
+    struct Corps {
+        entrees: Vec<Entree>,
+    }
+
+    let entrees = app
+        .journal_des_droits(100)
+        .await?
+        .into_iter()
+        .map(|c| Entree {
+            quand: c
+                .quand
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_default(),
+            par: c.par.0,
+            sujet: c.sujet.valeur().to_owned(),
+            nature: c.sujet.nature(),
+            avant: c.avant.iter().map(|d| d.cle()).collect(),
+            apres: c.apres.iter().map(|d| d.cle()).collect(),
+        })
+        .collect();
+    Ok(Json(Corps { entrees }).into_response())
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -962,6 +1428,14 @@ impl IntoResponse for ApiError {
             Self::Domain(DomainError::NomRefuse(refus)) => {
                 (StatusCode::UNPROCESSABLE_ENTITY, refus.phrase())
             }
+            // 422 comme un nom refusé : la requête est bien formée, son contenu
+            // ne passe pas une règle. Le détail reste dans les traces.
+            Self::Domain(DomainError::SujetRefuse(_)) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "sujet refusé")
+            }
+            Self::Domain(DomainError::DroitInconnu(_)) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, "droit inconnu")
+            }
             Self::Domain(DomainError::IdentiteDejaLiee) => (
                 StatusCode::CONFLICT,
                 "cette identité est déjà rattachée à un autre compte",
@@ -985,6 +1459,18 @@ impl IntoResponse for ApiError {
             }
             Self::Domain(DomainError::SessionInvalid) => {
                 (StatusCode::UNAUTHORIZED, "session expirée")
+            }
+            Self::Domain(DomainError::PasskeyRefused) => {
+                (StatusCode::UNAUTHORIZED, "passkey refusée")
+            }
+            Self::Domain(DomainError::PasskeysUnavailable) => {
+                (StatusCode::SERVICE_UNAVAILABLE, "passkeys indisponibles")
+            }
+            // `403` et non `401` : rafraîchir le jeton ne donnerait pas une
+            // connexion récente, et l'app bouclerait. Le client doit refaire
+            // une vraie connexion, puis recommencer.
+            Self::Domain(DomainError::ReauthenticationRequired) => {
+                (StatusCode::FORBIDDEN, "reconnexion requise")
             }
             Self::Domain(DomainError::ProviderUnreachable) => {
                 (StatusCode::BAD_GATEWAY, "fournisseur injoignable")
@@ -1112,6 +1598,47 @@ mod tests {
         }
     }
 
+    /// **La vraie barrière** : la route lit `auth_time` dans le jeton présenté.
+    /// Sans cette épreuve, un handler qui passerait « maintenant » à la place
+    /// laisserait un jeton volé poser une passkey, et rien ne casserait.
+    #[tokio::test]
+    async fn adding_a_passkey_needs_a_token_from_a_recent_sign_in() {
+        let mut app = app_offrant(BTreeSet::new());
+        app.passkeys = Some(std::sync::Arc::new(
+            crate::application::tests::passkeys::FakePasskeys::default(),
+        ));
+        let rafraichi = jeton_de(&app, "lecteur").await;
+        let user = crate::domain::token::UserId("lecteur".into());
+        let maintenant = time::OffsetDateTime::now_utc();
+        let ancien = app
+            .tokens
+            .issue_after_sign_in(&user, maintenant - time::Duration::minutes(11))
+            .unwrap();
+        let recent = app.tokens.issue_after_sign_in(&user, maintenant).unwrap();
+
+        let demande = |jeton: &str| {
+            Request::builder()
+                .method("POST")
+                .uri("/auth/passkey/register/start")
+                .header("authorization", format!("Bearer {jeton}"))
+                .header("content-type", "application/json")
+                .body(Body::from("{}"))
+                .unwrap()
+        };
+        for (jeton, attendu) in [
+            (&rafraichi, StatusCode::FORBIDDEN),
+            (&ancien, StatusCode::FORBIDDEN),
+            (&recent, StatusCode::OK),
+        ] {
+            let statut = router(app.clone())
+                .oneshot(demande(jeton))
+                .await
+                .expect("une réponse")
+                .status();
+            assert_eq!(statut, attendu);
+        }
+    }
+
     /// Le statut rendu par une route, avec ou sans jeton.
     async fn statut(app: App, chemin: &str, jeton: Option<&str>) -> StatusCode {
         let mut requete = Request::builder().uri(chemin);
@@ -1173,16 +1700,16 @@ mod tests {
 
     /// **La raison d'être des deux droits, vue depuis la route.**
     ///
-    /// `LireLAtelier` ouvre le texte de l'auteur ; `LireLAdministration` ouvre
+    /// `ReadWorkshop` ouvre le texte de l'auteur ; `LireLAdministration` ouvre
     /// la liste des comptes. Accorder le premier ne doit jamais donner le
     /// second — sans quoi montrer son brouillon à quelqu'un lui montrerait du
     /// même geste qui porte quel droit.
     ///
     /// `droits.rs` tient déjà l'invariant sur le registre. Celle-ci le tient
     /// **sur le câblage** : rien d'autre n'empêcherait de garder cette route
-    /// par `Droit::LireLAtelier` au moment de l'écrire, et ça compilerait.
+    /// par `Droit::ReadWorkshop` au moment de l'écrire, et ça compilerait.
     #[tokio::test]
-    async fn le_droit_d_atelier_n_ouvre_pas_l_administration() {
+    async fn workshop_right_does_not_open_administration() {
         let app = app_avec_droits("u-1=atelier");
         let jeton = jeton_de(&app, "u-1").await;
 
@@ -1276,10 +1803,160 @@ mod tests {
         );
     }
 
+    /// Un profil ne portant qu'un nom d'usage.
+    ///
+    /// Les huit champs sont nommés : `ProfilLecteur` ne dérive pas `Default`,
+    /// et c'est délibéré côté domaine — un profil vide n'est pas une valeur par
+    /// défaut, c'est un état qu'on choisit.
+    fn profil_nomme(nom: &str) -> crate::domain::sync::ProfilLecteur {
+        crate::domain::sync::ProfilLecteur {
+            nom_dusage: nom.to_owned(),
+            prenom: String::new(),
+            nom: String::new(),
+            bio: String::new(),
+            courriel: String::new(),
+            courriels_consentis: None,
+            portrait: None,
+            updated_at: 0,
+        }
+    }
+
+    /// **Le scénario que l'auteur a demandé, mesuré de bout en bout.**
+    ///
+    /// Il porte deux lignes : son identifiant, et son ancien `@nom`. Il se
+    /// renomme. L'épreuve fixe les deux moitiés de la réponse :
+    ///
+    /// | | ce qui doit tenir |
+    /// |---|---|
+    /// | son droit | **intact** — par la ligne `Identifiant`, que le renommage n'atteint pas |
+    /// | l'écran | il lit son **nom du jour** sur cette ligne, et voit l'autre morte |
+    ///
+    /// ## Pourquoi elle ne mesure pas seulement `nom_actuel`
+    ///
+    /// Si elle ne relevait que le champ, elle laisserait passer la régression
+    /// qui compte : qu'on « répare » un jour le renommage en déplaçant le droit
+    /// vers le nom. D'où l'assertion sur `droits`, qui n'a l'air de rien et qui
+    /// est la raison d'être de l'épreuve — ==le champ nouveau est la
+    /// conséquence, l'union est l'invariant==.
+    #[tokio::test]
+    async fn un_renommage_ne_retire_pas_le_droit_et_l_ecran_le_montre() {
+        // **Tiret bas et non tiret.** `NomDUsage::lire` refuse le tiret
+        // (`SigneInterdit`), et `designe` rend `Some(false)` pour un nom
+        // *invalide* exactement comme pour un nom *libre*. Avec `@ancien-nom`
+        // l'épreuve passait au vert sans rien mesurer — le nom ne pouvait pas
+        // être porté, donc l'assertion ne disait plus « il s'est renommé »,
+        // elle disait « ce nom n'existe pas ».
+        let app = app_avec_droits("u-1=administration; @ancien_nom=administration");
+        let jeton = jeton_de(&app, "u-1").await;
+
+        // Il s'est renommé : son profil ne porte plus `ancien-nom`.
+        app.sync
+            .set_profil(
+                &crate::domain::token::UserId("u-1".into()),
+                &profil_nomme("nouveau_nom"),
+            )
+            .await
+            .expect("poser le profil");
+
+        let corps = corps(app, "/administration/droits", &jeton).await;
+        let sujets = corps["sujets"].as_array().expect("un tableau");
+        let ligne = |nom: &str| {
+            sujets
+                .iter()
+                .find(|l| l["sujet"] == nom)
+                .unwrap_or_else(|| panic!("sujet absent : {nom}"))
+        };
+
+        // L'invariant : la requête a abouti, donc `autoriser` a reconnu le
+        // droit par l'identifiant malgré un nom qui ne correspond plus.
+        assert_eq!(
+            ligne("u-1")["droits"],
+            serde_json::json!(["administration"]),
+            "le droit ne tient plus par l'identifiant"
+        );
+
+        // La conséquence : l'écran peut nommer la ligne au lieu de l'UUID.
+        assert_eq!(ligne("u-1")["nom_actuel"], serde_json::json!("nouveau_nom"));
+        assert_eq!(ligne("u-1")["designe"], serde_json::json!(true));
+
+        // Et l'ancienne ligne dit vrai : elle ne désigne plus personne.
+        assert_eq!(ligne("ancien_nom")["designe"], serde_json::json!(false));
+        assert_eq!(
+            ligne("ancien_nom")["nom_actuel"],
+            serde_json::Value::Null,
+            "une ligne @nom a rendu un nom actuel"
+        );
+    }
+
+    /// **Le contrôle négatif**, et il porte sur les deux façons de rendre `null`
+    /// à tort.
+    ///
+    /// 1. Un compte **sans** nom d'usage doit rendre `null`, pas `""` : une
+    ///    chaîne vide ferait afficher un nom vide là où il n'y a pas de nom, et
+    ///    l'écran montrerait une colonne qui semble remplie.
+    /// 2. Une ligne `NomDUsage` qui désigne **bel et bien** quelqu'un doit
+    ///    rendre `null` quand même. Sans cette moitié, l'épreuve passerait aussi
+    ///    sur une implémentation qui recopie le sujet dans le champ — et on
+    ///    croirait tenir « le nom du jour » là où on tiendrait le sujet.
+    #[tokio::test]
+    async fn un_nom_actuel_absent_se_distingue_d_un_nom_vide() {
+        let app = app_avec_droits("u-1=administration; @porte_par_u2=atelier");
+        let jeton = jeton_de(&app, "u-1").await;
+
+        // `u-1` existe et n'a aucun profil. `u-2` porte le nom déclaré.
+        let u2 = jeton_de(&app, "u-2").await;
+        let _ = u2;
+        app.users
+            .reserver_le_nom(
+                &crate::domain::token::UserId("u-2".into()),
+                &NomDUsage::lire("porte_par_u2").expect("un nom valide"),
+                // Aucun nom précédent : c'est une première réservation.
+                None,
+            )
+            .await
+            .expect("réserver le nom");
+        app.sync
+            .set_profil(
+                &crate::domain::token::UserId("u-2".into()),
+                &profil_nomme("porte_par_u2"),
+            )
+            .await
+            .expect("poser le profil");
+
+        let corps = corps(app, "/administration/droits", &jeton).await;
+        let sujets = corps["sujets"].as_array().expect("un tableau");
+        let ligne = |nom: &str| {
+            sujets
+                .iter()
+                .find(|l| l["sujet"] == nom)
+                .unwrap_or_else(|| panic!("sujet absent : {nom}"))
+        };
+
+        // (1) Un compte réel, sans nom d'usage.
+        assert_eq!(ligne("u-1")["designe"], serde_json::json!(true));
+        assert_eq!(
+            ligne("u-1")["nom_actuel"],
+            serde_json::Value::Null,
+            "un profil sans nom a rendu autre chose que null"
+        );
+
+        // (2) Une ligne @nom qui désigne vraiment quelqu'un — et qui se tait.
+        assert_eq!(
+            ligne("porte_par_u2")["designe"],
+            serde_json::json!(true),
+            "le nom réservé n'a pas été reconnu : l'épreuve mesurerait à côté"
+        );
+        assert_eq!(
+            ligne("porte_par_u2")["nom_actuel"],
+            serde_json::Value::Null,
+            "le sujet a été recopié dans nom_actuel"
+        );
+    }
+
     /// Sans jeton, la route d'atelier ne dit **rien** — pas même qu'elle attend
     /// un droit.
     #[tokio::test]
-    async fn l_atelier_refuse_qui_n_est_pas_authentifie() {
+    async fn workshop_refuses_the_unauthenticated() {
         let app = app_avec_droits("u-1=atelier");
         assert_eq!(
             statut(app, "/atelier", None).await,
@@ -1293,7 +1970,7 @@ mod tests {
     /// l'auteur — et la réponse serait un `200` parfaitement normal, que rien
     /// dans les traces ne distinguerait d'un accès légitime.
     #[tokio::test]
-    async fn l_atelier_refuse_un_compte_sans_le_droit() {
+    async fn workshop_refuses_an_account_without_the_right() {
         let app = app_avec_droits("quelqu-un-d-autre=atelier");
         let jeton = jeton_de(&app, "u-1").await;
 
@@ -1309,7 +1986,7 @@ mod tests {
     /// ouvrir l'atelier. C'est l'invariant « le défaut est rien », vu depuis la
     /// route plutôt que depuis le registre.
     #[tokio::test]
-    async fn un_deploiement_sans_droits_n_ouvre_pas_l_atelier() {
+    async fn deployment_without_rights_does_not_open_workshop() {
         let app = app_avec_droits("");
         let jeton = jeton_de(&app, "u-1").await;
         assert_eq!(
@@ -1352,18 +2029,384 @@ mod tests {
     }
 
     /// Un backend qui porte un corpus d'atelier.
-    fn app_avec_atelier(declaration: &str, octets: &[u8]) -> App {
+    fn app_with_workshop(declaration: &str, octets: &[u8]) -> App {
         let mut app = app_avec_droits(declaration);
-        app.atelier = Some(std::sync::Arc::new(atelier_de_test(octets)));
+        app.workshop = Some(std::sync::Arc::new(test_workshop(octets)));
         app
     }
 
-    /// Un `Atelier` monté à la main, sans passer par le disque.
+    /// Un backend qui porte les deux canaux d'atelier.
+    fn app_avec_deux_canaux(declaration: &str, publie: &[u8], essai: &[u8]) -> App {
+        let mut app = app_with_workshop(declaration, publie);
+        app.workshop_preview = Some(std::sync::Arc::new(test_workshop(essai)));
+        app
+    }
+
+    /// Un stockage qui rend un paquet fixe par canal — ce que S3 rendrait.
+    struct StockageFixe(
+        std::collections::HashMap<
+            WorkshopChannel,
+            std::sync::Arc<crate::domain::workshop::Workshop>,
+        >,
+    );
+
+    #[async_trait::async_trait]
+    impl crate::domain::ports::WorkshopStore for StockageFixe {
+        async fn package(
+            &self,
+            channel: WorkshopChannel,
+        ) -> Option<std::sync::Arc<crate::domain::workshop::Workshop>> {
+            self.0.get(&channel).cloned()
+        }
+
+        async fn download_url(
+            &self,
+            channel: WorkshopChannel,
+            valid_for: std::time::Duration,
+        ) -> Option<String> {
+            // Signe **tout** canal, même absent : c'est la route qui doit
+            // refuser de pointer un paquet venu du zip, et l'épreuve
+            // `le_zip_sert_le_corps…` mesure sa garde, pas celle du stockage.
+            Some(format!(
+                "https://bucket.test/{channel:?}?expires={}",
+                valid_for.as_secs()
+            ))
+        }
+    }
+
+    /// Un backend dont le canal publié vient du stockage, et l'essai du zip.
+    fn app_au_stockage(declaration: &str) -> App {
+        let mut app = app_avec_deux_canaux(declaration, b"zip-publie", b"zip-essai");
+        app.workshop_store = Some(std::sync::Arc::new(StockageFixe(
+            std::collections::HashMap::from([(
+                WorkshopChannel::Published,
+                std::sync::Arc::new(test_workshop(b"s3-publie")),
+            )]),
+        )));
+        app
+    }
+
+    /// `GET /atelier` avec un `Accept` et un `If-None-Match` au choix.
+    async fn request_workshop(
+        app: App,
+        jeton: Option<&str>,
+        accept: Option<&str>,
+        inm: Option<&str>,
+    ) -> Response {
+        request_workshop_at(app, "/atelier", jeton, accept, inm).await
+    }
+
+    async fn request_workshop_at(
+        app: App,
+        chemin: &str,
+        jeton: Option<&str>,
+        accept: Option<&str>,
+        inm: Option<&str>,
+    ) -> Response {
+        let mut requete = Request::builder().uri(chemin);
+        if let Some(jeton) = jeton {
+            requete = requete.header("authorization", format!("Bearer {jeton}"));
+        }
+        if let Some(accept) = accept {
+            requete = requete.header("accept", accept);
+        }
+        if let Some(inm) = inm {
+            requete = requete.header("if-none-match", inm);
+        }
+        router(app)
+            .oneshot(requete.body(Body::empty()).unwrap())
+            .await
+            .expect("une réponse")
+    }
+
+    /// **Qui demande le pointeur reçoit l'adresse, pas les octets** — au-delà
+    /// de 6 Mo, les octets ne tiennent plus dans une réponse Lambda. L'adresse
+    /// vaut cinq minutes, et l'`etag` est celui des octets servis.
+    #[tokio::test]
+    async fn le_pointeur_rend_l_adresse_signee() {
+        let app = app_au_stockage("u-1=atelier");
+        let jeton = jeton_de(&app, "u-1").await;
+        let attendu = test_workshop(b"s3-publie").etag();
+
+        let vue = request_workshop(
+            app,
+            Some(&jeton),
+            Some("application/vnd.ont.atelier-pointer+json, application/json;q=0.5"),
+            None,
+        )
+        .await;
+        assert_eq!(vue.status(), StatusCode::OK);
+        assert_eq!(
+            vue.headers()["content-type"],
+            LEGACY_WORKSHOP_POINTER_MEDIA_TYPE,
+            "une app d'avant #929 reconnaît la réponse à l'ancien nom"
+        );
+        assert!(
+            !vue.headers().contains_key("content-encoding"),
+            "le pointeur n'est pas comprimé"
+        );
+        assert_eq!(vue.headers()["etag"], attendu.as_str());
+        assert_eq!(vue.headers()["cache-control"], "no-store");
+        let corps = vue
+            .into_body()
+            .collect()
+            .await
+            .expect("un corps")
+            .to_bytes();
+        let pointeur: serde_json::Value = serde_json::from_slice(&corps).expect("du JSON");
+        assert_eq!(pointeur["url"], "https://bucket.test/Published?expires=300");
+        assert_eq!(pointeur["etag"], attendu.as_str());
+    }
+
+    /// **Le pointeur répond dans le nom qu'on lui a demandé** (#929) : le
+    /// neuf au neuf, l'ancien à l'ancien, et le neuf quand les deux sont là.
+    /// Une app reconnaît la réponse à son `Content-Type` ; lui en rendre un
+    /// autre la ferait lire l'adresse comme le paquet.
+    #[tokio::test]
+    async fn le_pointeur_repond_dans_le_nom_demande() {
+        let app = app_au_stockage("u-1=workshop");
+        let jeton = jeton_de(&app, "u-1").await;
+        let les_deux =
+            format!("{LEGACY_WORKSHOP_POINTER_MEDIA_TYPE}, {WORKSHOP_POINTER_MEDIA_TYPE}");
+        for (accept, attendu) in [
+            (WORKSHOP_POINTER_MEDIA_TYPE, WORKSHOP_POINTER_MEDIA_TYPE),
+            (
+                LEGACY_WORKSHOP_POINTER_MEDIA_TYPE,
+                LEGACY_WORKSHOP_POINTER_MEDIA_TYPE,
+            ),
+            (les_deux.as_str(), WORKSHOP_POINTER_MEDIA_TYPE),
+        ] {
+            for chemin in ["/workshop", "/atelier"] {
+                let vue =
+                    request_workshop_at(app.clone(), chemin, Some(&jeton), Some(accept), None)
+                        .await;
+                assert_eq!(vue.status(), StatusCode::OK, "{chemin} {accept}");
+                assert_eq!(vue.headers()["content-type"], attendu, "{chemin} {accept}");
+            }
+        }
+    }
+
+    /// **Les deux noms de la route servent le même paquet, sous la même
+    /// garde** (#929). `/atelier` reste pour les apps installées avant le
+    /// renommage ; `/workshop` est celui des suivantes.
+    #[tokio::test]
+    async fn les_deux_noms_de_route_servent_le_meme_paquet() {
+        let app = app_au_stockage("u-1=atelier; u-3=workshop");
+        let ancien = jeton_de(&app, "u-1").await;
+        let neuf = jeton_de(&app, "u-3").await;
+        let etranger = jeton_de(&app, "u-2").await;
+
+        for chemin in ["/workshop", "/atelier"] {
+            for jeton in [&ancien, &neuf] {
+                assert_eq!(
+                    statut_et_corps(app.clone(), chemin, jeton).await,
+                    (StatusCode::OK, b"s3-publie".to_vec()),
+                    "{chemin}"
+                );
+            }
+            assert_eq!(
+                statut(app.clone(), chemin, Some(&etranger)).await,
+                StatusCode::FORBIDDEN,
+                "{chemin} s'est ouvert sans le droit"
+            );
+        }
+
+        let (statut_neuf, manifeste_neuf) =
+            statut_et_corps(app.clone(), "/workshop/manifest", &ancien).await;
+        let (statut_ancien, manifeste_ancien) =
+            statut_et_corps(app.clone(), "/atelier/manifeste", &ancien).await;
+        assert_eq!(statut_neuf, StatusCode::OK);
+        assert_eq!(statut_ancien, StatusCode::OK);
+        assert_eq!(manifeste_neuf, manifeste_ancien);
+        assert_eq!(
+            statut(app, "/workshop/manifest", Some(&etranger)).await,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    /// **Sans l'en-tête, rien ne change** : les versions d'avant le pointeur
+    /// reçoivent les octets, comme hier.
+    #[tokio::test]
+    async fn sans_l_en_tete_les_octets_partent_comme_avant() {
+        let app = app_au_stockage("u-1=atelier");
+        let jeton = jeton_de(&app, "u-1").await;
+        for accept in [None, Some("application/json"), Some("*/*")] {
+            let vue = request_workshop(app.clone(), Some(&jeton), accept, None).await;
+            assert_eq!(vue.status(), StatusCode::OK, "{accept:?}");
+            assert_eq!(
+                vue.headers()["content-type"],
+                "application/json",
+                "{accept:?}"
+            );
+            assert_eq!(vue.headers()["content-encoding"], "gzip", "{accept:?}");
+            let corps = vue
+                .into_body()
+                .collect()
+                .await
+                .expect("un corps")
+                .to_bytes();
+            assert_eq!(&corps[..], b"s3-publie", "{accept:?}");
+        }
+    }
+
+    /// Un paquet venu du zip n'a pas d'objet à désigner : même au client qui
+    /// demande le pointeur, le corps part.
+    #[tokio::test]
+    async fn le_zip_sert_le_corps_meme_a_qui_demande_le_pointeur() {
+        let app = app_au_stockage("u-1=atelier-essai");
+        let jeton = jeton_de(&app, "u-1").await;
+        let vue =
+            request_workshop(app, Some(&jeton), Some(WORKSHOP_POINTER_MEDIA_TYPE), None).await;
+        assert_eq!(vue.status(), StatusCode::OK);
+        assert_eq!(vue.headers()["content-type"], "application/json");
+        let corps = vue
+            .into_body()
+            .collect()
+            .await
+            .expect("un corps")
+            .to_bytes();
+        assert_eq!(&corps[..], b"zip-essai");
+    }
+
+    /// **La garde et le `304` passent avant le pointeur.** Un compte sans droit
+    /// n'obtient pas d'adresse ; un client à jour n'en obtient pas non plus.
+    #[tokio::test]
+    async fn le_pointeur_garde_le_droit_et_le_304() {
+        let app = app_au_stockage("u-1=atelier");
+        let avec_droit = jeton_de(&app, "u-1").await;
+        let sans_droit = jeton_de(&app, "u-2").await;
+        let pointeur = Some(WORKSHOP_POINTER_MEDIA_TYPE);
+
+        assert_eq!(
+            request_workshop(app.clone(), None, pointeur, None)
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            request_workshop(app.clone(), Some(&sans_droit), pointeur, None)
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        let etag = test_workshop(b"s3-publie").etag();
+        assert_eq!(
+            request_workshop(app, Some(&avec_droit), pointeur, Some(&etag))
+                .await
+                .status(),
+            StatusCode::NOT_MODIFIED
+        );
+    }
+
+    /// **Le stockage passe avant le zip, canal par canal** (#605). Le publié
+    /// vient de S3 ; l'essai, que S3 n'a pas encore, vient du zip. Et le choix
+    /// du canal selon le droit ne change pas.
+    #[tokio::test]
+    async fn le_stockage_passe_avant_le_zip_canal_par_canal() {
+        let mut app = app_avec_deux_canaux(
+            "u-1=atelier,atelier-essai; u-2=atelier",
+            b"zip-publie",
+            b"zip-essai",
+        );
+        app.workshop_store = Some(std::sync::Arc::new(StockageFixe(
+            std::collections::HashMap::from([(
+                WorkshopChannel::Published,
+                std::sync::Arc::new(test_workshop(b"s3-publie")),
+            )]),
+        )));
+        let auteur = jeton_de(&app, "u-1").await;
+        let testeur = jeton_de(&app, "u-2").await;
+        assert_eq!(
+            statut_et_corps(app.clone(), "/atelier", &testeur).await,
+            (StatusCode::OK, b"s3-publie".to_vec()),
+            "le publié n'est pas venu du stockage"
+        );
+        assert_eq!(
+            statut_et_corps(app, "/atelier", &auteur).await,
+            (StatusCode::OK, b"zip-essai".to_vec()),
+            "l'essai absent du stockage n'est pas retombé sur le zip"
+        );
+    }
+
+    async fn statut_et_corps(app: App, chemin: &str, jeton: &str) -> (StatusCode, Vec<u8>) {
+        let vue = reponse(app, chemin, Some(jeton), None).await;
+        let statut = vue.status();
+        let corps = axum::body::to_bytes(vue.into_body(), usize::MAX)
+            .await
+            .expect("un corps");
+        (statut, corps.to_vec())
+    }
+
+    /// **Chaque compte reçoit son canal.** L'essai va à qui porte le droit
+    /// d'essai, le publié aux autres. Décision de Gloire, 11 décembre 2026.
+    #[tokio::test]
+    async fn chaque_compte_recoit_son_canal() {
+        let app = app_avec_deux_canaux(
+            "u-1=atelier,atelier-essai; u-2=atelier",
+            b"publie",
+            b"essai",
+        );
+        let auteur = jeton_de(&app, "u-1").await;
+        let testeur = jeton_de(&app, "u-2").await;
+        assert_eq!(
+            statut_et_corps(app.clone(), "/atelier", &auteur).await,
+            (StatusCode::OK, b"essai".to_vec()),
+            "l'auteur n'a pas reçu l'essai"
+        );
+        assert_eq!(
+            statut_et_corps(app, "/atelier", &testeur).await,
+            (StatusCode::OK, b"publie".to_vec()),
+            "un testeur a reçu autre chose que le publié"
+        );
+    }
+
+    /// Sans essai installé, le droit d'essai reçoit le publié : le porter ne
+    /// retire rien.
+    #[tokio::test]
+    async fn sans_essai_le_droit_d_essai_recoit_le_publie() {
+        let app = app_with_workshop("u-1=atelier-essai", b"publie");
+        let auteur = jeton_de(&app, "u-1").await;
+        assert_eq!(
+            statut_et_corps(app, "/atelier", &auteur).await,
+            (StatusCode::OK, b"publie".to_vec())
+        );
+    }
+
+    /// **Le manifeste suit le même canal que les octets.** Sinon l'app
+    /// comparerait la génération d'un paquet et en téléchargerait un autre.
+    /// `test_workshop` inscrit la taille des octets dans le manifeste : deux
+    /// paquets de tailles différentes se reconnaissent à elle.
+    #[tokio::test]
+    async fn le_manifeste_suit_le_canal() {
+        let app = app_avec_deux_canaux(
+            "u-1=atelier-essai; u-2=atelier",
+            b"publie",
+            b"un-essai-plus-long",
+        );
+        let auteur = jeton_de(&app, "u-1").await;
+        let testeur = jeton_de(&app, "u-2").await;
+        let taille = |corps: Vec<u8>| -> u64 {
+            serde_json::from_slice::<serde_json::Value>(&corps).expect("un manifeste")["octets"]
+                .as_u64()
+                .expect("une taille")
+        };
+        let (s1, m1) = statut_et_corps(app.clone(), "/atelier/manifeste", &auteur).await;
+        let (s2, m2) = statut_et_corps(app, "/atelier/manifeste", &testeur).await;
+        assert_eq!((s1, s2), (StatusCode::OK, StatusCode::OK));
+        assert_eq!(
+            taille(m1),
+            b"un-essai-plus-long".len() as u64,
+            "le manifeste de l'essai"
+        );
+        assert_eq!(taille(m2), b"publie".len() as u64, "le manifeste du publié");
+    }
+
+    /// Un `Workshop` monté à la main, sans passer par le disque.
     ///
     /// L'épreuve porte sur **les routes** — l'ordre des réponses, l'`ETag`, les
     /// en-têtes. Faire un vrai dossier à chaque cas mesurerait le chargement,
     /// qui a ses propres épreuves dans `domain/atelier.rs`.
-    fn atelier_de_test(octets: &[u8]) -> crate::domain::atelier::Atelier {
+    fn test_workshop(octets: &[u8]) -> crate::domain::workshop::Workshop {
         use sha2::{Digest, Sha256};
         let empreinte = Sha256::new()
             .chain_update(octets)
@@ -1371,9 +2414,9 @@ mod tests {
             .iter()
             .map(|o| format!("{o:02x}"))
             .collect::<String>();
-        crate::domain::atelier::Atelier {
+        crate::domain::workshop::Workshop {
             octets: octets.to_vec(),
-            manifeste: crate::domain::atelier::Manifeste {
+            manifeste: crate::domain::workshop::Manifeste {
                 genere: "2026-12-09T11:55:00Z".into(),
                 unites: 225,
                 empreinte,
@@ -1398,8 +2441,8 @@ mod tests {
 
     /// Avec le droit et un corpus, les octets partent — gzippés et étiquetés.
     #[tokio::test]
-    async fn l_atelier_sert_ses_octets_a_qui_a_le_droit() {
-        let app = app_avec_atelier("u-1=atelier", b"des-octets-gzippes");
+    async fn workshop_serves_its_bytes_to_the_right_holder() {
+        let app = app_with_workshop("u-1=atelier", b"des-octets-gzippes");
         let jeton = jeton_de(&app, "u-1").await;
 
         let vue = reponse(app, "/atelier", Some(&jeton), None).await;
@@ -1424,8 +2467,8 @@ mod tests {
     /// 2,7 Mo derrière elle, il faut remesurer — une garde qui tenait sur le
     /// vide n'a pas prouvé qu'elle tient sur le plein.
     #[tokio::test]
-    async fn l_atelier_present_reste_ferme_a_qui_n_a_pas_le_droit() {
-        let app = app_avec_atelier("quelqu-un-d-autre=atelier", b"des-octets-gzippes");
+    async fn present_workshop_stays_closed_without_the_right() {
+        let app = app_with_workshop("quelqu-un-d-autre=atelier", b"des-octets-gzippes");
         let sans_droit = jeton_de(&app, "u-1").await;
 
         assert_eq!(
@@ -1453,7 +2496,7 @@ mod tests {
     /// sur réseau mobile, pour rien, et sans que rien ne paraisse cassé.
     #[tokio::test]
     async fn un_etag_connu_rend_304_et_aucun_octet() {
-        let app = app_avec_atelier("u-1=atelier", b"des-octets-gzippes");
+        let app = app_with_workshop("u-1=atelier", b"des-octets-gzippes");
         let jeton = jeton_de(&app, "u-1").await;
 
         let etag = reponse(app.clone(), "/atelier", Some(&jeton), None)
@@ -1483,7 +2526,7 @@ mod tests {
     /// sans aucune erreur visible.
     #[tokio::test]
     async fn un_etag_etranger_rend_bien_les_octets() {
-        let app = app_avec_atelier("u-1=atelier", b"des-octets-gzippes");
+        let app = app_with_workshop("u-1=atelier", b"des-octets-gzippes");
         let jeton = jeton_de(&app, "u-1").await;
 
         let vue = reponse(app, "/atelier", Some(&jeton), Some("\"d-un-autre-corpus\"")).await;
@@ -1493,7 +2536,7 @@ mod tests {
     /// Le manifeste dit ce qu'il faut pour le bandeau, sans les octets.
     #[tokio::test]
     async fn le_manifeste_dit_la_date_et_le_compte() {
-        let app = app_avec_atelier("u-1=atelier", b"des-octets-gzippes");
+        let app = app_with_workshop("u-1=atelier", b"des-octets-gzippes");
         let jeton = jeton_de(&app, "u-1").await;
 
         let vu = corps(app, "/atelier/manifeste", &jeton).await;
@@ -1773,5 +2816,261 @@ mod tests {
             .unwrap();
 
         assert_eq!(reponse.status(), StatusCode::OK);
+    }
+    // ─────────────────────────────────────────────────────────────────────────
+    // Gérer les droits depuis les apps
+    // ─────────────────────────────────────────────────────────────────────────
+
+    mod gerer_les_droits {
+        use super::*;
+        use crate::application::tests::FakeDroits;
+        use std::sync::Arc;
+
+        const ADMIN: &str = "11111111-1111-4111-8111-111111111111";
+        const LECTEUR: &str = "22222222-2222-4222-8222-222222222222";
+
+        /// Un backend dont le socle fait d'`ADMIN` l'administrateur, avec un
+        /// stockage des accords en mémoire qu'on peut relire après coup.
+        fn app_gerante() -> (App, Arc<FakeDroits>) {
+            let mut app = app_avec_droits(&format!("{ADMIN}=administration"));
+            let droits = Arc::new(FakeDroits::default());
+            app.accordes = Some(droits.clone());
+            (app, droits)
+        }
+
+        async fn mettre(
+            app: App,
+            jeton: &str,
+            json: serde_json::Value,
+        ) -> (StatusCode, serde_json::Value) {
+            let reponse = router(app)
+                .oneshot(
+                    Request::builder()
+                        .method("PUT")
+                        .uri("/administration/droits")
+                        .header("authorization", format!("Bearer {jeton}"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(json.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .expect("une réponse");
+            let statut = reponse.status();
+            let octets = axum::body::to_bytes(reponse.into_body(), usize::MAX)
+                .await
+                .expect("un corps");
+            (
+                statut,
+                serde_json::from_slice(&octets).unwrap_or(serde_json::Value::Null),
+            )
+        }
+
+        /// **La garde d'abord** : sans le droit, rien n'est écrit — pas même
+        /// une ligne de journal.
+        #[tokio::test]
+        async fn sans_le_droit_l_ecriture_est_refusee_et_rien_n_est_ecrit() {
+            let (app, droits) = app_gerante();
+            let jeton = jeton_de(&app, LECTEUR).await;
+            let (statut, _) = mettre(
+                app,
+                &jeton,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["administration"] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::FORBIDDEN);
+            assert!(droits.lignes.lock().unwrap().is_empty());
+            assert!(droits.journal.lock().unwrap().is_empty());
+        }
+
+        #[tokio::test]
+        async fn un_droit_accorde_se_voit_dans_les_droits_du_sujet() {
+            let (app, _) = app_gerante();
+            let jeton_admin = jeton_de(&app, ADMIN).await;
+            let jeton_lecteur = jeton_de(&app, LECTEUR).await;
+
+            let (statut, corps_rendu) = mettre(
+                app.clone(),
+                &jeton_admin,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["atelier"] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::OK, "{corps_rendu}");
+            assert_eq!(corps_rendu["accordes"], serde_json::json!(["atelier"]));
+
+            let vus = corps(app, "/droits", &jeton_lecteur).await;
+            assert_eq!(vus["droits"], serde_json::json!(["atelier"]));
+        }
+
+        /// **Le nom neuf s'accorde, l'ancien se rend** (#929). Un écran à jour
+        /// peut envoyer `workshop` ; ce qui sort reste `atelier`, la clé que
+        /// les apps installées savent lire.
+        #[tokio::test]
+        async fn le_nom_neuf_s_accorde_et_l_ancien_se_rend() {
+            let (app, droits) = app_gerante();
+            let jeton_admin = jeton_de(&app, ADMIN).await;
+            let jeton_lecteur = jeton_de(&app, LECTEUR).await;
+
+            let (statut, corps_rendu) = mettre(
+                app.clone(),
+                &jeton_admin,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["workshop", "workshop-preview"] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::OK, "{corps_rendu}");
+            assert_eq!(
+                corps_rendu["accordes"],
+                serde_json::json!(["atelier", "atelier-essai"])
+            );
+            assert_eq!(droits.journal.lock().unwrap().len(), 1);
+
+            let vus = corps(app.clone(), "/droits", &jeton_lecteur).await;
+            assert_eq!(
+                vus["droits"],
+                serde_json::json!(["atelier", "atelier-essai"])
+            );
+            // 503 et non 403 : la garde est passée, seul le paquet manque à ce banc.
+            assert_eq!(
+                super::statut(app, "/workshop", Some(&jeton_lecteur)).await,
+                StatusCode::SERVICE_UNAVAILABLE
+            );
+        }
+
+        /// Un administrateur **accordé** passe la garde à son tour : la garde
+        /// lit le registre effectif, pas le seul socle.
+        #[tokio::test]
+        async fn un_administrateur_accorde_peut_administrer() {
+            let (app, _) = app_gerante();
+            let jeton_admin = jeton_de(&app, ADMIN).await;
+            let jeton_lecteur = jeton_de(&app, LECTEUR).await;
+
+            let (statut, _) = mettre(
+                app.clone(),
+                &jeton_admin,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["administration"] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::OK);
+
+            let (statut, _) = mettre(
+                app,
+                &jeton_lecteur,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["administration", "atelier"] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::OK);
+        }
+
+        /// Une clé inconnue au milieu de clés valides : **rien** n'est posé.
+        #[tokio::test]
+        async fn un_droit_inconnu_refuse_toute_la_demande() {
+            let (app, droits) = app_gerante();
+            let jeton = jeton_de(&app, ADMIN).await;
+            let (statut, _) = mettre(
+                app,
+                &jeton,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["atelier", "ateliers"] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::UNPROCESSABLE_ENTITY);
+            assert!(droits.lignes.lock().unwrap().is_empty());
+        }
+
+        #[tokio::test]
+        async fn un_sujet_mal_forme_est_refuse() {
+            let (app, droits) = app_gerante();
+            let jeton = jeton_de(&app, ADMIN).await;
+            for sujet in ["gloiiire_", "@g", "edcd7cb1"] {
+                let (statut, _) = mettre(
+                    app.clone(),
+                    &jeton,
+                    serde_json::json!({ "sujet": sujet, "droits": ["atelier"] }),
+                )
+                .await;
+                assert_eq!(
+                    statut,
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "sujet « {sujet} »"
+                );
+            }
+            assert!(droits.lignes.lock().unwrap().is_empty());
+        }
+
+        /// **On ne s'enferme pas dehors** : vider les accords de l'admin du
+        /// socle ne lui retire rien, et la réponse le dit.
+        #[tokio::test]
+        async fn le_socle_survit_a_un_retrait() {
+            let (app, _) = app_gerante();
+            let jeton = jeton_de(&app, ADMIN).await;
+            let (statut, rendu) = mettre(
+                app.clone(),
+                &jeton,
+                serde_json::json!({ "sujet": ADMIN, "droits": [] }),
+            )
+            .await;
+            assert_eq!(statut, StatusCode::OK);
+            assert_eq!(rendu["socle"], serde_json::json!(["administration"]));
+            // Et il administre toujours.
+            assert_eq!(
+                statut_de(app, "/administration/droits", &jeton).await,
+                StatusCode::OK
+            );
+        }
+
+        /// Le registre dit **d'où** vient chaque droit — ce qu'un écran peut
+        /// retirer, et ce qu'il ne peut pas.
+        #[tokio::test]
+        async fn le_registre_distingue_socle_et_accords() {
+            let (app, _) = app_gerante();
+            let jeton = jeton_de(&app, ADMIN).await;
+            mettre(
+                app.clone(),
+                &jeton,
+                serde_json::json!({ "sujet": ADMIN, "droits": ["atelier"] }),
+            )
+            .await;
+
+            let registre = corps(app, "/administration/droits", &jeton).await;
+            let ligne = registre["sujets"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|l| l["sujet"] == ADMIN)
+                .expect("la ligne de l'admin");
+            assert_eq!(ligne["socle"], serde_json::json!(["administration"]));
+            assert_eq!(ligne["accordes"], serde_json::json!(["atelier"]));
+            assert_eq!(
+                ligne["droits"],
+                serde_json::json!(["atelier", "administration"])
+            );
+        }
+
+        #[tokio::test]
+        async fn le_journal_est_garde_et_retrace() {
+            let (app, _) = app_gerante();
+            let jeton_admin = jeton_de(&app, ADMIN).await;
+            let jeton_lecteur = jeton_de(&app, LECTEUR).await;
+
+            assert_eq!(
+                statut_de(app.clone(), "/administration/journal", &jeton_lecteur).await,
+                StatusCode::FORBIDDEN
+            );
+
+            mettre(
+                app.clone(),
+                &jeton_admin,
+                serde_json::json!({ "sujet": LECTEUR, "droits": ["atelier"] }),
+            )
+            .await;
+            let journal = corps(app, "/administration/journal", &jeton_admin).await;
+            let entree = &journal["entrees"][0];
+            assert_eq!(entree["sujet"], LECTEUR);
+            assert_eq!(entree["par"], ADMIN);
+            assert_eq!(entree["avant"], serde_json::json!([]));
+            assert_eq!(entree["apres"], serde_json::json!(["atelier"]));
+        }
+
+        async fn statut_de(app: App, chemin: &str, jeton: &str) -> StatusCode {
+            statut(app, chemin, Some(jeton)).await
+        }
     }
 }

@@ -4,6 +4,8 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
+import com.labibleont.ont.corpus.CorpusRefresh
+import com.labibleont.ont.features.R as FeaturesR
 import com.labibleont.ont.observabilite.Observabilite
 
 /**
@@ -22,6 +24,11 @@ public class ONTApplication : Application() {
         // d'autre soit prêt à la remonter.
         Observabilite.demarrer(this, getString(R.string.sentry_dsn))
         declarerLesCanaux()
+        // Ici et non dans `MainActivity` : une fois par processus, pas à
+        // chaque rotation ni changement de langue, et y compris quand c'est
+        // la tâche elle-même qui réveille le processus — `KEEP` rend alors
+        // l'appel sans effet. L'activité, elle, n'est pas toujours là.
+        CorpusRefresh.schedule(this)
     }
 
     /**
@@ -48,22 +55,37 @@ public class ONTApplication : Application() {
         gestionnaire.createNotificationChannel(
             NotificationChannel(
                 CANAL_VERSET_DU_JOUR,
-                "Verset du jour",
+                getString(FeaturesR.string.daily_verse),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "Un passage chaque matin, à l'heure que vous choisissez."
+                description = getString(FeaturesR.string.daily_verse_channel_description)
             },
         )
 
         gestionnaire.createNotificationChannel(
             NotificationChannel(
                 CANAL_PARUTIONS,
-                "Parutions",
+                getString(FeaturesR.string.new_releases),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "Quand un livre ou un chapitre paraît."
+                description = getString(FeaturesR.string.new_releases_subtitle)
             },
         )
+
+        // Le canal a changé d'identifiant au renommage (24 décembre 2026).
+        // Le neuf reprend l'importance de l'ancien — un lecteur qui l'avait
+        // coupé ne le voit pas revenir — puis l'ancien disparaît des réglages.
+        // Android ne laisse fixer l'importance qu'à la création : c'est donc
+        // ici, une seule fois, que le choix du lecteur se transmet.
+        val ancien = gestionnaire.getNotificationChannel(ANCIEN_CANAL_WORKSHOP)
+        gestionnaire.createNotificationChannel(
+            NotificationChannel(
+                WORKSHOP_CHANNEL,
+                getString(FeaturesR.string.workshop_channel),
+                ancien?.importance ?: NotificationManager.IMPORTANCE_DEFAULT,
+            ),
+        )
+        if (ancien != null) gestionnaire.deleteNotificationChannel(ANCIEN_CANAL_WORKSHOP)
     }
 
     public companion object {
@@ -72,5 +94,10 @@ public class ONTApplication : Application() {
 
         /** Poussé par le serveur quand le corpus s'enrichit. */
         public const val CANAL_PARUTIONS: String = "parutions"
+
+        /** Un atelier neuf est posé : le toucher relance l'app dessus. */
+        public const val WORKSHOP_CHANNEL: String = "workshop"
+
+        private const val ANCIEN_CANAL_WORKSHOP: String = "atelier"
     }
 }

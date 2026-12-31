@@ -1,0 +1,15 @@
+direction: down
+
+app: "App — la racine de composition\nSources/App (iOS, iPadOS) · MacSources (macOS)\nassemble, injecte, route" {class: title}
+
+features: "ONTFeatures\nQahal · Reading · Lexicon · Search · Chuqqot · You\nles écrans et leurs modèles" {class: reader}
+design: "ONTDesignSystem\njetons, thèmes, surfaces\nle moteur de rendu des trois niveaux" {class: tool}
+data: "ONTData\nBundle · Local · Remote\nJSON, disque, réseau, trousseau" {class: data}
+kit: "ONTKit\nle domaine et ses ports\nzéro dépendance" {class: source}
+
+app -> features: "monte" {class: arrow}
+app -> data: "branche les adaptateurs" {class: arrow-gold}
+features -> design {class: arrow}
+features -> kit: "ne connaît que les ports" {class: arrow}
+design -> kit {class: arrow}
+data -> kit: "implémente les ports" {class: arrow}

@@ -46,11 +46,40 @@ struct SourcesDuBundleTests {
         return url.appendingPathComponent("Resources/data", isDirectory: true)
     }()
 
+    /// D'où sortent les données lues, pour le message d'une épreuve rouge.
+    ///
+    /// `app/Resources/data` est **committé**, dans son état du 28 novembre
+    /// 2026, et `scripts/corpus.sh` le réécrit depuis `dist/`. La consigne du
+    /// dépôt, avant un commit, est `git checkout -- app/Resources/data` : elle
+    /// ramène la copie committée, d'avant la numérotation continue de
+    /// *Bereshit* 7. Une épreuve lancée ensuite rougit sur des valeurs du
+    /// corpus sans que le code y soit pour rien — le 24 décembre 2026, deux
+    /// sessions ont d'abord accusé la branche du vault.
+    ///
+    /// Comparer à `dist/` tranche : s'ils diffèrent, les données ne sont pas
+    /// celles que le pipeline vient d'émettre.
+    private static let dataProvenance: String = {
+        let bundled = ressources.appendingPathComponent("sources/he-wlc/bereshit.json")
+        var root = ressources
+        for _ in 0..<3 { root.deleteLastPathComponent() }
+        let emitted = root.appendingPathComponent("dist/sources/he-wlc/bereshit.json")
+        guard let fresh = try? Data(contentsOf: emitted) else {
+            return "dist/ est absent : app/Resources/data est la copie committée, "
+                + "plus ancienne que le vault — lancer scripts/corpus.sh"
+        }
+        guard (try? Data(contentsOf: bundled)) == fresh else {
+            return "app/Resources/data diffère de dist/ : un `git checkout -- app/Resources/data` "
+                + "a ramené la copie committée — relancer scripts/corpus.sh avant d'accuser le code"
+        }
+        return "app/Resources/data est identique à dist/ : la valeur vient du vault ou du pipeline"
+    }()
+
     /// Un socle qui ne répond jamais : si le disque ne trouve pas le vrai
     /// fichier, l'épreuve échoue au lieu de mesurer autre chose.
     private struct SocleMuet: SourcesRepository {
         func sources(livre: String) -> SourcesDuLivre { .aucune(nil) }
         func unite(livre: String, temoin: String, unite: String) -> UniteSource? { nil }
+        func witnessesInUse() -> [Temoin] { [] }
     }
 
     private func depot() -> DiskSourcesRepository {
@@ -70,7 +99,7 @@ struct SourcesDuBundleTests {
 
     @Test("le manifeste nomme le témoin hébreu et son crédit littéral")
     func leTemoinHebreu() throws {
-        guard case .temoins(let temoins) = depot().sources(livre: "bereshit") else {
+        guard case .temoins(let temoins, _) = depot().sources(livre: "bereshit") else {
             Issue.record("bereshit devrait porter au moins un témoin")
             return
         }
@@ -108,13 +137,29 @@ struct SourcesDuBundleTests {
     /// La cause est écrite **accentuée** dans le manifeste — « témoin ». Un
     /// décodage qui attendrait « temoin » tomberait sur `.autre("témoin")` et
     /// perdrait la nuance sans qu'aucune erreur ne le dise.
+    ///
+    /// **Le livre se cherche, il ne se nomme pas.** L'épreuve nommait
+    /// `chazon-barukh` ; le 24/12/26, le vault lui a donné son témoin
+    /// syriaque, et l'épreuve a rougi sur les deux plateformes sans qu'aucun
+    /// code n'ait changé. Ce qu'elle garde, c'est le décodage de « témoin »,
+    /// pas l'état d'un livre.
     @Test("la cause accentuée du manifeste tombe sur le bon cas")
     func laCauseAccentuee() throws {
-        guard case .aucune(let transmission) = depot().sources(livre: "chazon-barukh") else {
-            Issue.record("chazon-barukh ne devrait porter aucun témoin")
-            return
+        let brut = try Data(
+            contentsOf: Self.ressources.appendingPathComponent("sources/manifeste.json"))
+        let livres = try #require(
+            (try JSONSerialization.jsonObject(with: brut) as? [String: Any])?["livres"]
+                as? [String: Any])
+        let ecritTemoin = livres.keys.sorted().filter { cle in
+            (livres[cle] as? [String: Any])?["cause"] as? String == "témoin"
         }
-        #expect(try #require(transmission).cause == .temoin)
+        let livre = try #require(
+            ecritTemoin.first,
+            "plus aucun livre du manifeste n'écrit la cause « témoin » : l'épreuve n'a plus de quoi mesurer")
+        // Avec ou sans témoin : un livre peut montrer un témoin tardif et
+        // garder sa phrase. Ce que l'épreuve garde, c'est le décodage.
+        let transmission = depot().sources(livre: livre).transmission
+        #expect(try #require(transmission).cause == .temoin, "\(livre)")
     }
 
     // MARK: - Le texte, mot à mot
@@ -150,14 +195,22 @@ struct SourcesDuBundleTests {
         // ouvre une fiche, et laquelle.
         #expect(bara.cible == .term(lemma: "baraʾ"))
 
-        // `אֵ֥ת` — la particule de l'accusatif. Elle est étiquetée (Strong 853)
-        // mais **n'ouvre rien** : aucune fiche ONT ne lui correspond, et un mot
-        // sans fiche se lit comme un mot sans fiche. Un mot qui ouvrirait la
-        // fiche d'un autre se lirait, lui, comme la vérité.
+        // `אֵ֥ת` — la particule de l'accusatif (Strong 853). Elle n'ouvrait
+        // rien tant que les fiches de mots courants restaient au vault ; depuis
+        // #967 elles partent, et la sienne avec. Elle ouvre **sa** fiche, et
+        // non celle d'un voisin : c'est ce que la ligne garde.
         let et = try #require(v.mot(rang: 3))
         #expect(et.texte == "אֵ֥ת")
         #expect(et.lemme == "853")
-        #expect(et.cible == nil)
+        #expect(et.cible == .term(lemma: "ʾet-marque-de-l-objet"))
+
+        // **Et le cas négatif garde son témoin.** `בְּרֵאשִׁ֖ית` (b/7225) n'a
+        // pas de fiche : un mot sans fiche se lit comme un mot sans fiche,
+        // jamais comme celle d'un autre. Si le vault lui en écrit une, choisir
+        // un autre mot sans fiche — ne pas retirer la ligne.
+        let bereshit = try #require(v.mot(rang: 0))
+        #expect(bereshit.lemme == "b/7225")
+        #expect(bereshit.cible == nil)
     }
 
     /// **La translittération se récolte, et le champ qui la porte se garde ici.**
@@ -200,29 +253,43 @@ struct SourcesDuBundleTests {
             elohim.translitteration,
             "le mot le mieux glosé du corpus doit porter sa translittération"
         )
-        // L'aleph initial s'écrit avec sa demi-apostrophe ou sans, selon l'état
-        // du vault. Le radical, lui, tient.
-        #expect(translit.hasSuffix("elohim"))
+        // **La forme repliée, pas la graphie.** L'aleph initial s'écrit avec sa
+        // demi-apostrophe ou sans, et depuis le 21/12/26 les voyelles longues
+        // portent leur trait (*ʾĕlōhīm*) : la graphie bouge avec le vault, le
+        // radical replié tient. Comparer l'écrit faisait tomber cette épreuve à
+        // chaque réforme de la translittération.
+        #expect(SearchEngine.fold(translit).hasSuffix("elohim"))
 
+        // **Toutes, désormais — et c'est voulu.** Jusqu'au 23/12/26, une
+        // borne haute exigeait qu'il en manque : seules les gloses du niveau 3
+        // translittéraient, et un mot sur trois au plus en portait — tout
+        // remplir aurait trahi un translittérateur deviné. Le vault tient
+        // depuis une table par livre, engendrée de ses règles depuis les
+        // points (pipeline, `lire_la_table_des_lectures`) : *Bereshit* 1:1 est
+        // pointé de bout en bout, chaque mot y a sa lecture. L'absence reste un
+        // état légitime ailleurs (un *ketiv* sans points), pas ici.
         let portees = v.mots.filter { $0.translitteration != nil }.count
         #expect(portees > 0, "au moins une traverse — sinon le champ ne traverse pas")
         #expect(
-            portees < v.mots.count,
-            "et pas toutes : l'absence est l'état ordinaire, deux mots sur trois n'en portent pas"
+            v.mots.allSatisfy { $0.translitteration.map { !$0.isEmpty } ?? true },
+            "une translittération présente n'est jamais vide"
         )
     }
 
     /// **Le piège que tout le reste de la couche existe pour éviter.**
     ///
-    /// *Bereshit* 7 couvre deux chapitres bibliques : la numérotation repart de
-    /// ¹ au second, et l'unité porte vingt-deux numéros en double. Un accès par
-    /// `numero` trouverait le premier « 1 » et rendrait le mauvais verset — sur
-    /// cette unité-là seulement, et sans rien dire.
+    /// Une source s'adresse par **rang**, jamais par numéro : un accès par
+    /// `numero` trouve le premier verset qui le porte, et rend le mauvais dès
+    /// qu'une unité répète un numéro.
     ///
-    /// Mesuré sur le fichier émis : 46 versets, deux positions portant « 1 »,
-    /// aux rangs 0 et 24.
-    @Test("deux versets numérotés 1 dans la même unité ne se confondent pas")
-    func deuxVersetsNumeroUn() throws {
+    /// *Bereshit* 7 couvre deux chapitres bibliques, et jusqu'au 17/12/26 sa
+    /// numérotation repartait de ¹ au second : vingt-deux numéros en double,
+    /// deux « 1 » aux rangs 0 et 24. Gloire l'a fait numéroter d'un seul tenant
+    /// (vault #259) : le rang 24 porte désormais 25. Le corpus ne montre plus
+    /// le piège, mais le rang reste l'adresse — c'est ce qu'on éprouve ici, sur
+    /// les mêmes deux versets.
+    @Test("le rang adresse un verset, pas son numéro")
+    func leRangAdresseUnVerset() throws {
         let unite = try #require(
             depot().unite(livre: "bereshit", temoin: "he-wlc", unite: "bereshit-7"))
         #expect(unite.versets.count == 46)
@@ -230,14 +297,10 @@ struct SourcesDuBundleTests {
         let premier = try #require(unite.verset(rang: 0))
         let second = try #require(unite.verset(rang: 24))
         #expect(premier.numero == 1)
-        #expect(second.numero == 1)
-        #expect(premier.texte != second.texte, "deux versets distincts sous le même numéro")
+        #expect(second.numero == 25, "\(Self.dataProvenance)")
+        #expect(premier.texte != second.texte, "deux rangs, deux versets distincts")
         #expect(premier.texte.hasPrefix("וַיֹּ֤אמֶר"))
         #expect(second.texte.hasPrefix("וַיִּזְכֹּ֤ר"))
-
-        // Et la preuve que l'accès par numéro se serait trompé : il n'y a
-        // qu'une seule réponse possible, et elle est fausse une fois sur deux.
-        #expect(unite.versets.filter { $0.numero == 1 }.count == 2)
     }
 
     /// Le rang d'un mot est son identité, et deux occurrences de la même forme

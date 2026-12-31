@@ -1,0 +1,15 @@
+direction: down
+
+app: "app — la racine de composition\nMainActivity · compte · notifications · widget\nassemble, injecte, route" {class: title}
+
+features: "ontfeatures\nqahal · reading · recents · lexicon · chuqqot · search · you\nles écrans et leurs modèles" {class: reader}
+design: "ontdesignsystem\njetons, thèmes, fontes, surfaces\nle moteur de rendu des trois niveaux" {class: tool}
+data: "ontdata\nbundle · remote · store · account · schema\nassets, disque, réseau, Schema.kt" {class: data}
+kit: "ontkit\nle domaine et ses ports\nKotlin pur, zéro dépendance Android" {class: source}
+
+app -> features: "monte" {class: arrow}
+app -> data: "branche les adaptateurs" {class: arrow-gold}
+features -> design {class: arrow}
+features -> kit: "ne connaît que les ports" {class: arrow}
+design -> kit {class: arrow}
+data -> kit: "implémente les ports" {class: arrow}

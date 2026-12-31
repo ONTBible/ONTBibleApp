@@ -33,7 +33,7 @@ même chose finissent par se contredire, et personne ne sait alors lequel croire
 | l'architecture, les modules, les tests | `README.md` |
 | ce qui traverse les trois dépôts | `SYNCHRONISATION.md` |
 | les gestes — corpus, captures, déploiement | `scripts/`, chacun documenté en tête |
-| la fiche App Store et sa livraison | `.github/scripts/`, `.github/workflows/livraison.yml` |
+| la fiche App Store et sa livraison | `app/AppStore/fiche.json` (le texte), `pommier` (l'outil, [gloiiire/pommier](https://github.com/gloiiire/pommier)), `.github/workflows/livraison.yml` |
 
 ## Ce qui ne se devine pas
 
@@ -50,16 +50,24 @@ source le jour où quelqu'un le corrigera à la main.
 2026 elle le nomme jusqu'au bout : `main` et `staging` disaient une manœuvre,
 pas un destinataire.
 
-    device  →  dev  →  beta-test  →  app-store
+    device  →  webapp  →  dev  →  beta-test  →  app-store
 
 | branche | qui reçoit |
 |---|---|
 | `device` | **personne** — les appareils de l'auteur, par `scripts/lancer-sur-*` |
+| `webapp` | **le site** — ontbible.com lit la presse ici ; rien ne part chez Apple |
 | `dev` | le groupe de test interne |
 | `beta-test` | les testeurs invités |
 | `app-store` | la revue d'Apple |
 
 On ne saute pas un palier — `branch-policy.yml` le tient.
+
+**`webapp` sépare la presse du site de la livraison de l'app.** Décision de
+l'auteur, le 11 décembre 2026. Le site construit son corpus avec le pipeline de
+`webapp` : une correction de presse y atteint ontbible.com sans consommer de
+place Apple ni livrer aux testeurs. Et puisque `dev` ne reçoit que de `webapp`,
+le site n'est jamais en retard sur l'app des testeurs — il peut seulement être
+en avance, ce que la règle « la presse ajoute, ne retire jamais » rend sûr.
 
 **`device` ne livre rien**, et c'est tout son intérêt. Apple limite les
 téléversements **par plateforme et par jour** : le 31 août, dix des onze places
@@ -67,7 +75,7 @@ de la journée sont parties sur `dev`, et c'est la promotion vers les testeurs
 qui s'est fait refuser. On vérifie donc sur l'appareil, et l'on ne consomme une
 place que pour ce qui la mérite.
 
-**Les trois autres sont protégées et se fusionnent sur décision de l'auteur** —
+**Les quatre autres sont protégées et se fusionnent sur décision de l'auteur** —
 `dev` compris, depuis le même jour et pour la même raison. `device` porte les
 signatures et interdit la réécriture, mais pas la pull request : c'est la voie
 de travail.

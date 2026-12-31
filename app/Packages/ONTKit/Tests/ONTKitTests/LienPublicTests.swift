@@ -71,6 +71,18 @@ struct LienPublicTests {
         #expect(r.pendingSelection == [2])
     }
 
+    /// Le nouvel arbre ouvre **le même passage** que l'ancien, versets compris.
+    /// Sans cette épreuve, `reader` pourrait être accepté et mal découpé — et
+    /// « passer » l'épreuve du refus tout en ouvrant le mauvais chapitre.
+    @Test("l'arbre « reader » ouvre le même passage que « liseuse »")
+    func arbreReader() {
+        let ancien = ouvrir("https://ontbible.com/fr/liseuse/bible/bereshit/bereshit-1?v=2-3")
+        let neuf = ouvrir("https://ontbible.com/fr/reader/bible/bereshit/bereshit-1?v=2-3")
+        #expect(neuf.biblePath == ancien.biblePath)
+        #expect(neuf.pendingSelection == ancien.pendingSelection)
+        #expect(neuf.pendingSelection == [2, 3])
+    }
+
     @Test("sans versets, l'unité s'ouvre entière")
     func sansVersets() {
         let r = ouvrir("https://ontbible.com/fr/lire/bereshit/bereshit-1")

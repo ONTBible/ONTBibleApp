@@ -79,7 +79,7 @@ extension View {
     /// `souleve` ajoute une levée d'un centième — pour les cartes et les
     /// cases, pas pour les longues lignes, qu'une levée ferait trembler.
     public func ontSurvol(
-        dans forme: some Shape = RoundedRectangle(cornerRadius: 12), souleve: Bool = false
+        dans forme: some Shape = RoundedRectangle(cornerRadius: ONTRadius.macRow), souleve: Bool = false
     ) -> some View {
         modifier(ONTSurvol(forme: AnyShape(forme), souleve: souleve))
     }
@@ -216,11 +216,11 @@ public struct ONTCarteDeLigne: ViewModifier {
                 .padding(.horizontal, espace.m)
                 .padding(.vertical, espace.s + 2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.surface, in: .rect(cornerRadius: 12))
-                .ontSurvol(dans: RoundedRectangle(cornerRadius: 12))
+                .background(theme.surface, in: .rect(cornerRadius: ONTRadius.macRow))
+                .ontSurvol(dans: RoundedRectangle(cornerRadius: ONTRadius.macRow))
                 // De bord à bord — le vide entre le libellé et le compte
                 // répond comme le reste. C'est la leçon du sommaire.
-                .contentShape(.rect(cornerRadius: 12))
+                .contentShape(.rect(cornerRadius: ONTRadius.macRow))
         #else
             content
         #endif
@@ -246,6 +246,13 @@ public struct ONTLigneNue: ViewModifier {
 extension View {
     public func ontCarteDeLigne() -> some View { modifier(ONTCarteDeLigne()) }
     public func ontLigneNue() -> some View { modifier(ONTLigneNue()) }
+
+    /// Rebâtit un menu déroulant du Mac quand le schéma passe de clair à
+    /// sombre : sans cela, son titre garde l'encre d'avant, illisible jusqu'à
+    /// la relance (#1229).
+    ///
+    /// `menu` distingue les voisins : deux rangées au même `id` se confondent.
+    public func ontMenuSuitLeSchema(_ menu: String) -> some View { modifier(ONTMenuSuitLeSchema(menu: menu)) }
 
     /// La rangée d'une liste de cartes — nue sur le Mac, `ontRow` sur iOS.
     ///
@@ -341,6 +348,19 @@ extension View {
             }
         #else
             self
+        #endif
+    }
+}
+
+private struct ONTMenuSuitLeSchema: ViewModifier {
+    let menu: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+            content.id("\(menu)-\(colorScheme)")
+        #else
+            content
         #endif
     }
 }

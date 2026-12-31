@@ -1,11 +1,15 @@
-# Le domaine public. Ici et pas dans une variable d'environnement : sans cette
-# valeur, `terraform apply` détruirait le certificat et le domaine
-# personnalisé sans le dire — il suffirait d'un déploiement lancé depuis un
-# autre terminal. Ce n'est pas un secret, il peut être committé.
-domaine = "ontbible.com"
+# La configuration publique du terraform.
+#
+# **Ce fichier est suivi par git, et le depot est PUBLIC.** Rien de secret
+# n'y entre : les secrets vivent dans `secrets.auto.tfvars`, que terraform
+# charge tout seul et que `.gitignore` tient hors de vue.
+#
+# Scinde le 10 decembre 2026, apres qu'une reprise des secrets de la Lambda
+# eut ecrit dix-neuf cles ici — dans un fichier qu'un `git add -A` aurait
+# publie.
+#
+#   Un fichier qui porte parfois un secret est un fichier qui le portera le
+#   jour ou personne ne regarde.
 
-# L'adresse propre de l'API. Additive : `ontbible.com` continue de servir
-# l'API tant qu'on ne l'a pas basculée vers le site, et les deux noms
-# répondent en parallèle. C'est ce recouvrement qui rend la bascule
-# réversible.
+domaine = "ontbible.com"
 api_domaine = "api.ontbible.com"

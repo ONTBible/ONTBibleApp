@@ -1,192 +1,197 @@
-# App iOS — découpage proposé
+# Les liseuses Apple — l'architecture
 
-Reprend les frontières de **Pinkha** (paquets SPM, catalogue DS vivant) et le
-découpage en couches de **Coco** (`domain` / `data` / `application` /
-`presentation`). Adapté à ce que l'ONT a de particulier : un corpus unique
-partagé par toutes les features, et un texte à trois niveaux.
+Une base de code pour **iPhone, iPad et Mac** : quatre paquets Swift partagés,
+et deux racines d'application. Ce document dit où vit chaque responsabilité, et
+pourquoi pas ailleurs.
+
+Android reproduit ce découpage module pour module — voir le
+[README](../README.md#iii-android), partie III.
 
 ---
 
 ## 1. Le graphe des modules
 
-```
-ONTKit ───────────────┐         le domaine. Zéro dépendance.
-   ▲                  │         Inline, Block, Chapter, Book, GlossaryEntry,
-   │                  │         Highlight, les protocoles de dépôt.
-   │                  ▼
-ONTData          ONTDesignSystem      jetons, thème, composants, catalogue
-   │                  │               + le moteur de rendu du texte ONT
-   └────────┬─────────┘
-            ▼
-      ONTFeatures                     Qahal · Reading · Lexicon · Search · You
-            ▼
-         App (Sources/App)            assemblage, injection, routeur
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/modules-app-dark.svg">
+  <img src="diagrams/modules-app-light.svg" alt="L'app, racine de composition — Sources/App pour iOS et iPadOS, MacSources pour macOS — assemble, injecte et route. Elle monte ONTFeatures, les écrans et leurs modèles : Qahal, Reading, Lexicon, Search, Chuqqot et You. Elle branche aussi ONTData, les adaptateurs : bundle, disque, réseau, trousseau. ONTFeatures dépend du design system et d'ONTKit, dont il ne connaît que les ports. ONTDesignSystem — jetons, thèmes, surfaces, moteur de rendu des trois niveaux — dépend d'ONTKit. ONTData implémente les ports d'ONTKit. ONTKit, le domaine, n'a aucune dépendance.">
+</picture>
 
-Une seule règle, et le compilateur la fait respecter : **les flèches ne
-remontent jamais**. `ONTKit` ne peut pas importer SwiftUI ; il ne sait rien
-d'AWS, du bundle, ni de l'écran.
+Lu dans les `Package.swift` :
 
-Pourquoi des paquets et pas des dossiers : un dossier est une convention qu'on
-oublie, un module est une barrière. Le jour où quelqu'un écrit
+| paquet | dépend de | ne peut pas voir |
+|---|---|---|
+| `ONTKit` | rien | SwiftUI, le disque, le réseau, AWS |
+| `ONTData` | `ONTKit` | les écrans, le design system |
+| `ONTDesignSystem` | `ONTKit` | le disque, le réseau |
+| `ONTFeatures` | `ONTKit`, `ONTDesignSystem` | **`ONTData`** |
+| l'app (`Sources/App`, `MacSources`) | les quatre | — |
+
+**Les flèches ne remontent jamais**, et c'est le compilateur qui le fait
+respecter. Des paquets SPM et non des dossiers : un dossier est une convention
+qu'on oublie, un module est une barrière. Le jour où quelqu'un écrit
 `import ONTFeatures` depuis `ONTKit`, la compilation casse — c'est le but.
+
+## 2. Ports et adaptateurs
+
+La ligne la plus importante du tableau est la quatrième : **les écrans ne
+connaissent pas les données.**
+
+```text
+ONTKit        déclare   protocol CorpusRepository { … }          ← le port
+ONTData       fournit   DiskCorpusRepository: CorpusRepository   ← l'adaptateur
+ONTFeatures   demande   un CorpusRepository, sans savoir lequel
+Sources/App   branche   DiskCorpusRepository(dossier: …) dans l'écran
+```
+
+C'est l'architecture hexagonale (*ports & adapters*). Trois conséquences
+concrètes :
+
+- **un écran s'éprouve sans bundle ni disque** : on lui branche une doublure ;
+- **l'atelier ne demande aucun code d'écran** : l'app branche les mêmes dépôts
+  sur un autre dossier (`atelier/actif/`), et tous les onglets le lisent ;
+- **le Mac et l'iPhone partagent les écrans** : seule la racine change.
+
+Le branchement vit dans `Sources/App/Composition.swift`.
 
 ---
 
-## 2. Ce que contient chaque module
+## 3. Ce que contient chaque paquet
 
 ### ONTKit — le domaine
 
-```
-Corpus/      Inline · Block · Verse · Chapter · Book · Mode · Corpus
-Glossary/    GlossaryEntry · Occurrence · TermLevel
-Reader/      Highlight · HighlightColor · ReadingPosition
-Ports/       CorpusRepository · GlossaryRepository · SearchIndex
-             HighlightRepository · PositionRepository · SyncClient
-```
+| dossier | ce qu'il porte |
+|---|---|
+| `Corpus/` | `Inline`, `Block`, `Corpus`, `BookNaming` (nom court ou complet), `Registre` (les ponts) |
+| `Glossary/` | le lexique, les noms propres, l'index alphabétique |
+| `Reader/` | surlignages, position, onglets de lecture, verset du jour, partage, Bible externe |
+| `Account/` | compte, profil, droits, capacités du serveur, nom d'usage |
+| `Navigation/` | le routeur, la sélection |
+| `Search/` | la recherche |
+| `LanguesSources/` | les témoins hébreux |
+| `Text/` | l'isolation bidirectionnelle |
+| `Ports/` | **les protocoles de dépôt** — ce que les adaptateurs implémentent |
 
 Des structures et des protocoles. Aucun `import SwiftUI`, aucun accès disque,
-aucun réseau. C'est ce qui rend le domaine testable sans simulateur — comme le
-backend Rust, dont les 21 tests tournent sans AWS.
+aucun réseau — comme le domaine du backend Rust, dont les épreuves tournent
+sans AWS.
 
-### ONTData — les implémentations
+### ONTData — les adaptateurs
 
-```
-Bundle/      BundleCorpusRepository · BundleGlossaryRepository
-             JSONSearchIndex
-Local/       FileHighlightRepository · FilePositionRepository
-Remote/      HTTPSyncClient · TokenStore          (à venir)
-```
+| dossier | ce qu'il porte |
+|---|---|
+| `Bundle/` | le corpus embarqué ; `SchemaMapping` traduit les DTO engendrés en types du domaine |
+| `Local/` | le disque — corpus mis à jour, profil, lecteur, onglets récents |
+| `Remote/` | le réseau — `CorpusUpdater`, `AtelierUpdater`, `SourcesUpdater`, l'API, le trousseau |
 
-Chaque type implémente **un** protocole d'`ONTKit`. C'est ici que vit la
-connaissance du format JSON produit par le pipeline, du chemin de fichier, du
-schéma d'URL — et nulle part ailleurs.
+C'est **le seul endroit** qui connaît le format JSON du pipeline, un chemin de
+fichier ou une URL.
 
 ### ONTDesignSystem
 
-```
-Tokens/      ONTColors · ONTSpacing · ONTRadius · ONTMotion
-Typography/  ONTTextStyle · ONTFonts
-Theme/       ONTTheme · ONTTheme+Environment
-Surfaces/    ParchmentPage · BurgundyCard · GlassSheet
-Controls/    ONTButtonStyle · ColorSwatchRow · StatusPill
-Text/        ONTTextRenderer      ← le rendu des trois niveaux
-Catalog/     DSCatalog + une section par famille de jetons
-```
+| dossier | ce qu'il porte |
+|---|---|
+| `Tokens/` | `ONTColors`, `ONTGamme`, `ONTMetrics` |
+| `Typography/` | `ONTTypography` (le texte de lecture), `ONTUI` (l'interface) |
+| `Theme/` | `ONTTheme` — Parchemin, Clair, Sombre, Mystique |
+| `Text/` | **`ONTTextRenderer`** — le rendu des trois niveaux |
+| `Surfaces/` | cartes, feuilles, bandeaux, le fond vivant du verset du jour |
+| `Components/`, `Motion/`, `Share/` | composants, mouvement, image de partage |
+| `Catalog/` | `DSCatalog` — le catalogue vivant, en build de développement |
 
-### ONTFeatures — un dossier par feature, en couches
+`ONTPlateformes`, qui y vit aussi, porte les écarts entre plateformes : une vue
+déclare une intention — « ce titre est compact » —, jamais un système.
 
-```
+### ONTFeatures — un module par onglet
+
+`QahalFeature`, `ReadingFeature`, `LexiconFeature`, `SearchFeature`,
+`ChuqqotFeature` (l'onglet Ḥuqqot), `YouFeature`. Chacun en deux couches :
+
+```text
 ReadingFeature/
-  Application/   ReadingModel        (@Observable, orchestre les dépôts)
-  Presentation/  BookListView · ChapterView · VerseRow · SettingsSheet
+  Application/    les modèles @Observable — ils orchestrent les ports
+  Presentation/   les vues SwiftUI
 ```
 
-Le domaine et les données sont **partagés**, pas dupliqués par feature :
-contrairement à Coco où chaque feature a son propre domaine, ici Bible,
-Lexique et Recherche lisent tous **le même corpus**. Le dupliquer créerait
-trois vérités.
+Le domaine et les données sont **partagés**, pas dupliqués par onglet : Bible,
+Lexique et Recherche lisent **le même corpus**. Le dupliquer créerait trois
+vérités.
 
 ---
 
-## 3. Le design system
+## 4. Le design system
 
-### Couleurs — validées
+### La couleur
 
-Relevées **au pixel** sur `La Bible ONT - Combination Mark.png`. Le logo est la
-source unique : l'icône de l'app (`ONT.icon`) porte la même teinte, convertie
-en Display P3.
+`ONTColors.swift` fait foi — chaque jeton y porte sa valeur, sa source et son
+contraste mesuré. Les repères :
 
-| Jeton | Valeur | Emploi |
+| jeton | valeur | d'où |
 |---|---|---|
-| `burgundy` | `#421B26` | fond des cartes, accent, titres de section |
-| `gold` | `#CDBE83` | texte sur bordeaux, filets, numéros de verset |
-| `goldDeep` | `#A6874F` | intraduisibles sur fond clair (contraste suffisant) |
-| `parchment` | `#FAF5EA` | fond de lecture |
-| `ink` | `#2A211C` | corps du texte |
+| bordeaux | `#421B26` | relevé au pixel sur le logo |
+| or | `#CDBE83` | l'or du logo — texte sur bordeaux, numéros de verset |
+| nuit | `#18090D` | le fond d'ontbible.com |
+| surface de nuit | `#261016` | `--color-surface` du site |
 
-Plus la palette de surlignage (or · olive · ciel · rose · violet), pensée pour
-se poser sur un texte qu'on lit longtemps sans crier.
+**La référence de la nuit est le site** : une teinte se retouche dans
+`ONTBibleWebapp/style/`, puis se reporte ici — jamais l'inverse.
 
-### Typographie — le vrai travail
+**Le contraste vise au-dessus d'AA**, et le motif est écrit : la liseuse est
+pensée pour un lecteur atteint de kératocône. `app/Tests/ThemeContrastTests.swift`
+mesure chaque thème. Une exception est assumée par l'auteur : l'or des
+intraduisibles sur parchemin, à 3,11:1.
 
-C'est là que l'ONT diffère de toute autre app. Six styles, chacun adossé à un
-niveau du texte (`CLAUDE.md` §2.1) :
+### La typographie
 
-| Style | Niveau | Rôle |
-|---|---|---|
-| `.display` | — | titres d'unité (Jost, comme le site) |
-| `.corpus` | 1 | le corps de la traduction |
-| `.term` | 1 | les intraduisibles |
-| `.gloss` | 2 | la voix du projet, en retrait |
-| `.translit` | 3 | la translittération, latine italique |
-| `.hebrew` | 3 | Ezra SIL, RTL, niqqud et te'amim |
+Chaque niveau du texte a son style, adossé au `CLAUDE.md` du vault (§2.1). Les
+niveaux se distinguent par **la couleur, la taille et l'espace**, jamais par
+l'italique seul. Tout suit Dynamic Type ; aucune vue ne porte de taille en dur.
 
-Le renderer ne connaîtra plus une seule taille en dur : il lira ces styles.
-Aujourd'hui `.custom("Georgia", size: 19)` traîne dans quatre fichiers.
+### Le catalogue
 
-### Catalogue
-
-Repris tel quel de Pinkha, y compris la règle : **un composant ajouté sans sa
-ligne de catalogue est un composant qu'on oubliera**.
+**Un composant ajouté sans sa ligne de catalogue est un composant qu'on
+oubliera.** `DSCatalog` s'ouvre depuis l'onglet « Vous » en build de
+développement.
 
 ---
 
-## 4. Ce que ça corrige, concrètement
+## 5. Le Mac : ce qui lui est propre
 
-Ce que j'ai écrit vite pour vous montrer quelque chose qui tourne, et qui ne
-tiendra pas :
+`ONTMac` monte les mêmes écrans que l'iPhone : `RacineMac` appelle `BibleTab`,
+`QahalTab`, `LexiconTab` comme le fait `RootView`. Ce qui diffère est la
+coquille — une `NavigationSplitView` et sa barre latérale d'un côté, une
+`TabView` de l'autre.
 
-| Problème actuel | Principe | Correction |
-|---|---|---|
-| `Library` charge les fichiers **et** met en cache **et** répond aux requêtes | S | trois dépôts, un rôle chacun |
-| `Store` mêle surlignages, position et persistance | S | deux dépôts + un adaptateur de persistance |
-| Les vues appellent `library.book(id)` directement | D | elles dépendent d'un protocole, injecté |
-| `ONTText` fige les fontes et les tailles | O | il lit les jetons du thème |
-| Impossible de tester une vue sans le bundle réel | D | dépôts en doublure, comme le backend |
+### L'échelle de l'interface, et le piège des listes
+
+⌘= grossit l'interface (`ONTEchelleUI`), puisque Dynamic Type est inerte sur
+macOS. Deux chemins mènent au texte :
+
+- **déclarer la fonte** — `ONTUI.body`, `ONTUI.points(14)` — marche partout ;
+- **s'en remettre à l'environnement** marche partout **sauf dans une `List`**.
+
+Une `List` de macOS ne transmet pas `\.font` à ses lignes : elle leur pose la
+fonte système de son style. Mesuré au pixel, facteur forcé à 1,5 :
+
+| ce qu'on pose | dans une `List` |
+|---|---|
+| rien, ou `.font()` sur la `List` ou une `Section` | ne suit pas |
+| `.font()` sur un `Text` de ligne | suit |
+| `.font()` sur un `Label` de ligne | ne suit pas |
+| un `LabelStyle` | suit |
+
+D'où `FonteDesListes`, deux styles posés une fois sur le détail
+(`MacSources/RacineMac.swift`, éprouvé par `MacTests/EchelleDeLInterfaceTests.swift`).
 
 ---
 
-## 5. Deux défauts que je n'ai pas signalés jusqu'ici
+## 6. D'où vient ce découpage
 
-**L'accessibilité.** Mes tailles de texte sont en points fixes. Elles ignorent
-donc Dynamic Type — le réglage système de taille de police. Pour une liseuse,
-et pour un lectorat qui n'a pas vingt ans, c'est un vrai défaut, pas un détail.
-Pinkha le fait bien : ses jetons d'espacement sont des `@ScaledMetric`
-relatifs à `.body`, donc ils grandissent avec le réglage. Je reprends ça.
+Il reprend les frontières de **Pinkha** — paquets SPM, catalogue vivant — et le
+découpage en couches de **Coco** (`domain`, `data`, `application`,
+`presentation`). Il a remplacé, en août 2026, un premier jet où une même classe
+chargeait les fichiers, les mettait en cache et répondait aux requêtes, et où
+les vues appelaient le corpus directement.
 
-**Le thème sombre est à moitié fait.** `ReadingSettings.Theme` ne s'applique
-qu'à l'écran de lecture ; le reste de l'app suit le système. Il faut que le
-thème soit une décision unique, portée par l'environnement.
-
----
-
-## 6. État — fait
-
-Les quatre étapes sont appliquées.
-
-| | État | Vérification |
-|---|---|---|
-| `ONTDesignSystem` | ✅ | jetons, six styles de texte, surfaces, catalogue |
-| `ONTKit` | ✅ | zéro dépendance — **16 tests hors simulateur** |
-| `ONTData` | ✅ | dépôts bundle + disque derrière les protocoles |
-| `ONTFeatures` | ✅ | cinq features, un modèle chacune |
-| Tests sur doublures | ✅ | **6 tests** du modèle de lecture, sans bundle |
-
-Le catalogue du design system est accessible depuis l'onglet « Vous » en build
-de développement.
-
-### Ce qui a changé, mesurable
-
-- **Plus une seule fonte ni taille en dur** dans les vues : tout passe par
-  `theme.type`.
-- **Dynamic Type** est respecté — les espacements et le corps du texte suivent
-  le réglage système, ce qui n'était pas le cas.
-- **Le thème est unique** et porté par l'environnement, au lieu de ne
-  s'appliquer qu'à l'écran de lecture.
-- **Les conformités rétroactives ont disparu** (`String: Identifiable`,
-  `Int: Identifiable`), remplacées par `LemmaSelection` et `VerseSelection` :
-  une conformité rétroactive est globale et entre en conflit dès qu'une
-  bibliothèque en déclare une autre.
-- **Un test de modèle se écrit en trois lignes de doublure**, là où il aurait
-  fallu un bundle complet.
+Jusqu'au 16 décembre 2026, ce document était resté la **proposition** de ce
+découpage, avec son schéma d'origine — qui reliait `ONTData` à `ONTFeatures`.
+Le `Package.swift` ne le fait pas, et c'est lui qui fait foi.

@@ -33,7 +33,9 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use crate::schema::{Block, Chapter, CibleDuNiveauTrois, GlossaryEntry, Inline, ShemEntry};
+use crate::schema::{
+    Block, Chapter, Chuqqah, CibleDuNiveauTrois, GlossaryEntry, Inline, ShemEntry,
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Parcourir tout ce qui est livré, sans exception
@@ -88,6 +90,11 @@ fn descendre(nodes: &[Inline], f: &mut impl FnMut(&Inline)) {
             | Inline::Accentuation { children }
             | Inline::Gloss { children }
             | Inline::Link { children, .. } => descendre(children, f),
+            Inline::Translit { trailing, .. } => {
+                if let Some(trailing) = trailing {
+                    descendre(trailing, f);
+                }
+            }
             Inline::Text { .. }
             | Inline::Term { .. }
             | Inline::Shem { .. }
@@ -95,7 +102,6 @@ fn descendre(nodes: &[Inline], f: &mut impl FnMut(&Inline)) {
             | Inline::Renvoi { .. }
             // Une référence aussi : elle porte le syntagme affiché.
             | Inline::Reference { .. }
-            | Inline::Translit { .. }
             | Inline::Heb { .. }
             | Inline::Break => {}
         }
@@ -183,6 +189,11 @@ fn descendre_mut(nodes: &mut [Inline], f: &mut impl FnMut(&mut Inline)) {
             | Inline::Accentuation { children }
             | Inline::Gloss { children }
             | Inline::Link { children, .. } => descendre_mut(children, f),
+            Inline::Translit { trailing, .. } => {
+                if let Some(trailing) = trailing {
+                    descendre_mut(trailing, f);
+                }
+            }
             Inline::Text { .. }
             | Inline::Term { .. }
             | Inline::Shem { .. }
@@ -190,7 +201,6 @@ fn descendre_mut(nodes: &mut [Inline], f: &mut impl FnMut(&mut Inline)) {
             | Inline::Renvoi { .. }
             // Une référence aussi : elle porte le syntagme affiché.
             | Inline::Reference { .. }
-            | Inline::Translit { .. }
             | Inline::Heb { .. }
             | Inline::Break => {}
         }
@@ -254,8 +264,14 @@ pub fn liens_morts(
     unites: &[&Chapter],
     glossaire: &[GlossaryEntry],
     shemot: &[ShemEntry],
+    chuqqot: &[Chuqqah],
+    greek_keys: &HashSet<String>,
 ) -> Vec<LienMort> {
-    let lemmes_gl: HashSet<&str> = glossaire.iter().map(|e| e.lemma.as_str()).collect();
+    let lemmes_gl: HashSet<&str> = glossaire
+        .iter()
+        .map(|e| e.lemma.as_str())
+        .chain(greek_keys.iter().map(String::as_str))
+        .collect();
     let lemmes_sh: HashSet<&str> = shemot.iter().map(|e| e.lemma.as_str()).collect();
 
     // La table qui donne la piste : forme déclarée, slugifiée comme le nœud
@@ -364,6 +380,21 @@ pub fn liens_morts(
             });
         }
     }
+    for c in chuqqot {
+        let ou = format!("huqqot/{}", c.id);
+        for bloc in &c.blocks {
+            pour_chaque_inline(bloc, &mut |n| {
+                match n {
+                    Inline::Term { v, lemma } => relever("term", v, lemma, &ou),
+                    Inline::Shem { v, lemma } => relever("shem", v, lemma, &ou),
+                    _ => {}
+                }
+                if let Some((couche, forme, lemme)) = cible(n) {
+                    relever(couche, &forme, &lemme, &ou);
+                }
+            });
+        }
+    }
 
     let mut morts: Vec<LienMort> = vus.into_values().collect();
     // Les plus fréquents d'abord : c'est l'ordre dans lequel on les corrige.
@@ -412,6 +443,33 @@ pub fn liens_morts(
 ///   `CLAUDE.md` ont été retirés — treize liens de moins, dans les notes de
 ///   balisage que le contrôle venait de rendre visibles.
 pub const PLAFOND_LIENS_MORTS: usize = 0;
+
+/// **Le plafond effectif**, desserrable pour l'atelier seulement.
+///
+/// Décision de Gloire, 16 décembre 2026 : des unités de l'atelier rendent
+/// touchables des noms dont la fiche n'est pas encore écrite, et il a choisi
+/// de les garder touchables dans son essai plutôt que de les délier, le temps
+/// que le vault écrive les fiches. `ONT_PLAFOND_LIENS_MORTS` porte alors un **nombre**,
+/// écrit dans la commande qui empaquette.
+///
+/// Le corpus public n'est jamais desserré : la variable posée hors de
+/// l'atelier est une erreur, pas un réglage ignoré, parce qu'une valeur
+/// oubliée dans un terminal ne doit pas desserrer en silence le corpus
+/// publié. Vide vaut absente.
+pub fn plafond_liens_morts(workshop: bool, demande: Option<&str>) -> Result<usize, String> {
+    let demande = demande.map(str::trim).filter(|v| !v.is_empty());
+    match (workshop, demande) {
+        (_, None) => Ok(PLAFOND_LIENS_MORTS),
+        (false, Some(_)) => Err(
+            "ONT_PLAFOND_LIENS_MORTS ne vaut que pour l'atelier (ONT_WORKSHOP=1) : \
+             le corpus public garde son plafond"
+                .to_string(),
+        ),
+        (true, Some(v)) => v
+            .parse::<usize>()
+            .map_err(|_| format!("ONT_PLAFOND_LIENS_MORTS doit être un nombre, pas « {v} »")),
+    }
+}
 
 /// Ce que les parcours restreints du pipeline ne voient pas.
 ///
@@ -486,6 +544,84 @@ pub fn formes_a_deux_proprietaires(glossaire: &[GlossaryEntry]) -> Vec<(String, 
         }
     }
     qui.into_iter().filter(|(_, l)| l.len() > 1).collect()
+}
+
+/// Un lemme que `glossary.json` **et** `shemot.json` portent tous les deux.
+///
+/// ## Le défaut que ce contrôle tient
+///
+/// Les deux couches se construisent par deux critères distincts sur la **même**
+/// table de fiches : une entrée du glossaire est un intraduisible du §2.5, un
+/// Shem est un nom propre employé dans le corpus et doté d'une fiche. Rien
+/// n'interdit à une fiche de satisfaire les deux — et rien ne le disait.
+///
+/// Relevé le 10 décembre 2026 par la session du site, qui comparait ses deux
+/// fichiers : `moreh` est dans les deux, avec les **mêmes 63 blocs**. Sa fiche
+/// déclare `strong = "4175 + 4176"` — deux numéros, donc deux mots : מוֹרֶה
+/// « celui qui enseigne » (4175) et Moreh, le lieu d'Elon Moreh (4176). Le
+/// vault a délibérément réuni les deux sur une fiche.
+///
+/// ## Ce qui est bénin et ce qui ne l'est pas
+///
+/// Le recouvrement en soi ne trompe personne : les deux couches rendent le même
+/// corps, donc le lecteur lit la même chose par les deux chemins. Seul le titre
+/// diverge — `moreh` au glossaire, `Moreh` chez les Shemot —, et cette
+/// divergence est **juste** : la majuscule distingue le lieu du concept.
+///
+/// Le cas dangereux est l'autre : **deux fiches de sens différents sur un même
+/// slug**. Le lecteur ouvrirait alors une définition qui n'est pas celle du mot
+/// qu'il a touché, et rien ne rougirait — `liens_morts` demande « ce lemme a-t-il
+/// une entrée ? », jamais « a-t-il **la bonne** ? ».
+///
+///   Un contrôle qui vérifie chaque élément contre l'ensemble ne voit jamais
+///   deux éléments qui se percutent entre eux.
+///
+/// D'où la forme de ce contrôle : il **rapporte** un recouvrement de contenu
+/// identique, et le build **refuse** un recouvrement de contenus différents.
+/// Un refus sur le cas bénin aurait arrêté le corpus d'aujourd'hui sur une
+/// décision du vault qui se tient ; un simple rapport sur le cas dangereux
+/// l'aurait laissé passer.
+///
+/// ## Ce qu'il ne décide pas
+///
+/// Quelle couche gagne. C'est déjà tranché, deux fois et dans le même sens :
+/// `niveau_trois::Index::cible` essaie le glossaire avant les Shemot, et le
+/// site dédoublonne en gardant le glossaire. Ce contrôle garde la cohérence
+/// **du contenu** ; l'arbitrage de la cible vit là où il est déjà éprouvé.
+#[derive(Debug, PartialEq, Eq)]
+pub struct LemmeDesDeuxCouches {
+    pub lemme: String,
+    pub titre_au_glossaire: String,
+    pub titre_chez_les_shemot: String,
+    /// Faux quand les deux couches rendent un corps différent — le cas qui
+    /// arrête le build, parce qu'alors un seul des deux sens atteint le lecteur.
+    pub memes_blocs: bool,
+}
+
+pub fn lemmes_des_deux_couches(
+    glossaire: &[GlossaryEntry],
+    shemot: &[ShemEntry],
+) -> Vec<LemmeDesDeuxCouches> {
+    let par_shem: BTreeMap<&str, &ShemEntry> =
+        shemot.iter().map(|s| (s.lemma.as_str(), s)).collect();
+    let mut trouves: Vec<LemmeDesDeuxCouches> = glossaire
+        .iter()
+        .filter_map(|g| {
+            let s = par_shem.get(g.lemma.as_str())?;
+            Some(LemmeDesDeuxCouches {
+                lemme: g.lemma.clone(),
+                titre_au_glossaire: g.title.clone(),
+                titre_chez_les_shemot: s.title.clone(),
+                // Une entrée de glossaire sans définition ne porte pas le même
+                // corps qu'une fiche de Shem qui en a une : l'absence compte
+                // comme une différence, et c'est voulu — un intraduisible du §3
+                // est traduit dans le corps, le Shem s'ouvre.
+                memes_blocs: g.definition.as_deref() == Some(s.definition.as_slice()),
+            })
+        })
+        .collect();
+    trouves.sort_by(|a, b| a.lemme.cmp(&b.lemme));
+    trouves
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -663,6 +799,25 @@ mod tests {
     use super::*;
     use crate::schema::{ChapterKind, Footer, Status, Verse};
 
+    /// Le corpus public n'est jamais desserré : la variable hors de l'atelier
+    /// est une erreur, pas un réglage ignoré.
+    #[test]
+    fn le_plafond_public_ne_se_desserre_pas() {
+        assert_eq!(plafond_liens_morts(false, None), Ok(PLAFOND_LIENS_MORTS));
+        assert_eq!(
+            plafond_liens_morts(false, Some("")),
+            Ok(PLAFOND_LIENS_MORTS)
+        );
+        assert!(plafond_liens_morts(false, Some("1000")).is_err());
+    }
+
+    #[test]
+    fn workshop_ceiling_loosens_by_a_number() {
+        assert_eq!(plafond_liens_morts(true, None), Ok(PLAFOND_LIENS_MORTS));
+        assert_eq!(plafond_liens_morts(true, Some(" 1000 ")), Ok(1000));
+        assert!(plafond_liens_morts(true, Some("tout")).is_err());
+    }
+
     fn entree(lemma: &str, title: &str, forms: &[&str]) -> GlossaryEntry {
         GlossaryEntry {
             lemma: lemma.into(),
@@ -672,19 +827,158 @@ mod tests {
             hebrew: None,
             strong: None,
             hebreu_de_la_fiche: None,
+            greek: Vec::new(),
             rendering: None,
             definition: None,
             tagging_note: None,
             first_use: None,
             source_section: None,
+            nature: None,
+            theme: None,
             count: 0,
             body_count: 0,
             gloss_count: 0,
+            language: None,
         }
+    }
+
+    /// Une ḥuqqah est livrée et touchable : son lien mort se compte, et la
+    /// forme qu'une fiche déclare retombe sur cette fiche.
+    #[test]
+    fn a_chuqqah_word_opens_or_counts_as_dead() {
+        let mut chuqqah = Chuqqah {
+            id: "une-chuqqah".into(),
+            title: "Une ḥuqqah".into(),
+            rank: 1,
+            blocks: vec![Block::Para {
+                nodes: vec![Inline::Term {
+                    v: "ḥasdo".into(),
+                    lemma: "ḥasdo".into(),
+                }],
+            }],
+        };
+        let glossary = [entree("ḥesed", "ḥesed", &["ḥasdo"])];
+
+        let dead = liens_morts(
+            &[],
+            &glossary,
+            &[],
+            std::slice::from_ref(&chuqqah),
+            &HashSet::new(),
+        );
+        assert_eq!(dead.len(), 1);
+        assert_eq!(dead[0].ou, "huqqot/une-chuqqah");
+
+        let forms = BTreeMap::from([("ḥasdo".to_string(), "ḥesed".to_string())]);
+        canoniser(&mut chuqqah.blocks, &forms);
+        assert!(liens_morts(&[], &glossary, &[], &[chuqqah], &HashSet::new()).is_empty());
+    }
+
+    /// Le lexique grec est livré à côté du glossaire : sa clé compte, et une
+    /// clé grecque sans fiche reste un lien mort.
+    #[test]
+    fn a_greek_gold_word_lives_only_with_its_card() {
+        let chuqqah = Chuqqah {
+            id: "une-chuqqah".into(),
+            title: "Une ḥuqqah".into(),
+            rank: 1,
+            blocks: vec![Block::Para {
+                nodes: crate::inline::parse_inline("**grec/psukhē|psukhē**"),
+            }],
+        };
+        let dead = |greek_keys: &HashSet<String>| {
+            liens_morts(&[], &[], &[], std::slice::from_ref(&chuqqah), greek_keys).len()
+        };
+        assert_eq!(dead(&HashSet::new()), 1);
+        assert_eq!(dead(&HashSet::from(["grc-psukhe".to_string()])), 0);
     }
 
     fn texte(s: &str) -> Inline {
         Inline::Text { v: s.into() }
+    }
+
+    fn shem(lemma: &str, title: &str, definition: Vec<Block>) -> ShemEntry {
+        ShemEntry {
+            lemma: lemma.into(),
+            title: title.into(),
+            definition,
+            strong: None,
+            hebrew: None,
+            greek: Vec::new(),
+            source_forms: Vec::new(),
+            natures: Vec::new(),
+            forms: Vec::new(),
+            body_count: None,
+            gloss_count: None,
+            language: None,
+        }
+    }
+
+    fn para(s: &str) -> Block {
+        Block::Para {
+            nodes: vec![texte(s)],
+        }
+    }
+
+    // ── Le recouvrement des deux couches ────────────────────────────────────
+
+    #[test]
+    fn un_lemme_des_deux_couches_au_meme_corps_est_rapporte_sans_divergence() {
+        // Le cas réel de `moreh` : le vault réunit deux Strongs sur une fiche,
+        // les deux couches rendent le même corps, et seul le titre distingue le
+        // nom propre du concept. Ça se rapporte, ça n'arrête rien.
+        let corps = vec![para("celui qui enseigne")];
+        let mut g = entree("moreh", "moreh", &[]);
+        g.definition = Some(corps.clone());
+        let trouves = lemmes_des_deux_couches(&[g], &[shem("moreh", "Moreh", corps)]);
+        assert_eq!(trouves.len(), 1);
+        assert_eq!(trouves[0].titre_au_glossaire, "moreh");
+        assert_eq!(trouves[0].titre_chez_les_shemot, "Moreh");
+        assert!(
+            trouves[0].memes_blocs,
+            "des corps identiques ne doivent pas arrêter le build"
+        );
+    }
+
+    #[test]
+    fn deux_corps_differents_sur_un_lemme_sont_signales_comme_divergents() {
+        // Le cas dangereux : le lecteur touche un mot et reçoit l'autre sens.
+        let mut g = entree("qeren", "qeren", &[]);
+        g.definition = Some(vec![para("la corne, la puissance")]);
+        let trouves = lemmes_des_deux_couches(
+            &[g],
+            &[shem("qeren", "Qeren", vec![para("une ville de Moab")])],
+        );
+        assert_eq!(trouves.len(), 1);
+        assert!(
+            !trouves[0].memes_blocs,
+            "deux corps différents doivent être signalés : c'est ce qui arrête le build"
+        );
+    }
+
+    #[test]
+    fn une_entree_sans_definition_ne_porte_pas_le_corps_du_shem() {
+        // Un intraduisible du §3 est traduit dans le corps et n'a pas de
+        // définition livrée. Son absence n'est pas « le même corps » : le
+        // lecteur qui touche le nom propre reçoit la fiche du Shem, et rien ne
+        // dit que c'est le bon sens.
+        let trouves = lemmes_des_deux_couches(
+            &[entree("bara", "bara", &[])],
+            &[shem("bara", "Bara", vec![para("un roi de Sodome")])],
+        );
+        assert_eq!(trouves.len(), 1);
+        assert!(!trouves[0].memes_blocs);
+    }
+
+    #[test]
+    fn sans_recouvrement_le_controle_ne_rend_rien() {
+        // Le témoin négatif : sans lui, les trois épreuves ci-dessus passeraient
+        // avec un contrôle qui signale tout lemme du glossaire.
+        let trouves = lemmes_des_deux_couches(
+            &[entree("chesed", "chesed", &[])],
+            &[shem("qayin", "Qayin", vec![para("le premier né")])],
+        );
+        assert!(trouves.is_empty());
     }
 
     fn unite(blocks: Vec<Block>) -> Chapter {
@@ -702,6 +996,7 @@ mod tests {
             verse_count: 1,
             lemmas: vec![],
             source: "essai.md".into(),
+            reunions: Vec::new(),
         }
     }
 
@@ -730,7 +1025,7 @@ mod tests {
                 rows: vec![vec![vec![mort("dans-une-cellule")]]],
             },
         ]);
-        let morts = liens_morts(&[&u], &[], &[]);
+        let morts = liens_morts(&[&u], &[], &[], &[], &HashSet::new());
         let lemmes: Vec<&str> = morts.iter().map(|m| m.lemme.as_str()).collect();
         assert_eq!(
             lemmes,
@@ -815,7 +1110,7 @@ mod tests {
                 }],
             }],
         });
-        let morts = liens_morts(&[&u], &[], &[]);
+        let morts = liens_morts(&[&u], &[], &[], &[], &HashSet::new());
         assert_eq!(morts.len(), 1);
         assert_eq!(morts[0].lemme, "dans-le-pied");
     }
@@ -835,7 +1130,7 @@ mod tests {
             }],
         }]);
         let entree = entree("chesed", "chesed", &["chesed"]);
-        assert!(liens_morts(&[&u], &[entree], &[]).is_empty());
+        assert!(liens_morts(&[&u], &[entree], &[], &[], &HashSet::new()).is_empty());
     }
 
     /// Le cœur du défaut : la forme fléchie est **déclarée**, donc l'entrée
@@ -850,7 +1145,7 @@ mod tests {
             }],
         }]);
         let entree = entree("gibbor", "gibbor", &["gibbor", "gibborim", "gibor"]);
-        let morts = liens_morts(&[&u], &[entree], &[]);
+        let morts = liens_morts(&[&u], &[entree], &[], &[], &HashSet::new());
         assert_eq!(morts.len(), 1);
         assert_eq!(morts[0].entree_reelle.as_deref(), Some("gibbor"));
     }
@@ -867,7 +1162,7 @@ mod tests {
             }],
         }]);
         let entree = entree("malakh", "mal'akh", &["mal'akh", "mal'akhim"]);
-        let morts = liens_morts(&[&u], &[entree], &[]);
+        let morts = liens_morts(&[&u], &[entree], &[], &[], &HashSet::new());
         assert_eq!(morts[0].entree_reelle.as_deref(), Some("malakh"));
     }
 
@@ -902,7 +1197,7 @@ mod tests {
     /// chose dès qu'il y a quelque chose à trouver, sans quoi il ne mesure rien.
     #[test]
     fn un_corpus_vide_et_un_corpus_fautif_ne_rendent_pas_le_meme_zero() {
-        assert!(liens_morts(&[], &[], &[]).is_empty());
+        assert!(liens_morts(&[], &[], &[], &[], &HashSet::new()).is_empty());
 
         let u = unite(vec![Block::Para {
             nodes: vec![Inline::Term {
@@ -910,7 +1205,7 @@ mod tests {
                 lemma: "inconnu".into(),
             }],
         }]);
-        assert_eq!(liens_morts(&[&u], &[], &[]).len(), 1);
+        assert_eq!(liens_morts(&[&u], &[], &[], &[], &HashSet::new()).len(), 1);
     }
 
     /// **Le contrôle de densité, retourné contre un cas connu.**
@@ -957,6 +1252,7 @@ mod tests {
                     translit: "chesed".into(),
                     hebrew: "חֶסֶד".into(),
                     cible: None,
+                    trailing: None,
                 },
             ],
         }]);
@@ -974,6 +1270,7 @@ mod epreuves_du_niveau_trois {
             translit: "chesed".into(),
             hebrew: "חֶסֶד".into(),
             cible,
+            trailing: None,
         }
     }
 
@@ -994,6 +1291,7 @@ mod epreuves_du_niveau_trois {
             verse_count: 1,
             lemmas: vec![],
             source: "bereshit-1.md".into(),
+            reunions: Vec::new(),
         }
     }
 
@@ -1012,7 +1310,7 @@ mod epreuves_du_niveau_trois {
                 lemma: "chesed".into(),
             }))],
         );
-        let morts = liens_morts(&[&u], &[], &[]);
+        let morts = liens_morts(&[&u], &[], &[], &[], &HashSet::new());
 
         assert_eq!(morts.len(), 1);
         assert_eq!(morts[0].lemme, "chesed");
@@ -1024,7 +1322,7 @@ mod epreuves_du_niveau_trois {
     #[test]
     fn une_translitteration_sans_cible_n_est_pas_un_lien_mort() {
         let u = unite(vec![], vec![translit(None)]);
-        assert!(liens_morts(&[&u], &[], &[]).is_empty());
+        assert!(liens_morts(&[&u], &[], &[], &[], &HashSet::new()).is_empty());
     }
 
     /// **Le titre d'une unité est livré comme son corps.** Un parcours restreint

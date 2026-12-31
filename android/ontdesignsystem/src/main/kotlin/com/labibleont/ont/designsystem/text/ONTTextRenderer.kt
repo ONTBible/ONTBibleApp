@@ -16,6 +16,7 @@ import com.labibleont.ont.designsystem.typography.ONTTypography
 import com.labibleont.ont.kit.corpus.CibleDuNiveauTrois
 import com.labibleont.ont.kit.corpus.Inline
 import com.labibleont.ont.kit.corpus.Verse
+import com.labibleont.ont.kit.corpus.plainText
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -93,6 +94,7 @@ public object ONTTextRenderer {
         onReference: ((Inline.Reference) -> Unit)? = null,
     ): AnnotatedString = buildAnnotatedString {
         val prepares = nodes.prepared(showGloss = showGloss, showLevel3 = showLevel3)
+            .withoutEdgeLineBreaks()
         ajouter(
             prepares, typo, inGloss = false,
             onTerme = onTerme, onShem = onShem, onRenvoi = onRenvoi, onReference = onReference,
@@ -301,9 +303,10 @@ public object ONTTextRenderer {
                 is Inline.Term -> {
                     // Dans une glose, l'intraduisible garde sa couleur d'or mais
                     // prend la taille de la glose : il appartient au niveau 2 le
-                    // temps de cette parenthèse.
+                    // temps de cette parenthèse. Celle de `translit`, qui est la
+                    // glose en hébreu, donc à l'échelle de la fonte choisie (#705).
                     val style = if (inGloss) {
-                        typo.term.copy(fontSize = typo.gloss.fontSize)
+                        typo.term.copy(fontSize = typo.translit.fontSize)
                     } else {
                         typo.term
                     }
@@ -340,7 +343,7 @@ public object ONTTextRenderer {
                     // Même règle que l'intraduisible dans une glose : le Shem
                     // garde sa terre brûlée et prend la taille du niveau 2.
                     val style = if (inGloss) {
-                        typo.shem.copy(fontSize = typo.gloss.fontSize)
+                        typo.shem.copy(fontSize = typo.translit.fontSize)
                     } else {
                         typo.shem
                     }
@@ -519,6 +522,7 @@ public object ONTTextRenderer {
                     }
                     withStyle(typo.apparatus) { append(" / ") }
                     hebreu(node.hebrew, typo.hebrewSmall)
+                    trailingPart(node.trailing, typo, onTerme, onShem, onRenvoi, onReference, accentuation)
                     withStyle(typo.apparatus) { append(")") }
                 }
 
@@ -562,6 +566,32 @@ public object ONTTextRenderer {
                     ajouter(node.children, typo, inGloss, onTerme, onShem, onRenvoi, onReference, accentuation)
 
                 Inline.LineBreak -> append("\n")
+            }
+        }
+    }
+
+    /**
+     * Ce qui suit l'hébreu dans une parenthèse de niveau 3, à la voix de
+     * l'apparat : ni l'encre ni la taille du corps, qu'elle interrompt (#1129).
+     */
+    private fun AnnotatedString.Builder.trailingPart(
+        nodes: kotlin.collections.List<Inline>,
+        typo: ONTTypography,
+        onTerme: ((String) -> Unit)?,
+        onShem: ((String) -> Unit)?,
+        onRenvoi: ((String) -> Unit)?,
+        onReference: ((Inline.Reference) -> Unit)?,
+        accentuation: Color?,
+    ) {
+        for (node in nodes) {
+            when (node) {
+                is Inline.Text -> withStyle(typo.apparatus) { append(node.value) }
+                is Inline.Emphasis ->
+                    withStyle(typo.translit) { append(node.children.plainText(gloss = true, level3 = true)) }
+                else -> ajouter(
+                    listOf(node), typo, inGloss = true,
+                    onTerme, onShem, onRenvoi, onReference, accentuation,
+                )
             }
         }
     }

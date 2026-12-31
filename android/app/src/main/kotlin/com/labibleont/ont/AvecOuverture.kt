@@ -1,9 +1,10 @@
 package com.labibleont.ont
 
-import android.provider.Settings
+import com.labibleont.ont.designsystem.motion.rememberReducedMotion
+import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
@@ -17,16 +18,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
+import androidx.core.view.WindowCompat
 import com.labibleont.ont.designsystem.surfaces.ONTSplash
 import com.labibleont.ont.designsystem.surfaces.OUVERTURE_TOTALE
-import android.app.Activity
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
+import com.labibleont.ont.features.R as FeaturesR
 
 /**
  * Pose l'ouverture par-dessus l'app, le temps qu'elle dure.
@@ -58,7 +59,10 @@ import com.labibleont.ont.designsystem.theme.LocalReadingTheme
  * elle devait se poser.
  */
 @Composable
-internal fun AvecOuverture(contenu: @Composable () -> Unit) {
+internal fun AvecOuverture(
+    afterOpening: () -> Unit = {},
+    contenu: @Composable () -> Unit,
+) {
     // ## Une fois par **lancement**, pas une fois par composition
     //
     // `remember` seul rejouait l'ouverture à chaque rotation : une rotation
@@ -72,18 +76,11 @@ internal fun AvecOuverture(contenu: @Composable () -> Unit) {
     // d'orientation — et c'est le genre d'écart qu'un portage ne voit pas.
     var ouverte by remember { mutableStateOf(!ouvertureJouee) }
     LaunchedEffect(Unit) { ouvertureJouee = true }
-    val contexte = LocalContext.current
 
     // L'équivalent Android du « réduire le mouvement » d'iOS. Le lecteur qui
     // l'a demandé voit la montagne, pas le balayage — et il la voit moins
     // longtemps : l'attente et la rémanence n'ont plus rien à accompagner.
-    val mouvementReduit = remember {
-        Settings.Global.getFloat(
-            contexte.contentResolver,
-            Settings.Global.ANIMATOR_DURATION_SCALE,
-            1f,
-        ) == 0f
-    }
+    val mouvementReduit = rememberReducedMotion()
     val duree = if (mouvementReduit) 1.2f else OUVERTURE_TOTALE
 
     // Le minutage est porté par une seule valeur qui va de 0 à 1 : c'est
@@ -107,6 +104,7 @@ internal fun AvecOuverture(contenu: @Composable () -> Unit) {
     // ensuite — il suffit que la valeur redevienne celle du thème pour qu'elle
     // se réapplique.
     val vue = LocalView.current
+    val passerLOuverture = stringResource(FeaturesR.string.skip_opening)
     val themeDeLecture = LocalReadingTheme.current
     LaunchedEffect(ouverte, themeDeLecture) {
         val fenetre = (vue.context as? Activity)?.window ?: return@LaunchedEffect
@@ -148,7 +146,7 @@ internal fun AvecOuverture(contenu: @Composable () -> Unit) {
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                     ) { ouverte = false }
-                    .semantics { contentDescription = "Passer l'ouverture" },
+                    .semantics { contentDescription = passerLOuverture },
             )
         }
     }
@@ -157,7 +155,22 @@ internal fun AvecOuverture(contenu: @Composable () -> Unit) {
         avancement.animateTo(1f, tween((duree * 1000).toInt(), easing = LinearEasing))
         ouverte = false
     }
+
+    // Ce qui attend la fin de l'ouverture — la demande des notifications. Une
+    // boîte de dialogue posée **pendant** l'ouverture la couperait en plein
+    // mouvement, et le lecteur répondrait avant d'avoir vu l'app (#473).
+    //
+    // Une fois par lancement, pour la même raison que l'ouverture : une
+    // rotation recompose avec `ouverte` déjà faux, et redemanderait.
+    LaunchedEffect(ouverte) {
+        if (ouverte || afterOpeningDone) return@LaunchedEffect
+        afterOpeningDone = true
+        afterOpening()
+    }
 }
+
+/** Vrai dès que ce qui suit l'ouverture est parti dans ce processus. */
+private var afterOpeningDone = false
 
 /**
  * Vrai dès que l'ouverture a joué dans ce processus.
@@ -168,3 +181,12 @@ internal fun AvecOuverture(contenu: @Composable () -> Unit) {
  * survivrait à la mort du processus, et l'ouverture ne rejouerait plus jamais.
  */
 private var ouvertureJouee = false
+
+/**
+ * **Rejouer l'ouverture** au prochain affichage : la relance demandée par le
+ * toucher de la notification d'atelier (iOS #714). L'app est déjà en vie, donc
+ * le drapeau dirait « déjà jouée » ; la relance doit se voir.
+ */
+internal fun rejouerLOuverture() {
+    ouvertureJouee = false
+}

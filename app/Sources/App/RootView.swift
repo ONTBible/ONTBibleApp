@@ -1,11 +1,13 @@
 import ChuqqotFeature
 import LexiconFeature
+import ONTData
 import ONTDesignSystem
 import ONTKit
 import QahalFeature
 import ReadingFeature
 import SearchFeature
 import SwiftUI
+import WidgetKit
 import YouFeature
 
 /// La racine de l'app.
@@ -27,8 +29,19 @@ struct RootView: View {
     @Environment(Router.self) private var router
     @Environment(ReadingModel.self) private var reading
     @Environment(Composition.self) private var composition
+    @Environment(RecentsModel.self) private var recents
     @Environment(\.horizontalSizeClass) private var largeur
     @State private var compteOuvert = false
+    private var espace = ONTSpacing()
+    @State private var isDrawerOpen = false
+    /// Le champ de la barre d'onglets est-il actif ? Voir `SystemSearchField`.
+    @State private var isSearchPresented = false
+    /// Compte les ouvertures du panneau : Qahal y rejoue son arrivée, comme
+    /// il la jouait quand il était un onglet.
+    @State private var drawerOpenings = 0
+
+    /// Les mots brefs après une action — « Copié », « Surligné · Annuler ».
+    @State private var messages = BriefMessages()
 
     var body: some View {
         @Bindable var router = router
@@ -60,37 +73,125 @@ struct RootView: View {
     @ViewBuilder
     private var pile: some View {
         VStack(spacing: 0) {
-            // ## Le bandeau est **dans** la pile, et non en `safeAreaInset`
-            //
-            // Posé de l'extérieur par `safeAreaInset`, il ne s'affichait pas :
-            // un `TabView` gère ses propres marges de sécurité et absorbe
-            // l'inset d'un parent.
-            //
-            // Mesuré **à la capture, et seulement là** : la compilation passait,
-            // les épreuves passaient, et l'écran était vide. Un bandeau qui ne
-            // s'affiche pas ne fait rougir aucun contrôle — il n'y a rien à
-            // mesurer dans une vue absente.
-            BandeauDeLAtelier(modele: composition.atelier)
-
             tabs
         }
+        // ## L'atelier se synchronise depuis la racine, qui existe toujours
+        //
+        // (Le bandeau de l'atelier a laissé place à une notification d'iOS le
+        // 10 décembre 2026 — voir `SystemNotifications`. L'histoire qui suit
+        // reste vraie de la tâche.)
+        //
+        // Ce `.task` vivait sur le bandeau. Or le bandeau est un `Group` qui ne
+        // contient rien tant qu'il n'y a rien à annoncer, et un `Group` pose
+        // ses modificateurs sur ses enfants : sans enfant, la tâche ne partait
+        // jamais. Il n'y avait donc jamais rien à annoncer, et l'atelier ne
+        // descendait sur aucun iPhone. Mesuré le 10 décembre 2026 : aucun
+        // dossier `atelier` dans le conteneur de l'app de Gloire, avec une
+        // session valide et le droit. Les tests d'interface ne le voyaient
+        // pas : ils forcent le bandeau, et la tâche partait alors. PRO-282.
+        //
+        // Au lancement, parce que c'est au lancement que le dossier du corpus
+        // est choisi : un atelier descendu maintenant sera lu la prochaine
+        // fois. Pas de tâche d'arrière-plan : le manifeste fait deux cents
+        // octets, et le demander coûte moins que de décider quand le demander.
+        .task { await composition.workshop.synchroniser() }
+    }
+
+    /// **Sur l'iPhone, Qahal et le compte vivent sous la vue principale.**
+    ///
+    /// Décision de Gloire, le 11 décembre 2026, devant les apps Claude et
+    /// ChatGPT : la barre d'onglets glisse comme une carte et découvre Qahal
+    /// dessous — par le bouton ☰ de chaque onglet, ou d'un glissement vers la
+    /// droite n'importe où sur l'écran, quand l'onglet est à sa racine. Le compte est le bouton rond en bas
+    /// à droite du panneau, et sa feuille monte par le bas.
+    ///
+    /// La barre d'onglets y gagne une place, et Qahal devient joignable depuis
+    /// n'importe quel onglet. En largeur régulière, rien ne change : Qahal reste
+    /// une entrée de la barre latérale, le compte reste épinglé en bas.
+    @ViewBuilder
+    private var revealHost: some View {
+        #if os(iOS)
+            let compact = largeur == .compact
+            ONTRevealDrawer(
+                isOpen: $isDrawerOpen, isEnabled: compact,
+                onReveal: { drawerOpenings += 1 }
+            ) {
+                tabView
+                    .environment(\.ontOpenDrawer, drawerOpener)
+            } panel: {
+                if compact { qahalPanel }
+            }
+            // Un passage ouvert depuis Qahal — la carte du verset du jour —
+            // ramène la carte principale : sans quoi le passage s'ouvrirait
+            // sous le panneau, et le lecteur ne verrait rien se produire.
+            .onChange(of: router.biblePath) {
+                if isDrawerOpen { isDrawerOpen = false }
+            }
+        #else
+            tabView
+        #endif
+    }
+
+    /// Le geste du bouton ☰ — rien en largeur régulière, où il n'y a pas de
+    /// panneau. Une propriété plutôt qu'un ternaire : `compact ? { … } : nil`,
+    /// même typé, fait renoncer le vérificateur de types de Swift sur tout le
+    /// `body` (« failed to produce diagnostic », mesuré le 11 décembre 2026).
+    private var drawerOpener: (@MainActor () -> Void)? {
+        guard largeur == .compact else { return nil }
+        return { isDrawerOpen = true }
+    }
+
+    /// Qahal, avec le bouton du compte qui flotte en bas à gauche.
+    private var qahalPanel: some View {
+        QahalTab()
+            .environment(\.ontArrivee, drawerOpenings)
+            // Sa barre de défilement longeait le bord de la carte, comme une
+            // couture entre les deux vues — retirée à la demande de Gloire.
+            .scrollIndicators(.hidden)
+            .safeAreaInset(edge: .bottom) {
+                // En bas à gauche — d'abord à droite, comme ChatGPT, puis
+                // déplacé par Gloire le 11 décembre 2026 après essai.
+                HStack {
+                    AccountButton { compteOuvert = true }
+                    Spacer()
+                }
+                // **Aligné sur le « Q » du titre Qahal**, à 16 pt du bord, et
+                // 28 pt au-dessus de la zone sûre — réglé par Gloire le
+                // 11 décembre 2026, téléphone en main, en partant de la place
+                // du bouton « New » de ChatGPT.
+                .padding(.leading, espace.l)
+                .padding(.bottom, espace.xl + espace.xs)
+            }
     }
 
     @ViewBuilder
-    private var tabs: some View {
+    private var tabView: some View {
         @Bindable var router = router
 
-        TabView(selection: $router.tab) {
+        // **Éteindre le champ avant de changer d'onglet, pas après.** Éteint
+        // après, le nouvel onglet recevait une image de champ actif : le
+        // clavier s'ouvrait puis se refermait (relevé par Gloire).
+        TabView(selection: Binding(
+            get: { router.tab },
+            set: { onglet in
+                if onglet != .search { isSearchPresented = false }
+                router.tab = onglet
+            })) {
             OngletsFixes(
                 enBarreLaterale: largeur == .regular,
                 appliquer: appliquer,
                 appliquerParutions: appliquerParutions)
             ForEach(corpusEnBarreLatérale) { corpus in
-                RayonDeLivres(titre: corpus.title, livres: livresRédigés(de: corpus))
+                RayonDeLivres(
+                    titre: Registre.title(ont: corpus.title, french: corpus.french, receivedFrench: reading.preferences.french),
+                    livres: livresRédigés(de: corpus),
+                    receivedFrench: reading.preferences.french,
+                    naming: reading.preferences.bookNaming)
             }
         }
 
         .tabViewStyle(.sidebarAdaptable)
+        .modifier(SystemSearchField(isPresented: $isSearchPresented))
         // **Le compte en bas de la barre, comme Apple Music.**
         //
         // `tabViewSidebarBottomBar` est la seule façon d'épingler quelque chose
@@ -106,11 +207,18 @@ struct RootView: View {
         .tabViewSidebarBottomBar {
             LigneDuCompte { compteOuvert = true }
         }
+    }
+
+    @ViewBuilder
+    private var tabs: some View {
+        @Bindable var router = router
+
+        revealHost
         // **Pleine, et c'est écrit.** Un compte se consulte de bout en bout —
         // sessions, appareils, effacement — et il n'y a rien d'utile derrière
         // lui à garder en vue. C'est la seule feuille de l'app dans ce cas, et
         // c'est pour ça que la dérogation se lit au lieu de se deviner.
-        .ontFeuille(presentee: $compteOuvert, titre: "Compte", paliers: .pleine) {
+        .ontFeuille(presentee: $compteOuvert, titre: String(localized: "Compte"), paliers: .pleine) {
             NavigationStack {
                 YouTab(onDailyChange: appliquer, onParutions: appliquerParutions)
             }
@@ -121,13 +229,49 @@ struct RootView: View {
         // corpus. La `TabView` n'aurait alors plus rien à afficher pour la
         // sélection enregistrée. On le ramène dans l'onglet Bible, à l'endroit
         // où il était — plutôt qu'un écran vide.
-        .onChange(of: largeur, initial: true) { rabattreLOngletLivre() }
+        .onChange(of: largeur, initial: true) {
+            rabattreLOngletLivre()
+            routeToPanel(previous: .bible)
+        }
+        .onChange(of: router.tab) { previous, _ in routeToPanel(previous: previous) }
+        // **La lecture alimente Récents.** L'arrivée d'un résultat de recherche
+        // ouvre un nouvel onglet ; toute autre lecture fait suivre l'onglet
+        // actif, comme dans Bible Strong — la Bible est l'un des onglets.
+        // **Dès le lancement** (`initial`) : sans quoi rouvrir le passage où
+        // l'on en était — la même position — ne déclenchait rien, et Récents
+        // restait vide (relevé par Gloire au premier essai).
+        // **Le widget suit le registre du lecteur** : au lancement et à chaque
+        // bascule du pont, l'app compose les références du vivier et les
+        // dépose dans le groupe d'apps, puis demande au widget de se
+        // redessiner (voir `SharedDailyReferences`).
+        // **Et le vivier suit le corpus** : à chaque parution reçue, l'app
+        // recopie le sien pour le widget (`corpusRevision`).
+        .onChange(of: reading.preferences.french, initial: true) { shareDailyVerseWithWidget() }
+        .onChange(of: reading.corpusRevision) { shareDailyVerseWithWidget() }
+        .onChange(of: reading.position, initial: true) { _, position in
+            // Après un changement de groupe, seule la page attendue s'écrit
+            // dans un onglet — voir `Router.admits(positionIn:)`.
+            guard let position, router.admits(positionIn: position.chapterId) else { return }
+            if router.opensInNewTab {
+                router.opensInNewTab = false
+                recents.open(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
+            } else {
+                recents.follow(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
+            }
+        }
+        .ontBriefMessages(messages)
         // Le thème découle des réglages du lecteur, et suit Dynamic Type.
         .ontTheme(from: reading.preferences)
+        // Le registre du lecteur, pour chaque nom de livre — voir `ONTBookName`.
+        .environment(\.ontReceivedFrench, reading.preferences.french)
+        .environment(\.ontBookNaming, reading.preferences.bookNaming)
         // Jost dans les barres de navigation, comme le site. Une seule fois, à
         // la racine : le proxy d'apparence d'UIKit est global, l'appliquer plus
         // bas le ferait poser autant de fois qu'il y a d'écrans.
         .ontNavigationChrome()
+        // Le clavier se range au toucher à côté et au glissement vers le bas,
+        // dans tout l'app — voir `ontKeyboardDismissal`.
+        .ontKeyboardDismissal()
         // Toucher un intraduisible n'ouvre pas une page : ça soulève une fiche
         // par-dessus la lecture, qu'on referme sans perdre sa place.
         // **La fiche d'un mot source, posée ici et nulle part ailleurs.**
@@ -147,7 +291,12 @@ struct RootView: View {
             case .shem(let lemma):
                 guard let e = (try? shemot.entries())?.first(where: { $0.lemma == lemma })
                 else { return nil }
-                return FicheAffichee(titre: e.title, hebreu: nil, definition: e.definition ?? [])
+                // Le corps ne voyage plus avec la liste : il se lit dans la
+                // part de sa lettre. Illisible, la fiche s'affiche sans corps
+                // plutôt que de disparaître — son titre reste juste.
+                return FicheAffichee(
+                    titre: e.title, hebreu: nil,
+                    definition: (try? shemot.definition(of: lemma)) ?? [])
             }
         })
         .environment(\.openURL, OpenURLAction { url in
@@ -193,16 +342,18 @@ struct RootView: View {
         // Un `#if` et non une intention de `ONTPlateformes` : ce n'est pas la
         // même chose nommée deux fois, c'est un autre geste. Le code doit
         // montrer qu'on a décidé.
-        .ontFeuille(objet: $router.openedLemma, titre: "Terme") { selection in
+        .ontFeuille(objet: $router.openedLemma, titre: String(localized: "Terme")) { selection in
             TermSheet(lemma: selection.id)
+                .ontEmpilerLesFiches(shemot: composition.shemotSurDisque)
                 .ontTheme(from: reading.preferences)
         }
         // **Deux feuilles et non une.** Un nom propre et un intraduisible ne
         // vivent pas dans le même fichier, et une feuille commune devrait
         // deviner lequel des deux on vient de toucher — elle se tromperait pour
         // tout nom dont un concept porte le lemme.
-        .ontFeuille(objet: $router.openedShem, titre: "Shem") { selection in
+        .ontFeuille(objet: $router.openedShem, titre: String(localized: "Shem")) { selection in
             ShemSheet(lemma: selection.id, shemot: composition.shemotSurDisque)
+                .ontEmpilerLesFiches(shemot: composition.shemotSurDisque)
                 .ontTheme(from: reading.preferences)
         }
         // **Une référence qui ne mène nulle part répond quand même.**
@@ -212,6 +363,15 @@ struct RootView: View {
         // la doit aussi, et une règle écrite dans une seule des deux racines
         // est une règle qu'un écran finit par ne pas appliquer.
         .alerteDuLivreIndisponible(router)
+        .sessionLossAlert(composition.account, router: router)
+    }
+
+    private func shareDailyVerseWithWidget() {
+        Task {
+            await composition.shareDailyPoolWithWidget()
+            SharedDailyReferences.write(composition.upcomingDailyReferences)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
     }
 
     /// Le seul endroit qui connaît `UserNotifications`.
@@ -219,11 +379,13 @@ struct RootView: View {
     /// La feature ne fait que dire « le lecteur a changé d'avis ».
     private func appliquer(_ schedule: DailyVerseSchedule) async -> Bool {
         guard schedule.enabled else {
-            await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool)
+            await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool,
+                references: composition.upcomingDailyReferences)
             return true
         }
         guard await DailyVerseNotifications.requestAuthorization() else { return false }
-        await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool)
+        await DailyVerseNotifications.reschedule(schedule, pool: composition.dailyPool,
+                references: composition.upcomingDailyReferences)
         return true
     }
 
@@ -270,6 +432,31 @@ struct RootView: View {
 
     /// Ramène une sélection de livre dans l'onglet Bible quand la barre
     /// latérale n'est plus là pour la porter.
+    /// **Viser Qahal ou le compte, sur l'iPhone, c'est ouvrir ce qui les porte.**
+    ///
+    /// Ce ne sont plus des onglets en largeur compacte, mais `ont://onglet/qahal`,
+    /// `-ongletInitial you` et l'onglet enregistré hier peuvent encore les
+    /// désigner. Plutôt qu'une sélection qui ne mène nulle part, on reste sur
+    /// l'onglet d'avant et l'on ouvre le panneau, ou la feuille du compte.
+    /// L'onglet « qahal » qu'un lecteur avait laissé ouvert avant la mise à jour
+    /// lui ouvre donc le panneau une fois : c'est lui montrer où Qahal est allé.
+    private func routeToPanel(previous: Router.TabID) {
+        #if os(iOS)
+            guard largeur == .compact else { return }
+            let destination = router.tab
+            guard destination == .qahal || destination == .you else { return }
+            switch previous {
+            case .qahal, .you, .reprendre, .book: router.tab = .bible
+            default: router.tab = previous
+            }
+            if destination == .qahal {
+                isDrawerOpen = true
+            } else {
+                compteOuvert = true
+            }
+        #endif
+    }
+
     private func rabattreLOngletLivre() {
         // **« Reprendre » disparaît avec la barre latérale.**
         //
@@ -298,6 +485,111 @@ struct RootView: View {
     }
 }
 
+
+/// **Le compte, en bas à gauche du panneau.**
+///
+/// Un rond qui flotte au-dessus de Qahal : le portrait du lecteur, ses
+/// initiales, ou la silhouette s'il n'a pas de compte. Il ouvre la feuille du
+/// compte, qui monte par le bas.
+private struct AccountButton: View {
+    @Environment(\.ontTheme) private var theme
+    let action: () -> Void
+
+    @Environment(AccountModel.self) private var compte
+    /// 48 pt, qui suit la taille du texte mais plafonne à 56 : à 56 et sans
+    /// plafond, le rond montait vers 70 pt avec un grand texte. Réglé par
+    /// Gloire le 11 décembre 2026 : « trop gros », puis 44 « un tout petit peu
+    /// plus gros ».
+    @ScaledMetric(relativeTo: .body) private var scaledDiameter: CGFloat = 48
+    private var diameter: CGFloat { min(scaledDiameter, 56) }
+
+    var body: some View {
+        Button(action: action) {
+            // **Une roue dentée** (`gear`, choisie par Gloire), comme le bouton de réglages de ChatGPT —
+            // choisie par Gloire le 11 décembre 2026, à la place du portrait
+            // (`Portrait(profil:octets:taille: diameter - 14)`), puis agrandie.
+            Image(systemName: "gear")
+                .font(ONTUI.title2)
+                .foregroundStyle(theme.ink)
+                .frame(width: diameter, height: diameter)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .modifier(FloatingGlass())
+        .accessibilityLabel(Text("Compte"))
+    }
+}
+
+/// Le verre du système là où il existe — iOS 26 —, sa matière avant.
+private struct FloatingGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+            if #available(iOS 26.0, *) {
+                content.glassEffect(.regular.interactive(), in: .circle)
+            } else {
+                content.background(.regularMaterial, in: .circle)
+            }
+        #else
+            content
+        #endif
+    }
+}
+
+/// **Le champ de recherche de la barre d'onglets, comme dans Téléphone.**
+///
+/// Sur iOS 26, c'est posé sur la `TabView` — et seulement là — que `.searchable`
+/// loge le champ dans la barre et change le rond de l'onglet `.search` en
+/// champ au toucher. `.tabViewSearchActivation` lui donne le focus dès que
+/// l'onglet est choisi. Avant iOS 26, rien ici : la vue de recherche porte son
+/// propre champ.
+private struct SystemSearchField: ViewModifier {
+    @Environment(SearchModel.self) private var model
+    @Environment(Router.self) private var router
+    /// Le filtre de chaque onglet — la Bible, les Chuqqot.
+    @State private var filters: [Router.TabID: String] = [:]
+    /// Le champ est-il actif ? Tenu par `RootView`, et non laissé au système :
+    /// le champ est unique, et son état « actif » suivait le lecteur d'un
+    /// onglet à l'autre — annuler la recherche puis changer d'onglet rouvrait
+    /// le clavier dans l'onglet suivant (relevé par Gloire, 11 décembre 2026).
+    @Binding var isPresented: Bool
+
+    /// **Un texte par onglet.** Le champ est unique — c'est le système qui le
+    /// pose —, mais il lit et écrit le texte de l'onglet affiché : la requête
+    /// dans l'onglet de recherche, un filtre à part ailleurs. Partagé, le
+    /// texte suivait le lecteur : un résultat ouvert depuis la recherche
+    /// amenait « Lui » dans le filtre de la Bible, dont le sommaire se vidait
+    /// pendant qu'on y empilait le passage — un écran noir, relevé par Gloire
+    /// le 11 décembre 2026.
+    private var text: Binding<String> {
+        Binding(
+            get: { router.tab == .search ? model.query : filters[router.tab, default: ""] },
+            set: { nouveau in
+                if router.tab == .search { model.query = nouveau } else { filters[router.tab] = nouveau }
+            })
+    }
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+            if #available(iOS 26.0, *) {
+                content
+                    .searchable(
+                        text: text, isPresented: $isPresented,
+                        prompt: Text("Un mot, un intraduisible, ou de l'hébreu"))
+                    .tabViewSearchActivation(.searchTabSelection)
+                    // Filet : un changement d'onglet venu d'ailleurs qu'un
+                    // toucher — un lien, un résultat — éteint aussi le champ.
+                    .onChange(of: router.tab) { _, onglet in
+                        if onglet != .search { isPresented = false }
+                    }
+                    .environment(\.ontTabFilter, filters[router.tab, default: ""])
+            } else {
+                content
+            }
+        #else
+            content
+        #endif
+    }
+}
 
 /// Le compte, en bas de la barre latérale.
 ///
@@ -380,6 +672,20 @@ private struct AtterrissageDeLOnglet<Contenu: View>: View {
     }
 }
 
+/// **Une ḥuqqah lue alimente Récents**, comme un chapitre — voir
+/// `ReadingTabs.follow(chuqqah:block:)`.
+private struct ChuqqotFeedRecents: ViewModifier {
+    @Environment(ChuqqotModel.self) private var chuqqot
+    @Environment(RecentsModel.self) private var recents
+
+    func body(content: Content) -> some View {
+        content.onChange(of: chuqqot.position) { _, position in
+            guard let position else { return }
+            recents.follow(chuqqah: position.id, block: position.block)
+        }
+    }
+}
+
 /// **Chaque onglet dit à son contenu s'il est celui qu'on regarde.**
 ///
 /// Voir `ontOngletActif` : c'est ce qui fait qu'une arrivée ne réveille que
@@ -390,7 +696,6 @@ private struct OngletsFixes: TabContent {
     /// Vrai quand la barre latérale est déployée — l'iPad, pas l'iPhone.
     let enBarreLaterale: Bool
     
-    @Environment(AccountModel.self) private var compte
 
     let appliquer: (DailyVerseSchedule) async -> Bool
     let appliquerParutions: (Bool) async -> Bool
@@ -418,89 +723,53 @@ private struct OngletsFixes: TabContent {
                 "Reprendre", systemImage: "bookmark.fill",
                 value: Router.TabID.reprendre
             ) {
-                RepriseDeLecture()
+                ResumeReading()
             }
+            // La barre du haut d'un iPad debout n'a la place que pour cinq
+            // onglets : Reprendre y poussait le Lexique derrière la flèche.
+            // Choix de Gloire, 30 décembre 2026.
+            .tabPlacement(.sidebarOnly)
         }
-        Tab("Qahal", systemImage: "person.2.fill", value: Router.TabID.qahal) {
-            AtterrissageDeLOnglet(id: .qahal) { QahalTab() }
+        // **Qahal n'est un onglet qu'en barre latérale.** Sur l'iPhone, il vit
+        // sous la vue principale — voir `RootView.revealHost`.
+        if enBarreLaterale {
+            Tab("Qahal", systemImage: "person.2.fill", value: Router.TabID.qahal) {
+                AtterrissageDeLOnglet(id: .qahal) { QahalTab() }
+            }
         }
         Tab("Bible", systemImage: "book.closed.fill", value: Router.TabID.bible) {
             AtterrissageDeLOnglet(id: .bible) { BibleTab { SearchView() } }
         }
+        // Bible, Ḥuqqot, Récents, Lexique : l'ordre voulu par Gloire le
+        // 30 décembre 2026 (#1181). Quatre onglets et la recherche : la barre de
+        // l'iPhone n'en accepte pas un de plus, iOS replierait le reste
+        // derrière « Plus ».
+        //
+        // **Ḥuqqot** — חֻקּוֹת, ce qui est *gravé* et qui demeure. Le féminin est
+        // délibéré : voir `ChuqqotTab`.
+        Tab("Ḥuqqot", systemImage: "books.vertical.fill", value: Router.TabID.chuqqot) {
+            AtterrissageDeLOnglet(id: .chuqqot) { ChuqqotTab().modifier(ChuqqotFeedRecents()) }
+        }
+        // Les passages ouverts et leurs groupes. Voir `RecentsTab`.
+        Tab("Récents", systemImage: "book.pages.fill", value: Router.TabID.recents) {
+            AtterrissageDeLOnglet(id: .recents) { RecentsTab() }
+        }
         Tab("Lexique", systemImage: "character.book.closed.fill", value: Router.TabID.lexicon) {
             AtterrissageDeLOnglet(id: .lexicon) { LexiconTab() }
         }
-        // **Chuqqot** — חֻקּוֹת, ce qui est *gravé* et qui demeure.
-        // Le féminin est délibéré : voir `ChuqqotTab`.
-        //
-        // Entre le Lexique et Vous, délibérément : ce qui se lit reste à
-        // gauche, ce qui vous appartient reste à droite. Le lexique explique
-        // les mots du corpus, les chuqqot en tirent ce qui oblige — les deux
-        // sont de la lecture, et ils se suivent.
-        //
-        // Cinquième onglet sur l'iPhone. La barre en accepte cinq ; au-delà
-        // iOS replierait le surplus derrière « Plus », ce qui enterrerait le
-        // dernier arrivé. C'est donc le dernier qui puisse s'ajouter sans
-        // qu'on repense la barre entière.
-        Tab("Chuqqot", systemImage: "square.stack.3d.up.fill", value: Router.TabID.chuqqot) {
-            AtterrissageDeLOnglet(id: .chuqqot) { ChuqqotTab() }
-        }
-        // **« Vous » n'est un onglet que sur l'iPhone.**
-        //
-        // En barre latérale, il est épinglé **en bas** — voir
-        // `tabViewSidebarBottomBar` sur la racine. C'est la place qu'Apple Music
-        // lui donne sur iPad, et ce n'est pas une convention arbitraire : le
-        // compte n'est pas une destination parmi les livres, c'est *qui
-        // regarde*. Il ne défile donc pas avec eux, et reste atteignable de
-        // n'importe quel endroit du corpus.
-        //
-        // Le laisser **aussi** dans la liste le montrerait deux fois.
-        if !enBarreLaterale {
-            // **Le portrait dans l'onglet, quand il y en a un.**
-            //
-            // Un lecteur connecté doit se reconnaître dans sa barre. Mais une
-            // barre d'onglets veut une `Image`, pas une vue — voir
-            // `PortraitDOnglet` : lui donner autre chose ne produit pas une
-            // erreur, ça produit un onglet **sans icône**, mesuré à l'écran.
-            //
-            // Sans portrait, le symbole du système : c'est la bonne icône pour
-            // qui n'a pas de compte, et le système sait l'animer.
-            // **Toucher la propriété observée avant de lire les octets.**
-            //
-            // `compte.portrait()` va chercher un fichier sur le disque. Une
-            // lecture de fichier n'est **pas** une dépendance : `@Observable`
-            // n'enregistre que les propriétés qu'on touche, et celle-ci n'en
-            // touchait aucune. La barre se composait donc une fois, avec ce
-            // que le disque portait à cet instant, et ==plus rien ne la
-            // rappelait== — ni le profil qui finit de se charger, ni la photo
-            // que le lecteur vient de poser.
-            //
-            // Lire `profil.portrait` d'abord inscrit la dépendance. Le nom
-            // sert aussi à décider : sans lui il n'y a pas de fichier à
-            // ouvrir, et l'onglet garde le symbole du système.
-            //
-            // Relevé par l'auteur le 22 septembre 2026 — « la photo ne passe
-            // pas correctement » sur l'onglet Vous, alors que la même image
-            // s'affichait dans la carte juste au-dessus.
-            if compte.profil.portrait != nil,
-                let rond = PortraitDOnglet.rond(compte.portrait())
-            {
-                Tab(value: Router.TabID.you) {
-                    AtterrissageDeLOnglet(id: .you) {
-                        YouTab(onDailyChange: appliquer, onParutions: appliquerParutions)
-                    }
-                } label: {
-                    Label { Text("Vous") } icon: { rond }
-                }
-            } else {
-                Tab(
-                    "Vous", systemImage: "person.crop.circle.fill",
-                    value: Router.TabID.you
-                ) {
-                    YouTab(onDailyChange: appliquer, onParutions: appliquerParutions)
-                }
+        // **La recherche, l'onglet du système.** Sur iOS 26, un onglet de rôle
+        // `.search` se détache à droite de la barre, en rond, et se change en
+        // champ quand on le touche. Il remplace la loupe de l'écran Bible, qui
+        // ouvrait une feuille — demandé par Gloire le 11 décembre 2026. Le Mac
+        // garde la loupe : il n'a pas de barre d'onglets.
+        #if os(iOS)
+            Tab("Rechercher", systemImage: "magnifyingglass", value: Router.TabID.search, role: .search) {
+                SearchView(isTab: true)
             }
-        }
+        #endif
+        // **Le compte n'est plus un onglet nulle part.** En barre latérale, il
+        // est épinglé en bas — voir `tabViewSidebarBottomBar` ; sur l'iPhone,
+        // c'est le bouton rond en bas du panneau de Qahal.
     }
 }
 
@@ -508,12 +777,14 @@ private struct OngletsFixes: TabContent {
 private struct RayonDeLivres: TabContent {
     let titre: String
     let livres: [BookOutline]
+    let receivedFrench: Bool
+    var naming: BookNaming = .standard
 
     var body: some TabContent<Router.TabID> {
         TabSection(titre) {
             ForEach(livres) { livre in
                 Tab(
-                    livre.title,
+                    Registre.title(ont: livre.ontName(naming), french: livre.french, receivedFrench: receivedFrench),
                     systemImage: "book.pages",
                     value: Router.TabID.book(livre.id)
                 ) {

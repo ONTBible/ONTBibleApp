@@ -36,7 +36,7 @@
 
 use once_cell::sync::Lazy;
 use regex::Regex;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
 use crate::schema::{Inline, PorteeDeLaReference, TermLevel};
@@ -65,6 +65,12 @@ static COMBINING_MARK: Lazy<Regex> = Lazy::new(|| Regex::new(r"\p{M}").unwrap())
 static TRANSLIT: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^\(\*([^*\n]+?)\*\s*/\s*([^)\n]+?)\)").unwrap());
 
+/// L'hébreu en tête de la seconde moitié du niveau 3, avec la ponctuation qui
+/// appartient à la citation : `אִם... אֶקַּח`, `בַּר־תַּלְמַי`. Tout autre signe —
+/// virgule, barre, point-virgule, lettre latine — ouvre la suite.
+static LEADING_HEBREW: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^\p{Hebrew}+(?:[\s.…–-]*\p{Hebrew}+)*(?:\s*(?:\.{3}|…))?").unwrap());
+
 /// `[texte](cible)` — lien markdown.
 static MD_LINK: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\[([^\]\n]*)\]\(([^)\n]*)\)").unwrap());
 
@@ -77,6 +83,34 @@ static MD_LINK: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\[([^\]\n]*)\]\(([^)\n]
 const TERM_MAX_LENGTH: usize = 48;
 
 static TERM_FORBIDDEN: Lazy<Regex> = Lazy::new(|| Regex::new(r"[.;!?]\s|\n").unwrap());
+
+/// Sépare `clé|libellé` : la clé joint, le libellé s'affiche. Sans barre, le
+/// texte est les deux à la fois.
+///
+/// La même règle pour les trois marques qui s'ouvrent : `**clé|mot**`,
+/// `[[clé|nom]]` et `((clé|renvoi))`. Un mot d'or en a besoin quand plusieurs
+/// fiches déclarent sa forme : *bənōth* est « les filles » ou « bâtir », et la
+/// forme seule reste inerte. La phrase, elle, dit laquelle.
+fn split_key_and_label(marked: &str) -> (&str, &str) {
+    match marked.split_once('|') {
+        Some((key, label)) => (key.trim(), label.trim()),
+        None => (marked, marked),
+    }
+}
+
+/// Le dossier qui désigne une fiche grecque dans une clé : `**grec/psukhē|psukhē**`.
+const GREEK_KEY_PREFIX: &str = "grec/";
+
+/// Le lemme d'un mot d'or, d'après sa clé.
+///
+/// Le lexique grec a ses propres clés (`grc-psukhe`) : sans le dossier devant,
+/// un mot grec ouvrirait la fiche hébraïque du même nom, ou aucune.
+fn gold_lemma(key: &str) -> String {
+    match key.strip_prefix(GREEK_KEY_PREFIX) {
+        Some(stem) => crate::greek_lexicon::key_of(stem),
+        None => slugify(key),
+    }
+}
 
 fn looks_like_term(value: &str) -> bool {
     !value.is_empty()
@@ -103,7 +137,14 @@ pub fn slugify(input: &str) -> String {
     //
     // Voir `LETTRES_SAVANTES` : elles sont mises à l'abri avant le NFD, parce
     // qu'une fois décomposées elles sont indiscernables d'un accent français.
-    let protege = proteger_les_savantes(input);
+    //
+    // **Composer d'abord.** Les lettres savantes ne se reconnaissent que
+    // composées : un nom de fichier arrivé en NFD (H + U+0323 au lieu de Ḥ,
+    // par bsdtar ou une copie macOS) passait l'abri sans y entrer, et `Ḥaran`
+    // tombait sur `Haran`. La clé ne doit pas dépendre de la façon dont le
+    // vault est arrivé sur le disque (#1013, 24 décembre 2026).
+    let compose = composer(input);
+    let protege = proteger_les_savantes(&compose);
     let decompose = decomposer(&protege);
     let sans_marques = COMBINING_MARK.replace_all(&decompose, "");
     let minuscules = rendre_les_savantes(&sans_marques).to_lowercase();
@@ -188,10 +229,86 @@ pub fn slugify(input: &str) -> String {
                 tiret_en_attente = false;
                 out.push(c);
             }
+            // **Le shva se lit `e` dans une clé.** La graphie du vault l'écrit
+            // `ə` depuis le 21 décembre 2026 (§2.9), et les clés l'écrivent
+            // `e` : `bəřīth` et `berit` sont le même mot. Aucune clé n'a jamais
+            // porté `ə` ; sans cette branche il deviendrait un tiret.
+            'ə' => {
+                if tiret_en_attente && !out.is_empty() {
+                    out.push('-');
+                }
+                tiret_en_attente = false;
+                out.push('e');
+            }
             _ => tiret_en_attente = true,
         }
     }
     out
+}
+
+/// Les graphies d'une clé où un `t` s'écrit `th` : `berit` → `berith`.
+///
+/// Le vault rend le tav sans dagesh par `th` depuis le 21 décembre 2026, et ses
+/// clés gardent `t`. Le même mot s'écrit des deux façons selon le verset
+/// (*tōhū*, *thohū*) : c'est donc la **table des formes** qui les connaît, pas
+/// [`slugify`] — y replier `th` changerait la clé des fiches grecques
+/// (*theos*), qui sont des adresses du site.
+///
+/// `ts` est le tsade et `tt` un tav redoublé : ni l'un ni l'autre ne s'écrit
+/// `th`.
+pub(crate) fn tav_spellings(slug: &str) -> Vec<String> {
+    const MAX_TAVS: usize = 5;
+    let letters: Vec<char> = slug.chars().collect();
+    let tavs: Vec<usize> = (0..letters.len())
+        .filter(|&i| letters[i] == 't')
+        .filter(|&i| !matches!(letters.get(i + 1), Some('h' | 's' | 't')))
+        .filter(|&i| i == 0 || letters[i - 1] != 't')
+        .take(MAX_TAVS)
+        .collect();
+    (1..1usize << tavs.len())
+        .map(|choice| {
+            let mut spelling = String::with_capacity(slug.len() + tavs.len());
+            for (i, letter) in letters.iter().enumerate() {
+                spelling.push(*letter);
+                if tavs
+                    .iter()
+                    .position(|&t| t == i)
+                    .is_some_and(|rank| choice & (1 << rank) != 0)
+                {
+                    spelling.push('h');
+                }
+            }
+            spelling
+        })
+        .collect()
+}
+
+/// Complète une table de formes par leurs graphies en `th`.
+///
+/// `known` associe chaque clé au lemme qu'elle ouvre. Une graphie déjà prise
+/// garde son lemme, et une graphie que deux lemmes réclament reste absente :
+/// un mot inerte se voit, un mot qui ouvre la fiche d'un autre ne se voit pas.
+pub(crate) fn tav_index(known: &HashMap<String, String>) -> HashMap<String, String> {
+    let mut claimed: HashMap<String, Option<String>> = HashMap::new();
+    for (key, lemma) in known {
+        for spelling in tav_spellings(key) {
+            if known.contains_key(&spelling) {
+                continue;
+            }
+            claimed
+                .entry(spelling)
+                .and_modify(|owner| {
+                    if owner.as_deref() != Some(lemma) {
+                        *owner = None;
+                    }
+                })
+                .or_insert_with(|| Some(lemma.clone()));
+        }
+    }
+    claimed
+        .into_iter()
+        .filter_map(|(spelling, owner)| owner.map(|lemma| (spelling, lemma)))
+        .collect()
 }
 
 /// Décompose une chaîne en forme canonique NFD.
@@ -214,6 +331,23 @@ pub fn slugify(input: &str) -> String {
 /// exactement ceux qui posent problème.
 pub(crate) fn decomposer_public(input: &str) -> String {
     decomposer(input)
+}
+
+/// L'identifiant de dossier d'un livre, à partir de son titre : [`slugify`],
+/// puis **toutes** les marques repliées — lettres savantes comprises — et les
+/// demi-anneaux ôtés.
+///
+/// Les identifiants de livre sont de l'ASCII écrit à la main
+/// (`bereshit`, `divrei-hayamim`), quand `slugify` garde `ḥ` et `ʿ` exprès, pour que
+/// deux fiches de lexique ne tombent pas sur une clé. Mesuré le 11 décembre
+/// 2026 : avec `slugify` seul, aucun nom court déclaré n'atteignait son livre.
+pub(crate) fn book_id_slug(input: &str) -> String {
+    let decomposed = decomposer(&slugify(input));
+    COMBINING_MARK
+        .replace_all(&decomposed, "")
+        .chars()
+        .filter(|c| !matches!(c, '\u{02BF}' | '\u{02BE}'))
+        .collect()
 }
 
 /// Les lettres de la translittération savante dont la marque **distingue une
@@ -329,6 +463,15 @@ fn rendre_les_savantes(input: &str) -> String {
         }
     }
     out
+}
+
+/// La forme composée (NFC) d'un texte. Pour ce qui vient d'un **nom de
+/// fichier ou de dossier** du vault, dont la forme dépend de la copie qui l'a
+/// posé sur le disque — jamais pour le texte des unités : NFC réordonne les
+/// points de l'hébreu biblique.
+pub(crate) fn composer(input: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    input.nfc().collect()
 }
 
 fn decomposer(input: &str) -> String {
@@ -469,20 +612,22 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
         // 2. Le niveau 3 — `(*translittération* / hébreu)`
         if c == b'(' {
             if let Some(m) = TRANSLIT.captures(&src[i..]) {
-                let hebrew = m.get(2).unwrap().as_str();
-                // L'hébreu doit être réellement en écriture hébraïque : c'est
+                let second_half = m.get(2).unwrap().as_str();
+                // La seconde moitié doit s'ouvrir en écriture hébraïque : c'est
                 // ce qui écarte les parenthèses ordinaires porteuses d'une
                 // barre oblique.
-                if has_hebrew(hebrew) {
+                if let Some(hebrew) = LEADING_HEBREW.find(second_half) {
                     flush!();
+                    let trailing = second_half[hebrew.end()..].trim_end();
                     out.push(Inline::Translit {
                         translit: m.get(1).unwrap().as_str().trim().to_string(),
-                        hebrew: hebrew.trim().to_string(),
+                        hebrew: hebrew.as_str().to_string(),
                         // **Le parseur ne résout pas.** Il ne sait pas quelles
                         // fiches existent, ni lesquelles sont publiées ; la
                         // construction le sait. Trancher ici obligerait à le
                         // faire sans l'information.
                         cible: None,
+                        trailing: (!trailing.is_empty()).then(|| parse_inline(trailing)),
                     });
                     i += m.get(0).unwrap().len();
                     continue;
@@ -512,12 +657,12 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
             if let Some(rel) = src[i + 2..].find("**") {
                 let end = i + 2 + rel;
                 if end > i + 2 {
-                    let value = &src[i + 2..end];
-                    if looks_like_term(value) {
+                    let (key, label) = split_key_and_label(&src[i + 2..end]);
+                    if looks_like_term(label) && !slugify(key).is_empty() {
                         flush!();
                         out.push(Inline::Term {
-                            v: value.to_string(),
-                            lemma: slugify(value),
+                            v: label.to_string(),
+                            lemma: gold_lemma(key),
                         });
                         i = end + 2;
                         continue;
@@ -598,10 +743,7 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                 let end = i + 2 + rel;
                 if end > i + 2 {
                     let brut = &src[i + 2..end];
-                    let (cible, libelle) = match brut.split_once('|') {
-                        Some((c, l)) => (c.trim(), l.trim()),
-                        None => (brut.trim(), brut.trim()),
-                    };
+                    let (cible, libelle) = split_key_and_label(brut.trim());
                     if !cible.is_empty() {
                         flush!();
                         out.push(Inline::Renvoi {
@@ -621,11 +763,12 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                 if end > i + 2 {
                     let target = &src[i + 2..end];
                     // `[[cible|libellé]]` — la cible joint, le libellé s'affiche.
-                    let (cible, libelle) = match target.split_once('|') {
-                        Some((c, l)) => (c.trim(), l.trim()),
-                        None => (target.trim(), target.trim()),
-                    };
-                    if !cible.is_empty() {
+                    let (cible, libelle) = split_key_and_label(target.trim());
+                    // Une cible sans lettre (`[[…]]`, une ellipse entre doubles
+                    // crochets) n'est pas un nom : sa clé serait vide et son
+                    // lien n'ouvrirait rien. Relevé le 17/12/26 dans les
+                    // ḥuqqot ; elle reste du texte.
+                    if !slugify(cible).is_empty() {
                         flush!();
                         out.push(Inline::Shem {
                             v: libelle.to_string(),
@@ -660,12 +803,23 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
         // La branche ne mord que sur une majuscule ou une astérisque, et
         // seulement si la liste blanche connaît le nom — `*Pharaon* 4:25` a
         // exactement la même forme et n'en est pas une.
-        if c == b'*' || c.is_ascii_uppercase() || c >= 0xC0 {
+        // Un chiffre de 1 à 3 aussi : il peut ouvrir « 1 Rois ».
+        // `c >= 0xC0` est l'octet de tête de tout caractère hors ASCII : une
+        // capitale accentuée, et aussi un caractère hébreu ou un kanji.
+        if c == b'*' || c.is_ascii_uppercase() || c >= 0xC0 || (b'1'..=b'3').contains(&c) {
             if let Some(livres) = LIVRES.get() {
                 if let Some(r) = detecter_une_reference(&src[i..], livres) {
                     flush!();
                     out.push(Inline::Reference {
-                        v: r.texte,
+                        // **Le texte lu, sans le balisage qui le portait.**
+                        // `r.texte` est la forme de surface — « *Genèse* 4:25 » —
+                        // et sa longueur sert à avancer dans la source ; mais
+                        // `v` est ce que les clients affichent tel quel. Les
+                        // astérisques sortaient à l'écran : 599 références du
+                        // dist, relevées par le site le 10 décembre 2026. La
+                        // référence a son propre habit (l'ambre, le pointillé) :
+                        // l'italique du nom reçu ne lui manque pas.
+                        v: r.texte.replace('*', ""),
                         livre: r.livre,
                         systeme: match r.systeme {
                             Systeme::Recu => "recu".to_string(),
@@ -688,6 +842,9 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                         // les autres n'existent pas encore. Elle est posée
                         // plus tard, par `renvois::resoudre_les_references`.
                         cible: None,
+                        // Posé au même moment, et pour la même raison : il
+                        // part de l'identifiant que l'index déduit.
+                        usfm: None,
                     });
                     i += r.largeur;
                     continue;
@@ -795,11 +952,47 @@ pub fn declarer_les_livres(livres: BTreeMap<String, Systeme>) {
 ///
 /// `v.` et `vv.` entrent avec, parce qu'ils paraissent dans le même corpus et
 /// disent la même chose.
+///
+/// **Un ordinal peut précéder le nom** — « *1 Rois* 22:34 », « 1 Corinthiens
+/// 13:4 ». Sans lui, le motif exigeait une majuscule en tête : la forme en
+/// italique n'était jamais un renvoi, et la forme droite devenait « Rois
+/// 22:34 », le 1 perdu. La liste blanche reste juge : « 3 Genèse » n'y est
+/// pas, et rien ne se pose à partir du chiffre.
+///
+/// **L'espace peut être insécable** — U+00A0, ou l'insécable fine U+202F. La
+/// typographie française la pose entre le nom et le chiffre, et le vault
+/// l'écrit ainsi sous les citations : « — Jérémie 6:16 ». La classe était
+/// écrite `[  ]` pour les accepter, mais ne contenait que deux espaces
+/// ordinaires ; ces renvois sortaient en texte nu, sans lien ni Bible
+/// externe. Relevé par l'auteur le 16 décembre 2026, capture à l'appui. Les
+/// échappements `\u{…}` rendent l'intention lisible là où deux espaces
+/// identiques à l'œil la cachaient.
+///
+/// **Un demi-anneau peut précéder la majuscule**, et un préfixe hébreu ouvrir
+/// un mot du titre : *ʾIyyōv* 14:14, *ʿĀmōs* 5:24, *Divřé ha-Yāmīm* 16:9. La
+/// graphie du vault les écrit ainsi (§2.9).
+///
+/// **Les noms des fiches traduites** (24 décembre 2026) demandent deux formes
+/// de plus. Des mots de liaison en minuscules entre deux capitales — *Acts of
+/// the Apostles*, *Hechos de los Apóstoles*, et le français *Actes des
+/// Apôtres*, qui ne passait pas non plus. Et le point de l'ordinal allemand,
+/// *1. Könige*. La liste blanche reste juge : ces formes élargissent ce que le
+/// motif lit, jamais ce qu'il accepte.
+///
+/// **Les écritures sans capitale** — l'hébreu, le japonais, le chinois —
+/// passent par une seconde branche du nom : *שמואל א׳* 10:14, *サムエル記上*
+/// 10:14, *撒母耳记上* 10:14. La première exige `\p{Lu}`, que ces écritures
+/// n'ont pas : leurs fiches traduites sortaient sans aucun lien. La branche
+/// lit une suite de caractères de ces écritures ; seul l'hébreu sépare ses mots
+/// d'une espace. Le `ー` des katakana y est nommé, parce qu'Unicode le range
+/// dans l'écriture « commune ». La liste blanche reste juge, ici plus encore.
 static REFERENCE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(concat!(
-        r"^(\*?)([\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: [\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*)(\*?)[  ]+(\d+)",
+        r"^(\*?)((?:[1-3]\.?[ \u{00A0}\u{202F}])?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*(?: (?:(?:of|the|de|los|des|del) )*(?:h[aā]-|w[aāə]-)?[ʾʿ]?[\p{Lu}][\p{L}\p{M}ʾʿ'’-]*)*",
+        r"|[\p{Hebrew}\p{Han}\p{Hiragana}\p{Katakana}ー]+(?: \p{Hebrew}+)*)",
+        r"(\*?)[ \u{00A0}\u{202F}]+(\d+)",
         r"(?::(\d+)(?:\s*[-–]\s*(\d+))?",
-        r"|,?[  ]*(?:versets?|vv?\.)[  ]*(\d+)(?:\s*[-–]\s*(\d+))?)?"
+        r"|,?[ \u{00A0}\u{202F}]*(?:versets?|vv?\.)[ \u{00A0}\u{202F}]*(\d+)(?:\s*[-–]\s*(\d+))?)?"
     ))
     .unwrap()
 });
@@ -826,7 +1019,14 @@ pub fn detecter_une_reference(
     livres: &BTreeMap<String, Systeme>,
 ) -> Option<ReferenceDetectee> {
     let c = REFERENCE.captures(src)?;
-    let livre = c.get(2)?.as_str().trim().to_string();
+    // « 1 Rois » s'écrit aussi avec une insécable, et la liste blanche ne
+    // connaît que l'espace ordinaire.
+    let livre = c
+        .get(2)?
+        .as_str()
+        .replace(['\u{00A0}', '\u{202F}'], " ")
+        .trim()
+        .to_string();
     let systeme = *livres.get(&livre)?;
 
     // Les italiques doivent s'apparier : `*Genèse 4:25` sans fermeture est une
@@ -905,13 +1105,19 @@ pub fn plain_text(nodes: &[Inline], options: PlainOptions) -> String {
                 }
             }
             Inline::Translit {
-                translit, hebrew, ..
+                translit,
+                hebrew,
+                trailing,
+                ..
             } => {
                 if options.level3 {
                     out.push('(');
                     out.push_str(translit);
                     out.push_str(" / ");
                     out.push_str(hebrew);
+                    if let Some(trailing) = trailing {
+                        out.push_str(&plain_text(trailing, options));
+                    }
                     out.push(')');
                 }
             }
@@ -926,7 +1132,11 @@ pub fn plain_text(nodes: &[Inline], options: PlainOptions) -> String {
                 out.push_str(&plain_text(children, options));
             }
             Inline::Link { children, .. } => out.push_str(&plain_text(children, options)),
-            Inline::Break => {}
+            // Un saut de ligne sépare deux mots : sans espace, la fin d'une
+            // ligne se collait au début de la suivante (« mises en place.Il
+            // dit »), dans le vivier du widget comme dans l'index et le
+            // partage. `tidy` resserre les espaces doublés.
+            Inline::Break => out.push(' '),
         }
     }
     out
@@ -1028,11 +1238,63 @@ pub fn collect_terms(nodes: &[Inline], level: TermLevel, into: &mut Vec<FoundTer
     }
 }
 
+/// Collecte tous les nœuds `shem` d'un arbre, dans l'ordre du texte.
+///
+/// La même règle de niveau que [`collect_terms`] : un nom propre cité dans une
+/// glose appartient au commentaire. C'est ce qui permet à la fiche d'un Shem de
+/// séparer « Dans le texte » de « Tout », comme celle d'un intraduisible.
+pub fn collect_shemot(nodes: &[Inline], level: TermLevel, into: &mut Vec<FoundTerm>) {
+    for node in nodes {
+        match node {
+            Inline::Shem { v, lemma } => into.push(FoundTerm {
+                v: v.clone(),
+                lemma: lemma.clone(),
+                level,
+            }),
+            Inline::Gloss { children } => collect_shemot(children, TermLevel::Gloss, into),
+            Inline::Em { children }
+            | Inline::Accentuation { children }
+            | Inline::Link { children, .. } => collect_shemot(children, level, into),
+            _ => {}
+        }
+    }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn un_saut_de_ligne_separe_deux_mots_dans_le_texte_a_plat() {
+        let nodes = vec![
+            Inline::Text {
+                v: "mises en place.".into(),
+            },
+            Inline::Break,
+            Inline::Text { v: "Il dit".into() },
+        ];
+        assert_eq!(
+            plain_text(&nodes, PlainOptions::default()),
+            "mises en place. Il dit"
+        );
+    }
     use super::*;
+
+    #[test]
+    fn un_shem_cite_dans_une_glose_est_compte_en_glose() {
+        let n = parse_inline("[[Qayin]] bâtit une ville *[comme [[Chanokh]] après lui]*");
+        let mut trouves = Vec::new();
+        collect_shemot(&n, TermLevel::Body, &mut trouves);
+        let vus: Vec<(&str, TermLevel)> = trouves
+            .iter()
+            .map(|t| (t.lemma.as_str(), t.level))
+            .collect();
+        assert_eq!(
+            vus,
+            [("qayin", TermLevel::Body), ("chanokh", TermLevel::Gloss)]
+        );
+    }
 
     #[test]
     fn le_shem_naît_de_la_marque_obsidian() {
@@ -1045,6 +1307,57 @@ mod tests {
             }
             autre => panic!("attendu un Shem, obtenu {autre:?}"),
         }
+    }
+
+    /// Un nom de fichier arrivé en NFD (bsdtar, certaines copies macOS) donne
+    /// la même clé que sa forme NFC, et `Ḥaran` ne tombe pas sur `Haran`.
+    /// Relevé le 24 décembre 2026, #1013.
+    #[test]
+    fn une_cle_ne_depend_pas_de_la_normalisation_du_nom() {
+        for nfc in ["Ḥaran", "Ḥam", "ṭov", "Ṣiyyon", "Šim", "Ḳayin", "Řūaḥ"] {
+            let nfd: String = decomposer(nfc);
+            assert_ne!(nfd, nfc, "l'épreuve doit porter une vraie forme NFD");
+            assert_eq!(slugify(&nfd), slugify(nfc), "{nfc}");
+        }
+        assert_ne!(slugify(&decomposer("Ḥaran")), slugify("Haran"));
+    }
+
+    /// La graphie du 21 décembre 2026 retrouve les clés d'avant.
+    #[test]
+    fn le_shva_se_lit_e_dans_une_cle() {
+        assert_eq!(slugify("məlākhīm"), slugify("melakhim"));
+        assert_eq!(slugify("ʾĔlohīm"), slugify("ʾElohim"));
+        assert_eq!(slugify("lə-ʿōlām"), slugify("le-ʿolam"));
+    }
+
+    #[test]
+    fn une_graphie_en_th_ouvre_la_fiche_en_t() {
+        let known = HashMap::from([("berit".to_string(), "berit".to_string())]);
+        let index = tav_index(&known);
+        assert_eq!(
+            index.get(&slugify("bəřīth")).map(String::as_str),
+            Some("berit")
+        );
+    }
+
+    #[test]
+    fn ni_le_tsade_ni_le_tav_redouble_ne_s_ecrivent_th() {
+        assert!(tav_spellings("tsedeq").is_empty());
+        assert_eq!(tav_spellings("ḥattat"), ["ḥattath"]);
+    }
+
+    /// Deux fiches qui réclament la même graphie : le mot reste inerte plutôt
+    /// que d'ouvrir celle de l'autre.
+    #[test]
+    fn une_graphie_disputee_reste_absente() {
+        let known = HashMap::from([
+            ("batat".to_string(), "un".to_string()),
+            ("bathat".to_string(), "deux".to_string()),
+        ]);
+        let index = tav_index(&known);
+        assert!(!index.contains_key("bathath"));
+        assert_eq!(index.get("batath").map(String::as_str), Some("un"));
+        assert!(!index.contains_key("bathat"), "déjà prise");
     }
 
     #[test]
@@ -1069,6 +1382,16 @@ mod tests {
             Inline::Shem { lemma, .. } => assert_eq!(lemma, "tuval-qayin"),
             autre => panic!("attendu un Shem, obtenu {autre:?}"),
         }
+    }
+
+    /// Une ellipse entre doubles crochets n'est pas un nom propre.
+    #[test]
+    fn une_ellipse_entre_doubles_crochets_reste_du_texte() {
+        let noeuds = parse_inline("il dit [[…]] puis se tut");
+        assert!(
+            !noeuds.iter().any(|n| matches!(n, Inline::Shem { .. })),
+            "{noeuds:?}"
+        );
     }
 
     #[test]
@@ -1151,6 +1474,101 @@ mod tests {
         assert_eq!(hebrew, "וַיֵּרָא אֵלָיו יְהוָה");
     }
 
+    /// La translittération, l'hébreu, puis la suite aplatie — `None` quand il
+    /// n'y en a pas.
+    fn level3_parts(src: &str) -> (String, String, Option<Vec<Inline>>) {
+        let nodes = parse_inline(src);
+        assert_eq!(types(&nodes), ["translit"], "{src}");
+        let Some(Inline::Translit {
+            translit,
+            hebrew,
+            trailing,
+            ..
+        }) = nodes.into_iter().next()
+        else {
+            panic!("un niveau 3")
+        };
+        (translit, hebrew, trailing)
+    }
+
+    /// Le champ hébreu emportait tout ce qui suit la barre (#1129).
+    #[test]
+    fn level_three_keeps_a_cross_reference_out_of_the_hebrew() {
+        let (_, hebrew, trailing) = level3_parts("(*kisséʾ malkhūthō* / כִּסֵּא מַלְכוּתוֹ, *Esther* 1:2)");
+        assert_eq!(hebrew, "כִּסֵּא מַלְכוּתוֹ");
+        // Aplati, et non nœud par nœud : selon le registre des livres, qu'une
+        // autre épreuve pose, le renvoi sort en italique ou en référence.
+        let trailing = trailing.expect("le renvoi");
+        assert_eq!(
+            plain_text(&trailing, PlainOptions::default()),
+            ", Esther 1:2"
+        );
+
+        let (_, hebrew, trailing) = level3_parts("(*kèthèř malkhūth* / כֶּתֶר מַלְכוּת, 1:11)");
+        assert_eq!(hebrew, "כֶּתֶר מַלְכוּת");
+        assert_eq!(trailing, Some(vec![Inline::Text { v: ", 1:11".into() }]));
+    }
+
+    #[test]
+    fn level_three_keeps_the_greek_half_out_of_the_hebrew() {
+        let (_, hebrew, trailing) = level3_parts("(*matstsāh* / מַצָּה | *azumos* / ἄζυμος)");
+        assert_eq!(hebrew, "מַצָּה");
+        assert_eq!(
+            trailing,
+            Some(vec![
+                Inline::Text { v: " | ".into() },
+                Inline::Em {
+                    children: vec![Inline::Text { v: "azumos".into() }]
+                },
+                Inline::Text {
+                    v: " / ἄζυμος".into()
+                },
+            ])
+        );
+    }
+
+    #[test]
+    fn level_three_keeps_a_second_hebrew_form_searchable() {
+        let (_, hebrew, trailing) = level3_parts("(*Māřéshāh* / מָרֵשָׁה ; en *Josué*, מָרֵאשָׁה)");
+        assert_eq!(hebrew, "מָרֵשָׁה");
+        assert_eq!(
+            types(&trailing.expect("la seconde forme")),
+            ["text", "em", "text", "heb"]
+        );
+    }
+
+    #[test]
+    fn level_three_keeps_the_punctuation_of_the_quotation() {
+        for quotation in ["אִם... אֶקַּח", "אִם… אֶקַּח", "בַּר־תַּלְמַי", "וַיֵּרָא אֵלָיו…"]
+        {
+            let (_, hebrew, trailing) = level3_parts(&format!("(*x* / {quotation})"));
+            assert_eq!(hebrew, quotation);
+            assert_eq!(trailing, None);
+        }
+    }
+
+    #[test]
+    fn level_three_flattens_with_its_trailing_part() {
+        let nodes = parse_inline("(*matstsāh* / מַצָּה | *azumos* / ἄζυμος)");
+        let all = PlainOptions {
+            level3: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            plain_text(&nodes, all),
+            "(matstsāh / מַצָּה | azumos / ἄζυμος)"
+        );
+        assert_eq!(plain_text(&nodes, PlainOptions::default()), "");
+    }
+
+    /// Une app installée ignore un champ inconnu, et une parenthèse ordinaire
+    /// ne l'écrit pas : son JSON ne bouge pas d'un octet.
+    #[test]
+    fn an_ordinary_level_three_does_not_write_the_field() {
+        let json = serde_json::to_string(&parse_inline("(*chesed* / חֶסֶד)")).expect("du JSON");
+        assert!(!json.contains("trailing"), "{json}");
+    }
+
     #[test]
     fn une_glose_garde_ses_italiques_et_ses_intraduisibles() {
         let nodes = parse_inline("*[niphal de *ra'ah* — appartient à **YHWH**]*");
@@ -1229,6 +1647,40 @@ mod tests {
             .collect();
         assert_eq!(hebreux.len(), 1, "une seule séquence, pas un nœud par mot");
         assert_eq!(hebreux[0], "כָּל-הָאָרֶץ שֹׁפֵט");
+    }
+
+    /// Le lecteur lit le mot ; la clé, elle, ne sort nulle part.
+    #[test]
+    fn a_gold_word_can_name_its_own_card() {
+        let nodes = parse_inline("Il dit **bat|bənōth**, puis *[le **banah|bənōth**]*.");
+        let mut found = Vec::new();
+        collect_terms(&nodes, TermLevel::Body, &mut found);
+        let seen: Vec<(&str, &str)> = found
+            .iter()
+            .map(|t| (t.v.as_str(), t.lemma.as_str()))
+            .collect();
+        assert_eq!(seen, [("bənōth", "bat"), ("bənōth", "banah")]);
+        assert!(!plain_text(&nodes, PlainOptions::default()).contains("ba"));
+    }
+
+    #[test]
+    fn a_greek_gold_word_joins_the_greek_lexicon() {
+        let nodes = parse_inline("Le grec écrit **grec/psukhē|psukhē**.");
+        let mut found = Vec::new();
+        collect_terms(&nodes, TermLevel::Body, &mut found);
+        assert_eq!(found[0].v, "psukhē");
+        assert_eq!(found[0].lemma, "grc-psukhe");
+    }
+
+    /// Une barre sans clé ou sans mot n'est pas un mot d'or.
+    #[test]
+    fn a_gold_word_needs_both_its_key_and_its_label() {
+        for source in ["**|ayin**", "**ayin|**"] {
+            let nodes = parse_inline(source);
+            let mut found = Vec::new();
+            collect_terms(&nodes, TermLevel::Body, &mut found);
+            assert!(found.is_empty(), "{source} : {nodes:?}");
+        }
     }
 
     #[test]
@@ -1639,6 +2091,10 @@ mod tests_de_la_reference {
             ("Ésaïe".to_string(), Systeme::Recu),
             ("Bereshit".to_string(), Systeme::Ont),
             ("Sefar Gibbaraya".to_string(), Systeme::Ont),
+            // Un nom numéroté, et le nom nu qu'il contient : la détection
+            // doit prendre le premier tout entier, jamais le second seul.
+            ("Rois".to_string(), Systeme::Recu),
+            ("2 Rois".to_string(), Systeme::Recu),
         ])
     }
 
@@ -1655,6 +2111,142 @@ mod tests_de_la_reference {
         let ont = detecter_une_reference("Bereshit 9:8", &l).expect("une référence");
         assert_eq!(ont.systeme, Systeme::Ont);
         assert_eq!((ont.chapitre, ont.verset), (9, Some(8)));
+    }
+
+    fn livres_numerotes() -> BTreeMap<String, Systeme> {
+        BTreeMap::from([
+            ("Rois".to_string(), Systeme::Recu),
+            ("1 Rois".to_string(), Systeme::Recu),
+            ("2 Rois".to_string(), Systeme::Recu),
+            ("Genèse".to_string(), Systeme::Recu),
+        ])
+    }
+
+    #[test]
+    fn un_ordinal_ouvre_le_nom_du_livre() {
+        let l = livres_numerotes();
+        let droit = detecter_une_reference("2 Rois 3:4 et la suite", &l).expect("une référence");
+        assert_eq!(droit.livre, "2 Rois");
+        assert_eq!((droit.chapitre, droit.verset), (3, Some(4)));
+
+        let italique = detecter_une_reference("*1 Rois* 22:34", &l).expect("une référence");
+        assert_eq!(italique.livre, "1 Rois");
+        assert_eq!((italique.chapitre, italique.verset), (22, Some(34)));
+    }
+
+    #[test]
+    fn une_espace_insecable_ne_coupe_pas_la_reference() {
+        let l = livres_numerotes();
+        let insecable = detecter_une_reference("Genèse\u{00A0}9:25", &l).expect("une référence");
+        assert_eq!(insecable.livre, "Genèse");
+        assert_eq!((insecable.chapitre, insecable.verset), (9, Some(25)));
+
+        let fine = detecter_une_reference("Genèse\u{202F}9:25", &l).expect("une référence");
+        assert_eq!((fine.chapitre, fine.verset), (9, Some(25)));
+
+        let ordinal =
+            detecter_une_reference("1\u{00A0}Rois\u{00A0}22:34", &l).expect("une référence");
+        assert_eq!(ordinal.livre, "1 Rois");
+        assert_eq!((ordinal.chapitre, ordinal.verset), (22, Some(34)));
+    }
+
+    /// Les noms que le script de traduction écrit dans les fiches anglaises,
+    /// espagnoles et allemandes : des mots de liaison en minuscules, et le
+    /// point de l'ordinal allemand.
+    #[test]
+    fn les_noms_des_fiches_traduites_se_lisent_entiers() {
+        let l: BTreeMap<String, Systeme> = crate::usfm::RECEIVED_BOOKS
+            .iter()
+            .flat_map(|b| b.names())
+            .map(|n| (n.to_string(), Systeme::Recu))
+            .collect();
+        for (texte, livre, chapitre, verset) in [
+            ("*Genesis* 12:3", "Genesis", 12, 3),
+            ("*Acts of the Apostles* 18:2", "Acts of the Apostles", 18, 2),
+            (
+                "*Hechos de los Apóstoles* 18:2",
+                "Hechos de los Apóstoles",
+                18,
+                2,
+            ),
+            ("*Actes des Apôtres* 18:2", "Actes des Apôtres", 18, 2),
+            ("*Song of Songs* 2:1", "Song of Songs", 2, 1),
+            ("*1. Könige* 22:34", "1. Könige", 22, 34),
+        ] {
+            let r = detecter_une_reference(texte, &l).expect(texte);
+            assert_eq!(r.livre, livre);
+            assert_eq!((r.chapitre, r.verset), (chapitre, Some(verset)));
+            assert_eq!(r.largeur, texte.len(), "{texte}");
+        }
+        // Les mots de liaison n'ouvrent pas la porte à n'importe quoi : le
+        // nom entier doit encore être dans la liste.
+        assert!(detecter_une_reference("Book of the Dead 3:4", &l).is_none());
+    }
+
+    /// L'hébreu, le japonais et le chinois n'ont pas de capitale : le motif
+    /// les lit par leur écriture. Les formes sont celles que le vault écrit
+    /// sur `traductions-essai`, relevées le 24 décembre 2026.
+    #[test]
+    fn les_ecritures_sans_capitale_se_lisent_aussi() {
+        let l = noms_recus();
+        for (texte, livre, chapitre, verset) in [
+            ("*שמואל א׳* 10:14", "שמואל א׳", 10, Some(14)),
+            ("*שיר השירים* 2:16", "שיר השירים", 2, Some(16)),
+            ("*サムエル記上* 10:14", "サムエル記上", 10, Some(14)),
+            ("*雅歌* 2:16", "雅歌", 2, Some(16)),
+            ("*撒母耳记上* 10:14", "撒母耳记上", 10, Some(14)),
+            // Sans italique : le japonais écrit aussi « 創世記 21章 ».
+            ("創世記 21", "創世記", 21, None),
+        ] {
+            let r = detecter_une_reference(texte, &l).expect(texte);
+            assert_eq!(r.livre, livre);
+            assert_eq!((r.chapitre, r.verset), (chapitre, verset));
+            assert_eq!(r.largeur, texte.len(), "{texte}");
+        }
+        // La liste blanche reste juge : un mot hébreu ou japonais suivi d'un
+        // nombre n'est pas un renvoi.
+        assert!(detecter_une_reference("*דוד* 3:4", &l).is_none());
+        assert!(detecter_une_reference("羊飼い 3:4", &l).is_none());
+    }
+
+    /// Chaque nom de la table doit passer le motif : un nom que le motif ne
+    /// lit pas entier est une ligne morte, et rien d'autre ne le dirait.
+    #[test]
+    fn tout_nom_de_la_table_passe_le_motif() {
+        let l = noms_recus();
+        for nom in l.keys() {
+            let texte = format!("*{nom}* 3:4");
+            let r = detecter_une_reference(&texte, &l).unwrap_or_else(|| panic!("{nom}"));
+            assert_eq!(r.livre, *nom);
+        }
+    }
+
+    fn noms_recus() -> BTreeMap<String, Systeme> {
+        crate::usfm::RECEIVED_BOOKS
+            .iter()
+            .flat_map(|b| b.names())
+            .map(|n| (n.to_string(), Systeme::Recu))
+            .collect()
+    }
+
+    #[test]
+    fn un_ordinal_que_la_liste_ignore_ne_pose_rien() {
+        assert!(detecter_une_reference("3 Genèse 1:1", &livres_numerotes()).is_none());
+    }
+
+    #[test]
+    fn le_nom_numerote_n_est_plus_coupe_de_son_chiffre() {
+        // Avant : la détection repartait à « Rois » et rendait « Rois 3:4 ».
+        declarer_les_livres(livres());
+        let noeuds = parse_inline("voir 2 Rois 3:4 ici");
+        let livres_vus: Vec<String> = noeuds
+            .iter()
+            .filter_map(|n| match n {
+                Inline::Reference { livre, .. } => Some(livre.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(livres_vus, vec!["2 Rois".to_string()]);
     }
 
     #[test]
@@ -1678,6 +2270,17 @@ mod tests_de_la_reference {
 
         let seul = detecter_une_reference("*Genèse* 3", &l).expect("un chapitre");
         assert_eq!((seul.chapitre, seul.verset), (3, None));
+    }
+
+    #[test]
+    fn un_titre_reforme_est_une_reference() {
+        let l: BTreeMap<String, Systeme> = ["ʾIyyōv", "Divřé ha-Yāmīm", "Bə-řéʾshīth"]
+            .into_iter()
+            .map(|n| (n.to_string(), Systeme::Ont))
+            .collect();
+        for source in ["*ʾIyyōv* 14:14", "Divřé ha-Yāmīm 16:9", "*Bə-řéʾshīth* 9:8"] {
+            assert!(detecter_une_reference(source, &l).is_some(), "{source}");
+        }
     }
 
     #[test]
@@ -1732,7 +2335,8 @@ mod tests_de_la_reference {
         assert_eq!(
             reference,
             Some((
-                "*Genèse* 4:25".to_string(),
+                // Sans astérisques : `v` est affiché tel quel par les clients.
+                "Genèse 4:25".to_string(),
                 "Genèse".to_string(),
                 "recu".to_string(),
                 4,
@@ -1743,6 +2347,15 @@ mod tests_de_la_reference {
         let entier: String = plain_text(&noeuds, PlainOptions::default());
         assert!(entier.contains("comme en"), "« {entier} »");
         assert!(entier.contains("et Qayin"), "« {entier} »");
+
+        // La ligne qui signe une citation : tiret, nom, insécable, chiffre.
+        let signature = parse_inline("— Ésaïe\u{00A0}6:16");
+        assert!(
+            signature
+                .iter()
+                .any(|n| matches!(n, Inline::Reference { chapitre: 6, .. })),
+            "{signature:?}"
+        );
     }
 
     #[test]
