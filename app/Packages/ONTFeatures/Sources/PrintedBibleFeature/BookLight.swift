@@ -39,7 +39,7 @@ enum BookLight {
                 // La colonne du milieu regarde vers -Z.
                 let direction = SIMD3<Float>(-sin(polar) * sin(around), cos(polar), sin(polar) * cos(around))
                 let up = direction.y * 0.5 + 0.5
-                var light = simd_mix(SIMD3<Float>(0.34, 0.22, 0.13), SIMD3<Float>(0.42, 0.40, 0.39), [up, up, up])
+                var light = simd_mix(SIMD3<Float>(0.26, 0.18, 0.18), SIMD3<Float>(0.40, 0.39, 0.42), [up, up, up])
                 for lamp in lamps {
                     let edge = (simd_dot(direction, lamp.direction) - lamp.reach) / lamp.softness
                     let share = min(max(edge + 0.5, 0), 1)

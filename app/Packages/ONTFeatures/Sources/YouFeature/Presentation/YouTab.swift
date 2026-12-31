@@ -1,5 +1,6 @@
 import ONTDesignSystem
 import ONTKit
+import PrintedBibleFeature
 import ReadingFeature
 import SwiftUI
 
@@ -295,6 +296,18 @@ public struct YouTab: View {
             .ontApparition(5)
             #endif
 
+            // La vue 3D est iOS seulement : le Mac n'a pas encore la sienne.
+            #if canImport(UIKit)
+                Section {
+                    ONTLienDePile(RouteDeVous.printedBible) {
+                        Label("La Bible imprimée", systemImage: "books.vertical")
+                            .ontCarteDeLigne()
+                    }
+                }
+                .ontLigneDeCarte()
+                .ontApparition(5)
+            #endif
+
             if let notes = ReleaseNotes.running {
                 Section {
                     ONTLienDePile(RouteDeVous.whatsNew) {
@@ -481,6 +494,14 @@ public struct YouTab: View {
                 WhatsNewScreen(notes: notes).navigationTitle(route.titre)
             }
         case .licences: LicencesOpenSource()
+        case .printedBible:
+            #if canImport(UIKit)
+                PrintedBibleView()
+                    .ontScreen()
+                    .navigationTitle(route.titre)
+            #else
+                EmptyView()
+            #endif
         case .catalogue:
             // Le cas existe toujours ; seule la vue dépend de la
             // configuration. Sans la branche `#else`, le `switch` ne rendrait

@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 /// Les cotes de la Bible imprimée, en unités du modèle : 1 = 10 cm.
 ///
@@ -22,6 +23,36 @@ struct BookShape: Sendable {
 
     var pageThickness: Float { thickness - 2 * board }
     var ribbonLength: Float { 0.56 }
+
+    /// La section du dos, `(x, z)`, à `angle` : 0 au plat de dessous, π à
+    /// celui de dessus.
+    func spineSection(_ angle: Float) -> SIMD2<Float> {
+        let swell = pow(max(sin(angle), 0), 0.62)
+        return [-width / 2 - spineBulge * swell, -(thickness / 2) * cos(angle)]
+    }
+
+    /// La longueur du dos d'un plat à l'autre, et l'angle de points espacés
+    /// **également le long de cette longueur**. Sans cela, ce qui est marqué
+    /// au milieu du dos s'élargit d'un tiers.
+    var spineArc: (length: Float, angles: [Float]) {
+        let steps = 512
+        var lengths: [Float] = [0]
+        for step in 1...steps {
+            let here = spineSection(Float(step) / Float(steps) * .pi)
+            let before = spineSection(Float(step - 1) / Float(steps) * .pi)
+            lengths.append(lengths[step - 1] + simd_length(here - before))
+        }
+        let total = lengths[steps]
+        var step = 1
+        let angles = (0...steps).map { share -> Float in
+            let target = total * Float(share) / Float(steps)
+            while step < steps && lengths[step] < target { step += 1 }
+            let span = lengths[step] - lengths[step - 1]
+            let within = span > 0 ? min(max((target - lengths[step - 1]) / span, 0), 1) : 0
+            return (Float(step - 1) + within) / Float(steps) * .pi
+        }
+        return (total, angles)
+    }
 
     /// Hauteurs des nerfs du dos, en part de la hauteur depuis le bas.
     static let spineBands: [Float] = [0.075, 0.235, 0.585, 0.805, 0.925]

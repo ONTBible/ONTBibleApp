@@ -63,6 +63,7 @@ let package = Package(
             .product(name: "ONTKit", package: "ONTKit"),
             .product(name: "ONTDesignSystem", package: "ONTDesignSystem"),
             "ReadingFeature",
+            "PrintedBibleFeature",
         ]),
         // La Bible imprimée à venir, en 3D. Elle ne lit pas le corpus : son
         // modèle tient à part, et le script `render-printed-bible.sh` le

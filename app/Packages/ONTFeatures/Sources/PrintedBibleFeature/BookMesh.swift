@@ -210,15 +210,17 @@ struct BookMesh: Sendable {
     /// Le dos arrondi, ses nerfs, et ses deux bouts.
     private static func spine(_ shape: BookShape) -> MeshPart {
         let joint = -shape.width / 2
-        let halfDepth = shape.thickness / 2
 
+        let angles = shape.spineArc.angles
+        /// `u` mesure une longueur le long du dos, et non un angle.
         func section(_ u: Float, band: Float) -> SIMD2<Float> {
-            let angle = u * .pi
-            let swell = pow(max(sin(angle), 0), 0.62)
+            let at = u * Float(angles.count - 1)
+            let low = min(Int(at), angles.count - 2)
+            let angle = angles[low] + (angles[low + 1] - angles[low]) * (at - Float(low))
+            let place = shape.spineSection(angle)
             // Le nerf s'efface en rejoignant les plats.
-            let raised = band * min(swell * 1.6, 1)
-            return [joint - shape.spineBulge * swell - raised * sin(angle),
-                    -(halfDepth + raised * 0.4) * cos(angle)]
+            let raised = band * min(pow(max(sin(angle), 0), 0.62) * 1.6, 1)
+            return [place.x - raised * sin(angle), place.y - raised * 0.4 * cos(angle)]
         }
 
         func band(_ v: Float) -> Float {

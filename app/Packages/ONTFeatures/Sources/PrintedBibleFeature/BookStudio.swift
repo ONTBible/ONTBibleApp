@@ -23,7 +23,7 @@ final class BookStudio {
     static let distance: Float = 9.2
 
     /// `detail` est la hauteur en points de l'image des plats.
-    init(shape: BookShape = BookShape(), detail: Int = 1536) async throws {
+    init(shape: BookShape = BookShape(), detail: Int = 2048) async throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw BookError.noGPU }
         let (mesh, skins, surroundings) = try await Task.detached(priority: .userInitiated) {
             (BookMesh(shape: shape),
@@ -44,7 +44,7 @@ final class BookStudio {
         try add(mesh.backBoard, "back-board", try await skins.back.material())
         try add(mesh.spine, "spine", try await skins.spine.material())
         try add(mesh.pages, "pages", try await skins.pages.material())
-        for (index, colour) in [(0, SIMD3<Float>(0.30, 0.05, 0.08)), (1, SIMD3<Float>(0.80, 0.62, 0.30))] {
+        for (index, colour) in [(0, SIMD3<Float>(0.36, 0.14, 0.21)), (1, SIMD3<Float>(0.80, 0.745, 0.514))] {
             var satin = PhysicallyBasedMaterial()
             satin.baseColor = .init(tint: .init(red: CGFloat(colour.x), green: CGFloat(colour.y),
                                                blue: CGFloat(colour.z), alpha: 1))
@@ -102,14 +102,13 @@ final class BookStudio {
         init(shape: BookShape, detail: Int, baker: BookSkin.Baker) throws {
             let cover = SIMD2(shape.width, shape.height)
             let wide = Int(Float(detail) * shape.width / shape.height)
-            front = try .leather(.front(width: wide, height: detail), world: cover, seed: 1, baker: baker)
-            back = try .leather(.back(width: wide / 2, height: detail / 2), world: cover, seed: 2, baker: baker)
-            // Longueur de l'arc du dos.
-            let across = shape.thickness + 1.15 * shape.spineBulge
+            front = try .leather(.front(width: wide, height: detail), world: cover, seed: 1, cover: 1, baker: baker)
+            back = try .leather(.back(width: wide, height: detail), world: cover, seed: 2, cover: 2, baker: baker)
+            let across = shape.spineArc.length
             let spineArt = try CoverArtwork.spine(width: detail / 2, height: detail,
                                                   across: CGFloat(across), tall: CGFloat(shape.height))
             spine = try .leather(spineArt, world: [across, shape.height], seed: 3, baker: baker)
-            pages = try .gilt(width: detail / 2, height: detail / 2,
+            pages = try .gilt(width: detail / 2, height: detail / 3,
                               world: [shape.pageThickness, 7.6], baker: baker)
         }
     }

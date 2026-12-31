@@ -1,6 +1,5 @@
 // Dessine la Bible imprimée hors écran, avec les sources de l'app.
 import CoreGraphics
-import CoreText
 import Foundation
 import ImageIO
 import Metal
@@ -8,13 +7,11 @@ import UniformTypeIdentifiers
 import simd
 
 let arguments = CommandLine.arguments
-guard arguments.count == 3 else {
-    FileHandle.standardError.write(Data("usage: render <fonts folder> <output folder>\n".utf8))
+guard arguments.count == 2 else {
+    FileHandle.standardError.write(Data("usage: render <output folder>\n".utf8))
     exit(2)
 }
-let fonts = URL(fileURLWithPath: arguments[1])
-let output = URL(fileURLWithPath: arguments[2])
-CTFontManagerRegisterFontsForURL(fonts.appendingPathComponent("EBGaramond-Regular.ttf") as CFURL, .process, nil)
+let output = URL(fileURLWithPath: arguments[1])
 
 enum RenderError: Error { case noTexture, noImage }
 
@@ -84,3 +81,7 @@ for (name, orientation) in views {
     let image = try await picture(studio, .init(orientation: orientation, aspect: 1), width: 1200, height: 1200)
     try save(try onNight(image), name + ".png")
 }
+// De tout près, pour juger les matières.
+let close = try await picture(studio, .init(orientation: BookMotion.home, zoom: 2.7, aspect: 1),
+                              width: 1200, height: 1200)
+try save(try onNight(close), "5-detail.png")

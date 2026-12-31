@@ -56,6 +56,7 @@ enum MountainMark {
         return path
     }
 
+    // ne se traduit pas : tracé SVG
     private static let outline = """
     M13334.696,25255.051L13333.139,25253.224L13309.184,25306.229 \
     C13309.114,25306.385 13308.973,25306.498 13308.806,25306.532 \

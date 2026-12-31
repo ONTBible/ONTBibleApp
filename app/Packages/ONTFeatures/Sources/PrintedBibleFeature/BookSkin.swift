@@ -21,16 +21,18 @@ struct BookSkin: @unchecked Sendable {
         var worldWidth: Float
         var worldHeight: Float
         var seed: Float
+        /// 0 : le dos ; 1 : le plat de dessus ; 2 : celui de dessous.
+        var cover: Float
     }
 
     static func leather(_ artwork: CoverArtwork, world: SIMD2<Float>, seed: Float,
-                        baker: Baker) throws -> BookSkin {
+                        cover: Float = 0, baker: Baker) throws -> BookSkin {
         try baker.bake("leather", width: artwork.width, height: artwork.height,
-                       world: world, seed: seed, inputs: [artwork.blind, artwork.gold])
+                       world: world, seed: seed, cover: cover, inputs: [artwork.blind, artwork.gold])
     }
 
     static func gilt(width: Int, height: Int, world: SIMD2<Float>, baker: Baker) throws -> BookSkin {
-        try baker.bake("gilt", width: width, height: height, world: world, seed: 5, inputs: [])
+        try baker.bake("gilt", width: width, height: height, world: world, seed: 5, cover: 0, inputs: [])
     }
 
     struct Baker {
@@ -46,10 +48,10 @@ struct BookSkin: @unchecked Sendable {
         }
 
         fileprivate func bake(_ name: String, width: Int, height: Int, world: SIMD2<Float>,
-                              seed: Float, inputs: [[UInt8]]) throws -> BookSkin {
+                              seed: Float, cover: Float, inputs: [[UInt8]]) throws -> BookSkin {
             let pixels = width * height
             var settings = Settings(width: UInt32(width), height: UInt32(height),
-                                    worldWidth: world.x, worldHeight: world.y, seed: seed)
+                                    worldWidth: world.x, worldHeight: world.y, seed: seed, cover: cover)
             guard let function = library.makeFunction(name: name),
                   let commands = queue.makeCommandBuffer(),
                   let encoder = commands.makeComputeCommandEncoder(),
@@ -113,7 +115,7 @@ struct BookSkin: @unchecked Sendable {
         material.normal = .init(texture: Self.clamped(try await normal))
         material.roughness = .init(scale: 1, texture: Self.clamped(try await roughness))
         material.metallic = .init(scale: 1, texture: Self.clamped(try await metallic))
-        material.specular = .init(floatLiteral: 0.36)
+        material.specular = .init(floatLiteral: 0.46)
         return material
     }
 

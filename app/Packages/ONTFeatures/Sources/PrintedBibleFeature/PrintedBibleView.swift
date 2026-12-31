@@ -29,9 +29,9 @@ public struct PrintedBibleView: View {
                 .multilineTextAlignment(.center)
             // Les mêmes côtés que le doigt, pour qui ne peut pas le glisser.
             HStack(spacing: spacing.m) {
-                side("Face", BookMotion.home)
-                side("Dos", BookMotion.spine)
-                side("Tranche", BookMotion.foreEdge)
+                side(String(localized: "Face"), BookMotion.home)
+                side(String(localized: "Dos"), BookMotion.spine)
+                side(String(localized: "Tranche"), BookMotion.foreEdge)
             }
         }
         .padding(spacing.m)
@@ -60,7 +60,7 @@ public struct PrintedBibleView: View {
                     .opacity(studio == nil ? 0 : 1)
                     .accessibilityElement()
                     .accessibilityHidden(studio == nil)
-                    .accessibilityLabel("La Bible ONT reliée en cuir bordeaux, tranches dorées")
+                    .accessibilityLabel("Bible reliée en cuir bordeaux, tranches dorées")
                     .accessibilityAddTraits(.isImage)
                     .accessibilityIdentifier("printed-bible")
                     .accessibilityAdjustableAction { direction in
@@ -73,7 +73,7 @@ public struct PrintedBibleView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.5), value: studio == nil)
     }
 
-    private func side(_ name: LocalizedStringKey, _ orientation: simd_quatf) -> some View {
+    private func side(_ name: String, _ orientation: simd_quatf) -> some View {
         Button(name) { hands.move { $0.go(to: orientation) } }
             .buttonStyle(.bordered)
             .font(ONTUI.callout)

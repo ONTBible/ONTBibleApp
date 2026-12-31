@@ -23,4 +23,4 @@ nice -n 10 xcrun swiftc -O -swift-version 6 -target arm64-apple-macos15.0 \
   "$sources"/{BookShape,BookMesh,MountainMark,CoverArtwork,BookShader,BookSkin,BookMotion,BookLight,BookStudio}.swift \
   "$root/scripts/printed-bible/main.swift" -o "$work/render"
 
-"$work/render" "$root/app/Resources/Fonts" "$out"
+"$work/render" "$out"
