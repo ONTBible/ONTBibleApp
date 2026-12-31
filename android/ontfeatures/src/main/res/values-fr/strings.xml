@@ -259,6 +259,7 @@
     <string name="hebrew_font_noto_note">Sans empattement, nette et légère</string>
     <string name="hebrew_font_arimo_note">Sans empattement, franche</string>
     <string name="hebrew_font_alef_note">Sans empattement, ronde</string>
+    <string name="source_texts">Textes d\'origine</string>
     <string name="open_source_licenses">Licences open source</string>
     <string name="landmarks">Repères</string>
     <string name="in_the_body">Dans le corps</string>

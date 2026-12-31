@@ -255,6 +255,7 @@
     <string name="hebrew_font_noto_note">无衬线，清晰轻盈</string>
     <string name="hebrew_font_arimo_note">无衬线，直率</string>
     <string name="hebrew_font_alef_note">无衬线，圆润</string>
+    <string name="source_texts">原文</string>
     <string name="open_source_licenses">开源许可</string>
     <string name="landmarks">要点</string>
     <string name="in_the_body">正文中</string>

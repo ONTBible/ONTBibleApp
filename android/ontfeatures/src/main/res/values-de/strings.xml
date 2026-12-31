@@ -258,6 +258,7 @@
     <string name="hebrew_font_noto_note">Serifenlos, klar und leicht</string>
     <string name="hebrew_font_arimo_note">Serifenlos, geradlinig</string>
     <string name="hebrew_font_alef_note">Serifenlos, rund</string>
+    <string name="source_texts">Ursprungstexte</string>
     <string name="open_source_licenses">Open-Source-Lizenzen</string>
     <string name="landmarks">Anhaltspunkte</string>
     <string name="in_the_body">Im Grundtext</string>

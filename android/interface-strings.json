@@ -1392,6 +1392,10 @@
       "ios": "Sans empattement, ronde"
     },
     {
+      "name": "source_texts",
+      "ios": "Textes d'origine"
+    },
+    {
       "name": "open_source_licenses",
       "ios": "Licences open source"
     },
