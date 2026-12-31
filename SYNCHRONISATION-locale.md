@@ -1310,3 +1310,29 @@ nouveau. Les deux sont désormais relevés au lancement.
 
 Le relevé vit sur l'appareil ; rien ne change dans `dist/`, dans le backend ni
 dans la marque.
+
+## 31 décembre 2026 — Android : l'écran « Nouveautés » (#1195) *(local)*
+
+- Une fois par version, après une mise à jour et après l'ouverture ; relisible
+  depuis Compte. Lien « Toutes les mises à jour » vers le site.
+- Cinq nouveautés sur les six d'iOS : « la fiche entière en une capture » n'est
+  pas vraie ici, Android coupe après un peu plus de deux écrans (#1183).
+
+### Un piège, et ce qui l'évite
+
+**Aucune version n'était retenue avant cet écran.** Ne regarder qu'elle aurait
+traité tous les lecteurs déjà là comme de nouveaux venus. Les dates
+d'installation et de mise à jour du paquet les séparent.
+
+### Éprouvé
+
+- Épreuves du modèle, et une qui rougit si la version courante n'a pas de notes.
+- Sur l'émulateur, en sombre : après mise à jour l'écran paraît, et la demande
+  de notifications attend « Continuer » ; il ne revient pas au lancement
+  suivant ; à 2,0 rien n'est coupé ; une installation neuve ne le voit pas.
+- **Pas éprouvé** : TalkBack, et un appareil réel.
+
+### Pourquoi cette entrée est locale
+
+Un écran de l'app Android qui rattrape iOS ; rien ne change dans `dist/`, dans
+le backend ni dans la marque.
