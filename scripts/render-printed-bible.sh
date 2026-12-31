@@ -5,6 +5,7 @@
 #
 #   scripts/render-printed-bible.sh <dossier>            les quatre côtés et un détail
 #   scripts/render-printed-bible.sh glyph <fichier.png>  l'icône, sur fond transparent
+#   scripts/render-printed-bible.sh event <dossier>      les deux images de l'événement App Store
 
 set -euo pipefail
 
@@ -12,12 +13,12 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 sources="$root/app/Packages/ONTFeatures/Sources/PrintedBibleFeature"
 
 mode=()
-if [ "${1:-}" = glyph ]; then
-  mode=(glyph)
+if [ "${1:-}" = glyph ] || [ "${1:-}" = event ]; then
+  mode=("$1")
   shift
 fi
 if [ $# -ne 1 ]; then
-  sed -n '3,7p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,8p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 fi
 case "$1" in /*) out="$1" ;; *) out="$PWD/$1" ;; esac

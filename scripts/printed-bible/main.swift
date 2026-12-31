@@ -7,12 +7,12 @@ import UniformTypeIdentifiers
 import simd
 
 let arguments = CommandLine.arguments
-let drawsGlyph = arguments.count == 3 && arguments[1] == "glyph"
-guard drawsGlyph || arguments.count == 2 else {
-    FileHandle.standardError.write(Data("usage: render <output folder> | glyph <file.png>\n".utf8))
+let mode = arguments.count == 3 ? arguments[1] : "sides"
+guard arguments.count == 2 || ["glyph", "event"].contains(mode) else {
+    FileHandle.standardError.write(Data("usage: render <output folder> | glyph <file.png> | event <output folder>\n".utf8))
     exit(2)
 }
-let output = URL(fileURLWithPath: arguments[drawsGlyph ? 2 : 1])
+let output = URL(fileURLWithPath: arguments[arguments.count - 1])
 
 enum RenderError: Error { case noTexture, noImage }
 
@@ -97,6 +97,47 @@ func glyph(_ studio: BookStudio, side: Int) async throws -> CGImage {
     return small
 }
 
+/// L'événement de l'App Store : la Bible sur la nuit de l'ouverture, plus haut
+/// que le milieu — Apple écrit le titre en bas de l'image. Apple refuse la
+/// transparence, donc le contexte n'en a pas.
+@MainActor
+func eventPicture(_ studio: BookStudio, width: Int, height: Int, bookHeight: CGFloat, centreY: CGFloat) async throws -> CGImage {
+    let large = try await picture(studio, .init(orientation: BookMotion.home, zoom: 1.2, aspect: 1),
+                                  width: 2400, height: 2400)
+    let box = try opaqueBox(large)
+    let space = CGColorSpace(name: CGColorSpace.sRGB)!
+    guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    else { throw RenderError.noImage }
+    context.interpolationQuality = .high
+    let centre = CGPoint(x: CGFloat(width) / 2, y: CGFloat(height) * (1 - centreY))
+    // `NuitDeLOuverture` #0B0406, puis le bordeaux des captures.
+    func colour(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat, _ alpha: CGFloat = 1) -> CGColor {
+        CGColor(colorSpace: space, components: [red / 255, green / 255, blue / 255, alpha])!
+    }
+    func glow(_ colours: [CGColor], _ stops: [CGFloat], at point: CGPoint, radius: CGFloat) {
+        let gradient = CGGradient(colorsSpace: space, colors: colours as CFArray, locations: stops)!
+        context.drawRadialGradient(gradient, startCenter: point, startRadius: 0, endCenter: point, endRadius: radius,
+                                   options: .drawsAfterEndLocation)
+    }
+    glow([colour(92, 36, 50), colour(48, 17, 26), colour(11, 4, 6)], [0, 0.45, 1],
+         at: centre, radius: bookHeight * 1.25)
+
+    let scale = bookHeight / box.height
+    // L'ombre au pied du livre.
+    context.saveGState()
+    context.translateBy(x: centre.x, y: centre.y - bookHeight * 0.47)
+    context.scaleBy(x: 1, y: 0.16)
+    glow([colour(0, 0, 0, 0.75), colour(0, 0, 0, 0)], [0, 1], at: .zero, radius: box.width * scale * 0.62)
+    context.restoreGState()
+
+    context.draw(large, in: CGRect(x: centre.x - box.midX * scale,
+                                   y: centre.y - (CGFloat(large.height) - box.midY) * scale,
+                                   width: CGFloat(large.width) * scale, height: CGFloat(large.height) * scale))
+    guard let image = context.makeImage() else { throw RenderError.noImage }
+    return image
+}
+
 func save(_ image: CGImage, to url: URL) throws {
     guard let file = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
     else { throw RenderError.noImage }
@@ -105,14 +146,23 @@ func save(_ image: CGImage, to url: URL) throws {
     print(url.path)
 }
 
-let folder = drawsGlyph ? output.deletingLastPathComponent() : output
+let folder = mode == "glyph" ? output.deletingLastPathComponent() : output
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 let started = Date()
 let studio = try await BookStudio()
 print("modèle prêt en", String(format: "%.2f s", Date().timeIntervalSince(started)))
-if drawsGlyph {
+switch mode {
+case "glyph":
     try save(try await glyph(studio, side: 240), to: output)
     exit(0)
+case "event":
+    try save(try await eventPicture(studio, width: 1920, height: 1080, bookHeight: 700, centreY: 0.42),
+             to: output.appendingPathComponent("carte.png"))
+    try save(try await eventPicture(studio, width: 1080, height: 1920, bookHeight: 900, centreY: 0.39),
+             to: output.appendingPathComponent("detail.png"))
+    exit(0)
+default:
+    break
 }
 let views: [(String, simd_quatf)] = [
     ("1-face", BookMotion.home), ("2-dos", BookMotion.spine),
