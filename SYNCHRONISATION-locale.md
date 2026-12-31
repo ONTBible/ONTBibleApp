@@ -1365,3 +1365,14 @@ le backend ni dans la marque.
 
 Une couleur de rangée de l'app Android ; iOS porte déjà la règle, le site la
 suit de son côté, et rien ne change dans `dist/`.
+
+## 31 décembre 2026 — Android : la roue du Qahal, pleine et à l'encre *(local)*
+
+- Le texte du panneau se lisait au travers du bouton pendant le défilement : son
+  fond est désormais plein.
+- La roue passe de l'or à l'encre, comme sur iOS : l'or reste aux intraduisibles
+  et aux noms de YHWH.
+
+### Pourquoi cette entrée est locale
+
+Un bouton de l'app Android ; iOS a déjà l'encre, et rien ne change dans `dist/`.
