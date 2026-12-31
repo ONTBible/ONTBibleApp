@@ -33,8 +33,8 @@ struct LexiconSheetHeader<Details: View>: View {
                     .font(OriginalScriptFont.font(script, size: 40, theme: theme))
                     .shrinksRatherThanBreakingWords(in: hebrew)
             }
-            forms(greekForms, in: .greek)
-            forms(slavonicForms, in: .slavonic)
+            originalScript(greekForms, in: .greek)
+            originalScript(slavonicForms, in: .slavonic)
             Text(UnbrokenTranscription.display(title))
                 .font(ONTUI.hebreu(.ecran(26)))
                 .foregroundStyle(titleColor)
@@ -44,9 +44,9 @@ struct LexiconSheetHeader<Details: View>: View {
     }
 
     @ViewBuilder
-    private func forms(_ forms: [String], in language: SourceLanguage) -> some View {
-        if !forms.isEmpty {
-            let line = forms.joined(separator: " · ")
+    private func originalScript(_ spellings: [String], in language: SourceLanguage) -> some View {
+        if !spellings.isEmpty {
+            let line = spellings.joined(separator: " · ")
             Text(line)
                 .font(OriginalScriptFont.font(language, size: hebrew == nil ? 40 : 24, theme: theme))
                 .shrinksRatherThanBreakingWords(in: line)
