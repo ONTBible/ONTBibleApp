@@ -351,6 +351,9 @@
         <item quantity="other">%1$d个词条</item>
     </plurals>
     <string name="divine_name">YHWH 之名</string>
+    <string name="divine_name_hebrew">以希伯来文书写的 YHWH 之名</string>
+    <string name="divine_name_aramaic">以亚兰文书写的 YHWH 之名</string>
+    <string name="divine_name_greek">以希腊文书写的 YHWH 之名</string>
     <string name="nature_person">人物</string>
     <string name="nature_place">地名</string>
     <string name="nature_people">民族</string>

@@ -27,8 +27,10 @@ import com.labibleont.ont.kit.reader.ReadingTheme
 /** `null` : la fiche ne montre ni ne déclare aucune langue, donc aucune ligne (#1147). */
 @StringRes
 internal fun wordLanguageLabel(nature: WordNature, languages: List<SourceLanguage>): Int? {
-    if (nature == WordNature.DIVINE_NAME) return R.string.divine_name
-    return languages.firstOrNull()?.let { LANGUAGE_PHRASES.getValue(it to nature) }
+    val language = languages.firstOrNull()
+    // Un nom de YHWH se dit tel même sans forme d'origine à montrer.
+    if (language == null) return R.string.divine_name.takeIf { nature == WordNature.DIVINE_NAME }
+    return LANGUAGE_PHRASES.getValue(language to nature)
 }
 
 private val LANGUAGE_PHRASES: Map<Pair<SourceLanguage, WordNature>, Int> = mapOf(
@@ -41,6 +43,9 @@ private val LANGUAGE_PHRASES: Map<Pair<SourceLanguage, WordNature>, Int> = mapOf
     (SourceLanguage.GREEK to WordNature.WORD) to R.string.word_greek,
     (SourceLanguage.GREEK to WordNature.VERB) to R.string.verb_greek,
     (SourceLanguage.GREEK to WordNature.WORD_AND_VERB) to R.string.word_and_verb_greek,
+    (SourceLanguage.HEBREW to WordNature.DIVINE_NAME) to R.string.divine_name_hebrew,
+    (SourceLanguage.ARAMAIC to WordNature.DIVINE_NAME) to R.string.divine_name_aramaic,
+    (SourceLanguage.GREEK to WordNature.DIVINE_NAME) to R.string.divine_name_greek,
 )
 
 /** La langue où le texte écrit le nom, pas son origine : *Parʿoh* est un « Nom en hébreu ». `null` : rien à dire. */

@@ -1376,3 +1376,12 @@ suit de son côté, et rien ne change dans `dist/`.
 ### Pourquoi cette entrée est locale
 
 Un bouton de l'app Android ; iOS a déjà l'encre, et rien ne change dans `dist/`.
+
+## 31 décembre 2026 — Android : un nom de YHWH dit sa langue (#1217) *(local)*
+
+- Sous le titre de sa fiche : « Nom de YHWH en hébreu », « en araméen » ou « en
+  grec », et « Nom de YHWH » seul sans forme d'origine.
+
+### Pourquoi cette entrée est locale
+
+La parité d'un libellé d'iOS ; rien ne change dans `dist/`.

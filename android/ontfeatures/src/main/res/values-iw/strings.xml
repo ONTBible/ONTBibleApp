@@ -366,6 +366,9 @@
         <item quantity="other">⁨%1$d⁩ ערכים</item>
     </plurals>
     <string name="divine_name">משמות יהוה</string>
+    <string name="divine_name_hebrew">משמות יהוה, בעברית</string>
+    <string name="divine_name_aramaic">משמות יהוה, בארמית</string>
+    <string name="divine_name_greek">משמות יהוה, ביוונית</string>
     <string name="nature_person">אישיות</string>
     <string name="nature_place">מקום</string>
     <string name="nature_people">עם</string>
