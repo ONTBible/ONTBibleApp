@@ -78,10 +78,14 @@ class PrintedBibleGestureTest {
     }
 
     private fun send(down: Long, at: Long, action: Int, vararg points: Pair<Float, Float>) {
+        rule.runOnUiThread { dispatch(down, at, action, *points) }
+    }
+
+    private fun dispatch(down: Long, at: Long, action: Int, vararg points: Pair<Float, Float>) {
         val properties = Array(points.size) { i -> PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } }
         val coords = Array(points.size) { i -> PointerCoords().apply { x = points[i].first; y = points[i].second; pressure = 1f; size = 1f } }
         val event = MotionEvent.obtain(down, at, action, points.size, properties, coords, 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
-        rule.runOnUiThread { surface.dispatchTouchEvent(event) }
+        surface.dispatchTouchEvent(event)
         event.recycle()
     }
 
@@ -106,15 +110,20 @@ class PrintedBibleGestureTest {
         send(down, down + 410, MotionEvent.ACTION_UP, fingers(to)[0])
     }
 
+    /**
+     * Les quatre temps d'un seul bloc, leurs dates fixées : espacés à l'horloge,
+     * le second toucher arrivait trop tard sur une machine chargée.
+     */
     private fun doubleTap() {
         // Après un délai, pour ne pas faire un « double toucher » avec le geste d'avant.
         Thread.sleep(600)
         val at = surface.width / 2f to surface.height / 2f
-        repeat(2) {
-            val down = SystemClock.uptimeMillis()
-            send(down, down, MotionEvent.ACTION_DOWN, at)
-            send(down, down + 20, MotionEvent.ACTION_UP, at)
-            Thread.sleep(100)
+        val first = SystemClock.uptimeMillis()
+        rule.runOnUiThread {
+            for (down in longArrayOf(first, first + 100)) {
+                dispatch(down, down, MotionEvent.ACTION_DOWN, at)
+                dispatch(down, down + 20, MotionEvent.ACTION_UP, at)
+            }
         }
     }
 }
