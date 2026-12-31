@@ -13,6 +13,19 @@ le jour où le receveur est arrivé dans ce dépôt.
 
 ---
 
+## 31 décembre 2026 — la Bible imprimée en 3D, et un dos qui étirait sa marque *(local)*
+
+**Vous → La Bible imprimée** montre le livre à venir, qu'on tourne du doigt
+(iOS seulement ; ni le Mac ni Android n'ont la vue). Tout est calculé :
+géométrie, cuir et tranches dans `PrintedBibleFeature`, sans fichier 3D.
+
+`scripts/render-printed-bible.sh <dossier>` en tire cinq images sur le Mac, en
+quelques secondes et sans simulateur : c'est par là qu'on juge une retouche.
+
+Le dos se paramètre **par la longueur**, pas par l'angle (`BookShape.spineArc`).
+Par l'angle, ce qui est marqué au milieu d'un dos bombé s'élargit d'un tiers, et
+la montagne sortait écrasée alors que son dessin était juste.
+
 ## 3 septembre 2026 — une feuille du Mac ne se ferme pas d'un clic à côté *(local)*
 
 Deux captures, deux griefs : « le bas de l'interface est pas ouf, en plus cliquer
@@ -1336,3 +1349,83 @@ d'installation et de mise à jour du paquet les séparent.
 
 Un écran de l'app Android qui rattrape iOS ; rien ne change dans `dist/`, dans
 le backend ni dans la marque.
+
+## 31 décembre 2026 — Android : l'or du Lexique suit la règle d'iOS (#1212) *(local)*
+
+- La rangée dorait tous les mots. Elle ne dore plus que les intraduisibles et
+  les noms de YHWH ; les mots courants passent à l'encre.
+- Le défaut vu sur iPhone (*Yāh* à l'encre) n'existait pas ici : l'écart était
+  dans l'autre sens.
+
+### Éprouvé
+
+- Une épreuve sur les quatre cas de la règle.
+
+### Pourquoi cette entrée est locale
+
+Une couleur de rangée de l'app Android ; iOS porte déjà la règle, le site la
+suit de son côté, et rien ne change dans `dist/`.
+
+## 31 décembre 2026 — Android : la roue du Qahal, pleine et à l'encre *(local)*
+
+- Le texte du panneau se lisait au travers du bouton pendant le défilement : son
+  fond est désormais plein.
+- La roue passe de l'or à l'encre, comme sur iOS : l'or reste aux intraduisibles
+  et aux noms de YHWH.
+
+### Pourquoi cette entrée est locale
+
+Un bouton de l'app Android ; iOS a déjà l'encre, et rien ne change dans `dist/`.
+
+## 31 décembre 2026 — Android : un nom de YHWH dit sa langue (#1217) *(local)*
+
+- Sous le titre de sa fiche : « Nom de YHWH en hébreu », « en araméen » ou « en
+  grec », et « Nom de YHWH » seul sans forme d'origine.
+
+### Pourquoi cette entrée est locale
+
+La parité d'un libellé d'iOS ; rien ne change dans `dist/`.
+
+## 31 décembre 2026 — Android : les textes d'origine sont crédités (#1222) *(local)*
+
+- Compte, « Textes d'origine », au-dessus des licences : une carte par témoin
+  qu'un livre emploie, avec son attribution mot pour mot.
+- Les éditions sous CC BY l'exigent, et l'app ne la montrait nulle part.
+
+### Pourquoi cette entrée est locale
+
+La parité d'un écran d'iOS ; l'attribution vient du manifeste, déjà publié.
+
+## 31 décembre 2026 — Android : le slavon et les manuscrits d'origine (#1215) *(local)*
+
+- Un nom montre sa forme slavonne (Monomakh), « Nom en slavon » ; filtre
+  « Slavon » quand le corpus en porte ; crédit de la fonte dans Compte.
+- Verset d'origine : un bloc nommé par le vault remplace « Chapitre N » ; la
+  feuille s'ouvre sur le témoin qui répond au verset et tait ceux qui ignorent
+  l'unité.
+
+### Pourquoi cette entrée est locale
+
+La parité d'iOS ; le format de `dist/` vient du pipeline, déjà changé (#1219).
+
+## 31 décembre 2026 — Android : la Bible imprimée en 3D (#1227) *(local)*
+
+Compte → « La Bible imprimée » : le même livre que sur iPhone, à tourner au
+doigt. OpenGL ES 3.0, **sans bibliothèque 3D** — le paquet ne grossit que du
+code.
+
+| iOS | Android |
+|---|---|
+| `BookShape`, `BookMesh`, `MountainMark`, `CoverArtwork`, `BookMotion` | transposés en Kotlin, mêmes cotes |
+| noyaux Metal (`BookShader`) | fragment shaders GLSL, cuits à l'ouverture, mêmes constantes |
+| `RealityRenderer` et image d'environnement (`BookStudio`, `BookLight`) | `BookRenderer` : une lumière rasante avec ombre, et les cinq fenêtres calculées dans le shader |
+
+**La limite à connaître** : la lumière n'est pas la même machine des deux côtés.
+La matière et la forme se correspondent ; les reflets, non au pixel près. Une
+retouche du cuir ou de l'or chez iOS (`BookShader.swift`) se recopie dans
+`BookShaders.kt`.
+
+### Pourquoi cette entrée est locale
+
+Seule l'app Android est touchée : ni format, ni route, ni texte nouveau (les
+phrases viennent du catalogue d’iOS). Le Mac a la sienne depuis #1228.

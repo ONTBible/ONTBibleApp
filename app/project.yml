@@ -298,6 +298,8 @@ targets:
           - Alef-Regular.ttf
           - NotoSansHebrew-Regular.ttf
           - Arimo-Variable.ttf
+          # Le slavon du Chazon Avraham (#1215).
+          - Monomakh-Regular.ttf
           - Literata-Regular.ttf
           - Literata-Italic.ttf
           - Literata-SemiBold.ttf

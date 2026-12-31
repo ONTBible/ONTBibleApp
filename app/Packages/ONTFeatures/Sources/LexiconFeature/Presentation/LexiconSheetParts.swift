@@ -23,6 +23,7 @@ struct LexiconSheetHeader<Details: View>: View {
     /// Les noms grecs d'un Shem, sous sa forme hébraïque : « les deux formes
     /// se montrent » (#1063).
     var greekForms: [String] = []
+    var slavonicForms: [String] = []
     @ViewBuilder let details: Details
 
     var body: some View {
@@ -32,18 +33,24 @@ struct LexiconSheetHeader<Details: View>: View {
                     .font(OriginalScriptFont.font(script, size: 40, theme: theme))
                     .shrinksRatherThanBreakingWords(in: hebrew)
             }
-            if !greekForms.isEmpty {
-                let greek = greekForms.joined(separator: " · ")
-                Text(greek)
-                    .font(OriginalScriptFont.font(.greek, size: hebrew == nil ? 40 : 24, theme: theme))
-                    .shrinksRatherThanBreakingWords(in: greek)
-            }
+            originalScript(greekForms, in: .greek)
+            originalScript(slavonicForms, in: .slavonic)
             Text(UnbrokenTranscription.display(title))
                 .font(ONTUI.hebreu(.ecran(26)))
                 .foregroundStyle(titleColor)
             details
         }
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private func originalScript(_ spellings: [String], in language: SourceLanguage) -> some View {
+        if !spellings.isEmpty {
+            let line = spellings.joined(separator: " · ")
+            Text(line)
+                .font(OriginalScriptFont.font(language, size: hebrew == nil ? 40 : 24, theme: theme))
+                .shrinksRatherThanBreakingWords(in: line)
+        }
     }
 }
 

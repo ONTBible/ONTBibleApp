@@ -16,7 +16,13 @@ enum FicheLanguageLabel {
     /// rien dire que « Mot hébreu » sous un mot latin (#1147).
     static func word(_ nature: WordNature, _ language: SourceLanguage?) -> String? {
         switch (nature, language) {
-        case (.divineName, _): String(localized: "Nom de YHWH")
+        case (.divineName, nil): String(localized: "Nom de YHWH")
+        case (.divineName, .hebrew): String(localized: "Nom de YHWH en hébreu")
+        case (.divineName, .aramaic): String(localized: "Nom de YHWH en araméen")
+        case (.divineName, .greek): String(localized: "Nom de YHWH en grec")
+        case (.divineName, .slavonic): String(localized: "Nom de YHWH en slavon")
+        // Aucun verbe slavon : seuls des noms nous viennent par lui.
+        case (_, .slavonic): String(localized: "Mot slavon")
         case (_, nil): nil
         case (.word, .hebrew): String(localized: "Mot hébreu")
         case (.verb, .hebrew): String(localized: "Verbe hébreu")
@@ -88,6 +94,7 @@ enum FicheLanguageLabel {
         case [.aramaic, .greek]: String(localized: "Nom en araméen et en grec")
         case [.aramaic]: String(localized: "Nom en araméen")
         case [.greek]: String(localized: "Nom en grec")
+        case [.slavonic]: String(localized: "Nom en slavon")
         default: String(localized: "Nom en hébreu")
         }
     }
@@ -121,7 +128,8 @@ extension ONTColors {
 /// L'écriture d'origine d'une fiche, dans la fonte qui la dessine.
 ///
 /// L'hébreu carré prend la fonte hébraïque de l'interface (Ezra SIL par
-/// défaut) ; le grec, Literata droite, qui dessine le grec polytonique.
+/// défaut) ; le grec, Literata droite, qui dessine le grec polytonique ; le
+/// slavon, Monomakh.
 @MainActor
 enum OriginalScriptFont {
     static func font(
@@ -130,6 +138,7 @@ enum OriginalScriptFont {
     ) -> Font {
         switch language {
         case .greek: .custom(ONTFonts.names, size: ONTUI.points(size), relativeTo: style)
+        case .slavonic: .custom(ONTFonts.slavonic, size: ONTUI.points(size), relativeTo: style)
         case .hebrew, .aramaic: theme.hebreuDInterface(ONTUI.points(size))
         }
     }

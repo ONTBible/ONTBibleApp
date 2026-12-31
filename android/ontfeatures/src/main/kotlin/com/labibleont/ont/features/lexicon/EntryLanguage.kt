@@ -27,8 +27,10 @@ import com.labibleont.ont.kit.reader.ReadingTheme
 /** `null` : la fiche ne montre ni ne déclare aucune langue, donc aucune ligne (#1147). */
 @StringRes
 internal fun wordLanguageLabel(nature: WordNature, languages: List<SourceLanguage>): Int? {
-    if (nature == WordNature.DIVINE_NAME) return R.string.divine_name
-    return languages.firstOrNull()?.let { LANGUAGE_PHRASES.getValue(it to nature) }
+    val language = languages.firstOrNull()
+    // Un nom de YHWH se dit tel même sans forme d'origine à montrer.
+    if (language == null) return R.string.divine_name.takeIf { nature == WordNature.DIVINE_NAME }
+    return LANGUAGE_PHRASES.getValue(language to nature)
 }
 
 private val LANGUAGE_PHRASES: Map<Pair<SourceLanguage, WordNature>, Int> = mapOf(
@@ -41,6 +43,14 @@ private val LANGUAGE_PHRASES: Map<Pair<SourceLanguage, WordNature>, Int> = mapOf
     (SourceLanguage.GREEK to WordNature.WORD) to R.string.word_greek,
     (SourceLanguage.GREEK to WordNature.VERB) to R.string.verb_greek,
     (SourceLanguage.GREEK to WordNature.WORD_AND_VERB) to R.string.word_and_verb_greek,
+    (SourceLanguage.HEBREW to WordNature.DIVINE_NAME) to R.string.divine_name_hebrew,
+    (SourceLanguage.ARAMAIC to WordNature.DIVINE_NAME) to R.string.divine_name_aramaic,
+    (SourceLanguage.GREEK to WordNature.DIVINE_NAME) to R.string.divine_name_greek,
+    // Aucun verbe slavon : seuls des noms nous viennent par lui.
+    (SourceLanguage.SLAVONIC to WordNature.WORD) to R.string.word_slavonic,
+    (SourceLanguage.SLAVONIC to WordNature.VERB) to R.string.word_slavonic,
+    (SourceLanguage.SLAVONIC to WordNature.WORD_AND_VERB) to R.string.word_slavonic,
+    (SourceLanguage.SLAVONIC to WordNature.DIVINE_NAME) to R.string.divine_name_slavonic,
 )
 
 /** La langue où le texte écrit le nom, pas son origine : *Parʿoh* est un « Nom en hébreu ». `null` : rien à dire. */
@@ -51,6 +61,7 @@ internal fun nameLanguageLabel(languages: List<SourceLanguage>): Int? {
         SourceLanguage.ARAMAIC in languages -> if (greek) R.string.name_aramaic_and_greek else R.string.name_aramaic
         SourceLanguage.HEBREW in languages -> if (greek) R.string.name_hebrew_and_greek else R.string.name_hebrew
         greek -> R.string.name_greek
+        SourceLanguage.SLAVONIC in languages -> R.string.name_slavonic
         else -> null
     }
 }
@@ -104,11 +115,16 @@ internal fun OriginalScriptText(
     modifier: Modifier = Modifier,
 ) {
     val face = LocalHebreuDInterface.current
-    val greek = language == SourceLanguage.GREEK
+    // Le grec et le slavon ont leur fonte ; l'hébreu et l'araméen, celle du lecteur.
+    val own = when (language) {
+        SourceLanguage.GREEK -> ONTFonts.names
+        SourceLanguage.SLAVONIC -> ONTFonts.slavonic
+        SourceLanguage.HEBREW, SourceLanguage.ARAMAIC -> null
+    }
     Text(
         text,
-        fontFamily = if (greek) ONTFonts.names else ONTFonts.hebrewFamily(face),
-        fontSize = (if (greek) size else tailleHebraique(face, size)).sp,
+        fontFamily = own ?: ONTFonts.hebrewFamily(face),
+        fontSize = (if (own != null) size else tailleHebraique(face, size)).sp,
         color = color,
         modifier = modifier,
     )

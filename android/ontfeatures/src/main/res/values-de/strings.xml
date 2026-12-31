@@ -258,6 +258,14 @@
     <string name="hebrew_font_noto_note">Serifenlos, klar und leicht</string>
     <string name="hebrew_font_arimo_note">Serifenlos, geradlinig</string>
     <string name="hebrew_font_alef_note">Serifenlos, rund</string>
+    <string name="printed_bible">Die gedruckte Bibel</string>
+    <string name="printed_bible_footnote">Dieses Buch gibt es noch nicht. So ist es gedacht.</string>
+    <string name="printed_bible_front">Vorderseite</string>
+    <string name="printed_bible_spine">Rücken</string>
+    <string name="printed_bible_fore_edge">Schnitt</string>
+    <string name="printed_bible_description">Bibel in weinrotem Leder mit Goldschnitt</string>
+    <string name="printed_bible_failed">Das Buch konnte nicht dargestellt werden</string>
+    <string name="source_texts">Ursprungstexte</string>
     <string name="open_source_licenses">Open-Source-Lizenzen</string>
     <string name="landmarks">Anhaltspunkte</string>
     <string name="in_the_body">Im Grundtext</string>
@@ -358,6 +366,13 @@
         <item quantity="other">%1$d Einträge</item>
     </plurals>
     <string name="divine_name">Name von YHWH</string>
+    <string name="divine_name_hebrew">Name von YHWH auf Hebräisch</string>
+    <string name="divine_name_aramaic">Name von YHWH auf Aramäisch</string>
+    <string name="divine_name_greek">Name von YHWH auf Griechisch</string>
+    <string name="divine_name_slavonic">Name von YHWH auf Kirchenslawisch</string>
+    <string name="word_slavonic">Kirchenslawisches Wort</string>
+    <string name="name_slavonic">Name auf Kirchenslawisch</string>
+    <string name="language_slavonic">Kirchenslawisch</string>
     <string name="nature_person">Person</string>
     <string name="nature_place">Ort</string>
     <string name="nature_people">Volk</string>

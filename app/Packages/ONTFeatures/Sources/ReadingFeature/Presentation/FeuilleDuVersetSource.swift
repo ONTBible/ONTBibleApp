@@ -70,13 +70,19 @@ public struct VersetAffiche: Identifiable, Hashable, Sendable {
     /// Le bloc du témoin que `texte` reproduit — un chapitre entier, « 12 » —
     /// quand le témoin n'a pas de verset à mettre en face.
     public let bloc: String?
+    /// Le nom du bloc, quand ce n'est pas un chapitre — « 1Q23, fragment 3 ».
+    public let blockLabel: String?
 
-    public init(id: Int, numero: Int, texte: String, mots: [MotAffiche], bloc: String? = nil) {
+    public init(
+        id: Int, numero: Int, texte: String, mots: [MotAffiche], bloc: String? = nil,
+        blockLabel: String? = nil
+    ) {
         self.id = id
         self.numero = numero
         self.texte = texte
         self.mots = mots
         self.bloc = bloc
+        self.blockLabel = blockLabel
     }
 
     /// Le témoin n'a rien en face de ce verset.
@@ -94,8 +100,9 @@ public struct VersetAffiche: Identifiable, Hashable, Sendable {
     public func blockAnnouncement(witness: TemoinAffiche?) -> String? {
         guard let bloc else { return nil }
         guard let name = witness?.nom, !name.isEmpty else {
-            return String(localized: "Chapitre \(bloc)")
+            return blockLabel ?? String(localized: "Chapitre \(bloc)")
         }
+        if let blockLabel { return "\(blockLabel) · \(name)" }
         return String(localized: "Chapitre \(bloc) · \(name)")
     }
 }
@@ -129,10 +136,12 @@ public struct SourceScript: Hashable, Sendable {
     /// porte. Les autres écritures prennent la police de lecture, et le
     /// système supplée les signes qu'elle n'a pas.
     public let usesHebrewFace: Bool
+    let usesSlavonicFace: Bool
 
     public init(languageCode: String) {
         direction = Langue(code: languageCode).versLaGauche ? .rightToLeft : .leftToRight
         usesHebrewFace = Self.hebrewFaceLanguages.contains(languageCode)
+        usesSlavonicFace = languageCode == "cu"  // ne se traduit pas : code ISO 639
     }
 
     private static let hebrewFaceLanguages: Set<String> = ["he", "hbo", "arc"]
@@ -141,7 +150,8 @@ public struct SourceScript: Hashable, Sendable {
     public static let hebrew = SourceScript(languageCode: "he")
 
     func font(_ theme: ONTTheme) -> Font {
-        usesHebrewFace ? theme.type.hebrew.font : theme.type.corpus.font
+        if usesHebrewFace { return theme.type.hebrew.font }
+        return usesSlavonicFace ? theme.type.slavonic.font : theme.type.corpus.font
     }
 
     /// Le bord où commence une ligne, dans un conteneur qui court vers la droite.
@@ -279,6 +289,8 @@ public struct FeuilleDuVersetSource: View {
         }
         .background(theme.background)
         .environment(\.sourceScript, script)
+        // Le mot sous les yeux est celui de l'autre témoin : on repart du premier.
+        .onChange(of: temoinChoisi) { mot = 0 }
     }
 
     // MARK: - L'en-tête
@@ -1080,37 +1092,64 @@ private struct FlotDeMots: View {
 
 // MARK: - Le point d'entrée depuis la lecture
 
-extension FeuilleDuVersetSource {
-    /// Ouvre la feuille sur un verset désigné par sa position.
-    ///
-    /// **La traduction se fait ici et non au point d'appel** : la vue de
-    /// lecture n'a pas à savoir ce qu'`ONTKit` appelle un témoin, elle n'a qu'à
-    /// tendre le dépôt que la composition lui a donné.
-    ///
-    /// Le dépôt arrive en paramètre plutôt que par l'environnement — voir
-    /// `FicheDunMotKey`, qui dit pourquoi les deux ne voyagent pas de la même
-    /// façon. Ici, rien n'est chargé qui ne soit déjà en cache : le manifeste
-    /// fait deux kilo-octets, et le fichier du témoin est gardé par le dépôt
-    /// d'une ouverture à l'autre.
-    ///
-    /// `temoinChoisi` reste `.constant` : le sélecteur ne paraît qu'à partir de
-    /// deux témoins, et l'app n'en embarque qu'un. Le jour où le grec arrive,
-    /// c'est ici qu'il faudra un `@State` — le rendre maintenant serait tenir
-    /// un état que rien ne peut encore faire changer.
-    init(titreDeLUnite: String, position: PositionDeVerset, sources: any SourcesRepository) {
-        let duLivre = sources.sources(livre: position.livre)
-        let temoins = duLivre.temoinsDisponibles.map(TemoinAffiche.init)
-        let premier = temoins.first?.id ?? ""
-        let versets =
-            sources.unite(livre: position.livre, temoin: premier, unite: position.unite)?
-            .versets.map(VersetAffiche.init) ?? []
-        self.init(
-            titreDeLUnite: titreDeLUnite,
-            temoins: temoins,
-            versets: versets,
-            transmission: duLivre.transmission?.explication,
-            temoinChoisi: .constant(premier),
+/// La feuille du verset d'origine, ouverte sur un verset de la lecture.
+///
+/// **La traduction se fait ici et non au point d'appel** : la vue de lecture
+/// n'a pas à savoir ce qu'`ONTKit` appelle un témoin, elle n'a qu'à tendre le
+/// dépôt que la composition lui a donné. Il arrive en paramètre plutôt que par
+/// l'environnement — voir `FicheDunMotKey`, qui dit pourquoi.
+///
+/// Rien n'est chargé qui ne soit gardé : le manifeste fait deux kilo-octets, et
+/// le dépôt conserve le fichier d'un témoin d'une ouverture à l'autre.
+struct SourceVerseSheet: View {
+    let unitTitle: String
+    let position: PositionDeVerset
+    let sources: any SourcesRepository
+
+    /// `nil` tant que le lecteur n'a pas choisi : le témoin par défaut suit
+    /// alors le verset ouvert.
+    @State private var chosenWitness: String?
+
+    var body: some View {
+        let ofTheBook = sources.sources(livre: position.livre)
+        let offered = SourceWitnessChoice.offered(
+            ofTheBook.temoinsDisponibles.map {
+                ($0, sources.unite(livre: position.livre, temoin: $0.cle, unite: position.unite))
+            })
+        let selected =
+            chosenWitness ?? SourceWitnessChoice.initial(offered, position: position.position) ?? ""
+
+        FeuilleDuVersetSource(
+            titreDeLUnite: unitTitle,
+            temoins: offered.map { TemoinAffiche($0.witness) },
+            versets: offered.first { $0.witness.cle == selected }?
+                .unit?.versets.map(VersetAffiche.init) ?? [],
+            transmission: ofTheBook.transmission?.explication,
+            temoinChoisi: Binding(get: { selected }, set: { chosenWitness = $0 }),
             positionInitiale: position.position
         )
+    }
+}
+
+/// Quels témoins proposer pour une unité, et lequel montrer d'abord.
+enum SourceWitnessChoice {
+    typealias Candidate = (witness: Temoin, unit: UniteSource?)
+
+    /// Ceux qui ont quelque chose à dire de l'unité. Quand aucun n'en a, tous :
+    /// la feuille dit alors l'absence sous leur nom, au lieu de se taire.
+    static func offered(_ candidates: [Candidate]) -> [Candidate] {
+        let speaking = candidates.filter { candidate in
+            candidate.unit?.versets.contains { $0.counterpart != .none } == true
+        }
+        return speaking.isEmpty ? candidates : speaking
+    }
+
+    /// Le premier qui répond au verset ouvert, sinon le premier tout court.
+    static func initial(_ offered: [Candidate], position: Int) -> String? {
+        let answering = offered.first { candidate in
+            guard let verses = candidate.unit?.versets, verses.indices.contains(position) else { return false }
+            return verses[position].counterpart != .none
+        }
+        return (answering ?? offered.first)?.witness.cle
     }
 }

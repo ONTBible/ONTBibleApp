@@ -52,15 +52,17 @@ internal fun LexiconSheetHeader(
     titleColor: Color,
     script: SourceLanguage = SourceLanguage.HEBREW,
     greekForms: List<String> = emptyList(),
+    slavonicForms: List<String> = emptyList(),
     details: @Composable ColumnScope.() -> Unit = {},
 ) {
     val theme = LocalReadingTheme.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         original?.let { OriginalScriptText(it, script, size = 40f, color = ONTColors.ink(theme)) }
-        if (greekForms.isNotEmpty()) {
+        for ((spellings, language) in listOf(greekForms to SourceLanguage.GREEK, slavonicForms to SourceLanguage.SLAVONIC)) {
+            if (spellings.isEmpty()) continue
             OriginalScriptText(
-                greekForms.joinToString(" · "),
-                SourceLanguage.GREEK,
+                spellings.joinToString(" · "),
+                language,
                 size = if (original == null) 40f else 24f,
                 color = ONTColors.ink(theme),
             )

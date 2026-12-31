@@ -31,6 +31,7 @@ struct ReadingModelTests {
     struct SourcesMuettes: SourcesRepository {
         func sources(livre: String) -> SourcesDuLivre { .aucune(nil) }
         func unite(livre: String, temoin: String, unite: String) -> UniteSource? { nil }
+        func witnessesInUse() -> [Temoin] { [] }
     }
 
     /// Même comportement que le vrai stockage : `remove` marque, il ne détruit

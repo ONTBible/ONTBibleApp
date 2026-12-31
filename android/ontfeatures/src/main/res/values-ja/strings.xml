@@ -255,6 +255,14 @@
     <string name="hebrew_font_noto_note">サンセリフ、明快で軽やか</string>
     <string name="hebrew_font_arimo_note">サンセリフ、率直</string>
     <string name="hebrew_font_alef_note">サンセリフ、丸みのある</string>
+    <string name="printed_bible">印刷版の聖書</string>
+    <string name="printed_bible_footnote">この本はまだ存在しません。これは構想の姿です。</string>
+    <string name="printed_bible_front">表紙</string>
+    <string name="printed_bible_spine">背表紙</string>
+    <string name="printed_bible_fore_edge">小口</string>
+    <string name="printed_bible_description">ワインレッドの革装、三方金の聖書</string>
+    <string name="printed_bible_failed">本を描画できませんでした</string>
+    <string name="source_texts">原典</string>
     <string name="open_source_licenses">オープンソースライセンス</string>
     <string name="landmarks">目印</string>
     <string name="in_the_body">本文中</string>
@@ -351,6 +359,13 @@
         <item quantity="other">%1$d件の項目</item>
     </plurals>
     <string name="divine_name">YHWHの名</string>
+    <string name="divine_name_hebrew">ヘブライ語表記のYHWHの名</string>
+    <string name="divine_name_aramaic">アラム語表記のYHWHの名</string>
+    <string name="divine_name_greek">ギリシア語表記のYHWHの名</string>
+    <string name="divine_name_slavonic">教会スラヴ語表記のYHWHの名</string>
+    <string name="word_slavonic">教会スラヴ語の単語</string>
+    <string name="name_slavonic">教会スラヴ語表記の名</string>
+    <string name="language_slavonic">教会スラヴ語</string>
     <string name="nature_person">人物</string>
     <string name="nature_place">地名</string>
     <string name="nature_people">民族</string>

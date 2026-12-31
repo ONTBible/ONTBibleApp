@@ -146,6 +146,7 @@ class ForgetDiskRepositoriesTest {
     /** Un paquet sans rien : tout ce qui se lit vient du disque. */
     private object MutePackage : SourcesRepository {
         override fun sources(book: String): BookSources = BookSources.None(null)
+        override fun witnessesInUse() = emptyList<com.labibleont.ont.kit.sources.Witness>()
         override fun unit(book: String, witness: String, unit: String): SourceUnit? = null
     }
 }

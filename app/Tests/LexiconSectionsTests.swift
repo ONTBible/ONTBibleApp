@@ -312,6 +312,23 @@ struct LexiconSectionsTests {
         #expect(!ids(model, .fixed).contains { $0.hasPrefix("source:") })
     }
 
+    /// *Zucheus* n'a pas d'autre témoin que le slavon (#1215).
+    @Test("un nom slavon se filtre, se cherche par sa forme, et n'est pas dit hébreu")
+    func slavonicName() async {
+        let zucheus = ShemEntry(
+            lemma: "Zucheus", title: "Zucheus", language: SourceLanguage(code: "cu"), slavonic: ["ꙁухе"])
+        let model = LexiconModel(
+            glossary: Glossary(stored: []), shemot: Shemot(stored: names + [zucheus]),
+            feuilles: NoPronunciation())
+        await model.prepared()
+        #expect(ids(model, .shemot, .slavonic) == ["nom:Zucheus"])
+        #expect(!ids(model, .shemot, .hebrew).contains("nom:Zucheus"))
+        #expect(ids(model, .all, .all, "ꙁухе") == ["nom:Zucheus"])
+        #expect(model.availableLanguages == [.slavonic])
+        let withoutSlavonic = await sourcesModel()
+        #expect(withoutSlavonic.availableLanguages == [.hebrew, .aramaic, .greek])
+    }
+
     /// Un nom écrit en araméen et en grec paraît sous les deux choix.
     @Test("la langue se combine au filtre, et un nom à deux langues est sous les deux")
     func languageChoice() async {

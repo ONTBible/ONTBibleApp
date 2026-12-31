@@ -43,6 +43,7 @@ import com.labibleont.ont.kit.reader.DailyVerse
 import com.labibleont.ont.kit.search.SearchRecord
 import com.labibleont.ont.kit.sources.BookSources
 import com.labibleont.ont.kit.sources.SourceUnit
+import com.labibleont.ont.kit.sources.Witness
 import java.io.File
 
 /**
@@ -619,6 +620,11 @@ public class DiskSourcesRepository internal constructor(
 
     override fun sources(book: String): BookSources =
         disk.sources(book) ?: bundle.sources(book)
+
+    override fun witnessesInUse(): List<Witness> {
+        val shelf = disk
+        return if (shelf.hasManifest()) shelf.witnessesInUse() else bundle.witnessesInUse()
+    }
 
     override fun unit(book: String, witness: String, unit: String): SourceUnit? {
         val shelf = disk

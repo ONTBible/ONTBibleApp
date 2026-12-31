@@ -138,6 +138,7 @@ internal fun DtoShemEntry.versDomaine(): ShemEntry =
         glossCount = glossCount,
         language = SourceLanguage.of(language),
         greek = greek.map { GreekForm(it.strong, it.form) },
+        slavonic = sourceForms.filter { SourceLanguage.of(it.language) == SourceLanguage.SLAVONIC }.map { it.form },
         natures = natures.mapNotNull(ShemNature::of),
     )
 
@@ -151,6 +152,7 @@ internal fun ShemIndexEntry.versDomaine(): ShemEntry =
         glossCount = glossCount,
         language = SourceLanguage.of(language),
         greek = greek.map { GreekForm(it.strong, it.form) },
+        slavonic = sourceForms.filter { SourceLanguage.of(it.language) == SourceLanguage.SLAVONIC }.map { it.form },
         natures = natures.mapNotNull(ShemNature::of),
     )
 

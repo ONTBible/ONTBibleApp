@@ -64,6 +64,12 @@ public object ONTFonts {
     public val names: FontFamily get() = family(ReadingFont.LITERATA)
 
     /**
+     * **Le slavon** — Monomakh, OFL (#1215). Elle dessine ꙁ, ꙑ, le titlo et les
+     * lettres suscrites d'un même trait ; Literata n'a pas le cyrillique.
+     */
+    public val slavonic: FontFamily get() = FontFamily(Font(R.font.monomakh_regular, FontWeight.Normal))
+
+    /**
      * L'échelle d'un nom hébreu posé **là où Jost était** : à hauteur d'x
      * égale, Literata 0,507 contre Jost 0,460 (OS/2 sxHeight ÷ unitsPerEm).
      * Là où la fonte système était, Literata garde la taille : Roboto est à

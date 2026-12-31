@@ -259,6 +259,14 @@
     <string name="hebrew_font_noto_note">Sans empattement, nette et légère</string>
     <string name="hebrew_font_arimo_note">Sans empattement, franche</string>
     <string name="hebrew_font_alef_note">Sans empattement, ronde</string>
+    <string name="printed_bible">La Bible imprimée</string>
+    <string name="printed_bible_footnote">Ce livre n’existe pas encore. Voici comment il est imaginé.</string>
+    <string name="printed_bible_front">Face</string>
+    <string name="printed_bible_spine">Dos</string>
+    <string name="printed_bible_fore_edge">Tranche</string>
+    <string name="printed_bible_description">Bible reliée en cuir bordeaux, tranches dorées</string>
+    <string name="printed_bible_failed">Le livre n’a pas pu être dessiné</string>
+    <string name="source_texts">Textes d\'origine</string>
     <string name="open_source_licenses">Licences open source</string>
     <string name="landmarks">Repères</string>
     <string name="in_the_body">Dans le corps</string>
@@ -359,6 +367,13 @@
         <item quantity="other">%1$d fiches</item>
     </plurals>
     <string name="divine_name">Nom de YHWH</string>
+    <string name="divine_name_hebrew">Nom de YHWH en hébreu</string>
+    <string name="divine_name_aramaic">Nom de YHWH en araméen</string>
+    <string name="divine_name_greek">Nom de YHWH en grec</string>
+    <string name="divine_name_slavonic">Nom de YHWH en slavon</string>
+    <string name="word_slavonic">Mot slavon</string>
+    <string name="name_slavonic">Nom en slavon</string>
+    <string name="language_slavonic">Slavon</string>
     <string name="nature_person">Personne</string>
     <string name="nature_place">Lieu</string>
     <string name="nature_people">Peuple</string>

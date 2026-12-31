@@ -458,6 +458,11 @@ private struct RangeeDeNom: View {
                     text: greek,
                     font: OriginalScriptFont.font(.greek, size: 19, theme: theme, relativeTo: .body))
                     .foregroundStyle(.secondary)
+            } else if let slavonic = nom.slavonic.first {
+                WordWrappingHebrew(
+                    text: slavonic,
+                    font: OriginalScriptFont.font(.slavonic, size: 19, theme: theme, relativeTo: .body))
+                    .foregroundStyle(.secondary)
             }
         }
     }

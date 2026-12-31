@@ -2,6 +2,7 @@ package com.labibleont.ont.features.reading
 
 import androidx.compose.ui.unit.LayoutDirection
 import com.labibleont.ont.kit.sources.SourceLanguage
+import com.labibleont.ont.kit.sources.SourceVerse
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,4 +90,28 @@ class SourceVerseSheetTest {
         assertFalse(texte.contains("FilterChip("))
         assertEquals(1, Regex("""ONTConnectedChoice\(\s*options = witnesses""").findAll(texte).count())
     }
+
+    @Test
+    fun `la feuille s'ouvre sur le témoin qui répond au verset, et tait ceux qui ignorent l'unité`() {
+        val offered = offeredWitnesses(
+            listOf("silent" to verses("", ""), "late" to verses("", "beta"), "full" to verses("alpha", "beta")),
+        )
+
+        assertEquals(listOf("late", "full"), offered.map { it.first })
+        assertEquals(1, initialWitness(offered.map { it.second }, rank = 0))
+        assertEquals(0, initialWitness(offered.map { it.second }, rank = 1))
+    }
+
+    @Test
+    fun `quand aucun témoin ne couvre l'unité, ils restent tous nommés`() {
+        assertEquals(1, offeredWitnesses(listOf("silent" to verses(""))).size)
+    }
+
+    @Test
+    fun `un fragment porte son nom, et non un numéro de chapitre`() {
+        assertEquals("Scroll A, fragment 9 · Example", namedBlock("Scroll A, fragment 9", "Example"))
+        assertEquals("Scroll A, fragment 9", namedBlock("Scroll A, fragment 9", null))
+    }
+
+    private fun verses(vararg texts: String) = texts.mapIndexed { i, text -> SourceVerse(rank = i, number = i + 1, text = text) }
 }

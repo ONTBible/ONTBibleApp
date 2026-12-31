@@ -46,6 +46,14 @@ struct DisplayedLanguageTests {
         #expect(Self.word(hebrew: "קָהָל").displayedLanguage == .hebrew)
     }
 
+    @Test("Un nom de YHWH dit aussi sa langue")
+    func aDivineNameSaysItsLanguage() {
+        let unknown = FicheLanguageLabel.word(.divineName, nil)
+        let labels = SourceLanguage.allCases.map { FicheLanguageLabel.word(.divineName, $0) }
+        #expect(!labels.contains(nil) && !labels.contains(unknown))
+        #expect(Set(labels).count == SourceLanguage.allCases.count)
+    }
+
     private static func word(hebrew: String?) -> GlossaryEntry {
         GlossaryEntry(
             lemma: "mot", title: "mot", tagged: false, forms: [], hebrew: hebrew,
