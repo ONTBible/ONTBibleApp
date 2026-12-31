@@ -883,6 +883,25 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             2>&1 | tee ../brut-mac.log | xcbeautify --renderer github-actions
 
+      # **La livraison est universelle, les épreuves ne l'étaient pas.** Elles
+      # tournent sur une puce Apple et ne compilent que pour elle ; l'archive
+      # compile aussi pour Intel, où des types manquent. Le 31 décembre 2026,
+      # un `Float16` est passé au vert jusqu'à `dev` et y a cassé la livraison.
+      - name: Le Mac compile aussi pour Intel
+        working-directory: ONTBibleApp/app
+        run: |
+          set -o pipefail
+          xcodebuild build \
+              -derivedDataPath "$RUNNER_WORKSPACE/DerivedData" \
+            -project ONT.xcodeproj \
+            -scheme ONTMac \
+            -destination "generic/platform=macOS" \
+            ARCHS=x86_64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            2>&1 | tee ../brut-mac-intel.log | xcbeautify --renderer github-actions
+
       # **Ce que `xcbeautify` avale.**
       #
       # Il rend la sortie lisible en ne gardant que ce qu'il sait nommer. Les

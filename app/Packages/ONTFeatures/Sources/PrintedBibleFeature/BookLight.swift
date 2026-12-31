@@ -17,6 +17,14 @@ enum BookLight {
         var colour: SIMD3<Float>
     }
 
+    /// Les bits d'un flottant sur 16 bits. `Float16` n'existe pas sur les Mac
+    /// Intel, que l'app sert encore. Vaut de 2⁻¹⁴ à 65 504 : la lumière y tient.
+    private static func halfFloatBits(_ value: Float) -> UInt16 {
+        let exponentShift: UInt32 = (127 - 15) << 23
+        let rounding: UInt32 = 1 << 12
+        return UInt16((value.bitPattern - exponentShift + rounding) >> 13)
+    }
+
     static func surroundings(width: Int = 512) throws -> CGImage {
         let height = width / 2
         let lamps = [
@@ -31,7 +39,7 @@ enum BookLight {
             Lamp(direction: simd_normalize([-0.45, 0.25, -0.85]), reach: 0.91, softness: 0.08,
                  colour: [3.4, 3.1, 2.8]),
         ]
-        var pixels = [Float16](repeating: 1, count: width * height * 4)
+        var pixels = [UInt16](repeating: halfFloatBits(1), count: width * height * 4)
         for row in 0..<height {
             let polar = (Float(row) + 0.5) / Float(height) * .pi
             for column in 0..<width {
@@ -46,9 +54,9 @@ enum BookLight {
                     light += lamp.colour * share * share * (3 - 2 * share)
                 }
                 let at = (row * width + column) * 4
-                pixels[at] = Float16(light.x)
-                pixels[at + 1] = Float16(light.y)
-                pixels[at + 2] = Float16(light.z)
+                pixels[at] = halfFloatBits(light.x)
+                pixels[at + 1] = halfFloatBits(light.y)
+                pixels[at + 2] = halfFloatBits(light.z)
             }
         }
         let data = pixels.withUnsafeBytes { Data($0) }
