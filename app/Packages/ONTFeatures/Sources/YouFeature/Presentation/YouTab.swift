@@ -186,6 +186,7 @@ public struct YouTab: View {
                         Label("Langue du pont", systemImage: "globe")
                     }
                     .ontCarteDeLigne()
+                    .ontMenuSuitLeSchema("bridge-language")
                 }
                 // Le nom court par défaut — « Titos » plutôt que « El Titos » —,
                 // le nom complet du vault pour qui l'allume. Gloire, 16 décembre
@@ -204,6 +205,7 @@ public struct YouTab: View {
                     Label("Numérotation des livres", systemImage: "number")
                 }
                 .ontCarteDeLigne()
+                .ontMenuSuitLeSchema("book-numbering")
             } header: {
                 Text("Le Corpus")
                     .font(ONTUI.enteteDeListe)

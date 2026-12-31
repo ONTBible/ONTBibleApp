@@ -247,6 +247,13 @@ extension View {
     public func ontCarteDeLigne() -> some View { modifier(ONTCarteDeLigne()) }
     public func ontLigneNue() -> some View { modifier(ONTLigneNue()) }
 
+    /// Rebâtit un menu déroulant du Mac quand le schéma passe de clair à
+    /// sombre : sans cela, son titre garde l'encre d'avant, illisible jusqu'à
+    /// la relance (#1229).
+    ///
+    /// `menu` distingue les voisins : deux rangées au même `id` se confondent.
+    public func ontMenuSuitLeSchema(_ menu: String) -> some View { modifier(ONTMenuSuitLeSchema(menu: menu)) }
+
     /// La rangée d'une liste de cartes — nue sur le Mac, `ontRow` sur iOS.
     ///
     /// Un seul appel, parce que les empiler ne marche pas : deux
@@ -341,6 +348,19 @@ extension View {
             }
         #else
             self
+        #endif
+    }
+}
+
+private struct ONTMenuSuitLeSchema: ViewModifier {
+    let menu: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+            content.id("\(menu)-\(colorScheme)")
+        #else
+            content
         #endif
     }
 }
