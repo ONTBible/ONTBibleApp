@@ -215,6 +215,14 @@ extension ONTSources.Manifeste {
             transmission: transmission
         )
     }
+
+    /// Un témoin que le manifeste nomme sans qu'aucun livre ne le porte n'est
+    /// pas distribué : il n'a pas à être crédité.
+    func witnessesInUse() -> [ONTKit.Temoin] {
+        Set(livres.values.flatMap(\.temoins.keys)).sorted().compactMap { key in
+            temoins[key].map { ONTKit.Temoin(cle: key, $0) }
+        }
+    }
 }
 
 extension ONTSources.LivreSources {
@@ -301,6 +309,12 @@ public final class BundleSourcesRepository: SourcesRepository, @unchecked Sendab
             let dto = manifeste.temoins[cle]
         else { return nil }
         return leFichier(chemin)?.unite(id, temoin: Temoin(cle: cle, dto))
+    }
+
+    public func witnessesInUse() -> [Temoin] {
+        lock.lock()
+        defer { lock.unlock() }
+        return leManifeste()?.witnessesInUse() ?? []
     }
 
     /// À appeler **le verrou tenu**.
