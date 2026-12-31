@@ -259,6 +259,13 @@
     <string name="hebrew_font_noto_note">Sin serifa, nítida y ligera</string>
     <string name="hebrew_font_arimo_note">Sin serifa, franca</string>
     <string name="hebrew_font_alef_note">Sin serifa, redondeada</string>
+    <string name="printed_bible">La Biblia impresa</string>
+    <string name="printed_bible_footnote">Este libro todavía no existe. Así es como se imagina.</string>
+    <string name="printed_bible_front">Portada</string>
+    <string name="printed_bible_spine">Lomo</string>
+    <string name="printed_bible_fore_edge">Canto</string>
+    <string name="printed_bible_description">Biblia encuadernada en piel burdeos, cantos dorados</string>
+    <string name="printed_bible_failed">No se pudo dibujar el libro</string>
     <string name="source_texts">Textos originales</string>
     <string name="open_source_licenses">Licencias de código abierto</string>
     <string name="landmarks">Referencias</string>

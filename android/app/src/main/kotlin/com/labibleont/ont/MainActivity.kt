@@ -211,6 +211,7 @@ import com.labibleont.ont.features.text.ClavierQuiSeRange
 import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.rememberUnitWords
 import com.labibleont.ont.features.you.DailyVerseSettings
+import com.labibleont.ont.features.printedbible.PrintedBibleScreen
 import com.labibleont.ont.features.you.DestinationVous
 import com.labibleont.ont.features.you.WhatsNewModel
 import com.labibleont.ont.features.you.WhatsNewDialog
@@ -1755,6 +1756,7 @@ private fun Racine(
                 DestinationVous.PARUTIONS -> stringResource(FeaturesR.string.new_releases)
                 DestinationVous.CATALOGUE -> "Design system"
                 DestinationVous.REGISTRE_DES_DROITS -> stringResource(FeaturesR.string.registre_titre)
+                DestinationVous.PRINTED_BIBLE -> stringResource(FeaturesR.string.printed_bible)
                 DestinationVous.SOURCE_TEXTS -> stringResource(FeaturesR.string.source_texts)
                 DestinationVous.LICENCES -> stringResource(FeaturesR.string.open_source_licenses)
                 DestinationVous.NOUVEAUTES -> stringResource(FeaturesR.string.whats_new)
@@ -2108,6 +2110,7 @@ private fun Racine(
                         )
                         DestinationVous.PARUTIONS -> ParutionsSettings()
                         DestinationVous.CATALOGUE -> DSCatalog()
+                        DestinationVous.PRINTED_BIBLE -> PrintedBibleScreen()
                         DestinationVous.SOURCE_TEXTS -> SourceTextCredits(sources)
                         DestinationVous.LICENCES -> OpenSourceLicenses()
                         DestinationVous.NOUVEAUTES ->

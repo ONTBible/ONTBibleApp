@@ -1407,3 +1407,25 @@ La parité d'un écran d'iOS ; l'attribution vient du manifeste, déjà publié.
 ### Pourquoi cette entrée est locale
 
 La parité d'iOS ; le format de `dist/` vient du pipeline, déjà changé (#1219).
+
+## 31 décembre 2026 — Android : la Bible imprimée en 3D (#1227) *(local)*
+
+Compte → « La Bible imprimée » : le même livre que sur iPhone, à tourner au
+doigt. OpenGL ES 3.0, **sans bibliothèque 3D** — le paquet ne grossit que du
+code.
+
+| iOS | Android |
+|---|---|
+| `BookShape`, `BookMesh`, `MountainMark`, `CoverArtwork`, `BookMotion` | transposés en Kotlin, mêmes cotes |
+| noyaux Metal (`BookShader`) | fragment shaders GLSL, cuits à l'ouverture, mêmes constantes |
+| `RealityRenderer` et image d'environnement (`BookStudio`, `BookLight`) | `BookRenderer` : une lumière rasante avec ombre, et les cinq fenêtres calculées dans le shader |
+
+**La limite à connaître** : la lumière n'est pas la même machine des deux côtés.
+La matière et la forme se correspondent ; les reflets, non au pixel près. Une
+retouche du cuir ou de l'or chez iOS (`BookShader.swift`) se recopie dans
+`BookShaders.kt`.
+
+### Pourquoi cette entrée est locale
+
+Seule l'app Android est touchée : ni format, ni route, ni texte nouveau (les
+phrases viennent du catalogue d’iOS). Le Mac a la sienne depuis #1228.
