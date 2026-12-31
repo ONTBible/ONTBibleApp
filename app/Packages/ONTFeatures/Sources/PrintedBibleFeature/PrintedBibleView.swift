@@ -1,11 +1,10 @@
-#if canImport(UIKit)
 import ONTDesignSystem
 import SwiftUI
 import simd
 
 /// La Bible imprimée à venir, à tourner entre ses mains. Elle tourne lentement
 /// d'elle-même ; un doigt la fait pivoter, deux la rapprochent, un double
-/// toucher la repose.
+/// toucher la repose. Sur le Mac, la souris et le pavé tactile font de même.
 ///
 /// Le livre n'existe pas encore, et l'écran le dit.
 public struct PrintedBibleView: View {
@@ -85,10 +84,11 @@ public struct PrintedBibleView: View {
 @MainActor
 final class BookHands {
     weak var surface: BookSurface?
-    func move(_ change: (inout BookMotion) -> Void) { surface?.move(change) }
+    func move(_ change: (inout BookMotion) -> Void) { surface?.reel.move(change) }
 }
 
-private struct BookRepresentable: UIViewRepresentable {
+@MainActor
+private struct BookRepresentable {
     let hands: BookHands
     let studio: BookStudio?
     let isShown: Bool
@@ -98,23 +98,41 @@ private struct BookRepresentable: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> BookSurface {
-        let surface = BookSurface()
+    private func makeSurface() -> BookSurface {
+        let surface = BookSurface(frame: .zero)
         hands.surface = surface
         return surface
     }
 
-    func updateUIView(_ surface: BookSurface, context: Context) {
-        if surface.reducesMotion != reducesMotion { surface.reducesMotion = reducesMotion }
-        if surface.isShown != isShown { surface.isShown = isShown }
-        if let studio, context.coordinator.presented !== studio {
-            context.coordinator.presented = studio
-            surface.present(studio)
+    private func update(_ surface: BookSurface, _ coordinator: Coordinator) {
+        let reel = surface.reel
+        if reel.reducesMotion != reducesMotion { reel.reducesMotion = reducesMotion }
+        if reel.isShown != isShown { reel.isShown = isShown }
+        if let studio, coordinator.presented !== studio {
+            coordinator.presented = studio
+            reel.present(studio)
         }
     }
+}
+
+#if canImport(UIKit)
+extension BookRepresentable: UIViewRepresentable {
+    func makeUIView(context: Context) -> BookSurface { makeSurface() }
+
+    func updateUIView(_ surface: BookSurface, context: Context) { update(surface, context.coordinator) }
 
     static func dismantleUIView(_ surface: BookSurface, coordinator: Coordinator) {
-        surface.isShown = false
+        surface.reel.isShown = false
+    }
+}
+#else
+extension BookRepresentable: NSViewRepresentable {
+    func makeNSView(context: Context) -> BookSurface { makeSurface() }
+
+    func updateNSView(_ surface: BookSurface, context: Context) { update(surface, context.coordinator) }
+
+    static func dismantleNSView(_ surface: BookSurface, coordinator: Coordinator) {
+        surface.reel.isShown = false
     }
 }
 #endif
