@@ -361,6 +361,7 @@ extension ShemEntry {
             glossCount: dto.glossCount,
             language: SourceLanguage(code: dto.language),
             greek: dto.greek.map { GreekForm(strong: $0.strong, form: $0.form) },
+            slavonic: dto.sourceForms.filter { SourceLanguage(code: $0.language) == .slavonic }.map(\.form),
             natures: dto.natures.compactMap(ShemNature.init(code:))
         )
     }
@@ -376,6 +377,7 @@ extension ShemEntry {
             glossCount: dto.glossCount,
             language: SourceLanguage(code: dto.language),
             greek: dto.greek.map { GreekForm(strong: $0.strong, form: $0.form) },
+            slavonic: dto.sourceForms.filter { SourceLanguage(code: $0.language) == .slavonic }.map(\.form),
             natures: dto.natures.compactMap(ShemNature.init(code:))
         )
     }

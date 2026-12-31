@@ -46,6 +46,11 @@ public enum ONTFonts {
     /// Affinity.
     public static let hebrew = "EzraSIL"
 
+    /// **Le slavon** — Monomakh, OFL (#1215). Elle dessine `ꙁ`, `ꙑ`, le titlo
+    /// et les lettres suscrites d'un même trait ; Literata n'a pas le
+    /// cyrillique, et le système emprunte ces signes à une autre fonte.
+    public static let slavonic = "Monomakh-Regular"
+
     /// Les titres — Jost, OFL. La géométrique du combination mark.
     ///
     /// C'est la règle du site, que l'app ne suivait qu'à moitié : Jost pour
@@ -403,6 +408,11 @@ public struct ONTTypography: Sendable {
     /// Niveau 1 — le corps de la traduction.
     public var corpus: ONTTextStyle {
         .init(font: .custom(body, fixedSize: size), color: ink)
+    }
+
+    /// Un témoin slavon, à la taille du corps.
+    public var slavonic: ONTTextStyle {
+        .init(font: .custom(ONTFonts.slavonic, fixedSize: size), color: ink)
     }
 
     /// Niveau 1 — un intraduisible, touchable.

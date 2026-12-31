@@ -6707,6 +6707,48 @@
         }
       }
     },
+    "Slavon": {
+      "comment": "Choix de langue dans la feuille du filtre du Lexique, et ligne des crédits de polices : le slavon d'église.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kirchenslawisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Church Slavonic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eslavo eclesiástico"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סלאבית כנסייתית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教会スラヴ語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教会斯拉夫文"
+          }
+        }
+      }
+    },
     "Groupe supprimé": {
       "comment": "Message bref avec « Annuler » (#1123). Un groupe d'onglets vient d'être supprimé.",
       "extractionState": "manual",
@@ -10697,6 +10739,48 @@
         }
       }
     },
+    "Mot slavon": {
+      "comment": "Étiquette sous le titre d'une fiche de mot, comme « Mot hébreu ».",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kirchenslawisches Wort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Church Slavonic word"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Palabra eslava eclesiástica"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "מילה בסלאבית כנסייתית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教会スラヴ語の単語"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教会斯拉夫文词语"
+          }
+        }
+      }
+    },
     "Mots": {
       "comment": "Filtre du Lexique (#1064). Les fiches de mots qui ne sont pas des verbes ; pas les noms propres, qui ont « Shemot ».",
       "extractionState": "manual",
@@ -11471,6 +11555,48 @@
         }
       }
     },
+    "Nom de YHWH en slavon": {
+      "comment": "Comme « Nom de YHWH en hébreu », pour un nom que seul le slavon d'église écrit.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name von YHWH auf Kirchenslawisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name of YHWH in Church Slavonic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre de YHWH en eslavo eclesiástico"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "משמות יהוה, בסלאבית כנסייתית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教会スラヴ語表記のYHWHの名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以教会斯拉夫文书写的 YHWH 之名"
+          }
+        }
+      }
+    },
     "Nom disponible": {
       "localizations": {
         "de": {
@@ -11755,6 +11881,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "以希伯来文书写的名字"
+          }
+        }
+      }
+    },
+    "Nom en slavon": {
+      "comment": "Étiquette sous le titre d'une fiche de nom : la langue où le texte écrit le nom — ici le slavon d'église.",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name auf Kirchenslawisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name in Church Slavonic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre en eslavo eclesiástico"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם בסלאבית כנסייתית"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "教会スラヴ語表記の名"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以教会斯拉夫文书写的名字"
           }
         }
       }

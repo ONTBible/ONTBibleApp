@@ -91,6 +91,7 @@ public final class LexiconModel {
     /// Les filtres et les thèmes que ce corpus peut remplir (#1109).
     public var availableScopes: [Scope] { currentCatalog().scopes }
     public var availableThemes: [WordTheme] { currentCatalog().themes }
+    public var availableLanguages: [LanguageChoice] { currentCatalog().languages }
 
     private func currentCatalog() -> LexiconCatalog {
         // Lues même quand le catalogue est prêt : c'est ce qui fait redessiner
@@ -266,6 +267,7 @@ public final class LexiconModel {
         case hebrew
         case aramaic
         case greek
+        case slavonic
 
         public var label: String {
             switch self {
@@ -273,6 +275,7 @@ public final class LexiconModel {
             case .hebrew: String(localized: "Hébreu")
             case .aramaic: String(localized: "Araméen")
             case .greek: String(localized: "Grec")
+            case .slavonic: String(localized: "Slavon")
             }
         }
 
@@ -283,6 +286,7 @@ public final class LexiconModel {
             case .hebrew: languages.contains(.hebrew)
             case .aramaic: languages.contains(.aramaic)
             case .greek: languages.contains(.greek)
+            case .slavonic: languages.contains(.slavonic)
             }
         }
     }

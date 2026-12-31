@@ -1522,6 +1522,7 @@ pub fn build() -> Result<BuildResult, String> {
                 strong: fiche.source.as_ref().and_then(|s| s.strong.clone()),
                 hebrew: fiche.source.as_ref().map(|s| s.hebreu.clone()),
                 greek: fiche.greek.clone(),
+                source_forms: fiche.source_forms.clone(),
                 natures: fiche.shem_natures.clone(),
                 language: fiche.language.clone(),
                 // Remplis par `with_occurrence_stats`, une fois l'index bâti.
@@ -3551,6 +3552,7 @@ mod tests {
             shem_natures: Vec::new(),
             theme: None,
             greek: Vec::new(),
+            source_forms: Vec::new(),
             language: None,
         };
         wear_fiche(&mut entry, &fiche);
@@ -3587,6 +3589,7 @@ mod tests {
             strong: None,
             hebrew: None,
             greek: Vec::new(),
+            source_forms: Vec::new(),
             natures: Vec::new(),
             forms: Vec::new(),
             body_count: None,
@@ -4031,6 +4034,7 @@ mod tests {
                 shem_natures: Vec::new(),
                 theme: None,
                 greek: Vec::new(),
+                source_forms: Vec::new(),
                 language: None,
             },
         )

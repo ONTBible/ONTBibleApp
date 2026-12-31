@@ -96,9 +96,11 @@ public enum ONTSources {
         public let mots: [Mot]
         /// Le bloc du témoin que `t` reproduit — absent d'un verset ordinaire.
         public let bloc: String?
+        /// Où lire ce bloc, quand le vault le nomme — « 1Q23, fragment 3 ».
+        public let label: String?
 
         enum CodingKeys: String, CodingKey {
-            case n, t, mots, bloc
+            case n, t, mots, bloc, label
         }
 
         public init(from decoder: any Decoder) throws {
@@ -107,6 +109,7 @@ public enum ONTSources {
             t = try c.decode(String.self, forKey: .t)
             mots = try c.decodeIfPresent([Mot].self, forKey: .mots) ?? []
             bloc = try c.decodeIfPresent(String.self, forKey: .bloc)
+            label = try c.decodeIfPresent(String.self, forKey: .label)
         }
     }
 
@@ -177,7 +180,8 @@ extension VersetSource {
             numero: dto.n,
             texte: dto.t,
             mots: dto.mots.enumerated().map(MotSource.init),
-            bloc: dto.bloc
+            bloc: dto.bloc,
+            blockLabel: dto.label
         )
     }
 }
