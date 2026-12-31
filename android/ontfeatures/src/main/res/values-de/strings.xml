@@ -415,4 +415,23 @@
     <string name="download_app">%1$s herunterladen</string>
     <string name="open_missing_verses">Fehlende Verse öffnen</string>
     <string name="external_bible_note">Ein Verweis auf ein Buch, das die ONT noch nicht übersetzt hat, öffnet sich in dieser App, in der Louis-Segond-Übersetzung. Ohne die App öffnet sich YouVersion auf ihrer Website; Bible Strong muss installiert sein.</string>
+    <string name="entry_heading_how_we_know">Woher wir das wissen</string>
+    <string name="entry_heading_pronunciation">Aussprache</string>
+    <string name="entry_heading_forms">Formen</string>
+    <string name="entry_heading_what_the_word_says">Was das Wort sagt</string>
+    <string name="entry_heading_see_also">Siehe auch</string>
+    <string name="entry_heading_same_name">Derselbe Name</string>
+    <string name="entry_heading_in_greek">Auf Griechisch</string>
+    <string name="entry_heading_corpus_use">Was das Korpus daraus macht</string>
+    <string name="entry_heading_text_use">Was der Text daraus macht</string>
+    <string name="entry_heading_singular">Der Singular</string>
+    <string name="entry_heading_plural">Der Plural</string>
+    <string name="entry_heading_plural_meaning">Was der Plural sagt</string>
+    <string name="entry_heading_where_found_feminine">Wo es liegt</string>
+    <string name="entry_heading_where_found_masculine">Wo es liegt</string>
+    <string name="entry_heading_where_found_neuter">Wo es liegt</string>
+    <string name="entry_heading_where_it_is">Wo es liegt</string>
+    <string name="entry_heading_name_book">Das Buch, das diesen Namen trägt</string>
+    <string name="entry_heading_city">Die Stadt</string>
+    <string name="entry_heading_the_name">Der %1$s</string>
 </resources>

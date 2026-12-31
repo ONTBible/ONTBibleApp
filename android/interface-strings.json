@@ -1976,6 +1976,82 @@
     {
       "name": "external_bible_note",
       "ios": "Un renvoi vers un livre que l'ONT n'a pas encore traduit s'ouvre dans cette application, en Louis Segond. Sans l'application, YouVersion s'ouvre sur son site ; Bible Strong doit être installée."
+    },
+    {
+      "name": "entry_heading_how_we_know",
+      "ios": "D'où nous le savons"
+    },
+    {
+      "name": "entry_heading_pronunciation",
+      "ios": "Prononciation"
+    },
+    {
+      "name": "entry_heading_forms",
+      "ios": "Formes"
+    },
+    {
+      "name": "entry_heading_what_the_word_says",
+      "ios": "Ce que le mot dit"
+    },
+    {
+      "name": "entry_heading_see_also",
+      "ios": "Voir aussi"
+    },
+    {
+      "name": "entry_heading_same_name",
+      "ios": "Le même nom"
+    },
+    {
+      "name": "entry_heading_in_greek",
+      "ios": "En grec"
+    },
+    {
+      "name": "entry_heading_corpus_use",
+      "ios": "Ce que le corpus en fait"
+    },
+    {
+      "name": "entry_heading_text_use",
+      "ios": "Ce que le texte en fait"
+    },
+    {
+      "name": "entry_heading_singular",
+      "ios": "Le singulier"
+    },
+    {
+      "name": "entry_heading_plural",
+      "ios": "Le pluriel"
+    },
+    {
+      "name": "entry_heading_plural_meaning",
+      "ios": "Ce que le pluriel dit"
+    },
+    {
+      "name": "entry_heading_where_found_feminine",
+      "ios": "Où elle se trouve"
+    },
+    {
+      "name": "entry_heading_where_found_masculine",
+      "ios": "Où il se trouve"
+    },
+    {
+      "name": "entry_heading_where_found_neuter",
+      "ios": "Où cela se trouve"
+    },
+    {
+      "name": "entry_heading_where_it_is",
+      "ios": "Où c'est"
+    },
+    {
+      "name": "entry_heading_name_book",
+      "ios": "Le livre qui porte son nom"
+    },
+    {
+      "name": "entry_heading_city",
+      "ios": "La ville"
+    },
+    {
+      "name": "entry_heading_the_name",
+      "ios": "Le %@"
     }
   ]
 }

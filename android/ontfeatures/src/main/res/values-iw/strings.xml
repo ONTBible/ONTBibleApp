@@ -424,4 +424,23 @@
     <string name="download_app">הורדת ⁨%1$s⁩</string>
     <string name="open_missing_verses">פתיחת פסוקים חסרים</string>
     <string name="external_bible_note">הפניה לספר שה־ONT טרם תרגם נפתחת באפליקציה הזו, בתרגום לואי סגון. בלי האפליקציה, YouVersion נפתחת באתר שלה; את Bible Strong צריך להתקין.</string>
+    <string name="entry_heading_how_we_know">מניין אנו יודעים זאת</string>
+    <string name="entry_heading_pronunciation">הגייה</string>
+    <string name="entry_heading_forms">צורות</string>
+    <string name="entry_heading_what_the_word_says">מה המילה אומרת</string>
+    <string name="entry_heading_see_also">ראו גם</string>
+    <string name="entry_heading_same_name">אותו השם</string>
+    <string name="entry_heading_in_greek">ביוונית</string>
+    <string name="entry_heading_corpus_use">מה הקורפוס עושה בזה</string>
+    <string name="entry_heading_text_use">מה הטקסט עושה בזה</string>
+    <string name="entry_heading_singular">צורת היחיד</string>
+    <string name="entry_heading_plural">צורת הרבים</string>
+    <string name="entry_heading_plural_meaning">מה צורת הרבים אומרת</string>
+    <string name="entry_heading_where_found_feminine">היכן זה נמצא</string>
+    <string name="entry_heading_where_found_masculine">היכן זה נמצא</string>
+    <string name="entry_heading_where_found_neuter">היכן זה נמצא</string>
+    <string name="entry_heading_where_it_is">היכן זה נמצא</string>
+    <string name="entry_heading_name_book">הספר הנושא את השם</string>
+    <string name="entry_heading_city">העיר</string>
+    <string name="entry_heading_the_name">ה־⁨%1$s⁩</string>
 </resources>

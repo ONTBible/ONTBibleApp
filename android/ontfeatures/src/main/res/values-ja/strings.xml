@@ -407,4 +407,23 @@
     <string name="download_app">%1$sをダウンロード</string>
     <string name="open_missing_verses">未収録の節を開く</string>
     <string name="external_bible_note">ONTがまだ翻訳していない書への参照は、このアプリのルイ・スゴン訳で開きます。アプリがない場合、YouVersionはウェブサイトで開きます。Bible Strongはインストールが必要です。</string>
+    <string name="entry_heading_how_we_know">典拠</string>
+    <string name="entry_heading_pronunciation">発音</string>
+    <string name="entry_heading_forms">語形</string>
+    <string name="entry_heading_what_the_word_says">この語が語ること</string>
+    <string name="entry_heading_see_also">関連項目</string>
+    <string name="entry_heading_same_name">同じ名前</string>
+    <string name="entry_heading_in_greek">ギリシア語で</string>
+    <string name="entry_heading_corpus_use">本文全体での用い方</string>
+    <string name="entry_heading_text_use">本文での用い方</string>
+    <string name="entry_heading_singular">単数形</string>
+    <string name="entry_heading_plural">複数形</string>
+    <string name="entry_heading_plural_meaning">複数形が語ること</string>
+    <string name="entry_heading_where_found_feminine">場所</string>
+    <string name="entry_heading_where_found_masculine">場所</string>
+    <string name="entry_heading_where_found_neuter">場所</string>
+    <string name="entry_heading_where_it_is">場所</string>
+    <string name="entry_heading_name_book">この名を持つ書</string>
+    <string name="entry_heading_city">町</string>
+    <string name="entry_heading_the_name">%1$s</string>
 </resources>
