@@ -1392,6 +1392,34 @@
       "ios": "Sans empattement, ronde"
     },
     {
+      "name": "printed_bible",
+      "ios": "La Bible imprimée"
+    },
+    {
+      "name": "printed_bible_footnote",
+      "ios": "Ce livre n’existe pas encore. Voici comment il est imaginé."
+    },
+    {
+      "name": "printed_bible_front",
+      "ios": "Face"
+    },
+    {
+      "name": "printed_bible_spine",
+      "ios": "Dos"
+    },
+    {
+      "name": "printed_bible_fore_edge",
+      "ios": "Tranche"
+    },
+    {
+      "name": "printed_bible_description",
+      "ios": "Bible reliée en cuir bordeaux, tranches dorées"
+    },
+    {
+      "name": "printed_bible_failed",
+      "ios": "Le livre n’a pas pu être dessiné"
+    },
+    {
       "name": "source_texts",
       "ios": "Textes d'origine"
     },

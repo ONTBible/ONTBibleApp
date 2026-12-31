@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Palette
@@ -69,6 +70,9 @@ public enum class DestinationVous {
      * qui porte le droit `administration` ; le serveur le refuse aux autres.
      */
     REGISTRE_DES_DROITS,
+
+    /** La maquette de la Bible imprimée, à tourner au doigt (#1227). */
+    PRINTED_BIBLE,
 
     /** Les éditions des textes d'origine, avec leur attribution (#1222). */
     SOURCE_TEXTS,
@@ -376,6 +380,16 @@ public fun YouTab(
             // mention accompagne la distribution. Une app qui les embarque sans
             // les créditer est en défaut, et le défaut voyage avec chaque
             // installation.
+            Spacer(Modifier.height(espace.xl))
+            ONTGroup {
+                ONTRow(
+                    titre = stringResource(R.string.printed_bible),
+                    icone = Icons.Filled.CollectionsBookmark,
+                    onClick = { onAller(DestinationVous.PRINTED_BIBLE) },
+                    fin = { Chevron() },
+                )
+            }
+
             if (releaseVersion != null) {
                 Spacer(Modifier.height(espace.xl))
                 ONTGroup {
