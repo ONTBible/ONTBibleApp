@@ -219,7 +219,9 @@ public struct ONTSegments<Valeur: Hashable>: View {
         row
             .padding(3)
             .background(Capsule().fill(ONTColors.surface(theme.mode)))
-            .overlay(Capsule().strokeBorder(ONTColors.separator(theme.mode)))
+            // Le liseré est peint par-dessus la rangée : sur Mac il prenait le
+            // clic à la place des segments (vu en VM le 31/12/26).
+            .overlay(Capsule().strokeBorder(ONTColors.separator(theme.mode)).allowsHitTesting(false))
     }
 
     /// La rangée des segments, quand elle tient en entier.

@@ -3,8 +3,7 @@
     "channel": "app-store",
     "version": "1.1.0",
     "platforms": [
-      "ios",
-      "macos"
+      "ios"
     ],
     "highlights": [
       {
