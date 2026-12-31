@@ -1428,4 +1428,4 @@ retouche du cuir ou de l'or chez iOS (`BookShader.swift`) se recopie dans
 ### Pourquoi cette entrée est locale
 
 Seule l'app Android est touchée : ni format, ni route, ni texte nouveau (les
-phrases viennent du catalogue d'iOS). Le Mac reste à faire côté iOS.
+phrases viennent du catalogue d’iOS). Le Mac a la sienne depuis #1228.
