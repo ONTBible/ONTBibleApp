@@ -88,8 +88,19 @@ public fun BlocDeFiche(
     // n'a pas encore employée.
     val corps = preferences.textSize.toFloat()
 
-    fun rendu(nodes: kotlin.collections.List<com.labibleont.ont.kit.corpus.Inline>) =
-        ONTTextRenderer.compose(nodes, typo, showGloss = showGloss, showLevel3 = showLevel3)
+    val links = LocalEntryLinks.current
+
+    fun rendu(nodes: kotlin.collections.List<com.labibleont.ont.kit.corpus.Inline>): AnnotatedString {
+        val text = ONTTextRenderer.compose(
+            nodes,
+            typo,
+            showGloss = showGloss,
+            showLevel3 = showLevel3,
+            onTerme = links?.onTerm,
+            onShem = links?.onShem,
+        )
+        return if (links == null) text else text.keepingLinksThatOpen(links)
+    }
 
     when (bloc) {
         is Block.Paragraph -> Text(

@@ -178,6 +178,7 @@ import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R as FeaturesR
 import com.labibleont.ont.features.chuqqot.ChuqqotModel
 import com.labibleont.ont.features.chuqqot.ChuqqotTab
+import com.labibleont.ont.features.lexicon.LinkedEntries
 import com.labibleont.ont.features.lexicon.cleDeNom
 import com.labibleont.ont.features.lexicon.cleDeTerme
 import com.labibleont.ont.features.lexicon.sourceWordRowId
@@ -463,19 +464,25 @@ private fun VoletDeFiche(
             }
             fiche.kind == EntryKind.NAME -> key(fiche.lemme) {
                 shemot.fiche(fiche.lemme)?.let { entree ->
-                    ShemSheet(
-                        entree = entree,
-                        occurrences = remember(fiche.lemme) { shemot.occurrences(fiche.lemme) },
-                        reglages = preferences,
-                        lireLeCorps = shemot::definition,
-                    )
+                    LinkedEntries(lexique, shemot, preferences) {
+                        ShemSheet(
+                            entree = entree,
+                            occurrences = remember(fiche.lemme) { shemot.occurrences(fiche.lemme) },
+                            reglages = preferences,
+                            lireLeCorps = shemot::definition,
+                        )
+                    }
                 }
             }
             fiche.kind == EntryKind.SOURCE_WORD -> key(fiche.lemme) {
-                SourceWordSheet(key = fiche.lemme, model = lexique, settings = preferences)
+                LinkedEntries(lexique, shemot, preferences) {
+                    SourceWordSheet(key = fiche.lemme, model = lexique, settings = preferences)
+                }
             }
             else -> key(fiche.lemme) {
-                TermSheet(lemme = fiche.lemme, model = lexique, reglages = preferences)
+                LinkedEntries(lexique, shemot, preferences) {
+                    TermSheet(lemme = fiche.lemme, model = lexique, reglages = preferences)
+                }
             }
         }
     }
@@ -2504,19 +2511,21 @@ private fun Racine(
             onDismissRequest = { sourceDemandee = null },
             containerColor = ONTColors.background(theme),
         ) {
-            SourceVerseSheet(
-                unitTitle = demande.unitTitle,
-                position = demande.position,
-                sources = sources,
-                reglages = preferences,
-                entryOf = ficheDUnMot,
-                onOpenEntry = { cible ->
-                    when (cible) {
-                        is CibleDuNiveauTrois.Term -> terme = cible.lemma
-                        is CibleDuNiveauTrois.Shem -> shem = cible.lemma
-                    }
-                },
-            )
+            LinkedEntries(lexique, shemot, preferences) {
+                SourceVerseSheet(
+                    unitTitle = demande.unitTitle,
+                    position = demande.position,
+                    sources = sources,
+                    reglages = preferences,
+                    entryOf = ficheDUnMot,
+                    onOpenEntry = { cible ->
+                        when (cible) {
+                            is CibleDuNiveauTrois.Term -> terme = cible.lemma
+                            is CibleDuNiveauTrois.Shem -> shem = cible.lemma
+                        }
+                    },
+                )
+            }
         }
     }
 
@@ -2526,12 +2535,14 @@ private fun Racine(
                 onDismissRequest = { shem = null },
                 containerColor = ONTColors.surface(theme),
             ) {
-                ShemSheet(
-                    entree = entree,
-                    occurrences = remember(lemme) { shemot.occurrences(lemme) },
-                    reglages = preferences,
-                    lireLeCorps = shemot::definition,
-                )
+                LinkedEntries(lexique, shemot, preferences) {
+                    ShemSheet(
+                        entree = entree,
+                        occurrences = remember(lemme) { shemot.occurrences(lemme) },
+                        reglages = preferences,
+                        lireLeCorps = shemot::definition,
+                    )
+                }
             }
         }
     }
@@ -2541,7 +2552,9 @@ private fun Racine(
             onDismissRequest = { sourceWord = null },
             containerColor = ONTColors.surface(theme),
         ) {
-            SourceWordSheet(key = key, model = lexique, settings = preferences)
+            LinkedEntries(lexique, shemot, preferences) {
+                SourceWordSheet(key = key, model = lexique, settings = preferences)
+            }
         }
     }
 
@@ -2566,7 +2579,9 @@ private fun Racine(
             onDismissRequest = { terme = null },
             containerColor = ONTColors.surface(theme),
         ) {
-            TermSheet(lemme = lemme, model = lexique, reglages = preferences)
+            LinkedEntries(lexique, shemot, preferences) {
+                TermSheet(lemme = lemme, model = lexique, reglages = preferences)
+            }
         }
     }
 }

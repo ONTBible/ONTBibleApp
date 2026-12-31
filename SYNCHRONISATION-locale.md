@@ -1444,3 +1444,15 @@ terme emploie ici aussi.
 
 Seule l'app Android est touchée : ni format, ni route, ni texte nouveau (les
 traductions viennent du catalogue d'iOS). Le site a sa case sur #1255.
+
+## 31 décembre 2026 — Android : un terme touché dans une fiche ouvre la sienne (#1258) *(local)*
+
+`LinkedEntries` enveloppe chaque fiche présentée et empile la suivante
+par-dessus, comme `ontEmpilerLesFiches` chez iOS. `BlocDeFiche` lit
+`LocalEntryLinks` : absent (ḥuqqot, prononciation), rien n'est touchable ; un
+mot sans fiche garde sa teinte sans lien. **Une fiche présentée à un nouvel
+endroit doit être enveloppée**, sans quoi ses mots redeviennent muets.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'un comportement d'iOS : ni format, ni route, ni texte.
