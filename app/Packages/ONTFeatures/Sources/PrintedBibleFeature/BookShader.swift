@@ -112,17 +112,16 @@ enum BookShader {
                       (1 - (float(at.y) + 0.5) / float(s.height)) * s.worldHeight);
     }
 
-    static float leatherHeight(device const uchar *blind, device const uchar *gold,
-                               constant Settings &s, int2 at) {
+    static float leatherHeight(device const uchar *blind, constant Settings &s, int2 at) {
         float2 p = place(s, at);
         float3 q = float3(p, s.seed);
-        float stamped = soft(blind, s, at), gilded = soft(gold, s, at);
+        float stamped = soft(blind, s, at);
         Grain g = grain(p, s.seed);
         float skin = 0.0018 * g.dome + 0.0006 * g.fine + 0.00018 * noise(q * 300) - 0.0014 * g.wrinkle;
         float2 sewn = stitch(p, s);
         // Le fer écrase le grain là où il appuie.
-        return skin * (1 - 0.82 * max(stamped, gilded)) + 0.0045 * clouds(q * 2.1, 3)
-             - 0.0165 * stamped - 0.0045 * gilded - 0.0042 * sewn.x + 0.0058 * sewn.y;
+        return skin * (1 - 0.82 * stamped) + 0.0045 * clouds(q * 2.1, 3)
+             - 0.0165 * stamped - 0.0042 * sewn.x + 0.0058 * sewn.y;
     }
 
     static void store(uint index, float3 colour, float3 normal, float rough, float metal,
@@ -136,7 +135,6 @@ enum BookShader {
 
     kernel void leather(constant Settings &s [[buffer(0)]],
                         device const uchar *blind [[buffer(1)]],
-                        device const uchar *gold [[buffer(2)]],
                         device uchar4 *colours [[buffer(3)]],
                         device uchar4 *normals [[buffer(4)]],
                         device uchar *roughness [[buffer(5)]],
@@ -145,14 +143,14 @@ enum BookShader {
         int2 at = int2(pixel);
         float2 p = place(s, at);
         float3 q = float3(p, s.seed);
-        float stamped = soft(blind, s, at), gilded = soft(gold, s, at);
+        float stamped = soft(blind, s, at);
 
         float du = s.worldWidth / float(s.width), dv = s.worldHeight / float(s.height);
         int2 last = int2(s.width - 1, s.height - 1);
-        float east = leatherHeight(blind, gold, s, min(at + int2(1, 0), last));
-        float west = leatherHeight(blind, gold, s, max(at - int2(1, 0), int2(0)));
-        float north = leatherHeight(blind, gold, s, max(at - int2(0, 1), int2(0)));
-        float south = leatherHeight(blind, gold, s, min(at + int2(0, 1), last));
+        float east = leatherHeight(blind, s, min(at + int2(1, 0), last));
+        float west = leatherHeight(blind, s, max(at - int2(1, 0), int2(0)));
+        float north = leatherHeight(blind, s, max(at - int2(0, 1), int2(0)));
+        float south = leatherHeight(blind, s, min(at + int2(0, 1), last));
         float3 normal = normalize(float3((west - east) / (2 * du), (south - north) / (2 * dv), 1));
 
         // Un bordeaux nuagé, teinté à la main, plus sombre dans les plis.
@@ -179,13 +177,7 @@ enum BookShader {
 
         float rough = 0.44 - 0.14 * g.dome + 0.08 * clouds(q * 3.5, 3) + 0.08 * g.wrinkle - 0.16 * stamped;
         rough = mix(rough, 0.46, sewn.y);
-        // L'or de la marque, `#CDBE83`, posé à la feuille : un peu usé sur le grain.
-        float3 foil = linear(float3(0.804, 0.745, 0.514)) * (0.90 + 0.16 * noise(q * 90));
-        float leaf = gilded * (0.90 + 0.10 * smoothstep(-0.6, 0.1, noise(q * 170)));
-        colour = mix(colour, foil, leaf);
-        rough = mix(rough, 0.26 + 0.12 * noise(q * 140), leaf);
-
-        store(pixel.y * s.width + pixel.x, colour, normal, rough, leaf,
+        store(pixel.y * s.width + pixel.x, colour, normal, rough, 0,
               colours, normals, roughness, metallic);
     }
 
@@ -215,7 +207,7 @@ enum BookShader {
         float3 normal = normalize(float3(-0.0012 * slope, 0, 1));
 
         float3 q = float3(p, s.seed);
-        // La même feuille d'or qu'au dos, à peine nuancée d'un cahier à l'autre.
+        // La feuille d'or de la marque, à peine nuancée d'un cahier à l'autre.
         float3 colour = linear(float3(0.804, 0.730, 0.490));
         colour = mix(colour, linear(float3(0.700, 0.590, 0.350)), smoothstep(-0.25, 0.45, clouds(q * float3(9, 0.6, 1), 3)) * 0.6);
         colour *= 0.94 + 0.13 * here - 0.16 * gathering(p.x);

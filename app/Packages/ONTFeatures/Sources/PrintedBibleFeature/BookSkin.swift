@@ -28,7 +28,7 @@ struct BookSkin: @unchecked Sendable {
     static func leather(_ artwork: CoverArtwork, world: SIMD2<Float>, seed: Float,
                         cover: Float = 0, baker: Baker) throws -> BookSkin {
         try baker.bake("leather", width: artwork.width, height: artwork.height,
-                       world: world, seed: seed, cover: cover, inputs: [artwork.blind, artwork.gold])
+                       world: world, seed: seed, cover: cover, inputs: [artwork.blind])
     }
 
     static func gilt(width: Int, height: Int, world: SIMD2<Float>, baker: Baker) throws -> BookSkin {
