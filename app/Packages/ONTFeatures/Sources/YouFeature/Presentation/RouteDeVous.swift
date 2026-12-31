@@ -44,6 +44,8 @@ enum RouteDeVous: Hashable {
     /// Le registre des droits — n'apparaît qu'aux comptes qui portent
     /// `administration`. Voir `AdministrationSection`.
     case registreDesDroits
+    /// Les nouveautés de la version en cours, pour les relire.
+    case whatsNew
     /// Les licences du code tiers embarqué, sous « Crédits ».
     case licences
     /// Le catalogue du design system — `#if DEBUG` au site d'appel, mais le
@@ -72,6 +74,7 @@ enum RouteDeVous: Hashable {
         case .comptesLies: String(localized: "Comptes liés")
         case .profil: String(localized: "Profil")
         case .registreDesDroits: String(localized: "Registre des droits")
+        case .whatsNew: String(localized: "Nouveautés")
         case .licences: String(localized: "Licences open source")
         case .catalogue: "Design system"  // ne se traduit pas : écran de développement, sous DEBUG
         }

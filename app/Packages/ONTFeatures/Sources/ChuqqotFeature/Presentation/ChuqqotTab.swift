@@ -61,6 +61,7 @@ import SwiftUI
 public struct ChuqqotTab: View {
     @Environment(\.ontTabFilter) private var tabFilter
     @Environment(ChuqqotModel.self) private var model
+    @Environment(Router.self) private var router
 
     public init() {}
 
@@ -72,6 +73,10 @@ public struct ChuqqotTab: View {
     /// exige qu'on le tienne — une pile logée dans un détail de
     /// `NavigationSplitView` n'anime rien. Voir `ONTPileAnimee`.
     @State private var chemin: [Chuqqah] = []
+    /// **Où reprendre la ḥuqqah ouverte depuis Récents**, tant qu'elle est à
+    /// l'écran. Le routeur oublie sa destination dès qu'une page l'a lue ; au
+    /// premier affichage de l'onglet, une page rebâtie s'ouvrait alors au titre.
+    @State private var resuming: Router.ChuqqahDestination?
 
     public var body: some View {
         let racine = Group {
@@ -99,6 +104,16 @@ public struct ChuqqotTab: View {
         // en grand ; seule la page d'une ḥuqqah, plus bas, reste compacte.
         .ontTitreDEcran(String(localized: "Ḥuqqot"))
         .ontDrawerButton()
+        .onChange(of: router.chuqqahDestination, initial: true) { _, destination in
+            guard let destination else { return }
+            guard let chuqqah = model.chuqqah(destination.id) else { return router.chuqqahOpened() }
+            resuming = destination
+            if chemin.last != chuqqah { chemin = [chuqqah] }
+        }
+        // Rouverte depuis la liste, elle commence par son titre.
+        .onChange(of: chemin) { _, path in
+            if path.isEmpty { resuming = nil }
+        }
 
         #if os(macOS)
             return ONTPileAnimee(
@@ -106,7 +121,7 @@ public struct ChuqqotTab: View {
             ) {
                 racine
             } destination: { chuqqah in
-                PageDeChuqqah(chuqqah: chuqqah)
+                PageDeChuqqah(chuqqah: chuqqah, resumingAt: resumedBlock(of: chuqqah))
             }
             .environment(
                 \.ontPousser,
@@ -125,10 +140,14 @@ public struct ChuqqotTab: View {
             return NavigationStack(path: $chemin) {
                 racine
                     .navigationDestination(for: Chuqqah.self) { chuqqah in
-                        PageDeChuqqah(chuqqah: chuqqah)
+                        PageDeChuqqah(chuqqah: chuqqah, resumingAt: resumedBlock(of: chuqqah))
                     }
             }
         #endif
+    }
+
+    private func resumedBlock(of chuqqah: Chuqqah) -> Int? {
+        resuming.flatMap { $0.id == chuqqah.id ? $0.block : nil }
     }
 }
 
@@ -155,6 +174,7 @@ public struct ChuqqotTab: View {
 /// carte plus haute que celle qui la couvre dépasserait par-dessous.
 private struct ListeDesChuqqot: View {
     @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
+    @Environment(ChuqqotModel.self) private var model
     private var spacing = ONTSpacing()
 
     let chuqqot: [Chuqqah]
@@ -175,7 +195,9 @@ private struct ListeDesChuqqot: View {
 
                 ForEach(chuqqot) { chuqqah in
                     ONTLienDePile(chuqqah) {
-                        CarteDeChuqqah(chuqqah: chuqqah, numero: numeros[chuqqah.id] ?? 0)
+                        CarteDeChuqqah(
+                            chuqqah: chuqqah, numero: numeros[chuqqah.id] ?? 0,
+                            isNew: model.isNew(chuqqah.id))
                     }
                     .buttonStyle(.ontPresse)
                     .modifier(Pile(collageA: spacing.s, actif: !reduireLeMouvement))
@@ -229,10 +251,12 @@ private struct CarteDeChuqqah: View {
     let chuqqah: Chuqqah
     /// La place dans la série ; 0 pour l'introduction, qui n'en porte pas.
     let numero: Int
+    let isNew: Bool
 
-    init(chuqqah: Chuqqah, numero: Int) {
+    init(chuqqah: Chuqqah, numero: Int, isNew: Bool) {
         self.chuqqah = chuqqah
         self.numero = numero
+        self.isNew = isNew
     }
 
     /// Le premier paragraphe **sous un intertitre**, pour donner le ton de la
@@ -260,9 +284,18 @@ private struct CarteDeChuqqah: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing.s) {
-            Text(verbatim: "Ḥuqqah")
-                .font(ONTUI.nom(.etiquette, hebreu: true).lowercaseSmallCaps())
-                .foregroundStyle(theme.accent)
+            HStack(spacing: spacing.s) {
+                Text(verbatim: "Ḥuqqah")
+                    .font(ONTUI.nom(.etiquette, hebreu: true).lowercaseSmallCaps())
+                    .foregroundStyle(theme.accent)
+                Spacer(minLength: 0)
+                if isNew {
+                    StatusPill(String(localized: "Nouvelle"))
+                        .foregroundStyle(theme.ink)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             Text(TitreDeChuqqah.compose(chuqqah.titre, taille: 24))
                 .foregroundStyle(theme.ink)
                 .lineLimit(3)
@@ -367,33 +400,87 @@ private struct PageDeChuqqah: View {
 
     let chuqqah: Chuqqah
 
-    init(chuqqah: Chuqqah) { self.chuqqah = chuqqah }
+    @Environment(ChuqqotModel.self) private var model
+    @Environment(Router.self) private var router
+    /// Le bloc en haut de la page. Donné dès la création : la page s'ouvre à
+    /// sa place, sans défiler sous les yeux du lecteur.
+    @State private var topBlock: Int?
+    /// Le bloc qu'on rejoint ; `nil` une fois la page posée.
+    @State private var arrival: Int?
+
+    init(chuqqah: Chuqqah, resumingAt block: Int?) {
+        self.chuqqah = chuqqah
+        _topBlock = State(initialValue: block)
+        _arrival = State(initialValue: block)
+    }
+
+    /// Rejoint `arrival` en deux passes, comme `ChapterView` : pendant la
+    /// poussée de la pile, la page n'a pas sa taille finale, et une position
+    /// posée trop tôt est défaite quand la transition finit. `nil` entre les
+    /// deux : redonner la même valeur ne déplacerait rien.
+    private func settleAtArrival() async {
+        guard let block = arrival else { return }
+        topBlock = block
+        try? await Task.sleep(for: .milliseconds(350))
+        guard !Task.isCancelled else { return }
+        topBlock = nil
+        try? await Task.sleep(for: .milliseconds(20))
+        guard !Task.isCancelled else { return }
+        topBlock = block
+        model.reading(chuqqah.id, block: block)
+        arrival = nil
+    }
+
+    @ViewBuilder
+    private var text: some View {
+        VStack(spacing: spacing.s) {
+            Text(verbatim: "Ḥuqqah")
+                .font(theme.type.unitBookHebrew.font.lowercaseSmallCaps())
+                .foregroundStyle(theme.type.unitBook.color)
+            Text(TitreDeChuqqah.compose(chuqqah.titre, taille: 30))
+                .foregroundStyle(theme.type.display.color)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.top, spacing.l)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(TitreDeChuqqah.brut(chuqqah.titre)))
+        .accessibilityAddTraits(.isHeader)
+
+        ForEach(Array(chuqqah.blocs.enumerated()), id: \.offset) { _, bloc in
+            BlocDeFiche(block: bloc, titresPleins: true)
+        }
+    }
 
     var body: some View {
         ScrollView {
             ParchmentPage {
-                LazyVStack(alignment: .leading, spacing: spacing.xl) {
-                    VStack(spacing: spacing.s) {
-                        Text(verbatim: "Ḥuqqah")
-                            .font(theme.type.unitBookHebrew.font.lowercaseSmallCaps())
-                            .foregroundStyle(theme.type.unitBook.color)
-                        Text(TitreDeChuqqah.compose(chuqqah.titre, taille: 30))
-                            .foregroundStyle(theme.type.display.color)
-                    }
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, spacing.l)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(Text(TitreDeChuqqah.brut(chuqqah.titre)))
-                    .accessibilityAddTraits(.isHeader)
-
-                    ForEach(Array(chuqqah.blocs.enumerated()), id: \.offset) { _, bloc in
-                        BlocDeFiche(block: bloc, titresPleins: true)
-                    }
-                }
+                LazyVStack(alignment: .leading, spacing: spacing.xl) { text }
+                    .scrollTargetLayout()
             }
             .frame(maxWidth: ONTLayout.pageWidth)
             .frame(maxWidth: .infinity)
+        }
+        .scrollPosition(id: $topBlock, anchor: .top)
+        .onAppear { model.reading(chuqqah.id, block: nil) }
+        .onDisappear { model.stoppedReading(chuqqah.id) }
+        .task(id: arrival) { await settleAtArrival() }
+        .onChange(of: topBlock) { _, block in
+            // En chemin, ce qui passe à l'écran n'est pas ce qu'on lit : le
+            // retenir effacerait l'endroit qu'on rejoint.
+            if arrival == nil, let block { model.reading(chuqqah.id, block: block) }
+        }
+        .onChange(of: router.chuqqahDestination, initial: true) { _, destination in
+            guard let destination, destination.id == chuqqah.id else { return }
+            if let block = destination.block { arrival = block }
+            router.chuqqahOpened()
+        }
+        .ontFullPageScreenshot {
+            ParchmentPage {
+                VStack(alignment: .leading, spacing: spacing.xl) { text }
+            }
+            .foregroundStyle(theme.ink)
+            .background(theme.background.overlay(theme.screenVeil))
         }
         // Une ḥuqqah n'est pas le corpus : gloses et niveau 3 y restent
         // visibles. Voir `ONTTheme.horsCorpus`.
@@ -439,6 +526,7 @@ private struct PageDeChuqqah: View {
 /// brouillons par un autre chemin.
 private struct EnAttenteDeValidation: View {
     @Environment(\.ontTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var spacing = ONTSpacing()
 
     // **Un écran vide arrive, lui aussi.**
@@ -470,11 +558,18 @@ private struct EnAttenteDeValidation: View {
             // replierait — mesuré sur un simulateur, il disparaissait.
             ScrollView { contenu }
         #else
-            contenu
-                // L'état vide se range **en haut** de la page. Centré
-                // verticalement, il se lirait comme une alerte au milieu d'un
-                // écran, alors qu'il décrit une situation parfaitement normale.
-                .frame(maxHeight: .infinity, alignment: .top)
+            if dynamicTypeSize.isAccessibilitySize {
+                // Plus haut que l'écran, le texte remontait sous le titre et
+                // le champ, illisible (#1154). Il défile donc, quitte à
+                // replier le champ de recherche.
+                ScrollView { contenu }
+            } else {
+                contenu
+                    // L'état vide se range **en haut** de la page. Centré
+                    // verticalement, il se lirait comme une alerte au milieu d'un
+                    // écran, alors qu'il décrit une situation parfaitement normale.
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
         #endif
     }
 

@@ -9,6 +9,7 @@ import com.labibleont.ont.kit.ports.PreferencesRepository
 import com.labibleont.ont.kit.ports.Reporter
 import com.labibleont.ont.kit.ports.SilentReporter
 import com.labibleont.ont.kit.reader.DailyVerseSchedule
+import com.labibleont.ont.kit.reader.ExternalBible
 import com.labibleont.ont.kit.reader.Highlight
 import com.labibleont.ont.kit.reader.HighlightColor
 import com.labibleont.ont.kit.reader.HebrewFont
@@ -339,6 +340,8 @@ internal data class PreferencesFichier(
     val dailyMinute: Int = 30,
     val fullBookNames: Boolean = false,
     val bookNumbering: String = "hebrew",
+    val externalBible: String? = null,
+    val opensMissingVersesExternally: Boolean = false,
 )
 
 private fun HighlightFichier.versDomaine() = Highlight(
@@ -381,6 +384,8 @@ internal fun PreferencesFichier.versDomaine() = ReadingPreferences(
     daily = DailyVerseSchedule.borne(dailyEnabled, dailyHour, dailyMinute),
     fullBookNames = fullBookNames,
     bookNumbering = BookNumbering.depuis(bookNumbering),
+    externalBible = ExternalBible.fromKey(externalBible),
+    opensMissingVersesExternally = opensMissingVersesExternally,
 )
 
 internal fun ReadingPreferences.versFichier() = PreferencesFichier(
@@ -400,4 +405,6 @@ internal fun ReadingPreferences.versFichier() = PreferencesFichier(
     dailyMinute = daily.minute,
     fullBookNames = fullBookNames,
     bookNumbering = bookNumbering.cle,
+    externalBible = externalBible?.key,
+    opensMissingVersesExternally = opensMissingVersesExternally,
 )

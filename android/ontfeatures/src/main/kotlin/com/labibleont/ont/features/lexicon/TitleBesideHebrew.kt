@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.dp
  * Ici le titre reçoit sa largeur naturelle, bornée par ce que laisse le mot
  * hébreu le plus large ; l'hébreu prend le reste et se replie par mot. Un titre
  * court laisse donc l'hébreu sur une ligne, comme avant.
+ *
+ * [stackWhenCrowded] : quand les deux ne tiennent pas côte à côte, le second
+ * passe **sous** le titre. Pour le grec, dont les titres sont un seul mot, qui se
+ * couperait sinon au milieu (« hup / ola / mba », vu sur iOS le 25/12/26).
  */
 @Composable
 internal fun TitleBesideHebrew(
@@ -27,6 +31,7 @@ internal fun TitleBesideHebrew(
     hebrew: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     gap: Dp = 8.dp,
+    stackWhenCrowded: Boolean = false,
 ) {
     Layout(
         content = {
@@ -43,11 +48,21 @@ internal fun TitleBesideHebrew(
             return@Layout layout(total, placed.height) { placed.place(0, 0) }
         }
         val gapPx = gap.roundToPx()
+        val titleNatural = titleMeasurable.maxIntrinsicWidth(Constraints.Infinity)
+        val hebrewWidestWord = hebrewMeasurable.minIntrinsicWidth(Constraints.Infinity)
+        if (stackWhenCrowded && titleNatural + gapPx + hebrewWidestWord > total) {
+            val above = titleMeasurable.measure(Constraints(maxWidth = total))
+            val below = hebrewMeasurable.measure(Constraints(maxWidth = total))
+            return@Layout layout(total, above.height + gapPx / 2 + below.height) {
+                above.placeRelative(0, 0)
+                below.placeRelative(0, above.height + gapPx / 2)
+            }
+        }
         val titleWidth = titleWidthBesideHebrew(
             total = total,
             gap = gapPx,
-            titleNatural = titleMeasurable.maxIntrinsicWidth(Constraints.Infinity),
-            hebrewWidestWord = hebrewMeasurable.minIntrinsicWidth(Constraints.Infinity),
+            titleNatural = titleNatural,
+            hebrewWidestWord = hebrewWidestWord,
         )
         val titlePlaced = titleMeasurable.measure(Constraints(maxWidth = titleWidth))
         val hebrewPlaced = hebrewMeasurable.measure(

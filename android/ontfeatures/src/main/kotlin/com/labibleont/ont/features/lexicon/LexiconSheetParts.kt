@@ -24,14 +24,14 @@ import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.components.ONTConnectedChoice
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
-import com.labibleont.ont.designsystem.typography.LocalHebreuDInterface
 import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
-import com.labibleont.ont.designsystem.typography.tailleHebraique
 import com.labibleont.ont.features.R
+import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.glossary.Occurrence
 import com.labibleont.ont.kit.glossary.OccurrenceLevel
+import com.labibleont.ont.kit.glossary.SourceLanguage
 import com.labibleont.ont.kit.reader.ReferenceStyle
 import com.labibleont.ont.kit.text.UnbrokenTranscription
 
@@ -40,22 +40,28 @@ import com.labibleont.ont.kit.text.UnbrokenTranscription
 // même lexique portent la même forme ; ce qui les distingue est ce qu'elles
 // passent à ces pièces, pas la façon de les dessiner.
 
-/** L'hébreu en tête, puis le nom dans sa couleur, puis ce que la fiche ajoute. */
+/**
+ * L'écriture d'origine en tête, puis le nom dans sa couleur, puis ce que la
+ * fiche ajoute. [greekForms] : les noms grecs d'un porteur, sous sa forme
+ * hébraïque, ou à sa place quand il n'en a pas (#1063).
+ */
 @Composable
 internal fun LexiconSheetHeader(
-    hebrew: String?,
+    original: String?,
     title: String,
     titleColor: Color,
+    script: SourceLanguage = SourceLanguage.HEBREW,
+    greekForms: List<String> = emptyList(),
     details: @Composable ColumnScope.() -> Unit = {},
 ) {
     val theme = LocalReadingTheme.current
-    val face = LocalHebreuDInterface.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        hebrew?.let {
-            Text(
-                it,
-                fontFamily = ONTFonts.hebrewFamily(face),
-                fontSize = tailleHebraique(face, 40f).sp,
+        original?.let { OriginalScriptText(it, script, size = 40f, color = ONTColors.ink(theme)) }
+        if (greekForms.isNotEmpty()) {
+            OriginalScriptText(
+                greekForms.joinToString(" · "),
+                SourceLanguage.GREEK,
+                size = if (original == null) 40f else 24f,
                 color = ONTColors.ink(theme),
             )
         }
@@ -88,6 +94,13 @@ internal fun LexiconSectionTitle(text: String) {
 }
 
 /**
+ * « Ce qu'il signifie » se montre-t-il ? Pas quand le corps commence par son
+ * propre titre : le premier restait seul, sans rien dessous (décision d'iOS,
+ * 30 décembre 2026).
+ */
+internal fun needsMeaningTitle(body: List<Block>): Boolean = body.firstOrNull() !is Block.Heading
+
+/**
  * « Repères » : premier emploi, comptes, formes.
  *
  * Un compte à `null` veut dire que le corpus publié est antérieur à la mesure ;
@@ -100,9 +113,11 @@ internal fun LexiconLandmarksSection(
     bodyCount: Int?,
     glossCount: Int?,
     forms: List<String>,
+    strong: String? = null,
 ) {
-    if (firstUse == null && bodyCount == null && glossCount == null && forms.size < 2) return
+    if (strong == null && firstUse == null && bodyCount == null && glossCount == null && forms.size < 2) return
     LexiconSectionTitle(stringResource(R.string.landmarks))
+    strong?.let { Landmark(STRONG, it) }
     firstUse?.let { Landmark(stringResource(R.string.first_use), it) }
     bodyCount?.let { Landmark(stringResource(R.string.in_the_body), it.toString()) }
     glossCount?.let { Landmark(stringResource(R.string.in_the_glosses), it.toString()) }
@@ -110,6 +125,9 @@ internal fun LexiconLandmarksSection(
         Landmark(stringResource(R.string.forms_label), forms.joinToString(" · "), valueIsHebrew = true)
     }
 }
+
+/** Un nom propre, le même dans toutes les langues. */
+private const val STRONG = "Strong"
 
 @Composable
 private fun Landmark(label: String, value: String, valueIsHebrew: Boolean = false) {

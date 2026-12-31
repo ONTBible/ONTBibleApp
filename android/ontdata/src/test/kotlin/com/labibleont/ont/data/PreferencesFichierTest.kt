@@ -32,6 +32,8 @@ class PreferencesFichierTest {
             lineSpacing = 0.8,
             continuous = false,
             french = false,
+            externalBible = com.labibleont.ont.kit.reader.ExternalBible.BIBLE_STRONG,
+            opensMissingVersesExternally = true,
         )
         assertEquals(depart, depart.versFichier().versDomaine())
     }
@@ -69,6 +71,8 @@ class PreferencesFichierTest {
             .decodeFromString(PreferencesFichier.serializer(), """{"french": false}""")
         val preferences = ancien.versDomaine()
         assertEquals(false, preferences.fullBookNames)
+        assertEquals(null, preferences.externalBible)
+        assertEquals(false, preferences.opensMissingVersesExternally)
         assertEquals(com.labibleont.ont.kit.corpus.BookNumbering.HEBREW, preferences.bookNumbering)
         assertEquals(com.labibleont.ont.kit.corpus.BookNaming.STANDARD, preferences.bookNaming)
     }

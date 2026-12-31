@@ -242,6 +242,10 @@ jobs:
       - name: Le simulateur jetable ne rend que le sien
         working-directory: ONTBibleApp
         run: ./scripts/test-disposable-simulator.sh
+      # Le site lit ce fichier, et la livraison en tire les notes des testeurs.
+      - name: L'historique des mises à jour tient sa forme
+        working-directory: ONTBibleApp
+        run: python3 scripts/beta-notes.py --check
       # ## L'atelier ne recule pas sans qu'on le demande
       #
       # `workshop-corpus.sh` décide ce qu'un déploiement embarque, et refuse ce
@@ -430,6 +434,13 @@ jobs:
       - name: Le texte de lecture grandit une seule fois
         working-directory: ONTBibleApp
         run: ./scripts/check-theme-font-scaling.py
+
+      # Un arrondi écrit en chiffres dans un écran s'écarte sans qu'on le voie
+      # (#1163) : il se prend dans `ONTRadius`. Le contrôle éprouve d'abord son
+      # propre motif, pour ne pas rester vert en ne lisant rien.
+      - name: Tout arrondi vient du design system
+        working-directory: ONTBibleApp
+        run: ./scripts/check-corner-radii.py
 
       # Pas de `setup-xcode` : sur cette machine il n'y a qu'un Xcode,
       # celui de tous les jours, et c'est celui qu'on veut.
@@ -700,7 +711,10 @@ jobs:
                           capture_output=True, text=True, check=True).stdout.strip())
                       raise SystemExit
 
-          if candidats:
+          # **Jamais sur un runner.** Le job supprime en sortant l'appareil dont
+          # il s'est servi : emprunté à une autre session, il disparaissait sous
+          # elle (#1170, 30/12/26).
+          if candidats and not runner:
               print(max(candidats)[1])
               raise SystemExit
 
@@ -1207,6 +1221,13 @@ jobs:
           touch app/Resources/data/prononciation/.gitkeep
           if [ -d dist/prononciation ]; then
             cp -R dist/prononciation/. app/Resources/data/prononciation/
+          fi
+          # Le lexique grec, comme `corpus.sh` (#1063). Le dossier existe même
+          # vide : `verifierLeCorpus` refuse un nom connu qui n'est pas là.
+          mkdir -p app/Resources/data/lexiques
+          touch app/Resources/data/lexiques/.gitkeep
+          if [ -d dist/lexiques ]; then
+            cp -R dist/lexiques/. app/Resources/data/lexiques/
           fi
           # Et la même règle des 2 Mo par langue que `corpus.sh` (iOS #911) :
           # l'APK de la CI doit être celui qu'on construit sur la machine.

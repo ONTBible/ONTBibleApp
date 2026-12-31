@@ -953,3 +953,386 @@ PR rouge ne se fusionne pas pour autant : elle se relance à la décrue.
 Rien ne change dans `dist/`, dans le backend ni dans la marque. Les quatre PR
 touchent l'interface d'Android et ses épreuves ; le site n'a ni retour
 prédictif, ni carte des actions, ni écran de licences.
+
+## 25 décembre 2026 — Android : le retour d'une ḥuqqah dans la barre, et le verset du jour lu du vivier reçu (Android #1044, #1048) *(local)*
+
+Deux PR, fusionnées dans `device`.
+
+- **#1044 : le retour d'une ḥuqqah est dans la barre** (refonte #788, suite de
+  #1033). Le bouton était posé en haut de la page et partait au premier
+  défilement, pendant que la barre gardait un ☰ sans objet. Une ḥuqqah ouverte
+  met désormais le retour à la place du ☰, sans titre à côté (Gloire,
+  16/12/26), sur téléphone comme sur tablette.
+- **#1048 : le verset du jour vient du vivier reçu**, pendant d'iOS #1047.
+  `CorpusUpdater` téléchargeait `daily.json` à chaque parution, mais la carte
+  du Qahal, le widget, la notification et l'aperçu du réglage lisaient tous le
+  paquet, figé à la compilation, avec ses anciennes translittérations et sans
+  la correction des sauts de ligne de #1037. `DiskDailyVerseRepository` lit
+  dans l'ordre de Gloire (25/12/26) : l'atelier lu, sinon le publié, sinon le
+  paquet. Un vivier vide ou illisible passe au suivant.
+
+### Ce qui diffère d'iOS, et pourquoi
+
+Le widget d'Android tourne dans le processus de l'app : il lit `files/`
+lui-même, sans recopie dans un groupe d'apps. Il ignore un atelier marqué à
+oublier (`WorkshopUpdater.estMarqueAOublier`), puisque seul le lancement
+efface. Et une parution le **redessine** : son `updatePeriodMillis` est à
+zéro, et sans ce geste il gardait l'ancien vivier jusqu'à minuit.
+
+### Éprouvé
+
+- `DiskDailyVerseTest`, 6 épreuves. Retirer la lecture du disque en rougit 5.
+  La sixième, « rien sur le disque, le paquet », reste verte, comme attendu.
+- Émulateur, réseau coupé, un vivier d'un seul verset posé sur le disque : la
+  carte et l'aperçu montrent Bəřéʾshīth 3:1 au lieu de 18:26. Le vrai fichier
+  a été remis ensuite.
+- La garde de #1044 rougit si la barre reprend sa condition d'avant.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Le site n'a
+ni barre de ḥuqqah à la façon d'Android, ni widget, ni notification.
+
+## 25 décembre 2026 — Android : l'aperçu du verset du jour se calcule hors du fil principal (Android #1053) *(local)*
+
+Fusionnée dans `device` au dégel, pendant d'iOS #1052. Le vivier de l'atelier
+grandit à environ 4 700 versets (1,4 Mo). L'aperçu du réglage
+« Verset du jour » décodait ce vivier dans un `remember`, donc sur le fil
+principal, à chaque composition du Compte. Il passe par `produceState` et
+`Dispatchers.IO`. `VersetDuJourWorker.apercu` prend désormais le vivier en
+argument : l'app lui passe celui qu'elle tient déjà, au lieu d'en relire un.
+
+### Ce qui diffère d'iOS, et pourquoi
+
+iOS calculait au lancement, sur le fil principal, les références qu'il
+partage avec son widget (session iOS, 25/12/26). Android n'a pas ce calcul : son widget tourne
+dans le processus de l'app et choisit le verset du jour à la demande
+(`DailySelection.verse`, fonction pure de la date et du vivier). Seul l'aperçu
+lisait sur le fil principal.
+
+### Éprouvé
+
+- `DailyPreviewOffMainThreadTest` refuse un retour au `remember` et exige le
+  passage par `Dispatchers.IO`.
+- Décodage de 4 700 versets sur la JVM : 75 ms à froid, environ 10 ms à chaud.
+- Émulateur, réseau coupé, 4 700 versets posés sur le disque : l'aperçu
+  montre Bəřéʾshīth 6:4, 0 FATAL. Le vrai fichier a été remis ensuite.
+- Aucune mesure d'à-coups : le rendu logiciel de l'émulateur marque toutes les
+  images comme lentes, donc la mesure ne vaut rien. Elle reste à faire sur le
+  Galaxy S20+.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. La taille du
+vivier vient du pipeline, et c'est la ligne d'iOS #1052 qui la porte.
+
+## 25–30 décembre 2026 — iOS : la page de lecture, la session, le verset du jour, le Lexique *(local)*
+
+Tout est dans `device`. Ce qui touche les trois dépôts est au tronc.
+
+### La page de lecture tenait mal sa place
+
+Trois défauts distincts, le même symptôme : la page saute.
+
+- **Une branche de modificateur rebâtit la vue** (#1030). Le titre hébreu
+  branchait sur `isHebrewName && !titre.isEmpty`, et le titre change dès qu'un
+  verset est choisi. Le contenu changeait d'identité, SwiftUI refaisait la page
+  et la restauration repartait du haut. Une branche ne porte que sur ce qui ne
+  bouge pas pendant la vie de l'écran.
+- **Revenir à un seul verset le repose** au-dessus de la carte (#1032).
+- **Une ancre de défilement est retenue** (#1072). SwiftUI garde la dernière
+  ancre de `scrollTo` en fraction de la hauteur visible. La carte des actions
+  prenait sa place par `safeAreaInset` : à son départ, la page était replacée
+  d'un coup, de 63 px à l'avant-dernier verset. La carte est maintenant posée
+  par-dessus, et sa place est une marge au bout du texte. Au bas d'un chapitre,
+  la page redescend en 0,7 s avant de rendre la marge : « un scroll inversé »
+  (Gloire).
+- **Deux pièges de mesure.** `ScrollGeometry.containerSize` exclut déjà les
+  barres, `visibleRect` les compte. Et le soulignement pointillé qui s'efface se
+  lisait comme un déplacement de 5 px : l'épreuve ne compte plus que le texte.
+
+### Une session perdue se dit
+
+Le serveur retirait l'ancien jeton avant que le nouveau soit arrivé (#1065). Il
+reste désormais valable jusqu'à ce que son remplaçant serve. L'app annonce une
+session perdue une fois, et l'écran du compte la garde (#1068). En service
+depuis le 25 décembre : 6 renouvellements au nouveau format relevés le 30, aucune
+erreur.
+
+### Le verset du jour et les notifications
+
+- L'app et le widget lisent la liste **reçue**, plus celle de la compilation
+  (#1047). Un saut de ligne y rend un espace (#1037).
+- Deux mois préparés au lieu de tous les versets, hors du fil principal (#1059).
+- Toucher une notification fermait l'app (#1046) : la forme `async` de
+  `didReceive` rappelle UIKit hors du fil principal. Employer celle à
+  `completionHandler`.
+
+### Le Lexique et le corpus embarqué
+
+- Lettres, clés de tri et filtres se préparent une fois, hors du fil principal
+  (#1071).
+- **#1078 ne sautait rien** (#1091, corrigé par #1092). Elle cherchait les
+  fichiers embarqués dans `data/`, un dossier que le paquet n'a pas : `books/`
+  y est aplati, `shemot/` et `glossary/` sont à leur nom. L'épreuve injectait
+  ses empreintes, donc passait. Elle interroge maintenant le vrai paquet.
+- Un dossier à index se tient en entier : une part descendue sans son index ne
+  serait jamais lue. Android recopie le paquet sur le disque et n'a pas ce cas.
+
+### La CI
+
+Une interface Swift périmée, laissée dans le DerivedData du runner par un autre
+schéma, faisait échouer l'app. Elle est retirée avant chaque compilation (#1042).
+
+### Ce qui n'est pas vérifié
+
+- Choisir un autre verset pendant la redescente de la page.
+- L'alerte de session perdue, vue à l'écran.
+- Le temps gagné au lancement par #1059, et la fluidité du Lexique : non mesurés.
+
+### Pourquoi cette entrée est locale
+
+Rien n'y change la forme de `dist/`, ni la marque. Côté serveur, la forme des
+réponses de session est la même pour l'app et pour le site.
+
+## 30 décembre 2026 — iOS : Récents, la reprise d'une ḥuqqah, et la file des tests *(local)*
+
+Quatre défauts de Récents, tous trouvés sur un film ou une capture après que
+les épreuves étaient vertes :
+
+- **un nom de groupe long couvrait le `+` et le `✓`**. Les épreuves
+  s'arrêtaient à 110 points ; elles vont maintenant à 400. Et une barre dont les
+  noms ont une taille fixe doit avoir des marges fixes, sans quoi le plus grand
+  réglage de texte ne laisse plus de place au nom ;
+- **la fin déclarée d'un ressort UIKit arrive bien après son arrivée visible**.
+  Lancer un fondu dans son `completion` laissait la carte figée 0,4 s. On compte
+  depuis le toucher ;
+- **deux textes de tailles différentes ne se fondent pas l'un dans l'autre** :
+  l'ancien s'efface, puis le nouveau paraît ;
+- **une position posée pendant la poussée d'une pile est défaite à la fin**.
+  `ChapterView` le savait déjà et s'y reprend en deux passes ; la page d'une
+  ḥuqqah l'a appris à son tour, après un relancement seulement.
+
+**La file des tests.** Un passage dure neuf minutes et en attendait jusqu'à
+quarante-deux : dix-neuf des cinquante et un de la journée éprouvaient une
+version déjà remplacée. `cancel-superseded-tests.yml` les annule (#1121).
+
+**La charge du Mac se lit mal.** 420 de charge et la moitié du processeur libre
+au même instant : les simulateurs font des centaines de petits processus. C'est
+la file qui ralentissait, pas le processeur.
+
+## 30 décembre 2026 — Android : le corpus vérifié à la réception, la session perdue, la recherche grecque et la lecture sans gloses (Android #1085, #1087, #1090, #1094, #1107, #1115) *(local)*
+
+Six fusions dans `device`, du 25 au 30 décembre. Cinq portent une règle déjà
+décidée sur iOS ; #1094 est de la refonte Android (#788).
+
+- **Le Lexique** (#1085, #967) plie chaque titre une fois par lecture, et non à
+  chaque comparaison. « Vocabulaire fixé » exige une section du document de
+  référence : un mot courant n'en a pas.
+- **Le corpus** (#1087, #1077) recopie du paquet les fichiers dont l'empreinte
+  est celle du publié, au lieu de les retélécharger. Un fichier reçu dont
+  l'empreinte ne correspond pas est refusé et signalé.
+- **Le lexique grec** (#1087, #1063) a sa couche de lecture. Le disque n'est lu
+  que s'il porte l'index et toutes les parts ; sinon le paquet répond entier.
+- **Une session perdue** se dit au lecteur (#1090, pendant de #1068).
+- **Le choix du témoin** (#1094, #788) passe en colonne quand les libellés ne
+  tiennent plus côte à côte.
+- **Le sigma final** vaut sigma dans la recherche (#1107, pendant de #1088).
+- **Sans les gloses**, un retour du vault ne coupe plus une phrase (#1115,
+  #1101, pendant de #1103). La règle est de Gloire.
+
+### Ce qui diffère d'iOS, et pourquoi
+
+iOS saute les fichiers identiques au paquet, par lots entiers pour les dossiers
+à index. Android les **recopie** sur le disque : l'index et ses parts y sont
+donc toujours ensemble, et une part corrigée seule paraît.
+
+### Éprouvé
+
+- Chaque règle a une épreuve, et la CI des six est verte.
+- 31 des 34 fichiers français publiés étaient identiques au paquet le
+  25 décembre : 7,4 Mo qui ne se retéléchargent plus.
+- #1094 vue sur l'émulateur, texte à 2,0, **avant** son rebase.
+- `device` @ a1e76598 lancé sur l'émulateur le 30 décembre, sans plantage : le
+  corpus reçu est complet sur le disque, et 1:27 se lit d'une traite sans les
+  gloses. La passe a trouvé un défaut plus ancien, #1120 : un lien vers un
+  verset laissait la page en haut du chapitre.
+- **Pas vu à l'écran** : la session perdue, le choix du témoin depuis son
+  rebase, et la recherche « λογοσ ». À faire avant que `dev` les reçoive.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Le contrat du
+lexique grec vient du pipeline, et ses propres lignes le portent.
+
+## 30 décembre 2026 — Android : le lexique grec, « Annuler », la fin d'un chapitre et la section Interface (Android #1118, #1126, #1128, #1132, #1136) *(local)*
+
+- **Un lien vers un verset** amène la page à ce verset (#1126, #1120).
+- **Le lexique grec** a son écran (#1118, #1063, #1064) : une seule liste avec
+  l'hébreu, et des filtres par nature, langue et thème.
+- **Un message bref avec « Annuler »** suit un surlignage, un surlignage retiré,
+  des onglets fermés ou un groupe supprimé (#1128, #1102, #1123).
+- **La suite d'une parenthèse de niveau 3** se lit après l'hébreu, à la voix de
+  l'apparat (#1132, #1129, pendant de #1130).
+- **Le Compte porte « Interface »** : le thème et la langue (#1136, #1099,
+  pendant de #1110). Avant Android 13, la rangée « Langue » n'est pas montrée.
+- **La fin d'un chapitre** fait place à la carte des couleurs, et rend la place
+  sans saut quand la carte repart (#1069).
+
+### Deux pièges, et ce qui les évite
+
+- **Un parent qui lit un jeton de rafraîchissement ne réveille pas la page.**
+  « Annuler » enregistrait le retrait et laissait la couleur à l'écran : Compose
+  sautait la page, dont les paramètres n'avaient pas changé. Chaque lecture du
+  surlignage lit maintenant le jeton elle-même.
+- **Un message posé en bas cache la barre flottante.** Il se place au-dessus de
+  la hauteur mesurée de la barre ou de la carte, jamais d'une valeur fixe.
+
+### Éprouvé
+
+- La CI de #1118, #1126, #1128, #1132 et #1136 est verte.
+- Vu sur l'émulateur, en sombre, sans plantage : le lexique et ses filtres,
+  « Annuler » (le fichier du lecteur redevient identique), « Interface » avec le
+  texte à 2,0, et le dernier verset d'un chapitre au-dessus de la carte.
+- L'app a téléchargé seule le grec publié : 169 fichiers.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Le champ
+`trailing` vient du pipeline (#1130), et ses propres lignes le portent.
+
+## 30 décembre 2026, soir — Android : la « Bible externe », la langue des fiches et le titre vide (Android #1144, #1151, #1161) *(local)*
+
+- **« Ce qu'il signifie »** ne se montre plus quand le corps d'une fiche commence
+  par son propre titre (#1144). iOS a la même règle.
+- **La Bible externe** (#1151, #1145) : YouVersion ou Bible Strong, pour les
+  renvois vers un livre pas encore traduit. Elle manquait sur Android alors que
+  la 1.1.0 l'annonce.
+- **La ligne de langue d'une fiche** dit ce que la fiche montre ou déclare, et
+  un mot que le grec seul écrit montre son grec (#1161, #1147, pendant de #1149).
+
+### Ce qui diffère d'iOS, et pourquoi
+
+Bible Strong absente, Android garde « pas encore traduit » : leur site répond 404
+sur une adresse de verset. iOS applique la même règle depuis #1146.
+
+### Deux pièges, et ce qui les évite
+
+- **Android 11 et plus dit absente une app qu'on n'a pas déclarée.** Les deux
+  paquets sont sous `<queries>` dans le manifeste, et une épreuve compare la
+  liste à l'énumération.
+- **Une nouveauté annoncée n'est pas une nouveauté portée.** Les notes de la
+  1.1.0 ont été relues contre le code d'Android ; la « Bible externe » y
+  manquait depuis le 16 décembre.
+
+### Éprouvé
+
+- La CI des trois PR est verte.
+- Vu sur l'émulateur, en sombre, sans plantage : la section à la taille normale
+  et à 2,0 ; « Ésaïe 45:18 » avec chacune des deux apps absentes ; malkhūth,
+  Naqdimon et « L'aveugle de Béth-Tsaydāʾ » avec un corpus du nouveau pipeline.
+- **Pas vu** : l'ouverture dans les apps YouVersion et Bible Strong installées.
+
+### Pourquoi cette entrée est locale
+
+Rien ne change dans `dist/`, dans le backend ni dans la marque. Le code USFM des
+renvois et le champ `greek` viennent du pipeline, et leurs lignes sont les siennes.
+
+## 30 décembre 2026, soir — Android : la feuille de filtre du Lexique en pastilles (Android #1166) *(local)*
+
+- Des pastilles par groupe, chacune avec son nombre de fiches compte tenu des
+  autres choix ; « Voir N fiches » hors du défilement ; « Réinitialiser ».
+- À partir de 1,5 fois la taille du texte, une pastille par ligne, le nombre
+  sous le nom, et la coche grandit avec le texte.
+- Les heros Lexique et Bible partagent `ONTRadius.hero`, 26, comme iOS (#1163).
+
+### Un piège, et ce qui l'évite
+
+**Un nombre écrit sur un choix peut mentir sans que rien ne tombe.** Une épreuve
+compare, pour chaque combinaison de filtres et de recherche, le nombre de chaque
+pastille à la longueur de la liste qu'elle montrerait.
+
+### Éprouvé
+
+Sur l'émulateur, en sombre, à la taille normale et à 2,0 : « Grec » puis
+« Verbes », « Hébreu » puis « Réinitialiser ». Aucun mot coupé, aucun plantage.
+
+### Pourquoi cette entrée est locale
+
+L'écran est celui de l'app Android ; rien ne change dans `dist/`, dans le backend
+ni dans la marque.
+
+## 30 décembre 2026, soir — Android : mot grec touchable, nouvel ordre des onglets (Android #1178, #1181) *(local)*
+
+- Un mot d'or dont la clé commence par `grc-` ouvre la fiche grecque (#1176).
+- Les onglets se suivent Bible, Ḥuqqot, Récents, Lexique, comme sur iOS (#1181).
+
+### Un fait à connaître, sur la capture défilante
+
+**Android propose « Capturer plus » sur une ḥuqqah, mais s'arrête avant la fin
+d'une longue page.** Mesuré sur une ḥuqqah d'essai : arrêt vers 6 600 pixels, soit
+un peu plus de deux écrans. Avec le plafond système `screenshot.scroll_max_pages`
+relevé, la même page est capturée jusqu'à la dernière ligne : l'app se laisse
+défiler, la limite est celle du système, et une app ne peut pas la changer.
+
+### Éprouvé
+
+- Sur l'émulateur, en sombre : un mot d'or remis sur une clé grecque ouvre
+  « ἄμαχος » ; les cinq onglets sont dans le nouvel ordre ; aucun plantage.
+- **Pas vu** : la capture défilante du Galaxy S20+, qui est celle de Samsung.
+
+### Pourquoi cette entrée est locale
+
+Ce sont deux écrans de l'app Android qui rattrapent iOS ; rien ne change dans
+`dist/`, dans le backend ni dans la marque.
+
+## 30 décembre 2026, nuit — Android : « Nouvelles fiches » et pastille « Nouvelle » (#1190) *(local)*
+
+- Lexique : un filtre « Nouvelles fiches » ; Ḥuqqot : une pastille « Nouvelle ».
+  Mêmes règles qu'iOS (#1191), un mois à partir de l'arrivée sur l'appareil.
+
+### Un piège, et ce qui l'évite
+
+**Recopier iOS tel quel aurait daté la visite, pas l'arrivée.** Sur iOS les deux
+onglets se chargent au lancement ; sur Android ils attendaient qu'on les ouvre.
+Un lecteur qui n'ouvrait le Lexique qu'au bout de deux mois n'y aurait rien vu de
+nouveau. Les deux sont désormais relevés au lancement.
+
+### Éprouvé
+
+- Les épreuves d'iOS sur la règle, reprises ; le relevé relu depuis le disque.
+- Sur l'émulateur, en sombre : au premier lancement rien n'est nouveau ; avec
+  deux fiches et une ḥuqqah arrivées ensuite, la pastille, le compte et la liste
+  concordent ; à 2,0, rien n'est coupé.
+- **Pas vu** : les fiches grecques, absentes du corpus de l'émulateur.
+
+### Pourquoi cette entrée est locale
+
+Le relevé vit sur l'appareil ; rien ne change dans `dist/`, dans le backend ni
+dans la marque.
+
+## 31 décembre 2026 — Android : l'écran « Nouveautés » (#1195) *(local)*
+
+- Une fois par version, après une mise à jour et après l'ouverture ; relisible
+  depuis Compte. Lien « Toutes les mises à jour » vers le site.
+- Cinq nouveautés sur les six d'iOS : « la fiche entière en une capture » n'est
+  pas vraie ici, Android coupe après un peu plus de deux écrans (#1183).
+
+### Un piège, et ce qui l'évite
+
+**Aucune version n'était retenue avant cet écran.** Ne regarder qu'elle aurait
+traité tous les lecteurs déjà là comme de nouveaux venus. Les dates
+d'installation et de mise à jour du paquet les séparent.
+
+### Éprouvé
+
+- Épreuves du modèle, et une qui rougit si la version courante n'a pas de notes.
+- Sur l'émulateur, en sombre : après mise à jour l'écran paraît, et la demande
+  de notifications attend « Continuer » ; il ne revient pas au lancement
+  suivant ; à 2,0 rien n'est coupé ; une installation neuve ne le voit pas.
+- **Pas éprouvé** : TalkBack, et un appareil réel.
+
+### Pourquoi cette entrée est locale
+
+Un écran de l'app Android qui rattrape iOS ; rien ne change dans `dist/`, dans
+le backend ni dans la marque.

@@ -96,11 +96,13 @@ public fun ShemSheet(
         // lecture. C'est la seule couleur de la feuille : le corps de la fiche
         // est de l'encre ordinaire, parce qu'il parle du porteur et non du nom.
         LexiconSheetHeader(
-            hebrew = entree.hebrew,
+            original = entree.hebrew,
             title = entree.title,
-            titleColor = ONTColors.shem(theme),
+            titleColor = nameColor(entree.natures, theme),
+            greekForms = entree.greek.map { it.form },
         ) {
-            Text(stringResource(R.string.proper_noun), fontSize = 13.sp, color = ONTColors.inkSoft(theme))
+            LanguageLine(nameLanguageLabel(entree.languages))
+            NaturesLine(entree.natures)
         }
 
         LexiconSectionTitle(stringResource(R.string.what_the_name_carries))
@@ -165,7 +167,7 @@ public fun ShemSheet(
     }
 }
 
-private sealed interface CorpsDeLaFiche {
+internal sealed interface CorpsDeLaFiche {
     data object EnLecture : CorpsDeLaFiche
     data class Lu(val blocs: List<Block>) : CorpsDeLaFiche
 

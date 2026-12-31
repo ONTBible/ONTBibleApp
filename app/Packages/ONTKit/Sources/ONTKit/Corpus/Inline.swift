@@ -170,7 +170,11 @@ public enum Inline: Hashable, Sendable {
     /// morphologique qui se trompe ne rend pas le mot inerte : elle le rend
     /// touchable **vers la mauvaise fiche**, ce que le lecteur ne peut pas
     /// voir.
-    case translit(String, hebrew: String, cible: CibleDuNiveauTrois?)
+    ///
+    /// `trailing` est ce que la parenthèse porte après l'hébreu, séparateur
+    /// compris — un renvoi, la moitié grecque, une seconde forme (#1129). Il
+    /// s'éteint avec elle.
+    case translit(String, hebrew: String, cible: CibleDuNiveauTrois?, trailing: [Inline] = [])
     /// Une séquence en écriture hébraïque rencontrée hors d'un `.translit`.
     case hebrew(String)
     case gloss([Inline])
@@ -248,8 +252,11 @@ public extension [Inline] {
                 repliage.ajouter(value)
             case .hebrew(let value):
                 if level3 { repliage.ajouter(value) }
-            case .translit(let translit, let hebrew, _):
-                if level3 { repliage.ajouter("(\(translit) / \(hebrew))") }
+            case .translit(let translit, let hebrew, _, let trailing):
+                guard level3 else { continue }
+                repliage.ajouter("(\(translit) / \(hebrew)")
+                trailing.ecrire(dans: &repliage, gloss: gloss, level3: level3)
+                repliage.ajouter(")")
             case .gloss(let children):
                 if gloss { children.ecrire(dans: &repliage, gloss: gloss, level3: level3) }
             case .emphasis(let children), .accentuation(let children), .link(let children, _):

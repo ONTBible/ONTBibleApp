@@ -57,6 +57,13 @@ public class CoffreDeJetons(
         rapporteur.report(it, "ouverture du coffre à jetons")
     }.getOrNull()
 
+    /**
+     * Faux quand le coffre ne s'est pas ouvert. [lire] rend alors `null`, comme
+     * sans session : seul ce drapeau sépare « rien n'est gardé » de « on ne
+     * peut pas savoir », et une perte ne s'annonce que dans le premier cas.
+     */
+    public val readable: Boolean get() = prefs != null
+
     /** La session gardée, ou `null` — jamais une exception. */
     override fun lire(): Session? {
         val p = prefs ?: return null

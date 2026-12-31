@@ -65,6 +65,12 @@ static COMBINING_MARK: Lazy<Regex> = Lazy::new(|| Regex::new(r"\p{M}").unwrap())
 static TRANSLIT: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^\(\*([^*\n]+?)\*\s*/\s*([^)\n]+?)\)").unwrap());
 
+/// L'hébreu en tête de la seconde moitié du niveau 3, avec la ponctuation qui
+/// appartient à la citation : `אִם... אֶקַּח`, `בַּר־תַּלְמַי`. Tout autre signe —
+/// virgule, barre, point-virgule, lettre latine — ouvre la suite.
+static LEADING_HEBREW: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"^\p{Hebrew}+(?:[\s.…–-]*\p{Hebrew}+)*(?:\s*(?:\.{3}|…))?").unwrap());
+
 /// `[texte](cible)` — lien markdown.
 static MD_LINK: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\[([^\]\n]*)\]\(([^)\n]*)\)").unwrap());
 
@@ -77,6 +83,34 @@ static MD_LINK: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\[([^\]\n]*)\]\(([^)\n]
 const TERM_MAX_LENGTH: usize = 48;
 
 static TERM_FORBIDDEN: Lazy<Regex> = Lazy::new(|| Regex::new(r"[.;!?]\s|\n").unwrap());
+
+/// Sépare `clé|libellé` : la clé joint, le libellé s'affiche. Sans barre, le
+/// texte est les deux à la fois.
+///
+/// La même règle pour les trois marques qui s'ouvrent : `**clé|mot**`,
+/// `[[clé|nom]]` et `((clé|renvoi))`. Un mot d'or en a besoin quand plusieurs
+/// fiches déclarent sa forme : *bənōth* est « les filles » ou « bâtir », et la
+/// forme seule reste inerte. La phrase, elle, dit laquelle.
+fn split_key_and_label(marked: &str) -> (&str, &str) {
+    match marked.split_once('|') {
+        Some((key, label)) => (key.trim(), label.trim()),
+        None => (marked, marked),
+    }
+}
+
+/// Le dossier qui désigne une fiche grecque dans une clé : `**grec/psukhē|psukhē**`.
+const GREEK_KEY_PREFIX: &str = "grec/";
+
+/// Le lemme d'un mot d'or, d'après sa clé.
+///
+/// Le lexique grec a ses propres clés (`grc-psukhe`) : sans le dossier devant,
+/// un mot grec ouvrirait la fiche hébraïque du même nom, ou aucune.
+fn gold_lemma(key: &str) -> String {
+    match key.strip_prefix(GREEK_KEY_PREFIX) {
+        Some(stem) => crate::greek_lexicon::key_of(stem),
+        None => slugify(key),
+    }
+}
 
 fn looks_like_term(value: &str) -> bool {
     !value.is_empty()
@@ -578,20 +612,22 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
         // 2. Le niveau 3 — `(*translittération* / hébreu)`
         if c == b'(' {
             if let Some(m) = TRANSLIT.captures(&src[i..]) {
-                let hebrew = m.get(2).unwrap().as_str();
-                // L'hébreu doit être réellement en écriture hébraïque : c'est
+                let second_half = m.get(2).unwrap().as_str();
+                // La seconde moitié doit s'ouvrir en écriture hébraïque : c'est
                 // ce qui écarte les parenthèses ordinaires porteuses d'une
                 // barre oblique.
-                if has_hebrew(hebrew) {
+                if let Some(hebrew) = LEADING_HEBREW.find(second_half) {
                     flush!();
+                    let trailing = second_half[hebrew.end()..].trim_end();
                     out.push(Inline::Translit {
                         translit: m.get(1).unwrap().as_str().trim().to_string(),
-                        hebrew: hebrew.trim().to_string(),
+                        hebrew: hebrew.as_str().to_string(),
                         // **Le parseur ne résout pas.** Il ne sait pas quelles
                         // fiches existent, ni lesquelles sont publiées ; la
                         // construction le sait. Trancher ici obligerait à le
                         // faire sans l'information.
                         cible: None,
+                        trailing: (!trailing.is_empty()).then(|| parse_inline(trailing)),
                     });
                     i += m.get(0).unwrap().len();
                     continue;
@@ -621,12 +657,12 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
             if let Some(rel) = src[i + 2..].find("**") {
                 let end = i + 2 + rel;
                 if end > i + 2 {
-                    let value = &src[i + 2..end];
-                    if looks_like_term(value) {
+                    let (key, label) = split_key_and_label(&src[i + 2..end]);
+                    if looks_like_term(label) && !slugify(key).is_empty() {
                         flush!();
                         out.push(Inline::Term {
-                            v: value.to_string(),
-                            lemma: slugify(value),
+                            v: label.to_string(),
+                            lemma: gold_lemma(key),
                         });
                         i = end + 2;
                         continue;
@@ -707,10 +743,7 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                 let end = i + 2 + rel;
                 if end > i + 2 {
                     let brut = &src[i + 2..end];
-                    let (cible, libelle) = match brut.split_once('|') {
-                        Some((c, l)) => (c.trim(), l.trim()),
-                        None => (brut.trim(), brut.trim()),
-                    };
+                    let (cible, libelle) = split_key_and_label(brut.trim());
                     if !cible.is_empty() {
                         flush!();
                         out.push(Inline::Renvoi {
@@ -730,10 +763,7 @@ pub fn parse_inline(src: &str) -> Vec<Inline> {
                 if end > i + 2 {
                     let target = &src[i + 2..end];
                     // `[[cible|libellé]]` — la cible joint, le libellé s'affiche.
-                    let (cible, libelle) = match target.split_once('|') {
-                        Some((c, l)) => (c.trim(), l.trim()),
-                        None => (target.trim(), target.trim()),
-                    };
+                    let (cible, libelle) = split_key_and_label(target.trim());
                     // Une cible sans lettre (`[[…]]`, une ellipse entre doubles
                     // crochets) n'est pas un nom : sa clé serait vide et son
                     // lien n'ouvrirait rien. Relevé le 17/12/26 dans les
@@ -1075,13 +1105,19 @@ pub fn plain_text(nodes: &[Inline], options: PlainOptions) -> String {
                 }
             }
             Inline::Translit {
-                translit, hebrew, ..
+                translit,
+                hebrew,
+                trailing,
+                ..
             } => {
                 if options.level3 {
                     out.push('(');
                     out.push_str(translit);
                     out.push_str(" / ");
                     out.push_str(hebrew);
+                    if let Some(trailing) = trailing {
+                        out.push_str(&plain_text(trailing, options));
+                    }
                     out.push(')');
                 }
             }
@@ -1438,6 +1474,101 @@ mod tests {
         assert_eq!(hebrew, "וַיֵּרָא אֵלָיו יְהוָה");
     }
 
+    /// La translittération, l'hébreu, puis la suite aplatie — `None` quand il
+    /// n'y en a pas.
+    fn level3_parts(src: &str) -> (String, String, Option<Vec<Inline>>) {
+        let nodes = parse_inline(src);
+        assert_eq!(types(&nodes), ["translit"], "{src}");
+        let Some(Inline::Translit {
+            translit,
+            hebrew,
+            trailing,
+            ..
+        }) = nodes.into_iter().next()
+        else {
+            panic!("un niveau 3")
+        };
+        (translit, hebrew, trailing)
+    }
+
+    /// Le champ hébreu emportait tout ce qui suit la barre (#1129).
+    #[test]
+    fn level_three_keeps_a_cross_reference_out_of_the_hebrew() {
+        let (_, hebrew, trailing) = level3_parts("(*kisséʾ malkhūthō* / כִּסֵּא מַלְכוּתוֹ, *Esther* 1:2)");
+        assert_eq!(hebrew, "כִּסֵּא מַלְכוּתוֹ");
+        // Aplati, et non nœud par nœud : selon le registre des livres, qu'une
+        // autre épreuve pose, le renvoi sort en italique ou en référence.
+        let trailing = trailing.expect("le renvoi");
+        assert_eq!(
+            plain_text(&trailing, PlainOptions::default()),
+            ", Esther 1:2"
+        );
+
+        let (_, hebrew, trailing) = level3_parts("(*kèthèř malkhūth* / כֶּתֶר מַלְכוּת, 1:11)");
+        assert_eq!(hebrew, "כֶּתֶר מַלְכוּת");
+        assert_eq!(trailing, Some(vec![Inline::Text { v: ", 1:11".into() }]));
+    }
+
+    #[test]
+    fn level_three_keeps_the_greek_half_out_of_the_hebrew() {
+        let (_, hebrew, trailing) = level3_parts("(*matstsāh* / מַצָּה | *azumos* / ἄζυμος)");
+        assert_eq!(hebrew, "מַצָּה");
+        assert_eq!(
+            trailing,
+            Some(vec![
+                Inline::Text { v: " | ".into() },
+                Inline::Em {
+                    children: vec![Inline::Text { v: "azumos".into() }]
+                },
+                Inline::Text {
+                    v: " / ἄζυμος".into()
+                },
+            ])
+        );
+    }
+
+    #[test]
+    fn level_three_keeps_a_second_hebrew_form_searchable() {
+        let (_, hebrew, trailing) = level3_parts("(*Māřéshāh* / מָרֵשָׁה ; en *Josué*, מָרֵאשָׁה)");
+        assert_eq!(hebrew, "מָרֵשָׁה");
+        assert_eq!(
+            types(&trailing.expect("la seconde forme")),
+            ["text", "em", "text", "heb"]
+        );
+    }
+
+    #[test]
+    fn level_three_keeps_the_punctuation_of_the_quotation() {
+        for quotation in ["אִם... אֶקַּח", "אִם… אֶקַּח", "בַּר־תַּלְמַי", "וַיֵּרָא אֵלָיו…"]
+        {
+            let (_, hebrew, trailing) = level3_parts(&format!("(*x* / {quotation})"));
+            assert_eq!(hebrew, quotation);
+            assert_eq!(trailing, None);
+        }
+    }
+
+    #[test]
+    fn level_three_flattens_with_its_trailing_part() {
+        let nodes = parse_inline("(*matstsāh* / מַצָּה | *azumos* / ἄζυμος)");
+        let all = PlainOptions {
+            level3: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            plain_text(&nodes, all),
+            "(matstsāh / מַצָּה | azumos / ἄζυμος)"
+        );
+        assert_eq!(plain_text(&nodes, PlainOptions::default()), "");
+    }
+
+    /// Une app installée ignore un champ inconnu, et une parenthèse ordinaire
+    /// ne l'écrit pas : son JSON ne bouge pas d'un octet.
+    #[test]
+    fn an_ordinary_level_three_does_not_write_the_field() {
+        let json = serde_json::to_string(&parse_inline("(*chesed* / חֶסֶד)")).expect("du JSON");
+        assert!(!json.contains("trailing"), "{json}");
+    }
+
     #[test]
     fn une_glose_garde_ses_italiques_et_ses_intraduisibles() {
         let nodes = parse_inline("*[niphal de *ra'ah* — appartient à **YHWH**]*");
@@ -1516,6 +1647,40 @@ mod tests {
             .collect();
         assert_eq!(hebreux.len(), 1, "une seule séquence, pas un nœud par mot");
         assert_eq!(hebreux[0], "כָּל-הָאָרֶץ שֹׁפֵט");
+    }
+
+    /// Le lecteur lit le mot ; la clé, elle, ne sort nulle part.
+    #[test]
+    fn a_gold_word_can_name_its_own_card() {
+        let nodes = parse_inline("Il dit **bat|bənōth**, puis *[le **banah|bənōth**]*.");
+        let mut found = Vec::new();
+        collect_terms(&nodes, TermLevel::Body, &mut found);
+        let seen: Vec<(&str, &str)> = found
+            .iter()
+            .map(|t| (t.v.as_str(), t.lemma.as_str()))
+            .collect();
+        assert_eq!(seen, [("bənōth", "bat"), ("bənōth", "banah")]);
+        assert!(!plain_text(&nodes, PlainOptions::default()).contains("ba"));
+    }
+
+    #[test]
+    fn a_greek_gold_word_joins_the_greek_lexicon() {
+        let nodes = parse_inline("Le grec écrit **grec/psukhē|psukhē**.");
+        let mut found = Vec::new();
+        collect_terms(&nodes, TermLevel::Body, &mut found);
+        assert_eq!(found[0].v, "psukhē");
+        assert_eq!(found[0].lemma, "grc-psukhe");
+    }
+
+    /// Une barre sans clé ou sans mot n'est pas un mot d'or.
+    #[test]
+    fn a_gold_word_needs_both_its_key_and_its_label() {
+        for source in ["**|ayin**", "**ayin|**"] {
+            let nodes = parse_inline(source);
+            let mut found = Vec::new();
+            collect_terms(&nodes, TermLevel::Body, &mut found);
+            assert!(found.is_empty(), "{source} : {nodes:?}");
+        }
     }
 
     #[test]

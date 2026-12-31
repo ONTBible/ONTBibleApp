@@ -86,4 +86,17 @@ class SearchEngineTest {
         assertTrue(SearchEngine.foldForSorting("chesed") < SearchEngine.foldForSorting("Élohîm"))
         assertTrue(SearchEngine.foldForSorting("bəhémāh") < SearchEngine.foldForSorting("boqèř"))
     }
+
+    /** L'index du pipeline garde ς ; la lecture le contracte, et la requête aussi (#1063, iOS #1088). */
+    @Test
+    fun `the final sigma is a sigma, in the query as in the index read`() {
+        // `versDomaine` replie l'index publié par `fold` à la lecture.
+        val indexRead = SearchEngine.fold("εν αρχη ην ο λογος")
+        for (query in listOf("λόγος", "λογοσ", "ΛΟΓΟΣ")) {
+            assertTrue(query, indexRead.contains(SearchEngine.foldQuery(query)))
+        }
+        val shown = "Ἐν ἀρχῇ ἦν ὁ λόγος"
+        val range = SearchEngine.rangeOfMatch("λογοσ", shown)
+        assertEquals("λόγος", range?.let { shown.substring(it) })
+    }
 }

@@ -186,6 +186,8 @@ pub const RACINES: &[&str] = &[
     "ShemotFile",
     "ShemotIndexFile",
     "ShemotPartFile",
+    "LexiconIndexFile",
+    "LexiconPartFile",
     "ShemotTranslationIndexFile",
     "GlossaryTranslationIndexFile",
     "OccurrencesFile",

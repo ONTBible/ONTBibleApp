@@ -498,10 +498,16 @@ private struct ResumeRow: View {
 
 private struct ModeLabel: View {
     @Environment(ReadingModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let mode: Mode
 
     var body: some View {
-        HStack {
+        // Aux tailles d'accessibilité, le compte passe dessous : à côté, il
+        // coupait « Prophètes » en son milieu (#1154).
+        let row = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading))
+            : AnyLayout(HStackLayout())
+        row {
             VStack(alignment: .leading, spacing: 1) {
                 let francaisEnTitre = Registre.frenchIsTitle(french: mode.french, receivedFrench: model.preferences.french)
                 Text(Registre.title(ont: mode.title, french: mode.french, receivedFrench: model.preferences.french))
@@ -510,7 +516,7 @@ private struct ModeLabel: View {
                     Text(second).font(ONTUI.nom(.legende, hebreu: francaisEnTitre)).foregroundStyle(.secondary)
                 }
             }
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             Text("\(mode.books.filter { !$0.empty }.count)/\(mode.books.count)")
                 .font(ONTUI.caption.monospacedDigit())
                 .foregroundStyle(.secondary)

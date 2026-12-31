@@ -1,5 +1,10 @@
 package com.labibleont.ont.kit.corpus
 
+import com.labibleont.ont.kit.glossary.GreekForm
+import com.labibleont.ont.kit.glossary.ShemNature
+import com.labibleont.ont.kit.glossary.SourceLanguage
+import com.labibleont.ont.kit.glossary.attestedLanguages
+
 /**
  * L'état d'une unité dans le flux de validation (CLAUDE.md §12).
  *
@@ -257,7 +262,17 @@ public data class ShemEntry(
     public val bodyCount: Int? = null,
     /** Les passages dans les gloses, même réserve que [bodyCount]. */
     public val glossCount: Int? = null,
-)
+    /** La langue de sa forme sémitique, ou le grec pour qui n'en a pas (*Barnabas*). */
+    public val language: SourceLanguage = SourceLanguage.HEBREW,
+    /** Ses noms dans le grec du Nouveau Testament : Πέτρος, Σίμων… pour *Kefaʾ*. */
+    public val greek: kotlin.collections.List<GreekForm> = emptyList(),
+    /** Ce qu'il désigne (#1109) ; vide quand sa fiche ne le dit pas. */
+    public val natures: kotlin.collections.List<ShemNature> = emptyList(),
+) {
+    /** Deux pour un nom sémitique qui a aussi des formes grecques ; voir [attestedLanguages]. */
+    public val languages: kotlin.collections.List<SourceLanguage>
+        get() = attestedLanguages(language, hebrew, greek)
+}
 
 /** La forme allégée d'une unité dans l'arborescence de navigation. */
 public data class ChapterStub(

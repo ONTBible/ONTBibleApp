@@ -17,13 +17,26 @@ struct LexiconSheetHeader<Details: View>: View {
     let hebrew: String?
     let title: String
     let titleColor: Color
+    /// L'écriture de `hebrew` — le grec d'une fiche du lexique grec s'y pose
+    /// aussi, dans sa fonte.
+    var script: SourceLanguage = .hebrew
+    /// Les noms grecs d'un Shem, sous sa forme hébraïque : « les deux formes
+    /// se montrent » (#1063).
+    var greekForms: [String] = []
     @ViewBuilder let details: Details
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let hebrew {
                 Text(hebrew)
-                    .font(theme.hebreuDInterface(ONTUI.points(40)))
+                    .font(OriginalScriptFont.font(script, size: 40, theme: theme))
+                    .shrinksRatherThanBreakingWords(in: hebrew)
+            }
+            if !greekForms.isEmpty {
+                let greek = greekForms.joined(separator: " · ")
+                Text(greek)
+                    .font(OriginalScriptFont.font(.greek, size: hebrew == nil ? 40 : 24, theme: theme))
+                    .shrinksRatherThanBreakingWords(in: greek)
             }
             Text(UnbrokenTranscription.display(title))
                 .font(ONTUI.hebreu(.ecran(26)))
@@ -31,6 +44,15 @@ struct LexiconSheetHeader<Details: View>: View {
             details
         }
         .padding(.vertical, 6)
+    }
+}
+
+extension View {
+    /// Une ligne par mot au plus : couper un mot en demanderait une de plus, et
+    /// le texte rétrécit donc à la place.
+    func shrinksRatherThanBreakingWords(in text: String) -> some View {
+        lineLimit(max(1, text.split(separator: " ").count))
+            .minimumScaleFactor(0.4)
     }
 }
 

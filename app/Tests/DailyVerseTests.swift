@@ -26,6 +26,22 @@ struct DailyVerseTests {
         #expect(pool.allSatisfy { !$0.text.isEmpty && !$0.reference.isEmpty })
     }
 
+    /// L'app ne prépare que ces références : le widget et les rappels doivent
+    /// y trouver le verset de chaque jour, sinon ils retombent sur le nom ONT.
+    @Test("les versets à venir sont ceux que le widget choisira")
+    func upcomingMatchesEachDay() {
+        let start = jour(2026, 12, 25)
+        let upcoming = DailySelection.upcoming(
+            from: start, days: 60, in: pool, calendar: calendrier)
+        let expected = (0..<60).map { offset in
+            DailySelection.verse(
+                for: calendrier.date(byAdding: .day, value: offset, to: start)!,
+                in: pool, calendar: calendrier)
+        }
+        #expect(upcoming.count == 60)
+        #expect(upcoming.map(Optional.some) == expected)
+    }
+
     @Test("le même jour donne toujours le même verset")
     func stableWithinADay() {
         // C'est ce qui permet à l'app, au widget et à la notification de

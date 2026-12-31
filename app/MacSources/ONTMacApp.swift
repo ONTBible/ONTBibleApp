@@ -77,7 +77,7 @@ struct ONTMacApp: App {
                 // (#473) — voir `SystemNotifications`.
                 AvecOuverture(
                     theme: etat.composition.reading.preferences.theme,
-                    afterOpening: { await SystemNotifications.askAtLaunch() }
+                    afterOpening: { await etat.composition.afterOpening() }
                 ) {
                     RacineMac()
                         // **Sur `RacineMac`, et non sur l'enveloppe.**
@@ -286,9 +286,9 @@ struct ONTMacApp: App {
                     .keyboardShortcut("2", modifiers: .command)
                 Button("Bible") { etat.composition.router.aller(a: .bible) }
                     .keyboardShortcut("3", modifiers: .command)
-                Button("Lexique") { etat.composition.router.aller(a: .lexicon) }
-                    .keyboardShortcut("4", modifiers: .command)
                 Button("Ḥuqqot") { etat.composition.router.aller(a: .chuqqot) }
+                    .keyboardShortcut("4", modifiers: .command)
+                Button("Lexique") { etat.composition.router.aller(a: .lexicon) }
                     .keyboardShortcut("5", modifiers: .command)
 
                 Divider()

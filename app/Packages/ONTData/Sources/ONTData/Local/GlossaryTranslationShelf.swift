@@ -131,7 +131,9 @@ struct GlossaryTranslations {
                 forms: entry.forms, hebrew: entry.hebrew, rendering: entry.rendering,
                 definition: translation.definition, taggingNote: entry.taggingNote,
                 firstUse: entry.firstUse, sourceSection: entry.sourceSection,
-                count: entry.count, bodyCount: entry.bodyCount, glossCount: entry.glossCount)
+                count: entry.count, bodyCount: entry.bodyCount, glossCount: entry.glossCount,
+                nature: entry.nature, language: entry.language, greek: entry.greek,
+                theme: entry.theme)
         }
     }
 }

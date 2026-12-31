@@ -15,6 +15,9 @@ private struct VerseAnchor: Hashable {
     let n: Int
 }
 
+/// La fin du texte, avant la place tenue pour la carte.
+private struct PageEndAnchor: Hashable {}
+
 /// La lecture d'une unité ONT.
 extension EnvironmentValues {
     /// Le verset mis en lumière à l'arrivée sur un passage visé — `nil` hors
@@ -61,6 +64,7 @@ private struct SpotlightDimming: ViewModifier {
 }
 
 struct ChapterView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(ReadingModel.self) private var model
     @Environment(Router.self) private var router
     @Environment(\.ontTheme) private var theme
@@ -129,6 +133,9 @@ struct ChapterView: View {
     /// sélection ne survit pas au chapitre qu'on quitte, et n'a rien à faire
     /// dans le modèle ni sur le disque.
     @State private var selection: Set<Int> = []
+    /// La place tenue en bas de page pour la carte des actions.
+    @State private var cardReserve: CGFloat = 0
+    @State private var glideBack: Task<Void, Never>?
     /// Le verset en lumière à l'arrivée — voir `SpotlightDimming`.
     @State private var spotlight: Int?
     /// La largeur que demanderait la pastille entière — voir la pastille.
@@ -321,6 +328,10 @@ struct ChapterView: View {
                 // le grain des marges, que `ontScreen()` pose plus bas.
                 .frame(maxWidth: ONTLayout.pageWidth)
                 .frame(maxWidth: .infinity)
+                .overlay(alignment: .bottom) {
+                    Color.clear.frame(height: 1).id(PageEndAnchor()).accessibilityHidden(true)
+                }
+                .padding(.bottom, cardReserve)
             }
             // **`scrollPosition` et non `scrollTo`, à cause de la paresse.**
             //
@@ -338,6 +349,14 @@ struct ChapterView: View {
             // `.scrollPosition(id:)` vise par identité dans la pile de cibles,
             // et la pile paresseuse sait s'y rendre sans avoir tout monté.
             .scrollPosition(id: $blocVise, anchor: .top)
+            .onScrollGeometryChange(for: VisiblePage.self) { page in
+                // `containerSize` exclut déjà les barres ; `visibleRect`, non.
+                VisiblePage(
+                    height: page.containerSize.height,
+                    distanceToEnd: page.contentSize.height + page.contentInsets.bottom - page.visibleRect.maxY)
+            } action: { _, page in
+                suivi.page = page
+            }
             // `.task(id:)` et non `.onAppear` : la tâche est **annulée** quand
             // la vue disparaît, donc un défilement en cours ne poursuit pas
             // une page qu'on vient de quitter.
@@ -350,6 +369,8 @@ struct ChapterView: View {
             }
             .onChange(of: selection) { avant, choisis in
                 if !choisis.isEmpty, spotlight != nil { spotlight = nil }
+                glideBack?.cancel()
+                if choisis.isEmpty { releaseCardReserve(using: proxy) }
                 // **Le verset choisi vient se poser au-dessus de la carte.**
                 // Sans ça, un verset touché en bas d'écran restait sous la
                 // carte des actions (Gloire, 17/12/26 : « un scroll auto qui
@@ -386,7 +407,7 @@ struct ChapterView: View {
                     // 0,7 s : Gloire a demandé un défilement deux fois plus lent
                     // au moins que les 0,3 s du premier essai (17/12/26).
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.7)) {
-                        proxy.scrollTo(VerseAnchor(n: premier), anchor: UnitPoint(x: 0.5, y: Self.hauteurDuVersetChoisi))
+                        proxy.scrollTo(VerseAnchor(n: premier), anchor: anchorAboveCard(verse: premier))
                     }
                 }
             }
@@ -469,7 +490,12 @@ struct ChapterView: View {
         // ne le faisait pas, ce qui n'avait pas de conséquence tant que le fond
         // était un aplat — et en aurait eu une dès le grain, qui vit là.
         .ontReadingScreen()
-        .safeAreaInset(edge: .bottom) {
+        // **Par-dessus la page, jamais en la rétrécissant.** Posée par
+        // `safeAreaInset`, la carte changeait la hauteur visible ; la page
+        // retient où le verset choisi s'est posé **en fraction de cette
+        // hauteur**, et le replaçait d'un coup au départ de la carte (Gloire,
+        // 25/12/26, #1069). Sa place est une marge au bout du texte.
+        .overlay(alignment: .bottom) {
             if !selection.isEmpty {
                 VerseActionBar(
                     chapter: chapter,
@@ -484,6 +510,9 @@ struct ChapterView: View {
                     // l'autre. Elle garde la mesure qu'elle avait.
                     .frame(maxWidth: ONTLayout.pageWidth)
                     .frame(maxWidth: .infinity)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                        cardReserve = $0
+                    }
                     // **Sur place, et non en glissant du bas.** Le glissement
                     // traversait la barre d'onglets ; tant que la carte était
                     // opaque, ça ne se voyait pas ; en verre, une carte
@@ -847,6 +876,45 @@ struct ChapterView: View {
         await allumer(aAllumer, using: proxy)
     }
 
+    /// L'ancre qui pose un verset à `hauteurDuVersetChoisi` de ce que la carte
+    /// laisse voir.
+    ///
+    /// Une ancre aligne la même fraction du verset et de la page **entière**,
+    /// d'où la hauteur du verset dans le calcul. Plus haut que la place libre,
+    /// il montre son début.
+    private func anchorAboveCard(verse: Int) -> UnitPoint {
+        let height = suivi.verseHeights[verse] ?? 0
+        let free = suivi.page.height - cardReserve - height
+        let whole = suivi.page.height - height
+        guard free > 0, whole > 0 else { return .top }
+        return UnitPoint(x: 0.5, y: Self.hauteurDuVersetChoisi * free / whole)
+    }
+
+    /// Rend la place de la carte sans que la page saute.
+    ///
+    /// Au bas d'un chapitre, la sélection a fait monter la page au-delà de sa
+    /// fin. Elle redescend comme elle est montée — « un scroll inversé »
+    /// (Gloire, 25/12/26, #1069). Ailleurs, elle ne bouge pas.
+    ///
+    /// **Défiler d'abord, rendre la place ensuite.** Animer la marge ne suffit
+    /// pas : la page est recalée sur sa fin dès la première image.
+    private func releaseCardReserve(using proxy: ScrollViewProxy) {
+        let beyondEnd = max(0, cardReserve - max(0, suivi.page.distanceToEnd))
+        guard beyondEnd > 1, !reduceMotion else {
+            cardReserve = 0
+            return
+        }
+        cardReserve = beyondEnd
+        glideBack = Task { @MainActor in
+            withAnimation(.easeInOut(duration: 0.7)) {
+                proxy.scrollTo(PageEndAnchor(), anchor: .bottom)
+            }
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            cardReserve = 0
+        }
+    }
+
     /// Amène le verset au tiers haut de l'écran, puis l'allume — comme
     /// Pinkha, 150 ms après.
     ///
@@ -1006,7 +1074,12 @@ struct ChapterView: View {
             .accessibilityAddTraits(.isHeader)
 
             if let subtitle = chapter.subtitle {
-                HStack(spacing: spacing.s) {
+                // L'un sous l'autre aux tailles d'accessibilité : côte à côte,
+                // les trois se coupaient en morceaux de deux lettres (#1154).
+                let row = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: spacing.s))
+                    : AnyLayout(HStackLayout(spacing: spacing.s))
+                row {
                     // Le second nom selon le registre — le pont, ou le nom
                     // ONT quand le français est en titre —, puis l'hébreu et
                     // le renvoi biblique.
@@ -1174,6 +1247,7 @@ private struct VerseRow: View {
             .ontTheme(from: theme.preferences)
         }
         .id(VerseAnchor(n: verse.n))
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { suivi.verseHeights[verse.n] = $0 }
         // La **visibilité**, pas l'apparition. Depuis que la pile n'est plus
         // paresseuse, toutes les lignes apparaissent d'un coup au chargement :
         // `onAppear` enregistrait donc le chapitre entier en une fois, et la
@@ -1197,6 +1271,7 @@ private struct VerseRow: View {
 /// le geste de YouVersion et de Bible Strong — on désigne, puis on agit.
 private struct VerseActionBar: View {
     @Environment(ReadingModel.self) private var model
+    @Environment(BriefMessages.self) private var messages: BriefMessages?
     @Environment(\.ontTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduireLeMouvement
     var spacing = ONTSpacing()
@@ -1350,7 +1425,7 @@ private struct VerseActionBar: View {
         HStack(spacing: 0) {
             ForEach(HighlightColor.allCases, id: \.self) { color in
                 Button {
-                    model.apply(color, to: selection, in: chapter)
+                    confirm(model.apply(color, to: selection, in: chapter))
                 } label: {
                     RoundedRectangle(cornerRadius: ONTRadius.pastilleDeCouleur, style: .continuous)
                         .fill(ONTColors.highlight(color, theme.mode))
@@ -1380,7 +1455,7 @@ private struct VerseActionBar: View {
             }
 
             Button {
-                model.clearHighlights(selection, in: chapter)
+                confirm(model.clearHighlights(selection, in: chapter))
             } label: {
                 Image(systemName: "eraser")
                     .font(.system(size: echelle(15), weight: .medium))
@@ -1400,6 +1475,17 @@ private struct VerseActionBar: View {
             .opacity(model.hasHighlight(selection, in: chapter) ? 1 : 0)
             .disabled(!model.hasHighlight(selection, in: chapter))
         }
+    }
+
+    /// Dit ce qui vient de changer, et offre de le défaire — la gomme emporte
+    /// aussi les notes, sans rien demander.
+    private func confirm(_ change: HighlightChange?) {
+        guard let change else { return }
+        messages?.show(
+            BriefMessage(
+                change.isRemoval ? String(localized: "Surlignage retiré") : String(localized: "Surligné"),
+                systemImage: change.isRemoval ? "eraser" : "highlighter"
+            ) { [model] in model.undo(change) })
     }
 
     /// Les actions : tuile au-dessus, mot en dessous.
@@ -1452,6 +1538,7 @@ private struct VerseActionBar: View {
                 // que le destinataire peut citer le texte sans traîner
                 // l'adresse.
                 ONTPressePapier.poser(texteACopier)
+                messages?.show(BriefMessage(String(localized: "Copié"), systemImage: "doc.on.doc"))
                 selection.removeAll()
             }
             .frame(maxWidth: .infinity)
@@ -2099,6 +2186,9 @@ private struct FlowingVerses: View {
                         Color.clear
                             .frame(height: cadre.size.height * part.part)
                             .id(VerseAnchor(n: part.verset))
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                                suivi.verseHeights[part.verset] = $0
+                            }
                             .onScrollVisibilityChange(threshold: 0.5) { visible in
                                 if visible { suivi.entre(part.verset) } else { suivi.sort(part.verset) }
                             }
@@ -2461,8 +2551,14 @@ public struct ReadingSettingsSheet: View {
     /// courant, et l'aperçu retombe alors sur la dernière lecture.
     private let chapter: Chapter?
 
-    public init(chapter: Chapter? = nil) {
+    /// Le thème se choisit ici quand on lit (« AA »). Depuis le Compte, il a sa
+    /// propre section, « Interface » : le montrer aussi un écran plus loin
+    /// donnerait deux portes au même réglage (#1099).
+    private let showsTheme: Bool
+
+    public init(chapter: Chapter? = nil, showsTheme: Bool = true) {
         self.chapter = chapter
+        self.showsTheme = showsTheme
     }
 
     @State private var confirmeReset = false
@@ -2624,16 +2720,18 @@ public struct ReadingSettingsSheet: View {
                 }
                 .ontRow()
 
-                Section {
-                    ThemeRow(selection: $model.preferences.theme)
-                } header: {
-                    Text("Thème")
-                        .font(ONTUI.enteteDeListe)
-                } footer: {
-                    Text("Mystique est la peau du site ontbible.com — nuit aubergine et or.")
-                        .font(ONTUI.piedDeListe)
+                if showsTheme {
+                    Section {
+                        ThemeRow(selection: $model.preferences.theme)
+                    } header: {
+                        Text("Thème")
+                            .font(ONTUI.enteteDeListe)
+                    } footer: {
+                        Text("Mystique est la peau du site ontbible.com — nuit aubergine et or.")
+                            .font(ONTUI.piedDeListe)
+                    }
+                    .ontRow()
                 }
-                .ontRow()
 
                 SectionsHaptiques(haptiques: $model.preferences.haptiques)
 
@@ -2883,11 +2981,20 @@ private struct SettingsPreview: View {
 /// Le menu, et lui seul. À quatre thèmes, un segmenté tronque « Parchemin » et
 /// « Mystique » — d'autant plus vite que le lecteur a monté sa taille de texte,
 /// c'est-à-dire exactement quand il a besoin de lire les libellés.
-private struct ThemeRow: View {
+public struct ThemeRow: View {
     @Environment(\.ontTheme) private var theme
-    @Binding var selection: ReadingTheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding private var selection: ReadingTheme
+    private let systemImage: String?
 
-    var body: some View {
+    /// `systemImage` accompagne le libellé là où les rangées voisines en
+    /// portent une — la section « Interface » du Compte.
+    public init(selection: Binding<ReadingTheme>, systemImage: String? = nil) {
+        _selection = selection
+        self.systemImage = systemImage
+    }
+
+    public var body: some View {
         Menu {
             // Des boutons, et non un `Picker` niché dans le menu.
             //
@@ -2910,20 +3017,35 @@ private struct ThemeRow: View {
                 }
             }
         } label: {
-            HStack(spacing: 8) {
-                Text("Thème")
-                    .foregroundStyle(theme.ink)
-                    .font(ONTUI.ligneDeListe)
-                Spacer(minLength: 8)
-                Text(selection.label).font(ONTUI.body)
-                    .foregroundStyle(ONTColors.brandInk(theme.mode))
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(ONTUI.footnote.weight(.semibold))
-                    .foregroundStyle(ONTColors.brandInk(theme.mode))
+            // En gros texte, la valeur passe dessous : côte à côte, « Thème »
+            // se coupait après sa première lettre.
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                title
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 8) {
+                    Text(selection.label).font(ONTUI.body)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(ONTUI.footnote.weight(.semibold))
+                }
+                .foregroundStyle(ONTColors.brandInk(theme.mode))
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var title: some View {
+        if let systemImage {
+            Label("Thème", systemImage: systemImage)
+        } else {
+            Text("Thème")
+                .foregroundStyle(theme.ink)
+                .font(ONTUI.ligneDeListe)
+        }
     }
 }
 

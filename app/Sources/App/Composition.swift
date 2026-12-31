@@ -31,6 +31,11 @@ final class Composition {
     let account: AccountModel
     /// Ce que l'app a à dire de l'atelier — le bandeau, et la génération lue.
     let workshop: WorkshopModel
+    /// Lu avant que le corpus soit relevé, qui efface la trace d'une
+    /// installation neuve.
+    let whatsNew = WhatsNewModel(
+        hasReadBefore: NouveautesNotifications.hasRunBefore(),
+        mayInterrupt: SystemNotifications.shouldAskAtLaunch())
 
     /// Le vivier du verset du jour, pour la programmation des rappels.
     private let daily: any DailyVerseRepository
@@ -90,15 +95,38 @@ final class Composition {
 
     var dailyPool: [DailyVerse] { daily.pool() }
 
+    /// Lit le vivier hors du fil principal ; `dailyPool` le rend ensuite sans
+    /// attendre. Celui de l'atelier dépasse le mégaoctet.
+    func loadDailyPool() async {
+        let pool = lecteursDuDisque.daily
+        await Task.detached(priority: .userInitiated) { _ = pool.pool() }.value
+    }
+
+    /// Les références des versets des deux prochains mois, selon le registre
+    /// du lecteur. Au-delà, le widget retombe sur le nom ONT : personne ne
+    /// reste deux mois sans ouvrir l'app en gardant le widget sous les yeux.
+    var upcomingDailyReferences: [String: String] {
+        reading.displayReferences(DailySelection.upcoming(days: 60, in: dailyPool))
+    }
+
     #if os(iOS)
         /// Recopie pour le widget le vivier que l'app lit — voir `SharedDailyPool`.
         /// iOS seul : le Mac n'a ni widget ni groupe d'apps, et y demander le
         /// conteneur du groupe ferait surgir l'alerte d'accès aux données des
         /// autres apps.
-        func shareDailyPoolWithWidget() {
-            SharedDailyPool.share(lecteursDuDisque.daily.downloadedFile)
+        func shareDailyPoolWithWidget() async {
+            let pool = lecteursDuDisque.daily
+            await Task.detached(priority: .userInitiated) {
+                SharedDailyPool.share(pool.downloadedFile)
+            }.value
         }
     #endif
+
+    /// Les nouveautés d'abord, s'il y en a ; la demande d'autorisation vient
+    /// quand on les ferme, et non par-dessus.
+    func afterOpening() async {
+        if !whatsNew.showIfPending() { await SystemNotifications.askAtLaunch() }
+    }
 
     init() {
         // En premier : une erreur pendant le chargement du corpus doit déjà
@@ -270,7 +298,9 @@ final class Composition {
         self.lecteursDuDisque = DiskReaders(
             corpus: corpus, glossary: glossary, shemot: shemot, search: index,
             chuqqot: chuqqotDuDisque, sources: sources, pronunciation: prononciation,
-            daily: dailyOnDisk)
+            daily: dailyOnDisk,
+            sourceLexicon: DiskSourceLexiconRepository(
+                dossier: dossierDuCorpus, socle: BundleSourceLexiconRepository(bundle: source)))
         // **En mode capture, le lecteur est neuf — et c'est le seul moyen.**
         //
         // Une vitrine ne doit dépendre d'aucun état de la machine : ni de
@@ -311,10 +341,10 @@ final class Composition {
         // Les onglets de lecture, dans le même dossier que le lecteur — le
         // dossier jetable des captures compris, pour qu'une capture parte
         // d'onglets connus.
-        recents = RecentsModel(
-            store: FileReadingTabsStore(
-                directory: UserDefaults.standard.string(forKey: "lecteurJetable")
-                    .map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory))
+        let readerDirectory =
+            UserDefaults.standard.string(forKey: "lecteurJetable")
+            .map { URL(fileURLWithPath: $0) } ?? .applicationSupportDirectory
+        recents = RecentsModel(store: FileReadingTabsStore(directory: readerDirectory))
 
         reading = ReadingModel(
             corpus: corpus,
@@ -325,9 +355,13 @@ final class Composition {
         )
         lexicon = LexiconModel(
             glossary: glossary, shemot: shemotSurDisque,
-            feuilles: prononciation)
+            feuilles: prononciation,
+            sourceLexicon: lecteursDuDisque.sourceLexicon,
+            arrivals: FileArrivalsStore(directory: readerDirectory, name: "lexicon-arrivals.json"))
         search = SearchModel(index: index, glossary: glossary, corpus: corpus)
-        chuqqot = ChuqqotModel(depot: chuqqotDuDisque)
+        chuqqot = ChuqqotModel(
+            depot: chuqqotDuDisque,
+            arrivals: FileArrivalsStore(directory: readerDirectory, name: "chuqqot-arrivals.json"))
         qahal = QahalModel(corpus: corpus, daily: daily)
         you = YouModel(corpus: corpus, glossary: glossary)
 

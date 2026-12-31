@@ -1,0 +1,37 @@
+{
+  "currentGroupId": "00000000-0000-4000-8000-0000000000A0",
+  "groups": [
+    {
+      "id": "00000000-0000-4000-8000-0000000000A0",
+      "name": "",
+      "createdAt": 820000000,
+      "activeTabId": "00000000-0000-4000-8000-000000000003",
+      "tabs": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "bookId": "bereshit",
+          "chapterId": "bereshit-1",
+          "verse": 1,
+          "isPinned": false,
+          "openedAt": 820000000
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000002",
+          "bookId": "bereshit",
+          "chapterId": "bereshit-2",
+          "verse": 1,
+          "isPinned": false,
+          "openedAt": 820000001
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "bookId": "bereshit",
+          "chapterId": "bereshit-3",
+          "verse": 7,
+          "isPinned": false,
+          "openedAt": 820000002
+        }
+      ]
+    }
+  ]
+}

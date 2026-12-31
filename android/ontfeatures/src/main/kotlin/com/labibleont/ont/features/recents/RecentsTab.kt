@@ -1,5 +1,6 @@
 package com.labibleont.ont.features.recents
 
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
@@ -12,6 +13,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
@@ -235,6 +238,10 @@ public class RecentsUi {
     public var searchingTabs: Boolean by mutableStateOf(false)
     public var tabQuery: String by mutableStateOf("")
 
+    /** La hauteur, en pixels, de la barre flottante des groupes : un message se pose au-dessus. */
+    public var floatingBarHeight: Int by mutableIntStateOf(0)
+        internal set
+
     public fun closeTabSearch() {
         searchingTabs = false
         tabQuery = ""
@@ -320,6 +327,8 @@ public class RecentsContexte(
     public val rangDesLivres: () -> Map<String, Int>,
     /** Le nom des livres choisi par le lecteur (iOS #674). */
     public val nommage: BookNaming = BookNaming.STANDARD,
+    /** Les messages brefs, dans une feuille qui recouvre ceux de l'écran (#1123). */
+    public val messagesInSheet: @Composable () -> Unit = {},
 )
 
 /** « Genèse 1 : 14 » et son lien — la forme copiée et partagée d'iOS. */
@@ -334,6 +343,10 @@ private fun reference(tab: ReadingTab, ctx: RecentsContexte): String {
 private fun copier(context: Context, texte: String) {
     val presse = context.getSystemService(ClipboardManager::class.java) ?: return
     presse.setPrimaryClip(ClipData.newPlainText("ONT", texte))
+    // Depuis Android 13, le système confirme lui-même la copie (#1102).
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
+    }
 }
 
 private fun partager(context: Context, texte: String) {
@@ -1041,6 +1054,7 @@ public fun RecentsTab(
             if (ui.searchingTabs) {
                 BarreDeRecherche(ui)
             } else BarreExpressiveDesGroupes(
+                modifier = Modifier.onSizeChanged { ui.floatingBarHeight = it.height },
                 model = model,
                 nouvelOnglet = { entrer("+", onNouvelOnglet) },
                 termine = { retourALaLecture() },
@@ -1773,6 +1787,7 @@ private fun FeuilleDesGroupes(ui: RecentsUi, model: RecentsModel, ctx: RecentsCo
             LigneDeFeuille(Icons.Filled.Person, stringResource(R.string.compte)) { fermerFeuille(); onCompte() }
             Spacer(Modifier.height(24.dp))
         }
+        ctx.messagesInSheet()
     }
 
     renommer?.let { g ->

@@ -40,7 +40,7 @@ class ChuqqahPredictiveBackTest {
     @Test
     fun `le defilement de l'index vit au-dessus de la liste`() {
         assertEquals(1, Regex("""rememberLazyListState\(\)""").findAll(tab).count())
-        assertTrue(tab.contains("ListeDesChuqqot(model.chuqqot, etatDeLIndex)"))
+        assertTrue(tab.contains("ListeDesChuqqot(model.chuqqot, model::isNew, etatDeLIndex)"))
     }
 
     // Le bouton retour était en haut de la page et partait au premier

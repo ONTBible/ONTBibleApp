@@ -7,7 +7,11 @@ import androidx.lifecycle.ViewModel
 import com.labibleont.ont.kit.reader.ReadingTabGroup
 import com.labibleont.ont.kit.reader.ReadingTabOrder
 import com.labibleont.ont.kit.reader.ReadingTabs
+import com.labibleont.ont.kit.reader.ReadingTabsRemoval
 import com.labibleont.ont.kit.reader.ReadingTabsRepository
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 
 /**
  * Récents à l'écran : l'état des onglets, et chaque geste enregistré aussitôt
@@ -29,6 +33,21 @@ public class RecentsModel(
         store.save(suivant)
     }
 
+    /**
+     * Ce qui vient d'être fermé, pour l'annoncer et pouvoir le rouvrir. Un flux
+     * sans mémoire : une rotation d'écran ne redit pas un message passé.
+     */
+    public val removals: SharedFlow<ReadingTabsRemoval> get() = _removals
+    private val _removals = MutableSharedFlow<ReadingTabsRemoval>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    private fun remove(suivant: ReadingTabs) {
+        val before = tabs
+        change(suivant)
+        ReadingTabsRemoval.between(before, suivant)?.let(_removals::tryEmit)
+    }
+
+    public fun reopen(removal: ReadingTabsRemoval): Unit = change(tabs.reopen(removal))
+
     public fun open(bookId: String, chapterId: String, verse: Int?) {
         change(tabs.open(bookId, chapterId, verse, maintenant()).first)
     }
@@ -38,16 +57,16 @@ public class RecentsModel(
     }
 
     public fun activate(tabId: String): Unit = change(tabs.activate(tabId))
-    public fun close(tabId: String): Unit = change(tabs.close(tabId))
-    public fun closeAll(): Unit = change(tabs.closeAll())
+    public fun close(tabId: String): Unit = remove(tabs.close(tabId))
+    public fun closeAll(): Unit = remove(tabs.closeAll())
     public fun addGroup(named: String): Unit = change(tabs.addGroup(named, maintenant()).first)
     public fun select(groupId: String): Unit = change(tabs.select(groupId))
-    public fun delete(groupId: String): Unit = change(tabs.delete(groupId))
+    public fun delete(groupId: String): Unit = remove(tabs.delete(groupId))
 
     // ── Récents à la Safari (iOS #636) ─────────────────────────────────
 
-    public fun close(ids: Set<String>): Unit = change(tabs.close(ids))
-    public fun closeOthers(tabId: String): Unit = change(tabs.closeOthers(tabId))
+    public fun close(ids: Set<String>): Unit = remove(tabs.close(ids))
+    public fun closeOthers(tabId: String): Unit = remove(tabs.closeOthers(tabId))
     public fun setPinned(tabId: String, pinned: Boolean): Unit = change(tabs.setPinned(tabId, pinned))
     public fun duplicate(tabId: String): Unit = change(tabs.duplicate(tabId, maintenant()).first)
     public fun move(tabId: String, to: Int): Unit = change(tabs.move(tabId, to))
