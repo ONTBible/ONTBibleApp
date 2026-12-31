@@ -1336,3 +1336,19 @@ d'installation et de mise à jour du paquet les séparent.
 
 Un écran de l'app Android qui rattrape iOS ; rien ne change dans `dist/`, dans
 le backend ni dans la marque.
+
+## 31 décembre 2026 — Android : l'or du Lexique suit la règle d'iOS (#1212) *(local)*
+
+- La rangée dorait tous les mots. Elle ne dore plus que les intraduisibles et
+  les noms de YHWH ; les mots courants passent à l'encre.
+- Le défaut vu sur iPhone (*Yāh* à l'encre) n'existait pas ici : l'écart était
+  dans l'autre sens.
+
+### Éprouvé
+
+- Une épreuve sur les quatre cas de la règle.
+
+### Pourquoi cette entrée est locale
+
+Une couleur de rangée de l'app Android ; iOS porte déjà la règle, le site la
+suit de son côté, et rien ne change dans `dist/`.
