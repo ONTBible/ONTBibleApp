@@ -376,6 +376,10 @@ public struct YouTab: View {
                     value: "TIPNR — STEPBible.org, Tyndale House Cambridge — CC BY 4.0"  // ne se traduit pas : sources et licence
                 )
                 .ontCarteDeLigne()
+                ONTLienDePile(RouteDeVous.sourceTexts) {
+                    Text("Textes d'origine")
+                        .ontCarteDeLigne()
+                }
                 ONTLienDePile(RouteDeVous.licences) {
                     Text("Licences open source")
                         .ontCarteDeLigne()
@@ -501,6 +505,7 @@ public struct YouTab: View {
                 WhatsNewScreen(notes: notes).navigationTitle(route.titre)
             }
         case .licences: LicencesOpenSource()
+        case .sourceTexts: SourceTextCredits(witnesses: reading.sources.witnessesInUse())
         case .printedBible:
             #if canImport(UIKit)
                 PrintedBibleView()
