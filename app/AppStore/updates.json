@@ -313,6 +313,18 @@
       {
         "title": "Des mises à jour plus sûres",
         "text": "Le corpus et les langues sources s’installent entièrement ou pas du tout."
+      },
+      {
+        "title": "Les noms s’ouvrent",
+        "text": "Dans le verset d’origine, toucher un nom propre mène à sa fiche."
+      },
+      {
+        "title": "Au doigt",
+        "text": "L’app répond par des vibrations, qui se règlent une par une."
+      },
+      {
+        "title": "Un plus grand widget",
+        "text": "Une grande taille verticale arrive avec iOS 27."
       }
     ]
   },
@@ -336,6 +348,48 @@
     ]
   },
   {
+    "channel": "beta",
+    "version": "1.0.7",
+    "date": "2026-09-22",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Votre profil",
+        "text": "La photo a son menu, et une adresse que vous déclarez sert à retrouver votre portrait."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.7",
+    "date": "2026-09-21",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Les noms s’ouvrent",
+        "text": "Dans le verset d’origine, toucher un nom propre mène à sa fiche."
+      },
+      {
+        "title": "Au doigt",
+        "text": "L’app répond par des vibrations, qui se règlent une par une."
+      },
+      {
+        "title": "Plus vif",
+        "text": "Sélectionner un verset répond bien plus vite."
+      },
+      {
+        "title": "Un plus grand widget",
+        "text": "Une grande taille verticale arrive avec iOS 27."
+      }
+    ]
+  },
+  {
     "channel": "app-store",
     "version": "1.0.6",
     "date": "2026-09-12",
@@ -350,6 +404,41 @@
       {
         "title": "Le verset d’origine",
         "text": "Un appui long ouvre l’hébreu, mot par mot, avec sa translittération."
+      },
+      {
+        "title": "Les Ḥuqqot",
+        "text": "Elles ont leur onglet."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.6",
+    "date": "2026-09-11",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Les renvois bibliques s’ouvrent",
+        "text": "Touchez une référence citée dans le texte : elle mène au verset, et le retour vous rend votre lecture."
+      },
+      {
+        "title": "Le verset d’origine",
+        "text": "Un appui long ouvre l’hébreu, mot par mot, avec sa translittération."
+      },
+      {
+        "title": "Les Ḥuqqot",
+        "text": "Elles ont leur onglet."
+      },
+      {
+        "title": "Votre compte",
+        "text": "Ce que vous avez marqué suit le compte qui l’a réclamé."
+      },
+      {
+        "title": "Grands caractères",
+        "text": "La feuille de prononciation reste lisible quand le texte grandit."
       }
     ]
   },
@@ -368,6 +457,56 @@
       {
         "title": "Le verset du jour",
         "text": "Depuis le widget, il mène à sa place dans le texte."
+      },
+      {
+        "title": "Copier",
+        "text": "Un verset copié emporte son lien."
+      },
+      {
+        "title": "Votre profil",
+        "text": "Il se préremplit avec ce que donne votre compte."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.5",
+    "date": "2026-09-03",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "Sur Mac",
+        "text": "Une barre latérale, des raccourcis pour les options de lecture, et les pages se tournent à deux doigts."
+      },
+      {
+        "title": "Retrouver le début",
+        "text": "Toucher l’onglet où l’on est déjà ramène à son début."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.5",
+    "date": "2026-08-31",
+    "platforms": [
+      "ios",
+      "macos"
+    ],
+    "highlights": [
+      {
+        "title": "La liseuse sur Mac",
+        "text": "La Bible ONT s’ouvre sur Mac."
+      },
+      {
+        "title": "Votre profil",
+        "text": "Il se préremplit avec ce que donne votre compte, et votre portrait est dans la barre."
+      },
+      {
+        "title": "Le verset du Qahal",
+        "text": "Depuis le widget, il s’ouvre à sa place."
       }
     ]
   },
@@ -398,6 +537,106 @@
       {
         "title": "Le Lexique",
         "text": "Un index alphabétique pour aller droit à un mot."
+      },
+      {
+        "title": "Aller à un verset",
+        "text": "Depuis le sommaire, par le nombre de versets d’un chapitre."
+      },
+      {
+        "title": "L’ouverture",
+        "text": "Au lancement, un trait de lumière révèle la montagne."
+      },
+      {
+        "title": "Le verset du jour",
+        "text": "Il mène à son passage."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.5",
+    "date": "2026-08-29",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Les noms propres",
+        "text": "Les Shemot ont leur fiche."
+      },
+      {
+        "title": "Copier",
+        "text": "Un verset copié emporte son lien."
+      },
+      {
+        "title": "Surlignages",
+        "text": "Les mots marqués restent lisibles sur un verset surligné."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.4",
+    "date": "2026-08-29",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Vos marques",
+        "text": "Vos surlignages sont rassemblés en un seul endroit."
+      },
+      {
+        "title": "Un profil",
+        "text": "Portrait, nom d’usage, nom et présentation pour votre compte."
+      },
+      {
+        "title": "Partager",
+        "text": "Un aperçu montre ce que vous allez envoyer."
+      },
+      {
+        "title": "Le Lexique",
+        "text": "Un index alphabétique pour aller droit à un mot."
+      },
+      {
+        "title": "Le verset du jour",
+        "text": "Il mène à son passage."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.4",
+    "date": "2026-08-26",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "L’ouverture",
+        "text": "Au lancement, un trait de lumière révèle la montagne."
+      },
+      {
+        "title": "Aller à un verset",
+        "text": "Depuis le sommaire, par le nombre de versets d’un chapitre."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.4",
+    "date": "2026-08-25",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Les soixante-dix livres",
+        "text": "Ils sont tous nommés, rangés dans leurs ensembles."
+      },
+      {
+        "title": "Deux noms",
+        "text": "Sections et livres disent aussi ce que leur nom veut dire."
       }
     ]
   },
@@ -405,6 +644,24 @@
     "channel": "app-store",
     "version": "1.0.3",
     "date": "2026-08-22",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Les parutions",
+        "text": "Une notification quand un livre ou un chapitre paraît."
+      },
+      {
+        "title": "Des fiches qui expliquent",
+        "text": "Toucher un mot doré dit ce qu’il voulait dire."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.3",
+    "date": "2026-08-21",
     "platforms": [
       "ios"
     ],
@@ -452,6 +709,24 @@
     ]
   },
   {
+    "channel": "beta",
+    "version": "1.0.2",
+    "date": "2026-08-19",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Sur iPad",
+        "text": "La page est resserrée, au lieu de s’étirer d’un bord à l’autre."
+      },
+      {
+        "title": "Des messages clairs",
+        "text": "Quand quelque chose échoue, l’app dit ce qui s’est passé."
+      }
+    ]
+  },
+  {
     "channel": "app-store",
     "version": "1.0",
     "date": "2026-08-18",
@@ -470,6 +745,60 @@
       {
         "title": "Toujours à jour",
         "text": "Le corpus se met à jour tout seul."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0.1",
+    "date": "2026-08-18",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Sur iPad",
+        "text": "La barre se range sur le côté, avec les livres déjà écrits."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-08-17",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Lire",
+        "text": "La page se tourne d’un geste, et les longs chapitres s’affichent en entier."
+      },
+      {
+        "title": "Lisible par tous",
+        "text": "VoiceOver lit section par section, et le texte suit la taille du système."
+      },
+      {
+        "title": "Bereshit au complet",
+        "text": "La moitié qui ne s’affichait pas est là."
+      },
+      {
+        "title": "Les thèmes",
+        "text": "La glose et les menus suivent le thème choisi."
+      }
+    ]
+  },
+  {
+    "channel": "beta",
+    "version": "1.0",
+    "date": "2026-08-14",
+    "platforms": [
+      "ios"
+    ],
+    "highlights": [
+      {
+        "title": "Le premier envoi aux testeurs",
+        "text": "Le texte à trois niveaux, le Lexique, les surlignages, et un corpus qui se met à jour par le réseau."
       }
     ]
   }
