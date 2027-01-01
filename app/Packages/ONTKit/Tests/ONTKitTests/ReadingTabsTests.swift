@@ -157,7 +157,7 @@ struct ReadingTabsTests {
     func closeOthersSparesThePinned() {
         var (tabs, a, b, c) = three()
         tabs.setPinned(a, true)
-        tabs.closeOthers(than: b)
+        tabs.closeOthers(than: b, among: Set(tabs.current.tabs.map(\.id)))
         #expect(tabs.current.tabs.map(\.id) == [a, b])
         #expect(tabs.current.activeTabId == b)
         _ = c
@@ -325,6 +325,13 @@ struct ReadingTabsTests {
         tabs.follow(chuqqah: "x", block: 2, now: at(6))
         tabs.keepSorted(bookRank: [:])
         #expect(tabs.current.tabs.first?.chuqqahId == "x")
+    }
+
+    @Test("fermer les autres épargne les cartes qu'on ne voit pas")
+    func closeOthersSparesTheHidden() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.closeOthers(than: a, among: [a, b])
+        #expect(tabs.current.tabs.map(\.id) == [a, c])
     }
 
     @Test("préparer une page sans la montrer ne fait pas avancer sa carte")

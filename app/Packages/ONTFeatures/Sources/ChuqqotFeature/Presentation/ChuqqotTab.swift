@@ -106,7 +106,11 @@ public struct ChuqqotTab: View {
         .ontDrawerButton()
         .onChange(of: router.chuqqahDestination, initial: true) { _, destination in
             guard let destination else { return }
-            guard let chuqqah = model.chuqqah(destination.id) else { return router.chuqqahOpened() }
+            guard let id = destination.id else {
+                chemin = []
+                return router.chuqqahOpened()
+            }
+            guard let chuqqah = model.chuqqah(id) else { return router.chuqqahOpened() }
             resuming = destination
             if chemin.last != chuqqah { chemin = [chuqqah] }
         }
