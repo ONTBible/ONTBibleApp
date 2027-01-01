@@ -78,7 +78,13 @@
                 // Un doigt de plus ne compte pas ; un doigt dont la fin s'est
                 // perdue, si.
                 if let followed, others.contains(followed) { return }
-                guard let touch = touches.first, !(yieldsToScrolling && isOverMovingList(touch)) else { return }
+                guard let touch = touches.first, !(yieldsToScrolling && isOverMovingList(touch)) else {
+                    // Le dire fini, et pas seulement l'ignorer : un
+                    // reconnaisseur laissé en attente retient les autres
+                    // gestes, et la liste ne défilait plus (1/01/27).
+                    state = .failed
+                    return
+                }
                 followed = touch
                 start = touch.location(in: nil)
                 onChange(true, start)
@@ -103,7 +109,11 @@
             override public func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
 
             private func lift(_ touches: Set<UITouch>) {
-                guard let followed, touches.contains(followed) else { return }
+                guard let followed else {
+                    state = .failed
+                    return
+                }
+                guard touches.contains(followed) else { return }
                 let location = followed.location(in: nil)
                 self.followed = nil
                 onChange(false, location)
