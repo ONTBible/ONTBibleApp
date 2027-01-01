@@ -83,6 +83,8 @@ extension EnvironmentValues {
 struct VisiblePage: Equatable {
     /// La hauteur visible, entre la barre du haut et celle des onglets.
     var height: CGFloat = 0
+    /// Ce que couvre la barre du haut.
+    var topInset: CGFloat = 0
     /// Ce qu'il reste à défiler avant la fin.
     var distanceToEnd: CGFloat = .infinity
 }

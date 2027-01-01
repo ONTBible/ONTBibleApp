@@ -138,6 +138,8 @@ struct ChapterView: View {
     @State private var glideBack: Task<Void, Never>?
     /// Le verset en lumière à l'arrivée — voir `SpotlightDimming`.
     @State private var spotlight: Int?
+    /// La page se pose sous une carte qui grandit.
+    @State private var isArrivingUnseen = false
     /// La largeur que demanderait la pastille entière — voir la pastille.
     @State private var largeurDePastille: CGFloat = 0
     /// Ce que la pastille ne dépasse jamais : elle tient à côté du retour et
@@ -353,6 +355,7 @@ struct ChapterView: View {
                 // `containerSize` exclut déjà les barres ; `visibleRect`, non.
                 VisiblePage(
                     height: page.containerSize.height,
+                    topInset: page.contentInsets.top,
                     distanceToEnd: page.contentSize.height + page.contentInsets.bottom - page.visibleRect.maxY)
             } action: { _, page in
                 suivi.page = page
@@ -742,6 +745,10 @@ struct ChapterView: View {
     /// par la recherche, sinon là où la lecture s'était arrêtée.
     @MainActor
     private func restore(using proxy: ScrollViewProxy) async {
+        // Revenir à la Bible sur une page déjà ouverte la restaure deux fois —
+        // elle réapparaît, et un verset lui est demandé. La seconde passe
+        // déplaçait la page que la première venait de poser.
+        guard !isArrivingUnseen else { return }
         // Un lien partagé désigne un passage : on le sélectionne, sinon
         // l'expéditeur a choisi trois versets pour rien et le destinataire
         // doit deviner lesquels.
@@ -825,6 +832,14 @@ struct ChapterView: View {
         if pourNous != nil { router.spotlightRequested = false }
         spotlight = nil
 
+        if pourNous != nil, let cover = router.takeCoveredArrival() {
+            isArrivingUnseen = true
+            defer { isArrivingUnseen = false }
+            await arriveUnseen(at: vise, under: cover, using: proxy)
+            if !Task.isCancelled { spotlight = aAllumer }
+            return
+        }
+
         guard let vise, vise > 1 else {
             // Rien à faire défiler — mais le premier verset s'allume quand même.
             await allumer(aAllumer, using: proxy)
@@ -874,6 +889,38 @@ struct ChapterView: View {
         await allumer(aAllumer, using: proxy)
     }
 
+    /// **Se poser sans être vu**, sous la carte qui grandit (#1272) : ni
+    /// glissement ni attente échelonnée, la page vise à chaque image jusqu'à
+    /// ne plus bouger, puis le dit. Aucune poussée de pile à laisser finir —
+    /// Récents ouvre la lecture sans animation.
+    private func arriveUnseen(at verse: Int?, under cover: CoveredArrival, using proxy: ScrollViewProxy) async {
+        if let verse, verse > 1 { blocVise = blocContenant(verse) }
+        var steadyFrames = 0
+        var lastEnd = CGFloat.infinity
+        for _ in 0..<40 {
+            guard steadyFrames < 2 else { break }
+            try? await Task.sleep(for: .milliseconds(16))
+            guard !Task.isCancelled else { break }
+            guard let verse else { break }
+            let isMounted = suivi.verseHeights[verse] != nil
+            // Le bloc a monté la région ; le tenir ramènerait la page à lui.
+            if isMounted { blocVise = nil }
+            proxy.scrollTo(VerseAnchor(n: verse), anchor: Self.spotlightAnchor)
+            let end = suivi.page.distanceToEnd
+            steadyFrames = isMounted && abs(end - lastEnd) < 0.5 ? steadyFrames + 1 : 0
+            lastEnd = end
+        }
+        cover.settled(firstLineAt: verse.flatMap(spotlightLine))
+        await cover.untilRevealed()
+    }
+
+    /// Où `spotlightAnchor` pose ce verset, depuis le haut de l'écran : une
+    /// ancre aligne la même fraction du verset et de la page.
+    private func spotlightLine(of verse: Int) -> Double? {
+        guard verse > 1, let height = suivi.verseHeights[verse] else { return nil }
+        return suivi.page.topInset + Self.spotlightAnchor.y * max(0, suivi.page.height - height)
+    }
+
     /// L'ancre qui pose un verset à `hauteurDuVersetChoisi` de ce que la carte
     /// laisse voir.
     ///
@@ -913,6 +960,9 @@ struct ChapterView: View {
         }
     }
 
+    /// Où se pose un verset mis en lumière : au tiers haut de la page.
+    static let spotlightAnchor = UnitPoint(x: 0.5, y: 0.35)
+
     /// Amène le verset au tiers haut de l'écran, puis l'allume — comme
     /// Pinkha, 150 ms après.
     ///
@@ -922,7 +972,7 @@ struct ChapterView: View {
     /// lit, et le texte qui suit reste en vue.
     private func allumer(_ verset: Int?, using proxy: ScrollViewProxy) async {
         guard let verset else { return }
-        let ancre = UnitPoint(x: 0.5, y: 0.35)
+        let ancre = Self.spotlightAnchor
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
             proxy.scrollTo(VerseAnchor(n: verset), anchor: ancre)
         }

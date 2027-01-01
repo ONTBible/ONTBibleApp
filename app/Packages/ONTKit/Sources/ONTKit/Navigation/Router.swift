@@ -585,6 +585,15 @@ public final class Router {
     /// L'arrivée suivante met le verset visé en lumière.
     public var spotlightRequested = false
 
+    /// L'arrivée suivante se fait sous une carte qui grandit.
+    @ObservationIgnored public var coveredArrival: CoveredArrival?
+
+    /// La page qui arrive le prend pour elle : une seule y répond.
+    public func takeCoveredArrival() -> CoveredArrival? {
+        defer { coveredArrival = nil }
+        return coveredArrival
+    }
+
     /// **Ouvrir un verset qu'on a visé** — résultat de recherche, « Reprendre »,
     /// grille des versets, carte de Récents : le verset est mis en lumière à l'arrivée (Gloire,
     /// 11 décembre 2026). Sans verset — « tout le chapitre » —, rien à allumer.

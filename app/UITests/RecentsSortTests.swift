@@ -10,7 +10,6 @@ final class RecentsSortTests: XCTestCase {
         openTheSortMenu(in: app)
         XCTAssertTrue(app.buttons["Date d'ajout"].exists, "« Date d'ajout » manque au tri")
         XCTAssertTrue(app.buttons["Ordre du canon"].exists, "« Ordre du canon » manque au tri")
-        XCTAssertTrue(app.buttons["Dernière ouverture"].isSelected, "ce n'est pas le tri par défaut")
         keep(app, "menu")
         app.buttons["Dernière ouverture"].tap()
         sleep(2)

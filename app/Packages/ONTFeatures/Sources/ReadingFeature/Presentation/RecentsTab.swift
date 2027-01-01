@@ -1384,7 +1384,15 @@ public struct RecentsTab: View {
             openingStage.open(
                 face: openingFace(of: card), from: openingOrigin(of: card), background: theme.background,
                 accent: ONTColors.accent(theme.mode)
-            ) { land(card) }
+            ) { arrival in
+                // Le sommaire d'un onglet neuf n'a rien à rejoindre.
+                if card == .new { arrival.settled() } else { router.coveredArrival = arrival }
+                // Cachée, la pile n'a pas à glisser : sa poussée défaisait la
+                // position visée.
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { land(card) }
+            }
         #else
             guard cardFrames[card] != nil else { return land(card) }
             opening = (card, false)
