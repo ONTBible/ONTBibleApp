@@ -73,7 +73,7 @@ public struct ShemEntry: Hashable, Sendable, Identifiable {
         self.greek = greek
         self.slavonic = slavonic
         self.lemma = lemma
-        self.title = title
+        self.title = DoubledConsonant.displayed(title)
         self.hebrew = hebrew
         self.forms = forms
         self.bodyCount = bodyCount

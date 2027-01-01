@@ -81,7 +81,7 @@ public struct GlossaryEntry: Hashable, Sendable, Identifiable {
         self.language = language
         self.greek = greek
         self.lemma = lemma
-        self.title = title
+        self.title = DoubledConsonant.displayed(title)
         self.tagged = tagged
         self.forms = forms
         self.hebrew = hebrew

@@ -396,7 +396,7 @@ public enum ONTTextRenderer {
     }
 
     private static func run(_ text: String, _ style: ONTTextStyle) -> AttributedString {
-        var run = AttributedString(text)
+        var run = AttributedString(DoubledConsonant.displayed(text))
         run.font = style.font
         run.foregroundColor = style.color
         return run
