@@ -1546,17 +1546,21 @@ public struct RecentsTab: View {
             encoder.outputFormatting = .sortedKeys
             let settings = (try? encoder.encode(preferences)).map { String(decoding: $0, as: UTF8.self) } ?? ""
             let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-            return "\(environment.dynamicTypeSize)|\(environment.colorScheme)|\(reading.corpusRevision)|\(build)|\(settings)"
+            return "\(PagePhotographer.edition)|\(environment.dynamicTypeSize)|\(environment.colorScheme)|\(reading.corpusRevision)|\(build)|\(settings)"
         }
 
         private struct WantedPictures: Equatable {
             let tabs: [UUID]
             let subjects: [String]
+            /// Redresser le téléphone reprend les photos qui attendaient.
+            let isUpright: Bool
         }
 
         private var wantedPictures: WantedPictures {
             let tabs = recents.current.tabs
-            return WantedPictures(tabs: tabs.map(\.id), subjects: tabs.map(pictureSubject))
+            return WantedPictures(
+                tabs: tabs.map(\.id), subjects: tabs.map(pictureSubject),
+                isUpright: environment.verticalSizeClass != .compact)
         }
 
         /// **Met les cartes à jour**, l'une après l'autre et jamais pendant un
