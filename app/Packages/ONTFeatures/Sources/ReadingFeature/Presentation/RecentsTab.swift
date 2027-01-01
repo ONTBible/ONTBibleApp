@@ -88,6 +88,7 @@ public struct RecentsTab: View {
     @State private var landing: (tab: UUID, from: CGSize)?
     /// La page montrée, et son mouvement.
     @State private var pager = GroupPager()
+    @State private var places = GroupPlaces()
     /// **Tirer après le dernier groupe en crée un** : la carte découverte est
     /// devenue la page, et l'on écrit son nom (#1305).
     @State private var isCreatingGroup = false
@@ -182,10 +183,16 @@ public struct RecentsTab: View {
                 .onChange(of: reading.allBooks.map(\.id), initial: true) { rankTheBooks() }
                 // La carte qu'on vient d'ouvrir est passée en tête : on revient
                 // là où elle est.
-                .onChange(of: shownTabs.first?.id) {
-                    guard recents.current.order == .lastOpened, dragging == nil else { return }
-                    pageScrolls[recents.current.id, default: ScrollPosition()].scrollTo(edge: .top)
+                // Changer de groupe change aussi la première carte : là, rien ne
+                // remonte.
+                .onChange(of: shownHead, initial: true) { _, head in
+                    guard places.hasNewFirstCard(head.card, on: head.page),
+                        recents.current.order == .lastOpened, dragging == nil
+                    else { return }
+                    pageScrolls[head.page.group, default: ScrollPosition()].scrollTo(edge: .top)
                 }
+                .onChange(of: drawnGroups) { before, now in keepPlaces(of: before.filter { !now.contains($0) }) }
+                .onChange(of: shelf) { before, now in turnOtherGroups(from: before, to: now) }
                 .onChange(of: recents.current.id) { readTheCurrentGroup() }
                 .sensoryFeedback(.success, trigger: copies)
         }
@@ -199,6 +206,44 @@ public struct RecentsTab: View {
     /// valent pour toutes ne touchent qu'elles**. Fermer ou copier ce qu'on ne
     /// voit pas serait une surprise.
     private var shownTabs: [ReadingTab] { shelved(recents.current) }
+
+    private struct ShownHead: Equatable {
+        let page: GroupPlaces.Page
+        let card: UUID?
+    }
+
+    private var shownHead: ShownHead {
+        ShownHead(page: .init(group: recents.current.id, shelf: shelf), card: shownTabs.first?.id)
+    }
+
+    /// Les groupes dont la page est dessinée.
+    private var drawnGroups: [UUID] {
+        recents.tabs.groups.enumerated().filter { pager.mounted.contains($0.offset) }.map(\.element.id)
+    }
+
+    /// Ces pages ne sont plus dessinées : leur place les attend.
+    private func keepPlaces(of groups: [UUID]) {
+        for group in groups {
+            let page = GroupPlaces.Page(group: group, shelf: shelf)
+            leave(page)
+            pageScrolls[group] = ScrollPosition(y: places.offset(of: page))
+            dragBox.scrolls[group] = nil
+        }
+    }
+
+    /// Le sélecteur vaut pour tous les groupes : chacun retrouve sa place de
+    /// ce côté-là. Le groupe courant, lui, montre ses premières cartes.
+    private func turnOtherGroups(from before: RecentsShelf, to now: RecentsShelf) {
+        for group in recents.tabs.groups.map(\.id) where group != recents.current.id {
+            leave(.init(group: group, shelf: before))
+            pageScrolls[group] = ScrollPosition(y: places.offset(of: .init(group: group, shelf: now)))
+        }
+    }
+
+    private func leave(_ page: GroupPlaces.Page) {
+        guard let geometry = dragBox.scrolls[page.group] else { return }
+        places.leave(page, at: geometry.contentOffset.y + geometry.contentInsets.top)
+    }
 
     /// Changer d'étagère vide la sélection : elle garderait des cartes qu'on
     /// ne voit plus.
