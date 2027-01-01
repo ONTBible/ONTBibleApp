@@ -1,5 +1,7 @@
 package com.labibleont.ont.features.recents
 
+import androidx.compose.material.icons.automirrored.filled.LibraryBooks
+import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.togetherWith
@@ -191,11 +193,14 @@ import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
+import com.labibleont.ont.features.chuqqot.excerpt
+import com.labibleont.ont.features.chuqqot.titreBrut
 import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.corpus.BookNaming
 import com.labibleont.ont.kit.corpus.BookOutline
 import com.labibleont.ont.kit.corpus.Chapter
+import com.labibleont.ont.kit.corpus.Chuqqah
 import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.corpus.plainText
@@ -325,6 +330,7 @@ internal fun titreDe(groupe: ReadingTabGroup): String =
 /** Ce que les actions ont besoin de savoir du reste de l'app. */
 public class RecentsContexte(
     public val livreDe: (String) -> BookOutline?,
+    public val chuqqahDe: (String) -> Chuqqah?,
     public val francaisRecu: Boolean,
     /** Le rang canonique des livres, pour « Trier par › Ordre du canon ». */
     public val rangDesLivres: () -> Map<String, Int>,
@@ -336,12 +342,16 @@ public class RecentsContexte(
 
 /** « Genèse 1 : 14 » et son lien — la forme copiée et partagée d'iOS. */
 private fun reference(tab: ReadingTab, ctx: RecentsContexte): String {
+    // Une ḥuqqah n'a ni adresse ni lien : son titre.
+    tab.chuqqahId?.let { return ctx.titleOfChuqqah(it) }
     val livre = ctx.livreDe(tab.bookId)
     val nom = livre?.let { Registre.title(it.ontName(ctx.nommage), it.french, ctx.francaisRecu) } ?: tab.bookId
     val verse = tab.verse.takeUnless { livre?.isIntroduction(tab.chapterId) == true }
     val lien = LienPublic.passage(tab.bookId, tab.chapterId, setOfNotNull(verse))
     return Partage.avecLien(listOf(nom, locator(tab, livre)).filter { it.isNotEmpty() }.joinToString(" "), lien)
 }
+
+private fun RecentsContexte.titleOfChuqqah(id: String): String = chuqqahDe(id)?.let { titreBrut(it.title) } ?: id
 
 /** « 7 : 17 ». Vide pour une introduction, dont la place ne s'écrit pas. */
 internal fun locator(tab: ReadingTab, livre: BookOutline?): String {
@@ -859,6 +869,7 @@ public fun RecentsTab(
         val requete = SearchEngine.foldQuery((if (ui.searchingTabs) ui.tabQuery else filtre).trim())
         val visibles = groupe.tabs.filter { tab ->
             if (requete.isEmpty()) return@filter true
+            tab.chuqqahId?.let { return@filter SearchEngine.fold(ctx.titleOfChuqqah(it)).contains(requete) }
             val livre = ctx.livreDe(tab.bookId) ?: return@filter true
             listOfNotNull(livre.title, livre.ontName(ctx.nommage), livre.french, Registre.bridge(livre.french), livre.short)
                 .any { SearchEngine.fold(it).contains(requete) }
@@ -910,6 +921,7 @@ public fun RecentsTab(
                             PastilleEpinglee(
                                 tab = tab,
                                 livre = ctx.livreDe(tab.bookId),
+                                chuqqah = tab.chuqqahId?.let(ctx.chuqqahDe),
                                 choisie = selection?.contains(tab.id),
                                 onCadre = { cadres[tab.id] = it },
                                 onClick = { toucher(tab) },
@@ -951,6 +963,7 @@ public fun RecentsTab(
                             Carte(
                                 tab = tab,
                                 livre = ctx.livreDe(tab.bookId),
+                                chuqqah = tab.chuqqahId?.let(ctx.chuqqahDe),
                                 unite = uniteDe(tab),
                                 francaisRecu = ctx.francaisRecu,
                                 // En sélection, le repère de l'onglet actif disparaît.
@@ -1128,7 +1141,7 @@ public fun RecentsTab(
                     .padding(12.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ContenuDeLaPage(tab, ctx.livreDe(tab.bookId), uniteDe(tab), ctx.francaisRecu, choisie = null)
+                    ContenuDeLaPage(tab, ctx.livreDe(tab.bookId), tab.chuqqahId?.let(ctx.chuqqahDe), uniteDe(tab), ctx.francaisRecu, choisie = null)
                 }
             }
         }
@@ -1239,7 +1252,7 @@ private fun MenuDeCarte(
     var deplacer by remember { mutableStateOf(false) }
     val rouge = MaterialTheme.colorScheme.error
     DropdownMenu(expanded = ouvert && !deplacer, onDismissRequest = fermerMenu) {
-        if (!estActif) {
+        if (!estActif && tab.chuqqahId == null) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.make_active)) },
                 leadingIcon = { Icon(Icons.Filled.Book, null) },
@@ -1295,6 +1308,7 @@ private fun MenuDeCarte(
 private fun Carte(
     tab: ReadingTab,
     livre: BookOutline?,
+    chuqqah: Chuqqah?,
     unite: Chapter?,
     francaisRecu: Boolean,
     active: Boolean,
@@ -1485,7 +1499,7 @@ private fun Carte(
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ContenuDeLaPage(tab, livre, unite, francaisRecu, choisie)
+                ContenuDeLaPage(tab, livre, chuqqah, unite, francaisRecu, choisie)
             }
             if (choisie != null) {
                 Icon(
@@ -1503,10 +1517,17 @@ private fun Carte(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.padding(horizontal = 4.dp).graphicsLayer { alpha = opaciteDuTitre },
         ) {
-            Icon(if (active) Icons.Filled.Book else Icons.Outlined.Book, null, tint = or, modifier = Modifier.size(14.dp))
+            val icon = when {
+                tab.chuqqahId != null -> Icons.AutoMirrored.Outlined.LibraryBooks
+                active -> Icons.Filled.Book
+                else -> Icons.Outlined.Book
+            }
+            Icon(icon, null, tint = or, modifier = Modifier.size(14.dp))
             val poids = if (active) FontWeight.Bold else FontWeight.SemiBold
             Text(
-                livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) } ?: tab.bookId,
+                tab.chuqqahId?.let { chuqqah?.let { c -> titreBrut(c.title) } ?: it }
+                    ?: livre?.let { Registre.title(it.ontName(LocalBookNaming.current), it.french, francaisRecu) }
+                    ?: tab.bookId,
                 // **En Jost, l'exception voulue** à l'hébreu en Literata
                 // italique (iOS #714, issue #713) : Gloire, 16 décembre 2026,
                 // « remets en Jost dans la tab Récents les noms des livres ».
@@ -1519,14 +1540,23 @@ private fun Carte(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Text(adresse, fontSize = 14.sp, fontWeight = poids, color = or, maxLines = 1, softWrap = false)
+            if (tab.chuqqahId == null) {
+                Text(adresse, fontSize = 14.sp, fontWeight = poids, color = or, maxLines = 1, softWrap = false)
+            }
         }
     }
 }
 
 /** Ce que montre la page d'une carte : le second nom, puis jusqu'à huit versets, numéros en or. */
 @Composable
-private fun ColumnScope.ContenuDeLaPage(tab: ReadingTab, livre: BookOutline?, unite: Chapter?, francaisRecu: Boolean, choisie: Boolean?) {
+private fun ColumnScope.ContenuDeLaPage(
+    tab: ReadingTab,
+    livre: BookOutline?,
+    chuqqah: Chuqqah?,
+    unite: Chapter?,
+    francaisRecu: Boolean,
+    choisie: Boolean?,
+) {
     val theme = LocalReadingTheme.current
     val or = ONTColors.accent(theme)
     if (livre != null) {
@@ -1545,8 +1575,17 @@ private fun ColumnScope.ContenuDeLaPage(tab: ReadingTab, livre: BookOutline?, un
             )
         }
     }
-    val page = remember(unite, tab.verse, theme) {
+    if (tab.chuqqahId != null) {
+        Text(
+            "Ḥuqqah",
+            style = hebreu(RoleDHebreu.LegendeFine),
+            color = ONTColors.inkSoft(theme).copy(alpha = 0.8f),
+            maxLines = 1,
+        )
+    }
+    val page = remember(unite, chuqqah, tab.verse, theme) {
         buildAnnotatedString {
+            chuqqah?.let { append(it.excerpt(tab.verse ?: 0)) }
             val versets = unite?.verses.orEmpty()
             val debut = versets.indexOfFirst { it.n == tab.verse }.coerceAtLeast(0)
             for (v in versets.drop(debut).take(8)) {
@@ -1588,6 +1627,7 @@ private val HAUTEUR_DU_FONDU = 56.dp
 private fun PastilleEpinglee(
     tab: ReadingTab,
     livre: BookOutline?,
+    chuqqah: Chuqqah?,
     choisie: Boolean?,
     onCadre: (Rect) -> Unit,
     onClick: () -> Unit,
@@ -1596,7 +1636,7 @@ private fun PastilleEpinglee(
     val theme = LocalReadingTheme.current
     val fond = ONTColors.background(theme)
     var menuOuvert by remember { mutableStateOf(false) }
-    val adresse = locator(tab, livre)
+    val adresse = if (tab.chuqqahId == null) locator(tab, livre) else ""
     Box {
         Row(
             Modifier
@@ -1610,11 +1650,13 @@ private fun PastilleEpinglee(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Filled.Book, null, tint = ONTColors.accent(theme), modifier = Modifier.size(14.dp))
+            val icon = if (tab.chuqqahId == null) Icons.Filled.Book else Icons.AutoMirrored.Filled.LibraryBooks
+            Icon(icon, null, tint = ONTColors.accent(theme), modifier = Modifier.size(14.dp))
             // Récents garde la Jost ONT pour ses noms de livres — l'exception
             // de Gloire à « toute translittération en Literata » (iOS #854).
             Text(
-                livre?.ontName(LocalBookNaming.current) ?: tab.bookId,
+                tab.chuqqahId?.let { chuqqah?.let { c -> titreBrut(c.title) } ?: it }
+                    ?: livre?.ontName(LocalBookNaming.current) ?: tab.bookId,
                 color = fond,
                 fontFamily = ONTFonts.displayTransliterated,
                 fontWeight = FontWeight.SemiBold,

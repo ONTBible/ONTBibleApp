@@ -1,11 +1,5 @@
 package com.labibleont.ont.features.chuqqot
 
-import com.labibleont.ont.designsystem.motion.BACK_EXIT_MILLIS
-import com.labibleont.ont.designsystem.motion.BackGesture
-import com.labibleont.ont.designsystem.motion.leavingOnBack
-import com.labibleont.ont.designsystem.motion.rememberReducedMotion
-import com.labibleont.ont.designsystem.motion.revealedOnBack
-import com.labibleont.ont.designsystem.surfaces.ontScreen
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.animate
@@ -13,11 +7,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,10 +31,15 @@ import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +51,9 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -68,7 +70,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.metrics.ONTRadius
+import com.labibleont.ont.designsystem.motion.BACK_EXIT_MILLIS
+import com.labibleont.ont.designsystem.motion.BackGesture
+import com.labibleont.ont.designsystem.motion.leavingOnBack
+import com.labibleont.ont.designsystem.motion.rememberReducedMotion
+import com.labibleont.ont.designsystem.motion.revealedOnBack
 import com.labibleont.ont.designsystem.surfaces.ParchmentPage
+import com.labibleont.ont.designsystem.surfaces.StatusPill
+import com.labibleont.ont.designsystem.surfaces.ontScreen
 import com.labibleont.ont.designsystem.text.BlocDeFiche
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
@@ -76,15 +85,16 @@ import com.labibleont.ont.designsystem.typography.ONTFonts
 import com.labibleont.ont.designsystem.typography.ONTTypography
 import com.labibleont.ont.designsystem.typography.RoleDHebreu
 import com.labibleont.ont.designsystem.typography.hebreu
-import com.labibleont.ont.designsystem.surfaces.StatusPill
 import com.labibleont.ont.features.R
 import com.labibleont.ont.kit.corpus.Block
 import com.labibleont.ont.kit.corpus.Chuqqah
+import com.labibleont.ont.kit.corpus.Inline
 import com.labibleont.ont.kit.corpus.plainText
 import com.labibleont.ont.kit.reader.ReadingPreferences
 import com.labibleont.ont.kit.reader.horsCorpus
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 
 /**
@@ -143,13 +153,16 @@ public fun ChuqqotTab(
             geste?.let { Box(Modifier.matchParentSize().revealedOnBack(it)) }
         }
         if (ouverte != null) {
-            PageDeChuqqah(
-                ouverte,
-                preferences,
-                // Opaque, au fond des onglets : sans lui, l'index transparaîtrait
-                // sous la page pendant le geste.
-                modifier = Modifier.leavingOnBack(geste).ontScreen(),
-            )
+            key(ouverte.id) {
+                PageDeChuqqah(
+                    ouverte,
+                    preferences,
+                    model,
+                    // Opaque, au fond des onglets : sans lui, l'index transparaîtrait
+                    // sous la page pendant le geste.
+                    modifier = Modifier.leavingOnBack(geste).ontScreen(),
+                )
+            }
         }
     }
 }
@@ -426,12 +439,57 @@ internal fun titreBrut(titre: String): String = morceauxDuTitre(titre).joinToStr
  * les `##` seraient plus petits que le corps.
  */
 @Composable
-private fun PageDeChuqqah(chuqqah: Chuqqah, reglages: ReadingPreferences, modifier: Modifier) {
+private fun PageDeChuqqah(chuqqah: Chuqqah, reglages: ReadingPreferences, model: ChuqqotModel, modifier: Modifier) {
     val preferences = reglages.horsCorpus()
     val theme = LocalReadingTheme.current
     val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
+    // ## La place retenue : le bloc en haut de la page (#1288)
+    //
+    // Les coordonnées sont gardées, jamais observées : les lire à l'arrêt du
+    // défilement ne recompose rien.
+    val scroll = rememberScrollState()
+    val blocks = remember { mutableMapOf<Int, LayoutCoordinates>() }
+    var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    /** De combien le haut du bloc est sous le haut de la page ; négatif, il a défilé. */
+    fun offsetOf(coordinates: LayoutCoordinates): Float? =
+        viewport?.takeIf { it.isAttached && coordinates.isAttached }
+            ?.let { coordinates.positionInRoot().y - it.positionInRoot().y }
+
+    DisposableEffect(chuqqah.id) {
+        model.reading(chuqqah.id, null)
+        onDispose { model.stoppedReading(chuqqah.id) }
+    }
+    LaunchedEffect(chuqqah.id) {
+        var scrolled = false
+        snapshotFlow { scroll.isScrollInProgress }.collect { moving ->
+            if (moving) {
+                scrolled = true
+            } else if (scrolled) {
+                val top = if (scroll.value == 0) {
+                    0
+                } else {
+                    blocks.entries.sortedBy { it.key }
+                        .firstOrNull { (_, it) -> (offsetOf(it) ?: return@firstOrNull false) + it.size.height > 1 }
+                        ?.key
+                }
+                if (top != null) model.reading(chuqqah.id, top)
+            }
+        }
+    }
+    val resume = model.resume?.takeIf { it.id == chuqqah.id }
+    LaunchedEffect(resume) {
+        val block = resume?.block
+        if (block != null && block > 0) {
+            var frames = 0
+            while (blocks[block]?.isAttached != true && frames++ < 60) withFrameNanos {}
+            blocks[block]?.let(::offsetOf)?.let { scroll.scrollTo(scroll.value + it.roundToInt()) }
+        }
+        if (resume != null) model.resume = null
+    }
+
     // Le retour est dans la barre de la racine, qui reste quand la page défile.
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(modifier.fillMaxSize().onGloballyPositioned { viewport = it }.verticalScroll(scroll)) {
         ParchmentPage {
             Column(
                 Modifier
@@ -456,8 +514,10 @@ private fun PageDeChuqqah(chuqqah: Chuqqah, reglages: ReadingPreferences, modifi
                 )
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (bloc in chuqqah.blocks) {
-                    BlocDeFiche(bloc = bloc, typo = typo, preferences = preferences, titresPleins = true)
+                chuqqah.blocks.forEachIndexed { index, bloc ->
+                    Box(Modifier.fillMaxWidth().onGloballyPositioned { blocks[index] = it }) {
+                        BlocDeFiche(bloc = bloc, typo = typo, preferences = preferences, titresPleins = true)
+                    }
                 }
             }
         }
@@ -484,5 +544,21 @@ private fun EnAttenteDeValidation() {
         Text(stringResource(R.string.nothing_to_read), fontSize = 19.sp, color = ONTColors.ink(theme))
         Text(stringResource(R.string.huqqot_pending), fontSize = 16.sp, color = ONTColors.inkSoft(theme))
         Text(stringResource(R.string.huqqot_permanent), fontSize = 13.sp, color = ONTColors.inkSoft(theme), modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Le texte à partir d'un bloc, assez pour remplir une vignette de Récents. */
+internal fun Chuqqah.excerpt(from: Int): String =
+    blocks.drop(from).take(6).map { it.proseText() }.filter { it.isNotEmpty() }.joinToString("\n")
+
+private fun Block.proseText(): String {
+    fun prose(nodes: List<Inline>) = nodes.plainText(gloss = true, level3 = true).trim()
+    return when (this) {
+        is Block.Heading -> prose(nodes)
+        is Block.Paragraph -> prose(nodes)
+        is Block.Quote -> prose(nodes)
+        is Block.List -> items.joinToString("\n") { prose(it) }
+        is Block.Verses -> verses.joinToString(" ") { prose(it.nodes) }
+        is Block.Table, Block.Rule -> ""
     }
 }

@@ -42,6 +42,26 @@ public class ChuqqotModel(
     public var ouverte: Chuqqah? by mutableStateOf(null)
 
     /**
+     * La ḥuqqah à l'écran et le bloc en haut de sa page — nul tant qu'on n'a
+     * pas défilé. C'est ce que Récents retient.
+     */
+    public data class Position(val id: String, val block: Int?)
+
+    public var position: Position? by mutableStateOf(null)
+        private set
+
+    internal fun reading(id: String, block: Int?) {
+        position = Position(id, block)
+    }
+
+    internal fun stoppedReading(id: String) {
+        if (position?.id == id) position = null
+    }
+
+    /** La place à rejoindre, posée par une carte de Récents et prise par la page. */
+    public var resume: Position? by mutableStateOf(null)
+
+    /**
      * Relit le dépôt **à chaque appel** : une ḥuqqah validée arrive par le
      * corpus, en cours de route. Un chargement unique la ferait attendre le
      * prochain lancement — le défaut qu'ont connu la table des matières et le
