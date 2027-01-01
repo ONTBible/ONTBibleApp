@@ -194,6 +194,10 @@
     <string name="group_name">グループ名</string>
     <string name="create">作成</string>
     <string name="close_tab">タブを閉じる</string>
+    <string name="corpus">コーパス</string>
+    <string name="cards_to_show">表示するカード</string>
+    <string name="recents_huqqot_hint">開いたフッコートがここに表示されます。</string>
+    <string name="choose_huqqah">フッコートを選ぶ</string>
     <string name="new_tab">新規タブ</string>
     <string name="recents_hint">検索結果は、いま読んでいる箇所と並んでここに開きます。</string>
     <string name="copy_reference">参照をコピー</string>

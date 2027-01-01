@@ -197,6 +197,10 @@
     <string name="group_name">Nombre del grupo</string>
     <string name="create">Crear</string>
     <string name="close_tab">Cerrar pestaña</string>
+    <string name="corpus">Corpus</string>
+    <string name="cards_to_show">Tarjetas que mostrar</string>
+    <string name="recents_huqqot_hint">Las ḥuqqot que se abren aparecen aquí.</string>
+    <string name="choose_huqqah">Elegir una ḥuqqah</string>
     <string name="new_tab">Nueva pestaña</string>
     <string name="recents_hint">Los resultados de búsqueda se abren aquí, junto a tu lectura actual.</string>
     <string name="copy_reference">Copiar referencia</string>

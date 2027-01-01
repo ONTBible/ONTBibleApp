@@ -197,6 +197,10 @@
     <string name="group_name">Nom du groupe</string>
     <string name="create">Créer</string>
     <string name="close_tab">Fermer l\'onglet</string>
+    <string name="corpus">Corpus</string>
+    <string name="cards_to_show">Cartes à montrer</string>
+    <string name="recents_huqqot_hint">Les ḥuqqot que l\'on ouvre se retrouvent ici.</string>
+    <string name="choose_huqqah">Choisir une ḥuqqah</string>
     <string name="new_tab">Nouvel onglet</string>
     <string name="recents_hint">Les résultats de recherche s\'ouvrent ici, à côté de la lecture en cours.</string>
     <string name="copy_reference">Copier la référence</string>

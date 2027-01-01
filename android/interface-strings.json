@@ -1138,6 +1138,22 @@
       "ios": "Fermer l'onglet"
     },
     {
+      "name": "corpus",
+      "ios": "Corpus"
+    },
+    {
+      "name": "cards_to_show",
+      "ios": "Cartes à montrer"
+    },
+    {
+      "name": "recents_huqqot_hint",
+      "ios": "Les ḥuqqot que l'on ouvre se retrouvent ici."
+    },
+    {
+      "name": "choose_huqqah",
+      "ios": "Choisir une ḥuqqah"
+    },
+    {
       "name": "new_tab",
       "ios": "Nouvel onglet"
     },
