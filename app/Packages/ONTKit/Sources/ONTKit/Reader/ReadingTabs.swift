@@ -40,6 +40,8 @@ public struct ReadingTab: Codable, Hashable, Sendable, Identifiable {
     /// La Bible ne reprend qu'un chapitre : une ḥuqqah n'est jamais l'onglet
     /// actif d'un groupe.
     var canBeActive: Bool { chuqqahId == nil }
+    /// Une ḥuqqah a une seule carte par groupe : la seconde ne suivrait rien.
+    public var canBeDuplicated: Bool { chuqqahId == nil }
 
     public init(
         id: UUID = UUID(), bookId: String, chapterId: String, verse: Int?, depth: Double? = nil, openedAt: Date,
@@ -118,6 +120,12 @@ public struct ReadingTabGroup: Codable, Hashable, Sendable, Identifiable {
         activeTabId = try c.decodeIfPresent(UUID.self, forKey: .activeTabId)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         order = (try? c.decodeIfPresent(ReadingTabOrder.self, forKey: .order)) ?? .lastOpened
+    }
+
+    /// **La ḥuqqah en lecture** : la dernière ouverte. Rien à retenir de plus
+    /// que les dates, et la fermer désigne d'elle-même la précédente.
+    public var chuqqahInReading: ReadingTab? {
+        tabs.filter { $0.chuqqahId != nil }.max { $0.lastOpenedAt < $1.lastOpenedAt }
     }
 
     public var activeTab: ReadingTab? {
@@ -327,7 +335,7 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
     @discardableResult
     public mutating func duplicate(_ tabId: UUID, now: Date = .now) -> UUID? {
         let i = currentIndex
-        guard let t = groups[i].tabs.firstIndex(where: { $0.id == tabId }) else { return nil }
+        guard let t = groups[i].tabs.firstIndex(where: { $0.id == tabId && $0.canBeDuplicated }) else { return nil }
         let original = groups[i].tabs[t]
         let copy = ReadingTab(
             bookId: original.bookId, chapterId: original.chapterId, verse: original.verse,

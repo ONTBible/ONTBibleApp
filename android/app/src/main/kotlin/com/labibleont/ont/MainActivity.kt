@@ -1112,6 +1112,9 @@ private fun Racine(
     // « Reprendre », sélecteur — et reçoit le focus d'arrivée (iOS #608). Un
     // renvoi suivi le remet à faux : il défile, sans focus.
     var focusVise by remember { mutableStateOf(false) }
+    // La place de cet appareil qu'on reprend, prise à l'arrivée : la position
+    // continue de bouger ensuite, et ne doit pas redéplacer la page.
+    var restoredPlace by remember { mutableStateOf<RestoredPlace?>(null) }
 
     // ## Récents et les champs d'onglet (iOS #608)
     //
@@ -1128,7 +1131,13 @@ private fun Racine(
     // Tout le reste fait suivre la carte active — changer d'unité, défiler —,
     // dès le lancement : sans carte active, la lecture en devient une.
     LaunchedEffect(lecture.derniereLue) {
-        lecture.derniereLue?.let { recents.follow(it.bookId, it.chapterId, it.verse) }
+        lecture.derniereLue?.let { recents.follow(it.bookId, it.chapterId, it.verse, it.depth) }
+    }
+    // Une carte n'avance dans « Dernière ouverture » que si sa page arrive à
+    // l'écran : ni au lancement, ni par « Mettre en lecture » (iOS #1281).
+    val chapterOnScreen = lecture.chapitre?.id?.takeIf { ecran == Ecran.Lecture }
+    LaunchedEffect(chapterOnScreen) {
+        if (chapterOnScreen != null) recents.enterActiveTab()
     }
 
     // ## La pile des renvois suivis
@@ -1513,6 +1522,7 @@ private fun Racine(
     val prepareBible: (ReadingTab) -> Unit = { tab ->
         lecture.ouvrir(tab.bookId, tab.chapterId)
         versetVise = tab.verse
+        restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.depth)
         bibleGardeSaPage = true
     }
     LaunchedEffect(recents) {
@@ -2088,6 +2098,7 @@ private fun Racine(
                             // Un verset choisi dans le sélecteur est une arrivée
                             // visée : le focus, et non plus une sélection.
                             versetVise = verset
+                            restoredPlace = null
                             focusVise = verset != null
                             ecran = Ecran.Lecture
                         },
@@ -2159,6 +2170,8 @@ private fun Racine(
                                 reglages = preferences,
                                 livre = lecture.esquisse(chapitre.bookId),
                                 versetVise = versetVise,
+                                depthToRestore = restoredPlace
+                                    ?.takeIf { it.chapterId == chapitre.id && it.verse == versetVise }?.depth,
                                 focusVise = focusVise,
                                 etatListe = etatDeLecture,
                                 selection = lecture.selection,
@@ -2193,7 +2206,7 @@ private fun Racine(
                                     lecture.basculer(n)
                                     lecture.retenir(n)
                                 },
-                                onPositionLue = { n -> lecture.retenir(n) },
+                                onPositionLue = { n, depth -> lecture.retenir(n, depth) },
                                 marque = { verset -> lecture.surlignage(verset)?.color },
                                 onShem = { lemme -> shem = lemme },
                                 // ## Un renvoi ouvre la ḥuqqah qu'il désigne
@@ -2318,6 +2331,7 @@ private fun Racine(
                                                 // nous s'ouvre avec elle.
                                                 lecture.basculer(n)
                                                 versetVise = n
+                                                restoredPlace = null
                                                 focusVise = false
                                             } else {
                                                 versetVise = null
@@ -2357,6 +2371,7 @@ private fun Racine(
                         onReprendre = { position ->
                             lecture.ouvrir(position.bookId, position.chapterId)
                             versetVise = position.verse
+                            restoredPlace = RestoredPlace(position.chapterId, position.verse, position.depth)
                             focusVise = true
                             ecran = Ecran.Lecture
                         },
@@ -2385,6 +2400,7 @@ private fun Racine(
                         onOuvrir = { tab ->
                             lecture.ouvrir(tab.bookId, tab.chapterId)
                             versetVise = tab.verse
+                            restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.depth)
                             focusVise = tab.verse != null
                             onglet = Onglet.BIBLE
                             ecran = Ecran.Lecture
@@ -2417,6 +2433,7 @@ private fun Racine(
                             // Le verset du résultat — ou celui qu'ouvre un titre —
                             // reçoit le focus d'arrivée.
                             versetVise = verset
+                            restoredPlace = null
                             focusVise = verset != null
                             ecran = Ecran.Lecture
                         },
@@ -2746,3 +2763,5 @@ private data class SourceRequest(val position: VersePosition, val unitTitle: Str
             )
     }
 }
+
+private data class RestoredPlace(val chapterId: String, val verse: Int?, val depth: Double?)

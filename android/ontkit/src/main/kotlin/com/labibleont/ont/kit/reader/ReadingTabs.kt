@@ -28,6 +28,8 @@ public data class ReadingTab(
      * [openedAt], ou un fichier d'avant ce tri (#1270).
      */
     val reopenedAt: Long? = null,
+    /** Voir [ReadingPosition.depth]. */
+    val depth: Double? = null,
 ) {
     val lastOpenedAt: Long get() = reopenedAt ?: openedAt
 }
@@ -64,8 +66,8 @@ public data class ReadingTabGroup(
     val activeTab: ReadingTab? get() = tabs.firstOrNull { it.id == activeTabId }
 
     /**
-     * La lecture appelle ceci à chaque verset : tant que la carte est déjà la
-     * dernière ouverte, rien ne change, donc rien ne s'enregistre.
+     * Tant que la carte est déjà la dernière ouverte, rien ne change, donc
+     * rien ne s'enregistre.
      */
     internal fun markOpened(tabId: String, now: Long): ReadingTabGroup {
         val opened = tabs.firstOrNull { it.id == tabId }?.lastOpenedAt ?: return this
@@ -102,23 +104,34 @@ public class ReadingTabs private constructor(
         ReadingTabs(groups.map { if (it.id == current.id) transform(it) else it }, currentGroupId)
 
     /** Un nouvel onglet, qui devient l'actif. Rend aussi son identifiant. */
-    public fun open(bookId: String, chapterId: String, verse: Int?, now: Long): Pair<ReadingTabs, String> {
-        val tab = ReadingTab(bookId = bookId, chapterId = chapterId, verse = verse, openedAt = now)
+    public fun open(bookId: String, chapterId: String, verse: Int?, now: Long, depth: Double? = null): Pair<ReadingTabs, String> {
+        val tab = ReadingTab(bookId = bookId, chapterId = chapterId, verse = verse, openedAt = now, depth = depth)
         return withCurrent { it.copy(tabs = it.tabs + tab, activeTabId = tab.id) } to tab.id
     }
 
-    /** L'actif suit la lecture ; sans actif, la lecture en devient un. */
-    public fun follow(bookId: String, chapterId: String, verse: Int?, now: Long): ReadingTabs {
-        val actif = current.activeTab ?: return open(bookId, chapterId, verse, now).first
+    /** L'actif suit la lecture ; sans actif, la lecture en devient un. *
+     * Ce n'est pas une ouverture : la place s'écrit aussi au lancement, ou
+     * quand une page se prépare sans se montrer. Voir [enterActiveTab].
+     */
+    public fun follow(bookId: String, chapterId: String, verse: Int?, now: Long, depth: Double? = null): ReadingTabs {
+        val actif = current.activeTab ?: return open(bookId, chapterId, verse, now, depth).first
         return withCurrent { g ->
-            g.copy(tabs = g.tabs.map { if (it.id == actif.id) it.copy(bookId = bookId, chapterId = chapterId, verse = verse) else it })
-                .markOpened(actif.id, now)
+            g.copy(tabs = g.tabs.map { if (it.id == actif.id) it.copy(bookId = bookId, chapterId = chapterId, verse = verse, depth = depth) else it })
         }
     }
 
-    public fun activate(tabId: String, now: Long): ReadingTabs =
+    public fun activate(tabId: String): ReadingTabs =
         if (current.tabs.none { it.id == tabId }) this
-        else withCurrent { it.copy(activeTabId = tabId).markOpened(tabId, now) }
+        else withCurrent { it.copy(activeTabId = tabId) }
+
+    /**
+     * Le lecteur entre dans la page de la carte active : elle est à l'écran.
+     * C'est la seule chose que « Dernière ouverture » retient (iOS #1281).
+     */
+    public fun enterActiveTab(now: Long): ReadingTabs {
+        val active = current.activeTab ?: return this
+        return withCurrent { it.markOpened(active.id, now) }
+    }
 
     public fun close(tabId: String): ReadingTabs {
         val g = current
@@ -203,7 +216,7 @@ public class ReadingTabs private constructor(
         val o = g.tabs[t]
         val copie = ReadingTab(
             bookId = o.bookId, chapterId = o.chapterId, verse = o.verse, openedAt = now,
-            reopenedAt = o.lastOpenedAt,
+            reopenedAt = o.lastOpenedAt, depth = o.depth,
         )
         val tabs = g.tabs.toMutableList().apply { add(t + 1, copie) }
         return withCurrent { it.copy(tabs = tabs) } to copie.id

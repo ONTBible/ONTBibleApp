@@ -25,6 +25,7 @@ public enum class LexiconScope(internal val family: ScopeFamily) {
     SHEMOT(ScopeFamily.NAMES),
     DIVINE_NAMES(ScopeFamily.NAMES),
     PERSONS(ScopeFamily.NAMES),
+    FIGURES(ScopeFamily.NAMES),
     PLACES(ScopeFamily.NAMES),
     PEOPLES(ScopeFamily.NAMES),
     MESSENGERS(ScopeFamily.NAMES),
@@ -144,6 +145,7 @@ internal class LexiconIndex(
             LexiconScope.SHEMOT -> row is LexiconRow.Name || ShemNature.DIVINE_NAME in designates
             LexiconScope.DIVINE_NAMES -> ShemNature.DIVINE_NAME in designates
             LexiconScope.PERSONS -> ShemNature.PERSON in designates
+            LexiconScope.FIGURES -> ShemNature.FIGURE in designates
             LexiconScope.PLACES -> ShemNature.PLACE in designates
             LexiconScope.PEOPLES -> ShemNature.PEOPLE in designates
             LexiconScope.MESSENGERS -> ShemNature.MESSENGER in designates

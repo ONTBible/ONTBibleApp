@@ -18,26 +18,29 @@ class ReadingTabsSortTest {
         return Three(t3, a, b, c)
     }
 
+    /** « Mettre en lecture », puis la page à l'écran. */
+    private fun ReadingTabs.enter(id: String, now: Long) = activate(id).enterActiveTab(now)
+
     private val ReadingTabs.ids: List<String> get() = current.tabs.map { it.id }
 
     @Test
     fun `la derniere carte ou l on est entre passe en tete, pas la derniere creee`() {
         val (tabs, a, b, c) = threeInOrder()
-        val sorted = tabs.activate(a, 10).arrange(ReadingTabOrder.LAST_OPENED)
+        val sorted = tabs.enter(a, 10).arrange(ReadingTabOrder.LAST_OPENED)
         assertEquals(listOf(a, c, b), sorted.ids)
     }
 
     @Test
     fun `trier par date d ajout, rouvrir une carte ne la fait pas avancer`() {
         val (tabs, a, b, c) = threeInOrder()
-        val sorted = tabs.arrange(ReadingTabOrder.DATE_ADDED).activate(a, 10).keepSorted(emptyMap())
+        val sorted = tabs.arrange(ReadingTabOrder.DATE_ADDED).enter(a, 10).keepSorted(emptyMap())
         assertEquals(listOf(c, b, a), sorted.ids)
     }
 
     @Test
     fun `le tri se garde, la carte ouverte ensuite passe devant`() {
         val (tabs, a, b, c) = threeInOrder()
-        val sorted = tabs.arrange(ReadingTabOrder.LAST_OPENED).activate(b, 10).keepSorted(emptyMap())
+        val sorted = tabs.arrange(ReadingTabOrder.LAST_OPENED).enter(b, 10).keepSorted(emptyMap())
         assertEquals(listOf(b, c, a), sorted.ids)
     }
 
@@ -49,16 +52,22 @@ class ReadingTabsSortTest {
     }
 
     @Test
-    fun `lire la carte deja en tete ne change pas sa date, rien de plus a enregistrer`() {
-        val tabs = threeInOrder().tabs
-        assertEquals(tabs, tabs.follow("shemot", "shemot-3", 1, 50))
+    fun `entrer dans la carte deja en tete ne change pas sa date, rien de plus a enregistrer`() {
+        val (tabs, _, _, c) = threeInOrder()
+        assertEquals(tabs, tabs.enter(c, 50))
     }
 
     @Test
-    fun `la lecture qui suit la carte active la fait passer devant`() {
+    fun `la place ecrite au lancement ne fait pas avancer la carte en lecture`() {
         val (tabs, a, b, c) = threeInOrder()
-        val read = tabs.activate(a, 10).activate(b, 11).follow("bereshit", "bereshit-2", 4, 12)
-        assertEquals(listOf(b, a, c), read.keepSorted(emptyMap()).ids)
+        val relaunched = tabs.activate(a).follow("bereshit", "bereshit-1", 4, 50)
+        assertEquals(listOf(c, b, a), relaunched.keepSorted(emptyMap()).ids)
+    }
+
+    @Test
+    fun `mettre en lecture sans ouvrir la page ne fait pas avancer`() {
+        val (tabs, a, b, c) = threeInOrder()
+        assertEquals(listOf(c, b, a), tabs.activate(a).keepSorted(emptyMap()).ids)
     }
 
     @Test
@@ -80,7 +89,7 @@ class ReadingTabsSortTest {
     fun `choisir Manuel laisse les cartes ou elles sont`() {
         val (tabs, a, b, c) = threeInOrder()
         val frozen = tabs.arrange(ReadingTabOrder.LAST_OPENED).arrange(ReadingTabOrder.MANUAL)
-            .activate(a, 10).keepSorted(emptyMap())
+            .enter(a, 10).keepSorted(emptyMap())
         assertEquals(listOf(c, b, a), frozen.ids)
     }
 
@@ -95,7 +104,7 @@ class ReadingTabsSortTest {
     @Test
     fun `une copie garde la derniere ouverture de l original`() {
         val (tabs, a) = threeInOrder()
-        val (duplicated, copy) = tabs.activate(a, 10).duplicate(a, 20)
+        val (duplicated, copy) = tabs.enter(a, 10).duplicate(a, 20)
         assertEquals(10L, duplicated.current.tabs.first { it.id == copy }.lastOpenedAt)
     }
 }

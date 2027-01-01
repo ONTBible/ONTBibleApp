@@ -103,24 +103,41 @@ public class SuiviDeLecture {
         aDefile = false
     }
 
-    /**
-     * Le verset à retenir — `nil` tant que le lecteur n'a rien fait défiler.
-     *
-     * Le plus petit numéro dont au moins la moitié est dans la fenêtre, comme le
-     * seuil d'iOS. Un verset qui chevauche le bord haut sans y être à moitié
-     * n'est pas celui qu'on lit : c'est celui qu'on vient de quitter.
-     */
-    public fun aRetenir(fenetreHaut: Float, fenetreBas: Float): Int? {
-        if (!aDefile) return null
-        return bornes.entries.firstOrNull { (_, borne) ->
-            val hauteur = borne.endInclusive - borne.start
-            val visible = minOf(borne.endInclusive, fenetreBas) - maxOf(borne.start, fenetreHaut)
-            hauteur > 0f && visible / hauteur >= SEUIL
-        }?.key
-    }
+    /** La place à retenir : le verset, et où la ligne de lecture y tombe. */
+    public data class Place(val verse: Int, val depth: Double?)
 
-    private companion object {
-        /** Le seuil d'iOS — `onScrollVisibilityChange(threshold: 0.5)`. */
-        const val SEUIL = 0.5f
+    /**
+     * La place à retenir — `nil` tant que le lecteur n'a rien fait défiler.
+     *
+     * **Le verset que traverse la ligne de lecture**, au milieu de l'écran, et
+     * non celui du haut (Gloire, 1/01/27, iOS #1277) : c'est là qu'on lit. À
+     * défaut, le plus proche. Une seule ligne à l'écran suffit à concourir : un
+     * verset plus haut que l'écran n'était sinon jamais retenu.
+     *
+     * [atTop] : la page n'a pas quitté son début, et sa place est [firstPlace],
+     * pour que la carte montre le titre.
+     */
+    public fun aRetenir(fenetreHaut: Float, fenetreBas: Float, line: Float, atTop: Boolean, firstPlace: Int): Place? {
+        if (!aDefile) return null
+        if (atTop) return Place(firstPlace, null)
+        val nearest = bornes.entries
+            .filter { (_, borne) -> borne.endInclusive > fenetreHaut && borne.start < fenetreBas }
+            .minByOrNull { (_, borne) -> maxOf(borne.start - line, line - borne.endInclusive, 0f) }
+            ?: return null
+        val borne = nearest.value
+        val depth = (line - borne.start) / (borne.endInclusive - borne.start)
+        return Place(nearest.key, depth.coerceIn(0f, 1f).toDouble())
     }
 }
+
+/** La ligne de lecture, en part de la hauteur entre la barre du haut et le bas de l'écran (iOS `middleShare`). */
+internal const val READING_LINE_SHARE = 0.45f
+
+/**
+ * De combien défiler pour rendre une place : [depth] du verset sur la ligne de
+ * lecture. Sans lui — une place venue d'un autre appareil —, le verset se
+ * centre sur elle, ou montre son début s'il ne tient pas.
+ */
+internal fun scrollToRestore(top: Float, height: Float, windowTop: Float, line: Float, depth: Double?): Float =
+    if (depth != null) top + (depth * height).toFloat() - line
+    else top - maxOf(windowTop, line - height / 2)

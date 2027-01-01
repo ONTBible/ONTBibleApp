@@ -340,6 +340,7 @@
     <string name="entry_not_on_device">הערך הזה עדיין לא נמצא במכשיר. הוא יגיע בסנכרון הבא.</string>
     <string name="lexicon_divine_names">שמות יהוה</string>
     <string name="lexicon_persons">אישים</string>
+    <string name="lexicon_figures">דמויות</string>
     <string name="lexicon_places">מקומות</string>
     <string name="lexicon_peoples">עמים</string>
     <string name="lexicon_messengers">מלאכים</string>
@@ -384,6 +385,7 @@
     <string name="name_slavonic">שם בסלאבית כנסייתית</string>
     <string name="language_slavonic">סלאבית כנסייתית</string>
     <string name="nature_person">אישיות</string>
+    <string name="nature_figure">דמות</string>
     <string name="nature_place">מקום</string>
     <string name="nature_people">עם</string>
     <string name="nature_messenger">מלאך</string>

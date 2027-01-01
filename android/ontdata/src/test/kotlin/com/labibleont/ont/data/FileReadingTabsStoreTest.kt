@@ -63,7 +63,7 @@ class FileReadingTabsStoreTest {
         val f = fichier()
         val (t1, a) = ReadingTabs.initial(1).open("x", "x-1", null, 2)
         val (t2, _) = t1.open("x", "x-2", null, 3)
-        val sorted = t2.activate(a, 10).arrange(ReadingTabOrder.DATE_ADDED)
+        val sorted = t2.activate(a).enterActiveTab(10).arrange(ReadingTabOrder.DATE_ADDED)
         FileReadingTabsStore(f).save(sorted)
         assertEquals(sorted, FileReadingTabsStore(f).tabs)
     }

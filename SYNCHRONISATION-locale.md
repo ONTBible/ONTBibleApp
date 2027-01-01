@@ -1500,3 +1500,42 @@ La chaîne « Ordre d'ouverture » quitte `Localizable.xcstrings` et
 
 Rattrapage d'un comportement d'iOS ; le fichier reste sur l'appareil, sans
 synchronisation.
+
+## 1er janvier 2027 — Android : la place retenue est celle du milieu de l'écran (#1274, #1277) *(local)*
+
+Comme iOS : on retient le verset que traverse la ligne de lecture (45 % sous la
+barre du haut), avec `depth`, l'endroit du verset où elle tombe, et la page se
+rouvre à l'identique. Une page restée en haut garde le premier verset. Une
+introduction n'a pas de versets : sa place est un rang de bloc compté depuis 1,
+dans le même champ, et ne s'écrit nulle part. `depth` vit dans `lecteur.json` et
+`recents.json`, sans être synchronisé.
+
+À la fusion des positions, une date égale garde désormais la position locale,
+comme iOS : sans cela, chaque synchronisation effaçait `depth`.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'un comportement d'iOS. Aucun format partagé ne change : `verse`
+était déjà synchronisé, `depth` ne l'est pas.
+
+## 1er janvier 2027 — Android : une carte n'avance que si sa page est à l'écran (#1281) *(local)*
+
+« Dernière ouverture » datait tout enregistrement de la place : la position
+relue au lancement faisait passer la carte en lecture devant une carte ouverte
+depuis, et « Mettre en lecture » la faisait avancer sans ouvrir de page. Suivre
+la lecture écrit désormais la place, jamais la date ; `enterActiveTab` date la
+carte quand le chapitre arrive à l'écran, comme iOS.
+
+### Pourquoi cette entrée est locale
+
+Correction d'un comportement, sur des fichiers qui restent sur l'appareil.
+
+## 1er janvier 2027 — Android : la nature « figure » et son filtre (#1279) *(local)*
+
+Comme iOS : `ShemNature.FIGURE` (« figure » dans les fiches), le libellé
+« Figure » sur la fiche et le filtre « Figures » après « Personnes ». Le filtre
+reste caché tant qu'aucune fiche ne porte la nature.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS ; la valeur vient du pipeline, déjà changé côté iOS (#1280).

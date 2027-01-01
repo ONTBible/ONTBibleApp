@@ -140,4 +140,10 @@ class FusionTest {
         val fusionnee = Fusion.position(position(100, "vieux"), position(200, "neuf"))
         assertEquals("neuf", fusionnee?.chapterId)
     }
+
+    @Test
+    fun `a date egale la locale reste, avec sa profondeur`() {
+        val locale = position(100, "x").copy(depth = 0.4)
+        assertEquals(0.4, Fusion.position(locale, position(100, "x"))?.depth)
+    }
 }
