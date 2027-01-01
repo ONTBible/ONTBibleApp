@@ -1,0 +1,81 @@
+#if os(iOS)
+    import SwiftUI
+    import UIKit
+
+    /// **Le contact, à l'instant où il a lieu.**
+    ///
+    /// Un `DragGesture(minimumDistance: 0)` n'apprend le toucher qu'après une
+    /// attente du système, qui cherche d'abord à savoir si l'on défile : un
+    /// dixième de seconde, mesuré le 1/01/27 sur la barre des groupes. C'est
+    /// assez pour que l'interface paraisse sourde.
+    ///
+    /// Ce reconnaisseur-ci ne reconnaît rien : il regarde passer le doigt, et
+    /// laisse les autres gestes décider. À réserver à ce qui se **voit** — une
+    /// action part toujours d'un vrai geste.
+    public struct ONTTouchDown: UIGestureRecognizerRepresentable {
+        let onChange: @MainActor (_ isDown: Bool, _ location: CGPoint) -> Void
+
+        /// `location` est dans l'espace de la fenêtre.
+        public init(_ onChange: @escaping @MainActor (_ isDown: Bool, _ location: CGPoint) -> Void) {
+            self.onChange = onChange
+        }
+
+        public func makeUIGestureRecognizer(context: Context) -> Observer {
+            let observer = Observer()
+            observer.cancelsTouchesInView = false
+            observer.delaysTouchesBegan = false
+            observer.delaysTouchesEnded = false
+            observer.delegate = context.coordinator
+            observer.onChange = onChange
+            return observer
+        }
+
+        public func updateUIGestureRecognizer(_ observer: Observer, context: Context) {
+            observer.onChange = onChange
+        }
+
+        public func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+        public final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+            public func gestureRecognizer(
+                _ gestureRecognizer: UIGestureRecognizer,
+                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+            ) -> Bool { true }
+        }
+
+        public final class Observer: UIGestureRecognizer {
+            fileprivate var onChange: @MainActor (Bool, CGPoint) -> Void = { _, _ in }
+            private weak var followed: UITouch?
+
+            override public func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+                let others = event.allTouches?.subtracting(touches) ?? []
+                // Un doigt de plus ne compte pas ; un doigt dont la fin s'est
+                // perdue, si.
+                if let followed, others.contains(followed) { return }
+                guard let touch = touches.first else { return }
+                followed = touch
+                onChange(true, touch.location(in: nil))
+            }
+
+            override public func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
+            override public func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
+
+            private func lift(_ touches: Set<UITouch>) {
+                guard let followed, touches.contains(followed) else { return }
+                let location = followed.location(in: nil)
+                self.followed = nil
+                onChange(false, location)
+                state = .failed
+            }
+
+            /// Le système peut tout arrêter sans prévenir : le doigt ne doit
+            /// jamais rester « posé ».
+            override public func reset() {
+                super.reset()
+                guard followed != nil else { return }
+                followed = nil
+                onChange(false, .zero)
+            }
+        }
+    }
+#endif

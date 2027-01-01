@@ -104,6 +104,31 @@ final class TabSelectionRecordingTests: XCTestCase {
 
     /// À l'appui long, la pastille grossit seule : la barre, elle, ne bouge
     /// pas (#1324). Et un simple toucher ouvre toujours « Gérer les groupes ».
+    /// **Chaque appui long compte**, pas un sur deux (Gloire, 1/01/27) : le
+    /// doigt levé à peine le menu sorti, ou bien après, ou le menu refermé en
+    /// choisissant une entrée.
+    func testEveryLongPressOpensTheMenu() throws {
+        let app = try XCUIApplication.ontRecents(groups: [
+            ("", XCUIApplication.chaptersForTabs), ("Matin", [XCUIApplication.chaptersForTabs[1]]),
+        ])
+        let bar = app.descendants(matching: .any)["group-switcher"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 20))
+        let lens = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        let outside = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        var missed: [Int] = []
+        for (rank, duration) in [0.6, 0.6, 0.8, 1.5, 0.6, 2.5, 0.7, 0.7].enumerated() {
+            lens.press(forDuration: duration)
+            let entry = app.buttons["Copier les références"]
+            guard entry.waitForExistence(timeout: 2) else {
+                missed.append(rank + 1)
+                continue
+            }
+            if rank.isMultiple(of: 2) { outside.tap() } else { entry.tap() }
+            XCTAssertTrue(entry.waitForNonExistence(timeout: 3), "le menu ne se ferme pas")
+        }
+        XCTAssertEqual(missed, [], "ces appuis longs n'ont rien ouvert")
+    }
+
     func testLongPressingTheLensLeavesTheBarInPlace() throws {
         let app = try XCUIApplication.ontRecents(groups: [
             ("", XCUIApplication.chaptersForTabs), ("Matin", [XCUIApplication.chaptersForTabs[1]]),

@@ -16,8 +16,8 @@
         let presenter: Presenter
         let menu: @MainActor () -> UIMenu
 
-        func makeUIView(context: Context) -> UIButton {
-            let button = UIButton(type: .custom)
+        func makeUIView(context: Context) -> MenuButton {
+            let button = MenuButton(type: .custom)
             let presenter = presenter
             button.showsMenuAsPrimaryAction = true
             // Le même ordre de haut en bas, où qu'il s'ouvre.
@@ -32,14 +32,61 @@
             return button
         }
 
-        func updateUIView(_ button: UIButton, context: Context) { presenter.menu = menu }
+        func updateUIView(_ button: MenuButton, context: Context) { presenter.menu = menu }
+
+        /// Un bouton qui sait si son menu est à l'écran.
+        final class MenuButton: UIButton {
+            fileprivate private(set) var isMenuShown = false
+
+            override func contextMenuInteraction(
+                _ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration,
+                animator: (any UIContextMenuInteractionAnimating)?
+            ) {
+                super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+                isMenuShown = true
+            }
+
+            override func contextMenuInteraction(
+                _ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+                animator: (any UIContextMenuInteractionAnimating)?
+            ) {
+                super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+                isMenuShown = false
+            }
+        }
 
         @MainActor
         final class Presenter {
-            fileprivate weak var button: UIButton?
+            fileprivate weak var button: MenuButton?
             fileprivate var menu: @MainActor () -> UIMenu = { UIMenu() }
 
-            func present() { button?.performPrimaryAction() }
+            private let holdFeedback = UIImpactFeedbackGenerator(style: .light)
+            private let openingFeedback = UIImpactFeedbackGenerator(style: .medium)
+
+            /// Réveille le moteur dès le contact : sans cela, la première
+            /// vibration arrive en retard sur le geste.
+            func prepareFeedback() {
+                holdFeedback.prepare()
+                openingFeedback.prepare()
+            }
+
+            /// « Je t'ai compris, continue d'appuyer. »
+            func confirmHold() { holdFeedback.impactOccurred() }
+
+            /// **Le menu d'avant finit parfois de se fermer** : le système
+            /// ignore alors l'ouverture sans rien dire, et l'appui long
+            /// suivant semblait perdu (Gloire, 1/01/27). On recommence, le
+            /// temps qu'il ait fini.
+            func present() {
+                openingFeedback.impactOccurred()
+                Task { @MainActor in
+                    for _ in 0..<6 {
+                        guard let button, !button.isMenuShown else { return }
+                        button.performPrimaryAction()
+                        try? await Task.sleep(for: .milliseconds(90))
+                    }
+                }
+            }
         }
     }
 #endif

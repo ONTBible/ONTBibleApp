@@ -33,6 +33,27 @@ final class GroupPagingTests: XCTestCase {
         XCTAssertTrue(waits(for: "Matin", in: app), "le groupe neuf n'est pas après le dernier")
     }
 
+    /// Un toucher bref fait gonfler puis rétracter la pastille : la barre doit
+    /// s'en remettre, et le toucher suivant compter autant.
+    func testShortTapsChangeGroupAndLeaveTheBarAtRest() throws {
+        let app = try launchWithTwoGroups()
+        let bar = app.descendants(matching: .any)["group-switcher"]
+        let first = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        let last = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+        for _ in 0..<2 {
+            last.tap()
+            XCTAssertTrue(waits(for: "Matin", in: app), "toucher « Matin » n'y mène pas")
+            sleep(2)
+            first.tap()
+            XCTAssertTrue(waits(for: "Lectures", in: app), "toucher « Lectures » n'y mène pas")
+            sleep(2)
+        }
+        XCTAssertFalse(app.staticTexts["Groupes"].exists, "un toucher sur un autre groupe a ouvert la liste")
+        attach("au repos")
+        first.tap()
+        XCTAssertTrue(app.staticTexts["Groupes"].waitForExistence(timeout: 5), "toucher le groupe choisi n'ouvre pas la liste")
+    }
+
     /// Une page pleine de cartes ne laisse pas où glisser : la barre, si.
     func testPullingTheBarPastTheLastGroupCreatesOne() throws {
         let app = try launchWithTwoGroups()
