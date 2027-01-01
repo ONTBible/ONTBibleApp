@@ -586,13 +586,19 @@ public final class Router {
     /// La ḥuqqah à ouvrir, et le bloc où reprendre. Posée par une carte de
     /// Récents, consommée par la page qui s'ouvre.
     public struct ChuqqahDestination: Equatable, Sendable {
-        public let id: String
+        /// `nil` : la liste, pour en choisir une.
+        public let id: String?
         public let block: Int?
     }
     public private(set) var chuqqahDestination: ChuqqahDestination?
 
     public func openChuqqah(_ id: String, block: Int?) {
         chuqqahDestination = ChuqqahDestination(id: id, block: block)
+        tab = .chuqqot
+    }
+
+    public func openChuqqotList() {
+        chuqqahDestination = ChuqqahDestination(id: nil, block: nil)
         tab = .chuqqot
     }
 

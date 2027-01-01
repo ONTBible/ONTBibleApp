@@ -59,8 +59,6 @@ public final class RecentsModel {
     public func enterActiveTab() { change { $0.enterActiveTab() } }
     @discardableResult
     public func close(_ tabId: UUID) -> ReadingTabsRemoval? { remove { $0.close(tabId) } }
-    @discardableResult
-    public func closeAll() -> ReadingTabsRemoval? { remove { $0.closeAll() } }
     public func addGroup(named name: String) { change { $0.addGroup(named: name) } }
 
     /// Un groupe neuf qui **reçoit** des onglets — « Déplacer vers › Nouveau
@@ -89,7 +87,9 @@ public final class RecentsModel {
     @discardableResult
     public func close(_ tabIds: Set<UUID>) -> ReadingTabsRemoval? { remove { $0.close(tabIds) } }
     @discardableResult
-    public func closeOthers(than tabId: UUID) -> ReadingTabsRemoval? { remove { $0.closeOthers(than: tabId) } }
+    public func closeOthers(than tabId: UUID, among shown: Set<UUID>) -> ReadingTabsRemoval? {
+        remove { $0.closeOthers(than: tabId, among: shown) }
+    }
     public func setPinned(_ tabId: UUID, _ isPinned: Bool) { change { $0.setPinned(tabId, isPinned) } }
     public func duplicate(_ tabId: UUID) { change { $0.duplicate(tabId) } }
     public func move(_ tabId: UUID, to destination: Int) { change { $0.move(tabId, to: destination) } }
