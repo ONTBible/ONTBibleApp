@@ -99,6 +99,45 @@ final class RecentsShelfTests: XCTestCase {
         XCTAssertEqual(cards(app), 2, "les cartes qu'on ne voyait pas ont été fermées")
     }
 
+    /// Photographiée en paysage, une page tenait dans le haut de sa carte, et
+    /// le reste était vide (#1299).
+    func testCardsOpenedInLandscapeAreFilledOnceUpright() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = try launchWithBothShelves()
+        sleep(8)
+        attach("couché")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(8)
+        attach("redressé")
+        let card = app.buttons["tab-card"].firstMatch.frame
+        let lowerHalf = CGRect(x: card.minX + 12, y: card.midY, width: card.width - 24, height: card.height / 2 - 16)
+        XCTAssertGreaterThan(try brightShare(of: lowerHalf), 0.02, "le bas de la carte est vide")
+    }
+
+    /// La part de points clairs — du texte, sur fond de nuit.
+    private func brightShare(of area: CGRect) throws -> Double {
+        let screen = XCUIScreen.main.screenshot().image
+        let size = CGSize(width: 200, height: 200 * area.height / area.width)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let crop = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let zoom = size.width / area.width
+            screen.draw(
+                in: CGRect(
+                    x: -area.minX * zoom, y: -area.minY * zoom, width: screen.size.width * zoom,
+                    height: screen.size.height * zoom))
+        }
+        let image = try XCTUnwrap(crop.cgImage)
+        var gray = [UInt8](repeating: 0, count: image.width * image.height)
+        let context = try XCTUnwrap(
+            CGContext(
+                data: &gray, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return Double(gray.filter { $0 > 90 }.count) / Double(gray.count)
+    }
+
     private func launchWithBothShelves(passages: Int = 2, pinned: Bool = false) throws -> XCUIApplication {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
