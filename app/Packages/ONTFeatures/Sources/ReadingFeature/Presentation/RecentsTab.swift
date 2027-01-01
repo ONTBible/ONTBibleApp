@@ -359,6 +359,7 @@ public struct RecentsTab: View {
                         pager: pager,
                         newTab: { enter(.new) }, done: backToReading,
                         manageGroups: { isShowingGroups = true },
+                        releasePastTheLast: { release(velocity: 0) },
                         isSelecting: selection != nil
                     ) { capsuleMenu }
                     // Le clavier prend sa place le temps de nommer un groupe.
@@ -527,7 +528,9 @@ public struct RecentsTab: View {
             let frame = cardFrames[active.id]
         {
             GeometryReader { page in
-                let origin = page.frame(in: .named(Self.pageSpace)).origin
+                let bounds = page.frame(in: .named(Self.pageSpace))
+                // `offset` compte depuis le début de la ligne, à droite en hébreu.
+                let start = layoutDirection == .rightToLeft ? bounds.maxX - frame.maxX : frame.minX - bounds.minX
                 // Épinglée, la carte est une capsule.
                 let height = active.isPinned ? frame.height : frame.width / TabCard.pageRatio
                 RoundedRectangle(cornerRadius: active.isPinned ? height / 2 : ONTRadius.card, style: .continuous)
@@ -536,7 +539,7 @@ public struct RecentsTab: View {
                     // plutôt que d'un trait qui saute.
                     .shadow(color: ONTColors.accent(theme.mode).opacity(0.55), radius: 8)
                     .frame(width: frame.width, height: height)
-                    .offset(x: frame.minX - origin.x, y: frame.minY - origin.y)
+                    .offset(x: start, y: frame.minY - bounds.minY)
                     .animation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.25), value: active.id)
             }
             .allowsHitTesting(false)
@@ -788,7 +791,7 @@ public struct RecentsTab: View {
         .transition(
             .asymmetric(
                 insertion: .scale(scale: 0.92).combined(with: .opacity),
-                removal: .offset(x: -TabCard.flight).combined(with: .opacity)))
+                removal: .offset(x: layoutDirection == .rightToLeft ? TabCard.flight : -TabCard.flight).combined(with: .opacity)))
     }
 
     private func beginDragging(_ tab: UUID) {
@@ -1886,6 +1889,7 @@ struct TabCard: View {
     static let minimumWidth: CGFloat = 150
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Le déplacement du doigt vers la gauche, pendant un glissement.
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var swipe: CGFloat = 0
     @State private var width: CGFloat = 0
     /// Au-delà du seuil, lâcher ferme : on le sent passer, comme dans Safari.
@@ -1954,7 +1958,8 @@ struct TabCard: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .scaleEffect(isLifted ? 1.05 : 1)
         .shadow(color: .black.opacity(isLifted ? 0.35 : 0), radius: 18, y: 10)
-        .offset(x: swipe)
+        // `offset` suit le sens de lecture, le doigt non.
+        .offset(x: layoutDirection == .rightToLeft ? -swipe : swipe)
         .sensoryFeedback(.impact(weight: .medium), trigger: isPastThreshold) { _, now in now }
         #if os(iOS)
             .gesture(swipeToClose)
