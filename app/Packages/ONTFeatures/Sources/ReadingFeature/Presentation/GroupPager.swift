@@ -276,7 +276,9 @@ struct NewGroupReveal: View {
     private var scale: CGFloat {
         guard !reduceMotion else { return 1 }
         let small = (0.74 + 0.05 * reveal) / Self.heldScale
-        return small + (1 - small) * pager.attraction
+        // Tenue, elle cède un peu sous le doigt qui revient.
+        let caught = isNaming ? 1 : 1 - 0.35 * (1 - reveal)
+        return small + (caught - small) * pager.attraction
     }
 
     private static let heldScale = 0.95

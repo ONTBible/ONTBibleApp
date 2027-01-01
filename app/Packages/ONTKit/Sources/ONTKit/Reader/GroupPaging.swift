@@ -46,11 +46,11 @@ public enum GroupPaging {
     static let carry: Double = 0.2
 
     /// **Le cran du groupe neuf** : passé 80 % du chemin, il est attiré et
-    /// vient de lui-même ; au retour, il ne lâche qu'à 70 %, pour ne pas
-    /// trembler à la limite. Mesuré sur les allers-retours de Safari filmés
+    /// vient de lui-même ; au retour, il ne lâche qu'un rien plus bas, pour
+    /// ne pas trembler à la limite. Mesuré sur les allers-retours de Safari filmés
     /// par Gloire (1/01/27) : 0,80 à 0,82 trois fois de suite.
     static let catchingPull = 0.8
-    static let lettingGoPull = 0.7
+    static let lettingGoPull = 0.77
 
     /// `pull` : 0, le dernier groupe couvre tout ; 1, il est parti.
     public static func isAttracted(at pull: Double, already: Bool) -> Bool {

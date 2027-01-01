@@ -257,7 +257,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             // pastille et la page avancent du même pas, qu'on les mène de la
             // barre ou de la page, sous le doigt comme dans l'élan (#1305).
             let center = rowCenter(at: pager.position)
-            let held = width / 2 - center + overscroll
+            let held = overscroll - center
             // À part, pour s'animer seul quand la rangée se centre ou se cale.
             let rest = isCentered ? 0 : interpolated { $0.restingOffset(in: width) } - (width / 2 - center)
             // **La lentille prend la largeur du nom qui est dessous**, et en
@@ -265,10 +265,9 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             // continu avec le doigt (vidéo de 18 h 58).
             let lensLabelWidth = pager.nearest < names.count ? names[pager.nearest] : Self.newGroupLens
             ZStack(alignment: .leading) {
-                labels(measured: true)
-                    .offset(x: held)
+                row(measured: true, held: held)
                     .offset(x: rest)
-                    .frame(width: width, height: box.size.height, alignment: .leading)
+                    .frame(width: width, height: box.size.height)
                     // Autour du centre, où se tient la lentille : le nom choisi
                     // y reste, et ses voisins s'écartent.
                     .scaleEffect(lift, anchor: .center)
@@ -283,7 +282,18 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                         .init(color: .black, location: edgeFade(in: width)),
                         .init(color: .black, location: 1 - edgeFade(in: width)),
                         .init(color: .clear, location: 1),
-                    ], startPoint: .leading, endPoint: .trailing)
+                    ], startPoint: .leading, endPoint: .trailing
+                )
+                // **Passé le cran, la pastille n'est plus sur rien** : le nom
+                // ne se voit plus à travers elle, même s'il est trop long pour
+                // en être déjà sorti.
+                .overlay {
+                    lensShape(selectedWidth: lensLabelWidth)
+                        .offset(x: rest)
+                        .opacity(pager.isAttracted ? 1 : 0)
+                        .blendMode(.destinationOut)
+                }
+                .compositingGroup()
             )
             // **La lentille, fixe au centre**, hors du masque : un peu plus
             // haute que la capsule, du verre, et dessus la rangée elle-même,
@@ -300,7 +310,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             // couvre plusieurs groupes et survit au passage de l'un à
             // l'autre, comme chez Safari (Gloire, 15/12/26).
             .gesture(
-                gestures(rowStart: held + rest, capsule: box.frame(in: .global)))
+                gestures(rowStart: width / 2 + held + rest, capsule: box.frame(in: .global)))
             // L'appui long passe la main au menu : le geste est alors annulé,
             // et `onEnded` ne vient jamais.
             .onChange(of: isTouching) { _, touching in
@@ -335,6 +345,16 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         return isCurrent ? AnyShapeStyle(.primary.opacity(0.8)) : AnyShapeStyle(.secondary)
     }
 
+    /// **La rangée, placée depuis le milieu de la capsule** : reprise en
+    /// pleine fermeture, la capsule annonce déjà sa largeur finale, et des
+    /// noms placés depuis son bord sautaient de 40 pt.
+    private func row(measured: Bool, held: CGFloat) -> some View {
+        labels(measured: measured)
+            .fixedSize()
+            .frame(width: 0, alignment: .leading)
+            .offset(x: held)
+    }
+
     /// La rangée des noms. Seule la rangée de fond mesure ses largeurs ; la
     /// copie grossie de la lentille ne fait que la redessiner.
     private func labels(measured: Bool) -> some View {
@@ -347,6 +367,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                     .lineLimit(1)
                 name
                     .foregroundStyle(labelStyle(isCurrent: isCurrent, isInLens: !measured))
+                    .opacity(!measured && pager.isAttracted ? 0 : 1)
                     .fixedSize(horizontal: !isTooLong, vertical: true)
                     .frame(width: isTooLong ? layout.longestName : nil)
                     // **La largeur entière du nom, jamais celle du nom coupé** :
@@ -383,17 +404,21 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         (layout.nameWidths.last ?? 0) / 2 + layout.gap + Self.newGroupWidth / 2
     }
 
-    /// Ce que la rangée parcourt du dernier nom au « + ».
-    private var newGroupSpan: CGFloat { max(newGroupSlot, GroupSwitcherMetrics.newGroupSpan) }
+    /// Ce que la rangée parcourt du dernier nom au « + » : **plus le nom est
+    /// long, plus il faut tirer**, pour qu'il sorte en entier de la pastille.
+    private var newGroupSpan: CGFloat {
+        max(newGroupSlot, (layout.nameWidths.last ?? 0) / 2 + GroupSwitcherMetrics.newGroupReach)
+    }
 
-    /// **Le « + » se tient loin et traîne derrière le doigt**, à la moitié de
-    /// sa vitesse ; passé le cran, il rejoint sa place sous la lentille de
-    /// lui-même, et n'y suit plus le doigt que de quelques points (Safari,
-    /// 60 i/s, vidéo de Gloire du 1/01/27).
+    /// **Le « + » attend au bout de la capsule et traîne derrière le doigt**,
+    /// où que finisse le nom ; passé le cran, il rejoint sa place sous la
+    /// lentille de lui-même, puis suit le doigt (Safari, 60 i/s, vidéos de
+    /// Gloire du 1/01/27).
     private var newGroupDistance: CGFloat {
-        let trailing = 2 + 0.5 * pager.pull
-        let underTheLens = 1 - 0.75 * (1 - pager.pull)
-        return newGroupSpan * (trailing + (underTheLens - trailing) * pager.attraction)
+        let farthest = capsuleWidth / 2 / Self.lift - Self.newGroupWidth
+        let waiting = min(GroupSwitcherMetrics.newGroupWait, farthest) - 35 * pager.pull
+        let trailing = newGroupSpan * pager.pull + waiting
+        return trailing + (newGroupSpan - trailing) * pager.attraction
     }
 
     /// **Un seul verre, de la pastille à la lentille.** Au repos, il est la
@@ -406,29 +431,36 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
         // 335 px sur « 2 Tabs » et 418 px sur « Bokutachi » (×1,14 la
         // pastille) — vidéo de 18 h 58, le doigt immobile sur chacun. D'où,
         // sur un nom court, un grand dégonflement et un rebond bien visible.
-        let restWidth = selectedWidth + spacing.xl
-        let lensWidth = max(restWidth * Self.lift, Self.minimumLensWidth)
-        let inflation = (glassLift - 1) / (Self.lift - 1)
-        let glassWidth = restWidth + (lensWidth - restWidth) * inflation
-        let glassHeight = (height - 7) * glassLift
-        return ZStack {
+        // Autour du « + », 87 pt, sans plancher.
+        ZStack {
             Color.clear
-                .modifier(LensGlass(width: glassWidth, height: glassHeight))
+                .modifier(LensGlass(size: glassSize(selectedWidth: selectedWidth)))
                 .animation(lensResize, value: pager.nearest)
                 .offset(x: rest)
             // La rangée, au même grossissement que celle de fond, nette par
             // dessus le verre et découpée à sa forme.
-            labels(measured: false)
-                .offset(x: held)
+            row(measured: false, held: held)
                 .offset(x: rest)
-                .frame(width: width, height: height, alignment: .leading)
+                .frame(width: width, height: height)
                 .scaleEffect(lift, anchor: .center)
-                .mask(
-                    Capsule().frame(width: glassWidth, height: glassHeight)
-                        .animation(lensResize, value: pager.nearest)
-                        .offset(x: rest))
+                .mask(lensShape(selectedWidth: selectedWidth).offset(x: rest))
         }
         .frame(width: width, height: height)
+    }
+
+    private func glassSize(selectedWidth: CGFloat) -> CGSize {
+        let restWidth = selectedWidth + spacing.xl
+        let minimum = pager.isAttracted ? 0 : Self.minimumLensWidth
+        let lensWidth = max(restWidth * Self.lift, minimum)
+        let inflation = (glassLift - 1) / (Self.lift - 1)
+        return CGSize(width: restWidth + (lensWidth - restWidth) * inflation, height: (height - 7) * glassLift)
+    }
+
+    private func lensShape(selectedWidth: CGFloat) -> some View {
+        let size = glassSize(selectedWidth: selectedWidth)
+        return Capsule()
+            .frame(width: size.width, height: size.height)
+            .animation(lensResize, value: pager.nearest)
     }
 
     /// La rangée telle qu'elle se cale au repos sur ce groupe.
@@ -525,8 +557,9 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 let wanted = dragStart - readingDirection * value.translation.width / Self.lift
                 let lastGroup = groupStops.last ?? 0
                 if canPullPastTheLast, wanted > lastGroup {
-                    overscroll = 0
-                    pager.move(to: position(ofRowPoint: min(wanted, stops.last ?? lastGroup)))
+                    let reached = min(wanted, stops.last ?? lastGroup)
+                    overscroll = (reached - wanted) * 0.3
+                    pager.move(to: position(ofRowPoint: reached))
                     return
                 }
                 let reached = min(max(wanted, groupStops.first ?? 0), lastGroup)
@@ -745,17 +778,16 @@ struct GroupRowLayout {
 /// sur un cadre que SwiftUI anime seul, il sautait à sa largeur finale pendant
 /// que la découpe du texte, elle, s'animait.
 private struct LensGlass: ViewModifier, @MainActor Animatable {
-    var width: CGFloat
-    var height: CGFloat
+    var size: CGSize
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(width, height) }
-        set { (width, height) = (newValue.first, newValue.second) }
+    var animatableData: CGSize.AnimatableData {
+        get { size.animatableData }
+        set { size.animatableData = newValue }
     }
 
     func body(content: Content) -> some View {
         content
-            .frame(width: max(0, width), height: max(0, height))
+            .frame(width: max(0, size.width), height: max(0, size.height))
             .modifier(GlassShape(shape: Capsule(), isInteractive: true))
     }
 }
@@ -768,7 +800,10 @@ enum GroupSwitcherMetrics {
     /// La place du « + » d'un groupe à venir.
     static let newGroupWidth: CGFloat = 20
     /// La lentille garde l'ampleur d'un nom court autour du « + ».
-    static let newGroupLens: CGFloat = 56
-    /// 76 pt sous le doigt, rangée grossie comprise.
-    static let newGroupSpan: CGFloat = 67
+    static let newGroupLens: CGFloat = 52
+    /// Du bout du dernier nom au milieu du « + » : la moitié de sa pastille,
+    /// et un peu d'air.
+    static let newGroupReach: CGFloat = 48
+    /// Où le « + » attend, depuis le milieu de la barre.
+    static let newGroupWait: CGFloat = 122
 }

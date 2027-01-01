@@ -48,10 +48,10 @@ struct GroupPagingTests {
 
     @Test("le cran retient plus longtemps qu'il n'attire")
     func theNotchHoldsOn() {
-        #expect(!GroupPaging.isAttracted(at: 0.75, already: false))
+        #expect(!GroupPaging.isAttracted(at: 0.78, already: false))
         #expect(GroupPaging.isAttracted(at: 0.8, already: false))
-        #expect(GroupPaging.isAttracted(at: 0.75, already: true))
-        #expect(!GroupPaging.isAttracted(at: 0.69, already: true))
+        #expect(GroupPaging.isAttracted(at: 0.78, already: true))
+        #expect(!GroupPaging.isAttracted(at: 0.76, already: true))
     }
 
     @Test("arriver lancé sur le dernier groupe n'en crée pas un autre")

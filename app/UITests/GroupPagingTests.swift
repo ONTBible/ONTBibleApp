@@ -137,6 +137,35 @@ final class GroupPagingTests: XCTestCase {
         }
     }
 
+    /// **Un nom long se détache aussi** : tirée par la barre, aller puis
+    /// retour, pour le film.
+    func testALongNameLetsGoOfTheLens() throws {
+        let app = try XCUIApplication.ontRecents(groups: [
+            ("", [(book: "bereshit", chapter: "bereshit-3")]),
+            ("Lectures du matin", [(book: "bereshit", chapter: "bereshit-5")]),
+        ])
+        swipe(app, from: 0.9, to: 0.2)
+        XCTAssertTrue(waits(for: "Lectures du matin", in: app))
+        sleep(1)
+        let bar = app.descendants(matching: .any)["group-switcher"]
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        for (distance, label) in [(-80.0, "nom long, avant le cran"), (-122, "nom long, attiré")] {
+            let shot = expectation(description: label)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2.5) {
+                let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                image.name = label
+                image.lifetime = .keepAlways
+                self.add(image)
+                shot.fulfill()
+            }
+            bar.press(
+                forDuration: 0.05, thenDragTo: bar.withOffset(CGVector(dx: distance, dy: 0)), withVelocity: 120,
+                thenHoldForDuration: 2)
+            wait(for: [shot], timeout: 10)
+        }
+        XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: 4), "attiré puis lâché, le groupe naît")
+    }
+
     // MARK: -
 
     /// Sous les cartes, au-dessus de la barre des groupes.
