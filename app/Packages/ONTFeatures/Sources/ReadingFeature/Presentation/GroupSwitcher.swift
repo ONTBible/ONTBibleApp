@@ -25,6 +25,9 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     let done: () -> Void
     /// Toucher le groupe déjà choisi ouvre « Gérer les groupes », comme Safari.
     let manageGroups: () -> Void
+    /// Lâchée après le dernier groupe : Récents y fait naître le suivant, ou
+    /// ramène la page.
+    let releasePastTheLast: () -> Void
     /// **En sélection, la barre reste, élargie** : son `+` et son `✓` partent
     /// sur les côtés, le groupe courant au centre — exactement l'état du
     /// défilement, et aux mêmes temps (vidéo de Gloire, 20 h 45, 60 i/s : le
@@ -36,17 +39,20 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     @Environment(RecentsModel.self) private var recents
     @Environment(\.ontTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
     private var spacing = ONTSpacing()
 
     init(
         pager: GroupPager,
         newTab: @escaping () -> Void, done: @escaping () -> Void, manageGroups: @escaping () -> Void,
+        releasePastTheLast: @escaping () -> Void = {},
         isSelecting: Bool = false, @ViewBuilder capsuleMenu: @escaping () -> CapsuleMenu
     ) {
         self.pager = pager
         self.newTab = newTab
         self.done = done
         self.manageGroups = manageGroups
+        self.releasePastTheLast = releasePastTheLast
         self.isSelecting = isSelecting
         self.capsuleMenu = capsuleMenu
     }
@@ -104,6 +110,9 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     /// Où était la rangée quand le doigt a commencé à glisser ; `nil` hors du
     /// glissement.
     @State private var dragStart: CGFloat?
+    /// Le geste part du dernier groupe : tirer plus loin en crée un. Parti
+    /// d'un autre, un grand geste s'arrête au dernier, comme avant.
+    @State private var canPullPastTheLast = false
     /// Ce que la rangée dépasse, freinée, au bout des groupes.
     @State private var overscroll: CGFloat = 0
     /// Vrai tant que le doigt est posé ; revient à faux même quand le système
@@ -291,7 +300,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             // couvre plusieurs groupes et survit au passage de l'un à
             // l'autre, comme chez Safari (Gloire, 15/12/26).
             .gesture(
-                gestures(rowStart: held + rest, capsuleMinX: box.frame(in: .global).minX))
+                gestures(rowStart: held + rest, capsule: box.frame(in: .global)))
             // L'appui long passe la main au menu : le geste est alors annulé,
             // et `onEnded` ne vient jamais.
             .onChange(of: isTouching) { _, touching in
@@ -459,7 +468,11 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
 
     // MARK: - Le glissement
 
-    private func gestures(rowStart: CGFloat, capsuleMinX: CGFloat) -> some Gesture {
+    /// La rangée compte depuis son début, à droite en hébreu ; le doigt, lui,
+    /// se mesure toujours depuis la gauche de l'écran.
+    private var readingDirection: CGFloat { layoutDirection == .rightToLeft ? -1 : 1 }
+
+    private func gestures(rowStart: CGFloat, capsule: CGRect) -> some Gesture {
         // **Mesuré dans l'espace de l'écran.** La capsule s'élargit vers la
         // gauche pendant le geste : lu dans son propre repère, le doigt
         // semblait avancer de toute cette marge, et la sélection partait à
@@ -484,6 +497,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                     // d'autre : l'appui long garde son menu.
                     guard abs(value.translation.width) > 4 else { return }
                     dragStart = rowCenter(at: pager.position)
+                    canPullPastTheLast = !isSelecting && pager.heading == recents.tabs.groups.count - 1
                     open()
                 }
                 guard let dragStart else { return }
@@ -494,24 +508,37 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 // autour du centre, donc un déplacement s'y voit ×1,14. On le
                 // divise d'autant — sinon elle allait plus vite que le doigt
                 // (« trop rapide, il faut qu'il suive exactement le doigt »).
-                let wanted = dragStart - value.translation.width / Self.lift
-                let reached = min(max(wanted, groupStops.first ?? 0), groupStops.last ?? 0)
+                let wanted = dragStart - readingDirection * value.translation.width / Self.lift
+                let lastGroup = groupStops.last ?? 0
+                if canPullPastTheLast, wanted > lastGroup {
+                    overscroll = 0
+                    // Quelques points séparent le « + » du dernier nom : suivi
+                    // à la lettre, un geste trop long d'un rien créerait.
+                    let pulled = lastGroup + (wanted - lastGroup) * Self.pullShare
+                    pager.move(to: position(ofRowPoint: min(pulled, stops.last ?? lastGroup)))
+                    return
+                }
+                let reached = min(max(wanted, groupStops.first ?? 0), lastGroup)
                 // **L'élastique des bords** : au-delà, 30 % seulement.
                 overscroll = (reached - wanted) * 0.3
                 pager.move(to: position(ofRowPoint: reached))
             }
             .onEnded { value in
-                if let dragStart {
+                if dragStart != nil, pager.position > Double(recents.tabs.groups.count - 1) {
+                    releasePastTheLast()
+                } else if let dragStart {
                     // L'élan continue, puis se cale sur un nom — tenu au
                     // centre, sous la lentille.
-                    let landing = nearestGroup(to: dragStart - value.predictedEndTranslation.width / Self.lift)
+                    let landing = nearestGroup(
+                        to: dragStart - readingDirection * value.predictedEndTranslation.width / Self.lift)
                     pager.settle(
-                        on: landing, velocity: pageVelocity(ofRow: -value.velocity.width / Self.lift),
+                        on: landing, velocity: pageVelocity(ofRow: -readingDirection * value.velocity.width / Self.lift),
                         reduceMotion: reduceMotion)
                 } else {
                     // Un toucher : le groupe touché, ou, si c'est déjà le
                     // courant, l'écran qui gère les groupes, comme Safari.
-                    let touched = nearestGroup(to: value.location.x - capsuleMinX - rowStart)
+                    let start = layoutDirection == .rightToLeft ? capsule.maxX : capsule.minX
+                    let touched = nearestGroup(to: readingDirection * (value.location.x - start) - rowStart)
                     // **En 0,32 s, sans dépassement** — mesuré chez Safari
                     // (1,20 → 1,52 s).
                     let isAlreadyThere = pager.landed == touched && pager.heading == touched
@@ -538,13 +565,16 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
             }
     }
 
-    /// Les milieux des noms, sans le « + » : la barre ne crée pas de groupe.
+    /// Ce que la page fait du chemin du doigt, après le dernier groupe.
+    private static var pullShare: CGFloat { GroupSwitcherMetrics.pullShare }
+
+    /// Les milieux des noms, sans le « + » : l'élan ne s'y pose jamais.
     private var groupStops: [CGFloat] { layout.centers }
 
     /// L'inverse de `rowCenter` : 2,4, à 40 % du chemin entre le nom 2 et le
     /// nom 3.
     private func position(ofRowPoint point: CGFloat) -> Double {
-        let stops = groupStops
+        let stops = stops
         guard stops.count > 1 else { return 0 }
         let i = min(stops.lastIndex { $0 <= point } ?? 0, stops.count - 2)
         let span = stops[i + 1] - stops[i]
@@ -711,4 +741,5 @@ enum GroupSwitcherMetrics {
     static let buttonDiameter: CGFloat = 49
     /// La place du « + » d'un groupe à venir.
     static let newGroupWidth: CGFloat = 20
+    static let pullShare: CGFloat = 0.5
 }

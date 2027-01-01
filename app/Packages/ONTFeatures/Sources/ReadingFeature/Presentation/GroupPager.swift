@@ -156,10 +156,11 @@ final class GroupPager {
 struct FollowsGroupPager: ViewModifier {
     let pager: GroupPager
     let pageWidth: CGFloat
-    @Environment(\.layoutDirection) private var layoutDirection
 
+    /// `offset` suit le sens de lecture : en hébreu, il compte déjà vers la
+    /// gauche.
     func body(content: Content) -> some View {
-        content.offset(x: (layoutDirection == .rightToLeft ? 1 : -1) * pager.position * pageWidth)
+        content.offset(x: -pager.position * pageWidth)
     }
 }
 
@@ -187,7 +188,6 @@ struct NewGroupReveal: View {
     let create: () -> Void
 
     @Environment(\.ontTheme) private var theme
-    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let defaultName = String(localized: "Nouveau groupe")
@@ -272,7 +272,7 @@ struct NewGroupReveal: View {
         .compositingGroup()
         .shadow(color: .black.opacity(0.4), radius: 16)
         .ignoresSafeArea()
-        .offset(x: (layoutDirection == .rightToLeft ? 1 : -1) * reveal * pageWidth)
+        .offset(x: -reveal * pageWidth)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

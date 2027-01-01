@@ -33,6 +33,26 @@ final class GroupPagingTests: XCTestCase {
         XCTAssertTrue(waits(for: "Matin", in: app), "le groupe neuf n'est pas après le dernier")
     }
 
+    /// Une page pleine de cartes ne laisse pas où glisser : la barre, si.
+    func testPullingTheBarPastTheLastGroupCreatesOne() throws {
+        let app = try launchWithTwoGroups()
+        // Un grand geste parti du premier groupe s'arrête au dernier.
+        pullBar(app, by: -200)
+        XCTAssertTrue(waits(for: "Matin", in: app))
+        sleep(2)
+        XCTAssertFalse(app.textFields["new-group-name"].exists, "un élan a créé un groupe")
+        // Trop court : la page revient.
+        pullBar(app, by: -35)
+        sleep(1)
+        XCTAssertFalse(app.textFields["new-group-name"].exists)
+        pullBar(app, by: -150)
+        XCTAssertTrue(app.textFields["new-group-name"].waitForExistence(timeout: 5), "aucun nom à écrire")
+        attach("nommer, par la barre")
+        app.typeText("Soir")
+        app.buttons["OK"].tap()
+        XCTAssertTrue(waits(for: "Soir", in: app), "le groupe n'est pas né")
+    }
+
     func testGivingUpCreatesNothing() throws {
         let app = try launchWithTwoGroups()
         swipe(app, from: 0.9, to: 0.2)
@@ -73,6 +93,27 @@ final class GroupPagingTests: XCTestCase {
         XCTAssertEqual(shown(app), "Récents")
     }
 
+    /// En hébreu, le groupe suivant est à gauche : on glisse vers la droite.
+    func testTheGestureFollowsTheReadingDirection() throws {
+        let app = try launchWithTwoGroups(arguments: ["-AppleLanguages", "(he)", "-AppleLocale", "he_IL"])
+        attach("hébreu")
+        swipe(app, from: 0.1, to: 0.8)
+        XCTAssertTrue(waits(for: "Matin", in: app), "glisser vers la droite n'a pas montré le groupe suivant")
+        sleep(1)
+        attach("hébreu, second groupe")
+        let onScreen = app.buttons.matching(identifier: "tab-card").allElementsBoundByIndex.filter { $0.isHittable }
+        XCTAssertEqual(onScreen.count, 1, "la page du second groupe n'est pas à l'écran")
+        pullBar(app, by: -100)
+        sleep(2)
+        XCTAssertNotEqual(shown(app), "Matin", "la barre va à l'envers du doigt")
+        pullBar(app, by: 100)
+        XCTAssertTrue(waits(for: "Matin", in: app))
+        sleep(2)
+        swipe(app, from: 0.05, to: 0.95)
+        XCTAssertTrue(app.textFields["new-group-name"].waitForExistence(timeout: 5), "aucun nom à écrire")
+        attach("hébreu, nommer")
+    }
+
     /// Pour l'œil : le doigt tient la carte à demi découverte.
     func testThePullHeldHalfway() throws {
         let app = try launchWithTwoGroups()
@@ -108,6 +149,14 @@ final class GroupPagingTests: XCTestCase {
             forDuration: 0.02, thenDragTo: emptyPoint(app, end), withVelocity: 900, thenHoldForDuration: 0)
     }
 
+    private func pullBar(_ app: XCUIApplication, by distance: CGFloat) {
+        let bar = app.descendants(matching: .any)["group-switcher"]
+            .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        bar.press(
+            forDuration: 0.02, thenDragTo: bar.withOffset(CGVector(dx: distance, dy: 0)), withVelocity: 400,
+            thenHoldForDuration: 0.1)
+    }
+
     private func shown(_ app: XCUIApplication) -> String? {
         app.descendants(matching: .any)["group-switcher"].value as? String
     }
@@ -118,9 +167,10 @@ final class GroupPagingTests: XCTestCase {
         return XCTWaiter().wait(for: [shows], timeout: 5) == .completed
     }
 
-    private func launchWithTwoGroups() throws -> XCUIApplication {
+    private func launchWithTwoGroups(arguments: [String] = []) throws -> XCUIApplication {
         try XCUIApplication.ontRecents(
-            groups: [("", [("bereshit", "bereshit-3")]), ("Matin", [("bereshit", "bereshit-5")])])
+            groups: [("", [("bereshit", "bereshit-3")]), ("Matin", [("bereshit", "bereshit-5")])],
+            arguments: arguments)
     }
 
     private func attach(_ name: String) {
