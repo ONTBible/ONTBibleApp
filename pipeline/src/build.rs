@@ -157,10 +157,7 @@ fn make_snippet(plain: &str, form: &str, width: usize, from: usize) -> String {
     let chars: Vec<char> = plain.chars().collect();
     let forme: Vec<char> = form.chars().collect();
 
-    let at =
-        (from..=chars.len().saturating_sub(forme.len())).find(|&i| chars[i..].starts_with(&forme));
-
-    let Some(at) = at else {
+    let Some(at) = index_of_form(&chars, &forme, from) else {
         return chars
             .iter()
             .take(width)
@@ -182,12 +179,26 @@ fn make_snippet(plain: &str, form: &str, width: usize, from: usize) -> String {
     )
 }
 
-/// La position d'une sous-chaîne, en caractères.
-fn index_of_chars(haystack: &[char], needle: &[char], from: usize) -> Option<usize> {
+/// La position d'une forme, en caractères — **le mot entier d'abord**.
+///
+/// Depuis que le nom de Dieu prend sa majuscule dans les noms qui le portent,
+/// `ʾÉl` se lit aussi à l'intérieur de `MīkhāʾÉl`, et l'extrait du premier se
+/// calait sur le second. À défaut de mot entier, la première rencontre : une
+/// forme collée à un préfixe doit garder son extrait.
+fn index_of_form(haystack: &[char], needle: &[char], from: usize) -> Option<usize> {
     if needle.is_empty() || needle.len() > haystack.len() {
         return None;
     }
-    (from..=haystack.len() - needle.len()).find(|&i| haystack[i..].starts_with(needle))
+    let found = |i: &usize| haystack[*i..].starts_with(needle);
+    let in_word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric());
+    let whole = |i: &usize| {
+        let before = i.checked_sub(1).and_then(|p| haystack.get(p));
+        !in_word(before) && !in_word(haystack.get(i + needle.len()))
+    };
+    let last = haystack.len() - needle.len();
+    (from..=last)
+        .find(|i| found(i) && whole(i))
+        .or_else(|| (from..=last).find(found))
 }
 
 struct ReadChapters {
@@ -542,7 +553,7 @@ fn advance_cursor(
     let cle = format!("{family} {:?} {}", found.level, found.v);
     let from = *cursors.get(&cle).unwrap_or(&0);
     let forme: Vec<char> = found.v.chars().collect();
-    let at = index_of_chars(plain_chars, &forme, from);
+    let at = index_of_form(plain_chars, &forme, from);
     cursors.insert(
         cle,
         match at {
@@ -3964,6 +3975,19 @@ mod tests {
         let a = make_snippet(texte, "chesed", 30, 0);
         let b = make_snippet(texte, "chesed", 30, 40);
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn the_excerpt_finds_the_word_not_the_name_that_contains_it() {
+        let text = "MīkhāʾÉl se leva, et tout le peuple avec lui, pour louer ʾÉl ce jour-là";
+        let excerpt = make_snippet(text, "ʾÉl", 20, 0);
+        assert!(excerpt.contains("louer ʾÉl"), "{excerpt}");
+    }
+
+    #[test]
+    fn a_form_stuck_to_a_prefix_keeps_its_excerpt() {
+        let excerpt = make_snippet("il monta vers hāʾÉl avant la nuit", "ʾÉl", 20, 0);
+        assert!(excerpt.contains("hāʾÉl"), "{excerpt}");
     }
 
     #[test]
