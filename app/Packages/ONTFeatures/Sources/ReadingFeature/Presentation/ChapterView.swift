@@ -1545,6 +1545,7 @@ private struct VerseActionBar: View {
                 }
                 .buttonStyle(.ontPresse)
                 .accessibilityLabel("Désélectionner")
+                .accessibilityIdentifier("deselect-verses")
             }
         }
     }
