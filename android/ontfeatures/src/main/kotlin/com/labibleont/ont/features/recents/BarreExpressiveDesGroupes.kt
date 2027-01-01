@@ -22,19 +22,28 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.features.R
+import com.labibleont.ont.kit.reader.ReadingTabGroup
+import kotlin.math.abs
 
 /**
  * **La barre de Récents, à l'idiome Pixel** (refonte, #788).
@@ -58,6 +67,8 @@ import com.labibleont.ont.features.R
 @Composable
 internal fun BarreExpressiveDesGroupes(
     model: RecentsModel,
+    /** Le rang de la page sous le doigt : le nom du groupe le suit. */
+    position: () -> Float,
     nouvelOnglet: () -> Unit,
     /** Ce que « + » ouvre, dit à voix haute : un onglet, ou le choix d'une ḥuqqah. */
     newTabLabel: String,
@@ -97,13 +108,7 @@ internal fun BarreExpressiveDesGroupes(
             }
             Box {
                 TextButton(onClick = { listeOuverte = true }, enabled = !enSelection) {
-                    Text(
-                        titreDe(courant),
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 160.dp),
-                    )
+                    GroupNameFollowingPages(groupes, courant.id, position)
                     Spacer(Modifier.width(2.dp))
                     Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                 }
@@ -137,6 +142,39 @@ internal fun BarreExpressiveDesGroupes(
                     }
                     menuDeLaCapsule(menuOuvert) { menuOuvert = false }
                 }
+            }
+        }
+    }
+}
+
+/** De combien le nom voisin attend, à côté de celui qu'on lit. */
+private val NAME_STRIDE = 48.dp
+
+/** Le nom du groupe, qui cède la place au voisin au même pas que la page. */
+@Composable
+private fun GroupNameFollowingPages(groups: List<ReadingTabGroup>, currentId: String, position: () -> Float) {
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+    val count = groups.size
+    val shown by remember(count) { derivedStateOf { (0 until count).filter { abs(it - position()) < 1f } } }
+    Box(Modifier.widthIn(max = 160.dp).clipToBounds(), contentAlignment = Alignment.Center) {
+        shown.forEach { i ->
+            val group = groups.getOrNull(i) ?: return@forEach
+            key(group.id) {
+                Text(
+                    titreDe(group),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val gap = i - position()
+                            translationX = direction * gap * NAME_STRIDE.toPx()
+                            // Effacé avant d'être rogné : on ne lit jamais un bout de nom.
+                            alpha = (1f - 1.6f * abs(gap)).coerceIn(0f, 1f)
+                        }
+                        // Un seul nom pour le lecteur d'écran : celui qu'on lit.
+                        .then(if (group.id == currentId) Modifier else Modifier.clearAndSetSemantics {}),
+                )
             }
         }
     }
