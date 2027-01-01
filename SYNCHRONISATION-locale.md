@@ -1598,3 +1598,27 @@ grandir cette même image. Un téléphone couché ne photographie pas (#1299).
 ### Pourquoi cette entrée est locale
 
 Rattrapage d'iOS ; les images sont un cache de l'appareil.
+
+## 1er janvier 2027 — Android : l'image couvre la page jusqu'à ce qu'elle soit posée (#1274) *(local)*
+
+À l'ouverture d'une carte, on entrevoyait le haut du chapitre avant le saut au
+verset. L'image reste désormais au-dessus de la page, qui se pose sans
+mouvement puis le dit ; le verset ne s'allume qu'ensuite. Passé 1,5 s, l'image
+part de toute façon.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage de la règle d'iOS (#1272), affichage seulement.
+
+## 1er janvier 2027 — Android : glisser d'un groupe à l'autre, 1:1 sous le doigt (#1305) *(local)*
+
+La page suit le doigt, part au lancer, se rattrape en vol ; le groupe courant
+ne change qu'une fois la page posée, et le nom dans la barre suit la même
+position. Les photos des groupes voisins sont prises d'avance. Au premier
+groupe, le geste arrière ouvre toujours Qahal. En hébreu, fermer une carte et
+glisser se retournent. La création d'un groupe par ce geste vient après
+(#1311).
+
+### Pourquoi cette entrée est locale
+
+Rattrapage du geste d'iOS (#1308), affichage seulement.

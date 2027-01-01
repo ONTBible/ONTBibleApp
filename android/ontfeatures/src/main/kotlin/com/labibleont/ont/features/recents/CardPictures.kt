@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
@@ -61,7 +62,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal const val CARD_RATIO = 0.72f
 
 /** Le numéro de la façon de photographier : l'augmenter fait reprendre toutes les photos. */
-private const val EDITION = 1
+private const val EDITION = 2
 
 /** La page gardée, aux deux tiers : assez pour une carte qui grandit jusqu'à l'écran. */
 private const val KEPT_SCALE = 2f / 3f
@@ -239,9 +240,10 @@ private fun HiddenPage(
     ) {
         Box(
             Modifier
-                // Hors du téléphone, une carte montre la page d'un téléphone :
-                // à la largeur d'une tablette, son texte serait illisible.
-                .widthIn(max = 412.dp)
+                // Sur un téléphone, la largeur exacte de la page : plus étroite, les
+                // lignes ne tomberaient pas au même endroit à l'ouverture. Sur une
+                // tablette, celle d'un téléphone, sans quoi la carte serait illisible.
+                .widthIn(max = if (LocalConfiguration.current.smallestScreenWidthDp < 600) Dp.Unspecified else 412.dp)
                 .fillMaxHeight()
                 .onGloballyPositioned { place = it }
                 .drawWithContent { layer.record { this@drawWithContent.drawContent() } }
@@ -270,7 +272,7 @@ private fun HiddenPage(
                     onTerme = {},
                     versetVise = tab.verse,
                     // Toujours une profondeur : l'arrivée est posée, sans animation.
-                    depthToRestore = tab.depth ?: 0.0,
+                    depthToRestore = tab.arrivalDepth,
                     etatListe = list,
                     modifier = Modifier.fillMaxSize(),
                 )

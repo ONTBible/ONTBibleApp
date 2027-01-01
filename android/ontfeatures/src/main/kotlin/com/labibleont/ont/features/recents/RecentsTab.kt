@@ -1,9 +1,16 @@
 package com.labibleont.ont.features.recents
 
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.togetherWith
@@ -12,6 +19,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.ColumnScope
@@ -34,7 +43,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -155,6 +163,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -168,6 +177,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -187,6 +197,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -202,6 +213,7 @@ import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.chuqqot.excerpt
 import com.labibleont.ont.features.chuqqot.titreBrut
+import com.labibleont.ont.features.reading.READING_LINE_SHARE
 import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.corpus.BookNaming
@@ -211,6 +223,7 @@ import com.labibleont.ont.kit.corpus.Chuqqah
 import com.labibleont.ont.kit.corpus.Registre
 import com.labibleont.ont.kit.corpus.ontName
 import com.labibleont.ont.kit.corpus.plainText
+import com.labibleont.ont.kit.reader.GroupPaging
 import com.labibleont.ont.kit.reader.LienPublic
 import com.labibleont.ont.kit.reader.Partage
 import com.labibleont.ont.kit.reader.ReadingFont
@@ -227,6 +240,7 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /*
@@ -277,6 +291,12 @@ public class RecentsUi(
     /** La hauteur, en pixels, de la barre flottante des groupes : un message se pose au-dessus. */
     public var floatingBarHeight: Int by mutableIntStateOf(0)
         internal set
+
+    /** L'image de la carte qu'on vient d'ouvrir, tant que sa page n'est pas posée. */
+    public var cover: ArrivalCover? by mutableStateOf(null)
+
+    /** Où commence la page de lecture, sous sa barre — relevé par l'app. */
+    public var readingTop: Float? = null
 
     public fun closeTabSearch() {
         searchingTabs = false
@@ -726,8 +746,29 @@ public fun RecentsTab(
     var defilement by remember { mutableStateOf(false) }
     // Quitter Récents referme la recherche : elle n'a de sens que sous les yeux.
     DisposableEffect(Unit) { onDispose { ui.closeTabSearch() } }
-    LaunchedEffect(indexCourant, defilement) {
-        if (!defilement) position.animateTo(indexCourant.toFloat(), if (mouvementReduit) snap() else RESSORT_DES_PAGES)
+    // Le rang vers lequel une page lâchée vole encore : le doigt peut la rattraper.
+    val flight = remember { PageFlight() }
+    // Lu hors composition : un geste ne recompose aucune carte. L'index et le
+    // geste sont lus ensemble, sans quoi la page repartait un instant en arrière
+    // entre le choix du groupe et la recomposition.
+    LaunchedEffect(model) {
+        snapshotFlow { model.tabs.groups.indexOfFirst { it.id == model.current.id }.coerceAtLeast(0) to defilement }
+            .collectLatest { (index, moving) ->
+                if (!moving) position.animateTo(index.toFloat(), if (mouvementReduit) snap() else RESSORT_DES_PAGES)
+            }
+    }
+    /** La page se pose, **puis** le groupe courant change. */
+    fun settle(target: Int, velocity: Float) {
+        flight.target = target
+        defilement = true
+        portee.launch {
+            val spec: AnimationSpec<Float> =
+                if (mouvementReduit) snap() else spring(dampingRatio = 1f, stiffness = SETTLE_STIFFNESS, visibilityThreshold = 0.0008f)
+            position.animateTo(target.toFloat(), spec, velocity)
+            model.tabs.groups.getOrNull(target)?.let { if (it.id != model.current.id) model.select(it.id) }
+            flight.target = null
+            defilement = false
+        }
     }
     // **La lecture suit le groupe courant** (iOS e4a049d3) : en changer, c'est
     // préparer la Bible sur son onglet actif — ou, s'il est vide, la ramener
@@ -758,6 +799,7 @@ public fun RecentsTab(
     val cadres = remember { mutableStateMapOf<String, Rect>() }
     var ouverture by remember { mutableStateOf<Opening?>(null) }
     val context = LocalContext.current
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val pictures = remember { CardPictures(File(context.cacheDir, "RecentCards")) }
     // Les cartes fermées depuis la dernière visite laissent leur photo.
     LaunchedEffect(model.tabs) { pictures.forget(groupes.flatMap { g -> g.tabs.map { it.id } }.toSet()) }
@@ -881,8 +923,28 @@ public fun RecentsTab(
             atterrir()
             return
         }
-        // La carte qui s'ouvre fait grandir sa propre image.
-        ouverture = Opening(depuis, pictures.fullSize(cle), atterrir)
+        // La carte qui s'ouvre fait grandir sa propre image, jusqu'à la place
+        // qu'elle aura sur la page de lecture : sa barre est plus basse que
+        // celle de Récents, et la ligne de lecture ne monte qu'en partie.
+        val picture = pictures.fullSize(cle)
+        val screen = cadres["ecran"]
+        val readingTop = ui.readingTop ?: with(densite) { statusBar.toPx() + 64.dp.toPx() }
+        val shift = if (picture == null || screen == null) {
+            0f
+        } else {
+            (readingTop - screen.top) * if (picture.headroomShare == 0f) 1f else 1f - READING_LINE_SHARE
+        }
+        val tab = model.current.tabs.firstOrNull { it.id == cle }
+        ouverture = Opening(depuis, picture, shift) {
+            if (picture != null && screen != null && tab != null) {
+                ui.cover = ArrivalCover(
+                    picture, screen.left, screen.top + shift, screen.width,
+                    chapterId = tab.chapterId.takeIf { tab.chuqqahId == null },
+                    chuqqahId = tab.chuqqahId,
+                )
+            }
+            atterrir()
+        }
     }
 
     fun toucher(tab: ReadingTab) {
@@ -1123,9 +1185,12 @@ public fun RecentsTab(
     Box(modifier.fillMaxSize().onGloballyPositioned { cadres["ecran"] = it.boundsInRoot() }) {
         // Sous tout le reste : celles qu'on regarde d'abord.
         val current = model.current.tabs
+        // Puis les groupes voisins : leurs cartes arrivent sous le doigt.
+        val neighbours = listOfNotNull(groupes.getOrNull(indexCourant - 1), groupes.getOrNull(indexCourant + 1))
+            .flatMap { it.tabs.filter(shelf::holds) }
         CardPhotographer(
             pictures = pictures,
-            tabs = current.filter(shelf::holds) + current.filterNot(shelf::holds),
+            tabs = current.filter(shelf::holds) + current.filterNot(shelf::holds) + neighbours,
             appearance = "$preferences|$theme|${LocalDensity.current.fontScale}|${ctx.francaisRecu}|${ctx.nommage}",
             preferences = preferences,
             chapterOf = uniteDe,
@@ -1144,46 +1209,87 @@ public fun RecentsTab(
             Box(Modifier.fillMaxWidth().weight(1f)) {
             BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().blur(flou)) {
                 val largeurPx = constraints.maxWidth.toFloat()
-                // ## Glisser la page change de groupe — le geste des onglets
-                // d'un Pixel, qui remplace la capsule qu'on tirait (#788). La
-                // page suit le doigt ; lâchée, elle rejoint le groupe le plus
-                // proche sur le ressort des pages. Pas pendant une sélection,
-                // une recherche ou un glisser de carte.
-                val glisserLesPages = Modifier.pointerInput(groupes.size, selection == null, ui.searchingTabs) {
-                    if (groupes.size < 2 || selection != null || ui.searchingTabs) return@pointerInput
-                    detectHorizontalDragGestures(
-                        onDragStart = { defilement = true },
-                        onHorizontalDrag = { changement, dx ->
-                            if (glisser.tenue != null) return@detectHorizontalDragGestures
-                            changement.consume()
-                            portee.launch {
-                                position.snapTo((position.value - dx / largeurPx).coerceIn(0f, (groupes.size - 1).toFloat()))
+                // ## Glisser la page change de groupe, 1:1 sous le doigt
+                //
+                // Posé sur le conteneur, qui ne bouge pas : les cartes et la
+                // grille voient le doigt d'abord (passe `Main`), sauf pour
+                // rattraper une page en vol. Pas pendant une sélection, une
+                // recherche ou un glisser de carte.
+                val sens = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+                val glisserLesPages = Modifier.pointerInput(groupes.size, selection == null, ui.searchingTabs, largeurPx, sens) {
+                    val count = groupes.size
+                    if (count < 2 || selection != null || ui.searchingTabs) return@pointerInput
+                    val last = (count - 1).toFloat()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val inFlight = flight.target != null
+                        if (inFlight) portee.launch { position.stop() }
+                        var pass = if (inFlight) PointerEventPass.Initial else PointerEventPass.Main
+                        var dx = 0f
+                        var dy = 0f
+                        var taken = false
+                        var at = 0f
+                        var heading = 0
+                        var travelled = 0f
+                        val tracker = VelocityTracker()
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent(pass).changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                // Le contact lui-même : une carte le consomme pour
+                                // son toucher, et ce n'est pas encore un geste.
+                                if (!change.previousPressed) continue
+                                val delta = change.positionChange()
+                                if (!taken) {
+                                    if (glisser.tenue != null || change.isConsumed) break
+                                    dx += delta.x
+                                    dy += delta.y
+                                    if (abs(dx) < viewConfiguration.touchSlop && abs(dy) < viewConfiguration.touchSlop) continue
+                                    if (abs(dy) >= abs(dx)) break
+                                    at = position.value
+                                    // Au premier groupe, vers l'arrière, le geste ouvre Qahal.
+                                    if (sens * dx > 0f && at <= 0f) break
+                                    taken = true
+                                    pass = PointerEventPass.Initial
+                                    heading = flight.target ?: at.roundToInt()
+                                    flight.target = null
+                                    defilement = true
+                                }
+                                travelled += delta.x
+                                tracker.addPosition(change.uptimeMillis, Offset(travelled, 0f))
+                                at = (at - sens * delta.x / largeurPx).coerceIn(0f, last)
+                                val target = at
+                                portee.launch { position.snapTo(target) }
+                                change.consume()
                             }
-                        },
-                        onDragEnd = {
-                            val cible = position.value.roundToInt().coerceIn(0, groupes.size - 1)
-                            groupes.getOrNull(cible)?.let { if (it.id != model.current.id) model.select(it.id) }
-                            defilement = false
-                        },
-                        onDragCancel = { defilement = false },
-                    )
+                        } finally {
+                            if (taken) {
+                                val velocity = -sens * tracker.calculateVelocity().x / largeurPx
+                                settle(GroupPaging.landing(heading, at, velocity, count), velocity)
+                            } else if (inFlight) {
+                                // Touchée sans être emmenée : elle finit son vol.
+                                flight.target?.let { settle(it, 0f) }
+                            }
+                        }
+                    }
                 }
-                groupes.forEachIndexed { i, g ->
-                    if (abs(i - position.value) < 1.5f) {
+                // Seules les pages qui touchent l'écran sont composées, et la
+                // liste ne change qu'à leur arrivée ou leur départ.
+                val count = groupes.size
+                val shown by remember(count) {
+                    derivedStateOf { (0 until count).filter { abs(it - position.value) < 1.5f } }
+                }
+                Box(Modifier.fillMaxSize().then(glisserLesPages)) {
+                    shown.forEach { i ->
+                        val g = groupes.getOrNull(i) ?: return@forEach
                         key(g.id) {
-                            // **Le geste après le décalage, jamais avant.** Un
-                            // `pointerInput` posé avant `offset` garde la place
-                            // d'origine — tout l'écran — et les pages sont
-                            // empilées : la voisine, dessinée au-dessus, prenait
-                            // donc chaque toucher, pour une page hors de l'écran.
-                            // La grille ne défilait plus et ses cartes ne
-                            // répondaient plus, dès qu'un groupe suivait le
-                            // groupe courant (refonte #788).
+                            // Les pages sont empilées : seule la courante répond,
+                            // sans quoi la voisine, dessinée au-dessus, prenait
+                            // chaque toucher (refonte #788).
                             Box(
                                 Modifier
                                     .fillMaxSize()
                                     .offset { IntOffset(((i - position.value) * largeurPx).roundToInt(), 0) }
-                                    .then(glisserLesPages)
                                     .then(if (g.id == model.current.id) Modifier else Modifier.bloquerLesTouchers()),
                             ) { Page(g) }
                         }
@@ -1204,6 +1310,7 @@ public fun RecentsTab(
             if (ui.searchingTabs) {
                 BarreDeRecherche(ui)
             } else BarreExpressiveDesGroupes(
+                position = { position.value },
                 modifier = Modifier.onSizeChanged { ui.floatingBarHeight = it.height },
                 model = model,
                 newTabLabel = stringResource(if (shelf == RecentsShelf.CORPUS) R.string.new_tab else R.string.choose_huqqah),
@@ -1226,6 +1333,7 @@ public fun RecentsTab(
             val forme = RoundedCornerShape(ONTRadius.card)
             Box(
                 Modifier
+                    .align(AbsoluteAlignment.TopLeft)
                     .graphicsLayer {
                         val centre = if (glisser.lachee) retour.value else glisser.doigt + glisser.prise
                         val origine = cadres["ecran"]?.topLeft ?: Offset.Zero
@@ -1249,7 +1357,7 @@ public fun RecentsTab(
         }
 
         ouverture?.let { opening ->
-            SurfaceQuiSOuvre(opening.from, cadres["ecran"], ONTColors.background(theme), opening.picture) {
+            SurfaceQuiSOuvre(opening.from, cadres["ecran"], ONTColors.background(theme), opening.picture, opening.shift) {
                 opening.land()
                 portee.launch {
                     delay(250)
@@ -1317,6 +1425,14 @@ private class GlisserDeCarte {
     /** Un numéro par geste : un geste fini n'éteint pas celui qui l'a suivi. */
     var geste = 0
 }
+
+/** La page lâchée qui vole vers son rang ; `null` quand elle est posée ou tenue. */
+private class PageFlight {
+    var target: Int? = null
+}
+
+/** Posée à l'œil au bout de 0,5 s, sans rebond (iOS `GroupPager.landing`). */
+private val SETTLE_STIFFNESS = (2 * PI / 0.5).let { (it * it).toFloat() }
 
 /** Les coordonnées de la page d'un groupe, pour y mesurer ses cartes. */
 private class RepereDePage {
@@ -1462,6 +1578,9 @@ private fun Carte(
     val vibreur = LocalHapticFeedback.current
     val portee = rememberCoroutineScope()
     val glisse = remember { Animatable(0f) }
+    // `glisse` est négative vers le début de la ligne : à droite en hébreu, où
+    // `offset` se retourne de lui-même.
+    val sens = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     var souleve by remember { mutableStateOf(false) }
     var largeur by remember { mutableStateOf(1f) }
     var cadre by remember { mutableStateOf(Rect.Zero) }
@@ -1495,7 +1614,7 @@ private fun Carte(
             // **Balayer à gauche ferme** — jamais en sélection, ni après un appui
             // de plus de 0,25 s (c'est alors le menu). Au-delà de 110 % de la
             // largeur, ou d'un geste vif (−700 dp/s, projeté au-delà de la moitié).
-            .pointerInput(choisie == null) {
+            .pointerInput(choisie == null, sens) {
                 if (choisie != null) return@pointerInput
                 awaitEachGesture {
                     val premier = awaitFirstDown(requireUnconsumed = false)
@@ -1512,7 +1631,7 @@ private fun Carte(
                         vitesses.addPosition(doigt.uptimeMillis, doigt.position)
                         if (!pris) {
                             if (doigt.uptimeMillis - premier.uptimeMillis > 250) break
-                            dx += d.x
+                            dx += sens * d.x
                             dy += d.y
                             if (abs(dx) + abs(dy) < viewConfiguration.touchSlop) continue
                             if (dx < 0f && abs(dx) > 1.5f * abs(dy)) {
@@ -1522,7 +1641,7 @@ private fun Carte(
                                 break
                             }
                         }
-                        portee.launch { glisse.snapTo((glisse.value + d.x).coerceAtMost(0f)) }
+                        portee.launch { glisse.snapTo((glisse.value + sens * d.x).coerceAtMost(0f)) }
                         val audela = -glisse.value > largeur * 1.1f
                         if (audela != passe) {
                             passe = audela
@@ -1531,7 +1650,7 @@ private fun Carte(
                         doigt.consume()
                     }
                     if (!pris) return@awaitEachGesture
-                    val vx = vitesses.calculateVelocity().x
+                    val vx = sens * vitesses.calculateVelocity().x
                     val projete = glisse.value + vx * 0.25f
                     val vif = vx < -700f * densite.density && -projete > largeur * 0.5f
                     portee.launch {
@@ -2072,7 +2191,7 @@ private fun Modifier.combinedClickableSiPossible(actif: Boolean, onClick: () -> 
 
 /** Une carte qui part : la copie animée, hors de la grille. */
 /** Une carte qui s'ouvre : d'où elle part, son image, et ce qu'on fait à l'arrivée. */
-private class Opening(val from: Rect, val picture: PagePicture?, val land: () -> Unit)
+private class Opening(val from: Rect, val picture: PagePicture?, val shift: Float, val land: () -> Unit)
 
 private class Fantome(val tab: ReadingTab, val cadre: Rect, val decalage: Float)
 
@@ -2119,7 +2238,8 @@ private fun CarteNouvelle(label: String, onCadre: (Rect) -> Unit, onClick: () ->
 
 /** La copie d'une carte qui part vers la gauche et s'efface. */
 @Composable
-private fun FantomeQuiPart(f: Fantome, mouvementReduit: Boolean, fin: () -> Unit) {
+private fun BoxScope.FantomeQuiPart(f: Fantome, mouvementReduit: Boolean, fin: () -> Unit) {
+    val sens = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val theme = LocalReadingTheme.current
     val densite = LocalDensity.current
     val x = remember { Animatable(f.decalage) }
@@ -2130,7 +2250,8 @@ private fun FantomeQuiPart(f: Fantome, mouvementReduit: Boolean, fin: () -> Unit
     with(densite) {
         Box(
             Modifier
-                .offset { IntOffset((f.cadre.left + x.value).roundToInt(), f.cadre.top.roundToInt()) }
+                .align(AbsoluteAlignment.TopLeft)
+                .absoluteOffset { IntOffset((f.cadre.left + sens * x.value).roundToInt(), f.cadre.top.roundToInt()) }
                 .width(f.cadre.width.toDp())
                 .heightIn(min = f.cadre.height.toDp())
                 .alpha(1f - (-x.value / f.cadre.width).coerceIn(0f, 1f) * 0.6f)
@@ -2147,6 +2268,8 @@ private fun SurfaceQuiSOuvre(
     ecran: Rect?,
     couleur: androidx.compose.ui.graphics.Color,
     picture: PagePicture?,
+    /** De combien l'image finit au-dessus du haut de l'écran, comme sur la page. */
+    shift: Float,
     arrivee: () -> Unit,
 ) {
     val cible = ecran ?: return
@@ -2172,10 +2295,10 @@ private fun SurfaceQuiSOuvre(
                 .drawWithContent {
                     val page = picture ?: return@drawWithContent
                     val scale = size.width / page.image.width
-                    val hidden = page.headroomShare * size.width * (1f - a)
+                    val offset = -page.headroomShare * size.width * (1f - a) + shift * a
                     drawImage(
                         page.image,
-                        dstOffset = IntOffset(0, -hidden.roundToInt()),
+                        dstOffset = IntOffset(0, offset.roundToInt()),
                         dstSize = IntSize(size.width.roundToInt(), (page.image.height * scale).roundToInt()),
                     )
                 },
