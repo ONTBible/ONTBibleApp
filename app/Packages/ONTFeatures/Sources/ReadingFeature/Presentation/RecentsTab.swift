@@ -526,7 +526,9 @@ public struct RecentsTab: View {
             VStack(spacing: 0) {
             if !pinnedTabs(group).isEmpty { pinnedRow(group) }
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m)],
+                // Par le haut : sous les cartes d'une même rangée, les titres
+                // n'ont pas tous la même hauteur aux grandes tailles.
+                columns: [GridItem(.adaptive(minimum: TabCard.minimumWidth), spacing: spacing.m, alignment: .top)],
                 spacing: spacing.m
             ) {
                 // Dans l'ordre des onglets, la carte « + » en dernier — comme
@@ -1785,6 +1787,10 @@ struct TabCard: View {
 
 
     @Environment(\.ontReceivedFrench) private var receivedFrench
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// **Aux grandes tailles, l'adresse passe sous le nom** : côte à côte,
+    /// elle ne laissait du livre que « Gen… » (#1304).
+    private var isReferenceStacked: Bool { typeSize >= .xxxLarge }
     /// Le rond de la croix, qui suit la taille du texte.
     @ScaledMetric(relativeTo: .caption) private var closeDiameter: CGFloat = 28
 
@@ -1828,30 +1834,22 @@ struct TabCard: View {
     }
 
     /// Le nom du livre selon le registre et l'adresse, sur une ligne — le nom
-    /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais.
+    /// se coupe par « … » avant l'adresse, qui ne rétrécit jamais. Aux grandes
+    /// tailles, sur deux lignes (`isReferenceStacked`).
     private var reference: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: (tab.chuqqahId != nil ? "books.vertical" : "book") + (isMarkedActive ? ".fill" : ""))
-                .font(ONTUI.caption)
-                .foregroundStyle(ONTColors.accent(theme.mode))
-                .accessibilityHidden(true)
-            if let id = tab.chuqqahId {
-                Text(chuqqot.title(id) ?? id)
-                    .font(ONTUI.etiquetteTranslitteree)
-                    .lineLimit(1)
+        let layout = isReferenceStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+        return layout {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: (tab.chuqqahId != nil ? "books.vertical" : "book") + (isMarkedActive ? ".fill" : ""))
+                    .font(ONTUI.caption)
+                    .foregroundStyle(ONTColors.accent(theme.mode))
+                    .accessibilityHidden(true)
+                referenceName
                     .truncationMode(.tail)
-            } else if let book = model.outline(tab.bookId) {
-                Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: receivedFrench))
-                    // **En Jost, l'exception voulue** à l'hébreu en Literata
-                    // italique : Gloire, 16 décembre 2026, « remets en Jost
-                    // dans la tab Récents les noms des livres ». Une carte se
-                    // repère, elle ne se lit pas. La Jost complétée, depuis le
-                    // 23/12/26 : l'originale n'a ni ə, ni ʾ ʿ, ni ḥ.
-                    .font(ONTUI.etiquetteTranslitteree)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            } else {
-                Text(tab.bookId).lineLimit(1)
+                    .minimumScaleFactor(isReferenceStacked ? 0.5 : 1)
+                    .accessibilityIdentifier("tab-card-name")
             }
             if tab.chuqqahId == nil, !locator.isEmpty {
                 Text(locator)
@@ -1859,6 +1857,7 @@ struct TabCard: View {
                     .foregroundStyle(ONTColors.accent(theme.mode))
                     .fixedSize()
                     .layoutPriority(1)
+                    .accessibilityIdentifier("tab-card-locator")
             }
         }
         // Un cran sous le corps : « moins gros le texte sous la carte »,
@@ -1867,6 +1866,26 @@ struct TabCard: View {
         .foregroundStyle(isMarkedActive ? AnyShapeStyle(ONTColors.accent(theme.mode)) : AnyShapeStyle(.primary))
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: isMarkedActive)
         .padding(.horizontal, spacing.xs)
+    }
+
+    @ViewBuilder
+    private var referenceName: some View {
+        if let id = tab.chuqqahId {
+            Text(chuqqot.title(id) ?? id)
+                .font(ONTUI.etiquetteTranslitteree)
+                .lineLimit(isReferenceStacked ? 2 : 1)
+        } else if let book = model.outline(tab.bookId) {
+            Text(Registre.title(ont: book.ontName(model.preferences.bookNaming), french: book.french, receivedFrench: receivedFrench))
+                // **En Jost, l'exception voulue** à l'hébreu en Literata
+                // italique : Gloire, 16 décembre 2026, « remets en Jost
+                // dans la tab Récents les noms des livres ». Une carte se
+                // repère, elle ne se lit pas. La Jost complétée, depuis le
+                // 23/12/26 : l'originale n'a ni ə, ni ʾ ʿ, ni ḥ.
+                .font(ONTUI.etiquetteTranslitteree)
+                .lineLimit(1)
+        } else {
+            Text(tab.bookId).lineLimit(1)
+        }
     }
 
     /// **La vignette : la page en miniature**, comme celles de Safari — le
