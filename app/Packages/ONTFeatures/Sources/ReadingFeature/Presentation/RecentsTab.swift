@@ -283,7 +283,7 @@ public struct RecentsTab: View {
             let groups = recents.tabs.groups
             ZStack(alignment: .topLeading) {
                 NewGroupReveal(
-                    pager: pager, groupCount: groups.count, pageWidth: screen.size.width,
+                    pager: pager, pageWidth: screen.size.width,
                     screenInsets: screen.safeAreaInsets, isNaming: isCreatingGroup, name: $createdGroupName, isFocused: $isCreatedNameFocused,
                     create: createNamedGroup)
                 HStack(spacing: 0) {
@@ -407,6 +407,8 @@ public struct RecentsTab: View {
                 .allowsHitTesting(dragging != nil)
             }
         #endif
+        .onChange(of: recents.tabs.groups.count, initial: true) { _, count in pager.lastGroup = count - 1 }
+        .onChange(of: reduceMotion, initial: true) { _, reduces in pager.reduceMotion = reduces }
         .onAppear { if !isCreatingGroup { pager.jump(to: currentIndex) } }
         // Hors du doigt — menu de titre, « Gérer les groupes », groupe neuf —,
         // la page rejoint le groupe courant en ressort. Sur l'indice, et non
@@ -414,7 +416,7 @@ public struct RecentsTab: View {
         // en changer.
         .onChange(of: currentIndex) {
             guard pager.heading != currentIndex else { return }
-            pager.settle(on: currentIndex, reduceMotion: reduceMotion)
+            pager.settle(on: currentIndex)
         }
         .onChange(of: pager.landed) { adoptTheLandedGroup() }
     }
@@ -467,14 +469,14 @@ public struct RecentsTab: View {
         let groups = recents.tabs.groups
         let landing = GroupPaging.landing(
             heading: pager.heading, position: pager.position, velocity: velocity, count: groups.count,
-            canCreate: selection == nil)
+            isAttracted: pager.isAttracted, canCreate: selection == nil)
         if landing == groups.count {
             isCreatingGroup = true
-            pager.settle(on: landing, velocity: velocity, duration: 0.6, reduceMotion: reduceMotion) {
+            pager.settle(on: landing, velocity: velocity, duration: 0.6) {
                 isCreatedNameFocused = true
             }
         } else {
-            pager.settle(on: landing, velocity: velocity, reduceMotion: reduceMotion)
+            pager.settle(on: landing, velocity: velocity)
         }
         pager.endPageSwipe()
     }
@@ -484,11 +486,13 @@ public struct RecentsTab: View {
     private func createNamedGroup() {
         let typed = createdGroupName.trimmingCharacters(in: .whitespacesAndNewlines)
         recents.addGroup(named: typed.isEmpty ? NewGroupReveal.defaultName : typed)
+        // Dans la même image : le neuf est le dernier, et non plus « après ».
+        pager.lastGroup = recents.tabs.groups.count - 1
         endCreatingGroup()
     }
 
     private func cancelCreatingGroup() {
-        pager.settle(on: currentIndex, reduceMotion: reduceMotion)
+        pager.settle(on: currentIndex)
         endCreatingGroup()
     }
 
