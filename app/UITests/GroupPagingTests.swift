@@ -54,6 +54,27 @@ final class GroupPagingTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Groupes"].waitForExistence(timeout: 5), "toucher le groupe choisi n'ouvre pas la liste")
     }
 
+    /// Un nom de trois signes : la pastille triplait au contact, puis se
+    /// réduisait à un trait. Cela ne se lit qu'au film.
+    func testAShortNameKeepsTheLensInProportion() throws {
+        let app = try XCUIApplication.ontRecents(groups: [
+            ("lol", [(book: "bereshit", chapter: "bereshit-3")]),
+            ("Lectures du matin", [(book: "bereshit", chapter: "bereshit-5")]),
+        ])
+        XCTAssertTrue(waits(for: "lol", in: app))
+        let bar = app.descendants(matching: .any)["group-switcher"]
+        let short = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
+        let long = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+        long.tap()
+        XCTAssertTrue(waits(for: "Lectures du matin", in: app))
+        sleep(2)
+        short.tap()
+        XCTAssertTrue(waits(for: "lol", in: app))
+        sleep(2)
+        short.tap()
+        XCTAssertTrue(app.staticTexts["Groupes"].waitForExistence(timeout: 5), "la liste ne s'ouvre pas")
+    }
+
     /// Une page pleine de cartes ne laisse pas où glisser : la barre, si.
     func testPullingTheBarPastTheLastGroupCreatesOne() throws {
         let app = try launchWithTwoGroups()
