@@ -279,7 +279,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                 // Assez pour ne pas vibrer à chaque toucher, assez peu pour
                 // répondre aussitôt à qui maintient (Gloire, 1/01/27).
                 try? await Task.sleep(for: .milliseconds(120))
-                guard isHeld else { return }
+                guard isHeld else { LensTrace.note("no hold: down=\(isFingerDown) lens=\(isLensShown) drag=\(dragStart != nil) same=\(number == gestureNumber)"); return }
                 isHoldConfirmed = true
                 menuPresenter.confirmHold()
                 // Elle continue de se remplir jusqu'au menu : tant que le
@@ -288,7 +288,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
                     glassLift = GroupSwitcherMetrics.fullestLift
                 }
                 try? await Task.sleep(for: .milliseconds(380))
-                guard isHeld else { return }
+                guard isHeld else { LensTrace.note("no menu: down=\(isFingerDown) lens=\(isLensShown) drag=\(dragStart != nil) same=\(number == gestureNumber)"); return }
                 isMenuOpened = true
                 menuPresenter.present()
                 settle(on: pager.heading)
@@ -358,6 +358,7 @@ struct GroupSwitcherBar<CapsuleMenu: View>: View {
     }
 
     private func fingerMoved(isDown: Bool, to location: CGPoint) {
+        LensTrace.note("finger \(isDown ? "down" : "up") touching=\(isTouching) menu=\(isMenuOpened) lens=\(isLensShown) drag=\(dragStart != nil)")
         isFingerDown = isDown
         guard isDown else {
             // Un toucher que le système a pris pour lui n'arrive jamais au
