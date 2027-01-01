@@ -4,6 +4,7 @@ import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -490,37 +491,7 @@ private fun PageDeChuqqah(chuqqah: Chuqqah, reglages: ReadingPreferences, model:
 
     // Le retour est dans la barre de la racine, qui reste quand la page défile.
     Column(modifier.fillMaxSize().onGloballyPositioned { viewport = it }.verticalScroll(scroll)) {
-        ParchmentPage {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp)
-                    .clearAndSetSemantics {
-                        contentDescription = titreBrut(chuqqah.title)
-                        heading()
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    AnnotatedString("Ḥuqqah", typo.unitBookHebrew.copy(fontFeatureSettings = "smcp", color = typo.unitBook.color)),
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    titreCompose(chuqqah.title, 30f),
-                    color = typo.display.color,
-                    lineHeight = (30 * INTERLIGNE_DU_TITRE).sp,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                chuqqah.blocks.forEachIndexed { index, bloc ->
-                    Box(Modifier.fillMaxWidth().onGloballyPositioned { blocks[index] = it }) {
-                        BlocDeFiche(bloc = bloc, typo = typo, preferences = preferences, titresPleins = true)
-                    }
-                }
-            }
-        }
+        ChuqqahContent(chuqqah, typo, preferences) { index, coordinates -> blocks[index] = coordinates }
     }
 }
 
@@ -560,5 +531,70 @@ private fun Block.proseText(): String {
         is Block.List -> items.joinToString("\n") { prose(it) }
         is Block.Verses -> verses.joinToString(" ") { prose(it.nodes) }
         is Block.Table, Block.Rule -> ""
+    }
+}
+
+/** La page d'une ḥuqqah : son titre et ses blocs. */
+@Composable
+private fun ChuqqahContent(
+    chuqqah: Chuqqah,
+    typo: ONTTypography,
+    preferences: ReadingPreferences,
+    onBlock: (Int, LayoutCoordinates) -> Unit,
+) {
+    ParchmentPage {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp)
+                .clearAndSetSemantics {
+                    contentDescription = titreBrut(chuqqah.title)
+                    heading()
+                },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                AnnotatedString("Ḥuqqah", typo.unitBookHebrew.copy(fontFeatureSettings = "smcp", color = typo.unitBook.color)),
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                titreCompose(chuqqah.title, 30f),
+                color = typo.display.color,
+                lineHeight = (30 * INTERLIGNE_DU_TITRE).sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            chuqqah.blocks.forEachIndexed { index, bloc ->
+                Box(Modifier.fillMaxWidth().onGloballyPositioned { onBlock(index, it) }) {
+                    BlocDeFiche(bloc = bloc, typo = typo, preferences = preferences, titresPleins = true)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * La page d'une ḥuqqah telle qu'on la rouvre, sur le bloc retenu — pour la
+ * photo d'une carte de Récents (#1274). Elle ne dit rien au modèle.
+ */
+@Composable
+internal fun PhotographedChuqqahPage(chuqqah: Chuqqah, reglages: ReadingPreferences, block: Int?, scroll: ScrollState) {
+    val preferences = reglages.horsCorpus()
+    val theme = LocalReadingTheme.current
+    val typo = ONTTypography(preferences.textSize.toFloat(), theme, preferences.bodyFont, hebrewFace = preferences.interfaceHebrewFont)
+    val blocks = remember { mutableMapOf<Int, LayoutCoordinates>() }
+    var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    LaunchedEffect(Unit) {
+        if (block == null || block <= 0) return@LaunchedEffect
+        var frames = 0
+        while (blocks[block]?.isAttached != true && frames++ < 60) withFrameNanos {}
+        val top = viewport?.takeIf { it.isAttached } ?: return@LaunchedEffect
+        val target = blocks[block]?.takeIf { it.isAttached } ?: return@LaunchedEffect
+        scroll.scrollTo(scroll.value + (target.positionInRoot().y - top.positionInRoot().y).roundToInt())
+    }
+    Column(Modifier.fillMaxSize().onGloballyPositioned { viewport = it }.verticalScroll(scroll)) {
+        ChuqqahContent(chuqqah, typo, preferences) { index, coordinates -> blocks[index] = coordinates }
     }
 }
