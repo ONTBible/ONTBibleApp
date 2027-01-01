@@ -1335,7 +1335,7 @@ public struct RecentsTab: View {
                 // Fermer le dernier onglet avait vidé la Bible : elle reprend
                 // celui qui revient.
                 guard router.biblePath.isEmpty, let active = recents.current.activeTab else { return }
-                router.prepareReading(book: active.bookId, chapter: active.chapterId, verse: active.verse)
+                router.prepareReading(book: active.bookId, chapter: active.chapterId, verse: active.verse, depth: active.depth)
             })
     }
 
@@ -1441,7 +1441,7 @@ public struct RecentsTab: View {
         /// Ce qui change l'image d'une carte : son passage, sa place, et tout
         /// ce qui règle l'aspect d'une page.
         private func pictureSubject(of tab: ReadingTab) -> String {
-            "\(tab.bookId)|\(tab.chapterId)|\(tab.verse ?? 0)|\(pageLook)"
+            "\(tab.bookId)|\(tab.chapterId)|\(tab.verse ?? 0)|\(tab.depth ?? -1)|\(pageLook)"
         }
 
         private var pageLook: String {
@@ -1497,7 +1497,7 @@ public struct RecentsTab: View {
             if let id = tab.chuqqahId {
                 PhotographedChuqqahPage(id: id, block: tab.verse, arrival: arrival)
             } else if let chapter = reading.chapter(book: tab.bookId, id: tab.chapterId) {
-                ChapterView(chapter: chapter, photographed: (tab.verse, arrival))
+                ChapterView(chapter: chapter, photographed: (tab.verse, tab.depth, arrival))
             }
         }
 
@@ -1535,7 +1535,8 @@ public struct RecentsTab: View {
             router.biblePath.contains(where: { if case .chapter = $0 { true } else { false } }),
             let position = reading.position
         else { return }
-        recents.follow(bookId: position.bookId, chapterId: position.chapterId, verse: position.verse)
+        recents.follow(
+            bookId: position.bookId, chapterId: position.chapterId, verse: position.verse, depth: position.depth)
     }
 
     /// **La lecture suit le groupe courant** : en changer, c'est reprendre son
@@ -1546,7 +1547,7 @@ public struct RecentsTab: View {
             router.prepareContents()
             return
         }
-        router.prepareReading(book: active.bookId, chapter: active.chapterId, verse: active.verse)
+        router.prepareReading(book: active.bookId, chapter: active.chapterId, verse: active.verse, depth: active.depth)
     }
 
     /// **Mettre une carte en lecture** sans l'ouvrir : elle devient l'onglet
@@ -1573,7 +1574,7 @@ public struct RecentsTab: View {
             recents.activate(id)
             // Une carte porte son verset : il s'allume à l'arrivée, comme une
             // recherche (Gloire, 11 décembre 2026).
-            router.resume(book: tab.bookId, chapter: tab.chapterId, place: tab.verse)
+            router.resume(book: tab.bookId, chapter: tab.chapterId, place: tab.verse, depth: tab.depth)
         case .new:
             // Un onglet neuf part du sommaire : le prochain passage ouvert
             // le remplit (voir `Router.opensInNewTab`).

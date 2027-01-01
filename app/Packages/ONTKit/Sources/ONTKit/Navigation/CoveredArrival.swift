@@ -9,14 +9,15 @@ import Foundation
 @MainActor
 public final class CoveredArrival {
     private var isSettled = false
-    /// Où tombe le verset visé, en points depuis le haut de la page.
-    public private(set) var firstLine: Double?
+    /// La hauteur où se lit la place retrouvée, en points depuis le haut de la
+    /// page ; `nil` quand la page est à son début.
+    public private(set) var focus: Double?
     private var isRevealed = false
 
     public init() {}
 
-    public func settled(firstLineAt firstLine: Double? = nil) {
-        self.firstLine = firstLine
+    public func settled(focus: Double? = nil) {
+        self.focus = focus
         isSettled = true
     }
     public func revealed() { isRevealed = true }

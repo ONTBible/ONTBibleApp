@@ -43,12 +43,12 @@ public final class RecentsModel {
 
     public func reopen(_ removal: ReadingTabsRemoval) { change { $0.reopen(removal) } }
 
-    public func open(bookId: String, chapterId: String, verse: Int?) {
-        change { $0.open(bookId: bookId, chapterId: chapterId, verse: verse) }
+    public func open(bookId: String, chapterId: String, verse: Int?, depth: Double? = nil) {
+        change { $0.open(bookId: bookId, chapterId: chapterId, verse: verse, depth: depth) }
     }
 
-    public func follow(bookId: String, chapterId: String, verse: Int?) {
-        change { $0.follow(bookId: bookId, chapterId: chapterId, verse: verse) }
+    public func follow(bookId: String, chapterId: String, verse: Int?, depth: Double? = nil) {
+        change { $0.follow(bookId: bookId, chapterId: chapterId, verse: verse, depth: depth) }
     }
 
     public func follow(chuqqah id: String, block: Int?) {

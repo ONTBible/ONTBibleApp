@@ -158,7 +158,8 @@ public final class FileReaderStore: HighlightRepository, PositionRepository, Pre
         // Ce fichier est touché à chaque défilement : ne réécrire que si la
         // position a réellement bougé.
         if state.position?.chapterId == position.chapterId,
-           state.position?.verse == position.verse {
+           state.position?.verse == position.verse,
+           state.position?.depth == position.depth {
             return
         }
         state.position = position
