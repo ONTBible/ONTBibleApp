@@ -569,6 +569,15 @@ public final class Router {
         return chapter
     }
 
+    /// Le chapitre que le lecteur a sous les yeux. `nil` ailleurs que dans la
+    /// Bible : une page peut y attendre sans être montrée.
+    public var chapterOnScreen: String? {
+        switch tab {
+        case .bible, .book, .reprendre: shownChapter
+        default: nil
+        }
+    }
+
     /// L'arrivée suivante en lecture ouvre un **nouvel** onglet dans Récents,
     /// au lieu de faire suivre l'actif. Posé par la recherche seulement ;
     /// consommé par qui tient les onglets.

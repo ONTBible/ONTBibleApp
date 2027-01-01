@@ -261,6 +261,10 @@ struct RootView: View {
                     bookId: position.bookId, chapterId: position.chapterId, verse: position.verse, depth: position.depth)
             }
         }
+        // Un onglet neuf porte déjà sa date : l'actif n'est pas encore lui.
+        .onChange(of: router.chapterOnScreen, initial: true) { _, chapter in
+            if chapter != nil, !router.opensInNewTab { recents.enterActiveTab() }
+        }
         .ontBriefMessages(messages)
         // Le thème découle des réglages du lecteur, et suit Dynamic Type.
         .ontTheme(from: reading.preferences)
