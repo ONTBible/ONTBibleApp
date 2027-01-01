@@ -389,12 +389,32 @@ enum TitreDeChuqqah {
     }
 }
 
+/// La page d'une ḥuqqah à sa place, pour la photo de sa carte (#1274).
+public struct PhotographedChuqqahPage: View {
+    @Environment(ChuqqotModel.self) private var model
+    private let id: String
+    private let block: Int?
+    private let arrival: CoveredArrival
+
+    public init(id: String, block: Int?, arrival: CoveredArrival) {
+        self.id = id
+        self.block = block
+        self.arrival = arrival
+    }
+
+    public var body: some View {
+        if let chuqqah = model.chuqqah(id) {
+            PageDeChuqqah(chuqqah: chuqqah, resumingAt: block, photographed: arrival)
+        }
+    }
+}
+
 /// **Une ḥuqqah se lit comme un livre** (Gloire, 16/12/26 : « un plein écran
 /// comme quand on est dans les livres ONT, à la différence qu'il n'y a pas
 /// de verset »). Même page que `ChapterView` — le parchemin, un en-tête
 /// centré, le texte à la largeur de lecture — et non plus une liste de
 /// cartes.
-private struct PageDeChuqqah: View {
+struct PageDeChuqqah: View {
     @Environment(\.ontTheme) private var theme
     private var spacing = ONTSpacing()
 
@@ -408,8 +428,13 @@ private struct PageDeChuqqah: View {
     /// Le bloc qu'on rejoint ; `nil` une fois la page posée.
     @State private var arrival: Int?
 
-    init(chuqqah: Chuqqah, resumingAt block: Int?) {
+    /// La page ne se montre pas : elle pose pour la photo de sa carte, et n'a
+    /// rien à retenir.
+    private let photographed: CoveredArrival?
+
+    init(chuqqah: Chuqqah, resumingAt block: Int?, photographed: CoveredArrival? = nil) {
         self.chuqqah = chuqqah
+        self.photographed = photographed
         _topBlock = State(initialValue: block)
         _arrival = State(initialValue: block)
     }
@@ -422,7 +447,7 @@ private struct PageDeChuqqah: View {
     /// Sous la carte de Récents qui grandit, rien n'est poussé : quelques
     /// images suffisent, et la page le dit (`CoveredArrival`).
     private func settleAtArrival() async {
-        let cover = router.takeCoveredArrival()
+        let cover = photographed ?? router.takeCoveredArrival()
         defer {
             if let cover {
                 Task { @MainActor in
@@ -439,7 +464,7 @@ private struct PageDeChuqqah: View {
         try? await Task.sleep(for: .milliseconds(20))
         guard !Task.isCancelled else { return }
         topBlock = block
-        model.reading(chuqqah.id, block: block)
+        if photographed == nil { model.reading(chuqqah.id, block: block) }
         arrival = nil
     }
 
@@ -474,13 +499,13 @@ private struct PageDeChuqqah: View {
             .frame(maxWidth: .infinity)
         }
         .scrollPosition(id: $topBlock, anchor: .top)
-        .onAppear { model.reading(chuqqah.id, block: nil) }
-        .onDisappear { model.stoppedReading(chuqqah.id) }
+        .onAppear { if photographed == nil { model.reading(chuqqah.id, block: nil) } }
+        .onDisappear { if photographed == nil { model.stoppedReading(chuqqah.id) } }
         .task(id: arrival) { await settleAtArrival() }
         .onChange(of: topBlock) { _, block in
             // En chemin, ce qui passe à l'écran n'est pas ce qu'on lit : le
             // retenir effacerait l'endroit qu'on rejoint.
-            if arrival == nil, let block { model.reading(chuqqah.id, block: block) }
+            if arrival == nil, photographed == nil, let block { model.reading(chuqqah.id, block: block) }
         }
         .onChange(of: router.chuqqahDestination, initial: true) { _, destination in
             guard let destination, destination.id == chuqqah.id else { return }

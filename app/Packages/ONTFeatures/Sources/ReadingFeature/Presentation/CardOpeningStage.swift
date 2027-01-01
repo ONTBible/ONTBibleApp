@@ -5,9 +5,9 @@
     import UIKit
 
     /// **L'ouverture d'une carte de Récents, comme un onglet de Safari** : la
-    /// vignette grandit jusqu'à l'écran pendant que la grille recule, et la
-    /// vraie page y prend la place de la miniature (Gloire, 30/12/26, #1097,
-    /// puis 1/01/27, #1272).
+    /// photo de la page grandit jusqu'à l'écran pendant que la grille recule,
+    /// et la vraie page y prend sa place (Gloire, 30/12/26, #1097, puis
+    /// 1/01/27, #1272 et #1274).
     ///
     /// Tout se joue dans la fenêtre, au-dessus de la barre d'onglets, parce
     /// que l'onglet change dessous. Et ces animations sont tenues par le
@@ -22,7 +22,7 @@
 
         /// Le temps que met la vignette à couvrir l'écran.
         static let growth: TimeInterval = 0.46
-        /// La vraie page paraît sur la miniature, en plein mouvement.
+        /// La vraie page paraît sur sa photo, en plein mouvement.
         static let pageFade: TimeInterval = 0.16
         /// La barre d'onglets a fini de changer d'onglet.
         private static let barSettled: TimeInterval = 0.38
@@ -30,19 +30,16 @@
         /// Le dernier fondu est entre deux images pareilles : il ne sert qu'à
         /// ce qui aurait bougé entre-temps.
         static let dissolve: TimeInterval = 0.1
-        /// La barre de la lecture, sous laquelle la page commence.
-        private static let barHeight: CGFloat = 44
         /// Au-delà, on montre la page telle qu'elle est.
         static let patience: Duration = .milliseconds(1100)
 
         /// - Parameters:
-        ///   - face: la miniature ; `nil` pour la carte « + », qui emporte
-        ///     son signe, de la couleur `accent`.
+        ///   - content: ce que la carte emporte en grandissant.
         ///   - origin: le cadre de la vignette, dans la fenêtre ; `nil` ou hors
         ///     de l'écran, la page naît au centre.
         ///   - land: ouvre la lecture, et lui confie son arrivée.
         func open(
-            face: UIImage?, from origin: CGRect?, background: Color, accent: Color,
+            _ content: OpeningContent, from origin: CGRect?, background: Color,
             land: @escaping (CoveredArrival) -> Void
         ) {
             let arrival = CoveredArrival()
@@ -68,8 +65,7 @@
             stage.addSubview(grid)
 
             let page = OpeningPage(
-                face: face, background: UIColor(background), accent: UIColor(accent), openSize: target.size,
-                headroom: window.safeAreaInsets.top + Self.barHeight)
+                content, background: UIColor(background), openSize: target.size)
             page.frame = visibleOrigin ?? target.insetBy(dx: target.width * 0.08, dy: target.height * 0.08)
             page.alpha = visibleOrigin == nil ? 0 : 1
             page.layer.cornerRadius = ONTRadius.card
@@ -99,7 +95,7 @@
                 // Une image encore : la position visée n'est pas peinte.
                 try? await Task.sleep(for: .milliseconds(20))
                 if let picture = photograph() {
-                    page.show(picture, firstLine: arrival.firstLine.map { $0 - target.minY }, in: Self.pageFade)
+                    page.show(picture, in: Self.pageFade)
                 }
                 // **À l'heure dite, et non à la fin du ressort** : UIKit ne le
                 // déclare fini qu'une fois tout à fait immobile, et la page
@@ -107,7 +103,7 @@
                 try? await Task.sleep(until: max(start + .seconds(Self.barSettled), .now + .seconds(Self.pageFade)))
                 // Photographiée en chemin, la barre restait figée entre deux
                 // onglets (film du 1/01/27).
-                if let picture = photograph() { page.show(picture, firstLine: nil, in: Self.refresh) }
+                if let picture = photograph() { page.show(picture, in: Self.refresh) }
                 try? await Task.sleep(until: max(start + .seconds(Self.growth), .now + .seconds(Self.refresh)))
                 reveal(page, over: grid, in: stage)
                 arrival.revealed()
@@ -134,80 +130,71 @@
         }
     }
 
-    /// La page qui grandit : la miniature en tête, à sa largeur, et la vraie
-    /// page dessus dès qu'elle est posée.
-    ///
-    /// Les deux descendent ensemble : sur la carte, le texte est en haut ;
-    /// ouverte, il commence sous la barre, à `headroom`. Celle d'un onglet
-    /// neuf porte son « + » en son centre, à sa taille.
+    enum OpeningContent {
+        /// La photo de la page ; `nil` tant qu'elle n'a pas été prise.
+        case page(PagePicture?)
+        /// La carte « + », qui emporte son signe.
+        case newTab(accent: UIColor)
+    }
+
+    /// La page qui grandit. Réduite, elle commence à sa première ligne ;
+    /// ouverte, elle montre aussi la place de la barre.
     private final class OpeningPage: UIView {
         var isOpen = false { didSet { setNeedsLayout() } }
-        private let face: UIImageView
         /// À la taille de la page ouverte, réduite par sa `transform` : la
-        /// photo s'y pose en plein mouvement, sans rien avoir à rattraper.
-        private let real = UIView()
-        private let isNewTab: Bool
-        /// Ce que la miniature met au-dessus de son texte, en part de sa
-        /// largeur : le nom du livre.
-        private static let headerShare: CGFloat = 0.23
+        /// vraie page s'y pose en plein mouvement, sans rien à rattraper.
+        private let sheet = UIView()
+        private let plus: UIImageView?
         private let openSize: CGSize
-        private let headroom: CGFloat
+        private let headroomShare: CGFloat
 
-        init(face image: UIImage?, background: UIColor, accent: UIColor, openSize: CGSize, headroom: CGFloat) {
-            isNewTab = image == nil
+        init(_ content: OpeningContent, background: UIColor, openSize: CGSize) {
             self.openSize = openSize
-            self.headroom = headroom
-            let light = UIImage.SymbolConfiguration(textStyle: .title1).applying(
-                UIImage.SymbolConfiguration(weight: .light))
-            face = UIImageView(image: image ?? UIImage(systemName: "plus", withConfiguration: light))
-            face.tintColor = accent
+            switch content {
+            case .page(let picture):
+                plus = nil
+                headroomShare = picture?.headroomShare ?? 0
+                if let image = picture?.image, image.size.width > 0 {
+                    let photo = UIImageView(image: image)
+                    photo.frame.size = CGSize(
+                        width: openSize.width, height: openSize.width * image.size.height / image.size.width)
+                    sheet.addSubview(photo)
+                }
+            case .newTab(let accent):
+                let light = UIImage.SymbolConfiguration(textStyle: .title1).applying(
+                    UIImage.SymbolConfiguration(weight: .light))
+                let sign = UIImageView(image: UIImage(systemName: "plus", withConfiguration: light))
+                sign.tintColor = accent
+                plus = sign
+                headroomShare = 0
+            }
             super.init(frame: .zero)
             backgroundColor = background
             clipsToBounds = true
             layer.cornerCurve = .continuous
-            real.layer.anchorPoint = .zero
-            real.bounds.size = openSize
-            addSubview(face)
-            addSubview(real)
+            sheet.layer.anchorPoint = .zero
+            sheet.bounds.size = openSize
+            if let plus { addSubview(plus) }
+            addSubview(sheet)
         }
 
         @available(*, unavailable)
         required init?(coder: NSCoder) { nil }
 
-        /// La vraie page paraît là où la miniature a son texte, puis les deux
-        /// rejoignent ensemble la place du verset.
-        func show(_ picture: UIView, firstLine: CGFloat?, in duration: TimeInterval) {
-            let travel = firstLine.map { $0 - headroom } ?? 0
-            picture.frame = real.bounds
-            picture.transform = CGAffineTransform(translationX: 0, y: -travel)
+        func show(_ picture: UIView, in duration: TimeInterval) {
+            picture.frame = sheet.bounds
             picture.alpha = 0
-            real.addSubview(picture)
-            UIView.animate(withDuration: duration, delay: 0, options: .curveEaseOut) {
-                picture.alpha = 1
-                picture.transform = .identity
-                if firstLine != nil { self.face.transform = CGAffineTransform(translationX: 0, y: travel) }
-            }
+            sheet.addSubview(picture)
+            UIView.animate(withDuration: duration, delay: 0, options: .curveEaseOut) { picture.alpha = 1 }
         }
 
         override func layoutSubviews() {
             super.layoutSubviews()
             let scale = bounds.width / max(openSize.width, 1)
-            real.transform = CGAffineTransform(scaleX: scale, y: scale)
-            real.center = CGPoint(x: 0, y: isOpen ? 0 : -headroom * scale)
-            guard let size = face.image?.size, size.width > 0 else { return }
-            if isNewTab {
-                face.bounds.size = size
-                face.center = CGPoint(x: bounds.midX, y: bounds.midY)
-            } else {
-                // Par `bounds` et `center`, que la `transform` de `show` ne
-                // dérange pas.
-                let height = bounds.width * size.height / size.width
-                face.bounds.size = CGSize(width: bounds.width, height: height)
-                // Ouverte, son texte est à `headroom` : son en-tête passe
-                // au-dessus, sous la barre.
-                let top = isOpen ? headroom - bounds.width * Self.headerShare : 0
-                face.center = CGPoint(x: bounds.midX, y: top + height / 2)
-            }
+            sheet.transform = CGAffineTransform(scaleX: scale, y: scale)
+            sheet.center = CGPoint(x: 0, y: isOpen ? 0 : -headroomShare * bounds.width)
+            plus?.sizeToFit()
+            plus?.center = CGPoint(x: bounds.midX, y: bounds.midY)
         }
     }
 

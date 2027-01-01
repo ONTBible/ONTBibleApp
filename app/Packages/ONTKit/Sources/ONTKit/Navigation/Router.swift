@@ -84,10 +84,14 @@ public final class Router {
     public struct VerseVise: Hashable, Sendable {
         public let chapitre: String
         public let n: Int
+        /// La place qu'on retrouve, et non un verset qu'on désigne : dans une
+        /// introduction, `n` compte alors les paragraphes.
+        public let isReadingPlace: Bool
 
-        public init(chapitre: String, n: Int) {
+        public init(chapitre: String, n: Int, isReadingPlace: Bool = false) {
             self.chapitre = chapitre
             self.n = n
+            self.isReadingPlace = isReadingPlace
         }
 
         /// Rend `nil` quand il n'y a pas de verset à viser — ce qui évite au
@@ -529,7 +533,7 @@ public final class Router {
     /// nouveau groupe, comme chez Safari (Gloire, 16/12/26).
     public func prepareReading(book: String, chapter: String, verse: Int?) {
         biblePath = [.book(book), .chapter(book: book, chapter: chapter)]
-        pendingVerse = VerseVise(chapter, verse)
+        pendingVerse = verse.map { VerseVise(chapitre: chapter, n: $0, isReadingPlace: true) }
         awaitedReading = .chapter(chapter)
     }
 
@@ -600,6 +604,14 @@ public final class Router {
     public func openWithSpotlight(book: String, chapter: String, verse: Int?) {
         spotlightRequested = verse != nil
         open(book: book, chapter: chapter, verse: verse)
+    }
+
+    /// **Retrouver la place où l'on lisait** — « Reprendre », carte de
+    /// Récents. Le verset s'y allume ; une introduction n'en a pas, elle se
+    /// rouvre à son paragraphe (#1274).
+    public func resume(book: String, chapter: String, place: Int?) {
+        openWithSpotlight(book: book, chapter: chapter, verse: place)
+        pendingVerse = place.map { VerseVise(chapitre: chapter, n: $0, isReadingPlace: true) }
     }
 
     /// **Ouvrir un résultat de recherche** : toujours un nouvel onglet dans
