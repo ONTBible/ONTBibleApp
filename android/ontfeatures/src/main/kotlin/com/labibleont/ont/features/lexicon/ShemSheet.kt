@@ -141,7 +141,9 @@ public fun ShemSheet(
         // Deux régimes pour le même composant sur deux plateformes divergeraient
         // à la première correction — c'est l'argument qui avait déjà fait préférer
         // un drapeau à une seconde vue, un cran plus bas.
-        for (bloc in (corps as? CorpsDeLaFiche.Lu)?.blocs.orEmpty()) {
+        val body = (corps as? CorpsDeLaFiche.Lu)?.blocs.orEmpty()
+        LexiconBodyGap(body)
+        for (bloc in body) {
             BlocDeFiche(
                 bloc = bloc.inAppLanguage(),
                 typo = typo,

@@ -1466,3 +1466,18 @@ se décide à l'écran appelant.
 ### Pourquoi cette entrée est locale
 
 Rattrapage d'une hiérarchie d'iOS : ni format, ni route, ni texte.
+
+## 1er janvier 2027 — Android : les tableaux des ḥuqqot en un seul bloc (#1263) *(local)*
+
+`ProseTable.kt` suit `ProseTable.swift` : un bloc par tableau, la première
+cellule titre la rangée, le libellé à gauche de sa réponse. Sous seize fois le
+corps en largeur, il passe au-dessus. Le fond propre suit `titresPleins`
+(ḥuqqot, prononciation) ; dans une fiche, pas de fond. Les tableaux des
+chapitres ne changent pas.
+
+Au même passage, le corps d'une fiche prend seize points sous son en-tête quand
+rien ne l'en sépare (`LexiconBodyGap`).
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'une forme d'iOS : ni format, ni route, ni texte.

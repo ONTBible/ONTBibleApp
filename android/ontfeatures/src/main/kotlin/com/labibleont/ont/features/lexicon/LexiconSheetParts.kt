@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.labibleont.ont.designsystem.components.ONTConnectedChoice
+import com.labibleont.ont.designsystem.metrics.ontSpacing
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
@@ -101,6 +102,21 @@ internal fun LexiconSectionTitle(text: String) {
  * 30 décembre 2026).
  */
 internal fun needsMeaningTitle(body: List<Block>): Boolean = body.firstOrNull() !is Block.Heading
+
+/**
+ * L'air entre l'en-tête d'une fiche et un corps que rien d'autre n'en sépare :
+ * l'écart de deux sections. Un titre pose déjà le sien, compté ici pour que le
+ * total reste le même (demande d'iOS, 1er janvier 2027).
+ */
+@Composable
+internal fun LexiconBodyGap(body: List<Block>) {
+    val first = body.firstOrNull() ?: return
+    val alreadyThere = if (first is Block.Heading) COMPACT_HEADING_TOP else 0.dp
+    Spacer(Modifier.height(ontSpacing.l - alreadyThere))
+}
+
+/** La marge qu'un titre resserré de [BlocDeFiche] pose au-dessus de lui. */
+private val COMPACT_HEADING_TOP = 6.dp
 
 /**
  * « Repères » : premier emploi, comptes, formes.
