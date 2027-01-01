@@ -10,9 +10,16 @@ public final class RecentsModel {
     public private(set) var tabs: ReadingTabs
     @ObservationIgnored private let store: any ReadingTabsRepository
 
+    /// La place de chaque livre dans le corpus, pour garder l'ordre du canon.
+    @ObservationIgnored public var bookRank: [String: Int] = [:] {
+        didSet { if bookRank != oldValue { change { _ in } } }
+    }
+
     public init(store: any ReadingTabsRepository) {
         self.store = store
-        self.tabs = store.tabs
+        var tabs = store.tabs
+        tabs.keepSorted(bookRank: [:])
+        self.tabs = tabs
     }
 
     public var current: ReadingTabGroup { tabs.current }
@@ -20,6 +27,7 @@ public final class RecentsModel {
     private func change(_ mutation: (inout ReadingTabs) -> Void) {
         var next = tabs
         mutation(&next)
+        next.keepSorted(bookRank: bookRank)
         guard next != tabs else { return }
         tabs = next
         store.save(next)
@@ -87,7 +95,7 @@ public final class RecentsModel {
     public func move(_ tabIds: Set<UUID>, toGroup groupId: UUID) {
         change { $0.move(tabIds, toGroup: groupId) }
     }
-    public func arrange(by order: ReadingTabOrder, bookRank: [String: Int]) {
+    public func arrange(by order: ReadingTabOrder) {
         change { $0.arrange(by: order, bookRank: bookRank) }
     }
 }
