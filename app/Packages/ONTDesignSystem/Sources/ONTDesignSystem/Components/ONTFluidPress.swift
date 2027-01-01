@@ -42,6 +42,10 @@
                 .gesture(ONTTouchDown(in: .view, yieldsToScrolling: true, fingerMoved))
                 .onChange(of: isPressed) { _, pressed in
                     if pressed {
+                        // Le système peut l'annoncer après le départ du doigt,
+                        // et n'en dit alors jamais la fin : une carte reposée
+                        // restait enfoncée (relevé par Pinkha, 1/01/27).
+                        guard isFingerDown else { return }
                         sink()
                         isLit = true
                     } else if !isFingerDown {
