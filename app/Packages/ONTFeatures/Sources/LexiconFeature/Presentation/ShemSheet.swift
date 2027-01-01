@@ -15,6 +15,8 @@ import SwiftUI
 /// porte après lui, et les renvois. D'où les titres de section, que les fiches
 /// d'intraduisibles n'ont pas.
 public struct ShemSheet: View {
+    @Environment(LexiconModel.self) private var model
+    @Environment(\.ontBookNaming) private var naming
     @Environment(\.ontTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     /// Posé par la présentation quand ce n'est pas une feuille — voir
@@ -47,6 +49,14 @@ public struct ShemSheet: View {
 
     private var entree: ShemEntry? {
         try? shemot.entries().first { $0.lemma == lemma }
+    }
+
+    private func reference(_ occurrence: Occurrence) -> String {
+        let book = model.book(occurrence.bookId)?.ontName(naming) ?? occurrence.bookId
+        let place = ReferenceStyle.withinBook(
+            occurrence.bookId, chapterId: occurrence.chapterId, verse: occurrence.verse,
+            introduction: String(localized: "Introduction"))
+        return "\(book) \(place)"
     }
 
     /// La lecture de la part, hors du fil principal.
@@ -133,7 +143,7 @@ public struct ShemSheet: View {
                         // dans le corps : une introduction le commente, elle
                         // ne l'emploie pas.
                         firstUse: passages.first { $0.level == .body && $0.verse != nil }
-                            .map(LexiconOccurrencesSection.reference),
+                            .map(reference),
                         bodyCount: entree.bodyCount,
                         glossCount: entree.glossCount,
                         forms: entree.forms

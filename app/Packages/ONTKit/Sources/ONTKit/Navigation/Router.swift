@@ -787,6 +787,13 @@ public final class Router {
         URL(string: "\(scheme)://read/\(book)/\(chapter)")
     }
 
+    /// Le renvoi vers un passage : il s'empile sur la lecture en cours, et
+    /// referme la fiche d'où il part.
+    public static func crossReference(book: String, chapter: String, verse: Int?) -> URL? {
+        let query = verse.map { "?v=\($0)" } ?? ""
+        return URL(string: "\(scheme)://renvoi/\(book)/\(chapter)\(query)")
+    }
+
     /// Le lien public d'un passage, à coller dans une conversation.
     ///
     /// `nil` tant qu'aucun domaine n'est configuré — l'app n'affiche alors pas
