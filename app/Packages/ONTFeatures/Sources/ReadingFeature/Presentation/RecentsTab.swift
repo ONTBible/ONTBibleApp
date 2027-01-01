@@ -594,7 +594,10 @@ public struct RecentsTab: View {
                 // Épinglée, la carte est une capsule.
                 let height = active.isPinned ? frame.height : frame.width / TabCard.pageRatio
                 let isTravelling = outlineDestination == active.id
-                ReadingOutline(cornerRadius: active.isPinned ? height / 2 : ONTRadius.card)
+                ReadingOutline(
+                    shape: RoundedRectangle(
+                        cornerRadius: active.isPinned ? height / 2 : ONTRadius.card, style: .continuous)
+                )
                     .frame(width: frame.width, height: height)
                     .offset(x: start, y: frame.minY - bounds.minY)
                     .animation(reduceMotion ? nil : .spring(duration: 0.6, bounce: 0.25), value: active.id)
@@ -2173,7 +2176,7 @@ struct TabCard: View {
                         .strokeBorder(outline, lineWidth: 3)
                 }
                 .overlay {
-                    ReadingOutline(cornerRadius: ONTRadius.card)
+                    ReadingOutline(shape: RoundedRectangle(cornerRadius: ONTRadius.card, style: .continuous))
                         .opacity(isMarkedActive && !isOutlineArriving ? 1 : 0)
                         .animation(nil, value: isOutlineArriving)
                 }
@@ -2344,12 +2347,12 @@ struct TabCard: View {
 
 /// **Le liseré de la lecture en cours.** Une lueur dorée l'accompagne : le
 /// relief d'un objet qui se déplace, plutôt que d'un trait qui saute.
-private struct ReadingOutline: View {
+private struct ReadingOutline<Outline: InsettableShape>: View {
     @Environment(\.ontTheme) private var theme
-    let cornerRadius: CGFloat
+    let shape: Outline
 
     var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        shape
             .strokeBorder(ONTColors.accent(theme.mode), lineWidth: 2)
             .shadow(color: ONTColors.accent(theme.mode).opacity(0.55), radius: 8)
             .allowsHitTesting(false)
@@ -2403,7 +2406,7 @@ private struct PinnedPill: View {
             .padding(.vertical, spacing.xs)
             .background(Capsule().fill(theme.ink))
             .overlay(Capsule().strokeBorder(outline, lineWidth: 2))
-            .overlay { if isOutlined { ReadingOutline(cornerRadius: 100).transition(.identity) } }
+            .overlay { if isOutlined { ReadingOutline(shape: Capsule()).transition(.identity) } }
             .contentShape(Capsule())
         }
         .buttonStyle(.ontPresse(dans: .capsule))
