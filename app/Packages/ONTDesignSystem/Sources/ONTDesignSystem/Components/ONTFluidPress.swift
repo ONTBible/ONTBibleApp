@@ -40,10 +40,12 @@
         }
 
         private var glow: some View {
-            // Sur un fond clair, la même encre salit au lieu d'éclairer.
+            // À peine une lueur : plus forte, elle volait la vedette au texte
+            // (Gloire, 1/01/27). Et sur un fond clair, l'encre salit au lieu
+            // d'éclairer.
             ONTTouchGlow(
                 isLit: isSunk, radius: min(max(size.width, size.height, 44), 120),
-                intensity: colorScheme == .dark ? 0.85 : 0.45)
+                intensity: colorScheme == .dark ? 0.28 : 0.2)
                 .position(glowCenter)
         }
 
