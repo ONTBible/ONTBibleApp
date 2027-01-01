@@ -1663,7 +1663,8 @@ private fun PastilleEpinglee(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val icon = if (tab.chuqqahId == null) Icons.Filled.Book else Icons.AutoMirrored.Filled.LibraryBooks
-            Icon(icon, null, tint = ONTColors.accent(theme), modifier = Modifier.size(14.dp))
+            // Aucun or sur la capsule claire : tout y prend la couleur du nom (iOS #1297).
+            Icon(icon, null, tint = fond, modifier = Modifier.size(14.dp))
             // Récents garde la Jost ONT pour ses noms de livres — l'exception
             // de Gloire à « toute translittération en Literata » (iOS #854).
             Text(
@@ -1674,7 +1675,7 @@ private fun PastilleEpinglee(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
             )
-            Text(adresse, color = ONTColors.accent(theme), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            Text(adresse, color = fond, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             Box(
                 Modifier.size(26.dp).clip(CircleShape).background(fond.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,

@@ -1556,7 +1556,8 @@ Rattrapage d'iOS ; les cartes restent sur l'appareil, sans synchronisation.
 
 Le liseré ne regardait que la grille : une carte épinglée et active n'avait
 aucun repère. Sa capsule porte désormais un anneau doré, autour d'elle pour
-rester visible sur son fond clair, et se dit « En lecture ». Le sélecteur
+rester visible sur son fond clair, et se dit « En lecture ». Sur la capsule, l'icône et l'adresse prennent la couleur
+du nom : l'or n'y était pas lisible (#1297). Le sélecteur
 accroché en haut attend le sélecteur lui-même (#1286).
 
 ### Pourquoi cette entrée est locale
