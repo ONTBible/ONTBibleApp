@@ -1186,7 +1186,7 @@ public struct RecentsTab: View {
                 .background { if isProminent { Circle().fill(ONTColors.barButtonInk(theme.mode)) } }
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse)
         .modifier(GlassShape(shape: Circle(), isInteractive: true))
     }
 
@@ -1201,8 +1201,9 @@ public struct RecentsTab: View {
                     .frame(width: barButton.size + 11, height: barButton.size)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.ontPresse)
             .disabled(shownTabs.isEmpty)
+            .opacity(shownTabs.isEmpty ? 0.4 : 1)
             .accessibilityIdentifier("tab-search-button")
             optionsMenu
                 .accessibilityIdentifier("options-menu")
@@ -1224,7 +1225,7 @@ public struct RecentsTab: View {
                     .frame(height: barButton.size)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.ontPresse)
             Menu {
                 moveDestinations(ids)
             } label: {
@@ -2151,7 +2152,7 @@ struct TabCard: View {
                 .shadow(color: .black.opacity(isHeld || isLiftImage ? 0 : 0.25), radius: 8, y: 4)
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse(dans: .rect(cornerRadius: ONTRadius.card, style: .continuous)))
         // **« Sélectionné » sur la face, le bouton qu'on touche** : posé sur
         // le conteneur, la voix ne l'annonçait pas — elle lit l'élément
         // qu'on active (relevé par l'épreuve à deux groupes, 15/12/26).
@@ -2361,7 +2362,7 @@ private struct PinnedPill: View {
             .overlay(Capsule().strokeBorder(outline, lineWidth: 2))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse(dans: .capsule))
         .accessibilityAddTraits(isSelected == true ? .isSelected : [])
     }
 
@@ -2792,7 +2793,7 @@ private struct GroupsList: View {
                         }
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.ontLigne)
                     .disabled(isEditing)
                     .accessibilityAddTraits(group.id == recents.current.id ? .isSelected : [])
                     .moveDisabled(group.isMain)
@@ -3016,7 +3017,7 @@ private struct NewTabCard: View {
                 )
                 .contentShape(.rect(cornerRadius: ONTRadius.card))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ontPresse(dans: .rect(cornerRadius: ONTRadius.card, style: .continuous)))
         .accessibilityLabel(shelf == .corpus ? Text("Nouvelle lecture") : Text("Choisir une ḥuqqah"))
         .accessibilityIdentifier("new-tab-card")
     }

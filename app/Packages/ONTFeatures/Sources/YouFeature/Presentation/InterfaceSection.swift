@@ -40,7 +40,7 @@ struct InterfaceSection: View {
                     }
                     .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.ontLigne)
                 .accessibilityHint("Ouvre les réglages de l'app dans Réglages")
                 .ontCarteDeLigne()
             #endif
