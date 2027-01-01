@@ -1187,8 +1187,10 @@ public struct RecentsTab: View {
                 ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.setPinned(tab.id, true) }
             }
         }
-        Button("Dupliquer", systemImage: "plus.square.on.square") {
-            ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.duplicate(tab.id) }
+        if tab.canBeDuplicated {
+            Button("Dupliquer", systemImage: "plus.square.on.square") {
+                ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.duplicate(tab.id) }
+            }
         }
         Button("Sélectionner des onglets", systemImage: "checkmark.circle") { startSelecting(with: tab.id) }
         moveMenu([tab.id])
@@ -1265,12 +1267,17 @@ public struct RecentsTab: View {
             let reading: [UIMenuElement] =
                 tab.id == recents.current.activeTabId || tab.chuqqahId != nil
                 ? [] : [action(String(localized: "Mettre en lecture"), "book.fill") { makeActive(tab) }]
+            let duplicating: [UIMenuElement] =
+                tab.canBeDuplicated
+                ? [
+                    action(String(localized: "Dupliquer"), "plus.square.on.square") {
+                        ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.duplicate(tab.id) }
+                    }
+                ] : []
             return UIMenu(children: reading + [
                 action(String(localized: "Copier la référence"), "link") { copy([tab.id]) },
                 pin,
-                action(String(localized: "Dupliquer"), "plus.square.on.square") {
-                    ONTMouvement.avec(reduceMotion, ONTMouvement.ressort) { recents.duplicate(tab.id) }
-                },
+            ] + duplicating + [
                 action(String(localized: "Sélectionner des onglets"), "checkmark.circle") { startSelecting(with: tab.id) },
                 UIMenu(
                     title: String(localized: "Déplacer vers"), image: UIImage(systemName: "arrow.right.square"),
