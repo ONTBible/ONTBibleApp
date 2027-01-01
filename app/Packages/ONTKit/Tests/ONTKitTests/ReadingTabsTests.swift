@@ -296,9 +296,9 @@ struct ReadingTabsTests {
     @Test("le tri choisi survit au redémarrage")
     func theOrderIsSaved() throws {
         var (tabs, _, _, _) = threeInOrder()
-        tabs.arrange(by: .lastOpened)
+        tabs.arrange(by: .canon)
         let read = try JSONDecoder().decode(ReadingTabs.self, from: JSONEncoder().encode(tabs))
-        #expect(read.current.order == .lastOpened)
+        #expect(read.current.order == .canon)
     }
 
     @Test("le tri se garde : la carte ouverte ensuite passe devant")
@@ -331,14 +331,41 @@ struct ReadingTabsTests {
         #expect(tabs == before)
     }
 
+    @Test("sans rien choisir, un groupe est trié par dernière ouverture")
+    func lastOpenedIsTheDefault() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.keepSorted(bookRank: [:])
+        #expect(tabs.current.tabs.map(\.id) == [c, b, a])
+        tabs.addGroup(named: "Étude")
+        #expect(tabs.current.order == .lastOpened)
+    }
+
     @Test("ranger une carte à la main met fin au tri")
     func movingByHandEndsTheOrder() {
         var (tabs, a, b, c) = threeInOrder()
         tabs.arrange(by: .lastOpened)
         tabs.move(a, to: 0)
         tabs.keepSorted(bookRank: [:])
-        #expect(tabs.current.order == nil)
+        #expect(tabs.current.order == .manual)
         #expect(tabs.current.tabs.map(\.id) == [a, c, b])
+    }
+
+    @Test("reposer une carte à sa place ne met pas fin au tri")
+    func puttingACardBackKeepsTheOrder() {
+        var (tabs, a, _, _) = threeInOrder()
+        tabs.arrange(by: .lastOpened)
+        tabs.move(a, to: 2)
+        #expect(tabs.current.order == .lastOpened)
+    }
+
+    @Test("choisir « Manuel » laisse les cartes où elles sont")
+    func manualFreezesTheCards() {
+        var (tabs, a, b, c) = threeInOrder()
+        tabs.arrange(by: .lastOpened)
+        tabs.arrange(by: .manual)
+        tabs.activate(a, now: at(10))
+        tabs.keepSorted(bookRank: [:])
+        #expect(tabs.current.tabs.map(\.id) == [c, b, a])
     }
 
     @Test("sans la place des livres, l'ordre du canon attend au lieu de mélanger")
@@ -350,11 +377,11 @@ struct ReadingTabsTests {
         #expect(tabs.current.tabs.map(\.id) == [c, a, b])
     }
 
-    @Test("un fichier d'avant le tri se lit : aucun tri, la date d'ouverture fait foi")
+    @Test("un fichier d'avant le tri se lit : « Dernière ouverture », la date d'ouverture fait foi")
     func decodesAFileWithoutAnOrder() throws {
         let json = #"{"id":"00000000-0000-0000-0000-000000000002","name":"","createdAt":0,"tabs":[{"id":"00000000-0000-0000-0000-000000000001","bookId":"bereshit","chapterId":"bereshit-1","openedAt":7}]}"#
         let group = try JSONDecoder().decode(ReadingTabGroup.self, from: Data(json.utf8))
-        #expect(group.order == nil)
+        #expect(group.order == .lastOpened)
         #expect(group.tabs.first?.lastOpenedAt == group.tabs.first?.openedAt)
     }
 

@@ -74,6 +74,8 @@ public enum ReadingTabOrder: String, Codable, CaseIterable, Sendable {
     case lastOpened
     /// La carte créée le plus récemment en premier, rouverte depuis ou non.
     case dateAdded
+    /// L'ordre du lecteur : celui où il a posé ses cartes à la main.
+    case manual
 }
 
 /// Un jeu d'onglets, autour d'un sujet d'étude — ou le groupe principal.
@@ -85,15 +87,15 @@ public struct ReadingTabGroup: Codable, Hashable, Sendable, Identifiable {
     /// L'onglet que l'onglet Bible montre quand ce groupe est le courant.
     public var activeTabId: UUID?
     public let createdAt: Date
-    /// Le tri que le groupe garde ; `nil` : l'ordre des cartes est celui du
-    /// lecteur.
-    public var order: ReadingTabOrder?
+    /// Le tri que le groupe garde — « Dernière ouverture » tant que le lecteur
+    /// n'en a pas choisi un autre (Gloire, 1/01/27).
+    public var order: ReadingTabOrder
 
     public var isMain: Bool { name.isEmpty }
 
     public init(
         id: UUID = UUID(), name: String, tabs: [ReadingTab] = [], activeTabId: UUID? = nil,
-        createdAt: Date, order: ReadingTabOrder? = nil
+        createdAt: Date, order: ReadingTabOrder = .lastOpened
     ) {
         self.id = id
         self.name = name
@@ -101,6 +103,17 @@ public struct ReadingTabGroup: Codable, Hashable, Sendable, Identifiable {
         self.activeTabId = activeTabId
         self.createdAt = createdAt
         self.order = order
+    }
+
+    /// Un fichier d'avant le tri n'en porte pas : il prend celui par défaut.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        tabs = try c.decode([ReadingTab].self, forKey: .tabs)
+        activeTabId = try c.decodeIfPresent(UUID.self, forKey: .activeTabId)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        order = (try? c.decodeIfPresent(ReadingTabOrder.self, forKey: .order)) ?? .lastOpened
     }
 
     public var activeTab: ReadingTab? {
@@ -120,7 +133,7 @@ public struct ReadingTabGroup: Codable, Hashable, Sendable, Identifiable {
 
     mutating func sort(bookRank: [String: Int]) {
         switch order {
-        case nil: return
+        case .manual: return
         case .lastOpened:
             tabs.sort { $0.lastOpenedAt > $1.lastOpenedAt }
         case .dateAdded:
@@ -311,8 +324,11 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         let i = currentIndex
         guard let t = groups[i].tabs.firstIndex(where: { $0.id == tabId }) else { return }
         let tab = groups[i].tabs.remove(at: t)
-        groups[i].tabs.insert(tab, at: max(0, min(destination, groups[i].tabs.count)))
-        groups[i].order = nil
+        let place = max(0, min(destination, groups[i].tabs.count))
+        groups[i].tabs.insert(tab, at: place)
+        // Reposée là où elle était, elle n'a rien rangé.
+        guard place != t else { return }
+        groups[i].order = .manual
     }
 
     /// Déplacer vers un groupe. La sélection peut venir de plusieurs groupes,
@@ -331,10 +347,9 @@ public struct ReadingTabs: Codable, Hashable, Sendable {
         }
     }
 
-    /// Trier le groupe courant, et garder ce tri ; `nil` y met fin sans rien
-    /// déplacer. `bookRank` donne la place de chaque livre dans le corpus ; un
+    /// Trier le groupe courant, et garder ce tri. `bookRank` donne la place de chaque livre dans le corpus ; un
     /// livre inconnu passe après les autres.
-    public mutating func arrange(by order: ReadingTabOrder?, bookRank: [String: Int] = [:]) {
+    public mutating func arrange(by order: ReadingTabOrder, bookRank: [String: Int] = [:]) {
         groups[currentIndex].order = order
         groups[currentIndex].sort(bookRank: bookRank)
     }
