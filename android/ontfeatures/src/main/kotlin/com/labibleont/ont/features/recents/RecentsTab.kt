@@ -1,6 +1,9 @@
 package com.labibleont.ont.features.recents
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
@@ -202,6 +205,7 @@ import com.labibleont.ont.designsystem.typography.hebreu
 import com.labibleont.ont.features.R
 import com.labibleont.ont.features.chuqqot.excerpt
 import com.labibleont.ont.features.chuqqot.titreBrut
+import com.labibleont.ont.features.reading.READING_LINE_SHARE
 import com.labibleont.ont.features.text.LocalBookNaming
 import com.labibleont.ont.features.text.zoneDeSaisie
 import com.labibleont.ont.kit.corpus.BookNaming
@@ -277,6 +281,12 @@ public class RecentsUi(
     /** La hauteur, en pixels, de la barre flottante des groupes : un message se pose au-dessus. */
     public var floatingBarHeight: Int by mutableIntStateOf(0)
         internal set
+
+    /** L'image de la carte qu'on vient d'ouvrir, tant que sa page n'est pas posée. */
+    public var cover: ArrivalCover? by mutableStateOf(null)
+
+    /** Où commence la page de lecture, sous sa barre — relevé par l'app. */
+    public var readingTop: Float? = null
 
     public fun closeTabSearch() {
         searchingTabs = false
@@ -758,6 +768,7 @@ public fun RecentsTab(
     val cadres = remember { mutableStateMapOf<String, Rect>() }
     var ouverture by remember { mutableStateOf<Opening?>(null) }
     val context = LocalContext.current
+    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val pictures = remember { CardPictures(File(context.cacheDir, "RecentCards")) }
     // Les cartes fermées depuis la dernière visite laissent leur photo.
     LaunchedEffect(model.tabs) { pictures.forget(groupes.flatMap { g -> g.tabs.map { it.id } }.toSet()) }
@@ -881,8 +892,28 @@ public fun RecentsTab(
             atterrir()
             return
         }
-        // La carte qui s'ouvre fait grandir sa propre image.
-        ouverture = Opening(depuis, pictures.fullSize(cle), atterrir)
+        // La carte qui s'ouvre fait grandir sa propre image, jusqu'à la place
+        // qu'elle aura sur la page de lecture : sa barre est plus basse que
+        // celle de Récents, et la ligne de lecture ne monte qu'en partie.
+        val picture = pictures.fullSize(cle)
+        val screen = cadres["ecran"]
+        val readingTop = ui.readingTop ?: with(densite) { statusBar.toPx() + 64.dp.toPx() }
+        val shift = if (picture == null || screen == null) {
+            0f
+        } else {
+            (readingTop - screen.top) * if (picture.headroomShare == 0f) 1f else 1f - READING_LINE_SHARE
+        }
+        val tab = model.current.tabs.firstOrNull { it.id == cle }
+        ouverture = Opening(depuis, picture, shift) {
+            if (picture != null && screen != null && tab != null) {
+                ui.cover = ArrivalCover(
+                    picture, screen.left, screen.top + shift, screen.width,
+                    chapterId = tab.chapterId.takeIf { tab.chuqqahId == null },
+                    chuqqahId = tab.chuqqahId,
+                )
+            }
+            atterrir()
+        }
     }
 
     fun toucher(tab: ReadingTab) {
@@ -1249,7 +1280,7 @@ public fun RecentsTab(
         }
 
         ouverture?.let { opening ->
-            SurfaceQuiSOuvre(opening.from, cadres["ecran"], ONTColors.background(theme), opening.picture) {
+            SurfaceQuiSOuvre(opening.from, cadres["ecran"], ONTColors.background(theme), opening.picture, opening.shift) {
                 opening.land()
                 portee.launch {
                     delay(250)
@@ -2072,7 +2103,7 @@ private fun Modifier.combinedClickableSiPossible(actif: Boolean, onClick: () -> 
 
 /** Une carte qui part : la copie animée, hors de la grille. */
 /** Une carte qui s'ouvre : d'où elle part, son image, et ce qu'on fait à l'arrivée. */
-private class Opening(val from: Rect, val picture: PagePicture?, val land: () -> Unit)
+private class Opening(val from: Rect, val picture: PagePicture?, val shift: Float, val land: () -> Unit)
 
 private class Fantome(val tab: ReadingTab, val cadre: Rect, val decalage: Float)
 
@@ -2147,6 +2178,8 @@ private fun SurfaceQuiSOuvre(
     ecran: Rect?,
     couleur: androidx.compose.ui.graphics.Color,
     picture: PagePicture?,
+    /** De combien l'image finit au-dessus du haut de l'écran, comme sur la page. */
+    shift: Float,
     arrivee: () -> Unit,
 ) {
     val cible = ecran ?: return
@@ -2172,10 +2205,10 @@ private fun SurfaceQuiSOuvre(
                 .drawWithContent {
                     val page = picture ?: return@drawWithContent
                     val scale = size.width / page.image.width
-                    val hidden = page.headroomShare * size.width * (1f - a)
+                    val offset = -page.headroomShare * size.width * (1f - a) + shift * a
                     drawImage(
                         page.image,
-                        dstOffset = IntOffset(0, -hidden.roundToInt()),
+                        dstOffset = IntOffset(0, offset.roundToInt()),
                         dstSize = IntSize(size.width.roundToInt(), (page.image.height * scale).roundToInt()),
                     )
                 },

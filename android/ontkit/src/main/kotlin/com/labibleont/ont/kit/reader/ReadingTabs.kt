@@ -37,6 +37,9 @@ public data class ReadingTab(
 ) {
     val lastOpenedAt: Long get() = reopenedAt ?: openedAt
 
+    /** La profondeur à laquelle la carte montre la page, donc celle où elle se rouvre. */
+    val arrivalDepth: Double get() = depth ?: 0.0
+
     /** La ḥuqqah que cette carte tient, ou `null` pour un passage de la Bible. */
     val chuqqahId: String? get() = chapterId.takeIf { bookId == CHUQQOT_SHELF }
 

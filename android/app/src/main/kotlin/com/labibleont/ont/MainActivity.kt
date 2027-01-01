@@ -1,7 +1,9 @@
 package com.labibleont.ont
 
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.positionInRoot
 import com.labibleont.ont.designsystem.motion.BACK_EXIT_MILLIS
 import com.labibleont.ont.designsystem.motion.BackGesture
 import com.labibleont.ont.designsystem.motion.leavingOnBack
@@ -114,6 +116,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.AnimatedVisibility
+import com.labibleont.ont.features.recents.ArrivalCoverLayer
 import com.labibleont.ont.features.you.openIn
 import com.labibleont.ont.kit.reader.urlIn
 import dev.chrisbanes.haze.rememberHazeState
@@ -1527,7 +1530,7 @@ private fun Racine(
     val prepareBible: (ReadingTab) -> Unit = { tab ->
         lecture.ouvrir(tab.bookId, tab.chapterId)
         versetVise = tab.verse
-        restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.depth)
+        restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.arrivalDepth)
         bibleGardeSaPage = true
     }
     LaunchedEffect(recents) {
@@ -2028,7 +2031,19 @@ private fun Racine(
                 }
             },
         ) { marges ->
-            Box(modifier = Modifier.fillMaxSize().padding(marges)) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(marges).onGloballyPositioned {
+                    if (auPremierPlan && affiche == Ecran.Lecture) recentsUi.readingTop = it.positionInRoot().y
+                },
+            ) {
+                // L'image de la carte ouverte, par-dessus la page tant qu'elle
+                // n'est pas posée (#1274).
+                recentsUi.cover?.takeIf { auPremierPlan }?.let { cover ->
+                    ArrivalCoverLayer(cover, onGone = { recentsUi.cover = null }, Modifier.matchParentSize().zIndex(2f))
+                    // Une ḥuqqah est posée quand son onglet a rejoint le bloc.
+                    val landed = cover.chuqqahId != null && chuqqot.ouverte?.id == cover.chuqqahId && chuqqot.resume == null
+                    LaunchedEffect(cover, landed) { if (landed) cover.settle() }
+                }
                 // ## La carte arrive et repart, elle ne clignote pas (refonte #788)
                 //
                 // Elle monte du bas en fondu, sur les ressorts du thème Expressive,
@@ -2175,6 +2190,8 @@ private fun Racine(
                                 reglages = preferences,
                                 livre = lecture.esquisse(chapitre.bookId),
                                 versetVise = versetVise,
+                                covered = { recentsUi.cover?.chapterId == chapitre.id },
+                                onSettled = { recentsUi.cover?.takeIf { it.chapterId == chapitre.id }?.settle() },
                                 depthToRestore = restoredPlace
                                     ?.takeIf { it.chapterId == chapitre.id && it.verse == versetVise }?.depth,
                                 focusVise = focusVise,
@@ -2420,7 +2437,7 @@ private fun Racine(
                             } else {
                                 lecture.ouvrir(tab.bookId, tab.chapterId)
                                 versetVise = tab.verse
-                                restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.depth)
+                                restoredPlace = RestoredPlace(tab.chapterId, tab.verse, tab.arrivalDepth)
                                 focusVise = tab.verse != null
                                 onglet = Onglet.BIBLE
                                 ecran = Ecran.Lecture
