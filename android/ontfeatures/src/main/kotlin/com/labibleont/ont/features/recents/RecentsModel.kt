@@ -65,6 +65,8 @@ public class RecentsModel(
         change(tabs.follow(bookId, chapterId, verse, maintenant(), depth))
     }
 
+    public fun followChuqqah(id: String, block: Int?): Unit = change(tabs.followChuqqah(id, block, maintenant()))
+
     public fun activate(tabId: String): Unit = change(tabs.activate(tabId))
 
     public fun enterActiveTab(): Unit = change(tabs.enterActiveTab(maintenant()))

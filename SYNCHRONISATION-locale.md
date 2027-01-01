@@ -1539,3 +1539,15 @@ reste caché tant qu'aucune fiche ne porte la nature.
 ### Pourquoi cette entrée est locale
 
 Rattrapage d'iOS ; la valeur vient du pipeline, déjà changé côté iOS (#1280).
+
+## 1er janvier 2027 — Android : les ḥuqqot ont leur carte dans Récents (#1288) *(local)*
+
+Comme iOS : une carte par ḥuqqah et par groupe, qui retient le bloc en haut de
+la page et y rouvre ; jamais la carte active, donc pas de « Mettre en
+lecture » ; elle ne se duplique pas non plus (#1290). Rangée dans `recents.json` sous le livre `chuqqot`, le bloc dans
+`verse`. La carte montre le début du texte à partir de ce bloc ; le sélecteur
+Corpus / Ḥuqqot (#1286) attend l'avis de Gloire.
+
+### Pourquoi cette entrée est locale
+
+Rattrapage d'iOS ; les cartes restent sur l'appareil, sans synchronisation.
