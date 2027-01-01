@@ -1,5 +1,6 @@
 package com.labibleont.ont.features.recents
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxScope
@@ -192,6 +193,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -205,6 +207,7 @@ import com.labibleont.ont.designsystem.components.ONTConnectedChoice
 import com.labibleont.ont.designsystem.components.ONTModalSheet
 import com.labibleont.ont.designsystem.components.ONTSearchField
 import com.labibleont.ont.designsystem.metrics.ONTRadius
+import com.labibleont.ont.designsystem.surfaces.ontScreen
 import com.labibleont.ont.designsystem.theme.LocalReadingTheme
 import com.labibleont.ont.designsystem.tokens.ONTColors
 import com.labibleont.ont.designsystem.typography.ONTFonts
@@ -241,6 +244,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /*
@@ -292,6 +296,10 @@ public class RecentsUi(
     public var floatingBarHeight: Int by mutableIntStateOf(0)
         internal set
 
+    /** La page « Nouveau groupe » est à l'écran et attend son nom (#1311). */
+    public var creatingGroup: Boolean by mutableStateOf(false)
+        internal set
+
     /** L'image de la carte qu'on vient d'ouvrir, tant que sa page n'est pas posée. */
     public var cover: ArrivalCover? by mutableStateOf(null)
 
@@ -335,6 +343,8 @@ private fun RecentsModel.hasNoCorpusTab(): Boolean = current.tabs.none(RecentsSh
  */
 @Composable
 public fun RecentsBarTitle(ui: RecentsUi, model: RecentsModel) {
+    // La page qu'on nomme porte son propre titre.
+    if (ui.creatingGroup) return
     val groupe = model.current
     if (ui.renaming) {
         val focus = remember { FocusRequester() }
@@ -745,7 +755,12 @@ public fun RecentsTab(
     val position = remember { Animatable(indexCourant.toFloat()) }
     var defilement by remember { mutableStateOf(false) }
     // Quitter Récents referme la recherche : elle n'a de sens que sous les yeux.
-    DisposableEffect(Unit) { onDispose { ui.closeTabSearch() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            ui.closeTabSearch()
+            ui.creatingGroup = false
+        }
+    }
     // Le rang vers lequel une page lâchée vole encore : le doigt peut la rattraper.
     val flight = remember { PageFlight() }
     // Lu hors composition : un geste ne recompose aucune carte. L'index et le
@@ -757,19 +772,107 @@ public fun RecentsTab(
                 if (!moving) position.animateTo(index.toFloat(), if (mouvementReduit) snap() else RESSORT_DES_PAGES)
             }
     }
-    /** La page se pose, **puis** le groupe courant change. */
+    // ## Derrière le dernier groupe, le prochain (iOS #1305, #1311)
+    val attraction = remember { Animatable(0f) }
+    var attracted by remember { mutableStateOf(false) }
+    var createdName by remember { mutableStateOf("") }
+    val drag = remember { PageDrag() }
+    fun lastRank(): Int = model.tabs.groups.size - 1
+    fun pull(): Float = (position.value - lastRank()).coerceIn(0f, 1f)
+    /** Où l'on voit la page : attirée, elle finit de partir sans le doigt. */
+    fun shownPosition(): Float {
+        val pull = pull()
+        return position.value + if (pull > 0f) (1f - pull) * attraction.value else 0f
+    }
+    LaunchedEffect(model) {
+        snapshotFlow { GroupPaging.isAttracted(pull(), attracted) }.collectLatest { caught ->
+            attracted = caught
+            val target = if (caught) 1f else 0f
+            if (mouvementReduit) {
+                attraction.snapTo(target)
+            } else {
+                attraction.animateTo(target, spring(dampingRatio = 1f, stiffness = ATTRACTION_STIFFNESS))
+            }
+        }
+    }
+    // Un tic sous le doigt quand le groupe le plus proche change (iOS).
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(model) {
+        snapshotFlow {
+            if (position.value > lastRank()) lastRank() + (if (attracted) 1 else 0) else position.value.roundToInt()
+        }.drop(1).collect { if (drag.held) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+    }
+
+    /** La page se pose, **puis** le groupe courant change — ou le neuf se nomme. */
     fun settle(target: Int, velocity: Float) {
         flight.target = target
         defilement = true
+        val creates = target == model.tabs.groups.size
         portee.launch {
-            val spec: AnimationSpec<Float> =
-                if (mouvementReduit) snap() else spring(dampingRatio = 1f, stiffness = SETTLE_STIFFNESS, visibilityThreshold = 0.0008f)
+            val spec: AnimationSpec<Float> = if (mouvementReduit) {
+                snap()
+            } else {
+                spring(
+                    dampingRatio = 1f,
+                    stiffness = if (creates) CREATION_STIFFNESS else SETTLE_STIFFNESS,
+                    visibilityThreshold = 0.0008f,
+                )
+            }
             position.animateTo(target.toFloat(), spec, velocity)
-            model.tabs.groups.getOrNull(target)?.let { if (it.id != model.current.id) model.select(it.id) }
             flight.target = null
-            defilement = false
+            if (creates) {
+                // Rien n'est créé tant que le nom n'est pas validé : la page
+                // reste tenue là.
+                ui.creatingGroup = true
+            } else {
+                model.tabs.groups.getOrNull(target)?.let { if (it.id != model.current.id) model.select(it.id) }
+                defilement = false
+            }
         }
     }
+
+    /** Le doigt prend la page, là où elle est. */
+    fun grab() {
+        portee.launch { position.stop() }
+        drag.at = position.value
+        drag.heading = flight.target ?: drag.at.roundToInt()
+        // Un grand geste parti d'un autre groupe s'arrête au dernier.
+        drag.creates = ui.selection == null && drag.heading >= lastRank()
+        drag.held = true
+        flight.target = null
+        defilement = true
+    }
+
+    fun move(pages: Float) {
+        drag.at = (drag.at + pages).coerceIn(0f, (lastRank() + if (drag.creates) 1 else 0).toFloat())
+        val target = drag.at
+        portee.launch { position.snapTo(target) }
+    }
+
+    fun release(velocity: Float) {
+        drag.held = false
+        val landing = GroupPaging.landing(
+            drag.heading, drag.at, velocity, model.tabs.groups.size, isAttracted = attracted, canCreate = drag.creates,
+        )
+        settle(landing, velocity)
+    }
+
+    val defaultGroupName = stringResource(R.string.new_group)
+    fun createNamedGroup() {
+        // Le groupe naît là où est sa page : le neuf est le dernier.
+        model.addGroup(createdName.ifBlank { defaultGroupName }, emptySet(), andOpen = true)
+        createdName = ""
+        ui.creatingGroup = false
+        defilement = false
+    }
+
+    fun cancelCreatingGroup() {
+        createdName = ""
+        ui.creatingGroup = false
+        settle(model.tabs.groups.indexOfFirst { it.id == model.current.id }.coerceAtLeast(0), 0f)
+    }
+    BackHandler(enabled = ui.creatingGroup) { cancelCreatingGroup() }
+
     // **La lecture suit le groupe courant** (iOS e4a049d3) : en changer, c'est
     // préparer la Bible sur son onglet actif — ou, s'il est vide, la ramener
     // au sommaire. On reste dans Récents ; la Bible le montrera au retour.
@@ -1182,6 +1285,7 @@ public fun RecentsTab(
         }
     }
 
+    val sens = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     Box(modifier.fillMaxSize().onGloballyPositioned { cadres["ecran"] = it.boundsInRoot() }) {
         // Sous tout le reste : celles qu'on regarde d'abord.
         val current = model.current.tabs
@@ -1214,12 +1318,11 @@ public fun RecentsTab(
                 // Posé sur le conteneur, qui ne bouge pas : les cartes et la
                 // grille voient le doigt d'abord (passe `Main`), sauf pour
                 // rattraper une page en vol. Pas pendant une sélection, une
-                // recherche ou un glisser de carte.
-                val sens = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-                val glisserLesPages = Modifier.pointerInput(groupes.size, selection == null, ui.searchingTabs, largeurPx, sens) {
-                    val count = groupes.size
-                    if (count < 2 || selection != null || ui.searchingTabs) return@pointerInput
-                    val last = (count - 1).toFloat()
+                // recherche, un glisser de carte ou la saisie d'un nom.
+                val glisserLesPages = Modifier.pointerInput(
+                    groupes.size, selection == null, ui.searchingTabs, ui.creatingGroup, largeurPx, sens,
+                ) {
+                    if (selection != null || ui.searchingTabs || ui.creatingGroup) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val inFlight = flight.target != null
@@ -1228,8 +1331,6 @@ public fun RecentsTab(
                         var dx = 0f
                         var dy = 0f
                         var taken = false
-                        var at = 0f
-                        var heading = 0
                         var travelled = 0f
                         val tracker = VelocityTracker()
                         try {
@@ -1246,26 +1347,20 @@ public fun RecentsTab(
                                     dy += delta.y
                                     if (abs(dx) < viewConfiguration.touchSlop && abs(dy) < viewConfiguration.touchSlop) continue
                                     if (abs(dy) >= abs(dx)) break
-                                    at = position.value
                                     // Au premier groupe, vers l'arrière, le geste ouvre Qahal.
-                                    if (sens * dx > 0f && at <= 0f) break
+                                    if (sens * dx > 0f && position.value <= 0f) break
                                     taken = true
                                     pass = PointerEventPass.Initial
-                                    heading = flight.target ?: at.roundToInt()
-                                    flight.target = null
-                                    defilement = true
+                                    grab()
                                 }
                                 travelled += delta.x
                                 tracker.addPosition(change.uptimeMillis, Offset(travelled, 0f))
-                                at = (at - sens * delta.x / largeurPx).coerceIn(0f, last)
-                                val target = at
-                                portee.launch { position.snapTo(target) }
+                                move(-sens * delta.x / largeurPx)
                                 change.consume()
                             }
                         } finally {
                             if (taken) {
-                                val velocity = -sens * tracker.calculateVelocity().x / largeurPx
-                                settle(GroupPaging.landing(heading, at, velocity, count), velocity)
+                                release(-sens * tracker.calculateVelocity().x / largeurPx)
                             } else if (inFlight) {
                                 // Touchée sans être emmenée : elle finit son vol.
                                 flight.target?.let { settle(it, 0f) }
@@ -1277,19 +1372,50 @@ public fun RecentsTab(
                 // liste ne change qu'à leur arrivée ou leur départ.
                 val count = groupes.size
                 val shown by remember(count) {
-                    derivedStateOf { (0 until count).filter { abs(it - position.value) < 1.5f } }
+                    derivedStateOf { (0 until count).filter { abs(it - shownPosition()) < 1.5f } }
                 }
+                val revealing by remember(count) { derivedStateOf { position.value > count - 1 + 0.001f } }
                 Box(Modifier.fillMaxSize().then(glisserLesPages)) {
+                    // Sous les pages, et dans le conteneur : ses touchers lui
+                    // parviennent.
+                    if (revealing || ui.creatingGroup) {
+                        NewGroupPage(
+                            pull = ::pull,
+                            attraction = { attraction.value },
+                            naming = ui.creatingGroup,
+                            name = createdName,
+                            onName = { createdName = it },
+                            onCreate = ::createNamedGroup,
+                            onCancel = ::cancelCreatingGroup,
+                            reducedMotion = mouvementReduit,
+                        )
+                    }
                     shown.forEach { i ->
                         val g = groupes.getOrNull(i) ?: return@forEach
                         key(g.id) {
+                            // Le dernier groupe a un fond et un bord tant qu'il
+                            // couvre le prochain.
+                            val covering = revealing && i == count - 1
                             // Les pages sont empilées : seule la courante répond,
                             // sans quoi la voisine, dessinée au-dessus, prenait
                             // chaque toucher (refonte #788).
                             Box(
                                 Modifier
                                     .fillMaxSize()
-                                    .offset { IntOffset(((i - position.value) * largeurPx).roundToInt(), 0) }
+                                    .offset { IntOffset(((i - shownPosition()) * largeurPx).roundToInt(), 0) }
+                                    .then(
+                                        if (covering) {
+                                            Modifier
+                                                .graphicsLayer {
+                                                    shape = RoundedCornerShape(topEnd = 40.dp, bottomEnd = 40.dp)
+                                                    clip = true
+                                                    shadowElevation = 16.dp.toPx()
+                                                }
+                                                .ontScreen()
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .then(if (g.id == model.current.id) Modifier else Modifier.bloquerLesTouchers()),
                             ) { Page(g) }
                         }
@@ -1307,11 +1433,64 @@ public fun RecentsTab(
                 )
             }
             }
-            if (ui.searchingTabs) {
+            // Tirer la barre mène aussi d'un groupe à l'autre, et au prochain.
+            // Vers le groupe neuf, le trajet dépend du nom qu'on quitte : la
+            // moitié de sa largeur et 48, grossis de 1,14 (iOS).
+            val lastName = groupes.lastOrNull()?.let { titreDe(it) }.orEmpty()
+            val measurer = rememberTextMeasurer()
+            val nameStyle = MaterialTheme.typography.labelLarge
+            val lastNameWidth = remember(lastName, nameStyle, LocalDensity.current) {
+                measurer.measure(lastName, nameStyle, maxLines = 1).size.width
+            }
+            val tirerLaBarre = Modifier.pointerInput(groupes.size, selection == null, sens, lastNameWidth) {
+                if (selection != null) return@pointerInput
+                val stride = BAR_STRIDE.toPx()
+                val creationStride = (minOf(lastNameWidth / 2f, 80.dp.toPx()) + 48.dp.toPx()) * 1.14f
+                fun strideToward(forward: Boolean): Float =
+                    if (drag.creates && (drag.at > lastRank() || forward && drag.at >= lastRank())) creationStride else stride
+                val tracker = VelocityTracker()
+                // Lu en passe `Initial` : la barre de Material fait défiler son
+                // contenu et prendrait le geste avant nous.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var dx = 0f
+                    var dy = 0f
+                    var taken = false
+                    var travelled = 0f
+                    tracker.resetTracking()
+                    try {
+                        while (true) {
+                            val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                                .firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            val delta = change.positionChange()
+                            if (!taken) {
+                                dx += delta.x
+                                dy += delta.y
+                                if (abs(dx) < viewConfiguration.touchSlop && abs(dy) < viewConfiguration.touchSlop) continue
+                                if (abs(dy) >= abs(dx)) break
+                                taken = true
+                                grab()
+                            }
+                            travelled += delta.x
+                            tracker.addPosition(change.uptimeMillis, Offset(travelled, 0f))
+                            move(-sens * delta.x / strideToward(-sens * delta.x > 0f))
+                            change.consume()
+                        }
+                    } finally {
+                        if (taken) release(-sens * tracker.calculateVelocity().x / strideToward(false))
+                    }
+                }
+            }
+            if (ui.creatingGroup) {
+                // La page qu'on nomme prend la place.
+            } else if (ui.searchingTabs) {
                 BarreDeRecherche(ui)
             } else BarreExpressiveDesGroupes(
-                position = { position.value },
-                modifier = Modifier.onSizeChanged { ui.floatingBarHeight = it.height },
+                position = ::shownPosition,
+                pull = ::pull,
+                attraction = { attraction.value },
+                modifier = Modifier.onSizeChanged { ui.floatingBarHeight = it.height }.then(tirerLaBarre),
                 model = model,
                 newTabLabel = stringResource(if (shelf == RecentsShelf.CORPUS) R.string.new_tab else R.string.choose_huqqah),
                 nouvelOnglet = { entrer("+", ::newTab) },
@@ -1430,6 +1609,22 @@ private class GlisserDeCarte {
 private class PageFlight {
     var target: Int? = null
 }
+
+/** La page sous le doigt, de la page comme de la barre. */
+private class PageDrag {
+    var at = 0f
+    var heading = 0
+    /** Parti du dernier groupe : ce geste peut en créer un. */
+    var creates = false
+    var held = false
+}
+
+/** Ce que le doigt parcourt sur la barre pour passer un groupe. */
+private val BAR_STRIDE = 160.dp
+
+/** Le groupe neuf passe le cran en 0,4 s, et sa page se pose en 0,6 s (iOS). */
+private val ATTRACTION_STIFFNESS = (2 * PI / 0.4).let { (it * it).toFloat() }
+private val CREATION_STIFFNESS = (2 * PI / 0.6).let { (it * it).toFloat() }
 
 /** Posée à l'œil au bout de 0,5 s, sans rebond (iOS `GroupPager.landing`). */
 private val SETTLE_STIFFNESS = (2 * PI / 0.5).let { (it * it).toFloat() }
